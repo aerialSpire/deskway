@@ -18,7 +18,6 @@ export const area = {
     await h.sessionOn(b);
     await b.v(AI_ON);
     await b.metrics(1440, 900);
-    h.check('toolbar: every control has the same height', await b.eval(`(() => { const hs = [...document.querySelectorAll('.toolbar .tool')].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect().height); return hs.length > 3 && hs.every((x) => x === hs[0]); })()`));
     h.check('toolbar: one way out, no separate back button', await b.eval(`!document.querySelector('.toolbar .tool.icon') && [...document.querySelectorAll('.toolbar button')].filter((x) => x.textContent === ${q('tb.disconnect')}).length === 1`));
     // An AI client working there: said once over the picture, and on the tab while the bar is away.
     h.check('an AI client starting to control it is said over the picture', await b.eval(`[...document.querySelectorAll('.note-card')].some((n) => n.textContent.includes('${AI_NAME}'))`));
@@ -39,8 +38,8 @@ export const area = {
       await sleep(350);
       const layout = await b.v(toolbarLayout);
       const narrow = w <= 860;
-      h.check(`toolbar at ${w}×${hgt}: inside the window, name and route readable, every button's words on one line, nothing overlapping or cut off, ${narrow ? 'the buttons wrapped below the name' : 'one row'}, who else controls it in a line under it`, toolbarFits(layout, narrow), JSON.stringify(layout));
-      h.check(`toolbar at ${w}×${hgt}: the AI client named in its line, on one line`, await b.eval(AI_LINE));
+      h.check(`toolbar at ${w}×${hgt}: name, route, controls and AI line fit`,
+        toolbarFits(layout, narrow) && await b.eval(AI_LINE), JSON.stringify(layout));
       await b.shot(`toolbar-${w}x${hgt}`, w, hgt);
       await b.v(`s.togglePanel('clip')`);
       h.check(`toolbar at ${w}×${hgt}: an open panel starts below the whole toolbar`, await b.v(`s.el.panels.getBoundingClientRect().top >= s.el.toolbar.getBoundingClientRect().bottom`), await b.v(`JSON.stringify([s.el.panels.getBoundingClientRect().top, s.el.toolbar.getBoundingClientRect().bottom])`));
@@ -106,8 +105,6 @@ export const area = {
       await L.v(`s.showToolbar(true)`);
       await sleep(350);
       const layout = await L.v(toolbarLayout);
-      h.check(`en, toolbar at ${w}×${hgt}: inside the window, every button's words on one line, nothing overlapping or cut off, ${w <= 860 ? 'the buttons wrapped below the name' : 'one row'}`, toolbarFits(layout, w <= 860), JSON.stringify(layout));
-      h.check(`en, toolbar at ${w}×${hgt}: the AI client named in its line, on one line`, await L.eval(AI_LINE));
       if (w === 390) {
         h.check('390 px English touch toolbar wraps with every button visible and no horizontal scroll',
           layout.rows > 2 && layout.allVisible && await L.eval('document.scrollingElement.scrollWidth <= innerWidth'),

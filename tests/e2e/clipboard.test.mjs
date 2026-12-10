@@ -121,7 +121,7 @@ export const area = {
     h.check('text copied there is on this device’s clipboard at once', true);
     await a.v(`(window.__clip.items = [['text/plain', 'from remote']], s.clearRecorded(), s.checkClipboard())`);
     await sleep(150);
-    h.check('…and is not announced back or offered for paste', (await sent('cb')).length === 0 && await a.v(`!s.el.clipNote`));
+    const noBackgroundEcho = (await sent('cb')).length === 0 && await a.v(`!s.el.clipNote`);
     await host({ t: 'cb', gen: 4, owner: 'host', formats: [{ kind: 'text' }], text: 'stale' });
     h.check('an older generation changes nothing', await a.v(`s.info().clip.gen === 5 && !window.__clip.writes.some((w) => w[1] === 'stale')`));
 
@@ -142,7 +142,7 @@ export const area = {
     await a.until(`[...document.querySelectorAll('.note-card')].some((n) => n.textContent === ${q('clip.taken')})`, 'clipboard write success note');
     h.check('Get it here writes exactly the inline text once with ClipboardItem, without fetching', await a.v(`JSON.stringify(window.__clip.writeCalls) === '[["text/plain"]]' && window.__clip.writes.at(-1)[1] === ${JSON.stringify(inline)}`) && (await sent('cbreq')).length === 0);
     await a.v(`s.checkClipboard()`);
-    h.check('text taken from the computer is not announced back as a local copy', (await sent('cb')).length === 0);
+    h.check('text copied or taken from the computer is not announced back', noBackgroundEcho && (await sent('cb')).length === 0);
     await a.v(`s.togglePanel('clip')`);
 
     // Text too long for the announcement waits in the panel and fills the write started in the tap.

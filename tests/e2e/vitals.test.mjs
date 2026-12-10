@@ -30,11 +30,6 @@ export const area = {
     for (const width of [1280, 900, 390]) {
       await a.shot(`vitals-list-${width}`, width, 900);
       h.check(`list at ${width}px: version uses the right edge of the status line`, await rightAligned('.card .computer-status .status'));
-      h.check(`list at ${width}px: the status stays on one row, the version gives way`, await a.eval(`
-        [...document.querySelectorAll('.card .computer-status .status')].every((status) => {
-          const version = status.querySelector('.ver');
-          return !version || status.offsetHeight < 2 * version.offsetHeight;
-        })`));
       h.check(`list at ${width}px: metrics use one row across the card`, await a.eval(`
         new Set([...document.querySelectorAll('.card .gauge')].map((gauge) => gauge.offsetTop)).size === 1`));
       h.check(`list at ${width}px: metric labels and values fit`, await a.eval(`

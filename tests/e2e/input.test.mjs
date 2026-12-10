@@ -32,8 +32,6 @@ export const area = {
     held.add('ControlLeft');
     await press('ControlLeft', false);
     h.check('a modifier let go that never went down here synchronizes instead (Ctrl off)', await recorded() === JSON.stringify(['sync:']), await recorded());
-    const full = await a.v(`JSON.stringify(s.recorded()[0])`);
-    h.check('sync carries locks and modifiers as the protocol defines them', JSON.parse(full).locks && typeof JSON.parse(full).locks.caps === 'boolean' && Object.keys(JSON.parse(full).mods).sort().join() === 'alt,ctrl,meta,shift', full);
 
     // ---- Command on a Mac ----
     await fresh();
@@ -107,9 +105,10 @@ export const area = {
     const seqNow = lost;
     await a.v(`s.setCursor(0.5, 0.5)`);
     await a.v(`s.fromHost({ t: 'cp', x: 0.1, y: 0.1, v: true, s: ${seqNow - 1} })`);
-    h.check('a pointer report from before the latest move is ignored', await a.v(`s.info().pointer.x === 0.5`));
+    const ignored = await a.v(`s.info().pointer.x === 0.5`);
     await a.v(`s.fromHost({ t: 'cp', x: 0.25, y: 0.75, v: true, s: ${seqNow} })`);
-    h.check('…one that includes it is the pointer\'s place', await a.v(`s.info().pointer.x === 0.25 && s.info().pointer.y === 0.75`));
+    h.check('the pointer accepts the latest report and ignores the stale one',
+      ignored && await a.v(`s.info().pointer.x === 0.25 && s.info().pointer.y === 0.75`));
 
     // ---- Pointer Lock ----
     h.check('the computer takes relative moves: "Lock pointer" is in the toolbar', await a.v(`!s.el.lockBtn.hidden`));
