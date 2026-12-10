@@ -143,12 +143,14 @@ test('fresh admission reattaches an open terminal from Files at its last size', 
   assert.equal(data.hasTerminal, false);
 });
 
-test('fresh admission uses a pending selection before the previous channel finishes closing', (t) => {
+test('readmission during a switch uses the pending selection and discards old writes', (t) => {
   for (const [target, selection] of [[9, { id: 9 }], [null, { new: true }]]) {
-    const { terminal, connect } = setup('terminal');
+    const { terminal, connect, flushWrites, output } = setup('terminal', { queueWrites: true });
     t.after(() => terminal.attachment.close());
     const first = connect();
     first.receive({ t: 'opened', id: 7 });
+    const replaced = terminal.emulator;
+    first.receive('old output');
     terminal.select(target);
     assert.equal(terminal.selection, target);
     assert.deepEqual(first.sent.at(-1), { t: 'close' });
@@ -157,26 +159,13 @@ test('fresh admission uses a pending selection before the previous channel finis
     first.channel.readyState = 'closed';
     lateClose();
     assert.deepEqual(reconnected.sent, [{ t: 'open', rows: 31, cols: 93, replay_limit: 80 * 1024, ...selection }]);
+    reconnected.receive({ t: 'opened', id: target ?? 10 });
+    reconnected.receive('new output');
+    flushWrites();
+    assert.equal(replaced.disposed, true);
+    assert.equal(output(), 'new output');
+    assert.deepEqual(reconnected.sent.at(-1), { t: 'ack', bytes: 10 });
   }
-});
-
-test('readmission during a switch keeps queued writes out of the new terminal', () => {
-  const { terminal, connect, flushWrites, output } = setup('terminal', { queueWrites: true });
-  const first = connect();
-  first.receive({ t: 'opened', id: 7 });
-  const replaced = terminal.emulator;
-  first.receive('old output');
-  terminal.select(9);
-
-  const next = connect();
-  next.receive({ t: 'opened', id: 9 });
-  next.receive('new output');
-  flushWrites();
-
-  assert.equal(replaced.disposed, true);
-  assert.equal(output(), 'new output');
-  assert.deepEqual(first.sent.at(-1), { t: 'close' });
-  assert.deepEqual(next.sent.at(-1), { t: 'ack', bytes: 10 });
 });
 
 test('terminal switch progress clears at reveal only for the visible terminal', () => {
@@ -264,14 +253,8 @@ test('copy offsets preserve wide and combined cells and skip unused wrap padding
     const read = (row) => rows[row];
     assert.equal(selectedBufferText(read, { row: 0, column: 4 }, { row: 2, column: 5 }), 'e中e\u0301\nend');
     assert.equal(selectedBufferText(read, { row: 1, column: 2 }, { row: 1, column: 3 }), 'e\u0301');
-  } finally {
-    term.dispose();
-  }
-});
-
-test('grouped CJK runs preserve cell boundaries in text selections', async () => {
-  const term = new Terminal({ cols: 24, rows: 2 });
-  try {
+    term.reset();
+    term.resize(24, 4);
     await new Promise((done) => term.write('a中ア한Ａ𠀀\x1b[31m日中\x1b[0m😀z', done));
     const row = selectionRow(term.buffer.active.getLine(0), {});
     assert.deepEqual(row.runs.map(({ parts }) => parts.filter((part) => part.doubleWidth).map(({ text }) => text)),
