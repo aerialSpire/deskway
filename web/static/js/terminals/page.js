@@ -1,6 +1,6 @@
 import { $app, byId as $, computerIcon, copyText, h, ICONS, spinner, svg, visibleArea } from '../dom.js';
 import { CONTROLLER_MAC, standalone, store, windowControlsOverlay } from '../env.js';
-import { dialog, gotIt, nameDialog } from '../dialogs.js';
+import { gotIt, nameDialog } from '../dialogs.js';
 import { t } from '../i18n.js';
 import { observeDevices, ownWindowHistory, setView, state } from '../state.js';
 import { openComputerWindow, pageUrl } from '../windows.js';
@@ -153,13 +153,9 @@ export function mountTerminals({ account, observe, deps }) {
 
   function endItem(row, item) {
     return item(t('terminal.end_terminal'), () => {
-      const [title, detail, label] = endTerminalQuestion(row);
-      dialog(title, detail, [
-        { label: t('common.cancel') },
-        { label, primary: true, danger: true, run: async () => {
-          if (!await source.end(row.id)) note('terminal.close_failed');
-        } },
-      ]);
+      workspace.ask(...endTerminalQuestion(row), async () => {
+        if (!await source.end(row.id)) note('terminal.close_failed');
+      }, true);
     }, { danger: true, disabled: !isReady(row) || !row?.closable });
   }
 

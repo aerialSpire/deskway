@@ -228,8 +228,8 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
   await click(page, '#group-sidebar .group-sidebar-row .terminal-actions button');
   assert.equal(await clickText('.menu:not([hidden]) .menu-item', 'End terminal'), true);
   await capture(page, 'end-confirmation');
-  assert.ok(await page.eval('document.querySelector("#dialog-root .danger")'));
-  await click(page, '#dialog-root .dialog-actions .danger');
+  assert.equal(await page.eval(visible('#confirm[open] #confirm-action.danger')), true);
+  await click(page, '#confirm-action');
   await page.until('!document.querySelector("#group-sidebar [data-group-terminal]")', 'terminal ended');
   assert.equal(await page.eval('controllerShell.events.some(([pc, m]) => pc === "second" && m.t === "end-terminal" && m.id === 1)'), true);
   await click(page, '.pane [data-pane-action="right"]');
@@ -477,8 +477,12 @@ test('portrait shows a taken terminal, takes it, and ends it after confirmation'
   await click(page, '.terminal-tool > .toolbar-tab');
   await click(page, '.terminal-portrait-title [aria-haspopup="menu"]');
   await page.clickText('.terminal-portrait-title .menu-item', 'End terminal');
-  await page.until(visible('#dialog-root .dialog'), 'end confirmation');
-  await page.clickText('#dialog-root .btn.danger', 'End terminal');
+  assert.equal(await page.eval(visible('#confirm[open] #confirm-action.danger')), true);
+  await click(page, '#confirm-cancel');
+  assert.equal(await page.eval('controllerShell.events.some(([, event]) => event.t === "end-terminal")'), false);
+  await click(page, '.terminal-portrait-title [aria-haspopup="menu"]');
+  await page.clickText('.terminal-portrait-title .menu-item', 'End terminal');
+  await page.clickText('#confirm-action', 'End terminal');
   await page.until('controllerShell.events.some(([, event]) => event.t === "end-terminal" && event.id === 1)', 'end reaches the host');
 });
 
