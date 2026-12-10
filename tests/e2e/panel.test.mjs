@@ -1,6 +1,6 @@
 // The panel and control strip use the embedded host pages with a simulated IPC bridge.
 import { lit, LANGS, HOST_TEXTS, words } from './harness.mjs';
-import { serveFixtures } from '../browser/harness.mjs';
+import { serveFixtures } from '../browser/fixtures.mjs';
 
 const base = (extra = {}) => ({
   enrolled: true, service: true, service_running: true, service_checked: true, name: 'Office PC', auto_lock: false, sound: true,

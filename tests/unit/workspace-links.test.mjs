@@ -327,6 +327,39 @@ test('terminal lists publish progress without creating any terminal channel', as
   source.stop();
 });
 
+test('gzip replay requires both workspace hellos', (t) => {
+  const decoder = globalThis.DecompressionStream;
+  for (const [browser, host] of [[true, false], [false, true], [true, true]]) {
+    const peer = new FakePeer();
+    const input = peer.createDataChannel(CHANNEL.INPUT);
+    input.open();
+    const connection = { on() {}, channels: { input }, pc: peer };
+    const workspace = new WorkspaceChannel(connection);
+    t.mock.method(globalThis, 'DecompressionStream', browser ? decoder : function () { throw new Error('no gzip decoder'); });
+    workspace.hello();
+    t.mock.restoreAll();
+    const caps = [CAPS.WORKSPACE, ...(host ? [CAPS.REPLAY_GZIP] : [])];
+    workspace.dispatch({ t: Control.HELLO, version: PROTOCOL_VERSION, caps });
+    workspace.dispatch({ t: Control.WORKSPACE_ACCESS });
+    assert.deepEqual(input.sent[0].caps, browser ? [CAPS.SHELLS, CAPS.REPLAY_GZIP] : [CAPS.SHELLS]);
+    assert.equal(workspace.replayGzip, browser && host);
+    if (browser && host) continue;
+
+    const stream = new TerminalStream({ workspace: () => workspace, connected: () => true,
+      wanted: () => true, target: 5, timers: fakeTimers(), events: {
+        prepare: () => ({ rows: 24, cols: 80 }), output: () => assert.fail('unexpected replay output'),
+      },
+    });
+    t.after(() => stream.close());
+    stream.update();
+    const terminal = peer.channels[CHANNEL.TERMINAL];
+    terminal.open();
+    assert.equal(terminal.sent[0].t, 'open');
+    terminal.message({ t: 'opened', id: 5, replay: 40, encoding: 'gzip' });
+    assert.equal(stream.failure, 'protocol');
+  }
+});
+
 test('unified and data links share replay, opening phases, retry, and readmission', async (t) => {
   for (const mode of ['unified', 'data']) await t.test(mode, async () => {
     const env = fakeEnvironment();
