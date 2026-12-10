@@ -123,12 +123,13 @@ export async function launch(t, { webgl = false } = {}) {
   };
   return {
     page, loadHost,
-    async loadTerminalTool(lang = 'en', { allHeld = false } = {}) {
+    async loadTerminalTool(lang = 'en', { allHeld = false, portrait = false } = {}) {
       const visit = new URL('controller-shell.html', url);
       visit.searchParams.set('lang', lang);
       if (allHeld) visit.searchParams.set('held', '1');
+      if (portrait) visit.searchParams.set('portrait', '1');
       visit.searchParams.set('run', ++loadNumber);
-      await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+      await page.send('Emulation.setTouchEmulationEnabled', { enabled: portrait, maxTouchPoints: portrait ? 5 : 1 });
       await page.send('Page.navigate', { url: visit.href });
       await page.until('location.href === ' + lit(visit.href) + ' && !!window.controllerShell', 'controller terminal fixture');
     },

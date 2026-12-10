@@ -1,4 +1,4 @@
-import { Control } from '../proto.js';
+import { Control, PROTOCOL_VERSION } from '../proto.js';
 import { supportsWorkspace, WorkspaceLink } from '../session/workspace-link.js';
 import { computerList, terminalIdentity } from './terminal-ids.js';
 import { TerminalStream } from './terminal-stream.js';
@@ -40,9 +40,14 @@ export class Computers {
   get epoch() { return null; }
 
   get computers() {
-    return this.devices.map(({ id, name, os, online }) => {
+    return this.devices.map(({ id, name, os, online, last_seen, version }) => {
       const entry = this.entries.get(id);
-      return { id, name, kind: os, state: online ? entry?.link.state ?? { state: 'unavailable' } : { state: 'offline' },
+      const link = entry?.link;
+      const state = !online ? { state: 'offline' } : version && version < PROTOCOL_VERSION ? { state: 'update' }
+        : link?.state.state === 'ready' && !link.channel.snapshot
+          ? { state: entry.terminals.length ? 'reconnecting' : 'connecting' }
+          : link?.state ?? { state: 'unavailable' };
+      return { id, name, kind: os, state, ...(last_seen && { last_seen }),
         terminals: entry?.terminals.length ?? 0 };
     });
   }

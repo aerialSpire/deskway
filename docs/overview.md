@@ -66,14 +66,23 @@ In a session, use the button that names the current view or terminal to open the
 ### Terminal tool
 
 Choose **Terminal** on the computers page to use terminals from several computers in a separate
-tab or app window. Use the picker to choose which computer appears in the sidebar or to search for
-a terminal. The open tabs remain visible when you switch computers.
+tab or app window. In landscape, use the picker to scope the sidebar or find a terminal. The open
+tabs stay visible when you switch computers. In portrait, browse computers and their groups on the
+home page. Search by title, folder or computer, filter by computer or state, or open **Activity**
+to see terminals that are waiting, working or done and read their latest notices.
+
+Tap a terminal to open it. Tap its title to see the computer's terminals by group, with a preview
+for each one opened in this window. If the title hides, tap the grey tab to bring it back. Back
+dismisses the current menu, keyboard or Files view before returning to the list and putting the
+terminal back. Turning the window keeps the open connection. In landscape, tapping a pane brings
+the keyboard control and touch gestures to that pane.
 
 Closing a pane or tab puts the terminal back and leaves its programs running. Closing or reloading
 the tool also leaves them running. This browser remembers your layout for the account. To stop the
 programs, choose **End terminal** from the pane or sidebar menu and confirm.
 
-**View files** opens the terminal's current folder in the right panel. **View desktop** opens the computer's
+**View files** opens the terminal's current folder in the right panel in landscape and
+full-screen in portrait. **View desktop** opens the computer's
 remote session in another window. The remote session's **Terminal** section shows the terminals of
 the computer that session is connected to and lets you switch between Desktop, Terminal and Files.
 

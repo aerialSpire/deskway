@@ -26,8 +26,8 @@ import { noteCard, closeButton } from './progress.js';
 export const imeTakes = (e) => e.isComposing || (e.keyCode === 229 && !e.ctrlKey && !e.altKey && !e.metaKey);
 
 export class Keyboard {
-  constructor({ stage, stack, sink, blocked, hardware, releaseAll, full, textInput }) {
-    Object.assign(this, { stage, stack, sink, blocked, hardware, releaseAll, full, textInput });
+  constructor({ stage, stack, sink, blocked, hardware, releaseAll, full, textInput, enabled = () => true }) {
+    Object.assign(this, { stage, stack, sink, blocked, hardware, releaseAll, full, textInput, enabled });
     this.pressed = new Set();
     this.onscreen = new Set();
     this.physicalMods = eventModifiers();
@@ -43,7 +43,7 @@ export class Keyboard {
     const { stage } = this;
     this.bindBox();
     stage.addEventListener('keydown', (e) => {
-      if ((e.target === this.box ? imeTakes(e) : e.isComposing) || !e.code) return;
+      if (!this.enabled() || (e.target === this.box ? imeTakes(e) : e.isComposing) || !e.code) return;
       this.hardware();
       if (this.blocked()) {
         e.preventDefault();
@@ -57,7 +57,7 @@ export class Keyboard {
       this.changeKey(e.code, true, this.pressed, this.onscreen, e);
     });
     stage.addEventListener('keyup', (e) => {
-      if (!e.code) return;
+      if (!this.enabled() || !e.code) return;
       e.preventDefault();
       this.repairModifiers(e);
       // A key that never went down there (pressed before the screen had the focus) is not
@@ -73,8 +73,9 @@ export class Keyboard {
     });
     // The keyboard leaves the screen, or comes to it (not between the screen and its text box).
     // Coming to the screen itself, it goes on to the text box.
-    stage.addEventListener('focusout', (e) => { if (!stage.contains(e.relatedTarget)) this.releaseAll(); });
+    stage.addEventListener('focusout', (e) => { if (this.enabled() && !stage.contains(e.relatedTarget)) this.releaseAll(); });
     stage.addEventListener('focusin', (e) => {
+      if (!this.enabled()) return;
       if (!stage.contains(e.relatedTarget)) this.needSync();
       if (e.target === stage) this.focusBox();
     });

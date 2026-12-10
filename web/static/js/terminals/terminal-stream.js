@@ -15,6 +15,7 @@ export class TerminalStream {
   get running() { return this.ready && !!this.stream?.running; }
 
   send(bytes) { if (this.running) this.stream.input(bytes); }
+  inputReceipt(send) { if (this.running) return this.stream.inputReceipt(send); }
   resize({ rows, cols }) { if (this.attached) this.stream.size(rows, cols); }
   terminate() { if (this.running) return this.stream.terminate(); }
   rename(name) { if (this.number != null && this.ready) return this.link.channel.send({ t: Control.TERMINAL_RENAME, id: this.number, name }); }

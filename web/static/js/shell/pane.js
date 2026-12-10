@@ -3,6 +3,7 @@ import { h, ICONS, svg } from '../dom.js';
 import { t } from '../i18n.js';
 import { terminalFont } from '../terminal-font.js';
 import { installTerminalLinks } from '../session/terminal-interaction.js';
+import { holdToOpen } from '../views/hold-menu.js';
 import { dropdown, menuSeparator } from '../views/menu.js';
 import { setAttr, setText } from '../dom-update.js';
 import { isSplit, leaves } from './layout.js';
@@ -71,7 +72,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
   let menuPane;
   const zoomAction = (pane) => actions.isZoomed(pane) ? 'zoom_pane_out' : 'zoom_pane_in';
   function fit(pane) {
-    if (!fitTerminal(pane.screen, pane.fit)) return;
+    if (pane.touch?.holdingOutput || !fitTerminal(pane.screen, pane.fit)) return;
     pane.terminal?.resize({ rows: pane.term.rows, cols: pane.term.cols });
   }
 
@@ -86,17 +87,22 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
   function mount(pane) {
     if (search.term === pane.term) search.close();
     pane.terminalLinks?.dispose();
-    pane.term?.dispose();
+    pane.touch?.destroy();
+    if (!pane.touch) pane.term?.dispose();
     const { term, fitter } = mountTerminal(pane.screen, { family: prefs().family, shippedFont: pane.shippedFont,
       size: prefs().size, scrollback: prefs().scrollback, paletteRoot: document.body,
       scrollbar: true, rightClickSelectsWord: false, WebglAddon: pane.WebglAddon });
     sample.style.fontFamily = term.options.fontFamily;
     paintTerminalGutters(term);
-    Object.assign(pane, { term, fit: fitter, terminalLinks: localTerminalLinks(pane.screen, term, env) });
-    env.paneMounted?.(pane);
+    Object.assign(pane, { term, fit: fitter, terminalLinks: undefined });
+    pane.touch = env.paneMounted?.(pane, { fit: () => fit(pane),
+      mouseLinks: () => localTerminalLinks(pane.screen, term, env) });
+    if (!pane.touch) pane.terminalLinks = localTerminalLinks(pane.screen, term, env);
     term.onSelectionChange(() => { if (menuPane === pane) contextMenu.refresh(); });
-    term.onData((value) => pane.terminal?.send(encoder.encode(value)));
-    term.onBinary((value) => pane.terminal?.send(Uint8Array.from(value, (char) => char.charCodeAt(0))));
+    if (!pane.touch) {
+      term.onData((value) => pane.terminal?.send(encoder.encode(value)));
+      term.onBinary((value) => pane.terminal?.send(Uint8Array.from(value, (char) => char.charCodeAt(0))));
+    }
     fit(pane);
     return { rows: term.rows, cols: term.cols };
   }
@@ -126,7 +132,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     screen.addEventListener('contextmenu', (event) => {
       // The emulator owns right-clicks on xterm's helper textarea too.
       event.preventDefault();
-      if (event.button !== 2 || !pane.term || !pane.id || pane.term.modes.mouseTrackingMode !== 'none') return;
+      if (event.button !== 2 || pane.touch?.interaction || !pane.term || !pane.id || pane.term.modes.mouseTrackingMode !== 'none') return;
       actions.select(pane);
       pane.term.focus();
       menuPane = pane;
@@ -168,7 +174,10 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
         pane.errorNotice = paneNotice(pane, t(key ?? 'terminal.open_failed'), [pane.retryButton, close]);
         events.changed(pane, 'failed');
       },
-      output(bytes, done) { pane.term.write(bytes, done); },
+      output(bytes, done) {
+        if (pane.touch) pane.touch.writeOutput(bytes, done);
+        else pane.term.write(bytes, done);
+      },
       sendUnavailable() {
         pane.sendNotice?.remove();
         const notice = pane.sendNotice = paneNotice(pane, t('terminal.send_unavailable'));
@@ -193,7 +202,8 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     env.paneRemoved?.(pane);
     pane.terminal.close();
     pane.terminalLinks?.dispose();
-    pane.term?.dispose();
+    if (pane.touch) pane.touch.destroy();
+    else pane.term?.dispose();
     pane.headingSize?.disconnect();
     pane.el.remove();
   }
@@ -217,6 +227,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     if (!pane.term) return;
     pane.term.options.fontFamily = terminalFont(prefs().family, pane.shippedFont);
     pane.term.options.fontSize = prefs().size;
+    if (pane.touch) { pane.touch.font = prefs().size; pane.touch.updateFontStepper(); }
     pane.term.options.scrollback = prefs().scrollback;
     fit(pane);
   }
@@ -278,6 +289,9 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     const extra = dropdown('pane-more:' + pane.id, more, (item, submenu) =>
       getComputedStyle(pane.actions.el).getPropertyValue('--pane-actions-overflow').trim() === '1'
         ? paneLayoutItems(item, submenu, pane) : paneMoreItems(item, submenu, pane), options);
+    if (env.paneMounted) holdToOpen(pane.label, extra, {
+      touchOnly: true, allows: (event) => event.pointerType === 'touch' && !event.target.closest('button'),
+    });
     return { el: h('div', { class: 'terminal-actions' }, right, down, directions.el, extra.el, zoom, close),
       buttons: [right, down, split, more, zoom, close], close, zoom, menus: [directions, extra] };
   }

@@ -170,8 +170,8 @@ export const shownError = (key) => Object.assign(new Error(t(key)), { shown: tru
 
 // A name to choose (a computer's, a device's): `save(name)` runs for a new one and says
 // whether it was saved.
-export function nameDialog(title, label, current, save) {
-  const input = h('input', { class: 'input', value: current, maxlength: 40, 'aria-label': label });
+export function nameDialog(title, label, current, save, { maxLength = 40 } = {}) {
+  const input = h('input', { class: 'input', value: current, maxlength: maxLength, 'aria-label': label });
   formDialog(title, null, [h('label', { class: 'field-label' }, t('common.name'), input)], t('common.save'), async () => {
     const name = input.value.trim();
     if (!name) throw shownError('common.nameEmpty');

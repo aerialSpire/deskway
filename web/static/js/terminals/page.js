@@ -1,13 +1,12 @@
-import { $app, byId as $, copyText, h, ICONS, spinner, svg } from '../dom.js';
+import { $app, byId as $, copyText, h, ICONS, spinner, svg, visibleArea } from '../dom.js';
 import { CONTROLLER_MAC, standalone, store, windowControlsOverlay } from '../env.js';
-import { dialog, gotIt } from '../dialogs.js';
+import { dialog, gotIt, nameDialog } from '../dialogs.js';
 import { t } from '../i18n.js';
-import { observeDevices, setView, state } from '../state.js';
+import { observeDevices, ownWindowHistory, setView, state } from '../state.js';
 import { openComputerWindow, pageUrl } from '../windows.js';
 import { connectionDeps } from '../session/connection-deps.js';
 import { WorkspaceAccessCard } from '../session/workspace-access.js';
 import { terminalUrl } from '../session/terminal-interaction.js';
-import { terminalClipboardText } from '../session/terminal-offers.js';
 import { terminalPath, terminalPathActions } from '../session/terminal-path.js';
 import { noteButton, noteCard } from '../session/progress.js';
 import { shellWorkspace } from '../shell/workspace.js';
@@ -22,6 +21,9 @@ import { terminalId } from './terminal-ids.js';
 import { computerIcon, computerPicker, computerState } from './picker.js';
 import { terminalFiles } from './files.js';
 import { terminalSettings } from './settings.js';
+import { terminalInput } from './input.js';
+import { portraitPages } from './portrait/page.js';
+import { titleOf } from './portrait/controls.js';
 
 let mounted;
 const stylesheets = ['../../shell.css', '../../vendor/xterm.css'];
@@ -68,7 +70,8 @@ export function mountTerminals({ account, observe, deps }) {
   let selection = typeof saved?.computer === 'string' ? saved.computer : null;
   let filesWidth = Number.isFinite(saved?.filesWidth) ? saved.filesWidth : null;
   let layoutState = saved?.workspace?.version === 1 ? saved.workspace : undefined;
-  const save = () => store.set(key, JSON.stringify({ workspace: layoutState, computer: selection, filesWidth }));
+  const folded = new Set(Array.isArray(saved?.folded) ? saved.folded : []);
+  const save = () => store.set(key, JSON.stringify({ workspace: layoutState, computer: selection, filesWidth, folded: [...folded] }));
   const source = new Computers({ deps, observeDevices: observe, onOffer: (link, message) => files.fileOffer(link, message) });
   if (Array.isArray(layoutState?.layout?.tabs)) {
     const ids = [];
@@ -90,7 +93,13 @@ export function mountTerminals({ account, observe, deps }) {
   root.append(titleBar);
   const settings = terminalSettings(source);
   shellView({ bar: titleBar, afterTabs: dragSpace, afterSettings: captionLine, settingsRows: settings.rows, root });
-  const files = terminalFiles({ source, root, signal, width: () => filesWidth, saveWidth: (width) => { filesWidth = width; save(); } });
+  const files = terminalFiles({ source, root, signal, width: () => filesWidth, saveWidth: (width) => { filesWidth = width; save(); },
+    changed: () => portrait.refresh() });
+  const input = terminalInput({ root, source, files, workspace: () => workspace, signal });
+  const portrait = portraitPages({ root, source, files, getWorkspace: () => workspace,
+    input, folded, save, close: closeTool, rowActions: { view: viewItems, end: endItem }, rename, signal });
+  input.button.classList.add('terminal-tool-keyboard');
+  titleBar.append(input.button);
   const emptyAccess = new WorkspaceAccessCard({ id: 'terminal-tool', unlock: (password) => source.link(selection).unlock(password) });
   $('pane-area').append(emptyAccess.el);
   const getComputer = (id) => source.computers.find((computer) => computer.id === id);
@@ -142,23 +151,35 @@ export function mountTerminals({ account, observe, deps }) {
     if (d) openComputerWindow(d, { refused: () => gotIt(t('terminal.windowBlocked')) });
   }
 
+  function rename(row) {
+    if (isReady(row)) nameDialog(t('terminal.rename_pane'), t('terminal.rename_pane'), titleOf(row),
+      (name) => source.rename(row.id, name), { maxLength: 64 });
+  }
+
+  function endItem(row, item) {
+    return item(t('terminal.end_terminal'), () => {
+      dialog(t('terminal.window_close_title', { id: row.number }), t('terminal.window_close_detail'), [
+        { label: t('common.cancel') },
+        { label: t('terminal.end_terminal'), primary: true, danger: true, run: async () => {
+          if (!await source.end(row.id)) note('terminal.close_failed');
+        } },
+      ]);
+    }, { danger: true, disabled: !isReady(row) || !row?.closable });
+  }
+
+  function viewItems(row, item) {
+    const d = state.devices.find(({ id }) => id === row?.computer);
+    return [
+      item(t('terminal.viewFiles'), () => files.open(row), { disabled: !isReady(row) }),
+      item(t('terminal.viewDesktop'), () => desktop(row), { disabled: !d || noDesktop(d) }),
+    ];
+  }
+
   function terminalItems(row, item, pane, release) {
     if (!row) return [];
-    const live = isReady(row);
-    const d = state.devices.find(({ id }) => id === row.computer);
-    const end = () => dialog(t('terminal.window_close_title', { id: row.number }), t('terminal.window_close_detail'), [
-      { label: t('common.cancel') },
-      { label: t('terminal.end_terminal'), primary: true, danger: true, run: async () => {
-        if (!await source.end(row.id)) note('terminal.close_failed');
-      } },
-    ]);
-    return [menuSeparator(),
-      item(t('terminal.viewDesktop'), () => desktop(row), { disabled: !d || noDesktop(d) }),
-      item(t('terminal.viewFiles'), () => files.open(row), { disabled: !live }),
-      menuSeparator(),
-      pane?.terminal.attached ? item(t('terminal.putBack'), release) : null,
-      item(t('terminal.end_terminal'), end, { danger: true, disabled: !live || !row.closable }),
-    ];
+    const [viewFiles, viewDesktop] = viewItems(row, item);
+    return [menuSeparator(), viewDesktop, viewFiles, menuSeparator(),
+      pane?.terminal.attached ? item(t('terminal.putBack'), release) : null, endItem(row, item)];
   }
 
   const workspace = shellWorkspace({ source, env: {
@@ -172,8 +193,9 @@ export function mountTerminals({ account, observe, deps }) {
     shortcutWorks: (binding) => standalone() || !reserved.test(binding ?? ''),
     acceptShortcut: (target) => !target.closest?.('input, textarea:not(.xterm-helper-textarea), [contenteditable="true"]'),
     releaseOnClose: true, adoptTerminals: false, targetComputer,
-    initialLayout: (rows) => source.listed && firstLayout(rows),
-    focusChanged(row) {
+    initialLayout: (rows) => source.listed && firstLayout(input.orientation === 'portrait' ? [] : rows),
+    focusChanged({ row, pane }) {
+      portrait.focus({ row, pane });
       focus = row;
       const link = source.link(selection);
       const locked = !row && link?.state.state === 'locked';
@@ -241,28 +263,43 @@ export function mountTerminals({ account, observe, deps }) {
       pane.awayText.textContent = t('terminal.computerAway', { name: link.device.name });
       return locked || row.away;
     },
-    paneMounted(pane) {
-      pane.term.parser.registerOscHandler(52, (data) => {
-        const terminal = pane.terminal;
-        if (terminal.running && !terminal.stream.replayPending) {
-          const text = terminalClipboardText(data);
-          if (text !== null) files.clipboardOffer(terminal.link, terminal.number, text);
-        }
-        return true;
-      });
+    paneMounted: input.mount,
+    paneRemoved(pane) {
+      portrait.remember(pane);
+      input.remove(pane);
+      pane.accessCard?.destroy();
     },
-    paneRemoved: (pane) => pane.accessCard?.destroy(),
   } });
 
   function refresh() {
     if (source.loaded && selection !== null && !getComputer(selection)) { selection = null; save(); }
     workspace.refresh();
     files.refresh();
+    portrait.refresh();
     picker.refresh();
     alignTabs();
   }
 
+  let viewportWidth;
+  function viewport() {
+    const { h, y } = visibleArea();
+    root.style.setProperty('--tool-visible-height', `${h}px`);
+    root.style.setProperty('--tool-visible-top', `${y}px`);
+    const width = document.documentElement.clientWidth;
+    // A text field can shorten the visual viewport without rotating the window.
+    if (width !== viewportWidth || !document.activeElement?.matches('input, textarea')) {
+      portrait.orient(input.orientation === 'portrait');
+      viewportWidth = width;
+    }
+    input.layout();
+  }
   workspace.initialize();
+  viewport();
+  window.addEventListener('resize', viewport, { signal });
+  window.visualViewport?.addEventListener('resize', viewport, { signal });
+  window.visualViewport?.addEventListener('scroll', viewport, { signal });
+  navigator.virtualKeyboard?.addEventListener('geometrychange', viewport, { signal });
+  ownWindowHistory('terminal-tool', portrait.back, signal);
   source.onChange(refresh);
   source.start();
   windowControlsOverlay.addEventListener('change', () => { titleStyle(); workspace.relabel(); }, { signal });

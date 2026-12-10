@@ -216,6 +216,7 @@
   --r-inline-icon: 3px;
   --r-control: 4px;
   --r-box: 6px;
+  --r-capsule: calc(var(--h-control) / 2);
   --h-inline-icon: 18px;
   --h-control: 44px;
   --h-compact: 32px;

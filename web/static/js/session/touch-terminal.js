@@ -43,6 +43,7 @@ export class TouchTerminal {
     this.el = options.el ?? h('div', { class: 'terminal-surface' }, this.screen);
   }
 
+  get holdingOutput() { return !!(this.copyWrites || this.copyFlush); }
   get terminalVisible() { return !this.el.hidden && this.options.visible(); }
   get searchFocused() { return this.search?.input === document.activeElement; }
   get canSearch() {
@@ -74,7 +75,7 @@ export class TouchTerminal {
     const options = { signal: this.listeners.signal };
     const capture = { ...options, capture: true };
     const { stage, root, osk } = this.options;
-    this.screen.addEventListener('pointerdown', () => stage.focus({ preventScroll: true }), options);
+    this.screen.addEventListener('pointerdown', () => { if (this.terminalVisible) stage.focus({ preventScroll: true }); }, options);
     root.addEventListener('keydown', (e) => this.localKey(e), capture);
     root.addEventListener('keyup', (e) => {
       if (e.key !== 'Escape' || !this.physicalEscape) return;
@@ -97,7 +98,7 @@ export class TouchTerminal {
       else images.fromClipboard(e.clipboardData);
     }, capture);
     window.addEventListener('storage', (e) => {
-      if (e.key === SCROLLBACK_KEY || e.key === null) this.syncScrollback();
+      if (!this.options.fit && (e.key === SCROLLBACK_KEY || e.key === null)) this.syncScrollback();
     }, options);
   }
 
@@ -317,7 +318,7 @@ export class TouchTerminal {
   mountEmulator(shippedFont) {
     this.closeTerminalTools();
     this.useTouch(false);
-    // Files can keep the terminal attached at its last size while the this.options.stage is hidden.
+    // Files can keep the terminal attached at its last size while the stage is hidden.
     const size = this.emulator ? { rows: this.emulator.rows, cols: this.emulator.cols } : {};
     this.emulator?.dispose();
     this.writing = 0;
@@ -333,7 +334,8 @@ export class TouchTerminal {
     this.options.mounted?.();
   }
 
-  useEmulator(emulator) {
+  useEmulator(emulator, { touch = true } = {}) {
+    this.writing = 0;
     this.emulator = emulator;
     emulator.parser.registerOscHandler(52, (data) => {
       if (emulator === this.emulator && this.options.clipboard) {
@@ -348,7 +350,7 @@ export class TouchTerminal {
     emulator.onBinary((text) => {
       if (!this.options.blocked()) this.options.terminal.send(Uint8Array.from(text, (char) => char.charCodeAt(0)));
     });
-    this.useTouch(true);
+    this.useTouch(touch);
     emulator.onScroll(() => this.options.scrolled?.());
     emulator.buffer?.onBufferChange((buffer) => {
       if (buffer.type === 'alternate') this.search?.close(this.search.el.contains(document.activeElement));
@@ -371,7 +373,10 @@ export class TouchTerminal {
   }
 
   fit() {
-    if (this.copyWrites || this.copyFlush || !this.renderer?.fitTerminal(this.screen, this.fitter)) return;
+
+    if (this.holdingOutput) return;
+    if (this.options.fit) { this.options.fit(); return; }
+    if (!this.renderer?.fitTerminal(this.screen, this.fitter)) return;
     this.options.terminal.resize({ rows: this.emulator.rows, cols: this.emulator.cols });
   }
 

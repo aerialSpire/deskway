@@ -1,0 +1,163 @@
+import { closeDialogs, dialogOpen } from '../../dialogs.js';
+import { h, ICONS, svg } from '../../dom.js';
+import { t } from '../../i18n.js';
+import { FloatingBar } from '../../session/floating-bar.js';
+import { closeDropdown, dropdown, menuSeparator } from '../../views/menu.js';
+import { computerIcon } from '../picker.js';
+import { backButton, button, programIcon, titleOf } from './controls.js';
+import { portraitHome } from './home.js';
+import { backStep } from './model.js';
+import { bufferPicture, portraitOverview } from './overview.js';
+
+export function portraitPages({ root, source, files, getWorkspace, input, folded, save, close, rowActions, rename, signal }) {
+  let page = 'home';
+  let portrait = false;
+  let focused, row;
+  let fromActivity = false;
+  const pictures = new Map();
+  const groupOf = (row) => source.groups.find(({ id }) => id === row?.group);
+  const computerOf = (row) => source.computers.find(({ id }) => id === row?.computer);
+  const hasMenu = () => root.querySelector('.menu:not([hidden])');
+  const settings = () => getWorkspace().showSettings();
+  const home = portraitHome({ source, folded, save, back, settings, select, start, rowActions, rename,
+    activityChanged: (on) => { page = on ? 'activity' : 'home'; refresh(); } });
+  const overview = portraitOverview({ source, back, select, pictures: (id) => {
+    const pane = getWorkspace().openPanes().find((pane) => pane.id === id);
+    return bufferPicture(pane?.term) ?? pictures.get(id);
+  } });
+  const identity = h('button', { class: 'btn text terminal-portrait-identity', type: 'button', 'data-keyboard-focus': true,
+    'aria-label': t('terminal.portrait.overview'), onclick: () => {
+      overview.show(row);
+      page = 'overview';
+      refresh();
+    } });
+  const menu = dropdown('portrait-terminal', button(ICONS.more, t('terminal.portrait.actions')), (item) => [
+    ...rowActions.view(row, item),
+    item(t('terminal.search'), () => { bar.hide(); focused.touch.openSearch(); }, { disabled: !focused?.touch?.canSearch }),
+    focused?.touch?.fontStepper(), item(t('terminal.rename_pane'), () => rename(row), { disabled: !row || row.away }),
+    menuSeparator(), item(t('terminal.putBack'), returnHome, { disabled: !focused }),
+    rowActions.end(row, item),
+  ], { floating: 'top-layer', className: 'menu-scroll terminal-portrait-menu', keyboard: true });
+  const header = h('header', { class: 'terminal-portrait-title' }, backButton(back), identity, menu.el);
+  const bar = new FloatingBar({ el: header, panelOpen: () => !!hasMenu() });
+  menu.el.querySelector('[role="menu"]').addEventListener('beforetoggle', (event) => {
+    if (event.newState === 'closed') bar.hideSoon(1500);
+  });
+  const openStrip = h('div', { class: 'terminal-portrait-pill terminal-portrait-open-strip thin-scrollbar' });
+  const newTerminal = button(ICONS.plus, t('terminal.window_new'), () => {
+    if (!row) return;
+    const group = groupOf(row);
+    start(row.computer, group?.kind === 'other' ? undefined : group?.id);
+  });
+  const tray = h('footer', { class: 'terminal-portrait-tray' }, openStrip,
+    h('div', { class: 'terminal-portrait-pill' }, newTerminal));
+  root.append(home.el, overview.el, header, bar.tab, tray);
+  signal.addEventListener('abort', () => { bar.destroy(); home.destroy(); }, { once: true });
+  root.querySelector('#pane-area').addEventListener('pointerdown', (e) => {
+    if (page === 'terminal' && !hasMenu() && !header.contains(document.activeElement) &&
+        !e.target.closest('button, input, .compose-box')) bar.hide();
+  }, { signal });
+
+  function refreshTray() {
+    const panes = getWorkspace().openPanes();
+    const rows = source.rows;
+    openStrip.replaceChildren(...panes.map((pane) => {
+      const row = rows.find(({ id }) => id === pane.id);
+      if (!row) return null;
+      const control = button('', titleOf(row), () => select(row), { 'aria-pressed': String(focused === pane) });
+      control.append(programIcon(row));
+      return control;
+    }).filter(Boolean));
+    openStrip.hidden = !openStrip.childElementCount;
+    newTerminal.disabled = !row || computerOf(row)?.state.state !== 'ready';
+  }
+
+  function refresh() {
+    const view = portrait ? page : '';
+    if (view) root.dataset.portraitView = view;
+    else delete root.dataset.portraitView;
+    home.show(view);
+    overview.el.hidden = view !== 'overview';
+    if (view === 'overview') overview.refresh();
+    const terminal = view === 'terminal';
+    const entered = terminal && header.hidden;
+    header.hidden = bar.tab.hidden = tray.hidden = !terminal;
+    if (terminal) {
+      const host = computerOf(row);
+      const group = groupOf(row);
+      identity.replaceChildren(programIcon(row), h('span', {},
+        h('bdi', { class: 'tip-text' }, titleOf(row)),
+        host && h('small', { class: 'tip-text' }, group && (group.kind === 'other' ? t('terminal.groupUngrouped') : group.name) + ' · ', svg(computerIcon(host)), host.name)));
+      menu.refresh();
+      refreshTray();
+      if (entered) bar.show();
+    }
+    const active = !files.openPanel && (!portrait || terminal);
+    input.focus(focused, { portrait, active });
+  }
+
+  function select(next) {
+    if (page === 'home' || page === 'activity') fromActivity = page === 'activity';
+    page = 'terminal';
+    getWorkspace().selectTerminal(next, { takeIfHeld: false });
+    refresh();
+  }
+
+  function start(computer, group) {
+    if (page === 'home' || page === 'activity') fromActivity = page === 'activity';
+    page = 'terminal';
+    getWorkspace().startTerminal(computer, { group });
+    refresh();
+  }
+
+  function returnHome() {
+    page = fromActivity ? 'activity' : 'home';
+    getWorkspace().release(focused);
+    refresh();
+  }
+
+  function back() {
+    if (root.querySelector('dialog[open]')) { root.querySelector('dialog[open]').close(); return true; }
+    if (dialogOpen()) { closeDialogs(); return true; }
+    const local = focused?.touch;
+    const menu = hasMenu() || (portrait && local?.interaction?.menu);
+    switch (backStep({ menu, keyboard: input.keyboardOpen, files: files.openPanel,
+      page: portrait ? page : 'home', searching: portrait && home.searching })) {
+      case 'menu': closeDropdown(); local?.interaction?.closeMenu(); bar.hideSoon(1500); break;
+      case 'keyboard': input.closeKeyboard(); break;
+      case 'files': files.hide(); refresh(); break;
+      case 'overview': page = 'terminal'; refresh(); break;
+      case 'terminal': returnHome(); break;
+      case 'search': home.closeSearch(); break;
+      case 'activity': page = 'home'; refresh(); break;
+      case 'computers': close(); return false;
+    }
+    return true;
+  }
+
+  header.hidden = bar.tab.hidden = tray.hidden = true;
+  return { back, refresh,
+    focus(selection) {
+      const previous = focused;
+      ({ pane: focused, row } = selection);
+      if (previous && !focused && (page === 'overview' || page === 'terminal')) page = fromActivity ? 'activity' : 'home';
+      if (focused?.terminal.running && !pictures.has(focused.id)) {
+        const picture = bufferPicture(focused.term);
+        if (picture !== undefined) pictures.set(focused.id, picture);
+      }
+      refresh();
+    },
+    orient(next) {
+      if (next === portrait) return;
+      portrait = next;
+      if (next && focused && page === 'home') page = 'terminal';
+      closeDropdown();
+      refresh();
+      getWorkspace().render();
+    },
+    remember(pane) {
+      const picture = bufferPicture(pane.term);
+      if (picture !== undefined) pictures.set(pane.id, picture);
+    },
+  };
+}
