@@ -5808,9 +5808,9 @@ test('host window components', { timeout: 90000 }, async (t) => {
       await watchSettingsClose();
       await key(dismiss);
       assert.equal(await page.eval("document.getElementById('settings').open"), false);
-      await assertTypingFocus(page, 'body');
-      // The close event dismisses menus asynchronously, so let it finish before reopening Settings.
+      // Let the close event finish dismissing the window's modal surface before checking focus.
       await page.eval('settingsClosed');
+      await assertTypingFocus(page, 'body');
     }
   });
 
