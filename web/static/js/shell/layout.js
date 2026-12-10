@@ -1,13 +1,13 @@
 export const emptyLayout = () => ({ tabs: [], selected: null, waiting: [] });
 
-export const leaves = (tree) => typeof tree === 'number' ? [tree] : [...leaves(tree.first), ...leaves(tree.second)];
+export const leaves = (tree) => typeof tree === 'string' ? [tree] : [...leaves(tree.first), ...leaves(tree.second)];
 export const paneTab = (layout, id) => layout.tabs.find(({ tree }) => leaves(tree).includes(id));
-export const isSplit = (tab) => !!tab && typeof tab.tree !== 'number';
+export const isSplit = (tab) => !!tab && typeof tab.tree !== 'string';
 
 export function paneInDirection(tree, id, direction) {
   const boxes = [];
   function measure(node, left, top, width, height) {
-    if (typeof node === 'number') {
+    if (typeof node === 'string') {
       boxes.push({ id: node, left, top, right: left + width, bottom: top + height });
     } else if (node.direction === 'right') {
       const split = width * node.ratio;
@@ -39,7 +39,7 @@ export function paneInDirection(tree, id, direction) {
 export function paneDivider(tree, id, direction) {
   const axis = direction === 'left' || direction === 'right' ? 'right' : 'down';
   function find(node, path, divider) {
-    if (typeof node === 'number') return node === id ? divider : undefined;
+    if (typeof node === 'string') return node === id ? divider : undefined;
     if (node.direction === axis) divider = { path, ratio: node.ratio };
     return find(node.first, [...path, 'first'], divider) ?? find(node.second, [...path, 'second'], divider);
   }
@@ -49,12 +49,12 @@ export function paneDivider(tree, id, direction) {
 function newTab(pane, tabs) {
   // A tab can keep its ID after the pane it was named for moves away.
   let id = pane;
-  while (tabs.some((tab) => tab.id === id)) id = Math.min(-1, id - 1);
+  while (tabs.some((tab) => tab.id === id)) id = 'tab:' + id;
   return { id, focus: pane, tree: pane };
 }
 
 function prune(tree, live) {
-  if (typeof tree === 'number') return live.delete(tree) ? tree : null;
+  if (typeof tree === 'string') return live.delete(tree) ? tree : null;
   if (!tree || !['right', 'down'].includes(tree.direction)) return null;
   const first = prune(tree.first, live);
   const second = prune(tree.second, live);
@@ -65,25 +65,8 @@ function prune(tree, live) {
 
 export const clampRatio = (ratio) => Number.isFinite(ratio) ? Math.max(.15, Math.min(.85, ratio)) : .5;
 
-export function dragDivider(seam, { start, move, finish }) {
-  let value;
-  seam.onpointerdown = (event) => {
-    if (event.button !== 0 || !event.isPrimary) return;
-    seam.setPointerCapture(event.pointerId);
-    start?.(event);
-  };
-  seam.onpointermove = (event) => {
-    if (seam.hasPointerCapture(event.pointerId)) value = move(event);
-  };
-  seam.onlostpointercapture = () => {
-    const final = value;
-    value = undefined;
-    if (final !== undefined) finish(final);
-  };
-}
-
 function replaceLeaves(tree, replace) {
-  if (typeof tree === 'number') return replace(tree);
+  if (typeof tree === 'string') return replace(tree);
   const first = replaceLeaves(tree.first, replace);
   const second = replaceLeaves(tree.second, replace);
   if (first === null || second === null) return first ?? second;
@@ -136,7 +119,7 @@ export function reduceLayout(layout, event) {
   const { tabs, selected, waiting } = layout;
   switch (event.type) {
     case 'reconcile': {
-      const rows = event.rows.toSorted((a, b) => a.id - b.id);
+      const { rows } = event;
       const live = new Set(rows.map(({ id }) => id));
       const next = [];
       for (const tab of tabs) {

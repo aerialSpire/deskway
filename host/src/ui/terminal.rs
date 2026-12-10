@@ -28,38 +28,46 @@ const IPC_LIMIT: usize = 16 * 1024 * 1024;
 fn asset(path: &str) -> Option<Asset> {
     Some(match path {
         "/terminal.js" => ("text/javascript", include_bytes!("terminal.js")),
-        "/terminal-layout.js" => ("text/javascript", include_bytes!("terminal-layout.js")),
-        "/terminal-card.js" => ("text/javascript", include_bytes!("terminal-card.js")),
-        "/terminal-gutters.js" => ("text/javascript", include_bytes!("terminal-gutters.js")),
-        "/terminal-sidebar.js" => ("text/javascript", include_bytes!("terminal-sidebar.js")),
-        "/terminal-tab-preview.js" => ("text/javascript", include_bytes!("terminal-tab-preview.js")),
-        "/terminal-zoom.js" => ("text/javascript", include_bytes!("terminal-zoom.js")),
-        "/web/static/js/terminal-groups.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-groups.js")),
-        "/terminal-settings.js" => ("text/javascript", include_bytes!("terminal-settings.js")),
-        "/terminal-title.js" => ("text/javascript", include_bytes!("terminal-title.js")),
-        "/terminal-icons/claude-code.svg" => ("image/svg+xml", include_bytes!("terminal-icons/claude-code.svg")),
-        "/terminal-icons/codex.svg" => ("image/svg+xml", include_bytes!("terminal-icons/codex.svg")),
+        "/shell-bridge.js" => ("text/javascript", include_bytes!("shell-bridge.js")),
+        "/shell-chrome.js" => ("text/javascript", include_bytes!("shell-chrome.js")),
+        "/shell-settings.js" => ("text/javascript", include_bytes!("shell-settings.js")),
+        "/js/shell/card.js" => ("text/javascript", include_bytes!("../../../web/static/js/shell/card.js")),
+        "/js/shell/drag.js" => ("text/javascript", include_bytes!("../../../web/static/js/shell/drag.js")),
+        "/js/shell/gutters.js" => ("text/javascript", include_bytes!("../../../web/static/js/shell/gutters.js")),
+        "/js/shell/layout.js" => ("text/javascript", include_bytes!("../../../web/static/js/shell/layout.js")),
+        "/js/shell/pane.js" => ("text/javascript", include_bytes!("../../../web/static/js/shell/pane.js")),
+        "/js/shell/pane-layout.js" => ("text/javascript", include_bytes!("../../../web/static/js/shell/pane-layout.js")),
+        "/js/shell/settings.js" => ("text/javascript", include_bytes!("../../../web/static/js/shell/settings.js")),
+        "/js/shell/settings-view.js" => ("text/javascript", include_bytes!("../../../web/static/js/shell/settings-view.js")),
+        "/js/shell/sidebar.js" => ("text/javascript", include_bytes!("../../../web/static/js/shell/sidebar.js")),
+        "/js/shell/tab-preview.js" => ("text/javascript", include_bytes!("../../../web/static/js/shell/tab-preview.js")),
+        "/js/shell/tabs.js" => ("text/javascript", include_bytes!("../../../web/static/js/shell/tabs.js")),
+        "/js/shell/title.js" => ("text/javascript", include_bytes!("../../../web/static/js/shell/title.js")),
+        "/js/shell/view.js" => ("text/javascript", include_bytes!("../../../web/static/js/shell/view.js")),
+        "/js/shell/workspace.js" => ("text/javascript", include_bytes!("../../../web/static/js/shell/workspace.js")),
+        "/js/shell/zoom.js" => ("text/javascript", include_bytes!("../../../web/static/js/shell/zoom.js")),
+        "/shell.css" => ("text/css", include_bytes!("../../../web/static/shell.css")),
+        "/js/shell/terminal-icons/claude-code.svg" => ("image/svg+xml", include_bytes!("../../../web/static/js/shell/terminal-icons/claude-code.svg")),
+        "/js/shell/terminal-icons/codex.svg" => ("image/svg+xml", include_bytes!("../../../web/static/js/shell/terminal-icons/codex.svg")),
         "/vendor/xterm.css" => ("text/css", include_bytes!("../../../web/static/vendor/xterm.css")),
         "/vendor/xterm.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/xterm.mjs")),
         "/vendor/addon-search.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/addon-search.mjs")),
         "/vendor/addon-fit.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/addon-fit.mjs")),
         "/vendor/addon-unicode11.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/addon-unicode11.mjs")),
         "/js/proto.js" => ("text/javascript", include_bytes!("../../../web/static/js/proto.js")),
+        "/js/terminal-groups.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-groups.js")),
         "/js/terminal-font.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-font.js")),
         "/js/terminal-ime-anchor.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-ime-anchor.js")),
         "/js/terminal-search.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-search.js")),
         "/js/views/hold-menu.js" => ("text/javascript", include_bytes!("../../../web/static/js/views/hold-menu.js")),
         "/js/terminal-unicode.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-unicode.js")),
-        "/web/static/js/terminal-scrollback.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-scrollback.js")),
-        "/web/static/js/terminal-text-size.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-text-size.js")),
+        "/js/terminal-scrollback.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-scrollback.js")),
+        "/js/terminal-text-size.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-text-size.js")),
         "/js/session/credit.js" => ("text/javascript", include_bytes!("../../../web/static/js/session/credit.js")),
         "/js/session/floating.js" => ("text/javascript", include_bytes!("../../../web/static/js/session/floating.js")),
         "/js/session/terminal-channel.js" => ("text/javascript", include_bytes!("../../../web/static/js/session/terminal-channel.js")),
         "/js/session/terminal-interaction.js" => ("text/javascript", include_bytes!("../../../web/static/js/session/terminal-interaction.js")),
         "/js/session/terminal-path.js" => ("text/javascript", include_bytes!("../../../web/static/js/session/terminal-path.js")),
-        "/js/i18n.js" => ("text/javascript", include_bytes!("../../../web/static/js/i18n.js")),
-        "/js/env.js" => ("text/javascript", include_bytes!("../../../web/static/js/env.js")),
-        "/js/language.js" => ("text/javascript", include_bytes!("../../../web/static/js/language.js")),
         "/fonts/MapleMonoNL-Regular.ttf.woff2" => ("font/woff2", include_bytes!("../../../web/static/fonts/MapleMonoNL-Regular.ttf.woff2")),
         "/fonts/MapleMonoNL-Bold.ttf.woff2" => ("font/woff2", include_bytes!("../../../web/static/fonts/MapleMonoNL-Bold.ttf.woff2")),
         "/fonts/MapleMonoNL-Italic.ttf.woff2" => ("font/woff2", include_bytes!("../../../web/static/fonts/MapleMonoNL-Italic.ttf.woff2")),
@@ -116,7 +124,12 @@ mod tests {
                 }
             }
         }
-        assert!(seen.contains("/js/session/terminal-path.js"));
+        assert!(seen.contains("/js/shell/workspace.js") && seen.contains("/js/session/terminal-path.js"));
+        assert_eq!(page_asset("", Some(asset), "/shell.css").headers()["Content-Type"], "text/css; charset=utf-8");
+        for icon in ["claude-code", "codex"] {
+            let path = format!("/js/shell/terminal-icons/{icon}.svg");
+            assert_eq!(page_asset("", Some(asset), &path).headers()["Content-Type"], "image/svg+xml", "{path}");
+        }
     }
 }
 

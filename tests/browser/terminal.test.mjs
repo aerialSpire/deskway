@@ -2517,7 +2517,7 @@ test('host pane errors stay in the pane and support retry and close', { timeout:
   assert.equal(await heading(), lang['terminal.window_new']);
   assert.equal(await page.eval(`document.querySelector(${lit(activeTab + ' .tab-title')}).textContent`), lang['terminal.window_new']);
   await click(activeTab);
-  assert.deepEqual(await savedTrees(), [1]);
+  assert.deepEqual(await savedTrees(), ['1']);
 
   await click(retry);
   const retried = await latestLink();
@@ -2527,7 +2527,7 @@ test('host pane errors stay in the pane and support retry and close', { timeout:
   await message(retried, { t: 'bound', id: 2 });
   assert.equal(await text(), lang['terminal.start_failed']);
   assert.equal(await heading(), lang['terminal.numbered'].replace('{id}', '2'));
-  assert.deepEqual(await savedTrees(), [1, 2]);
+  assert.deepEqual(await savedTrees(), ['1', '2']);
   await message(retried, { t: 'opened', id: 2, replay: 0 });
   assert.equal(await page.eval('!!document.querySelector(' + lit(notice) + ')'), false);
   await page.eval('setTerminalStatus(' + lit([...rows, { id: 2, attached: true, here: true, group: 'other' }]) +
@@ -2840,9 +2840,9 @@ test('the same terminal summaries appear in the tab strip and overflow hover car
     id: index + 1, here: true, attached: true, group: 'other', shell: 'Git Bash',
     custom_name: `Task ${index + 1}`, title: `Output ${index + 1}`,
   }));
-  const layout = { selected: 1, waiting: [], tabs: [
-    { id: 1, focus: 1, tree: { direction: 'right', ratio: .5, first: 1, second: 2 } },
-    ...rows.slice(2).map(({ id }) => ({ id, focus: id, tree: id })),
+  const layout = { selected: '1', waiting: [], tabs: [
+    { id: '1', focus: '1', tree: { direction: 'right', ratio: .5, first: '1', second: '2' } },
+    ...rows.slice(2).map(({ id }) => String(id)).map((id) => ({ id, focus: id, tree: id })),
   ] };
   await loadHost('terminal', 'en', 820, 590);
   await page.eval(`initShell({ saved: ${lit({ version: 1, epoch: 'epoch', layout })}, minWidth: 640 })`);
@@ -2855,8 +2855,18 @@ test('the same terminal summaries appear in the tab strip and overflow hover car
   const summaries = () => page.eval(`Array.from($('tab-preview').querySelectorAll('[role=listitem]'), item =>
     ['.terminal-row-label', '.terminal-row-status-text', '.terminal-row-title', '.tag']
       .map(selector => item.querySelector(selector).textContent))`);
+  const pause = (ms) => page.eval(`new Promise(done => setTimeout(done, ${ms}))`);
   await hover(page, tab + ' .tab-title');
-  await page.until(visible, 'tab strip hover opens the summary');
+  await pause(1500);
+  assert.equal(await page.eval(visible), false, 'passing over a tab shows nothing');
+  await page.until(visible, 'resting on a tab opens the summary');
+  await hover(page, '#tabs [data-tab-id="3"] .tab-title');
+  assert.deepEqual([await page.eval(visible), (await summaries())[0][0]], [true, 'Task 3'], 'the next tab takes over at once');
+  await hover(page, '#panes');
+  assert.equal(await page.eval(visible), false);
+  await hover(page, tab + ' .tab-title');
+  assert.equal(await page.eval(visible), false, 'leaving the strip starts the wait again');
+  await page.until(visible, 'the first tab summary');
   const expected = [['Task 1', 'Idle', 'Output 1', 'Git Bash'], ['Task 2', 'Idle', 'Output 2', 'Git Bash']];
   assert.deepEqual(await summaries(), expected);
   const previewStyles = () => page.eval(`(() => {
@@ -3006,8 +3016,8 @@ test('the host group sidebar resizes with aligned tabs and remembers its width',
   await aligned(240);
   assert.equal((await savedState()).prefs.groupSidebarWidth, null);
 
-  const tree = { direction: 'right', ratio: .5, first: 1, second: 2 };
-  const layout = { tabs: [{ id: 1, focus: 1, tree }], selected: 1, waiting: [] };
+  const tree = { direction: 'right', ratio: .5, first: '1', second: '2' };
+  const layout = { tabs: [{ id: '1', focus: '1', tree }], selected: '1', waiting: [] };
   await mount(1280, { ...saved, layout });
   await aligned(480);
   const split = '#panes > .split';
@@ -3298,9 +3308,9 @@ test('host pane drop zones use thirds, label the outcome and explain refused dro
   const { page, loadHost, loadShell } = await launch(t);
   const width = 1180, height = 760;
   const rows = [1, 2, 3].map((id) => ({ id, here: true, attached: true, group: 'other', title: `Terminal ${id}` }));
-  const layout = { selected: 1, waiting: [], tabs: [
-    { id: 1, focus: 1, tree: { direction: 'right', ratio: .58, first: 1, second: 2 } },
-    { id: 3, focus: 3, tree: 3 },
+  const layout = { selected: '1', waiting: [], tabs: [
+    { id: '1', focus: '1', tree: { direction: 'right', ratio: .58, first: '1', second: '2' } },
+    { id: '3', focus: '3', tree: '3' },
   ] };
   const zones = [
     { zone: 'left', key: 'Left', points: [[.08, .04], [.32, .96], [.17, .50]], direction: 'right', ids: [1, 2] },
@@ -3638,14 +3648,14 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   await page.eval(`document.querySelector(${lit(sidebarRow(2))}).dispatchEvent(
     new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 90 }));`);
   await page.eval(`document.querySelector(${lit(pointMenu + ' .submenu-trigger')}).click()`);
-  assert.equal(await compactMenu('.host-menu.submenu:popover-open'), true);
+  assert.equal(await compactMenu('.menu-scroll.submenu:popover-open'), true);
   assert.ok(await page.eval(`(() => {
     const trigger = document.querySelector(${lit(pointMenu + ' .submenu-trigger')});
-    const first = document.querySelector('.host-menu.submenu:popover-open .menu-item');
+    const first = document.querySelector('.menu-scroll.submenu:popover-open .menu-item');
     const middle = (el) => { const { top, height } = el.getBoundingClientRect(); return top + height / 2; };
     return [trigger.querySelector('span'), trigger.querySelector('svg'), first].every(el => Math.abs(middle(el) - middle(trigger)) <= 1);
   })()`), 'the submenu label, chevron and first item align with the trigger');
-  await page.clickText('.host-menu.submenu:popover-open button', HOST_TEXTS.en['terminal.groupCreateMenu'], { exact: true });
+  await page.clickText('.menu-scroll.submenu:popover-open button', HOST_TEXTS.en['terminal.groupCreateMenu'], { exact: true });
   const draft = '.group-sidebar-name input';
   assert.equal(await page.eval("$('group-name-dialog').matches(':modal') && document.activeElement === $('group-name-field')"), true);
   await page.eval(`(() => {
@@ -3665,7 +3675,7 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
     { bubbles: true, cancelable: true, clientX: 50, clientY: 90 }));
     document.querySelector(${lit(pointMenu + ' .submenu-trigger')}).click();`);
   assert.equal(await page.eval(`(() => {
-    const item = [...document.querySelectorAll('.host-menu.submenu:popover-open .menu-item')]
+    const item = [...document.querySelectorAll('.menu-scroll.submenu:popover-open .menu-item')]
       .find(el => el.textContent.trim() === 'Nightly');
     return !!item && !item.querySelector('.terminal-group-mark');
   })()`), true);
@@ -3793,7 +3803,7 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
 test('the host terminal thumb appears only with scrollback and keeps xterm scrolling', { timeout: 30000 }, async (t) => {
   const { page, loadHost, loadShell } = await launch(t);
   const rows = [{ id: 1, here: true, attached: true }];
-  const layout = { selected: 1, waiting: [], tabs: [{ id: 1, focus: 1, tree: 1 }] };
+  const layout = { selected: '1', waiting: [], tabs: [{ id: '1', focus: '1', tree: '1' }] };
   await loadShell({ width: 800, height: 600, shell: { saved: { version: 1, epoch: 'epoch', layout } }, rows });
   const link = await page.eval("bridge.find((message) => message.cmd === 'connect').id");
   await page.eval(`terminalConnected(${lit(link)})`);
@@ -3836,8 +3846,8 @@ test('the host uses grouped shortcuts and keeps the split layout when zooming a 
   const rows = Array.from({ length: 18 }, (_, i) => ({ id: i + 1, here: true, group: groups[0].id,
     ...(i === 0 ? { program: 'codex', custom_name: 'Build' } : {}),
     ...(i === 1 ? { program: 'claude-code' } : {}) }));
-  const tree = { direction: 'right', ratio: .5, first: 1, second: 2 };
-  const layout = { tabs: [{ id: 1, focus: 1, tree }, { id: 3, focus: 3, tree: 3 }], selected: 1, waiting: [] };
+  const tree = { direction: 'right', ratio: .5, first: '1', second: '2' };
+  const layout = { tabs: [{ id: '1', focus: '1', tree }, { id: '3', focus: '3', tree: '3' }], selected: '1', waiting: [] };
   const saved = { version: 1, epoch: 'epoch', prefs: { groupsExpanded: true, expandedGroups: [groups[0].id] }, layout };
   const keys = (code, modifiers) => page.eval(`document.dispatchEvent(new KeyboardEvent('keydown', ${lit({
     code, ...modifiers, bubbles: true, cancelable: true,
@@ -6067,7 +6077,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await evalClick('window-close');
     assert.equal(await page.eval("bridge.at(-1).cmd"), 'close');
     assert.deepEqual(await terminations(), []);
-    assert.equal(await page.eval("bridge.findLast((m) => m.cmd === 'save').state.layout.tabs[0].tree.second"), 2);
+    assert.equal(await page.eval("bridge.findLast((m) => m.cmd === 'save').state.layout.tabs[0].tree.second"), '2');
 
     // The fixture records window-close IPC without tearing down the webview.
     await mouseClick('#tabs [aria-selected=true] .tab-close');
@@ -6617,9 +6627,9 @@ test('host window components', { timeout: 90000 }, async (t) => {
       { id: 2, attached: true, here: true },
       { id: 3, attached: true, here: true },
     ];
-    const layout = { selected: 1, waiting: [], tabs: [
-      { id: 1, focus: 1, tree: { direction: 'right', ratio: .5, first: 1, second: 2 } },
-      { id: 3, focus: 3, tree: 3 },
+    const layout = { selected: '1', waiting: [], tabs: [
+      { id: '1', focus: '1', tree: { direction: 'right', ratio: .5, first: '1', second: '2' } },
+      { id: '3', focus: '3', tree: '3' },
     ] };
     await page.eval(`initShell({ saved: ${lit({ version: 1, epoch: 'epoch', layout })} });
       setTerminalStatus(${lit(rows)}, false, 'epoch');
@@ -6752,7 +6762,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
 
   await t.test('pane context menu merge flyout accepts pointer and keyboard input', async () => {
     await loadHost('terminal', 'en', 800, 600);
-    const layout = { selected: 1, waiting: [], tabs: [1, 2].map((id) => ({ id, focus: id, tree: id })) };
+    const layout = { selected: '1', waiting: [], tabs: ['1', '2'].map((id) => ({ id, focus: id, tree: id })) };
     const rows = [1, 2].map((id) => ({ id, here: true, attached: id === 1 }));
     await page.eval(`initShell({ saved: ${lit({ version: 1, epoch: 'epoch', layout })} });
       setTerminalStatus(${lit(rows)}, false, 'epoch');`);
@@ -7124,9 +7134,9 @@ test('host window components', { timeout: 90000 }, async (t) => {
       id: i + 1, here: true, attached: true, since: 1, name: 'x', title: 'Program ' + (i + 1),
       program: ['codex', 'claude-code'][i],
     }));
-    const layout = { selected: 1, waiting: [], tabs: [
-      { id: 1, focus: 2, tree: { direction: 'right', ratio: .5, first: 1, second: 2 } },
-      ...rows.slice(2).map(({ id }) => ({ id, focus: id, tree: id })),
+    const layout = { selected: '1', waiting: [], tabs: [
+      { id: '1', focus: '2', tree: { direction: 'right', ratio: .5, first: '1', second: '2' } },
+      ...rows.slice(2).map(({ id }) => String(id)).map((id) => ({ id, focus: id, tree: id })),
     ] };
     await page.eval(`initShell({ saved: ${lit({ version: 1, epoch: 'epoch', layout })} })`);
     const status = () => page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch')`);

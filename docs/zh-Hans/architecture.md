@@ -10,6 +10,6 @@
 
 代理服务通过现有界面管道查询面板是否在线，电脑尚未注册时也会查询。代理以当前登录用户的身份启动面板，最多尝试三次。如果面板始终无法连接，两项服务都会停止。在托盘中确认「退出」并通过管理员权限提示后，也会先停止两项服务，再关闭面板。
 
-浏览器用同一个连接承载桌面、终端和文件视图。主机保留终端、历史输出和分组顺序。浏览器和本机 Deskway Shell 的终端列表共用行内容和状态标记。详见[终端与统一会话](../architecture.md#deskway-shell-and-unified-browser-views)。
+浏览器用同一个连接承载桌面、终端和文件视图。主机保留终端、历史输出和分组顺序。Deskway Shell 窗口嵌入 `web/static/js/shell/` 和 `web/static/shell.css`，浏览器的会话面板也使用其中的终端行组件。本机桥接模块负责传输消息，窗口提供剪贴板、外观和布局保存。详见[终端与统一会话](../architecture.md#deskway-shell-and-unified-browser-views)。
 
 实现和模块索引见[英文架构文档](../architecture.md)，账号和密钥细节见[安全](security.md)。

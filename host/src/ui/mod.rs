@@ -101,7 +101,7 @@ fn component_asset(path: &str) -> Option<Asset> {
         "/js/views/stepper.js" => include_str!("../../../web/static/js/views/stepper.js"),
         "/js/views/tip.js" => include_str!("../../../web/static/js/views/tip.js"),
         "/window-buttons.js" => include_str!("window-buttons.js"),
-        "/confirmation.js" => include_str!("confirmation.js"),
+        "/js/native-confirmation.js" => include_str!("../../../web/static/js/native-confirmation.js"),
         _ => return None,
     };
     Some(("text/javascript", script.as_bytes()))
@@ -1271,7 +1271,7 @@ mod tests {
             assert_eq!(document.headers()["Content-Type"], "text/html; charset=utf-8");
             assert_eq!(document.body().as_ref(), page.as_bytes());
         }
-        for path in ["/appearance.js", "/lang.js", "/page-context.js", "/js/app-feel.js", "/js/dom.js", "/js/focus.js", "/js/confirmation.js", "/confirmation.js", "/window-buttons.js",
+        for path in ["/appearance.js", "/lang.js", "/page-context.js", "/js/app-feel.js", "/js/dom.js", "/js/focus.js", "/js/confirmation.js", "/js/native-confirmation.js", "/window-buttons.js",
             "/js/i18n.js", "/js/env.js", "/js/language.js", "/js/password-field.js", "/js/views/menu.js", "/js/views/stepper.js", "/js/views/tip.js"] {
             assert_eq!(page_asset(panel, None, path).headers()["Content-Type"], "text/javascript; charset=utf-8", "{path}");
         }

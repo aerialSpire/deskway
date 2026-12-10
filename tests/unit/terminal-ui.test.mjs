@@ -2,7 +2,7 @@ import { terminalProgress } from '../../web/static/js/terminal-groups.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { terminalActions, terminalDisconnectActions, terminalTakenNotice } from '../../web/static/js/terminal-ui.js';
-import { fitDirectory, paneTitle } from '../../host/src/ui/terminal-title.js';
+import { fitDirectory, paneTitle } from '../../web/static/js/shell/title.js';
 
 test('pane titles shorten only the home path and keep native separators', () => {
   const cwd = (path, home, windows = false) => paneTitle({ cwd: path }, 'cwd', home, windows);

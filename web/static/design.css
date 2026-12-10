@@ -757,6 +757,25 @@ dialog.dialog::backdrop { background: var(--scrim); }
 .submenu-back > svg { flex: none; transform: rotate(90deg); }
 .menu-item > .terminal-group-mark ~ svg { margin-inline-start: auto; }
 
+.thin-scrollbar, .menu-scroll { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+@supports not (scrollbar-width: thin) {
+  :is(.thin-scrollbar, .menu-scroll)::-webkit-scrollbar { width: var(--s2); height: var(--s2); }
+}
+
+.menu-scroll[popover] {
+  position: fixed; inset: auto; margin: 0; color: var(--ink);
+  overflow: auto; overscroll-behavior: contain;
+}
+.menu-trigger { width: 100%; justify-content: space-between; text-align: start; --btn-pad: var(--s2); }
+.menu-trigger > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+.menu-scroll.compact { font-size: var(--fs-small); }
+.menu-scroll.compact .menu-item { min-height: var(--h-compact); padding-block: var(--s1); }
+
+.menu-item:has(> .menu-hint) { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+
+.menu-hint { flex: none; color: var(--quiet); font-size: var(--fs-caption); white-space: nowrap; }
+
 .tip-surface { border-radius: var(--r-box); background: var(--surface); color: var(--ink); font-size: var(--fs-caption); box-shadow: var(--shadow-float); }
 /* ---- Text that can truncate ---- */
 .tip-text { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

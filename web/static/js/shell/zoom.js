@@ -1,22 +1,21 @@
 // Zooming a pane: the tab's focused pane fills its area while the split layout is kept. The panes it
 // hides wait in a small dock that can be dragged aside, opened as a preview, or restored.
-import { h } from './js/dom.js';
-import { reducedMotion } from './js/env.js';
-import { draggable } from './js/session/floating.js';
-import { terminalIconStack } from './terminal-card.js';
-import { isSplit, leaves } from './terminal-layout.js';
-import { chromeIcon } from './window-buttons.js';
-import { setAttr } from '../../../web/static/js/terminal-groups.js';
+import { h, ICONS, svg } from '../dom.js';
+import { reducedMotion } from '../env.js';
+import { draggable } from '../session/floating.js';
+import { terminalIconStack } from './card.js';
+import { isSplit, leaves } from './layout.js';
+import { setAttr } from '../terminal-groups.js';
 
 function zoomDock(area, { preview, restore, reposition }) {
-  const grip = h('span', { class: 'terminal-zoom-grip', 'aria-hidden': 'true' }, chromeIcon('grip'));
+  const grip = h('span', { class: 'terminal-zoom-grip', 'aria-hidden': 'true' }, svg(ICONS.grip));
   const icons = terminalIconStack();
   const peek = h('button', {
     class: 'btn text mini terminal-zoom-peek', type: 'button', 'data-keyboard-focus': true,
     'aria-haspopup': 'dialog', 'aria-controls': 'tab-preview', 'aria-expanded': 'false',
   }, icons.el);
   const reset = h('button', { class: 'btn icon mini', type: 'button', 'data-keyboard-focus': true },
-    chromeIcon('restorePane'));
+    svg(ICONS.restorePane));
   const dock = h('div', { id: 'terminal-zoom-dock', class: 'tip-surface', hidden: true }, grip, peek, reset);
   area.append(dock);
   peek.onclick = () => preview(peek);

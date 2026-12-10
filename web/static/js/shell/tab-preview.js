@@ -1,8 +1,10 @@
-import { h } from './js/dom.js';
-import { placeTip } from './js/views/tip.js';
-import { keyedViews, setText, syncChildren } from '../../../web/static/js/terminal-groups.js';
+import { h } from '../dom.js';
+import { placeTip } from '../views/tip.js';
+import { keyedViews, setText, syncChildren } from '../terminal-groups.js';
 
-const hoverDelay = 280;
+// Tabs are passed over on the way to other things, so only a rest on one asks for its preview.
+const TAB_REST_MS = 2000;
+const LIST_REST_MS = 280;
 const anchorSelector = '#tabs > [data-tab-id], #tab-picker [data-preview-tab]';
 
 // The terminals of a tab, shown as the sidebar shows them while the pointer rests on the tab or on
@@ -18,9 +20,15 @@ export function terminalTabPreview(cards, select, details) {
     dismiss();
     select(wire);
   } }));
-  let anchor, id, fromMenu, pinned, timer;
+  // While the pointer browses the strip after a preview opened, the next tab shows its own at once.
+  let anchor, id, fromMenu, pinned, timer, browsing = false;
 
   function dismiss() {
+    browsing = false;
+    hide();
+  }
+
+  function hide() {
     clearTimeout(timer);
     anchor?.removeAttribute('aria-details');
     if (pinned) anchor?.setAttribute('aria-expanded', 'false');
@@ -32,7 +40,7 @@ export function terminalTabPreview(cards, select, details) {
   function refresh() {
     if (!anchor) return;
     if (!anchor.isConnected && fromMenu) {
-      anchor = document.querySelector(`#tab-picker [data-preview-tab="${id}"]`);
+      anchor = document.querySelector(`#tab-picker [data-preview-tab="${CSS.escape(id)}"]`);
     }
     if (!anchor?.getClientRects().length) { dismiss(); return; }
     if (!card.matches(':popover-open')) return;
@@ -52,17 +60,21 @@ export function terminalTabPreview(cards, select, details) {
 
   function follow(target) {
     if (pinned || card.contains(target)) return;
+    const strip = target.closest('#tabs');
+    const dragging = document.body.classList.contains('pane-dragging');
+    if (!strip || dragging) browsing = false;
     const next = target.closest(anchorSelector);
-    if (!next || target.closest('.tab-close') || document.body.classList.contains('pane-dragging')) {
-      if (anchor) dismiss();
+    if (!next || dragging || target.closest('.tab-close')) {
+      if (anchor && !(browsing && target === strip)) hide();
       return;
     }
     if (next === anchor) return;
-    dismiss();
+    hide();
     anchor = next;
     fromMenu = next.hasAttribute('data-preview-tab');
-    id = Number(next.dataset.previewTab ?? next.dataset.tabId);
-    timer = setTimeout(open, hoverDelay);
+    id = next.dataset.previewTab ?? next.dataset.tabId;
+    if (browsing) open();
+    else timer = setTimeout(open, fromMenu ? LIST_REST_MS : TAB_REST_MS);
   }
 
   function open() {
@@ -71,6 +83,7 @@ export function terminalTabPreview(cards, select, details) {
     const container = anchor.closest('#tab-picker') ?? document.body;
     if (card.parentElement !== container) container.append(card);
     card.showPopover();
+    browsing = !pinned && !fromMenu;
     refresh();
     card.scrollTop = 0;
   }

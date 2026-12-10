@@ -7,7 +7,8 @@ import { terminalActions, terminalTakenNotice } from '../terminal-ui.js';
 import { dropdown } from '../views/menu.js';
 import { holdToOpen } from '../views/hold-menu.js';
 import { store } from '../env.js';
-import { groupActions, groupCounts, groupHeader, groupHeaderName, groupSections, groupToggle, keyedViews, outputTimes, recordShownOutput, setAttr, setText, syncChildren, terminalRowContent } from '../terminal-groups.js';
+import { groupActions, groupCounts, groupHeader, groupHeaderName, groupSections, groupToggle, keyedViews, outputTimes, recordShownOutput, setAttr, setText, syncChildren } from '../terminal-groups.js';
+import { terminalRow } from '../shell/card.js';
 import { folderPicker } from './folder-picker.js';
 
 export class TerminalList {
@@ -87,7 +88,7 @@ export class TerminalList {
   }
 
   createTerminalRow(id, menuPrefix = 'terminal-row:') {
-    const content = terminalRowContent(h, t);
+    const content = terminalRow();
     const open = h('button', { class: 'btn compact', type: 'button', onclick: () => view.row.run() });
     const end = iconButton(ICONS.close, { size: 'compact', 'aria-label': t('terminal.closeLabel', { id }),
       onclick: () => this.confirmEndTerminal(id) });

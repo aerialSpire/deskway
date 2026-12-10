@@ -1,5 +1,5 @@
-import { DEFAULT_SCROLLBACK, scrollback } from '../../../web/static/js/terminal-scrollback.js';
-import { DEFAULT_TEXT_SIZE, textSize } from '../../../web/static/js/terminal-text-size.js';
+import { DEFAULT_SCROLLBACK, scrollback } from '../terminal-scrollback.js';
+import { DEFAULT_TEXT_SIZE, textSize } from '../terminal-text-size.js';
 
 const modifiers = ['Ctrl', 'Alt', 'Shift', 'Meta'];
 const directions = ['left', 'right', 'up', 'down'];
