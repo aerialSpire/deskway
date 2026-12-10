@@ -268,7 +268,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     const right = button('right', 'splitRight', () => actions.open({ direction: 'right', pane }));
     const down = button('down', 'splitDown', () => actions.open({ direction: 'down', pane }));
     const split = button('split_pane', 'splitRight');
-    const more = button('pane_more', 'moreThin');
+    const more = button('pane_more', 'more');
     const zoom = button('zoom_pane', 'zoomPane', () => actions.zoom(pane));
     zoom.append(svg(ICONS.restorePane));
     const close = button('close_pane', 'closeThin', () => actions.close(pane));

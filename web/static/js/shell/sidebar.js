@@ -202,7 +202,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
   // goes `into` a heading's actions, or into actions of its own on a row. A heading's menu also
   // opens on a touch hold and from the keyboard's menu key (`hold`).
   function withMenu(surface, key, items, { into, hold = false } = {}) {
-    const button = iconButton(svg(ICONS.moreThin), { size: 'compact', 'data-keyboard-focus': hold || undefined });
+    const button = iconButton(ICONS.more, { size: 'compact', 'data-keyboard-focus': hold || undefined });
     const anchored = dropdown(key, button, items, menuOptions);
     const point = dropdown(key, null, items, { ...menuOptions, keyboard: hold });
     const actions = into ? null : h('div', { class: 'terminal-actions' });

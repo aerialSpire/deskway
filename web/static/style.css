@@ -413,10 +413,11 @@ html[data-own-launch] #own-launch {
 /* Quiet text, one line where the view is wide, the path above the actions where it is narrow ([data-narrow], set
    from the view's own width): the same file view is a page, a card beside terminals and a page in portrait. */
 .files-bar {
-  --btn-fs: var(--fs-caption); --btn-h: var(--h-mini); --btn-pad: var(--s2); --line-strong: transparent;
+  --btn-fs: var(--fs-caption); --btn-h: var(--h-mini); --btn-pad: var(--s2); --line-strong: transparent; --more-icon: 14px;
   display: flex; align-items: center; gap: var(--s1); padding: var(--s1) var(--s2) var(--s1) 0;
   border-bottom: 1px solid var(--line);
 }
+[data-touch] .files-bar, [data-touch] .files-list { --more-icon: initial; }
 [data-touch] .files-bar { --btn-fs: var(--fs-small); --btn-h: var(--h-row); }
 [data-narrow] > .files-bar { flex-wrap: wrap; }
 [data-narrow] > .files-bar > .files-path { flex: 1 0 100%; }
@@ -428,7 +429,7 @@ html[data-own-launch] #own-launch {
 .files-path .btn, .files-name, .files-target, .files-mode { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .files-surface > .notice { margin: var(--s2) var(--s3); }
 .files-list {
-  --btn-text: var(--ink); --line: transparent;
+  --btn-text: var(--ink); --line: transparent; --more-icon: 14px;
   flex: 1; min-height: 0; overflow: hidden auto; padding: var(--s1); font-size: var(--fs-small);
 }
 .files-list > .empty { margin: var(--s3); }
@@ -481,6 +482,8 @@ html[data-own-launch] #own-launch {
 [data-narrow] .files-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 var(--s2); line-height: var(--lh-tight); }
 [data-narrow] .files-row.dense { padding-block: var(--s1); }
 [data-narrow] .files-kind.file { display: none; }
+/* The icon stands in the middle of both lines, as the box and the menu do. */
+[data-narrow] .files-label > :first-child { translate: 0 calc(var(--fs-caption) * var(--lh-tight) / 2); }
 [data-narrow] .files-row.sel { grid-template-columns: auto auto minmax(0, 1fr) auto; }
 [data-narrow] .files-label { grid-column: 1 / -2; }
 [data-narrow] .files-row.sel > .files-label { grid-column: 2 / -2; }

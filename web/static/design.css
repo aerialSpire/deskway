@@ -388,6 +388,9 @@ button { cursor: pointer; }
   justify-content: flex-end; padding: 0; border: 0; background: transparent; color: var(--quiet);
 }
 .btn.more::after { content: ""; position: absolute; inset: calc(-1 * var(--s3)) 0; }
+/* Beside page text, and smaller beside the dense text of terminals and files. The drawing ends 1.15 of its 12 units early. */
+.dropdown:has(> .btn.more) { display: flex; align-items: center; }
+.btn.more > svg { width: var(--more-icon, 18px); height: var(--more-icon, 18px); margin-inline-end: calc(var(--more-icon, 18px) * -1.15 / 12); }
 .btn.more:active, .btn.more[aria-expanded="true"] { background: transparent; color: var(--accent); }
 :where(:root:not([data-touch])) .btn.more:enabled:hover { background: transparent; color: var(--ink); }
 :where(:root:not([data-touch])) .btn:enabled:hover, :where(:root:not([data-touch])) a.btn:hover { background: var(--hover); }
@@ -577,6 +580,7 @@ button { cursor: pointer; }
 .terminal-actions > .dropdown { display: flex; }
 .btn.icon-button-compact[aria-expanded="true"] { color: var(--quiet); }
 .btn.icon-button-compact > svg { width: var(--s3); height: var(--s3); }
+.btn.icon-button-compact > svg:has(> .more-dots) { width: 14px; height: 14px; }
 .btn.icon-button-compact > svg > path { vector-effect: non-scaling-stroke; stroke-width: 1.2; }
 /* The chevron path spans x=2–8 of 10 units. Align that glyph's slot to the end of the button. */
 :root { --terminal-disclosure-start: calc(var(--h-inline-icon) - var(--s3) * .6); }

@@ -251,6 +251,8 @@ under its name) and takes larger rows and targets with touch. Its colours come f
 
 Everything beside the tabs (mark, name, picker, **+**) shares the tabs' middle line in every window. Only the
 gear stands with the system's buttons. The sidebar's buttons end on the line where the terminal cards end.
+Every ⋯ menu has one drawing, centred on its row, whose size follows the text beside it: 12 px in a pane heading, 14 px in
+the dense lists of terminals and files, 18 px beside page text and wherever touch is used.
 The tags for a pane's computer and shell are the smallest text of the interface (`--fs-tag`), the same in the
 heading and the sidebar. The selected tab stands out by a lit top edge and its own shadow
 (`--shadow-tab`, `--shadow-tab-capsule`).
