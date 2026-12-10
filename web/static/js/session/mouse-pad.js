@@ -23,6 +23,8 @@ export class MousePad extends PortraitPanel {
     this.button = HAS_TOUCH ? toolButton({ 'aria-pressed': 'false', onclick: () => this.toggle() }, t('tb.mouse')) : null;
   }
 
+  orientation() { return this.s.osk.orientation(); }
+
   build() {
     const p = this.s.pointer;
     const left = h('button', { class: 'btn on-dark pad-btn', type: 'button', 'aria-label': t('pad.leftLabel') }, t('pad.left'));

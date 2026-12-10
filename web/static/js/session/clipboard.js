@@ -318,7 +318,7 @@ export class Clipboard {
 
   async paste(offer) {
     if (this.offer !== offer || !this.canShare() || !this.s.hasCap(CAPS.INPUT) || this.serving) return;
-    if (!this.tapOnly) { pasteKey(this.s); return; }
+    if (!this.tapOnly) { pasteKey({ sink: this.s.keyboard.sink, mac: this.s.device.os === 'macos' }); return; }
     if (this.checking || this.announcing) return;
     this.checking = true;
     try {
@@ -397,9 +397,9 @@ export class Clipboard {
         const { picked } = local;
         if (this.pickedImage === picked && this.canPasteImage()) {
           picked.armTimeout();
-          pasteKey(this.s);
+          pasteKey({ sink: this.s.keyboard.sink, mac: this.s.device.os === 'macos' });
         } else this.endPickedImage(picked, false);
-      } else if (paste && this.offer === paste && this.canShare() && this.s.hasCap(CAPS.INPUT)) pasteKey(this.s);
+      } else if (paste && this.offer === paste && this.canShare() && this.s.hasCap(CAPS.INPUT)) pasteKey({ sink: this.s.keyboard.sink, mac: this.s.device.os === 'macos' });
       else if (local.offer && this.s.hasCap(CAPS.INPUT)) {
         this.offer = local.offer;
         this.ui.drawNote();

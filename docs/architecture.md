@@ -46,12 +46,20 @@ and installed fonts. The Shell and browser use the same translation function wit
 respective catalogs. The shared terminal emulator supplies the font, palette, Unicode support,
 fitting and IME anchor for the Shell workspace and the remote session's Terminal.
 
-The browser terminal tool opens from the computer list as a separate page at \`?terminals\`.
-It uses the Shell workspace and keeps one workspace link per computer. The page saves layout
-and preferences per account in the browser. The aggregate source includes the computer and
-registry run in each terminal and group ID. A lost connection keeps its pane and last rendered
-screen until the link returns. Closing a pane releases the attachment. The Files panel uses the
-same connection as its terminal and the same Files view as the remote session.
+The browser terminal tool opens from the computer list as a separate page at `?terminals`.
+The page owns its workspace links, saved layout, preferences and group folding. The landscape
+workspace and portrait pages share those links and the same live panes. Each terminal and group
+ID includes the computer and registry run. A lost connection keeps its pane and last rendered
+screen until the link returns. Putting a terminal back releases its attachment. The portrait
+overview reads open panes' emulator buffers. The Files view uses the terminal's connection in
+either orientation. Browser Back dismisses one overlay or page at a time through `state.js`.
+
+`session/touch-terminal.js` supplies the keyboard sink, touch gestures, copy mode with held output,
+search, and terminal compose and image sending. The remote session adapts its one attachment in
+`session/terminal-view.js`. The terminal tool binds the same component to its focused pane in
+portrait and when touch input is in use in landscape. The keyboard and its boxes take explicit input
+and layout callbacks. `session/floating-bar.js` owns the reveal tab and the delay shared by the
+desktop toolbar and the portrait terminal title.
 
 A unified peer composes the desktop and workspace handlers under one desk seat. The session
 retains the desk lease when capture is paused. A data-only browser takes a workspace slot.
@@ -958,9 +966,9 @@ js/session/          connections.js (routes session signaling and socket changes
                      workspace-link.js and workspace-state.js (data-only admission, state and
                      readmission after a transient end), session.js (the session's
                      parts put together), desktop.js (picture, controls, Compose Insert and
-                     clipboard image paste), terminal-view.js (emulator,
-                     layout, Compose paste and optional Enter, image cache uploads and path
-                     insertion), terminal-keys.js (keyboard input for the PTY),
+                     clipboard image paste), terminal-view.js (the remote session’s terminal attachment and opening notices),
+                     touch-terminal.js (shared emulator input, gestures, search, copy mode,
+                     Compose and image sending), terminal-keys.js (keyboard input for the PTY),
                      terminal-channel.js (byte stream and credit), terminal-interaction.js (links
                      and selection), terminal-offers.js (terminal file and clipboard requests),
                      data-view.js (the Desktop, Terminal and Files panel), terminal-list.js (the
@@ -991,7 +999,9 @@ js/session/          connections.js (routes session signaling and socket changes
                      displays (also their order and the remembered choice for the detail page),
                      pip (picture in picture)
 js/terminals/        page.js (the controller's terminal tool), picker.js (computer and terminal choice),
-                     files.js (one visible Files panel), settings.js (appearance and shells),
+                     portrait/ (computer groups, activity, terminal chrome and buffer overview),
+                     input.js (keyboard and touch controls for the focused pane),
+                     files.js (one visible Files view), settings.js (appearance and shells),
                      layout.js (initial layout, target computer and sidebar scope),
                      computers.js (workspace sources for the device list, routed terminal
                      actions and retained rows), terminal-ids.js (computer, registry epoch and

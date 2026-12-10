@@ -86,6 +86,17 @@ export function restorePage({ state: entry }) {
   }
 }
 
+// An own window advances through its overlays before leaving the page. One history entry
+// catches the browser's Back gesture, including when a transient overlay has already closed.
+export function ownWindowHistory(name, back, signal) {
+  const guard = { deskway: name, user: state.me?.user };
+  const push = () => history.pushState(guard, '');
+  if (history.state?.deskway !== name) push();
+  window.addEventListener('popstate', ({ state: entry }) => {
+    if (entry?.deskway !== name && back()) push();
+  }, { signal });
+}
+
 export const device = () => state.devices.find((d) => d.id === state.deviceId);
 
 // The list and a computer's page show computers and thumbnails as the server sends them.

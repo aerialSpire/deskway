@@ -1,0 +1,122 @@
+import { byId as $ } from '../dom.js';
+import { Keyboard } from '../session/keyboard.js';
+import { OnscreenKeyboard } from '../session/onscreen-keyboard.js';
+import { TouchTerminal } from '../session/touch-terminal.js';
+
+export function terminalInput({ root, source, files, workspace, signal }) {
+  const stage = $('pane-area');
+  stage.tabIndex = -1;
+  stage.dataset.typingTarget = '';
+  const stack = root.querySelector('.shell-notes');
+  const mounted = new Map();
+  const idleSink = { send: () => false };
+  let pane, sinkView, portrait = false, active = false;
+  const touch = () => active && (portrait || document.documentElement.hasAttribute('data-touch'));
+  const target = () => pane?.touch;
+  const blocked = () => !pane?.terminal.running || pane.screen.inert;
+  const content = () => ({ keyboardSurface: touch() && pane?.screen, keyboardInput: target(), searchFocused: target()?.searchFocused });
+  const osk = new OnscreenKeyboard({ stage, stack, root: () => root, deviceId: 'terminals',
+    mac: () => pane?.terminal.link.device.os === 'macos', keyboard: () => keyboard, content,
+    blocked, ready: () => !blocked(), note: files.notify, transfers: () => access()?.transfers, layout,
+    placeSurface: ({ stage, bottom }) => {
+      if (!portrait && !osk.expanded && !osk.compose.opened) bottom = stage.bottom;
+      root.style.setProperty('--tool-keyboard-room', Math.max(0, stage.bottom - bottom) + 'px');
+    } });
+  const keyboard = new Keyboard({ stage, stack, sink: idleSink, textInput: osk.textInput, blocked,
+    hardware: () => osk.noteHardwareKeyboard(), releaseAll: () => { osk.release(); keyboard.release(); },
+    full: () => true, enabled: touch });
+  keyboard.bind();
+  osk.showManually(false);
+
+  function access() {
+    const id = pane?.terminal.link.device.id;
+    return id && files.access(id);
+  }
+
+  function layout() {
+    osk.layout();
+    root.toggleAttribute('data-keyboard-open', osk.expanded || osk.compose.opened || osk.imeShown);
+    osk.pad?.toggleAttribute('data-landscape-closed', !portrait && !osk.expanded);
+    if (!osk.keypad || !active) root.style.removeProperty('--tool-keyboard-room');
+  }
+
+  function updateMode() {
+    for (const { view, localLinks } of mounted.values()) {
+      const enabled = touch();
+      if (enabled) {
+        localLinks.dispose();
+        view.useTouch(true);
+      } else {
+        view.closeTerminalTools();
+        view.useTouch(false);
+        localLinks.install();
+      }
+      view.emulator.textarea.inert = enabled;
+    }
+    osk.setAvailable(!!(pane && touch() && !blocked()));
+    osk.keypad?.toggleAttribute('inert', blocked());
+    osk.compose.setSending(!!pane?.terminal.stream?.inputPending);
+    osk.refreshActions();
+    layout();
+  }
+  const observer = new MutationObserver(updateMode);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-touch'] });
+  signal.addEventListener('abort', () => { observer.disconnect(); keyboard.destroy(); }, { once: true });
+  window.addEventListener('blur', () => { osk.release(); keyboard.release(); }, { signal });
+
+  return {
+    button: osk.button,
+    get orientation() { return osk.orientation(); },
+    get keyboardOpen() { return osk.expanded || osk.compose.opened; },
+    closeKeyboard() { if (osk.compose.opened) osk.compose.close(true); else osk.toggle(false); },
+    focus(next, options) {
+      const changed = pane !== next;
+      if (changed) {
+        osk.resetActions(target());
+        osk.release();
+        keyboard.release();
+      }
+      pane = next;
+      ({ portrait, active } = options);
+      if (sinkView !== target()) {
+        sinkView = target();
+        keyboard.sink = sinkView?.keyboardSink() ?? idleSink;
+      }
+      updateMode();
+    },
+    mount(pane, { fit, mouseLinks }) {
+      mounted.get(pane)?.localLinks.dispose();
+      const { terminal, term, screen } = pane;
+      const link = terminal.link;
+      const row = () => source.rows.find(({ id }) => id === pane.id);
+      const view = new TouchTerminal({
+        root, stage, screen, el: screen.parentElement, font: term.options.fontSize, fit, terminal,
+        osk: () => osk, keyboard: () => keyboard, os: () => link.device.os,
+        visible: () => active && target() === view && touch(),
+        blocked: () => !terminal.running || screen.inert,
+        searchable: () => terminal.running && !screen.inert,
+        context: () => terminal.running ? pane.id : undefined,
+        imageAccess: () => true, files: () => files.access(link.device.id),
+        canUsePaths: () => terminal.attached && link.channel?.allowed && !!row(),
+        usePath: (action, path) => files.usePath(row(), action, path),
+        canOpenUrl: () => true, openUrl: (url) => window.open(url.href, '_blank', 'noopener,noreferrer'),
+        note: files.notify, saveFont: (size) => workspace().setSize(size),
+      });
+      let mouse;
+      const localLinks = {
+        install() { mouse ??= mouseLinks(); },
+        dispose() { mouse?.dispose(); mouse = undefined; },
+      };
+      if (!touch()) localLinks.install();
+      view.useEmulator(term, { touch: touch() });
+      view.bind();
+      mounted.set(pane, { view, localLinks });
+      return view;
+    },
+    remove(pane) {
+      mounted.get(pane)?.localLinks.dispose();
+      mounted.delete(pane);
+    },
+    layout,
+  };
+}

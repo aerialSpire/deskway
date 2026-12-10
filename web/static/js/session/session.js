@@ -45,11 +45,11 @@ export class Session {
     this.desktopStage = desktop ? h('div', { class: 'desktop-surface', hidden: view !== 'desktop' }) : undefined;
     this.stage = h('div', { class: view === 'terminal' ? 'stage terminal-stage' : 'stage', tabindex: '0', 'data-typing-target': true,
       'aria-label': t(view === 'terminal' ? 'terminal.title' : 'session.screen') }, this.desktopStage, this.stack);
-    this.osk = new OnscreenKeyboard(this);
+    this.osk = this.createOnscreenKeyboard();
     this.desktop = desktop ? new Desktop(this) : null;
     this.workspace = workspace ? new DataView(this, view, target, deviceStatus) : null;
     this.content = view === 'desktop' ? this.desktop : this.workspace;
-    this.keyboard = new Keyboard(this, this.content.keyboardSink());
+    this.keyboard = this.createKeyboard(this.content.keyboardSink());
     const buttons = this.desktop?.buttons ?? this.workspace.buttons;
     for (const button of buttons) if (button && button !== this.osk.button) button.classList.add('desktop-tool');
     this.toolbar = new Toolbar(this, buttons, this.desktop?.picture ?? [], this.workspace?.navigation);
@@ -86,6 +86,19 @@ export class Session {
     if (!this.workspace?.terminal.showWaiting()) this.setWaiting(t('session.connecting'));
 
     this.connect(this.id, force);
+  }
+
+  createOnscreenKeyboard() {
+    return new OnscreenKeyboard({ stage: this.stage, stack: this.stack, root: () => this.root,
+      deviceId: this.device.id, mac: () => this.device.os === 'macos', keyboard: () => this.keyboard,
+      content: () => this.content, blocked: () => this.blocked, ready: () => this.remoteControlsReady(),
+      layout: () => this.layout(), note: (text) => this.note(text), transfers: () => this.workspace?.transfers });
+  }
+
+  createKeyboard(sink) {
+    return new Keyboard({ stage: this.stage, stack: this.stack, sink, textInput: this.osk.textInput,
+      hardware: () => this.osk.noteHardwareKeyboard(), blocked: () => this.blocked,
+      releaseAll: () => this.releaseAll(), full: () => this.toolbar.isFull });
   }
 
   // Full screen at the first tap or key that the browser counts as one (it passes on as usual).

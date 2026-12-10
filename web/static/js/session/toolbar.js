@@ -9,12 +9,13 @@
 // `picture`: the controls of the picture itself (Sharp / Smooth), by the connection status
 // rather than among the input buttons: in a narrow window those fill their own row.
 //
-// Public surface: el, tab, panels, panelKind, isFull, hover (held open while under the mouse),
+// Public surface: el, tab, panels, panelKind, isFull,
 // setRemoteAvailable(ready), addPanel(kind, button, build), togglePanel(kind), closePanel(focus), refreshPanel(kind), placePanels(),
 // show(), hide(), hideSoon(ms), fit(), route(kind, hasDetails), toggleFullscreen(), showAi(device), bind(), destroy().
 import { $dialogs, h, ICONS, svg } from '../dom.js';
 import { aiUsing } from '../views/common.js';
 import { t } from '../i18n.js';
+import { FloatingBar } from './floating-bar.js';
 import { toolButton } from './tool-button.js';
 
 export class Toolbar {
@@ -22,7 +23,6 @@ export class Toolbar {
     this.s = s;
     this.panelKind = null;
     this.isFull = false;
-    this.hover = false;
     this.builders = {};
     this.openPanelHooks = {};
     this.buttons = {};
@@ -55,13 +55,15 @@ export class Toolbar {
     this.el = h('div', { class: 'toolbar' }, this.main, this.aiLine);
     // The tab that brings the bar down is always in sight: it says who controls it too.
     this.tabMark = h('span', { class: 'tab-ai', hidden: true });
-    this.tab = h('button', { class: 'toolbar-tab', 'aria-label': t('tb.showToolbar'), onclick: () => this.show() }, this.tabMark);
+    this.bar = new FloatingBar({ el: this.el, mark: this.tabMark, panelOpen: () => !!this.panelKind,
+      pinned: () => this.s.content.filesVisible || !this.inputStatus.hidden, onShow: () => this.fit() });
+    this.tab = this.bar.tab;
     // Who works here now, to say when that changes.
     this.aiName = '';
   }
 
   get visible() {
-    return this.el.classList.contains('shown') || this.s.root?.classList.contains('files-session');
+    return this.bar.visible || this.s.root?.classList.contains('files-session');
   }
 
   // The device list changed: whether an AI client is using this computer now.
@@ -89,26 +91,8 @@ export class Toolbar {
     const stage = this.s.stage;
     this.onResize = () => this.fit();
     addEventListener('resize', this.onResize);
-    this.tab.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') this.show(); });
-    // It slides away again on its own: after a pause, when the mouse leaves it, after a button
-    // is used, and at once when the remote screen is touched.
-    this.el.addEventListener('pointerenter', (e) => {
-      if (e.pointerType !== 'mouse') return;
-      this.hover = true;
-      clearTimeout(this.timer);
-    });
-    this.el.addEventListener('pointerleave', (e) => {
-      if (e.pointerType !== 'mouse') return;
-      this.hover = false;
-      this.hideSoon(800);
-    });
-    this.el.addEventListener('click', (e) => {
-      // Touch has no "leave", so a tap counts as being done with it.
-      if (e.pointerType !== 'mouse') this.hover = false;
-      this.hideSoon(1500);
-    });
     stage.addEventListener('pointerdown', () => {
-      if (this.el.classList.contains('shown')) this.hide();
+      if (this.bar.visible) this.hide();
       // A floating panel closes when the screen is used.
       this.closePanel(this.s.stage);
     });
@@ -152,7 +136,7 @@ export class Toolbar {
 
   closePanel(focus) {
     if (!this.panelKind) return;
-    if (this.panelKind === 'connection') this.hideSoon(1500);
+    this.hideSoon(1500);
     this.panelExpanded(this.panelKind, false);
     this.panels.replaceChildren();
     this.panelKind = null;
@@ -176,11 +160,9 @@ export class Toolbar {
     this.s.root.style.setProperty('--toolbar-bottom', `${this.el.offsetTop + this.el.offsetHeight}px`);
   }
 
-  show() {
-    this.el.classList.add('shown');
-    this.fit();
-    this.hideSoon(3000);
-  }
+  show() { this.bar.show(); }
+  hide() { this.bar.hide(); }
+  hideSoon(ms) { this.bar.hideSoon(ms); }
 
   // A portrait window stacks the bar: who and how first, the buttons wrapped beneath. A landscape
   // one keeps a single row, its buttons' words small when the row does not fit with the
@@ -195,21 +177,6 @@ export class Toolbar {
       if (tight()) this.el.classList.replace('small', 'stacked');
     }
     this.placePanels();
-  }
-
-  hideSoon(ms) {
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
-      // Still under the mouse: wait for it to leave, which hides it again.
-      if (this.hover || this.panelKind === 'connection') return;
-      this.hide();
-    }, ms);
-  }
-
-  hide() {
-    clearTimeout(this.timer);
-    if (this.s.content.filesVisible || !this.inputStatus.hidden) return;
-    this.el.classList.remove('shown');
   }
 
   setTerminalSending(sending) {
@@ -271,7 +238,7 @@ export class Toolbar {
     this.fullBtn.textContent = this.isFull ? t('tb.exitFull') : t('tb.full');
     this.fullBtn.setAttribute('aria-pressed', this.isFull ? 'true' : 'false');
     if (this.panelKind === 'connection') this.closePanel();
-    if (this.inputStatus.hidden) this.el.classList.remove('shown');
+    if (this.inputStatus.hidden) this.bar.hide({ force: true });
     if (this.visible) this.fit();
     if (!this.isFull && navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
     this.s.stage.focus();
@@ -279,7 +246,7 @@ export class Toolbar {
 
   destroy() {
     const root = this.s.root;
-    clearTimeout(this.timer);
+    this.bar.destroy();
     removeEventListener('resize', this.onResize);
     root.removeEventListener('keydown', this.onKey, true);
     document.removeEventListener('fullscreenchange', this.onFullscreenChange);

@@ -218,6 +218,7 @@
   --r-inline-icon: 3px;
   --r-control: 4px;
   --r-box: 6px;
+  --r-capsule: calc(var(--h-control) / 2);
   --h-inline-icon: 18px;
   --h-control: 44px;
   --h-compact: 32px;
@@ -411,6 +412,11 @@ button { cursor: pointer; }
 }
 :is(.btn:not(.text):not(.icon), .option, .card):is([aria-pressed="true"], [aria-selected="true"], .selected) { border-color: var(--accent); }
 .btn.on-dark:is([aria-pressed="true"], [aria-expanded="true"], .selected) { background: var(--accent); color: var(--on-accent); }
+/* In a floating capsule: round, and filled when chosen. A dot only shows which page is open. */
+.btn.capsule { border-radius: var(--r-capsule); }
+.btn.capsule[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.btn.on-dark.capsule[aria-pressed="true"] { background: var(--dark-key); }
+.btn.text.page-dot { background: transparent; }
 
 /* ---- An option: a bordered choice among a few (displays, ways to add an AI client) ---- */
 .option {
@@ -583,6 +589,7 @@ button { cursor: pointer; }
 .btn.icon-button-compact[aria-expanded="true"] { color: var(--quiet); }
 .btn.icon-button-compact > svg { width: var(--s3); height: var(--s3); }
 .btn.icon-button-compact > svg:has(> .more-dots) { width: 14px; height: 14px; }
+.btn.icon:not(.inline, .compact) > svg:has(> .more-dots) { width: 18px; height: 18px; }
 .btn.icon-button-compact > svg > path { vector-effect: non-scaling-stroke; stroke-width: 1.2; }
 /* The chevron path spans x=2–8 of 10 units. Align that glyph's slot to the end of the button. */
 :root { --terminal-disclosure-start: calc(var(--h-inline-icon) - var(--s3) * .6); }
@@ -634,6 +641,7 @@ button { cursor: pointer; }
 }
 .tag.accent { background: var(--accent-soft); color: var(--accent); }
 .tag.ok { background: var(--ok-soft); color: var(--ok); }
+.tag.warn { background: var(--warn-soft); color: var(--warn); }
 .tag.terminal-shell-tag { flex: none; min-height: 0; padding-inline: var(--s1); font-size: var(--fs-tag); }
 
 /* ---- Spinner ---- */

@@ -79,10 +79,8 @@ export function installTerminalLinks(term, activate) {
 }
 
 export class TerminalInteraction {
-  constructor(view, term) {
-    this.view = view;
-    this.term = term;
-    this.el = view.el;
+  constructor({ el, screen, term, font, setFont, openSelection, canUsePaths, usePath, canOpenUrl, openUrl }) {
+    Object.assign(this, { el, term, font, setFont, openSelection, canUsePaths, usePath, canOpenUrl, openUrl });
     this.points = new Map();
     this.listeners = new AbortController();
     this.bottom = h('button', {
@@ -96,10 +94,10 @@ export class TerminalInteraction {
     ];
     const options = { signal: this.listeners.signal, passive: false };
     const capture = { ...options, capture: true };
-    view.screen.addEventListener('pointerdown', () => { this.held = null; }, capture);
+    screen.addEventListener('pointerdown', () => { this.held = null; }, capture);
     // Keep the long press's trailing mouse events away from xterm.
     for (const type of ['mousedown', 'mouseup', 'click', 'contextmenu']) {
-      view.screen.addEventListener(type, (event) => {
+      screen.addEventListener(type, (event) => {
         const sameTouch = this.held != null && (event.pointerType
           ? event.pointerType === 'touch' && event.pointerId === this.held
           : (event.sourceCapabilities?.firesTouchEvents ?? event.detail > 0));
@@ -146,7 +144,7 @@ export class TerminalInteraction {
     } else if (this.points.size === 2) {
       this.cancelHold();
       this.drag = null;
-      this.pinch = { distance: this.distance(), size: this.view.font };
+      this.pinch = { distance: this.distance(), size: this.font() };
       this.noLinkUntil = Date.now() + 350;
     }
   }
@@ -160,7 +158,7 @@ export class TerminalInteraction {
     if (this.pinch) {
       event.preventDefault();
       if (this.points.size === 2 && this.pinch.distance > 0) {
-        this.view.setFont(this.pinch.size * this.distance() / this.pinch.distance);
+        this.setFont(this.pinch.size * this.distance() / this.pinch.distance);
       }
       return;
     }
@@ -268,7 +266,7 @@ export class TerminalInteraction {
     const link = links(this.term, line, (...args) => this.link(...args)).find(({ range: { start, end } }) =>
       start.y * this.term.cols + start.x <= cell && cell <= end.y * this.term.cols + end.x);
     if (link) { link.activate(event); return; }
-    if (this.view.canUsePaths) {
+    if (this.canUsePaths()) {
       const { text, positions } = logicalLine(this.term, line);
       const under = [...text.matchAll(/\S+/g)].find(({ 0: word, index }) => {
         const start = positions[index], end = positions[index + word.length - 1];
@@ -276,16 +274,16 @@ export class TerminalInteraction {
       });
       if (under && this.openPathMenu(event, under[0])) return;
     }
-    this.view.openSelection();
+    this.openSelection();
   }
 
   link(event, url, value) {
     if (Date.now() < (this.noLinkUntil ?? 0) || this.drag?.active || this.pinch) return;
     event.preventDefault();
     this.closeMenu();
-    const open = this.view.canOpenUrl ? h('button', {
+    const open = this.canOpenUrl() ? h('button', {
       type: 'button', class: 'menu-item', role: 'menuitem',
-      onclick: () => { this.closeMenu(); this.view.openUrl(url); },
+      onclick: () => { this.closeMenu(); this.openUrl(url); },
     }, t('terminal.openLink')) : null;
     const copy = h('button', {
       type: 'button', class: 'menu-item', role: 'menuitem',
@@ -295,13 +293,13 @@ export class TerminalInteraction {
   }
 
   openPathMenu(event, selection) {
-    if (!this.view.canUsePaths) return false;
+    if (!this.canUsePaths()) return false;
     const path = terminalPath(selection);
     if (!path) return false;
     event.preventDefault();
     const actions = terminalPathActions.map(([action, key]) => h('button', {
       type: 'button', class: 'menu-item', role: 'menuitem',
-      onclick: () => { this.closeMenu(); this.view.usePath(action, path); },
+      onclick: () => { this.closeMenu(); this.usePath(action, path); },
     }, t(key)));
     actions.push(h('button', { type: 'button', class: 'menu-item', role: 'menuitem',
       onclick: () => { this.closeMenu(); copyText(selection); },

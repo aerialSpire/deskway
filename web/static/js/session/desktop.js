@@ -12,7 +12,6 @@ import { Clipboard } from './clipboard.js';
 import { Displays } from './displays.js';
 import { Pip } from './pip.js';
 import { noteCard, whyText } from './progress.js';
-import { typeText } from './text-box.js';
 
 const BLOCKABLE = new Set([Control.MOVE, Control.MOVE_BY, Control.BUTTON, Control.KEY, Control.CHAR, Control.WHEEL, Control.TEXT]);
 const INPUT = new Set([...BLOCKABLE, Control.SYNC]);
@@ -163,7 +162,7 @@ export class Desktop {
   get imagesReady() { return !this.blocked && this.s.clip?.canPasteImage(); }
   get imageFormat() { return 'image/png'; }
 
-  sendText(text) { return this.composeContext !== undefined && typeText(this.s, text, { literal: true }); }
+  sendText(text) { return this.composeContext !== undefined && this.s.osk.textInput.typeText(text, { literal: true }); }
 
   async sendImages(images, { finish, signal }) {
     for (const { blob } of images) {

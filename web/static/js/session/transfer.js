@@ -247,7 +247,7 @@ export class Transfers {
       this.progress.draw({ tone: 'bad', label: job.error, actions: job.retry ? [retry] : [], close });
     } else if (ended) {
       const paste = { text: t('clip.paste'), accent: true, run: () => {
-        if (this.s.connected && this.s.hasCap(CAPS.INPUT)) pasteKey(this.s);
+        if (this.s.connected && this.s.hasCap(CAPS.INPUT)) pasteKey({ sink: this.s.keyboard.sink, mac: this.s.device.os === 'macos' });
         this.dismiss();
       } };
       const input = this.s.hasCap(CAPS.INPUT);

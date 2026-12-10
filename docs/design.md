@@ -28,7 +28,7 @@ or shadow is written as a literal anywhere else.
 | Colour, over the remote picture | `--dark` panels, `--dark-solid` the keyboard, `--dark-ink`, `--dark-quiet`, `--dark-key`, `--dark-key-quiet`, `--dark-key-down`, `--dark-hover`, `--dark-press` |
 | Type | `--fs-caption` 12, `--fs-small` 13, `--fs-body` 14, `--fs-subtitle` 16, `--fs-title` 20, `--fs-display` 28. `--lh-body` 1.6, `--lh-tight` 1.4, `--lh-title` 1.25. Weights 300 (light titles and display type), `--w-text` 350 (body and secondary text), and 400 (headings, emphasis and buttons). Items of the dense lists (a terminal in the sidebar, a pane heading, a file) share one definition: `--fs-item` 12 for the name, `--fs-item-detail` 11 for what is known about it, 14 and 12 where the main pointer is a finger, and `--fs-tag` 10 for numbers and tags. `--fs-mini` 11 only where readings must fit and cannot wrap: the gauges on a computer card in a portrait window, and the session toolbar's buttons when its row is tight. Text the person sizes (terminal text, 8 to 32) is content, not interface. |
 | Spacing | `--s1` 4, `--s2` 8, `--s3` 12, `--s4` 16, `--s5` 20, `--s6` 24, `--s8` 32, `--s12` 48 |
-| Radius | `--r-inline-icon` 3 (inline icon buttons), `--r-control` 4 (buttons, inputs, switches, tags), `--r-box` 6 (cards, dialogs, menus, notices, panels); circles use `50%` |
+| Radius | `--r-inline-icon` 3 (inline icon buttons), `--r-control` 4 (buttons, inputs, switches, tags), `--r-box` 6 (cards, dialogs, menus, notices, panels); `--r-capsule` for floating terminal controls, circles use `50%` |
 | Height | `--h-inline-icon` 18 (inline icon buttons), `--h-mini` 24 (buttons in note cards and the control strip), `--h-compact` 32 (in-row actions, the toolbar with a mouse), `--h-row` 40 (menu items), `--h-control` 44 (actions, inputs and dense rows, touch-sized), `--h-list` 64 (rows on pages), `--h-session-note` 28 (the session's note cards) |
 | Width | `--w-session-note` 300 (the session's note cards, in every language and state) |
 | Shadow | `--shadow-card`, `--shadow-card-hover`, `--shadow-card-focus` (a card reached by keyboard), `--shadow-pop` (menus, dialogs, the toolbar), `--shadow-float` (anything over the remote picture), `--shadow-terminal-pop` (dialogs and menus over a terminal pane) |
@@ -256,6 +256,18 @@ the dense lists of terminals and files, 18 px beside page text and wherever touc
 The tags for a pane's computer and shell are the smallest text of the interface (`--fs-tag`), the same in the
 heading and the sidebar. The selected tab stands out by a lit top edge and its own shadow
 (`--shadow-tab`, `--shadow-tab-capsule`).
+
+Touch input in landscape gives the focused pane the shared keyboard and
+gestures, with larger targets on tabs and dividers.
+
+In portrait, computer headings and their foldable groups sit above cards of terminal rows. The
+floating controls open Settings, Search, Filter and Activity. A dot marks waiting activity.
+The terminal fills the page, and its title floats over the emulator. It slides away after the
+same delay as the session toolbar and leaves the shared grey reveal tab. The title opens a
+two-column overview with a page per group and a preview from each open terminal's buffer. The
+terminal switcher sits above the keyboard bar and is hidden while the keyboard is open. Files
+covers the page and Settings scrolls in one column. All controls respect the safe areas and
+the space left by the system keyboard.
 
 The globe on every browser top bar opens the language menu. Its accessible name includes the
 current language, and the menu lists each language in its own name. Panel and setup pass the host language catalog through `host/src/ui/lang.js` to the shared menu.

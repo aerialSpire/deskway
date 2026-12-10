@@ -4,16 +4,6 @@ import { h } from '../dom.js';
 import { fmtSize, t } from '../i18n.js';
 import { Progress } from './progress.js';
 
-// A private OSC 52 write request supplies a base64 UTF-8 value. Ignore reads.
-export function terminalClipboardText(data) {
-  const match = /^(?:c)?;([A-Za-z0-9+/]*={0,2})$/.exec(data);
-  if (!match || match[1].length > 64 * 1024) return null;
-  try {
-    const bytes = Uint8Array.from(atob(match[1]), (char) => char.charCodeAt(0));
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  } catch { return null; }
-}
-
 export class TerminalOffers {
   constructor({ blocked, files, openFiles, visible, device, stack, note }) {
     Object.assign(this, { blocked, files, openFiles, visible, device, stack, note });

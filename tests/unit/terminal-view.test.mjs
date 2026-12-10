@@ -32,7 +32,7 @@ function setup(view = 'files', { queueWrites = false } = {}) {
   const s = {
     connected: true, hasCap: () => true, caps: new Set(), device: {}, waiting: null,
     control: { access: {} },
-    stage: { hidden: view === 'files' }, updateRemoteControls() {}, releaseAll() {},
+    stage: Object.assign(new Element('div'), { hidden: view === 'files', prepend() {} }), stack: new Element('div'), updateRemoteControls() {}, releaseAll() {},
     osk: {},
     get currentView() { return data.currentView; },
     toolbar: { refreshPanel() {} },
@@ -70,8 +70,8 @@ function setup(view = 'files', { queueWrites = false } = {}) {
     input(text) { terminal.stream.input(encoder.encode(text)); }
   }
   class Fitter { fit() {} }
-  const terminal = Object.assign(Object.create(TerminalView.prototype), {
-    s, status: new Element('div'), earlierOutput: new Element('div'), el: new Element('div'), screen: new Element('div'), fitter: new Fitter(), loading: Promise.resolve(),
+  const terminal = Object.assign(new TerminalView(s), {
+    fitter: new Fitter(), loading: Promise.resolve(),
     font: DEFAULT_TEXT_SIZE,
     renderer: {
       mountTerminal: (_screen, { dimensions }) => ({ term: new Emulator(dimensions), fitter: new Fitter() }),

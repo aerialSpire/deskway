@@ -182,3 +182,215 @@ test('the computers page opens one terminal window and shows the icon alone in p
   assert.equal(await page.eval('document.documentElement.scrollWidth'), 390);
   await capture(page, 'computers-portrait');
 });
+
+test('portrait terminal pages keep the same attachment through Back layers and rotation', { timeout: 90000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  const view = (name) => '[data-portrait-view="' + name + '"]';
+  const openRow = (name) => page.clickText('.terminal-portrait-row .list-row', name);
+  await page.metrics(390, 844, true, 1);
+  await loadTerminalTool('en', { portrait: true });
+  await page.until(visible(view('home') + ' .terminal-portrait-row'), 'portrait home');
+  await page.until('!document.querySelector(".terminal-portrait-controls .dot").hidden', 'activity dot');
+  assert.equal(await page.eval('document.querySelectorAll(".xterm").length'), 0);
+  await page.eval('controllerShell.theme("light")');
+  await page.until('document.documentElement.dataset.theme === "light"', 'light appearance');
+  await capture(page, 'portrait-home-light');
+  await page.eval('controllerShell.theme("dark")');
+  await capture(page, 'portrait-home-dark');
+  await page.eval('controllerShell.theme("light")');
+
+  await click(page, '.terminal-portrait-controls button[aria-label="Activity"]');
+  await page.until(visible(view('activity')), 'activity');
+  await page.until('document.querySelector(".terminal-portrait-scroll").textContent.includes("Confirm the test database")', 'latest activity notice');
+  await capture(page, 'portrait-activity-light');
+  await page.eval('controllerShell.theme("dark")');
+  await capture(page, 'portrait-activity-dark');
+  await page.eval('controllerShell.theme("light")');
+  await click(page, '.terminal-portrait-controls button[aria-label="Activity"]');
+  await openRow('Build');
+  await page.until(visible(view('terminal') + ' .pane.focused .xterm'), 'open terminal');
+  await page.until('!document.querySelector(".keypad").inert', 'keyboard ready');
+  await capture(page, 'portrait-terminal-light');
+  await page.eval('controllerShell.theme("dark")');
+  await capture(page, 'portrait-terminal-dark');
+  await page.eval('controllerShell.theme("light")');
+  const sizes = 'controllerShell.events.filter(([, event]) => event.t === "resize").length';
+  const before = await page.eval(sizes);
+  await page.until('!document.querySelector(".terminal-portrait-title").classList.contains("shown")', 'title bar hides');
+  await capture(page, 'portrait-title-hidden');
+  await click(page, '.terminal-tool > .toolbar-tab');
+  await page.until(visible('.terminal-portrait-title.shown'), 'title bar returns');
+  assert.equal(await page.eval(sizes), before, 'title visibility does not resize the terminal');
+
+  await click(page, '.terminal-portrait-identity');
+  await page.until(visible(view('overview') + ' .terminal-portrait-picture pre'), 'overview renders the open buffer');
+  assert.match(await page.eval('document.querySelector(".terminal-portrait-picture pre").textContent'), /\$ Build/);
+  assert.equal(await page.eval('document.querySelectorAll(".terminal-portrait-picture > span").length'), 1);
+  await capture(page, 'portrait-overview-light');
+  await page.eval('controllerShell.theme("dark")');
+  await capture(page, 'portrait-overview-dark');
+  await page.eval('controllerShell.theme("light")');
+  await page.eval('history.back()');
+  await page.until(visible(view('terminal')), 'back from overview');
+  await click(page, '.keypad .kb-expand');
+  await page.until(visible('.terminal-tool[data-keyboard-open]'), 'keyboard opens');
+  await capture(page, 'portrait-keyboard-light');
+  await page.eval('controllerShell.theme("dark")');
+  await capture(page, 'portrait-keyboard-dark');
+  await page.eval('controllerShell.theme("light")');
+  await page.eval(`(() => {
+    const key = document.querySelector('.keypad [data-code="KeyA"]');
+    key.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 2, pointerType: 'touch' }));
+    key.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 2, pointerType: 'touch' }));
+  })()`);
+  await page.until('controllerShell.keys.includes("a")', 'key reaches terminal');
+  await page.eval('history.back()');
+  await page.until('!document.querySelector(".terminal-tool").hasAttribute("data-keyboard-open")', 'Back hides keyboard');
+
+  await click(page, '.terminal-tool > .toolbar-tab');
+  await click(page, '.terminal-portrait-title [aria-haspopup="menu"]');
+  await page.until(visible('.terminal-portrait-title .menu:not([hidden])'), 'terminal menu');
+  await capture(page, 'portrait-terminal-menu');
+  await page.eval('history.back()');
+  await page.until('!document.querySelector(".terminal-portrait-title .menu:not([hidden])")', 'Back hides menu');
+  await click(page, '.terminal-portrait-title [aria-haspopup="menu"]');
+  await page.clickText('.terminal-portrait-title .menu-item', 'View files');
+  await page.until(visible('.shell-files:not([hidden]) .files-surface'), 'full-screen files');
+  await capture(page, 'portrait-files');
+  await page.eval('history.back()');
+  await page.until('!document.querySelector(".shell-files:not([hidden])")', 'Back hides files');
+  await click(page, '.terminal-tool > .toolbar-tab');
+  await click(page, '.terminal-portrait-title [aria-haspopup="menu"]');
+  await page.clickText('.terminal-portrait-title .menu-item', 'Search', { exact: true });
+  assert.equal(await page.eval('document.activeElement.matches(".pane .terminal-search input")'), true);
+  assert.equal(await page.eval('document.querySelector(".terminal-portrait-title").classList.contains("shown")'), false);
+  await click(page, '.terminal-search button[aria-label=Close]');
+
+  const admissions = await page.eval('controllerShell.admissions');
+  const opens = 'controllerShell.events.filter(([, event]) => event.t === "open").length';
+  const opened = await page.eval(opens);
+  await page.metrics(844, 390, true, 1);
+  await page.until(visible('.terminal-tool:not([data-portrait-view]) .pane.focused .xterm'), 'landscape workspace');
+  await page.metrics(390, 844, true, 1);
+  await page.until(visible(view('terminal') + ' .pane.focused .xterm'), 'portrait again');
+  assert.equal(await page.eval('controllerShell.admissions'), admissions);
+  assert.equal(await page.eval(opens), opened);
+  await page.eval('history.back()');
+  await page.until(visible(view('home')), 'Back puts the terminal back');
+  assert.equal(await page.eval('controllerShell.events.some(([, event]) => event.t === "close")'), true);
+});
+
+test('portrait shows a taken terminal, takes it, and ends it after confirmation', { timeout: 45000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(390, 844, true, 1);
+  await loadTerminalTool('en', { portrait: true });
+  await page.until(visible('.terminal-portrait-row'), 'terminal rows');
+  await page.eval('controllerShell.take("first", 1)');
+  await page.clickText('.terminal-portrait-row .list-row', 'Build');
+  await page.until(visible('.pane-taken:not([hidden])'), 'taken overlay');
+  assert.match(await page.eval('document.querySelector(".pane-taken").textContent'), /Other window/);
+  await click(page, '.pane-taken button');
+  await click(page, '#confirm-action');
+  await page.until('controllerShell.events.some(([, event]) => event.t === "open" && event.take && event.holder_rev === 7)', 'take sends the holder revision');
+  await page.until(visible('.pane.focused .xterm'), 'taken terminal opens');
+  await click(page, '.terminal-tool > .toolbar-tab');
+  await click(page, '.terminal-portrait-title [aria-haspopup="menu"]');
+  await page.clickText('.terminal-portrait-title .menu-item', 'End terminal');
+  await page.until(visible('#dialog-root .dialog'), 'end confirmation');
+  await page.clickText('#dialog-root .btn.danger', 'End terminal');
+  await page.until('controllerShell.events.some(([, event]) => event.t === "end-terminal" && event.id === 1)', 'end reaches the host');
+});
+
+test('portrait has no horizontal overflow at 360 px in all three languages', { timeout: 60000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  for (const lang of LANGS) {
+    await page.metrics(360, 640, true, 1);
+    await loadTerminalTool(lang, { portrait: true });
+    await page.until(visible('.terminal-portrait-row'), 'terminal rows in ' + lang);
+    const fits = 'document.documentElement.scrollWidth <= innerWidth && ' +
+      '[...document.querySelectorAll(".terminal-tool, .terminal-portrait-scroll, .terminal-portrait-controls, .terminal-portrait-tiles")]' +
+      '.every(e => e.scrollWidth <= e.clientWidth + 1)';
+    assert.equal(await page.eval(fits), true, lang);
+    await page.eval(`(() => {
+      const root = document.documentElement;
+      const css = getComputedStyle(root);
+      for (const token of ['--fs-caption', '--fs-small', '--fs-body', '--fs-subtitle', '--fs-title']) {
+        root.style.setProperty(token, parseFloat(css.getPropertyValue(token)) * 2 + 'px');
+      }
+    })()`);
+    assert.equal(await page.eval(fits), true, lang + ' at 200% text');
+    await page.clickText('.terminal-portrait-row .list-row', 'Build');
+    await page.until(visible('.pane.focused .xterm'), 'terminal in ' + lang);
+    assert.equal(await page.eval(fits), true, lang);
+  }
+});
+
+test('portrait keeps group folding and shows terminal and computer states', { timeout: 60000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(430, 932, true, 1);
+  await loadTerminalTool('en', { portrait: true });
+  const list = '.terminal-portrait-scroll';
+  const rows = list + ' .list-row';
+  await page.until('document.querySelector(' + lit(list) + ').textContent.includes("Run tests")', 'computer groups');
+  const find = (title) => page.eval('[...document.querySelectorAll(' + lit(rows) + ')].some(e => e.getClientRects().length && e.getAttribute("aria-label") === ' + lit(title) + ')');
+  assert.equal(await page.eval('document.querySelectorAll(".terminal-portrait-computer[data-state=offline]").length'), 1);
+  assert.equal(await page.eval('document.querySelectorAll(".terminal-portrait-computer[data-state=update]").length'), 1);
+  assert.equal(await page.eval('document.querySelectorAll(".terminal-portrait-new").length'), 1);
+  const disclosure = '.terminal-portrait-disclosure';
+  await click(page, disclosure);
+  assert.equal(await find('Build'), false);
+  await loadTerminalTool('en', { portrait: true });
+  await page.until(visible(disclosure + '[aria-expanded=false]'), 'group stays folded after reload');
+  await click(page, disclosure);
+
+  await click(page, '.terminal-portrait-controls button[aria-label=Search]');
+  await page.send('Input.insertText', { text: 'check logs' });
+  assert.equal(await find('Check logs'), true);
+  assert.equal(await find('Build'), false);
+  await click(page, '.terminal-portrait-controls button[aria-label=Search]');
+  await click(page, '.terminal-portrait-controls button[aria-label=Filter]');
+  await page.clickText('.terminal-portrait-menu .menu-item', 'State', { exact: true });
+  await page.clickText('.terminal-portrait-menu .menu-item', 'Waiting', { exact: true });
+  assert.equal(await find('Run tests'), true);
+  assert.equal(await find('Build'), false);
+  await click(page, '.terminal-portrait-controls button[aria-label=Filter]');
+  await page.clickText('.terminal-portrait-menu .menu-item', 'State', { exact: true });
+  await page.clickText('.terminal-portrait-menu .menu-item', 'All states', { exact: true });
+
+  await page.eval(`(() => {
+    const row = document.querySelector(${lit(rows)});
+    const center = row.getBoundingClientRect();
+    row.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', pointerId: 3,
+      clientX: center.left + center.width / 2, clientY: center.top + center.height / 2 }));
+  })()`);
+  await page.until(visible('.terminal-portrait-row .menu:not([hidden])'), 'held press opens row menu');
+  await page.eval('document.dispatchEvent(new PointerEvent("pointerup", { pointerId: 3 }))');
+  await capture(page, 'portrait-row-menu');
+  await page.eval('history.back()');
+  await page.until('!document.querySelector(".terminal-portrait-row .menu:not([hidden])")', 'row menu closes');
+
+  await page.eval('controllerShell.lock("first")');
+  await page.until(visible('.terminal-portrait-computer[data-state=locked] input[type=password]'), 'locked computer');
+  await capture(page, 'portrait-computer-states');
+  await page.clickText(rows, 'Check logs');
+  await page.until(visible('.pane.focused .xterm'), 'open on the second computer');
+  await page.eval('controllerShell.online("second", false); controllerShell.theme("dark");');
+  await page.until(visible('.pane.focused[data-away] .shell-away:not([hidden])'), 'lost connection keeps the last screen');
+  await capture(page, 'portrait-reconnecting-dark');
+});
+
+test('landscape exposes the shared keyboard only for touch input', { timeout: 45000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(844, 390, true, 1);
+  await loadTerminalTool('en', { portrait: true });
+  await page.until(visible('.pane.focused .xterm'), 'focused landscape terminal');
+  const button = '.terminal-tool-keyboard';
+  const displayed = 'document.querySelector(' + lit(button) + ').getClientRects().length > 0';
+  assert.equal(await page.eval(displayed), false);
+  await page.eval('document.dispatchEvent(new PointerEvent("pointermove", { pointerType: "touch" }))');
+  await page.until(displayed, 'touch keyboard control');
+  await click(page, button);
+  await page.until(visible('.keypad:not(.collapsed)'), 'shared landscape keyboard');
+  await page.eval('document.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse" }))');
+  await page.until('!(' + displayed + ') && !document.querySelector(".keypad")', 'mouse layout returns');
+});

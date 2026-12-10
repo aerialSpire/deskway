@@ -37,6 +37,8 @@ const env = {
   restore: () => saved?.version === 1 ? saved : undefined,
   save: (state) => send({ cmd: 'save', state }),
   copy: (text) => send({ cmd: 'copy', text }),
+  // The program runs on this computer as this person, who could write the clipboard anyway.
+  programCopy: (_pane, text) => send({ cmd: 'copy', text }),
   paste: (terminal, insert) => terminal.paste(insert),
   openLink: (url) => send({ cmd: 'open-url', url: url.href }),
 };

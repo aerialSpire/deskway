@@ -6583,6 +6583,8 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await mouseClick(menuItem(1));
     assert.equal(await page.eval("bridge.findLast((m) => m.cmd === 'copy').text.trim()"), 'Copy from this pane');
     assert.equal(await physicalFocus(), true);
+    await write(first, '\x1b]52;c;' + Buffer.from('Copied by a program 你好').toString('base64') + '\x07');
+    await page.until("bridge.findLast((m) => m.cmd === 'copy').text === 'Copied by a program 你好'", 'a program copies with OSC 52');
 
     await rightClick('.pane .xterm-screen');
     await mouseClick(menuItem(4));

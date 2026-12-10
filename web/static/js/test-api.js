@@ -130,8 +130,8 @@ function sessionHandle(s) {
     togglePanel: (kind) => s.toolbar.togglePanel(kind),
     keyboard: (open, { auto = false } = {}) => (auto ? s.osk.openByItself() : s.osk.toggle(open)),
     mousePad: (on) => s.mousePad.toggle(on),
-    showToolbar: (hold = false) => { s.toolbar.show(); s.toolbar.hover = hold; },
-    hideToolbar: () => { s.toolbar.hover = false; s.toolbar.hide(); },
+    showToolbar: (hold = false) => { s.toolbar.show(); s.toolbar.bar.hover = hold; },
+    hideToolbar: () => { s.toolbar.bar.hover = false; s.toolbar.hide(); },
     fullscreen: () => s.toolbar.toggleFullscreen(),
     focus: () => s.stage.focus(),
     // Picture in picture as the browser starts it when the page goes to the background.

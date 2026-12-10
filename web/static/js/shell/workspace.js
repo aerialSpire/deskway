@@ -4,7 +4,8 @@
 // A terminal sends bytes, resizes, takes a holder revision, terminates, renames, reports seen,
 // retries or closes. Its on() handlers receive bound, attached, output(bytes, done), taken,
 // ended, disconnected, failed(why) and sendUnavailable. control(request) returns a promise.
-// env restores and saves state, supplies fonts, clipboard and link actions, confirmation text,
+// env restores and saves state, supplies fonts, clipboard and link actions (programCopy: what a program in a pane
+// copies itself), confirmation text,
 // window chrome hooks, and the appearance and other environment-specific settings rows.
 // Where several computers are shown, env also says: releaseOnClose (closing leaves the terminal running), adoptTerminals
 // (false: terminals the layout does not name stay out of it), initialLayout(rows), targetComputer(request) for a new terminal,
@@ -238,6 +239,7 @@ export function shellWorkspace({ source, env }) {
       }
       tabs.updateCloseTab();
       const row = status(pane.id);
+      if (focused() === pane) env.focusChanged?.({ row, pane });
       if ($('panes').contains(pane.el) && recordPaneOutput(pane, row)) {
         paneView.renderPaneHeading(pane, row);
         sidebar.render();
@@ -282,7 +284,7 @@ export function shellWorkspace({ source, env }) {
     pending = paneView.create(null, { tab: tab?.id, focus: pane?.id ?? tab?.focus, direction, group, computer }, paneEvents);
   }
 
-  function selectGroupTerminal(row) {
+  function selectGroupTerminal(row, { takeIfHeld = true } = {}) {
     dismissed.delete(row.id);
     closeDropdown();
     search.close();
@@ -292,7 +294,7 @@ export function shellWorkspace({ source, env }) {
       change({ type: 'focus', id: row.id });
     } else change({ type: 'open', id: row.id });
     const pane = panes.get(row.id);
-    if (busy(row)) take(pane);
+    if (busy(row) && takeIfHeld) take(pane);
     else pane?.term?.focus();
   }
 
@@ -318,7 +320,7 @@ export function shellWorkspace({ source, env }) {
 
   function showFocus() {
     const pane = focused();
-    env.focusChanged?.(status(pane?.id));
+    env.focusChanged?.({ row: status(pane?.id), pane });
     if (search.term && (search.term !== pane?.term || busy(status(pane.id)))) search.close();
     for (const item of panes.values()) item.el.classList.toggle('focused', item === pane);
   }
@@ -550,7 +552,11 @@ export function shellWorkspace({ source, env }) {
     else if (source.rows && prefs) render();
   }, { signal });
   return {
-    close: closeWindow, checkpoint, selectTerminal: selectGroupTerminal, startTerminal: (computer) => open({ chosen: computer }),
+    close: closeWindow, checkpoint, selectTerminal: selectGroupTerminal,
+    startTerminal: (computer, { group } = {}) => open({ chosen: computer, group }),
+    release: (pane) => { if (pending && !panes.has(pending.id)) disconnect(pending); closePane(pane); },
+    openPanes: () => layout.tabs.flatMap(({ tree }) => leaves(tree)).map((id) => panes.get(id)).filter(Boolean),
+    setSize, showSettings: settings.show, render,
     refresh: sourceChanged,
     destroy() {
       checkpoint();

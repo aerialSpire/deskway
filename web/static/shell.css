@@ -784,8 +784,9 @@ html:has(.shell-view) { color-scheme: light; }
 .terminal-tool .workspace-access { padding: var(--s3); z-index: 3; background: var(--screen); }
 
 /* The files beside the terminals are one more card among them, with the same heading. */
+.shell-files[data-surface] { --surface: var(--screen); }
+.shell-files:not([data-surface]) .pane-computer { color: var(--ink); background: var(--hover); }
 .shell-files {
-  --surface: var(--screen);
   position: relative; display: flex; flex-direction: column; flex: 0 0 var(--shell-files-width); min-width: 0;
   margin: calc(var(--terminal-card-gap) + var(--workspace-top-overlap)) var(--terminal-card-gap) var(--terminal-card-gap) 0;
   color: var(--ink);

@@ -7,7 +7,7 @@ import { FilesView } from '../session/files-view.js';
 import { Progress } from '../session/progress.js';
 import { TerminalOffers } from '../session/terminal-offers.js';
 
-export function terminalFiles({ source, root, computer, width, saveWidth, signal }) {
+export function terminalFiles({ source, root, computer, width, saveWidth, signal, changed }) {
   const tag = computerTag();
   const close = h('button', { class: 'btn on-dark icon inline', type: 'button', 'aria-label': t('common.close'), onclick: hide }, svg(ICONS.closeThin));
   const content = h('div', { class: 'shell-files-content' });
@@ -74,12 +74,14 @@ export function terminalFiles({ source, root, computer, width, saveWidth, signal
     if (content.firstElementChild !== entry.files.el) content.replaceChildren(entry.files.el);
     panel.hidden = false;
     entry.files.show(true);
+    changed();
   }
 
   function hide() {
     active?.files.show(false);
     active = openRequest = undefined;
     panel.hidden = true;
+    changed();
   }
 
   function remove(entry) {
@@ -105,7 +107,15 @@ export function terminalFiles({ source, root, computer, width, saveWidth, signal
   }
 
   return {
-    notify,
+    notify, hide, get openPanel() { return !panel.hidden; },
+    // Beside terminals it is a card in their colours, alone on the page it follows the theme.
+    fullPage(on) {
+      if (on) delete panel.dataset.surface;
+      else panel.dataset.surface = 'dark';
+      close.classList.toggle('on-dark', !on);
+      close.classList.toggle('text', on);
+    },
+    access: (computer) => { const link = source.link(computer); return link && view(link); },
     refresh() {
       for (const entry of views.values()) {
         if (entry.link !== source.link(entry.link.device.id)) remove(entry);
