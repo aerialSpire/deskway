@@ -149,35 +149,37 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_confirmed_write_reports_failures_and_respects_its_deadline() {
-        {
-            let input = PtyInput::start(|bytes| {
-                if bytes == b"y" {
-                    return Err(io::Error::new(io::ErrorKind::BrokenPipe, "terminal closed"));
-                }
-                assert_eq!(bytes.len(), FRAME);
-                Ok(())
-            }, Arc::new(|| {})).unwrap();
-            let mut bytes = vec![b'x'; FRAME];
-            bytes.push(b'y');
-            let error = input.write_confirmed(&bytes, Instant::now() + Duration::from_secs(2)).unwrap_err();
-            assert_eq!(error.kind(), io::ErrorKind::BrokenPipe);
-            assert_eq!(error.to_string(), "terminal closed");
-        }
+    fn a_confirmed_write_reports_failure_of_its_last_frame() {
+        let input = PtyInput::start(|bytes| {
+            if bytes == b"y" {
+                return Err(io::Error::new(io::ErrorKind::BrokenPipe, "terminal closed"));
+            }
+            assert_eq!(bytes.len(), FRAME);
+            Ok(())
+        }, Arc::new(|| {})).unwrap();
+        let mut bytes = vec![b'x'; FRAME];
+        bytes.push(b'y');
+        let error = input.write_confirmed(&bytes, Instant::now() + Duration::from_secs(2)).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::BrokenPipe);
+        assert_eq!(error.to_string(), "terminal closed");
+    }
 
-        {
-            let (release, blocked) = sync_channel::<()>(1);
-            let input = PtyInput::start(move |_| {
-                let _ = blocked.recv();
-                Ok(())
-            }, Arc::new(|| {})).unwrap();
-            let start = Instant::now();
-            let error = input.write_confirmed(b"input", start + Duration::from_millis(50)).unwrap_err();
-            drop(release);
-            assert_eq!(error.kind(), io::ErrorKind::TimedOut);
-            assert!(start.elapsed() < Duration::from_secs(2));
-        }
+    #[test]
+    fn a_confirmed_write_times_out_while_the_native_write_is_blocked() {
+        let (release, blocked) = sync_channel::<()>(1);
+        let input = PtyInput::start(move |_| {
+            let _ = blocked.recv();
+            Ok(())
+        }, Arc::new(|| {})).unwrap();
+        let start = Instant::now();
+        let error = input.write_confirmed(b"input", start + Duration::from_millis(50)).unwrap_err();
+        drop(release);
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        assert!(start.elapsed() < Duration::from_secs(2));
+    }
 
+    #[test]
+    fn a_confirmed_write_waits_for_a_full_queue_to_drain() {
         let timeout = Duration::from_secs(2);
         let (started, writing) = sync_channel(1);
         let (release, blocked) = sync_channel(1);
