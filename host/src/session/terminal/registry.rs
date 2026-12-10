@@ -1889,6 +1889,11 @@ mod tests {
             if allowed {
                 registry.end(session, Release::Lost(Instant::now()));
                 assert_eq!(original.key.revoked(), Some(Reason::Failed));
+                let stranger = registry.admit_user("stranger".into(), "Phone".into(), "other".into(), page.into(), user);
+                let reserved = &stranger.presentation().unwrap().terminals[0];
+                assert!(reserved.status.attached);
+                assert_eq!(reserved.closable, Some(false));
+                assert!(attach(&stranger, Selection::Id { id, take: false }).is_none());
                 let next = registry.admit_user("two".into(), "Phone".into(), cred.into(), page.into(), user);
                 let resumed = attach(&next, Selection::Id { id, take: false }).unwrap();
                 assert_eq!(resumed.key.terminal, original.key.terminal);

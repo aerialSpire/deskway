@@ -95,7 +95,8 @@ export class TerminalStream {
         if (!row) { this.finish(); return; }
         this.bind(row);
         if (this.channel || this.closed) return;
-        if (row.attached && !row.closable && !this.takeover) {
+        // A reservation still looks occupied to the returning session.
+        if (row.attached && !row.closable && !this.takeover && this.returning !== 'pending') {
           if (!this.taken) {
             this.taken = true;
             this.events.taken?.(row.id);
@@ -103,6 +104,7 @@ export class TerminalStream {
           }
           return;
         }
+        if (this.returning === 'refused') return;
       }
     }
     this.attach(workspace);
@@ -117,7 +119,7 @@ export class TerminalStream {
   select(target, { take, holderRev, group, historyAnchor } = {}) {
     if (this.attached && target === this.selection && !take && historyAnchor === undefined) return;
     Object.assign(this, { target, takeover: take, holderRev, group, historyAnchor,
-      failure: undefined, retried: false, refused: undefined, taken: false, ended: false, waitingFor: undefined });
+      failure: undefined, retried: false, refused: undefined, taken: false, ended: false, returning: undefined, waitingFor: undefined });
     if (this.channel) this.release();
   }
 
@@ -137,7 +139,7 @@ export class TerminalStream {
 
   retry() {
     if (this.attached) return;
-    this.failure = this.retried = this.refused = this.waitingFor = undefined;
+    this.failure = this.retried = this.refused = this.returning = this.waitingFor = undefined;
     if (this.channel) this.release({ abandon: true });
     else this.update();
   }
@@ -205,8 +207,9 @@ export class TerminalStream {
   timedOut(phase) {
     if (phase !== this.deadlinePhase) return;
     const id = this.target;
-    const retry = Number.isSafeInteger(id) && !this.retried;
+    const retry = Number.isSafeInteger(id) && !this.retried && !this.returning;
     console.warn(`Terminal open timed out during ${phase} (target ${id === null ? 'new' : id ?? 'default'})${retry ? ', retrying' : ''}`);
+    this.returning = undefined;
     this.retried = true;
     if (!retry) this.failure = 'timeout';
     this.release({ abandon: true });
@@ -216,6 +219,7 @@ export class TerminalStream {
   status(message) {
     const event = terminalEvent(message);
     this.holderRev = this.takeover = this.group = undefined;
+    this.returning = this.returning === 'pending' && message.why === 'open' ? 'refused' : undefined;
     if (event === 'attached') {
       this.opened = true;
       this.target = message.id;
@@ -289,6 +293,9 @@ export class TerminalStream {
 
   transportLost() {
     const channel = this.channel;
+    // The data channel can close before its workspace reports the loss.
+    const wasAttached = !this.switching && channel?.id != null;
+    this.returning = wasAttached || this.returning === 'pending' ? 'pending' : undefined;
     this.target = this.selection;
     if (this.holderRev !== undefined || channel?.phase === 'opening') this.takeover = false;
     if (channel?.phase === 'opening') this.group = undefined;
