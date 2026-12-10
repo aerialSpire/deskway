@@ -102,9 +102,13 @@ export async function launch(t, { webgl = false } = {}) {
       const publish = setTerminalStatus;
       const home = { id: 'ws:home', name: 'Home', kind: 'workspace' };
       window.setTerminalStatus = (list, locked, epoch, groups = []) => {
-        const rows = list?.map((row) => ({ group: home.id, workspace_group: row.group ?? home.id, ...row }));
-        const definitions = rows?.some((row) => row.group === home.id) && !groups.some(({ id }) => id === home.id)
-          ? [...groups, home] : groups;
+        const folders = new Set(groups?.filter(({ kind }) => kind === 'workspace').map(({ id }) => id));
+        const folder = folders.values().next().value ?? home.id;
+        folders.add(home.id);
+        const rows = list?.map(({ group = home.id, workspace_group = group, ...row }) =>
+          ({ ...row, group, workspace_group: folders.has(workspace_group) ? workspace_group : folder }));
+        const definitions = rows?.some((row) => row.group === home.id || row.workspace_group === home.id) && !groups?.some(({ id }) => id === home.id)
+          ? [...(groups ?? []), home] : groups;
         publish(rows, locked, epoch, definitions);
       };
     })()`);

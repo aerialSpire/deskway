@@ -49,13 +49,13 @@ export class TerminalChannel {
     return true;
   }
 
-  size(rows, cols, target, take) {
+  size(rows, cols, target) {
     if (this.phase !== 'ready' && !this.attached) return false;
     const size = `${rows}:${cols}`;
     if (this.lastSize === size) return false;
     if (this.phase === 'ready' && target === undefined) return false;
     if (this.phase === 'ready') return this.start({ t: Msg.OPEN, rows, cols,
-      ...(target === null ? { new: true } : { id: target, ...(take ? { take: true } : {}) }),
+      ...(target === null ? { new: true } : { id: target }),
     });
     return this.resize(rows, cols);
   }

@@ -434,7 +434,7 @@ test('host terminal drags show and send positional group drops from both sources
   const foreign = { id: 'ws:other', name: 'Tools', kind: 'workspace' };
   const groups = [current, destination, own, foreign];
   const rows = [
-    { id: 1, attached: true, here: true, group: current.id, workspace_group: own.id, custom_name: 'Compile', title: 'Compile the app' },
+    { id: 1, attached: true, here: true, group: current.id, custom_name: 'Compile', title: 'Compile the app' },
     { id: 3, group: current.id, custom_name: 'Logs', title: 'Build logs' },
     { id: 4, group: current.id, custom_name: 'Verify', title: 'Verify artifacts' },
     { id: 9, group: destination.id, custom_name: 'Changes', title: 'Inspect changes' },

@@ -18,7 +18,6 @@ globalThis.document = {
 
 const { store } = await import('../../web/static/js/env.js');
 const { Displays, chosenDisplay, rememberDisplay } = await import('../../web/static/js/views/session/displays.js');
-const { openDestination } = await import('../../web/static/js/views/session/file-relay.js');
 
 let ids = 0;
 // A connection to computer `pc1` and everything it talks to; `verdict` is what checking an

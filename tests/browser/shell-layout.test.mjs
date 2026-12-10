@@ -171,7 +171,7 @@ test('the host group sidebar resizes with aligned tabs and remembers its width',
     const frame = await page.eval('sidebarFrames.at(-1)');
     assert.equal(frame.width, width);
     assert.equal(frame.tab, frame.edge);
-    const groups = await page.eval(`Array.from(document.querySelectorAll('.group-sidebar-header'), (header) => {
+    const groups = await page.eval(`Array.from(document.querySelectorAll('section[data-group^="custom:"] .group-sidebar-header'), (header) => {
       const name = header.querySelector('.list-name > .name');
       const count = header.querySelector('.terminal-group-count');
       const alert = header.querySelector('.terminal-group-alerts');
@@ -409,7 +409,8 @@ test('the host uses grouped shortcuts and keeps the split layout when zooming a 
     await page.until(`${scrollEdge}.hasAttribute('data-below')`, 'bottom edge of the expanded list');
     assert.deepEqual(await depth(), ['80px', 'none', '1']);
     await visibleIconAtBottomEdge();
-    assert.equal(await page.eval("$('group-sidebar-list').querySelectorAll('section').length"), 2);
+    assert.deepEqual(await page.eval("[...$('group-sidebar-list').querySelectorAll('section')].map((group) => group.dataset.group)"),
+      [groups[0].id, groups[1].id, homeGroup.id]);
     const zoom = isMac ? { metaKey: true, shiftKey: true } : { altKey: true, shiftKey: true };
     const direct = isMac ? { altKey: true, metaKey: true } : { altKey: true };
     await keys('ArrowRight', direct);
