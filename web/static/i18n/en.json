@@ -1054,6 +1054,8 @@
   "terminal.computerUnavailable": "Unavailable",
   "terminal.retryNow": "Retry now",
   "terminal.computerAway": "Connection to {name} lost. Reconnecting…",
+  "terminal.viewDesktop": "View desktop",
+  "terminal.viewFiles": "View files",
   "terminal.putBack": "Put back",
   "terminal.computerShell": "Shell on {name}",
   "terminal.windowBlocked": "Allow pop-ups to open the desktop in its own window."

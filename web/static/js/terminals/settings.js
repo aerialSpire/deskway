@@ -9,7 +9,7 @@ import { keyedViews, syncChildren } from '../dom-update.js';
 export function terminalSettings(source) {
   const theme = h('div', { class: 'setting-row dense' },
     h('span', { class: 'tip-text', id: 'terminal-theme-label' }, t('appearance.label')));
-  const computers = h('div');
+  const computers = h('div', { class: 'shell-choices' });
   const rows = document.createDocumentFragment();
   rows.append(theme, computers);
   const appearance = browserAppearance();
@@ -35,7 +35,7 @@ export function terminalSettings(source) {
   function update(force = false) {
     chooseTheme ??= settingsPicker('terminal-theme-label', (mode) => { appearance.set(mode); update(); });
     chooseTheme(appearanceOptions(t), appearance.mode);
-    const devices = source.computers;
+    const devices = source.computers.filter(({ id }) => source.link(id)?.channel?.allowed);
     const shown = views(devices.map(({ id }) => id));
     syncChildren(computers, Array.from(shown.values(), ({ el }) => el));
     for (const { id, name } of devices) {

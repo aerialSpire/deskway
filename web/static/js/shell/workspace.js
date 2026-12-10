@@ -6,6 +6,10 @@
 // ended, disconnected, failed(why) and sendUnavailable. control(request) returns a promise.
 // env restores and saves state, supplies fonts, clipboard and link actions, confirmation text,
 // window chrome hooks, and the appearance and other environment-specific settings rows.
+// Where several computers are shown, env also says: releaseOnClose (closing leaves the terminal running), adoptTerminals
+// (false: terminals the layout does not name stay out of it), initialLayout(rows), targetComputer(request) for a new terminal,
+// sidebar (the list in parts, one per computer), tabTitle and tabNumber, terminalItems and selectionItems for menus,
+// computerTag and labelComputer for headings, and updatePane (true: the pane takes no input), paneMounted, paneRemoved.
 import { byId as $, h } from '../dom.js';
 import { t } from '../i18n.js';
 import { TerminalSearch } from '../terminal-search.js';
@@ -57,7 +61,7 @@ export function shellWorkspace({ source, env }) {
     drag: (event, id) => drag.startSidebar(event, id),
   });
   const tabs = terminalTabs({
-    signal, root, displayTitle: env.tabTitle, selectBeforeClose: !env.releaseOnClose, layout: currentLayout, focusedId: () => focused()?.id, describe, cards, canCloseTab, actionTitle, select, closeTab,
+    signal, root, displayTitle: env.tabTitle, numberOf: env.tabNumber, selectBeforeClose: !env.releaseOnClose, layout: currentLayout, focusedId: () => focused()?.id, describe, cards, canCloseTab, actionTitle, select, closeTab,
     selectGroupTerminal, hidden: (tab) => zoom.hidden(tab), canDrag: () => !drag.current, hitRegions, dropTab,
   });
   const preview = tabs.preview;

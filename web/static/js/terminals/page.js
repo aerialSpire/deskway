@@ -1,4 +1,4 @@
-import { $app, byId as $, copyText, h, ICONS, iconButton, spinner, svg } from '../dom.js';
+import { $app, byId as $, copyText, h, ICONS, spinner, svg } from '../dom.js';
 import { CONTROLLER_MAC, standalone, store, windowControlsOverlay } from '../env.js';
 import { dialog, gotIt } from '../dialogs.js';
 import { t } from '../i18n.js';
@@ -83,10 +83,10 @@ export function mountTerminals({ account, observe, deps }) {
   if (CONTROLLER_MAC) root.dataset.mac = '';
   $app.replaceChildren(root);
   const brand = h('div', { class: 'brand shell-brand' }, svg(ICONS.mark), 'Deskway');
-  const back = iconButton(ICONS.titleBack, { size: 'compact', class: 'shell-back', 'aria-label': t('nav.back'), onclick: closeTool });
   const dragSpace = h('span', { class: 'shell-drag-space', 'aria-hidden': 'true' });
-  const captionLine = h('span', { class: 'shell-caption-line', 'aria-hidden': 'true' });
-  const titleBar = h('header', { class: 'hbar' }, back, brand, dragSpace, captionLine);
+  const captionLine = h('span', { class: 'shell-caption-line', 'aria-hidden': 'true' },
+    h('span', { class: 'glow' }), h('span', { class: 'line' }));
+  const titleBar = h('header', { class: 'hbar' }, brand, dragSpace, captionLine);
   root.append(titleBar);
   const settings = terminalSettings(source);
   shellView({ bar: titleBar, afterTabs: dragSpace, afterSettings: captionLine, settingsRows: settings.rows, root });
@@ -153,8 +153,8 @@ export function mountTerminals({ account, observe, deps }) {
       } },
     ]);
     return [menuSeparator(),
-      item(t('workspace.desktop'), () => desktop(row), { disabled: !d || noDesktop(d) }),
-      item(t('files.label'), () => files.open(row), { disabled: !live }),
+      item(t('terminal.viewDesktop'), () => desktop(row), { disabled: !d || noDesktop(d) }),
+      item(t('terminal.viewFiles'), () => files.open(row), { disabled: !live }),
       menuSeparator(),
       pane?.terminal.attached ? item(t('terminal.putBack'), release) : null,
       item(t('terminal.end_terminal'), end, { danger: true, disabled: !live || !row.closable }),
@@ -186,6 +186,11 @@ export function mountTerminals({ account, observe, deps }) {
       name: paneTitle(row, 'program').text || row.shell || terminalNumber(row),
       folder: row.cwd?.split(/[/\\]/).filter(Boolean).at(-1),
     },
+    // Every computer counts its terminals from 1, so a number alone names only the chosen computer's.
+    tabNumber(row) {
+      const name = row.computer !== selection && source.computers.length > 1 && getComputer(row.computer)?.name;
+      return (name ? name + ' ' : '') + terminalNumber(row);
+    },
     sidebar: {
       computer: () => targetComputer({ pane: focus }),
       ungrouped: (computer) => terminalId(computer, source.link(computer)?.channel?.snapshot?.epoch ?? '', 'other'),
@@ -209,7 +214,7 @@ export function mountTerminals({ account, observe, deps }) {
       return path && isReady(row) ? [...terminalPathActions.map(([action, label]) =>
         item(t(label), () => files.usePath(row, action, path))), menuSeparator()] : [];
     },
-    computerTag: () => h('span', { class: 'tag terminal-shell-tag pane-computer terminal-computer-tag' }),
+    computerTag: () => h('span', { class: 'tag terminal-shell-tag pane-computer' }),
     labelComputer(tag, row) {
       const computer = getComputer(row?.computer);
       const name = computer?.name ?? '';

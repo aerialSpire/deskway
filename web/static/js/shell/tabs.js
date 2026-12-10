@@ -8,7 +8,7 @@ import { leaves } from './layout.js';
 import { tabDrag } from './tab-drag.js';
 import { terminalTabPreview } from './tab-preview.js';
 
-export function terminalTabs({ signal, root, displayTitle, selectBeforeClose, layout, focusedId, describe, cards, canCloseTab, actionTitle, select, closeTab,
+export function terminalTabs({ signal, root, displayTitle, numberOf = terminalNumber, selectBeforeClose, layout, focusedId, describe, cards, canCloseTab, actionTitle, select, closeTab,
   selectGroupTerminal, hidden, canDrag, hitRegions, dropTab }) {
   const tabElements = new Map();
   const tabStrip = $('tabs');
@@ -22,7 +22,7 @@ export function terminalTabs({ signal, root, displayTitle, selectBeforeClose, la
     const content = h('span', { class: 'tab-title' });
     ids.forEach((id, index) => {
       const row = describe(id);
-      content.append(index ? ' · ' : '', h('span', { class: busy(row) ? 'warn' : '' }, terminalNumber(row)));
+      content.append(index ? ' · ' : '', h('span', { class: busy(row) ? 'warn' : '' }, numberOf(row)));
     });
     return content;
   }

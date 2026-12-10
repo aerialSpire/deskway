@@ -83,7 +83,7 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
 
   await click(page, '.pane [data-pane-action="pane_more"]');
   await capture(page, 'pane-menu');
-  assert.equal(await clickText('.menu:not([hidden]) .menu-item', 'Files'), true);
+  assert.equal(await clickText('.menu:not([hidden]) .menu-item', 'View files'), true);
   await page.until('document.querySelector(".shell-files .files-list")?.textContent.includes("README.md") && ' +
     'controllerShell.events.some(([pc, m]) => pc === "second" && m.t === "list" && m.path?.at(-1) === btoa("deskway"))',
     'files in the working directory');
@@ -108,7 +108,7 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
   assert.deepEqual(await page.eval('controllerShell.events.filter(([, m]) => m.t === "open" && m.new).map(([pc]) => pc)'), ['first']);
   await capture(page, 'split');
   await click(page, '#gear');
-  await page.until('document.querySelectorAll("[id^=shell-choice-][id$=-value]").length === 3 && ' +
+  await page.until('document.querySelectorAll("[id^=shell-choice-][id$=-value]").length === 2 && ' +
     'document.querySelector("[id^=shell-choice-][id$=-value]").textContent === "PowerShell"', 'per-computer shell settings');
   await capture(page, 'settings');
   await loadTerminalTool('en', { allHeld: true });
@@ -133,6 +133,7 @@ test('terminal title bars and picker fit both themes in every language', { timeo
     await loadTerminalTool(lang);
     await clear();
     await insets(page, { right: 232, height: 32 });
+    assert.equal(await page.eval('document.querySelector(".tab-title").textContent'), overlay ? 'Workstation #1' : 'Build deskway');
     await page.until(visible('.pane .xterm'), 'terminal ready');
     assert.equal(await page.eval('document.querySelector(".terminal-tool").dataset.tabStyle'), overlay ? 'window' : 'capsule', mode);
     assert.equal(await page.eval('document.documentElement.scrollWidth'), width, mode);

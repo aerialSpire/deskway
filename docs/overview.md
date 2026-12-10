@@ -73,7 +73,7 @@ Closing a pane or tab puts the terminal back and leaves its programs running. Cl
 the tool also leaves them running. This browser remembers your layout for the account. To stop the
 programs, choose **End terminal** from the pane or sidebar menu and confirm.
 
-**Files** opens the terminal's current folder in the right panel. **Desktop** opens the computer's
+**View files** opens the terminal's current folder in the right panel. **View desktop** opens the computer's
 remote session in another window. The remote session's **Terminal** section shows the terminals of
 the computer that session is connected to and lets you switch between Desktop, Terminal and Files.
 

@@ -622,12 +622,6 @@ button { cursor: pointer; }
 .tag.accent { background: var(--accent-soft); color: var(--accent); }
 .tag.ok { background: var(--ok-soft); color: var(--ok); }
 .tag.terminal-shell-tag { flex: none; min-height: 0; padding-inline: var(--s1); font-size: var(--fs-mini); }
-.terminal-tool .tag.terminal-shell-tag {
-  display: inline-flex; align-items: center; gap: var(--s1); padding-inline: calc(var(--s1) * 1.5);
-  color: var(--dark-quiet); background: var(--dark-key-quiet); font-size: var(--fs-caption);
-}
-.terminal-tool .tag.terminal-shell-tag.terminal-computer-tag { color: var(--dark-ink); background: var(--dark-hover); }
-.terminal-tool .terminal-computer-tag > svg { width: var(--fs-small); height: var(--fs-small); }
 
 /* ---- Spinner ---- */
 .spinner {

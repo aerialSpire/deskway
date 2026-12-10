@@ -901,7 +901,7 @@ html[data-own-launch] #own-launch {
 }
 .shell-files-content { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .shell-files-content .files-surface { width: 100%; margin: 0; }
-.shell-files-content .files-bar { flex-wrap: wrap; }
+.shell-files-content .files-bar { --btn-pad: var(--s2); flex-wrap: wrap; }
 .shell-files-content .files-path { flex: 1 0 100%; }
 .shell-files-content .files-list { overflow-x: hidden; }
 .shell-files-content .files-selbar { flex-wrap: wrap; }

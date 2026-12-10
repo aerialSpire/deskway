@@ -4,7 +4,7 @@ import { terminalAppIcon, terminalNumber } from '../shell/card.js';
 import { paneTitle } from '../shell/title.js';
 import { dropdown } from '../views/menu.js';
 
-export const computerIcon = (computer) => ICONS[computer?.kind === 'macos' ? 'laptop' : computer ? 'screen' : 'sidebarMode'];
+export const computerIcon = (computer) => ICONS[computer ? { macos: 'laptop', linux: 'server' }[computer.kind] ?? 'screen' : 'sidebarMode'];
 export const computerState = ({ state }) => t({
   connecting: 'common.loading', reconnecting: 'session.reconnecting', locked: 'workspace.locked',
   offline: 'status.offline', unavailable: 'terminal.computerUnavailable',

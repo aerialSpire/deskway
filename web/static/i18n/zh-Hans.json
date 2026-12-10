@@ -1054,6 +1054,8 @@
   "terminal.computerUnavailable": "不可用",
   "terminal.retryNow": "立即重试",
   "terminal.computerAway": "与 {name} 的连接已中断，正在重连…",
+  "terminal.viewDesktop": "查看桌面",
+  "terminal.viewFiles": "查看文件",
   "terminal.putBack": "放回电脑",
   "terminal.computerShell": "{name} 的 Shell",
   "terminal.windowBlocked": "请允许弹出窗口，以便在单独的窗口中打开桌面。"

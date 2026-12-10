@@ -1054,6 +1054,8 @@
   "terminal.computerUnavailable": "無法使用",
   "terminal.retryNow": "立即重試",
   "terminal.computerAway": "與 {name} 的連線已中斷，正在重新連線…",
+  "terminal.viewDesktop": "檢視桌面",
+  "terminal.viewFiles": "檢視檔案",
   "terminal.putBack": "放回電腦",
   "terminal.computerShell": "{name} 的 Shell",
   "terminal.windowBlocked": "請允許彈出式視窗，以便在獨立視窗中開啟桌面。"
