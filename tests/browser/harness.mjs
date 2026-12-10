@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { mkdtemp, readdir, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { extname, join, relative, sep } from 'node:path';
+import { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { lit, Page, spawnHeadlessChrome, waitFor } from '../e2e/harness.mjs';
 
@@ -84,33 +85,76 @@ export async function serveFixtures() {
   };
 }
 
-// WebGL in headless Chrome needs SwiftShader, which slows every page: only the WebGL test asks for it.
-export async function launch(t, { webgl = false } = {}) {
-  const fixtures = await serveFixtures();
-  t.after(fixtures.close);
-  const { url } = fixtures;
+// Node runs each test file in its own process. Contexts isolate its tests without restarting Chrome.
+let fixtureServer;
+const browsers = new Map();
+after(async () => {
+  const stopped = await Promise.allSettled([...browsers.values()].map(async (starting) => {
+    const browser = await starting.catch(() => null);
+    await browser?.close();
+  }));
+  const fixtures = await fixtureServer?.catch(() => null);
+  await fixtures?.close();
+  for (const result of stopped) if (result.status === 'rejected') throw result.reason;
+});
 
+// WebGL in headless Chrome needs SwiftShader, which slows every page: only WebGL tests ask for it.
+async function startBrowser(webgl) {
   const profile = await mkdtemp(join(await realpath(tmpdir()), 'deskway-browser-'));
   const browser = spawnHeadlessChrome(chrome, profile, 0, webgl ? ['--enable-unsafe-swiftshader'] : []);
-  let launchError, page;
+  let launchError, root;
   browser.on('error', (error) => { launchError = error; });
   const exited = new Promise((resolve) => browser.once('close', resolve));
-  t.after(async () => {
-    if (page && browser.exitCode === null) await page.send('Browser.close').catch(() => browser.kill());
-    else browser.kill();
+  const close = async () => {
+    if (root?.ws.readyState === WebSocket.OPEN && browser.exitCode === null) {
+      await root.send('Browser.close').catch(() => browser.kill());
+    } else browser.kill();
     await exited;
-    page?.ws.close();
+    root?.ws.close();
     await rm(profile, { recursive: true, force: true, maxRetries: 6 });
+  };
+  let port;
+  try {
+    const [devtoolsPort, path] = await waitFor(async () => {
+      if (launchError) throw launchError;
+      if (browser.exitCode !== null) throw new Error(`Chrome exited with ${browser.exitCode}`);
+      const contents = await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => '');
+      const endpoint = contents.trim().split(/\r?\n/);
+      return endpoint.length === 2 && endpoint;
+    }, 'Chrome DevTools');
+    port = devtoolsPort;
+    root = await Page.open({ webSocketDebuggerUrl: `ws://127.0.0.1:${port}${path}` });
+  } catch (error) {
+    await close();
+    throw error;
+  }
+  return {
+    root, close,
+    async newPage(browserContextId, url) {
+      const { result: { targetId } } = await root.send('Target.createTarget', { url, browserContextId });
+      const target = await waitFor(async () => {
+        const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+        return targets.find((entry) => entry.id === targetId);
+      }, 'Chrome page target');
+      return Page.open(target);
+    },
+  };
+}
+
+export async function launch(t, { webgl = false } = {}) {
+  fixtureServer ??= serveFixtures();
+  if (!browsers.has(webgl)) browsers.set(webgl, startBrowser(webgl));
+  const [fixtures, { root, newPage }] = await Promise.all([fixtureServer, browsers.get(webgl)]);
+  const { url } = fixtures;
+  const { result: { browserContextId } } = await root.send('Target.createBrowserContext', { disposeOnDetach: true });
+  const pages = [];
+  t.after(async () => {
+    for (const page of pages) page.ws.close();
+    const { error } = await root.send('Target.disposeBrowserContext', { browserContextId });
+    if (error) throw new Error(error.message);
   });
-  const port = await waitFor(async () => {
-    if (launchError) throw launchError;
-    if (browser.exitCode !== null) throw new Error(`Chrome exited with ${browser.exitCode}`);
-    const contents = await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => '');
-    return contents.split('\n')[0];
-  }, 'Chrome DevTools');
-  const targets = async () => (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-  const target = await waitFor(async () => (await targets()).find((entry) => entry.type === 'page'), 'Chrome page target');
-  page = await Page.open(target);
+  const page = await newPage(browserContextId, 'about:blank');
+  pages.push(page);
   await page.metrics(390, 844, true);
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   let loadNumber = 0;
@@ -187,9 +231,8 @@ export async function launch(t, { webgl = false } = {}) {
       await page.until(`location.href === ${lit(visit.href)} && !!window.fixture?.${attach ? 'term' : 'revealed'}`, 'terminal fixture');
     },
     async openPreferences() {
-      const { result: { targetId } } = await page.send('Target.createTarget', { url });
-      const tab = await Page.open((await targets()).find((target) => target.id === targetId));
-      t.after(() => tab.ws.close());
+      const tab = await newPage(browserContextId, url);
+      pages.push(tab);
       await tab.until('!!window.fixture?.term', 'preferences fixture');
       await tab.eval('fixture.showPreferences()');
       return tab;
