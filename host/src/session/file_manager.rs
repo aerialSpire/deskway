@@ -113,7 +113,6 @@ impl FileManager {
         }
         None
     }
-
 }
 
 impl Drop for FileManager {
