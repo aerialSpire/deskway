@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyLayout, leaves, paneDivider, paneInDirection, reduceLayout } from '../../web/static/js/shell/layout.js';
 import { chord, defaults, preferences, shellSelection, shortcutFor } from '../../web/static/js/shell/settings.js';
+import { firstLayout, sidebarScope, terminalComputer } from '../../web/static/js/terminals/layout.js';
+import { terminalId } from '../../web/static/js/terminals/terminal-ids.js';
 
 test('external shells append without focus and busy panes return after their tab closes', () => {
   const ordered = reduceLayout(emptyLayout(), { type: 'reconcile', rows: [{ id: 'zeta' }, { id: 'alpha' }, { id: 'beta' }] });
@@ -152,4 +154,30 @@ test('the shell select shows the last read choice until a new snapshot arrives',
     assert.deepEqual(shellSelection(snapshot, pending), { choices: snapshot?.shells ?? [], current, disabled });
   }
   assert.equal(defaults(false).shell, undefined);
+});
+
+test('the controller starts with the most recently used free terminal and does not adopt unlisted panes', () => {
+  const rows = [
+    { id: 'old', since: 11 }, { id: 'recent', left: 40, last_output: 16 },
+    { id: 'held', last_output: 95, attached: true }, { id: 'away', left: 99, away: true },
+  ];
+  const chosen = firstLayout(rows);
+  assert.equal(chosen.selected, 'recent');
+  assert.deepEqual(firstLayout(rows.slice(2)), emptyLayout());
+  assert.deepEqual(reduceLayout(chosen, { type: 'reconcile', rows, adopt: false }), chosen);
+  assert.deepEqual(reduceLayout(chosen, { type: 'reconcile', rows: rows.slice(2), adopt: false }), emptyLayout());
+});
+
+test('computer selection scopes the sidebar and splits and groups keep their own computer', () => {
+  const computers = [{ id: 'a', ready: true }, { id: 'b', ready: true }, { id: 'off', ready: false }];
+  const pane = { computer: 'a' };
+  const group = { computer: 'b', id: terminalId('b', 'epoch', 'group') };
+  const target = (options) => terminalComputer({ pane, computers, ...options });
+  assert.equal(target({ scope: 'b' }), 'b');
+  assert.equal(target({ scope: 'b', direction: 'right' }), 'a');
+  assert.equal(target({ group: group.id, scope: 'a' }), 'b');
+  assert.equal(target({ scope: 'off' }), undefined);
+  assert.equal(target({ scope: null }), 'a');
+  assert.deepEqual(sidebarScope('b', computers, [pane], [group]), [{ id: 'b', rows: [], groups: [group] }]);
+  assert.deepEqual(sidebarScope(null, computers, [pane], [group]).map(({ id }) => id), ['a', 'b', 'off']);
 });

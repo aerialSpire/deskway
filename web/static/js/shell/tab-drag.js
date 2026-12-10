@@ -5,7 +5,7 @@ const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
 const EDGE_SCROLL = 48;
 const SCROLL_SPEED = .8;
 
-export function tabDrag(strip, { canStart, select, dismissPreview, hitRegions, reveal, finish }) {
+export function tabDrag(strip, { canStart, select, dismissPreview, hitRegions, reveal, finish, signal }) {
   let drag;
 
   strip.addEventListener('pointerdown', (event) => {
@@ -134,7 +134,7 @@ export function tabDrag(strip, { canStart, select, dismissPreview, hitRegions, r
     hitRegions();
   }
 
-  window.addEventListener('blur', cancel);
+  window.addEventListener('blur', cancel, { signal });
   function cancel() {
     if (drag?.pointer) drag.pointer.stop();
     else if (drag?.active) settle(false);

@@ -254,6 +254,7 @@ test('a shown terminal binds while occupied, takes on request, and reattaches wh
     taken: () => messages.push('taken'), ended: () => messages.push('ended'), failed: (why) => messages.push(why), output: (_, done) => done(),
   });
   const terminal = () => link.connection.pc.channels[CHANNEL.TERMINAL];
+  await settle();
   assert.deepEqual(messages, [['bound', id], 'taken']);
   stream.take(6);
   assert.deepEqual(terminal().sent, []);

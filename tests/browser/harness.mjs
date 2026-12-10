@@ -19,6 +19,8 @@ export async function serveFixtures() {
   const files = new Map([
     ['/terminal.html', fileURLToPath(new URL('./terminal.html', import.meta.url))],
     ['/terminal-fixture.mjs', fileURLToPath(new URL('./terminal-fixture.mjs', import.meta.url))],
+    ['/controller-shell-fixture.mjs', fileURLToPath(new URL('./controller-shell-fixture.mjs', import.meta.url))],
+    ['/connection-fakes.mjs', fileURLToPath(new URL('../unit/connection-fakes.mjs', import.meta.url))],
     ['/proto/password-unicode.js', fileURLToPath(new URL('../../proto/password-unicode.js', import.meta.url))],
   ]);
   for (const file of await readdir(staticRoot, { recursive: true, withFileTypes: true })) {
@@ -34,6 +36,13 @@ export async function serveFixtures() {
   const hostDesign = await readFile(join(staticRoot, 'design-host.css'), 'utf8');
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
+    if (url.pathname === '/controller-shell.html') {
+      const page = await readFile(join(staticRoot, 'index.html'), 'utf8');
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page
+        .replace('</head>', '<link rel="stylesheet" href="/shell.css"><link rel="stylesheet" href="/vendor/xterm.css"></head>')
+        .replace('src="js/main.js"', 'src="/controller-shell-fixture.mjs"'));
+      return;
+    }
     const name = url.pathname.match(/^\/host\/src\/ui\/(\w+)\.html$/)?.[1];
     if (hostPages.has(name)) {
       const requested = url.searchParams.get('lang');
@@ -114,6 +123,15 @@ export async function launch(t, { webgl = false } = {}) {
   };
   return {
     page, loadHost,
+    async loadTerminalTool(lang = 'en', { allHeld = false } = {}) {
+      const visit = new URL('controller-shell.html', url);
+      visit.searchParams.set('lang', lang);
+      if (allHeld) visit.searchParams.set('held', '1');
+      visit.searchParams.set('run', ++loadNumber);
+      await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+      await page.send('Page.navigate', { url: visit.href });
+      await page.until('location.href === ' + lit(visit.href) + ' && !!window.controllerShell', 'controller terminal fixture');
+    },
     // The Shell window, started with `initShell(shell)`, showing `rows` in `groups` when given.
     async loadShell({ lang = 'en', width, height, scale, shell = {}, rows, groups, epoch = 'epoch' }) {
       await loadHost('terminal', lang, width, height, scale);

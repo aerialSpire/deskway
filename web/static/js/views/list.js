@@ -1,6 +1,7 @@
 // Home: the account's computers, with their previews and vitals.
-import { $app, h, loading, emptyState } from '../dom.js';
+import { $app, h, loading, emptyState, svg, ICONS } from '../dom.js';
 import { holdToOpen } from './hold-menu.js';
+import { openTerminalWindow } from '../windows.js';
 import { t } from '../i18n.js';
 import { state, navigate } from '../state.js';
 import { statusOf, statusLine, staleNote, thumbFor, thumbPlaceholder, pageHead, updateNote, hereTag } from './common.js';
@@ -18,7 +19,8 @@ export function renderList() {
     ? h('div', { class: 'grid' }, state.devices.map(card))
     : emptyState(t('list.emptyText'), { title: t('list.emptyTitle') });
   $app.replaceChildren(h('div', { class: 'page', 'data-page': 'list' },
-    pageHead(accountMenu()), h('h1', { class: 'visually-hidden' }, t('nav.myComputers')), updateNote(), stale, count, body));
+    pageHead(accountMenu(), null, { first: h('button', { class: 'btn text terminal-tool-entry', type: 'button',
+      'aria-label': t('terminal.label'), onclick: openTerminalWindow }, svg(ICONS.terminal), h('span', {}, t('terminal.label'))) }), h('h1', { class: 'visually-hidden' }, t('nav.myComputers')), updateNote(), stale, count, body));
 }
 
 // A computer: anywhere on its card opens it (its name is the button, stretched over the card);

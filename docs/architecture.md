@@ -43,7 +43,15 @@ the browser's session panel. `js/terminal-groups.js` supplies group headings and
 translates source operations to native messages and uses `TerminalChannel` for framing and
 credit. The window supplies caption controls, saved state, clipboard access, links, appearance,
 and installed fonts. The Shell and browser use the same translation function with their
-respective catalogs.
+respective catalogs. The shared terminal emulator supplies the font, palette, Unicode support,
+fitting and IME anchor for the Shell workspace and the remote session's Terminal.
+
+The browser terminal tool opens from the computer list as a separate page at \`?terminals\`.
+It uses the Shell workspace and keeps one workspace link per computer. The page saves layout
+and preferences per account in the browser. The aggregate source includes the computer and
+registry run in each terminal and group ID. A lost connection keeps its pane and last rendered
+screen until the link returns. Closing a pane releases the attachment. The Files panel uses the
+same connection as its terminal and the same Files view as the remote session.
 
 A unified peer composes the desktop and workspace handlers under one desk seat. The session
 retains the desk lease when capture is paused. A data-only browser takes a workspace slot.
@@ -919,8 +927,8 @@ js/auth-messages.js  the strings that are signed, MACed or hashed; pure, checked
 js/host-key.js       password derivation and authenticated computer messages
 js/controller-login.js, js/login-keys.js  password sign-in and per-login key storage
 js/pwa.js            the offline shell's worker and the browser's install prompt
-js/windows.js        each computer in a window of its own, when the device chose so (?computer=
-                     <id>; the windows find each other over a BroadcastChannel)
+js/windows.js        opens and focuses the terminal tool (?terminals) and each computer's own
+                     window (?computer=<id>) using the same BroadcastChannel
 js/own-launch.js     a computer window's cover while its session opens
 js/page-head.js      the computer window marker and the theme before the first paint
 js/appearance.js    shared appearance resolution and system changes; the browser saves its
@@ -982,7 +990,10 @@ js/session/          connections.js (routes session signaling and socket changes
                      (the progress card), floating (dragging and remembered places), toolbar,
                      displays (also their order and the remembered choice for the detail page),
                      pip (picture in picture)
-js/terminals/        computers.js (workspace sources for the device list, routed terminal
+js/terminals/        page.js (the controller's terminal tool), picker.js (computer and terminal choice),
+                     files.js (one visible Files panel), settings.js (appearance and shells),
+                     layout.js (initial layout, target computer and sidebar scope),
+                     computers.js (workspace sources for the device list, routed terminal
                      actions and retained rows), terminal-ids.js (computer, registry epoch and
                      host ID in opaque row and group IDs), terminal-stream.js (terminal
                      attachment, takeover and reattachment over a workspace link)
@@ -996,7 +1007,8 @@ design.css           every design token and shared component (docs/design.md); t
 style.css            the client's page and session layout, in those tokens only
 fonts/               Inter Variable for the UI and four Maple Mono NL faces for Terminal;
                      the host serves the same terminal faces from its embedded assets
-js/terminal-font.js  waits for regular and bold or returns the system stack, shared by both terminals
+js/terminal-font.js  waits for regular and bold or returns the system stack
+js/terminal-emulator.js  shared xterm setup, appearance, fitting and WebGL fallback
 vendor/              upstream xterm.js modules and stylesheet for Terminal, and qrcode-generator
                      for the Scan to open dialog
 ```

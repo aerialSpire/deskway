@@ -8,14 +8,17 @@ import { leaves } from './layout.js';
 import { tabDrag } from './tab-drag.js';
 import { terminalTabPreview } from './tab-preview.js';
 
-export function terminalTabs({ layout, focusedId, describe, cards, canCloseTab, actionTitle, select, closeTab,
+export function terminalTabs({ signal, root, displayTitle, selectBeforeClose, layout, focusedId, describe, cards, canCloseTab, actionTitle, select, closeTab,
   selectGroupTerminal, hidden, canDrag, hitRegions, dropTab }) {
   const tabElements = new Map();
   const tabStrip = $('tabs');
   const titleBar = tabStrip.closest('.hbar');
   let drawn;
 
-  function tabLabel(ids) {
+  function tabLabel(ids, focus = ids[0]) {
+    const title = displayTitle?.(describe(focus));
+    if (title) return h('span', { class: 'tab-title' }, h('span', {}, title.name),
+      ...(title.folder ? [' ', h('small', {}, title.folder)] : []));
     const content = h('span', { class: 'tab-title' });
     ids.forEach((id, index) => {
       const row = describe(id);
@@ -30,16 +33,16 @@ export function terminalTabs({ layout, focusedId, describe, cards, canCloseTab, 
   function tabDisplay() {
     const icons = terminalIconStack();
     const el = h('span', { class: 'tab-display' }, icons.el, h('span', { class: 'tab-title' }));
-    return { el, update(ids) {
+    return { el, update(ids, focus) {
       icons.update(iconsOf(ids));
-      const label = tabLabel(ids);
+      const label = tabLabel(ids, focus);
       if (!el.lastElementChild.isEqualNode(label)) el.lastElementChild.replaceWith(label);
     } };
   }
 
   function tabPickerItem(item, tab) {
     const display = tabDisplay();
-    display.update(leaves(tab.tree));
+    display.update(leaves(tab.tree), tab.focus);
     const entry = item(display.el, () => select(tab.id));
     entry.dataset.previewTab = tab.id;
     entry.dataset.ownTip = '';
@@ -53,11 +56,11 @@ export function terminalTabs({ layout, focusedId, describe, cards, canCloseTab, 
     if (!tab) return;
     const ids = onlyHidden ? hidden(tab) : leaves(tab.tree);
     if (!ids.length) return;
-    return { title: onlyHidden ? t('terminal.zoom_hidden') : tabLabel(ids).textContent, selected: focusedId(),
+    return { title: onlyHidden ? t('terminal.zoom_hidden') : tabLabel(ids, tab.focus).textContent, selected: focusedId(),
       rows: cards.describe(ids.map((id) => describe(id))) };
-  });
+  }, { root, signal });
   const drag = tabDrag(tabStrip, { canStart: canDrag, select, dismissPreview: tabPreview.dismiss, hitRegions,
-    reveal: overflow, finish: dropTab });
+    reveal: overflow, finish: dropTab, signal });
   const tabMenu = dropdown('tab-list', tabList, (item) => layout().tabs.map((tab) => tabPickerItem(item, tab)),
     { floating: 'top-layer', verticalAnchor: titleBar, className: 'menu-scroll', compact: true });
   tabMenu.el.id = 'tab-picker';
@@ -71,7 +74,7 @@ export function terminalTabs({ layout, focusedId, describe, cards, canCloseTab, 
     const display = tabDisplay();
     const close = h('button', { class: 'btn icon inline tab-close', type: 'button' }, svg(ICONS.closeThin));
     close.onclick = () => {
-      if (layout().selected !== id) select(id);
+      if (selectBeforeClose && layout().selected !== id) select(id);
       closeTab(layout().tabs.find((tab) => tab.id === id));
     };
     // The tab preview shows the full text of a tab's terminals.
@@ -94,10 +97,10 @@ export function terminalTabs({ layout, focusedId, describe, cards, canCloseTab, 
         if (drawn) playOnce(view.el, 'entering', 'tab-in');
         tabElements.set(id, view);
       }
-      view.display.update(leaves(tab.tree));
+      view.display.update(leaves(tab.tree), tab.focus);
       setAttr(view.el, 'aria-selected', active);
       setAttr(view.close, 'aria-label', t('terminal.close_tab'));
-      view.close.classList.toggle('on-dark', active);
+      view.close.classList.toggle('on-dark', active && !displayTitle?.(describe(tab.focus)));
       return view.el;
     });
     for (const id of tabElements.keys()) if (!tabs.some((tab) => tab.id === id)) tabElements.delete(id);

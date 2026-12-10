@@ -206,13 +206,13 @@ window.fixture = {
   },
   openPathSuggestions(os, options) {
     const manager = this.connectPathSuggestions(os, options);
-    this.pathView = { manager, s: { device: { os } } };
+    this.pathView = { manager, device: { os } };
     this.openedPath = null;
     FilesView.prototype.pathDialog.call(this.pathView, (keys) => { this.openedPath = keys; });
   },
   reconnectPathSuggestions(options) {
     this.pathManager.channel.close();
-    this.pathView.manager = this.connectPathSuggestions(this.pathView.s.device.os, options);
+    this.pathView.manager = this.connectPathSuggestions(this.pathView.device.os, options);
   },
   terminalFiles() {
     const events = this.fileEvents = [];

@@ -1,10 +1,7 @@
-import { Terminal } from '../../vendor/xterm.mjs';
-import { FitAddon } from '../../vendor/addon-fit.mjs';
+import { fitTerminal, mountTerminal, terminalRenderer } from '../terminal-emulator.js';
 import { h, ICONS, svg } from '../dom.js';
 import { t } from '../i18n.js';
-import { loadTerminalFont, terminalFont } from '../terminal-font.js';
-import { TerminalImeAnchor } from '../terminal-ime-anchor.js';
-import { enableUnicode11 } from '../terminal-unicode.js';
+import { terminalFont } from '../terminal-font.js';
 import { installTerminalLinks } from '../session/terminal-interaction.js';
 import { dropdown, menuSeparator } from '../views/menu.js';
 import { setAttr, setText } from '../dom-update.js';
@@ -70,12 +67,11 @@ function localTerminalLinks(screen, term, env) {
   };
 }
 
-export function terminalPanes({ source, env, sample, prefs, rowOf, describeTitle, cards, search, actions }) {
+export function terminalPanes({ source, env, root, sample, prefs, rowOf, describeTitle, cards, search, actions }) {
   let menuPane;
   const zoomAction = (pane) => actions.isZoomed(pane) ? 'zoom_pane_out' : 'zoom_pane_in';
   function fit(pane) {
-    if (!pane.screen.clientWidth || !pane.screen.clientHeight || !pane.fit) return;
-    pane.fit.fit();
+    if (!fitTerminal(pane.screen, pane.fit)) return;
     pane.terminal?.resize({ rows: pane.term.rows, cols: pane.term.cols });
   }
 
@@ -91,25 +87,13 @@ export function terminalPanes({ source, env, sample, prefs, rowOf, describeTitle
     if (search.term === pane.term) search.close();
     pane.terminalLinks?.dispose();
     pane.term?.dispose();
-    // Read the Shell palette even when a new pane is mounted before it enters the document.
-    const css = getComputedStyle(document.body);
-    const color = (name) => css.getPropertyValue(name).trim();
-    const fontFamily = terminalFont(prefs().family, pane.shippedFont);
-    sample.style.fontFamily = fontFamily;
-    const term = new Terminal({
-      allowProposedApi: true,
-      scrollback: prefs().scrollback, fontFamily, fontSize: prefs().size, rightClickSelectsWord: false,
-      theme: { background: color('--screen'), foreground: color('--dark-ink'), cursor: color('--dark-ink'),
-        selectionBackground: color('--dark-key-down'), scrollbarSliderBackground: color('--dark-key'),
-        scrollbarSliderHoverBackground: color('--dark-key-down'), scrollbarSliderActiveBackground: color('--dark-quiet') },
-    });
-    const fitter = new FitAddon();
-    term.loadAddon(fitter);
-    enableUnicode11(term);
-    term.open(pane.screen);
+    const { term, fitter } = mountTerminal(pane.screen, { family: prefs().family, shippedFont: pane.shippedFont,
+      size: prefs().size, scrollback: prefs().scrollback, paletteRoot: document.body,
+      scrollbar: true, rightClickSelectsWord: false, WebglAddon: pane.WebglAddon });
+    sample.style.fontFamily = term.options.fontFamily;
     paintTerminalGutters(term);
-    term.loadAddon(new TerminalImeAnchor());
     Object.assign(pane, { term, fit: fitter, terminalLinks: localTerminalLinks(pane.screen, term, env) });
+    env.paneMounted?.(pane);
     term.onSelectionChange(() => { if (menuPane === pane) contextMenu.refresh(); });
     term.onData((value) => pane.terminal?.send(encoder.encode(value)));
     term.onBinary((value) => pane.terminal?.send(Uint8Array.from(value, (char) => char.charCodeAt(0))));
@@ -151,13 +135,13 @@ export function terminalPanes({ source, env, sample, prefs, rowOf, describeTitle
 
     function prepare({ current } = {}) {
       if (!current) return mount(pane);
-      return loadTerminalFont().then((font) => {
+      return terminalRenderer(env.webgl).then(({ shippedFont, WebglAddon }) => {
         if (!current()) return;
-        pane.shippedFont = font;
+        Object.assign(pane, { shippedFont, WebglAddon });
         return mount(pane);
       });
     }
-    pane.terminal = source.open({ id: target ? null : id, group: target?.group, size: prepare });
+    pane.terminal = source.open({ id: target ? null : id, group: target?.group, computer: target?.computer, size: prepare });
     pane.terminal.on({
       bound(result) {
         pane.provisional = false;
@@ -206,6 +190,7 @@ export function terminalPanes({ source, env, sample, prefs, rowOf, describeTitle
     }
     if (search.term === pane.term) search.close();
     pane.closed = true;
+    env.paneRemoved?.(pane);
     pane.terminal.close();
     pane.terminalLinks?.dispose();
     pane.term?.dispose();
@@ -215,10 +200,11 @@ export function terminalPanes({ source, env, sample, prefs, rowOf, describeTitle
 
   function update(pane, row, visible) {
     pane.el.dataset.paneId = pane.id;
+    const blocked = env.updatePane?.(pane, row);
     const taken = !!busy(row);
-    const regained = pane.screen.inert && !taken;
-    pane.screen.inert = taken;
-    pane.overlay.hidden = !taken;
+    const regained = pane.screen.inert && !taken && !blocked;
+    pane.screen.inert = taken || !!blocked;
+    pane.overlay.hidden = !taken || !!blocked;
     pane.who.textContent = row ? t('terminal.window_using', { device: row.name, id: row.number }) : '';
     pane.button.textContent = t('terminal.window_take');
     pane.label.hidden = !visible;
@@ -279,8 +265,8 @@ export function terminalPanes({ source, env, sample, prefs, rowOf, describeTitle
       if (run) action.onclick = run;
       return action;
     };
-    const right = button('right', 'splitRight', () => actions.open('right', pane));
-    const down = button('down', 'splitDown', () => actions.open('down', pane));
+    const right = button('right', 'splitRight', () => actions.open({ direction: 'right', pane }));
+    const down = button('down', 'splitDown', () => actions.open({ direction: 'down', pane }));
     const split = button('split_pane', 'splitRight');
     const more = button('pane_more', 'moreThin');
     const zoom = button('zoom_pane', 'zoomPane', () => actions.zoom(pane));
@@ -302,19 +288,22 @@ export function terminalPanes({ source, env, sample, prefs, rowOf, describeTitle
       pane.numberLabel = h('span', { class: 'pane-number' });
       pane.groupLabel = h('span', { class: 'pane-group', hidden: true });
       pane.titleLabel = h('bdi', { class: 'pane-title' });
+      pane.computerTag = env.computerTag?.(pane);
       pane.shellTag = h('span', { class: 'tag terminal-shell-tag pane-shell' });
       pane.headingSize = new ResizeObserver(() => renderPaneTitle(pane));
       pane.headingSize.observe(pane.titleLabel);
       pane.actions = createPaneActions(pane);
-      pane.label.append(pane.icon.el, h('span', { class: 'pane-identity' }, pane.titleLabel, pane.numberLabel),
-        pane.groupLabel, pane.shellTag, pane.actions.el);
+      pane.label.append(pane.icon.el, h('span', { class: 'pane-identity' }, pane.titleLabel, pane.numberLabel), pane.groupLabel);
+      if (pane.computerTag) pane.label.append(pane.computerTag);
+      pane.label.append(pane.shellTag, pane.actions.el);
     }
     const { buttons, close, zoom: zoomButton, menus } = pane.actions;
     const zoomed = actions.isZoomed(pane);
     zoomButton.hidden = !isSplit(actions.tabOf(pane));
     zoomButton.firstElementChild.toggleAttribute('hidden', zoomed);
     zoomButton.lastElementChild.toggleAttribute('hidden', !zoomed);
-    close.hidden = !!busy(row);
+    close.hidden = !env.releaseOnClose && !!busy(row);
+    env.labelComputer?.(pane.computerTag, row);
     for (const button of buttons) {
       const action = button.dataset.paneAction;
       const label = action === 'zoom_pane' ? zoomAction(pane) : action;
@@ -341,11 +330,12 @@ export function terminalPanes({ source, env, sample, prefs, rowOf, describeTitle
     const others = actions.tabs().filter((entry) => entry !== tab);
     return [
       item(t('terminal.rename_pane'), () => renamePane(pane), { disabled: !pane.terminal.bound }),
-      submenu(t('terminal.merge_pane'), (choice) => others.map((entry) => choice(actions.tabLabel(leaves(entry.tree)), () => {
+      submenu(t('terminal.merge_pane'), (choice) => others.map((entry) => choice(actions.tabLabel(leaves(entry.tree), entry.focus), () => {
         actions.move({ type: 'move-to-tab', id: pane.id, tab: entry.id });
       })), { disabled: !others.length, popover: false }),
       item(t('terminal.detach_pane'), () => actions.move({ type: 'move-to-new-tab', id: pane.id }),
         { disabled: !isSplit(tab) }),
+      ...env.terminalItems?.(rowOf(pane.id), item, pane, () => actions.close(pane)) ?? [],
     ];
   }
 
@@ -354,7 +344,7 @@ export function terminalPanes({ source, env, sample, prefs, rowOf, describeTitle
       ...paneSplitItems(item, pane),
       actions.item(item, zoomAction(pane), () => actions.zoom(pane), !isSplit(actions.tabOf(pane)), 'zoom_pane'),
       menuSeparator(), ...paneMoreItems(item, submenu, pane), menuSeparator(),
-      actions.item(item, 'close_pane', () => actions.close(pane), !!busy(rowOf(pane.id))),
+      actions.item(item, 'close_pane', () => actions.close(pane), !env.releaseOnClose && !!busy(rowOf(pane.id))),
     ];
   }
 
@@ -362,12 +352,13 @@ export function terminalPanes({ source, env, sample, prefs, rowOf, describeTitle
     const pane = menuPane;
     const entry = (action, disabled) => actions.item(item, action, () => actions.run(action, pane), disabled);
     return [
+      ...env.selectionItems?.(pane, item) ?? [],
       entry('copy', !pane.term.hasSelection()), entry('paste'), entry('search'), menuSeparator(),
       ...paneLayoutItems(item, submenu, pane),
     ];
   }, { className: 'menu-scroll' });
   contextMenu.el.id = 'terminal-context-menu';
-  document.body.append(contextMenu.el);
+  root.append(contextMenu.el);
 
   return {
     create, remove, update, fit, applyPreferences, renderPaneTitle, renderPaneHeading,

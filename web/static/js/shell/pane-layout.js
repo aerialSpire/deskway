@@ -3,7 +3,7 @@ import { clampRatio, leaves, paneDivider, paneInDirection } from './layout.js';
 import { dragDivider } from './drag.js';
 import { playOnce } from './tabs.js';
 
-export function paneLayout({ pane, change, zoom }) {
+export function paneLayout({ pane, change, zoom, empty }) {
   const paneArea = $('pane-area');
   const slot = $('panes');
   let visibleTree, shownTab, drawn;
@@ -61,9 +61,9 @@ export function paneLayout({ pane, change, zoom }) {
     },
     render(tab, view, zoomChange) {
       const ids = tab ? leaves(view) : [];
-      if (visibleTree !== view || ids.some((id) => !slot.contains(pane(id)?.el))) {
+      if (!drawn || visibleTree !== view || ids.some((id) => !slot.contains(pane(id)?.el))) {
         visibleTree = view;
-        slot.replaceChildren(...(tab ? [splitView(view, tab)] : []));
+        slot.replaceChildren(...(tab ? [splitView(view, tab)] : empty ? [empty] : []));
         if (drawn && tab && tab.id !== shownTab) playOnce(slot.firstElementChild, 'arriving', 'panes-in');
       }
       zoom.finish(slot.firstElementChild, zoomChange);

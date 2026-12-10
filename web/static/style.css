@@ -50,7 +50,7 @@ html, body { height: 100%; }
 /* A page that scrolls keeps the same width as one that does not: the top bar never moves. */
 html { scrollbar-gutter: stable; }
 /* A session fills the viewport and scrolls inside its own views. */
-html:has(#app > .session) { scrollbar-gutter: auto; overflow: hidden; }
+html:has(#app > :is(.session, .terminal-tool)) { scrollbar-gutter: auto; overflow: hidden; }
 body { background: var(--ground); }
 :root[data-theme="dark"] { --ground: var(--shell-black); }
 
@@ -860,3 +860,50 @@ html[data-own-launch] #own-launch {
 .terminal-bottom { position: absolute; z-index: 2; right: var(--s3); bottom: var(--s3); }
 .menu.terminal-url-menu { z-index: 3; top: auto; right: auto; max-width: min(22rem, 100%); }
 .terminal-url-destination { padding: var(--s2) var(--s3); color: var(--quiet); font-size: var(--fs-caption); overflow-wrap: anywhere; }
+
+.terminal-tool-entry { gap: var(--s2); white-space: nowrap; }
+.terminal-tool-entry .chrome-icon { width: var(--h-inline-icon); height: var(--h-inline-icon); }
+@media (orientation: portrait) { .terminal-tool-entry > span { display: none; } }
+
+@media (display-mode: window-controls-overlay) {
+  .topbar {
+    padding-inline-start: max(0px, calc(var(--overlay-x) - (100vw - 100%) / 2));
+    padding-inline-end: max(0px, calc(100vw - var(--overlay-x) - var(--overlay-width) - (100vw - 100%) / 2));
+    -webkit-app-region: drag; app-region: drag;
+  }
+  .topbar-end { -webkit-app-region: no-drag; app-region: no-drag; }
+  .session::before {
+    content: ""; position: absolute; z-index: 10;
+    inset: var(--overlay-y) auto auto var(--overlay-x);
+    width: var(--overlay-width); height: var(--overlay-height);
+    -webkit-app-region: drag; app-region: drag;
+  }
+  .session > :is(.toolbar, .toolbar-tab) {
+    top: calc(var(--overlay-height) + var(--overlay-y));
+    -webkit-app-region: no-drag; app-region: no-drag;
+  }
+  .session.files-session > .toolbar { top: auto; margin-block-start: var(--overlay-height); }
+}
+
+.shell-files {
+  position: relative; display: flex; flex-direction: column; flex: 0 0 var(--shell-files-width); min-width: 0;
+  background: var(--surface); border-inline-start: 1px solid var(--line-strong);
+}
+.shell-files > header {
+  min-height: var(--h-control); display: flex; align-items: center; gap: var(--s2);
+  padding-inline: var(--s4) var(--s2); border-block-end: 1px solid var(--line);
+}
+.shell-files > header > bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--quiet); }
+.shell-files > header > button { margin-inline-start: auto; }
+.shell-files-divider {
+  position: absolute; z-index: 1; inset: 0 auto 0 calc(-1 * var(--s1));
+  width: var(--s2); cursor: ew-resize; touch-action: none;
+}
+.shell-files-content { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.shell-files-content .files-surface { width: 100%; margin: 0; }
+.shell-files-content .files-bar { flex-wrap: wrap; }
+.shell-files-content .files-path { flex: 1 0 100%; }
+.shell-files-content .files-list { overflow-x: hidden; }
+.shell-files-content .files-selbar { flex-wrap: wrap; }
+.shell-files-content .files-sel-actions { flex-wrap: wrap; }
+.shell-notes { --stack-origin: calc(var(--h-row) + var(--s2)); }

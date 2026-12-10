@@ -63,6 +63,20 @@ In a session, use the button that names the current view or terminal to open the
   If **Compose** is open in Terminal, the paths are inserted into the draft.
 - Terminal input awaiting acknowledgement from the computer shows **Sending…**. The Compose draft stays in the box until the paste is acknowledged.
 
+### Terminal tool
+
+Choose **Terminal** on the computers page to use terminals from several computers in a separate
+tab or app window. Use the picker to choose which computer appears in the sidebar or to search for
+a terminal. The open tabs remain visible when you switch computers.
+
+Closing a pane or tab puts the terminal back and leaves its programs running. Closing or reloading
+the tool also leaves them running. This browser remembers your layout for the account. To stop the
+programs, choose **End terminal** from the pane or sidebar menu and confirm.
+
+**Files** opens the terminal's current folder in the right panel. **Desktop** opens the computer's
+remote session in another window. The remote session's **Terminal** section shows the terminals of
+the computer that session is connected to and lets you switch between Desktop, Terminal and Files.
+
 ### Terminal
 
 - In the **Terminal** section of the session panel, **New terminals use** chooses the shell when more than one is available. It opens upward in portrait. New terminals normally start in the last working directory the host recorded, with the home folder as fallback. Starting a terminal in a group can use that group’s folder.
@@ -72,9 +86,9 @@ In a session, use the button that names the current view or terminal to open the
 
 #### Terminal groups
 
-Terminals group automatically by their Git workspace. Use **New group…** to create a custom group. Its menu can rename it, change its colour and set a **Starting folder…**. The manual order is stored on the computer and shared by the session panel and Deskway Shell.
+Terminals group automatically by their Git workspace. Use **New group…** to create a custom group. Its menu can rename it, change its colour and set a **Starting folder…**. The manual order is stored on the computer and shared by the terminal tool, the session panel and Deskway Shell.
 
-In Deskway Shell, drag a terminal onto a group or between its rows to place it. Workspace groups accept only terminals from that workspace. Group headers show working and total counts. Terminal rows mark **Working** with a ring, and can show **Done**, **Waiting** for attention or **Unseen output**. See [Terminal status rules](terminal-status-rules.md) for custom rules.
+In the terminal tool and in Deskway Shell, drag a terminal onto a group or between its rows to place it. Workspace groups accept only terminals from that workspace. Group headers show working and total counts. Terminal rows mark **Working** with a ring, and can show **Done**, **Waiting** for attention or **Unseen output**. See [Terminal status rules](terminal-status-rules.md) for custom rules.
 
 #### Files and clipboard from a terminal
 

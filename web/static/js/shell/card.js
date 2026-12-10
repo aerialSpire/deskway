@@ -208,6 +208,7 @@ export function terminalCards({ groups, lastShown, describeTitle, statusView }) 
     const view = { el, button, update(row, { expanded, selected, singleLine = false }) {
       view.row = row;
       el.toggleAttribute('data-single-line', singleLine);
+      el.toggleAttribute('data-away', !!row.sourceRow.away);
       setAttr(button, 'class', 'btn text compact ' + (expanded ? 'group-sidebar-terminal terminal-summary' : 'group-sidebar-chip'));
       setAttr(button, 'aria-current', selected === row.id ? 'true' : null);
       setAttr(button, 'data-keyboard-focus', '');
@@ -244,9 +245,9 @@ export function terminalCards({ groups, lastShown, describeTitle, statusView }) 
   }
 
   // The card under the pointer while a terminal is dragged.
-  function dragCard() {
+  function dragCard(root = document.body) {
     const view = card({ id: 'pane-drag-item', 'aria-hidden': 'true' });
-    document.body.append(view.el);
+    root.append(view.el);
     return {
       el: view.el,
       show(row) {

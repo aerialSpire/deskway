@@ -10,12 +10,12 @@ const anchorSelector = '#tabs > [data-tab-id], #tab-picker [data-preview-tab]';
 // The terminals of a tab, shown as the sidebar shows them while the pointer rests on the tab or on
 // its entry in the tab list. Pinned, it lists the panes a zoom hides. `details(id, pinned)` gives
 // { title, rows, selected } or nothing.
-export function terminalTabPreview(cards, select, details) {
+export function terminalTabPreview(cards, select, details, { root = document.body, signal } = {}) {
   const heading = h('div', { id: 'tab-preview-heading', class: 'terminal-preview-heading' });
   const list = h('div', { class: 'terminal-preview-rows', role: 'list' });
   const card = h('div', { id: 'tab-preview', class: 'tip-surface terminal-preview', role: 'dialog', 'aria-labelledby': heading.id, popover: 'manual' },
     heading, list);
-  document.body.append(card);
+  root.append(card);
   const views = keyedViews((id) => cards.item(id, { preview: true, onSelect: (wire) => {
     dismiss();
     select(wire);
@@ -101,12 +101,12 @@ export function terminalTabPreview(cards, select, details) {
   }
 
   const mouse = (event) => { if (event.pointerType === 'mouse') follow(event.target); };
-  document.addEventListener('pointerover', mouse);
-  document.addEventListener('pointermove', mouse, { passive: true });
-  document.addEventListener('pointerout', (event) => { if (!pinned && !event.relatedTarget) dismiss(); });
+  document.addEventListener('pointerover', mouse, { signal });
+  document.addEventListener('pointermove', mouse, { passive: true, signal });
+  document.addEventListener('pointerout', (event) => { if (!pinned && !event.relatedTarget) dismiss(); }, { signal });
   document.addEventListener('pointerdown', (event) => {
     if (!card.contains(event.target) && !(pinned && anchor?.contains(event.target))) dismiss();
-  }, true);
+  }, { capture: true, signal });
   window.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
     const trigger = pinned && !document.querySelector('dialog:modal') && anchor;
@@ -115,15 +115,15 @@ export function terminalTabPreview(cards, select, details) {
       event.preventDefault();
       trigger.focus({ preventScroll: true });
     }
-  }, true);
-  window.addEventListener('blur', dismiss);
+  }, { capture: true, signal });
+  window.addEventListener('blur', dismiss, { signal });
   window.addEventListener('scroll', (event) => {
     if (event.target === card) return;
     if (pinned) refresh();
     else dismiss();
-  }, { capture: true, passive: true });
-  window.addEventListener('resize', refresh);
-  window.visualViewport?.addEventListener('resize', refresh);
+  }, { capture: true, passive: true, signal });
+  window.addEventListener('resize', refresh, { signal });
+  window.visualViewport?.addEventListener('resize', refresh, { signal });
   return { refresh, dismiss, toggleHiddenPanes, reposition(trigger) {
     if (trigger === anchor && card.matches(':popover-open')) position();
   } };

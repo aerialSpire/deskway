@@ -6,8 +6,8 @@ import { endStates, retryDelay, workspaceState } from './workspace-state.js';
 export const supportsWorkspace = (device) => !!device.caps?.includes(CAPS.WORKSPACE);
 
 export class WorkspaceLink {
-  constructor({ device, deps, reconnect = true, onChange = () => {}, onEnd = () => {} }) {
-    Object.assign(this, { device, deps, reconnect, onChange, onEnd });
+  constructor({ device, deps, reconnect = true, onChange = () => {}, onEnd = () => {}, onOffer }) {
+    Object.assign(this, { device, deps, reconnect, onChange, onEnd, onOffer });
     this.page = `+${deps.pageHandle()}`;
     this.attempt = 0;
     this.state = this.readState();
@@ -34,7 +34,11 @@ export class WorkspaceLink {
   }
 
   retry() {
-    if (!this.running || this.connection) return;
+    if (!this.running) return;
+    if (this.connection) {
+      if (this.connection.state === 'recovering') void this.connection.restart();
+      return;
+    }
     this.clearRetry();
     this.endReason = undefined;
     this.attempt = 0;
@@ -61,6 +65,7 @@ export class WorkspaceLink {
       mode: 'data', page: this.page, deps: this.deps });
     const channel = this.channel = new WorkspaceChannel(connection, { notify: (event, value) => {
       if (event === 'access') this.attempt = 0;
+      if (event === Control.TERMINAL_SEND_OFFER) this.onOffer?.(value);
       if (event === 'access' || event === 'list') this.publish(event === 'list' ? value : undefined);
     } });
     connection.on('channels', ({ input }) => input.addEventListener('message', ({ data }) => {

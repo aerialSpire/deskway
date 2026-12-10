@@ -4,9 +4,10 @@ import { computerList, terminalIdentity } from './terminal-ids.js';
 import { TerminalStream } from './terminal-stream.js';
 
 export class Computers {
-  constructor({ deps, observeDevices }) {
-    Object.assign(this, { deps, observeDevices });
+  constructor({ deps, observeDevices, onOffer }) {
+    Object.assign(this, { deps, observeDevices, onOffer });
     this.entries = new Map();
+    this.devices = [];
     this.retained = new Map();
   }
 
@@ -21,6 +22,8 @@ export class Computers {
     this.unobserve = undefined;
     for (const entry of this.entries.values()) this.remove(entry);
     this.entries.clear();
+    this.devices = [];
+    this.loaded = false;
     this.retained.clear();
     this.notify?.();
   }
@@ -37,8 +40,11 @@ export class Computers {
   get epoch() { return null; }
 
   get computers() {
-    return [...this.entries.values()].map(({ link, terminals }) => ({ id: link.device.id, name: link.device.name,
-      kind: link.device.os, state: link.state, terminals: terminals.length }));
+    return this.devices.map(({ id, name, os, online }) => {
+      const entry = this.entries.get(id);
+      return { id, name, kind: os, state: online ? entry?.link.state ?? { state: 'unavailable' } : { state: 'offline' },
+        terminals: entry?.terminals.length ?? 0 };
+    });
   }
 
   retain(ids) {
@@ -51,7 +57,17 @@ export class Computers {
     }
   }
 
+  get listed() {
+    return this.loaded && [...this.entries.values()].every(({ link }) =>
+      link.state.state === 'ready' ? link.channel.snapshot : link.state.state !== 'connecting');
+  }
+
+  link(id) { return this.entries.get(id)?.link; }
+
   update(devices) {
+    this.loaded = true;
+    this.devices = devices;
+    this.updating = true;
     const previous = this.entries;
     const entries = this.entries = new Map();
     for (const device of devices) {
@@ -62,7 +78,8 @@ export class Computers {
       const advertised = device.online && (device.version || device.caps);
       if (!supportsWorkspace(device) && (advertised || (!entry && !retained))) continue;
       if (!entry) {
-        const link = new WorkspaceLink({ device, deps: this.deps, onChange: (link, list) => this.changed(link, list) });
+        const link = new WorkspaceLink({ device, deps: this.deps, onChange: (link, list) => this.changed(link, list),
+          onOffer: (message) => this.onOffer?.(link, message) });
         entry = { link, terminals: [...(retained?.values() ?? [])], groups: [], streams: new Set() };
       }
       entries.set(device.id, entry);
@@ -71,6 +88,7 @@ export class Computers {
     }
     for (const [id, entry] of previous) if (!entries.has(id)) this.remove(entry);
     this.retained.clear();
+    this.updating = false;
     this.notify?.();
   }
 
@@ -79,7 +97,7 @@ export class Computers {
     if (entry?.link !== link) return;
     if (list) Object.assign(entry, computerList(link.device.id, list), { epoch: list.epoch });
     for (const stream of entry.streams) stream.update();
-    this.notify?.();
+    if (!this.updating) this.notify?.();
   }
 
   remove(entry) {

@@ -16,7 +16,7 @@ const MIN_WIDTH = 180;
 const MAX_WIDTH = 480;
 const menuOptions = { floating: 'top-layer', className: 'menu-scroll', align: 'start', compact: true };
 
-export function terminalSidebar({ source, hitRegions, holdPaneWidth, ask, save, preferences, onViewChange, focusedId, cards, dragCard, open, select, drag }) {
+export function terminalSidebar({ source, root, signal, scope, extraItems, hitRegions, holdPaneWidth, ask, save, preferences, onViewChange, focusedId, cards, dragCard, open, select, drag }) {
   let groupRequest, groupFailed = false, editing;
   let minimumPaneWidth = 0, dragWidth, startX, startWidth;
   const sidebar = $('group-sidebar');
@@ -33,7 +33,7 @@ export function terminalSidebar({ source, hitRegions, holdPaneWidth, ask, save, 
   const create = iconButton(svg(ICONS.newGroup), {
     size: 'compact', id: 'group-create',
     'aria-haspopup': 'dialog', 'data-keyboard-focus': true,
-    onclick: () => sidebarActions().create(),
+    onclick: () => sidebarActions(scope?.computer()).create(),
   });
   const mode = iconButton(svg(ICONS.sidebarMode), {
     size: 'compact', id: 'group-view-mode', 'aria-controls': sidebarList.id, 'data-keyboard-focus': true,
@@ -45,7 +45,9 @@ export function terminalSidebar({ source, hitRegions, holdPaneWidth, ask, save, 
   });
   const controls = [create, mode, density, toggle];
   sidebar.querySelector('.group-sidebar-footer').append(...controls);
-  const ungroupedList = h('div', { class: 'group-sidebar-ungrouped group-sidebar-items' });
+  const ungroupedViews = keyedViews((id) => ({ el: h('div', { class: 'group-sidebar-ungrouped group-sidebar-items',
+    'data-computer': id || null }) }));
+  const computerViews = keyedViews((id) => ({ el: h('div', { class: 'shell-computer-heading', 'data-computer-heading': id }) }));
   const rowViews = keyedViews(createRow);
   const groupViews = keyedViews(createGroup);
   const statusViews = keyedViews((id) => createSection(id, 'status', 'collapsedStatuses'));
@@ -57,9 +59,9 @@ export function terminalSidebar({ source, hitRegions, holdPaneWidth, ask, save, 
   const directoryField = $('group-directory-field');
   const tipContent = cards.card({ id: 'group-chip-tip', role: 'tooltip' });
   const rowTip = tipContent.el;
-  document.body.append(rowTip);
+  root.append(rowTip);
   const drop = sidebarDrop({
-    source, sidebarList, scrollBox, dragCard, members: (id) => groupNodes.get(id).members,
+    source, scope, root, sidebarList, scrollBox, dragCard, members: (id) => groupNodes.get(id).members,
     enabled: () => !sidebar.hidden && isExpanded() && preferences()?.groupSidebarMode !== 'status' && !groupRequest,
   });
   const tipRows = new Map();
@@ -146,9 +148,9 @@ export function terminalSidebar({ source, hitRegions, holdPaneWidth, ask, save, 
   $('group-directory-cancel').onclick = () => directoryDialog.close();
   directoryDialog.addEventListener('close', () => hitRegions());
 
-  async function editGroup(operation) {
+  async function editGroup(operation, computer) {
     if (!source.rows || groupRequest) return;
-    groupRequest = source.control({ kind: 'group', operation });
+    groupRequest = source.control({ kind: 'group', operation, computer });
     groupFailed = false;
     renderSidebar();
     groupFailed = !await groupRequest;
@@ -184,8 +186,9 @@ export function terminalSidebar({ source, hitRegions, holdPaneWidth, ask, save, 
     editor.field.select();
   }
 
-  function sidebarActions() {
-    return groupActions({ h, t, groups: source.groups, edit: editGroup, open, showMoveMarks: false,
+  function sidebarActions(computer) {
+    return groupActions({ h, t, groups: computer ? source.groups.filter((group) => group.computer === computer) : source.groups,
+      edit: (operation) => editGroup(operation, computer), open, showMoveMarks: false,
       input: (group, run) => group ? renameGroup(group, run) : promptGroupName(run), directory: editDirectory,
       confirm: (title, label, run) => ask(title, '', label, run, true),
     });
@@ -280,19 +283,23 @@ export function terminalSidebar({ source, hitRegions, holdPaneWidth, ask, save, 
   const scrollSize = new ResizeObserver(updateScrollEdges);
   scrollSize.observe(scrollBox);
   scrollSize.observe(sidebarList);
-  window.visualViewport?.addEventListener('resize', positionRowTip);
-  window.visualViewport?.addEventListener('scroll', positionRowTip);
+  window.visualViewport?.addEventListener('resize', positionRowTip, { signal });
+  window.visualViewport?.addEventListener('scroll', positionRowTip, { signal });
 
   function createRow(id) {
     const view = cards.item(id, { onSelect: select, onPointerDown: (event) => drag(event, id) });
-    const menu = withMenu(view.el, 'sidebar-row:' + id, (...args) => sidebarActions().row(view.row, cards.namedGroup(view.row.group))(...args));
+    const menu = withMenu(view.el, 'sidebar-row:' + id, (item, submenu, separator) => {
+      const row = view.row.sourceRow;
+      const items = sidebarActions(row.computer).row(view.row, cards.namedGroup(view.row.group))(item, submenu, separator);
+      return [...items, ...extraItems?.(row, item) ?? []];
+    });
     return Object.assign(view, { menu });
   }
 
   function updateRow(view, row, state) {
     view.update(row, state);
-    view.menu.setVisible(state.expanded);
-    if (state.expanded) view.menu.setName(row.heading);
+    view.menu.setVisible(state.expanded || !!extraItems);
+    if (state.expanded || extraItems) view.menu.setName(row.heading);
     if (!state.expanded || state.singleLine) tipRows.set(String(row.id), view);
   }
 
@@ -333,7 +340,7 @@ export function terminalSidebar({ source, hitRegions, holdPaneWidth, ask, save, 
     const add = iconButton(svg(ICONS.newTerminal), { size: 'compact', 'data-keyboard-focus': true, onclick: () => open(id) });
     const tools = h('div', { class: 'group-sidebar-heading-actions' }, counts.el, add);
     view.header.append(tools);
-    const menu = withMenu(view.header, 'sidebar-group:' + id, (...args) => sidebarActions().section(view.group)(...args),
+    const menu = withMenu(view.header, 'sidebar-group:' + id, (...args) => sidebarActions(view.group.computer).section(view.group)(...args),
       { into: tools, hold: true });
     return Object.assign(view, { tools, counts, menu, add });
   }
@@ -362,32 +369,44 @@ export function terminalSidebar({ source, hitRegions, holdPaneWidth, ask, save, 
     setAttr(view.add, 'aria-label', t('terminal.groupNewTerminal'));
   }
 
-  function arrangeStatuses(rows, expanded, collapsedStatuses, showRows) {
-    const buckets = new Map(Array.from(terminalStatuses.keys(), (state) => [state, []]));
-    for (const row of rows) buckets.get(terminalStatus(row)).push(row);
-    const sections = statusViews(Array.from(buckets.keys()).filter((state) => buckets.get(state).length));
-    for (const [state, view] of sections) {
+  function arrangeStatuses(partitions, expanded, collapsedStatuses, showRows) {
+    const sections = partitions.map(({ id, rows, heading }) => {
+      const buckets = new Map(Array.from(terminalStatuses.keys(), (state) => [state, []]));
+      for (const row of rows) buckets.get(terminalStatus(row)).push(row);
+      const statuses = Array.from(buckets, ([state, members]) => ({
+        state, members, key: heading ? id + ':' + state : state,
+      })).filter(({ members }) => members.length);
+      return { heading, statuses };
+    });
+    const views = statusViews(sections.flatMap(({ statuses }) => statuses.map(({ key }) => key)));
+    return sections.flatMap(({ heading, statuses }) => [heading, ...statuses.map(({ state, members, key }) => {
+      const view = views.get(key);
       const name = t(terminalStatuses.get(state));
-      const members = buckets.get(state);
       view.label.update({ name });
-      updateSection(view, name, members, expanded, !collapsedStatuses.includes(state));
+      updateSection(view, name, members, expanded, !collapsedStatuses.includes(key));
       setAttr(view.el, 'aria-label', name);
       showRows(view.members, members);
-    }
-    return Array.from(sections.values(), ({ el }) => el);
+      return view.el;
+    })].filter(Boolean));
   }
 
-  function arrangeGroups(presented, expanded, expandedGroups, showRows) {
-    const { ungrouped, sections: allSections } = groupSections(source.groups, presented);
-    const sections = expanded ? allSections : allSections.filter(({ rows }) => rows.length);
-    groupNodes = groupViews(sections.map(({ group }) => group.id));
-    showRows(ungroupedList, ungrouped);
-    for (const section of sections) {
-      const view = groupNodes.get(section.group.id);
-      updateGroup(view, section, expanded, expandedGroups.includes(section.group.id));
-      showRows(view.members, section.rows);
-    }
-    return [ungroupedList, ...Array.from(groupNodes.values(), ({ el }) => el)];
+  function arrangeGroups(partitions, expanded, expandedGroups, showRows) {
+    const buckets = partitions.map(({ id, rows, groups, heading }) => {
+      const { ungrouped, sections } = groupSections(groups, rows);
+      return { id, heading, ungrouped, sections: expanded ? sections : sections.filter(({ rows }) => rows.length) };
+    });
+    groupNodes = groupViews(buckets.flatMap(({ sections }) => sections.map(({ group }) => group.id)));
+    const ungroupedNodes = ungroupedViews(buckets.map(({ id }) => id));
+    return buckets.flatMap(({ id, heading, ungrouped, sections }) => {
+      const ungroupedList = ungroupedNodes.get(id).el;
+      showRows(ungroupedList, ungrouped);
+      return [heading, ungroupedList, ...sections.map((section) => {
+        const view = groupNodes.get(section.group.id);
+        updateGroup(view, section, expanded, expandedGroups.includes(section.group.id));
+        showRows(view.members, section.rows);
+        return view.el;
+      })].filter(Boolean);
+    });
   }
 
   function stopControlMotions() {
@@ -461,14 +480,20 @@ export function terminalSidebar({ source, hitRegions, holdPaneWidth, ask, save, 
     setAttr(density, 'aria-label', t('terminal.sidebar_single_line'));
     setAttr(density, 'title', t('terminal.sidebar_single_line'));
     create.hidden = activity;
-    create.disabled = !!groupRequest;
+    create.disabled = !!groupRequest || (scope && !scope.computer());
     const createLabel = t('terminal.groupCreate');
     setAttr(create, 'aria-label', createLabel);
     setAttr(create, 'title', createLabel);
     $('group-warning').hidden = !groupFailed;
     setText($('group-warning'), groupFailed ? t('terminal.groupFailed') : '');
-    const presented = cards.describe(source.rows);
-    const nodes = rowViews(presented.map(({ id }) => id));
+    const partitions = scope?.partitions(source.rows, source.groups) ?? [{ id: '', rows: source.rows, groups: source.groups }];
+    const headings = computerViews(partitions.filter(({ heading }) => heading).map(({ id }) => id));
+    const presented = partitions.map((partition) => {
+      const heading = headings.get(partition.id)?.el;
+      if (heading) partition.heading(heading, expanded);
+      return { ...partition, heading, rows: cards.describe(partition.rows) };
+    });
+    const nodes = rowViews(presented.flatMap(({ rows }) => rows.map(({ id }) => id)));
     const state = { expanded, selected: focusedId(), singleLine: expanded && prefs.groupSidebarSingleLine };
     const showRows = (parent, members) => syncChildren(parent, members.map((row) => {
       const view = nodes.get(row.id);
@@ -484,18 +509,19 @@ export function terminalSidebar({ source, hitRegions, holdPaneWidth, ask, save, 
 
   document.fonts.addEventListener('loadingdone', () => {
     if (!sidebar.hidden) renderSidebar();
-  });
+  }, { signal });
   window.addEventListener('resize', () => {
     if (preferences()) onViewChange();
     if (sidebar.hidden) return;
     finishWidthMotion();
     if (sidebar.classList.contains('sidebar-compact') === isExpanded()) renderSidebar();
     else { updateWidth(); positionRowTip(); }
-  });
+  }, { signal });
   // A motion already running stops when the person asks for less motion.
   reducedMotionQuery.addEventListener('change', () => {
     if (reducedMotion()) finishWidthMotion();
-  });
+  }, { signal });
+  signal.addEventListener('abort', () => { scrollSize.disconnect(); finishWidthMotion(); }, { once: true });
 
   return {
     get dialogOpen() { return nameDialog.open || directoryDialog.open; },

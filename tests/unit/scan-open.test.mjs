@@ -55,7 +55,9 @@ test('Scan to open comes before the menus on signed-out and signed-in pages', as
     const page = app.firstElementChild;
     const header = me ? page.childNodes.find((el) => el.className === 'page-head').firstElementChild : page.firstElementChild;
     const [, end] = header.childNodes;
-    const [scan, ...dropdowns] = end.childNodes;
+    const [terminal, ...rest] = me ? end.childNodes : [null, ...end.childNodes];
+    if (terminal) assert.equal(terminal.getAttribute('aria-label'), english['terminal.label']);
+    const [scan, ...dropdowns] = rest;
     assert.equal(end.className, 'topbar-end');
     assert.equal(scan.tagName, 'button');
     assert.equal(scan.getAttribute('aria-label'), english['scanOpen.title']);

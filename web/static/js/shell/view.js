@@ -3,7 +3,7 @@ import { applyTexts } from '../i18n.js';
 
 // The Shell supplies the workspace elements. The enclosing page supplies the title bar and its
 // insertion points, plus the settings controls that belong to that environment.
-export function shellView({ bar, afterTabs, afterSettings, settingsRows, settingsWarnings }) {
+export function shellView({ bar, afterTabs, afterSettings, settingsRows, settingsWarnings, root = document.body }) {
   const structure = document.createElement('template');
   structure.innerHTML = `<div id="tab-rail" class="tab-rail"><div id="tabs" class="tabs" role="tablist"></div></div>
   <button id="add" class="btn icon compact" type="button" data-i18n-attr="aria-label=terminal.window_new"></button>
@@ -116,6 +116,6 @@ export function shellView({ bar, afterTabs, afterSettings, settingsRows, setting
   if (settingsWarnings?.before) warnings.prepend(settingsWarnings.before);
   if (settingsWarnings?.after) warnings.append(settingsWarnings.after);
   document.body.classList.add('shell-view');
-  document.body.append(content);
+  root.append(content);
   applyTexts();
 }

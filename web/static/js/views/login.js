@@ -9,7 +9,7 @@ import { passwordCharacters } from '../host-key.js';
 import { passwordField } from '../password-field.js';
 import { state, setDevices, setView, currentSession } from '../state.js';
 import { closeDialogs } from '../dialogs.js';
-import { ownComputer } from '../windows.js';
+import { ownComputer, ownTerminals } from '../windows.js';
 import { finishOwnLaunch, ownLaunchActive } from '../own-launch.js';
 import { topbar, heading } from './common.js';
 import { mcpRequest } from '../mcp-approval.js';
@@ -17,6 +17,7 @@ import { mcpSignInNotice } from './mcp-approval.js';
 
 let pageLogin = null;
 let bindingTimer;
+let closeTerminals;
 
 export async function signOut(message) {
   const binding = pageLogin;
@@ -68,7 +69,13 @@ export async function start(expected) {
   socket.connect();
   if (mcpRequest(location)) { setView('mcp-approval'); finishOwnLaunch(); return; }
   // The first device report takes over in an own window. Detail is drawn if that falls back.
-  if (ownComputer) setView(ownLaunchActive() ? 'launch' : 'detail', ownComputer);
+  if (ownTerminals) {
+    const opening = pageLogin;
+    const page = await import('../terminals/page.js');
+    if (pageLogin !== opening) return;
+    closeTerminals = page.closeTerminals;
+    await page.showTerminals();
+  } else if (ownComputer) setView(ownLaunchActive() ? 'launch' : 'detail', ownComputer);
   else setView('list');
 }
 
@@ -79,6 +86,7 @@ export function showLogin(message) {
   pageLogin = null;
   bindLogin(null);
   currentSession()?.leave();
+  closeTerminals?.();
   connections.endAll();
   state.me = null;
   setDevices([]);

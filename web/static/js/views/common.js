@@ -58,9 +58,10 @@ export const statusLine = (d) => {
 };
 
 // Signed-in pages let the browser choose an appearance.
-export const topbar = (end, { redraw = render, signedIn = false } = {}) => h('header', { class: 'topbar' },
+export const topbar = (end, { redraw = render, signedIn = false, first = null } = {}) => h('header', { class: 'topbar' },
   h('div', { class: 'brand' }, svg(ICONS.mark), 'Deskway'),
   h('div', { class: 'topbar-end' },
+    first,
     h('button', {
       class: 'btn icon', type: 'button', 'aria-label': t('scanOpen.title'), 'aria-haspopup': 'dialog',
       onclick: () => scanOpenDialog(state.me),
@@ -86,10 +87,10 @@ let headStuck;
 let headSize;
 
 // The signed-in page head sticks as one unit. A status line under the title scrolls with the body.
-export function pageHead(menu, title, { redraw = render, sub = null, ...options } = {}) {
+export function pageHead(menu, title, { redraw = render, sub = null, first = null, ...options } = {}) {
   const mark = h('div', { 'aria-hidden': 'true' });
   const compact = headMark?.isConnected && headMark.getBoundingClientRect().top < 0;
-  const head = h('div', { class: compact ? 'page-head stuck' : 'page-head' }, topbar(menu, { redraw, signedIn: true }),
+  const head = h('div', { class: compact ? 'page-head stuck' : 'page-head' }, topbar(menu, { redraw, signedIn: true, first }),
     title == null ? null : heading(title, options));
   headStuck ??= new IntersectionObserver((entries) => {
     for (const entry of entries) {

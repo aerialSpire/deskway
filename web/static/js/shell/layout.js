@@ -130,7 +130,7 @@ export function reduceLayout(layout, event) {
       const busy = new Set(rows.filter((row) => row.attached && !row.here).map(({ id }) => id));
       const stillWaiting = waiting.filter((id) => busy.has(id));
       for (const id of stillWaiting) live.delete(id);
-      for (const id of live) next.push(newTab(id, next));
+      if (event.adopt !== false) for (const id of live) next.push(newTab(id, next));
       return { tabs: next, selected: next.some(({ id }) => id === selected) ? selected : next[0]?.id ?? null, waiting: stillWaiting };
     }
     case 'open': {
@@ -183,8 +183,10 @@ export function reduceLayout(layout, event) {
       }
       return { ...layout, tabs: tabs.map((tab) => tab.id === event.id ? { ...tab, tree: resize(tab.tree, event.path) } : tab) };
     }
-    case 'dismiss':
-      return { ...layout, waiting: [...waiting, ...event.busy], tabs: tabs.filter(({ id }) => id !== event.id) };
+    case 'dismiss': {
+      const next = tabs.filter(({ id }) => id !== event.id);
+      return { tabs: next, selected: selected === event.id ? next[0]?.id ?? null : selected, waiting: [...waiting, ...event.busy] };
+    }
     default:
       return layout;
   }

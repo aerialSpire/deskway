@@ -223,6 +223,25 @@ to 12 px in Deskway Shell and the browser client. Each uses its saved size when 
 Closing a Shell window leaves its terminals running. Reopening it restores its layout and uses the
 saved window placement when the original display can still fit it.
 
+The **Terminal** button on the computers page shows its icon and label in landscape and its icon
+in portrait. The controller tool keeps its computer picker to the left of the tab strip. The
+button shows an attention dot when a terminal on another computer is waiting. The expanded
+sidebar shows a heading for each computer when **All computers** is selected. In a pane heading,
+the computer appears before the shell. The group disappears below 480 px and the shell below 380 px.
+
+Installed windows with the window controls overlay use the 40 px Shell bar and joined tabs. The
+browser's title-bar area supplies the space for system controls. On macOS the picker and settings
+centre within the system title bar. The other overlay windows show the Deskway mark and draw the
+animated line below the system buttons. The line pauses while the window is unfocused and becomes
+static with reduced motion. The list and session toolbars also leave room for the controls and a
+window drag area.
+
+Ordinary tabs and app windows without the overlay use capsule tabs. A tab shows the focused
+terminal's title and folder. Its close button shows on the current tab and on hover. All four
+sides of the pane area use the same padding and make room for the focus glow. A disconnected
+pane dims its last screen and shows **Retry now**. The Files panel opens to the right and
+remembers its width.
+
 The globe on every browser top bar opens the language menu. Its accessible name includes the
 current language, and the menu lists each language in its own name. Panel and setup pass the host language catalog through `host/src/ui/lang.js` to the shared menu.
 They show the current language beside the globe when space allows.

@@ -1,0 +1,135 @@
+import { h, iconButton, ICONS } from '../dom.js';
+import { t } from '../i18n.js';
+import { dragDivider } from '../shell/drag.js';
+import { FileTransfers } from '../session/file-transfers.js';
+import { FilesView } from '../session/files-view.js';
+import { Progress } from '../session/progress.js';
+import { TerminalOffers } from '../session/terminal-offers.js';
+
+export function terminalFiles({ source, root, width, saveWidth, signal }) {
+  const title = h('bdi');
+  const close = iconButton(ICONS.close, { size: 'compact', 'aria-label': t('common.close'), onclick: hide });
+  const content = h('div', { class: 'shell-files-content' });
+  const divider = h('div', { class: 'shell-files-divider', 'aria-hidden': 'true' });
+  const panel = h('aside', { class: 'shell-files', 'aria-label': t('files.label'), hidden: true },
+    divider, h('header', {}, h('span', {}, t('files.label')), title, close), content);
+  root.querySelector('.terminal-workspace').append(panel);
+  const stack = h('div', { class: 'stack shell-notes' });
+  root.append(stack);
+  const note = new Progress(stack);
+  const views = new Map();
+  let active, startX, startWidth, openRequest;
+  const fit = (w) => Math.max(240, Math.min(480, root.clientWidth / 2, w ?? 340));
+  const setWidth = (w) => panel.style.setProperty('--shell-files-width', fit(w) + 'px');
+  setWidth(width());
+  window.addEventListener('resize', () => setWidth(width()), { signal });
+  dragDivider(divider, {
+    start(event) { startX = event.clientX; startWidth = panel.getBoundingClientRect().width; },
+    move(event) {
+      const next = fit(startWidth + startX - event.clientX);
+      setWidth(next);
+      return next;
+    },
+    finish: saveWidth,
+  });
+
+  function notify(message) {
+    note.draw({ label: message, wrap: true, close: { label: t('common.close'), run: () => note.remove() } });
+  }
+
+  function view(link) {
+    if (views.has(link)) return views.get(link);
+    const connected = () => link.state.state === 'ready';
+    let files;
+    const transfers = new FileTransfers(stack, connected, () => files.update(), (path) => files.uploaded(path),
+      () => sync(entry), () => files.manager?.ready ? files.manager : undefined);
+    files = new FilesView({ device: link.device, transfers, connected, hasCap: (cap) => link.channel?.caps?.has(cap) });
+    const entry = { link, files, transfers };
+    entry.offers = new TerminalOffers({ blocked: () => !connected(), files: () => files, device: link.device, stack, note: notify,
+      openFiles: (path, options) => { const result = files.open(path, options); show(entry); return result; },
+      visible: () => active === entry });
+    views.set(link, entry);
+    sync(entry);
+    return entry;
+  }
+
+  function sync(entry) {
+    const { link, files, transfers } = entry;
+    if (link.state.state !== 'ready' || files.workspace !== link.channel) {
+      if (files.workspace) files.detach();
+      if (transfers.channel) transfers.recover();
+    }
+    if (link.state.state !== 'ready') return;
+    files.connect(link.channel);
+    if (!transfers.channel) transfers.attach(link.channel.openTransfers());
+  }
+
+  function show(entry) {
+    if (active !== entry) active?.files.show(false);
+    active = entry;
+    title.textContent = entry.link.device.name;
+    if (content.firstElementChild !== entry.files.el) content.replaceChildren(entry.files.el);
+    panel.hidden = false;
+    entry.files.show(true);
+  }
+
+  function hide() {
+    active?.files.show(false);
+    active = openRequest = undefined;
+    panel.hidden = true;
+  }
+
+  function remove(entry) {
+    if (active === entry) hide();
+    entry.offers.clear();
+    entry.transfers.destroy();
+    entry.files.destroy();
+    views.delete(entry.link);
+  }
+
+  async function ready(entry) {
+    const channel = entry.files.manager?.channel;
+    if (channel?.readyState === 'open') return true;
+    if (channel?.readyState !== 'connecting') return false;
+    return new Promise((resolve) => {
+      const waiting = new AbortController();
+      const options = { signal: waiting.signal };
+      const done = (ok) => { waiting.abort(); resolve(ok); };
+      channel.addEventListener('open', () => done(true), options);
+      channel.addEventListener('close', () => done(false), options);
+      signal.addEventListener('abort', () => done(false), options);
+    });
+  }
+
+  return {
+    notify,
+    refresh() {
+      for (const entry of views.values()) {
+        if (entry.link !== source.link(entry.link.device.id)) remove(entry);
+        else sync(entry);
+      }
+    },
+    open(row) {
+      const entry = view(source.link(row.computer));
+      const request = openRequest = Symbol();
+      show(entry);
+      void ready(entry).then(async (connected) => {
+        if (!connected || active !== entry || openRequest !== request) return;
+        try {
+          const resolved = await entry.offers.resolveTerminalPath(row.number, '.');
+          if (active === entry && openRequest === request) await entry.files.open(resolved.dir.path);
+        } catch (error) { if (active === entry && openRequest === request) entry.files.showNotice(error.message); }
+      });
+    },
+    async fileOffer(link, message) {
+      const entry = view(link);
+      if (await ready(entry)) entry.offers.terminalSendOffer(message);
+    },
+    clipboardOffer(link, number, text) { view(link).offers.terminalClipboard(number, text); },
+    async usePath(row, action, path) {
+      const entry = view(source.link(row.computer));
+      if (await ready(entry)) await entry.offers.useTerminalPath(action, row.number, path);
+    },
+    destroy() { for (const entry of views.values()) remove(entry); },
+  };
+}

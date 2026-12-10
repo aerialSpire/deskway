@@ -124,7 +124,7 @@ const BOXES = new Map(Object.entries({
   'text-box': 'the composing text over the picture', 'pane': 'a Deskway Shell pane',
   '#pane-drop-preview': 'where a dragged Deskway Shell pane will land',
   '#pane-area': 'the recessed Deskway Shell tab view',
-  'tab': 'an unselected Deskway Shell tab',
+  'tab': 'a Deskway Shell tab', 'tab-rail': 'the capsule tab track shared by browser terminal views',
   '#group-sidebar-list': 'the separators between collapsed terminal groups',
   'group-sidebar-heading': 'a Deskway Shell section heading that draws a card when folded',
   'group-sidebar-header': 'the shared card outline for a folded Shell group',

@@ -7,7 +7,7 @@ export class TerminalStream {
     Object.assign(this, { link, number, epoch, group, size, remove });
   }
 
-  on(events) { this.events = events; this.update(); }
+  on(events) { this.events = events; queueMicrotask(() => this.update()); }
 
   get row() { return this.link.channel?.rows?.find(({ id }) => id === this.number); }
   get ready() { return this.link.state.state === 'ready'; }
@@ -38,7 +38,7 @@ export class TerminalStream {
     if (!row) { this.finish(); return; }
     this.bind(row);
     if (this.stream || this.closed) return;
-    if (row.attached) this.reportTaken();
+    if (row.attached && !row.closable) this.reportTaken();
     else this.attach();
   }
 

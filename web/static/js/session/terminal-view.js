@@ -581,7 +581,7 @@ export class TerminalView {
         ({ ...module, ...await module.terminalRenderer(true) })), styled]);
       if (this.s.closed) return;
       this.renderer = renderer;
-      this.mountEmulator();
+      this.mountEmulator(renderer.shippedFont);
       this.resize = new ResizeObserver(() => this.fit());
       this.resize.observe(this.screen);
       this.fit();
@@ -590,7 +590,7 @@ export class TerminalView {
     }
   }
 
-  mountEmulator() {
+  mountEmulator(shippedFont) {
     this.closeTerminalTools();
     this.interaction?.destroy();
     this.pendingUrl = undefined;
@@ -601,7 +601,7 @@ export class TerminalView {
     this.copyFlush = null;
     const { term: emulator, fitter } = this.renderer.mountTerminal(this.screen, {
       dimensions: size, scrollback: scrollback(store.get(SCROLLBACK_KEY)), size: this.font,
-      shippedFont: this.renderer.shippedFont, WebglAddon: this.renderer.WebglAddon,
+      shippedFont, WebglAddon: this.renderer.WebglAddon,
     });
     this.fitter = fitter;
     this.emulator = emulator;

@@ -206,9 +206,9 @@ export function terminalDrag({ paneArea, sidebar, dragCard, layout, describe, se
   };
 }
 
-export function sidebarDrop({ source, sidebarList, scrollBox, enabled, members, dragCard }) {
+export function sidebarDrop({ source, scope, root, sidebarList, scrollBox, enabled, members, dragCard }) {
   const dropNote = h('div', { id: 'group-drop-note', class: 'tip-surface group-sidebar-tip', role: 'status', hidden: true });
-  document.body.append(dropNote);
+  root.append(dropNote);
   let dropSurface;
 
   function target(element, terminal, y) {
@@ -223,7 +223,8 @@ export function sidebarDrop({ source, sidebarList, scrollBox, enabled, members, 
         noteAnchor: element.closest('.group-sidebar-row') ?? header };
     }
 
-    const membership = { terminal, group: group?.id ?? 'other' };
+    if (scope && (group?.computer ?? surface.dataset.computer) !== row.computer) return;
+    const membership = { terminal, group: group?.id ?? (scope ? scope.ungrouped(row.computer) : 'other') };
     if (header?.contains(element)) return { surface, membership };
 
     const list = group ? members(group.id) : surface;

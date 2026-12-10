@@ -31,14 +31,16 @@ export const actionName = (action) => /^tab_[1-8]$/.test(action)
   ? t('terminal.tab_position', { position: action.at(-1) })
   : t(`terminal.${action}`);
 
-export function shortcutLabels(prefs, mac) {
+export function shortcutLabels(prefs, mac, works = () => true) {
   return {
     actionTitle(action, binding = action) {
-      const key = chordLabel(prefs().bindings[binding], mac());
+      const saved = prefs().bindings[binding];
+      const key = works(saved) && chordLabel(saved, mac());
       return key ? `${actionName(action)} (${key})` : actionName(action);
     },
     actionItem(item, action, run, disabled = false, binding = action) {
-      const label = chordLabel(prefs().bindings[binding], mac());
+      const saved = prefs().bindings[binding];
+      const label = works(saved) && chordLabel(saved, mac());
       return item(actionName(action), run, { disabled, hint: label && h('small', { class: 'menu-hint' }, label) });
     },
   };
@@ -73,6 +75,7 @@ export function shellSettings({ env, prefs, sidebar, preview, hitRegions, applyP
   const sizeStepper = stepper(MIN_TEXT_SIZE, MAX_TEXT_SIZE, setSize);
   $('text-size-label').parentElement.append(sizeStepper.el);
   const confirmClose = $('confirm-terminal-close');
+  $('confirm-close-row').hidden = !!env.releaseOnClose;
   const renderConfirmClose = () => setAttr(confirmClose, 'aria-checked', prefs().confirmTerminalClose);
   confirmClose.onclick = () => {
     prefs().confirmTerminalClose = !prefs().confirmTerminalClose;
@@ -102,7 +105,7 @@ export function shellSettings({ env, prefs, sidebar, preview, hitRegions, applyP
     const active = list.contains(document.activeElement) ? document.activeElement.dataset.shortcutAction : undefined;
     const row = (action) => {
       const button = h('button', { type: 'button', class: 'btn compact', 'data-shortcut-action': action, 'aria-label': actionName(action) },
-        action === recording ? t('terminal.record') : chordLabel(prefs().bindings[action], env.mac) || t('terminal.shortcut_unassigned'));
+        action === recording ? t('terminal.record') : ((!env.shortcutWorks || env.shortcutWorks(prefs().bindings[action])) && chordLabel(prefs().bindings[action], env.mac)) || t('terminal.shortcut_unassigned'));
       button.onclick = () => {
         recording = action;
         $('shortcut-warning').hidden = true;
