@@ -87,15 +87,12 @@ export function recordShownOutput(lastShown, { id, last_output }) {
 }
 
 export function groupSections(groups, rows) {
-  const namedGroups = groups.filter((group) => group.kind !== 'other');
-  const byId = new Map(namedGroups.map((group) => [group.id, []]));
-  const ungrouped = [];
-  for (const row of rows) (byId.get(row.group) ?? ungrouped).push(row);
-  const sections = namedGroups.map((group) => {
+  const byId = new Map(groups.map((group) => [group.id, []]));
+  for (const row of rows) byId.get(row.group)?.push(row);
+  return groups.map((group) => {
     const rows = byId.get(group.id);
     return { group, rows, alerts: rows.filter((row) => row.alert).length };
   });
-  return { ungrouped, sections };
 }
 
 export function groupToggle(button, { bodyId, toggle }) {
@@ -151,9 +148,9 @@ export function groupActions({ h, t, groups, edit, open, input, directory, confi
   return {
     create, open, assign, unassign,
     row: (row, group) => (item, submenu, separator) => [
-      move(submenu, 'terminal.groupMove', { terminal: row.id }, group?.id),
-      group?.kind === 'custom' ? separator() : null,
-      group?.kind === 'custom' ? item(t('terminal.groupUnassign'), () => unassign(row.id)) : null,
+      move(submenu, 'terminal.groupMove', { terminal: row.id }, group.id),
+      group.kind === 'custom' ? separator() : null,
+      group.kind === 'custom' ? item(t('terminal.groupUnassign'), () => unassign(row.id)) : null,
     ],
     section: (group) => (item, submenu, separator) => {
       const commands = [item(t('terminal.groupNewTerminal'), () => open(group.id))];

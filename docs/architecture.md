@@ -57,7 +57,9 @@ either orientation. Browser Back dismisses one overlay or page at a time through
 
 `session/terminal-stream.js` opens a terminal over either workspace connection when its pane
 or page first appears. The terminal lists render from the computer's snapshots, including
-activity and output time. The stream requests 80 KiB of history, requests the retained history
+activity and output time. The registry records each terminal's launch folder and assigns its
+group before publishing the first snapshot. A launch that falls back to the user’s home folder
+uses that folder’s group. The live working directory can change independently. The stream requests 80 KiB of history, requests the retained history
 when asked, and reopens the same shell after readmission. A shown landscape pane keeps its
 attachment until closed. Returning from a portrait terminal page puts that terminal back.
 Workspace control requests time out after 30 seconds. Shell settings show a failure when a
@@ -185,7 +187,7 @@ session/
   credit.rs        byte credit shared by terminal and file transfers
   terminal.rs      one PTY attachment's protocol, credit and resize over a transport port
   terminal/        registry.rs: PTYs, browser and local holders, attachment IDs, pane bindings and transport-loss grace;
-                   sampler.rs: PTY process, working directory and workspace sampling;
+                   sampler.rs: sampling of PTY processes and live working directories;
                    replay.rs: bounded recent output; local.rs: the bounded local stream runner
   ai.rs            the AI role, an AI client's deskway: control and ai channels (MCP in
                    frames, wire::mcp), no media. Decides when the AI seat is idle

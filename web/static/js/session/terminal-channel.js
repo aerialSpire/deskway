@@ -53,8 +53,9 @@ export class TerminalChannel {
     if (this.phase !== 'ready' && !this.attached) return false;
     const size = `${rows}:${cols}`;
     if (this.lastSize === size) return false;
+    if (this.phase === 'ready' && target === undefined) return false;
     if (this.phase === 'ready') return this.start({ t: Msg.OPEN, rows, cols,
-      ...(target === null ? { new: true } : { id: target, ...(take && target !== undefined ? { take: true } : {}) }),
+      ...(target === null ? { new: true } : { id: target, ...(take ? { take: true } : {}) }),
     });
     return this.resize(rows, cols);
   }

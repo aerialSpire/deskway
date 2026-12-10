@@ -214,8 +214,9 @@ settles into place before the order is saved. Both slides take about 200 ms with
 Holding near a scroll edge speeds up the scroll as the pointer approaches it. Dragging suppresses
 tab hover faces, previews and tips. With reduced motion, the tabs change places immediately.
 
-A group organizes shells independently of the tabs that display them. The sidebar can show workspace
-groups or gather terminals by activity. The collapsed sidebar uses application icons with status badges and a
+A group organizes shells independently of the tabs that display them. The sidebar can show custom groups
+followed by folder groups in name order, or gather terminals by activity. The collapsed sidebar
+uses application icons with status badges and a
 short, centered divider between groups in either mode. Group and activity headings share the same typography
 and keep their text position when folded. The expanded sidebar uses one 4 px gap between sections.
 An expanded group shows its count and new-terminal action on hover or keyboard focus. A folded header keeps

@@ -189,9 +189,9 @@ test('the component page renders Shell tabs, panes, sidebar and settings togethe
     const frame = ${host};
     frame.initShell(${lit({ appearance: 'dark', saved: { version: 1, epoch: 'epoch', prefs: { groupsExpanded: true } } })});
     frame.setTerminalStatus(${lit([
-      { id: 1, title: 'Build', shell: 'PowerShell', group: 'other', attached: true, here: true },
-      { id: 2, title: 'Tests', shell: 'PowerShell', group: 'other', attached: false },
-    ])}, false, 'epoch', ${lit([{ id: 'other', name: 'Other', kind: 'other' }])});
+      { id: 1, title: 'Build', shell: 'PowerShell', group: 'ws:home', attached: true, here: true },
+      { id: 2, title: 'Tests', shell: 'PowerShell', group: 'ws:home', attached: false },
+    ])}, false, 'epoch', ${lit([{ id: 'ws:home', name: 'Home', kind: 'workspace' }])});
     const [link] = frame.bridge.filter(({ cmd }) => cmd === 'connect');
     frame.terminalConnected(link.id);
     for (const frameText of ${lit(['bound', 'attach-ready', 'opened'].map((type) => JSON.stringify({ t: type, id: 1 })))}) {

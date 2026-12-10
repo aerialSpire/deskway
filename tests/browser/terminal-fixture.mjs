@@ -31,6 +31,10 @@ const stack = root.querySelector('.stack');
 const panels = root.querySelector('.panels');
 const caps = new Set([CAPS.WORKSPACE]);
 const device = { id: 'fixture', os: params.get('os') ?? 'windows', caps: [...caps], terminals: [{ id: 1, attached: true, name: 'Fixture' }] };
+const homeGroup = { id: 'ws:home', name: 'Home', kind: 'workspace' };
+const homeRows = (terminals) => terminals.map((row) => ({
+  since: 1, attached: false, name: '', ...row, group: homeGroup.id, workspace_group: homeGroup.id,
+}));
 const sent = [];
 const sizes = [];
 const control = [];
@@ -75,7 +79,7 @@ const s = {
 const connectWorkspace = () => new WorkspaceChannel(s.connection, { notify: (event, value) => s.onWorkspace(event, value) });
 s.control = Object.assign(connectWorkspace(), { caps, access: {} });
 s.osk = Session.prototype.createOnscreenKeyboard.call(s);
-const terminal = new TerminalView(s, undefined, { ended: (id) => data.terminalEnded(id) });
+const terminal = new TerminalView(s, null, { ended: (id) => data.terminalEnded(id) });
 const createTerminalChannel = (readyState = attach ? 'connecting' : 'open') => ({
   readyState,
   send(data) {
@@ -97,7 +101,9 @@ const data = Object.assign(Object.create(DataView.prototype), {
   viewButton: document.createElement('button'), viewText: document.createElement('span'),
   files: { show() {} },
 });
-data.terminalList = new TerminalList(data, () => device);
+data.terminalList = new TerminalList(data);
+if (!attach) s.control.snapshot = { rev: 0, groups: [homeGroup], terminals: homeRows(device.terminals) };
+data.terminalList.expandedGroups.add(homeGroup.id);
 s.content = data;
 s.workspace = data;
 if (!attach) s.osk.showManually(false);
@@ -143,7 +149,13 @@ function show(view, target, take, group) {
 s.showView = show;
 
 // The host names its run in every list. Tests give only what they are about.
-const hostText = (message) => JSON.stringify(message.t === Control.TERMINAL_LIST ? { epoch: 'fixture', ...message } : message);
+const hostText = (message) => {
+  if (message.t !== Control.TERMINAL_LIST) return JSON.stringify(message);
+  const workspace = message.groups.find(({ kind }) => kind === 'workspace')?.id ?? homeGroup.id;
+  return JSON.stringify({ epoch: 'fixture', ...message,
+    terminals: message.terminals.map((row) => ({ workspace_group: workspace, ...row })),
+  });
+};
 
 window.fixture = {
   enableShellTags() { caps.add(CAPS.SHELLS); },
@@ -305,7 +317,13 @@ window.fixture = {
         this.endReason = reason;
       } };
       this.control = new WorkspaceChannel(this.connection, { workspace: !!this.workspace,
-        notify: (event, value) => this.onWorkspace(event, value) });
+        notify: (event, value) => {
+          if (event === 'access' && this.control.allowed && !this.control.snapshot) {
+            this.control.snapshot = { rev: 0, groups: terminals.length ? [homeGroup] : [], terminals: homeRows(terminals) };
+            this.workspace.terminalList.expandedGroups.add(homeGroup.id);
+          }
+          this.onWorkspace(event, value);
+        } });
       this.useChannels(channels);
       queueMicrotask(() => {
         this.onHostMessage(JSON.stringify({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: live.caps }));

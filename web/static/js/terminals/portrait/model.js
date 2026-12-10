@@ -12,9 +12,9 @@ export function portraitSections({ computers, rows, groups, computer, status, qu
         (hostMatches || [row.custom_name, row.title, row.shell, row.cwd].some(matches));
     });
     if (!filtered.length && (activity || status || !hostMatches)) return [];
-    const { sections, ungrouped } = groupSections(groups.filter(({ computer }) => computer === host.id), filtered);
+    const sections = groupSections(groups.filter(({ computer }) => computer === host.id), filtered);
     return [{ host, sections: sections.filter(({ rows }) => rows.length || (!activity && !status && !search)),
-      ungrouped, empty: !own.length }];
+      empty: !own.length }];
   });
 }
 

@@ -46,8 +46,6 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
   });
   const controls = [create, mode, density, toggle];
   sidebar.querySelector('.group-sidebar-footer').append(...controls);
-  const ungroupedViews = keyedViews((id) => ({ el: h('div', { class: 'group-sidebar-ungrouped group-sidebar-items',
-    'data-computer': id || null }) }));
   const computerViews = keyedViews((id) => ({ el: h('div', { class: 'shell-computer-heading', 'data-computer-heading': id }) }));
   const rowViews = keyedViews(createRow);
   const groupViews = keyedViews(createGroup);
@@ -392,22 +390,17 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
   }
 
   function arrangeGroups(partitions, expanded, expandedGroups, showRows) {
-    const buckets = partitions.map(({ id, rows, groups, heading }) => {
-      const { ungrouped, sections } = groupSections(groups, rows);
-      return { id, heading, ungrouped, sections: expanded ? sections : sections.filter(({ rows }) => rows.length) };
+    const buckets = partitions.map(({ rows, groups, heading }) => {
+      const sections = groupSections(groups, rows);
+      return { heading, sections: expanded ? sections : sections.filter(({ rows }) => rows.length) };
     });
     groupNodes = groupViews(buckets.flatMap(({ sections }) => sections.map(({ group }) => group.id)));
-    const ungroupedNodes = ungroupedViews(buckets.map(({ id }) => id));
-    return buckets.flatMap(({ id, heading, ungrouped, sections }) => {
-      const ungroupedList = ungroupedNodes.get(id).el;
-      showRows(ungroupedList, ungrouped);
-      return [heading, ungroupedList, ...sections.map((section) => {
+    return buckets.flatMap(({ heading, sections }) => [heading, ...sections.map((section) => {
         const view = groupNodes.get(section.group.id);
         updateGroup(view, section, expanded, expandedGroups.includes(section.group.id));
         showRows(view.members, section.rows);
         return view.el;
-      })].filter(Boolean);
-    });
+      })].filter(Boolean));
   }
 
   function stopControlMotions() {
@@ -492,7 +485,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     const presented = partitions.map((partition) => {
       const heading = headings.get(partition.id)?.el;
       if (heading) partition.heading(heading, expanded);
-      return { ...partition, heading, rows: cards.describe(partition.rows) };
+      return { ...partition, heading, rows: cards.describe(partition.rows.filter(({ group }) => group !== undefined)) };
     });
     const nodes = rowViews(presented.flatMap(({ rows }) => rows.map(({ id }) => id)));
     const state = { expanded, selected: focusedId(), singleLine: expanded && prefs.groupSidebarSingleLine };

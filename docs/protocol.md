@@ -398,12 +398,10 @@ pane status. Signaling carries only the attachment status fields of each termina
 control hellos, a row may also include `shell`, the display name assigned to that terminal at launch.
 
 Each row has a `group` ID. An entire revision carries the ordered definitions
-`{id, name, kind, color?, directory?}`, including empty custom groups. Workspace names come
-from their Git roots. The sampler applies process and directory updates before probing Git roots
-outside the registry lock. It caches both positive and negative repository lookups for 30 seconds.
-Failed probes can be retried.
-The controller receives workspace IDs and names. Only local pane status
-includes workspace root paths. Group definitions, notifications and plugin states stay off
+`{id, name, kind, color?, directory?}`, including empty custom groups. Custom groups appear first,
+then workspace groups by name. A workspace group takes its name from its launch folder.
+The controller receives workspace IDs and names. Only local pane status includes the launch
+folder paths for workspace groups. Group definitions, notifications and plugin states stay off
 signaling. A row can include `notice{text, at}` and `status{state, plugin}`. The latter is present
 for the `working`, `waiting` and `done` states of a [terminal status rule](terminal-status-rules.md).
 The controller and Shell use `last_output` with their own saved timestamps to mark unseen output.
@@ -427,12 +425,12 @@ When **New group…** is chosen from a terminal's **Move to group** submenu, the
 client sends the terminal ID with `create` so the host creates the group and assigns the terminal
 in the same operation.
 
-For a terminal assignment, `id` is a custom group, the terminal's own automatic workspace group,
-or `other` for the ungrouped list. Assigning within the same group reorders the terminal. The
+For a terminal assignment, `id` is a custom group or the terminal's default launch-folder group.
+Assigning within the same group reorders the terminal. The
 optional `before` names a different live terminal in the destination. Omitting it appends to that
-group. An invalid anchor or another workspace is refused. `unassign` returns the terminal to its
-automatic classification. A whole-workspace assignment applies to a custom group and takes no
-position.
+group. An invalid anchor or another folder group is refused. `unassign` returns a terminal from a
+custom group to its launch-folder group. A folder assignment moves terminals from that launch
+folder to a custom group and takes no position.
 
 The host saves group order with its group settings and publishes the same member order in the
 authenticated terminal list and local pane status. Newly opened terminals follow saved members.
@@ -531,13 +529,12 @@ folder. When the host's two filesystem workers are occupied, requests answer `bu
 The browser offers a terminal when the live host advertises `workspace`, verifies the answer as
 usual, and waits for the control hello to confirm the capability.
 
-The browser sends `open{rows, cols, id?, new?, take?, holder_rev?, replay_limit?}` the first time the Terminal view is shown and can
-size the emulator. Without a selector, the host returns to the most recently detached shell
-or starts a login shell if none is kept. An `id` returns to that shell. `new: true` starts a
-login shell. The host sends `error{why: "open"}` when the requested terminal is unavailable,
+The browser sends `open{rows, cols, id?, new?, take?, holder_rev?, group?, replay_limit?}` the first time the Terminal view is shown and can
+size the emulator. An `id` returns to that shell. `new: true` starts a login shell. The host sends `error{why: "open"}` when the requested terminal is unavailable,
 for example if it ended or is attached elsewhere without `take: true`. It sends
 `error{why: "start"}` when a system error prevents starting the shell or opening its PTY.
-Sending both `id` and `new`, `take` without `id`, or `holder_rev` without `take: true` yields `error{why: "protocol"}`. The host assigns IDs in increasing
+The frame requires either `id` or `new: true`. Sending both, `take` without `id`, or
+`holder_rev` without `take: true` yields `error{why: "protocol"}`. The host assigns IDs in increasing
 order for its lifetime and sends `opened` before any binary output. Each channel has one
 attachment. The controller uses the terminal channel state and the announced replay byte count
 for opening progress. With gzip, the count is encoded bytes on the wire. Its rendering phase starts
@@ -570,9 +567,10 @@ return supplies the revision shown to the browser. A changed revision yields `er
 without displacing the current holder.
 
 An `open{new:true, group}` or local `bind{id:null, group}` asks the host to start a shell in that
-group. A workspace starts in its Git root. A custom group starts in its saved folder if set,
-otherwise it uses the last used directory. A shell created in a custom group has an explicit
-assignment for its lifetime. Only workspace and custom groups accept a group-specific start.
+group. A workspace group starts in its folder. A custom group starts in its saved folder if set,
+otherwise it uses the last used directory. The list reports the current group in `group` and the
+folder where the PTY was launched in `workspace_group`, as group IDs. The launch-folder ID is
+fixed for the terminal’s lifetime.
 A local `focus` clears the notification and bell on its bound pane.
 
 The local terminal window uses the same messages and byte credit over a persistent TerminalPane link per

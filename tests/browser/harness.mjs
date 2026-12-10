@@ -127,6 +127,16 @@ export async function launch(t, { webgl = false } = {}) {
     await page.send('Page.navigate', { url: visit.href });
     const ready = { overlay: 'overlay-ready', transfer: 'transfer-ready' }[name] || 'ready';
     await page.until(`location.href === ${lit(visit.href)} && bridge.some((m) => m.cmd === ${lit(ready)})`, `host ${name} fixture`);
+    if (name === 'terminal') await page.eval(`(() => {
+      const publish = setTerminalStatus;
+      const home = { id: 'ws:home', name: 'Home', kind: 'workspace' };
+      window.setTerminalStatus = (list, locked, epoch, groups = []) => {
+        const rows = list?.map((row) => ({ group: home.id, workspace_group: row.group ?? home.id, ...row }));
+        const definitions = rows?.some((row) => row.group === home.id) && !groups.some(({ id }) => id === home.id)
+          ? [...groups, home] : groups;
+        publish(rows, locked, epoch, definitions);
+      };
+    })()`);
   };
   return {
     page, loadHost,

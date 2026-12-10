@@ -5,7 +5,7 @@ import { gzipSync } from 'node:zlib';
 import { supportsReplayGzip, TerminalChannel } from '../../web/static/js/session/terminal-channel.js';
 import { TERMINAL_FRAME, TERMINAL_INPUT_WINDOW, TERMINAL_OUTPUT_WINDOW, TERMINAL_REPLAY_MAX } from '../../web/static/js/proto.js';
 
-function setup(target, take, { release = false, gzip = false } = {}) {
+function setup(target = null, take, { release = false, gzip = false } = {}) {
   const sent = [], output = [], status = [];
   const changes = new EventEmitter();
   const record = (list, item) => { list.push(item); changes.emit('change'); };
@@ -23,7 +23,7 @@ function setup(target, take, { release = false, gzip = false } = {}) {
 
 test('open and resize use the terminal channel', () => {
   for (const [target, id, selection] of [
-    [undefined, undefined, {}], [null, 21, { new: true }], [7, 7, { id: 7 }],
+    [null, 21, { new: true }], [7, 7, { id: 7 }],
   ]) {
     const { terminal, sent, receive } = setup(target);
     assert.deepEqual(sent.shift(), { t: 'open', rows: 24, cols: 80, ...selection });

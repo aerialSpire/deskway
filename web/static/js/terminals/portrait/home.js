@@ -113,22 +113,19 @@ export function portraitHome({ source, folded, save, back, settings, select, sta
       refresh();
     };
     const name = h('bdi', { class: 'tip-text' });
-    const add = button(ICONS.plus, t('terminal.groupNewTerminal'), () => start(host.id, group.kind === 'other' ? undefined : group.id));
+    const add = button(ICONS.plus, t('terminal.groupNewTerminal'), () => start(host.id, group.id));
     const fold = button(ICONS.chevron, '', toggle, { class: 'plain terminal-group-toggle terminal-portrait-disclosure' });
     const head = h('div', { class: 'terminal-portrait-group' }, name, add, fold);
     head.onclick = (event) => { if (!event.target.closest('button')) toggle(); };
     const list = h('div', { class: 'list' });
     return { key, el: h('section', {}, head, list), update(nextHost, next, members) {
       [host, group] = [nextHost, next];
-      const closed = !!group && folded.has(group.id);
-      head.hidden = !group;
-      if (group) {
-        setText(name, group.name);
-        for (const label of ['aria-label', 'title']) setAttr(fold, label, group.name);
-        setAttr(fold, 'aria-expanded', !closed);
-        add.hidden = activity;
-        add.disabled = host.state.state !== 'ready';
-      }
+      const closed = folded.has(group.id);
+      setText(name, group.name);
+      for (const label of ['aria-label', 'title']) setAttr(fold, label, group.name);
+      setAttr(fold, 'aria-expanded', !closed);
+      add.hidden = activity;
+      add.disabled = host.state.state !== 'ready';
       list.hidden = closed || !members.length;
       syncChildren(list, members.map((row) => { const view = shownRows.get(row.id); view.update(row, group); return view.el; }));
     } };
@@ -145,7 +142,7 @@ export function portraitHome({ source, folded, save, back, settings, select, sta
     const el = h('section', { class: 'terminal-portrait-computer' });
     const title = h('div', { class: 'terminal-portrait-computer-title' }, icon, name, status);
     let kind;
-    return { el, update({ host, sections: groups, ungrouped, empty }) {
+    return { el, update({ host, sections: groups, empty }) {
       const state = host.state.state;
       let text = '';
       if (state === 'update') text = t('update.computerTitle');
@@ -160,10 +157,8 @@ export function portraitHome({ source, folded, save, back, settings, select, sta
       waiting.hidden = state !== 'connecting' && state !== 'reconnecting';
       setAttr(el, 'data-state', state);
       card.show(state === 'locked' ? source.link(id).channel.access : null, state === 'locked');
-      const other = source.groups.find((group) => group.computer === id && group.kind === 'other');
-      const all = ungrouped.length ? [...groups, { group: other && { ...other, name: t('terminal.groupUngrouped') }, rows: ungrouped }] : groups;
-      syncChildren(el, [title, state === 'locked' && card.el, ...all.map(({ group, rows }) => {
-        const view = shownSections.get(id + '/' + (group?.id ?? ''));
+      syncChildren(el, [title, state === 'locked' && card.el, ...groups.map(({ group, rows }) => {
+        const view = shownSections.get(id + '/' + group.id);
         view.update(host, group, rows);
         return view.el;
       }), empty && !activity && state === 'ready' && fresh]);
@@ -176,11 +171,8 @@ export function portraitHome({ source, folded, save, back, settings, select, sta
     if (el.hidden) return;
     const hosts = portraitSections({ computers: source.computers, rows: source.rows, groups: source.groups,
       computer, status, query: search.value, activity });
-    shownRows = rows(hosts.flatMap(({ sections, ungrouped }) => [...sections.flatMap(({ rows }) => rows), ...ungrouped].map(({ id }) => id)));
-    shownSections = sections(hosts.flatMap(({ host, sections, ungrouped }) => [
-      ...sections.map(({ group }) => host.id + '/' + group.id),
-      ...(ungrouped.length ? [host.id + '/' + (source.groups.find((group) => group.computer === host.id && group.kind === 'other')?.id ?? '')] : []),
-    ]));
+    shownRows = rows(hosts.flatMap(({ sections }) => sections.flatMap(({ rows }) => rows.map(({ id }) => id))));
+    shownSections = sections(hosts.flatMap(({ host, sections }) => sections.map(({ group }) => host.id + '/' + group.id)));
     const shownComputers = computers(hosts.map(({ host }) => host.id));
     syncChildren(scroll, hosts.length ? hosts.map((entry) => { const view = shownComputers.get(entry.host.id); view.update(entry); return view.el; })
       : [source.loaded ? nothing : loading]);

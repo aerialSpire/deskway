@@ -60,8 +60,7 @@ export function openSession(d, force, view = 'desktop', target) {
   // A delayed action may still run after a new connection has started on this page.
   if (currentSession()) return;
   // A delayed action uses the latest report from the online computer's current socket.
-  const deviceStatus = () => state.devices.find((x) => x.id === d.id);
-  const live = deviceStatus();
+  const live = state.devices.find((x) => x.id === d.id);
   if (!offered(live || d, view)) return;
   const launching = ownLaunchActive();
   // An offer can replace a session still starting under the cover. It uses the same back entry.
@@ -70,7 +69,7 @@ export function openSession(d, force, view = 'desktop', target) {
   const onFirstContent = launching ? () => finishOwnLaunch(() => {
     if (currentSession() === s && !s.stage.hidden && !dialogOpen()) s.stage.focus({ preventScroll: true });
   }) : null;
-  const s = new Session(live || d, { force, view, target, deviceStatus, onFirstContent, onEnd: (end) => ended(s, end) });
+  const s = new Session(live || d, { force, view, target, onFirstContent, onEnd: (end) => ended(s, end) });
   setCurrentSession(s);
   // The phone's back gesture (or the browser's back button) ends this session, like “Disconnect”.
   const entry = { deskway: 'session', id: s.id, deviceId: d.id, user: state.me?.user, back: true };

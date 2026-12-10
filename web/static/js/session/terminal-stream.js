@@ -81,6 +81,11 @@ export class TerminalStream {
       }
       return;
     }
+    if (this.target === undefined) {
+      if (!workspace.snapshot) return;
+      if (workspace.rows.length) { this.events.choose?.(); return; }
+      this.target = null;
+    }
     if (this.listed) {
       if (!workspace.snapshot || this.waitingFor === workspace.snapshot) return;
       this.epoch ??= workspace.snapshot.epoch;

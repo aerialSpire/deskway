@@ -11,7 +11,7 @@ import (
 // Version is the protocol version required on both signaling sockets. MinVersion is in
 // lockstep with it (docs/protocol.md, "Versions and capabilities").
 const (
-	Version    = 14
+	Version    = 15
 	MinVersion = Version
 )
 

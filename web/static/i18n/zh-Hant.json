@@ -397,6 +397,7 @@
   "session.takenText": "{time} 連線已中斷，按鍵已放開，遠端程式繼續執行。",
   "session.backToList": "返回清單",
   "session.takeBack": "奪回",
+  "files.lastUsedFolder": "剛才使用",
   "files.places": "常用位置",
   "files.place.desktop": "桌面",
   "files.place.downloads": "下載項目",

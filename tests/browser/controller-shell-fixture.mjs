@@ -12,14 +12,15 @@ import { mountTerminals } from '/js/terminals/page.js';
 
 const wire = ({ id, name, os = 'windows', online = true }) =>
   ({ id, name, os, online, version: PROTOCOL_VERSION, caps: [CAPS.WORKSPACE, CAPS.DESK] });
-const row = (id, title, shell, since, group) => ({
-  id, title, shell, since, group, cwd: '/projects/deskway', name: '', attached: false, closable: true, holder_rev: 1,
+const folder = { id: 'ws:home', name: 'Home', kind: 'workspace' };
+const row = (id, title, shell, since, group = folder.id) => ({
+  id, title, shell, since, group, workspace_group: folder.id, cwd: '/projects/deskway', name: '', attached: false, closable: true, holder_rev: 1,
 });
 const parity = window.shellParity;
 const hosts = parity ? [{ device: wire({ id: 'first', name: 'Workstation' }), rows: parity.rows, groups: parity.groups }] : [
   { device: wire({ id: 'first', name: 'Workstation' }), rows: [row(1, 'Build', 'PowerShell', 40, 'deskway'), row(2, 'Run tests', 'PowerShell', 20, 'deskway')],
-    groups: [{ id: 'deskway', name: 'Deskway', kind: 'custom', color: 'blue' }] },
-  { device: wire({ id: 'second', name: 'build-box', os: 'linux' }), rows: [row(1, 'Check logs', 'bash', 30, 'other')], groups: [] },
+    groups: [{ id: 'deskway', name: 'Deskway', kind: 'custom', color: 'blue' }, folder] },
+  { device: wire({ id: 'second', name: 'build-box', os: 'linux' }), rows: [row(1, 'Check logs', 'bash', 30)], groups: [folder] },
   { device: wire({ id: 'offline', name: 'Backup computer', online: false }), rows: [], groups: [] },
 ];
 const events = [];
@@ -36,7 +37,8 @@ const files = [entry('components', 'folder', 0), entry('hooks', 'folder', 0), en
 
 function publish(host, { epoch = 'fixture-host-run', omit } = {}) {
   host.control.message({ t: Control.TERMINAL_LIST, rev: ++host.rev, epoch, more: false,
-    groups: [...host.groups, { id: 'other', name: 'Other', kind: 'other' }], terminals: host.rows.filter(({ id }) => id !== omit) });
+    groups: host.groups, terminals: host.rows.filter(({ id }) => id !== omit)
+      .map((row) => ({ workspace_group: folder.id, ...row })) });
 }
 
 class Peer extends FakePeer {
@@ -56,7 +58,7 @@ class Peer extends FakePeer {
         if (label === CHANNEL.TERMINAL && message.t === 'open') {
           if (query.get('example') === 'timeout') return;
           const id = message.id ?? Math.max(...host.rows.map((row) => row.id), 0) + 1;
-          if (message.new) host.rows.push(row(id, 'New shell', host.device.os === 'linux' ? 'bash' : 'PowerShell', 100, message.group ?? 'other'));
+          if (message.new) host.rows.push(row(id, 'New shell', host.device.os === 'linux' ? 'bash' : 'PowerShell', 100, message.group));
           if (message.take) Object.assign(host.rows.find((row) => row.id === id), { attached: true, closable: true });
           if (query.get('example') === 'history') {
             const history = Array.from({ length: 1250 }, (_, line) =>

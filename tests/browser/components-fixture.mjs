@@ -96,12 +96,13 @@ const notices = new TerminalNotices({ stack: screen, stream, view: { options: { 
   } });
 const search = new TerminalSearch({ search: t('terminal.search'), previous: t('terminal.previous'),
   next: t('terminal.next'), close: t('common.close') }, () => typing.focus());
-const termSpecs = { id: 'term', number: 1, computer: 'host', group: 'other', title: 'Build', shell: 'PowerShell' };
+const termSpecs = { id: 'term', number: 1, computer: 'host', group: 'ws:home', title: 'Build', shell: 'PowerShell' };
 const terminal = terminalRow();
 terminal.update({ ...termSpecs, heading: '#1', tone: 'working' });
 const icons = terminalIconStack();
 icons.update([{ program: 'codex', tone: 'working' }, { program: 'claude-code', tone: 'warn' }]);
-const overview = portraitOverview({ source: { computers: [{ id: 'host', name: 'Workstation' }], groups: [], rows: [termSpecs] },
+const overview = portraitOverview({ source: { computers: [{ id: 'host', name: 'Workstation' }], groups: [{ id: 'ws:home', computer: 'host', name: 'Home', kind: 'workspace' }],
+  rows: [termSpecs] },
   pictures: () => 'Build ready', select: record('tile'), back: record('back') });
 const access = new WorkspaceAccessCard({ id: 1, unlock: async () => ({ result: 'ok' }) });
 
