@@ -4340,7 +4340,8 @@ test('single-line sidebar rows use the pane title and share their controls with 
       !!line.closest('.group-sidebar-terminal').getAttribute('aria-description')];
   })()`), [true, true, true, 'nowrap', 'ellipsis', true]);
   await click(page, await centre(page, '.group-sidebar-row .terminal-actions button'));
-  assert.equal(await page.eval(`document.querySelector('.group-sidebar-row [role=menu]:popover-open .submenu-trigger').textContent`), 'Move to');
+  assert.equal(await page.eval(`document.querySelector('.group-sidebar-row [role=menu]:popover-open .submenu-trigger').textContent`),
+    HOST_TEXTS.en['terminal.groupMove']);
   await page.eval("rowMenu.click(); $('gear').click()");
   assert.deepEqual(await page.eval(`[$('sidebar-single-line').ariaChecked, $('sidebar-collapse').ariaChecked]`), ['true', 'false']);
   await page.eval("$('sidebar-collapse-label').click()");
