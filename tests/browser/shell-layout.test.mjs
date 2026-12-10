@@ -295,83 +295,79 @@ test('host pane drop zones use thirds, label the outcome and explain refused dro
     return { at, info };
   };
 
-  for (const mac of [false]) await t.test(mac ? 'macOS chrome' : 'Windows chrome', async () => {
-    const chrome = mac ? 'macos' : 'windows';
-    const lang = mac ? 'zh-Hant' : 'en';
-    const dict = HOST_TEXTS[lang];
-    const shot = (name, info) => saveDropShot(page, `d6-${chrome}-${name}`, width, height, info);
-    const mount = async () => {
-      await loadShell({ lang, width, height, scale: dropShots ? 2 : 1,
-        shell: { mac, saved: { version: 1, epoch: 'epoch', layout }, inset: mac ? 72 : 0 }, rows, groups: [homeGroup] });
-      await page.eval("window.dropOverlay = $('pane-drop-preview')");
-    };
-    const check = ({ info }, zone, key, reason) => {
-      const context = `${chrome} ${zone} ${key ?? reason}`;
-      const label = key ? dict['terminal.paneDrop' + key] : null;
-      assert.equal(info.zone, zone, context);
-      assert.equal(info.label, label, context);
-      assert.equal(info.drawnLabel, label ? JSON.stringify(label) : 'none', context);
-      assert.equal(info.hidden, false, context);
-      assert.equal(info.reused, true, context);
-      assert.equal(info.guides, 4, context);
-      assert.deepEqual([info.fade, info.flow, info.texture], ['pane-drop-in', 'pane-prism-drift', !!label], context);
-      assert.equal(info.paneGuide, 'none', context);
-      assert.deepEqual(info.overlay, info.pane, context);
-      assert.equal(info.cursor, reason ? 'not-allowed' : 'pointer', context);
-      assert.equal(info.note?.text ?? null, reason ? dict['terminal.paneDrop' + reason] : null, context);
-      if (info.note) {
-        const { left, top, right, bottom } = info.note.box;
-        assert.ok(left >= 0 && top >= 0 && right <= width && bottom <= height, context);
-      }
-    };
-
-    for (const { zone, key, points, direction, ids } of zones) {
-      await mount();
-      await begin();
-      let drop;
-      for (const point of points) {
-        drop = await hoverPane(2, point);
-        check(drop, zone, key);
-      }
-      await shot(zone === 'center' ? 'swap' : key.toLowerCase(), drop.info);
-      await pointer('mouseReleased', drop.at);
-      assert.equal(await clear(), true);
-      assert.deepEqual(await currentSplit(), { direction, ids, ratio: zone === 'center' ? .58 : .5 });
+  const dict = HOST_TEXTS.en;
+  const shot = (name, info) => saveDropShot(page, `d6-windows-${name}`, width, height, info);
+  const mount = async () => {
+    await loadShell({ width, height, scale: dropShots ? 2 : 1,
+      shell: { saved: { version: 1, epoch: 'epoch', layout } }, rows, groups: [homeGroup] });
+    await page.eval("window.dropOverlay = $('pane-drop-preview')");
+  };
+  const check = ({ info }, zone, key, reason) => {
+    const context = `${zone} ${key ?? reason}`;
+    const label = key ? dict['terminal.paneDrop' + key] : null;
+    assert.equal(info.zone, zone, context);
+    assert.equal(info.label, label, context);
+    assert.equal(info.drawnLabel, label ? JSON.stringify(label) : 'none', context);
+    assert.equal(info.hidden, false, context);
+    assert.equal(info.reused, true, context);
+    assert.equal(info.guides, 4, context);
+    assert.deepEqual([info.fade, info.flow, info.texture], ['pane-drop-in', 'pane-prism-drift', !!label], context);
+    assert.equal(info.paneGuide, 'none', context);
+    assert.deepEqual(info.overlay, info.pane, context);
+    assert.equal(info.cursor, reason ? 'not-allowed' : 'pointer', context);
+    assert.equal(info.note?.text ?? null, reason ? dict['terminal.paneDrop' + reason] : null, context);
+    if (info.note) {
+      const { left, top, right, bottom } = info.note.box;
+      assert.ok(left >= 0 && top >= 0 && right <= width && bottom <= height, context);
     }
+  };
 
+  for (const { zone, key, points, direction, ids } of zones) {
     await mount();
-    const original = await currentSplit();
     await begin();
-    check(await hoverPane(2, [.16, .50]), 'left', 'Left');
-    const self = await hoverPane(1, [.50, .50]);
-    assert.deepEqual([self.info.guides, self.info.note, self.info.label, self.info.hidden, self.info.cursor, self.info.returnTexture],
-      [0, null, null, false, 'pointer', true]);
-    assert.deepEqual(self.info.overlay, self.info.pane);
-    await shot('self', self.info);
-    await pointer('mouseReleased', self.at);
+    let drop;
+    for (const point of points) {
+      drop = await hoverPane(2, point);
+      check(drop, zone, key);
+    }
+    await shot(zone === 'center' ? 'swap' : key.toLowerCase(), drop.info);
+    await pointer('mouseReleased', drop.at);
     assert.equal(await clear(), true);
-    assert.deepEqual(await currentSplit(), original);
+    assert.deepEqual(await currentSplit(), { direction, ids, ratio: zone === 'center' ? .58 : .5 });
+  }
 
-    await begin();
-    await pointer('mouseMoved', await centre(page, '[data-tab-id="3"]'));
-    await page.until(`!!document.querySelector(${lit(pane(3))})`, 'other tab preview');
-    const across = await hoverPane(3, [.50, .50]);
-    check(across, 'center', null, 'AcrossTabs');
-    await shot('across-tabs-refused', across.info);
-    await pointer('mouseReleased', across.at);
-    assert.equal(await clear(), true);
-    assert.deepEqual(await currentSplit(), original);
+  await mount();
+  const original = await currentSplit();
+  await begin();
+  check(await hoverPane(2, [.16, .50]), 'left', 'Left');
+  const self = await hoverPane(1, [.50, .50]);
+  assert.deepEqual([self.info.guides, self.info.note, self.info.label, self.info.hidden, self.info.cursor, self.info.returnTexture],
+    [0, null, null, false, 'pointer', true]);
+  assert.deepEqual(self.info.overlay, self.info.pane);
+  await shot('self', self.info);
+  await pointer('mouseReleased', self.at);
+  assert.equal(await clear(), true);
+  assert.deepEqual(await currentSplit(), original);
 
-    await begin(sidebar);
-    for (const { zone, key, points } of zones.slice(0, -1)) check(await hoverPane(2, points.at(-1)), zone, key);
-    const rowCenter = await hoverPane(2, [.50, .50]);
-    check(rowCenter, 'center', null, 'Sidebar');
-    await shot('sidebar-refused', rowCenter.info);
-    await pointer('mouseReleased', rowCenter.at);
-    assert.equal(await clear(), true);
-    assert.deepEqual(await currentSplit(), original);
-    assert.deepEqual(page.errors, []);
-  });
+  await begin();
+  await pointer('mouseMoved', await centre(page, '[data-tab-id="3"]'));
+  await page.until(`!!document.querySelector(${lit(pane(3))})`, 'other tab preview');
+  const across = await hoverPane(3, [.50, .50]);
+  check(across, 'center', null, 'AcrossTabs');
+  await shot('across-tabs-refused', across.info);
+  await pointer('mouseReleased', across.at);
+  assert.equal(await clear(), true);
+  assert.deepEqual(await currentSplit(), original);
+
+  await begin(sidebar);
+  for (const { zone, key, points } of zones.slice(0, -1)) check(await hoverPane(2, points.at(-1)), zone, key);
+  const rowCenter = await hoverPane(2, [.50, .50]);
+  check(rowCenter, 'center', null, 'Sidebar');
+  await shot('sidebar-refused', rowCenter.info);
+  await pointer('mouseReleased', rowCenter.at);
+  assert.equal(await clear(), true);
+  assert.deepEqual(await currentSplit(), original);
+  assert.deepEqual(page.errors, []);
 });
 
 test('the host uses grouped shortcuts and keeps the split layout when zooming a pane', { timeout: 30000 }, async (t) => {
