@@ -1,100 +1,87 @@
-import { createServer } from 'node:http';
-import { mkdtemp, readdir, readFile, realpath, rm } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { extname, join, relative, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { lit, Page, spawnHeadlessChrome, waitFor } from '../e2e/harness.mjs';
+import { join } from 'node:path';
+import { after } from 'node:test';
+import { click, keyboardOf, touch } from '../browser-input.mjs';
+import { centre, lit, Page, spawnHeadlessChrome, tap, waitFor } from '../e2e/harness.mjs';
+import { serveFixtures } from './fixtures.mjs';
 
-const hostRoot = fileURLToPath(new URL('../../host/', import.meta.url));
-const hostPages = new Set(['panel', 'setup', 'terminal', 'overlay']);
-const hostPage = (name) => '/host/src/ui/' + name + '.html';
-const staticRoot = fileURLToPath(new URL('../../web/static/', import.meta.url));
-const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const chrome = process.env.CHROME || {
   win32: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   darwin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 }[process.platform] || 'google-chrome';
 
-export async function serveFixtures() {
-  const files = new Map([
-    ['/terminal.html', fileURLToPath(new URL('./terminal.html', import.meta.url))],
-    ['/terminal-fixture.mjs', fileURLToPath(new URL('./terminal-fixture.mjs', import.meta.url))],
-    ['/proto/password-unicode.js', fileURLToPath(new URL('../../proto/password-unicode.js', import.meta.url))],
-  ]);
-  for (const file of await readdir(staticRoot, { recursive: true, withFileTypes: true })) {
-    if (!file.isFile()) continue;
-    const path = join(file.parentPath, file.name);
-    files.set('/' + relative(staticRoot, path).split(sep).join('/'), path);
+// Node runs each test file in its own process. Contexts isolate its tests without restarting Chrome.
+let fixtureServer;
+const browsers = new Map();
+after(async () => {
+  const stopped = await Promise.allSettled([...browsers.values()].map(async (starting) => {
+    const browser = await starting.catch(() => null);
+    await browser?.close();
+  }));
+  const fixtures = await fixtureServer?.catch(() => null);
+  await fixtures?.close();
+  for (const result of stopped) if (result.status === 'rejected') throw result.reason;
+});
+
+// WebGL in headless Chrome needs SwiftShader, which slows every page: only WebGL tests ask for it.
+async function startBrowser(webgl) {
+  const profile = await mkdtemp(join(await realpath(tmpdir()), 'deskway-browser-'));
+  const browser = spawnHeadlessChrome(chrome, profile, 0, webgl ? ['--enable-unsafe-swiftshader'] : []);
+  let launchError, root;
+  browser.on('error', (error) => { launchError = error; });
+  const exited = new Promise((resolve) => browser.once('close', resolve));
+  const close = async () => {
+    if (root?.ws.readyState === WebSocket.OPEN && browser.exitCode === null) {
+      await root.send('Browser.close').catch(() => browser.kill());
+    } else browser.kill();
+    await exited;
+    root?.ws.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 6 });
+  };
+  let port;
+  try {
+    const [devtoolsPort, path] = await waitFor(async () => {
+      if (launchError) throw launchError;
+      if (browser.exitCode !== null) throw new Error(`Chrome exited with ${browser.exitCode}`);
+      const contents = await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => '');
+      const endpoint = contents.trim().split(/\r?\n/);
+      return endpoint.length === 2 && endpoint;
+    }, 'Chrome DevTools');
+    port = devtoolsPort;
+    root = await Page.open({ webSocketDebuggerUrl: `ws://127.0.0.1:${port}${path}` });
+  } catch (error) {
+    await close();
+    throw error;
   }
-  const nativeRoot = join(hostRoot, 'src/ui');
-  const languages = (await readdir(join(hostRoot, 'i18n'))).filter((name) => name.endsWith('.json')).map((name) => name.slice(0, -5));
-  const pageScript = await readFile(join(nativeRoot, 'page.js'), 'utf8');
-  const font = (await readFile(join(staticRoot, 'fonts/InterVariable-latin.woff2'))).toString('base64');
-  const design = (await readFile(join(staticRoot, 'design.css'), 'utf8')).replace('fonts/InterVariable-latin.woff2', `data:font/woff2;base64,${font}`);
-  const hostDesign = await readFile(join(staticRoot, 'design-host.css'), 'utf8');
-  const server = createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://localhost');
-    const name = url.pathname.match(/^\/host\/src\/ui\/(\w+)\.html$/)?.[1];
-    if (hostPages.has(name)) {
-      const requested = url.searchParams.get('lang');
-      const lang = languages.includes(requested) ? requested : 'en';
-      const dict = JSON.parse(await readFile(join(hostRoot, 'i18n', lang + '.json'), 'utf8'));
-      const page = await readFile(join(nativeRoot, name + '.html'), 'utf8');
-      const bridge = `window.I18N = ${lit({ lang, dict })};
-        window.bridge = [];
-        window.ipc ??= { postMessage: (text) => bridge.push(JSON.parse(text)) };
-        ${url.searchParams.has('transfer') ? 'window.deskwayTransfer = true;' : ''}
-        const LANGUAGES = ${lit(languages)};`;
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page.replace('<!--design-->', () => `<style>${design}\n${hostDesign}</style>`)
-        .replace('<!--page-->', () => `<script>${bridge}${pageScript}</script><script type="module">import { installFocusRule } from "./js/focus.js"; import { installClipTips } from "./js/views/tip.js"; installFocusRule(); installClipTips();</script><script type="module" src="./page-context.js"></script>`));
-      return;
-    }
-    const native = url.pathname.match(/^\/host\/src\/ui\/((?:appearance|lang|confirmation|page-context|window-buttons|terminal(?:-card|-gutters|-layout|-settings|-sidebar|-tab-preview|-title|-zoom)?)\.js|terminal-icons\/(?:claude-code|codex)\.svg)$/);
-    const asset = url.pathname.replace(/^\/host\/src\/ui\/(?=fonts\/|js\/|vendor\/)/, '/').replace(/^\/web\/static\//, '/');
-    const path = native ? join(hostRoot, 'src/ui', native[1]) : files.get(asset);
-    const bytes = path && await readFile(path).catch(() => null);
-    if (!bytes) { res.writeHead(404).end(); return; }
-    res.writeHead(200, { 'Content-Type': types[extname(path)] || 'application/octet-stream' }).end(bytes);
-  });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const origin = `http://127.0.0.1:${server.address().port}`;
   return {
-    url: origin + '/terminal.html',
-    hostUrl(name, lang) {
-      const url = new URL(hostPage(name), origin);
-      url.searchParams.set('lang', lang);
-      return url;
+    root, close,
+    async newPage(browserContextId, url) {
+      const { result: { targetId } } = await root.send('Target.createTarget', { url, browserContextId });
+      const target = await waitFor(async () => {
+        const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+        return targets.find((entry) => entry.id === targetId);
+      }, 'Chrome page target');
+      return Page.open(target);
     },
-    close: () => new Promise((resolve) => server.close(resolve)),
   };
 }
 
-// WebGL in headless Chrome needs SwiftShader, which slows every page: only the WebGL test asks for it.
 export async function launch(t, { webgl = false } = {}) {
-  const fixtures = await serveFixtures();
-  t.after(fixtures.close);
+  fixtureServer ??= serveFixtures();
+  if (!browsers.has(webgl)) browsers.set(webgl, startBrowser(webgl));
+  const [fixtures, { root, newPage }] = await Promise.all([fixtureServer, browsers.get(webgl)]);
   const { url } = fixtures;
-
-  const profile = await mkdtemp(join(await realpath(tmpdir()), 'deskway-browser-'));
-  const browser = spawnHeadlessChrome(chrome, profile, 0, webgl ? ['--enable-unsafe-swiftshader'] : []);
-  let launchError, page;
-  browser.on('error', (error) => { launchError = error; });
-  const exited = new Promise((resolve) => browser.once('close', resolve));
+  const { result: { browserContextId } } = await root.send('Target.createBrowserContext', { disposeOnDetach: true });
+  const pages = [];
   t.after(async () => {
-    if (page && browser.exitCode === null) await page.send('Browser.close').catch(() => browser.kill());
-    else browser.kill();
-    await exited;
-    page?.ws.close();
-    await rm(profile, { recursive: true, force: true, maxRetries: 6 });
+    for (const page of pages) page.ws.close();
+    const { error } = await root.send('Target.disposeBrowserContext', { browserContextId });
+    if (error) throw new Error(error.message);
   });
-  const port = await waitFor(async () => {
-    if (launchError) throw launchError;
-    if (browser.exitCode !== null) throw new Error(`Chrome exited with ${browser.exitCode}`);
-    const contents = await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => '');
-    return contents.split('\n')[0];
-  }, 'Chrome DevTools');
-  const targets = async () => (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-  page = await Page.open((await targets()).find((target) => target.type === 'page'));
+  const page = await newPage(browserContextId, 'about:blank');
+  pages.push(page);
   await page.metrics(390, 844, true);
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   let loadNumber = 0;
@@ -111,9 +98,47 @@ export async function launch(t, { webgl = false } = {}) {
     await page.send('Page.navigate', { url: visit.href });
     const ready = { overlay: 'overlay-ready', transfer: 'transfer-ready' }[name] || 'ready';
     await page.until(`location.href === ${lit(visit.href)} && bridge.some((m) => m.cmd === ${lit(ready)})`, `host ${name} fixture`);
+    if (name === 'terminal') await page.eval(`(() => {
+      const publish = setTerminalStatus;
+      const home = { id: 'ws:home', name: 'Home', kind: 'workspace' };
+      window.setTerminalStatus = (list, locked, epoch, groups = []) => {
+        const folders = new Set(groups?.filter(({ kind }) => kind === 'workspace').map(({ id }) => id));
+        const folder = folders.values().next().value ?? home.id;
+        folders.add(home.id);
+        const rows = list?.map(({ group = home.id, workspace_group = group, ...row }) =>
+          ({ ...row, group, workspace_group: folders.has(workspace_group) ? workspace_group : folder }));
+        const definitions = rows?.some((row) => row.group === home.id || row.workspace_group === home.id) && !groups?.some(({ id }) => id === home.id)
+          ? [...(groups ?? []), home] : groups;
+        publish(rows, locked, epoch, definitions);
+      };
+    })()`);
   };
   return {
     page, loadHost,
+    async loadComponents({ lang, theme, width, height, touch }) {
+      const visit = new URL('components.html', url);
+      visit.searchParams.set('lang', lang);
+      visit.searchParams.set('run', ++loadNumber);
+      await page.send('Emulation.setEmulatedMedia', { features: [
+        { name: 'prefers-color-scheme', value: theme },
+        { name: 'prefers-reduced-motion', value: 'reduce' },
+      ] });
+      await page.metrics(width, height, touch);
+      await page.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
+      await page.send('Page.navigate', { url: visit.href });
+      await page.until('location.href === ' + lit(visit.href) + ' && !!window.components', 'component fixture');
+    },
+    async loadTerminalTool(lang = 'en', { allHeld = false, portrait = false, example } = {}) {
+      const visit = new URL('controller-shell.html', url);
+      visit.searchParams.set('lang', lang);
+      if (allHeld) visit.searchParams.set('held', '1');
+      if (portrait) visit.searchParams.set('portrait', '1');
+      if (example) visit.searchParams.set('example', example);
+      visit.searchParams.set('run', ++loadNumber);
+      await page.send('Emulation.setTouchEmulationEnabled', { enabled: portrait, maxTouchPoints: portrait ? 5 : 1 });
+      await page.send('Page.navigate', { url: visit.href });
+      await page.until('location.href === ' + lit(visit.href) + ' && !!window.controllerShell', 'controller terminal fixture');
+    },
     // The Shell window, started with `initShell(shell)`, showing `rows` in `groups` when given.
     async loadShell({ lang = 'en', width, height, scale, shell = {}, rows, groups, epoch = 'epoch' }) {
       await loadHost('terminal', lang, width, height, scale);
@@ -137,12 +162,204 @@ export async function launch(t, { webgl = false } = {}) {
       await page.until(`location.href === ${lit(visit.href)} && !!window.fixture?.${attach ? 'term' : 'revealed'}`, 'terminal fixture');
     },
     async openPreferences() {
-      const { result: { targetId } } = await page.send('Target.createTarget', { url });
-      const tab = await Page.open((await targets()).find((target) => target.id === targetId));
-      t.after(() => tab.ws.close());
+      const tab = await newPage(browserContextId, url);
+      pages.push(tab);
       await tab.until('!!window.fixture?.term', 'preferences fixture');
       await tab.eval('fixture.showPreferences()');
       return tab;
     },
   };
+}
+
+// Clicks the element that the expression `find` gives, once it stands still and nothing covers it.
+export async function clickSteady(page, find) {
+  const at = await page.eval(`(async () => {
+    let last;
+    for (const end = performance.now() + 10_000; performance.now() < end;) {
+      // Both measures are taken in a frame: size observers arrange the page between two of them.
+      await new Promise(requestAnimationFrame);
+      const el = ${find};
+      const { x, y, width, height } = el?.getBoundingClientRect() ?? {};
+      const at = [x + width / 2, y + height / 2];
+      if (width && String(at) === last && el.contains(document.elementFromPoint(...at))) return at;
+      last = String(at);
+    }
+  })()`);
+  assert.ok(at, `nothing to click at ${find}`);
+  await click(page, at);
+}
+
+export async function assertTypingFocus(page, expected) {
+  const state = await page.eval(`(() => {
+    const active = document.activeElement;
+    const matches = active.matches(${lit(expected)});
+    return {
+      active: matches ? null : [active.localName, active.id, active.className],
+      controls: [...document.querySelectorAll(':focus, :focus-visible')]
+        .filter((el) => !matches || el !== active).map((el) => el.outerHTML),
+      outlined: active.matches('body, dialog, [role="dialog"], [role="alertdialog"]') && getComputedStyle(active).outlineStyle !== 'none',
+    };
+  })()`);
+  assert.deepEqual(state, { active: null, controls: [], outlined: false }, `expected focus on ${expected}`);
+}
+
+export const stageTyping = '.stage, .stage > .text-box';
+
+export const enterAlt = '\x1b[?1049h';
+
+export const mouseReporting = '\x1b[?1002h\x1b[?1006h';
+
+export const overlay = '.terminal-selection';
+
+export const search = '.terminal-search';
+
+export const searchRow = `document.querySelector('.terminal-tools')`;
+
+export const searchButton = `${searchRow}.querySelector(':scope > button')`;
+
+export const chineseGlyph = "[...document.querySelectorAll('.xterm-rows span')].find((span) => span.textContent === '中')";
+
+export const chineseOutput = Buffer.from('中').toString('base64');
+
+export const homeGroup = { id: 'ws:home', name: 'Home', kind: 'workspace' };
+
+export const COMPACT_RAIL = 37;
+
+export const systemMono = [
+  'ui-monospace', 'SFMono-Regular', 'SF Mono', 'Menlo', 'Monaco', 'Cascadia Mono', 'Consolas', 'Courier New',
+  'DejaVu Sans Mono', 'Liberation Mono', 'Noto Sans Mono', 'Roboto Mono', 'Droid Sans Mono',
+];
+
+export async function chineseGlyphFont(page, expectedFamilies) {
+  await page.until(`!!(${chineseGlyph})`, 'rendered Chinese character');
+  const stack = await page.eval(`getComputedStyle(${chineseGlyph}).fontFamily`);
+  const families = stack.split(',').map((family) => family.trim().replaceAll('"', ''));
+  assert.deepEqual(families, [...expectedFamilies, 'monospace']);
+  return stack;
+}
+
+export async function screenshotPixel(page, clip) {
+  const { result: { data } } = await page.send('Page.captureScreenshot', { format: 'png', clip });
+  return page.eval(`(async () => {
+    const sample = new Image();
+    sample.src = ${lit('data:image/png;base64,' + data)};
+    await sample.decode();
+    const canvas = new OffscreenCanvas(1, 1).getContext('2d');
+    canvas.drawImage(sample, 0, 0, 1, 1);
+    const [r, g, b] = canvas.getImageData(0, 0, 1, 1).data;
+    return 'rgb(' + [r, g, b].join(', ') + ')';
+  })()`);
+}
+
+export const dropShots = process.env.DESKWAY_POLISH_DROP_SHOTS;
+
+export async function saveDropShot(page, name, width, height, measurements) {
+  if (!dropShots) return;
+  await page.eval('document.fonts.ready.then(() => new Promise(requestAnimationFrame))');
+  const { result } = await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+  const image = Buffer.from(result.data, 'base64');
+  assert.deepEqual([image.readUInt32BE(16), image.readUInt32BE(20)], [width * 2, height * 2]);
+  await writeFile(join(dropShots, name + '.png'), image);
+  console.log('Drop shot', JSON.stringify({ name, width, height, measurements }));
+}
+
+export const pickTab = (page, tab) => page.eval(`Array.from(document.querySelectorAll('[data-session-target]'))
+  .find((button) => button.dataset.sessionTarget === ${lit(tab)}).click()`);
+
+export const captureDirectory = process.env.DESKWAY_TERMINAL_SHOTS;
+
+export async function capture(page, name) {
+  if (!captureDirectory) return;
+  await mkdir(captureDirectory, { recursive: true });
+  const { result } = await page.send('Page.captureScreenshot', { format: 'png' });
+  await writeFile(join(captureDirectory, name + '.png'), Buffer.from(result.data, 'base64'));
+}
+
+export const activate = (page, selector) => page.eval('document.querySelector(' + lit(selector) + ').click()');
+
+export const visible = (selector) => '!!document.querySelector(' + lit(selector) + ')';
+
+export async function sessionTerminal(t) {
+  const { page, load, openPreferences } = await launch(t);
+  const write = (text) => page.eval(`fixture.write(${lit(text)})`);
+  const cell = (col, row) => page.eval(`fixture.cell(${lit(col)}, ${lit(row)})`);
+  const exists = (selector) => `!!document.querySelector(${lit(selector)})`;
+  const output = () => page.eval('fixture.sent.join("")');
+  const buffer = 'fixture.term.buffer.active';
+  const scrollRows = (n) => Array.from({ length: n }, (_, i) => `line ${i}\r\n`).join('');
+  const { press } = keyboardOf(page);
+  const key = async (code, options) => {
+    await press(code, true, options);
+    await press(code, false, options);
+  };
+  const searchKey = async () => {
+    await press('ControlLeft', true);
+    await press('ShiftLeft', true);
+    await key('KeyF', { key: 'F' });
+    await press('ShiftLeft', false);
+    await press('ControlLeft', false);
+  };
+  const mouseClick = async (selector) => click(page, await centre(page, selector));
+  const tapElement = async (selector) => tap(page, await centre(page, selector));
+  const tapSearch = async () => tap(page, await page.eval(`(() => {
+    const { x, y, width, height } = ${searchButton}.getBoundingClientRect();
+    return [x + width / 2, y + height / 2];
+  })()`));
+  const hold = async (at, selector) => {
+    await touch(page, 'touchStart', [at]);
+    try { await page.until(exists(selector), selector); }
+    finally { await touch(page, 'touchEnd', []); }
+  };
+  const run = async (name, body) => t.test(name, async () => { await load(); await body(); });
+  return { page, load, openPreferences, write, cell, exists, output, buffer, scrollRows, press, key, searchKey, mouseClick, tapElement, tapSearch, hold, run };
+}
+
+export async function hostWindow(t) {
+  const { page, loadHost, loadSettings, loadShell } = await launch(t);
+  const evalClick = (id) => page.eval(`document.getElementById(${lit(id)}).click()`);
+  const tabsSettled = () => page.until(`!document.querySelector('.hbar').getAnimations({ subtree: true })
+    .some((animation) => animation instanceof CSSTransition || animation.animationName === 'tab-in')`, 'tabs and title buttons at rest');
+  const controls = () => page.eval(`[...document.querySelectorAll(${lit('#settings-fields .setting-row > .tip-text:first-child, #sample, #shortcuts')})]
+    .map((control) => control.id)`);
+  const mouseClick = async (selector) => click(page, await centre(page, selector));
+  const { press } = keyboardOf(page);
+  const paneMenuButton = '.pane.focused .pane-label [data-pane-action=pane_more]';
+  const paneMenuPanel = '.pane.focused .pane-label [data-pane-action=pane_more] + .menu';
+  const key = async (code) => {
+    const options = { key: code === 'Space' ? ' ' : code, windowsVirtualKeyCode: { Tab: 9, Enter: 13, Space: 32, Escape: 27, ArrowDown: 40, ArrowUp: 38, Home: 36, End: 35 }[code] };
+    await press(code, true, options);
+    await press(code, false, options);
+  };
+  const picker = (name) => `#${name}-label + .dropdown`;
+  const button = (name) => `${picker(name)} > button`;
+  const menu = (name) => `${picker(name)} .menu`;
+  const shown = (name) => page.eval(`[!document.querySelector(${lit(menu(name))}).hidden, document.getElementById('settings').open]`);
+  const watchSettingsClose = () => page.eval(`window.settingsClosed = new Promise((resolve) =>
+    document.getElementById('settings').addEventListener('close', () => resolve(true), { once: true }));
+    true;`);
+  const shownValue = (name) => page.eval(`document.querySelector(${lit(button(name) + ' span')}).textContent`);
+  const frames = () => page.eval(`bridge.filter((m) => m.cmd === ${lit('send')}).map((m) => JSON.parse(m.data))`);
+  const saved = () => page.eval(`bridge.findLast((m) => m.cmd === 'save')?.state.prefs`);
+  const openLink = () => page.eval(`bridge.findLast((m) => m.cmd === ${lit('connect')}).id`);
+  const controlRequests = () => page.eval("bridge.filter(({ cmd }) => cmd === 'control')");
+  const controlId = async () => (await controlRequests()).at(-1).id;
+  const shells = [{ id: 'cmd', name: 'Command Prompt' }, { id: 'pwsh', name: 'PowerShell 7' }];
+  const snapshot = (current) => ({ t: 'shell-settings', shells, current });
+  const reply = (id, message) => page.eval(`terminalControlReply(${lit(id)}, ${lit(JSON.stringify(message))})`);
+  const connected = (link) => page.eval(`terminalConnected(${lit(link)})`);
+  const bindTerminal = async (link, id) => {
+    await connected(link);
+    for (const message of [{ t: 'bound', id, shell: 'Git Bash' }, { t: 'attach-ready', id }, { t: 'opened', id, replay: 0 }]) {
+      await page.eval(`terminalMessage(${lit(link)}, false, ${lit(lit(message))})`);
+    }
+    return link;
+  };
+  const choose = (name, value) => page.clickText(menu(name) + ' [role=menuitemradio]', value, { exact: true });
+  const panel = { name: 'Office PC', enrolled: true, online: true, remote_access: true, workspaces: [] };
+  const macPanel = { screen: true, accessibility: true, full_disk_access: true };
+  const mountPanel = (state = {}) => page.eval(`render(${lit({ ...panel, ...state })})`);
+  const setup = { page: 'welcome', mode: 'install' };
+  const rows = [{ id: 1, name: 'Office PC', here: true, attached: true }];
+  const status = () => page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch')`);
+  return { page, loadHost, loadSettings, loadShell, bindTerminal, controls, mouseClick, press, paneMenuButton, key, button, frames, openLink, connected, macPanel, mountPanel, setup, status, evalClick, menu, shown, watchSettingsClose, shownValue, saved, controlRequests, controlId, shells, snapshot, reply, choose, rows, tabsSettled, paneMenuPanel };
 }

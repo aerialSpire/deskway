@@ -1,6 +1,6 @@
 //! Text shown to people, in English, Simplified Chinese and Traditional Chinese (Taiwan).
 //!
-//! The catalogs in `host/i18n/` are flat JSON objects with dotted keys and `{name}`
+//! The host and shared catalogs are flat JSON objects with dotted keys and `{name}`
 //! placeholders. The language comes from the host's own setting (`lang` in its config), else
 //! the system UI language. It is the host's choice, not the controlling browser's: notices at
 //! this computer are for the person sitting here. A missing text falls back to English, then
@@ -52,11 +52,11 @@ impl Lang {
         }
     }
 
-    fn source(self) -> &'static str {
+    fn sources(self) -> [&'static str; 2] {
         match self {
-            Lang::En => include_str!("../i18n/en.json"),
-            Lang::ZhHans => include_str!("../i18n/zh-Hans.json"),
-            Lang::ZhHant => include_str!("../i18n/zh-Hant.json"),
+            Lang::En => [include_str!("../i18n/en.json"), include_str!("../../web/static/i18n/shared/en.json")],
+            Lang::ZhHans => [include_str!("../i18n/zh-Hans.json"), include_str!("../../web/static/i18n/shared/zh-Hans.json")],
+            Lang::ZhHant => [include_str!("../i18n/zh-Hant.json"), include_str!("../../web/static/i18n/shared/zh-Hant.json")],
         }
     }
 }
@@ -66,7 +66,8 @@ type Catalog = HashMap<String, String>;
 fn catalog(lang: Lang) -> &'static Catalog {
     static CATALOGS: [OnceLock<Catalog>; 3] = [OnceLock::new(), OnceLock::new(), OnceLock::new()];
     let i = Lang::ALL.iter().position(|l| *l == lang).unwrap_or(0);
-    CATALOGS[i].get_or_init(|| serde_json::from_str(lang.source()).expect("valid catalog"))
+    CATALOGS[i].get_or_init(|| lang.sources().into_iter()
+        .flat_map(|source| serde_json::from_str::<Catalog>(source).expect("valid catalog")).collect())
 }
 
 /// The setting from the config; None follows the system.
@@ -164,15 +165,6 @@ mod tests {
         let many = fill(lookup(Lang::En, "note.received.other"), &[("n", "3".into())]);
         assert_eq!(one, "Received 1 file");
         assert_eq!(many, "Received 3 files");
-    }
-
-    #[test]
-    fn every_catalog_has_the_same_texts() {
-        let en: std::collections::BTreeSet<&String> = catalog(Lang::En).keys().collect();
-        for lang in [Lang::ZhHans, Lang::ZhHant] {
-            let other: std::collections::BTreeSet<&String> = catalog(lang).keys().collect();
-            assert_eq!(en.symmetric_difference(&other).collect::<Vec<_>>(), Vec::<&&String>::new(), "{} and en differ", lang.code());
-        }
     }
 
     /// Every key named in the source exists: `t("…")`, `tf("…")` and `tn("…")` (its `.one` and

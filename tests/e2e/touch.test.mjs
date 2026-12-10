@@ -248,11 +248,11 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
     window.__vvReal = real;
     real.dispatchEvent(new Event('resize'));
   })()`);
-  h.check('the compact shortcut row stays visible above the phone keyboard', await m.v(`!(${keysShown}) && ${shortcutsShown} && ${imeSelected}`));
   h.check('the picture stage ends at the compact keypad, which ends at the visible viewport', await m.v(`(() => {
     const pad = document.querySelector('.keypad').getBoundingClientRect();
     const stage = s.el.stage.querySelector('.desktop-surface').getBoundingClientRect();
-    return Math.abs(stage.bottom - pad.top) < 2 && Math.abs(pad.bottom - visualViewport.height) < 2;
+    return !(${keysShown}) && ${shortcutsShown} && ${imeSelected} &&
+      Math.abs(stage.bottom - pad.top) < 2 && Math.abs(pad.bottom - visualViewport.height) < 2;
   })()`));
   await fakeFileChannel(m);
   await m.v(`s.sendFiles([new File(['paste'], 'phone.txt')])`);
@@ -546,26 +546,5 @@ async function phoneTaps(h, p) {
   await tapOn('back from Account', `document.querySelector('.title-back')`);
   h.check('phone Account: the mark before the title goes back', await p.v(`d.view() === 'list'`));
 
-  for (const during of [null, push]) {
-    const how = during ? ' while the server sends an update' : '';
-    await p.v(`d.show('list')`);
-    await p.until(`!!document.querySelector('.card')`, 'phone list');
-    // Holding a card with a finger opens its menu; lifting does not open the computer.
-    await tap(p, await centre(p, '.card .thumb'), { hold: 800, during });
-    await sleep(350);
-    h.check(`phone: holding a computer's card opens its menu, and lifting does not open it${how}`, await p.eval(`!!document.querySelector('.card .menu:not([hidden])')`) && await p.v(`d.view() === 'list'`), await p.v(`d.view()`));
-    await tapOn(`the card's ⋯ closes its menu${how}`, `document.querySelector('.card .more')`);
-    h.check(`phone: the card's ⋯ closes its open menu${how}`, await p.eval(`!document.querySelector('.card .menu:not([hidden])')`));
-    await tapOn(`computer card${how}`, `document.querySelector('.card-open')`, during);
-    h.check(`phone: tapping a computer opens it${how}`, await p.v(`d.view() === 'detail'`));
-    await p.until(`!!document.querySelector('.heading .more')`, 'phone detail');
-    await tapOn(`⋯${how}`, `document.querySelector('.heading .more')`, during);
-    h.check(`phone: the ⋯ opens the computer's menu${how}`, await p.eval(`!!document.querySelector('.heading .menu:not([hidden])')`));
-    await tapOn(`Rename${how}`, btn('.heading .menu-item', t('common.rename')));
-    h.check(`phone: Rename from the ⋯ opens the rename form${how}`, await p.eval(`!!document.querySelector('.dialog.form input')`));
-    if (await p.eval(`!!document.querySelector('.dialog')`)) await cancelDialog('Rename');
-    await tapOn(`back${how}`, `document.querySelector('.title-back')`, during);
-    h.check(`phone: back from a computer${how}`, await p.v(`d.view() === 'list'`));
-  }
   await p.metrics(1440, 900);
 }

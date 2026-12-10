@@ -38,13 +38,13 @@ export const area = {
       h.startTestHost();
       await a.until(`!!(${dialogTitle})`, 'the old session ends after the host starts');
       const title = await a.eval(dialogTitle);
-      h.check(`B10 after ${delay / 1000}s: the computer restarted`, title === t('session.restartedTitle'), title);
+      if (title !== t('session.restartedTitle')) throw new Error(`unexpected restart dialog: ${title}`);
       if (!await a.clickText('.dialog button', t('session.reconnect'), { exact: true })) throw new Error(`no reconnect button: ${title}`);
       await a.until(`(${connected}) || !!(${dialogTitle})`, 'one reconnect click connects or shows a question', 30000);
       await sleep(1500);
       const result = await a.v(`({ active: !!s && s.info().state === 'active', id: s?.info().id, dialogs: window.restartDialogs })`);
       await a.eval('window.stopRestartObserver()');
-      h.check(`B10 after ${delay / 1000}s: one click connects without another dialog`, result.active && result.id !== previous && result.dialogs.length === 1, JSON.stringify(result));
+      h.check(`after ${delay / 1000}s: one click reconnects without another dialog`, result.active && result.id !== previous && result.dialogs.length === 1, JSON.stringify(result));
       if (!result.active) break;
     }
     await a.v('s && s.leave()');

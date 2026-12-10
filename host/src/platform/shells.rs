@@ -25,9 +25,13 @@ pub(crate) struct PtyRequest {
     pub token: crate::terminal_send::Token,
 }
 
-pub(crate) type OpenPty = Arc<dyn Fn(PtyRequest) -> io::Result<Box<dyn Pty>> + Send + Sync>;
+pub(crate) struct OpenedPty {
+    pub pty: Box<dyn Pty>,
+    pub directory: PathBuf,
+}
+
+pub(crate) type OpenPty = Arc<dyn Fn(PtyRequest) -> io::Result<OpenedPty> + Send + Sync>;
 pub(crate) type CheckDirectory = Arc<dyn Fn(PathBuf) -> io::Result<()> + Send + Sync>;
-pub(crate) type ProbeWorkspace = Arc<dyn Fn(PathBuf) -> io::Result<Option<PathBuf>> + Send + Sync>;
 pub(crate) type ReadShells = Arc<dyn Fn(Option<String>) -> io::Result<ShellSnapshot> + Send + Sync>;
 pub(crate) type CheckShell = Arc<dyn Fn(String) -> io::Result<()> + Send + Sync>;
 pub(crate) type BindPtys = Arc<dyn Fn(u64, bool) -> Option<BrowserPtys> + Send + Sync>;
@@ -38,18 +42,16 @@ pub(crate) struct BrowserPtys {
     pub shells: ReadShells,
     pub check_shell: CheckShell,
     pub check_directory: CheckDirectory,
-    pub workspace_root: ProbeWorkspace,
 }
 
 #[cfg(test)]
 impl BrowserPtys {
     pub fn testing(open: impl Fn(u16, u16) -> io::Result<Box<dyn Pty>> + Send + Sync + 'static) -> Self {
         Self {
-            open: Arc::new(move |PtyRequest { rows, cols, .. }| open(rows, cols)),
+            open: Arc::new(move |PtyRequest { rows, cols, .. }| Ok(OpenedPty { pty: open(rows, cols)?, directory: std::env::current_dir()? })),
             shells: Arc::new(|_| Err(io::ErrorKind::Unsupported.into())),
             check_shell: Arc::new(|_| Err(io::ErrorKind::Unsupported.into())),
             check_directory: Arc::new(check_directory),
-            workspace_root: Arc::new(workspace_root),
         }
     }
 }
@@ -120,14 +122,6 @@ impl Catalog {
 pub(super) fn check_directory(path: PathBuf) -> io::Result<()> {
     if !path.is_absolute() || !path.metadata()?.is_dir() { return Err(io::ErrorKind::InvalidInput.into()); }
     Ok(())
-}
-
-pub(super) fn workspace_root(path: PathBuf) -> io::Result<Option<PathBuf>> {
-    crate::session::terminal::groups::repository_root(&path, |git| match git.metadata() {
-        Ok(metadata) => Ok(metadata.is_dir() || metadata.is_file()),
-        Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => Ok(false),
-        Err(error) => Err(error),
-    })
 }
 
 pub(super) fn home() -> io::Result<PathBuf> {

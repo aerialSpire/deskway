@@ -1,5 +1,4 @@
 import { CHANNEL, FILE_MANAGER_MAX_BYTES, validate } from '../proto.js';
-import { shownError } from '../dialogs.js';
 
 const DEADLINE = 35_000;
 
@@ -19,7 +18,7 @@ export class FileManager {
   get ready() { return this.channel.readyState === 'open'; }
 
   request(t, fields = {}, expects = 'ok', { waitForReply = false } = {}) {
-    if (!this.ready) return Promise.reject(shownError('files.disconnected'));
+    if (!this.ready) return Promise.reject(Object.assign(new Error('disconnected'), { why: 'disconnected' }));
     const r = ++this.last;
     return new Promise((resolve, reject) => {
       // Autocomplete serializes wire requests. A local timeout would release its slot
@@ -55,9 +54,8 @@ export class FileManager {
     this.pending.delete(r);
     clearTimeout(pending.timer);
     if (why || reply?.t !== pending.expects) {
-      const error = shownError(why === 'disconnected' ? 'files.disconnected' : `files.error.${why || 'io'}`);
-      error.why = why || 'io';
-      pending.reject(error);
+      why ||= 'io';
+      pending.reject(Object.assign(new Error(why), { why }));
     } else pending.resolve(reply);
   }
 

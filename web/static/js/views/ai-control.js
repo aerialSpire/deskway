@@ -3,8 +3,9 @@ import { h } from '../dom.js';
 import { t } from '../i18n.js';
 import { signedOut } from '../net.js';
 import { AiSignInRequired, setAi } from '../ai-grants.js';
-import { dialog, gotIt } from '../dialogs.js';
-import { aiSupported, aiUsing, settingRow } from './common.js';
+import { dialog, gotIt } from '../views/page-dialogs.js';
+import { aiSupported, aiUsing } from './common.js';
+import { settingRow } from '../ui/controls.js';
 import { addAiClientRow } from './ai-client.js';
 
 export function aiControl(d) {

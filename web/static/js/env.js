@@ -30,7 +30,8 @@ export const reducedMotion = () => reducedMotionQuery.matches;
 export const orientation = () => (matchMedia('(orientation: portrait)').matches ? 'portrait' : 'landscape');
 
 // Opened as an installed app (any browser), not in a tab.
-export const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+export const windowControlsOverlay = matchMedia('(display-mode: window-controls-overlay)');
+export const standalone = () => windowControlsOverlay.matches || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 // Opened from the Home Screen in Safari: that app keeps its own storage, apart from Safari's, so
 // it signs in and is added to the computers as a device of its own.
 export const separateHomeScreenApp = () => navigator.standalone === true;

@@ -12,12 +12,14 @@ Each computer stores its own key, derived from the account's host root and the a
 
 The computer checks its local remote-access switch and enrollment status first. In order, the browser's offer MAC covers `offer-v3`, account ID, computer ID, password epoch, login ID, session ID, single-use host nonce, takeover bit, page handle, mode, an empty AI client ID, an empty AI grant ID, and the offer SDP's SHA-256 digest. The computer's answer uses `answer-v3` with the same fields in order and appends the answer SDP's SHA-256 digest. Each side verifies the proof before trusting the peer. An ICE restart keeps the same DTLS identity. Media and input use WebRTC encryption.
 
-**My devices** can revoke an individual login. A reachable computer closes that login's sessions and staged transfers. An established session can continue during a signaling outage. On reconnect the computer checks enrollment status, applies revocations and synchronizes its queue before taking new sessions.
+**My devices** can revoke an individual login. A reachable computer closes all desk and workspace sessions for that login and clears its staged transfers. An established session can continue during a signaling outage. On reconnect the computer checks enrollment status, applies revocations and synchronizes its queue before taking new sessions.
 
 On Windows, remote access also requires a connected panel belonging to the user signed in at the
 console. Sign in locally and open the Deskway panel to restore access. The network service
-identifies the panel by its Windows account and session. A locked session remains eligible, while sign-out or panel loss ends both remote sessions and withdraws new
-access, previews, vitals and remote audit reads. Only LocalSystem can query panel presence on the
+identifies the panel by its Windows account and session. Sign-out or panel loss ends all remote
+sessions and withdraws new access, previews, vitals and remote audit reads. A locked computer
+can still admit a workspace connection. Password verification grants workspace access only
+to the authenticated browser session that requested it. Only LocalSystem can query panel presence on the
 UI pipe. Only administrators and SYSTEM can send the network service its custom controls.
 
 ## Password change and recovery

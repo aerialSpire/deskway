@@ -28,16 +28,16 @@ pub struct DeskParams {
     /// Where the browser's request to switch it goes: the host saves it and answers with
     /// `SessionEvent::ClipShare`.
     pub share: Wake<bool>,
-    pub workspace: Option<DeskWorkspace>,
+    pub workspace: Option<WorkspaceSession>,
 }
 
-#[cfg_attr(not(desktop_host), allow(dead_code))]
-pub struct DeskWorkspace {
+pub struct WorkspaceSession {
     pub lease: session::terminal::registry::Lease,
     pub browser: crate::workspace::Browser,
+    #[cfg(desktop_host)]
     pub unlock: Arc<crate::workspace::unlock::Unlock>,
+    #[cfg(desktop_host)]
     pub audit: Arc<crate::audit::Audit>,
-    pub device: String,
     pub page: Arc<std::sync::Mutex<session::file_transfer::Page>>,
 }
 

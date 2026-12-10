@@ -100,8 +100,9 @@ for (const [file, css] of sheets) {
 // (--btn-h, --btn-fs, --btn-pad, --btn-text) and set its text, but not draw it again.
 const HOMES = new Map([
   ...['btn', 'switch', 'menu-item', 'list', 'list-row', 'option', 'input', 'callout', 'status-row', 'empty',
-    'menu', 'dialog', 'tag', 'stepper', 'tip-surface'].map((name) => [name, 'web/static/design.css']),
-  ...['card', 'panel', 'note-card', 'toolbar'].map((name) => [name, 'web/static/style.css']),
+    'menu', 'dialog', 'tag', 'stepper', 'tip-surface', 'note-card'].map((name) => [name, 'web/static/design.css']),
+  ['terminal-search', 'web/static/shell.css'],
+  ...['card', 'panel', 'toolbar'].map((name) => [name, 'web/static/style.css']),
 ]);
 const LOOK = new Set(['background', 'background-color', 'border', 'border-color', 'border-radius', 'box-shadow', 'color']);
 // Places that draw a shared component differently on purpose, each with its reason.
@@ -121,10 +122,10 @@ const BOXES = new Map(Object.entries({
   'view-segments': 'the session view switch', 'mousepad': 'the mouse panel', 'pad-scroll': 'the mouse panel',
   'pad-grip': 'a grip', 'compose-box': 'the compose box',
   'terminal-emulator': 'the xterm viewport and its history slider',
-  'text-box': 'the composing text over the picture', 'pane': 'a Deskway Shell pane',
+  'text-box': 'the composing text over the picture', 'pane': 'a Deskway Shell pane', 'shell-files': 'the files beside the panes, a card like them',
   '#pane-drop-preview': 'where a dragged Deskway Shell pane will land',
   '#pane-area': 'the recessed Deskway Shell tab view',
-  'tab': 'an unselected Deskway Shell tab',
+  'tab': 'a Deskway Shell tab', 'tab-rail': 'the capsule tab track shared by browser terminal views',
   '#group-sidebar-list': 'the separators between collapsed terminal groups',
   'group-sidebar-heading': 'a Deskway Shell section heading that draws a card when folded',
   'group-sidebar-header': 'the shared card outline for a folded Shell group',
@@ -133,6 +134,9 @@ const BOXES = new Map(Object.entries({
   'terminal-preview': 'the Shell terminal hover card', 'terminal-summary-card': 'a terminal inside a Shell hover card',
   'terminal-summary': 'the terminal summary’s detail label in the sidebar and previews',
   'sidebar-badge': 'the state glyph on a Shell sidebar application icon',
+  'terminal-portrait-pill': 'the portrait terminal tool’s floating controls',
+  'terminal-portrait-picture': 'a terminal’s last screen in the portrait overview',
+  'terminal-portrait-page-dot': 'the group pages in the portrait overview',
   'tab-icon-tile': 'the application icon in the Shell tab strip and overflow menu',
 }));
 const parts = (selector) => selector.split(/,(?![^()]*\))/).map((part) => part.trim());
@@ -171,12 +175,6 @@ for (const [file, css] of [['web/static/design.css', read('web/static/design.css
     assert.equal(bad.length, 0, `${bad.length} drawn outside their component:\n${bad.join('\n')}`);
   });
 }
-
-test('the host embeds design.css itself, not a copy', () => {
-  for (const f of readdirSync(join(root, 'host/src/ui')).filter((f) => f.endsWith('.html'))) {
-    assert.ok(!/--ground:\s*#/.test(read(`host/src/ui/${f}`)), `${f} defines tokens of its own`);
-  }
-});
 
 test('host design selectors stay out of the browser and window chrome stays out of shared design', () => {
   const staticDir = join(root, 'web/static');

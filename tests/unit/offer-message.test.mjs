@@ -45,7 +45,7 @@ for (const [reason, details, desktop, terminal, files = terminal, context = {}] 
 test('the detail page disables unavailable actions and keeps the lock notice in place', () => {
   for (const [online, workspace_access, notice, available, disabled] of [
     [true, undefined, undefined, true, false],
-    [true, 'locked', 'detail.workspaceLocked', true, true],
+    [true, 'locked', 'detail.workspaceLocked', true, false],
     [true, 'no_user_session', 'detail.workspaceNoUser', false, true],
     [true, 'view_only', 'audit.code.view_only', false, true],
     [false, 'locked', undefined, false, false],

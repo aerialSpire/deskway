@@ -1,0 +1,53 @@
+class FakeChannel extends EventTarget {
+  constructor(label) { super(); this.label = label; this.readyState = 'connecting'; this.sent = []; }
+  send(d) { this.sent.push(typeof d === 'string' ? JSON.parse(d) : d); }
+  open() { this.readyState = 'open'; this.dispatchEvent(new Event('open')); this.onopen?.(); }
+  message(m) { const e = new Event('message'); e.data = m instanceof ArrayBuffer ? m : JSON.stringify(m); this.dispatchEvent(e); this.onmessage?.(e); }
+  close() { this.readyState = 'closed'; this.dispatchEvent(new Event('close')); this.onclose?.(); }
+}
+
+export class FakePeer {
+  constructor(config) {
+    this.config = config;
+    this.channels = {};
+    this.signalingState = 'stable';
+    this.connectionState = 'new';
+    this.offers = 0;
+    this.restarts = 0;
+    this.remote = [];
+    this.remoteCandidates = [];
+    this.closed = false;
+  }
+  createDataChannel(label) { this.channels[label] = new FakeChannel(label); return this.channels[label]; }
+  async createOffer() { this.offers += 1; return { type: 'offer', sdp: `sdp${this.offers}` }; }
+  async setLocalDescription(o) { this.localDescription = o; this.signalingState = 'have-local-offer'; }
+  async setRemoteDescription(a) {
+    await this.applyingAnswer;
+    this.remote.push(a.sdp);
+    this.signalingState = 'stable';
+  }
+  restartIce() { this.restarts += 1; }
+  getConfiguration() { return { ...this.config }; }
+  setConfiguration(config) { this.config = config; }
+  async addIceCandidate({ candidate }) { this.remoteCandidates.push(candidate); }
+  close() { this.closed = true; }
+  set(state) { this.connectionState = state; this.onconnectionstatechange(); }
+  candidate(c) { this.onicecandidate({ candidate: { toJSON: () => ({ candidate: c }) } }); }
+}
+
+// A clock whose timers run only when it is moved on.
+export function fakeTimers() {
+  let now = 0;
+  let next = 1;
+  const due = new Map();
+  return {
+    set: (fn, ms) => { due.set(next, { fn, at: now + ms }); return next++; },
+    clear: (id) => due.delete(id),
+    advance(ms) {
+      now += ms;
+      for (const [id, x] of [...due]) if (x.at <= now) { due.delete(id); x.fn(); }
+    },
+  };
+}
+
+export const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };

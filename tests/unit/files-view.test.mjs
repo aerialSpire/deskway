@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { crumbs, decodeName, displayName, entryActions, permissions } from '../../web/static/js/session/file-listing.js';
+import { crumbs, decodeName, displayName, entryActions, permissions } from '../../web/static/js/views/session/file-listing.js';
 
 const key = (name) => Buffer.from(name).toString('base64url');
 
@@ -9,8 +9,8 @@ globalThis.document = {
   createElement: () => ({ append() {}, addEventListener() {}, setAttribute() {} }),
 };
 globalThis.matchMedia = () => ({ matches: false });
-const { FilesView } = await import('../../web/static/js/session/files-view.js');
-const { FileEditor } = await import('../../web/static/js/session/file-editor.js');
+const { FilesView } = await import('../../web/static/js/views/session/files-view.js');
+const { FileEditor } = await import('../../web/static/js/views/session/file-editor.js');
 
 function filesView() {
   const entries = [];
@@ -19,7 +19,7 @@ function filesView() {
     selection: {},
     generation: 0,
     editor: { close() {} },
-    s: { firstContent() {}, updateRemoteControls() {}, connected: true },
+    onContent() {}, onControls() {}, connected: () => true,
     el: { hidden: false },
     list: {},
     upload: {},
@@ -58,7 +58,7 @@ test('a listing keeps the returned path and appends the next page using its curs
   Object.assign(view, { sort, hidden: false });
   const { requests, listing } = manager(view);
   let firstContent = false;
-  view.s.firstContent = () => { firstContent = true; };
+  view.onContent = () => { firstContent = true; };
   const flush = () => new Promise(setImmediate);
 
   const first = view.load();
@@ -131,12 +131,40 @@ test('an upload refreshes the listing without closing the unsaved editor', async
   assert.equal(draft.input.value, 'unsaved draft');
 });
 
+test('a closed manager channel reopens on the same workspace and keeps the current folder', () => {
+  const { view } = filesView();
+  const channels = [];
+  const opened = [];
+  const content = {};
+  const path = [key('home')];
+  Object.assign(view, { path, started: true, transfers: { next() {} }, installManagerControls() {},
+    createContent() { this.content = content; }, open(folder) { opened.push(folder); } });
+  const workspace = { openFileManager() {
+    const channel = new EventTarget();
+    channel.readyState = 'connecting';
+    channels.push(channel);
+    return channel;
+  } };
+  view.connect(workspace);
+  channels[0].readyState = 'open';
+  channels[0].dispatchEvent(new Event('open'));
+  channels[0].readyState = 'closed';
+  channels[0].dispatchEvent(new Event('close'));
+  assert.equal(channels.length, 2);
+  assert.equal(view.content, content);
+  assert.equal(view.workspace, workspace);
+  channels[1].readyState = 'open';
+  channels[1].dispatchEvent(new Event('open'));
+  assert.equal(view.ready, true);
+  assert.deepEqual(opened, [path, path]);
+});
+
 test('an idle content stream releases its slot and a closed channel can reopen', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { view } = filesView();
   const channels = [];
   view.manager = { ready: true };
-  view.contentPC = { createDataChannel() {
+  view.workspace = { openFileContent() {
     const channel = new EventTarget();
     Object.assign(channel, {
       readyState: 'connecting', sent: [],
@@ -153,9 +181,9 @@ test('an idle content stream releases its slot and a closed channel can reopen',
   first.open();
   const content = await opening;
   const idle = content.range('handle', 0, 16);
-  const rejected = assert.rejects(idle.read(), { message: 'files.contentTimeout' });
+  const rejected = assert.rejects(idle.read(), { why: 'timeout' });
   const next = content.range('handle', 16, 16);
-  const nextResult = assert.rejects(next.read(), { message: 'files.disconnected' });
+  const nextResult = assert.rejects(next.read(), { why: 'disconnected' });
   await Promise.resolve();
   t.mock.timers.tick(30_000);
   await rejected;

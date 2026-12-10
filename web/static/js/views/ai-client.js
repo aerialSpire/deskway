@@ -1,5 +1,7 @@
 // The connection choice and the local sign-in window. ai-remote.js owns remote progress.
-import { $app, h, ICONS, copyableCode, copyText, emptyState, listRow } from '../dom.js';
+import { $app } from '../page-roots.js';
+import { h, copyText } from '../dom.js';
+import { ICONS, copyableCode, emptyState, listRow } from '../ui/controls.js';
 import { t } from '../i18n.js';
 import { api, signedOut } from '../net.js';
 import { state, navigate, render } from '../state.js';

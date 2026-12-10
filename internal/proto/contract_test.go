@@ -29,6 +29,11 @@ type message struct {
 }
 
 type definition struct {
+	Constants struct {
+		MaxWorkspaces struct {
+			Value int `json:"value"`
+		} `json:"max_workspaces"`
+	} `json:"constants"`
 	Types map[string]struct {
 		Fields map[string]field `json:"fields"`
 	} `json:"types"`
@@ -213,5 +218,8 @@ func TestVersionMatchesDefinition(t *testing.T) {
 	}
 	if proto.MinVersion != proto.Version {
 		t.Errorf("admission allows protocol %d as well as %d", proto.MinVersion, proto.Version)
+	}
+	if want := load(t).Constants.MaxWorkspaces.Value; proto.MaxWorkspaces != want {
+		t.Errorf("workspace admission limit is %d, want %d", proto.MaxWorkspaces, want)
 	}
 }

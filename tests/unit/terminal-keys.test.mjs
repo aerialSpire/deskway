@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { terminalKey, terminalNativeKey } from '../../web/static/js/session/terminal-keys.js';
+import { terminalKey, terminalNativeKey } from '../../web/static/js/ui/terminal/terminal-keys.js';
 
 const cases = {
   'physical key values keep the keyboard layout and case': [

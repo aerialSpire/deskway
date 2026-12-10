@@ -1,4 +1,5 @@
-import { h, copyableCode, copyText } from '../dom.js';
+import { h, copyText } from '../dom.js';
+import { copyableCode } from '../ui/controls.js';
 import { t, dateText, timeText } from '../i18n.js';
 import { api, signedOut } from '../net.js';
 import { mcpErrorKey, remoteDiagnostics, remotePending, remoteStageKey } from '../mcp-approval.js';

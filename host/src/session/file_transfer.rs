@@ -24,7 +24,7 @@ const SLOTS: usize = WINDOW / CHUNK + 2;
 const WAIT: Duration = Duration::from_secs(30);
 
 #[derive(Default)]
-pub(crate) struct Registry(Option<Arc<Mutex<Page>>>);
+pub(crate) struct Registry(Vec<Arc<Mutex<Page>>>);
 
 pub(crate) struct Page {
     device: String,
@@ -37,7 +37,7 @@ pub(crate) struct Page {
 
 impl Registry {
     pub(crate) fn is_returning(&self, device: &str, owner: &str, session: &str) -> bool {
-        self.0.as_ref().is_some_and(|page| {
+        self.0.iter().any(|page| {
             let page = page.lock().unwrap();
             page.owns(device, owner) && page.session == session && page.record.is_some()
         })
@@ -45,38 +45,37 @@ impl Registry {
 
     pub(crate) fn admit(&mut self, device: &str, owner: &str, session: &str, expires: Instant) -> Arc<Mutex<Page>> {
         self.expire(Instant::now());
-        if let Some(page) = &self.0 {
+        if let Some(page) = self.0.iter().find(|page| page.lock().unwrap().owns(device, owner)) {
             let mut current = page.lock().unwrap();
-            if current.owns(device, owner) {
-                current.session = session.into();
-                current.attached = true;
-                return page.clone();
-            }
-            current.record = None;
+            current.session = session.into();
+            current.attached = true;
+            current.expires = expires;
+            return page.clone();
         }
         let page = Arc::new(Mutex::new(Page {
             device: device.into(), owner: owner.into(), session: session.into(), expires,
             attached: true, record: None,
         }));
-        self.0 = Some(page.clone());
+        self.0.push(page.clone());
         page
     }
 
     pub(crate) fn next_deadline(&self) -> Option<Instant> {
-        self.0.as_ref()?.lock().unwrap().deadline()
+        self.0.iter().filter_map(|page| page.lock().unwrap().deadline()).min()
     }
 
     pub(crate) fn expire(&mut self, now: Instant) {
-        if let Some(page) = &self.0 {
+        self.0.retain(|page| {
             let mut page = page.lock().unwrap();
             if page.deadline().is_some_and(|deadline| now >= deadline) {
                 page.record = None;
             }
-        }
+            page.attached || page.record.is_some()
+        });
     }
 
-    pub(crate) fn forget_untrusted(&self, trusted: impl FnOnce(&str) -> bool) {
-        if let Some(page) = &self.0 {
+    pub(crate) fn forget_untrusted(&self, trusted: impl Fn(&str) -> bool) {
+        for page in &self.0 {
             let mut page = page.lock().unwrap();
             if !page.device.is_empty() && !trusted(&page.device) {
                 page.record = None;
@@ -85,13 +84,13 @@ impl Registry {
     }
 
     pub(crate) fn clear(&mut self) {
-        if let Some(page) = self.0.take() {
+        for page in self.0.drain(..) {
             page.lock().unwrap().record = None;
         }
     }
 
     pub(crate) fn forget_session(&self, session: &str) {
-        if let Some(page) = &self.0 {
+        for page in &self.0 {
             let mut page = page.lock().unwrap();
             if page.session == session {
                 page.record = None;
@@ -231,7 +230,7 @@ impl Transfers {
     }
 
     pub fn receive(&mut self, data: Vec<u8>, binary: bool) -> bool {
-        if data.len() > FRAME || !self.lease.holds_seat() {
+        if data.len() > FRAME || !self.lease.is_admitted() {
             return false;
         }
         if binary {
@@ -544,14 +543,14 @@ struct RangeSource {
 impl Download for RangeSource {
     fn size(&self) -> u64 { self.length }
 
-    fn rewind(&mut self, seated: &dyn Fn() -> bool) -> Result<(), Error> {
+    fn rewind(&mut self, admitted: &dyn Fn() -> bool) -> Result<(), Error> {
         self.next = self.offset;
-        (self.read)(&self.handle, self.offset + self.length, 0, seated).map_err(range_error)?;
+        (self.read)(&self.handle, self.offset + self.length, 0, admitted).map_err(range_error)?;
         Ok(())
     }
 
-    fn read(&mut self, bytes: &mut [u8], seated: &dyn Fn() -> bool) -> Result<(), Error> {
-        let read = (self.read)(&self.handle, self.next, bytes.len(), seated).map_err(range_error)?;
+    fn read(&mut self, bytes: &mut [u8], admitted: &dyn Fn() -> bool) -> Result<(), Error> {
+        let read = (self.read)(&self.handle, self.next, bytes.len(), admitted).map_err(range_error)?;
         bytes.copy_from_slice(&read);
         self.next += bytes.len() as u64;
         Ok(())
@@ -667,13 +666,13 @@ struct State {
 
 impl State {
     fn run(&mut self, id: u32, direction: Direction, files: FileTransfers, io: &Pipe) -> Result<(), Error> {
-        let seated = || io.seated();
+        let admitted = || io.admitted();
         if let Some((folder, name, stamp)) = self.initial.take() {
             let request = match direction {
                 Direction::Upload(size) => StampedRequest::Upload { path: folder, stamp, name, size },
                 Direction::Download(_) => StampedRequest::Download { path: folder, stamp, entry: name },
             };
-            let (path, file) = files(request, &seated)?;
+            let (path, file) = files(request, &admitted)?;
             self.path = Some(path);
             self.file = Some(match file {
                 StampedFile::Upload(file) => OpenFile::Upload(file),
@@ -705,25 +704,25 @@ impl State {
 }
 
 fn approve(id: u32, file: &mut dyn Upload, replace: &mut bool, io: &Pipe) -> Result<(), Error> {
-    let observed = file.conflict(&|| io.seated())?;
+    let observed = file.conflict(&|| io.admitted())?;
     if let Some(conflict) = &observed {
         io.text(Msg::Conflict { id, size: conflict.size, modified: conflict.modified,
             changed: replace.then_some(true) })?;
         if !matches!(io.receive()?, Packet::Text(Msg::Replace { .. })) {
             return Err(Error::Protocol);
         }
-        file.accept_conflict(&|| io.seated())?;
+        file.accept_conflict(&|| io.admitted())?;
         *replace = true;
     }
     Ok(())
 }
 
 fn upload(id: u32, size: u64, file: &mut dyn Upload, replace: &mut bool, staged: &mut bool, io: &Pipe) -> Result<(), Error> {
-    let seated = || io.seated();
+    let admitted = || io.admitted();
     if !*replace && !*staged {
         approve(id, file, replace, io)?;
     }
-    let mut offset = file.prepare(&seated)?;
+    let mut offset = file.prepare(&admitted)?;
     *staged = true;
     io.text(Msg::Ready { id, size, offset })?;
     while offset < size {
@@ -732,7 +731,7 @@ fn upload(id: u32, size: u64, file: &mut dyn Upload, replace: &mut bool, staged:
         if at != offset || bytes.len() != chunk(size - offset) {
             return Err(Error::Size);
         }
-        file.write(bytes, &seated)?;
+        file.write(bytes, &admitted)?;
         offset += bytes.len() as u64;
         io.text(Msg::Ack { id, offset })?;
     }
@@ -741,11 +740,11 @@ fn upload(id: u32, size: u64, file: &mut dyn Upload, replace: &mut bool, staged:
         return Err(Error::Size);
     }
     loop {
-        file.verify(&sha256, &seated)?;
+        file.verify(&sha256, &admitted)?;
         if io.stopped.lock().unwrap().is_some() {
             return Err(Error::Cancelled);
         }
-        match io.lease.while_seated(|| file.publish()).ok_or(Error::Cancelled)? {
+        match io.lease.while_admitted(|| file.publish()).ok_or(Error::Cancelled)? {
             Err(Error::Exists) => approve(id, file, replace, io)?,
             Err(why) => return Err(why),
             Ok(replaced) => {
@@ -774,8 +773,8 @@ fn text_save(
     {
         return Err(Error::Limit);
     }
-    let seated = || io.seated();
-    let revision = match work(ContentWork::TextCheck { handle: handle.clone(), base, overwrite }, &seated).map_err(content_error)? {
+    let admitted = || io.admitted();
+    let revision = match work(ContentWork::TextCheck { handle: handle.clone(), base, overwrite }, &admitted).map_err(content_error)? {
         ContentResult::Current(revision) => revision,
         ContentResult::Changed(revision) => return Ok(Content::TextChanged { id, revision }),
         _ => return Err(Error::Protocol),
@@ -795,7 +794,7 @@ fn text_save(
     if offset != size || sha256 != wire::crypto::hex(&wire::crypto::sha256(&data)) {
         return Err(Error::Integrity);
     }
-    match work(ContentWork::TextCommit { handle, revision, data: STANDARD.encode(data) }, &seated).map_err(content_error)? {
+    match work(ContentWork::TextCommit { handle, revision, data: STANDARD.encode(data) }, &admitted).map_err(content_error)? {
         ContentResult::Saved(revision) => Ok(Content::TextSaved { id, offset, revision }),
         ContentResult::Changed(revision) => Ok(Content::TextChanged { id, revision }),
         _ => Err(Error::Protocol),
@@ -805,8 +804,8 @@ fn text_save(
 fn zip_download(
     id: u32, entries: Vec<wire::file_manager::FileRef>, work: WorkContent, io: &Pipe,
 ) -> Result<Content, Error> {
-    let seated = || io.seated();
-    let ContentResult::Handle(handle) = work(ContentWork::ZipOpen(entries), &seated).map_err(content_error)? else {
+    let admitted = || io.admitted();
+    let ContentResult::Handle(handle) = work(ContentWork::ZipOpen(entries), &admitted).map_err(content_error)? else {
         return Err(Error::Protocol);
     };
     let result = (|| {
@@ -822,7 +821,7 @@ fn zip_download(
         while !eof || credit.outstanding() != 0 {
             if !eof && credit.outstanding() + CHUNK <= WINDOW {
                 let ContentResult::Chunk(encoded) = work(
-                    ContentWork::ZipRead { handle: handle.clone(), offset: sent }, &seated,
+                    ContentWork::ZipRead { handle: handle.clone(), offset: sent }, &admitted,
                 ).map_err(content_error)? else { return Err(Error::Protocol) };
                 let bytes = STANDARD.decode(encoded).map_err(|_| Error::Io)?;
                 if bytes.is_empty() {
@@ -857,7 +856,7 @@ fn zip_download(
         }
         Ok(Content::Done { id, offset: sent })
     })();
-    let _ = work(ContentWork::ZipClose(handle), &seated);
+    let _ = work(ContentWork::ZipClose(handle), &admitted);
     result
 }
 
@@ -882,14 +881,14 @@ fn download(id: u32, size: u64, file: &mut dyn Download, digest: &mut Option<Str
 }
 
 fn read_download(id: u32, size: u64, offset: u64, file: &mut dyn Download, io: &Pipe) -> Result<String, Error> {
-    let seated = || io.seated();
-    file.rewind(&seated)?;
+    let admitted = || io.admitted();
+    file.rewind(&admitted)?;
     let mut hash = Sha256::new();
     let mut prefix = 0;
     let mut bytes = vec![0; chunk(offset)];
     while prefix < offset {
         bytes.resize(chunk(offset - prefix), 0);
-        file.read(&mut bytes, &seated)?;
+        file.read(&mut bytes, &admitted)?;
         hash.update(&bytes);
         prefix += bytes.len() as u64;
     }
@@ -900,7 +899,7 @@ fn read_download(id: u32, size: u64, offset: u64, file: &mut dyn Download, io: &
         if credit.take(bytes, WINDOW) {
             let mut frame = frames::header(id, sent);
             frame.resize(frames::HEADER + bytes, 0);
-            file.read(&mut frame[frames::HEADER..], &seated)?;
+            file.read(&mut frame[frames::HEADER..], &admitted)?;
             hash.update(&frame[frames::HEADER..]);
             io.send(Packet::Data(frame))?;
             sent += bytes as u64;
@@ -908,7 +907,7 @@ fn read_download(id: u32, size: u64, offset: u64, file: &mut dyn Download, io: &
             acknowledged(io, sent, &mut credit)?;
         }
     }
-    file.finish(&seated)?;
+    file.finish(&admitted)?;
     Ok(wire::crypto::hex(&hash.finalize()))
 }
 
@@ -935,12 +934,12 @@ struct Pipe {
 }
 
 impl Pipe {
-    fn seated(&self) -> bool {
-        self.stopped.lock().unwrap().is_none() && self.lease.holds_seat()
+    fn admitted(&self) -> bool {
+        self.stopped.lock().unwrap().is_none() && self.lease.is_admitted()
     }
 
     fn receive(&self) -> Result<Packet, Error> {
-        if !self.seated() {
+        if !self.admitted() {
             return Err(Error::Cancelled);
         }
         let packet = self.incoming.recv_timeout(self.wait).map_err(|error| match error {
@@ -950,7 +949,7 @@ impl Pipe {
             }
             mpsc::RecvTimeoutError::Disconnected => Error::Cancelled,
         })?;
-        if !self.seated() {
+        if !self.admitted() {
             return Err(Error::Cancelled);
         }
         Ok(packet)
@@ -986,8 +985,8 @@ mod tests {
             Ok(())
         }
 
-        fn read(&mut self, _: &mut [u8], seated: &dyn Fn() -> bool) -> Result<(), Error> {
-            if seated() {
+        fn read(&mut self, _: &mut [u8], admitted: &dyn Fn() -> bool) -> Result<(), Error> {
+            if admitted() {
                 Ok(())
             } else {
                 Err(Error::Cancelled)
@@ -1183,8 +1182,8 @@ mod tests {
             input: Some(input), output, stopped: pipe.stopped.clone(),
             id: 1, upload: false, receiving: false, received: 0, credit: Credit::default(),
         });
-        assert!(lease.holds_seat());
-        assert!(!pipe.seated());
+        assert!(lease.is_admitted());
+        assert!(!pipe.admitted());
         assert!(matches!(pipe.receive(), Err(Error::Cancelled)));
     }
 

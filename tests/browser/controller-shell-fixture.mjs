@@ -1,0 +1,239 @@
+import { Terminal } from '/vendor/xterm.mjs';
+import { installAppFeel } from '/js/ui/app-feel.js';
+import { FakePeer } from './connection-fakes.mjs';
+import { CAPS, CHANNEL, Control, PROTOCOL_VERSION, Signal, TERMINAL_FRAME } from '/js/proto.js';
+import { emptyLayout, reduceLayout } from '/js/ui/terminal/shell/layout.js';
+import { terminalId } from '/js/terminals/terminal-ids.js';
+import { connections } from '/js/session/connections.js';
+import { browserAppearance } from '/js/appearance.js';
+import { setLanguage } from '/js/i18n.js';
+import { setDevices, state } from '/js/state.js';
+import { mountTerminals } from '/js/terminals/page.js';
+
+const wire = ({ id, name, os = 'windows', online = true }) =>
+  ({ id, name, os, online, version: PROTOCOL_VERSION, caps: [CAPS.WORKSPACE, CAPS.DESK] });
+const folder = { id: 'ws:home', name: 'Home', kind: 'workspace' };
+const row = (id, title, shell, since, group = folder.id) => ({
+  id, title, shell, since, group, workspace_group: folder.id, cwd: '/projects/deskway', name: '', attached: false, closable: true, holder_rev: 1,
+});
+const parity = window.shellParity;
+const hosts = parity ? [{ device: wire({ id: 'first', name: 'Workstation' }), rows: parity.rows, groups: parity.groups }] : [
+  { device: wire({ id: 'first', name: 'Workstation' }), rows: [row(1, 'Build', 'PowerShell', 40, 'deskway'), row(2, 'Run tests', 'PowerShell', 20, 'deskway')],
+    groups: [{ id: 'deskway', name: 'Deskway', kind: 'custom', color: 'blue' }, folder] },
+  { device: wire({ id: 'second', name: 'build-box', os: 'linux' }), rows: [row(1, 'Check logs', 'bash', 30)], groups: [folder] },
+  { device: wire({ id: 'offline', name: 'Backup computer', online: false }), rows: [], groups: [] },
+];
+const events = [];
+const terminalChannels = [];
+const openingTimers = new Map();
+let timerId = 0;
+const keys = [];
+let nextSession = 0;
+const peers = [];
+const encoder = new TextEncoder();
+const directory = { path: [btoa('projects'), btoa('deskway')], stamp: 'directory' };
+const entry = (name, kind, size) => ({ entry: { name: btoa(name), kind, size, modified: 1796870000, mode: 0o644, owner: 'deploy' }, stamp: name });
+const files = [entry('components', 'folder', 0), entry('hooks', 'folder', 0), entry('README.md', 'file', 13), entry('checkout-sheet.tsx', 'file', 8602), entry('payment-intent.ts', 'file', 1740)];
+
+function publish(host, { epoch = 'fixture-host-run', omit } = {}) {
+  host.control.message({ t: Control.TERMINAL_LIST, rev: ++host.rev, epoch, more: false,
+    groups: host.groups, terminals: host.rows.filter(({ id }) => id !== omit)
+      .map((row) => ({ workspace_group: folder.id, ...row })) });
+}
+
+class Peer extends FakePeer {
+  constructor(config) { super(config); peers.push(this); }
+  createDataChannel(label) {
+    const channel = super.createDataChannel(label);
+    if (label === CHANNEL.TERMINAL) terminalChannels.push(channel);
+    const original = channel.send.bind(channel);
+    channel.send = (data) => {
+      original(data);
+      if (typeof data !== 'string') { if (label === CHANNEL.TERMINAL) keys.push(new TextDecoder().decode(data)); return; }
+      const message = JSON.parse(data);
+      const host = this.host;
+      events.push([host.device.id, message]);
+      queueMicrotask(() => {
+        if (channel.readyState === 'closed') return;
+        if (label === CHANNEL.TERMINAL && message.t === 'open') {
+          if (query.get('example') === 'timeout') return;
+          const id = message.id ?? Math.max(...host.rows.map((row) => row.id), 0) + 1;
+          if (message.new) host.rows.push(row(id, 'New shell', host.device.os === 'linux' ? 'bash' : 'PowerShell', 100, message.group));
+          if (message.take) Object.assign(host.rows.find((row) => row.id === id), { attached: true, closable: true });
+          if (query.get('example') === 'history') {
+            const history = Array.from({ length: 1250 }, (_, line) =>
+              String(line).padStart(4, '0') + ' ' + 'x'.repeat(73) + '\r\n').join('');
+            const full = encoder.encode(history);
+            const replay = message.replay_limit ? full.slice(-message.replay_limit) : full;
+            channel.message({ t: 'opened', id, replay: replay.length,
+              ...(replay.length < full.length ? { truncated: true, holder_rev: 3 } : {}) });
+            for (let at = 0; at < replay.length; at += TERMINAL_FRAME) {
+              channel.message(replay.slice(at, at + TERMINAL_FRAME).buffer);
+            }
+            return;
+          }
+          channel.message({ t: 'opened', id });
+          const title = host.rows.find((row) => row.id === id)?.title;
+          const output = query.has('portrait') ? '  deskway workspace\r\n  /projects/deskway\r\n\r\n$ ' + title
+            + '\r\nStarting workspace…\r\nReady.\r\n\r\n$ ' : '$ ' + title;
+          channel.message(encoder.encode(output + '\r\n').buffer);
+          publish(host);
+        }
+        if (label === CHANNEL.TERMINAL && message.t === 'close') channel.message({ t: 'released' });
+        if (label === 'control' && message.t === Control.END_TERMINAL) {
+          host.rows = host.rows.filter(({ id }) => id !== message.id);
+          channel.message({ t: Control.END_TERMINAL_RESULT, id: message.id, ok: true });
+          publish(host);
+        }
+        if (label === 'control' && message.t === Control.WORKSPACE_UNLOCK) {
+          channel.message({ t: Control.WORKSPACE_UNLOCK_RESULT, result: 'ok' });
+          channel.message({ t: Control.WORKSPACE_ACCESS });
+          publish(host);
+        }
+        if (label === 'control' && message.t === Control.SHELLS) {
+          const shell = { id: 'default', name: host.rows[0]?.shell ?? 'bash' };
+          channel.message({ t: Control.SHELL_SETTINGS, seq: message.seq, shells: [shell], current: shell });
+        }
+        if (label === CHANNEL.FILE_MANAGER) {
+          const { r, t } = message;
+          if (t === 'places') channel.message({ t: 'places', r, items: [] });
+          if (t === 'resolve-terminal-path') channel.message({ t: 'resolved-terminal-path', r, path: '/projects/deskway', kind: 'folder', size: 0, dir: directory });
+          if (t === 'list') channel.message({ t: 'listing', r, dir: directory, rows: files, count: files.length, roots: false });
+        }
+      });
+    };
+    if (label !== 'control') queueMicrotask(() => channel.open());
+    return channel;
+  }
+}
+
+const deps = {
+  Peer, timers: {
+    set(fn, delay) {
+      if (delay !== 15_000 || query.get('example') !== 'timeout') return setTimeout(fn, delay);
+      const id = --timerId;
+      openingTimers.set(id, fn);
+      return id;
+    },
+    clear: (id) => id < 0 ? openingTimers.delete(id) : clearTimeout(id),
+  },
+  pageHandle: () => 'fixture-page', randomId: () => 'fixture-session-' + ++nextSession,
+  sign: async ({ page }) => ({ page }),
+  socket: { isOpen: () => true, send(message) {
+    const { device, session, type } = message;
+    const host = hosts.find((entry) => entry.device.id === device);
+    if (type === Signal.CHALLENGE) {
+      queueMicrotask(() => {
+        connections.onSignal({ session, type: Signal.ICE, ice: [], epoch: 0 });
+        connections.onSignal({ session, type: Signal.NONCE, nonce: 'fixture' });
+      });
+    }
+    if (type === Signal.OFFER) {
+      const peer = peers.find((entry) => !entry.host);
+      peer.host = host;
+      const control = peer.channels.control;
+      const full = query.get('example') === 'full' && device === 'first' && !host.session;
+      Object.assign(host, { peer, control, rev: 0, session });
+      queueMicrotask(() => {
+        if (full) {
+          connections.onSignal({ session, type: Signal.BYE, reason: 'full' });
+          return;
+        }
+        control.open();
+        control.message({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: [CAPS.WORKSPACE, CAPS.SHELLS] });
+        control.message({ t: Control.WORKSPACE_ACCESS });
+        publish(host);
+      });
+    }
+  } },
+};
+
+const query = new URLSearchParams(location.search);
+const allHeld = query.has('held');
+let historyTerminal;
+if (query.get('example') === 'history') {
+  const open = Terminal.prototype.open;
+  Terminal.prototype.open = function (parent) {
+    open.call(this, parent);
+    historyTerminal = this;
+  };
+}
+if (query.has('portrait')) {
+  Object.assign(hosts[0].rows[0], { status: { plugin: 'claude-code', state: 'working' }, notice: { text: 'Running the build', at: Math.floor(Date.now() / 1000) - 30 } });
+  Object.assign(hosts[0].rows[1], { status: { plugin: 'codex', state: 'waiting' }, notice: { text: 'Confirm the test database', at: Math.floor(Date.now() / 1000) - 180 } });
+  hosts.push({ device: wire({ id: 'empty', name: 'Empty computer', os: 'macos' }), rows: [], groups: [] });
+  const old = wire({ id: 'old', name: 'Old computer', os: 'linux' });
+  hosts.push({ device: { ...old, version: PROTOCOL_VERSION - 1, caps: [] }, rows: [], groups: [] });
+  hosts[2].device.last_seen = Math.floor(Date.now() / 1000) - 3600;
+}
+if (allHeld) for (const { rows } of hosts) for (const row of rows) Object.assign(row, { attached: true, closable: false });
+await setLanguage(query.get('lang'));
+browserAppearance();
+installAppFeel();
+state.me = { user: 'fixture' };
+const update = () => setDevices(hosts.filter(({ absent }) => !absent).map(({ device }) => device));
+update();
+const { observeDevices } = await import('/js/state.js');
+const example = query.get('example');
+const account = parity ? 'shell-parity' : example ? `${example}-fixture` : query.has('portrait') ? 'portrait-fixture' : allHeld ? 'held-fixture' : 'fixture';
+if (example === 'restored') {
+  const host = hosts[0];
+  for (let id = 3; id <= 10; id++) host.rows.push(row(id, `Shell ${id}`, 'PowerShell', id, 'deskway'));
+  const layout = host.rows.reduce((layout, { id }) => reduceLayout(layout, { type: 'open',
+    id: terminalId(host.device.id, 'fixture-host-run', id) }), emptyLayout());
+  layout.selected = layout.tabs[0].id;
+  localStorage.setItem('deskway.terminals.' + account, JSON.stringify({ workspace: { version: 1, epoch: null, layout } }));
+}
+if (parity) {
+  const id = (value) => terminalId('first', 'fixture-host-run', value);
+  localStorage.setItem('deskway.terminals.' + account, JSON.stringify({ computer: 'first', workspace: {
+    version: 1, epoch: null, prefs: { groupsExpanded: true },
+    layout: { tabs: parity.rows.map((row) => ({ id: id(row.id), focus: id(row.id), tree: id(row.id) })),
+      selected: id(parity.rows[0].id), waiting: [] },
+  } }));
+}
+mountTerminals({ account, observe: observeDevices, deps });
+window.controllerShell = {
+  events, keys,
+  scrollToTop() { historyTerminal.scrollToTop(); },
+  get topLine() {
+    const buffer = historyTerminal.buffer.active;
+    return buffer.getLine(buffer.viewportY).translateToString(true);
+  },
+  get terminalChannels() { return terminalChannels.length; },
+  expireOpening() {
+    const next = openingTimers.entries().next().value;
+    if (!next) return false;
+    const [id, expire] = next;
+    openingTimers.delete(id);
+    expire();
+    return true;
+  },
+  theme: (theme) => browserAppearance().set(theme), get admissions() { return nextSession; },
+  list(id, options) { publish(hosts.find(({ device }) => device.id === id), options); },
+  closeChannel(id, label) { hosts.find(({ device }) => device.id === id).peer.channels[label].close(); },
+  sendOffer(id, paths) {
+    hosts.find(({ device }) => device.id === id).control.message({ t: Control.TERMINAL_SEND_OFFER, id: 1, paths });
+  },
+  output(id, text) {
+    hosts.find(({ device }) => device.id === id).peer.channels.terminal.message(encoder.encode(text).buffer);
+  },
+  present(id, present) {
+    hosts.find(({ device }) => device.id === id).absent = !present;
+    update();
+  },
+  online(id, online) {
+    const host = hosts.find(({ device }) => device.id === id);
+    host.device = { ...host.device, online };
+    update();
+    if (!online) connections.onSignal({ type: Signal.BYE, session: host.session, reason: 'offline' });
+  },
+  take(id, number) {
+    const host = hosts.find(({ device }) => device.id === id);
+    Object.assign(host.rows.find((row) => row.id === number), { name: 'Other window', attached: true, closable: false, holder_rev: 7 });
+    publish(host);
+  },
+  lock(id) {
+    hosts.find(({ device }) => device.id === id).control.message({ t: Control.WORKSPACE_ACCESS, reason: 'locked', account: 'Builder' });
+  },
+};

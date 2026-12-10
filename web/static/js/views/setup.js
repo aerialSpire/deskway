@@ -1,6 +1,7 @@
-import { h, loading } from '../dom.js';
+import { h } from '../dom.js';
+import { loading } from '../ui/controls.js';
 import { passwordCharacters, passwordKeys, validPassword } from '../host-key.js';
-import { passwordField } from '../password-field.js';
+import { passwordField } from '../ui/password-field.js';
 import { LoginKeySaveError, saveLogin, serverIdentity, withLoginLock } from '../controller-login.js';
 import { hexOf, sha256 } from '../auth-messages.js';
 import { t } from '../i18n.js';

@@ -396,9 +396,11 @@ func validTerminal(terminal proto.TerminalStatus) bool {
 	return terminal.Since > 0 && terminal.Name != "" && len(terminal.Name) <= 256 && len(terminal.Cred) <= 256
 }
 
-// onStatus takes a host's status: the sessions holding its two seats, what AI clients may do
-// there, and its displays.
+// onStatus takes the sessions the host admits, what AI clients may do there, and its displays.
 func (s *Server) onStatus(c *conn, m proto.Msg) {
+	if len(m.Workspaces) > proto.MaxWorkspaces {
+		return
+	}
 	valid := func(h *proto.Holder) *proto.Holder {
 		if h != nil && !validHolder(h) {
 			return nil
@@ -406,6 +408,12 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 		return h
 	}
 	holder, ai := valid(m.Holder), valid(m.AIHolder)
+	holders := []*proto.Holder{holder, ai}
+	for i := range m.Workspaces {
+		if workspace := valid(&m.Workspaces[i]); workspace != nil {
+			holders = append(holders, workspace)
+		}
+	}
 	terminals := slices.DeleteFunc(m.Terminals, func(terminal proto.TerminalStatus) bool {
 		return !validTerminal(terminal)
 	})
@@ -442,7 +450,7 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 		c.workspaceAccess = ""
 	}
 	s.mu.Unlock()
-	s.sessions.Status(c, holder, ai)
+	s.sessions.Status(c, holders...)
 	s.broadcastDevices()
 }
 

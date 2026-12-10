@@ -90,7 +90,7 @@ jobs:
       - name: Terminal components in headless Chrome
         run: |
           google-chrome --version
-          node --test tests/browser/*.test.mjs
+          node --test --test-concurrency=4 tests/browser/*.test.mjs
 
   rust:
     needs: changes

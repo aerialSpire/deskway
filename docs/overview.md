@@ -35,6 +35,8 @@ being verified, so it can try them as soon as that answer is applied.
   and [macOS](install-host-macos.md) guides.
 - In **Preferences**, under **Picture**, **Sharper** keeps text crisp and **Smoother** runs at up
   to 24 fps. The desktop toolbar switches between the same modes as **Sharp** and **Smooth**.
+- Open **Appearance** beside the language button to choose **Follow system**, **Light**, or
+  **Dark**. The choice is saved in this browser and applies to all its Deskway windows.
 - The web app can be installed on a desktop or home screen in supported browsers. Its icon is a
   blue tile with a white D. The Deskway Host app icon is a white tile with a three-colour D.
 - To hear the computer in the browser, enable **Send sound when controlled** in Deskway Host on Windows or macOS and use **Sound** in the desktop toolbar. The same button mutes playback. Choose **Play** if the browser pauses the sound. The control requires a negotiated audio track. Sound stops when leaving the desktop view. Linux hosts provide terminal and file access without desktop sound.
@@ -61,24 +63,51 @@ In a session, use the button that names the current view or terminal to open the
   If **Compose** is open in Terminal, the paths are inserted into the draft.
 - Terminal input awaiting acknowledgement from the computer shows **Sending…**. The Compose draft stays in the box until the paste is acknowledged.
 
+### Terminal tool
+
+The tool connects to online computers to show their terminal lists and activity. It opens an
+individual terminal when you show its tab or page. Opening and loading earlier output work the
+same way in the tool and the remote session.
+
+Choose **Terminal** on the computers page to use terminals from several computers in a separate
+tab or app window. In landscape, use the picker to scope the sidebar or find a terminal. The open
+tabs stay visible when you switch computers. In portrait, browse computers and their groups on the
+home page. Search by title, folder or computer, filter by computer or state, or open **Activity**
+to see terminals that are waiting, working or done and read their latest notices.
+
+Tap a terminal to open it. Tap its title to see the computer's terminals by group, with a preview
+for each one opened in this window. If the title hides, tap the grey tab to bring it back. Back
+dismisses the current menu, keyboard or Files view before returning to the list and putting the
+terminal back. Turning the window keeps the open connection. In landscape, tapping a pane brings
+the keyboard control and touch gestures to that pane.
+
+Closing a pane or tab puts the terminal back and leaves its programs running. Closing or reloading
+the tool also leaves them running. This browser remembers your layout for the account. To stop the
+programs, choose **End terminal** from the pane or sidebar menu and confirm.
+
+**View files** opens the terminal's current folder in the right panel in landscape and
+full-screen in portrait. **View desktop** opens the computer's
+remote session in another window. The remote session's **Terminal** section shows the terminals of
+the computer that session is connected to and lets you switch between Desktop, Terminal and Files.
+
 ### Terminal
 
 - In the **Terminal** section of the session panel, **New terminals use** chooses the shell when more than one is available. It opens upward in portrait. New terminals normally start in the last working directory the host recorded, with the home folder as fallback. Starting a terminal in a group can use that group’s folder.
 - **Search** in the **Terminal** section is available for the normal buffer. It is hidden while a full-screen program uses the alternate screen. On touchscreens, swipe with one finger to scroll or pinch to resize text. Touch and hold ordinary output to enter copy mode, select text, then choose **Copy** or **Done**.
-- Set **Terminal scrollback lines** in **Preferences**. At the top of the normal buffer, **Load earlier output** is available when the host has earlier output and the buffer still has room.
+- Set **Scrollback lines** in **Preferences**. At the top of the normal buffer, **Load earlier output** is available when the host has earlier output and the buffer still has room.
 - Opening a terminal shows progress while the channel connects, history arrives and output renders. An existing terminal is retried once automatically if opening times out. **Couldn’t open Terminal {id}** offers **Retry** and **Choose another terminal**. If a new terminal request times out, the chooser opens so the list can be checked before starting another shell.
 
 #### Terminal groups
 
-Terminals group automatically by their Git workspace. Use **New group…** to create a custom group. Its menu can rename it, change its colour and set a **Starting folder…**. The manual order is stored on the computer and shared by the session panel and Deskway Shell.
+By default, each terminal belongs to the group for the folder where it started, even after you change directories. Custom groups appear first, followed by folder groups in name order. Use **New group…** to create a custom group. Its menu can rename it, change its colour and set a **Starting folder…**. The manual order is stored on the computer and shared by the terminal tool, the session panel and Deskway Shell.
 
-In Deskway Shell, drag a terminal onto a group or between its rows to place it. Workspace groups accept only terminals from that workspace. Group headers show working and total counts. Terminal rows mark **Working** with a ring, and can show **Done**, **Waiting** for attention or **Unseen output**. See [Terminal status rules](terminal-status-rules.md) for custom rules.
+In the terminal tool and in Deskway Shell, drag a terminal onto a group or between its rows to place it. Folder groups accept only terminals started in that folder. **Remove from custom group** returns a terminal from a custom group to its starting folder group. Group headers show working and total counts. Terminal rows mark **Working** with a ring, and can show **Done**, **Waiting** for attention or **Unseen output**. See [Terminal status rules](terminal-status-rules.md) for custom rules.
 
 #### Files and clipboard from a terminal
 
 - Select a path in the output and open its context menu, or touch and hold a path. Choose **Preview**, **Download**, **Show in Files** or **Copy**. File actions depend on the resolved item. Web links have their own **Copy link** and, where supported, **Open on the computer** actions.
 - `deskway-send` is available in Deskway-managed terminals on Windows, macOS and Linux. Pass one or more file paths to it. The browser shows the filenames and **Save**, with **Preview** for a single supported file.
-- An OSC 52 clipboard write from terminal output shows **Terminal {id} requests to write to the clipboard** with a text preview. Choose **Copy** to approve writing to the browser device’s clipboard, or close the card.
+- An OSC 52 clipboard write from terminal output shows **Terminal {id} requests to write to the clipboard** with a text preview. Choose **Copy** to approve writing to the browser device’s clipboard, or close the card. In the Deskway Shell window on the computer itself the text goes to its clipboard at once.
 
 ### Files
 

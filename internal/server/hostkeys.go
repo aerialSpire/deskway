@@ -8,7 +8,6 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
-	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -134,7 +133,7 @@ func (s *Store) createLogin(credential loginCredential, label, address string, n
 	}
 	var binding loginBinding
 	var secret string
-	if err := s.saveKeyChangesLocked(func() {
+	if err := s.commitLocked(func() {
 		s.displaceLoginLocked(displaced)
 		binding, secret = s.newLoginLocked(account, label, address, u.Epoch, now)
 	}); err != nil {
@@ -177,7 +176,7 @@ func (s *Store) revokeLogin(account, id string) (bool, error) {
 	if b == nil || b.Owner != account || b.Role != "" {
 		return false, nil
 	}
-	return s.removeLoginLocked(id, b)
+	return s.removeLoginLocked(id)
 }
 
 func (s *Store) logout(id, token string) (string, error) {
@@ -187,19 +186,15 @@ func (s *Store) logout(id, token string) (string, error) {
 	if b == nil || b.Role != "" || !hmac.Equal([]byte(b.LogoutHash), []byte(hashToken(token))) {
 		return "", nil
 	}
-	if _, err := s.removeLoginLocked(id, b); err != nil {
+	if _, err := s.removeLoginLocked(id); err != nil {
 		return "", err
 	}
 	return b.Owner, nil
 }
 
-func (s *Store) removeLoginLocked(id string, b *BrowserRecord) (bool, error) {
-	delete(s.Browsers, id)
-	if err := s.saveLocked(); err != nil {
-		s.Browsers[id] = b
-		return false, err
-	}
-	return true, nil
+func (s *Store) removeLoginLocked(id string) (bool, error) {
+	err := s.commitLocked(func() { delete(s.Browsers, id) })
+	return err == nil, err
 }
 
 type hostEnrollment struct {
@@ -272,19 +267,15 @@ func (s *Store) enrollHost(body hostEnrollment, retryToken string, now time.Time
 	if check {
 		return binding, "", nil
 	}
-	s.Devices[body.ID] = &DeviceRecord{
-		Owner: account, TokenHash: body.TokenHash, Name: body.Name, OS: body.OS, LastSeen: now.Unix(),
-		KeyStatus: hostReady, KeyEpoch: u.Epoch, EnrollmentEpoch: u.Epoch,
-	}
-	if replaced != nil {
-		s.retireHostLocked(body.Replace)
-	}
-	if err := s.saveLocked(); err != nil {
-		delete(s.Devices, body.ID)
-		if replaced != nil {
-			s.Devices[body.Replace] = replaced
-			delete(s.RetiredHosts, body.Replace)
+	if err := s.commitLocked(func() {
+		s.Devices[body.ID] = &DeviceRecord{
+			Owner: account, TokenHash: body.TokenHash, Name: body.Name, OS: body.OS, LastSeen: now.Unix(),
+			KeyStatus: hostReady, KeyEpoch: u.Epoch, EnrollmentEpoch: u.Epoch,
 		}
+		if replaced != nil {
+			s.retireHostLocked(body.Replace)
+		}
+	}); err != nil {
 		return loginBinding{}, "", err
 	}
 	if replaced != nil {
@@ -355,20 +346,6 @@ func (s *Store) liveControllerLocked(account, login string) bool {
 	return b != nil && b.Owner == account && b.Approved && b.Role == "" && b.SessionExpires > time.Now().Unix()
 }
 
-// saveKeyChangesLocked snapshots the records replaced by multi-row authority changes.
-// Callers replace modified records rather than modifying objects shared with the snapshot.
-func (s *Store) saveKeyChangesLocked(change func()) error {
-	users, devices, browsers := maps.Clone(s.Users), maps.Clone(s.Devices), maps.Clone(s.Browsers)
-	grants, clients, pending := maps.Clone(s.MCPGrants), maps.Clone(s.MCPClients), maps.Clone(s.mcpPending)
-	change()
-	if err := s.saveLocked(); err != nil {
-		s.Users, s.Devices, s.Browsers = users, devices, browsers
-		s.MCPGrants, s.MCPClients, s.mcpPending = grants, clients, pending
-		return err
-	}
-	return nil
-}
-
 func (s *Store) withdrawLoginsLocked(account string) loginRevocation {
 	ended := loginRevocation{logins: map[string]bool{}}
 	for id, b := range s.Browsers {
@@ -431,7 +408,7 @@ func (s *Store) changePassword(account, login string, request passwordChange) (l
 		return loginRevocation{}, errKeyUpdate
 	}
 	var ended loginRevocation
-	err := s.saveKeyChangesLocked(func() {
+	err := s.commitLocked(func() {
 		next := *u
 		next.Hash, next.Epoch = hash, plan.Epoch+1
 		s.Users[account] = &next
@@ -517,10 +494,5 @@ func (s *Store) acknowledgeHost(id, token, entry string, epoch uint64) error {
 	}
 	next := *d
 	next.KeyUpdates, next.KeyEpoch, next.AppliedUpdate = next.KeyUpdates[1:], epoch, entry
-	s.Devices[id] = &next
-	if err := s.saveLocked(); err != nil {
-		s.Devices[id] = d
-		return err
-	}
-	return nil
+	return s.commitLocked(func() { s.Devices[id] = &next })
 }

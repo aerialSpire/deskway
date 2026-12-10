@@ -2,28 +2,7 @@
 // on their own (tests/unit/input.test.mjs) against proto/messages.json.
 import { Control, Move } from '../proto.js';
 
-// Modifier keys by the state they set.
-export const MODIFIERS = Object.freeze({
-  shift: ['ShiftLeft', 'ShiftRight'],
-  ctrl: ['ControlLeft', 'ControlRight'],
-  alt: ['AltLeft', 'AltRight'],
-  meta: ['MetaLeft', 'MetaRight'],
-});
-const MODIFIER_CODES = new Set(Object.values(MODIFIERS).flat());
-export const isModifier = (code) => MODIFIER_CODES.has(code);
-
-const modifierOn = (e, name) => !!e?.getModifierState?.(name);
-
-export const eventModifiers = (e) => ({
-  shift: modifierOn(e, 'Shift'), ctrl: modifierOn(e, 'Control'),
-  alt: modifierOn(e, 'Alt'), meta: modifierOn(e, 'Meta'),
-});
-
-// Modifiers held through these codes (keys down here, on any keyboard of this page).
-function modsOfCodes(codes) {
-  const held = new Set(codes);
-  return Object.fromEntries(Object.entries(MODIFIERS).map(([k, list]) => [k, list.some((c) => held.has(c))]));
-}
+import { eventModifiers, isModifier, modifierOn, modsOfCodes } from '../key-modifiers.js';
 
 // `sync` from an event's modifier state (KeyboardEvent, PointerEvent: getModifierState), with
 // the modifiers this page holds down itself (the on-screen keyboard) added: those are down there

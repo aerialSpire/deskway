@@ -1,8 +1,10 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"os"
 	"testing"
 	"time"
 )
@@ -101,6 +103,38 @@ func TestRemovingAMemberTakesEverythingOfIt(t *testing.T) {
 	want(t, "a member cannot see the admin's computer", len(f.s.store.DevicesFor(id)), 1)
 	if f.s.store.CanAccess(id, "pc1") {
 		t.Fatal("a member reaches the admin's computer")
+	}
+	stateBefore, err := os.ReadFile(f.data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	linksBefore, err := os.ReadFile(f.data + ".links")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(f.data+".tmp", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	want(t, "write failed", f.status(admin, "DELETE", "/api/members/"+id, nil), http.StatusInternalServerError)
+	want(t, "member is still signed in", f.status(member, "GET", "/api/me", nil), http.StatusOK)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	for _, connection := range []*peer{sock, host} {
+		if err := connection.ws.Ping(ctx); err != nil {
+			t.Fatalf("a failed removal closed a connection: %v", err)
+		}
+	}
+	if !f.s.store.DeviceTokenOK("pc2", "tok-pc2") {
+		t.Fatal("a failed removal invalidated the computer's token")
+	}
+	for path, before := range map[string][]byte{f.data: stateBefore, f.data + ".links": linksBefore} {
+		after, err := os.ReadFile(path)
+		if err != nil || string(after) != string(before) {
+			t.Fatalf("a failed removal changed %s: %v", path, err)
+		}
+	}
+	if err := os.Rename(f.data+".tmp", f.data+".blocked"); err != nil {
+		t.Fatal(err)
 	}
 	want(t, "removed", f.status(admin, "DELETE", "/api/members/"+id, nil), http.StatusNoContent)
 	want(t, "again", f.status(admin, "DELETE", "/api/members/"+id, nil), http.StatusNotFound)

@@ -1,6 +1,5 @@
-// Language and texts (docs/i18n.md). The texts live in i18n/<lang>.json. Only the chosen
-// language is fetched, plus English, which fills in any key a catalog lacks. The choice is kept
-// in this browser only.
+// Language and texts (docs/i18n.md). Fetch the web and shared texts in the chosen language
+// and English. The choice is kept in this browser only.
 import { store } from './env.js';
 import { browserLanguage } from './language.js';
 
@@ -24,9 +23,12 @@ export function pickLanguage() {
 
 async function loadCatalog(l) {
   if (!catalogs[l]) {
-    const res = await fetch(`i18n/${l}.json`);
-    if (!res.ok) throw new Error(String(res.status));
-    catalogs[l] = await res.json();
+    const [web, shared] = await Promise.all([`i18n/${l}.json`, `i18n/shared/${l}.json`].map(async (path) => {
+      const res = await fetch(path);
+      if (!res.ok) throw new Error(String(res.status));
+      return res.json();
+    }));
+    catalogs[l] = { ...web, ...shared };
   }
   return catalogs[l];
 }
@@ -37,13 +39,28 @@ export async function setLanguage(l, { save = false } = {}) {
   if (!LANGS.includes(l)) l = 'en';
   const [en, cur] = await Promise.all([loadCatalog('en').catch(() => null), loadCatalog(l).catch(() => null)]);
   if (request !== latestRequest) return false;
-  lang = cur ? l : 'en';
-  fallback = en || {};
-  catalog = cur || fallback;
-  plurals = null;
-  document.documentElement.lang = lang;
+  useCatalog({ lang: cur ? l : 'en', dict: cur || en || {} }, en || {});
   if (save) store.set('deskway.lang', lang);
   return true;
+}
+
+// Native pages receive their catalog with the document and again when the host language changes.
+export function useCatalog(message, english = {}) {
+  lang = message.lang;
+  catalog = message.dict;
+  fallback = english;
+  plurals = null;
+  document.documentElement.lang = lang;
+}
+
+export function applyTexts(root = document) {
+  for (const el of root.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+  for (const el of root.querySelectorAll('[data-i18n-attr]')) {
+    for (const pair of el.dataset.i18nAttr.split(',')) {
+      const [attr, key] = pair.split('=');
+      el.setAttribute(attr.trim(), t(key.trim()));
+    }
+  }
 }
 
 // The text for `key`, with {name} placeholders filled from `params`. A numeric `n` picks the

@@ -29,8 +29,9 @@ main > .note { margin-top: var(--s3); }
 <template id="mark-now"><span class="mark"><span class="spinner"></span></span></template>
 <template id="mark-todo"><span class="mark"><span class="dot"></span></span></template>
 <script type="module">
-import { dialogKeys } from './js/confirmation.js';
-import { svg, ICONS } from './js/dom.js';
+import { dialogKeys } from './js/ui/confirmation.js';
+import { svg } from './js/dom.js';
+import { ICONS } from './js/ui/controls.js';
 import { hostLanguage } from './lang.js';
 import { windowButton } from './window-buttons.js';
 

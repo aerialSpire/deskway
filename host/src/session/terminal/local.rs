@@ -202,7 +202,7 @@ pub(crate) fn connect(lease: Lease) -> io::Result<Connection> {
             let notify = notify.clone();
             move || notify()
         });
-        terminal.negotiate(true, false, false);
+        terminal.negotiate(false, false);
 
         let mut bound = None;
         let mut announced = false;
@@ -248,7 +248,7 @@ pub(crate) fn connect(lease: Lease) -> io::Result<Connection> {
                         }
                     }
                     (Some(bound), Some(PaneRequest::Rename { name })) => lease.rename(bound, &name),
-                    (Some(bound), Some(PaneRequest::Focus)) => lease.focus_pane(bound),
+                    (Some(bound), Some(PaneRequest::Focus)) => lease.seen(bound),
                     (Some(bound), None) => {
                         let open = (!frame.binary).then(|| serde_json::from_slice::<Msg>(&frame.bytes).ok()).flatten();
                         if let Some(Msg::Open { id: Some(id), rows, cols, new: None, take: None, holder_rev: None, group: None, replay_limit: None }) = open {

@@ -35,17 +35,18 @@ test('each rung asks about H.264 High over WebRTC at its own level and at the mo
 });
 
 test('the largest smooth rung is the limit', async () => {
-  assert.deepEqual(await decodeLimit(stub({ maxPixels: 3840 * 2160 })), { w: 3840, h: 2160, fps: FPS });
-  assert.deepEqual(await decodeLimit(stub({ maxPixels: 1920 * 1080 })), { w: 1920, h: 1080, fps: FPS });
-  assert.deepEqual(await decodeLimit(stub()), { w: 7680, h: 4320, fps: FPS });
-});
-
-test('supported but not smooth, or not supported, ends the ladder', async () => {
-  const mc = stub({ supportPixels: 2560 * 1440 });
-  assert.deepEqual(await decodeLimit(mc), { w: 2560, h: 1440, fps: FPS });
-  assert.equal(mc.asked.length, 4, 'stops at the first refusal');
-  assert.equal(await decodeLimit(stub({ maxPixels: 100 })), null, 'not even the smallest rung');
-  assert.equal(await decodeLimit(stub({ fail: true })), null, 'the API throws');
+  for (const [options, size, probes] of [
+    [{ maxPixels: 3840 * 2160 }, [3840, 2160], 5],
+    [{ maxPixels: 1920 * 1080 }, [1920, 1080], 3],
+    [{ supportPixels: 2560 * 1440 }, [2560, 1440], 4],
+    [{}, [7680, 4320], LADDER.length],
+    [{ maxPixels: 100 }, null, 1],
+    [{ fail: true }, null, 1],
+  ]) {
+    const mc = stub(options);
+    assert.deepEqual(await decodeLimit(mc), size && { w: size[0], h: size[1], fps: FPS });
+    assert.equal(mc.asked.length, probes, 'stops at the first refusal');
+  }
 });
 
 test('without MediaCapabilities the viewport stands in', async () => {

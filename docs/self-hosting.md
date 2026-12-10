@@ -518,8 +518,8 @@ sudo -u deskway /usr/local/bin/deskway-server upgrade-check -data /var/lib/deskw
 
 Exit status 0 means every enrolled computer reports this binary’s protocol version. Status 1
 means at least one computer is marked `older`, `newer` or `unknown`. Status 2 means the check failed.
-Bring computers whose version is unknown online to report their version. Protocol 13 requires
-matching server, Host and AI client versions.
+Bring computers whose version is unknown online to report their version. Host and AI clients
+must match the installed server’s protocol version.
 
 ### Automated upgrade
 

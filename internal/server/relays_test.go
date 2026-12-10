@@ -139,9 +139,14 @@ func TestOnlyTheAdminManagesRelays(t *testing.T) {
 
 func TestRelayCheck(t *testing.T) {
 	f, now := relayFixture(t)
+	admin := f.signedIn("me")
+	var list []relayCheck
+	f.decode(f.do(admin, "GET", "/api/relays/check", nil), &list)
+	if list == nil || len(list) != 0 {
+		t.Fatal("expected an empty list of relays before configuring relays")
+	}
 	f.s.turn.PublicIP, f.s.turn.Port = "203.0.113.10", 3478
 	f.s.turn.Secret, f.s.turn.TLSAddr = f.s.store.TURNSecret, "desk.example:443"
-	admin := f.signedIn("me")
 	online := func() relayJoined {
 		t.Helper()
 		node := joinRelay(f, relayToken(f, admin))
@@ -155,7 +160,6 @@ func TestRelayCheck(t *testing.T) {
 	first, second := online(), online()
 	want(t, "rename", f.status(admin, "PATCH", "/api/relays/"+first.ID, map[string]string{"name": "Sydney"}), http.StatusNoContent)
 
-	var list []relayCheck
 	res := f.do(admin, "GET", "/api/relays/check", nil)
 	if res.Header.Get("Cache-Control") != "no-store" {
 		t.Fatal("the check response can be cached")
@@ -182,15 +186,6 @@ func TestRelayCheck(t *testing.T) {
 		if !ok || user != f.id("me") || !bytes.Equal(key, turn.GenerateAuthKey(item.ICE.Username, "deskway", item.ICE.Credential)) {
 			t.Errorf("entry %d: credentials do not authenticate the admin with this relay's secret", i)
 		}
-	}
-}
-
-func TestRelayCheckWithoutConfiguredRelays(t *testing.T) {
-	f := newFixture(t)
-	var list []relayCheck
-	f.decode(f.do(f.signedIn("me"), "GET", "/api/relays/check", nil), &list)
-	if list == nil || len(list) != 0 {
-		t.Fatal("expected an empty list of relays")
 	}
 }
 

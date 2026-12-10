@@ -1,5 +1,6 @@
 // The cover shown while a computer's own window opens its session.
-import { $app, $dialogs, h } from './dom.js';
+import { $app, $dialogs } from './page-roots.js';
+import { h } from './dom.js';
 import { t } from './i18n.js';
 
 const LAUNCH_MESSAGE_DELAY_MS = 300;

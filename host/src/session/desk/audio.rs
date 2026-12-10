@@ -321,13 +321,15 @@ mod tests {
         if let Some(registry) = workspace {
             let lease = registry.admit("desk".into(), "browser".into(), "device".into());
             let browser = crate::workspace::local_browser(crate::platform::shells::BrowserPtys::testing(|_, _| unreachable!()), Arc::new(|| WorkspaceState::READY));
-            let browser = (browser.bind)(WorkspaceState::READY.user.unwrap(), false).unwrap();
             let page = file_transfer::Registry::default().admit("device", "browser", "desk", now + Duration::from_secs(30));
             let greeting = vec![Control::Hello {
                 version: wire::PROTOCOL_VERSION,
                 caps: vec![wire::caps::AUDIO.into()],
             }];
-            role.workspace = Some(crate::session::data::Data::new(lease, browser, page, std::sync::mpsc::channel().0, greeting));
+            let workspace = crate::platform::WorkspaceSession {
+                lease, browser, page, unlock: Default::default(), audit: Arc::new(crate::audit::Audit::new(None)),
+            };
+            role.workspace = Some(crate::session::data::Data::new(workspace, std::sync::mpsc::channel().0, greeting));
             role.video = Some(VideoState { seq: None, showing: false });
             assert!(role.accepts(&text), "unified admission accepts the negotiated audio section");
         }

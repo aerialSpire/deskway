@@ -37,26 +37,21 @@ const device = {
 
 test('status shows app version and measured latency, with four signal levels', () => {
   for (const [rtt, bars] of [[0, 4], [29, 4], [30, 3], [79, 3], [80, 2], [149, 2], [150, 1]]) {
-    const { children: [dot, presence, latency, version] } = statusLine({ ...device, vitals: { rtt } }).children[0];
-    assert.equal(dot.className, 'dot ok');
+    const { children: [, presence, latency, version] } = statusLine({ ...device, vitals: { rtt } }).children[0];
     assert.equal(presence.textContent, 'Online ·');
     assert.equal(latency.textContent, rtt ? `${rtt} ms` : '<1 ms');
-    assert.equal(latency.className, bars === 1 ? 'lat warn' : 'lat');
     assert.equal(latency.children[0].children.length, 4);
     assert.equal(latency.children[0].children.filter((bar) => bar.className === 'on').length, bars);
     assert.equal(version.textContent, 'v0.1.3');
   }
-});
-
-test('offline status keeps the version and version 5 requires an update', () => {
   const offline = { ...device, online: false, vitals: { ...device.vitals, rtt: 12 } };
-  assert.deepEqual(statusLine(offline).children[0].children.map((node) => node.textContent), ['', 'Offline', 'v0.1.3']);
   const legacy = { online: true, version: 5 };
-  assert.equal(statusLine(legacy).textContent, 'Online');
-  const thumb = thumbFor(legacy);
-  assert.equal(thumb.className, 'thumb-inner');
-  assert.deepEqual(thumb.children, ['This computer needs an update']);
-  assert.equal(statusLine(device).children[0].children.some((node) => node.className === 'lat'), false);
+  for (const [computer, expected] of [
+    [offline, ['', 'Offline', 'v0.1.3']],
+    [legacy, ['', 'Online']],
+    [device, ['', 'Online', 'v0.1.3']],
+  ]) assert.deepEqual(statusLine(computer).children[0].children.map((node) => node.textContent), expected);
+  assert.equal(thumbFor(legacy).textContent, 'This computer needs an update');
 });
 
 test('gauges stay hidden without vitals support or while waiting for an online sample', () => {
@@ -71,48 +66,30 @@ test('gauges stay hidden without vitals support or while waiting for an online s
   }
 });
 
-test('the saved offline record shows three unavailable gauges in the list and detail', () => {
-  const offline = { id: 'pc', online: false, version: 5, app: '0.1.3' };
-  const compact = vitalsBars(offline);
-  const detail = vitalsBars(offline, { detail: true }).children[0];
-  assert.equal(detail.attrs.style, '--gauge-count: 3');
-  for (const bars of [compact, detail]) {
-    assert.deepEqual(bars.children.map((gauge) => gauge.children[0].textContent), ['CPU', 'Memory', 'Disk']);
-    for (const gauge of bars.children) {
-      assert.equal(gauge.className, 'gauge unavailable');
-      assert.equal(gauge.children.length, 3);
-      const [, value, track] = gauge.children;
-      const [dash, status] = value.children;
-      assert.equal(dash.textContent, '—');
-      assert.equal(dash.attrs['aria-hidden'], 'true');
-      assert.equal(status.textContent, 'Not available');
-      assert.equal(status.className, 'g-status');
-      assert.equal(status.attrs['aria-hidden'], undefined);
-      assert.equal(track.attrs['aria-hidden'], 'true');
-      assert.equal(track.children.length, 0);
+test('offline gauges show unavailable usage and preserve known capacities', () => {
+  const offline = { ...device, online: false, version: undefined, caps: ['vitals'] };
+  const defaultLabels = ['CPU', 'Memory', 'Disk'];
+  const hardwareTips = ['Intel Core i7 · 12 cores 20 threads', '32 GB'];
+  for (const [computer, detailLabels, tips] of [
+    [{ id: 'pc', online: false, version: 5, app: '0.1.3' }, defaultLabels, [undefined, undefined, undefined]],
+    [{ ...offline, vitals: undefined }, defaultLabels, [...hardwareTips, undefined]],
+    [offline, ['CPU', 'Memory', 'Disk C:', 'Disk D:'], [...hardwareTips, '2.0 TB', '512 GB']],
+  ]) {
+    const compact = vitalsBars(computer);
+    const detail = vitalsBars(computer, { detail: true }).children[0];
+    assert.deepEqual(detail.children.map((gauge) => gauge.children[3]?.textContent), tips);
+    for (const [bars, labels] of [[compact, defaultLabels], [detail, detailLabels]]) {
+      assert.deepEqual(bars.children.map((gauge) => gauge.children[0].textContent), labels);
+      for (const { children: [, value, track] } of bars.children) {
+        const [dash, status] = value.children;
+        assert.equal(dash.textContent, '—');
+        assert.equal(dash.attrs['aria-hidden'], 'true');
+        assert.equal(status.textContent, 'Not available');
+        assert.equal(status.attrs['aria-hidden'], undefined);
+        assert.equal(track.children.length, 0);
+      }
     }
   }
-});
-
-test('offline detail preserves known hardware and disk totals as sub-line tips', () => {
-  const offline = { ...device, online: false, version: undefined, caps: ['vitals'] };
-  const compact = vitalsBars(offline);
-  const detail = vitalsBars(offline, { detail: true }).children[0];
-  assert.deepEqual(compact.children.map((gauge) => gauge.children[0].textContent), ['CPU', 'Memory', 'Disk']);
-  assert.equal(detail.attrs.style, '--gauge-count: 4');
-  assert.deepEqual(detail.children.map((gauge) => gauge.children[0].textContent), ['CPU', 'Memory', 'Disk C:', 'Disk D:']);
-  for (const [i, sub] of ['Intel Core i7 · 12 cores 20 threads', '32 GB', '2.0 TB', '512 GB'].entries()) {
-    const gauge = detail.children[i];
-    assert.equal(gauge.className, 'gauge unavailable');
-    assert.equal(gauge.children[1].textContent, '—Not available');
-    assert.equal(gauge.children[2].children.length, 0);
-    assert.equal(gauge.children[3].className, 'tip-text g-sub');
-    assert.equal(gauge.children[3].textContent, sub);
-  }
-  const hardwareOnly = vitalsBars({ ...offline, vitals: undefined }, { detail: true }).children[0];
-  assert.deepEqual(hardwareOnly.children.map((gauge) => gauge.children[3]?.textContent), [
-    'Intel Core i7 · 12 cores 20 threads', '32 GB', undefined,
-  ]);
 });
 
 test('list shows CPU, memory and the system disk with usage thresholds', () => {

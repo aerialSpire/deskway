@@ -104,6 +104,10 @@
 }
 
 :root {
+  --overlay-x: env(titlebar-area-x, 0px);
+  --overlay-y: env(titlebar-area-y, 0px);
+  --overlay-width: env(titlebar-area-width, 100vw);
+  --overlay-height: env(titlebar-area-height, 0px);
   /* Colour: page */
   --ground: #F6F7F8;
   --surface: #FFFFFF;
@@ -124,7 +128,8 @@
   --shell-spectrum-sky: #6DC5FF;
   --shell-spectrum-violet: #BB9AF8;
   /* Colour: text */
-  --ink: #272B30;
+  --ink-on-light: #272B30;
+  --ink: var(--ink-on-light);
   --quiet: #5C636B;
   --faint: #9AA0A7;
   /* Colour: lines and fills */
@@ -141,10 +146,11 @@
   --depth-middle: #B7C2CE;
   --depth-far: #D4DDE5;
   /* Colour: meaning */
-  --accent: #2563EB;
+  --accent-on-dark: #2563EB;
+  --accent: var(--accent-on-dark);
   --accent-soft: rgba(37, 99, 235, .10);
   --accent-line: rgba(37, 99, 235, .45);
-  --on-accent: #FFFFFF;
+  --on-accent: var(--dark-ink);
   --ok: #2F7D5B;
   --ok-soft: rgba(47, 125, 91, .12);
   --warn: #A8612A;
@@ -185,6 +191,8 @@
   --font-terminal-system: var(--font-mono-system), var(--font-terminal-tail);
   --font-terminal: "Deskway Maple Mono", var(--font-terminal-system);
   --w-text: 350;
+  /* An item of a dense list (a terminal, a file): its name, what is known about it, its marks. The one definition for all of them. */
+  --fs-item: 12px; --fs-item-detail: 11px; --fs-tag: 10px;
   --fs-mini: 11px;
   --fs-caption: 12px;
   --fs-small: 13px;
@@ -210,6 +218,7 @@
   --r-inline-icon: 3px;
   --r-control: 4px;
   --r-box: 6px;
+  --r-capsule: calc(var(--h-control) / 2);
   --h-inline-icon: 18px;
   --h-control: 44px;
   --h-compact: 32px;
@@ -217,6 +226,8 @@
   --h-mini: 24px;
   --h-list: 64px;
   --w-session-note: 300px;
+  /* The longest line of running text on a page. */
+  --w-prose: 720px;
   --h-session-note: 28px;
 
   /* Shadow */
@@ -227,7 +238,12 @@
   --shadow-menu: var(--shadow-pop);
   --shadow-float: 0 2px 10px rgba(0, 0, 0, .28);
   --shadow-terminal-pop: 0 0 0 1px rgba(255, 255, 255, .18), 0 3px 10px rgba(0, 0, 0, .32), 0 20px 48px rgba(0, 0, 0, .32);
-  --shadow-tab: 0 -1px 4px color-mix(in srgb, var(--shell-black) 22%, transparent);
+  /* A selected tab stands above its strip: lit along its top edge, with a tight shadow and a soft one. */
+  --tab-edge: inset 0 1px 0 color-mix(in srgb, var(--dark-ink) 16%, transparent);
+  --shadow-tab: var(--tab-edge), 0 0 2px color-mix(in srgb, var(--shell-black) 42%, transparent),
+    0 -1px 8px color-mix(in srgb, var(--shell-black) 34%, transparent);
+  --shadow-tab-capsule: var(--tab-edge), 0 1px 2px color-mix(in srgb, var(--shell-black) 26%, transparent),
+    0 3px 9px color-mix(in srgb, var(--shell-black) 24%, transparent);
   --shadow-tab-view: inset 0 -2px 5px color-mix(in srgb, var(--shell-black) 48%, transparent);
   --shadow-button: 0 1px 2px rgba(22, 26, 30, .12), inset 0 1px 0 rgba(255, 255, 255, .14);
   --shadow-dialog: 0 0 0 1px var(--line-strong), 0 2px 7px rgba(22, 26, 30, .14), 0 18px 42px rgba(22, 26, 30, .18);
@@ -238,6 +254,7 @@
   --motion-pop-in: 160ms ease-out;
   --motion-pop-out: 110ms ease-in;
   --motion-offset: 3px;
+  --terminal-opening-delay: 150ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -254,6 +271,7 @@
 :root:lang(en) {
   --font-body: var(--font-en);
 }
+@media (pointer: coarse) { :root { --fs-item: 14px; --fs-item-detail: 12px; } }
 :root:lang(zh-Hans) {
   --font-terminal-cjk: "Deskway Terminal CJK zh-Hans";
 }
@@ -264,8 +282,9 @@
 
 .xterm { font-variant-ligatures: none; }
 
-/* The host windows theme their controls independently of the terminal screen. */
-:root[data-host-theme="dark"] {
+/* Both clients theme their controls independently of the terminal screen. A card in the terminals' colours
+   takes the same palette in either theme. */
+:root[data-theme="dark"], [data-surface="dark"] {
   color-scheme: dark;
   --ground: #292D33;
   --surface: #2B3037;
@@ -296,6 +315,7 @@
   --danger: #FFA99C;
   --danger-soft: #442C2A;
   --danger-line: rgba(255, 169, 156, .50);
+  --dialog-danger-ink: #2C1512;
   --shadow-dialog: 0 0 0 1px var(--line-strong), 0 3px 10px rgba(0, 0, 0, .32), 0 20px 48px rgba(0, 0, 0, .32);
   --shell-group-surface: var(--shell-gutter);
   --shell-item-surface: color-mix(in srgb, var(--screen) 95%, var(--dark-ink));
@@ -329,7 +349,7 @@ h1, h2, h3 { font-weight: 300; }
 button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 /* Focus never draws the browser's outline. A field shows where typing goes; every other control
-   shows focus only after the keyboard moved it (js/focus.js marks html[data-keys]), as native apps do. */
+   shows focus only after the keyboard moved it (js/ui/focus.js marks html[data-keys]), as native apps do. */
 :focus, :focus-visible { outline: none; }
 .input:focus, .password-field:has(> input:focus) { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .password-field > .input:focus { box-shadow: none; }
@@ -374,6 +394,9 @@ button { cursor: pointer; }
   justify-content: flex-end; padding: 0; border: 0; background: transparent; color: var(--quiet);
 }
 .btn.more::after { content: ""; position: absolute; inset: calc(-1 * var(--s3)) 0; }
+/* Beside page text, and smaller beside the dense text of terminals and files. The drawing ends 1.15 of its 12 units early. */
+.dropdown:has(> .btn.more) { display: flex; align-items: center; }
+.btn.more > svg { width: var(--more-icon, 18px); height: var(--more-icon, 18px); margin-inline-end: calc(var(--more-icon, 18px) * -1.15 / 12); }
 .btn.more:active, .btn.more[aria-expanded="true"] { background: transparent; color: var(--accent); }
 :where(:root:not([data-touch])) .btn.more:enabled:hover { background: transparent; color: var(--ink); }
 :where(:root:not([data-touch])) .btn:enabled:hover, :where(:root:not([data-touch])) a.btn:hover { background: var(--hover); }
@@ -392,6 +415,15 @@ button { cursor: pointer; }
 }
 :is(.btn:not(.text):not(.icon), .option, .card):is([aria-pressed="true"], [aria-selected="true"], .selected) { border-color: var(--accent); }
 .btn.on-dark:is([aria-pressed="true"], [aria-expanded="true"], .selected) { background: var(--accent); color: var(--on-accent); }
+/* In a floating capsule: round, and filled when chosen. A dot only shows which page is open. */
+.btn.capsule { border-radius: var(--r-capsule); }
+.btn.capsule[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.btn.on-dark.capsule[aria-pressed="true"] { background: var(--dark-key); }
+.btn.text.page-dot { background: transparent; }
+/* An icon that answers with its colour alone: its whole size stays the target, without a block behind it. */
+.btn.icon.plain:is(:enabled, :enabled:active, [aria-expanded="true"]) { background: transparent; }
+:where(:root:not([data-touch])) .btn.icon.plain:enabled:hover { background: transparent; color: var(--ink); }
+.btn.icon.plain:is(:enabled:active, [aria-expanded="true"]:not(.terminal-group-toggle)) { color: var(--accent); }
 
 /* ---- An option: a bordered choice among a few (displays, ways to add an AI client) ---- */
 .option {
@@ -507,12 +539,6 @@ button { cursor: pointer; }
   border-inline: 1px solid var(--line); color: var(--ink); font-variant-numeric: tabular-nums;
 }
 
-.terminal-search {
-  position: absolute; z-index: 1; top: 0; right: 0; display: flex; align-items: center; gap: var(--s1);
-  width: min(100%, 22rem); padding: var(--s2); border-radius: var(--r-control); background: var(--surface);
-}
-.terminal-search .input { flex: 1; min-width: 0; }
-
 /* ---- Form fields: a column of labelled inputs, a checkbox with its words, the error line ---- */
 .fields { display: flex; flex-direction: column; gap: var(--s4); }
 .fields label { display: flex; flex-direction: column; gap: var(--s1); font-size: var(--fs-small); }
@@ -563,6 +589,8 @@ button { cursor: pointer; }
 .terminal-actions > .dropdown { display: flex; }
 .btn.icon-button-compact[aria-expanded="true"] { color: var(--quiet); }
 .btn.icon-button-compact > svg { width: var(--s3); height: var(--s3); }
+.btn.icon-button-compact > svg:has(> .more-dots) { width: 14px; height: 14px; }
+.btn.icon:not(.inline, .compact) > svg:has(> .more-dots) { width: 18px; height: 18px; }
 .btn.icon-button-compact > svg > path { vector-effect: non-scaling-stroke; stroke-width: 1.2; }
 /* The chevron path spans x=2–8 of 10 units. Align that glyph's slot to the end of the button. */
 :root { --terminal-disclosure-start: calc(var(--h-inline-icon) - var(--s3) * .6); }
@@ -606,6 +634,15 @@ button { cursor: pointer; }
 .signal i.on { background: var(--ok); }
 .lat.warn .signal i.on { background: var(--warn); }
 
+/* ---- The bar of a full page (ui/page-bar.js): a button and a title in either order ---- */
+.page-bar {
+  display: flex; align-items: center; flex: none; gap: var(--s1);
+  min-height: calc(var(--h-control) + var(--s3)); padding-inline: 7px;
+}
+.page-bar > .btn.icon { flex: none; width: var(--h-control); height: var(--h-control); }
+.page-bar-title { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-title); font-weight: 300; }
+.page-bar > .page-bar-title:first-child { padding-inline-start: var(--s3); }
+
 /* ---- Tags ---- */
 .tag {
   display: inline-flex; align-items: center; min-height: 20px; padding: 0 var(--s2); border-radius: var(--r-control);
@@ -614,7 +651,8 @@ button { cursor: pointer; }
 }
 .tag.accent { background: var(--accent-soft); color: var(--accent); }
 .tag.ok { background: var(--ok-soft); color: var(--ok); }
-.tag.terminal-shell-tag { flex: none; min-height: 0; padding-inline: var(--s1); font-size: var(--fs-mini); }
+.tag.warn { background: var(--warn-soft); color: var(--warn); }
+.tag.terminal-shell-tag { flex: none; min-height: 0; padding-inline: var(--s1); font-size: var(--fs-tag); }
 
 /* ---- Spinner ---- */
 .spinner {
@@ -696,7 +734,6 @@ dialog.dialog::backdrop { background: var(--scrim); }
   --dialog-button-fill: var(--danger);
   color: var(--dialog-danger-ink, white);
 }
-:root[data-host-theme="dark"] { --dialog-danger-ink: #2C1512; }
 :where(:root:not([data-touch])) .dialog-actions > .btn:enabled:hover {
   background: var(--dialog-button-hover); filter: none;
   box-shadow: 0 2px 4px color-mix(in srgb, var(--shell-black) 18%, transparent);
@@ -757,6 +794,25 @@ dialog.dialog::backdrop { background: var(--scrim); }
 .submenu-back > svg { flex: none; transform: rotate(90deg); }
 .menu-item > .terminal-group-mark ~ svg { margin-inline-start: auto; }
 
+.thin-scrollbar, .menu-scroll { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+@supports not (scrollbar-width: thin) {
+  :is(.thin-scrollbar, .menu-scroll)::-webkit-scrollbar { width: var(--s2); height: var(--s2); }
+}
+
+.menu-scroll[popover] {
+  position: fixed; inset: auto; margin: 0; color: var(--ink);
+  overflow: auto; overscroll-behavior: contain;
+}
+.menu-trigger { width: 100%; justify-content: space-between; text-align: start; --btn-pad: var(--s2); }
+.menu-trigger > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+.menu-scroll.compact { font-size: var(--fs-small); }
+.menu-scroll.compact .menu-item { min-height: var(--h-compact); padding-block: var(--s1); }
+
+.menu-item:has(> .menu-hint) { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+
+.menu-hint { flex: none; color: var(--quiet); font-size: var(--fs-caption); white-space: nowrap; }
+
 .tip-surface { border-radius: var(--r-box); background: var(--surface); color: var(--ink); font-size: var(--fs-caption); box-shadow: var(--shadow-float); }
 /* ---- Text that can truncate ---- */
 .tip-text { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -769,3 +825,76 @@ dialog.dialog::backdrop { background: var(--scrim); }
 }
 /* ---- A bar's menus (the language, the account): text buttons in the ink ---- */
 .bar-btn { min-width: 0; max-width: 100%; padding: 0 var(--s3); color: var(--ink); }
+
+/* ---- Notice: one line of state, its dot, an optional action ---- */
+.notice { display: flex; align-items: center; gap: var(--s2); color: var(--quiet); font-size: var(--fs-small); line-height: var(--lh-tight); }
+.notice > .text { flex: 1; min-width: 0; }
+.notice > .btn { flex: none; }
+
+.menu.floating-menu { position: fixed; inset: auto; overflow: auto; }
+
+.menu-head { padding: var(--s2) var(--s3); display: flex; flex-direction: column; font-weight: 400; line-height: var(--lh-tight); }
+.menu-head span { color: var(--quiet); font-size: var(--fs-caption); font-weight: var(--w-text); }
+
+.copyable-code { display: block; margin-top: var(--s1); padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-control); background: var(--surface); font: 400 var(--fs-caption)/var(--lh-body) var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Its buttons' words end where the page's content ends, as the title's ⋯ does (.heading-end). */
+.topbar-end { min-width: 0; display: flex; align-items: center; gap: var(--s2); margin-right: calc(-1 * var(--s3)); }
+.topbar-end > .dropdown:has(> .name-btn) { min-width: 0; }
+:root:not([data-theme="dark"]) .theme-btn > svg:last-child,
+:root[data-theme="dark"] .theme-btn > svg:first-child { display: none; }
+.heading { margin-top: var(--heading-top, var(--s5)); }
+.heading-row { display: flex; align-items: baseline; gap: var(--s4); }
+.heading h1 { min-width: 0; display: flex; align-items: baseline; font-size: var(--fs-display); line-height: var(--lh-title); letter-spacing: -.01em; }
+/* One line (docs/design.md, Words): a name too long ends in …; the way back before it stays whole. */
+.heading .title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.heading-end { flex: none; margin-left: auto; align-self: center; }
+
+.menu-label { padding: var(--s2) var(--s3) var(--s1); color: var(--quiet); font-size: var(--fs-caption); line-height: var(--lh-tight); }
+/* The way back sits on the title's baseline. Its hit area extends into the left gutter. */
+.title-back { position: relative; display: inline-block; margin-right: var(--s2); padding: 0; border: 0; background: transparent; color: inherit; vertical-align: baseline; }
+.title-back svg { display: block; width: .4em; height: .66em; }
+.title-back::after { content: ""; position: absolute; right: 0; top: 50%; width: var(--h-control); height: var(--h-control); transform: translateY(-50%); }
+:where(:root:not([data-touch])) .title-back:hover { color: var(--accent); }
+
+.toolbar-tab {
+  position: absolute; z-index: 8; top: env(safe-area-inset-top); left: 50%; width: 64px; height: var(--s4); transform: translateX(-50%);
+  padding: 0; border: 0; border-radius: 0 0 var(--r-box) var(--r-box); background: var(--dark-key-down); cursor: pointer;
+}
+/* The bar or its tab: never both. */
+.shown + .toolbar-tab { visibility: hidden; }
+:where(:root:not([data-touch])) .toolbar-tab:hover { background: var(--dark-quiet); }
+
+/* A finger finds the tab in a 44 high band below the screen's edge; it looks no larger. Touch only:
+   a mouse resting there would pull the toolbar out. */
+@media (pointer: coarse) { .toolbar-tab::after { content: ""; position: absolute; inset: 0 -10px auto; height: 44px; } }
+
+/* Notes over the picture: one card each in the stack at the top right; a transfer's progress
+   fills it from the left. */
+.note-card {
+  --p: 0%; position: relative; display: flex; align-items: center; gap: var(--s2); min-height: var(--h-session-note);
+  padding: var(--s1) var(--s3); border-radius: var(--r-box); background: linear-gradient(to right, var(--dark-accent) var(--p), var(--dark) var(--p));
+  color: var(--dark-ink); font-size: var(--fs-small); line-height: var(--lh-tight); box-shadow: var(--shadow-float);
+}
+.note-card:has(> .btn:last-child) { padding-inline-end: var(--s1); }
+.note-card.ok { background: var(--dark-ok); }
+.note-card.bad { background: var(--dark-warn); }
+.note-card.warn { color: var(--warn-on-dark); }
+.note-card > .text { flex: 1; min-width: 0; }
+.note-card .spinner { border-color: var(--dark-key); border-top-color: var(--dark-ink); }
+.note-card > .text :is(.x-name, .x-detail) { display: block; white-space: normal; overflow-wrap: anywhere; }
+.note-card .x-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.x-thumb { flex: none; width: var(--h-session-note); height: var(--h-session-note); object-fit: cover; border-radius: var(--r-control); }
+.note-card .x-pct { font-variant-numeric: tabular-nums; }
+.note-card .x-more { opacity: .8; }
+.note-card > .btn { flex: none; }
+
+.compose-box { background: rgb(var(--dark-base)); }
+.compose-box { position: absolute; display: grid; gap: var(--s2); margin: var(--s2); padding: var(--s2); border-radius: var(--r-box); }
+.compose-box[hidden] { display: none; }
+.compose-box textarea { width: 100%; min-height: 0; max-height: 22dvh; resize: vertical; font-size: var(--fs-subtitle); }
+.compose-box textarea::placeholder {
+  font-size: var(--fs-body); color: color-mix(in srgb, var(--dark-quiet) 86%, transparent); opacity: 1;
+}
+.compose-actions { display: flex; gap: var(--s2); }
+.btn.compose-close { flex: none; width: var(--btn-h, var(--h-compact)); margin-inline-end: auto; padding: 0; }

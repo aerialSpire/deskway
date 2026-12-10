@@ -1,12 +1,12 @@
 // A computer's own menu under its ⋯ (on its card in the list, beside its name on its page):
 // rename it, or take it off the account (also when it is offline for good). Holding its card
 // opens the same menu.
-import { iconButton, ICONS } from '../dom.js';
+import { iconButton, ICONS } from '../ui/controls.js';
 import { t } from '../i18n.js';
 import { api, signedOut } from '../net.js';
 import { state, setView, render } from '../state.js';
-import { dialog, gotIt, nameDialog } from '../dialogs.js';
-import { dropdown, menuSeparator } from './menu.js';
+import { dialog, gotIt, nameDialog } from '../views/page-dialogs.js';
+import { dropdown, menuSeparator } from '../ui/menu.js';
 
 // Returns the ⋯ to place and `open`.
 export function computerMenu(d) {

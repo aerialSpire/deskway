@@ -1,22 +1,11 @@
 import { CAPS, FILE_TRANSFER_FRAME as FRAME, FILE_TRANSFER_HEADER as HEADER,
   FILE_TRANSFER_WINDOW as WINDOW, validate, CHANNEL } from '../proto.js';
-import { shownError } from '../dialogs.js';
 import { Credit } from './credit.js';
 import { Sha256 } from './sha256.js';
 
 const CHUNK = FRAME - HEADER;
 const TIMEOUT = 30_000;
-const contentError = (reason) => shownError({
-  timeout: 'files.contentTimeout',
-  disconnected: 'files.disconnected',
-  changed: 'files.error.stale',
-  size: 'files.error.io',
-  protocol: 'files.error.io',
-  integrity: 'files.transfer.integrity',
-  expired: 'files.error.stale',
-  cancelled: 'files.transfer.cancelled',
-  not_regular: 'files.transfer.notRegular',
-}[reason] ?? 'files.error.' + reason);
+const contentError = (why) => Object.assign(new Error(why), { name: 'FileContentError', why });
 
 // The host runs one range at a time. A cancelled range releases the slot only after the host's
 // terminal reply, so a seek cannot overtake its cancellation.

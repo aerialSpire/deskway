@@ -18,7 +18,7 @@ use wire::types::{ClipboardError, FormatKind, Item, Labels, Locks, Mods};
 use crate::display::DisplayInfo;
 
 mod features;
-pub use features::{BrowserSession, DeskParams, DeskWorkspace, DesktopFeatures, Features, WorkspaceState};
+pub use features::{BrowserSession, DeskParams, WorkspaceSession, DesktopFeatures, Features, WorkspaceState};
 pub(crate) mod pty;
 pub(crate) mod shells;
 pub use pty::Pty;

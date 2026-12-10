@@ -1,5 +1,5 @@
 export class Element extends EventTarget {
-  classList = { add() {}, remove() {} };
+  classList = { add() {}, remove() {}, toggle() {} };
   style = {};
   childNodes = [];
   attributes = new Map();
@@ -48,6 +48,7 @@ export class Element extends EventTarget {
   getAttribute(name) { return this.attributes.get(name) ?? null; }
   hasAttribute(name) { return this.attributes.has(name); }
   removeAttribute(name) { this.attributes.delete(name); }
+  toggleAttribute(name, on) { if (on) this.setAttribute(name, ''); else this.removeAttribute(name); }
   setSelectionRange() {}
   focus() {}
   blur() {}

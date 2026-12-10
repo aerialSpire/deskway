@@ -239,11 +239,10 @@ func (s *Store) createMember(name, display, issuer string) (id, link string, err
 	if err != nil {
 		return "", "", err
 	}
-	s.Users[id] = &User{Name: name, Display: display, Created: time.Now().Unix(), Salt: salt}
-	if err := s.saveLocked(); err != nil {
-		delete(s.Users, id)
-		delete(f.records, id)
-		return "", "", errors.Join(err, f.save())
+	if err := s.commitLocked(func() {
+		s.Users[id] = &User{Name: name, Display: display, Created: time.Now().Unix(), Salt: salt}
+	}); err != nil {
+		return "", "", errors.Join(err, f.revoke(id))
 	}
 	return id, link, nil
 }
@@ -274,15 +273,15 @@ func (s *Store) revokeMemberLink(id string) error {
 	if u := s.Users[id]; u == nil || u.Admin {
 		return errNoUser
 	}
-	return s.revokeMemberLinkLocked(id)
-}
-
-func (s *Store) revokeMemberLinkLocked(id string) error {
 	f, err := openLinks(s.path)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
+	return f.revoke(id)
+}
+
+func (f *linksFile) revoke(id string) error {
 	if _, ok := f.records[id]; !ok {
 		return nil
 	}

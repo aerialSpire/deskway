@@ -1,70 +1,91 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyLayout, leaves, paneDivider, paneInDirection, reduceLayout } from '../../host/src/ui/terminal-layout.js';
-import { chord, defaults, preferences, shellSelection, shortcutFor } from '../../host/src/ui/terminal-settings.js';
+import { emptyLayout, leaves, paneDivider, paneInDirection, reduceLayout } from '../../web/static/js/ui/terminal/shell/layout.js';
+import { chord, defaults, preferences, shellSelection, shortcutFor } from '../../web/static/js/ui/terminal/shell/settings.js';
+import { toggleFold } from '../../web/static/js/ui/terminal/terminal-groups.js';
+import { firstLayout, sidebarScope, terminalComputer } from '../../web/static/js/terminals/layout.js';
+import { groupId } from '../../web/static/js/terminals/terminal-ids.js';
 
 test('external shells append without focus and busy panes return after their tab closes', () => {
-  let layout = reduceLayout(emptyLayout(), { type: 'open', id: 1 });
-  layout = reduceLayout(layout, { type: 'open', tab: 1, focus: 1, id: 3, direction: 'right' });
-  const busy = { id: 3, attached: true };
+  const ordered = reduceLayout(emptyLayout(), { type: 'reconcile', rows: [{ id: 'zeta' }, { id: 'alpha' }, { id: 'beta' }] });
+  assert.deepEqual(ordered.tabs.map(({ id }) => id), ['zeta', 'alpha', 'beta']);
+  let layout = reduceLayout(emptyLayout(), { type: 'open', id: 'zeta' });
+  layout = reduceLayout(layout, { type: 'open', tab: 'zeta', focus: 'zeta', id: 'alpha', direction: 'right' });
+  const busy = { id: 'alpha', attached: true };
   const reconcile = (rows) => { layout = reduceLayout(layout, { type: 'reconcile', rows }); };
-  reconcile([busy, { id: 1 }, { id: 2 }]);
-  assert.deepEqual(layout.tabs.map(({ tree }) => leaves(tree)), [[1, 3], [2]]);
-  assert.deepEqual([layout.selected, layout.tabs[0].focus], [1, 3]);
-  layout = reduceLayout(layout, { type: 'dismiss', id: 1, busy: [3] });
-  reconcile([{ id: 2 }, busy]);
-  assert.deepEqual(layout.tabs.map(({ id }) => id), [2]);
-  reconcile([{ id: 2 }, { id: 3, attached: false }]);
-  assert.deepEqual(layout.tabs.map(({ id }) => id), [2, 3]);
-  assert.equal(layout.selected, 2);
+  reconcile([busy, { id: 'zeta' }, { id: 'beta' }]);
+  assert.deepEqual(layout.tabs.map(({ tree }) => leaves(tree)), [['zeta', 'alpha'], ['beta']]);
+  assert.deepEqual([layout.selected, layout.tabs[0].focus], ['zeta', 'alpha']);
+  layout = reduceLayout(layout, { type: 'dismiss', id: 'zeta', busy: ['alpha'] });
+  reconcile([{ id: 'beta' }, busy]);
+  assert.deepEqual(layout.tabs.map(({ id }) => id), ['beta']);
+  reconcile([{ id: 'beta' }, { id: 'alpha', attached: false }]);
+  assert.deepEqual(layout.tabs.map(({ id }) => id), ['beta', 'alpha']);
+  assert.equal(layout.selected, 'beta');
 });
 
 const split = (direction, first, second, ratio = .5) => ({ direction, ratio, first, second });
 const tab = (id, tree = id, focus = id) => ({ id, tree, focus });
 
-test('moving a pane to each side collapses its old split and halves its target', () => {
-  const layout = { ...emptyLayout(), selected: 1, tabs: [tab(1, split('right', 1, split('down', 2, 3, .7), .4))] };
-  for (const [side, tree] of [
-    ['left', split('right', 1, 3)],
-    ['right', split('right', 3, 1)],
-    ['up', split('down', 1, 3)],
-    ['down', split('down', 3, 1)],
-  ]) {
-    const moved = reduceLayout(layout, { type: 'move-pane', id: 1, target: 3, side });
-    assert.deepEqual(moved.tabs, [tab(1, split('down', 2, tree, .7))], side);
-    assert.equal(moved.selected, 1);
+test('moving tabs only changes their order', () => {
+  const entries = [tab('a', split('right', 'a', 'extra'), 'extra'), tab('b'), tab('c')];
+  const layout = { tabs: entries, selected: 'a', waiting: ['busy'] };
+  const [a, b, c] = entries;
+  const last = reduceLayout(layout, { type: 'move-tab', id: 'a' });
+  assert.deepEqual(last, { ...layout, tabs: [b, c, a] });
+  assert.equal(last.tabs.at(-1), a);
+  assert.equal(last.waiting, layout.waiting);
+  assert.deepEqual(reduceLayout(last, { type: 'move-tab', id: 'a', before: 'c' }).tabs, [b, a, c]);
+  assert.deepEqual(reduceLayout(last, { type: 'move-tab', id: 'a', before: 'b' }), layout);
+  assert.deepEqual(layout.tabs, [a, b, c]);
+  for (const [id, before] of [['a', 'a'], ['a', 'b'], ['a', 'missing'], ['missing', 'b'], ['c', undefined]]) {
+    assert.equal(reduceLayout(layout, { type: 'move-tab', id, before }), layout);
   }
-  assert.deepEqual(layout.tabs, [tab(1, split('right', 1, split('down', 2, 3, .7), .4))]);
+});
+
+test('moving a pane to each side collapses its old split and halves its target', () => {
+  const layout = { ...emptyLayout(), selected: 'zeta', tabs: [tab('zeta', split('right', 'zeta', split('down', 'beta', 'alpha', .7), .4))] };
+  for (const [side, tree] of [
+    ['left', split('right', 'zeta', 'alpha')],
+    ['right', split('right', 'alpha', 'zeta')],
+    ['up', split('down', 'zeta', 'alpha')],
+    ['down', split('down', 'alpha', 'zeta')],
+  ]) {
+    const moved = reduceLayout(layout, { type: 'move-pane', id: 'zeta', target: 'alpha', side });
+    assert.deepEqual(moved.tabs, [tab('zeta', split('down', 'beta', tree, .7))], side);
+    assert.equal(moved.selected, 'zeta');
+  }
+  assert.deepEqual(layout.tabs, [tab('zeta', split('right', 'zeta', split('down', 'beta', 'alpha', .7), .4))]);
 });
 
 test('swapping leaves keeps the splits and ratios, and is limited to a single tab', () => {
-  const layout = { ...emptyLayout(), selected: 1, tabs: [tab(1, split('right', 1, split('down', 2, 3, .7), .4)), tab(4)] };
-  const moved = reduceLayout(layout, { type: 'swap-panes', id: 3, target: 1 });
-  assert.deepEqual(moved.tabs[0], tab(1, split('right', 3, split('down', 2, 1, .7), .4), 3));
+  const layout = { ...emptyLayout(), selected: 'zeta', tabs: [tab('zeta', split('right', 'zeta', split('down', 'beta', 'alpha', .7), .4)), tab('gamma')] };
+  const moved = reduceLayout(layout, { type: 'swap-panes', id: 'alpha', target: 'zeta' });
+  assert.deepEqual(moved.tabs[0], tab('zeta', split('right', 'alpha', split('down', 'beta', 'zeta', .7), .4), 'alpha'));
   assert.equal(moved.tabs[1], layout.tabs[1]);
-  assert.equal(reduceLayout(layout, { type: 'swap-panes', id: 3, target: 4 }), layout);
+  assert.equal(reduceLayout(layout, { type: 'swap-panes', id: 'alpha', target: 'gamma' }), layout);
 });
 
 test('merging uses the destination focus by default, and removes a vacated tab', () => {
-  const layout = { ...emptyLayout(), selected: 1, tabs: [tab(1, split('right', 1, 2), 2), tab(3, split('down', 3, 4), 4)] };
-  const menuMove = reduceLayout(layout, { type: 'move-to-tab', id: 2, tab: 3 });
-  assert.deepEqual(menuMove, { ...layout, selected: 3, tabs: [tab(1), tab(3, split('down', 3, split('right', 4, 2)), 2)] });
-  const edgeMove = reduceLayout(menuMove, { type: 'move-to-tab', id: 1, tab: 3, target: 3, side: 'up' });
-  assert.deepEqual(edgeMove, { ...layout, selected: 3, tabs: [tab(3, split('down', split('down', 1, 3), split('right', 4, 2)), 1)] });
-  assert.equal(reduceLayout(layout, { type: 'move-to-tab', id: 1, tab: 3, target: 2 }), layout);
-  assert.equal(reduceLayout(layout, { type: 'move-to-tab', id: 1, tab: 999 }), layout);
+  const layout = { ...emptyLayout(), selected: 'zeta', tabs: [tab('zeta', split('right', 'zeta', 'beta'), 'beta'), tab('alpha', split('down', 'alpha', 'gamma'), 'gamma')] };
+  const menuMove = reduceLayout(layout, { type: 'move-to-tab', id: 'beta', tab: 'alpha' });
+  assert.deepEqual(menuMove, { ...layout, selected: 'alpha', tabs: [tab('zeta'), tab('alpha', split('down', 'alpha', split('right', 'gamma', 'beta')), 'beta')] });
+  const edgeMove = reduceLayout(menuMove, { type: 'move-to-tab', id: 'zeta', tab: 'alpha', target: 'alpha', side: 'up' });
+  assert.deepEqual(edgeMove, { ...layout, selected: 'alpha', tabs: [tab('alpha', split('down', split('down', 'zeta', 'alpha'), split('right', 'gamma', 'beta')), 'zeta')] });
+  assert.equal(reduceLayout(layout, { type: 'move-to-tab', id: 'zeta', tab: 'alpha', target: 'beta' }), layout);
+  assert.equal(reduceLayout(layout, { type: 'move-to-tab', id: 'zeta', tab: 'absent' }), layout);
 });
 
 test('moving to a new tab keeps tab IDs unique even when the original tab keeps the pane ID', () => {
-  const layout = { ...emptyLayout(), selected: 1, tabs: [tab(1, split('right', 1, 2)), tab(3)] };
-  const moved = reduceLayout(layout, { type: 'move-to-new-tab', id: 1 });
+  const layout = { ...emptyLayout(), selected: 'zeta', tabs: [tab('zeta', split('right', 'zeta', 'beta')), tab('alpha')] };
+  const moved = reduceLayout(layout, { type: 'move-to-new-tab', id: 'zeta' });
   assert.equal(new Set(moved.tabs.map(({ id }) => id)).size, 3);
-  assert.deepEqual(moved.tabs.map(({ tree, focus }) => [tree, focus]), [[2, 2], [3, 3], [1, 1]]);
+  assert.deepEqual(moved.tabs.map(({ tree, focus }) => [tree, focus]), [['beta', 'beta'], ['alpha', 'alpha'], ['zeta', 'zeta']]);
   assert.equal(moved.selected, moved.tabs[2].id);
-  const restored = reduceLayout(moved, { type: 'reconcile', rows: [1, 2, 3].map((id) => ({ id })) });
+  const restored = reduceLayout(moved, { type: 'reconcile', rows: ['zeta', 'beta', 'alpha'].map((id) => ({ id })) });
   assert.deepEqual(restored, moved);
-  const reordered = reduceLayout(restored, { type: 'move-to-new-tab', id: 2 });
-  assert.deepEqual(reordered.tabs.map(({ tree }) => tree), [3, 1, 2]);
+  const reordered = reduceLayout(restored, { type: 'move-to-new-tab', id: 'beta' });
+  assert.deepEqual(reordered.tabs.map(({ tree }) => tree), ['alpha', 'zeta', 'beta']);
   assert.equal(reordered.selected, reordered.tabs.at(-1).id);
 });
 
@@ -77,16 +98,25 @@ test('settings normalize recorded shortcuts and fall back to the shipped font', 
     assert.equal(preferences({ size: 19 }, mac, ['A Mono']).size, 19);
     assert.equal(chord({ ...key, code: 'KeyF' }), edit + '+KeyF');
     assert.equal(original.bindings.search, edit + '+KeyF');
+    assert.equal(original.bindings.move_tab_left, 'Ctrl+Shift+PageUp');
+    assert.equal(original.bindings.move_tab_right, 'Ctrl+Shift+PageDown');
     assert.equal(chord({ ...key, code: 'KeyF', isComposing: true }), '');
-    const old = { family: 'Removed', bindings: { right: 'Alt+Shift+KeyD', search: original.bindings.new_tab } };
+    const old = { family: 'Removed', expandedGroups: ['ws:home'], bindings: { right: 'Alt+Shift+KeyD', search: original.bindings.new_tab } };
     const restored = preferences(old, mac, ['A Mono']);
     assert.equal(restored.family, null);
+    assert.deepEqual(restored.foldedGroups, []);
+    assert.equal(Object.hasOwn(restored, 'expandedGroups'), false);
     assert.equal(restored.bindings.right, old.bindings.right);
     assert.equal(restored.bindings.search, old.bindings.search);
     assert.equal(restored.bindings.new_tab, null);
     assert.equal(restored.bindings.next_tab, original.bindings.next_tab);
     assert.equal(preferences({ bindings: restored.bindings }, mac, []).bindings.new_tab, null);
   }
+  const ids = Array.from({ length: 257 }, (_, id) => `ws:${id}`);
+  const { foldedGroups } = preferences({ foldedGroups: ids }, false, []);
+  assert.deepEqual(foldedGroups, ids.slice(1));
+  toggleFold(foldedGroups, 'ws:new', () => assert.deepEqual(foldedGroups, [...ids.slice(2), 'ws:new']));
+  toggleFold(foldedGroups, 'ws:new', () => assert.deepEqual(foldedGroups, ids.slice(2)));
 });
 
 test('saved physical shortcuts take priority over the alternative font size keys', () => {
@@ -109,15 +139,15 @@ test('saved physical shortcuts take priority over the alternative font size keys
 });
 
 test('directional pane commands use adjacent rectangles and the nearest matching split', () => {
-  const tree = split('right', split('down', 1, 2, .3), split('down', 3, 4, .5));
-  assert.equal(paneInDirection(tree, 1, 'right'), 3);
-  assert.equal(paneInDirection(tree, 2, 'right'), 4);
-  assert.equal(paneInDirection(tree, 4, 'left'), 2);
-  assert.equal(paneInDirection(tree, 1, 'down'), 2);
-  assert.equal(paneInDirection(tree, 3, 'up'), undefined);
-  assert.deepEqual(paneDivider(tree, 2, 'up'), { path: ['first'], ratio: .3 });
-  assert.deepEqual(paneDivider(tree, 2, 'left'), { path: [], ratio: .5 });
-  assert.equal(paneDivider(1, 1, 'right'), undefined);
+  const tree = split('right', split('down', 'zeta', 'beta', .3), split('down', 'alpha', 'gamma', .5));
+  assert.equal(paneInDirection(tree, 'zeta', 'right'), 'alpha');
+  assert.equal(paneInDirection(tree, 'beta', 'right'), 'gamma');
+  assert.equal(paneInDirection(tree, 'gamma', 'left'), 'beta');
+  assert.equal(paneInDirection(tree, 'zeta', 'down'), 'beta');
+  assert.equal(paneInDirection(tree, 'alpha', 'up'), undefined);
+  assert.deepEqual(paneDivider(tree, 'beta', 'up'), { path: ['first'], ratio: .3 });
+  assert.deepEqual(paneDivider(tree, 'beta', 'left'), { path: [], ratio: .5 });
+  assert.equal(paneDivider('zeta', 'zeta', 'right'), undefined);
 });
 
 test('the shell select shows the last read choice until a new snapshot arrives', () => {
@@ -132,4 +162,30 @@ test('the shell select shows the last read choice until a new snapshot arrives',
     assert.deepEqual(shellSelection(snapshot, pending), { choices: snapshot?.shells ?? [], current, disabled });
   }
   assert.equal(defaults(false).shell, undefined);
+});
+
+test('the controller starts with the most recently used free terminal and does not adopt unlisted panes', () => {
+  const rows = [
+    { id: 'old', since: 11 }, { id: 'recent', left: 40, last_output: 16 },
+    { id: 'held', last_output: 95, attached: true }, { id: 'away', left: 99, away: true },
+  ];
+  const chosen = firstLayout(rows);
+  assert.equal(chosen.selected, 'recent');
+  assert.deepEqual(firstLayout(rows.slice(2)), emptyLayout());
+  assert.deepEqual(reduceLayout(chosen, { type: 'reconcile', rows, adopt: false }), chosen);
+  assert.deepEqual(reduceLayout(chosen, { type: 'reconcile', rows: rows.slice(2), adopt: false }), emptyLayout());
+});
+
+test('computer selection scopes the sidebar and splits and groups keep their own computer', () => {
+  const computers = [{ id: 'a', ready: true }, { id: 'b', ready: true }, { id: 'off', ready: false }];
+  const pane = { computer: 'a' };
+  const group = { computer: 'b', id: groupId('b', 'group') };
+  const target = (options) => terminalComputer({ pane, computers, ...options });
+  assert.equal(target({ scope: 'b' }), 'b');
+  assert.equal(target({ scope: 'b', direction: 'right' }), 'a');
+  assert.equal(target({ group: group.id, scope: 'a' }), 'b');
+  assert.equal(target({ scope: 'off' }), undefined);
+  assert.equal(target({ scope: null }), 'a');
+  assert.deepEqual(sidebarScope('b', computers, [pane], [group]), [{ id: 'b', rows: [], groups: [group] }]);
+  assert.deepEqual(sidebarScope(null, computers, [pane], [group]).map(({ id }) => id), ['a', 'b', 'off']);
 });

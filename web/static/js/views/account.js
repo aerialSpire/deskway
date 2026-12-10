@@ -1,18 +1,22 @@
 // The account: its menu under the name in the top bar, and its page (Account) where the display
 // name, the sign-in name and password are changed, each in the same kind of dialog.
-import { $app, h, svg, ICONS } from '../dom.js';
+import { $app } from '../page-roots.js';
+import { h, svg } from '../dom.js';
+import { ICONS } from '../ui/controls.js';
 import { standalone } from '../env.js';
 import { t } from '../i18n.js';
 import { api } from '../net.js';
 import { state, navigate, render } from '../state.js';
-import { formDialog, gotIt, shownError } from '../dialogs.js';
+import { formDialog, gotIt } from '../views/page-dialogs.js';
+import { shownError } from '../ui/dialogs.js';
 import { canPromptInstall, promptInstall } from '../pwa.js';
 import { signOut } from './login.js';
 import { computerKey, passwordCharacters, passwordKeys, rekeyUpdate, validPassword } from '../host-key.js';
-import { passwordField } from '../password-field.js';
+import { passwordField } from '../ui/password-field.js';
 import { currentRoots, serverIdentity } from '../controller-login.js';
-import { dropdown, menuSeparator } from './menu.js';
-import { pageHead, updateNote, settingRow } from './common.js';
+import { dropdown, menuSeparator } from '../ui/menu.js';
+import { pageHead, updateNote } from './common.js';
+import { settingRow } from '../ui/controls.js';
 
 // The name in the top bar opens the account's places: its page, its devices, and for the admin
 // Members and Relays.
