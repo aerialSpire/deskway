@@ -120,7 +120,6 @@ export function terminalRow({ summary = false } = {}) {
   const time = summary && h('small', { class: 'list-sub terminal-row-time' });
   const detail = summary && h('span', { class: 'terminal-row-detail' });
   const separator = !summary && h('span', { class: 'list-sub', 'aria-hidden': 'true' }, '·');
-  const mark = !summary && terminalProgressMark(h, '');
   return { el: parts.el, update(row, { statusLabel, timeLabel, singleLine, showShell = true,
     titleTarget = summary ? null : parts.el } = {}) {
     const fullStatus = parts.fill(row);
@@ -135,10 +134,9 @@ export function terminalRow({ summary = false } = {}) {
       syncChildren(detail, [row.title && parts.title, row.shell && parts.shell]);
       syncChildren(parts.el, [parts.heading, (description || timeLabel) && parts.status, detail]);
     } else {
-      terminalProgressMark(h, row.tone, mark);
       syncChildren(parts.heading, [parts.number, row.name && separator, row.name && parts.name,
         showShell && row.shell && parts.shell]);
-      syncChildren(parts.status, [mark, parts.statusText]);
+      syncChildren(parts.status, [parts.statusText]);
       syncChildren(parts.el, [parts.heading, parts.status, row.title && parts.title]);
     }
   } };

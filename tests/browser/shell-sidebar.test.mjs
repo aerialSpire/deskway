@@ -1413,7 +1413,6 @@ test('terminal status truncates a single text run from the end', { timeout: 3000
     const actual = await page.eval(`(() => {
       const row = document.querySelector(${lit(selector)});
       const status = row.querySelector('.terminal-row-status');
-      const mark = status.querySelector('.terminal-progress');
       const run = status.querySelector('.terminal-row-status-text');
       const style = getComputedStyle(run);
       const node = run.firstChild;
@@ -1427,11 +1426,10 @@ test('terminal status truncates a single text run from the end', { timeout: 3000
       ctx.font = style.fontSize + ' ' + style.fontFamily;
       const ellipsis = ctx.measureText('…').width;
       const spaces = Array.from(node.data.matchAll(/ /g), ({ index }) => width(index, index + 1));
-      const gap = mark ? mark.getBoundingClientRect().width + parseFloat(getComputedStyle(status).columnGap) : 0;
       const cuts = (${lit(host ? ['W', 'Wor'] : ['Build · Working', 'Buil'])}).map((prefix) => {
         const fit = width(0, prefix.length) + ellipsis;
         const next = width(0, prefix.length + 1) + ellipsis;
-        status.style.inlineSize = (gap + (fit + next) / 2) + 'px';
+        status.style.inlineSize = ((fit + next) / 2) + 'px';
         const box = run.getBoundingClientRect();
         return { fits: box.width >= fit && box.width < next, overflows: run.scrollWidth > run.clientWidth };
       });
@@ -1449,7 +1447,7 @@ test('terminal status truncates a single text run from the end', { timeout: 3000
     assert.match(actual.titles[0], /Review console/);
     assert.match(actual.titles[2], /Review queued changes/);
     assert.equal(actual.lineEnds, true);
-    assert.equal(actual.children, host ? 1 : 2);
+    assert.equal(actual.children, 1);
     assert.equal(actual.nodes, 1);
     assert.equal(actual.text, host ? 'Working' : 'Build · Working · Alex’s laptop is using it');
     assert.equal(actual.title, 'Build · Working · Alex’s laptop is using it');

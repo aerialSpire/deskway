@@ -763,7 +763,7 @@ test('the controller applies grouped revisions and offers group actions', { time
       const svg = button.querySelector('svg').getBoundingClientRect();
       const glyph = button.querySelector('path').getBoundingClientRect();
       const name = header.querySelector('bdi').getBoundingClientRect();
-      const member = header.parentElement.querySelector('.terminal-row-number')?.getBoundingClientRect();
+      const member = header.parentElement.querySelector('.view-row .sidebar-app-icon')?.getBoundingClientRect();
       const actions = Array.from(header.querySelectorAll('.terminal-actions .icon-button-compact'), (action) => {
         const box = action.getBoundingClientRect();
         const icon = action.querySelector('svg').getBoundingClientRect();
@@ -904,15 +904,17 @@ test('the controller clears unseen output after the terminal is shown', { timeou
   const { page, load } = await launch(t);
   await load();
   const output = Math.floor(Date.now() / 1000) - 300;
-  const rows = [{ id: 7, group: homeGroup.id, attached: false, since: 1, left: 2, name: 'Phone', last_output: output }];
+  const rows = [{ id: 7, group: homeGroup.id, attached: false, since: 1, left: 2, name: 'Phone',
+    last_output: output, program: 'claude-code' }];
   const listing = { t: 'terminal-list', rev: 1, more: false, groups: [homeGroup], terminals: rows };
   const picker = '.view-panel';
-  const progress = picker + ' .terminal-progress';
+  const progress = picker + ' .sidebar-badge';
   const button = picker + ' .view-row > button';
   await page.eval(`fixture.launchFromDetail(${lit(rows)})`);
   await page.until("fixture.launchSession.caps?.has('workspace')", 'workspace hello');
   await page.eval(`fixture.launchMessage(${lit(listing)})`);
   await page.until(`document.querySelector(${lit(progress)})?.dataset.tone === 'accent'`, 'unseen output indicator');
+  await page.until(`!!document.querySelector(${lit(picker + ' .view-row img[src$="/claude-code.svg"]')})`, 'idle program icon');
   await page.eval(`document.querySelector(${lit(button)}).click()`);
   await page.until("fixture.launchFrames.some(({ message }) => message.t === 'open' && message.id === 7)", 'terminal 7 opening');
   await page.eval(`fixture.launchTerminalMessage(${lit({ t: 'opened', id: 7, replay: 0 })})`);

@@ -210,7 +210,8 @@ test('opened refreshes the toolbar and a picker drawn before attachment', () => 
   data.refreshTerminalList();
   const firstAction = () => panel.childNodes.find((node) => node.className === 'session-section')
     .childNodes.find((node) => node.className === 'terminal-group-list').childNodes[0].childNodes[1]
-    .childNodes.find((row) => row.className === 'list-row dense view-row').childNodes[1];
+    .childNodes.find((row) => row.className === 'list-row dense view-row')
+    .childNodes.find((node) => node.className === 'btn compact');
   assert.equal(firstAction().getAttribute('disabled'), null);
   assert.equal(data.viewText.textContent, 'terminal.label');
 
