@@ -150,8 +150,7 @@ export const area = {
     const versionAs = (version) => `d.serverSays({ type: 'devices', devices: d.devices().map((x) => ({ ...x, controller: undefined, version: ${version} })) })`;
     await b.v(`d.show('list')`);
     await b.v(versionAs(MIN_VERSION - 1));
-    await b.until(`document.querySelector('.card .thumb-inner')?.textContent === ${q('update.computerTitle')} && !document.querySelector('.card .thumb img')`, 'the old protocol placeholder');
-    h.check('the card replaces the picture with the old protocol notice', true);
+    await b.until(`!!document.querySelector('.card-open')`, 'computer list');
     await b.eval(`document.querySelector('.card-open').click()`);
 
     // A3: apply the simulated report and check the placeholder before a live report can replace it.

@@ -21,10 +21,14 @@ const { finishOwnLaunch, launchTiming, startOwnLaunch } = await import('../../we
 const { Connection } = await import('../../web/static/js/session/connection.js');
 const { Session } = await import('../../web/static/js/views/session/session.js');
 
-test('content ready during the 300 ms grace period fades in immediately', () => {
-  assert.deepEqual(launchTiming(100, 100), { showIn: 300, revealIn: 0, fade: 180 });
-  assert.deepEqual(launchTiming(399, 100), { showIn: 1, revealIn: 0, fade: 180 });
-  assert.deepEqual(launchTiming(400, 100), { showIn: 0, revealIn: 0, fade: 180 });
+test('launch timing respects the grace period, visible minimum and reduced motion', () => {
+  for (const [now, shown, reduced, showIn, revealIn, fade] of [
+    [100, undefined, false, 300, 0, 180],
+    [399, undefined, false, 1, 0, 180],
+    [400, undefined, false, 0, 0, 180],
+    [100, undefined, true, 300, 0, 0],
+    [400, 400, true, 0, 500, 0],
+  ]) assert.deepEqual(launchTiming(now, 100, shown, reduced), { showIn, revealIn, fade });
 });
 
 test('the minimum is 500 ms from when the launch screen actually appeared', () => {
@@ -32,10 +36,6 @@ test('the minimum is 500 ms from when the launch screen actually appeared', () =
   assert.equal(launchTiming(1099, 100, 600).revealIn, 1);
   assert.equal(launchTiming(1100, 100, 600).revealIn, 0);
   assert.equal(launchTiming(1500, 100, 600).revealIn, 0);
-});
-
-test('reduced motion removes the fade and keeps the grace period and minimum', () => {
-  assert.deepEqual(launchTiming(400, 100, 400, true), { showIn: 0, revealIn: 500, fade: 0 });
 });
 
 test('an open control channel reveals the own window after 30 s without a first frame', (test) => {

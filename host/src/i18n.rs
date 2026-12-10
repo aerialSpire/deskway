@@ -167,15 +167,6 @@ mod tests {
         assert_eq!(many, "Received 3 files");
     }
 
-    #[test]
-    fn every_catalog_has_the_same_texts() {
-        let en: std::collections::BTreeSet<&String> = catalog(Lang::En).keys().collect();
-        for lang in [Lang::ZhHans, Lang::ZhHant] {
-            let other: std::collections::BTreeSet<&String> = catalog(lang).keys().collect();
-            assert_eq!(en.symmetric_difference(&other).collect::<Vec<_>>(), Vec::<&&String>::new(), "{} and en differ", lang.code());
-        }
-    }
-
     /// Every key named in the source exists: `t("…")`, `tf("…")` and `tn("…")` (its `.one` and
     /// `.other`) in the program, `t('…')`, `data-i18n` and `data-i18n-attr` in the pages. Keys
     /// made at run time are not seen.

@@ -1,7 +1,7 @@
 // Managing a computer: its menu from holding its card, a right-click and its ⋯ (on the card and
 // on its page); its page's title row; renaming it, then removing it from the account. Last:
 // removing it ends the test host's place there, so it runs after every other area.
-import { sleep, click, centre, t, q, fixed } from './harness.mjs';
+import { sleep, click, tap, centre, t, q, fixed, lit } from './harness.mjs';
 
 // The open menu's items, or null when no menu is open.
 const OPEN_MENU = `(() => { const m = [...document.querySelectorAll('.page .menu')].find((x) => !x.hidden); return m ? [...m.querySelectorAll('.menu-item')].map((x) => x.textContent) : null; })()`;
@@ -71,7 +71,36 @@ export const area = {
     h.check('a short click anywhere on the card still opens the computer', true);
     await b.eval(`history.back()`);
     await b.until(`d.view() === 'list' && !!document.querySelector('.card-open')`, 'browser Back returns to the computer list');
-    h.check('browser Back from a computer returns to the list', true);
+    await b.metrics(390, 844, true);
+    await b.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    const update = `d.serverSays({ type: 'devices', devices: d.devices() })`;
+    const tapAt = async (selector, options) => {
+      const at = await centre(b, selector);
+      if (!await b.eval(`!!document.elementFromPoint(...${lit(at)})?.closest(${lit(selector)})`)) {
+        throw new Error(`obscured touch target: ${selector}`);
+      }
+      await tap(b, at, options);
+    };
+    await tapAt('.card .thumb', { hold: 800, during: update });
+    await b.until(`d.view() === 'list' && !!${OPEN_MENU}`, 'holding opens the card menu without navigating');
+    await tapAt('.card .more');
+    await b.until(`${OPEN_MENU} === null`, 'the card button dismisses its menu');
+    await tapAt('.card-open', { during: update });
+    await b.until("d.view() === 'detail'", 'tap opens the computer');
+    await tapAt('.heading .more', { during: update });
+    await b.until(`!!${OPEN_MENU}`, 'the detail menu is available to touch');
+    const rename = '.heading .menu:not([hidden]) .menu-item';
+    if (await b.eval(`document.querySelector(${lit(rename)}).textContent`) !== t('common.rename')) {
+      throw new Error('Rename is missing from the detail menu');
+    }
+    await tapAt(rename);
+    await b.until("!!document.querySelector('.dialog.form input')", 'Rename opens from the detail menu');
+    await b.clickText('.dialog button', t('common.cancel'));
+    await tapAt('.heading .title-back', { during: update });
+    await b.until("d.view() === 'list'", 'touch Back returns to the computer list');
+    h.check('Back returns to the computer list after mouse and touch navigation', true);
+    await b.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await b.metrics(1440, 900);
     await clickAt(await centre(b, '.card .thumb'));
 
     // Its page: the way back, the name and the ⋯ on one row; the status under the name.

@@ -271,12 +271,13 @@ export const area = {
       h.skip('the host reports the pointer to the browser', 'the computer does not announce the cursor capability');
     }
     await a.shot('session-wide', 1440, 900);
-    h.check('a computer starts with the collapsed keyboard bar', await a.eval(`!!document.querySelector('.keypad.collapsed')`));
+    const collapsed = () => a.eval(`!!document.querySelector('.keypad.collapsed')`);
+    const startsCollapsed = await collapsed();
     await a.clickText('.toolbar button', t('tb.keyboard'));
-    h.check('the "Keyboard" button expands the keyboard on a computer', await a.eval(`!!document.querySelector('.keypad:not(.collapsed)')`));
+    const expanded = await a.eval(`!!document.querySelector('.keypad:not(.collapsed)')`);
     await a.shot('session-keyboard-wide', 1440, 900);
     await a.clickText('.toolbar button', t('tb.keyboard'));
-    h.check('the "Keyboard" button collapses the keyboard again', await a.eval(`!!document.querySelector('.keypad.collapsed')`));
+    h.check('the Keyboard button expands and collapses the keyboard', startsCollapsed && expanded && await collapsed());
     await a.metrics(1440, 900);
 
     // ---- full screen ----

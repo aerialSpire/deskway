@@ -121,7 +121,5 @@ const { term, fitter } = mountTerminal(screen, { ...(await terminalRenderer(fals
 fitTerminal(screen, fitter);
 term.write('Build ready\r\nBuild complete');
 screen.append(openingCard);
-const showShell = () => root.append(h('iframe', { id: 'shell-components', title: t('terminal.label'),
-  src: '/host/src/ui/terminal.html?lang=' + document.documentElement.lang }));
 window.components = { events, dialogs, field, compose, floating, search, term, access, overview, menu, keyboardMenu,
-  notices, stream, showShell };
+  notices, stream };

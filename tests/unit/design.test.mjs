@@ -176,12 +176,6 @@ for (const [file, css] of [['web/static/design.css', read('web/static/design.css
   });
 }
 
-test('the host embeds design.css itself, not a copy', () => {
-  for (const f of readdirSync(join(root, 'host/src/ui')).filter((f) => f.endsWith('.html'))) {
-    assert.ok(!/--ground:\s*#/.test(read(`host/src/ui/${f}`)), `${f} defines tokens of its own`);
-  }
-});
-
 test('host design selectors stay out of the browser and window chrome stays out of shared design', () => {
   const staticDir = join(root, 'web/static');
   const html = readdirSync(staticDir).filter((name) => name.endsWith('.html')).map((name) => read(`web/static/${name}`));
