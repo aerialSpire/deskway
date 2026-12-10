@@ -4913,7 +4913,7 @@ test('the terminal and desktop share the keyboard bar, shortcuts, and placement'
           width: rect.width, bottom: rect.bottom, top: rect.top, surfaceBottom: surface.bottom,
           switchVisible: !!pad.querySelector('.kb-ime').offsetParent,
           actions: [...pad.querySelectorAll('.kb-action')].filter((action) => action.offsetParent)
-            .map((action) => action.textContent),
+            .map((action) => action.getAttribute('aria-label')),
         };
       })()`);
       assert.equal(bar.width, w);
@@ -5605,7 +5605,7 @@ test('the four native pickers suppress only their own clipboard return', { timeo
   const preparation = () => page.eval(`document.querySelector('.transfer-list .x-detail')?.textContent ?? null`);
   await page.eval(`fixture.prepareClipboard(); fixture.prepareImages(); fixture.openKeyboard();
     window.imagePicker = document.querySelector('.stage input[type=file][accept^=".png"]');
-    window.imageButton = [...document.querySelectorAll('.kb-action')].find((button) => button.textContent === ${q('terminal.images')});
+    window.imageButton = [...document.querySelectorAll('.kb-action')].find((button) => button.getAttribute('aria-label') === ${q('terminal.images')});
     imagePicker.click = () => {};
     imageButton.click(); ${returned}`);
   assert.equal(await offer(), false);
@@ -5675,7 +5675,7 @@ test('selected images show preparation, resize before upload, then show upload p
     ];
     window.imagePicker = document.querySelector('.stage input[type=file][accept^=".png"]');
     imagePicker.click = () => {};
-    [...document.querySelectorAll('.kb-action')].find((button) => button.textContent === ${q('terminal.images')}).click();
+    [...document.querySelectorAll('.kb-action')].find((button) => button.getAttribute('aria-label') === ${q('terminal.images')}).click();
     fixture.visibility('hidden'); fixture.visibility('visible');
     window.preparationCard = document.querySelector('.transfer-list .note-card');
   })()`);

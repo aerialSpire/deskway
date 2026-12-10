@@ -1,6 +1,7 @@
 import { emptyState, h, ICONS, listRow, spinner, svg } from '../../dom.js';
 import { agoText, t } from '../../i18n.js';
 import { keyedViews, setAttr, setText, syncChildren } from '../../dom-update.js';
+import { pageBar } from '../../ui/page-bar.js';
 import { terminalAppIcon } from '../../shell/card.js';
 import { groupActions, terminalProgress } from '../../terminal-groups.js';
 import { nameDialog } from '../../dialogs.js';
@@ -18,7 +19,7 @@ export function portraitHome({ source, folded, save, back, settings, select, sta
   const scroll = h('div', { class: 'terminal-portrait-scroll thin-scrollbar' });
   const search = h('input', { type: 'search', class: 'input', 'aria-label': t('terminal.portrait.search'),
     placeholder: t('terminal.portrait.search'), hidden: true, oninput: () => refresh() });
-  const head = h('header', { class: 'terminal-portrait-heading' }, backButton(back), h('h1', {}, t('terminal.label')));
+  const head = pageBar({ leading: backButton(back), title: t('terminal.label') });
   const filterButton = button(ICONS.filter, t('terminal.portrait.filter'), undefined, { class: 'capsule' });
   const activityButton = button(ICONS.activity, t('terminal.portrait.activity'), () => activityChanged(!activity), { class: 'capsule' });
   const alert = h('span', { class: 'dot warn', 'aria-hidden': 'true', hidden: true });
@@ -110,7 +111,7 @@ export function portraitHome({ source, folded, save, back, settings, select, sta
     };
     const name = h('bdi', { class: 'tip-text' });
     const add = button(ICONS.plus, t('terminal.groupNewTerminal'), () => start(host.id, group.kind === 'other' ? undefined : group.id));
-    const fold = button(ICONS.chevron, '', toggle, { class: 'text terminal-group-toggle terminal-portrait-disclosure' });
+    const fold = button(ICONS.chevron, '', toggle, { class: 'plain terminal-group-toggle terminal-portrait-disclosure' });
     const head = h('div', { class: 'terminal-portrait-group' }, name, add, fold);
     head.onclick = (event) => { if (!event.target.closest('button')) toggle(); };
     const list = h('div', { class: 'list' });

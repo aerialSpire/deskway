@@ -1,6 +1,7 @@
 import { byId, h, ICONS, svg } from '../dom.js';
 import { t } from '../i18n.js';
 import { dragDivider } from '../shell/drag.js';
+import { pageBar } from '../ui/page-bar.js';
 import { computerTag, labelComputerTag } from './picker.js';
 import { FileTransfers } from '../session/file-transfers.js';
 import { FilesView } from '../session/files-view.js';
@@ -13,9 +14,12 @@ export function terminalFiles({ source, root, computer, width, saveWidth, signal
   const content = h('div', { class: 'shell-files-content' });
   const divider = h('div', { class: 'shell-files-divider', 'aria-hidden': 'true' });
   const panel = h('aside', { class: 'shell-files', 'data-surface': 'dark', 'aria-label': t('files.label'), hidden: true },
-    divider, h('header', { class: 'pane-label' },
-      h('span', { class: 'sidebar-app-icon', 'aria-hidden': 'true' }, svg(ICONS.folder)),
-      h('span', { class: 'pane-identity' }, h('span', { class: 'pane-title' }, t('files.label'))), tag, close), content);
+    divider, content);
+  const cardHead = h('header', { class: 'pane-label' },
+    h('span', { class: 'sidebar-app-icon', 'aria-hidden': 'true' }, svg(ICONS.folder)),
+    h('span', { class: 'pane-identity' }, h('span', { class: 'pane-title' }, t('files.label'))));
+  const pageHead = pageBar({ title: t('files.label') });
+  fullPage(false);
   byId('pane-area').append(panel);
   const stack = h('div', { class: 'stack shell-notes' });
   root.append(stack);
@@ -35,6 +39,16 @@ export function terminalFiles({ source, root, computer, width, saveWidth, signal
     },
     finish: saveWidth,
   });
+
+  function fullPage(on) {
+    if (on) delete panel.dataset.surface;
+    else panel.dataset.surface = 'dark';
+    close.className = on ? 'btn text icon plain' : 'btn on-dark icon inline';
+    (on ? cardHead : pageHead).remove();
+    const head = on ? pageHead : cardHead;
+    head.append(tag, close);
+    content.before(head);
+  }
 
   function notify(message) {
     note.draw({ label: message, wrap: true, close: { label: t('common.close'), run: () => note.remove() } });
@@ -109,12 +123,7 @@ export function terminalFiles({ source, root, computer, width, saveWidth, signal
   return {
     notify, hide, get openPanel() { return !panel.hidden; },
     // Beside terminals it is a card in their colours, alone on the page it follows the theme.
-    fullPage(on) {
-      if (on) delete panel.dataset.surface;
-      else panel.dataset.surface = 'dark';
-      close.classList.toggle('on-dark', !on);
-      close.classList.toggle('text', on);
-    },
+    fullPage,
     access: (computer) => { const link = source.link(computer); return link && view(link); },
     refresh() {
       for (const entry of views.values()) {

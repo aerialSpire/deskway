@@ -5,6 +5,7 @@ import { t } from '../../i18n.js';
 import { terminalAppIcon } from '../../shell/card.js';
 import { terminalProgress } from '../../terminal-groups.js';
 import { FloatingBar } from '../../session/floating-bar.js';
+import { pageBar } from '../../ui/page-bar.js';
 import { closeDropdown, dropdown, menuSeparator } from '../../views/menu.js';
 import { computerIcon } from '../picker.js';
 import { backButton, button, programIcon, titleOf } from './controls.js';
@@ -41,7 +42,7 @@ export function portraitPages({ root, source, files, getWorkspace, input, folded
     menuSeparator(), item(t('terminal.putBack'), returnHome, { disabled: !focused }),
     rowActions.end(row, item),
   ], { floating: 'top-layer', className: 'menu-scroll terminal-portrait-menu', keyboard: true });
-  const header = h('header', { class: 'terminal-portrait-title' }, backButton(back), identity, menu.el);
+  const header = pageBar({ class: 'terminal-portrait-title', leading: backButton(back), title: identity, trailing: [menu.el] });
   const bar = new FloatingBar({ el: header, panelOpen: () => !!hasMenu() });
   menu.el.querySelector('[role="menu"]').addEventListener('beforetoggle', (event) => {
     if (event.newState === 'closed') bar.hideSoon(1500);

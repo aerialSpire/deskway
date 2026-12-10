@@ -11,7 +11,7 @@
 // 2 locked), usedMods(), typer, ime, toggle(open), setIme(on), noteHardwareKeyboard(),
 // release(), layout(), setLayout(m) (the computer's key labels; until then, the labels of a US
 // keyboard).
-import { h, ICONS, keepEvents, visibleArea } from '../dom.js';
+import { h, ICONS, keepEvents, svg, visibleArea } from '../dom.js';
 import { store, buzz, HAS_MOUSE, HAS_TOUCH, orientation as viewportOrientation } from '../env.js';
 import { t } from '../i18n.js';
 import { Control } from '../proto.js';
@@ -247,8 +247,9 @@ export class OnscreenKeyboard extends PortraitPanel {
     this.imeKey.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') tip.hidden = false; });
     this.imeKey.addEventListener('pointerleave', () => { tip.hidden = true; });
     this.composeKey = h('button', {
-      class: 'btn on-dark compact kb-action', type: 'button', onclick: () => this.compose.open(),
-    }, t('terminal.compose'));
+      class: 'btn on-dark icon compact kb-action', type: 'button', 'aria-label': t('terminal.compose'), title: t('terminal.compose'),
+      onclick: () => this.compose.open(),
+    }, svg(ICONS.compose));
     this.imageKey = this.images.button();
     const bar = this.bar = h('div', { class: 'kb-bar' }, grip, h('div', { class: 'kb-ime-wrap' }, this.imeKey, tip),
       this.preview, this.composeKey, this.imageKey, this.toggleKey);

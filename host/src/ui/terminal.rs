@@ -58,6 +58,7 @@ fn asset(path: &str) -> Option<Asset> {
         "/js/proto.js" => ("text/javascript", include_bytes!("../../../web/static/js/proto.js")),
         "/js/terminal-groups.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-groups.js")),
         "/js/terminal-emulator.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-emulator.js")),
+        "/js/ui/scroll-sideways.js" => ("text/javascript", include_bytes!("../../../web/static/js/ui/scroll-sideways.js")),
         "/js/terminal-clipboard.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-clipboard.js")),
         "/js/terminal-font.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-font.js")),
         "/js/terminal-ime-anchor.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-ime-anchor.js")),

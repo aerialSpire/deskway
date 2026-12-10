@@ -226,6 +226,8 @@
   --h-mini: 24px;
   --h-list: 64px;
   --w-session-note: 300px;
+  /* The longest line of running text on a page. */
+  --w-prose: 720px;
   --h-session-note: 28px;
 
   /* Shadow */
@@ -417,6 +419,10 @@ button { cursor: pointer; }
 .btn.capsule[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 .btn.on-dark.capsule[aria-pressed="true"] { background: var(--dark-key); }
 .btn.text.page-dot { background: transparent; }
+/* An icon that answers with its colour alone: its whole size stays the target, without a block behind it. */
+.btn.icon.plain:is(:enabled, :enabled:active, [aria-expanded="true"]) { background: transparent; }
+:where(:root:not([data-touch])) .btn.icon.plain:enabled:hover { background: transparent; color: var(--ink); }
+.btn.icon.plain:is(:enabled:active, [aria-expanded="true"]:not(.terminal-group-toggle)) { color: var(--accent); }
 
 /* ---- An option: a bordered choice among a few (displays, ways to add an AI client) ---- */
 .option {
@@ -632,6 +638,15 @@ button { cursor: pointer; }
 .signal i:nth-child(4) { height: 9px; }
 .signal i.on { background: var(--ok); }
 .lat.warn .signal i.on { background: var(--warn); }
+
+/* ---- The bar of a full page (ui/page-bar.js): a button and a title in either order ---- */
+.page-bar {
+  display: flex; align-items: center; flex: none; gap: var(--s1);
+  min-height: calc(var(--h-control) + var(--s3)); padding-inline: var(--s1);
+}
+.page-bar > .btn.icon { flex: none; width: var(--h-control); height: var(--h-control); }
+.page-bar-title { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-title); font-weight: 300; }
+.page-bar > .page-bar-title:first-child { padding-inline-start: var(--s3); }
 
 /* ---- Tags ---- */
 .tag {

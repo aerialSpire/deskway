@@ -2,6 +2,7 @@ import { byId as $, h, ICONS, svg } from '../dom.js';
 import { reducedMotion } from '../env.js';
 import { t } from '../i18n.js';
 import { setAttr, syncChildren } from '../dom-update.js';
+import { scrollSideways } from '../ui/scroll-sideways.js';
 import { dropdown } from '../views/menu.js';
 import { busy, terminalIconStack, terminalNumber } from './card.js';
 import { leaves } from './layout.js';
@@ -145,14 +146,7 @@ export function terminalTabs({ signal, root, displayTitle, numberOf = terminalNu
   }
 
   tabStrip.addEventListener('scroll', updateTabScrollEdges, { passive: true });
-  tabStrip.addEventListener('wheel', (event) => {
-    const mode = event.deltaMode;
-    if (event.ctrlKey || event.deltaX || !event.deltaY || tabStrip.scrollWidth <= tabStrip.clientWidth) return;
-    const unit = mode === WheelEvent.DOM_DELTA_PAGE ? tabStrip.clientWidth
-      : mode === WheelEvent.DOM_DELTA_LINE ? parseFloat(getComputedStyle(tabStrip).lineHeight) : 1;
-    event.preventDefault();
-    tabStrip.scrollLeft += event.deltaY * unit;
-  }, { passive: false });
+  scrollSideways(tabStrip);
 
   function updateCloseTab() {
     for (const tab of layout().tabs) {

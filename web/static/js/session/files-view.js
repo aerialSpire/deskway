@@ -4,6 +4,7 @@ import { formDialog, shownError } from '../dialogs.js';
 import { store } from '../env.js';
 import { dateTimeText, fmtSize, numberText, t } from '../i18n.js';
 import { CAPS } from '../proto.js';
+import { scrollSideways } from '../ui/scroll-sideways.js';
 import { dropdown } from '../views/menu.js';
 import { crumbs, decodeName, displayName, entryActions, permissions, safeText } from './file-listing.js';
 import { FileManager } from './file-manager.js';
@@ -42,6 +43,7 @@ export class FilesView {
     this.hidden = store.get(HIDDEN_KEY) === '1';
     this.notice = h('p', { class: 'notice', role: 'status', hidden: true });
     this.breadcrumbs = h('nav', { class: 'files-path', 'aria-label': t('files.path') });
+    scrollSideways(this.breadcrumbs);
     this.picker = h('input', { type: 'file', multiple: true, hidden: true, onchange: () => {
       if (this.uploadPath && this.transfers.ready) {
         this.transfers.uploadTree(Array.from(this.picker.files, (file) => ({

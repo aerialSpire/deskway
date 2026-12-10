@@ -260,6 +260,11 @@ heading and the sidebar. The selected tab stands out by a lit top edge and its o
 Touch input in landscape gives the focused pane the shared keyboard and
 gestures, with larger targets on tabs and dividers.
 
+A full page has one kind of bar (`ui/page-bar.js`, `.page-bar`): a button and a title in either order, 56 px high, with more
+controls at its end. Home, activity, the terminal, the overview and files use it. Icons in it and in lists are `.btn.icon.plain`:
+they answer with their colour, the whole size is the target and no block is drawn behind them. A floating bar and its tab are
+never shown together.
+
 In portrait, computer headings and their foldable groups sit above cards of terminal rows. The
 floating controls open Settings, Search, Filter and Activity. A dot marks waiting activity.
 The terminal fills the page, and its title floats over the emulator. It slides away after the

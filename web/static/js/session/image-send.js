@@ -1,4 +1,4 @@
-import { h, openFilePicker } from '../dom.js';
+import { h, ICONS, openFilePicker, svg } from '../dom.js';
 import { t } from '../i18n.js';
 import { FileTransfers } from './file-transfers.js';
 import { MAX_EDGE, preparePng, resizeImage } from './image-preparation.js';
@@ -51,7 +51,8 @@ export class ImageSend {
   get ready() { return !!this.target?.imagesReady; }
 
   button() {
-    return h('button', { class: 'btn on-dark compact kb-action', type: 'button', hidden: !this.supported,
+    return h('button', { class: 'btn on-dark icon compact kb-action', type: 'button', hidden: !this.supported,
+      'aria-label': t('terminal.images'), title: t('terminal.images'),
       onclick: () => {
         if (!this.ready) return;
         this.pick?.preparation?.finish();
@@ -60,7 +61,7 @@ export class ImageSend {
           if (this.pick === pick && !pick.cancelled && pick.target === this.target && this.ready) pick.preparation = this.prepare();
         });
       },
-    }, t('terminal.images'));
+    }, svg(ICONS.picture));
   }
 
   fromClipboard(data) {

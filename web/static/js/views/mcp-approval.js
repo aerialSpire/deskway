@@ -31,7 +31,7 @@ async function getApproval(request, bind) {
 
 function copyPageLink() {
   const error = h('div', { class: 'error', role: 'alert' });
-  const button = h('button', { class: 'btn compact', type: 'button' }, t('mcp.copyPageLink'));
+  const button = h('button', { class: 'btn compact copy-page-link', type: 'button' }, t('mcp.copyPageLink'));
   button.addEventListener('click', async () => {
     const ok = await copyText(location.href);
     button.textContent = t(ok ? 'aiclient.copied' : 'mcp.copyPageLink');
@@ -69,7 +69,7 @@ export async function renderMcpApproval() {
   const visible = () => current === view && state.view === 'mcp-approval';
   const redraw = () => {
     if (!visible()) return;
-    view.page = redrawSinglePage('mcp-approval', 'mcp.title', redraw, () => h('div', { class: 'form' }, drawBody()), { sticky: true });
+    view.page = redrawSinglePage('mcp-approval', 'mcp.title', redraw, () => h('div', { class: 'form consent' }, drawBody()), { sticky: true });
   };
   const view = { redraw };
   current = view;
