@@ -150,6 +150,26 @@ test('workspace requests match their replies and settle on connection end', asyn
   link.stop();
 });
 
+test('a missing workspace reply releases the request at its deadline', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const env = fakeEnvironment();
+  const link = new WorkspaceLink({ device: pc('requests'), deps: env.deps });
+  link.start();
+  t.after(() => link.stop());
+  const input = await env.open(link.connection);
+  const channel = link.channel;
+  const pending = channel.request(Control.SHELLS);
+  assert.equal(channel.request(Control.SHELLS), pending);
+  t.mock.timers.tick(29_999);
+  assert.equal(channel.request(Control.SHELLS), pending);
+  t.mock.timers.tick(1);
+  assert.equal(await Promise.race([pending, Promise.resolve('pending')]), null);
+  const retry = channel.request(Control.SHELLS);
+  assert.notEqual(retry, pending);
+  input.message({ t: Control.SHELL_SETTINGS, shells: [] });
+  assert.deepEqual(await retry, { t: Control.SHELL_SETTINGS, shells: [] });
+});
+
 test('file relays open independent data links without readmission', async () => {
   globalThis.matchMedia = () => ({ matches: false });
   globalThis.document = { getElementById: () => null, addEventListener() {} };

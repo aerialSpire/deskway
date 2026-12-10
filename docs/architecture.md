@@ -59,6 +59,8 @@ or page first appears. The terminal lists render from the computer's snapshots, 
 activity and output time. The stream requests 80 KiB of history, requests the retained history
 when asked, and reopens the same shell after readmission. A shown landscape pane keeps its
 attachment until closed. Returning from a portrait terminal page puts that terminal back.
+Workspace control requests time out after 30 seconds. Shell settings show a failure when a
+read or change is unanswered.
 
 `session/touch-terminal.js` supplies reveal after the first drawn frame, the keyboard sink,
 gestures, copy mode with held output, search, Compose and image sending. Both browser surfaces use

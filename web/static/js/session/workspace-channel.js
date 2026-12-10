@@ -1,6 +1,8 @@
 import { CAPS, CHANNEL, Control, MIN_VERSION, PROTOCOL_VERSION, validate } from '../proto.js';
 import { supportsReplayGzip } from './terminal-channel.js';
 
+const REQUEST_TIMEOUT = 30_000;
+
 const replies = {
   [Control.TERMINAL_GROUP]: [Control.TERMINAL_GROUP_RESULT, 'seq'],
   [Control.SET_SHELL]: [Control.SET_SHELL_RESULT, 'seq'],
@@ -59,10 +61,7 @@ export class WorkspaceChannel {
     if (!this.caps) return true;
     if (replyTypes.has(t)) {
       if (validate('control', message)) return true;
-      const replyKey = key(t, message[replyTypes.get(t)]);
-      const pending = this.pending.get(replyKey);
-      this.pending.delete(replyKey);
-      pending?.resolve(message);
+      this.settleRequest(key(t, message[replyTypes.get(t)]), message);
       return true;
     }
     if (t === Control.WORKSPACE_ACCESS) {
@@ -111,13 +110,21 @@ export class WorkspaceChannel {
         || !this.send(message)) return Promise.resolve(null);
     let resolve;
     const promise = new Promise((done) => { resolve = done; });
-    this.pending.set(replyKey, { promise, resolve });
+    const timer = setTimeout(() => this.settleRequest(replyKey, null), REQUEST_TIMEOUT);
+    this.pending.set(replyKey, { promise, resolve, timer });
     return promise;
   }
 
+  settleRequest(replyKey, message) {
+    const pending = this.pending.get(replyKey);
+    if (!pending) return;
+    this.pending.delete(replyKey);
+    clearTimeout(pending.timer);
+    pending.resolve(message);
+  }
+
   cancelRequests() {
-    for (const { resolve } of this.pending.values()) resolve(null);
-    this.pending.clear();
+    for (const replyKey of this.pending.keys()) this.settleRequest(replyKey, null);
   }
 
   openTerminal() { return this.connection.pc.createDataChannel(CHANNEL.TERMINAL); }
