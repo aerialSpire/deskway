@@ -243,7 +243,8 @@ impl Terminal {
     pub fn start<T>(mut c: Command, cols: u16, rows: u16, configure: impl FnOnce(&File) -> io::Result<T>) -> io::Result<(Self, T)> {
         let (master, slave) = open_pty(size(cols, rows))?;
         let output = configure(&master)?;
-        c.stdin(Stdio::from(slave.try_clone()?)).stdout(Stdio::from(slave.try_clone()?)).stderr(Stdio::from(slave)).env("TERM", "xterm-256color");
+        c.stdin(Stdio::from(slave.try_clone()?)).stdout(Stdio::from(slave.try_clone()?)).stderr(Stdio::from(slave))
+            .env("TERM", "xterm-256color").env("COLORTERM", "truecolor");
         // A session of its own with the terminal as its controlling one. Interactive shells
         // allocate separate process groups for their foreground and background jobs.
         unsafe {
@@ -846,7 +847,7 @@ mod tests {
     #[test]
     fn browser_pty_keeps_raw_output_input_size_and_exit_status() {
         let mut command = Command::new("/bin/sh");
-        command.args(["-c", "stty -echo; printf '\\033[31mready\\033[0m\\n'; stty size; read -r line; stty size; printf '%s\\n' \"$line\"; exit 17"]);
+        command.env("COLORTERM", "inherited").args(["-c", "stty -echo; printf '\\033[31m%s %s\\033[0m\\n' \"$TERM\" \"$COLORTERM\"; stty size; read -r line; stty size; printf '%s\\n' \"$line\"; exit 17"]);
         let mut pty = BrowserPty::start(command, 24, 80, || true).unwrap();
         let (listener, events) = test_events();
         pty.listen(listener).unwrap();
@@ -856,7 +857,7 @@ mod tests {
         pty.set_attached(true);
         pty.write_all(b"last line\n").unwrap();
         assert_eq!(read_exit(&events, &mut output), 17);
-        assert_eq!(output, b"\x1b[31mready\x1b[0m\r\n24 80\r\n31 93\r\nlast line\r\n");
+        assert_eq!(output, b"\x1b[31mxterm-256color truecolor\x1b[0m\r\n24 80\r\n31 93\r\nlast line\r\n");
     }
 
     #[test]
