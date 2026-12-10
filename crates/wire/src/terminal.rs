@@ -9,6 +9,8 @@ pub const INPUT_WINDOW: usize = 64 * 1024;
 pub const REPLAY_HISTORY: usize = 1024 * 1024;
 /// The history plus room for the restored private modes.
 pub const REPLAY_MAX: usize = REPLAY_HISTORY + 1024;
+/// JSON bytes for the working directory, leaving room for the rest of the list row.
+pub const CWD_MAX: usize = FRAME / 2;
 
 wire_values! {
     pub enum TerminalError {

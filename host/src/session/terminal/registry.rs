@@ -1323,7 +1323,9 @@ impl Kept {
             group: groups.group(&self.assignment, &self.shell.workspace).into(),
             workspace_group: self.shell.workspace.id.clone(),
             shell: self.shell.pty.shell_choice().map(|shell| shell.name.clone()),
-            cwd: self.shell.cwd().cloned(),
+            cwd: self.shell.cwd()
+                .filter(|cwd| serde_json::to_vec(cwd).is_ok_and(|bytes| bytes.len() <= wire::terminal::CWD_MAX))
+                .cloned(),
             status,
             title: self.shell.presentation.title.clone(),
             custom_name: self.custom_name.clone(),
@@ -1657,6 +1659,26 @@ mod tests {
             registry.shared.apply_samples(revision, vec![SampleResult { terminal, programs: None, cwd: Some(live.to_string_lossy().into_owned()) }]);
             expect(&live);
         }
+    }
+
+    #[test]
+    fn terminal_presentation_omits_a_working_directory_that_will_not_fit_on_the_wire() {
+        let (updates, _) = Waker::default().channel();
+        let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
+        let lease = registry.admit("live".into(), "Browser".into(), "cred".into());
+        let key = lease.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap().key;
+        let cwd = "/".to_owned() + &"\u{1}".repeat(3000);
+        lease.with_shell(&key, |shell| {
+            shell.presentation.cwd = Some(cwd.clone());
+            ((), None)
+        }).unwrap();
+        let snapshot = lease.presentation().unwrap();
+        assert_eq!(snapshot.terminals.len(), 1);
+        assert_eq!(snapshot.terminals[0].cwd, None);
+        lease.with_shell(&key, |shell| {
+            assert_eq!(shell.cwd(), Some(&cwd));
+            ((), None)
+        }).unwrap();
     }
 
     #[derive(Default)]
