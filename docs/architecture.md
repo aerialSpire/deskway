@@ -54,12 +54,20 @@ screen until the link returns. Putting a terminal back releases its attachment. 
 overview reads open panes' emulator buffers. The Files view uses the terminal's connection in
 either orientation. Browser Back dismisses one overlay or page at a time through `state.js`.
 
-`session/touch-terminal.js` supplies the keyboard sink, touch gestures, copy mode with held output,
-search, and terminal compose and image sending. The remote session adapts its one attachment in
-`session/terminal-view.js`. The terminal tool binds the same component to its focused pane in
-portrait and when touch input is in use in landscape. The keyboard and its boxes take explicit input
-and layout callbacks. `session/floating-bar.js` owns the reveal tab and the delay shared by the
-desktop toolbar and the portrait terminal title.
+`session/terminal-stream.js` opens a terminal over either workspace connection when its pane
+or page first appears. The terminal lists render from the computer's snapshots, including
+activity and output time. The stream requests 80 KiB of history, requests the retained history
+when asked, and reopens the same shell after readmission. A shown landscape pane keeps its
+attachment until closed. Returning from a portrait terminal page puts that terminal back.
+
+`session/touch-terminal.js` supplies reveal after the first drawn frame, the keyboard sink,
+gestures, copy mode with held output, search, Compose and image sending. Both browser surfaces use
+it and `session/terminal-notices.js` for opening progress, failure actions, and loading earlier
+output. The remote session wraps them with session controls. The tool wraps them with Shell
+tabs and panes in landscape and its own title and menu in portrait. Mouse input in a Shell pane
+uses the native xterm controls and the Shell's context menu. The host Shell uses the native
+bridge and full replay. `session/floating-bar.js` owns the reveal tab and the delay shared by
+the desktop toolbar and the portrait terminal title.
 
 A unified peer composes the desktop and workspace handlers under one desk seat. The session
 retains the desk lease when capture is paused. A data-only browser takes a workspace slot.
@@ -966,7 +974,9 @@ js/session/          connections.js (routes session signaling and socket changes
                      workspace-link.js and workspace-state.js (data-only admission, state and
                      readmission after a transient end), session.js (the session's
                      parts put together), desktop.js (picture, controls, Compose Insert and
-                     clipboard image paste), terminal-view.js (the remote session’s terminal attachment and opening notices),
+                     clipboard image paste), terminal-view.js (the shared terminal inside the remote session),
+                     terminal-stream.js (opening, switching, replay and readmission),
+                     terminal-notices.js (opening progress, earlier output and refusal),
                      touch-terminal.js (shared emulator input, gestures, search, copy mode,
                      Compose and image sending), terminal-keys.js (keyboard input for the PTY),
                      terminal-channel.js (byte stream and credit), terminal-interaction.js (links
@@ -1005,8 +1015,7 @@ js/terminals/        page.js (the controller's terminal tool), picker.js (comput
                      layout.js (initial layout, target computer and sidebar scope),
                      computers.js (workspace sources for the device list, routed terminal
                      actions and retained rows), terminal-ids.js (computer, registry epoch and
-                     host ID in opaque row and group IDs), terminal-stream.js (terminal
-                     attachment, takeover and reattachment over a workspace link)
+                     host ID in opaque row and group IDs)
 js/test-api.js       a small, explicit surface for the e2e tests (only with a test flag)
 sw.js                the offline shell: network first, the kept copy only when the network
                      fails; never the API or the signaling socket

@@ -177,8 +177,11 @@ When status marks a departure at the computer, the panel describes it in the bro
 shows one opening card while the channel connects, the host answers, history arrives and the
 emulator draws. Each opening phase has a separate deadline. An existing terminal open that times
 out is retried once with a fresh channel. A second timeout offers **Retry** or **Choose another terminal**.
-A new-terminal timeout opens the chooser so a blind retry cannot start another shell. The controller requests up to 80 KiB of recent output on open. When more history is available and the
-terminal buffer is below the configured scrollback limit, scroll to the top and choose
+A new-terminal timeout opens the chooser so a blind retry cannot start another shell. The remote
+session and terminal tool share this opening flow. The tool connects to each online computer for
+its terminal list and attaches to a terminal only when its tab or page is shown. The controller
+requests up to 80 KiB of recent output on open. When more history is available and the terminal
+buffer is below the configured scrollback limit, scroll to the top and choose
 **Load earlier output** in the top-right notes to retrieve the retained history and keep the current line
 at the top of the viewport.
 An established connection that recovers in place continues its existing stream. Reconnecting

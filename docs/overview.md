@@ -65,6 +65,10 @@ In a session, use the button that names the current view or terminal to open the
 
 ### Terminal tool
 
+The tool connects to online computers to show their terminal lists and activity. It opens an
+individual terminal when you show its tab or page. Opening and loading earlier output work the
+same way in the tool and the remote session.
+
 Choose **Terminal** on the computers page to use terminals from several computers in a separate
 tab or app window. In landscape, use the picker to scope the sidebar or find a terminal. The open
 tabs stay visible when you switch computers. In portrait, browse computers and their groups on the
