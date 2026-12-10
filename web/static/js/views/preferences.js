@@ -1,12 +1,15 @@
 // The remote control settings kept in this browser.
-import { $app, h, svg, ICONS } from '../dom.js';
+import { $app } from '../page-roots.js';
+import { h, svg } from '../dom.js';
+import { ICONS } from '../ui/controls.js';
 import { store } from '../env.js';
 import { numberText, t } from '../i18n.js';
 import { PICTURES, picture, setPicture } from '../picture.js';
-import { SCROLLBACK_KEY, SCROLLBACK_VALUES, scrollback } from '../terminal-scrollback.js';
+import { SCROLLBACK_KEY, SCROLLBACK_VALUES, scrollback } from '../ui/terminal/terminal-scrollback.js';
 import { accountMenu } from './account.js';
-import { pageHead, settingRow, updateNote } from './common.js';
-import { dropdown } from './menu.js';
+import { pageHead, updateNote } from './common.js';
+import { settingRow } from '../ui/controls.js';
+import { dropdown } from '../ui/menu.js';
 
 // On while `deskway.<key>` is '1' (or, for a setting on by default, anything but '0').
 function localSetting(key, defaultOn) {

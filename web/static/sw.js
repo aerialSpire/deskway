@@ -6,15 +6,15 @@ importScripts('/file-stream-worker.js');
 
 const CACHE = 'deskway-shell';
 const SHELL_DEPENDENCIES = {
-  '/': ['/js/page-head.js'],
-  '/setup': ['/js/page-head.js'],
-  '/js/dialogs.js': ['/vendor/qrcode.mjs'],
+  '/': ['/js/page-head.js', '/shell.css'],
+  '/setup': ['/js/page-head.js', '/shell.css'],
+  '/js/views/scan-open.js': ['/vendor/qrcode.mjs'],
   '/js/host-key.js': ['/proto/password-unicode.js'],
   '/js/main.js': ['/js/appearance.js', '/js/own-launch.js'],
-  '/js/views/common.js': ['/js/appearance.js'],
+  '/js/views/common.js': ['/js/appearance.js', '/js/views/scan-open.js'],
   '/js/views/login.js': ['/js/own-launch.js'],
   '/js/views/takeover.js': ['/js/own-launch.js'],
-  '/js/views/vitals.js': ['/js/views/tip.js'],
+  '/js/views/vitals.js': ['/js/ui/tip.js'],
   '/i18n/en.json': ['/i18n/shared/en.json'],
   '/i18n/zh-Hans.json': ['/i18n/shared/zh-Hans.json'],
   '/i18n/zh-Hant.json': ['/i18n/shared/zh-Hant.json'],

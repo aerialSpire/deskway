@@ -1,19 +1,20 @@
-import { installAppFeel } from '/js/app-feel.js';
+import { installAppFeel } from '/js/ui/app-feel.js';
 import { setLanguage } from '/js/i18n.js';
 import { CAPS, Control, PROTOCOL_VERSION } from '/js/proto.js';
-import { Clipboard } from '/js/session/clipboard.js';
-import { DataView } from '/js/session/data-view.js';
-import { Desktop } from '/js/session/desktop.js';
+import { Clipboard } from '/js/views/session/clipboard.js';
+import { DataView } from '/js/views/session/data-view.js';
+import { Desktop } from '/js/views/session/desktop.js';
 import { FileManager } from '/js/session/file-manager.js';
 import { FileTransfers } from '/js/session/file-transfers.js';
-import { FilesView } from '/js/session/files-view.js';
-import { MousePad } from '/js/session/mouse-pad.js';
-import { Session } from '/js/session/session.js';
-import { Toolbar } from '/js/session/toolbar.js';
-import { TerminalList } from '/js/session/terminal-list.js';
-import { TerminalView } from '/js/session/terminal-view.js';
-import { Transfers } from '/js/session/transfer.js';
-import { Video } from '/js/session/video.js';
+import { fileTransferView } from '/js/views/session/transfer-list.js';
+import { FilesView } from '/js/views/session/files-view.js';
+import { MousePad } from '/js/views/session/mouse-pad.js';
+import { Session } from '/js/views/session/session.js';
+import { Toolbar } from '/js/views/session/toolbar.js';
+import { TerminalList } from '/js/views/session/terminal-list.js';
+import { TerminalView } from '/js/views/session/terminal-view.js';
+import { Transfers } from '/js/views/session/transfer.js';
+import { Video } from '/js/views/session/video.js';
 import { WorkspaceChannel } from '/js/session/workspace-channel.js';
 import { currentSession, state } from '/js/state.js';
 import { socket } from '/js/net.js';
@@ -417,7 +418,9 @@ window.fixture = {
       if (type !== 'image_cache') throw new Error('Unexpected image request: ' + type);
       return { dir: { path: ['fixture-cache'], stamp: 'cache' }, absolute: 'C:\\Profile Name\\Cache\\images' };
     } };
-    const transfers = data.transfers = new FileTransfers(stack, () => true, () => s.updateRemoteControls(), () => {});
+    const transfers = data.transfers = fileTransferView(stack, {
+      connected: () => true, update: () => s.updateRemoteControls(), uploaded: () => {},
+    });
     const channel = Object.assign(new EventTarget(), { readyState: 'connecting', send() {} });
     transfers.attach(channel);
     transfers.uploadTree = (items, batch) => {

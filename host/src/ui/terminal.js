@@ -1,7 +1,7 @@
 import { byId as $ } from './js/dom.js';
 import { t } from './js/i18n.js';
-import { endTerminalQuestion, shellView, takeQuestion } from './js/shell/view.js';
-import { shellWorkspace } from './js/shell/workspace.js';
+import { endTerminalQuestion, shellView, takeQuestion } from './js/ui/terminal/shell/view.js';
+import { shellWorkspace } from './js/ui/terminal/shell/workspace.js';
 import { shellBridge } from './shell-bridge.js';
 import { shellChrome } from './shell-chrome.js';
 import { nativeShellSettings } from './shell-settings.js';

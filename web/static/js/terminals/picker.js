@@ -1,8 +1,9 @@
-import { computerIcon, h, ICONS, svg } from '../dom.js';
+import { h, svg } from '../dom.js';
+import { computerIcon, ICONS } from '../ui/controls.js';
 import { t } from '../i18n.js';
-import { iconOf, terminalAppIcon, terminalNumber, terminalTitle } from '../shell/card.js';
-import { terminalStatus } from '../terminal-groups.js';
-import { dropdown } from '../views/menu.js';
+import { iconOf, terminalAppIcon, terminalNumber, terminalTitle } from '../ui/terminal/shell/card.js';
+import { terminalStatus } from '../ui/terminal/terminal-groups.js';
+import { dropdown } from '../ui/menu.js';
 
 export const computerState = ({ state }) => t({
   connecting: 'common.loading', reconnecting: 'session.reconnecting', locked: 'workspace.locked',

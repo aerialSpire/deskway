@@ -1,7 +1,7 @@
 import { byId as $ } from './js/dom.js';
 import { t } from './js/i18n.js';
 import { followAppearance } from './js/appearance.js';
-import { shellChoiceRow, themeRow } from './js/shell/settings-view.js';
+import { shellChoiceRow, themeRow } from './js/ui/terminal/shell/settings-view.js';
 
 export function nativeShellSettings({ source, send, mac }) {
   let frameTheme;

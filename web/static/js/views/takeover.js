@@ -11,8 +11,8 @@
 import { t, timeText } from '../i18n.js';
 import { socket } from '../net.js';
 import { state, setView, navigate, currentSession, setCurrentSession, endCurrentSession, device } from '../state.js';
-import { Session } from '../session/session.js';
-import { dialog, dialogOpen, gotIt } from '../dialogs.js';
+import { Session } from './session/session.js';
+import { dialog, dialogOpen, gotIt } from '../views/page-dialogs.js';
 import { noDesktop, showNoDesktop } from './common.js';
 import { offerMessage, takeoverMessage, workspaceNotice } from './offer-message.js';
 import { CAPS } from '../proto.js';

@@ -1,10 +1,12 @@
-import { $dialogs, h } from '../dom.js';
+import { $dialogs } from '../page-roots.js';
+import { h } from '../dom.js';
 import { t } from '../i18n.js';
 import { api, signedOut } from '../net.js';
 import { grantAI } from '../ai-grants.js';
 import { keyCode } from '../auth-messages.js';
 import { state, render } from '../state.js';
-import { dialog, gotIt, closeDialogs, dialogOpen } from '../dialogs.js';
+import { dialog, gotIt, closeDialogs, dialogOpen } from '../views/page-dialogs.js';
+
 
 function deviceOf(a) {
   try {

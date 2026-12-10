@@ -234,12 +234,13 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 <script type="module">
 import { hostLanguage } from './lang.js';
 import { appearanceOptions, followAppearance } from './js/appearance.js';
-import { confirmation } from './js/native-confirmation.js';
-import { dialogKeys } from './js/confirmation.js';
-import { h, ICONS, svg } from './js/dom.js';
-import { keyedViews, setText, syncChildren } from './js/dom-update.js';
-import { passwordField } from './js/password-field.js';
-import { placeTip } from './js/views/tip.js';
+import { confirmation } from './js/ui/native-confirmation.js';
+import { dialogKeys } from './js/ui/confirmation.js';
+import { h, svg } from './js/dom.js';
+import { ICONS } from './js/ui/controls.js';
+import { keyedViews, setText, syncChildren } from './js/ui/dom-update.js';
+import { passwordField } from './js/ui/password-field.js';
+import { placeTip } from './js/ui/tip.js';
 import { windowButton } from './window-buttons.js';
 
 const loginPassword = passwordField($('password'), t);

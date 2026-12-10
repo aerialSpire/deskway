@@ -348,7 +348,7 @@ h1, h2, h3 { font-weight: 300; }
 button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 /* Focus never draws the browser's outline. A field shows where typing goes; every other control
-   shows focus only after the keyboard moved it (js/focus.js marks html[data-keys]), as native apps do. */
+   shows focus only after the keyboard moved it (js/ui/focus.js marks html[data-keys]), as native apps do. */
 :focus, :focus-visible { outline: none; }
 .input:focus, .password-field:has(> input:focus) { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .password-field > .input:focus { box-shadow: none; }
@@ -537,12 +537,6 @@ button { cursor: pointer; }
   display: grid; place-items: center; min-width: var(--s8); padding: 0 var(--s1);
   border-inline: 1px solid var(--line); color: var(--ink); font-variant-numeric: tabular-nums;
 }
-
-.terminal-search {
-  position: absolute; z-index: 1; top: 0; right: 0; display: flex; align-items: center; gap: var(--s1);
-  width: min(100%, 22rem); padding: var(--s2); border-radius: var(--r-control); background: var(--surface);
-}
-.terminal-search .input { flex: 1; min-width: 0; }
 
 /* ---- Form fields: a column of labelled inputs, a checkbox with its words, the error line ---- */
 .fields { display: flex; flex-direction: column; gap: var(--s4); }
@@ -830,3 +824,76 @@ dialog.dialog::backdrop { background: var(--scrim); }
 }
 /* ---- A bar's menus (the language, the account): text buttons in the ink ---- */
 .bar-btn { min-width: 0; max-width: 100%; padding: 0 var(--s3); color: var(--ink); }
+
+/* ---- Notice: one line of state, its dot, an optional action ---- */
+.notice { display: flex; align-items: center; gap: var(--s2); color: var(--quiet); font-size: var(--fs-small); line-height: var(--lh-tight); }
+.notice > .text { flex: 1; min-width: 0; }
+.notice > .btn { flex: none; }
+
+.menu.floating-menu { position: fixed; inset: auto; overflow: auto; }
+
+.menu-head { padding: var(--s2) var(--s3); display: flex; flex-direction: column; font-weight: 400; line-height: var(--lh-tight); }
+.menu-head span { color: var(--quiet); font-size: var(--fs-caption); font-weight: var(--w-text); }
+
+.copyable-code { display: block; margin-top: var(--s1); padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-control); background: var(--surface); font: 400 var(--fs-caption)/var(--lh-body) var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Its buttons' words end where the page's content ends, as the title's ⋯ does (.heading-end). */
+.topbar-end { min-width: 0; display: flex; align-items: center; gap: var(--s2); margin-right: calc(-1 * var(--s3)); }
+.topbar-end > .dropdown:has(> .name-btn) { min-width: 0; }
+:root:not([data-theme="dark"]) .theme-btn > svg:last-child,
+:root[data-theme="dark"] .theme-btn > svg:first-child { display: none; }
+.heading { margin-top: var(--heading-top, var(--s5)); }
+.heading-row { display: flex; align-items: baseline; gap: var(--s4); }
+.heading h1 { min-width: 0; display: flex; align-items: baseline; font-size: var(--fs-display); line-height: var(--lh-title); letter-spacing: -.01em; }
+/* One line (docs/design.md, Words): a name too long ends in …; the way back before it stays whole. */
+.heading .title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.heading-end { flex: none; margin-left: auto; align-self: center; }
+
+.menu-label { padding: var(--s2) var(--s3) var(--s1); color: var(--quiet); font-size: var(--fs-caption); line-height: var(--lh-tight); }
+/* The way back sits on the title's baseline. Its hit area extends into the left gutter. */
+.title-back { position: relative; display: inline-block; margin-right: var(--s2); padding: 0; border: 0; background: transparent; color: inherit; vertical-align: baseline; }
+.title-back svg { display: block; width: .4em; height: .66em; }
+.title-back::after { content: ""; position: absolute; right: 0; top: 50%; width: var(--h-control); height: var(--h-control); transform: translateY(-50%); }
+:where(:root:not([data-touch])) .title-back:hover { color: var(--accent); }
+
+.toolbar-tab {
+  position: absolute; z-index: 8; top: env(safe-area-inset-top); left: 50%; width: 64px; height: var(--s4); transform: translateX(-50%);
+  padding: 0; border: 0; border-radius: 0 0 var(--r-box) var(--r-box); background: var(--dark-key-down); cursor: pointer;
+}
+/* The bar or its tab: never both. */
+.shown + .toolbar-tab { visibility: hidden; }
+:where(:root:not([data-touch])) .toolbar-tab:hover { background: var(--dark-quiet); }
+
+/* A finger finds the tab in a 44 high band below the screen's edge; it looks no larger. Touch only:
+   a mouse resting there would pull the toolbar out. */
+@media (pointer: coarse) { .toolbar-tab::after { content: ""; position: absolute; inset: 0 -10px auto; height: 44px; } }
+
+/* Notes over the picture: one card each in the stack at the top right; a transfer's progress
+   fills it from the left. */
+.note-card {
+  --p: 0%; position: relative; display: flex; align-items: center; gap: var(--s2); min-height: var(--h-session-note);
+  padding: var(--s1) var(--s3); border-radius: var(--r-box); background: linear-gradient(to right, var(--dark-accent) var(--p), var(--dark) var(--p));
+  color: var(--dark-ink); font-size: var(--fs-small); line-height: var(--lh-tight); box-shadow: var(--shadow-float);
+}
+.note-card:has(> .btn:last-child) { padding-inline-end: var(--s1); }
+.note-card.ok { background: var(--dark-ok); }
+.note-card.bad { background: var(--dark-warn); }
+.note-card.warn { color: var(--warn-on-dark); }
+.note-card > .text { flex: 1; min-width: 0; }
+.note-card .spinner { border-color: var(--dark-key); border-top-color: var(--dark-ink); }
+.note-card > .text :is(.x-name, .x-detail) { display: block; white-space: normal; overflow-wrap: anywhere; }
+.note-card .x-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.x-thumb { flex: none; width: var(--h-session-note); height: var(--h-session-note); object-fit: cover; border-radius: var(--r-control); }
+.note-card .x-pct { font-variant-numeric: tabular-nums; }
+.note-card .x-more { opacity: .8; }
+.note-card > .btn { flex: none; }
+
+.compose-box { background: rgb(var(--dark-base)); }
+.compose-box { position: absolute; display: grid; gap: var(--s2); margin: var(--s2); padding: var(--s2); border-radius: var(--r-box); }
+.compose-box[hidden] { display: none; }
+.compose-box textarea { width: 100%; min-height: 0; max-height: 22dvh; resize: vertical; font-size: var(--fs-subtitle); }
+.compose-box textarea::placeholder {
+  font-size: var(--fs-body); color: color-mix(in srgb, var(--dark-quiet) 86%, transparent); opacity: 1;
+}
+.compose-actions { display: flex; gap: var(--s2); }
+.btn.compose-close { flex: none; width: var(--btn-h, var(--h-compact)); margin-inline-end: auto; padding: 0; }

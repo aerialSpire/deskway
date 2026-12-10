@@ -1,4 +1,6 @@
-import { $app, h } from '../dom.js';
+import { pageHeading } from '../ui/page-bar.js';
+import { $app } from '../page-roots.js';
+import { h } from '../dom.js';
 import { separateHomeScreenApp } from '../env.js';
 import { t, currentLang, setLanguage } from '../i18n.js';
 import { socket } from '../net.js';
@@ -6,12 +8,12 @@ import { connections } from '../session/connections.js';
 import { bindLogin, currentRoots, LoginKeySaveError, revokeLogin, signInWithPassword, withLoginLock } from '../controller-login.js';
 import { loginKeys, sameLogin } from '../login-keys.js';
 import { passwordCharacters } from '../host-key.js';
-import { passwordField } from '../password-field.js';
+import { passwordField } from '../ui/password-field.js';
 import { state, setDevices, setView, currentSession } from '../state.js';
-import { closeDialogs } from '../dialogs.js';
+import { closeDialogs } from '../views/page-dialogs.js';
 import { ownComputer, ownTerminals } from '../windows.js';
 import { finishOwnLaunch, ownLaunchActive } from '../own-launch.js';
-import { topbar, heading } from './common.js';
+import { topbar } from './common.js';
 import { mcpRequest } from '../mcp-approval.js';
 import { mcpSignInNotice } from './mcp-approval.js';
 
@@ -137,7 +139,7 @@ export function showLogin(message) {
     const again = $app.querySelector('.login input');
     if (again) again.value = typed;
   };
-  $app.replaceChildren(h('div', { class: 'page single' }, topbar(null, { redraw }), heading(t('login.title')), form));
+  $app.replaceChildren(h('div', { class: 'page single' }, topbar(null, { redraw }), pageHeading(t('login.title')), form));
   finishOwnLaunch(() => user.focus());
   return error;
 }
@@ -145,7 +147,7 @@ export function showLogin(message) {
 export function showUnreachable(expected) {
   setView('unreachable');
   const redraw = () => $app.replaceChildren(h('div', { class: 'page single' },
-    topbar(null, { redraw }), heading(t('unreach.title')),
+    topbar(null, { redraw }), pageHeading(t('unreach.title')),
     h('p', { class: 'lead' }, t('unreach.text')),
     h('div', { class: 'actions-row' }, h('button', { class: 'btn primary', onclick: () => location.reload() }, t('common.retry')))));
   redraw();

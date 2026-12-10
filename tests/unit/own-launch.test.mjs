@@ -19,7 +19,7 @@ globalThis.document = Object.assign(new EventTarget(), {
 globalThis.matchMedia = (query) => ({ matches: query.includes('prefers-reduced-motion') });
 const { finishOwnLaunch, launchTiming, startOwnLaunch } = await import('../../web/static/js/own-launch.js');
 const { Connection } = await import('../../web/static/js/session/connection.js');
-const { Session } = await import('../../web/static/js/session/session.js');
+const { Session } = await import('../../web/static/js/views/session/session.js');
 
 test('content ready during the 300 ms grace period fades in immediately', () => {
   assert.deepEqual(launchTiming(100, 100), { showIn: 300, revealIn: 0, fade: 180 });

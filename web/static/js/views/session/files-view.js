@@ -1,0 +1,702 @@
+import { fileErrorText } from '../file-error.js';
+// A paged directory in the data-only session.
+import { h, openFilePicker } from '../../dom.js';
+import { iconButton, ICONS, emptyState, notice } from '../../ui/controls.js';
+import { formDialog } from '../page-dialogs.js';
+import { shownError } from '../../ui/dialogs.js';
+import { store } from '../../env.js';
+import { dateTimeText, fmtSize, numberText, t } from '../../i18n.js';
+import { CAPS } from '../../proto.js';
+import { scrollSideways } from '../../ui/scroll-sideways.js';
+import { dropdown } from '../../ui/menu.js';
+import { crumbs, decodeName, displayName, entryActions, permissions, safeText } from './file-listing.js';
+import { FileManager } from '../../session/file-manager.js';
+import { pathSuggestions } from './path-suggestions.js';
+import { FileContent } from '../../session/file-content.js';
+import { FilePreview } from './file-preview.js';
+import { FileActions } from './file-actions.js';
+import { FileEditor } from './file-editor.js';
+import { sendToComputer } from './file-relay.js';
+import { droppedTree, folderTargets, pickedTree } from '../../session/folder-upload.js';
+import { entryIcon } from './folder-picker.js';
+
+const button = (label, action) => h('button', { class: 'btn compact', type: 'button', onclick: action }, label);
+const NARROW = 560;
+const SORT_KEY = 'deskway.files.sort';
+const HIDDEN_KEY = 'deskway.files.hidden';
+const SORT_FIELDS = ['name', 'size', 'modified'];
+const SORT_DIRECTIONS = ['asc', 'desc'];
+
+function savedSort(fallback = { by: 'name', direction: 'asc' }) {
+  const [by, direction] = (store.get(SORT_KEY) ?? '').split(':');
+  return SORT_FIELDS.includes(by) && SORT_DIRECTIONS.includes(direction) ? { by, direction } : fallback;
+}
+
+export class FilesView {
+  constructor({ device, transfers, connected, hasCap, onContent = () => {}, onControls = () => {} }) {
+    Object.assign(this, { device, transfers, connected, hasCap, onContent, onControls });
+    this.selected = new Map();
+    this.actions = new FileActions(this);
+    this.editor = new FileEditor(this);
+    this.selection = h('div', { class: 'files-selbar', hidden: true });
+    this.path = undefined;
+    this.generation = 0;
+    this.dirKey = `deskway.files.dir.${device.id}`;
+    this.sort = savedSort();
+    this.hidden = store.get(HIDDEN_KEY) === '1';
+    this.notice = notice(null, { tag: 'p', hidden: true });
+    this.breadcrumbs = h('nav', { class: 'files-path', 'aria-label': t('files.path') });
+    scrollSideways(this.breadcrumbs);
+    this.picker = h('input', { type: 'file', multiple: true, hidden: true, onchange: () => {
+      if (this.uploadPath && this.transfers.ready) {
+        this.transfers.uploadTree(Array.from(this.picker.files, (file) => ({
+          path: this.uploadPath, stamp: this.uploadStamp, file,
+        })));
+      }
+      this.uploadPath = this.uploadStamp = undefined;
+      this.picker.value = '';
+    } });
+    this.upload = button(t('files.upload'), () => {
+      this.uploadPath = this.path;
+      this.uploadStamp = this.dir?.stamp;
+      openFilePicker(this.picker);
+    });
+    this.refresh = button(t('files.refresh'), () => this.open(this.path));
+    const actions = iconButton(ICONS.more, { 'aria-label': t('files.actions') });
+    this.menu = dropdown('files:bar', actions, (item) => [
+      item(t('files.home'), () => this.open()),
+      this.listed && !this.roots && item(t('files.mkdir'), () => this.enqueue(() => this.nameDialog(this.path))),
+      this.manager?.ready && item(t('files.showHidden'), () => {
+        this.hidden = !this.hidden;
+        store.set(HIDDEN_KEY, this.hidden ? '1' : '0');
+        this.open(this.path);
+      }, { checked: this.hidden }),
+      this.dir && this.transferable(this.selectedRows()) && item(t('files.compress'), () => this.actions.zip(this.selectedRows())),
+      this.content?.ready && this.transferable(this.selectedRows()) && item(t('files.send'), () => sendToComputer(this, this.selectedRows())),
+    ]);
+    this.menu.el.classList.add('files-menu');
+    this.rows = h('div', { class: 'list plain', role: 'list' });
+    this.tail = h('div', { 'aria-hidden': 'true' });
+    this.empty = emptyState(t('files.empty'));
+    this.empty.setAttribute('role', 'status');
+    this.list = h('div', { class: 'files-list' }, this.rows, this.tail, this.empty);
+    this.el = h('section', { class: 'files-surface', 'aria-label': t('files.label'), hidden: true },
+      h('div', { class: 'files-bar' }, this.breadcrumbs, this.upload, this.refresh, this.menu.el, this.picker),
+      this.selection, this.notice, this.list);
+    // The view arranges itself by its own width, wherever it stands.
+    this.size = new ResizeObserver(([{ contentRect }]) => this.el.toggleAttribute('data-narrow', contentRect.width < NARROW));
+    this.size.observe(this.el);
+    this.observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) this.next();
+    }, { root: this.list, rootMargin: '120px' });
+    this.list.addEventListener('scroll', () => this.entryMenu?.close(), { passive: true });
+    this.bindDrop();
+    this.drawPath();
+    this.showNotice(t('common.loading'));
+    this.update();
+  }
+
+  connect(workspace) {
+    if (this.manager) return;
+    const channel = workspace.openFileManager();
+    const manager = new FileManager(channel, () => {
+      if (this.manager !== manager) return;
+      const closed = channel.readyState === 'closed';
+      if (closed) this.manager = null;
+      this.managerChanged();
+      if (closed && this.workspace === workspace && this.connected()) this.connect(workspace);
+    });
+    this.manager = manager;
+    this.workspace = workspace;
+    if (!this.content) this.createContent();
+  }
+
+  createContent() {
+    const channel = this.workspace.openFileContent();
+    const content = new FileContent(channel);
+    this.content = content;
+    channel.addEventListener('open', () => {
+      if (this.content === content) this.renderSelection();
+    });
+    channel.addEventListener('close', () => {
+      if (this.content !== content) return;
+      this.content = null;
+      this.preview?.reset();
+      this.renderSelection();
+    });
+    return content;
+  }
+
+  async openContent() {
+    if (!this.workspace || !this.manager?.ready) throw shownError('files.disconnected');
+    const content = this.content;
+    return (content?.ready || content?.channel.readyState === 'connecting' ? content : this.createContent()).opened();
+  }
+
+  managerChanged() {
+    const ready = this.manager?.ready;
+    if (ready) this.installManagerControls();
+    this.drawPath();
+    if (!ready) {
+      this.fail();
+      if (!this.el.hidden) this.onContent();
+    } else if (this.started) this.open(this.path, { restore: true });
+    this.update();
+    this.transfers.next();
+    this.onControls();
+  }
+
+  installManagerControls() {
+    this.loadPlaces();
+    if (this.preview) return;
+    this.preview = new FilePreview(this);
+    this.footer = h('footer', { class: 'files-foot', hidden: true });
+    this.searchInput = h('input', { class: 'input', type: 'search', 'aria-label': t('files.search') });
+    this.searchInput.addEventListener('input', () => this.searchInputChanged());
+    this.searchBar = h('div', { class: 'files-search', hidden: true }, this.searchInput,
+      button(t('common.close'), () => this.open(this.path)));
+    this.searchButton = button(t('files.search'), () => {
+      this.searchBar.hidden = false;
+      this.searchInput.placeholder = t('files.searchHere', { folder: this.path.length ? displayName(this.path.at(-1)) : '/' });
+      this.searchInput.focus();
+    });
+    this.sortButton = button(this.sortLabel(), () => {});
+    this.sortMenu = dropdown('files:sort', this.sortButton, (item) =>
+      SORT_FIELDS.flatMap((by) => SORT_DIRECTIONS.map((direction) =>
+        item(this.sortLabel({ by, direction }), () => {
+          this.sort = { by, direction };
+          store.set(SORT_KEY, `${by}:${direction}`);
+          this.sortButton.textContent = this.sortLabel();
+          this.open(this.path);
+        }, { checked: this.sort.by === by && this.sort.direction === direction }))),
+    { minAnchorWidth: true });
+    this.placesMenu = dropdown('files:places', button(t('files.places'), () => {}), (item) => [
+      ...this.placeChoices().map(({ label, path }) => item(label, () => this.open(path))),
+      item(t('files.enterPath'), () => this.pathDialog()),
+    ], { floating: true });
+    this.folderPicker = h('input', { type: 'file', multiple: true, webkitdirectory: '', hidden: true, onchange: () => {
+      const dir = this.folderUploadDir;
+      const files = Array.from(this.folderPicker.files);
+      this.folderPicker.value = '';
+      if (dir && files.length) this.uploadFolder(dir, () => pickedTree(files));
+    } });
+    this.uploadMenu = dropdown('files:upload', button(t('files.upload'), () => {}), (item) => [
+      item(t('files.uploadFiles'), () => this.upload.click()),
+      item(t('files.uploadFolder'), () => {
+        this.folderUploadDir = this.dir;
+        openFilePicker(this.folderPicker);
+      }),
+    ]);
+    const bar = this.breadcrumbs.parentElement;
+    bar.classList.add('files-bar-managed');
+    bar.insertBefore(this.searchButton, this.upload);
+    bar.insertBefore(this.sortMenu.el, this.upload);
+    bar.insertBefore(this.uploadMenu.el, this.upload);
+    bar.append(this.folderPicker);
+    this.el.insertBefore(this.searchBar, this.notice);
+    this.el.append(this.footer, this.preview.el);
+  }
+
+  loadPlaces() {
+    const manager = this.manager;
+    if (this.placesManager === manager) return;
+    this.placesManager = manager;
+    this.places = [];
+    manager.request('places', {}, 'places').then(({ items }) => {
+      if (this.manager !== manager || !manager.ready) return;
+      this.places = items;
+      this.onControls();
+    }).catch(() => {});
+  }
+
+  placeChoices() {
+    return (this.places || []).map(({ path, kind, volume }) => ({
+      path, label: kind === 'drive' ? this.space(volume) || displayName(path[0])
+        : t(kind === 'home' ? 'files.home' : `files.place.${kind}`),
+    }));
+  }
+
+  sortLabel({ by, direction } = this.sort) {
+    return `${t(`files.sort.${by}`)} ${direction === 'asc' ? '↑' : '↓'}`;
+  }
+
+  pathDialog(open = (path) => this.open(path)) {
+    const input = h('input', { class: 'input', required: true });
+    const suggestions = pathSuggestions(input, () => this.manager, this.device.os);
+    const field = h('div', { class: 'path-field' },
+      h('label', { class: 'field-label' }, t('files.path'), input), suggestions.list);
+    formDialog(t('files.enterPath'), null, [field], t('files.open'), async () => {
+      suggestions.clear();
+      const manager = this.manager;
+      if (!manager?.ready) throw shownError('files.disconnected');
+      const { dir } = await manager.request('resolve_dir', { text: input.value }, 'directory');
+      await open(dir.path);
+    }, { onClose: suggestions.clear });
+  }
+
+  space(volume) {
+    if (volume?.free === undefined) return '';
+    return t(volume.total === undefined ? 'files.free' : 'files.freeTotal', {
+      label: safeText(volume.label), free: fmtSize(volume.free), total: fmtSize(volume.total ?? 0),
+    });
+  }
+
+  async uploadFolder(dir, tree) {
+    let cancelled = false;
+    let done = 0;
+    let failed = 0;
+    const items = [];
+    const batch = { complete: (problem) => {
+      if (cancelled) return;
+      if (problem) failed++;
+      done++;
+      const detail = t('files.folderUploadProgress', { done, total: items.length, failed });
+      if (done === items.length) task.finish(detail, failed ? 'bad' : 'ok');
+      else task.update(detail);
+    } };
+    const task = this.transfers.operation(t('files.uploadFolder'), () => {
+      cancelled = true;
+      this.transfers.cancelBatch(batch);
+      task.finish(t('files.transfer.cancelled'));
+    });
+    task.update(t('common.loading'));
+    try {
+      const locate = folderTargets(this.manager, dir);
+      for (const { file, parts } of await tree()) {
+        if (cancelled) return;
+        const target = await locate(parts);
+        if (file) items.push({ file, path: target.path, stamp: target.stamp });
+      }
+      if (cancelled) return;
+      if (!this.transfers.ready) throw shownError('files.disconnected');
+      if (items.length) {
+        task.update(t('files.folderUploadProgress', { done, total: items.length, failed }));
+        this.transfers.uploadTree(items, batch);
+      } else task.finish(t('files.folderUploadProgress', { done: 0, total: 0, failed: 0 }), 'ok');
+      this.uploaded(dir.path);
+    } catch (error) {
+      task.finish(error.message === 'limit' ? t('files.error.limit') : fileErrorText(error), 'bad');
+    }
+  }
+
+  searchInputChanged() {
+    this.cancelSearch();
+    this.clearSelection();
+    const query = this.searchInput.value.trim();
+    if (!query) { this.open(this.path); return; }
+    const search = { dir: this.dir, query };
+    this.generation++;
+    this.search = search;
+    search.timer = setTimeout(() => this.runSearch(search), 250);
+  }
+
+  cancelSearch() {
+    const search = this.search;
+    this.search = null;
+    if (!search) return;
+    clearTimeout(search.timer);
+    search.task?.finish(t('files.transfer.cancelled'));
+    if (search.job !== undefined) void this.manager.request('job_cancel', { job: search.job }).catch(() => {});
+  }
+
+  async runSearch(search) {
+    const manager = this.manager;
+    search.task = this.transfers.operation(t('files.search'), () => this.open(this.path));
+    search.task.update(t('common.loading'));
+    try {
+      this.cursor = undefined;
+      this.rows.replaceChildren();
+      this.preview.reset();
+      this.showNotice(t('common.loading'));
+      ({ job: search.job } = await manager.request('job_start', { op: {
+        kind: 'search', dir: search.dir, query: search.query, hidden: this.hidden,
+      } }, 'job_started'));
+      if (this.search !== search) {
+        void manager.request('job_cancel', { job: search.job }).catch(() => {});
+        return;
+      }
+      for (;;) {
+        const update = await manager.request('job_next', { job: search.job }, 'job_update');
+        if (this.search !== search) return;
+        for (const { dir, row } of update.hits || []) this.rows.append(this.row(row.entry, row, dir, true));
+        const progress = t('files.searchCount', { found: numberText(update.counts.items), checked: numberText(update.counts.checked) });
+        const status = update.stop ? `${progress} · ${t(`files.searchStop.${update.stop}`)}` : progress;
+        this.showNotice(status);
+        if (update.state !== 'running') {
+          search.task.finish(status);
+          break;
+        }
+        search.task.update(status);
+      }
+      search.job = undefined;
+    } catch (error) {
+      search.task.finish(fileErrorText(error), 'bad');
+      if (this.search === search) this.showNotice(fileErrorText(error));
+    }
+  }
+
+  detach() {
+    this.cancelSearch();
+    this.clearSelection();
+    this.editor.close();
+    this.preview?.reset();
+    const manager = this.manager;
+    this.manager = null;
+    manager?.close();
+    manager?.channel?.close();
+    this.content?.channel.close();
+    this.content = null;
+    this.workspace = null;
+    this.fail();
+  }
+
+  get ready() { return !!this.manager?.ready && this.connected(); }
+
+  get canUpload() { return this.ready && this.listed && !this.roots && this.transfers.ready; }
+
+  bindDrop() {
+    const files = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+    this.el.addEventListener('dragover', (e) => {
+      if (!files(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = this.canUpload ? 'copy' : 'none';
+    });
+    this.el.addEventListener('drop', (e) => {
+      if (!files(e)) return;
+      e.preventDefault();
+      if (!this.canUpload) return;
+      const roots = [...e.dataTransfer.items].filter((item) => item.kind === 'file')
+        .map((item) => item.webkitGetAsEntry?.()).filter(Boolean);
+      const files = [...e.dataTransfer.files];
+      this.uploadFolder(this.dir, () => droppedTree(roots, files));
+    });
+  }
+
+  uploaded(path) { return this.refreshFolder(path); }
+
+  refreshFolder(path) {
+    return this.enqueue(() => {
+      if (this.listed && this.path.length === path.length && path.every((part, i) => this.path[i] === part)) {
+        return this.loadFolder(path, { keepContent: true });
+      }
+    });
+  }
+
+  update() {
+    const ready = this.ready;
+    this.upload.hidden = !this.hasCap(CAPS.WORKSPACE);
+    this.upload.disabled = !this.canUpload;
+    this.refresh.disabled = !ready;
+    if (this.preview) {
+      const enhanced = this.manager?.ready;
+      this.searchButton.hidden = !enhanced;
+      this.searchButton.disabled = !this.dir;
+      this.sortMenu.el.hidden = !enhanced;
+      this.uploadMenu.el.hidden = !enhanced || !this.hasCap(CAPS.WORKSPACE);
+      this.uploadMenu.el.querySelector('button').disabled = !this.canUpload;
+      if (!this.uploadMenu.el.hidden) this.upload.hidden = true;
+    }
+    this.menu.el.querySelector('button').disabled = !ready;
+    if (!ready) this.observer.disconnect();
+    if (this.el.hidden || !ready || this.queue) return;
+    if (!this.started) this.open(this.savedFolder(), { restore: true });
+    else if (this.cursor) this.observer.observe(this.tail);
+  }
+
+  show(visible) {
+    const entering = visible && this.el.hidden;
+    this.el.hidden = !visible;
+    if (!visible) {
+      this.observer.disconnect();
+      this.entryMenu?.close();
+      this.menu.close();
+    }
+    if (entering) {
+      this.sort = savedSort(this.sort);
+      const hidden = store.get(HIDDEN_KEY);
+      if (hidden !== null) this.hidden = hidden === '1';
+      if (this.sortButton) this.sortButton.textContent = this.sortLabel();
+      // A pending folder request takes precedence over the saved location on entry.
+      if (this.started && this.ready && !this.pendingFolderOpen) this.open(this.savedFolder() ?? this.path, { restore: true });
+    }
+    this.update();
+  }
+
+  savedFolder() {
+    try {
+      const path = JSON.parse(store.get(this.dirKey));
+      if (Array.isArray(path) && path.every((part) => typeof part === 'string')) return path;
+    } catch { /* An invalid saved path opens the top level. */ }
+  }
+
+  drawPath() {
+    const items = crumbs(this.path || []);
+    const places = this.manager?.ready && this.placesMenu;
+    this.breadcrumbs.replaceChildren(...(places ? [places.el] : []), ...items.flatMap(({ label, path }, i) => [
+      i || places ? h('span', { 'aria-hidden': 'true' }, '›') : null,
+      h('button', {
+        class: 'btn text compact', type: 'button', title: label,
+        'aria-current': i === items.length - 1 && this.path ? 'location' : null,
+        onclick: () => this.open(path),
+      }, h('bdi', {}, label)),
+    ].filter(Boolean)));
+    this.breadcrumbs.scrollLeft = this.breadcrumbs.scrollWidth;
+  }
+
+  open(path, options) {
+    this.cancelSearch();
+    const request = this.enqueue(() => this.loadFolder(path, options));
+    this.pendingFolderOpen = request;
+    return request.finally(() => {
+      if (this.pendingFolderOpen === request) this.pendingFolderOpen = null;
+    });
+  }
+
+  async loadFolder(path, { keepContent = false, restore = false, reveal } = {}) {
+    this.revealEntry = reveal;
+    this.started = true;
+    this.generation++;
+    this.path = path;
+    this.listed = false;
+    this.dir = undefined;
+    this.cancelSearch();
+    this.clearSelection();
+    if (keepContent) this.preview?.resetThumbnails();
+    else {
+      this.editor.close();
+      this.preview?.reset();
+    }
+    if (this.searchBar) this.searchBar.hidden = true;
+    if (this.footer) this.footer.hidden = true;
+    this.upload.disabled = true;
+    this.cursor = undefined;
+    this.entryMenu?.close();
+    this.list.scrollTop = 0;
+    this.rows.replaceChildren();
+    this.drawPath();
+    this.update();
+    this.showNotice(t('common.loading'));
+    await this.load(undefined, restore);
+  }
+
+  next() {
+    if (this.ready && !this.queue && !this.search && this.cursor && !this.el.hidden) return this.enqueue(() => this.load(this.cursor), true);
+  }
+
+  async load(cursor, restore = false) {
+    const generation = this.generation;
+    try {
+      // A reconnect drops the manager until the new one opens.
+      if (!this.manager?.ready) throw shownError('files.disconnected');
+      const result = await this.manager.request('list', { path: this.path, cursor, sort: this.sort, hidden: this.hidden, folders_only: false }, 'listing');
+      if (generation !== this.generation) return;
+      if (!cursor) {
+        this.path = result.dir?.path || [];
+        store.set(this.dirKey, JSON.stringify(this.path));
+        this.dir = result.dir;
+        this.listed = true;
+        this.roots = result.roots === true;
+        this.drawPath();
+      }
+      this.cursor = result.cursor;
+      const revealed = this.revealEntry;
+      const sameEntry = (row) => row.entry.name === revealed?.entry.name;
+      const rows = cursor && revealed ? result.rows.filter((row) => !sameEntry(row)) : result.rows;
+      if (!cursor && revealed && !rows.some(sameEntry)) rows.unshift(revealed);
+      const rendered = rows.map((row) => this.row(row.entry, row, result.dir));
+      this.rows.append(...rendered);
+      if (!cursor && revealed) {
+        const target = rendered[rows.findIndex(sameEntry)];
+        target?.querySelector('.files-check')?.click();
+        target?.scrollIntoView({ block: 'nearest' });
+      }
+      this.footer.replaceChildren(h('span', { class: 'space' }, this.space(result.volume)),
+        t('files.items', { n: numberText(result.count) }));
+      this.footer.hidden = false;
+      this.showNotice('', { empty: !this.cursor && !this.rows.childElementCount });
+    } catch (error) {
+      if (generation !== this.generation) return;
+      this.cursor = undefined;
+      if (cursor && error.why === 'stale') { await this.loadFolder(this.path); return; }
+      if (restore && this.path?.length && ['not_found', 'invalid_path', 'not_regular'].includes(error.why)) {
+        await this.loadFolder([]);
+        return;
+      }
+      this.showNotice(fileErrorText(error));
+    }
+    if (!this.el.hidden) this.onContent();
+  }
+
+  row(entry, managed, dir, search = false) {
+    const name = displayName(entry.name);
+    const actions = this.roots && !search ? ['open'] : entryActions(entry);
+    const path = dir?.path || this.path;
+    const preview = managed?.preview && this.workspace;
+    if (managed && dir) managed.ref = { dir, entry: entry.name, stamp: managed.stamp };
+    const open = () => this.open([...path, entry.name]);
+    const button = iconButton(ICONS.more, { 'aria-label': t('files.entryActions', { name }) });
+    const menu = dropdown(Symbol(), button, (item) => {
+      this.entryMenu = menu;
+      const ref = managed?.ref;
+      const valid = entry.kind === 'file' || entry.kind === 'folder';
+      const downloadable = ref && (entry.kind === 'file' ? this.transfers.ready : entry.kind === 'folder' && this.content?.ready);
+      const archive = entry.kind === 'file' && /[.]zip$/i.test(decodeName(entry.name).value || '');
+      return [
+        actions.includes('open') && item(t('files.open'), open),
+        preview && item(t('files.preview'), () => this.preview.show(managed)),
+        ref && this.editable(managed) && item(t('files.edit'), () => this.editor.open(managed)),
+        downloadable && item(t('files.download'), () => this.actions.download([managed])),
+        this.openable(managed) && item(t('files.openDefault'), () => this.openDefault(ref)),
+        actions.includes('rename') && item(t('common.rename'), () => this.nameDialog(path, entry, ref)),
+        ref && valid && item(t('files.moveTo'), () => this.actions.pick('move', [managed])),
+        ref && valid && item(t('files.copyTo'), () => this.actions.pick('copy', [managed])),
+        ref && valid && item(t('files.compress'), () => this.actions.zip([managed])),
+        ref && archive && item(t('files.extract'), () => this.actions.extract(managed)),
+        ref && valid && this.content?.ready && item(t('files.send'), () => sendToComputer(this, [managed])),
+        ref && actions.includes('delete') && item(t('files.delete'), () => this.actions.remove([managed]), { danger: true }),
+      ];
+    }, { floating: true });
+    const nameText = h('bdi', {}, name);
+    const label = actions.includes('open') || preview
+      ? h('button', { class: 'btn text files-name', type: 'button', title: name, onclick: preview ? () => this.preview.show(managed) : open }, nameText)
+      : h('span', { class: 'files-name', title: name }, nameText);
+    const target = entry.target === undefined ? '' : displayName(entry.target);
+    const checkbox = managed && h('input', { class: 'files-check', type: 'checkbox',
+      'aria-label': t('files.selectEntry', { name }), disabled: !managed.ref,
+      onchange: () => {
+        if (checkbox.checked) this.selected.set(managed.ref.stamp, { row: managed, checkbox });
+        else this.selected.delete(managed.ref.stamp);
+        row.classList.toggle('selected', checkbox.checked);
+        this.renderSelection();
+      } });
+    const row = h('div', { class: managed ? 'list-row dense files-row sel' : 'list-row dense files-row', role: 'listitem' }, checkbox,
+      h('div', { class: 'files-label' }, this.preview?.marker(managed) || entryIcon(entry.kind), label,
+        target ? h('span', { class: 'files-target', title: target }, '→ ', h('bdi', {}, target)) : null),
+      h('div', { class: 'files-meta' }, search ? [crumbs(path).map(({ label }) => label).join(' › '), ' · '] : null,
+        h('span', { class: 'files-kind ' + entry.kind }, t(`files.kind.${entry.kind}`), entry.kind === 'folder' ? '' : ' · '),
+        entry.kind === 'folder' ? null : fmtSize(entry.size),
+        entry.modified === undefined ? null : [' · ', dateTimeText(entry.modified * 1000)]),
+      h('div', { class: 'files-mode' },
+        entry.attributes?.map((attribute) => t('files.attribute.' + attribute)).join(' · ')
+          ?? (entry.mode === undefined ? '' : permissions(entry)),
+        entry.owner === undefined ? null : ['  ', h('bdi', {}, safeText(entry.owner))]),
+      this.roots ? null : menu.el);
+    return row;
+  }
+
+  selectedRows() { return Array.from(this.selected.values(), ({ row }) => row); }
+
+  clearSelection() {
+    for (const { checkbox } of this.selected.values()) {
+      checkbox.checked = false;
+      checkbox.parentElement?.classList.remove('selected');
+    }
+    this.selected.clear();
+    this.renderSelection();
+  }
+
+  transferable(rows) {
+    return rows.length > 0 && rows.every((row) => ['file', 'folder'].includes(row.entry.kind));
+  }
+
+  renderSelection() {
+    const rows = this.selectedRows();
+    this.selection.hidden = !rows.length;
+    if (!rows.length) return;
+    const sum = rows.reduce((size, { entry }) => entry.kind === 'file' ? size + entry.size : size, 0);
+    const total = fmtSize(sum);
+    const valid = this.transferable(rows);
+    const summary = t('files.selected', { n: numberText(rows.length), size: total });
+    const options = [
+      ['download', () => this.actions.download(rows), valid && (rows.length === 1 && rows[0].entry.kind === 'file'
+        ? this.transfers.ready : this.content?.ready)],
+      ['moveTo', () => this.actions.pick('move', rows), valid],
+      ['copyTo', () => this.actions.pick('copy', rows), valid],
+      ['delete', () => this.actions.remove(rows), true],
+      ['clearSelection', () => this.clearSelection(), true],
+    ];
+    this.selection.replaceChildren(h('span', { class: 'files-sel-summary', role: 'status' },
+      summary, rows.some(({ entry }) => entry.kind === 'folder') ? h('small', {}, ' · ', t('files.folderSizesExcluded')) : null),
+    h('div', { class: 'files-sel-actions' }, options.map(([key, run, enabled]) =>
+      h('button', { class: 'btn compact' + (key === 'delete' ? ' danger' : ''), type: 'button', disabled: !enabled, onclick: run },
+        t('files.' + key)))));
+  }
+
+  editable(row) {
+    return !!this.workspace && row?.preview === 'text' && row.entry.size <= 1024 * 1024;
+  }
+
+  download(entry, path, stamp, shareImage = false) {
+    const name = displayName(entry.name);
+    this.transfers.download(path, entry.name, name, decodeName(entry.name).value ?? name, stamp, shareImage ? entry.size : undefined);
+  }
+
+  previewResolved({ dir, row }) {
+    row.ref = { dir, entry: row.entry.name, stamp: row.stamp };
+    return this.preview?.show(row);
+  }
+
+  openable(row) {
+    return !!row?.ref && row.open_default === true;
+  }
+
+  async openDefault(ref) {
+    try { await this.manager.request('open_default', { entry: ref }); }
+    catch (error) { this.showNotice(fileErrorText(error)); }
+  }
+
+  nameDialog(path, entry, ref) {
+    if (!this.ready || !(ref || !entry && this.dir)) return;
+    const seed = entry ? decodeName(entry.name).value : '';
+    const input = h('input', { class: 'input', value: seed && seed === safeText(seed) ? seed : '', required: true });
+    formDialog(t(entry ? 'common.rename' : 'files.mkdir'), null,
+      [h('label', { class: 'field-label' }, t('common.name'), input)], t('common.save'), async () => {
+        if (entry && input.value === seed) return;
+        if (!this.manager?.ready) throw shownError('files.disconnected');
+        if (ref) await this.manager.request('rename', { entry: ref, name: input.value });
+        else await this.manager.request('mkdir', { dir: this.dir, name: input.value }, 'directory');
+        await this.open(this.path);
+      });
+    input.select();
+  }
+
+  enqueue(action, automatic = false) {
+    this.observer.disconnect();
+    const result = (this.queue || Promise.resolve()).then(() => {
+      if (!automatic || this.queue === tail) return action();
+    });
+    const done = () => {
+      if (this.queue === tail) {
+        this.queue = null;
+        this.update();
+      }
+    };
+    const tail = result.then(done, done);
+    this.queue = tail;
+    return result;
+  }
+
+  showNotice(text, { empty = false } = {}) {
+    this.notice.textContent = text;
+    this.notice.hidden = !text;
+    this.empty.hidden = !empty;
+  }
+
+  fail() {
+    this.showNotice(t('files.disconnected'));
+    this.update();
+  }
+
+  destroy() {
+    this.size.disconnect();
+    this.cancelSearch();
+    this.clearSelection();
+    this.editor.close({ discard: true });
+    this.preview?.reset();
+    this.detach();
+    this.observer.disconnect();
+    this.entryMenu?.close();
+    this.menu.close();
+    this.fail();
+  }
+}

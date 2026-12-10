@@ -1,7 +1,7 @@
 import { byId as $, h } from './js/dom.js';
 import { t } from './js/i18n.js';
-import { alignTabs } from './js/shell/tabs.js';
-import { closeDropdown } from './js/views/menu.js';
+import { alignTabs } from './js/ui/terminal/shell/tabs.js';
+import { closeDropdown } from './js/ui/menu.js';
 import { chromeIcon, windowButton } from './window-buttons.js';
 
 export function shellChrome({ titleBar, workspace, send }) {

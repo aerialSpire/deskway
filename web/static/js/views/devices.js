@@ -1,15 +1,17 @@
 // My devices: every device on the account, in two groups: the ones used to control (this phone,
 // a laptop) and the computers being controlled, each group one card. A device's actions are
 // under its ⋯. Each computer row opens its page.
-import { $app, computerIcon, h, svg, iconButton, ICONS, loading, emptyState, listRow } from '../dom.js';
+import { $app } from '../page-roots.js';
+import { h, svg } from '../dom.js';
+import { computerIcon, iconButton, ICONS, loading, emptyState, listRow } from '../ui/controls.js';
 import { t, agoText, currentLang } from '../i18n.js';
 import { api, signedOut } from '../net.js';
 import { withdrawAI } from '../ai-grants.js';
 import { state, navigate } from '../state.js';
-import { dialog, gotIt, nameDialog } from '../dialogs.js';
+import { dialog, gotIt, nameDialog } from '../views/page-dialogs.js';
 import { statusOf, pageHead, updateNote } from './common.js';
 import { addAiClientRow } from './ai-client.js';
-import { dropdown } from './menu.js';
+import { dropdown } from '../ui/menu.js';
 import { accountMenu } from './account.js';
 import { aiDeviceTag } from '../mcp-approval.js';
 

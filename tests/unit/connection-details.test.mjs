@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.document = { getElementById: () => null };
 
-const { panelActions } = await import('../../web/static/js/session/connection-details.js');
+const { panelActions } = await import('../../web/static/js/views/session/connection-details.js');
 
 test('connection details show actions for the path and video readings', () => {
   const direct = { route: 'direct', relayOnly: false, canRelay: true, reprobe: true, hasVideo: true };

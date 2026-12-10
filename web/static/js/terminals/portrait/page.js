@@ -1,16 +1,17 @@
-import { closeDialogs, dialogOpen } from '../../dialogs.js';
-import { computerIcon, h, ICONS, svg } from '../../dom.js';
-import { keyedViews, setAttr, syncChildren } from '../../dom-update.js';
+import { closeDialogs, dialogOpen } from '../../views/page-dialogs.js';
+import { h, svg } from '../../dom.js';
+import { computerIcon, ICONS } from '../../ui/controls.js';
+import { keyedViews, setAttr, syncChildren } from '../../ui/dom-update.js';
 import { t } from '../../i18n.js';
-import { terminalAppIcon, terminalTitle as titleOf } from '../../shell/card.js';
-import { terminalProgress } from '../../terminal-groups.js';
-import { FloatingBar } from '../../session/floating-bar.js';
+import { terminalAppIcon, terminalTitle as titleOf } from '../../ui/terminal/shell/card.js';
+import { terminalProgress } from '../../ui/terminal/terminal-groups.js';
+import { FloatingBar } from '../../ui/floating-bar.js';
 import { pageBar } from '../../ui/page-bar.js';
-import { closeDropdown, dropdown, menuSeparator } from '../../views/menu.js';
-import { backButton, button, programIcon } from './controls.js';
+import { closeDropdown, dropdown, menuSeparator } from '../../ui/menu.js';
+import { backButton, button, programIcon } from '../../ui/terminal/portrait/controls.js';
 import { portraitHome } from './home.js';
 import { backStep } from './model.js';
-import { bufferPicture, portraitOverview } from './overview.js';
+import { bufferPicture, portraitOverview } from '../../ui/terminal/portrait/overview.js';
 
 export function portraitPages({ root, source, files, getWorkspace, input, folded, save, close, rowActions, rename, signal }) {
   let page = 'home';

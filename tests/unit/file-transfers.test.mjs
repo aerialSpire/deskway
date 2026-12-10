@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { FILE_TRANSFER_FRAME as FRAME, FILE_TRANSFER_HEADER as HEADER, FILE_TRANSFER_WINDOW as WINDOW } from '../../web/static/js/proto.js';
-import { chooseDownload, DOWNLOAD_LIMIT } from '../../web/static/js/session/download-file.js';
+import { chooseDownload, DOWNLOAD_LIMIT } from '../../web/static/js/views/session/download-file.js';
 import { Sha256 } from '../../web/static/js/session/sha256.js';
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.document = { getElementById: () => null, createElement() {} };
-const { FileTransfers } = await import('../../web/static/js/session/file-transfers.js');
+const { fileTransferView } = await import('../../web/static/js/views/session/transfer-list.js');
 
 const chunk = FRAME - HEADER;
 const turn = () => new Promise((resolve) => setImmediate(resolve));
@@ -16,8 +16,9 @@ const file = (name, length = 0) => new File([new Uint8Array(length)], name);
 function fixture(uploadManager) {
   const sent = [];
   const refreshed = [];
-  const transfers = new FileTransfers(null, () => !!channel, () => {}, (path) => refreshed.push(path),
-    undefined, uploadManager);
+  const transfers = fileTransferView(null, {
+    connected: () => !!channel, update: () => {}, uploaded: (path) => refreshed.push(path), uploadManager,
+  });
   const connect = () => {
     const next = new EventTarget();
     next.readyState = 'open';
@@ -33,7 +34,7 @@ function fixture(uploadManager) {
   const message = (m) => transfers.receive(JSON.stringify({ id: transfers.current.id, ...m }));
   const ready = (size = transfers.current.size, offset = 0) => message({ t: 'ready', size, offset });
   const frames = () => sent.filter((data) => data instanceof ArrayBuffer);
-  const card = (job) => transfers.list.card(job);
+  const card = (job) => transfers.presentation.card(job);
   return { transfers, sent, refreshed, message, ready, recover, connect, frames, card };
 }
 
@@ -87,7 +88,7 @@ test('batch collision answers apply only to later conflicts in the same batch', 
   for (const choice of ['skip', 'replace']) {
     const f = fixture();
     const prompts = [];
-    f.transfers.list.conflict = (...args) => prompts.push(args);
+    f.transfers.presentation.conflict = (...args) => prompts.push(args);
     const conflict = { t: 'conflict', size: 13, modified: 123 };
     f.transfers.uploadTree(['a', 'b', 'c'].map((name) => file(name)).map((file) => ({ path: [], file, stamp: 's' })));
     f.transfers.uploadTree([file('next batch')].map((file) => ({ path: [], file, stamp: 's' })));
@@ -117,7 +118,7 @@ test('batch collision answers apply only to later conflicts in the same batch', 
 test('a changed destination requires a fresh choice and the row can reopen its question', async () => {
   const f = fixture();
   let question;
-  f.transfers.list.conflict = (job, metadata, many, answer) => { question = { metadata, answer }; };
+  f.transfers.presentation.conflict = (job, metadata, many, answer) => { question = { metadata, answer }; };
   f.transfers.uploadTree([file('a'), file('b')].map((file) => ({ path: [], file, stamp: 's' })));
   f.message({ t: 'conflict', size: 10, modified: 123 });
   question.answer('replace', true);

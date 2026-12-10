@@ -800,30 +800,6 @@ html:has(.shell-view) { color-scheme: light; }
 .shell-files-divider { position: absolute; z-index: 1; inset: 0 100% 0 auto; width: var(--terminal-card-gap); }
 .shell-files-content { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 
-/* Window frames: native caption buttons and resize strips, overlay insets, and tab shapes. */
-html:has(body.windows) { background: var(--frame); }
-.host-terminal { --resize-strip: var(--s1); --fs-shell-brand: calc(var(--fs-title) - var(--s1) / 2); }
-.mac .hbar { padding-right: var(--s3); }
-.pane-dragging #resize-strips > div { pointer-events: none; }
-:where(:root:not([data-touch])) .window-buttons #window-close:hover { background: var(--danger); color: var(--on-accent); }
-.host-terminal .window-buttons .btn.is-hovered { --control-motion: var(--motion-enter); }
-.hbar .window-buttons > button { color: var(--caption-icon-ink); }
-.windows:not(.maximized) { padding-block-start: var(--resize-strip); background: var(--frame); }
-#resize-strips { position: fixed; inset: 0; pointer-events: none; z-index: 3; }
-.maximized #resize-strips, body:has(dialog[open]) #resize-strips { display: none; }
-#resize-strips > div { position: absolute; pointer-events: auto; touch-action: none; }
-[data-direction="north"], [data-direction="south"] { inset-inline: var(--resize-strip); height: var(--resize-strip); }
-[data-direction="east"], [data-direction="west"] { inset-block: var(--resize-strip); width: var(--resize-strip); }
-[data-direction*="-"] { width: var(--resize-strip); height: var(--resize-strip); }
-[data-direction^="north"] { top: 0; }
-[data-direction^="south"] { bottom: 0; }
-[data-direction$="west"] { left: 0; }
-[data-direction$="east"] { right: 0; }
-[data-direction="north"], [data-direction="south"] { cursor: ns-resize; }
-[data-direction="east"], [data-direction="west"] { cursor: ew-resize; }
-[data-direction="north-east"], [data-direction="south-west"] { cursor: nesw-resize; }
-[data-direction="north-west"], [data-direction="south-east"] { cursor: nwse-resize; }
-
 [data-tab-style="window"][data-mac] .shell-brand + .dropdown { margin-inline-start: 0; }
 [data-tab-style="window"][data-mac] .shell-brand + .dropdown::before { display: none; }
 .shell-caption-line { display: none; }
@@ -914,3 +890,106 @@ html:has(body.windows) { background: var(--frame); }
 @media (orientation: portrait) {
   .hbar:has(.shell-computer-picker) .shell-brand { display: none; }
 }
+
+.terminal-search {
+  position: absolute; z-index: 1; top: 0; right: 0; display: flex; align-items: center; gap: var(--s1);
+  width: min(100%, 22rem); padding: var(--s2); border-radius: var(--r-control); background: var(--surface);
+}
+.terminal-search .input { flex: 1; min-width: 0; }
+
+/* The workspace refusal shares the stage in both orientations. */
+.workspace-access {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  display: grid;
+  place-items: safe center;
+  padding: calc(var(--s12) + var(--s5)) var(--s4) var(--s4);
+}
+.workspace-access[hidden] { display: none; }
+.workspace-access-body, .workspace-access > p { width: min(100%, 400px); }
+.workspace-access-body, .workspace-access form { display: grid; gap: var(--s3); }
+.workspace-access :is(h2, p) { margin: 0; }
+
+:is(.stage, .terminal-surface, .pane-body) > .terminal-opening {
+  position: absolute; z-index: 6; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: max-content; max-width: calc(100% - var(--s4)); pointer-events: none;
+}
+.terminal-opening-body .terminal-create { flex-wrap: wrap; }
+.terminal-opening-body .terminal-create > .btn { flex: none; white-space: nowrap; pointer-events: auto; }
+.terminal-opening-body { min-width: 0; display: grid; gap: var(--s1); }
+.terminal-opening-body > small { color: var(--dark-quiet); }
+.terminal-opening-body > progress { width: 100%; accent-color: var(--dark-ink); }
+.pane-body > .pane-terminal-notes { --stack-top: var(--s2); z-index: 3; }
+.stack > .terminal-load-earlier { width: auto; padding-inline: var(--s1); }
+
+/* Keep xterm's canvas and decoration layers below the terminal tools. */
+.pane-body > [data-terminal-touch] { touch-action: none; }
+.terminal-emulator { flex: 1; min-height: 0; touch-action: none; isolation: isolate; }
+/* Keep the box measurable for fitting, and outside the surface so xterm pauses rendering. */
+:is(.terminal-emulator, .pane-body > .emulator).pending { transform: translateX(calc(100% + 1px)); }
+:is(.terminal-emulator, .pane-body > .emulator).unrendered { visibility: hidden; }
+/* Paint the terminal's own draggable slider and keep it visible when viewing earlier output. */
+:is(.terminal-emulator, .pane-body > [data-terminal-touch]) .xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
+  border-inline: calc(var(--s1) + 2px) solid transparent; border-radius: var(--r-box);
+  background: var(--accent-on-dark) padding-box;
+}
+:is(.terminal-surface, .pane-body):has(> .terminal-bottom:not([hidden])) .xterm-scrollable-element > .scrollbar.vertical.invisible {
+  opacity: 1; pointer-events: auto; z-index: 11;
+}
+@media (pointer: coarse) { .terminal-search .input { font-size: var(--fs-subtitle); } }
+.terminal-selection {
+  position: absolute; z-index: 4; inset: 0; display: flex; flex-direction: column; align-items: flex-start;
+  gap: var(--s2);
+}
+.terminal-selection-text {
+  position: relative; flex: 1; min-height: 0; max-width: 100%; overflow: hidden auto; scrollbar-width: none; margin: 0;
+  white-space: pre; direction: ltr; letter-spacing: 0; font-kerning: none; font-variant-ligatures: none; touch-action: pan-y; overflow-anchor: none;
+}
+.terminal-selection-content { display: block; position: relative; }
+.terminal-selection-row { position: absolute; inset-inline: 0; height: 1lh; overflow: clip; }
+.terminal-selection-cell { display: inline-block; vertical-align: top; letter-spacing: normal; }
+.terminal-selection-actions { align-self: flex-end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); }
+.terminal-send-note .terminal-send-files { display: grid; gap: var(--s1); max-height: 7rem; overflow: auto; white-space: normal; overflow-wrap: anywhere; }
+.terminal-bottom { position: absolute; z-index: 2; right: var(--s3); bottom: var(--s3); }
+.menu.terminal-url-menu { z-index: 3; top: auto; right: auto; max-width: min(22rem, 100%); }
+.terminal-url-destination { padding: var(--s2) var(--s3); color: var(--quiet); font-size: var(--fs-caption); overflow-wrap: anywhere; }
+
+:is(.terminal-portrait-home, .terminal-portrait-overview) {
+  position: absolute; z-index: 4; inset: 0;
+  display: flex; flex-direction: column; min-height: 0; background: var(--ground);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+.terminal-portrait-back > svg { width: var(--s3); height: var(--s4); }
+
+.terminal-portrait-menu .menu-item { min-height: var(--h-control); overflow-wrap: anywhere; }
+.terminal-portrait-menu > .stepper { padding: var(--s1) var(--s3); justify-content: space-between; }
+.terminal-portrait-menu > .stepper .btn { --btn-h: var(--h-control); }
+
+.terminal-portrait-tiles {
+  display: grid; flex: 1; align-content: start; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4) var(--s3);
+  padding: var(--s2) var(--s3) var(--s4); min-height: 0; overflow: auto; touch-action: pan-y;
+}
+.terminal-portrait-tile { display: flex; flex-direction: column; align-items: stretch; min-width: 0; padding: 0; }
+.terminal-portrait-picture {
+  position: relative; display: grid; place-items: center; aspect-ratio: 3 / 4; overflow: hidden;
+  border: 1px solid var(--line-strong); border-radius: var(--r-box); background: var(--shell-screen); color: var(--dark-quiet);
+}
+.terminal-portrait-tile[aria-current="true"] .terminal-portrait-picture { outline: 2px solid var(--accent); outline-offset: 2px; }
+.terminal-portrait-picture > pre {
+  position: absolute; inset: var(--s2); margin: 0; font-family: var(--font-mono); font-size: var(--fs-caption);
+  color: var(--dark-ink); text-align: start; transform-origin: top left; scale: .5;
+}
+.terminal-portrait-picture > span { display: grid; place-items: center; gap: var(--s2); padding: var(--s2); font-size: var(--fs-caption); }
+.terminal-portrait-caption { display: flex; align-items: center; gap: var(--s2); min-width: 0; padding-inline: calc(var(--s1) / 2); text-align: start; font-size: var(--fs-item); }
+.terminal-portrait-caption .sidebar-app-icon { width: var(--h-inline-icon); height: var(--h-inline-icon); --row-fill: var(--ground); }
+.terminal-portrait-caption .sidebar-badge { width: 10px; height: 10px; }
+.terminal-portrait-caption .sidebar-badge :is(svg, .terminal-progress) { width: 6px; height: 6px; }
+.terminal-portrait-overview-footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2);
+  padding: var(--s2) var(--s3) max(var(--s2), env(safe-area-inset-bottom) - var(--s3));
+}
+.terminal-portrait-overview-footer > .dropdown { max-width: 100%; }
+.terminal-portrait-overview-footer .picker { max-width: 100%; --btn-pad: var(--s2); }
+.terminal-portrait-pages { display: flex; flex: 1; justify-content: end; overflow-x: auto; }
+.terminal-portrait-page-dot::before { content: ""; width: var(--s2); height: var(--s2); border-radius: 50%; background: var(--faint); }
+.terminal-portrait-page-dot[aria-pressed="true"]::before { background: var(--accent); }

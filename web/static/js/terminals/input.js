@@ -1,9 +1,10 @@
-import { byId as $, h, spinner } from '../dom.js';
-import { Keyboard } from '../session/keyboard.js';
-import { OnscreenKeyboard } from '../session/onscreen-keyboard.js';
-import { TouchTerminal } from '../session/touch-terminal.js';
-import { TerminalNotices } from '../session/terminal-notices.js';
-import { noteCard } from '../session/progress.js';
+import { byId as $, h } from '../dom.js';
+import { spinner } from '../ui/controls.js';
+import { Keyboard, terminalKeyboardSink } from '../views/session/keyboard.js';
+import { OnscreenKeyboard } from '../views/session/onscreen-keyboard.js';
+import { TouchTerminal } from '../ui/terminal/touch-terminal.js';
+import { TerminalNotices } from '../ui/terminal/terminal-notices.js';
+import { noteCard } from '../ui/progress.js';
 
 export function terminalInput({ root, source, files, workspace, signal }) {
   const stage = $('pane-area');
@@ -84,7 +85,7 @@ export function terminalInput({ root, source, files, workspace, signal }) {
       ({ portrait, active } = options);
       if (sinkView !== target()) {
         sinkView = target();
-        keyboard.sink = sinkView?.keyboardSink() ?? idleSink;
+        keyboard.sink = sinkView ? terminalKeyboardSink(sinkView) : idleSink;
       }
       updateMode();
     },

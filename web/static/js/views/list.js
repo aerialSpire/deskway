@@ -1,6 +1,8 @@
 // Home: the account's computers, with their previews and vitals.
-import { $app, h, loading, emptyState, svg, ICONS } from '../dom.js';
-import { holdToOpen } from './hold-menu.js';
+import { $app } from '../page-roots.js';
+import { h, svg } from '../dom.js';
+import { loading, emptyState, ICONS } from '../ui/controls.js';
+import { holdToOpen } from '../ui/hold-menu.js';
 import { openTerminalWindow } from '../windows.js';
 import { t } from '../i18n.js';
 import { state, navigate } from '../state.js';

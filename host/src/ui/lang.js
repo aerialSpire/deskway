@@ -1,6 +1,7 @@
 // The host supplies the language codes and catalogs and persists the selected language.
-import { h, svg, ICONS } from './js/dom.js';
-import { dropdown, languageChoices } from './js/views/menu.js';
+import { h, svg } from './js/dom.js';
+import { ICONS } from './js/ui/controls.js';
+import { dropdown, languageChoices } from './js/ui/menu.js';
 
 export function hostLanguage(holder) {
   const name = h('span', { class: 'lang-name' });

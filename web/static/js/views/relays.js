@@ -1,11 +1,13 @@
-import { $app, h, iconButton, ICONS, loading, copyableCode, copyText, emptyState, listRow } from '../dom.js';
+import { $app } from '../page-roots.js';
+import { h, copyText } from '../dom.js';
+import { iconButton, ICONS, loading, copyableCode, emptyState, listRow } from '../ui/controls.js';
 import { t } from '../i18n.js';
 import { api, signedOut } from '../net.js';
 import { probeRelay } from '../relay-check.js';
 import { state, setView } from '../state.js';
-import { dialog, gotIt, nameDialog } from '../dialogs.js';
+import { dialog, gotIt, nameDialog } from '../views/page-dialogs.js';
 import { pageHead, updateNote, statusOf } from './common.js';
-import { dropdown, menuSeparator } from './menu.js';
+import { dropdown, menuSeparator } from '../ui/menu.js';
 import { accountMenu } from './account.js';
 
 let seq = 0;

@@ -1,16 +1,17 @@
-import { computerIcon, emptyState, h, ICONS, listRow, spinner, svg } from '../../dom.js';
+import { h, svg } from '../../dom.js';
+import { computerIcon, emptyState, ICONS, listRow, spinner } from '../../ui/controls.js';
 import { agoText, t } from '../../i18n.js';
-import { keyedViews, setAttr, setText, syncChildren } from '../../dom-update.js';
+import { keyedViews, setAttr, setText, syncChildren } from '../../ui/dom-update.js';
 import { pageBar } from '../../ui/page-bar.js';
-import { iconOf, terminalAppIcon, terminalTitle } from '../../shell/card.js';
-import { groupActions, terminalStatus } from '../../terminal-groups.js';
-import { nameDialog } from '../../dialogs.js';
-import { WorkspaceAccessCard } from '../../session/workspace-access.js';
-import { dropdown, menuSeparator } from '../../views/menu.js';
-import { holdToOpen } from '../../views/hold-menu.js';
+import { iconOf, terminalAppIcon, terminalTitle } from '../../ui/terminal/shell/card.js';
+import { groupActions, terminalStatus } from '../../ui/terminal/terminal-groups.js';
+import { nameDialog } from '../../views/page-dialogs.js';
+import { WorkspaceAccessCard } from '../../ui/terminal/workspace-access.js';
+import { dropdown, menuSeparator } from '../../ui/menu.js';
+import { holdToOpen } from '../../ui/hold-menu.js';
 import { computerState } from '../picker.js';
 import { portraitSections } from './model.js';
-import { backButton, button } from './controls.js';
+import { backButton, button } from '../../ui/terminal/portrait/controls.js';
 
 const menuOptions = { floating: 'top-layer', className: 'menu-scroll terminal-portrait-menu', keyboard: true };
 const stateLabel = (state) => t('terminal.groupStatus.' + state);

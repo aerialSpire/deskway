@@ -6,8 +6,8 @@ import { createElement, Element, dispatch } from './dom.mjs';
 globalThis.document = { getElementById: () => null, createElement, addEventListener() {} };
 globalThis.matchMedia = () => ({ matches: false });
 
-const { Desktop } = await import('../../web/static/js/session/desktop.js');
-const { Session } = await import('../../web/static/js/session/session.js');
+const { Desktop } = await import('../../web/static/js/views/session/desktop.js');
+const { Session } = await import('../../web/static/js/views/session/session.js');
 
 function desktop(caps) {
   const sent = [];

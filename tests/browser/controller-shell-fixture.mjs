@@ -1,8 +1,8 @@
 import { Terminal } from '/vendor/xterm.mjs';
-import { installAppFeel } from '/js/app-feel.js';
+import { installAppFeel } from '/js/ui/app-feel.js';
 import { FakePeer } from './connection-fakes.mjs';
 import { CAPS, CHANNEL, Control, PROTOCOL_VERSION, Signal, TERMINAL_FRAME } from '/js/proto.js';
-import { emptyLayout, reduceLayout } from '/js/shell/layout.js';
+import { emptyLayout, reduceLayout } from '/js/ui/terminal/shell/layout.js';
 import { terminalId } from '/js/terminals/terminal-ids.js';
 import { connections } from '/js/session/connections.js';
 import { browserAppearance } from '/js/appearance.js';
