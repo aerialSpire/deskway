@@ -31,7 +31,7 @@ test('keyboard image sizing caps the longer edge and preserves aspect ratio', ()
 function setup(view = 'files', { queueWrites = false } = {}) {
   const s = {
     connected: true, hasCap: () => true, caps: new Set(), device: {}, waiting: null,
-    control: { access: {} },
+    control: { access: {}, allowed: true, openTerminal: () => s.connection.pc.createDataChannel() },
     stage: Object.assign(new Element('div'), { hidden: view === 'files', prepend() {} }), stack: new Element('div'), updateRemoteControls() {}, releaseAll() {},
     osk: {},
     get currentView() { return data.currentView; },
@@ -97,7 +97,8 @@ function setup(view = 'files', { queueWrites = false } = {}) {
   };
   const connect = () => {
     const stream = makeChannel();
-    data.useChannels({ terminal: stream.channel });
+    s.connection = { pc: { createDataChannel: () => stream.channel } };
+    s.control = { ...s.control };
     data.active();
     return stream;
   };
@@ -145,12 +146,12 @@ test('fresh admission reattaches an open terminal from Files at its last size', 
 test('fresh admission uses a pending selection before the previous channel finishes closing', (t) => {
   for (const [target, selection] of [[9, { id: 9 }], [null, { new: true }]]) {
     const { terminal, connect } = setup('terminal');
-    t.after(() => terminal.stream?.dispose());
+    t.after(() => terminal.attachment.close());
     const first = connect();
     first.receive({ t: 'opened', id: 7 });
     terminal.select(target);
     assert.equal(terminal.selection, target);
-    assert.equal(first.channel.readyState, 'closing');
+    assert.deepEqual(first.sent.at(-1), { t: 'close' });
     const lateClose = first.channel.onclose;
     const reconnected = connect();
     first.channel.readyState = 'closed';

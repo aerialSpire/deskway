@@ -3,7 +3,6 @@
 import { TerminalMsg as Msg, TERMINAL_FRAME, TERMINAL_INPUT_WINDOW, TERMINAL_OUTPUT_WINDOW, TERMINAL_REPLAY_MAX, validate } from '../proto.js';
 import { Credit } from './credit.js';
 
-const OPEN_TIMEOUT = 15_000;
 const SLOW_INPUT_AFTER = 500;
 const SHOW_SLOW_INPUT_FOR = 300;
 
@@ -20,14 +19,13 @@ export const terminalEvent = (message) => terminalEvents[message.t];
 
 export class TerminalChannel {
   constructor(channel, write, status, releaseReceipt = () => false, replayGzip = () => false,
-    { openingProgress, onOpenTimeout, onInputPending } = {}) {
+    { openingProgress, onInputPending } = {}) {
     this.channel = channel;
     this.write = write;
     this.status = status;
     this.releaseReceipt = releaseReceipt;
     this.replayGzip = replayGzip;
     this.openingProgress = openingProgress;
-    this.onOpenTimeout = onOpenTimeout;
     this.onInputPending = onInputPending;
     this.phase = 'ready';
     this.outputCredit = new Credit(TERMINAL_OUTPUT_WINDOW);
@@ -45,44 +43,25 @@ export class TerminalChannel {
   get attached() { return !this.disposed && this.phase === 'running'; }
   get running() { return this.attached && !this.replayPending && !this.closing && !this.releasing; }
 
-  watchOpen(watch) {
-    this.watchingOpen = watch;
-    this.updateOpenDeadline();
-  }
-
-  updateOpenDeadline() {
-    if (!this.onOpenTimeout) return;
-    let phase;
-    if (this.watchingOpen && !this.disposed) {
-      if (this.releasing) phase = 'releasing';
-      else if (this.phase === 'opening') phase = 'opening';
-      else if (this.phase === 'ready' && this.channel.readyState === 'connecting') phase = 'connecting';
-    }
-    if (phase === this.openDeadlinePhase) return;
-    clearTimeout(this.openTimer);
-    this.openDeadlinePhase = phase;
-    if (phase) this.openTimer = setTimeout(() => {
-      this.openDeadlinePhase = undefined;
-      this.onOpenTimeout(phase);
-    }, OPEN_TIMEOUT);
-  }
-
   send(m) {
     if (this.channel.readyState !== 'open') return false;
     this.channel.send(JSON.stringify(m));
     return true;
   }
 
-  size(rows, cols, target, take, holderRev, group, replayLimit) {
+  size(rows, cols, target, take) {
     if (this.phase !== 'ready' && !this.attached) return false;
     const size = `${rows}:${cols}`;
     if (this.lastSize === size) return false;
-    const message = this.attached ? { t: Msg.RESIZE, rows, cols }
-      : { t: Msg.OPEN, rows, cols, ...(target === null ? { new: true, group } : { id: target,
-        ...(take && target !== undefined ? { take: true, holder_rev: holderRev } : {}) }),
-        ...(replayLimit === undefined ? {} : { replay_limit: replayLimit }) };
-    if (this.phase === 'ready') return this.start(message);
-    if (!this.send(message)) return false;
+    if (this.phase === 'ready') return this.start({ t: Msg.OPEN, rows, cols,
+      ...(target === null ? { new: true } : { id: target, ...(take && target !== undefined ? { take: true } : {}) }),
+    });
+    return this.resize(rows, cols);
+  }
+
+  resize(rows, cols) {
+    const size = `${rows}:${cols}`;
+    if (size === this.lastSize || !this.send({ t: Msg.RESIZE, rows, cols })) return false;
     this.lastSize = size;
     return true;
   }
@@ -91,7 +70,6 @@ export class TerminalChannel {
     if (this.phase !== 'ready' || !this.send(message)) return false;
     this.lastSize = message.rows + ':' + message.cols;
     this.phase = 'opening';
-    this.updateOpenDeadline();
     this.openingProgress?.();
     return true;
   }
@@ -216,7 +194,6 @@ export class TerminalChannel {
         catch { this.protocolError(); return; }
       }
       this.phase = 'running';
-      this.updateOpenDeadline();
       this.id = m.id;
       this.replayTotal = replay;
       this.replayLeft = replay;
@@ -321,7 +298,6 @@ export class TerminalChannel {
   finish(result) {
     if (this.phase === 'done') return;
     this.phase = 'done';
-    this.updateOpenDeadline();
     this.closing = false;
     this.stopInput();
     this.result = result;
@@ -358,7 +334,6 @@ export class TerminalChannel {
     this.channel.onclose = () => this.finishLeaving();
     if (sent && expectReceipt && this.releaseReceipt()) {
       this.releasing = true;
-      this.updateOpenDeadline();
       this.stopInput();
       return;
     }
@@ -383,7 +358,6 @@ export class TerminalChannel {
 
   dispose() {
     this.disposed = true;
-    this.updateOpenDeadline();
     this.closeGzip();
     this.onLeft = null;
     this.stopInput();

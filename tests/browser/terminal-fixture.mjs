@@ -41,7 +41,7 @@ const attach = params.has('attach');
 // the actual view, emulator and keyboard, with the same elements and styles as the session.
 const s = {
   root, stage, stack, device, connected: true,
-  get caps() { return this.control.caps; }, get replayGzip() { return this.control.replayGzip; }, currentView: 'terminal',
+  get caps() { return this.control.caps; }, currentView: 'terminal',
   notice: stack.firstElementChild, waiting: null,
   get blocked() { return this.content.blocked; },
   hasCap: Session.prototype.hasCap,
@@ -87,7 +87,7 @@ const channel = {
     frames.push(frame);
     if (frame.t === 'open' || frame.t === 'resize') sizes.push([frame.rows, frame.cols]);
   },
-  close() { this.readyState = 'closed'; this.onclose(); },
+  close() { this.readyState = 'closed'; this.onclose?.(); },
 };
 const receive = (data) => terminal.stream.channel.onmessage({ data: data instanceof ArrayBuffer ? data
   : typeof data === 'string' ? encoder.encode(data).buffer : JSON.stringify(data) });
@@ -106,12 +106,13 @@ terminal.bind();
 Session.prototype.bindPage.call(s);
 // The test page navigates between cases without a connected session to leave.
 window.removeEventListener('beforeunload', s.onLeavePage);
-terminal.useChannels({ terminal: channel });
+s.connection.pc.createDataChannel = () => channel;
+terminal.resume();
 if (attach) {
   s.onFirstContent = () => { root.dataset.laidOut = ''; };
   data.show('terminal');
 }
-terminal.loading = terminal.load();
+terminal.loading ??= terminal.load();
 await terminal.loading;
 await document.fonts.ready;
 terminal.fit();
@@ -379,14 +380,14 @@ window.fixture = {
     terminal.el.remove();
     try { terminal.mountEmulator(); }
     finally { stage.prepend(terminal.el); }
-    terminal.reveal();
+    terminal.revealOutput();
   },
   openChannel() { channel.readyState = 'open'; channel.onopen(); },
   takeover(allowed) { s.takeover = allowed; },
   returnTo(id) {
     s.connection.pc.createDataChannel = () => ({ ...channel, readyState: 'open' });
     terminal.select(id);
-    this.openChannel();
+    terminal.resume();
   },
   switchTerminal(id) {
     s.connection.pc.createDataChannel = () => ({ ...channel, readyState: 'open' });
@@ -395,18 +396,14 @@ window.fixture = {
     terminal.stream.channel.onmessage({ data: JSON.stringify({ t: 'opened', id }) });
   },
   hello(browserGzip, hostGzip) {
-    const previous = s.control;
-    s.control = connectWorkspace();
-    s.workspace = { terminal, active: () => terminal.active(), applyCaps: () => terminal.active() };
+    const negotiated = new WorkspaceChannel(s.connection);
     const decoder = window.DecompressionStream;
     if (!browserGzip) window.DecompressionStream = undefined;
-    try { Session.prototype.onState.call(s, { state: 'active' }); }
+    try { negotiated.hello(); }
     finally { window.DecompressionStream = decoder; }
-    Session.prototype.onHostMessage.call(s, JSON.stringify({ t: Control.HELLO, version: PROTOCOL_VERSION,
-      caps: [CAPS.WORKSPACE, ...(hostGzip ? [CAPS.REPLAY_GZIP] : [])] }));
-    const { replayGzip } = s.control;
-    s.control = Object.assign(previous, { replayGzip });
-    s.workspace = data;
+    negotiated.dispatch({ t: Control.HELLO, version: PROTOCOL_VERSION,
+      caps: [CAPS.WORKSPACE, ...(hostGzip ? [CAPS.REPLAY_GZIP] : [])] });
+    s.control.replayGzip = negotiated.replayGzip;
   },
   openKeyboard: () => s.osk.toggle(true),
   prepareImages() {

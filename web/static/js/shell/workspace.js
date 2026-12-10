@@ -114,7 +114,7 @@ export function shellWorkspace({ source, env }) {
   function closeWindow() { checkpoint(); env.chrome.close(); }
 
   function recordPaneOutput(pane, row) {
-    if (document.hidden || !pane.terminal.running || !row || busy(row)) return false;
+    if (document.hidden || !pane.terminal.running || (pane.touch && !pane.touch.revealed) || !row || busy(row)) return false;
     if (!recordShownOutput(lastShown, row)) return false;
     shownOutputDirty = true;
     return true;
@@ -219,6 +219,7 @@ export function shellWorkspace({ source, env }) {
       panes.delete(previous);
       pane.id = id;
       panes.set(id, pane);
+      created.delete(previous);
       if (!status(id)) created.add(id);
       pending = undefined;
       change(previous === null ? { ...pane.target, type: 'open', id }
@@ -226,6 +227,10 @@ export function shellWorkspace({ source, env }) {
       reconcile();
     },
     changed(pane, reason) {
+      if (reason === 'progress') {
+        if (focused() === pane) env.focusChanged?.({ row: status(pane.id), pane });
+        return;
+      }
       if (reason === 'failed') {
         if (pending === pane) pending = undefined;
         if (pane.id === null) {
@@ -244,7 +249,7 @@ export function shellWorkspace({ source, env }) {
         paneView.renderPaneHeading(pane, row);
         sidebar.render();
       }
-      if (focused() === pane && (!env.canFocus || env.canFocus()) && !pane.nameField && !search.term && !document.querySelector('dialog[open]')) pane.term.focus();
+      if (pane.term && focused() === pane && (!env.canFocus || env.canFocus()) && !pane.nameField && !search.term && !document.querySelector('dialog[open]')) pane.term.focus();
     },
     ended(pane, reason) {
       tabs.updateCloseTab();
@@ -273,6 +278,7 @@ export function shellWorkspace({ source, env }) {
     if (drag.current?.pane === pane) drag.end();
     paneView.remove(pane);
     panes.delete(pane.id);
+    if (pane.provisional) created.delete(pane.id);
   }
 
   function open({ direction, pane = focused(), group, chosen } = {}) {
@@ -281,7 +287,13 @@ export function shellWorkspace({ source, env }) {
     const computer = env.targetComputer?.({ direction, pane: status(pane?.id), group, chosen });
     if (env.targetComputer && !computer) return;
     const tab = pane ? paneTab(layout, pane.id) : selected();
-    pending = paneView.create(null, { tab: tab?.id, focus: pane?.id ?? tab?.focus, direction, group, computer }, paneEvents);
+    const target = { tab: tab?.id, focus: pane?.id ?? tab?.focus, direction, group, computer };
+    if (!env.paneTree) { pending = paneView.create(null, target, paneEvents); return; }
+    const id = nextProvisionalId();
+    pending = paneView.create(id, target, paneEvents);
+    panes.set(id, pending);
+    created.add(id);
+    change({ ...target, type: 'open', id });
   }
 
   function selectGroupTerminal(row, { takeIfHeld = true } = {}) {
@@ -328,7 +340,8 @@ export function shellWorkspace({ source, env }) {
   function render({ revealTab = true } = {}) {
     const tab = selected();
     const { tree, zoomChange } = deck.begin(tab);
-    const visible = new Set(tab ? leaves(tree) : []);
+    const shown = env.paneTree ? env.paneTree(tree, tab?.focus) : tree;
+    const visible = new Set(shown ? leaves(shown) : []);
     if (env.canOpen) $('add').disabled = !env.canOpen(status(focused()?.id));
     if (empty) {
       empty.hidden = first;
@@ -340,13 +353,14 @@ export function shellWorkspace({ source, env }) {
       if (!paneTab(layout, pane.id) && !closing.has(pane.id)) disconnect(pane);
     }
     for (const { tree } of layout.tabs) for (const id of leaves(tree)) {
-      if (!panes.has(id)) panes.set(id, paneView.create(id, undefined, paneEvents));
+      if (!panes.has(id) && (!env.paneTree || visible.has(id))) panes.set(id, paneView.create(id, undefined, paneEvents));
       const pane = panes.get(id), row = status(id);
+      if (!pane) continue;
       if (visible.has(id)) recordPaneOutput(pane, row);
       if (paneView.update(pane, row, visible.has(id)) && id === tab?.focus) untaken = pane;
     }
     tabs.updateCloseTab();
-    deck.render(tab, tree, zoomChange);
+    deck.render(shown && tab, shown, zoomChange);
     const hidden = zoom.hidden(tab);
     zoom.showDock(tabs.iconsOf(hidden), { peekLabel: t('terminal.zoom_show_hidden', { count: hidden.length }),
       restoreLabel: actionName('zoom_pane_out'), restoreHint: actionTitle('zoom_pane_out', 'zoom_pane') });
@@ -423,7 +437,7 @@ export function shellWorkspace({ source, env }) {
     for (const id of closing) if (!live.has(id)) closing.delete(id);
     for (const id of created) if (live.has(id)) created.delete(id);
     for (const id of dismissed) if (!live.has(id)) dismissed.delete(id);
-    if (pending) return;
+    if (pending && !env.paneTree) return;
     if (first && env.initialLayout) {
       if (!layout.tabs.length && !restoredLayout) {
         const initial = env.initialLayout(rows);

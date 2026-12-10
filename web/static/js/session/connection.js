@@ -147,7 +147,7 @@ export class Connection {
       if (this.offersAudio) this.audioTransceiver = pc.addTransceiver('audio', { direction: 'recvonly' });
     }
     this.channels = this.mode === 'data'
-      ? { input, terminal: pc.createDataChannel('terminal') }
+      ? { input }
       : { input, move: pc.createDataChannel('move', { ordered: false, maxRetransmits: 0 }), file: pc.createDataChannel('file') };
     this.emit('channels', this.channels);
     input.addEventListener('open', () => this.onChannelOpen());

@@ -208,7 +208,6 @@ export class Session {
     this.inputChannel = channels.input;
     channels.input.onmessage = (e) => { if (!connection.ended) this.onHostMessage(e.data); };
     this.desktop?.useChannels(channels);
-    if (channels.terminal) this.workspace?.useChannels({ terminal: this.control.openTerminal() });
   }
 
   // The stage explains what is being waited for. Only a change of connection state starts or
@@ -341,7 +340,6 @@ export class Session {
 
   // Capabilities for the open session, from the control-channel hello.
   get caps() { return this.control?.caps; }
-  get replayGzip() { return this.control?.replayGzip; }
   hasCap(cap) { return !!this.caps && this.caps.has(cap); }
   get takeover() { return this.hasCap(CAPS.WORKSPACE); }
 
