@@ -31,47 +31,61 @@ test('host terminal IME stays at the settled cursor during output and follows af
     if (document.activeElement !== term.textarea || term.textarea.inert) throw new Error('Host textarea is not focusable');
     const textarea = term.textarea;
     const preedit = term.element.querySelector('.composition-view');
-    // Pace the output within the quiet interval to sample the anchor while the screen is busy.
-    const pause = () => new Promise((resolve) => setTimeout(resolve, 30));
+    // Drive the quiet deadline independently of Chrome's scheduling under load.
+    const set = window.setTimeout, clear = window.clearTimeout;
+    const quiet = new Map();
+    window.setTimeout = (run, delay, ...args) => {
+      if (delay !== 150) return set(run, delay, ...args);
+      const id = Symbol();
+      quiet.set(id, () => run(...args));
+      return id;
+    };
+    window.clearTimeout = (id) => typeof id === 'symbol' ? quiet.delete(id) : clear(id);
+    const settle = () => {
+      if (quiet.size !== 1) throw new Error('Expected one cursor quiet deadline, got ' + quiet.size);
+      const [[id, run]] = quiet;
+      quiet.delete(id);
+      run();
+    };
     const position = (el) => [parseFloat(el.style.left), parseFloat(el.style.top)];
     const both = () => [position(textarea), position(preedit)];
     const expected = (col, row) => {
       const screen = term.element.querySelector('.xterm-screen').getBoundingClientRect();
       return [col * screen.width / term.cols, row * screen.height / term.rows];
     };
-    const at = (el, col, row) => position(el).every((value, i) => Math.abs(value - expected(col, row)[i]) < 1);
-    const waitAt = async (col, row, elements = [textarea]) => {
-      for (let frame = 0; frame < 120; frame++) {
-        if (elements.every((el) => at(el, col, row))) return;
-        await new Promise(requestAnimationFrame);
-      }
-      throw new Error('IME position did not settle');
-    };
     const compose = (type, data) => textarea.dispatchEvent(new CompositionEvent(type, { data }));
-    const move = (col, row) => new Promise((resolve) => term.write('\\x1b[' + (row + 1) + ';' + (col + 1) + 'H', resolve));
-    await move(6, 2);
-    await waitAt(6, 2);
-    const idle = position(textarea);
-    await move(1, 9);
-    await pause();
-    const busy = position(textarea);
-    compose('compositionstart');
-    compose('compositionupdate', '中文');
-    const composing = [both()];
-    for (let i = 0; i < 7; i++) {
-      await move(10 + i, 12);
-      await pause();
-      composing.push(both());
+    const move = async (col, row) => {
+      await new Promise((resolve) => {
+        const parsed = term.onWriteParsed(() => { parsed.dispose(); resolve(); });
+        term.write('\\x1b[' + (row + 1) + ';' + (col + 1) + 'H');
+      });
+      await new Promise(requestAnimationFrame);
+    };
+    try {
+      await move(6, 2);
+      settle();
+      const idle = position(textarea);
+      await move(1, 9);
+      const busy = position(textarea);
+      compose('compositionstart');
+      compose('compositionupdate', '中文');
+      const composing = [both()];
+      for (let i = 0; i < 7; i++) {
+        await move(10 + i, 12);
+        composing.push(both());
+      }
+      settle();
+      const followed = both();
+      compose('compositionend', '中文');
+      await move(4, 3);
+      const endedBusy = position(textarea);
+      settle();
+      return { idle, busy, composing, followed, endedBusy, endedQuiet: position(textarea),
+        expected: [expected(6, 2), expected(16, 12), expected(4, 3)] };
+    } finally {
+      window.setTimeout = set;
+      window.clearTimeout = clear;
     }
-    await waitAt(16, 12, [textarea, preedit]);
-    const followed = both();
-    compose('compositionend', '中文');
-    await move(4, 3);
-    await pause();
-    const endedBusy = position(textarea);
-    await waitAt(4, 3);
-    return { idle, busy, composing, followed, endedBusy, endedQuiet: position(textarea),
-      expected: [expected(6, 2), expected(16, 12), expected(4, 3)] };
   })()`);
   const [start, afterOutput, afterEnd] = positions.expected;
   const near = (actual, expected) => actual.forEach((value, i) => assert.ok(Math.abs(value - expected[i]) < 1,
