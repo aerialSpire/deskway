@@ -14,8 +14,11 @@ function input(page, finger) {
   const activate = async (selector) => {
     const at = await point(selector);
     if (!finger) return click(page, at);
+    // The browser sends the click after the touch command has returned.
+    await page.eval(`tapped = false; document.addEventListener('click', () => { tapped = true; }, { capture: true, once: true })`);
     await touch(page, 'touchStart', [at]);
     await touch(page, 'touchEnd', []);
+    await page.until('tapped', 'tap clicks ' + selector);
   };
   const { press } = keyboardOf(page);
   const key = async (code, windowsVirtualKeyCode) => {
@@ -142,6 +145,8 @@ test('library menus, dialogs and terminal controls own focus, dismissal and inpu
   const [x, y] = await point('#divider');
   await touch(page, 'touchStart', [[x, y]]);
   await touch(page, 'touchMove', [[x + 36, y]]);
+  // Lifting a moving finger starts a fling, and Chrome gives the next tap to ending it.
+  await new Promise((resolve) => setTimeout(resolve, 250));
   await touch(page, 'touchEnd', []);
   assert.deepEqual(await page.eval('components.events.at(-1)'), ['split', x + 36]);
 
