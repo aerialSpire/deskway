@@ -23,7 +23,7 @@ use crate::platform::pty::{PtyEvent, PtyEvents, OUTPUT_FRAMES};
 use crate::platform::WorkspaceState;
 use crate::workspace::BrowserState;
 use crate::session::SessionUpdate;
-use super::{replay::{History, Presentation}, Notify, Replay};
+use super::{osc::{OutputScanner, ScannedOutput}, replay::{History, Presentation}, Notify, Replay};
 use super::groups::{Assignment, Change, GroupSettings, Workspace};
 use super::status_rules::{Rules, StatusTracker};
 use crate::terminal_send::{PendingOffers, Token};
@@ -326,6 +326,12 @@ impl Shared {
                 let count = state.terminals.len();
                 let now = Instant::now();
                 let (more, deadline, changed) = state.drain_left(now);
+                let mut writing = false;
+                for kept in state.terminals.values_mut() {
+                    if matches!(kept.place, Place::Attached { .. }) {
+                        writing |= kept.shell.write_replies().unwrap_or(false);
+                    }
+                }
                 let live = (state.last_id, state.terminals.len());
                 if live != cohort {
                     self.refresh_group_order(&mut state);
@@ -352,7 +358,7 @@ impl Shared {
                         }
                     }
                 }
-                (more, deadline.into_iter().chain(presentation_deadline).min())
+                (more || writing, deadline.into_iter().chain(presentation_deadline).min())
             };
             if more {
                 thread::yield_now();
@@ -1219,6 +1225,7 @@ impl State {
         };
         #[cfg(desktop_host)]
         kept.shell.pty.set_workspace_unlock(false);
+        kept.shell.typed = 0;
         kept.shell.pty.set_attached(false);
         eprintln!("{}", tf("terminal.left", &[("name", kept.last.name_for_log()), ("reason", why.reason().as_str().into())]));
         kept.place = Place::Left(Left { at: now, wall: unix_seconds(wall), reserved_until, reserved_session });
@@ -1362,13 +1369,15 @@ impl Kept {
     }
 
     fn drain(&mut self) -> Result<bool, Closed> {
-        let output = self.shell.output(usize::MAX, |_| Ok(true));
+        let output = self.shell.write_replies().and_then(|wrote| {
+            self.shell.output(usize::MAX, |_| Ok(true)).map(|(bytes, exit)| (wrote || bytes > 0, exit))
+        });
         if self.shell.offers.clear() && self.pane.is_some() {
             self.send_unavailable = true;
             self.wake_pane();
         }
         match output {
-            Ok((bytes, None)) => Ok(bytes > 0),
+            Ok((progress, None)) => Ok(progress),
             Ok((_, Some(code))) => Err(Closed::Exit(code)),
             Err(_) => Err(Closed::Io),
         }
@@ -1399,11 +1408,20 @@ fn unix_seconds(wall: SystemTime) -> u64 {
     wall.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
 }
 
+enum OutputEvent {
+    Bytes(ScannedOutput, Option<String>),
+    End(Vec<u8>, Option<PtyEvent>),
+}
+
 pub(super) struct Shell {
     // Drop the receiver before the PTY so a reader blocked on the bounded queue can exit.
-    events: Receiver<PtyEvent>,
+    events: Receiver<OutputEvent>,
+    replies: Receiver<Vec<u8>>,
+    reply: Vec<u8>,
+    reply_offset: usize,
+    pub(super) typed: usize,
     ready: Arc<AtomicBool>,
-    pending: Option<PtyEvent>,
+    pending: Option<OutputEvent>,
     offset: usize,
     pub(super) pty: Box<dyn Pty>,
     pub(super) replay: History,
@@ -1417,11 +1435,25 @@ pub(super) struct Shell {
 impl Shell {
     fn new(OpenedPty { mut pty, directory }: OpenedPty, wake: SyncSender<()>, rules: Arc<Rules>, token: Token) -> io::Result<Self> {
         let (sender, events) = mpsc::sync_channel(OUTPUT_FRAMES);
+        let (send_reply, replies) = mpsc::sync_channel(OUTPUT_FRAMES);
+        let mut scanner = OutputScanner::default();
         let writable = wake.clone();
         let ready = Arc::new(AtomicBool::new(false));
         let (output_ready, write_ready) = (ready.clone(), ready.clone());
         pty.listen(PtyEvents {
             output: Box::new(move |event| {
+                let event = match event {
+                    PtyEvent::Bytes(bytes, cwd) => {
+                        let mut reply = String::new();
+                        let output = scanner.scan(&bytes, &mut reply);
+                        if !reply.is_empty() {
+                            if send_reply.send(reply.into_bytes()).is_err() { return false; }
+                            let _ = wake.try_send(());
+                        }
+                        OutputEvent::Bytes(output, cwd)
+                    }
+                    end => OutputEvent::End(scanner.finish(), Some(end)),
+                };
                 if sender.send(event).is_err() { return false; }
                 output_ready.store(true, Ordering::Relaxed);
                 let _ = wake.try_send(());
@@ -1434,7 +1466,7 @@ impl Shell {
         })?;
         let mut presentation = Presentation::default();
         presentation.cwd = Some(directory.to_string_lossy().into_owned());
-        Ok(Self { events, ready, pending: None, offset: 0, pty, replay: History::default(),
+        Ok(Self { events, replies, reply: Vec::new(), reply_offset: 0, typed: 0, ready, pending: None, offset: 0, pty, replay: History::default(),
             presentation, status: StatusTracker::new(rules), offers: PendingOffers::new(token),
             workspace: Workspace::new(directory), output_at: None })
     }
@@ -1453,44 +1485,80 @@ impl Shell {
         self.status.is_active() || self.output_at.is_some_and(|at| now.saturating_duration_since(at) < Duration::from_secs(10))
     }
 
-    pub(super) fn output(&mut self, capacity: usize, send: impl FnOnce(&[u8]) -> anyhow::Result<bool>) -> anyhow::Result<(usize, Option<i32>)> {
-        if self.pending.is_none() {
-            self.pending = match self.events.try_recv() {
-                Ok(event) => Some(event),
-                Err(TryRecvError::Empty) => None,
-                Err(TryRecvError::Disconnected) => return Err(io::Error::from(io::ErrorKind::BrokenPipe).into()),
-            };
+    pub(super) fn write_replies(&mut self) -> anyhow::Result<bool> {
+        if self.typed != 0 { return Ok(false); }
+        if self.reply.is_empty() {
+            let Ok(reply) = self.replies.try_recv() else { return Ok(false) };
+            self.reply = reply;
         }
-        match self.pending.as_ref() {
-            Some(PtyEvent::Bytes(data, cwd)) if capacity > 0 => {
-                let end = self.offset + capacity.min(data.len() - self.offset);
-                let bytes = &data[self.offset..end];
+        match self.pty.write_reply(&self.reply[self.reply_offset..]) {
+            Ok(n) => {
+                self.reply_offset += n;
+                if self.reply_offset == self.reply.len() {
+                    self.reply.clear();
+                    self.reply_offset = 0;
+                }
+                Ok(n != 0)
+            }
+            Err(e) if super::retry(&e) => Ok(false),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    pub(super) fn reply_pending(&self) -> bool { !self.reply.is_empty() }
+
+    pub(super) fn output(&mut self, capacity: usize, mut send: impl FnMut(&[u8]) -> anyhow::Result<bool>) -> anyhow::Result<(usize, Option<i32>)> {
+        loop {
+            if self.pending.is_none() {
+                self.pending = match self.events.try_recv() {
+                    Ok(event) => Some(event),
+                    Err(TryRecvError::Empty) => return Ok((0, None)),
+                    Err(TryRecvError::Disconnected) => return Err(io::Error::from(io::ErrorKind::BrokenPipe).into()),
+                };
+            }
+            let event = self.pending.as_mut().unwrap();
+            let (data, signals) = match event {
+                OutputEvent::Bytes(output, _) => (&output.bytes, Some(&mut output.signals)),
+                OutputEvent::End(tail, _) => (&*tail, None),
+            };
+            let end = self.offset + capacity.min(data.len() - self.offset);
+            let bytes = &data[self.offset..end];
+            if bytes.is_empty() && end < data.len() { return Ok((0, None)); }
+            if !bytes.is_empty() {
                 if !send(bytes)? { return Ok((0, None)); }
                 self.output_at = Some(Instant::now());
-                self.presentation.append(bytes, unix_seconds(SystemTime::now()),
+                let signals = signals.into_iter().flat_map(|signals| {
+                    std::iter::from_fn(move || {
+                        signals.front().is_some_and(|(at, _)| *at <= end).then(|| signals.pop_front().unwrap().1)
+                    })
+                });
+                self.presentation.append(signals, unix_seconds(SystemTime::now()),
                     |title, notice, bell, new_notice| self.status.observe(title, notice, bell, new_notice),
                     |raw| self.offers.observe(raw),
                 );
                 self.replay.append(bytes);
-                let sent = bytes.len();
-                self.offset = end;
-                if end == data.len() {
-                    if cwd.is_some() { self.presentation.cwd.clone_from(cwd); }
-                    self.pending = None;
-                    self.offset = 0;
-                    self.pty.consumed();
+            }
+            let sent = bytes.len();
+            self.offset = end;
+            if end == data.len() {
+                match event {
+                    OutputEvent::Bytes(_, cwd) => {
+                        if cwd.is_some() { self.presentation.cwd.clone_from(cwd); }
+                        self.pending = None;
+                        self.offset = 0;
+                        self.pty.consumed();
+                    }
+                    OutputEvent::End(_, event) if sent == 0 => {
+                        return match event.take().unwrap() {
+                            PtyEvent::Exit(code) => Ok((0, Some(code))),
+                            PtyEvent::Error(error) => Err(error.into()),
+                            PtyEvent::Bytes(..) => unreachable!(),
+                        };
+                    }
+                    OutputEvent::End(..) => {}
                 }
-                Ok((sent, None))
             }
-            Some(PtyEvent::Exit(_)) => {
-                let Some(PtyEvent::Exit(code)) = self.pending.take() else { unreachable!() };
-                Ok((0, Some(code)))
-            }
-            Some(PtyEvent::Error(_)) => {
-                let Some(PtyEvent::Error(error)) = self.pending.take() else { unreachable!() };
-                Err(error.into())
-            }
-            _ => Ok((0, None)),
+            if sent != 0 { return Ok((sent, None)); }
         }
     }
 }
@@ -1695,6 +1763,7 @@ mod tests {
     struct Process {
         events: Option<PtyEvents>,
         input: Vec<u8>,
+        write_limit: Option<usize>,
         redraw: Vec<(u16, u16)>,
         redraw_error: bool,
         terminate_error: bool,
@@ -1737,7 +1806,7 @@ mod tests {
         let other = local.lease(user).unwrap();
         assert!(pane.bind(key.terminal, Arc::new(|| {})));
         desk.with_shell(&key, |shell| {
-            shell.presentation.append(b"\x1b]2;Program title\x07", 10, |_, _, _, _| {}, |_| {});
+            shell.presentation.append([super::super::osc::Signal::Osc("2;Program title".into())], 10, |_, _, _, _| {}, |_| {});
             ((), None)
         }).unwrap();
 
@@ -1789,8 +1858,10 @@ mod tests {
 
     impl Write for FakePty {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-            self.0.lock().unwrap().input.extend_from_slice(buf);
-            Ok(buf.len())
+            let mut process = self.0.lock().unwrap();
+            let n = buf.len().min(process.write_limit.unwrap_or(usize::MAX));
+            process.input.extend_from_slice(&buf[..n]);
+            Ok(n)
         }
         fn flush(&mut self) -> io::Result<()> { Ok(()) }
     }
@@ -1866,6 +1937,45 @@ mod tests {
             .unwrap().unwrap();
         assert!(!returned);
         (key.terminal, process)
+    }
+
+    #[test]
+    fn color_queries_reach_the_pty_with_no_attachment_or_output_credit() {
+        let now = Instant::now();
+        let (mut state, process) = opened(now);
+        let id = key(&state, "one").terminal;
+        let mut stream = Stream::new(24, 80, None);
+        stream.input.receive(b"typed".to_vec());
+        stream.input.receive(b"later".to_vec());
+        process.lock().unwrap().write_limit = Some(2);
+        stream.pump(shell(&mut state, "one"), HIGH, |binary, _| {
+            assert!(!binary);
+            Ok(true)
+        }).unwrap();
+        process.lock().unwrap().emit(PtyEvent::Bytes(b"first\x1b]10;?".to_vec(), None));
+        process.lock().unwrap().emit(PtyEvent::Bytes(b"\x07last".to_vec(), None));
+        for _ in 0..20 {
+            stream.pump(shell(&mut state, "one"), HIGH, |binary, _| {
+                assert!(!binary);
+                Ok(true)
+            }).unwrap();
+        }
+        assert_eq!(process.lock().unwrap().input, b"typed\x1b]10;rgb:ffff/ffff/ffff\x07later");
+        let mut sent = Vec::new();
+        while stream.pump(shell(&mut state, "one"), 0, |binary, bytes| {
+            if binary { sent.extend_from_slice(bytes); }
+            Ok(true)
+        }).unwrap().0 {}
+        assert_eq!(sent, b"firstlast");
+
+        state.detach(id, Release::Explicit(Reason::Left), now, UNIX_EPOCH, None);
+        process.lock().unwrap().write_limit = None;
+        process.lock().unwrap().emit(PtyEvent::Bytes(b"\x1b]11;?\x1b\\detached".to_vec(), None));
+        state.drain_left(now);
+        assert!(process.lock().unwrap().input.ends_with(b"\x1b]11;rgb:1e1e/2222/2626\x1b\\"));
+        let history = &state.terminals[&id].shell.replay;
+        let (prefix, offset) = history.start(usize::MAX);
+        assert_eq!(history.parts(&prefix, offset).concat(), b"firstlastdetached");
     }
 
     #[test]

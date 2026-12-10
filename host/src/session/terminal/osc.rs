@@ -1,6 +1,7 @@
 //! Streaming OSC recognition shared by replay and interactive PTY output.
 
 use std::collections::VecDeque;
+use std::fmt::Write;
 
 const MODE_LIMIT: usize = 64;
 
@@ -69,7 +70,7 @@ impl Boundary {
             (_, 0x9d) | (Esc | OscAfterEsc, b']') => Osc,
             (_, 0x90 | 0x98 | 0x9e | 0x9f) | (Esc, b'P' | b'X' | b'^' | b'_') => String,
             (Esc, 0x20..=0x2f) => Intermediate,
-            (Esc, b'c') => {
+            (Esc | OscAfterEsc, b'c') => {
                 self.modes.clear();
                 self.alternate_screen = false;
                 Ground
@@ -114,55 +115,209 @@ pub(crate) const OSC_LIMIT: usize = 4096;
 
 /// The same VT boundaries used for replay, with a bounded OSC payload.
 /// Strict framing is used for Windows directory tracking. Presentation keeps its historical framing.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Scanner<const STRICT: bool> {
     parser: Boundary,
     osc: Vec<u8>,
     invalid: bool,
+    palette: Palette,
 }
 
-pub(crate) enum Signal<'a> {
+pub(crate) enum Signal<T> {
     Bell,
-    Osc(&'a str),
+    Osc(T),
 }
 
 impl<const STRICT: bool> Scanner<STRICT> {
-    pub(crate) fn scan(&mut self, bytes: &[u8], mut signal: impl FnMut(Signal<'_>)) {
-        use Escape::*;
-        // Tracking allows the lead byte of a C1 terminator after a full payload.
-        let capacity = OSC_LIMIT + usize::from(STRICT);
+    #[cfg(any(windows, test))]
+    pub(crate) fn scan(&mut self, bytes: &[u8], mut signal: impl FnMut(Signal<&str>)) {
         for &byte in bytes {
-            if self.parser.ground() && byte == 7 { signal(Signal::Bell); }
-            let in_osc = self.parser.escape == Osc;
-            let was_after_escape = self.parser.escape == OscAfterEsc;
-            let c1 = self.parser.c1 && self.parser.utf8 == 1;
-            let c1_end = c1 && byte == 0x9c;
-            let started = (c1 && byte == 0x9d)
-                || matches!(self.parser.escape, Esc | OscAfterEsc) && byte == b']';
-            let terminated = (in_osc && (byte == 7 || c1_end))
-                || (self.parser.escape == OscAfterEsc && byte == b'\\');
-            self.parser.advance(byte);
-            if terminated {
-                if c1_end { self.osc.pop(); }
-                if !self.invalid && self.osc.len() <= OSC_LIMIT {
-                    if let Ok(text) = std::str::from_utf8(&self.osc) {
-                        if !text.chars().any(char::is_control) { signal(Signal::Osc(text)); }
+            self.step(byte, |event, _, _| signal(event));
+        }
+    }
+
+    fn step(&mut self, byte: u8, mut signal: impl FnMut(Signal<&str>, &Palette, &str)) {
+        use Escape::*;
+        if self.parser.ground() && byte == 7 { signal(Signal::Bell, &self.palette, ""); }
+        let in_osc = self.parser.escape == Osc;
+        let was_after_escape = self.parser.escape == OscAfterEsc;
+        let c1 = self.parser.c1 && self.parser.utf8 == 1;
+        let started = (c1 && byte == 0x9d)
+            || matches!(self.parser.escape, Esc | OscAfterEsc) && byte == b']';
+        let terminator = match byte {
+            7 if in_osc => "\x07",
+            0x9c if in_osc && c1 => "\u{009c}",
+            b'\\' if was_after_escape => "\x1b\\",
+            _ => "",
+        };
+        if matches!(self.parser.escape, Esc | OscAfterEsc) && byte == b'c' { self.palette = Palette::default(); }
+        self.parser.advance(byte);
+        if !terminator.is_empty() {
+            if terminator == "\u{009c}" { self.osc.pop(); }
+            if !self.invalid && self.osc.len() <= OSC_LIMIT {
+                if let Ok(text) = std::str::from_utf8(&self.osc) {
+                    if !text.chars().any(char::is_control) {
+                        self.palette.observe(text);
+                        signal(Signal::Osc(text), &self.palette, terminator);
                     }
                 }
-            } else if started {
-                self.osc.clear();
-                self.invalid = false;
-            } else if was_after_escape && (STRICT || self.osc.starts_with(b"7799;")) {
+            }
+        } else if started {
+            self.osc.clear();
+            self.invalid = false;
+        } else if was_after_escape && (STRICT || self.osc.starts_with(b"7799;") || Palette::command_bytes(&self.osc)) {
+            self.invalid = true;
+        } else if in_osc && self.parser.escape == Osc {
+            let capacity = OSC_LIMIT + usize::from(STRICT || byte == 0xc2);
+            if self.osc.len() >= capacity || byte < 0x20 || byte == 0x7f {
                 self.invalid = true;
-            } else if in_osc && self.parser.escape == Osc {
-                if self.osc.len() == capacity || byte < 0x20 || byte == 0x7f {
-                    self.invalid = true;
-                } else if !self.invalid {
-                    self.osc.push(byte);
-                }
+            } else if !self.invalid {
+                self.osc.push(byte);
             }
         }
     }
+}
+
+type Rgb = [u8; 3];
+const SCREEN: Rgb = [0x1e, 0x22, 0x26];
+const DARK_INK: Rgb = [0xff, 0xff, 0xff];
+const DEFAULT_COLORS: [Rgb; 3] = [DARK_INK, SCREEN, DARK_INK];
+
+#[derive(Clone, Default)]
+struct Palette {
+    special: [Option<Rgb>; 3],
+}
+
+impl Palette {
+    fn command_bytes(body: &[u8]) -> bool {
+        [b"10;".as_slice(), b"11;", b"12;"].iter().any(|code| code.starts_with(body) || body.starts_with(code))
+    }
+
+    fn special_index(code: &str) -> Option<usize> {
+        match code { "10" => Some(0), "11" => Some(1), "12" => Some(2), _ => None }
+    }
+
+    fn observe(&mut self, osc: &str) {
+        let (code, body) = osc.split_once(';').unwrap_or((osc, ""));
+        if let Some(index) = Self::special_index(code) {
+            for (slot, value) in self.special[index..].iter_mut().zip(body.split(';')) {
+                if let Some(color) = color(value) { *slot = Some(color); }
+            }
+            return;
+        }
+        match code {
+            "110" => self.special[0] = None,
+            "111" => self.special[1] = None,
+            "112" => self.special[2] = None,
+            _ => {}
+        }
+    }
+}
+
+fn color(text: &str) -> Option<Rgb> {
+    let mut channels = [0; 3];
+    if let Some(hex) = text.strip_prefix('#') {
+        if !matches!(hex.len(), 3 | 6 | 9 | 12) || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) { return None; }
+        let width = hex.len() / 3;
+        for (i, channel) in channels.iter_mut().enumerate() {
+            let n = u16::from_str_radix(&hex[i * width..(i + 1) * width], 16).ok()?;
+            *channel = if width == 1 { (n << 4) as u8 } else { (n >> ((width - 2) * 4)) as u8 };
+        }
+    } else {
+        let (kind, body) = text.split_once(':')?;
+        if !kind.eq_ignore_ascii_case("rgb") { return None; }
+        let mut parts = body.split('/');
+        let width = parts.clone().next()?.len();
+        if !(1..=4).contains(&width) { return None; }
+        let max = (1u32 << (4 * width)) - 1;
+        for channel in &mut channels {
+            let part = parts.next()?;
+            if part.len() != width || !part.bytes().all(|byte| byte.is_ascii_hexdigit()) { return None; }
+            let n = u32::from_str_radix(part, 16).ok()?;
+            *channel = ((n * 255 + max / 2) / max) as u8;
+        }
+        if parts.next().is_some() { return None; }
+    }
+    Some(channels)
+}
+
+#[derive(Default)]
+pub(super) struct OutputScanner {
+    scanner: Scanner<false>,
+    tail: Vec<u8>,
+}
+
+#[derive(Default)]
+pub(super) struct ScannedOutput {
+    pub(super) bytes: Vec<u8>,
+    pub(super) signals: VecDeque<(usize, Signal<String>)>,
+}
+
+impl OutputScanner {
+    pub(super) fn scan(&mut self, input: &[u8], replies: &mut String) -> ScannedOutput {
+        let mut output = ScannedOutput::default();
+        let held = self.tail.len();
+        self.tail.extend_from_slice(input);
+        let raw = &self.tail;
+        let mut copied = 0;
+        for (pos, &byte) in input.iter().enumerate() {
+            let end = held + pos + 1;
+            self.scanner.step(byte, |signal, palette, terminator| {
+                match signal {
+                    Signal::Bell => output.signals.push_back((output.bytes.len() + end - copied, Signal::Bell)),
+                    Signal::Osc(osc) => {
+                        let (code, body) = osc.split_once(';').unwrap_or((osc, ""));
+                        if let Some(index) = Palette::special_index(code) {
+                            let width = osc.len() + terminator.len() + 2;
+                            if end - copied < width { return; }
+                            let start = end - width;
+                            let opening = &raw[start..start + 2];
+                            if !matches!(opening, b"\x1b]" | b"\xc2\x9d") || &raw[start + 2..end - terminator.len()] != osc.as_bytes() { return; }
+                            let fields = body.split(';');
+                            let queries = fields.clone().take(3 - index).any(|value| value == "?");
+                            if !queries { return; }
+                            output.bytes.extend_from_slice(&raw[copied..start]);
+                            let only_queries = fields.clone().enumerate().all(|(slot, value)| slot < 3 - index && value == "?");
+                            if !only_queries { output.bytes.extend_from_slice(&raw[start..start + 2 + code.len()]); }
+                            for (slot, value) in fields.enumerate() {
+                                if slot < 3 - index && value == "?" {
+                                    let [r, g, b] = palette.special[index + slot].unwrap_or(DEFAULT_COLORS[index + slot]);
+                                    let code = 10 + index + slot;
+                                    write!(replies, "\x1b]{code};rgb:{:04x}/{:04x}/{:04x}{terminator}",
+                                        u16::from(r) * 257, u16::from(g) * 257, u16::from(b) * 257).unwrap();
+                                    if !only_queries { output.bytes.push(b';'); }
+                                } else if !only_queries {
+                                    output.bytes.push(b';');
+                                    output.bytes.extend_from_slice(value.as_bytes());
+                                }
+                            }
+                            if !only_queries { output.bytes.extend_from_slice(terminator.as_bytes()); }
+                            copied = end;
+                        } else if matches!(code, "0" | "2" | "7" | "9" | "777" | "7799") {
+                            output.signals.push_back((output.bytes.len() + end - copied, Signal::Osc(osc.to_owned())));
+                        }
+                    }
+                }
+            });
+        }
+        // Only an unfinished colour query or its introducer can still be removed.
+        let parser = &self.scanner.parser;
+        let osc = &self.scanner.osc;
+        let candidate = !self.scanner.invalid && Palette::command_bytes(osc);
+        let keep = match parser.escape {
+            Escape::Osc if candidate => osc.len() + 2,
+            Escape::OscAfterEsc if candidate => osc.len() + 3,
+            Escape::Esc | Escape::OscAfterEsc => 1,
+            _ if parser.utf8 == 1 && parser.c1 => 1,
+            _ => 0,
+        }.min(raw.len() - copied);
+        let end = raw.len() - keep;
+        output.bytes.extend_from_slice(&raw[copied..end]);
+        self.tail.drain(..end);
+        output
+    }
+
+    pub(super) fn finish(&mut self) -> Vec<u8> { std::mem::take(&mut self.tail) }
 }
 
 pub(super) fn file_directory(uri: &str) -> Option<(&str, String)> {
@@ -213,6 +368,42 @@ pub(crate) fn reported_directory(osc: &str, computer: Option<&str>) -> Option<St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_query_colors_match_the_emulator_theme() {
+        let css = include_str!("../../../../web/static/design.css");
+        for (token, [r, g, b]) in [("--screen", SCREEN), ("--dark-ink", DARK_INK)] {
+            let (name, value) = css.lines().filter_map(|line| line.trim().split_once(':'))
+                .find(|(name, _)| *name == token).unwrap();
+            assert_eq!(value.trim().to_ascii_lowercase(), format!("#{r:02x}{g:02x}{b:02x};"), "{name}");
+        }
+    }
+
+    #[test]
+    fn color_queries_are_answered_and_removed_at_every_split() {
+        for (input, visible, reply) in [
+            ("a\x1b]10;?\x07b", "ab", "\x1b]10;rgb:ffff/ffff/ffff\x07"),
+            ("\x1b]11;?\x1b\\", "", "\x1b]11;rgb:1e1e/2222/2626\x1b\\"),
+            ("\u{009d}12;?\u{009c}", "", "\x1b]12;rgb:ffff/ffff/ffff\u{009c}"),
+            ("\x1b]10;?;?\x07\x1b]12;?\x07", "", "\x1b]10;rgb:ffff/ffff/ffff\x07\x1b]11;rgb:1e1e/2222/2626\x07\x1b]12;rgb:ffff/ffff/ffff\x07"),
+            ("\x1b]10;#102030;?;rgb:f/8/0\x07\x1b]10;?;?;?\x1b\\", "\x1b]10;#102030;;rgb:f/8/0\x07",
+                "\x1b]11;rgb:1e1e/2222/2626\x07\x1b]10;rgb:1010/2020/3030\x1b\\\x1b]11;rgb:1e1e/2222/2626\x1b\\\x1b]12;rgb:ffff/8888/0000\x1b\\"),
+            ("\x1b]11;#123\x07\x1b]11;?\x07\x1b]111\x07\x1b]11;?\x07", "\x1b]11;#123\x07\x1b]111\x07",
+                "\x1b]11;rgb:1010/2020/3030\x07\x1b]11;rgb:1e1e/2222/2626\x07"),
+            ("é\x1b]4;1;?\x07\x1b[6n\x1b[c\x1b]2;11;?\x07\x1b]10;?\x18\x1b]11;?",
+             "é\x1b]4;1;?\x07\x1b[6n\x1b[c\x1b]2;11;?\x07\x1b]10;?\x18\x1b]11;?", ""),
+        ] {
+            let raw = input.as_bytes();
+            for split in 0..=raw.len() {
+                let mut scanner = OutputScanner::default();
+                let mut replies = String::new();
+                let output = [scanner.scan(&raw[..split], &mut replies).bytes,
+                    scanner.scan(&raw[split..], &mut replies).bytes, scanner.finish()].concat();
+                assert_eq!(output, visible.as_bytes(), "{input:?}, split {split}");
+                assert_eq!(replies, reply, "{input:?}, split {split}");
+            }
+        }
+    }
 
     #[test]
     fn directory_reports_are_bounded_and_local() {

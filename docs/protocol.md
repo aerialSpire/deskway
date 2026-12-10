@@ -609,6 +609,12 @@ UTF-8 bytes and replay restores the modes observed in ConPTY's output. ConPTY ca
 bracketed-paste markers for a program without virtual terminal input enabled, in which case
 the paste arrives as text.
 
+Interactive PTYs advertise `COLORTERM=truecolor`, and the emulator renders true-colour SGR
+values. When the PTY forwards `OSC 10;?`, `OSC 11;?` or `OSC 12;?`, the host replies on the
+PTY input in sequence with typed input, using the request's BEL or ST terminator. The reply
+uses the current foreground, background or cursor colour and does not require an attachment.
+The host omits each answered query from live output and replay.
+
 Host `status` carries `terminals`. Each entry has `id`,
 `since` (creation time in Unix seconds), `attached`, `name` and the verified `cred` when
 available. `here: true` means the window at the computer was the last holder. `attached`

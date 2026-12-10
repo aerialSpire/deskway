@@ -679,6 +679,16 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
       document.querySelector(${lit('.stack > .note-card:first-child')}).textContent === ${q('terminal.closing')}`));
   });
 
+  await t.test('a replayed colour question sends no input', async () => {
+    await load({ attach: true });
+    const replay = '\x1b[38;2;24;48;72m\x1b]11;?\x1b\\paint';
+    await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', replay: replay.length })});
+      fixture.receive(${lit(replay)})`);
+    await page.until('fixture.revealed', 'colour replay revealed');
+    assert.equal(await page.eval(`${buffer}.getLine(0).getCell(0).getFgColor()`), 0x183048);
+    assert.equal(await output(), '');
+  });
+
   await t.test('gzip replay renders before reveal and acknowledges compressed chunks', async () => {
     await load({ attach: true });
     const line = 'compressed replay';

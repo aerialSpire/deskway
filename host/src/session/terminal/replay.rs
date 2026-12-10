@@ -91,10 +91,9 @@ impl History {
 
 const TITLE_LIMIT: usize = 256;
 const NOTICE_LIMIT: usize = 512;
-/// Presentation scans only newly consumed PTY bytes, at the same parser boundaries as replay.
+/// Presentation follows output as the attachment consumes it.
 #[derive(Default)]
 pub(super) struct Presentation {
-    parser: Scanner<false>,
     pub title: Option<String>,
     pub cwd: Option<String>,
     pub last_output: Option<u64>,
@@ -111,17 +110,17 @@ impl Presentation {
         true
     }
 
-    pub fn append(&mut self, bytes: &[u8], wall: u64,
+    pub fn append(&mut self, signals: impl IntoIterator<Item = Signal<String>>, wall: u64,
         mut status: impl FnMut(Option<&str>, Option<&TerminalNotice>, bool, bool), mut offer: impl FnMut(&str),
     ) {
         self.last_output = Some(wall);
         self.serial = self.serial.wrapping_add(1);
-        self.parser.scan(bytes, |signal| {
+        for signal in signals {
             let mut new_notice = false;
             match signal {
                 Signal::Bell => self.bell = true,
                 Signal::Osc(osc) => {
-                    let Some((kind, text)) = osc.split_once(';') else { return };
+                    let Some((kind, text)) = osc.split_once(';') else { continue };
                     match kind {
                         "0" | "2" => {
                             let end = text.floor_char_boundary(TITLE_LIMIT.min(text.len()));
@@ -129,7 +128,7 @@ impl Presentation {
                         }
                         "7" if cfg!(not(windows)) => {
                             if let Some((_, path)) = file_directory(text) { self.cwd = Some(path); }
-                            return;
+                            continue;
                         }
                         "9" if !matches!(text.split(';').next(), Some("9" | "4")) => {
                             if let Some(notice) = notice(text, wall) {
@@ -138,7 +137,7 @@ impl Presentation {
                             }
                         }
                         "777" => {
-                            let Some((title, body)) = text.strip_prefix("notify;").and_then(|text| text.split_once(';')) else { return };
+                            let Some((title, body)) = text.strip_prefix("notify;").and_then(|text| text.split_once(';')) else { continue };
                             let text = [title.trim(), body.trim()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(": ");
                             if let Some(notice) = notice(&text, wall) {
                                 new_notice = true;
@@ -146,15 +145,15 @@ impl Presentation {
                             }
                         }
                         "7799" => {
-                            offer(osc);
-                            return;
+                            offer(&osc);
+                            continue;
                         }
-                        _ => return,
+                        _ => continue,
                     }
                 }
             }
             status(self.title.as_deref(), self.notice.as_ref(), self.bell, new_notice);
-        });
+        }
     }
 }
 
@@ -167,6 +166,12 @@ fn notice(text: &str, at: u64) -> Option<TerminalNotice> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::osc::OutputScanner;
+
+    fn present(scanner: &mut OutputScanner, presentation: &mut Presentation, bytes: &[u8], wall: u64, offer: impl FnMut(&str)) {
+        let output = scanner.scan(bytes, &mut String::new());
+        presentation.append(output.signals.into_iter().map(|(_, signal)| signal), wall, |_, _, _, _| {}, offer);
+    }
 
     #[test]
     fn notification_sequences_and_bell_survive_every_output_split() {
@@ -179,11 +184,12 @@ mod tests {
             let input = input.as_bytes();
             for split in 0..=input.len() {
                 let mut presentation = Presentation::default();
-                presentation.append(&input[..split], 42, |_, _, _, _| {}, |_| {});
-                presentation.append(&input[split..], 42, |_, _, _, _| {}, |_| {});
+                let mut scanner = OutputScanner::default();
+                present(&mut scanner, &mut presentation, &input[..split], 42, |_| {});
+                present(&mut scanner, &mut presentation, &input[split..], 42, |_| {});
                 assert_eq!(presentation.notice.as_ref().map(|notice| (notice.text.as_str(), notice.at)), expected.map(|text| (text, 42)));
                 assert!(!presentation.bell);
-                presentation.append(b"\x07", 43, |_, _, _, _| {}, |_| {});
+                present(&mut scanner, &mut presentation, b"\x07", 43, |_| {});
                 assert!(presentation.bell && presentation.clear_alerts());
                 assert!(presentation.notice.is_none() && !presentation.bell);
             }
@@ -196,29 +202,31 @@ mod tests {
         let path = if cfg!(windows) { "C:/fixture.txt" } else { "/fixture.txt" };
         let sequence = crate::terminal_send::encode(&wire::crypto::hex(&token), vec![path.into()]).unwrap();
         let mut presentation = Presentation::default();
+        let mut scanner = OutputScanner::default();
         let mut offers = crate::terminal_send::PendingOffers::new(token);
         for byte in sequence.bytes() {
-            presentation.append(&[byte], 1, |_, _, _, _| {}, |raw| offers.observe(raw));
+            present(&mut scanner, &mut presentation, &[byte], 1, |raw| offers.observe(raw));
         }
         assert_eq!(offers.pop(), Some(vec![path.into()]));
         let bad = sequence.replacen("send;", "send;\x1bX", 1);
-        presentation.append(bad.as_bytes(), 2, |_, _, _, _| {}, |raw| offers.observe(raw));
+        present(&mut scanner, &mut presentation, bad.as_bytes(), 2, |raw| offers.observe(raw));
         assert!(offers.pop().is_none());
     }
 
     #[test]
     fn presentation_scans_a_live_stream_across_output_boundaries() {
         let mut presentation = Presentation::default();
+        let mut scanner = OutputScanner::default();
         for part in [b"\x1b]2;task".as_slice(), b" title\x1b", b"\\", b"\x1b]7;file:///Work/a%20b\x07"] {
-            presentation.append(part, 10, |_, _, _, _| {}, |_| {});
+            present(&mut scanner, &mut presentation, part, 10, |_| {});
         }
         assert_eq!(presentation.title.as_deref(), Some("task title"));
         assert_eq!(presentation.cwd.as_deref(), cfg!(not(windows)).then_some("/Work/a b"));
         assert!(!presentation.bell);
-        presentation.append(b"\x07", 11, |_, _, _, _| {}, |_| {});
+        present(&mut scanner, &mut presentation, b"\x07", 11, |_| {});
         assert!(presentation.bell);
         assert_eq!(presentation.last_output, Some(11));
-        presentation.append(b"\x1b]2;invalid\x00title\x07", 12, |_, _, _, _| {}, |_| {});
+        present(&mut scanner, &mut presentation, b"\x1b]2;invalid\x00title\x07", 12, |_| {});
         assert_eq!(presentation.title.as_deref(), Some("task title"));
 
         for (report, cwd) in [
@@ -228,7 +236,7 @@ mod tests {
             ("7;file:///Work/%0A", "/Work/old framing"),
             (r"9;9;C:\Work", "/Work/old framing"),
         ].into_iter().filter(|_| cfg!(not(windows))) {
-            presentation.append(format!("\x1b]{report}\x07").as_bytes(), 13, |_, _, _, _| {}, |_| {});
+            present(&mut scanner, &mut presentation, format!("\x1b]{report}\x07").as_bytes(), 13, |_| {});
             assert_eq!(presentation.cwd.as_deref(), Some(cwd), "{report}");
         }
     }

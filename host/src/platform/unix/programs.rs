@@ -394,6 +394,7 @@ struct Input {
     closed: bool,
     pending: Vec<u8>,
     offset: usize,
+    reply: bool,
 }
 
 struct PtyWriter {
@@ -414,7 +415,7 @@ impl PtyWriter {
                     // Serialize the nonblocking write with detach, including partial writes.
                     let mut input = input.lock().unwrap();
                     if input.pending.is_empty() || !allowed() {
-                        // Detach will discard this input and wake the writer.
+                        // Detach discards queued typing. Both input sources use the same writer.
                         false
                     } else {
                         match master.write(&input.pending[input.offset..]) {
@@ -464,24 +465,25 @@ impl PtyWriter {
     fn set_attached(&self, attached: bool) {
         let mut input = self.queue.lock().unwrap();
         input.attached = attached;
-        if !attached {
+        if !attached && !input.reply {
             input.pending.clear();
             input.offset = 0;
-            let _ = self.notify();
         }
+        let _ = self.notify();
     }
 
-    fn write(&self, bytes: &[u8]) -> io::Result<usize> {
+    fn write(&self, bytes: &[u8], reply: bool) -> io::Result<usize> {
         let mut input = self.queue.lock().unwrap();
         if input.closed {
             return Err(io::ErrorKind::BrokenPipe.into());
         }
-        if !input.attached || !input.pending.is_empty() {
+        if (!input.attached && !reply) || !input.pending.is_empty() {
             return Err(io::ErrorKind::WouldBlock.into());
         }
         let len = bytes.len().min(FRAME);
         self.notify()?;
         input.pending.extend_from_slice(&bytes[..len]);
+        input.reply = reply;
         Ok(len)
     }
 }
@@ -536,24 +538,28 @@ fn read_output(mut master: File, wake: UnixStream, status: mpsc::Receiver<io::Re
     });
 }
 
-impl Write for BrowserPty {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let result = self.input.as_ref().ok_or(io::ErrorKind::NotConnected)?.write(buf);
+impl BrowserPty {
+    fn write_input(&mut self, buf: &[u8], reply: bool) -> io::Result<usize> {
+        let result = self.input.as_ref().ok_or(io::ErrorKind::NotConnected)?.write(buf, reply);
         if result.as_ref().is_err_and(|error| error.kind() == io::ErrorKind::BrokenPipe)
             && self.child.lock().unwrap().as_ref().is_none_or(|child| exited(child.id() as libc::pid_t).unwrap_or(false))
         {
             return Err(io::ErrorKind::WouldBlock.into());
         }
-        if result.as_ref().is_ok_and(|&bytes| bytes > 0) {
+        if !reply && result.as_ref().is_ok_and(|&bytes| bytes > 0) {
             if let Some(directory) = &self.directory { directory.used(); }
         }
         result
     }
+}
 
+impl Write for BrowserPty {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> { self.write_input(buf, false) }
     fn flush(&mut self) -> io::Result<()> { Ok(()) }
 }
 
 impl Pty for BrowserPty {
+    fn write_reply(&mut self, bytes: &[u8]) -> io::Result<usize> { self.write_input(bytes, true) }
     #[cfg(desktop_host)]
     fn set_workspace_unlock(&mut self, unlocked: bool) {
         self.unlocked.store(unlocked, std::sync::atomic::Ordering::Release);
@@ -891,7 +897,7 @@ mod tests {
         use std::sync::atomic::{AtomicBool, Ordering};
 
         let mut command = Command::new("/bin/sh");
-        command.args(["-c", "stty -echo; echo ready; read -r line; printf '%s\\n' \"$line\""]);
+        command.args(["-c", "stty -echo; echo ready; read -r reply; printf 'reply=%s\\n' \"$reply\"; read -r line; printf '%s\\n' \"$line\""]);
         let allowed = Arc::new(AtomicBool::new(true));
         let check = allowed.clone();
         let mut pty = BrowserPty::start(command, 24, 80, move || check.load(Ordering::Acquire)).unwrap();
@@ -899,6 +905,8 @@ mod tests {
         pty.listen(listener).unwrap();
         let mut output = Vec::new();
         read_until(&events, &mut output, b"ready\r\n");
+        assert_eq!(pty.write_reply(b"detached\n").unwrap(), b"detached\n".len());
+        read_until(&events, &mut output, b"reply=detached\r\n");
         pty.set_attached(true);
         allowed.store(false, Ordering::Release);
         pty.write_all(b"old attachment\n").unwrap();
@@ -907,7 +915,7 @@ mod tests {
         pty.set_attached(true);
         pty.write_all(b"current attachment\n").unwrap();
         assert_eq!(read_exit(&events, &mut output), 0);
-        assert_eq!(output, b"ready\r\ncurrent attachment\r\n");
+        assert_eq!(output, b"ready\r\nreply=detached\r\ncurrent attachment\r\n");
     }
 
     #[cfg(target_os = "linux")]
