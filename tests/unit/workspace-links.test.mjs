@@ -13,8 +13,8 @@ import { computerList, terminalId, terminalIdentity } from '../../web/static/js/
 import { FakePeer, fakeTimers, settle } from './connection-fakes.mjs';
 
 const pc = (id, online = true) => ({ id, online, name: id.toUpperCase(), os: 'windows', caps: [CAPS.DESK, CAPS.WORKSPACE] });
-const row = (id, fields) => ({ id, since: 1, attached: false, name: '', group: 'other', ...fields });
-const groups = [{ id: 'other', name: 'Other', kind: 'other' }, { id: 'project', name: 'Project', kind: 'workspace' }];
+const row = (id, fields) => ({ id, since: 1, attached: false, name: '', group: 'home', workspace_group: 'home', ...fields });
+const groups = [{ id: 'home', name: 'Home', kind: 'workspace' }, { id: 'project', name: 'Project', kind: 'workspace' }];
 let serial = 0;
 
 function fakeEnvironment() {
@@ -216,9 +216,9 @@ test('aggregate maps computer rows, retains saved panes, and replaces each list 
   input.message({ t: Control.TERMINAL_LIST, epoch: 'run', rev: 1, terminals: [row(2, { group: 'project' })], groups: groups.slice(1), more: false });
   env.list(otherInput, [row(1)]);
   assert.deepEqual(source.rows.map(({ id, number, group }) => [id, number, group]), [
-    [terminalId('one', 'run', 1), 1, terminalId('one', 'run', 'other')],
+    [terminalId('one', 'run', 1), 1, terminalId('one', 'run', 'home')],
     [terminalId('one', 'run', 2), 2, terminalId('one', 'run', 'project')],
-    [terminalId('two', 'run', 1), 1, terminalId('two', 'run', 'other')],
+    [terminalId('two', 'run', 1), 1, terminalId('two', 'run', 'home')],
   ]);
   assert.equal(new Set(source.groups.map(({ id }) => id)).size, 4);
   const op = { kind: 'assign', id: terminalId('one', 'run', 'project'), terminal: terminalId('one', 'run', 1) };

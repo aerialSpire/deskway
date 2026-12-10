@@ -32,7 +32,7 @@ test('the panel describes the running terminals and disables Return for the curr
   const calls = [];
   const open = (target) => calls.push(target);
   for (const current of [undefined, 4]) {
-    const { rows: [detached, attached], newTerminal } = terminalActions(d, t, ago, open, current);
+    const { rows: [detached, attached], newTerminal } = terminalActions(d.terminals, { t, ago, open, current });
     assert.deepEqual(detached.heading, ['terminal.numbered', { id: 2 }]);
     assert.deepEqual(detached.status, ['terminal.detached', { name: 'Phone', ago: 'since 123' }]);
     assert.deepEqual(attached.status, ['terminal.attached', { name: 'Browser' }]);
@@ -45,7 +45,7 @@ test('the panel describes the running terminals and disables Return for the curr
     if (!attached.disabled) attached.run();
     newTerminal.run();
   }
-  const { rows, newTerminal } = terminalActions({}, t, ago, open);
+  const { rows, newTerminal } = terminalActions([], { t, ago, open });
   assert.deepEqual(rows, []);
   newTerminal.run();
   assert.deepEqual(calls, [2, 4, null, 2, null, null]);
@@ -68,7 +68,7 @@ test('a terminal here offers takeover only with the live capability', () => {
   const device = { terminals: [{ id: 7, name: 'This computer', attached: true, here: true }] };
   for (const takeover of [false, true]) {
     const calls = [];
-    const { rows: [row] } = terminalActions(device, t, null, (...args) => calls.push(args), undefined, takeover);
+    const { rows: [row] } = terminalActions(device.terminals, { t, open: (...args) => calls.push(args), takeover });
     assert.deepEqual(row.status, takeover ? 'terminal.here' : ['terminal.attached', { name: 'This computer' }]);
     assert.equal(row.label, takeover ? 'terminal.takeOver' : 'terminal.return');
     row.run();
@@ -86,7 +86,7 @@ test('a terminal left at this computer uses the browser wording when marked here
     [{ ...terminal, here: true }, ['terminal.detachedHere', { name: 'This computer', ago: 'since 123' }]],
   ]) {
     const calls = [];
-    const { rows: [row] } = terminalActions({ terminals: [status] }, t, ago, (...args) => calls.push(args), undefined, true);
+    const { rows: [row] } = terminalActions([status], { t, ago, open: (...args) => calls.push(args), takeover: true });
     assert.deepEqual(row.status, text);
     assert.equal(row.label, 'terminal.return');
     row.run();
@@ -114,8 +114,8 @@ test('terminal status gives attention, working and done priority over unseen out
     assert.deepEqual({ tone: actual.tone, alert: actual.alert }, { tone, alert }, JSON.stringify(row));
   }
   const device = { terminals: [{ id: 1, attached: true, last_output: 100, shell: 'Git Bash', title: '/repo' }] };
-  const { rows: [shown] } = terminalActions(device, (key, params) => params ? [key, params] : key,
-    String, () => {}, undefined, false, undefined, { 1: 100 });
+  const { rows: [shown] } = terminalActions(device.terminals, { t: (key, params) => params ? [key, params] : key,
+    ago: String, open: () => {}, lastShown: { 1: 100 } });
   assert.equal(shown.tone, '');
   assert.deepEqual(shown.lastOutput, ['terminal.outputAgo', { ago: '100' }]);
   assert.equal(shown.title, '/repo');

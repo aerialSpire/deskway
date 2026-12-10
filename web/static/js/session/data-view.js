@@ -15,9 +15,9 @@ import { WorkspaceAccessCard } from './workspace-access.js';
 import { toolButton } from './tool-button.js';
 
 export class DataView {
-  constructor(s, view, target, deviceStatus) {
+  constructor(s, view, target) {
     this.s = s;
-    this.terminalList = new TerminalList(this, deviceStatus);
+    this.terminalList = new TerminalList(this);
     this.currentView = view;
     this.accessCard = new WorkspaceAccessCard({ id: s.id,
       unlock: (password) => s.connected ? s.control.request(Control.WORKSPACE_UNLOCK, { password }) : Promise.resolve(null),
@@ -219,7 +219,7 @@ export class DataView {
     const resolved = directory?.resolved;
     const rows = [
       saved && this.pickerRow(saved.length ? displayName(saved.at(-1)) : '/', () => this.openFiles(saved), {
-        tags: [t('terminal.lastUsed')], detail: this.pickerPath(saved), item: 'saved-folder',
+        tags: [t('files.lastUsedFolder')], detail: this.pickerPath(saved), item: 'saved-folder',
       }),
       (resolved || directory?.pending) && this.pickerRow(t('terminal.currentDirectory', { id: stream.id }),
         () => void this.terminalFiles.useTerminalPath('reveal', stream.id, '.', resolved), {

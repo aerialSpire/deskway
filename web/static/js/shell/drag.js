@@ -213,21 +213,21 @@ export function sidebarDrop({ source, scope, root, sidebarList, scrollBox, enabl
 
   function target(element, terminal, y) {
     if (!enabled() || !sidebarList.contains(element)) return;
-    const surface = element.closest('section[data-group], .group-sidebar-ungrouped');
+    const surface = element.closest('section[data-group]');
     const row = source.rows.find(({ id }) => id === terminal);
     if (!surface || !row) return;
     const group = source.groups.find(({ id }) => id === surface.dataset.group);
     const header = surface.querySelector('.group-sidebar-header');
-    if (group?.kind === 'workspace' && group.id !== row.workspace_group) {
+    if (!group || (scope && group.computer !== row.computer)) return;
+    if (group.kind === 'workspace' && group.id !== row.workspace_group) {
       return { surface, forbidden: true, noteKey: 'terminal.groupWorkspaceDrop',
         noteAnchor: element.closest('.group-sidebar-row') ?? header };
     }
 
-    if (scope && (group?.computer ?? surface.dataset.computer) !== row.computer) return;
-    const membership = { terminal, group: group?.id ?? (scope ? scope.ungrouped(row.computer) : 'other') };
+    const membership = { terminal, group: group.id };
     if (header?.contains(element)) return { surface, membership };
 
-    const list = group ? members(group.id) : surface;
+    const list = members(group.id);
     const candidates = Array.from(list.children, (el) => ({
       el, id: el.firstElementChild.dataset.groupTerminal, box: el.getBoundingClientRect(),
     })).filter(({ id }) => id !== terminal);

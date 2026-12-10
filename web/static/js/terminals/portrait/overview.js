@@ -57,9 +57,8 @@ export function portraitOverview({ source, pictures, select, back }) {
     choice.replaceChildren(svg(computerIcon(host)), h('bdi', { class: 'tip-text' }, host?.name), svg(ICONS.chevron));
     choice.disabled = !host;
     menu.refresh();
-    const { sections, ungrouped } = groupSections(source.groups.filter((entry) => entry.computer === computer),
+    const sections = groupSections(source.groups.filter((entry) => entry.computer === computer),
       source.rows.filter((row) => row.computer === computer));
-    if (ungrouped.length) sections.push({ group: { name: t('terminal.groupUngrouped') }, rows: ungrouped });
     const shown = sections.find((section) => section.group.id === group) ?? sections[0];
     group = shown?.group.id;
     groupName.textContent = shown?.group.name ?? '';

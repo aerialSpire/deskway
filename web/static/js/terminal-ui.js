@@ -1,13 +1,13 @@
 // Terminal notices and actions.
 import { terminalRowDetails } from './terminal-groups.js';
 
-export function terminalActions(device, t, ago, open, current, takeover, lastUsed, lastShown = {}) {
-  const rows = (device?.terminals ?? []).map((row) => {
+export function terminalActions(terminals, { t, ago, open, current, takeover, lastShown = {} }) {
+  const rows = terminals.map((row) => {
     const { id, attached, here, closable, group } = row;
     const take = attached && here && takeover;
     return {
       ...terminalRowDetails(row, t, ago, { lastShown: lastShown[id], useHere: take }),
-      id, closable, group, lastUsed: lastUsed !== undefined && id === lastUsed,
+      id, closable, group,
       label: t(take ? 'terminal.takeOver' : id === current ? 'terminal.current' : 'terminal.return'),
       disabled: !take && id === current,
       run: take ? () => open(id, true) : () => open(id),

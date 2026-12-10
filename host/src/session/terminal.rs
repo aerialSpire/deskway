@@ -232,10 +232,9 @@ fn selection(id: Option<u64>, new: Option<bool>, take: Option<bool>, holder_rev:
         };
     }
     match (id, new, take) {
-        (None, None, None) => Some(Selection::LatestOrNew),
         (Some(id), None, None) => Some(Selection::Id { id, take: false }),
         (Some(id), None, Some(take)) => Some(Selection::Id { id, take }),
-        (None, Some(new), None) => Some(if new { Selection::New } else { Selection::LatestOrNew }),
+        (None, Some(true), None) => Some(Selection::New),
         _ => None,
     }
 }
@@ -521,10 +520,10 @@ mod tests {
     fn open_selections_accept_only_consistent_fields() {
         let returning = |take| Some(Selection::Id { id: 7, take });
         for (id, new, take, expected) in [
-            (None, None, None, Some(Selection::LatestOrNew)),
+            (None, None, None, None),
             (Some(7), None, None, returning(false)),
             (None, Some(true), None, Some(Selection::New)),
-            (None, Some(false), None, Some(Selection::LatestOrNew)),
+            (None, Some(false), None, None),
             (Some(7), Some(true), None, None),
             (Some(7), Some(false), None, None),
             (Some(7), None, Some(true), returning(true)),

@@ -17,7 +17,6 @@ import { menuSeparator } from '../views/menu.js';
 import { noDesktop } from '../views/common.js';
 import { Computers } from './computers.js';
 import { firstLayout, sidebarScope, terminalComputer } from './layout.js';
-import { terminalId } from './terminal-ids.js';
 import { computerPicker, computerState, computerTag, labelComputerTag } from './picker.js';
 import { terminalFiles } from './files.js';
 import { terminalSettings } from './settings.js';
@@ -207,7 +206,6 @@ export function mountTerminals({ account, observe, deps }) {
     },
     sidebar: {
       computer: () => targetComputer({ pane: focus }),
-      ungrouped: (computer) => terminalId(computer, source.link(computer)?.channel?.snapshot?.epoch ?? '', 'other'),
       partitions: (rows, groups) => sidebarScope(selection, source.computers, rows, groups).map((partition) => ({
         ...partition, heading: selection === null ? (el, expanded) => {
           const computer = getComputer(partition.id);

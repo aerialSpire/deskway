@@ -13,14 +13,11 @@ import { terminalRow } from '../shell/card.js';
 import { folderPicker } from './folder-picker.js';
 
 export class TerminalList {
-  constructor(view, deviceStatus) {
+  constructor(view) {
     this.view = view;
     this.s = view.s;
-    this.deviceStatus = deviceStatus;
     this.rowViews = keyedViews((id) => this.createTerminalRow(id));
-    this.shortcutViews = keyedViews((id) => this.createTerminalRow(id, 'terminal-shortcut:'));
     this.groupViews = keyedViews((id) => this.createTerminalSection(id));
-    this.topList = h('div', { class: 'list' });
     this.groupList = h('div', { class: 'terminal-group-list' });
   }
 
@@ -50,52 +47,46 @@ export class TerminalList {
   recordCurrentOutput() {
     const { terminal, currentView, choosingTerminal } = this.view;
     if (document.hidden || currentView !== 'terminal' || choosingTerminal || !terminal.controlsReady || !terminal.terminalVisible) return;
-    const row = this.terminalDevice()?.terminals?.find(({ id }) => id === terminal.stream.id);
+    const row = this.rows?.find(({ id }) => id === terminal.stream.id);
     if (row && recordShownOutput(this.lastShown, row)) store.set(this.outputKey, JSON.stringify(this.lastShown));
   }
 
   terminalChoices({ stream, choose, shellMenu }) {
-    const { rows, newTerminal } = terminalActions(this.terminalDevice(), t, (since) => agoText(since, { seen: false }),
-      choose, stream?.attached ? stream.id : undefined, this.s.takeover, this.view.terminal.lastUsed, this.lastShown);
+    if (this.view.workspaceBlocked || !this.groups) return { empty: false, items: [] };
+    const terminals = this.rows.filter(({ id }) => !this.endedTerminals?.has(id));
+    const { rows, newTerminal } = terminalActions(terminals, {
+      t, ago: (since) => agoText(since, { seen: false }), open: choose,
+      current: stream?.attached ? stream.id : undefined, takeover: this.s.takeover, lastShown: this.lastShown,
+    });
     const empty = this.view.choosingTerminal && !rows.length;
-    if (this.view.workspaceBlocked) return { empty, items: [] };
     const newButton = h('button', { class: 'btn compact', type: 'button', onclick: newTerminal.run }, newTerminal.label);
     if (empty) return { empty, items: [
       h('div', { class: 'list-sub' }, t('terminal.empty')),
       h('div', { class: 'terminal-create' }, newButton,
         h('button', { class: 'btn compact', type: 'button', onclick: () => this.s.leave() }, t('tb.disconnect'))),
     ] };
-    const actions = this.groups && this.terminalGroupActions((group) => choose(null, false, group));
-    const { ungrouped, sections } = groupSections(this.groups ?? [], rows);
-    const pinned = rows.find((row) => row.lastUsed);
-    const pinnedGroup = pinned && sections.find((section) => section.rows.includes(pinned))?.group;
+    const actions = this.terminalGroupActions((group) => choose(null, false, group));
+    const sections = groupSections(this.groups, rows);
     const nodes = this.rowViews(rows.map(({ id }) => id));
-    const shortcuts = this.shortcutViews(actions && pinnedGroup ? [pinned.id] : []);
     const members = (rows, group) => rows.map((row) => this.terminalRow(nodes.get(row.id), row, group, actions));
-    const topLevel = actions ? members(ungrouped) : members(pinned ? [pinned, ...rows.filter((row) => row !== pinned)] : rows);
-    if (pinnedGroup) {
-      topLevel.unshift(this.terminalRow(shortcuts.get(pinned.id), pinned, pinnedGroup, actions));
-    }
-    syncChildren(this.topList, topLevel);
-    const top = topLevel.length ? this.topList : null;
-    const groups = this.groupViews(actions ? sections.map(({ group }) => group.id) : []);
-    if (actions) syncChildren(this.groupList, [top, ...sections.map((section) =>
-      this.terminalSection(groups.get(section.group.id), section, actions, members))]);
+    const groups = this.groupViews(sections.map(({ group }) => group.id));
+    syncChildren(this.groupList, sections.map((section) =>
+      this.terminalSection(groups.get(section.group.id), section, actions, members)));
     return { empty, items: [
       this.takenId === undefined ? null : h('div', { class: 'notice', role: 'status' }, terminalTakenNotice(t, this.takenId)),
-      actions ? this.groupList : top,
+      this.groupList,
       this.s.hasCap(CAPS.WORKSPACE)
-        ? h('div', { class: 'terminal-create' }, newButton, actions && this.s.connected ? h('button', { class: 'btn compact', type: 'button',
+        ? h('div', { class: 'terminal-create' }, newButton, this.s.connected ? h('button', { class: 'btn compact', type: 'button',
           onclick: () => actions.create() }, t('terminal.groupCreateMenu')) : null, shellMenu) : null,
       this.view.shellFailed ? h('small', { class: 'list-sub', role: 'status' }, t('terminal.shellSetFailed')) : null] };
   }
 
-  createTerminalRow(id, menuPrefix = 'terminal-row:') {
+  createTerminalRow(id) {
     const content = terminalRow();
     const open = h('button', { class: 'btn compact', type: 'button', onclick: () => view.row.run() });
     const end = iconButton(ICONS.close, { size: 'compact', 'aria-label': t('terminal.closeLabel', { id }),
       onclick: () => this.confirmEndTerminal(id) });
-    const menu = this.groupMenu(menuPrefix + id, (...args) => view.actions.row(view.row, view.group)(...args));
+    const menu = this.groupMenu('terminal-row:' + id, (...args) => view.actions.row(view.row, view.group)(...args));
     const el = h('div', { class: 'list-row dense view-row' }, content.el, open);
     const buttons = h('div', { class: 'terminal-actions' });
     const view = { el, content, open, end, menu, buttons };
@@ -113,8 +104,8 @@ export class TerminalList {
     setAttr(view.end, 'aria-label', t('terminal.closeLabel', { id }));
     setAttr(view.end, 'disabled', this.endingTerminals?.has(id) ? '' : null);
     view.menu.setName(heading);
-    syncChildren(view.buttons, [actions && this.s.connected && view.menu.el,
-      this.s.connected && this.rows && closable && view.end]);
+    syncChildren(view.buttons, [this.s.connected && view.menu.el,
+      this.s.connected && closable && view.end]);
     syncChildren(view.el, [view.content.el, view.open, view.buttons.childElementCount && view.buttons]);
     return view.el;
   }
@@ -231,18 +222,9 @@ export class TerminalList {
     ]);
   }
 
-  terminalDevice() {
-    const device = this.deviceStatus();
-    if (!this.s.hasCap(CAPS.WORKSPACE)) return device;
-    const terminals = this.rows ?? device?.terminals;
-    return {
-      ...device,
-      terminals: this.endedTerminals?.size ? terminals?.filter(({ id }) => !this.endedTerminals.has(id)) : terminals,
-    };
-  }
-
   listChanged() {
     this.view.terminal.updateReturnNotice(this.rows);
+    if (this.view.terminal.selection === undefined) this.view.terminal.resume();
     for (const id of this.endingTerminals ?? []) {
       if (!this.rows.some((row) => row.id === id)) this.endingTerminals.delete(id);
     }

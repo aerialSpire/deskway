@@ -23,7 +23,7 @@ use windows::Win32::System::Threading::{
 
 use crate::platform::Pty;
 use crate::platform::pty::{ProgramSource, PtyEvents, PtyInput};
-use crate::platform::shells::{BrowserPtys, PtyRequest, Catalog, Directories, DirectoryUse, ShellEntry};
+use crate::platform::shells::{BrowserPtys, OpenedPty, PtyRequest, Catalog, Directories, DirectoryUse, ShellEntry};
 use crate::session::terminal::osc::{Scanner, Signal, reported_directory};
 use wire::types::ShellChoice;
 use crate::workspace::procs::{Program, Started};
@@ -470,7 +470,6 @@ pub(super) fn browser_shells(profile: Option<PathBuf>, init: Option<String>, acc
         shells: Arc::new(move |preferred| catalog()?.settings(preferred.as_deref(), &preview)),
         check_shell: Arc::new(move |id| catalog()?.check_shell(&id)),
         check_directory: Arc::new(crate::platform::shells::check_directory),
-        workspace_root: Arc::new(crate::platform::shells::workspace_root),
         open: Arc::new(move |PtyRequest { preferred, start, rows, cols, unlocked, token }| {
             let unlocked = Arc::new(std::sync::atomic::AtomicBool::new(unlocked));
             let check = unlocked.clone();
@@ -484,10 +483,10 @@ pub(super) fn browser_shells(profile: Option<PathBuf>, init: Option<String>, acc
                 if let Some(path) = &helpers { env.push(("PATH", path.clone())); }
                 let env = environment_block(env);
                 let mut pty = browser_pty(&line, directory, rows, cols, allowed.clone(), env.as_deref())?;
-                pty.directory = Some(Arc::new(directories.opened(pty.launch_directory.clone())));
+                pty.directory = Some(Arc::new(directories.opened(directory.to_path_buf())));
                 pty.shell = Some(entry.choice.clone());
                 pty.unlocked = unlocked.clone();
-                Ok(Box::new(pty) as Box<dyn Pty>)
+                Ok(OpenedPty { pty: Box::new(pty), directory: directory.to_path_buf() })
             })
         }),
     }
@@ -501,12 +500,11 @@ fn browser_pty(
     let (terminal, writer, output) = start_console(line, Some(directory.as_os_str()), cols, rows, Some((&job, &*allowed)), environment)?;
     Ok(BrowserPty {
         terminal, writer: Some(writer), output: Some(output), input: None, job: Arc::new(job),
-        console: Arc::default(), allowed, unlocked: Arc::default(), launch_directory: directory.to_path_buf(), directory: None, shell: None,
+        console: Arc::default(), allowed, unlocked: Arc::default(), directory: None, shell: None,
     })
 }
 
 struct BrowserPty {
-    launch_directory: PathBuf,
     directory: Option<Arc<DirectoryUse>>,
     shell: Option<ShellChoice>,
     terminal: Terminal,
@@ -543,7 +541,6 @@ impl Pty for BrowserPty {
     }
 
     fn shell_choice(&self) -> Option<&ShellChoice> { self.shell.as_ref() }
-    fn launch_directory(&self) -> Option<&Path> { Some(&self.launch_directory) }
     fn program_source(&self) -> Option<ProgramSource> {
         let job = self.job.clone();
         let shell = self.terminal.pid();

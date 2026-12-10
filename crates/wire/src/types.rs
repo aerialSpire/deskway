@@ -165,6 +165,7 @@ pub struct ShellChoice {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TerminalPresentation {
     pub group: String,
+    pub workspace_group: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shell: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -194,7 +195,7 @@ wire_values! {
 }
 
 wire_values! {
-    pub enum GroupKind { "custom" => Custom, "workspace" => Workspace, "other" => Other }
+    pub enum GroupKind { "custom" => Custom, "workspace" => Workspace }
 }
 
 wire_values! {

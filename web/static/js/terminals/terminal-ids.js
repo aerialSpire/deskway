@@ -16,6 +16,7 @@ export function computerList(computer, { epoch, terminals, groups }) {
   const encode = (id) => terminalId(computer, epoch, id);
   return {
     terminals: terminals.map((row) => ({ ...row, computer, number: row.id, id: encode(row.id), group: encode(row.group),
+      workspace_group: encode(row.workspace_group),
       here: row.attached && row.closable === true, program: row.status?.plugin })),
     groups: groups.map((group) => ({ ...group, computer, id: encode(group.id) })),
   };

@@ -120,7 +120,6 @@ export function terminalRow({ summary = false } = {}) {
   const time = summary && h('small', { class: 'list-sub terminal-row-time' });
   const detail = summary && h('span', { class: 'terminal-row-detail' });
   const separator = !summary && h('span', { class: 'list-sub', 'aria-hidden': 'true' }, '·');
-  const last = !summary && h('span', { class: 'tag' });
   const mark = !summary && terminalProgressMark(h, '');
   return { el: parts.el, update(row, { statusLabel, timeLabel, singleLine, showShell = true,
     titleTarget = summary ? null : parts.el } = {}) {
@@ -136,10 +135,9 @@ export function terminalRow({ summary = false } = {}) {
       syncChildren(detail, [row.title && parts.title, row.shell && parts.shell]);
       syncChildren(parts.el, [parts.heading, (description || timeLabel) && parts.status, detail]);
     } else {
-      if (row.lastUsed) setText(last, t('terminal.lastUsed'));
       terminalProgressMark(h, row.tone, mark);
       syncChildren(parts.heading, [parts.number, row.name && separator, row.name && parts.name,
-        showShell && row.shell && parts.shell, row.lastUsed && last]);
+        showShell && row.shell && parts.shell]);
       syncChildren(parts.status, [mark, parts.statusText]);
       syncChildren(parts.el, [parts.heading, parts.status, row.title && parts.title]);
     }
@@ -150,7 +148,7 @@ export function terminalRow({ summary = false } = {}) {
 // directory title; `statusView` says whether the sidebar sorts by status, so the status line names
 // the group instead.
 export function terminalCards({ groups, lastShown, describeTitle, statusView }) {
-  const namedGroup = (id) => groups()?.find((group) => group.id === id && group.kind !== 'other');
+  const namedGroup = (id) => groups()?.find((group) => group.id === id);
 
   function describe(list) {
     const ago = (time) => agoText(time, { seen: false, now: t('time.now') });
@@ -171,7 +169,7 @@ export function terminalCards({ groups, lastShown, describeTitle, statusView }) 
     return {
       row: { ...row, name, title },
       options: {
-        statusLabel: statusView() ? (namedGroup(row.group)?.name || t('terminal.groupUngrouped')) : t(statusKey),
+        statusLabel: statusView() ? namedGroup(row.group)?.name : t(statusKey),
         timeLabel: row.elapsed,
       },
     };
@@ -223,7 +221,7 @@ export function terminalCards({ groups, lastShown, describeTitle, statusView }) 
     return view;
   }
 
-  // A pane heading's group name, shown only for a named group.
+  // A pane can render while its computer is still loading the groups.
   function groupLabel(label, id) {
     const group = namedGroup(id);
     label.hidden = !group;

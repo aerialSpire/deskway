@@ -19,7 +19,7 @@ use wire::terminal::{FRAME, OUTPUT_WINDOW};
 
 use crate::i18n::t;
 use crate::platform::Pty;
-use crate::platform::shells::{BrowserPtys, PtyRequest, Directories, DirectoryUse, unix_catalog};
+use crate::platform::shells::{BrowserPtys, OpenedPty, PtyRequest, Directories, DirectoryUse, unix_catalog};
 use wire::types::ShellChoice;
 use crate::platform::pty::{ProgramSource, PtyEvent, PtyEvents};
 use crate::workspace::procs::{Program, Started};
@@ -315,7 +315,6 @@ pub(crate) fn browser_shells(
         shells: Arc::new(move |preferred| catalog()?.settings(preferred.as_deref(), &preview)),
         check_shell: Arc::new(move |id| catalog()?.check_shell(&id)),
         check_directory: Arc::new(crate::platform::shells::check_directory),
-        workspace_root: Arc::new(crate::platform::shells::workspace_root),
         open: Arc::new(move |PtyRequest { preferred, start, rows, cols, unlocked, token }| {
             let unlocked = Arc::new(std::sync::atomic::AtomicBool::new(unlocked));
             let allowed = |check: Arc<std::sync::atomic::AtomicBool>| {
@@ -335,7 +334,7 @@ pub(crate) fn browser_shells(
                     cwd(pid as libc::pid_t)
                 }))));
                 pty.shell = Some(entry.choice.clone());
-                Ok(Box::new(pty) as Box<dyn Pty>)
+                Ok(OpenedPty { pty: Box::new(pty), directory: directory.to_path_buf() })
             })
         }),
     }
@@ -348,7 +347,6 @@ fn interactive_launch(executable: &Path, directory: &Path) -> Command {
 }
 
 struct BrowserPty {
-    launch_directory: Option<PathBuf>,
     shell: Option<ShellChoice>,
     directory: Option<Arc<DirectoryUse>>,
     master: Option<File>,
@@ -363,13 +361,12 @@ struct BrowserPty {
 
 impl BrowserPty {
     fn start(command: Command, rows: u16, cols: u16, allowed: impl Fn() -> bool + Send + Sync + 'static) -> io::Result<Self> {
-        let launch_directory = command.get_current_dir().map(std::path::Path::to_path_buf);
         let (Terminal { child, master }, ()) = Terminal::start(command, cols, rows, |master| {
             nonblocking(master)?;
             if !allowed() { return Err(io::ErrorKind::PermissionDenied.into()); }
             Ok(())
         })?;
-        Ok(Self { launch_directory, shell: None, directory: None, master: Some(master), child: Arc::new(Mutex::new(Some(child))), allowed: Arc::new(allowed),
+        Ok(Self { shell: None, directory: None, master: Some(master), child: Arc::new(Mutex::new(Some(child))), allowed: Arc::new(allowed),
             #[cfg(desktop_host)]
             unlocked: Arc::default(),
             input: None, reader: None, waiter: None })
@@ -562,7 +559,6 @@ impl Pty for BrowserPty {
     }
 
     fn shell_choice(&self) -> Option<&ShellChoice> { self.shell.as_ref() }
-    fn launch_directory(&self) -> Option<&std::path::Path> { self.launch_directory.as_deref() }
     fn directory_use(&self) -> Option<Arc<DirectoryUse>> { self.directory.clone() }
     fn program_source(&self) -> Option<ProgramSource> {
         let master = self.master.as_ref()?;

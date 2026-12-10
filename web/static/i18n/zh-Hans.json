@@ -397,6 +397,7 @@
   "session.takenText": "{time} 连接已断开，按键已释放，远程程序继续运行。",
   "session.backToList": "返回列表",
   "session.takeBack": "夺回",
+  "files.lastUsedFolder": "刚才使用",
   "files.places": "常用位置",
   "files.place.desktop": "桌面",
   "files.place.downloads": "下载",

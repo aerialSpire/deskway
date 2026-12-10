@@ -397,6 +397,7 @@
   "session.takenText": "Disconnected at {time}. Held keys were released; remote programs keep running.",
   "session.backToList": "Back to the list",
   "session.takeBack": "Take back",
+  "files.lastUsedFolder": "Last used",
   "files.places": "Places",
   "files.place.desktop": "Desktop",
   "files.place.downloads": "Downloads",

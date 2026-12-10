@@ -25,7 +25,7 @@ const AWAY_TEXT = { network: 'session.reconnecting', host: 'session.hostAway', s
 const FIRST_CONTENT_TIMEOUT_MS = 30_000;
 
 export class Session {
-  constructor(device, { force = false, view = 'desktop', target, deviceStatus = () => device, onFirstContent, onEnd = () => {} } = {}) {
+  constructor(device, { force = false, view = 'desktop', target, onFirstContent, onEnd = () => {} } = {}) {
     this.device = device;
     this.onFirstContent = onFirstContent;
     this.onEnd = onEnd;
@@ -47,7 +47,7 @@ export class Session {
       'aria-label': t(view === 'terminal' ? 'terminal.title' : 'session.screen') }, this.desktopStage, this.stack);
     this.osk = this.createOnscreenKeyboard();
     this.desktop = desktop ? new Desktop(this) : null;
-    this.workspace = workspace ? new DataView(this, view, target, deviceStatus) : null;
+    this.workspace = workspace ? new DataView(this, view, target) : null;
     this.content = view === 'desktop' ? this.desktop : this.workspace;
     this.keyboard = this.createKeyboard(this.content.keyboardSink());
     const buttons = this.desktop?.buttons ?? this.workspace.buttons;

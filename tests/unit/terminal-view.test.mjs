@@ -31,7 +31,7 @@ test('keyboard image sizing caps the longer edge and preserves aspect ratio', ()
 function setup(view = 'files', { queueWrites = false } = {}) {
   const s = {
     connected: true, hasCap: () => true, caps: new Set(), device: {}, waiting: null,
-    control: { access: {}, allowed: true, openTerminal: () => s.connection.pc.createDataChannel() },
+    control: { access: {}, allowed: true, snapshot: {}, rows: [], groups: [], openTerminal: () => s.connection.pc.createDataChannel() },
     stage: Object.assign(new Element('div'), { hidden: view === 'files', prepend() {} }), stack: new Element('div'), updateRemoteControls() {}, releaseAll() {},
     osk: {},
     get currentView() { return data.currentView; },
@@ -113,7 +113,7 @@ test('fresh admission reattaches an open terminal from Files at its last size', 
   s.stage.hidden = false;
   data.currentView = 'terminal';
   data.active();
-  first.receive({ t: 'opened' });
+  first.receive({ t: 'opened', id: 7 });
   first.receive('earlier output');
   assert.equal(output(), 'earlier output');
 
@@ -123,7 +123,7 @@ test('fresh admission reattaches an open terminal from Files at its last size', 
   first.channel.onclose();
   assert.equal(data.hasTerminal, true);
   const second = connect();
-  assert.deepEqual(second.sent, [{ t: 'open', rows: 31, cols: 93, replay_limit: 80 * 1024 }]);
+  assert.deepEqual(second.sent, [{ t: 'open', id: 7, rows: 31, cols: 93, replay_limit: 80 * 1024 }]);
   second.receive({ t: 'opened', replay: 14 });
   second.receive('earlier output');
   assert.equal(data.canClose, true);
@@ -204,10 +204,9 @@ test('terminal switch progress clears at reveal only for the visible terminal', 
 
 test('opened refreshes the toolbar and a picker drawn before attachment', () => {
   const { s, data, connect } = setup('terminal');
-  let devices = {};
   let panel;
   Object.assign(data, {
-    terminalList: new TerminalList(data, () => devices),
+    terminalList: new TerminalList(data),
     viewText: { textContent: 'terminal.label' }, viewButton: new Element('button'),
   });
   s.toolbar = {
@@ -217,10 +216,12 @@ test('opened refreshes the toolbar and a picker drawn before attachment', () => 
   s.updateRemoteControls = () => data.updateControls();
 
   const first = connect();
-  devices = { terminals: [{ id: 7, attached: true }, { id: 9, attached: false }] };
+  s.control.groups = [{ id: 'home', name: 'Home', kind: 'workspace' }];
+  s.control.rows = [{ id: 7, attached: true, group: 'home' }, { id: 9, attached: false, group: 'home' }];
+  data.terminalList.expandedGroups.add('home');
   data.refreshTerminalList();
   const firstAction = () => panel.childNodes.find((node) => node.className === 'session-section')
-    .childNodes.find((node) => node.className === 'list')
+    .childNodes.find((node) => node.className === 'terminal-group-list').childNodes[0].childNodes[1]
     .childNodes.find((row) => row.className === 'list-row dense view-row').childNodes[1];
   assert.equal(firstAction().getAttribute('disabled'), null);
   assert.equal(data.viewText.textContent, 'terminal.label');

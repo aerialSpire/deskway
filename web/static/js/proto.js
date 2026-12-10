@@ -5,7 +5,7 @@
 // [T] array of T, {T} map of T, a type name, s:x|y a string limited to those values; a
 // trailing ? marks an optional field.
 
-export const PROTOCOL_VERSION = 14;
+export const PROTOCOL_VERSION = 15;
 export const MIN_VERSION = PROTOCOL_VERSION;
 
 // Capabilities. One exists only while some peer of the current protocol may leave it out.
@@ -68,7 +68,7 @@ export const TYPES = Object.freeze({
   FileEntry: { name: 's', kind: 's:folder|file|link|special', size: 'i', modified: 'i?', mode: 'i?', owner: 's?', attributes: '[s]?', target: 's?', opens: 'b?' },
   // here identifies the last holder at the computer, attached says whether it still holds the terminal.
   TerminalStatus: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?' },
-  TerminalPresentation: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', cwd: 's?', custom_name: 's?', last_output: 'i?', bell: 'b?', shell: 's?', closable: 'b?', holder_rev: 'i?', group: 's', status: 'TerminalProgress?', notice: 'TerminalNotice?' },
+  TerminalPresentation: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', cwd: 's?', custom_name: 's?', last_output: 'i?', bell: 'b?', shell: 's?', closable: 'b?', holder_rev: 'i?', group: 's', workspace_group: 's', status: 'TerminalProgress?', notice: 'TerminalNotice?' },
   TerminalGroupOp: { discriminator: 'kind', variants: {
     create: [{ name: 's', color: 's:blue|teal|green|amber|rose|violet', directory: 's?', terminal: 'i?' }],
     update: [{ id: 's', name: 's?', color: 's:blue|teal|green|amber|rose|violet?', directory: 's?' }],
@@ -76,7 +76,7 @@ export const TYPES = Object.freeze({
     assign: [{ id: 's', terminal: 'i', before: 'i?' }, { id: 's', workspace: 's' }],
     unassign: [{ terminal: 'i' }],
   } },
-  TerminalGroup: { id: 's', name: 's', kind: 's:custom|workspace|other', color: 's:blue|teal|green|amber|rose|violet?', directory: 's?' },
+  TerminalGroup: { id: 's', name: 's', kind: 's:custom|workspace', color: 's:blue|teal|green|amber|rose|violet?', directory: 's?' },
   TerminalProgress: { state: 's:working|waiting|done', plugin: 's' },
   TerminalNotice: { text: 's', at: 'i' },
   ShellChoice: { id: 's', name: 's' },

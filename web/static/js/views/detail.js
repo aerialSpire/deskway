@@ -29,7 +29,7 @@ export function renderDetail() {
   const showActions = available && d.caps?.includes(CAPS.WORKSPACE);
   const open = (view) => () => {
     const live = device() || d;
-    press(live, false, view, view === 'terminal' && live.terminals?.length ? 'choose' : undefined);
+    press(live, false, view);
   };
   const above = [
     ...pageHead(accountMenu(), d.name, { back: true, beside: hereTag(d), end: computerMenu(d).el, sub: statusLine(d) }),

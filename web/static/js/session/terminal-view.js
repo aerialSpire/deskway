@@ -57,7 +57,6 @@ export class TerminalView extends TouchTerminal {
           s.releaseAll();
         },
         attached: (anchor) => {
-          this.lastUsed = this.selection;
           this.fit();
           this.revealOutput(this.attachment, anchor);
         },

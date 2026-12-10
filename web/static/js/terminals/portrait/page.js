@@ -62,7 +62,7 @@ export function portraitPages({ root, source, files, getWorkspace, input, folded
   const newTerminal = button(ICONS.plus, t('terminal.window_new'), () => {
     if (!row) return;
     const group = groupOf(row);
-    start(row.computer, group?.kind === 'other' ? undefined : group?.id);
+    start(row.computer, group?.id);
   }, { class: 'on-dark capsule' });
   const tray = h('footer', { class: 'terminal-portrait-tray' }, openStrip,
     h('div', { class: 'terminal-portrait-pill' }, newTerminal));
@@ -106,7 +106,7 @@ export function portraitPages({ root, source, files, getWorkspace, input, folded
       const group = groupOf(row);
       identity.replaceChildren(programIcon(row), h('span', {},
         h('bdi', { class: 'tip-text' }, titleOf(row)),
-        host && h('small', { class: 'tip-text' }, group && (group.kind === 'other' ? t('terminal.groupUngrouped') : group.name) + ' · ', svg(computerIcon(host)), host.name)));
+        host && h('small', { class: 'tip-text' }, group && group.name + ' · ', svg(computerIcon(host)), host.name)));
       menu.refresh();
       refreshTray();
       if (entered) bar.show();

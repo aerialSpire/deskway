@@ -43,9 +43,9 @@ test('host and controller Shell components have the same effective styles in bot
       attached: true, here: true, closable: true, name: '', status: { plugin: 'claude-code', state: 'working' }, program: 'claude-code' },
     { id: 2, title: 'Run tests', shell: 'PowerShell', group: 'deskway', since: 20,
       attached: false, closable: true, name: '', status: { plugin: 'codex', state: 'waiting' }, program: 'codex' },
-    { id: 3, title: 'Check logs', shell: 'bash', group: 'other', since: 10, attached: false, closable: true, name: '' },
+    { id: 3, title: 'Check logs', shell: 'bash', group: 'ws:home', since: 10, attached: false, closable: true, name: '' },
   ];
-  const groups = [{ id: 'deskway', name: 'Deskway', kind: 'custom', color: 'blue' }];
+  const groups = [{ id: 'deskway', name: 'Deskway', kind: 'custom', color: 'blue' }, { id: 'ws:home', name: 'Home', kind: 'workspace' }];
   const shells = [{ id: 'default', name: 'PowerShell' }];
   const sharedRoots = ['.pane', '#group-sidebar', '.hbar', '#settings', '.menu:not([hidden])'];
   const properties = ['fontSize', 'fontWeight', 'fontFamily', 'lineHeight', 'letterSpacing', 'color', 'backgroundColor',
@@ -55,7 +55,7 @@ test('host and controller Shell components have the same effective styles in bot
   const collect = `(() => {
     const signature = (el) => {
       if (el.matches('.shell-brand')) return '.shell-brand';
-      const id = el.id.replace(/^shell-choice-\\d+-label/, 'shell-label');
+      const id = el.id.replace(/^shell-choice-\\d+-label/, 'shell-label').replace(/^group-sidebar-group-.+/, 'group-sidebar-group');
       return el.localName + (id && !/\\d/.test(id) ? '#' + id : '') +
         [...el.classList].filter((cls) => !/^(entering|arriving)$/.test(cls)).sort().map((cls) => '.' + cls).join('') +
         (el.dataset.paneAction ? '[' + el.dataset.paneAction + ']' : '');
@@ -84,6 +84,7 @@ test('host and controller Shell components have the same effective styles in bot
   async function sample(host) {
     await surface('.pane .xterm');
     await page.until('document.querySelectorAll("#group-sidebar [data-group-terminal]").length === 3', 'same sidebar rows');
+    assert.equal(await page.eval('Array.from(document.querySelectorAll("#group-sidebar [data-group-terminal]")).every(row => row.closest("section[data-group]"))'), true);
     await page.eval('document.fonts.ready.then(() => true)');
     await settle();
     const plain = await page.eval(collect);
@@ -120,8 +121,8 @@ test('host and controller Shell components have the same effective styles in bot
     await page.send('Emulation.setEmulatedMedia', { features: [
       { name: 'prefers-color-scheme', value: theme }, { name: 'prefers-reduced-motion', value: 'reduce' },
     ] });
-    await loadShell({ width, height, rows, groups: [...groups, { id: 'other', name: 'Other', kind: 'other' }],
-      shell: { appearance: theme, saved: { version: 1, epoch: 'epoch', prefs: { groupsExpanded: true, expandedGroups: ['deskway'] } } } });
+    await loadShell({ width, height, rows, groups,
+      shell: { appearance: theme, saved: { version: 1, epoch: 'epoch', prefs: { groupsExpanded: true, expandedGroups: ['deskway', 'ws:home'] } } } });
     const links = await page.eval('bridge.filter(({ cmd }) => cmd === "connect").map(({ id }) => id)');
     for (const link of links) {
       await page.eval(`terminalConnected(${lit(link)})`);
@@ -320,6 +321,8 @@ test('portrait terminal pages keep the same attachment through Back layers and r
   await loadTerminalTool('en', { portrait: true });
   await page.until(visible(view('home') + ' .terminal-portrait-row'), 'portrait home');
   await page.until('!document.querySelector(".terminal-portrait-controls .dot").hidden', 'activity dot');
+  const groupedRows = 'Array.from(document.querySelectorAll(".terminal-portrait-row")).every(row => row.closest("section")?.querySelector(".terminal-portrait-group"))';
+  await page.until(groupedRows, 'every home row belongs to a folder or custom group');
   assert.equal(await page.eval('document.querySelectorAll(".xterm").length'), 0);
   assert.equal(await page.eval('controllerShell.terminalChannels'), 0);
   await page.eval('controllerShell.theme("light")');
@@ -332,6 +335,7 @@ test('portrait terminal pages keep the same attachment through Back layers and r
   await click(page, '.terminal-portrait-controls button[aria-label="Activity"]');
   await page.until(visible(view('activity')), 'activity');
   await page.until('document.querySelector(".terminal-portrait-scroll").textContent.includes("Confirm the test database")', 'latest activity notice');
+  assert.equal(await page.eval(groupedRows), true);
   await capture(page, 'portrait-activity-light');
   await page.eval('controllerShell.theme("dark")');
   await capture(page, 'portrait-activity-dark');
@@ -356,6 +360,12 @@ test('portrait terminal pages keep the same attachment through Back layers and r
   await page.until(visible(view('overview') + ' .terminal-portrait-picture pre'), 'overview renders the open buffer');
   assert.match(await page.eval('document.querySelector(".terminal-portrait-picture pre").textContent'), /\$ Build/);
   assert.equal(await page.eval('document.querySelectorAll(".terminal-portrait-picture > span").length'), 1);
+  await click(page, '.terminal-portrait-overview-footer button.picker');
+  assert.equal(await page.clickText('.terminal-portrait-overview-footer .menu-item', 'build-box'), true);
+  await page.until('Array.from(document.querySelectorAll(".terminal-portrait-page-dot")).map(dot => dot.getAttribute("aria-label")).join() === "Home"',
+    'the second computer’s overview shows its folder group');
+  await click(page, '.terminal-portrait-overview-footer button.picker');
+  assert.equal(await page.clickText('.terminal-portrait-overview-footer .menu-item', 'Workstation'), true);
   await capture(page, 'portrait-overview-light');
   await page.eval('controllerShell.theme("dark")');
   await capture(page, 'portrait-overview-dark');
