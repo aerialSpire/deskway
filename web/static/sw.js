@@ -15,6 +15,9 @@ const SHELL_DEPENDENCIES = {
   '/js/views/login.js': ['/js/own-launch.js'],
   '/js/views/takeover.js': ['/js/own-launch.js'],
   '/js/views/vitals.js': ['/js/views/tip.js'],
+  '/i18n/en.json': ['/i18n/shared/en.json'],
+  '/i18n/zh-Hans.json': ['/i18n/shared/zh-Hans.json'],
+  '/i18n/zh-Hant.json': ['/i18n/shared/zh-Hant.json'],
 };
 
 self.addEventListener('install', () => self.skipWaiting());

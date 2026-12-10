@@ -47,7 +47,11 @@ export async function serveFixtures() {
     if (hostPages.has(name)) {
       const requested = url.searchParams.get('lang');
       const lang = languages.includes(requested) ? requested : 'en';
-      const dict = JSON.parse(await readFile(join(hostRoot, 'i18n', lang + '.json'), 'utf8'));
+      const readTexts = async (dir, l) => JSON.parse(await readFile(join(dir, l + '.json'), 'utf8'));
+      const [english, local] = await Promise.all(['en', lang].map(async (l) => ({
+        ...await readTexts(join(hostRoot, 'i18n'), l), ...await readTexts(join(staticRoot, 'i18n/shared'), l),
+      })));
+      const dict = { ...english, ...local };
       const page = await readFile(join(nativeRoot, name + '.html'), 'utf8');
       const bridge = `window.I18N = ${lit({ lang, dict })};
         window.bridge = [];

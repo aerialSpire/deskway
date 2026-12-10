@@ -51,10 +51,18 @@ function checkCatalogs(side, dir) {
   // English shows no Chinese, except where a language is named in its own name.
   for (const [k, v] of Object.entries(catalogs.en)) if (CJK.test(v) && !k.startsWith('lang.')) bad.push(`en ${k}: ${v}`);
   check(`${side}: every value is text, keys are dotted, plurals are complete, English has no Chinese`, bad);
+  return catalogs;
 }
 
-checkCatalogs('web', join(web, 'i18n'));
-checkCatalogs('host', join(host, 'i18n'));
+const webTexts = checkCatalogs('web', join(web, 'i18n'));
+const hostTexts = checkCatalogs('host', join(host, 'i18n'));
+const sharedDir = join(web, 'i18n', 'shared');
+const sharedTexts = checkCatalogs('shared', sharedDir);
+test('shared keys occur only in the shared catalog', () => {
+  for (const lang of LANGS) for (const key of Object.keys(sharedTexts[lang])) {
+    assert.ok(!Object.hasOwn(webTexts[lang], key) && !Object.hasOwn(hostTexts[lang], key), `${lang}: ${key}`);
+  }
+});
 
 test('each web catalog translates every file manager wire error', () => {
   const wire = JSON.parse(readFileSync(join(repo, 'proto', 'messages.json'), 'utf8'));
@@ -77,7 +85,7 @@ test('the latest language wins when an earlier catalog fetch finishes last', asy
   let finishFetch;
   const pending = new Promise((resolve) => { finishFetch = resolve; });
   test.mock.method(globalThis, 'fetch', async (url) =>
-    url === 'i18n/en.json' ? response('English') : pending);
+    url.endsWith('/en.json') ? response('English') : pending);
   const { currentLang, setLanguage, t } = await import('../../web/static/js/i18n.js');
   await setLanguage('en');
 
@@ -228,30 +236,46 @@ noChinese(join(host, 'src'), 'host', [
 
 // Every key some source names: quoted whole, or built from a quoted prefix (`files.kind.${kind}`,
 // 'files.' + key, "terminal.{action}" in a Rust format string). Otherwise unused keys pile up.
-const unnamed = (dir, sources) => {
-  const text = sources.map((file) => readFileSync(file, 'utf8')).join('\n');
+const namedIn = (text, { prefixes: usePrefixes = true } = {}) => {
   const named = new Set([...text.matchAll(/['"`=,]([a-z][A-Za-z]*(?:\.[A-Za-z][\w-]*)+)['"`,]/g)].map((m) => m[1]));
   const prefixes = [...text.matchAll(/['"`]([a-z][A-Za-z]*(?:\.[A-Za-z][\w-]*)*\.)(?:['"`]\s*\+|\$\{|\{)/g)].map((m) => m[1]);
-  const catalog = JSON.parse(readFileSync(join(dir, 'en.json'), 'utf8'));
-  return Object.keys(catalog).filter((key) => {
+  return (key) => {
     const base = key.replace(/\.(one|other)$/, '');
-    return !named.has(key) && !named.has(base) && !prefixes.some((prefix) => key.startsWith(prefix));
-  });
+    return named.has(key) || named.has(base) || usePrefixes && prefixes.some((prefix) => key.startsWith(prefix));
+  };
 };
+const sourceText = (sources) => sources.map((file) => readFileSync(file, 'utf8')).join('\n');
+const unnamed = (catalog, sources) => {
+  const named = namedIn(sourceText(sources));
+  return Object.keys(catalog).filter((key) => !named(key));
+};
+const ui = join(host, 'src', 'ui');
+const sharedModules = [...new Set([...sourceText(['mod.rs', 'terminal.rs'].map((f) => join(ui, f)))
+  .matchAll(/"(\/js\/[^"]+\.js)" =>/g)].map(([, path]) => join(web, path)))];
+const sharedSource = sharedModules.map((file) => stripJs(readFileSync(file, 'utf8'))).join('\n');
+const knownInShared = namedIn(sharedSource, { prefixes: false });
+const directKeys = [...sharedSource.matchAll(/(?:\bt\(\s*|data-i18n=)['"]([a-z][A-Za-z]*(?:\.[A-Za-z][\w-]*)+)['"]/g)]
+  .flatMap(([, key]) => Object.hasOwn(sharedTexts.en, key + '.one') ? [key + '.one', key + '.other'] : [key]);
+const actionKeys = [...sharedSource.matchAll(/\b(?:actionName|actionTitle)\('([a-z_]+)'/g)]
+  .map(([, action]) => `terminal.${action}`);
+check('shared modules use shared texts', [...new Set([
+  ...[...directKeys, ...actionKeys].filter((key) => !Object.hasOwn(sharedTexts.en, key)),
+  ...Object.keys({ ...hostTexts.en, ...webTexts.en }).filter(knownInShared),
+])].sort());
+
 // The server's local guide page reads the web catalogs too; the host's examples draw macOS texts.
-check('web: every key is named by the client', unnamed(join(web, 'i18n'), [
+const webSources = [
   ...files(join(web, 'js'), (f) => f.endsWith('.js') && !f.startsWith('vendor/')).map((f) => join(web, 'js', f)),
   join(web, 'index.html'),
   ...files(join(web, 'local'), (f) => /\.(html|js)$/.test(f)).map((f) => join(web, 'local', f)),
-]));
-check('host: every key is named by the host', unnamed(join(host, 'i18n'), [
+];
+const hostSources = [
   ...files(join(host, 'src'), (f) => /\.(rs|js|html)$/.test(f)).map((f) => join(host, 'src', f)),
-  join(web, 'js', 'appearance.js'),
-  join(web, 'js', 'password-field.js'), // The panel imports the shared control and supplies its own catalog.
-  join(web, 'js', 'terminal-groups.js'), // The Shell loads the host catalog.
-  ...files(join(web, 'js', 'shell'), (f) => f.endsWith('.js')).map((f) => join(web, 'js', 'shell', f)),
   ...files(join(host, 'examples'), (f) => f.endsWith('.rs')).map((f) => join(host, 'examples', f)),
-]));
+];
+check('web: every key is named by the client', unnamed(webTexts.en, webSources));
+check('host: every key is named by the host', unnamed(hostTexts.en, hostSources));
+check('shared: every key is named by a client', unnamed(sharedTexts.en, [...webSources, ...hostSources]));
 
 // The strippers themselves: what they keep and what they drop.
 {
