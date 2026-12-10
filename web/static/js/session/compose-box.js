@@ -5,9 +5,9 @@ import { t } from '../i18n.js';
 const drafts = new Map();
 
 export class ComposeBox {
-  constructor(s) {
-    this.s = s;
-    this.key = `deskway.compose.${this.s.device.id}`;
+  constructor({ deviceId, target, composeFocus, layout, focusStage, orientation }) {
+    Object.assign(this, { target, layout, focusStage, orientation });
+    this.key = `deskway.compose.${deviceId}`;
     if (!drafts.has(this.key)) drafts.set(this.key, new Map());
     this.drafts = drafts.get(this.key);
     this.pending = new Map();
@@ -15,8 +15,8 @@ export class ComposeBox {
       class: 'input on-dark', rows: '3', 'aria-label': t('terminal.compose'), placeholder: t('terminal.composePlaceholder'),
     });
     this.input.addEventListener('input', () => this.save());
-    this.input.addEventListener('focus', () => this.s.osk.composeFocus(true));
-    this.input.addEventListener('blur', () => this.s.osk.composeFocus(false));
+    this.input.addEventListener('focus', () => composeFocus(true));
+    this.input.addEventListener('blur', () => composeFocus(false));
     this.closeButton = h('button', { class: 'btn on-dark compact compose-close', type: 'button',
       'aria-label': t('terminal.closeCompose'), title: t('terminal.closeCompose'), onclick: () => this.close(true),
     }, svg(ICONS.close));
@@ -29,7 +29,7 @@ export class ComposeBox {
 
   get opened() { return !this.el.hidden; }
 
-  get context() { return this.s.content?.keyboardInput?.composeContext; }
+  get context() { return this.target()?.composeContext; }
 
   sync() {
     const id = this.context;
@@ -49,7 +49,7 @@ export class ComposeBox {
   }
 
   show() {
-    const { composeActions } = this.s.content.keyboardInput;
+    const { composeActions } = this.target();
     this.actions = composeActions;
     this.primaryAction = composeActions.find((action) => action.primary);
     this.actionButtons = composeActions.map((action) => h('button', {
@@ -60,7 +60,7 @@ export class ComposeBox {
     this.input.value = this.drafts.get(this.id) ?? '';
     this.updateButtons();
     this.el.hidden = false;
-    this.resize ??= new ResizeObserver(() => { if (this.opened) this.s.layout(); });
+    this.resize ??= new ResizeObserver(() => { if (this.opened) this.layout(); });
     this.resize.observe(this.el);
   }
 
@@ -70,8 +70,8 @@ export class ComposeBox {
     this.resize.disconnect();
     this.el.hidden = true;
     this.input.blur();
-    if (explicit) this.s.stage.focus({ preventScroll: true });
-    this.s.layout();
+    if (explicit) this.focusStage();
+    this.layout();
   }
 
   save() {
@@ -130,7 +130,7 @@ export class ComposeBox {
 
   keyDown(e) {
     e.stopPropagation();
-    if (e.isComposing || e.keyCode === 229 || this.s.osk.orientation() !== 'landscape') return;
+    if (e.isComposing || e.keyCode === 229 || this.orientation() !== 'landscape') return;
     if (e.key === 'Escape') {
       e.preventDefault();
       this.close(true);

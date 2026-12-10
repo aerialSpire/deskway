@@ -17,7 +17,7 @@ import { t } from '../i18n.js';
 import { Control } from '../proto.js';
 import { layoutLabel } from './input-messages.js';
 import { KEYBOARD_ROWS } from './keyboard-layout.js';
-import { bindTextBox, resetBox, typeKey } from './text-box.js';
+import { resetBox, textInput } from './text-box.js';
 import { draggable, PortraitPanel } from './floating.js';
 import { keyboardArea } from './ime-viewport.js';
 import { toolButton } from './tool-button.js';
@@ -36,9 +36,9 @@ const QUICK_MODIFIERS = [['Win', 'MetaLeft'], ['Alt', 'AltLeft'], ['Ctrl', 'Cont
 const IME_SWITCH_MS = 800;
 
 export class OnscreenKeyboard extends PortraitPanel {
-  constructor(s) {
+  constructor({ stage, stack, root, deviceId, mac, keyboard, content, blocked, ready, layout, note, transfers }) {
     super();
-    this.s = s;
+    Object.assign(this, { stage, root, deviceId, mac, keyboard, content, blocked, ready, relayout: layout });
     this.keypad = null;
     this.expanded = false;
     this.mods = new Map();
@@ -48,23 +48,27 @@ export class OnscreenKeyboard extends PortraitPanel {
     // The mode in use; `imeShown` tracks whether the system keyboard is on screen.
     this.ime = false;
     this.imeShown = false;
-    this.compose = new ComposeBox(s);
-    this.images = new ImageSend(s);
-    s.stage.append(this.compose.el, this.images.picker);
+    const target = () => content()?.keyboardInput;
+    const orientation = () => this.orientation();
+    this.textInput = textInput({ sink: () => keyboard().sink, mods: this.mods, usedMods: () => this.usedMods(), note });
+    this.compose = new ComposeBox({ deviceId, target, orientation, layout,
+      composeFocus: (focused) => this.composeFocus(focused), focusStage: () => stage.focus({ preventScroll: true }) });
+    this.images = new ImageSend({ stage, stack, target, transfers, note, orientation });
+    stage.append(this.compose.el, this.images.picker);
     this.images.bindDrop(this.compose.el);
     this.button = toolButton({ 'aria-pressed': 'false', onclick: () => this.toggle() }, t('tb.keyboard'));
-    s.stage.addEventListener('click', (e) => {
-      if (!s.blocked && !e.target.closest('button, input, .compose-box') && this.ime && !this.imeStart && !this.pendingIme
-          && !s.keyboard.sink.hasNativeSelection?.()) this.focusIme();
+    stage.addEventListener('click', (e) => {
+      if (!blocked() && !e.target.closest('button, input, .compose-box') && this.ime && !this.imeStart && !this.pendingIme
+          && !keyboard().sink.hasNativeSelection?.()) this.focusIme();
     });
   }
 
-  get inputKey() { return `deskway.input.${this.s.device.id}`; }
+  get inputKey() { return `deskway.input.${this.deviceId}`; }
 
   toggle(open) {
     const wasOpen = this.expanded;
     this.showManually(open ?? !wasOpen);
-    if (!wasOpen && this.ime && !this.s.blocked) this.focusIme();
+    if (!wasOpen && this.ime && !this.blocked()) this.focusIme();
   }
 
   get canOpenByItself() {
@@ -73,7 +77,7 @@ export class OnscreenKeyboard extends PortraitPanel {
   }
 
   show(show) {
-    const visible = !!this.s.content?.keyboardSurface;
+    const visible = !!this.content()?.keyboardSurface;
     const expanded = visible && show;
     if (expanded === this.expanded && visible === !!this.keypad) return false;
 
@@ -89,8 +93,8 @@ export class OnscreenKeyboard extends PortraitPanel {
     const mounting = visible && !this.keypad;
     if (mounting) {
       this.keypad = this.pad ??= this.build();
-      this.keypad.toggleAttribute('inert', !this.s.remoteControlsReady());
-      this.s.root.append(this.keypad);
+      this.keypad.toggleAttribute('inert', !this.ready());
+      this.root().append(this.keypad);
     } else if (!visible) {
       this.keypad?.remove();
       this.keypad = null;
@@ -109,7 +113,7 @@ export class OnscreenKeyboard extends PortraitPanel {
     this.button.setAttribute('aria-pressed', String(expanded));
     if (mounting) this.refreshActions();
     // The screen and the mouse panel make room for the keyboard.
-    this.s.layout();
+    this.relayout();
     return true;
   }
 
@@ -142,7 +146,7 @@ export class OnscreenKeyboard extends PortraitPanel {
     const pending = this.pendingIme = { on, start };
     pending.timer = setTimeout(() => {
       pending.timer = null;
-      this.s.layout();
+      this.relayout();
     }, IME_SWITCH_MS);
     this.inputMode = on ? 'ime' : 'keypad';
     store.set(this.inputKey, this.inputMode);
@@ -150,7 +154,7 @@ export class OnscreenKeyboard extends PortraitPanel {
       this.focusIme(start);
     } else {
       this.blurIme();
-      this.s.layout();
+      this.relayout();
     }
   }
 
@@ -160,10 +164,10 @@ export class OnscreenKeyboard extends PortraitPanel {
   }
 
   focusIme(start = this.composeStart ?? inputViewport()) {
-    if (!this.composeStart) this.s.content.beginIme?.();
+    if (!this.composeStart) this.content().beginIme?.();
     this.imeStart = start;
     this.typer.focus({ preventScroll: true });
-    this.s.layout();
+    this.relayout();
   }
 
   blurIme() {
@@ -171,19 +175,19 @@ export class OnscreenKeyboard extends PortraitPanel {
     this.imeStart = null;
     if (document.activeElement === this.typer) {
       this.typer.blur();
-      this.s.stage.focus({ preventScroll: true });
+      this.stage.focus({ preventScroll: true });
     }
   }
 
   composeFocus(focused) {
-    if (focused && !this.imeStart) this.s.content.beginIme?.();
+    if (focused && !this.imeStart) this.content().beginIme?.();
     this.composeStart = focused ? (this.imeStart ?? inputViewport()) : null;
-    this.s.layout();
+    this.relayout();
   }
 
   resetActions(target) {
     this.images.cancel(target);
-    if (!target || this.s.content.keyboardInput === target) this.compose.close();
+    if (!target || this.content().keyboardInput === target) this.compose.close();
   }
 
   refreshActions() {
@@ -196,7 +200,7 @@ export class OnscreenKeyboard extends PortraitPanel {
 
   build() {
     this.typer = h('textarea', { class: 'typer', 'data-typing-target': true, autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': t('kb.typerLabel') });
-    bindTextBox(this.typer, this.s);
+    this.textInput.bind(this.typer);
     this.bindTyperKeys(this.typer);
     this.preview = h('div', { class: 'kb-preview', hidden: true, 'aria-live': 'polite' });
     this.typer.addEventListener('compositionupdate', (e) => {
@@ -208,11 +212,11 @@ export class OnscreenKeyboard extends PortraitPanel {
       if (!this.imeStart) return;
       this.imeStart = null;
       this.imeShown = false;
-      this.s.layout();
+      this.relayout();
     });
 
     this.keys = new Map(); // code -> elements showing it
-    const mac = this.s.device.os === 'macos';
+    const mac = this.mac();
     const key = ([baseLabel, code, shifted, wide, extra], fixed = false) => {
       const defaultLabel = baseLabel ?? t(`kb.key.${code}`);
       const label = mac ? MAC_MODIFIERS[code] ?? defaultLabel : defaultLabel;
@@ -263,14 +267,14 @@ export class OnscreenKeyboard extends PortraitPanel {
       const el = e.target.closest('.kb-key[data-code]');
       // Keys never take the focus: it stays with the screen (or the input method's text box).
       if (e.target.closest('button')) e.preventDefault();
-      if (this.s.blocked) return;
+      if (this.blocked()) return;
       if (e.target === arrow && !this.joystick) {
         this.joystick = { id: e.pointerId, x: e.clientX, y: e.clientY };
         try { arrow.setPointerCapture(e.pointerId); } catch { /* the pointer ended */ }
         return;
       }
       if (!el || [...this.fingers.values()].some(({ code }) => code === el.dataset.code)) return;
-      this.s.keyboard.noteEvent(e);
+      this.keyboard().noteEvent(e);
       try { el.setPointerCapture(e.pointerId); } catch { /* fine */ }
       this.keyDown(e.pointerId, el);
     });
@@ -286,7 +290,7 @@ export class OnscreenKeyboard extends PortraitPanel {
       this.keyUp(stick.id);
       stick.code = code;
       if (code) {
-        this.s.keyboard.noteEvent(e);
+        this.keyboard().noteEvent(e);
         this.keyDown(stick.id, arrow, code);
       }
     });
@@ -317,7 +321,7 @@ export class OnscreenKeyboard extends PortraitPanel {
       },
       end: () => {
         if (pad.place) this.savePlace('kb', pad.place);
-        this.s.layout();
+        this.relayout();
       },
     });
     this.syncModifiers(pad);
@@ -368,7 +372,7 @@ export class OnscreenKeyboard extends PortraitPanel {
       // Held long, it repeats, as a real keyboard does (Backspace, arrows, letters).
       const timer = code === 'CapsLock' ? null : setTimeout(function repeat() {
         if (!this.fingers.has(finger)) return;
-        this.s.keyboard.sink.send({ t: Control.KEY, c: code, d: true });
+        this.keyboard().sink.send({ t: Control.KEY, c: code, d: true });
         this.fingers.get(finger).timer = setTimeout(repeat.bind(this), 60);
       }.bind(this), 500);
       this.fingers.set(finger, { code, el, mod: false, applied, timer });
@@ -404,7 +408,7 @@ export class OnscreenKeyboard extends PortraitPanel {
   }
 
   press(code, down) {
-    this.s.keyboard.press(code, down);
+    this.keyboard().press(code, down);
   }
 
   // Lets go of every key held on the screen (the keyboard closes, the page is left).
@@ -430,11 +434,11 @@ export class OnscreenKeyboard extends PortraitPanel {
   }
 
   placePad(pad, top) {
-    if (top === undefined) this.s.root.style.removeProperty('--keyboard-top');
+    if (top === undefined) this.root().style.removeProperty('--keyboard-top');
     else {
       const value = `${top}px`;
       if (pad) pad.style.top = value;
-      this.s.root.style.setProperty('--keyboard-top', value);
+      this.root().style.setProperty('--keyboard-top', value);
     }
   }
 
@@ -443,7 +447,7 @@ export class OnscreenKeyboard extends PortraitPanel {
     if (this.followWindow()) return;
     const pad = this.keypad;
     const view = visibleArea();
-    const search = this.s.content.searchFocused;
+    const search = this.content().searchFocused;
     const start = this.composeStart ?? this.imeStart;
     const pending = this.pendingIme;
     let area = (start || search || pending) && keyboardArea(view, document.documentElement.clientHeight,
@@ -481,16 +485,16 @@ export class OnscreenKeyboard extends PortraitPanel {
     this.placePad(pad, stripTop);
 
     this.placeKeypad(pad, area, stripTop);
-    if (!area) this.s.content.endIme?.(!!(this.composeStart || this.imeStart));
+    if (!area) this.content().endIme?.(!!(this.composeStart || this.imeStart));
   }
 
   // Leave the larger space for content when the keyboard floats. A docked bar or system
   // keyboard always leaves the space above it. The compose box shares that same space.
   placeKeypad(pad, area, stripTop) {
-    const { content } = this.s;
+    const content = this.content();
     const surface = content.keyboardSurface;
     if (!surface) return;
-    const stage = this.s.stage.getBoundingClientRect();
+    const stage = this.stage.getBoundingClientRect();
     const key = pad?.getBoundingClientRect();
     const above = !this.expanded || !key || key.top - stage.top >= stage.bottom - key.bottom;
     const top = area?.y ?? (above ? stage.top : key.bottom);
@@ -523,13 +527,13 @@ export class OnscreenKeyboard extends PortraitPanel {
   // those that type no text, and combinations.
   bindTyperKeys(ta) {
     ta.addEventListener('keydown', (e) => {
-      if (e.isComposing || e.keyCode === 229 || this.s.keyboard.sink.nativeKey?.(e)) return;
+      if (e.isComposing || e.keyCode === 229 || this.keyboard().sink.nativeKey?.(e)) return;
       const special = ['Enter', 'Backspace', 'Tab', 'Escape', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'];
       const extra = [e.ctrlKey && 'ControlLeft', e.altKey && 'AltLeft', e.metaKey && 'MetaLeft'].filter(Boolean);
       if (special.includes(e.key) || (extra.length && e.code)) {
         e.preventDefault();
         if (e.shiftKey && extra.length) extra.push('ShiftLeft');
-        typeKey(this.s, special.includes(e.key) ? (e.key === 'Enter' ? 'Enter' : e.code || e.key) : e.code, extra, e);
+        this.textInput.typeKey(special.includes(e.key) ? (e.key === 'Enter' ? 'Enter' : e.code || e.key) : e.code, extra, e);
         resetBox(ta);
       }
     });

@@ -7,9 +7,7 @@ import { Desktop } from '/js/session/desktop.js';
 import { FileManager } from '/js/session/file-manager.js';
 import { FileTransfers } from '/js/session/file-transfers.js';
 import { FilesView } from '/js/session/files-view.js';
-import { Keyboard } from '/js/session/keyboard.js';
 import { MousePad } from '/js/session/mouse-pad.js';
-import { OnscreenKeyboard } from '/js/session/onscreen-keyboard.js';
 import { Session } from '/js/session/session.js';
 import { Toolbar } from '/js/session/toolbar.js';
 import { TerminalList } from '/js/session/terminal-list.js';
@@ -75,7 +73,7 @@ const s = {
 };
 const connectWorkspace = () => new WorkspaceChannel(s.connection, { notify: (event, value) => s.onWorkspace(event, value) });
 s.control = Object.assign(connectWorkspace(), { caps, access: {} });
-s.osk = new OnscreenKeyboard(s);
+s.osk = Session.prototype.createOnscreenKeyboard.call(s);
 const terminal = new TerminalView(s, undefined, { ended: (id) => data.terminalEnded(id) });
 const channel = {
   readyState: attach ? 'connecting' : 'open',
@@ -102,7 +100,7 @@ data.terminalList = new TerminalList(data, () => device);
 s.content = data;
 s.workspace = data;
 if (!attach) s.osk.showManually(false);
-s.keyboard = new Keyboard(s, terminal.keyboardSink());
+s.keyboard = Session.prototype.createKeyboard.call(s, terminal.keyboardSink());
 s.keyboard.bind();
 terminal.bind();
 Session.prototype.bindPage.call(s);

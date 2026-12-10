@@ -16,10 +16,10 @@ export class PortraitPanel {
   }
 
   followWindow() {
-    return this.show(!!this.available && (this.choice ?? (this.s.osk.orientation() === 'portrait' && this.canOpenByItself)));
+    return this.show(!!this.available && (this.choice ?? (this.orientation() === 'portrait' && this.canOpenByItself)));
   }
 
-  placeKey(name) { return `deskway.${name}.${this.s.osk.orientation()}`; }
+  placeKey(name) { return `deskway.${name}.${this.orientation()}`; }
 
   // Where this panel was last put in this orientation, as fractions of its positioning area.
   savedPlace(name) {

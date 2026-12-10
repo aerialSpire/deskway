@@ -8,8 +8,8 @@ const EXTENSION = /\.(png|jpe?g|gif|webp)$/i;
 const MIME = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
 
 export class ImageSend {
-  constructor(s) {
-    this.s = s;
+  constructor({ stage, stack, target, transfers, note, orientation }) {
+    Object.assign(this, { stage, stack, targetFor: target, transfers, note, orientation });
     this.picker = h('input', { type: 'file', multiple: true, hidden: true, accept: '.png,.jpg,.jpeg,.gif,.webp',
       onchange: () => {
         const pick = this.pick;
@@ -27,7 +27,7 @@ export class ImageSend {
   }
 
   bindDrop(compose) {
-    const { stage } = this.s;
+    const { stage } = this;
     const isFileDrop = (e) => {
       const surface = this.target?.imageDropSurface;
       return this.landscape && e.dataTransfer?.types.includes('Files')
@@ -45,8 +45,8 @@ export class ImageSend {
     });
   }
 
-  get landscape() { return this.s.osk.orientation() === 'landscape'; }
-  get target() { return this.s.content?.keyboardInput; }
+  get landscape() { return this.orientation() === 'landscape'; }
+  get target() { return this.targetFor(); }
   get supported() { return !!this.target?.imagesSupported; }
   get ready() { return !!this.target?.imagesReady; }
 
@@ -72,7 +72,7 @@ export class ImageSend {
   }
 
   prepare() {
-    const transfers = this.s.workspace?.transfers ?? (this.operations ??= new FileTransfers(this.s.stack));
+    const transfers = this.transfers() ?? (this.operations ??= new FileTransfers(this.stack));
     const controller = new AbortController();
     const finish = (detail, tone) => {
       if (!this.batches.delete(preparation)) return false;
@@ -99,9 +99,9 @@ export class ImageSend {
       if (!ext) other = true;
       else candidates.push({ file, ext });
     }
-    if (other) this.s.note(t('kb.imageFormats'));
+    if (other) this.note(t('kb.imageFormats'));
     if (!candidates.length || !this.ready) {
-      if (candidates.length) this.s.note(t('files.disconnected'));
+      if (candidates.length) this.note(t('files.disconnected'));
       preparation?.finish();
       return;
     }
@@ -119,7 +119,7 @@ export class ImageSend {
         if (blob.size > LIMIT) large = true;
         else images.push({ blob, ext });
       }
-      if (large) this.s.note(t('terminal.imageTooLarge'));
+      if (large) this.note(t('terminal.imageTooLarge'));
       if (!images.length) { finish(); return; }
       if (this.target !== target || !target.imagesReady) throw new Error();
       await target.sendImages(images, preparation);

@@ -6,8 +6,6 @@
 // keyboard apply: a single character with them on is a combination (Ctrl+C), and so is the
 // first letter of a word started with them on.
 //
-// Public surface: bindTextBox(box, s, { endWord }), resetBox(box), typeKey(s, code, extra, event),
-// typeText(s, text).
 import { buzz } from '../env.js';
 import { t } from '../i18n.js';
 import { Control } from '../proto.js';
@@ -23,23 +21,21 @@ export function resetBox(box) {
 
 // One key with the on-screen keyboard's modifiers (and `extra`) held around it. Modifiers tapped
 // once are then released.
-export function typeKey(s, code, extra = [], event) {
-  const { sink } = s.keyboard;
+function typeKey({ sink, mods: latchedMods, usedMods }, code, extra, event) {
   const send = (c, d) => sink.send({ t: Control.KEY, c, d });
-  const latched = [...s.osk.mods.keys()];
+  const latched = [...latchedMods.keys()];
   const mods = [...new Set([...latched, ...extra])];
   for (const m of mods) send(m, true);
   sink.send({ t: Control.KEY, c: code, d: true }, event, latched);
   send(code, false);
   for (const m of [...mods].reverse()) send(m, false);
-  s.osk.usedMods();
+  usedMods();
   buzz(5);
 }
 
 // Card actions use the computer's paste shortcut, independent of on-screen latches.
-export function pasteKey(s) {
-  const { sink } = s.keyboard;
-  const mod = s.device.os === 'macos' ? 'MetaLeft' : 'ControlLeft';
+export function pasteKey({ sink, mac }) {
+  const mod = mac ? 'MetaLeft' : 'ControlLeft';
   for (const [c, d] of [[mod, true], ['KeyV', true], ['KeyV', false], [mod, false]]) {
     sink.send({ t: Control.KEY, c, d });
   }
@@ -47,8 +43,7 @@ export function pasteKey(s) {
 
 const encoder = new TextEncoder();
 
-function sendText(s, text) {
-  const { sink } = s.keyboard;
+function sendText({ sink, note }, text) {
   const send = (v) => sink.send({ t: Control.TEXT, v });
   const limit = sink.maxMessageSize;
   const size = (v) => encoder.encode(JSON.stringify({ t: Control.TEXT, v })).length;
@@ -72,31 +67,30 @@ function sendText(s, text) {
   } catch (error) {
     if (!(error instanceof DOMException || error instanceof TypeError)) throw error;
   }
-  s.note(t('kb.textSendFailed'));
+  note(t('kb.textSendFailed'));
   return false;
 }
 
 // Text, typed there as text. Line breaks become Enter. A single character with modifiers on is
 // a combination (Ctrl+C): the computer finds its key with its own layout.
-export function typeText(s, text, { literal = false } = {}) {
-  const mods = s.osk.mods;
-  const { sink } = s.keyboard;
-  if (literal) return !!text && sendText(s, text);
+function typeText(input, text, { literal = false } = {}) {
+  const { mods, sink, usedMods } = input;
+  if (literal) return !!text && sendText(input, text);
   if (mods.size && [...text].length === 1 && sink.acceptsModifiedText) {
     sink.send(charMessage(text, [...mods.keys()]));
-    s.osk.usedMods();
+    usedMods();
     buzz(5);
     return;
   }
   const parts = text.replace(/\r\n?/g, '\n').split('\n');
   parts.forEach((p, i) => {
-    if (i > 0) typeKey(s, 'Enter');
-    if (p) sendText(s, p);
+    if (i > 0) typeKey(input, 'Enter', []);
+    if (p) sendText(input, p);
   });
 }
 
 // `endWord()` ends a word whose first letter turned out to be a combination's key.
-export function bindTextBox(box, s, { endWord = () => box.blur() } = {}) {
+function bindTextBox(box, input, { endWord = () => box.blur() } = {}) {
   let composing = false;
   let comboTaken = false;
   box.addEventListener('focus', () => resetBox(box));
@@ -104,18 +98,18 @@ export function bindTextBox(box, s, { endWord = () => box.blur() } = {}) {
   // A modifier is down and the input method starts a word: its first letter is the key of the
   // combination (Ctrl+Shift+C), not the start of a word.
   box.addEventListener('compositionupdate', (e) => {
-    if (!s.osk.mods.size || !e.data || comboTaken) return;
+    if (!input.mods.size || !e.data || comboTaken) return;
     const ch = e.data[0];
     if (!/[a-z0-9]/i.test(ch)) return;
-    const key = s.keyboard.sink.compositionKey(ch, s.osk.mods);
+    const key = input.sink.compositionKey(ch, input.mods);
     if (!key) return;
     comboTaken = true;
-    typeText(s, key);
+    typeText(input, key);
     endWord();
   });
   box.addEventListener('compositionend', (e) => {
     composing = false;
-    if (e.data && !comboTaken) typeText(s, e.data);
+    if (e.data && !comboTaken) typeText(input, e.data);
     comboTaken = false;
     resetBox(box);
   });
@@ -125,18 +119,27 @@ export function bindTextBox(box, s, { endWord = () => box.blur() } = {}) {
     switch (e.inputType) {
       case 'insertLineBreak':
       case 'insertParagraph':
-        typeKey(s, 'Enter');
+        typeKey(input, 'Enter', []);
         break;
       case 'deleteContentBackward':
-        typeKey(s, 'Backspace');
+        typeKey(input, 'Backspace', []);
         break;
       case 'deleteContentForward':
-        typeKey(s, 'Delete');
+        typeKey(input, 'Delete', []);
         break;
       default:
-        if (typed) typeText(s, typed);
+        if (typed) typeText(input, typed);
     }
     resetBox(box);
   });
   box.addEventListener('blur', () => { box.value = ''; });
+}
+
+export function textInput({ sink, mods, usedMods, note }) {
+  const input = { get sink() { return sink(); }, mods, usedMods, note };
+  return {
+    bind: (box, options) => bindTextBox(box, input, options),
+    typeKey: (code, extra = [], event) => typeKey(input, code, extra, event),
+    typeText: (text, options) => typeText(input, text, options),
+  };
 }

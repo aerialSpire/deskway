@@ -1,25 +1,13 @@
-// A terminal in the shared session stage and toolbar.
+// The remote session opens, switches and reports its one terminal.
 import { h } from '../dom.js';
-import { CONTROLLER_MAC, store } from '../env.js';
+import { store } from '../env.js';
 import { fmtSize, t } from '../i18n.js';
 import { CAPS, Control, TerminalMsg as Msg, CHANNEL } from '../proto.js';
-import { SCROLLBACK_KEY, scrollback } from '../terminal-scrollback.js';
-import { TerminalSearch } from '../terminal-search.js';
-import { DEFAULT_TEXT_SIZE, MAX_TEXT_SIZE, MIN_TEXT_SIZE, textSize } from '../terminal-text-size.js';
 import { terminalReturnNotice } from '../terminal-ui.js';
-import { stepper } from '../views/stepper.js';
-import { MODIFIERS, charMessage, eventModifiers, isModifier } from './input-messages.js';
-import { terminalKey, terminalNativeKey } from './terminal-keys.js';
 import { TerminalChannel } from './terminal-channel.js';
-import { TerminalInteraction } from './terminal-interaction.js';
-import { TerminalSelection } from './terminal-selection.js';
-import { terminalClipboardText } from './terminal-offers.js';
+import { TouchTerminal } from './touch-terminal.js';
 import { noteCard, noteButton } from './progress.js';
 
-const encoder = new TextEncoder();
-let imageNamePrefix;
-let imageSequence = 0;
-const COPY_OUTPUT_LIMIT = 16 * 1024 * 1024;
 const DEFAULT_REPLAY = 80 * 1024;
 const OPEN_PHASE = {
   retrying: ['terminal.openRetrying'],
@@ -31,36 +19,44 @@ const OPEN_PHASE = {
   drawing: ['terminal.openDraw', 'terminal.openAwaitRender'],
 };
 
-// Keep cache names distinct across batches in the same second.
-function cacheFiles(prepared) {
-  const now = new Date();
-  const two = (n) => String(n).padStart(2, '0');
-  const prefix = `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}`
-    + `-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`;
-  if (prefix !== imageNamePrefix) {
-    imageNamePrefix = prefix;
-    imageSequence = 0;
-  }
-  return prepared.map(({ blob, ext }) =>
-    new File([blob], `${prefix}-${++imageSequence}.${ext}`, { type: blob.type }));
-}
-
-export class TerminalView {
+export class TerminalView extends TouchTerminal {
   constructor(s, target, { taken, ended } = {}) {
+    super({
+      get root() { return s.root; },
+      stage: s.stage, osk: () => s.osk, keyboard: () => s.keyboard,
+      visible: () => !s.stage.hidden, blocked: () => s.blocked,
+      searchable: () => this.revealed && !this.switching,
+      context: () => this.stream?.attached && !this.switching ? this.stream.id ?? 'terminal' : undefined,
+      imageAccess: () => this.keeps, files: () => s.workspace, os: () => s.device.os,
+      canUsePaths: () => !!this.stream?.attached && s.workspace?.canBrowse && !this.switching,
+      usePath: (action, path) => s.workspace.terminalFiles.useTerminalPath(action, this.stream.id, path),
+      clipboard: (text) => {
+        if (this.stream?.attached && !this.stream.replayPending && !this.switching) {
+          s.workspace?.terminalFiles.terminalClipboard(this.stream.id, text);
+        }
+      },
+      note: (...args) => s.note(...args), saveFont: (size) => store.set('deskway.terminalTextSize', String(size)),
+      beforeSearch: () => s.toolbar.hide(), closePanel: () => s.toolbar.closePanel(),
+      mounted: () => this.setRevealPhase('pending'), loadFailed: () => this.stream?.finish({ t: Msg.ERROR, why: 'load' }),
+      scrolled: () => this.updateEarlierOutput(), wrote: () => { if (this.stream?.truncated) this.updateEarlierOutput(); },
+      bufferChanged: () => s.workspace?.terminalList?.refreshPanel(),
+      terminal: {
+        send: (bytes) => this.stream?.input(bytes),
+        resize: () => {
+          if (this.stream && s.connected && !this.switching && s.hasCap(CAPS.WORKSPACE)) this.size();
+        },
+        inputReceipt: (send) => this.stream?.inputReceipt(send),
+      },
+    });
     this.s = s;
     // An ID returns to that shell, null starts a new shell, and undefined uses the host's default.
     this.target = target;
     this.taken = taken;
     this.ended = ended;
     this.buttons = [s.osk.button];
-    this.onscreenCapsLock = false;
-    const savedSize = Number(store.get('deskway.terminalTextSize'));
-    this.font = savedSize > 0 ? textSize(savedSize) : DEFAULT_TEXT_SIZE;
-    this.screen = h('div', { class: 'terminal-emulator' });
     this.earlierOutput = noteCard('terminal-load-earlier',
       noteButton({ onclick: () => this.loadEarlier() }, t('terminal.loadEarlier')));
     this.earlierOutput.hidden = true;
-    this.el = h('div', { class: 'terminal-surface' }, this.screen);
     this.status = noteCard('passive terminal-status');
     this.status.hidden = true;
     s.stage.prepend(this.el);
@@ -69,22 +65,6 @@ export class TerminalView {
 
   get controlsReady() { return this.revealed && !!this.stream?.running && !this.switching; }
   get keyboardAvailable() { return !this.switching && this.stream?.phase !== 'done'; }
-  get composeContext() {
-    if (this.stream?.attached && this.terminalVisible && !this.switching && !this.s.blocked) return this.stream.id ?? 'terminal';
-  }
-  get composeActions() {
-    return [
-      { label: 'terminal.pasteOnly', send: (text) => this.sendCompose(text, false) },
-      { label: 'terminal.sendCompose', primary: true, send: (text) => this.sendCompose(text) },
-    ];
-  }
-  get imagesSupported() { return this.keeps; }
-  get imageDropSurface() { return this.el; }
-  get imagesReady() {
-    const workspace = this.s.workspace;
-    return this.imagesSupported && this.terminalVisible && this.controlsReady && !this.s.blocked
-      && workspace?.files?.manager?.ready && workspace.transfers?.ready;
-  }
   get keeps() {
     return this.s.caps ? this.s.hasCap(CAPS.WORKSPACE) : this.s.device.caps?.includes(CAPS.WORKSPACE);
   }
@@ -155,43 +135,6 @@ export class TerminalView {
   }
   get recoveringNotice() {
     if (this.stream?.attached && this.keeps) return 'terminal.reconnecting';
-  }
-
-  bind() {
-    this.screen.addEventListener('pointerdown', () => this.s.stage.focus({ preventScroll: true }));
-    this.s.root.addEventListener('keydown', (e) => this.localKey(e), true);
-    this.s.root.addEventListener('keyup', (e) => {
-      if (e.key !== 'Escape' || !this.physicalEscape) return;
-      this.physicalEscape = false;
-      e.preventDefault();
-      e.stopPropagation();
-    }, true);
-    this.s.root.addEventListener('paste', (e) => {
-      if (!this.terminalVisible) return;
-      if (this.search?.el.contains(e.target) || this.selectionOverlay?.el.contains(e.target)) return;
-      if (!this.s.stage.contains(e.target) && e.target !== this.s.osk.typer) return;
-      const text = e.clipboardData?.getData('text/plain');
-      const { compose, images } = this.s.osk;
-      const composing = compose.el.contains(e.target);
-      if (composing && (text || !images.fromClipboard(e.clipboardData))) return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (composing) return;
-      if (text) this.paste(text);
-      else images.fromClipboard(e.clipboardData);
-    }, true);
-    this.listeners = new AbortController();
-    const options = { signal: this.listeners.signal };
-    window.addEventListener('storage', (e) => {
-      if (e.key === SCROLLBACK_KEY || e.key === null) this.syncScrollback();
-    }, options);
-  }
-
-  syncScrollback() {
-    if (this.emulator && !this.copyWrites && !this.copyFlush) {
-      this.emulator.options.scrollback = scrollback(store.get(SCROLLBACK_KEY));
-      this.updateEarlierOutput();
-    }
   }
 
   useChannels({ terminal }, take = false) {
@@ -363,201 +306,6 @@ export class TerminalView {
     else this.showStatus(t('terminal.openLinkFailed'));
   }
 
-  setFont(value) {
-    const size = textSize(value);
-    if (size === this.font) return;
-    this.font = size;
-    store.set('deskway.terminalTextSize', String(this.font));
-    if (this.emulator) this.emulator.options.fontSize = this.font;
-    this.fit();
-    this.updateFontStepper();
-  }
-
-  updateFontStepper() {
-    this.sizeStepper?.update(this.font, t('terminal.smaller'), t('terminal.larger'));
-  }
-
-  fontStepper() {
-    this.sizeStepper ??= stepper(MIN_TEXT_SIZE, MAX_TEXT_SIZE, (value) => this.setFont(value), ['A−', 'A+']);
-    this.sizeStepper.el.setAttribute('role', 'group');
-    this.sizeStepper.el.setAttribute('aria-label', t('terminal.textSize'));
-    this.updateFontStepper();
-    return this.sizeStepper.el;
-  }
-
-  get revealed() { return !!this.emulator && this.revealPhase === 'visible'; }
-  get canSearch() {
-    return this.terminalVisible && this.revealed && this.emulator.buffer.active.type === 'normal' && !this.switching;
-  }
-  get searchFocused() { return this.search?.input === document.activeElement; }
-
-  openSearch() {
-    if (!this.canSearch) return;
-    this.closeSelection();
-    this.interaction?.cancel();
-    this.s.toolbar.hide();
-    this.search ??= new TerminalSearch({ search: t('terminal.search'), previous: t('terminal.previous'),
-      next: t('terminal.next'), close: t('common.close') }, () => this.s.stage.focus({ preventScroll: true }));
-    this.search.open(this.emulator, this.el);
-  }
-
-  get canUsePaths() { return !!this.stream?.attached && this.s.workspace?.canBrowse && !this.switching; }
-
-  usePath(action, text) {
-    if (!this.canUsePaths) return;
-    this.closeSelection(true);
-    return this.s.workspace.terminalFiles.useTerminalPath(action, this.stream.id, text);
-  }
-
-  openSelection() {
-    if (this.copyWrites) return;
-    this.search?.close();
-    // Stop admitting writes to xterm before waiting for ones it already has to finish parsing.
-    this.copyWrites = { chunks: [], bytes: 0 };
-    this.showSelection();
-  }
-
-  showSelection() {
-    if (this.copyWrites && !this.selectionOverlay && !this.writing) {
-      this.selectionOverlay = new TerminalSelection(this.el, this.emulator, () => this.closeSelection(true),
-        this.canUsePaths ? (action, text) => this.usePath(action, text) : undefined);
-    }
-  }
-
-  closeSelection(focus = false) {
-    if (!this.copyWrites) return;
-    const { chunks } = this.copyWrites;
-    this.selectionOverlay?.close();
-    this.selectionOverlay = null;
-    this.copyWrites = null;
-    if (focus) this.s.stage.focus({ preventScroll: true });
-    if (!chunks.length) {
-      this.syncScrollback();
-      this.fit();
-      return;
-    }
-    // Finish writing at the old size before fitting to any layout changes made during copy mode.
-    const flush = this.copyFlush = {};
-    const last = chunks.pop();
-    for (const bytes of chunks) this.renderOutput(bytes);
-    this.renderOutput(last, () => {
-      if (this.copyFlush === flush) {
-        this.copyFlush = null;
-        this.syncScrollback();
-        this.fit();
-      }
-      flush.onDone?.();
-    });
-  }
-
-  writeOutput(bytes, done) {
-    const held = this.copyWrites;
-    if (!held) { this.renderOutput(bytes, done); return; }
-    if (held.bytes + bytes.byteLength <= COPY_OUTPUT_LIMIT) {
-      held.chunks.push(bytes);
-      held.bytes += bytes.byteLength;
-      done();
-      if (held.bytes < COPY_OUTPUT_LIMIT) return;
-      this.closeSelection(true);
-    } else {
-      this.closeSelection(true);
-      this.renderOutput(bytes, done);
-    }
-    this.s.note(t('terminal.copyOutputLimit'), 3000, { passive: true });
-  }
-
-  renderOutput(bytes, done) {
-    const emulator = this.emulator;
-    this.writing++;
-    emulator.write(bytes, () => {
-      if (emulator === this.emulator) this.writing--;
-      done?.();
-      if (emulator === this.emulator) {
-        if (this.stream?.truncated) this.updateEarlierOutput();
-        this.showSelection();
-      }
-    });
-  }
-
-  closeTerminalTools() {
-    this.interaction?.cancelHold();
-    this.search?.close();
-    this.closeSelection();
-    this.s.osk.resetActions?.(this);
-  }
-
-  sendCompose(text, enter = true) {
-    return this.stream?.inputReceipt(() => this.paste(text, enter));
-  }
-
-  async sendImages(prepared, { cancel, finish, task, signal }) {
-    const { stream } = this;
-    const { files, transfers } = this.s.workspace;
-    const { manager } = files;
-    const { dir, absolute } = await manager.request('image_cache', {}, 'image_cache_dir');
-    if (signal.aborted) return;
-    if (!this.imagesReady || files.manager !== manager || this.stream !== stream) throw new Error();
-    const images = cacheFiles(prepared);
-    const separator = this.s.device.os === 'windows' ? '\\' : '/';
-    const paths = images.map(({ name }) => {
-      const path = absolute + separator + name;
-      return path.includes(' ') ? `"${path}"` : path;
-    }).join(' ');
-    const stop = () => transfers.cancelBatch(batch);
-    const end = (detail, tone) => {
-      signal.removeEventListener('abort', stop);
-      return finish(detail, tone);
-    };
-    let done = 0;
-    const batch = { complete: (problem) => {
-      if (signal.aborted) return;
-      if (problem) {
-        if (problem === 'cancelled') cancel();
-        else if (end(t('terminal.imageUploadFailed'), 'bad')) stop();
-        return;
-      }
-      const detail = t('terminal.imageUploadProgress', { done: ++done, total: images.length });
-      if (done < images.length) { task.update(detail); return; }
-      if (!end(t('terminal.imageSent'), 'ok') || this.stream !== stream || !this.terminalVisible) return;
-      const { compose } = this.s.osk;
-      if (compose.opened) compose.insert(paths);
-      else this.paste(paths);
-    } };
-    signal.addEventListener('abort', stop, { once: true });
-    transfers.uploadTree(images.map((file) => ({ file, path: dir.path, stamp: dir.stamp })), batch);
-  }
-
-  paste(text, enter = false) {
-    if (!text || this.s.blocked || !this.controlsReady || !this.terminalVisible) return false;
-    this.emulator.paste(text);
-    if (enter) this.typeKey({ code: 'Enter' });
-    return true;
-  }
-
-  toolKey(code) {
-    if (!this.search?.term && !this.copyWrites) return false;
-    if (code === 'Escape') {
-      if (this.search?.term) this.search.close(true);
-      else this.closeSelection(true);
-    }
-    return true;
-  }
-
-  localKey(e) {
-    if (this.el.hidden || e.isComposing || this.s.osk.compose.el.contains(e.target)
-        || (e.target !== this.s.osk.typer && !this.s.stage.contains(e.target))) return;
-    const search = e.code === 'KeyF' && !e.altKey
-      && ((e.ctrlKey && e.shiftKey && !e.metaKey) || (CONTROLLER_MAC && e.metaKey && !e.ctrlKey && !e.shiftKey));
-    if (e.key === 'Escape' && !(e.repeat && this.physicalEscape)) this.physicalEscape = this.toolKey(e.key);
-    if (!search && !(e.key === 'Escape' && this.physicalEscape)) return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (search && this.canSearch && !e.repeat) {
-      this.s.toolbar.closePanel();
-      this.openSearch();
-    }
-  }
-
   active() {
     this.watchOpening();
     if (this.s.workspace?.choosingTerminal || this.s.workspace?.workspaceBlocked) return;
@@ -571,69 +319,9 @@ export class TerminalView {
     this.fit();
   }
 
-  async load() {
-    const style = h('link', { rel: 'stylesheet', href: new URL('../../vendor/xterm.css', import.meta.url) });
-    this.style = style;
-    const styled = new Promise((resolve, reject) => { style.onload = resolve; style.onerror = reject; });
-    document.head.append(style);
-    try {
-      const [renderer] = await Promise.all([import('../terminal-emulator.js').then(async (module) =>
-        ({ ...module, ...await module.terminalRenderer(true) })), styled]);
-      if (this.s.closed) return;
-      this.renderer = renderer;
-      this.mountEmulator(renderer.shippedFont);
-      this.resize = new ResizeObserver(() => this.fit());
-      this.resize.observe(this.screen);
-      this.fit();
-    } catch {
-      this.stream?.finish({ t: Msg.ERROR, why: 'load' });
-    }
-  }
-
   mountEmulator(shippedFont) {
-    this.closeTerminalTools();
-    this.interaction?.destroy();
     this.pendingUrl = undefined;
-    // Files can keep the terminal attached at its last size while the stage is hidden.
-    const size = this.emulator ? { rows: this.emulator.rows, cols: this.emulator.cols } : {};
-    this.emulator?.dispose();
-    this.writing = 0;
-    this.copyFlush = null;
-    const { term: emulator, fitter } = this.renderer.mountTerminal(this.screen, {
-      dimensions: size, scrollback: scrollback(store.get(SCROLLBACK_KEY)), size: this.font,
-      shippedFont, WebglAddon: this.renderer.WebglAddon,
-    });
-    this.fitter = fitter;
-    this.emulator = emulator;
-    emulator.parser.registerOscHandler(52, (data) => {
-      if (emulator === this.emulator && this.stream?.attached && !this.stream.replayPending && !this.switching) {
-        const text = terminalClipboardText(data);
-        if (text !== null) this.s.workspace?.terminalFiles.terminalClipboard(this.stream.id, text);
-      }
-      return true;
-    });
-    this.setRevealPhase('pending');
-    // The session's text boxes own keyboard focus and IME.
-    emulator.textarea.inert = true;
-    emulator.onData((text) => {
-      if (!this.s.blocked) this.stream?.input(encoder.encode(text));
-    });
-    emulator.onBinary((text) => {
-      if (!this.s.blocked) this.stream?.input(Uint8Array.from(text, (char) => char.charCodeAt(0)));
-    });
-    this.interaction = new TerminalInteraction(this, emulator);
-    emulator.onScroll(() => this.updateEarlierOutput());
-    emulator.buffer?.onBufferChange((buffer) => {
-      if (buffer.type === 'alternate') this.search?.close(this.search.el.contains(document.activeElement));
-      this.interaction?.scrollPosition();
-      this.updateEarlierOutput();
-      this.s.workspace?.terminalList?.refreshPanel();
-    });
-  }
-
-  fit() {
-    if (this.copyWrites || this.copyFlush || !this.renderer?.fitTerminal(this.screen, this.fitter)) return;
-    if (this.stream && this.s.connected && !this.switching && this.s.hasCap(CAPS.WORKSPACE)) this.size();
+    super.mountEmulator(shippedFont);
   }
 
   size() {
@@ -647,61 +335,6 @@ export class TerminalView {
     }
     stream.size(this.emulator.rows, this.emulator.cols, target,
       take, this.holderRev, this.group, this.historyAnchor === undefined ? DEFAULT_REPLAY : undefined);
-  }
-
-  keyboardSink() {
-    const hasNativeSelection = () => !!this.selectionOverlay?.selection;
-    return {
-      send: (...args) => this.key(...args),
-      acceptsModifiedText: true,
-      hasNativeSelection,
-      nativeKey: (e) => terminalNativeKey(e, CONTROLLER_MAC, hasNativeSelection()),
-      // Shift alone can start a composed word; shortcuts retain the typed case.
-      compositionKey: (ch, mods) => [...mods.keys()].some((m) => !MODIFIERS.shift.includes(m)) ? ch : null,
-    };
-  }
-
-  key(m, event, latched = []) {
-    const escape = m.t === Control.KEY && m.c === 'Escape';
-    if (escape && this.onscreenEscape) {
-      if (!m.d) this.onscreenEscape = false;
-      return false;
-    }
-    if (this.toolKey(escape && m.d ? m.c : undefined)) {
-      // Repeats from the key that closed the tool stay local until it is lifted.
-      if (escape && m.d && !event) this.onscreenEscape = true;
-      return false;
-    }
-    if (this.s.blocked) return false;
-    if (m.t === Control.TEXT) this.emulator.input(m.v);
-    else if (m.t === Control.CHAR) this.typeKey({ key: m.ch, ...m.mods });
-    else if (m.t === Control.KEY && m.d && !isModifier(m.c)) {
-      if (m.c === 'CapsLock') {
-        if (!event) this.onscreenCapsLock = !this.onscreenCapsLock;
-      } else {
-        const held = charMessage('', [...this.s.keyboard.onscreen, ...latched]).mods;
-        const physical = event ? eventModifiers(event) : this.s.keyboard.physicalMods;
-        const altGraph = event?.getModifierState('AltGraph');
-        this.typeKey({
-          code: m.c, key: event?.key || undefined, caps: this.onscreenCapsLock,
-          shift: held.shift || physical.shift, meta: held.meta || physical.meta,
-          ctrl: held.ctrl || (!altGraph && physical.ctrl), alt: held.alt || (!altGraph && physical.alt),
-        });
-      }
-    }
-    return true;
-  }
-
-  typeKey(key) {
-    const { code, shift, ctrl, alt, meta } = key;
-    if (shift && (code === 'PageUp' || code === 'PageDown')) {
-      this.emulator.scrollLines((this.emulator.rows - 1) * (code === 'PageUp' ? -1 : 1));
-    } else if (CONTROLLER_MAC && meta && !shift && !ctrl && !alt && /^[a]$/i.test(key.key)) {
-      this.emulator.selectAll();
-    } else {
-      const input = terminalKey({ ...key, applicationCursor: this.emulator.modes.applicationCursorKeysMode });
-      if (input) this.emulator.input(input);
-    }
   }
 
   onStatus(m) {
@@ -783,7 +416,7 @@ export class TerminalView {
     if (!this.s.closed) this.s.updateRemoteControls();
   }
 
-  get terminalVisible() { return !this.el.hidden && !this.s.stage.hidden; }
+  get revealed() { return !!this.emulator && this.revealPhase === 'visible'; }
 
   setRevealPhase(phase) {
     this.revealPhase = phase;
@@ -839,12 +472,7 @@ export class TerminalView {
 
   destroy() {
     this.stopWaiting();
-    this.closeTerminalTools();
-    this.listeners?.abort();
-    this.interaction?.destroy();
+    super.destroy();
     this.stream?.dispose();
-    this.resize?.disconnect();
-    this.emulator?.dispose();
-    this.style?.remove();
   }
 }

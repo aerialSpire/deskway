@@ -20,16 +20,14 @@ import { CONTROLLER_MAC, store } from '../env.js';
 import { t } from '../i18n.js';
 import { Control } from '../proto.js';
 import { MODIFIERS, eventModifiers, syncMessage, isModifier, releasedWithCommand } from './input-messages.js';
-import { bindTextBox } from './text-box.js';
 import { noteCard, closeButton } from './progress.js';
 
 // The input method here takes this key: what it makes arrives in the text box.
 export const imeTakes = (e) => e.isComposing || (e.keyCode === 229 && !e.ctrlKey && !e.altKey && !e.metaKey);
 
 export class Keyboard {
-  constructor(s, sink) {
-    this.s = s;
-    this.sink = sink;
+  constructor({ stage, stack, sink, blocked, hardware, releaseAll, full, textInput }) {
+    Object.assign(this, { stage, stack, sink, blocked, hardware, releaseAll, full, textInput });
     this.pressed = new Set();
     this.onscreen = new Set();
     this.physicalMods = eventModifiers();
@@ -42,13 +40,12 @@ export class Keyboard {
   }
 
   bind() {
-    const s = this.s;
-    const stage = s.stage;
+    const { stage } = this;
     this.bindBox();
     stage.addEventListener('keydown', (e) => {
       if ((e.target === this.box ? imeTakes(e) : e.isComposing) || !e.code) return;
-      s.osk.noteHardwareKeyboard();
-      if (s.blocked) {
+      this.hardware();
+      if (this.blocked()) {
         e.preventDefault();
         return;
       }
@@ -76,7 +73,7 @@ export class Keyboard {
     });
     // The keyboard leaves the screen, or comes to it (not between the screen and its text box).
     // Coming to the screen itself, it goes on to the text box.
-    stage.addEventListener('focusout', (e) => { if (!stage.contains(e.relatedTarget)) s.releaseAll(); });
+    stage.addEventListener('focusout', (e) => { if (!stage.contains(e.relatedTarget)) this.releaseAll(); });
     stage.addEventListener('focusin', (e) => {
       if (!stage.contains(e.relatedTarget)) this.needSync();
       if (e.target === stage) this.focusBox();
@@ -84,7 +81,7 @@ export class Keyboard {
   }
 
   bindBox() {
-    const stage = this.s.stage;
+    const stage = this.stage;
     const box = h('textarea', { class: 'text-box', 'data-typing-target': true, rows: '1', tabindex: '-1', inputmode: 'none', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': t('session.textBox') });
     this.box = box;
     stage.append(box);
@@ -106,7 +103,7 @@ export class Keyboard {
     });
     box.addEventListener('compositionend', () => box.classList.remove('composing'));
     // A word ended early (its first letter was a combination's key): the focus stays on the screen.
-    bindTextBox(box, this.s, { endWord: () => { box.blur(); stage.focus({ preventScroll: true }); } });
+    this.textInput.bind(box, { endWord: () => { box.blur(); stage.focus({ preventScroll: true }); } });
   }
 
   // The screen's focus goes to its text box, once a physical keyboard has been used here.
@@ -188,7 +185,7 @@ export class Keyboard {
   // Win, Alt+Tab and the like are taken by this computer unless the keyboard is locked, which
   // browsers allow only in full screen. Said once per session, when it happens.
   hintSystemKeys(e) {
-    if (this.hinted || this.s.toolbar.isFull) return;
+    if (this.hinted || this.full()) return;
     const system = e.code === 'MetaLeft' || e.code === 'MetaRight' || (e.altKey && (e.code === 'Tab' || e.code === 'F4')) || (e.ctrlKey && ['KeyW', 'KeyT', 'KeyN', 'Tab'].includes(e.code));
     if (!system) return;
     this.hinted = true;
@@ -200,7 +197,7 @@ export class Keyboard {
     drop();
     clearTimeout(this.hintTimer);
     this.hintEl = noteCard('keys-hint', h('span', { class: 'text' }, text), closeButton(t('common.close'), drop));
-    this.s.stack.append(this.hintEl);
+    this.stack.append(this.hintEl);
     this.hintTimer = setTimeout(drop, 8000);
   }
 
