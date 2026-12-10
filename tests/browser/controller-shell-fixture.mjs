@@ -6,13 +6,15 @@ import { browserAppearance } from '/js/appearance.js';
 import { setLanguage } from '/js/i18n.js';
 import { setDevices, state } from '/js/state.js';
 import { mountTerminals } from '/js/terminals/page.js';
+import { terminalId } from '/js/terminals/terminal-ids.js';
 
 const wire = ({ id, name, os = 'windows', online = true }) =>
   ({ id, name, os, online, version: PROTOCOL_VERSION, caps: [CAPS.WORKSPACE, CAPS.DESK] });
 const row = (id, title, shell, since, group) => ({
   id, title, shell, since, group, cwd: '/projects/deskway', name: '', attached: false, closable: true, holder_rev: 1,
 });
-const hosts = [
+const parity = window.shellParity;
+const hosts = parity ? [{ device: wire({ id: 'first', name: 'Workstation' }), rows: parity.rows, groups: parity.groups }] : [
   { device: wire({ id: 'first', name: 'Workstation' }), rows: [row(1, 'Build', 'PowerShell', 40, 'deskway'), row(2, 'Run tests', 'PowerShell', 20, 'deskway')],
     groups: [{ id: 'deskway', name: 'Deskway', kind: 'custom', color: 'blue' }] },
   { device: wire({ id: 'second', name: 'build-box', os: 'linux' }), rows: [row(1, 'Check logs', 'bash', 30, 'other')], groups: [] },
@@ -130,7 +132,16 @@ state.me = { user: 'fixture' };
 const update = () => setDevices(hosts.map(({ device }) => device));
 update();
 const { observeDevices } = await import('/js/state.js');
-mountTerminals({ account: query.has('portrait') ? 'portrait-fixture' : allHeld ? 'held-fixture' : 'fixture', observe: observeDevices, deps });
+const account = parity ? 'shell-parity' : query.has('portrait') ? 'portrait-fixture' : allHeld ? 'held-fixture' : 'fixture';
+if (parity) {
+  const id = (value) => terminalId('first', 'fixture-host-run', value);
+  localStorage.setItem('deskway.terminals.' + account, JSON.stringify({ computer: 'first', workspace: {
+    version: 1, epoch: null, prefs: { groupsExpanded: true, expandedGroups: parity.groups.map(({ id: group }) => id(group)) },
+    layout: { tabs: parity.rows.map((row) => ({ id: id(row.id), focus: id(row.id), tree: id(row.id) })),
+      selected: id(parity.rows[0].id), waiting: [] },
+  } }));
+}
+mountTerminals({ account, observe: observeDevices, deps });
 window.controllerShell = {
   events, keys, theme: (theme) => browserAppearance().set(theme), get admissions() { return nextSession; },
   online(id, online) {
