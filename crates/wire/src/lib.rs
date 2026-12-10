@@ -35,7 +35,7 @@ mod tests;
 pub const PROTOCOL_VERSION: u32 = 15;
 
 /// Number of data-only sessions a host can admit.
-pub const MAX_WORKSPACES: usize = include!("../../../proto/workspace-limit.txt");
+pub const MAX_WORKSPACES: usize = 8;
 
 /// Shared maximum frame size for terminal and file data.
 pub const DATA_CHUNK: usize = 16 * 1024;

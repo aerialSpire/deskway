@@ -3,7 +3,7 @@ package proto
 
 import "embed"
 
-// Files contains the version, workspace limit, authentication vectors and password character ranges.
+// Files contains the version definition, authentication vectors and password character ranges.
 //
-//go:embed version.json workspace-limit.txt host-key-vectors.json password-unicode.js
+//go:embed version.json host-key-vectors.json password-unicode.js
 var Files embed.FS
