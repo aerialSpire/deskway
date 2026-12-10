@@ -206,6 +206,7 @@ window.controllerShell = {
   },
   theme: (theme) => browserAppearance().set(theme), get admissions() { return nextSession; },
   list(id, options) { publish(hosts.find(({ device }) => device.id === id), options); },
+  closeChannel(id, label) { hosts.find(({ device }) => device.id === id).peer.channels[label].close(); },
   present(id, present) {
     hosts.find(({ device }) => device.id === id).absent = !present;
     update();

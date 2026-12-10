@@ -74,10 +74,9 @@ export function terminalFiles({ source, root, computer, width, saveWidth, signal
 
   function sync(entry) {
     const { link, files, transfers } = entry;
-    if (link.state.state !== 'ready' || files.workspace !== link.channel) {
-      if (files.workspace) files.detach();
-      if (transfers.channel) transfers.recover();
-    }
+    const managerReplaced = !!files.workspace && (files.workspace !== link.channel || !link.channel.allowed);
+    if (managerReplaced) files.detach();
+    if (managerReplaced || (link.state.state !== 'ready' && transfers.channel)) transfers.recover({ managerReplaced });
     if (link.state.state !== 'ready') return;
     files.connect(link.channel);
     if (!transfers.channel) transfers.attach(link.channel.openTransfers());

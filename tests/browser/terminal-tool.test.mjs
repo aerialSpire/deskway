@@ -212,6 +212,20 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
   assert.deepEqual(await page.eval('controllerShell.events.filter(([, m]) => m.t === "resolve-terminal-path").map(([pc, m]) => [pc, m.id, m.text])'),
     [['second', 1, '.']]);
   await capture(page, 'files');
+  await page.eval(`(async () => {
+    const { FileTransfers } = await import('/js/session/file-transfers.js');
+    const recover = FileTransfers.prototype.recover;
+    window.recoveries = [];
+    FileTransfers.prototype.recover = function (options) {
+      recoveries.push([!!options?.managerReplaced, !!this.channel]);
+      return recover.call(this, options);
+    };
+    controllerShell.closeChannel('second', 'file-manager');
+  })()`);
+  assert.deepEqual(await page.eval('recoveries'), []);
+  await page.eval('controllerShell.online("second", false); controllerShell.online("second", true);');
+  await page.until(visible('.shell-files .files-bar button:not(:disabled)'), 'Files on the replacement workspace');
+  assert.deepEqual(await page.eval('recoveries.filter(([replaced]) => replaced)'), [[true, false]]);
   await activate(page, '.shell-files > .pane-label > button');
 
   await activate(page, '.tab[aria-selected="true"] .tab-close');
