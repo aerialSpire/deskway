@@ -37,7 +37,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
 
 ## Versions and capabilities
 
-- **Protocol 13, in lockstep.** The server requires the current version on both signaling
+- **Protocol 14, in lockstep.** The server requires the current version on both signaling
   sockets, the host requires it during session negotiation, and the web client comes from the
   server. No peer carries code for another protocol version: no fallback, no compatibility
   field, no migration. A change an older peer cannot follow raises the protocol version, and
@@ -144,9 +144,12 @@ section lists its messages.
   `view_only`, `denied`, `full`, `ai_off`, `idle`, `remote_off`.
   Admission returns `auth` when the proof or enrollment fails validation, `sync_pending`
   while the computer synchronizes its keys, and `ai_off` when AI control is disabled.
+  A data-only browser offer uses one of eight workspace slots and may replace the session
+  of the same login and page. The host refuses a ninth workspace session with `full` and
+  a forced data-only offer with `forbidden`.
   An installed Windows host uses `no_user_session` when nobody is signed in at the console,
   `panel_unavailable` when the signed-in user's panel is disconnected, and `user_changed` to
-  end both seats on a console user change. `panel_unavailable` is used only in `bye` and
+  end all remote sessions on a console user change. `panel_unavailable` is used only in `bye` and
   `end`. Older browsers show their generic connection message.
 - **End.** Every end goes through the server (`bye{reason}`), in both directions and in every
   state, and is also sent on the control channel (`end{reason}`) while that channel is open.
@@ -169,13 +172,12 @@ host                       server (restarted)                 browser
   |<------- restart{S, epoch, sdp} -------|<-- restart{S, ...} ----|  (only if ICE needs it)
 ```
 
-- A host's `status` names the session holding it (`holder`: the session, the controller
-  credential, the device name, the account, and whether it is established or still connecting).
-  The host sends it after every connect and when its status changes, using the capabilities
-  announced on that connection. The server keeps the session records (`internal/server/sessions.go`).
-  A status makes the session it names live, so the
-  session is known again after a server restart; a live session that a status no longer names
-  is over, and its page is sent `bye{ended}` immediately.
+- A host's `status` names the desk session in `holder`, the AI session in `ai_session`, and
+  data-only browser sessions in `workspaces`. Each holder gives the session ID, device credential,
+  device name, account and establishment state. The host sends status after each connect and
+  when its status changes. The server keeps the session records (`internal/server/sessions.go`).
+  Every session it names is live and can be routed after a server restart. A live session
+  missing from a later status ends and its browser receives `bye{ended}`.
 - A session belongs to the browser that started it (its account and browser record), not to a
   single socket. Any socket of that browser may speak for the session, and the session's
   messages go to the socket that last spoke for it. After a server restart, the session belongs
@@ -196,7 +198,7 @@ host                       server (restarted)                 browser
 - A session that never became live is removed when its nonce expires (60 s), and its page is
   sent `bye{failed}`.
 - The device list's `controller {device, name, connecting}` is built for each browser from the
-  host's holder, with `device` determined by comparing against that browser's own device
+  host's desk holder, with `device` determined by comparing against that browser's own device
   credential. The list contains only the account's own computers (nothing is shared between
   accounts; see docs/accounts.md), so the holder is always a device of the same account.
 - A browser starts or claims sessions only on its own account's computers, and speaks only for
@@ -291,13 +293,13 @@ Get it here (host owns): browser -> cbreq{gen:7, format:"image"|"files", id, i?}
   Shift. It is sent at session start and when the active layout changes (detected at the next
   key press). The on-screen keyboard draws these labels, and draws a US keyboard until they
   arrive.
-- In a unified session the host accepts an authenticated desktop offer even while workspace
-  access is refused. After the control hello, it sends `workspace-access{reason?, account?}`
+- The host admits authenticated unified or data-only sessions while the workspace is locked.
+  After the control hello, it sends `workspace-access{reason?, account?}`
   and sends it again when access changes. An absent reason means Terminal and Files are ready.
   Reasons are `locked`, `no_user_session`, and `view_only`. A locked console account
   that can be verified is identified by `account`. The status applies to this session.
 - The browser may send `workspace-unlock{password}` on the authenticated, end-to-end control
-  channel of the unified session. The host replies with
+  channel of either workspace mode. The host replies with
   `workspace-unlock-result{result, tries?, seconds?}` using `ok`, `wrong` with
   attempts left, `wait` with whole seconds left, or `unavailable`. Five failed
   verifications across the host start a five-minute cooldown. Successful verification
@@ -441,11 +443,15 @@ terminal attachment and group assignment.
 
 In either workspace mode, the browser's authenticated rows include `closable` for the receiving
 session. A browser can send `end-terminal{id}` for a row with `closable: true`. The host checks
-that the browser still holds the desk seat and that the terminal is attached to that session or
+that the browser session is still admitted and that the terminal is attached to that session or
 is detached without an active reconnect reservation for another session. It replies with
 `end-terminal-result{id, ok}`. A successful close updates the terminal lists through the normal
 status flow. When the requesting browser holds the terminal's attachment, the terminal channel
 sends `closed` and the browser opens the terminal chooser on the same connection.
+
+The browser sends `terminal-rename{id, name}` to rename a terminal it can list. An empty name
+clears the custom name. It sends `terminal-seen{id}` to clear alerts on a terminal it holds.
+A session may attach up to 32 terminal channels, with independent output and credit.
 
 On the authenticated control link in either workspace mode, the browser sends `shells{}` when it
 opens the terminal picker. The host responds with `shell-settings{shells, current?, directory?}`.
@@ -463,7 +469,7 @@ reads `shells{}` again. The host window uses the same request and reply shapes o
 route. The pane driver writes one reply and closes that connection without binding a terminal.
 Closing the settings dialog cancels its pending read. A shell change already in progress continues.
 
-A unified controller with desktop input permission and the current terminal attachment can send
+A browser session with the `desk` and `input` capabilities and the current terminal attachment can send
 `open-terminal-url{seq, id, url}` from the terminal link menu. The host accepts absolute
 HTTP(S) URLs with a host, no credentials or control characters, and at most 4 KiB. It dispatches
 through the active workspace user and sends `open-terminal-url-result{seq, ok}`.
@@ -675,9 +681,9 @@ design is described in [architecture.md](architecture.md), "AI control".
   computer (`computer_info` and the device list say which). `idle` means no tool call was
   awaiting its reply and no `tools/call`, tool reply or tunnel traffic had passed for
   10 minutes. The proxy connects again on the next call.
-- **Status.** The host's `status` keeps `holder` for the desk seat and adds `ai` (the AI seat's
-  holder) and `ai_state` (`off | on | stopped`). The server ends every session that neither field
-  names. The device list keeps `controller` for the desk seat and adds `ai` (`AiView`: the
+- **Status.** The host's `status` names the AI holder in `ai_session` and its state in
+  `ai_state` (`off | on | stopped`). The device list uses `controller` for the desk seat
+  and `ai` (`AiView`: the
   state, whether administrator rights are allowed, and the client using it) and `tools`, the
   computer's tool names from its hello.
 - **MCP.** The computer answers `tools/list`, `tools/call` and `ping`. The proxy itself answers

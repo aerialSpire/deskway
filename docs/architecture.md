@@ -41,8 +41,8 @@ the pure split-tree operations, and `terminal-gutters.js` paints the gutters bes
 `js/terminal-groups.js` is shared with the browser: the row parts, group headings and actions.
 
 A unified peer composes the desktop and workspace handlers under one desk seat. The session
-retains the desk lease when capture is paused. The unified and data-only roles share dispatch for
-the workspace channels, including file jobs and content streams. The browser keeps the Files
+retains the desk lease when capture is paused. A data-only browser takes a workspace slot.
+Both modes share workspace access, terminal channels, file jobs and content streams. The browser keeps the Files
 view and transfer strip mounted as it switches views. Capture updates carry the session and generation
 through the platform and Windows agent, so the desk role can discard stale updates. Shell
 presentation is produced from the PTY output scanner and published to the local pane and
@@ -55,7 +55,7 @@ pending file offers. Signaling and server state carry each terminal's status fie
 |---|---|
 | Windows | `DeskwayNet` (network service, low privilege): signaling, sessions, WebRTC, AI clients' tool calls. `Deskway` agent (SYSTEM, in the console session): the `Platform` implementation. User worker (`deskway-host worker`, as the person signed in at the console, started by the `Deskway` service): the ordinary workspace (browser Terminal and Files, AI programs, files, clipboard text, apps and windows). Admin worker (`worker --admin`, the same with the person's elevated token, only while administrator rights are allowed). Panel/tray started by the `Deskway` service as the user signed in at the console. |
 | macOS | One process: everything, `Platform` and the workspace implemented in-process. |
-| Linux | One host process, run as an ordinary user under systemd or in the foreground. It handles signaling, the desk seat's terminals, and the AI seat with its in-process workspace for commands, files and tunnels. |
+| Linux | One host process, run as an ordinary user under systemd or in the foreground. It handles signaling, browser workspace sessions and the AI seat with its in-process workspace for commands, files and tunnels. |
 | AI client's machine | `deskway` (cli/): `login`, `mcp` for MCP over stdio, `gateway` for MCP over HTTP, and a proxy that holds the profile's sign-in and a link to each computer in use. Clients share the profile's proxy by default. A supervised gateway can own its proxy in-process. |
 
 Each platform has exactly one process model. The network service uses `platform::Remote` to send
@@ -65,9 +65,9 @@ call per slot and drops replay owned by desks that have ended before the next ag
 
 On installed Windows hosts, the signaling host combines the remote access switch with the
 console user and the matching panel's UI pipe connection. Panel joins and departures use the
-host control queue. Panel loss ends both seats and discards offers, nonces, page bindings,
+host control queue. Panel loss ends all remote sessions and discards offers, nonces, page bindings,
 reservations and transfers. The gate also covers previews, vitals and remote audit reads. Switching
-console users ends both seats before the new user's panel is considered. A signed-in, locked
+console users ends all remote sessions before the new user's panel is considered. A signed-in, locked
 desktop remains reachable with its panel connected.
 
 The agent service checks panel presence on the existing UI pipe, including before enrollment.
@@ -150,7 +150,7 @@ session/
   file_transfer.rs admitted page's transfer record and shared download pump for regular and ranged reads
   credit.rs        byte credit shared by terminal and file transfers
   terminal.rs      one PTY attachment's protocol, credit and resize over a transport port
-  terminal/        registry.rs: PTYs, desk and local holders, attachment IDs, pane bindings and transport-loss grace;
+  terminal/        registry.rs: PTYs, browser and local holders, attachment IDs, pane bindings and transport-loss grace;
                    sampler.rs: PTY process, working directory and workspace sampling;
                    replay.rs: bounded recent output; local.rs: the bounded local stream runner
   ai.rs            the AI role, an AI client's deskway: control and ai channels (MCP in
@@ -174,9 +174,9 @@ input/             injector, key state, lock/modifier sync, key maps (full USB H
 clipboard/         shared clipboard state machine (pure logic), format model, PNG (image.rs)
 transfer/          file transfer (ids, offers, chunks) on the file channel
 power.rs           keep-awake policy
-signal.rs          server connection, host status, the two seats (signal/seats.rs: the desk
-                   seat for a person, the AI seat for an AI client, side by side; each a
-                   signal/registry.rs)
+signal.rs          server connection and host status. signal/seats.rs owns the two exclusive
+                   seats, each a signal/registry.rs. signal/workspaces.rs admits data-only
+                   browser sessions by login and page.
 vitals.rs          startup hardware and a short-lived worker for requested CPU, RAM and disk samples
 wake.rs            channel senders that wake the receiving thread's poller
 service/           Windows services, agent, IPC; the machine-wide folder; worker.rs, the user
@@ -215,13 +215,15 @@ verified file transfers to the existing service worker under `/__deskway_file/v1
 responses bypass the shell cache. Reusable media URLs are scoped to the page that registered
 them. Attachment and PDF navigation use one-shot tokens, and attachments hold the final chunk
 until verification. The service worker receives bytes from the page over a message port.
-Verified data-only and picture browser offers contend for the same desk seat. A picture offer to a Linux host receives
-`no_desktop`. A data-only browser offer to a host without terminal support receives `no_terminal`.
+Verified picture offers use the desk seat. A computer can also admit up to eight data-only
+browser sessions, counting those still connecting. A page can replace its own session by
+proving the same login and page handle. A picture offer to a Linux host receives `no_desktop`.
+A data-only browser offer to a host without terminal support receives `no_terminal`.
 The AI seat uses the same device proofs and signed AI switch on all hosts.
 
-The data-only role runs one file manager request and one transfer per session at a time, with at
-most two filesystem workers across the host. Before calling the workspace a worker checks the desk
-seat using the terminal registry's admission state. The workspace resolves the directory on
+The workspace role runs one file manager request and one transfer per session at a time, with at
+most two filesystem workers across the host. Before calling the workspace a worker checks the
+session's admission in the terminal registry. The workspace resolves the directory on
 the first page, selects each sorted page with bounded memory and applies filesystem changes.
 The browser uses the returned path and cursor for successive pages. The AI listing scans
 until it has up to 2,000 readable entries, with its own `more` field. The browser workspace
@@ -234,18 +236,17 @@ Publishing an upload waits up to five seconds under the registry guard for its r
 unanswered publish fails the transfer as unconfirmed and releases the guard. The Windows foreground host
 uses the same filesystem and ConPTY code in-process. On macOS and Linux the workspace uses
 the shared Unix PTY and filesystem metadata code.
-The host keeps the current transfer record and final reply in memory, keyed to the device and
-the authenticated login and page handle. A new channel takes over the same record after the prior
+The host keeps the current transfer record and final reply in memory by authenticated login,
+page handle and session mode. A new channel takes over the same record after the prior
 worker returns it. The workspace owns the staged upload, its write position, and the pinned
 download source and original metadata. The browser's session view owns its list, local source
 and destination, and the offsets and incremental digests used to resume. The browser hashes
 SHA-256 blocks incrementally as it sends or writes each chunk. Web Crypto's digest API takes
 the entire input.
 
-The host's terminal registry owns each PTY and its replay by terminal ID even with no desk
-session. The browser on the desk seat and the window at the computer can each attach to one
-PTY. A PTY has one attachment at a time. Taking it revokes the old attachment ID and wakes
-its driver. Desk seat changes leave the window's attachment in place. Each attachment uses
+The host's terminal registry owns each PTY and its replay by terminal ID. A browser session
+can open up to 32 terminal channels. Each PTY has one attachment at a time. Taking a terminal
+revokes the old attachment ID and wakes its driver. Each attachment uses
 a fresh stream with its own input queue and credit. The process that owns a PTY uses a
 blocking reader to deliver output followed by exit.
 Windows sends those events as notices over the workspace pipe with bounded frame credit. A local
@@ -258,10 +259,10 @@ status reports each terminal's creation, attachment and last holder, including w
 holder was the window at the computer. The registry drops a shell,
 its jobs and its replay when it closes,
 and drops all of them when the host stops or its workspace user changes. The signaling
-host processes queued workspace transitions before judging offers. A lock revokes the current
-data seat and releases it without auto-lock, and detaches the window at the computer. The
-workspace checks the live console state before
-attached output, input and filesystem calls.
+host processes queued workspace transitions before judging offers. A lock detaches local
+panes and pauses each browser session's workspace until it has an unlock permit for the
+signed-in user. The workspace checks the live console state before attached output, input
+and filesystem calls. Linux has no workspace lock.
 
 - Windows uses WTS session notifications for console lock and sign-in changes. The user worker
   checks for secure prompts when activity begins and every 100 ms while it is answering a
@@ -424,7 +425,7 @@ enabling requires administrator approval. On macOS the switch is in the Host pan
 user running the Host can run `deskway-host remote-access on` from the computer. The confirmation
 at sign-in sets the switch, and existing sign-ins without the field keep remote access enabled.
 
-Turning the switch off closes admission, clears page bindings and ends both seats with `remote_off`. It
+Turning the switch off closes admission, clears page bindings and ends all remote sessions with `remote_off`. It
 closes all Deskway terminals and stops programs started by AI clients. The Windows admin worker
 runs only while both remote access and the AI administrator setting allow it.
 
@@ -476,11 +477,11 @@ call may have taken effect.
 A computer has a desk seat (for a person's browser) and an AI seat (`signal/seats.rs`), each a
 `Registry`. The two seats do not exclude each other. On the AI seat, the same AI device always
 replaces its own session, any other AI device gets `busy`, and `force` and offers with media are
-refused. The status reports both holders (`holder`, `ai`). In the device list, `controller`
+refused. The status reports `holder`, `ai_session` and the list of `workspaces`. In the device list, `controller`
 describes only the desk seat and `Device.ai` the AI seat, so an AI client never triggers the
 takeover question. The page's toolbar says "{name} is also controlling this computer".
-**Disconnect** at the computer ends the desk seat, Stop ends the AI seat, and auto-lock follows only
-the desk seat. The host creates a fresh resume nonce on Stop and requires it in the MAC of every
+**Disconnect** in the panel ends the session on that row. Auto-lock follows the desk seat.
+Stop ends the AI seat. The host creates a fresh resume nonce on Stop and requires it in the MAC of every
 signed enable until the next Stop generates a new one. The host panel warns if saving the Stop
 fails, and the host retries on status changes.
 

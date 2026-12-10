@@ -2,7 +2,7 @@
 
 [English](../protocol.md) · [简体中文](../zh-Hans/protocol.md) · 繁體中文
 
-信令使用 WebSocket，影音及控制資料使用 WebRTC。伺服器要求信令協定版本為 13，各端須使用相同版本。凡是變更 AI 用戶端使用的伺服器 HTTP API 或信令，都必須提高協定版本。
+信令使用 WebSocket，影音及控制資料使用 WebRTC。伺服器要求信令協定版本為 14，各端須使用相同版本。凡是變更 AI 用戶端使用的伺服器 HTTP API 或信令，都必須提高協定版本。
 
 ## 建立連線
 
@@ -14,7 +14,11 @@ AI 用戶端使用 P-256 簽章證明身分。電腦會檢查對應授權和本�
 
 電腦在註冊資料或驗證碼驗證失敗時回傳 `auth`，同步金鑰期間回傳 `sync_pending`，關閉 AI 控制時回傳 `ai_off`。這些結果和其他結束原因都可用於信令的 `bye` 和控制通道的 `end`。
 
-在安裝版 Windows 主機上，無人登入時會使用 `no_user_session`，已登入的使用者面板未連線時則使用 `panel_unavailable`。切換 Windows 使用者時，桌面和 AI 工作階段都會以 `user_changed` 結束。`panel_unavailable` 僅用於 `bye` 和 `end`。舊版瀏覽器會顯示一般連線提示。
+在安裝版 Windows 主機上，無人登入時會使用 `no_user_session`，已登入的使用者面板未連線時則使用 `panel_unavailable`。切換 Windows 使用者時，所有遠端工作階段都會以 `user_changed` 結束。`panel_unavailable` 僅用於 `bye` 和 `end`。舊版瀏覽器會顯示一般連線提示。
+
+只有資料通道的瀏覽器請求會建立工作區工作階段。電腦最多接受八個，第九個會收到 `full`。相同登入和頁面識別碼可取代原有工作階段，帶有 `force` 的請求會收到 `forbidden`。`status` 的 `holder`、`ai_session` 和 `workspaces` 分別列出桌面、AI 及工作區工作階段。伺服器為清單中的工作階段恢復路由，並結束清單中已移除的工作階段。裝置清單的 `controller` 只顯示桌面工作階段。
+
+整合與工作區工作階段共用 `workspace-access`、`workspace-unlock` 和 `workspace-unlock-result`。驗證系統密碼只會解鎖送出請求的工作階段。瀏覽器可用 `terminal-rename{id, name}` 重新命名清單中的終端機，也可用 `terminal-seen{id}` 清除目前連線所持有終端機的通知。
 
 ## 終端機群組
 
