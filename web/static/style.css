@@ -966,7 +966,8 @@ html[data-own-launch] #own-launch {
 }
 .terminal-portrait-computer + .terminal-portrait-computer { margin-block-start: var(--s2); }
 .terminal-portrait-computer-title, .terminal-portrait-group {
-  display: flex; align-items: center; gap: var(--s2); min-height: var(--h-control); padding-inline-start: var(--s2);
+  /* In line with what stands in the rows of a list below: its border and their padding. */
+  display: flex; align-items: center; gap: var(--s2); min-height: var(--h-control); padding-inline: calc(var(--s3) + 1px) 1px;
 }
 /* A name stands as far above its groups as a group above its terminals. */
 .terminal-portrait-computer-title { min-height: 0; padding-block-start: var(--portrait-name-gap); }
@@ -982,6 +983,7 @@ html[data-own-launch] #own-launch {
 .terminal-portrait-computer-title .spinner { width: var(--s3); height: var(--s3); flex: none; }
 .terminal-portrait-group { color: var(--quiet); font-size: var(--fs-item); gap: 0; }
 .terminal-portrait-group > bdi { flex: 1; }
+.terminal-portrait-disclosure > svg { width: 20px; height: 20px; stroke-width: .75; }
 .terminal-portrait-disclosure[aria-expanded="false"] > svg { transform: rotate(-90deg); }
 .terminal-portrait-row { display: flex; align-items: center; min-height: calc(var(--h-control) + var(--s3)); }
 .terminal-portrait-row > .list-row { flex: 1; min-width: 0; }

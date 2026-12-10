@@ -759,7 +759,10 @@ html:has(.shell-view) { color-scheme: light; }
 .shell-computer-heading:first-child { margin-block-start: 0; }
 .shell-computer-heading > bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shell-computer-heading > small { margin-inline-start: auto; color: var(--quiet); font-size: var(--fs-caption); }
+/* The drawing starts 2px inside its box: what is drawn, not the box, stands in line with the names below. */
+.shell-computer-heading > svg, .terminal-portrait-computer-icon { margin-inline-start: -2px; }
 .sidebar-compact .shell-computer-heading { justify-content: center; padding: 0; }
+.sidebar-compact .shell-computer-heading > svg { margin-inline-start: 0; }
 /* A pane's computer, then its shell: two small tags, the computer the brighter one. */
 .pane-computer {
   display: inline-flex; align-items: center; gap: calc(var(--s1) / 2); max-width: 30%; margin-inline-start: auto;
