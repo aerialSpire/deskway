@@ -7,8 +7,8 @@ host's panel, setup window, terminal window and in-session bar (`host/src/ui`).
 - `web/static/design-host.css` contains host-only components and modifiers and uses the shared
   tokens and components. The host embeds the shared file first and the host file second through
   `designed()`.
-- `web/static/shell.css` styles the shared Shell workspace. `terminal.html` adds the native
-  window caption and resize strips.
+- `web/static/shell.css` styles the shared Shell workspace, including the native caption and
+  resize strips and the controller's window controls overlay.
 
 When the browser client starts using a host component, move its common rules into `design.css`.
 Browser-only rules live in `style.css`.
