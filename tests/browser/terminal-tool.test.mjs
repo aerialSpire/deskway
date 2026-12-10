@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { keyboardOf } from '../browser-input.mjs';
-import { lit, WEB_TEXTS } from '../e2e/harness.mjs';
+import { centre, LANGS, lit, tap, WEB_TEXTS } from '../e2e/harness.mjs';
 import { launch, overlay, capture, activate, visible } from './harness.mjs';
 
 async function emulateTitleBar(page, { overlay, mac = false }) {
@@ -260,8 +260,8 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
   await page.until('!document.querySelector("#group-sidebar [data-group-terminal]")', 'terminal ended');
   assert.equal(await page.eval('controllerShell.events.some(([pc, m]) => pc === "second" && m.t === "end-terminal" && m.id === 1)'), true);
   await activate(page, '.pane [data-pane-action="right"]');
-  await page.until('document.querySelectorAll("#panes .xterm").length === 2', 'split on the focused pane computer');
-  assert.deepEqual(await page.eval('controllerShell.events.filter(([, m]) => m.t === "open" && m.new).map(([pc]) => pc)'), ['first']);
+  await page.until('document.querySelectorAll("#panes .xterm").length === 2', 'split on the scoped computer');
+  assert.deepEqual(await page.eval('controllerShell.events.filter(([, m]) => m.t === "open" && m.new).map(([pc]) => pc)'), ['second']);
   await capture(page, 'split');
   await activate(page, '#gear');
   await page.until('document.querySelectorAll("[id^=shell-choice-][id$=-value]").length === 2 && ' +
@@ -272,8 +272,133 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
   assert.equal(await page.eval('document.querySelectorAll(".tab").length'), 0);
   await capture(page, 'empty');
   await activate(page, '.shell-empty');
+  assert.equal(await page.clickText('#terminal-computer-dialog[open] .list-row', 'Workstation'), true);
   await page.until(visible('.pane .xterm'), 'new terminal from an empty workspace');
   assert.deepEqual(page.errors, []);
+});
+
+test('all-computers actions choose a ready destination for tabs, splits and groups', { timeout: 45000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  const dialog = '#terminal-computer-dialog[open]';
+  const rows = dialog + ' .list-row';
+  const ready = 'document.querySelectorAll("#group-sidebar [data-group-terminal]").length >= 3';
+  const opens = 'controllerShell.events.filter(([, m]) => m.t === "open" && m.new)';
+  const choose = async (name) => assert.equal(await page.clickText(rows, name), true);
+  const { press } = keyboardOf(page);
+  const key = async (code, options) => {
+    await press(code, true, options);
+    if (code === 'Enter') await page.send('Input.dispatchKeyEvent', { type: 'char', key: code, text: '\r' });
+    await press(code, false, options);
+  };
+  await page.metrics(1280, 800);
+  const clear = await emulateTitleBar(page, { overlay: true });
+  await loadTerminalTool();
+  await clear();
+  await page.until(ready, 'both computers listed');
+  await page.until(visible('.pane.focused .xterm'), 'focused terminal');
+
+  await activate(page, '#add');
+  assert.equal(await page.eval(`document.querySelectorAll(${lit(rows)}).length`), 2);
+  assert.match(await page.eval('document.activeElement.textContent'), /Workstation/);
+  await activate(page, '#add');
+  assert.equal(await page.eval(`document.querySelectorAll(${lit(dialog)}).length`), 1);
+  await key('Escape', { key: 'Escape', windowsVirtualKeyCode: 27 });
+  await page.until('!(' + visible(dialog) + ')', 'Escape dismisses the choice');
+  assert.equal(await page.eval(opens + '.length'), 0);
+
+  await activate(page, '.shell-computer-picker');
+  assert.equal(await page.clickText('.shell-picker-menu .menu-item', 'New terminal', { exact: true }), true);
+  await key('ArrowDown', { key: 'ArrowDown', windowsVirtualKeyCode: 40 });
+  assert.match(await page.eval('document.activeElement.textContent'), /build-box/);
+  await key('ArrowUp', { key: 'ArrowUp', windowsVirtualKeyCode: 38 });
+  assert.match(await page.eval('document.activeElement.textContent'), /Workstation/);
+  await key('ArrowDown', { key: 'ArrowDown', windowsVirtualKeyCode: 40 });
+  await key('Enter', { key: 'Enter', windowsVirtualKeyCode: 13 });
+  await page.until(`${opens}.length === 1 && document.querySelectorAll('.tab').length === 2`, 'new tab on build-box');
+  assert.equal(await page.eval(`${opens}[0][0]`), 'second');
+  await page.until(visible('.pane.focused [data-pane-action=right]'), 'split control');
+
+  await activate(page, '.pane.focused [data-pane-action=right]');
+  assert.match(await page.eval('document.activeElement.textContent'), /build-box/);
+  await choose('Workstation');
+  await page.until(`${opens}.length === 2 && document.querySelectorAll('#panes .xterm').length === 2`, 'split across computers');
+  assert.deepEqual(await page.eval(`${opens}.map(([pc]) => pc)`), ['second', 'first']);
+
+  await page.eval(`[...document.querySelectorAll('#group-sidebar [data-group]')].find((section) =>
+    JSON.parse(section.dataset.group)[0] === 'second').querySelector('[aria-label="New terminal in group"]').click()`);
+  await page.until(`${opens}.length === 3`, 'group add goes directly to its computer');
+  assert.equal(await page.eval(visible(dialog)), false);
+  assert.deepEqual(await page.eval(`${opens}[2].map((value) => typeof value === 'string' ? value : value.group)`), ['second', 'ws:home']);
+  await page.until(visible('.pane.focused .xterm'), 'group terminal opened');
+
+  await activate(page, '#group-create');
+  assert.equal(await page.eval(`document.querySelector(${lit(dialog + ' h2')}).textContent`), 'New group');
+  await choose('Workstation');
+  await page.until(visible('#group-name-dialog[open]'), 'chosen computer asks for a group name');
+  await page.send('Input.insertText', { text: 'Release' });
+  await activate(page, '#group-name-confirm');
+  const group = 'controllerShell.events.find(([, m]) => m.t === "terminal-group" && m.op.kind === "create")';
+  await page.until(`!!${group}`, 'group is sent to the chosen computer');
+  assert.equal(await page.eval(`${group}[0]`), 'first');
+
+  await press('ControlLeft', true);
+  await press('ShiftLeft', true);
+  await key('KeyT', { key: 'T', windowsVirtualKeyCode: 84 });
+  await press('ShiftLeft', false);
+  await press('ControlLeft', false);
+  await page.until(visible(dialog), 'new tab shortcut asks');
+  await page.eval(`controllerShell.online('first', false)`);
+  assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(rows + ' .list-name')})].map((name) => name.textContent)`), ['build-box']);
+  await activate(page, dialog + ' .dialog-actions button');
+  await page.until('!(' + visible(dialog) + ')', 'Cancel dismisses the choice');
+  assert.equal(await page.eval(opens + '.length'), 3);
+  await page.eval(`controllerShell.online('first', true)`);
+  await page.until('!document.querySelector("#group-sidebar [data-computer-heading=first] small")', 'Workstation returns');
+
+  await activate(page, '#add');
+  await page.eval(`[...document.querySelectorAll(${lit(rows)})].find((row) => row.textContent.includes('Workstation')).click();
+    controllerShell.online('first', false)`);
+  await page.until(`document.querySelector('.terminal-tool').innerText.includes('Could not start the terminal')`, 'lost computer notice');
+  assert.equal(await page.eval(opens + '.length'), 3);
+  await activate(page, '#add');
+  await page.until(`${opens}.length === 4`, 'one ready computer opens directly');
+  assert.equal(await page.eval(visible(dialog)), false);
+  assert.equal(await page.eval(`${opens}[3][0]`), 'second');
+  assert.deepEqual(page.errors, []);
+});
+
+test('the computer choice fits at 360 px in all languages and accepts a touch answer', { timeout: 45000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  const dialog = '#terminal-computer-dialog[open]';
+  for (const lang of LANGS) {
+    const allHeld = lang === 'en';
+    await page.metrics(920, 640);
+    await loadTerminalTool(lang, { allHeld });
+    await page.until('document.querySelectorAll("#group-sidebar [data-group-terminal]").length >= 3', 'both computers listed');
+    if (!allHeld) await page.until(visible('.pane.focused .xterm'), 'focused terminal');
+    await activate(page, allHeld ? '.shell-empty' : '#add');
+    await page.until(visible(dialog), 'computer choice opens');
+    await page.metrics(360, 760, true);
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+    await page.until(visible('[data-portrait-view]'), 'portrait orientation');
+    assert.equal(await page.eval(`document.querySelector(${lit(dialog + ' p')}).textContent`), WEB_TEXTS[lang]['terminal.chooseComputer']);
+    if (!allHeld) assert.equal(await page.eval(`document.querySelector(${lit(dialog + ' .list-end:not([hidden]) .tag')}).textContent`),
+      WEB_TEXTS[lang]['terminal.suggestedComputer']);
+    const row = dialog + ' .list-row:first-child';
+    const sizes = await page.eval(`(() => {
+      const dialog = document.querySelector(${lit(dialog)});
+      const { left, right } = dialog.getBoundingClientRect();
+      return [left >= 0 && right <= 360 && dialog.scrollWidth <= dialog.clientWidth,
+        Math.min(...[...dialog.querySelectorAll('.list-row')].map((row) => row.getBoundingClientRect().height))];
+    })()`);
+    assert.equal(sizes[0], true);
+    assert.ok(sizes[1] >= 44);
+    await tap(page, await centre(page, row));
+    await page.until('controllerShell.events.some(([pc, m]) => pc === "first" && m.t === "open" && m.new)', 'tapped computer opens a terminal');
+    assert.equal(await page.eval(visible('[data-portrait-view="terminal"]')), true);
+    assert.equal(await page.eval(visible(dialog)), false);
+    assert.deepEqual(page.errors, []);
+  }
 });
 
 test('terminal title bars and picker fit in tabs and narrow app windows', { timeout: 90000 }, async (t) => {

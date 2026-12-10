@@ -758,6 +758,9 @@ dialog.dialog::backdrop { background: var(--scrim); }
 }
 .dialog-status { flex: 1; min-width: 0; }
 .dialog .dialog-status .note { margin-block-start: 0; }
+.choice-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--s3); }
+.choice-dialog > .list { overflow-y: auto; }
+.choice-dialog > .dialog-actions { margin-block-start: 0; }
 .dialog { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 
 /* ---- Menu: drops from the button that opens it, aligned to its right edge ---- */

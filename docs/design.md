@@ -97,6 +97,7 @@ strip's document with a transfer flag.
 | Clipped text tip | `tip.js` |
 | Overlay dialog, form and name prompt | `dialogs.js` |
 | Dialog keyboard handling, native questions and host answers | `confirmation.js`, `native-confirmation.js` |
+| Native choice dialog | `choice-dialog.js` |
 | Stepper, password field, Compose field | `stepper.js`, `password-field.js`, `compose-box.js` |
 | Focus, pointer appearance and DOM updates | `focus.js`, `app-feel.js`, `dom-update.js` |
 | Floating bar and draggable panel, split divider and horizontal scrolling | `floating-bar.js`, `floating.js`, `split-divider.js`, `scroll-sideways.js` |
@@ -253,6 +254,9 @@ in portrait. The controller tool keeps its computer picker to the left of the ta
 button shows an attention dot when a terminal on another computer is waiting. The expanded
 sidebar shows a heading for each computer when **All computers** is selected. In a pane heading,
 the computer appears before the shell. The group disappears below 480 px and the shell below 380 px.
+When more than one computer can take an unscoped action, the native dialog lists ready computers as
+dense rows. It marks and focuses the suggested computer, scrolls long lists within the dialog,
+and keeps Cancel visible below the rows. Arrow keys move between rows and Enter chooses the focused row.
 
 Installed windows with the window controls overlay use the 40 px Shell bar and joined tabs. The
 browser's title-bar area supplies the space for system controls. On macOS the picker and settings

@@ -1,6 +1,7 @@
 import { $app } from '../page-roots.js';
 import { byId as $, copyText, h, svg, visibleArea } from '../dom.js';
 import { computerIcon, ICONS, spinner } from '../ui/controls.js';
+import { choiceDialog } from '../ui/choice-dialog.js';
 import { CONTROLLER_MAC, standalone, store, windowControlsOverlay } from '../env.js';
 import { gotIt, nameDialog } from '../views/page-dialogs.js';
 import { t } from '../i18n.js';
@@ -19,7 +20,7 @@ import { terminalNumber, terminalTitle } from '../ui/terminal/shell/card.js';
 import { menuSeparator } from '../ui/menu.js';
 import { noDesktop } from '../views/common.js';
 import { Computers } from './computers.js';
-import { firstLayout, sidebarScope, terminalComputer } from './layout.js';
+import { firstLayout, sidebarScope, terminalTargets } from './layout.js';
 import { computerPicker, computerState, computerTag, labelComputerTag } from './picker.js';
 import { terminalFiles } from './files.js';
 import { terminalSettings } from './settings.js';
@@ -104,13 +105,34 @@ export function mountTerminals({ account, observe, deps }) {
   titleBar.append(input.button);
   const emptyAccess = new WorkspaceAccessCard({ id: 'terminal-tool', unlock: (password) => source.link(selection).unlock(password) });
   $('pane-area').append(emptyAccess.el);
-  const withReady = () => source.computers.map(({ id, state }) => ({
-    id, ready: state.state === 'ready' && !!source.link(id)?.channel?.snapshot,
-  }));
+  const choice = choiceDialog(root, { id: 'terminal-computer-dialog', cancelLabel: t('common.cancel'), signal });
+  const targets = (request) => terminalTargets({ ...request, scope: selection, computers: source.computers });
+  const canOpen = () => targets().length > 0;
   let focus;
-  const targetComputer = (request) => terminalComputer({ ...request, scope: selection, computers: withReady() });
+  function chooseComputer({ computer, group, pane = focus, creatingGroup = false, run }) {
+    if (choice.open) return;
+    const available = targets({ computer, group });
+    if (available.length < 2) {
+      if (available.length) run(available[0].id);
+      return;
+    }
+    const suggested = pane?.computer;
+    void choice.choose({
+      heading: t(creatingGroup ? 'terminal.groupCreate' : 'terminal.window_new'),
+      line: t('terminal.chooseComputer'),
+      suggested,
+      rows: () => targets().map((item) => ({
+        id: item.id, name: item.name, icon: computerIcon(item),
+        tag: item.id === suggested ? t('terminal.suggestedComputer') : undefined,
+      })),
+    }).then((id) => {
+      if (id === undefined || signal.aborted) return;
+      if (targets({ computer: id }).length) run(id);
+      else note(creatingGroup ? 'terminal.groupFailed' : 'terminal.start_failed');
+    });
+  }
   const picker = computerPicker({
-    source, scope: () => selection, focused: () => focus?.computer, target: () => targetComputer({ pane: focus }),
+    source, scope: () => selection, focused: () => focus?.computer, canOpen,
     lastShown: (id) => layoutState?.lastShown?.[id],
     choose(id) {
       selection = id;
@@ -119,7 +141,7 @@ export function mountTerminals({ account, observe, deps }) {
       refresh();
     },
     select: (row) => workspace.selectTerminal(row),
-    start: (computer) => workspace.startTerminal(computer),
+    start: () => workspace.startTerminal(),
   });
   brand.after(picker.el);
 
@@ -186,7 +208,7 @@ export function mountTerminals({ account, observe, deps }) {
     openLink: (url) => { if (terminalUrl(url.href)) window.open(url.href, '_blank', 'noopener,noreferrer'); },
     shortcutWorks: (binding) => standalone() || !reserved.test(binding ?? ''),
     acceptShortcut: (target) => !target.closest?.('input, textarea:not(.xterm-helper-textarea), [contenteditable="true"]'),
-    releaseOnClose: true, adoptTerminals: false, targetComputer,
+    releaseOnClose: true, adoptTerminals: false, chooseComputer,
     initialLayout: (rows) => source.listed && firstLayout(input.orientation === 'portrait' ? [] : rows),
     focusChanged({ row, pane }) {
       portrait.focus({ row, pane });
@@ -196,7 +218,7 @@ export function mountTerminals({ account, observe, deps }) {
       emptyAccess.show(locked ? link.channel.access : null, locked);
       picker.refresh();
     },
-    canOpen: (pane) => !!targetComputer({ pane }),
+    canOpen,
     canFocus: () => !root.querySelector('.menu:not([hidden]), .workspace-access:not([hidden]) :focus'),
     tabTitle: (row) => windowControlsOverlay.matches ? null : {
       name: terminalTitle(row),
@@ -208,7 +230,8 @@ export function mountTerminals({ account, observe, deps }) {
       return (name ? name + ' ' : '') + terminalNumber(row);
     },
     sidebar: {
-      computer: () => targetComputer({ pane: focus }),
+      canCreate: canOpen,
+      chooseComputer: (run) => chooseComputer({ creatingGroup: true, run }),
       partitions: (rows, groups) => sidebarScope(selection, source.computers, rows, groups).map((partition) => ({
         ...partition, heading: selection === null ? (el, expanded) => {
           const computer = getComputer(partition.id);
@@ -259,7 +282,10 @@ export function mountTerminals({ account, observe, deps }) {
         picker.el.querySelector('button').click();
       }
     },
-    paneCreated: input.create,
+    paneCreated(pane, actions) {
+      if (pane.provisional) portrait.opening();
+      return input.create(pane, actions);
+    },
     paneMounted: input.mount,
     paneRemoved(pane) {
       portrait.remember(pane);
@@ -274,6 +300,7 @@ export function mountTerminals({ account, observe, deps }) {
     files.refresh();
     portrait.refresh();
     picker.refresh();
+    choice.refresh();
     align();
   }
 

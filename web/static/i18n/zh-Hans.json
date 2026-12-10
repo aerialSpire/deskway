@@ -867,6 +867,8 @@
   "terminal.groupChooseDirectory": "选择目录…",
   "terminal.groupClearDirectory": "清除目录",
   "terminal.allComputers": "全部电脑",
+  "terminal.chooseComputer": "请选择一台电脑。",
+  "terminal.suggestedComputer": "建议",
   "terminal.filterComputers": "筛选电脑或终端",
   "terminal.computerUnavailable": "不可用",
   "terminal.retryNow": "立即重试",

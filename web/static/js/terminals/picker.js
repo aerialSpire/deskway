@@ -18,7 +18,7 @@ export function labelComputerTag(tag, computer) {
   tag.replaceChildren(svg(computerIcon(computer)), h('bdi', {}, name));
 }
 
-export function computerPicker({ source, scope, focused, choose, select, target, start, lastShown }) {
+export function computerPicker({ source, scope, focused, choose, select, canOpen, start, lastShown }) {
   const name = h('span', { class: 'tip-text' });
   const glyph = h('span', { class: 'shell-picker-icon' });
   const dot = h('span', { class: 'dot warn', 'aria-hidden': 'true', hidden: true });
@@ -33,7 +33,6 @@ export function computerPicker({ source, scope, focused, choose, select, target,
     const current = scope();
     const all = t('terminal.allComputers');
     const rows = source.rows;
-    const destination = computers.find(({ id }) => id === target());
     return [filter, matches(all) ? item(all, () => choose(null), { leading: svg(computerIcon()), checked: current == null }) : null,
       ...computers.flatMap((computer) => {
         const own = rows.filter((row) => row.computer === computer.id).map((row) => ({
@@ -57,9 +56,8 @@ export function computerPicker({ source, scope, focused, choose, select, target,
         });
         return [header, ...terminals];
       }),
-      separator(), item(t('terminal.window_new'), () => start(destination.id), {
-        leading: svg(ICONS.plusThin), disabled: !destination,
-        hint: destination && h('small', { class: 'menu-hint' }, destination.name),
+      separator(), item(t('terminal.window_new'), start, {
+        leading: svg(ICONS.plusThin), disabled: !canOpen(),
       }),
     ];
   }, { floating: 'top-layer', keyboard: true, compact: true, align: 'start', className: 'menu-scroll shell-picker-menu' });

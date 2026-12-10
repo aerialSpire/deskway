@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { emptyLayout, leaves, paneDivider, paneInDirection, reduceLayout } from '../../web/static/js/ui/terminal/shell/layout.js';
 import { chord, defaults, preferences, shellSelection, shortcutFor } from '../../web/static/js/ui/terminal/shell/settings.js';
 import { toggleFold } from '../../web/static/js/ui/terminal/terminal-groups.js';
-import { firstLayout, sidebarScope, terminalComputer } from '../../web/static/js/terminals/layout.js';
+import { firstLayout, sidebarScope, terminalTargets } from '../../web/static/js/terminals/layout.js';
 import { groupId } from '../../web/static/js/terminals/terminal-ids.js';
 
 test('external shells append without focus and busy panes return after their tab closes', () => {
@@ -176,16 +176,26 @@ test('the controller starts with the most recently used free terminal and does n
   assert.deepEqual(reduceLayout(chosen, { type: 'reconcile', rows: rows.slice(2), adopt: false }), emptyLayout());
 });
 
-test('computer selection scopes the sidebar and splits and groups keep their own computer', () => {
-  const computers = [{ id: 'a', ready: true }, { id: 'b', ready: true }, { id: 'off', ready: false }];
+test('new terminals can target ready computers in scope or the computer named by an action', () => {
+  const computers = ['a', 'b', 'off', 'locked', 'loading'].map((id, i) => ({
+    id, state: { state: ['ready', 'ready', 'offline', 'locked', 'connecting'][i] },
+  }));
   const pane = { computer: 'a' };
   const group = { computer: 'b', id: groupId('b', 'group') };
-  const target = (options) => terminalComputer({ pane, computers, ...options });
-  assert.equal(target({ scope: 'b' }), 'b');
-  assert.equal(target({ scope: 'b', direction: 'right' }), 'a');
-  assert.equal(target({ group: group.id, scope: 'a' }), 'b');
-  assert.equal(target({ scope: 'off' }), undefined);
-  assert.equal(target({ scope: null }), 'a');
+  for (const [request, expected] of [
+    [{ scope: null }, ['a', 'b']],
+    [{ scope: 'b', pane, direction: 'right' }, ['b']],
+    [{ scope: null, pane, direction: 'down' }, ['a', 'b']],
+    [{ scope: 'a', group: group.id }, ['b']],
+    [{ scope: 'a', computer: 'b' }, ['b']],
+    [{ scope: 'a', group: 'invalid' }, []],
+    [{ scope: 'off' }, []],
+    [{ scope: null, computer: 'locked' }, []],
+    [{ scope: null, computers: computers.slice(1) }, ['b']],
+    [{ scope: null, computers: computers.slice(2) }, []],
+  ]) {
+    assert.deepEqual(terminalTargets({ computers, ...request }).map(({ id }) => id), expected);
+  }
   assert.deepEqual(sidebarScope('b', computers, [pane], [group]), [{ id: 'b', rows: [], groups: [group] }]);
-  assert.deepEqual(sidebarScope(null, computers, [pane], [group]).map(({ id }) => id), ['a', 'b', 'off']);
+  assert.deepEqual(sidebarScope(null, computers, [pane], [group]).map(({ id }) => id), computers.map(({ id }) => id));
 });

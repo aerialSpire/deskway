@@ -88,7 +88,8 @@ presentation is produced from the PTY output scanner and published to the local 
 authenticated control channel. The shell routes scanned signals to its status tracker and
 pending file offers. Signaling and server state carry each terminal's status fields only.
 The local Shell window receives the terminal registry's incarnation. The browser's terminal
-list carries a revision scoped to its control channel.
+list carries a revision scoped to its control channel. Both presentations carry the matched rule ID
+while its program runs, independently of the rule's progress.
 
 Each surface keeps its own list of folded groups. `terminal-groups.js` keeps the 256 most
 recent folds per list, including groups absent from the current snapshot.
@@ -979,7 +980,8 @@ The shared session views assemble a desktop, terminal, and file browser over one
 connection. Files keep their listing and selection in `files-view.js`, jobs in `file-actions.js`,
 previews and drafts in `file-preview.js` and `file-editor.js`, and transfer presentation in
 `transfer-list.js`. The terminal tool owns computer selection, preferences, layout restoration and
-its portrait page stack in `js/terminals/`. The session and tool share terminal input, rendering,
+its portrait page stack in `js/terminals/`. It supplies the ready computers to `ui/choice-dialog.js`
+when the destination is ambiguous and checks the answer against current readiness. The session and tool share terminal input, rendering,
 and terminal cards through the interface library.
 
 On the technical side, `connections.js` routes signaling and socket updates by connection.

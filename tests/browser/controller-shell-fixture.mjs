@@ -98,6 +98,12 @@ class Peer extends FakePeer {
           const shell = { id: 'default', name: host.rows[0]?.shell ?? 'bash' };
           channel.message({ t: Control.SHELL_SETTINGS, seq: message.seq, shells: [shell], current: shell });
         }
+        if (label === 'control' && message.t === Control.TERMINAL_GROUP && message.op.kind === 'create') {
+          const { name, color } = message.op;
+          host.groups = [{ id: 'custom:' + message.seq, name, color, kind: 'custom' }, ...host.groups];
+          channel.message({ t: Control.TERMINAL_GROUP_RESULT, seq: message.seq, ok: true });
+          publish(host);
+        }
         if (label === CHANNEL.FILE_MANAGER) {
           const { r, t } = message;
           if (t === 'places') channel.message({ t: 'places', r, items: [] });

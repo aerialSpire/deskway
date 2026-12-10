@@ -75,6 +75,13 @@ tabs stay visible when you switch computers. In portrait, browse computers and t
 home page. Search by title, folder or computer, filter by computer or state, or open **Activity**
 to see terminals that are waiting, working or done and read their latest notices.
 
+With **All computers** selected, opening a new terminal, splitting a pane or creating a group
+from the sidebar footer asks you to choose when several computers are ready. The focused pane's
+computer is suggested, or the pane being split if you start there. A selected computer or the
+only ready computer is used directly. A group's **+** and the portrait **+** use the computer they
+belong to. Each computer uses its default shell from Settings. Recognized programs such as
+Claude Code and Codex show their icons while running, including when idle.
+
 Tap a terminal to open it. Tap its title to see the computer's terminals by group, with a preview
 for each one opened in this window. If the title hides, tap the grey tab to bring it back. Back
 dismisses the current menu, keyboard or Files view before returning to the list and putting the

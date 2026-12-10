@@ -117,17 +117,19 @@ export function portraitPages({ root, source, files, getWorkspace, input, folded
   }
 
   function select(next) {
-    if (page === 'home' || page === 'activity') fromActivity = page === 'activity';
-    page = 'terminal';
+    opening();
     getWorkspace().selectTerminal(next, { takeIfHeld: false });
     refresh();
   }
 
   function start(computer, group) {
+    getWorkspace().startTerminal(computer, { group });
+  }
+
+  function opening() {
+    if (!portrait) return;
     if (page === 'home' || page === 'activity') fromActivity = page === 'activity';
     page = 'terminal';
-    getWorkspace().startTerminal(computer, { group });
-    refresh();
   }
 
   function returnHome() { choose(focused); }
@@ -159,7 +161,7 @@ export function portraitPages({ root, source, files, getWorkspace, input, folded
   }
 
   header.hidden = bar.tab.hidden = tray.hidden = true;
-  return { back, refresh, choose,
+  return { back, refresh, choose, opening,
     paneTree: (tree, focus) => !portrait ? tree : page === 'terminal' ? focus : undefined,
     focus(selection) {
       const previous = focused;

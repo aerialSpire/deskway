@@ -30,6 +30,26 @@ function input(page, finger) {
   return { point, activate, key };
 }
 
+test('a long native choice scrolls to the suggested row and keeps Cancel in view', { timeout: 30000 }, async (t) => {
+  const { page, loadComponents } = await launch(t);
+  await loadComponents({ lang: 'en', theme: 'light', width: 360, height: 450, touch: true });
+  await page.eval(`(async () => {
+    const { choiceDialog } = await import('/js/ui/choice-dialog.js');
+    const dialog = choiceDialog(document.body, { id: 'choice', cancelLabel: 'Cancel', signal: new AbortController().signal });
+    window.choiceAnswer = dialog.choose({ heading: 'New terminal', suggested: 24,
+      rows: () => Array.from({ length: 25 }, (_, id) => ({ id, name: 'Computer ' + id, sub: 'Ready' })) });
+  })()`);
+  assert.deepEqual(await page.eval(`(() => {
+    const list = document.querySelector('#choice .list');
+    const cancel = document.querySelector('#choice .dialog-actions button');
+    return [list.scrollTop > 0, list.scrollHeight > list.clientHeight,
+      document.activeElement.textContent, cancel.getBoundingClientRect().bottom <= innerHeight];
+  })()`), [true, true, 'Computer 24Ready', true]);
+  await input(page, true).activate('#choice .dialog-actions button');
+  assert.equal(await page.eval('choiceAnswer'), undefined);
+  assert.equal(await page.eval('document.querySelector("#choice").open'), false);
+});
+
 test('library controls fit on a narrow touch screen and keep typing focus', { timeout: 120000 }, async (t) => {
   const { page, loadComponents } = await launch(t);
   for (const [width, height, finger, theme] of [[360, 800, true, 'dark'], [1024, 650, false, 'light']]) {

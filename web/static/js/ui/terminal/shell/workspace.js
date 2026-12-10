@@ -8,7 +8,7 @@
 // copies itself), confirmation text,
 // window chrome hooks, and the appearance and other environment-specific settings rows.
 // Where several computers are shown, env also says: releaseOnClose (closing leaves the terminal running), adoptTerminals
-// (false: terminals the layout does not name stay out of it), initialLayout(rows), targetComputer(request) for a new terminal,
+// (false: terminals the layout does not name stay out of it), initialLayout(rows), chooseComputer(request) for a new terminal,
 // sidebar (the list in parts, one per computer), tabTitle and tabNumber, terminalItems and selectionItems for menus,
 // computerTag and labelComputer for headings, and updatePane (true: the pane takes no input), paneMounted, paneRemoved.
 import { byId as $, h } from '../../../dom.js';
@@ -263,19 +263,22 @@ export function shellWorkspace({ source, env }) {
     if (pane.provisional) created.delete(pane.id);
   }
 
-  function open({ direction, pane = focused(), group, chosen } = {}) {
+  function open({ direction, pane = focused(), group, computer } = {}) {
     if (!source.rows || pending) return;
-    if (direction && zoom.pane !== undefined) { zoom.clear(); render(); }
-    const computer = env.targetComputer?.({ direction, pane: status(pane?.id), group, chosen });
-    if (env.targetComputer && !computer) return;
-    const tab = pane ? paneTab(layout, pane.id) : selected();
-    const target = { tab: tab?.id, focus: pane?.id ?? tab?.focus, direction, group, computer };
-    if (!env.paneTree) { pending = paneView.create(null, target, paneEvents); return; }
-    const id = nextProvisionalId();
-    pending = paneView.create(id, target, paneEvents);
-    panes.set(id, pending);
-    created.add(id);
-    change({ ...target, type: 'open', id });
+    function start(computer) {
+      if (!source.rows || pending || (direction && pane?.closed)) return;
+      if (direction && zoom.pane !== undefined) { zoom.clear(); render(); }
+      const tab = pane ? paneTab(layout, pane.id) : selected();
+      const target = { tab: tab?.id, focus: pane?.id ?? tab?.focus, direction, group, computer };
+      if (!env.paneTree) { pending = paneView.create(null, target, paneEvents); return; }
+      const id = nextProvisionalId();
+      pending = paneView.create(id, target, paneEvents);
+      panes.set(id, pending);
+      created.add(id);
+      change({ ...target, type: 'open', id });
+    }
+    if (env.chooseComputer) env.chooseComputer({ computer, group, pane: status(pane?.id), run: start });
+    else start();
   }
 
   function selectGroupTerminal(row, { takeIfHeld = true } = {}) {
@@ -304,7 +307,6 @@ export function shellWorkspace({ source, env }) {
     if (zoom.pane !== undefined) change({ type: 'focus', id: pane.id });
     else {
       layout = reduceLayout(layout, { type: 'focus', id: pane.id });
-      if (env.canOpen) $('add').disabled = !env.canOpen(status(focused()?.id));
       if (env.tabTitle) tabs.render(selected());
       showFocus();
       sidebar.render();
@@ -324,7 +326,7 @@ export function shellWorkspace({ source, env }) {
     const { tree, zoomChange } = deck.begin(tab);
     const shown = env.paneTree ? env.paneTree(tree, tab?.focus) : tree;
     const visible = new Set(shown ? leaves(shown) : []);
-    if (env.canOpen) $('add').disabled = !env.canOpen(status(focused()?.id));
+    if (env.canOpen) $('add').disabled = !env.canOpen();
     if (empty) {
       empty.hidden = first;
       empty.disabled = $('add').disabled;
@@ -379,7 +381,7 @@ export function shellWorkspace({ source, env }) {
 
   function sourceChanged() {
     const { rows, locked, epoch: incarnation } = source;
-    $('add').disabled = !rows || (env.canOpen && !env.canOpen(status(focused()?.id)));
+    $('add').disabled = !rows || (env.canOpen && !env.canOpen());
     const key = rows ? '' : locked ? 'terminal.window_locked' : 'terminal.window_unavailable';
     $('status').textContent = key ? t(key) : '';
     $('status').hidden = !key;
@@ -518,7 +520,7 @@ export function shellWorkspace({ source, env }) {
     copy: paneView.copy, paste: paneView.paste, search: (pane) => paneView.showSearch(pane, area),
   };
 
-  const modalOpen = () => confirm.open || settings.open || sidebar.dialogOpen;
+  const modalOpen = () => !!root.querySelector('dialog[open]');
   window.addEventListener('keydown', (event) => {
     if (event.isComposing) return;
     if (event.key === 'Escape' && (drag.current || tabs.drag.current)) {
@@ -550,7 +552,7 @@ export function shellWorkspace({ source, env }) {
   }, { signal });
   return {
     close: closeWindow, checkpoint, selectTerminal: selectGroupTerminal,
-    startTerminal: (computer, { group } = {}) => open({ chosen: computer, group }),
+    startTerminal: (computer, { group } = {}) => open({ computer, group }),
     release: (pane) => { if (pending && !panes.has(pending.id)) disconnect(pending); closePane(pane); },
     openPanes: () => layout.tabs.flatMap(({ tree }) => leaves(tree)).map((id) => panes.get(id)).filter(Boolean),
     ask, setSize, showSettings: settings.show, render,

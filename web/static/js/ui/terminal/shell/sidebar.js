@@ -34,7 +34,11 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
   const create = iconButton(svg(ICONS.newGroup), {
     size: 'compact', id: 'group-create',
     'aria-haspopup': 'dialog', 'data-keyboard-focus': true,
-    onclick: () => sidebarActions(scope?.computer()).create(),
+    onclick: () => {
+      const run = (computer) => sidebarActions(computer).create();
+      if (scope) scope.chooseComputer(run);
+      else run();
+    },
   });
   const mode = iconButton(svg(ICONS.sidebarMode), {
     size: 'compact', id: 'group-view-mode', 'aria-controls': sidebarList.id, 'data-keyboard-focus': true,
@@ -471,7 +475,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     setAttr(density, 'aria-label', t('terminal.sidebar_single_line'));
     setAttr(density, 'title', t('terminal.sidebar_single_line'));
     create.hidden = activity;
-    create.disabled = !!groupRequest || (scope && !scope.computer());
+    create.disabled = !!groupRequest || (scope && !scope.canCreate());
     const createLabel = t('terminal.groupCreate');
     setAttr(create, 'aria-label', createLabel);
     setAttr(create, 'title', createLabel);
@@ -515,7 +519,6 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
   signal.addEventListener('abort', () => { scrollSize.disconnect(); finishWidthMotion(); }, { once: true });
 
   return {
-    get dialogOpen() { return nameDialog.open || directoryDialog.open; },
     get expanded() { return isExpanded(); },
     get expandable() { return canExpand(); },
     setMinimumPaneWidth(width = 0) { minimumPaneWidth = width; },

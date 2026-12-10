@@ -8,10 +8,10 @@ export function firstLayout(rows) {
   return row ? reduceLayout(emptyLayout(), { type: 'open', id: row.id }) : emptyLayout();
 }
 
-export function terminalComputer({ direction, pane, group, chosen, scope, computers }) {
-  const target = group ? terminalIdentity(group)?.computer
-    : chosen ?? (direction ? pane?.computer : scope ?? pane?.computer ?? computers.find(({ ready }) => ready)?.id);
-  return computers.some(({ id, ready }) => target === id && ready) ? target : undefined;
+export function terminalTargets({ computer, group, scope, computers }) {
+  const target = group == null ? computer ?? scope : terminalIdentity(group)?.computer;
+  return computers.filter(({ id, state }) => state.state === 'ready' &&
+    ((group == null && target == null) || target === id));
 }
 
 export function sidebarScope(scope, computers, rows, groups) {
