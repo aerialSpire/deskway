@@ -212,6 +212,12 @@ window.controllerShell = {
   theme: (theme) => browserAppearance().set(theme), get admissions() { return nextSession; },
   list(id, options) { publish(hosts.find(({ device }) => device.id === id), options); },
   closeChannel(id, label) { hosts.find(({ device }) => device.id === id).peer.channels[label].close(); },
+  sendOffer(id, paths) {
+    hosts.find(({ device }) => device.id === id).control.message({ t: Control.TERMINAL_SEND_OFFER, id: 1, paths });
+  },
+  output(id, text) {
+    hosts.find(({ device }) => device.id === id).peer.channels.terminal.message(encoder.encode(text).buffer);
+  },
   present(id, present) {
     hosts.find(({ device }) => device.id === id).absent = !present;
     update();
