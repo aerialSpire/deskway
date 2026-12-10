@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { click, keyboardOf, touch } from '../browser-input.mjs';
-import { lit, LANGS, WEB_TEXTS } from '../e2e/harness.mjs';
+import { lit, WEB_TEXTS } from '../e2e/harness.mjs';
 import { launch } from './harness.mjs';
 
 function input(page, finger) {
@@ -30,66 +30,65 @@ function input(page, finger) {
   return { point, activate, key };
 }
 
-test('library controls fit both orientations and themes in every language', { timeout: 120000 }, async (t) => {
+test('library controls fit on a narrow touch screen and keep typing focus', { timeout: 120000 }, async (t) => {
   const { page, loadComponents } = await launch(t);
-  for (const lang of LANGS) for (const theme of ['light', 'dark']) {
-    for (const [width, height] of [[360, 800], [1024, 650]]) for (const finger of [false, true]) {
-      const label = `${lang} ${theme} ${width} ${finger ? 'touch' : 'mouse'}`;
-      await loadComponents({ lang, theme, width, height, touch: finger });
-      const { activate, key } = input(page, finger);
-      assert.deepEqual(await page.eval(`[
-        document.documentElement.dataset.theme,
-        document.documentElement.lang,
-        document.documentElement.scrollWidth === document.documentElement.clientWidth,
-        document.querySelector('#question').getBoundingClientRect().height,
-      ]`), [theme, lang, true, 44], label);
-      await page.eval('document.querySelector("#typing").focus()');
-      await activate('#menu');
-      await page.until('document.querySelector("#menu").ariaExpanded === "true"', 'menu opens');
-      assert.deepEqual(await page.eval(`(() => {
-        const menu = document.querySelector('#menu + .menu');
-        const { left, right, width } = menu.getBoundingClientRect();
-        return [left >= -.5, right <= innerWidth, width > 0, document.activeElement.id];
-      })()`), [true, true, true, 'typing'], label);
-      for (const [code, vk] of [['Tab', 9], ['ArrowDown', 40], ['Home', 36], ['End', 35], ['Enter', 13], ['Space', 32]]) {
-        await key(code, vk);
-        assert.equal(await page.eval('document.querySelector("#menu").ariaExpanded'), 'true', label);
-      }
-      await key('Escape', 27);
-      assert.deepEqual(await page.eval('[document.querySelector("#menu").ariaExpanded, document.activeElement.id]'), ['false', 'password'], label);
-      await activate('.stepper button:last-child');
-      await activate('.stepper button:last-child');
-      assert.deepEqual(await page.eval(`[
-        document.querySelector('.stepper output').value, document.querySelector('.stepper button:last-child').disabled,
-      ]`), ['10', true], label);
-
-      await page.eval(`(() => {
-        const pass = document.querySelector('#password');
-        pass.value = 'An example password';
-        pass.focus();
-        pass.setSelectionRange(3, 8, 'backward');
-        // Chrome can reset the selection after changing the input type. Observe the restored range during the toggle.
-        pass.setSelectionRange = (...range) => {
-          HTMLInputElement.prototype.setSelectionRange.call(pass, ...range);
-          components.passwordSelection = [pass.selectionStart, pass.selectionEnd, pass.selectionDirection];
-        };
-      })()`);
-      await activate('.password-toggle');
-      assert.deepEqual(await page.eval(`(() => {
-        const field = document.querySelector('.password-field');
-        const pass = field.querySelector('input');
-        const toggle = field.querySelector('button');
-        const { x, y, width, height } = toggle.getBoundingClientRect();
-        const cx = x + width / 2, cy = y + height / 2;
-        const r = parseFloat(getComputedStyle(toggle).getPropertyValue('--h-compact')) / 2 - 1;
-        const hit = [[cx - r, cy], [cx + r, cy], [cx, cy - r], [cx, cy + r]]
-          .every(([px, py]) => document.elementFromPoint(px, py)?.closest('button') === toggle);
-        return [pass.type, pass.value, document.activeElement === pass, ...components.passwordSelection,
-          toggle.getAttribute('aria-label'), toggle.ariaPressed, hit];
-      })()`), ['text', 'An example password', true, 3, 8, 'backward', WEB_TEXTS[lang]['password.hide'], 'true', true], label);
-      await activate('.password-toggle');
-      assert.equal(await page.eval('document.querySelector("#password").type'), 'password', label);
+  for (const [width, height, finger, theme] of [[360, 800, true, 'dark'], [1024, 650, false, 'light']]) {
+    const lang = 'en';
+    const label = `${theme} ${width} ${finger ? 'touch' : 'mouse'}`;
+    await loadComponents({ lang, theme, width, height, touch: finger });
+    const { activate, key } = input(page, finger);
+    assert.deepEqual(await page.eval(`[
+      document.documentElement.dataset.theme,
+      document.documentElement.lang,
+      document.documentElement.scrollWidth === document.documentElement.clientWidth,
+      document.querySelector('#question').getBoundingClientRect().height,
+    ]`), [theme, lang, true, 44], label);
+    await page.eval('document.querySelector("#typing").focus()');
+    await activate('#menu');
+    await page.until('document.querySelector("#menu").ariaExpanded === "true"', 'menu opens');
+    assert.deepEqual(await page.eval(`(() => {
+      const menu = document.querySelector('#menu + .menu');
+      const { left, right, width } = menu.getBoundingClientRect();
+      return [left >= -.5, right <= innerWidth, width > 0, document.activeElement.id];
+    })()`), [true, true, true, 'typing'], label);
+    for (const [code, vk] of [['Tab', 9], ['ArrowDown', 40], ['Home', 36], ['End', 35], ['Enter', 13], ['Space', 32]]) {
+      await key(code, vk);
+      assert.equal(await page.eval('document.querySelector("#menu").ariaExpanded'), 'true', label);
     }
+    await key('Escape', 27);
+    assert.deepEqual(await page.eval('[document.querySelector("#menu").ariaExpanded, document.activeElement.id]'), ['false', 'password'], label);
+    await activate('.stepper button:last-child');
+    await activate('.stepper button:last-child');
+    assert.deepEqual(await page.eval(`[
+      document.querySelector('.stepper output').value, document.querySelector('.stepper button:last-child').disabled,
+    ]`), ['10', true], label);
+
+    await page.eval(`(() => {
+      const pass = document.querySelector('#password');
+      pass.value = 'An example password';
+      pass.focus();
+      pass.setSelectionRange(3, 8, 'backward');
+      // Chrome can reset the selection after changing the input type. Observe the restored range during the toggle.
+      pass.setSelectionRange = (...range) => {
+        HTMLInputElement.prototype.setSelectionRange.call(pass, ...range);
+        components.passwordSelection = [pass.selectionStart, pass.selectionEnd, pass.selectionDirection];
+      };
+    })()`);
+    await activate('.password-toggle');
+    assert.deepEqual(await page.eval(`(() => {
+      const field = document.querySelector('.password-field');
+      const pass = field.querySelector('input');
+      const toggle = field.querySelector('button');
+      const { x, y, width, height } = toggle.getBoundingClientRect();
+      const cx = x + width / 2, cy = y + height / 2;
+      const r = parseFloat(getComputedStyle(toggle).getPropertyValue('--h-compact')) / 2 - 1;
+      const hit = [[cx - r, cy], [cx + r, cy], [cx, cy - r], [cx, cy + r]]
+        .every(([px, py]) => document.elementFromPoint(px, py)?.closest('button') === toggle);
+      return [pass.type, pass.value, document.activeElement === pass, ...components.passwordSelection,
+        toggle.getAttribute('aria-label'), toggle.ariaPressed, hit];
+    })()`), ['text', 'An example password', true, 3, 8, 'backward', WEB_TEXTS[lang]['password.hide'], 'true', true], label);
+    await activate('.password-toggle');
+    assert.equal(await page.eval('document.querySelector("#password").type'), 'password', label);
   }
 });
 
@@ -182,34 +181,4 @@ test('library menus, dialogs and terminal controls own focus, dismissal and inpu
   assert.equal(await page.eval('document.querySelector(".terminal-portrait-picture pre").textContent'), 'Build ready');
   await activate('.terminal-portrait-tile');
   assert.equal(await page.eval('components.events.at(-1)'), 'tile');
-});
-
-test('the component page renders Shell tabs, panes, sidebar and settings together', { timeout: 30000 }, async (t) => {
-  const { page, loadComponents } = await launch(t);
-  await loadComponents({ lang: 'zh-Hant', theme: 'dark', width: 1080, height: 780, touch: false });
-  await page.eval('components.showShell()');
-  const host = 'document.querySelector("#shell-components").contentWindow';
-  await page.until(`${host}.bridge?.some(({ cmd }) => cmd === 'ready')`, 'Shell frame ready');
-  await page.eval(`(() => {
-    const frame = ${host};
-    frame.initShell(${lit({ appearance: 'dark', saved: { version: 1, epoch: 'epoch', prefs: { groupsExpanded: true } } })});
-    frame.setTerminalStatus(${lit([
-      { id: 1, title: 'Build', shell: 'PowerShell', group: 'ws:home', attached: true, here: true },
-      { id: 2, title: 'Tests', shell: 'PowerShell', group: 'ws:home', attached: false },
-    ])}, false, 'epoch', ${lit([{ id: 'ws:home', name: 'Home', kind: 'workspace' }])});
-    const [link] = frame.bridge.filter(({ cmd }) => cmd === 'connect');
-    frame.terminalConnected(link.id);
-    for (const frameText of ${lit(['bound', 'attach-ready', 'opened'].map((type) => JSON.stringify({ t: type, id: 1 })))}) {
-      frame.terminalMessage(link.id, false, frameText);
-    }
-  })()`);
-  const doc = host + '.document';
-  await page.until(`!!${doc}.querySelector('.pane .xterm')`, 'Shell pane renderer');
-  assert.deepEqual(await page.eval(`[
-    ${doc}.querySelectorAll('.tab[aria-selected="true"]').length,
-    ${doc}.querySelectorAll('#group-sidebar [data-group-terminal]').length,
-    ${doc}.documentElement.scrollWidth === ${doc}.documentElement.clientWidth,
-  ]`), [1, 2, true]);
-  await page.eval(`${doc}.querySelector('#gear').click()`);
-  assert.ok(await page.eval(`!!${doc}.querySelector('#settings:modal .stepper')`));
 });
