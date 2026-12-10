@@ -199,7 +199,7 @@ session/
   terminal.rs      one PTY attachment's protocol, credit and resize over a transport port
   terminal/        registry.rs: PTYs, browser and local holders, attachment IDs, pane bindings and transport-loss grace;
                    sampler.rs: sampling of PTY processes and live working directories;
-                   osc.rs: VT boundaries, colour queries, and special colours;
+                   osc.rs: VT boundaries, colour queries, palette and text attributes;
                    replay.rs: bounded recent output; local.rs: the bounded local stream runner
   ai.rs            the AI role, an AI client's deskway: control and ai channels (MCP in
                    frames, wire::mcp), no media. Decides when the AI seat is idle
@@ -302,7 +302,7 @@ blocking reader to deliver output followed by exit.
 The registry scans each read before handing it to the attachment. It removes answered colour
 queries from the bytes that reach the emulator and replay. Replies use the PTY input writer
 without using attachment credit, including while detached. Presentation events follow the
-corresponding output bytes.
+corresponding output bytes. Replay uses the same VT scanner to recover state at its starting cut.
 Windows sends those events as notices over the workspace pipe with bounded frame credit. A local
 workspace uses a bounded channel. The same attachment driver serves the browser's data channel
 and a local stream, and their renderers share a credit and replay client. On Windows the

@@ -542,7 +542,7 @@ for opening progress. With gzip, the count is encoded bytes on the wire. Its ren
 when all replay bytes have arrived and continues through the emulator’s write callbacks and first render.
 Starting in protocol 11, an optional positive `replay_limit` limits the retained history sent on that
 attachment, up to 1 MiB. The controller normally requests 80 KiB. The host starts at a whole UTF-8
-character and VT sequence, restores the private modes at that boundary, and applies gzip after
+character and VT sequence, restores the terminal state at that boundary, and applies gzip after
 sizing the history. If the starting boundary falls inside an alternate-screen interval, replay
 starts at that interval's entry when retained, or uses all retained history if the entry has been
 evicted. This may exceed `replay_limit`. The host includes `truncated: true` in `opened` only if
@@ -594,7 +594,8 @@ draining each PTY while detached. When trimming, it tracks UTF-8 continuation by
 the terminal parser's escape states and discards through the next ground boundary. This
 also discards an escape string longer than the whole buffer. On return, an `opened` message
 with `replay` gives the wire byte count before live output. The replay includes the latest
-DECSET and DECRST settings at the cut, followed by the retained PTY bytes. When both live
+DECSET and DECRST settings, text attributes and palette overrides at the cut, followed by the
+retained PTY bytes. Protocol 16 allows up to 4096 bytes for this prefix. When both live
 control hellos include `replay-gzip`, the host may send `encoding: "gzip"` and one gzip stream
 if that stream is smaller than the raw replay. The browser advertises the capability only
 when it can create a gzip `DecompressionStream`. Without `encoding`, the replay is raw.
@@ -613,7 +614,9 @@ Interactive PTYs advertise `COLORTERM=truecolor`, and the emulator renders true-
 values. When the PTY forwards `OSC 10;?`, `OSC 11;?` or `OSC 12;?`, the host replies on the
 PTY input in sequence with typed input, using the request's BEL or ST terminator. The reply
 uses the current foreground, background or cursor colour and does not require an attachment.
-The host omits each answered query from live output and replay.
+The host omits each answered query from live output and replay. The emulator applies palette
+changes from OSC 4, 10, 11 and 12 and the corresponding resets from OSC 104, 110, 111 and 112.
+RIS restores the initial palette in the host and emulator.
 
 Host `status` carries `terminals`. Each entry has `id`,
 `since` (creation time in Unix seconds), `attached`, `name` and the verified `cred` when

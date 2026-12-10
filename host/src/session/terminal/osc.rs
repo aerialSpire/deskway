@@ -1,6 +1,6 @@
 //! Streaming OSC recognition shared by replay and interactive PTY output.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Write;
 
 const MODE_LIMIT: usize = 64;
@@ -20,21 +20,23 @@ enum Escape {
 }
 
 #[derive(Clone, Default)]
-pub(super) struct Boundary {
+struct Boundary {
     escape: Escape,
     utf8: u8,
     c1: bool,
     params: Vec<u32>,
-    pub(super) modes: VecDeque<(u32, bool)>,
-    pub(super) alternate_screen: bool,
+    sgr: Vec<Parameter>,
+    rendition: Rendition,
+    modes: VecDeque<(u32, bool)>,
+    alternate_screen: bool,
 }
 
 impl Boundary {
-    pub(super) fn ground(&self) -> bool {
+    fn ground(&self) -> bool {
         self.utf8 == 0 && self.escape == Escape::Ground
     }
 
-    pub(super) fn advance(&mut self, byte: u8) {
+    fn advance(&mut self, byte: u8) {
         if (0x80..=0xbf).contains(&byte) {
             if self.utf8 != 0 {
                 self.utf8 -= 1;
@@ -66,16 +68,20 @@ impl Boundary {
             (_, 0x1b) => Esc,
             (_, 0x18 | 0x1a | 0x80..=0x8f | 0x91..=0x97 | 0x99 | 0x9a | 0x9c)
             | (Osc, 0x07) => Ground,
-            (_, 0x9b) | (Esc | OscAfterEsc, b'[') => Csi,
+            (_, 0x9b) | (Esc | OscAfterEsc, b'[') => {
+                self.sgr.clear();
+                Csi
+            }
             (_, 0x9d) | (Esc | OscAfterEsc, b']') => Osc,
             (_, 0x90 | 0x98 | 0x9e | 0x9f) | (Esc, b'P' | b'X' | b'^' | b'_') => String,
             (Esc, 0x20..=0x2f) => Intermediate,
             (Esc | OscAfterEsc, b'c') => {
                 self.modes.clear();
+                self.rendition = Rendition::default();
                 self.alternate_screen = false;
                 Ground
             }
-            (Csi, b'?') => {
+            (Csi, b'?') if self.sgr.is_empty() => {
                 self.params.clear();
                 self.params.push(0);
                 CsiPrivate
@@ -104,10 +110,142 @@ impl Boundary {
                 }
                 Ground
             }
+            (Csi, b'0'..=b';') => {
+                if self.sgr.is_empty() { self.sgr.push(Parameter::default()); }
+                if byte == b';' {
+                    if self.sgr.len() <= SGR_LIMIT { self.sgr.push(Parameter::default()); }
+                } else if self.sgr.len() <= SGR_LIMIT {
+                    self.sgr.last_mut().unwrap().push(byte);
+                }
+                Csi
+            }
+            (Csi, b'm') => {
+                self.rendition.apply(&self.sgr[..self.sgr.len().min(SGR_LIMIT)]);
+                Ground
+            }
             (Csi | CsiPrivate, 0x20..=0x3f) => CsiOther,
             (Esc | OscAfterEsc | Intermediate, 0x30..=0x7e) | (Csi | CsiPrivate | CsiOther, 0x40..=0x7e) => Ground,
             _ => return,
         };
+    }
+}
+
+// The emulator retains at most 32 CSI parameters. Only five subparameters of a
+// single parameter can affect rendition.
+const SGR_LIMIT: usize = 32;
+
+#[derive(Clone, Default)]
+struct Parameter {
+    main: u32,
+    sub: [u32; 5],
+    count: usize,
+}
+
+impl Parameter {
+    fn push(&mut self, byte: u8) {
+        if byte == b':' {
+            self.count = (self.count + 1).min(self.sub.len() + 1);
+        } else if self.count <= self.sub.len() {
+            let value = if self.count == 0 { &mut self.main } else { &mut self.sub[self.count - 1] };
+            *value = value.saturating_mul(10).saturating_add(u32::from(byte - b'0'));
+        }
+    }
+
+    fn sub(&self) -> &[u32] { &self.sub[..self.count.min(self.sub.len())] }
+}
+
+#[derive(Clone, Copy)]
+enum Ink {
+    Ansi(u8),
+    Indexed(u8),
+    Rgb(Rgb),
+}
+
+impl Ink {
+    fn read(first: &Parameter, params: &mut std::slice::Iter<'_, Parameter>) -> Option<Self> {
+        let mut parts = [0; 6];
+        let mut skip = 0;
+        let mut i = 0;
+        let mut param = first;
+        loop {
+            parts[i + skip] = param.main;
+            if !param.sub().is_empty() {
+                for (sub, &value) in param.sub().iter().enumerate() {
+                    if parts[1] == 5 { skip = 1; }
+                    let Some(to) = parts.get_mut(i + sub + 1 + skip) else { break };
+                    *to = value;
+                }
+                break;
+            }
+            if parts[1] == 5 && i + skip >= 2 || parts[1] == 2 && i + skip >= 5 { break; }
+            if parts[1] != 0 { skip = 1; }
+            i += 1;
+            if i + skip >= parts.len() { break; }
+            let Some(next) = params.next() else { break };
+            param = next;
+        }
+        match parts[1] {
+            5 => Some(Self::Indexed(parts[3] as u8)),
+            2 => Some(Self::Rgb([parts[3] as u8, parts[4] as u8, parts[5] as u8])),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+struct Rendition {
+    flags: u64,
+    underline: u8,
+    ink: [Option<Ink>; 3],
+}
+
+impl Rendition {
+    fn apply(&mut self, params: &[Parameter]) {
+        if params.is_empty() { *self = Self::default(); }
+        let mut params = params.iter();
+        while let Some(param) = params.next() {
+            match param.main {
+                0 => *self = Self::default(),
+                flag @ (1 | 2 | 3 | 5 | 7 | 8 | 9 | 53) => self.flags |= 1 << flag,
+                4 => self.underline = param.sub().first().copied().filter(|style| *style <= 5).unwrap_or(1) as u8,
+                21 => self.underline = 2,
+                22 => self.flags &= !((1 << 1) | (1 << 2)),
+                23 => self.flags &= !(1 << 3),
+                24 => self.underline = 0,
+                25 => self.flags &= !(1 << 5),
+                27 => self.flags &= !(1 << 7),
+                28 => self.flags &= !(1 << 8),
+                29 => self.flags &= !(1 << 9),
+                30..=37 | 90..=97 => self.ink[0] = Some(Ink::Ansi(param.main as u8)),
+                40..=47 | 100..=107 => self.ink[1] = Some(Ink::Ansi(param.main as u8)),
+                38 | 48 | 58 => {
+                    if let Some(ink) = Ink::read(param, &mut params) {
+                        self.ink[((param.main - 38) / 10) as usize] = Some(ink);
+                    }
+                }
+                39 | 49 | 59 => self.ink[((param.main - 39) / 10) as usize] = None,
+                55 => self.flags &= !(1 << 53),
+                _ => {}
+            }
+        }
+    }
+
+    fn prefix(&self, prefix: &mut String) {
+        let start = prefix.len();
+        prefix.push_str("\x1b[0");
+        for flag in [1, 2, 3, 5, 7, 8, 9, 53] {
+            if self.flags & (1 << flag) != 0 { write!(prefix, ";{flag}").unwrap(); }
+        }
+        if self.underline != 0 { write!(prefix, ";4:{}", self.underline).unwrap(); }
+        for (code, ink) in [38, 48, 58].into_iter().zip(self.ink) {
+            match ink {
+                Some(Ink::Ansi(n)) => write!(prefix, ";{n}").unwrap(),
+                Some(Ink::Indexed(n)) => write!(prefix, ";{code};5;{n}").unwrap(),
+                Some(Ink::Rgb([r, g, b])) => write!(prefix, ";{code};2;{r};{g};{b}").unwrap(),
+                None => {}
+            }
+        }
+        if prefix.len() == start + 3 { prefix.truncate(start); } else { prefix.push('m'); }
     }
 }
 
@@ -178,6 +316,23 @@ impl<const STRICT: bool> Scanner<STRICT> {
     }
 }
 
+impl Scanner<false> {
+    pub(super) fn ground(&self) -> bool { self.parser.ground() }
+    pub(super) fn alternate_screen(&self) -> bool { self.parser.alternate_screen }
+    pub(super) fn advance(&mut self, byte: u8) { self.step(byte, |_, _, _| {}); }
+
+    pub(super) fn prefix(&self) -> Vec<u8> {
+        let mut prefix = String::new();
+        for &(mode, set) in &self.parser.modes {
+            let final_byte = if set { 'h' } else { 'l' };
+            write!(prefix, "\x1b[?{mode}{final_byte}").unwrap();
+        }
+        self.palette.prefix(&mut prefix);
+        self.parser.rendition.prefix(&mut prefix);
+        prefix.into_bytes()
+    }
+}
+
 type Rgb = [u8; 3];
 const SCREEN: Rgb = [0x1e, 0x22, 0x26];
 const DARK_INK: Rgb = [0xff, 0xff, 0xff];
@@ -185,6 +340,7 @@ const DEFAULT_COLORS: [Rgb; 3] = [DARK_INK, SCREEN, DARK_INK];
 
 #[derive(Clone, Default)]
 struct Palette {
+    indexed: BTreeMap<u8, Rgb>,
     special: [Option<Rgb>; 3],
 }
 
@@ -197,6 +353,21 @@ impl Palette {
         match code { "10" => Some(0), "11" => Some(1), "12" => Some(2), _ => None }
     }
 
+    fn prefix(&self, prefix: &mut String) {
+        if !self.indexed.is_empty() {
+            prefix.push_str("\x1b]4");
+            for (&index, &[r, g, b]) in &self.indexed {
+                write!(prefix, ";{index};#{r:02x}{g:02x}{b:02x}").unwrap();
+            }
+            prefix.push('\x07');
+        }
+        for (code, color) in [10, 11, 12].into_iter().zip(self.special) {
+            if let Some([r, g, b]) = color {
+                write!(prefix, "\x1b]{code};#{r:02x}{g:02x}{b:02x}\x07").unwrap();
+            }
+        }
+    }
+
     fn observe(&mut self, osc: &str) {
         let (code, body) = osc.split_once(';').unwrap_or((osc, ""));
         if let Some(index) = Self::special_index(code) {
@@ -206,12 +377,28 @@ impl Palette {
             return;
         }
         match code {
+            "4" => {
+                let mut parts = body.split(';');
+                while let (Some(index), Some(value)) = (parts.next(), parts.next()) {
+                    if let (Some(index), Some(color)) = (palette_index(index), color(value)) {
+                        self.indexed.insert(index, color);
+                    }
+                }
+            }
+            "104" if body.is_empty() => self.indexed.clear(),
+            "104" => {
+                for index in body.split(';').filter_map(palette_index) { self.indexed.remove(&index); }
+            }
             "110" => self.special[0] = None,
             "111" => self.special[1] = None,
             "112" => self.special[2] = None,
             _ => {}
         }
     }
+}
+
+fn palette_index(text: &str) -> Option<u8> {
+    (!text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())).then(|| text.parse().ok()).flatten()
 }
 
 fn color(text: &str) -> Option<Rgb> {

@@ -681,12 +681,15 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
 
   await t.test('a replayed colour question sends no input', async () => {
     await load({ attach: true });
-    const replay = '\x1b[38;2;24;48;72m\x1b]11;?\x1b\\paint';
+    const replay = '\x1b]11;#203040\x07\x1bc\x1b[38;2;24;48;72m\x1b]11;?\x1b\\paint';
     await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', replay: replay.length })});
       fixture.receive(${lit(replay)})`);
     await page.until('fixture.revealed', 'colour replay revealed');
     assert.equal(await page.eval(`${buffer}.getLine(0).getCell(0).getFgColor()`), 0x183048);
     assert.equal(await output(), '');
+    await page.eval(`fixture.receive(${lit('\x1b]11;?\x07')})`);
+    await page.until('fixture.sent.length > 0', 'emulator reports the reset background in live output');
+    assert.equal(await output(), '\x1b]11;rgb:1e1e/2222/2626\x1b\\');
   });
 
   await t.test('gzip replay renders before reveal and acknowledges compressed chunks', async () => {

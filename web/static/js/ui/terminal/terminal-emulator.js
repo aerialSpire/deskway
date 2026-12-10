@@ -29,6 +29,11 @@ export function mountTerminal(screen, { family, shippedFont, size, scrollback, d
   term.loadAddon(fitter);
   enableUnicode11(term);
   term.open(screen);
+  term.parser.registerEscHandler({ final: 'c' }, () => {
+    // xterm resets its buffers and attributes on RIS. The palette lives in its theme.
+    term.options.theme = { ...term.options.theme };
+    return false;
+  });
   if (WebglAddon) {
     let addon;
     try {

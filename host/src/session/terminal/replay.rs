@@ -1,7 +1,6 @@
 //! Recent output, trimmed only at UTF-8 and terminal parser boundaries.
 
 use std::collections::VecDeque;
-use std::fmt::Write;
 use std::io;
 
 use flate2::{Compression, write::GzEncoder};
@@ -9,7 +8,7 @@ use wire::terminal::REPLAY_HISTORY as LIMIT;
 
 use wire::types::TerminalNotice;
 
-use super::osc::{Boundary, Scanner, Signal, file_directory};
+use super::osc::{Scanner, Signal, file_directory};
 
 pub(super) fn gzip(parts: [&[u8]; 3]) -> io::Result<Vec<u8>> {
     use io::Write;
@@ -23,7 +22,7 @@ pub(super) fn gzip(parts: [&[u8]; 3]) -> io::Result<Vec<u8>> {
 #[derive(Default)]
 pub(super) struct History {
     pub(super) bytes: VecDeque<u8>,
-    head: Boundary,
+    head: Scanner<false>,
 }
 
 impl History {
@@ -35,20 +34,20 @@ impl History {
     pub(super) fn start(&self, limit: usize) -> (Vec<u8>, usize) {
         let requested_offset = self.bytes.len().saturating_sub(limit);
         if requested_offset == 0 {
-            return (Self::mode_prefix(&self.head), 0);
+            return (self.head.prefix(), 0);
         }
         let mut boundary = self.head.clone();
         let mut offset = 0;
         let mut sequence_start = 0;
         let mut alternate_entry = 0;
-        let mut alternate = boundary.alternate_screen;
+        let mut alternate = boundary.alternate_screen();
         for &byte in &self.bytes {
             if sequence_start == offset && offset >= requested_offset { break; }
             boundary.advance(byte);
             offset += 1;
             if boundary.ground() {
-                if !alternate && boundary.alternate_screen { alternate_entry = sequence_start; }
-                alternate = boundary.alternate_screen;
+                if !alternate && boundary.alternate_screen() { alternate_entry = sequence_start; }
+                alternate = boundary.alternate_screen();
                 sequence_start = offset;
             }
         }
@@ -58,16 +57,7 @@ impl History {
             boundary = self.head.clone();
             for &byte in self.bytes.iter().take(offset) { boundary.advance(byte); }
         }
-        (Self::mode_prefix(&boundary), offset)
-    }
-
-    fn mode_prefix(boundary: &Boundary) -> Vec<u8> {
-        let mut prefix = String::new();
-        for &(mode, set) in &boundary.modes {
-            let final_byte = if set { 'h' } else { 'l' };
-            write!(prefix, "\x1b[?{mode}{final_byte}").unwrap();
-        }
-        prefix.into_bytes()
+        (boundary.prefix(), offset)
     }
 
     pub(super) fn append(&mut self, bytes: &[u8]) {
@@ -272,15 +262,76 @@ mod tests {
     }
 
     #[test]
-    fn limited_replay_starts_at_a_whole_sequence_and_restores_modes() {
-        for sequence in ["中", "\x1b[31m", "\x1b]2;title\x07"] {
+    fn limited_replay_starts_at_a_whole_sequence_and_restores_state() {
+        for (sequence, sgr) in [("中", ""), ("\x1b[31m", "\x1b[0;31m"), ("\x1b]2;title\x07", "")] {
             let history = format!("earlier\x1b[?2004h{sequence}latest");
             let mut replay = History::default();
             replay.append(history.as_bytes());
             let (prefix, offset) = replay.start(b"latest".len() + 1);
-            assert_eq!(replay.parts(&prefix, offset).concat(), b"\x1b[?2004hlatest");
+            assert_eq!(replay.parts(&prefix, offset).concat(), format!("\x1b[?2004h{sgr}latest").as_bytes());
             assert_eq!(replay.bytes.len(), history.len());
         }
+    }
+
+    #[test]
+    fn replay_prefix_restores_rendition_and_palette_after_a_cut_or_eviction() {
+        for (discarded, prefix) in [
+            ("\x1b[1;2;3;4:3;5;7;8;9;53;31;104m", "\x1b[0;1;2;3;5;7;8;9;53;4:3;31;104m"),
+            ("\x1b[1;3;4;7;38;2;240;0;7;48:5:27;58:2::16:32:48m\x1b[22;23;27;39m",
+                "\x1b[0;4:1;48;5;27;58;2;16;32;48m"),
+            ("\x1b[1;31m\x1b[m\x1b[2m\x1b[0m", ""),
+            ("\x1b[1;4;31;47;58;5;120m\x1b[22;24;39;49;59m", ""),
+            ("\x1b]4;1;#abcdef;2;rgb:1/2/f\x1b\\\x1b]10;#112233;#444444;#778899\x07",
+                "\x1b]4;1;#abcdef;2;#1122ff\x07\x1b]10;#112233\x07\x1b]11;#444444\x07\x1b]12;#778899\x07"),
+            ("\x1b]4;1;#abcdef;2;#2200ff\x07\x1b]104;1\x07\x1b]10;#112233;#444444;#778899\x07\x1b]111\x07\x1b]112;\x1b\\",
+                "\x1b]4;2;#2200ff\x07\x1b]10;#112233\x07"),
+            ("\x1b]4;1;#abcdef\x07\x1b]104\x07\x1b]10;#112233\x07\x1b]110\x07", ""),
+            ("\x1b[1;32m\x1b]4;3;#abcdef\x07\x1b]12;#112233\x07\x1bc", ""),
+        ] {
+            let mut replay = History::default();
+            replay.append(discarded.as_bytes());
+            replay.append(b"paint");
+            assert_eq!(replay.start(5), (prefix.as_bytes().to_vec(), discarded.len()), "{discarded:?}");
+            replay.append(&vec![b'x'; LIMIT - 5]);
+            assert_eq!(replay.start(LIMIT), (prefix.as_bytes().to_vec(), 0), "{discarded:?}");
+        }
+    }
+
+    #[test]
+    fn replay_from_every_cut_has_the_same_state_as_the_full_stream() {
+        let stream = b"first\x1b[31mred\x1b]4;1;#112233\x07palette\x1b[4:3;48:2::10:20:30mstyle\x1b]11;#010203\x1b\\color\x1b[0mplain\x1b]104\x07reset";
+        let mut replay = History::default();
+        replay.append(stream);
+        for cut in 0..=stream.len() {
+            let (prefix, offset) = replay.start(stream.len() - cut);
+            let mut restored = Scanner::<false>::default();
+            restored.scan(&prefix, |_| {});
+            let mut full = Scanner::<false>::default();
+            full.scan(&stream[..offset], |_| {});
+            assert_eq!(restored.prefix(), full.prefix(), "cut {cut}, offset {offset}");
+            for &byte in &stream[offset..] {
+                full.advance(byte);
+                restored.advance(byte);
+                assert_eq!(restored.prefix(), full.prefix(), "cut {cut}, offset {offset}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_full_terminal_state_prefix_fits_the_replay_budget() {
+        use std::fmt::Write;
+        let mut settings = String::from("\x1b]4");
+        for index in 0..=255 { write!(settings, ";{index};#012345").unwrap(); }
+        settings.push_str("\x07\x1b]10;#123456;#234567;#345678\x07");
+        for mode in u32::MAX - 63..=u32::MAX { write!(settings, "\x1b[?{mode}h").unwrap(); }
+        settings.push_str("\x1b[1;2;3;4:5;5;7;8;9;53;38;2;255;255;255;48;2;255;255;255;58;2;255;255;255m");
+        let mut replay = History::default();
+        replay.append(settings.as_bytes());
+        replay.append(&vec![b'x'; LIMIT]);
+        let (prefix, offset) = replay.start(LIMIT);
+        assert_eq!(offset, 0);
+        assert!(prefix.len() > 1024);
+        assert!(prefix.len() + LIMIT <= wire::terminal::REPLAY_MAX);
     }
 
     #[test]

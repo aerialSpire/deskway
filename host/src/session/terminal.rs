@@ -142,7 +142,7 @@ impl Input {
 }
 
 struct Replay {
-    // The complete compressed stream, or the mode prefix of a raw replay.
+    // The complete compressed stream, or the terminal state prefix of a raw replay.
     head: Vec<u8>,
     encoding: Option<ReplayEncoding>,
     offset: usize,
