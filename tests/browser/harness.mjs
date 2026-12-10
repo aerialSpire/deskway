@@ -167,6 +167,24 @@ export async function launch(t, { webgl = false } = {}) {
   };
 }
 
+// Clicks the element that the expression `find` gives, once it stands still and nothing covers it.
+export async function clickSteady(page, find) {
+  const at = await page.eval(`(async () => {
+    let last;
+    for (const end = performance.now() + 10_000; performance.now() < end;) {
+      // Both measures are taken in a frame: size observers arrange the page between two of them.
+      await new Promise(requestAnimationFrame);
+      const el = ${find};
+      const { x, y, width, height } = el?.getBoundingClientRect() ?? {};
+      const at = [x + width / 2, y + height / 2];
+      if (width && String(at) === last && el.contains(document.elementFromPoint(...at))) return at;
+      last = String(at);
+    }
+  })()`);
+  assert.ok(at, `nothing to click at ${find}`);
+  await click(page, at);
+}
+
 export async function assertTypingFocus(page, expected) {
   const state = await page.eval(`(() => {
     const active = document.activeElement;

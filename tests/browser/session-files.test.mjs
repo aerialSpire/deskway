@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { click } from '../browser-input.mjs';
-import { centre, lit, q, words } from '../e2e/harness.mjs';
-import { launch, assertTypingFocus, pickTab } from './harness.mjs';
+import { lit, q, words } from '../e2e/harness.mjs';
+import { launch, assertTypingFocus, clickSteady, pickTab } from './harness.mjs';
 
 async function openViewPanel(page, extra = 0) {
   await page.eval(`fixture.preparePanel(${lit({ extra })})`);
@@ -135,12 +134,9 @@ test('file controls keep focus through the folder picker, uploads, and Extract',
   await load();
   await page.eval('fixture.showFiles()');
   await page.until("!!document.querySelector('.files-row .more')", 'file listing');
-  const pressAt = async (selector) => click(page, await centre(page, selector));
-  const pressText = async (selector, label) => click(page, await page.eval(`(() => {
-    const button = [...document.querySelectorAll(${lit(selector)})].find((el) => el.textContent === ${q(label)});
-    const { x, y, width, height } = button.getBoundingClientRect();
-    return [x + width / 2, y + height / 2];
-  })()`));
+  const pressAt = (selector) => clickSteady(page, `document.querySelector(${lit(selector)})`);
+  const pressText = (selector, label) => clickSteady(page,
+    `[...document.querySelectorAll(${lit(selector)})].find((el) => el.textContent === ${q(label)})`);
   const pressEnter = async () => {
     await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13 });
     await page.send('Input.dispatchKeyEvent', { type: 'char', code: 'Enter', key: 'Enter', text: '\r' });
