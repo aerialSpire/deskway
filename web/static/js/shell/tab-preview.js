@@ -61,7 +61,7 @@ export function terminalTabPreview(cards, select, details) {
   function follow(target) {
     if (pinned || card.contains(target)) return;
     const strip = target.closest('#tabs');
-    const dragging = document.body.classList.contains('pane-dragging');
+    const dragging = document.body.matches('.pane-dragging, .tab-dragging');
     if (!strip || dragging) browsing = false;
     const next = target.closest(anchorSelector);
     if (!next || dragging || target.closest('.tab-close')) {

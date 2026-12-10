@@ -108,6 +108,8 @@
   "terminal.new_tab": "新建标签页",
   "terminal.previous_tab": "上一个标签页",
   "terminal.next_tab": "下一个标签页",
+  "terminal.move_tab_left": "向左移动标签页",
+  "terminal.move_tab_right": "向右移动标签页",
   "terminal.tab_position": "切换到第 {position} 个标签页",
   "terminal.tab_last": "切换到最后一个标签页",
   "terminal.close_window": "关闭窗口（终端继续运行）",

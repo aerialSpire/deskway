@@ -191,6 +191,13 @@ split layout. The tab strip and its overflow menu share the title and stacked pr
 status badge on the front icon. Each terminal card uses one dark surface for its title and canvas,
 with a recessed edge. A glow at the top and bottom identifies the focused card. Terminal numbers in use
 elsewhere use the warning color.
+
+Pressing a tab selects it. A mouse or pen drag moves the selected tab horizontally along the strip,
+retaining its joined corners. Neighbours make room as the tab crosses their midpoints, and the tab
+settles into place before the order is saved. Both slides take about 200 ms with ease-out timing.
+Holding near a scroll edge speeds up the scroll as the pointer approaches it. Dragging suppresses
+tab hover faces, previews and tips. With reduced motion, the tabs change places immediately.
+
 A group organizes shells independently of the tabs that display them. The sidebar can show workspace
 groups or gather terminals by activity. The collapsed sidebar uses application icons with status badges and a
 short, centered divider between groups in either mode. Group and activity headings share the same typography

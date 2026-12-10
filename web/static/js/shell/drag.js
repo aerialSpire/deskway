@@ -25,11 +25,49 @@ export function dragDivider(seam, { start, move, finish }) {
 const PANE_HEADING_CONTROLS = '.dropdown, button, input';
 export const onPaneHeading = (event) => !event.target.closest(PANE_HEADING_CONTROLS);
 
+const DRAG_THRESHOLD = 4;
+
+export function pointerDrag(press, { capture, horizontal, start, move, finish }) {
+  const { pointerId, clientX: x, clientY: y } = press;
+  const listeners = new AbortController();
+  const options = { signal: listeners.signal };
+  let active = false;
+
+  function stop(event) {
+    listeners.abort();
+    if (capture.hasPointerCapture(pointerId)) capture.releasePointerCapture(pointerId);
+    finish(active ? event : undefined);
+  }
+
+  window.addEventListener('pointermove', (event) => {
+    if (event.pointerId !== pointerId) return;
+    if (!active) {
+      const dx = event.clientX - x, dy = event.clientY - y;
+      if ((horizontal ? Math.abs(dx) : Math.hypot(dx, dy)) <= DRAG_THRESHOLD) return;
+      // An ordinary click must still reach the control where it started.
+      capture.setPointerCapture(pointerId);
+      active = true;
+      start();
+    }
+    move(event);
+  }, options);
+  window.addEventListener('pointerup', (event) => {
+    if (event.pointerId === pointerId) stop(event);
+  }, options);
+  window.addEventListener('pointercancel', (event) => {
+    if (event.pointerId === pointerId) stop();
+  }, options);
+  capture.addEventListener('lostpointercapture', (event) => {
+    if (event.target === capture && event.pointerId === pointerId) stop();
+  }, options);
+  window.addEventListener('blur', () => stop(), options);
+  return { stop };
+}
+
 export function terminalDrag({ paneArea, sidebar, dragCard, layout, describe, search, dismissPreview,
-  movePane, openExisting, focusTerminal, render, hitRegions, newTabTarget }) {
+  movePane, openExisting, focusTerminal, render, hitRegions, newTabTarget, canStart }) {
   let paneDrag;
   const dropPreview = $('pane-drop-preview');
-  const PANE_DRAG_THRESHOLD = 4;
   const TAB_HOVER_MS = 300;
   const PANE_DROP_LABELS = {
     left: 'terminal.paneDropLeft', right: 'terminal.paneDropRight',
@@ -37,18 +75,19 @@ export function terminalDrag({ paneArea, sidebar, dragCard, layout, describe, se
   };
 
   function startPaneDrag(event, pane) {
-    if (pane.id == null || paneDrag || !event.isPrimary || event.button !== 0 || !onPaneHeading(event)) return;
+    if (pane.id == null || paneDrag || !canStart() || !event.isPrimary || event.button !== 0 || !onPaneHeading(event)) return;
     capturePaneDrag(event, pane, false);
   }
 
   function startSidebarDrag(event, id) {
-    if (paneDrag || !event.isPrimary || event.button !== 0) return;
+    if (paneDrag || !canStart() || !event.isPrimary || event.button !== 0) return;
     capturePaneDrag(event, { id }, true);
   }
 
   function capturePaneDrag(event, pane, sidebar) {
-    paneDrag = { pane, sidebar, pointer: event.pointerId, x: event.clientX, y: event.clientY,
-      tab: layout().selected, origin: layout().selected };
+    const tab = layout().selected;
+    paneDrag = { pane, sidebar, tab, origin: tab,
+      pointer: pointerDrag(event, { capture: paneArea, start: startDraggingPane, move: trackPaneDrag, finish: endPaneDrag }) };
     hitRegions();
   }
 
@@ -87,23 +126,19 @@ export function terminalDrag({ paneArea, sidebar, dragCard, layout, describe, se
     return { rect, zone, action, labelKey: PANE_DROP_LABELS[zone] };
   }
 
+  function startDraggingPane() {
+    paneDrag.active = true;
+    closeDropdown();
+    search.close();
+    dismissPreview();
+    document.body.classList.add('pane-dragging');
+    const { id, shell } = paneDrag.pane;
+    dragCard.show(describe(id, shell));
+  }
+
   function trackPaneDrag(event) {
-    const drag = paneDrag;
-    if (drag?.pointer !== event.pointerId) return;
-    if (!drag.active) {
-      if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) <= PANE_DRAG_THRESHOLD) return;
-      // Capture only after a drag starts so an ordinary double-click still reaches the heading.
-      paneArea.setPointerCapture(event.pointerId);
-      drag.active = true;
-      closeDropdown();
-      search.close();
-      dismissPreview();
-      document.body.classList.add('pane-dragging');
-      const { id, shell } = drag.pane;
-      dragCard.show(describe(id, shell));
-    }
-    drag.point = { clientX: event.clientX, clientY: event.clientY };
-    updatePaneDrop(drag);
+    paneDrag.point = { clientX: event.clientX, clientY: event.clientY };
+    updatePaneDrop(paneDrag);
   }
 
   function updatePaneDrop(drag) {
@@ -137,10 +172,9 @@ export function terminalDrag({ paneArea, sidebar, dragCard, layout, describe, se
   function endPaneDrag(event) {
     const drag = paneDrag;
     if (!drag) return;
-    const { action, membership } = event && drag.active ? terminalDropTarget(event) : {};
+    const { action, membership } = event ? terminalDropTarget(event) : {};
     paneDrag = undefined;
     clearTimeout(drag.timer);
-    if (paneArea.hasPointerCapture(drag.pointer)) paneArea.releasePointerCapture(drag.pointer);
     dropPreview.hidden = true;
     setAttr(dropPreview, 'data-pane-zone', null);
     setAttr(dropPreview, 'data-drop-label', null);
@@ -163,24 +197,12 @@ export function terminalDrag({ paneArea, sidebar, dragCard, layout, describe, se
     }
   }
 
-  window.addEventListener('pointermove', trackPaneDrag);
   $('group-sidebar-scroll').addEventListener('scroll', () => {
     if (paneDrag?.point) updatePaneDrop(paneDrag);
   });
-  window.addEventListener('pointerup', (event) => {
-    if (paneDrag?.pointer === event.pointerId) endPaneDrag(event);
-  });
-  window.addEventListener('pointercancel', (event) => {
-    if (paneDrag?.pointer === event.pointerId) endPaneDrag();
-  });
-  paneArea.onlostpointercapture = (event) => {
-    if (event.target === paneArea && paneDrag?.pointer === event.pointerId) endPaneDrag();
-  };
-  window.addEventListener('blur', () => endPaneDrag());
-
   return {
     get current() { return paneDrag; },
-    startPane: startPaneDrag, startSidebar: startSidebarDrag, end: endPaneDrag,
+    startPane: startPaneDrag, startSidebar: startSidebarDrag, end: () => paneDrag?.pointer.stop(),
   };
 }
 

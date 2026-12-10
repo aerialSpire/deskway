@@ -142,6 +142,15 @@ export function reduceLayout(layout, event) {
       const created = newTab(event.id, tabs);
       return { ...layout, tabs: [...tabs, created], selected: created.id, waiting: waiting.filter((id) => id !== event.id) };
     }
+    case 'move-tab': {
+      const { id, before } = event;
+      const from = tabs.findIndex((tab) => tab.id === id);
+      const to = before == null ? tabs.length : tabs.findIndex((tab) => tab.id === before);
+      if (from < 0 || to < 0 || from === to || from + 1 === to) return layout;
+      const next = tabs.filter((_, index) => index !== from);
+      next.splice(to - Number(from < to), 0, tabs[from]);
+      return { ...layout, tabs: next };
+    }
     case 'move-pane':
     case 'move-to-tab':
     case 'move-to-new-tab':

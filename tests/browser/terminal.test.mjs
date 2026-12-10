@@ -2911,6 +2911,110 @@ test('the same terminal summaries appear in the tab strip and overflow hover car
   assert.equal(await page.eval("$('tabs').querySelector('[aria-selected=true]').dataset.tabId"), '1');
 });
 
+test('Shell tabs follow the pointer, slide aside and save their order after release', { timeout: 30000 }, async (t) => {
+  const { page, loadShell } = await launch(t);
+  const rows = Array.from({ length: 14 }, (_, i) => ({ id: i + 1, attached: true, here: false, group: 'other' }));
+  const layout = { selected: '3', waiting: [], tabs: [
+    { id: '1', focus: '1', tree: { direction: 'right', ratio: .5, first: '1', second: '2' } },
+    ...['3', '4', '5'].map((id) => ({ id, focus: id, tree: id })),
+  ] };
+  const prefs = { confirmTerminalClose: false, groupsExpanded: false };
+  await loadShell({ width: 1050, height: 560, rows: rows.slice(0, 5), groups: [otherGroup],
+    shell: { saved: { version: 1, epoch: 'epoch', layout, prefs } } });
+  const tab = (id) => `#tabs > [data-tab-id="${id}"]`;
+  const bounds = (id) => page.eval(`document.querySelector(${lit(tab(id))}).getBoundingClientRect().toJSON()`);
+  const ids = "[...$('tabs').children].map(el => el.dataset.tabId).join(',')";
+  const saved = "bridge.findLast(m => m.cmd === 'save').state.layout.tabs.map(tab => tab.id).join(',')";
+  const selected = "$('tabs').querySelector('[aria-selected=true]').dataset.tabId";
+  const moving = "document.body.classList.contains('tab-dragging')";
+  const saveCount = () => page.eval("bridge.filter(m => m.cmd === 'save').length");
+  const mouse = (type, x, y, pointerType = 'mouse') => page.send('Input.dispatchMouseEvent', {
+    type, x, y, pointerType, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1,
+  });
+  const keys = keyboardOf(page);
+  const escape = async () => {
+    await keys.press('Escape', true);
+    await keys.press('Escape', false);
+  };
+
+  const first = await bounds(1);
+  const neighbour = await bounds(3);
+  const [x, y] = [first.left + 36, first.top + first.height / 2];
+  await mouse('mousePressed', x, y);
+  assert.equal(await page.eval(selected), '1');
+  await mouse('mouseMoved', x + 4, y + 32);
+  assert.equal(await page.eval(moving), false, 'only horizontal movement beyond four pixels starts the drag');
+  const beforeDrop = await saveCount();
+  const targetX = neighbour.left + neighbour.width / 2 - first.width / 2 + 36 + 16;
+  await mouse('mouseMoved', targetX, y + 32);
+  const dragged = await bounds(1);
+  assert.ok(Math.abs(dragged.left - targetX + 36) < 1 && Math.abs(dragged.top - first.top) <= 1);
+  await page.until(`document.querySelector(${lit(tab(3))}).getBoundingClientRect().left < ${neighbour.left - 5}`,
+    'the neighbour makes room before release');
+  assert.equal(await page.eval(ids), '1,3,4,5');
+  assert.equal(await saveCount(), beforeDrop);
+  await mouse('mouseReleased', targetX, y + 32);
+  await page.until(`${ids} === '3,1,4,5'`, 'the drag settles in the new order');
+  assert.equal(await page.eval(saved), '3,1,4,5');
+  assert.ok(Math.abs((await bounds(3)).left - first.left) < 1, 'the split tab leaves exactly its space');
+
+  const [startX, startY] = await centre(page, tab(1));
+  const [endX] = await centre(page, tab(5));
+  const beforeEscape = await saveCount();
+  await mouse('mousePressed', startX, startY, 'pen');
+  await mouse('mouseMoved', endX, startY, 'pen');
+  await page.until(moving, 'the pen drag starts');
+  await escape();
+  await page.until(`!${moving}`, 'Escape lets the tab settle back');
+  await mouse('mouseReleased', endX, startY, 'pen');
+  assert.equal(await page.eval(ids), '3,1,4,5');
+  assert.equal(await saveCount(), beforeEscape);
+
+  await click(page, await centre(page, tab(4)));
+  assert.equal(await page.eval(selected), '4');
+  await page.eval(`document.dispatchEvent(new KeyboardEvent('keydown', ${lit({
+    code: 'PageUp', key: 'PageUp', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true,
+  })}));`);
+  assert.equal(await page.eval(saved), '3,4,1,5');
+  await click(page, await centre(page, tab(5) + ' .tab-close'));
+  assert.equal(await page.eval(ids), '3,4,1');
+  assert.equal(await page.eval(moving), false);
+
+  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([otherGroup])});
+    $('tabs').scrollLeft = 0;`);
+  const [leftX, stripY] = await centre(page, tab(3));
+  const edgeX = await page.eval("$('tabs').getBoundingClientRect().right - 4");
+  await mouse('mousePressed', leftX, stripY);
+  await mouse('mouseMoved', edgeX, stripY);
+  await page.until("$('tabs').scrollLeft > 180", 'holding the tab at the edge scrolls the strip');
+  const overscrolledOrder = await page.eval(ids);
+  assert.ok(overscrolledOrder.startsWith('3,4,1,'));
+  await mouse('mouseReleased', edgeX, stripY);
+  assert.equal(await page.eval(moving), false, 'reduced motion settles the drop immediately');
+  assert.notEqual(await page.eval(ids), overscrolledOrder);
+  assert.equal(await page.eval(ids), await page.eval(saved));
+
+  const beforeSwipe = await page.eval(ids);
+  await page.eval("$('tabs').scrollLeft = 0");
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await swipe(page, [edgeX - 65, stripY], [-25, 0], 6);
+  await page.until("$('tabs').scrollLeft > 30", 'a finger scrolls the tab strip');
+  assert.equal(await page.eval(ids), beforeSwipe);
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+
+  await page.eval("$('tabs').scrollLeft = 0");
+  const [listX, listY] = await centre(page, tab(4));
+  await mouse('mousePressed', listX, listY);
+  await mouse('mouseMoved', listX + 30, listY);
+  await page.until(moving, 'the drag starts before a list update');
+  await page.eval(`setTerminalStatus(${lit(rows.filter(({ id }) => id !== 4))}, false, 'epoch', ${lit([otherGroup])});`);
+  assert.equal(await page.eval(moving), false);
+  assert.equal(await page.eval(`document.querySelector(${lit(tab(4))}) === null`), true);
+  await mouse('mouseReleased', listX + 30, listY);
+  assert.deepEqual(page.errors, []);
+});
+
 test('the host group sidebar resizes with aligned tabs and remembers its width', { timeout: 30000 }, async (t) => {
   const { page, loadHost, loadShell } = await launch(t);
   const sidebar = '#group-sidebar';
