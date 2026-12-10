@@ -5854,7 +5854,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
   // A tab that has just arrived or become current is still moving: measure once it rests.
   const tabsSettled = () => page.until(`!document.querySelector('.hbar').getAnimations({ subtree: true })
     .some((animation) => animation instanceof CSSTransition || animation.animationName === 'tab-in')`, 'tabs and title buttons at rest');
-  const controls = () => page.eval(`[...document.querySelectorAll(${lit('#settings .setting-row > [data-i18n], #sample, #shortcuts')})]
+  const controls = () => page.eval(`[...document.querySelectorAll(${lit('#settings-fields .setting-row > .tip-text:first-child, #sample, #shortcuts')})]
     .map((control) => control.id)`);
   const mouseClick = async (selector) => click(page, await centre(page, selector));
   const { press } = keyboardOf(page);
