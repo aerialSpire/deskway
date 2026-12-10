@@ -1,6 +1,6 @@
 import { byId as $ } from './js/dom.js';
 import { t } from './js/i18n.js';
-import { shellView } from './js/shell/view.js';
+import { endTerminalQuestion, shellView, takeQuestion } from './js/shell/view.js';
 import { shellWorkspace } from './js/shell/workspace.js';
 import { shellBridge } from './shell-bridge.js';
 import { shellChrome } from './shell-chrome.js';
@@ -19,10 +19,8 @@ shellView({
 });
 const chrome = shellChrome({ titleBar, workspace: () => workspace, send });
 const text = {
-  take: (row) => [t('terminal.window_take_title', { id: row.number }),
-    t('terminal.window_take_detail', { device: row.name }), t('terminal.window_take')],
-  closePane: (pane) => [t('terminal.window_close_title', { id: pane.number }),
-    t('terminal.window_close_detail'), t('terminal.end_terminal')],
+  take: takeQuestion,
+  closePane: endTerminalQuestion,
   closeTab(count, occupied) {
     const label = t('terminal.close_tab');
     const detail = [
@@ -33,13 +31,14 @@ const text = {
   },
 };
 
+const copy = (text) => send({ cmd: 'copy', text });
 const env = {
   chrome, text, settings,
   restore: () => saved?.version === 1 ? saved : undefined,
   save: (state) => send({ cmd: 'save', state }),
-  copy: (text) => send({ cmd: 'copy', text }),
+  copy,
   // The program runs on this computer as this person, who could write the clipboard anyway.
-  programCopy: (_pane, text) => send({ cmd: 'copy', text }),
+  programCopy: (_pane, text) => copy(text),
   paste: (terminal, insert) => terminal.paste(insert),
   openLink: (url) => send({ cmd: 'open-url', url: url.href }),
 };

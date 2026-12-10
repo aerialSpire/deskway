@@ -10,7 +10,7 @@ import { terminalUrl } from '../session/terminal-interaction.js';
 import { terminalPath, terminalPathActions } from '../session/terminal-path.js';
 import { noteButton, noteCard } from '../session/progress.js';
 import { shellWorkspace } from '../shell/workspace.js';
-import { shellView } from '../shell/view.js';
+import { endTerminalQuestion, shellView, takeQuestion } from '../shell/view.js';
 import { alignTabs } from '../shell/tabs.js';
 import { terminalNumber, terminalTitle } from '../shell/card.js';
 import { menuSeparator } from '../views/menu.js';
@@ -153,9 +153,10 @@ export function mountTerminals({ account, observe, deps }) {
 
   function endItem(row, item) {
     return item(t('terminal.end_terminal'), () => {
-      dialog(t('terminal.window_close_title', { id: row.number }), t('terminal.window_close_detail'), [
+      const [title, detail, label] = endTerminalQuestion(row);
+      dialog(title, detail, [
         { label: t('common.cancel') },
-        { label: t('terminal.end_terminal'), primary: true, danger: true, run: async () => {
+        { label, primary: true, danger: true, run: async () => {
           if (!await source.end(row.id)) note('terminal.close_failed');
         } },
       ]);
@@ -220,10 +221,7 @@ export function mountTerminals({ account, observe, deps }) {
         } : null,
       })),
     },
-    text: {
-      take: (row) => [t('terminal.window_take_title', { id: row.number }),
-        t('terminal.window_take_detail', { device: row.name }), t('terminal.window_take')],
-    },
+    text: { take: takeQuestion },
     terminalItems,
     selectionItems(pane, item) {
       const row = source.rows.find(({ id }) => id === pane.id);

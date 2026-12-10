@@ -1,5 +1,10 @@
 import { ICONS, svg } from '../dom.js';
-import { applyTexts } from '../i18n.js';
+import { applyTexts, t } from '../i18n.js';
+
+export const takeQuestion = ({ number, name }) => [t('terminal.window_take_title', { id: number }),
+  t('terminal.window_take_detail', { device: name }), t('terminal.window_take')];
+export const endTerminalQuestion = ({ number }) => [t('terminal.window_close_title', { id: number }),
+  t('terminal.window_close_detail'), t('terminal.end_terminal')];
 
 // The Shell supplies the workspace elements. The enclosing page supplies the title bar and its
 // insertion points, plus the settings controls that belong to that environment.
