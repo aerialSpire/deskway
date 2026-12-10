@@ -1,5 +1,6 @@
 import { DEFAULT_SCROLLBACK, scrollback } from '../terminal-scrollback.js';
 import { DEFAULT_TEXT_SIZE, textSize } from '../terminal-text-size.js';
+import { foldedIds } from '../terminal-groups.js';
 
 const modifiers = ['Ctrl', 'Alt', 'Shift', 'Meta'];
 const directions = ['left', 'right', 'up', 'down'];
@@ -79,7 +80,7 @@ export function defaults(mac) {
     groupSidebarMode: 'groups',
     groupSidebarSingleLine: false,
     groupSidebarWidth: null,
-    expandedGroups: [],
+    foldedGroups: [],
     collapsedStatuses: [],
     bindings: Object.fromEntries(shortcutGroups.flatMap(([, entries]) => entries.map(([action, win, apple]) => [action, mac ? apple : win]))),
   };
@@ -118,8 +119,8 @@ export function preferences(saved, mac, fonts) {
     groupSidebarMode: saved?.groupSidebarMode === 'status' ? 'status' : base.groupSidebarMode,
     groupSidebarSingleLine: saved?.groupSidebarSingleLine === true,
     groupSidebarWidth: Number.isFinite(saved?.groupSidebarWidth) ? saved.groupSidebarWidth : base.groupSidebarWidth,
-    expandedGroups: Array.isArray(saved?.expandedGroups) ? saved.expandedGroups.filter((id) => typeof id === 'string') : base.expandedGroups,
-    collapsedStatuses: Array.isArray(saved?.collapsedStatuses) ? saved.collapsedStatuses.filter((id) => typeof id === 'string') : base.collapsedStatuses,
+    foldedGroups: foldedIds(saved?.foldedGroups),
+    collapsedStatuses: foldedIds(saved?.collapsedStatuses),
     bindings,
   };
 }

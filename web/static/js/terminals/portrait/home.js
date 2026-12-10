@@ -4,7 +4,7 @@ import { agoText, t } from '../../i18n.js';
 import { keyedViews, setAttr, setText, syncChildren } from '../../ui/dom-update.js';
 import { pageBar } from '../../ui/page-bar.js';
 import { iconOf, terminalAppIcon, terminalTitle } from '../../ui/terminal/shell/card.js';
-import { groupActions, terminalStatus } from '../../ui/terminal/terminal-groups.js';
+import { groupActions, terminalStatus, toggleFold } from '../../ui/terminal/terminal-groups.js';
 import { nameDialog } from '../../views/page-dialogs.js';
 import { WorkspaceAccessCard } from '../../ui/terminal/workspace-access.js';
 import { dropdown, menuSeparator } from '../../ui/menu.js';
@@ -106,12 +106,10 @@ export function portraitHome({ source, folded, save, back, settings, select, sta
 
   function createSection(key) {
     let host, group;
-    const toggle = () => {
-      if (folded.has(group.id)) folded.delete(group.id);
-      else folded.add(group.id);
+    const toggle = () => toggleFold(folded, group.id, () => {
       save();
       refresh();
-    };
+    });
     const name = h('bdi', { class: 'tip-text' });
     const add = button(ICONS.plus, t('terminal.groupNewTerminal'), () => start(host.id, group.id));
     const fold = button(ICONS.chevron, '', toggle, { class: 'plain terminal-group-toggle terminal-portrait-disclosure' });
@@ -120,7 +118,7 @@ export function portraitHome({ source, folded, save, back, settings, select, sta
     const list = h('div', { class: 'list' });
     return { key, el: h('section', {}, head, list), update(nextHost, next, members) {
       [host, group] = [nextHost, next];
-      const closed = folded.has(group.id);
+      const closed = folded.includes(group.id);
       setText(name, group.name);
       for (const label of ['aria-label', 'title']) setAttr(fold, label, group.name);
       setAttr(fold, 'aria-expanded', !closed);

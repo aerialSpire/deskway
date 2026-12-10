@@ -103,7 +103,6 @@ const data = Object.assign(Object.create(DataView.prototype), {
 });
 data.terminalList = new TerminalList(data);
 if (!attach) s.control.snapshot = { rev: 0, groups: [homeGroup], terminals: homeRows(device.terminals) };
-data.terminalList.expandedGroups.add(homeGroup.id);
 s.content = data;
 s.workspace = data;
 if (!attach) s.osk.showManually(false);
@@ -320,7 +319,6 @@ window.fixture = {
         notify: (event, value) => {
           if (event === 'access' && this.control.allowed && !this.control.snapshot) {
             this.control.snapshot = { rev: 0, groups: terminals.length ? [homeGroup] : [], terminals: homeRows(terminals) };
-            this.workspace.terminalList.expandedGroups.add(homeGroup.id);
           }
           this.onWorkspace(event, value);
         } });

@@ -2,6 +2,22 @@
 import { setAttr, setText } from '../dom-update.js';
 
 const groupColors = Object.freeze(['blue', 'teal', 'green', 'amber', 'rose', 'violet']);
+const MAX_FOLDS = 256;
+
+export function foldedIds(saved) {
+  return Array.isArray(saved) ? [...new Set(saved.filter((id) => typeof id === 'string'))].slice(-MAX_FOLDS) : [];
+}
+
+export function toggleFold(ids, id, save) {
+  const index = ids.indexOf(id);
+  if (index >= 0) ids.splice(index, 1);
+  else {
+    // Keep folds for absent groups until newer folds need the space.
+    if (ids.length === MAX_FOLDS) ids.shift();
+    ids.push(id);
+  }
+  save();
+}
 
 export function groupCounts(h, t) {
   const countText = h('span', { class: 'list-sub terminal-group-count', role: 'img' });

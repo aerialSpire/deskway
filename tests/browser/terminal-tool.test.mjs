@@ -122,7 +122,7 @@ test('host and controller Shell components have the same effective styles in bot
       { name: 'prefers-color-scheme', value: theme }, { name: 'prefers-reduced-motion', value: 'reduce' },
     ] });
     await loadShell({ width, height, rows, groups,
-      shell: { appearance: theme, saved: { version: 1, epoch: 'epoch', prefs: { groupsExpanded: true, expandedGroups: ['deskway', 'ws:home'] } } } });
+      shell: { appearance: theme, saved: { version: 1, epoch: 'epoch', prefs: { groupsExpanded: true } } } });
     const links = await page.eval('bridge.filter(({ cmd }) => cmd === "connect").map(({ id }) => id)');
     for (const link of links) {
       await page.eval(`terminalConnected(${lit(link)})`);
@@ -174,6 +174,12 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
   assert.equal(await page.eval('document.querySelectorAll(".tab").length'), 1);
   assert.equal(await page.eval('document.querySelector(".tab-title > small").textContent'), 'deskway');
   assert.equal(await page.eval('document.querySelector(".pane-computer").textContent'), 'Workstation');
+  const disclosure = '#group-sidebar .group-sidebar-toggle[aria-label=Deskway]';
+  assert.equal(await page.eval(visible(disclosure + '[aria-expanded=true]')), true);
+  await click(page, disclosure);
+  await loadTerminalTool();
+  await page.until(visible(disclosure + '[aria-expanded=false]'), 'sidebar group stays folded after reload');
+  await click(page, disclosure);
   await capture(page, 'first-terminal');
 
   await click(page, '.shell-computer-picker');
@@ -532,10 +538,13 @@ test('portrait keeps group folding and shows terminal and computer states', { ti
   assert.equal(await page.eval('document.querySelectorAll(".terminal-portrait-computer[data-state=update]").length'), 1);
   assert.equal(await page.eval('document.querySelectorAll(".terminal-portrait-new").length'), 1);
   const disclosure = '.terminal-portrait-disclosure';
+  assert.equal(await page.eval(visible(disclosure + '[aria-expanded=true]')), true);
+  assert.equal(await find('Build'), true);
   await click(page, disclosure);
   assert.equal(await find('Build'), false);
   await loadTerminalTool('en', { portrait: true });
   await page.until(visible(disclosure + '[aria-expanded=false]'), 'group stays folded after reload');
+  assert.equal(await find('Build'), false);
   await click(page, disclosure);
 
   await click(page, '.terminal-portrait-controls button[aria-label=Search]');

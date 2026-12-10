@@ -10,7 +10,7 @@ import { dropdown } from '../../ui/menu.js';
 import { holdToOpen } from '../../ui/hold-menu.js';
 import { store } from '../../env.js';
 import { keyedViews, setAttr, setText, syncChildren } from '../../ui/dom-update.js';
-import { groupActions, groupCounts, groupHeader, groupHeaderName, groupSections, groupToggle, outputTimes, recordShownOutput } from '../../ui/terminal/terminal-groups.js';
+import { foldedIds, groupActions, groupCounts, groupHeader, groupHeaderName, groupSections, groupToggle, outputTimes, recordShownOutput, toggleFold } from '../../ui/terminal/terminal-groups.js';
 import { terminalRow } from '../../ui/terminal/shell/card.js';
 import { folderPicker } from './folder-picker.js';
 
@@ -23,17 +23,17 @@ export class TerminalList {
     this.groupList = h('div', { class: 'terminal-group-list' });
   }
 
-  get groupKey() { return `deskway.terminalGroupsExpanded.${this.s.device.id}`; }
+  get groupKey() { return `deskway.terminalGroupsFolded.${this.s.device.id}`; }
   get rows() { return this.s.control?.rows; }
   get groups() { return this.s.control?.groups; }
-  get expandedGroups() {
-    if (!this.groupExpansion) {
+  get foldedGroups() {
+    if (!this.groupFolds) {
       let saved;
       try { saved = JSON.parse(store.get(this.groupKey)); }
       catch { /* Ignore malformed saved state. */ }
-      this.groupExpansion = new Set(Array.isArray(saved) ? saved.filter((id) => typeof id === 'string') : []);
+      this.groupFolds = foldedIds(saved);
     }
-    return this.groupExpansion;
+    return this.groupFolds;
   }
   get outputKey() { return `deskway.terminalLastShown.${this.s.device.id}`; }
   get lastShown() {
@@ -127,11 +127,10 @@ export class TerminalList {
     const body = h('div', { id: 'terminal-section-' + id, class: 'list-rows terminal-group-body' });
     const control = groupToggle((attrs) => iconButton(ICONS.chevron, {
       size: 'compact', class: 'terminal-group-toggle terminal-group-disclosure', ...attrs,
-    }), { bodyId: body.id, toggle: () => {
-      if (!this.expandedGroups.delete(id)) this.expandedGroups.add(id);
-      store.set(this.groupKey, JSON.stringify([...this.expandedGroups]));
+    }), { bodyId: body.id, toggle: () => toggleFold(this.foldedGroups, id, () => {
+      store.set(this.groupKey, JSON.stringify(this.foldedGroups));
       this.refreshPanel();
-    } });
+    }) });
     const label = groupHeaderName(h);
     const counts = groupCounts(h, t);
     const add = iconButton(ICONS.plus, { size: 'compact', onclick: () => view.actions.open(id) });
@@ -145,7 +144,7 @@ export class TerminalList {
 
   terminalSection(view, { group, rows, alerts }, actions, members) {
     const { id, name } = group;
-    const expanded = this.expandedGroups.has(id);
+    const expanded = !this.foldedGroups.includes(id);
     const canCreate = this.s.connected;
     Object.assign(view, { group, actions });
     setAttr(view.control, 'aria-label', name);

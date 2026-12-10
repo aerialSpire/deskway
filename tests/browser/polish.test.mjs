@@ -301,8 +301,7 @@ const terminals = [
 async function showTerminalGroup(page, load) {
   await load();
   await page.eval(`fixture.openPanel(); fixture.hostMessage(${lit({ t: 'terminal-list', rev: 1, more: false, groups: [group], terminals })})`);
-  await page.until("!!document.querySelector('.terminal-group-header .terminal-group-toggle')", 'terminal group actions');
-  await page.eval("document.querySelector('.terminal-group-toggle[aria-expanded=false]')?.click()");
+  await page.until("!!document.querySelector('.terminal-group-body .view-row')", 'terminal group rows and actions');
 }
 
 const actionGeometry = `(() => {
@@ -346,7 +345,7 @@ test('P7 and P8 terminal actions share geometry and color', { timeout: 30000 }, 
 });
 
 async function showHostGroup(page, loadShell, { mac = false, width = 1180, sidebarWidth } = {}) {
-  const saved = { version: 1, prefs: { expandedGroups: [group.id], groupsExpanded: true, groupSidebarWidth: sidebarWidth } };
+  const saved = { version: 1, prefs: { groupsExpanded: true, groupSidebarWidth: sidebarWidth } };
   await loadShell({ width, height: 670, shell: { mac, saved, inset: mac ? 72 : 0, minWidth: 640 },
     rows: terminals, groups: [group], epoch: 'fixture' });
   await page.until("document.querySelector('.group-sidebar-row')?.getBoundingClientRect().height > 0", 'expanded host sidebar');

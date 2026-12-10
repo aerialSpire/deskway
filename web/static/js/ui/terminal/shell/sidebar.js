@@ -10,7 +10,7 @@ import { dragDivider } from '../../split-divider.js';
 import { sidebarDrop } from './drag.js';
 import { inlineRename } from './title.js';
 import { keyedViews, setAttr, setText, syncChildren } from '../../dom-update.js';
-import { groupActions, groupCounts, groupHeader, groupHeaderName, groupSections, groupToggle, terminalStatus, terminalStatuses } from '../terminal-groups.js';
+import { groupActions, groupCounts, groupHeader, groupHeaderName, groupSections, groupToggle, terminalStatus, terminalStatuses, toggleFold } from '../terminal-groups.js';
 
 const DEFAULT_WIDTH = 240;
 const MIN_WIDTH = 180;
@@ -320,13 +320,10 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     const label = groupHeaderName(h, 'group-sidebar-name', { showMark: false });
     const control = groupToggle((attrs) => h('button', {
       type: 'button', class: 'btn text compact terminal-group-toggle group-sidebar-toggle', ...attrs,
-    }, label.el), { bodyId: body.id, toggle: () => {
-      const prefs = preferences();
-      const ids = prefs[preference];
-      prefs[preference] = ids.includes(id) ? ids.filter((key) => key !== id) : [...ids, id];
+    }, label.el), { bodyId: body.id, toggle: () => toggleFold(preferences()[preference], id, () => {
       renderSidebar();
       save();
-    } });
+    }) });
     const header = groupHeader(h, 'group-sidebar-heading group-sidebar-header', control);
     header.prepend(h('h3', { class: 'group-sidebar-title' }, control));
     const el = h('section', { [`data-${kind}`]: id }, header, body);
@@ -334,7 +331,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
   }
 
   function createGroup(id) {
-    const view = createSection(id, 'group', 'expandedGroups');
+    const view = createSection(id, 'group', 'foldedGroups');
     const counts = groupCounts(h, t);
     const add = iconButton(svg(ICONS.newTerminal), { size: 'compact', 'data-keyboard-focus': true, onclick: () => open(id) });
     const tools = h('div', { class: 'group-sidebar-heading-actions' }, counts.el, add);
@@ -389,7 +386,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     })].filter(Boolean));
   }
 
-  function arrangeGroups(partitions, expanded, expandedGroups, showRows) {
+  function arrangeGroups(partitions, expanded, foldedGroups, showRows) {
     const buckets = partitions.map(({ rows, groups, heading }) => {
       const sections = groupSections(groups, rows);
       return { heading, sections: expanded ? sections : sections.filter(({ rows }) => rows.length) };
@@ -397,7 +394,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     groupNodes = groupViews(buckets.flatMap(({ sections }) => sections.map(({ group }) => group.id)));
     return buckets.flatMap(({ heading, sections }) => [heading, ...sections.map((section) => {
         const view = groupNodes.get(section.group.id);
-        updateGroup(view, section, expanded, expandedGroups.includes(section.group.id));
+        updateGroup(view, section, expanded, !foldedGroups.includes(section.group.id));
         showRows(view.members, section.rows);
         return view.el;
       })].filter(Boolean));
@@ -495,7 +492,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
       return view.el;
     }));
     const sections = activity ? arrangeStatuses(presented, expanded, prefs.collapsedStatuses, showRows)
-      : arrangeGroups(presented, expanded, prefs.expandedGroups, showRows);
+      : arrangeGroups(presented, expanded, prefs.foldedGroups, showRows);
     syncChildren(sidebarList, sections);
     updateRowTip();
     updateScrollEdges();

@@ -181,7 +181,7 @@ if (example === 'restored') {
 if (parity) {
   const id = (value) => terminalId('first', 'fixture-host-run', value);
   localStorage.setItem('deskway.terminals.' + account, JSON.stringify({ computer: 'first', workspace: {
-    version: 1, epoch: null, prefs: { groupsExpanded: true, expandedGroups: parity.groups.map(({ id: group }) => id(group)) },
+    version: 1, epoch: null, prefs: { groupsExpanded: true },
     layout: { tabs: parity.rows.map((row) => ({ id: id(row.id), focus: id(row.id), tree: id(row.id) })),
       selected: id(parity.rows[0].id), waiting: [] },
   } }));
