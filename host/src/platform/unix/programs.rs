@@ -935,8 +935,9 @@ mod tests {
                 assert_eq!(output, b"ready\r\nlast\r\n");
             }
             drop(pty);
-            let mut status = libc::pollfd { fd: slave.as_raw_fd(), events: libc::POLLIN, revents: 0 };
-            assert_eq!(unsafe { libc::poll(&mut status, 1, 0) }, 1);
+            // A child that another test is starting holds a copy until its exec: wait for the hangup alone.
+            let mut status = libc::pollfd { fd: slave.as_raw_fd(), events: 0, revents: 0 };
+            assert_eq!(unsafe { libc::poll(&mut status, 1, 5000) }, 1);
             assert_ne!(status.revents & libc::POLLHUP, 0, "every master descriptor closed");
             assert!(matches!(events.try_recv(), Err(mpsc::TryRecvError::Disconnected)));
         }

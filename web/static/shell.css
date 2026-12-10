@@ -98,7 +98,7 @@
 }
 .shell-view .pane-label {
   display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) var(--s2);
-  font-size: var(--fs-caption); background: var(--screen);
+  font-size: var(--fs-item); background: var(--screen);
 }
 .shell-view :is(.pane, .shell-files) {
   --shell-card-stroke: var(--dark-key-quiet);
@@ -134,7 +134,7 @@ html:has(.shell-view), .shell-view { height: 100%; }
 html:has(.shell-view) { color-scheme: light; }
 .shell-view {
   display: flex; flex-direction: column; margin: 0; background: var(--surface);
-  --pane-heading-height: calc(max(var(--h-inline-icon), var(--fs-caption) * var(--lh-body)) + 2 * var(--s1));
+  --pane-heading-height: calc(max(var(--h-inline-icon), var(--fs-item) * var(--lh-body)) + 2 * var(--s1));
   --terminal-row-hover: color-mix(in srgb, var(--frame) 94%, var(--accent));
   --terminal-item-inset: calc(var(--s1) * 1.5);
   --terminal-item-min-height: 60px;
@@ -176,7 +176,7 @@ html:has(.shell-view) { color-scheme: light; }
   --tab-hover-face: color-mix(in srgb, var(--frame) 45%, var(--surface));
 }
 /* What stands beside the tabs shares their middle. */
-.hbar > :is(.shell-brand, .shell-brand + .dropdown, #tab-picker), .hbar:has(.tab) > #add {
+.hbar > .shell-brand, .hbar > .shell-brand + .dropdown, .hbar > #tab-picker, .hbar:has(.tab) > #add {
   align-self: flex-end; margin-block-end: calc((var(--current-tab-height) - var(--h-compact)) / 2);
 }
 .shell-brand { height: var(--h-compact); }
@@ -349,7 +349,7 @@ html:has(.shell-view) { color-scheme: light; }
 .group-sidebar-heading {
   display: flex; align-items: center; gap: var(--s1); min-width: 0; min-height: calc(var(--group-action-size) + 2px);
   margin: 0; padding-block: calc(var(--s1) / 2); padding-inline: calc(var(--s1) - 1px) var(--sidebar-action-inset);
-  font-size: var(--fs-caption); font-weight: var(--w-text); color: var(--quiet);
+  font-size: var(--fs-item); font-weight: var(--w-text); color: var(--quiet);
 }
 .group-sidebar-title { display: flex; flex: 1; min-inline-size: 0; font: inherit; }
 .group-sidebar-toggle {
@@ -416,22 +416,22 @@ html:has(.shell-view) { color-scheme: light; }
 }
 /* Every ⋯ in the sidebar draws the same dots, on a row or a group heading. */
 #group-sidebar :is(.group-sidebar-row .terminal-actions, .group-sidebar-heading-actions .dropdown) .icon-button-compact > svg { width: 14px; height: 14px; }
-.terminal-summary { --quiet: var(--shell-summary-quiet); --fs-terminal-number: calc(var(--fs-mini) - 1px); }
+.terminal-summary { --quiet: var(--shell-summary-quiet); }
 .terminal-summary .terminal-row-content { min-width: 0; flex: 1; gap: calc(var(--s1) / 2); font-size: var(--fs-small); }
 .terminal-summary :is(.terminal-row-heading, .terminal-row-status) { margin-inline-end: calc(var(--s1) / 2); }
 .terminal-summary .terminal-row-heading {
   min-height: calc(var(--group-action-size) - var(--s1) / 2); gap: var(--s1);
-  font-size: var(--fs-caption); line-height: var(--lh-tight);
+  font-size: var(--fs-item); line-height: var(--lh-tight);
 }
 .group-sidebar-row:has(> .terminal-actions) .group-sidebar-terminal .terminal-row-heading {
   padding-inline-end: calc(var(--group-action-size) + var(--s1));
 }
 .terminal-summary .terminal-row-heading > .terminal-row-label { font-weight: var(--w-text); }
 .terminal-summary .terminal-row-heading:has(.terminal-row-label) > .terminal-row-number {
-  color: var(--quiet); font-size: var(--fs-terminal-number); font-variant-numeric: tabular-nums;
+  color: var(--quiet); font-size: var(--fs-tag); font-variant-numeric: tabular-nums;
 }
 .terminal-summary :is(.terminal-row-status, .terminal-row-title) {
-  color: var(--quiet); font-size: var(--fs-mini); line-height: var(--lh-tight);
+  color: var(--quiet); font-size: var(--fs-item-detail); line-height: var(--lh-tight);
 }
 .terminal-summary .terminal-row-status { position: relative; inset-block-start: -1px; justify-content: space-between; gap: var(--s1); }
 .terminal-summary .terminal-row-time {
@@ -440,7 +440,7 @@ html:has(.shell-view) { color-scheme: light; }
 .terminal-summary .terminal-row-detail {
   display: grid; grid-template-columns: minmax(0, 1fr) fit-content(calc(100% - var(--s4)));
   align-items: center; gap: var(--s1); min-inline-size: 0;
-  min-block-size: calc(var(--fs-mini) * var(--lh-tight));
+  min-block-size: calc(var(--fs-item-detail) * var(--lh-tight));
 }
 .terminal-summary .terminal-row-title {
   justify-self: start; max-inline-size: 100%;
@@ -541,7 +541,7 @@ html:has(.shell-view) { color-scheme: light; }
 #group-sidebar :is(.group-sidebar-toggle, .group-sidebar-terminal, .group-sidebar-chip, .icon-button-compact):focus-visible {
   outline: 2px solid var(--sidebar-focus); outline-offset: -2px;
 }
-.pane-group { display: inline-flex; align-items: center; gap: var(--s1); min-width: 0; max-width: 28%; color: var(--dark-quiet); font-size: var(--fs-mini); }
+.pane-group { display: inline-flex; align-items: center; gap: var(--s1); min-width: 0; max-width: 28%; color: var(--dark-quiet); font-size: var(--fs-item-detail); }
 .pane-group > .dot:not([data-color]) { background: currentColor; }
 .pane-group[hidden] { display: none; }
 #panes:has(.pane) {
@@ -593,7 +593,7 @@ html:has(.shell-view) { color-scheme: light; }
 .pane-identity:has(.editing) { flex: 1; }
 .pane-title { min-width: 0; font-weight: 500; }
 .pane-title:not(:empty) { margin-inline-end: var(--s1); }
-.pane-number { flex: none; color: var(--dark-quiet); font-size: var(--fs-mini); font-variant-numeric: tabular-nums; }
+.pane-number { flex: none; color: var(--dark-quiet); font-size: var(--fs-item-detail); font-variant-numeric: tabular-nums; }
 .pane-title:empty + .pane-number { color: inherit; font: inherit; }
 .pane-shell {
   margin-inline-start: auto; display: block; max-inline-size: 25%; overflow: hidden; text-overflow: ellipsis;
@@ -785,7 +785,7 @@ html:has(.shell-view) { color-scheme: light; }
 
 /* The files beside the terminals are one more card among them, with the same heading. */
 .shell-files {
-  --surface: var(--screen); --btn-fs: var(--fs-caption);
+  --surface: var(--screen);
   position: relative; display: flex; flex-direction: column; flex: 0 0 var(--shell-files-width); min-width: 0;
   margin: calc(var(--terminal-card-gap) + var(--workspace-top-overlap)) var(--terminal-card-gap) var(--terminal-card-gap) 0;
   color: var(--ink);

@@ -2321,7 +2321,7 @@ test('the controller applies grouped revisions and offers group actions', { time
     })`);
     for (const header of disclosure) {
       assert.deepEqual(header.size, [18, 18], lang);
-      assert.deepEqual(header.actions, [[18, 18, 12, 12], [18, 18, 12, 12]], lang);
+      assert.deepEqual(header.actions, [[18, 18, 12, 12], [18, 18, 14, 14]], lang);
       assert.equal(header.gap, header.standardGap, lang);
       assert.equal(header.centred, true, lang);
     }
@@ -4102,8 +4102,8 @@ test('the host sidebar cycles group and status views and keeps the compact contr
     const firstSection = $('group-sidebar-list').firstElementChild.getBoundingClientRect();
     const brand = $('brand'), brandIcon = brand.querySelector('svg').getBoundingClientRect();
     return [a.right <= b.left && a.top === b.top, $('group-create').childElementCount,
-      firstSection.top - bar.top, bar.bottom - b.bottom, getComputedStyle(brand).fontSize, brandIcon.width];
-  })()`), [true, 1, 4, 12, '18px', 22]);
+      firstSection.top - bar.top, Math.round(bar.bottom - b.bottom), getComputedStyle(brand).fontSize, brandIcon.width];
+  })()`), [true, 1, 4, 5, '18px', 22], 'the buttons end where the terminal cards do');
   assert.deepEqual(await page.eval(`(() => {
     const button = $('group-create');
     const before = button.getBoundingClientRect().top;
@@ -4186,7 +4186,7 @@ test('the host sidebar cycles group and status views and keeps the compact contr
   assert.equal(paletteAndLayout.title, 'Review 1');
   assert.equal(paletteAndLayout.detail, 'C:/Work/site');
   assert.equal(paletteAndLayout.statusInset, '-1px');
-  assert.deepEqual(paletteAndLayout.sizes, ['12px', '10px', '11px', '11px', '11px', '11px']);
+  assert.deepEqual(paletteAndLayout.sizes, ['12px', '10px', '11px', '11px', '11px', '10px']);
   await page.eval("$('group-view-mode').click()");
   const persisted = await page.eval("bridge.findLast(m => m.cmd === 'save').state.prefs.groupSidebarMode");
   assert.equal(persisted, 'status');
@@ -4262,8 +4262,8 @@ test('the host sidebar cycles group and status views and keeps the compact contr
     const a = $('group-view-mode').getBoundingClientRect(), b = $('group-toggle').getBoundingClientRect();
     const bar = $('group-sidebar').getBoundingClientRect(), chip = working.querySelector('.group-sidebar-chip').getBoundingClientRect();
     return [working.querySelector('h3').getClientRects().length,
-      $('group-create').hidden, a.bottom <= b.top, chip.top - bar.top, bar.bottom - b.bottom];
-  })()`), [0, true, true, 4, 12]);
+      $('group-create').hidden, a.bottom <= b.top, chip.top - bar.top, Math.round(bar.bottom - b.bottom)];
+  })()`), [0, true, true, 4, 5]);
   const dividers = () => page.eval(`(() => {
     const sections = [...$('group-sidebar-list').children].filter(section => section.querySelector('.group-sidebar-chip'));
     return [getComputedStyle(sections[0], '::before').content, ...sections.slice(1).map((section, index) => {

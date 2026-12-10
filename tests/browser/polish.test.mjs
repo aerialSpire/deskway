@@ -145,7 +145,7 @@ test('P2 last-seen words occupy the online latency slot on an offline card', { t
   assert.ok(cards[1].afterSeparator > 35);
   assert.equal(cards[1].signalWidth, 0);
   assert.equal(cards[1].signal, null);
-  for (const card of cards) assert.deepEqual(card.menuSize, [24, 20, 16, 4]);
+  for (const card of cards) assert.deepEqual(card.menuSize, [24, 20, 18, 18]);
   for (const card of cards.slice(0, 2)) {
     assert.equal(card.version, 'v0.2.1');
     assert.equal(card.sameLine, true);
@@ -316,7 +316,7 @@ const actionGeometry = `(() => {
       const svg = button.querySelector('svg').getBoundingClientRect();
       return { x: rect.x, right: box.right - rect.right, w: rect.width, h: rect.height,
         y: (rect.top + rect.bottom - box.top - box.bottom) / 2,
-        glyph: [svg.width, svg.height], color: getComputedStyle(button).color };
+        dots: !!button.querySelector('.more-dots'), glyph: [svg.width, svg.height], color: getComputedStyle(button).color };
     });
   });
 })()`;
@@ -333,7 +333,9 @@ test('P7 and P8 terminal actions share geometry and color', { timeout: 30000 }, 
   assert.equal(header[1].x, other[0].x);
   assert.equal(header[1].x - header[0].x - header[0].w, 4);
   for (const button of [...header, ...current, ...other]) {
-    assert.deepEqual([button.w, button.h, ...button.glyph], [18, 18, 12, 12]);
+    // The dots are sized by the 13 px text of the rows, the line icons by the buttons.
+    const glyph = button.dots ? 14 : 12;
+    assert.deepEqual([button.w, button.h, ...button.glyph], [18, 18, glyph, glyph]);
     assert.equal(button.color, header[0].color);
   }
   assert.equal(await page.eval("document.querySelector('.terminal-group-body button[aria-label^=Close]').parentElement.lastElementChild.matches('button')"), true);

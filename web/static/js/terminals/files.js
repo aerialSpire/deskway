@@ -13,7 +13,9 @@ export function terminalFiles({ source, root, computer, width, saveWidth, signal
   const content = h('div', { class: 'shell-files-content' });
   const divider = h('div', { class: 'shell-files-divider', 'aria-hidden': 'true' });
   const panel = h('aside', { class: 'shell-files', 'data-surface': 'dark', 'aria-label': t('files.label'), hidden: true },
-    divider, h('header', { class: 'pane-label' }, h('span', { class: 'pane-title' }, t('files.label')), tag, close), content);
+    divider, h('header', { class: 'pane-label' },
+      h('span', { class: 'sidebar-app-icon', 'aria-hidden': 'true' }, svg(ICONS.folder)),
+      h('span', { class: 'pane-identity' }, h('span', { class: 'pane-title' }, t('files.label'))), tag, close), content);
   byId('pane-area').append(panel);
   const stack = h('div', { class: 'stack shell-notes' });
   root.append(stack);

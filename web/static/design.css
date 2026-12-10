@@ -191,7 +191,8 @@
   --font-terminal-system: var(--font-mono-system), var(--font-terminal-tail);
   --font-terminal: "Deskway Maple Mono", var(--font-terminal-system);
   --w-text: 350;
-  --fs-tag: 10px;
+  /* An item of a dense list (a terminal, a file): its name, what is known about it, its marks. The one definition for all of them. */
+  --fs-item: 12px; --fs-item-detail: 11px; --fs-tag: 10px;
   --fs-mini: 11px;
   --fs-caption: 12px;
   --fs-small: 13px;
@@ -266,6 +267,7 @@
 :root:lang(en) {
   --font-body: var(--font-en);
 }
+@media (pointer: coarse) { :root { --fs-item: 14px; --fs-item-detail: 12px; } }
 :root:lang(zh-Hans) {
   --font-terminal-cjk: "Deskway Terminal CJK zh-Hans";
 }
