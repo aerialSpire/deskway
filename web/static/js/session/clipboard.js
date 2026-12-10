@@ -16,12 +16,13 @@
 // Public surface: share, gen, owner, remote, news, serving, fetching, pendingText, ui,
 // setShare(on), toggleShare(), onHostMessage(m), onFileText(m), onFileBytes(data), check(),
 // take(), cancelServing(), cancelFetch(r), forget(), destroy().
-import { h, isFilePickerReturn } from '../dom.js';
+import { isFilePickerReturn } from '../dom.js';
 import { randomId } from '../env.js';
 import { t } from '../i18n.js';
 import { CAPS, CLIPBOARD_INLINE, Control, FileMsg } from '../proto.js';
 import { maskPreview } from './clipboard-preview.js';
 import { ClipboardUi } from './clipboard-ui.js';
+import { saveBlob } from './download-file.js';
 import { whyText } from './progress.js';
 import { pasteKey } from './text-box.js';
 
@@ -32,12 +33,6 @@ const CHECK_EVERY = 1000;
 // io) say only that it failed.
 const FETCH_WHY = new Set(['gone', 'big', 'denied']);
 const MIME = { text: 'text/plain', html: 'text/html', image: 'image/png' };
-
-function saveBlob(blob, name) {
-  const url = URL.createObjectURL(blob);
-  h('a', { href: url, download: name || 'file' }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-}
 
 // Whether this browser refuses this site its clipboard (the person, or a policy, said no).
 async function readDenied() {
