@@ -300,6 +300,7 @@ test('all-computers actions choose a ready destination for tabs, splits and grou
   await activate(page, '#add');
   assert.equal(await page.eval(`document.querySelectorAll(${lit(rows)}).length`), 2);
   assert.match(await page.eval('document.activeElement.textContent'), /Workstation/);
+  assert.equal(await page.eval(`!!document.querySelector(${lit(dialog + ' .list-end')})`), false);
   await activate(page, '#add');
   assert.equal(await page.eval(`document.querySelectorAll(${lit(dialog)}).length`), 1);
   await key('Escape', { key: 'Escape', windowsVirtualKeyCode: 27 });
@@ -382,8 +383,6 @@ test('the computer choice fits at 360 px in all languages and accepts a touch an
     await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });
     await page.until(visible('[data-portrait-view]'), 'portrait orientation');
     assert.equal(await page.eval(`document.querySelector(${lit(dialog + ' p')}).textContent`), WEB_TEXTS[lang]['terminal.chooseComputer']);
-    if (!allHeld) assert.equal(await page.eval(`document.querySelector(${lit(dialog + ' .list-end:not([hidden]) .tag')}).textContent`),
-      WEB_TEXTS[lang]['terminal.suggestedComputer']);
     const row = dialog + ' .list-row:first-child';
     const sizes = await page.eval(`(() => {
       const dialog = document.querySelector(${lit(dialog)});

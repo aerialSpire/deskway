@@ -76,8 +76,8 @@ home page. Search by title, folder or computer, filter by computer or state, or 
 to see terminals that are waiting, working or done and read their latest notices.
 
 With **All computers** selected, opening a new terminal, splitting a pane or creating a group
-from the sidebar footer asks you to choose when several computers are ready. The focused pane's
-computer is suggested, or the pane being split if you start there. A selected computer or the
+from the sidebar footer asks you to choose when several computers are ready. The dialog starts
+on the focused pane's computer, or on the computer of the pane being split. A selected computer or the
 only ready computer is used directly. A group's **+** and the portrait **+** use the computer they
 belong to. Each computer uses its default shell from Settings. Recognized programs such as
 Claude Code and Codex show their icons while running, including when idle.

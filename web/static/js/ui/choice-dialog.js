@@ -17,19 +17,16 @@ export function choiceDialog(root, { id, cancelLabel, signal }) {
   const views = keyedViews((id) => {
     const name = h('span', { class: 'name' });
     const sub = h('span');
-    const tag = h('span', { class: 'tag' });
     const glyph = h('span');
     let artwork;
-    const el = listRow({ name, sub, icon: glyph, end: tag, dense: true,
+    const el = listRow({ name, sub, icon: glyph, end: null, dense: true,
       attrs: { 'data-keyboard-focus': true },
       onclick: () => { answer = id; surface.close(); } });
     return { el, update(row) {
       setText(name, row.name);
       name.title = row.name;
       setText(sub, row.sub);
-      setText(tag, row.tag);
       el.querySelector('.list-sub').hidden = !row.sub;
-      el.querySelector('.list-end').hidden = !row.tag;
       el.querySelector('.list-icon').hidden = !row.icon;
       if (artwork !== row.icon) {
         artwork = row.icon;
@@ -71,7 +68,7 @@ export function choiceDialog(root, { id, cancelLabel, signal }) {
     next?.focus();
   });
 
-  return { refresh, get open() { return !!readRows; }, choose({ heading, line, rows, suggested }) {
+  return { refresh, get open() { return !!readRows; }, choose({ heading, line, rows, initialFocus }) {
     if (readRows || signal.aborted) return Promise.resolve(undefined);
     title.textContent = heading;
     detail.textContent = line ?? '';
@@ -82,7 +79,7 @@ export function choiceDialog(root, { id, cancelLabel, signal }) {
     const nodes = refresh();
     closeDropdown();
     showDialog(surface);
-    (nodes.get(suggested)?.el ?? list.firstElementChild ?? cancel).focus();
+    (nodes.get(initialFocus)?.el ?? list.firstElementChild ?? cancel).focus();
     return new Promise((done) => { resolve = done; });
   } };
 }

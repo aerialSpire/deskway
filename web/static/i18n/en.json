@@ -868,7 +868,6 @@
   "terminal.groupClearDirectory": "Clear folder",
   "terminal.allComputers": "All computers",
   "terminal.chooseComputer": "Choose a computer.",
-  "terminal.suggestedComputer": "Suggested",
   "terminal.filterComputers": "Filter computers or terminals",
   "terminal.computerUnavailable": "Unavailable",
   "terminal.retryNow": "Retry now",

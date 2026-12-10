@@ -116,14 +116,12 @@ export function mountTerminals({ account, observe, deps }) {
       if (available.length) run(available[0].id);
       return;
     }
-    const suggested = pane?.computer;
     void choice.choose({
       heading: t(creatingGroup ? 'terminal.groupCreate' : 'terminal.window_new'),
       line: t('terminal.chooseComputer'),
-      suggested,
+      initialFocus: pane?.computer,
       rows: () => targets().map((item) => ({
         id: item.id, name: item.name, icon: computerIcon(item),
-        tag: item.id === suggested ? t('terminal.suggestedComputer') : undefined,
       })),
     }).then((id) => {
       if (id === undefined || signal.aborted) return;

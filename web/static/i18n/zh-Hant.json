@@ -868,7 +868,6 @@
   "terminal.groupClearDirectory": "清除資料夾設定",
   "terminal.allComputers": "所有電腦",
   "terminal.chooseComputer": "請選擇一台電腦。",
-  "terminal.suggestedComputer": "建議",
   "terminal.filterComputers": "篩選電腦或終端機",
   "terminal.computerUnavailable": "無法使用",
   "terminal.retryNow": "立即重試",
