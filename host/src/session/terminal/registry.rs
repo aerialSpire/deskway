@@ -1447,7 +1447,8 @@ impl Shell {
                         let mut reply = String::new();
                         let output = scanner.scan(&bytes, &mut reply);
                         if !reply.is_empty() {
-                            if send_reply.send(reply.into_bytes()).is_err() { return false; }
+                            // A program that asks without reading its input must not stop its own output.
+                            let _ = send_reply.try_send(reply.into_bytes());
                             let _ = wake.try_send(());
                         }
                         OutputEvent::Bytes(output, cwd)
