@@ -96,7 +96,7 @@ func (s *Store) redeemKeyLink(request keySetupRequest, label, address string, no
 	var binding loginBinding
 	var secret string
 	var ended loginRevocation
-	err = s.saveKeyChangesLocked(func() {
+	err = s.commitLocked(func() {
 		var next User
 		if u == nil {
 			next = User{Name: request.Name, Display: request.Name, Admin: true, Created: now.Unix(), Salt: details.Salt}

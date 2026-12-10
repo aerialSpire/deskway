@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -94,18 +95,18 @@ func (s *Store) mcpRegister(c mcpClient, addr string, now time.Time) (id, secret
 	if len(s.MCPClients) >= mcpMaxRegistrations || count >= mcpRegistrationsIP {
 		return "", "", errMCPFull
 	}
-	if s.MCPClients == nil {
-		s.MCPClients = make(map[string]mcpRegistration)
-	}
 	id = randomHex(24)
 	reg := mcpRegistration{mcpClient: c, Address: addr, LastUsed: now.Unix()}
 	if c.Method != "none" {
 		secret = randomHex(32)
 		reg.SecretHash = hashToken(secret)
 	}
-	s.MCPClients[id] = reg
-	if err := s.saveLocked(); err != nil {
-		delete(s.MCPClients, id)
+	if err := s.commitLocked(func() {
+		if s.MCPClients == nil {
+			s.MCPClients = make(map[string]mcpRegistration)
+		}
+		s.MCPClients[id] = reg
+	}); err != nil {
 		return "", "", err
 	}
 	return id, secret, nil
@@ -143,12 +144,7 @@ func (s *Store) mcpUseRegistration(id string, now time.Time) error {
 	}
 	used := reg
 	used.LastUsed = now.Unix()
-	s.MCPClients[id] = used
-	if err := s.saveLocked(); err != nil {
-		s.MCPClients[id] = reg
-		return err
-	}
-	return nil
+	return s.commitLocked(func() { s.MCPClients[id] = used })
 }
 
 func (s *Store) mcpCanApprove(user, browser string) bool {
@@ -310,13 +306,13 @@ func (s *Store) mcpIssueCode(profile, user, browser string, a *mcpAuthorization,
 	families = append(families, mcpFamily{Code: mcpCode{
 		Hash: hashToken(code), Redirect: a.Redirect, Challenge: a.Challenge, Until: until.Unix(), Refresh: a.Refresh,
 	}})
-	old := *g
-	g.Families, g.Endorsed = families, ts
+	next := *g
+	next.Families, next.Endorsed = families, ts
 	if pending != nil {
+		pending.mcpGrant = next
 		return code, until, nil
 	}
-	if err := s.saveLocked(); err != nil {
-		*g = old
+	if err := s.commitLocked(func() { s.MCPGrants[profile] = &next }); err != nil {
 		return "", time.Time{}, err
 	}
 	return code, time.Time{}, nil
@@ -402,7 +398,7 @@ func (s *Store) mcpExchange(x mcpExchange, now time.Time) (mcpTokenResponse, str
 				continue
 			}
 			if f.Spent[hash] || len(f.Spent) >= mcpMaxRotations {
-				return mcpTokenResponse{}, "", s.mcpRevokeFamilyLocked(g, i)
+				return mcpTokenResponse{}, "", s.mcpRevokeFamilyLocked(profile, g, i)
 			}
 		} else {
 			if f.Code.Hash != hash || f.Code.Redirect != x.Redirect ||
@@ -410,7 +406,7 @@ func (s *Store) mcpExchange(x mcpExchange, now time.Time) (mcpTokenResponse, str
 				continue
 			}
 			if f.Access != "" && f.live(now.Unix()) {
-				return mcpTokenResponse{}, "", s.mcpRevokeFamilyLocked(g, i)
+				return mcpTokenResponse{}, "", s.mcpRevokeFamilyLocked(profile, g, i)
 			}
 			if now.Unix() >= f.Code.Until {
 				break
@@ -428,32 +424,34 @@ func (s *Store) mcpMintLocked(profile string, g *mcpGrant, pending *mcpPendingGr
 			return mcpTokenResponse{}, "", errMCPInvalidGrant
 		}
 	}
-	old := g.Families[index]
-	f := old
+	f := g.Families[index]
 	access := profile + "." + randomHex(32)
 	response := mcpTokenResponse{Access: access, Type: "Bearer", Expires: int64(mcpAccessTTL.Seconds())}
 	f.Access, f.AccessUntil = hashToken(access), now.Add(mcpAccessTTL).Unix()
 	if f.Code.Refresh {
 		if rotate {
+			f.Spent = maps.Clone(f.Spent)
 			if f.Spent == nil {
 				f.Spent = make(map[string]bool)
 			}
-			f.Spent[old.Refresh] = true
+			f.Spent[f.Refresh] = true
 		} else {
 			f.RefreshUntil = now.Add(mcpRefreshTTL).Unix()
 		}
 		response.Refresh = profile + "." + randomHex(32)
 		f.Refresh = hashToken(response.Refresh)
 	}
-	g.Families[index] = f
-	err := s.saveKeyChangesLocked(func() {
-		if pending == nil {
-			return
-		}
+	next := *g
+	next.Families = slices.Clone(g.Families)
+	next.Families[index] = f
+	err := s.commitLocked(func() {
 		if s.MCPGrants == nil {
 			s.MCPGrants = make(map[string]*mcpGrant)
 		}
-		s.MCPGrants[profile] = g
+		s.MCPGrants[profile] = &next
+		if pending == nil {
+			return
+		}
 		key := pending.Device
 		s.Browsers[g.Browser] = &BrowserRecord{Owner: g.User, Label: key.Name, Role: proto.RoleAI, Key: &key,
 			Approved: true, Created: now.Unix(), LastSeen: now.Unix(), Approval: &pending.Approval}
@@ -461,8 +459,6 @@ func (s *Store) mcpMintLocked(profile string, g *mcpGrant, pending *mcpPendingGr
 		delete(s.mcpPending, profile)
 	})
 	if err != nil {
-		delete(old.Spent, old.Refresh)
-		g.Families[index] = old
 		return mcpTokenResponse{}, "", err
 	}
 	if !rotate {
@@ -471,11 +467,10 @@ func (s *Store) mcpMintLocked(profile string, g *mcpGrant, pending *mcpPendingGr
 	return response, "", nil
 }
 
-func (s *Store) mcpRevokeFamilyLocked(g *mcpGrant, index int) error {
-	old := g.Families
-	g.Families = slices.Delete(slices.Clone(old), index, index+1)
-	if err := s.saveLocked(); err != nil {
-		g.Families = old
+func (s *Store) mcpRevokeFamilyLocked(profile string, g *mcpGrant, index int) error {
+	next := *g
+	next.Families = slices.Delete(slices.Clone(g.Families), index, index+1)
+	if err := s.commitLocked(func() { s.MCPGrants[profile] = &next }); err != nil {
 		return err
 	}
 	return errMCPInvalidGrant
@@ -515,21 +510,24 @@ func (s *Store) mcpRetireLocked(id string) {
 func (s *Store) mcpReconcileProfiles(present map[string]bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	changed := false
+	retired := make(map[string]bool)
 	for id, g := range s.MCPGrants {
 		b := s.Browsers[g.Browser]
 		approved := b != nil && b.Owner == g.User && b.Approved && b.Role == proto.RoleAI && b.Key != nil
 		if present[id] && approved && s.Users[g.User] != nil {
 			continue
 		}
-		if approved {
-			delete(s.Browsers, g.Browser)
-		}
-		s.mcpRetireLocked(id)
-		changed = true
+		retired[id] = approved
 	}
-	if changed {
-		return s.saveLocked()
+	if len(retired) != 0 {
+		return s.commitLocked(func() {
+			for id, approved := range retired {
+				if approved {
+					delete(s.Browsers, s.MCPGrants[id].Browser)
+				}
+				s.mcpRetireLocked(id)
+			}
+		})
 	}
 	return nil
 }
@@ -538,9 +536,10 @@ func (s *Store) mcpLoseSignIn(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if g := s.MCPGrants[id]; g != nil {
-		delete(s.Browsers, g.Browser)
-		s.mcpRetireLocked(id)
-		return s.saveLocked()
+		return s.commitLocked(func() {
+			delete(s.Browsers, g.Browser)
+			s.mcpRetireLocked(id)
+		})
 	}
 	return nil
 }

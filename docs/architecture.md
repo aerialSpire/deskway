@@ -859,7 +859,8 @@ The source of truth is the viewer's constraints.
   of its stderr tail and waits five seconds before allowing the same profile to start again.
   A gateway that reports loss of its sign-in retires the grant.
 - The state file belongs to a single process. The store holds an OS lock on `state.json.lock`
-  while it is open and rewrites the whole file from memory. Account links live in
+  while it is open and rewrites the whole file from memory. A failed write restores the prior
+  records. Member removal ends connections only after the removal is saved. Account links live in
   `state.json.links` with a separate OS lock held for each operation. `deskway-server admin-link`
   writes the fixed admin link record under the links lock. The server resolves that record to
   first setup or admin recovery under the store lock. A reset link is bound to the account and password epoch at issuance. The same-origin JSON redemption endpoint accepts the derived login credential and commits the new verifier and controller login. Reset also revokes earlier access and marks the computers for local sign-in.
