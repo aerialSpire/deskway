@@ -139,6 +139,42 @@ func mcpAuthorizationQuery(client, resource string) url.Values {
 		"code_challenge": {base64.RawURLEncoding.EncodeToString(digest[:])}}
 }
 
+func TestMCPSignInLossSurvivesAFailedStateWrite(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "state.json")
+	profile := strings.Repeat("a", 24)
+	store := &Store{
+		path:      path,
+		Browsers:  map[string]*BrowserRecord{"device": {Owner: "owner"}},
+		MCPGrants: map[string]*mcpGrant{profile: {Browser: "device"}},
+	}
+	if err := store.saveLocked(); err != nil {
+		t.Fatal(err)
+	}
+	store.path = filepath.Join(path, "blocked")
+	if err := store.mcpLoseSignIn(profile); err == nil {
+		t.Fatal("expected the state write to fail")
+	}
+	if store.mcpHasProfile(profile) || store.Browsers["device"] != nil {
+		t.Fatal("failed write restored the signed-out profile")
+	}
+	store.path = path
+	if err := store.saveLocked(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved Store
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved.mcpHasProfile(profile) || saved.Browsers["device"] != nil {
+		t.Fatal("successful write saved the signed-out profile")
+	}
+}
+
 func TestMCPDiscoveryAndRateLimit(t *testing.T) {
 	f, _ := testMCPFixture(t)
 	c := f.browser()

@@ -536,10 +536,10 @@ func (s *Store) mcpLoseSignIn(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if g := s.MCPGrants[id]; g != nil {
-		return s.commitLocked(func() {
-			delete(s.Browsers, g.Browser)
-			s.mcpRetireLocked(id)
-		})
+		// The sign-in is already gone. Keep it revoked even when the disk write fails.
+		delete(s.Browsers, g.Browser)
+		s.mcpRetireLocked(id)
+		return s.saveLocked()
 	}
 	return nil
 }
