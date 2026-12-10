@@ -129,6 +129,8 @@
   "terminal.search": "Search",
   "terminal.send_unavailable": "No other device is using this terminal. The files could not be sent.",
   "terminal.settings": "Settings",
+  "terminal.shell_load_failed": "Could not load available shells.",
+  "terminal.shell_set_failed": "Could not change the shell for new terminals.",
   "terminal.shortcut_conflict": "{chord} is already assigned to {action}. Try another shortcut or press Esc to cancel.",
   "terminal.shortcut_group.appearance": "Sidebar and appearance",
   "terminal.shortcut_group.edit": "Clipboard and search",

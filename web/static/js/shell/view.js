@@ -111,7 +111,7 @@ export function shellView({ bar, afterTabs, afterSettings, settingsRows, setting
   const mount = (before, ...elements) => before ? before.before(...elements) : bar.append(...elements);
   mount(afterTabs, get('tab-rail'), add, get('tab-picker'));
   mount(afterSettings, get('gear'));
-  if (settingsRows) get('settings-fields').prepend(settingsRows);
+  if (settingsRows) get('settings-fields').prepend(...settingsRows);
   const warnings = get('settings').querySelector('.dialog-status');
   if (settingsWarnings?.before) warnings.prepend(settingsWarnings.before);
   if (settingsWarnings?.after) warnings.append(settingsWarnings.after);

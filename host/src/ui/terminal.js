@@ -8,14 +8,15 @@ import { nativeShellSettings } from './shell-settings.js';
 
 const titleBar = document.querySelector('.hbar');
 const windowButtons = titleBar.querySelector('.window-buttons');
+let workspace, saved;
+const source = shellBridge(send);
+const settings = nativeShellSettings({ source, send, mac: () => document.body.classList.contains('mac') });
 const warnings = $('native-settings-warnings').content;
 shellView({
   bar: titleBar, afterTabs: $('drag'), afterSettings: windowButtons,
-  settingsRows: $('native-settings-rows').content,
-  settingsWarnings: { before: warnings.firstElementChild, after: warnings.lastElementChild },
+  settingsRows: settings.rows,
+  settingsWarnings: { before: settings.warning, after: warnings.firstElementChild },
 });
-let workspace, saved;
-const source = shellBridge(send);
 const chrome = shellChrome({ titleBar, workspace: () => workspace, send });
 const text = {
   take: (row) => [t('terminal.window_take_title', { id: row.number }),
@@ -33,7 +34,7 @@ const text = {
 };
 
 const env = {
-  chrome, text,
+  chrome, text, settings,
   restore: () => saved?.version === 1 ? saved : undefined,
   save: (state) => send({ cmd: 'save', state }),
   copy: (text) => send({ cmd: 'copy', text }),
@@ -42,7 +43,6 @@ const env = {
   paste: (terminal, insert) => terminal.paste(insert),
   openLink: (url) => send({ cmd: 'open-url', url: url.href }),
 };
-env.settings = nativeShellSettings({ source, send, mac: () => env.mac });
 workspace = shellWorkspace({ source, env });
 
 window.initShell = ({ mac = false, fonts = [], saved: state = null, inset = 0, home = null, minWidth = 0, appearance = 'system' } = {}) => {

@@ -66,8 +66,6 @@
   "files.transfer": "File transfer",
   "terminal.opened": "Terminal opened by {name}",
   "terminal.new_shell": "New terminals use",
-  "terminal.shell_set_failed": "Could not change the shell for new terminals.",
-  "terminal.shell_load_failed": "Could not load available shells.",
   "panel.appearance_label": "Appearance: {mode}",
   "panel.appearance_changed": "Appearance set to {mode}",
   "terminal.tab_close_detail.one": "This will end {count} terminal and stop its running programs.",

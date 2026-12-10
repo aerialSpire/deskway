@@ -129,6 +129,8 @@
   "terminal.search": "搜索",
   "terminal.send_unavailable": "此终端没有其他设备在使用，无法发送。",
   "terminal.settings": "设置",
+  "terminal.shell_load_failed": "无法加载可用的 shell。",
+  "terminal.shell_set_failed": "无法更改新终端使用的 shell。",
   "terminal.shortcut_conflict": "{chord} 已用于“{action}”。换一个，或按 Esc 取消。",
   "terminal.shortcut_group.appearance": "侧栏和外观",
   "terminal.shortcut_group.edit": "剪贴板和查找",

@@ -67,8 +67,6 @@
   "files.transfer": "檔案傳輸",
   "terminal.opened": "{name} 開啟了終端機",
   "terminal.new_shell": "新終端機使用",
-  "terminal.shell_set_failed": "無法變更新終端機使用的 Shell。",
-  "terminal.shell_load_failed": "無法載入可用的 Shell。",
   "panel.appearance_label": "主題模式：{mode}",
   "panel.appearance_changed": "已切換到{mode}模式",
   "terminal.tab_close_detail.one": "將結束此分頁中的 {count} 個終端機，執行中的程式也會停止。",

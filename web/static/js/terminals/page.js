@@ -93,7 +93,8 @@ export function mountTerminals({ account, observe, deps }) {
   const titleBar = h('header', { class: 'hbar' }, brand, dragSpace, captionLine);
   root.append(titleBar);
   const settings = terminalSettings(source);
-  shellView({ bar: titleBar, afterTabs: dragSpace, afterSettings: captionLine, settingsRows: settings.rows, root });
+  shellView({ bar: titleBar, afterTabs: dragSpace, afterSettings: captionLine,
+    settingsRows: settings.rows, settingsWarnings: { before: settings.warnings }, root });
   const getComputer = (id) => source.computers.find((computer) => computer.id === id);
   const files = terminalFiles({ source, root, signal, computer: getComputer, width: () => filesWidth, saveWidth: (width) => { filesWidth = width; save(); },
     changed: () => portrait.refresh() });

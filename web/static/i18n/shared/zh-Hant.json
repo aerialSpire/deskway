@@ -129,6 +129,8 @@
   "terminal.search": "搜尋",
   "terminal.send_unavailable": "沒有其他裝置使用此終端機，無法傳送。",
   "terminal.settings": "設定",
+  "terminal.shell_load_failed": "無法載入可用的 Shell。",
+  "terminal.shell_set_failed": "無法變更新終端機使用的 Shell。",
   "terminal.shortcut_conflict": "{chord} 已用於「{action}」。請換一組按鍵，或按 Esc 取消。",
   "terminal.shortcut_group.appearance": "側欄與外觀",
   "terminal.shortcut_group.edit": "剪貼簿與搜尋",
