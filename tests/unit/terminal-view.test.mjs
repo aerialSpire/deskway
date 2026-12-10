@@ -218,7 +218,6 @@ test('opened refreshes the toolbar and a picker drawn before attachment', () => 
   const first = connect();
   s.control.groups = [{ id: 'home', name: 'Home', kind: 'workspace' }];
   s.control.rows = [{ id: 7, attached: true, group: 'home' }, { id: 9, attached: false, group: 'home' }];
-  data.terminalList.expandedGroups.add('home');
   data.refreshTerminalList();
   const firstAction = () => panel.childNodes.find((node) => node.className === 'session-section')
     .childNodes.find((node) => node.className === 'terminal-group-list').childNodes[0].childNodes[1]

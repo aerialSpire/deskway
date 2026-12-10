@@ -9,7 +9,7 @@ import { connections } from '../../web/static/js/session/connections.js';
 import { WorkspaceLink } from '../../web/static/js/session/workspace-link.js';
 import { endStates, workspaceState } from '../../web/static/js/session/workspace-state.js';
 import { Computers } from '../../web/static/js/terminals/computers.js';
-import { computerList, terminalId, terminalIdentity } from '../../web/static/js/terminals/terminal-ids.js';
+import { computerList, groupId, terminalId, terminalIdentity } from '../../web/static/js/terminals/terminal-ids.js';
 import { FakePeer, fakeTimers, settle } from './connection-fakes.mjs';
 
 const pc = (id, online = true) => ({ id, online, name: id.toUpperCase(), os: 'windows', caps: [CAPS.DESK, CAPS.WORKSPACE] });
@@ -216,12 +216,12 @@ test('aggregate maps computer rows, retains saved panes, and replaces each list 
   input.message({ t: Control.TERMINAL_LIST, epoch: 'run', rev: 1, terminals: [row(2, { group: 'project' })], groups: groups.slice(1), more: false });
   env.list(otherInput, [row(1)]);
   assert.deepEqual(source.rows.map(({ id, number, group }) => [id, number, group]), [
-    [terminalId('one', 'run', 1), 1, terminalId('one', 'run', 'home')],
-    [terminalId('one', 'run', 2), 2, terminalId('one', 'run', 'project')],
-    [terminalId('two', 'run', 1), 1, terminalId('two', 'run', 'home')],
+    [terminalId('one', 'run', 1), 1, groupId('one', 'home')],
+    [terminalId('one', 'run', 2), 2, groupId('one', 'project')],
+    [terminalId('two', 'run', 1), 1, groupId('two', 'home')],
   ]);
   assert.equal(new Set(source.groups.map(({ id }) => id)).size, 4);
-  const op = { kind: 'assign', id: terminalId('one', 'run', 'project'), terminal: terminalId('one', 'run', 1) };
+  const op = { kind: 'assign', id: groupId('one', 'project'), terminal: terminalId('one', 'run', 1) };
   assert.equal(await source.control({ kind: 'group', operation: { ...op, terminal: terminalId('two', 'run', 1) } }), false);
   const control = source.control({ kind: 'group', operation: op });
   assert.deepEqual(input.sent.at(-1).op, { kind: 'assign', id: 'project', terminal: 1 });
@@ -253,13 +253,13 @@ test('aggregate maps computer rows, retains saved panes, and replaces each list 
   assert.equal(report, undefined);
 });
 
-test('list identities include the host epoch and keep terminal and group ids distinct', () => {
+test('terminal identities include the host epoch, group identities outlive it', () => {
   const snapshot = (epoch) => computerList('pc:with/slash', { epoch, terminals: [row(4, { group: '4' })], groups });
   const first = snapshot('epoch1'), second = snapshot('epoch2');
   assert.deepEqual(terminalIdentity(first.terminals[0].id), { computer: 'pc:with/slash', epoch: 'epoch1', id: 4 });
-  assert.deepEqual(terminalIdentity(first.terminals[0].group), { computer: 'pc:with/slash', epoch: 'epoch1', id: '4' });
+  assert.deepEqual(terminalIdentity(first.terminals[0].group), { computer: 'pc:with/slash', id: '4' });
   assert.notEqual(first.terminals[0].id, second.terminals[0].id);
-  assert.notEqual(first.groups[0].id, second.groups[0].id);
+  assert.equal(first.groups[0].id, second.groups[0].id);
 });
 
 test('a shown terminal binds while occupied, takes on request, and reattaches when free or reconnected', async () => {

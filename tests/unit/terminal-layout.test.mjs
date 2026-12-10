@@ -2,8 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyLayout, leaves, paneDivider, paneInDirection, reduceLayout } from '../../web/static/js/ui/terminal/shell/layout.js';
 import { chord, defaults, preferences, shellSelection, shortcutFor } from '../../web/static/js/ui/terminal/shell/settings.js';
+import { toggleFold } from '../../web/static/js/ui/terminal/terminal-groups.js';
 import { firstLayout, sidebarScope, terminalComputer } from '../../web/static/js/terminals/layout.js';
-import { terminalId } from '../../web/static/js/terminals/terminal-ids.js';
+import { groupId } from '../../web/static/js/terminals/terminal-ids.js';
 
 test('external shells append without focus and busy panes return after their tab closes', () => {
   const ordered = reduceLayout(emptyLayout(), { type: 'reconcile', rows: [{ id: 'zeta' }, { id: 'alpha' }, { id: 'beta' }] });
@@ -100,15 +101,22 @@ test('settings normalize recorded shortcuts and fall back to the shipped font', 
     assert.equal(original.bindings.move_tab_left, 'Ctrl+Shift+PageUp');
     assert.equal(original.bindings.move_tab_right, 'Ctrl+Shift+PageDown');
     assert.equal(chord({ ...key, code: 'KeyF', isComposing: true }), '');
-    const old = { family: 'Removed', bindings: { right: 'Alt+Shift+KeyD', search: original.bindings.new_tab } };
+    const old = { family: 'Removed', expandedGroups: ['ws:home'], bindings: { right: 'Alt+Shift+KeyD', search: original.bindings.new_tab } };
     const restored = preferences(old, mac, ['A Mono']);
     assert.equal(restored.family, null);
+    assert.deepEqual(restored.foldedGroups, []);
+    assert.equal(Object.hasOwn(restored, 'expandedGroups'), false);
     assert.equal(restored.bindings.right, old.bindings.right);
     assert.equal(restored.bindings.search, old.bindings.search);
     assert.equal(restored.bindings.new_tab, null);
     assert.equal(restored.bindings.next_tab, original.bindings.next_tab);
     assert.equal(preferences({ bindings: restored.bindings }, mac, []).bindings.new_tab, null);
   }
+  const ids = Array.from({ length: 257 }, (_, id) => `ws:${id}`);
+  const { foldedGroups } = preferences({ foldedGroups: ids }, false, []);
+  assert.deepEqual(foldedGroups, ids.slice(1));
+  toggleFold(foldedGroups, 'ws:new', () => assert.deepEqual(foldedGroups, [...ids.slice(2), 'ws:new']));
+  toggleFold(foldedGroups, 'ws:new', () => assert.deepEqual(foldedGroups, ids.slice(2)));
 });
 
 test('saved physical shortcuts take priority over the alternative font size keys', () => {
@@ -171,7 +179,7 @@ test('the controller starts with the most recently used free terminal and does n
 test('computer selection scopes the sidebar and splits and groups keep their own computer', () => {
   const computers = [{ id: 'a', ready: true }, { id: 'b', ready: true }, { id: 'off', ready: false }];
   const pane = { computer: 'a' };
-  const group = { computer: 'b', id: terminalId('b', 'epoch', 'group') };
+  const group = { computer: 'b', id: groupId('b', 'group') };
   const target = (options) => terminalComputer({ pane, computers, ...options });
   assert.equal(target({ scope: 'b' }), 'b');
   assert.equal(target({ scope: 'b', direction: 'right' }), 'a');

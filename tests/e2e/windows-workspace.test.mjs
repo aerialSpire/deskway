@@ -279,8 +279,7 @@ export const area = {
       await waitFor(async () => await page.v(frameCount) > pausedFrames, 'resumed desktop frames');
       h.check('Desktop, Terminal, and Files keep one peer', await page.v('window.deskwayTestPeers.length') === peers);
       await browseView(page, 'terminal');
-      await page.until('!!document.querySelector(".view-panel .terminal-group-toggle")', 'the terminal’s folder group');
-      await page.eval('document.querySelector(\'.view-panel .terminal-group-toggle[aria-expanded="false"]\')?.click()');
+      await page.until('!!document.querySelector(".view-panel .terminal-group-toggle[aria-expanded=true]")', 'the terminal’s folder group is open');
       await clickLabel(page, '.view-panel .view-row button', t('terminal.return'));
       await page.until('(' + terminal + ').includes("deskway-ready")', 'terminal replay after changing views');
       h.check('the selected shell output survives switching views', true);

@@ -1206,9 +1206,7 @@ test('list switching shows progress immediately and rows stay in their folder se
   const labels = () => page.eval(`[...document.querySelectorAll(${lit(groupedRows + ' .view-row > button:first-of-type')})]
     .map((button) => button.getAttribute('aria-label'))`);
   const returnLabel = (id) => tText('terminal.return') + ' · ' + tText('terminal.numbered', { id });
-  assert.deepEqual(await labels(), [7, 8].map(returnLabel));
-  assert.equal(await page.eval(`document.querySelector(${lit(toggle)}).getAttribute('aria-expanded')`), 'false');
-  await page.eval(`document.querySelector(${lit(toggle)}).click()`);
+  assert.equal(await page.eval(`document.querySelector(${lit(toggle)}).getAttribute('aria-expanded')`), 'true');
   assert.deepEqual(await labels(), [2, 7, 8].map(returnLabel));
   assert.equal(await page.eval(`document.querySelectorAll(${lit(groupedRows + ' > .list:not(section)')}).length`), 0);
   await page.eval(`fixture.launchMessage(${lit({ ...grouped, rev: 2,
@@ -2249,11 +2247,12 @@ test('the controller applies grouped revisions and offers group actions', { time
   const group = `${container} [data-group="${custom.id}"]`;
   const toggle = group + ' .terminal-group-toggle';
   const expanded = () => page.eval(`document.querySelector(${lit(toggle)}).getAttribute('aria-expanded')`);
-  const stored = () => page.eval("JSON.parse(localStorage.getItem('deskway.terminalGroupsExpanded.fixture'))");
+  const stored = () => page.eval("JSON.parse(localStorage.getItem('deskway.terminalGroupsFolded.fixture'))");
   const press = (selector) => page.eval(`document.querySelector(${lit(selector)}).click()`);
   for (const [lang, width, height] of [['en', 390, 844], ['zh-Hans', 844, 390], ['zh-Hant', 390, 844]]) {
     await page.metrics(width, height, true);
     await load({ attach: true, lang });
+    if (lang === 'en') await page.eval(`localStorage.setItem('deskway.terminalGroupsExpanded.fixture', ${lit(lit([workspace.id]))})`);
     await page.eval('fixture.openPanel()');
     await message({ t: 'terminal-list', rev: 1, more: true, groups, terminals: [] });
     assert.equal(await page.eval(`!!document.querySelector(${lit(container)})`), false);
@@ -2279,12 +2278,7 @@ test('the controller applies grouped revisions and offers group actions', { time
     assert.equal(summary[0][2], summary[1][2], lang);
     assert.equal(await page.eval(`document.querySelector(${lit(group + ' .terminal-group-alerts')}).textContent`),
       '· ' + WEB_TEXTS[lang]['terminal.groupAlerts.one'].replace('{count}', '1'));
-    assert.equal(await expanded(), lang === 'en' ? 'false' : 'true');
-    if (lang === 'en') {
-      assert.equal(await page.eval(`!!document.querySelector(${lit(group + ' .view-row')})`), false);
-      await press(toggle);
-      assert.deepEqual(await stored(), [homeGroup.id, custom.id]);
-    }
+    assert.equal(await expanded(), 'true');
     const disclosure = await page.eval(`Array.from(document.querySelectorAll(${lit(container + ' .terminal-group-header')}), (header) => {
       const button = header.querySelector('.terminal-group-toggle');
       const rect = button.getBoundingClientRect();
@@ -2413,12 +2407,15 @@ test('the controller applies grouped revisions and offers group actions', { time
   assert.equal(await page.eval(updatedTitle('Build finished')), true);
   await press(toggle);
   assert.equal(await page.eval(`!!document.querySelector(${lit(group + ' .view-row')})`), false);
-  assert.deepEqual(await stored(), [homeGroup.id]);
+  assert.deepEqual(await stored(), [custom.id]);
   await load({ attach: true });
   await page.eval('fixture.openPanel()');
   await message({ t: 'terminal-list', rev: 1, more: false, groups, terminals: rows });
   assert.equal(await expanded(), 'false');
-  await press(toggle);
+  await message({ t: 'terminal-list', rev: 2, more: false, groups: [workspace], terminals: [rows[1]] });
+  assert.equal(await page.eval(`!!document.querySelector(${lit(group)})`), false);
+  await message({ t: 'terminal-list', rev: 3, more: false, groups, terminals: rows });
+  assert.equal(await expanded(), 'false');
   await press(group + ' .terminal-group-header .btn[title]');
   await page.eval('fixture.openChannel()');
   await page.until(`fixture.frames.some((frame) => frame.t === 'open' && frame.new && frame.group === ${lit(custom.id)})`, 'new terminal in group');
@@ -2615,13 +2612,12 @@ test('terminal status ticks keep keyed rows, group headers, and animations', { t
       : page.eval(`fixture.hostMessage(${lit({ t: 'terminal-list', rev: ++rev, more: false, groups, terminals })})`);
     if (host) {
       await loadHost('terminal', 'en', 1180, 720);
-      await page.eval(`initShell({ saved: ${lit({ version: 1, prefs: { expandedGroups: [group.id] } })}, minWidth: 640 })`);
+      await page.eval('initShell({ minWidth: 640 })');
     } else {
       await load({ attach: true });
       await page.eval('fixture.openPanel()');
     }
     await sendRows(rows);
-    if (!host) await page.eval(`document.querySelector('${section} .terminal-group-toggle').click()`);
     const row = section + ' ' + (host ? '.group-sidebar-row' : '.view-row');
     const header = section + ' ' + (host ? '.group-sidebar-header' : '.terminal-group-header');
     if (host) {
@@ -2730,7 +2726,7 @@ test('terminal status slots keep host row labels and controller status text alig
     { id: 12 },
   ].map((row) => ({ ...row, attached: false, since: 1, left: 2, name: 'Desktop', group: group.id, title: 'Shell' }));
   await loadShell({ lang: 'zh-Hans', width: 1180, height: 720,
-    shell: { saved: { version: 1, prefs: { expandedGroups: [group.id] } }, minWidth: 640 }, rows, groups });
+    shell: { minWidth: 640 }, rows, groups });
   const host = await page.eval(`Array.from(document.querySelectorAll('.group-sidebar-terminal'), (row) => {
     const icon = row.querySelector('.sidebar-app-icon').getBoundingClientRect();
     const badge = row.querySelector('.sidebar-badge');
@@ -2745,8 +2741,7 @@ test('terminal status slots keep host row labels and controller status text alig
   const home = { id: 99, attached: false, since: 1, left: 3, name: 'Desktop', group: homeGroup.id };
   await page.eval(`fixture.openPanel(); fixture.hostMessage(${lit({ t: 'terminal-list', rev: 1, more: false, groups, terminals: [...rows, home] })})`);
   const section = `.terminal-group-section[data-group="${group.id}"]`;
-  await page.until(`!!document.querySelector('${section} .terminal-group-toggle')`, 'controller group header');
-  await page.eval(`document.querySelector('${section} .terminal-group-toggle').click()`);
+  await page.until(`!!document.querySelector('${section} .terminal-row-status')`, 'controller group rows');
   const controller = await page.eval(`Array.from(document.querySelectorAll('${section} .terminal-row-status > .terminal-progress'), (slot) => {
     const label = slot.nextElementSibling;
     return { tone: slot.dataset.tone, text: label.getBoundingClientRect().left, width: slot.getBoundingClientRect().width };
@@ -2763,10 +2758,9 @@ test('host icon chips show terminal details on hover and keyboard focus without 
   const row = { id: 8, attached: true, here: false, name: 'Alex', custom_name: 'Build console',
     group: group.id, title: 'Compiler', status: { plugin: 'Build', state: 'working' } };
   const chip = '[data-group-terminal="8"]';
-  const prefs = { expandedGroups: [group.id] };
   const setStatus = (row) => page.eval(`setTerminalStatus(${lit([row])}, false, 'epoch', ${lit([homeGroup, group])})`);
   await loadHost('terminal', 'en', 1180, 720);
-  await page.eval(`initShell({ saved: ${lit({ version: 1, prefs })}, minWidth: 640 })`);
+  await page.eval('initShell({ minWidth: 640 })');
   await setStatus(row);
   const lines = (selector) => page.eval(`Array.from(document.querySelectorAll(${lit(selector + ' .terminal-row-content > *')}),
     (line) => [line.textContent, line.getBoundingClientRect().height])`);
@@ -3170,7 +3164,7 @@ test('host terminal row actions share their box, spacing and alignment', { timeo
       headerButtons: head.querySelectorAll('button').length };
   })()`;
   for (const mac of [false, true]) await t.test(mac ? 'macOS chrome' : 'Windows chrome', async () => {
-    await loadShell({ width: 1180, height: 720, shell: { mac, saved: { version: 1, prefs: { expandedGroups: [group.id] } },
+    await loadShell({ width: 1180, height: 720, shell: { mac,
       inset: mac ? 72 : 0, minWidth: 640 }, rows, groups: [custom, group, homeGroup] });
     await hover(page, '#panes');
     await page.until("document.querySelector('#tabs .tab').getBoundingClientRect().left === $('group-sidebar').getBoundingClientRect().right", 'first tab aligned with the sidebar');
@@ -3267,8 +3261,7 @@ test('host terminal drags show and send positional group drops from both sources
     const source = surface === 'sidebar' ? button(1) : '#panes .pane-label .pane-number';
     await t.test(`${chrome} ${surface}`, async () => {
       await loadHost('terminal', lang, width, height, dropShots ? 2 : 1);
-      const prefs = { expandedGroups: [current.id, destination.id, own.id, foreign.id] };
-      await page.eval(`initShell({ mac: ${lit(mac)}, saved: ${lit({ version: 1, prefs })}, inset: ${lit(mac ? 72 : 0)}, minWidth: 640 })`);
+      await page.eval(`initShell({ mac: ${lit(mac)}, inset: ${lit(mac ? 72 : 0)}, minWidth: 640 })`);
       await status(rows);
       const cursors = () => page.eval(`[${lit(button(1))}, ${lit('#panes .pane-label')}, ${lit('#tabs [role=tab]')},
         ${lit('#gear')}, ${lit('.group-sidebar-row')}, ${lit('#group-sidebar-divider')}]
@@ -3451,7 +3444,7 @@ test('host pane drop zones use thirds, label the outcome and explain refused dro
     const shot = (name, info) => saveDropShot(page, `d6-${chrome}-${name}`, width, height, info);
     const mount = async () => {
       await loadShell({ lang, width, height, scale: dropShots ? 2 : 1,
-        shell: { mac, saved: { version: 1, epoch: 'epoch', layout, prefs: { expandedGroups: [homeGroup.id] } }, inset: mac ? 72 : 0 }, rows, groups: [homeGroup] });
+        shell: { mac, saved: { version: 1, epoch: 'epoch', layout }, inset: mac ? 72 : 0 }, rows, groups: [homeGroup] });
       await page.eval("window.dropOverlay = $('pane-drop-preview')");
     };
     const check = ({ info }, zone, key, reason) => {
@@ -3539,8 +3532,7 @@ test('controller terminal lists preserve host member order through revisions', {
   const numbers = (selector) => page.eval(`Array.from(document.querySelectorAll(${lit(selector)}), (el) => Number(el.textContent.slice(1)))`);
   await page.eval('fixture.openPanel()');
   await publish(1, [...entries([3, 1, 2], group.id), ...entries([8, 5], homeGroup.id)]);
-  await page.until("!!document.querySelector('.terminal-group-toggle')", 'group header');
-  await page.eval("document.querySelector('.terminal-group-toggle[aria-expanded=false]')?.click()");
+  await page.until("!!document.querySelector('.terminal-group-body .view-row')", 'group rows');
   assert.deepEqual(await numbers(named), [3, 1, 2]);
   await page.eval("window.orderedRow = document.querySelector('.terminal-group-body .view-row')");
   await publish(2, [...entries([2, 3], group.id), ...entries([8, 1, 5], homeGroup.id)]);
@@ -3557,7 +3549,7 @@ test('controller terminal lists preserve host member order through revisions', {
 
 test('sidebar card fill appears on hover or selection and fills the whole row on press', { timeout: 30000 }, async (t) => {
   const { page, loadHost, loadShell } = await launch(t);
-  await loadShell({ width: 1060, height: 540, shell: { minWidth: 640, saved: { version: 1, prefs: { expandedGroups: [homeGroup.id] } } },
+  await loadShell({ width: 1060, height: 540, shell: { minWidth: 640 },
     rows: [{ id: 1, here: true }, { id: 2, here: true }], groups: [homeGroup] });
   for (const id of [1, 2]) {
     const selector = `[data-group-terminal="${id}"]`;
@@ -3616,17 +3608,14 @@ test('the host sidebar folds groups in place and respects reduced motion', { tim
         const { x, y } = fold.button.querySelector('bdi').getBoundingClientRect();
         return [x, y];
       })()`);
-      const foldedNamePosition = await namePosition();
-      assert.deepEqual(await page.eval(state), [true, true, 'false', true, 0]);
+      const openNamePosition = await namePosition();
+      const initial = await page.eval(state);
+      assert.deepEqual(initial.slice(0, 4), [true, true, 'true', false]);
+      assert.ok(initial[4] > 0);
       assert.equal(await page.eval("fold.button.querySelectorAll('svg').length"), 0, 'the group name is the disclosure button');
       assert.equal(await page.eval(`fold.button.closest('.group-sidebar-header').getBoundingClientRect().top -
-        $('group-sidebar-scroll').getBoundingClientRect().top`), 4, 'the first folded header has room to paint its top edge');
-      const colors = await page.eval(`(() => {
-        const style = (el) => { const css = getComputedStyle(el); return [css.backgroundColor, css.borderTopColor]; };
-        return [style(fold.button.closest('.group-sidebar-header')), style(fold.row.parentElement)];
-      })()`);
-      assert.deepEqual(colors[0], colors[1], 'the folded group uses the selected terminal surface');
-      for (const opening of [true, false]) {
+        $('group-sidebar-scroll').getBoundingClientRect().top`), 4, 'the first header has room to paint its top edge');
+      for (const opening of [false, true, false]) {
         const motion = await page.eval(`(() => {
           fold.button.click();
           fold.body.getBoundingClientRect();
@@ -3641,7 +3630,7 @@ test('the host sidebar folds groups in place and respects reduced motion', { tim
         const settled = await page.eval(state);
         assert.deepEqual(settled.slice(0, 4), [true, true, String(opening), !opening]);
         assert.equal(settled[4] > 0, opening);
-        assert.deepEqual(await namePosition(), foldedNamePosition, 'group text stays in place as the card opens or closes');
+        assert.deepEqual(await namePosition(), openNamePosition, 'group text stays in place as the card opens or closes');
         if (opening) assert.deepEqual(await page.eval(`(() => {
           const section = fold.section.getBoundingClientRect();
           const card = fold.row.closest('.group-sidebar-row').getBoundingClientRect();
@@ -3651,7 +3640,14 @@ test('the host sidebar folds groups in place and respects reduced motion', { tim
           return [card.left - section.left, section.right - card.right,
             getComputedStyle(items).borderInlineStartWidth, card.top - clip.top, clip.bottom - last.bottom];
         })()`), [0, 0, '0px', 4, 4]);
-        assert.deepEqual(await page.eval("bridge.findLast(({ cmd }) => cmd === 'save').state.prefs.expandedGroups"), opening ? [group.id] : []);
+        else {
+          const colors = await page.eval(`(() => {
+            const style = (el) => { const css = getComputedStyle(el); return [css.backgroundColor, css.borderTopColor]; };
+            return [style(fold.button.closest('.group-sidebar-header')), style(fold.row.parentElement)];
+          })()`);
+          assert.deepEqual(colors[0], colors[1], 'the folded group uses the selected terminal surface');
+        }
+        assert.deepEqual(await page.eval("bridge.findLast(({ cmd }) => cmd === 'save').state.prefs.foldedGroups"), opening ? [] : [group.id]);
       }
       const border = "getComputedStyle($('group-toggle')).borderTopColor";
       for (const width of [COMPACT_RAIL, 240]) {
@@ -3712,11 +3708,9 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll(${lit(folderSections)}), (section) => section.dataset.group)`),
     groups.map(({ id }) => id));
   assert.equal(await page.eval(`document.querySelector(${lit(sidebarRow(1))}).closest('section').dataset.group`), homeGroup.id);
-  assert.equal(await expanded(), 'false');
-  assert.equal(await groupRowAvailable(), false);
-  assert.equal(await page.eval(`document.querySelector(${lit(header + ' .terminal-group-count')}).textContent`), '0/1');
-  await toggleGroup();
   assert.equal(await expanded(), 'true');
+  assert.equal(await groupRowAvailable(), true);
+  assert.equal(await page.eval(`document.querySelector(${lit(header + ' .terminal-group-count')}).textContent`), '0/1');
   const progress = sidebarRow(2) + ' .sidebar-badge';
   assert.equal(await page.eval(`document.querySelector(${lit(progress)}).dataset.tone`), 'accent');
   const menu = '#group-sidebar-list .group-sidebar-row [role=menu]:popover-open';
@@ -3779,6 +3773,7 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
     .map((item) => item.textContent.trim())`);
   const fromRightClick = await groupMenuItems();
   await page.eval('document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))');
+  await hover(page, customHeader);
   await click(page, await centre(page, customHeader + ' .group-sidebar-heading-actions .dropdown > button'));
   assert.equal(await page.eval(`document.querySelector(${lit(customHeader + ' .group-sidebar-heading-actions .dropdown > button')}).getAttribute('aria-expanded')`), 'true');
   assert.deepEqual(await groupMenuItems(), fromRightClick);
@@ -3841,16 +3836,14 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   assert.equal(await page.eval(`document.querySelector(${lit(header)}).getAttribute('aria-current')`), 'true');
   assert.equal(await groupRowAvailable(), false);
   assert.deepEqual(await visible(), [2]);
-  assert.deepEqual(await page.eval("bridge.findLast((message) => message.cmd === 'save').state.prefs.expandedGroups"), []);
+  assert.deepEqual(await page.eval("bridge.findLast((message) => message.cmd === 'save').state.prefs.foldedGroups"), ['ws:app']);
   await toggleGroup();
   const target = await page.eval(`(() => {
     const rect = document.querySelector('#panes [data-pane-id="2"]').getBoundingClientRect();
     return [rect.left + 15, rect.top + rect.height / 2];
   })()`);
   const homeToggle = '[data-group="ws:home"] .terminal-group-toggle';
-  assert.equal(await page.eval(`document.querySelector(${lit(homeToggle)}).getAttribute('aria-expanded')`), 'false');
-  await page.eval(`document.querySelector(${lit(homeToggle)}).click()`);
-  await page.until(`!document.querySelector(${lit(sidebarRow(1))}).closest('.group-sidebar-body').getAnimations().length`, 'home group unfolds');
+  assert.equal(await page.eval(`document.querySelector(${lit(homeToggle)}).getAttribute('aria-expanded')`), 'true');
   await pointer('mousePressed', await centre(page, sidebarRow(1)));
   assert.equal(await page.eval("$('pane-drag-item').hidden"), true);
   await pointer('mouseMoved', target);
@@ -3875,19 +3868,22 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   await pointer('mouseReleased', target);
   assert.equal(await page.eval("$('pane-drag-item').hidden"), true);
   assert.deepEqual(await visible(), [1, 2]);
+  await toggleGroup();
   await click(page, await centre(page, '#group-toggle'));
   const saved = await page.eval("bridge.findLast((message) => message.cmd === 'save').state");
   assert.equal(saved.prefs.groupsExpanded, false);
-  assert.deepEqual(saved.prefs.expandedGroups, ['ws:app', homeGroup.id]);
+  assert.deepEqual(saved.prefs.foldedGroups, ['ws:app']);
   assert.equal(saved.lastShown[2], 6);
   await loadHost('terminal', 'zh-Hant', 1024, 600);
   await mount(saved);
   assert.equal(await page.eval("$('group-toggle').getAttribute('aria-expanded')"), 'false');
   await page.eval("$('group-toggle').click()");
-  assert.equal(await expanded(), 'true');
-  assert.equal(await page.eval(`!!document.querySelector(${lit(sidebarRow(2))})`), true);
-  await page.eval(`setTerminalStatus(${lit([rows[0]])}, false, 'epoch', ${lit(groups)})`);
+  assert.equal(await expanded(), 'false');
+  assert.equal(await groupRowAvailable(), false);
+  await page.eval(`setTerminalStatus(${lit([rows[0]])}, false, 'epoch', ${lit([homeGroup])})`);
   assert.deepEqual(await page.eval("bridge.findLast((message) => message.cmd === 'save').state.lastShown"), {});
+  await page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit(groups)})`);
+  assert.equal(await expanded(), 'false');
   await loadHost('terminal', 'zh-Hans', 800, 600);
   await mount();
   assert.equal(await page.eval("$('group-toggle').getAttribute('aria-expanded')"), 'false');
@@ -3944,7 +3940,7 @@ test('the host uses grouped shortcuts and keeps the split layout when zooming a 
     ...(i === 1 ? { program: 'claude-code' } : {}) }));
   const tree = { direction: 'right', ratio: .5, first: '1', second: '2' };
   const layout = { tabs: [{ id: '1', focus: '1', tree }, { id: '3', focus: '3', tree: '3' }], selected: '1', waiting: [] };
-  const saved = { version: 1, epoch: 'epoch', prefs: { groupsExpanded: true, expandedGroups: [groups[0].id] }, layout };
+  const saved = { version: 1, epoch: 'epoch', prefs: { groupsExpanded: true }, layout };
   const keys = (code, modifiers) => page.eval(`document.dispatchEvent(new KeyboardEvent('keydown', ${lit({
     code, ...modifiers, bubbles: true, cancelable: true,
   })}));`);
@@ -4079,7 +4075,7 @@ test('the host sidebar cycles group and status views and keeps the compact contr
   }));
   const mount = (width, prefs = {}, appearance = 'system') => loadShell({ width, height: 530,
     shell: { saved: { version: 1, prefs }, minWidth: 640, appearance }, rows, groups });
-  await mount(1200, { expandedGroups: [groups[1].id] }, 'dark');
+  await mount(1200, { foldedGroups: [groups[0].id] }, 'dark');
   // P11 checks where New group sits in the footer.
   assert.deepEqual(await page.eval(`(() => {
     const a = $('group-view-mode').getBoundingClientRect(), b = $('group-toggle').getBoundingClientRect();
@@ -4213,7 +4209,7 @@ test('the host sidebar cycles group and status views and keeps the compact contr
   assert.equal(await page.eval(`${workingHeading}.nextElementSibling.inert`), true);
   const foldedPrefs = await page.eval("bridge.findLast(m => m.cmd === 'save').state.prefs");
   assert.deepEqual(foldedPrefs.collapsedStatuses, ['working']);
-  assert.deepEqual(foldedPrefs.expandedGroups, [groups[1].id]);
+  assert.deepEqual(foldedPrefs.foldedGroups, [groups[0].id]);
   assert.deepEqual(await headingGeometry(workingHeading), workingOpen);
   assert.equal(await page.eval(`${workingHeading}.querySelector('.group-sidebar-heading-actions')`), null);
   await mount(1200, foldedPrefs, 'dark');
@@ -4292,7 +4288,7 @@ test('single-line sidebar rows use the pane title and share their controls with 
   const mount = (prefs) => loadShell({ width: 1150, height: 620,
     shell: { saved: { version: 1, prefs }, home: 'C:/Work', minWidth: 640 }, rows: [row], groups: [homeGroup, group] });
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-  await mount({ groupsExpanded: true, expandedGroups: [group.id] });
+  await mount({ groupsExpanded: true });
   assert.deepEqual(await page.eval(`[...document.querySelector('.group-sidebar-footer').children].map(el => el.id)`),
     ['group-create', 'group-view-mode', 'group-single-line', 'group-toggle']);
   await page.eval(`window.rowMenu = document.querySelector('.group-sidebar-row .terminal-actions button');
@@ -4366,7 +4362,7 @@ test('the Shell follows system appearance and keeps the add-group action outside
   const group = { id: 'custom:review', name: 'Review', kind: 'custom' };
   const rows = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, here: true, attached: true, group: group.id }));
   const media = (value) => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] });
-  const mount = (saved = { version: 1, prefs: { expandedGroups: [group.id] } }, appearance = 'system') => loadShell({
+  const mount = (saved = null, appearance = 'system') => loadShell({
     width: 1140, height: 610, shell: { saved, minWidth: 640, appearance }, rows, groups: [group] });
   const theme = 'document.documentElement.dataset.theme';
   const colors = () => page.eval(`(() => {

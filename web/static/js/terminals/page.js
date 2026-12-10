@@ -9,6 +9,7 @@ import { openComputerWindow, pageUrl } from '../windows.js';
 import { connectionDeps } from '../session/connection-deps.js';
 import { WorkspaceAccessCard } from '../ui/terminal/workspace-access.js';
 import { terminalUrl } from '../ui/terminal/terminal-interaction.js';
+import { foldedIds } from '../ui/terminal/terminal-groups.js';
 import { terminalPath, terminalPathActions } from '../ui/terminal/terminal-path.js';
 import { noteButton, noteCard } from '../ui/progress.js';
 import { shellWorkspace } from '../ui/terminal/shell/workspace.js';
@@ -69,8 +70,8 @@ export function mountTerminals({ account, observe, deps }) {
   let selection = typeof saved?.computer === 'string' ? saved.computer : null;
   let filesWidth = Number.isFinite(saved?.filesWidth) ? saved.filesWidth : null;
   let layoutState = saved?.workspace?.version === 1 ? saved.workspace : undefined;
-  const folded = new Set(Array.isArray(saved?.folded) ? saved.folded : []);
-  const save = () => store.set(key, JSON.stringify({ workspace: layoutState, computer: selection, filesWidth, folded: [...folded] }));
+  const folded = foldedIds(saved?.folded);
+  const save = () => store.set(key, JSON.stringify({ workspace: layoutState, computer: selection, filesWidth, folded }));
   const source = new Computers({ deps, observeDevices: observe, onOffer: (link, message) => files.fileOffer(link, message) });
   if (Array.isArray(layoutState?.layout?.tabs)) {
     const ids = [];
