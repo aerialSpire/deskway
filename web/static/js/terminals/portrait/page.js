@@ -33,6 +33,7 @@ export function portraitPages({ root, source, files, getWorkspace, input, folded
     'aria-label': t('terminal.portrait.overview'), onclick: () => {
       overview.show(row);
       page = 'overview';
+      getWorkspace().render();
       refresh();
     } });
   const menu = dropdown('portrait-terminal', button(ICONS.more, t('terminal.portrait.actions')), (item) => [
@@ -125,9 +126,12 @@ export function portraitPages({ root, source, files, getWorkspace, input, folded
     refresh();
   }
 
-  function returnHome() {
+  function returnHome() { choose(focused); }
+
+  function choose(pane) {
     page = fromActivity ? 'activity' : 'home';
-    getWorkspace().release(focused);
+    getWorkspace().release(pane);
+    getWorkspace().render();
     refresh();
   }
 
@@ -141,7 +145,7 @@ export function portraitPages({ root, source, files, getWorkspace, input, folded
       case 'menu': closeDropdown(); local?.interaction?.closeMenu(); bar.hideSoon(1500); break;
       case 'keyboard': input.closeKeyboard(); break;
       case 'files': files.hide(); refresh(); break;
-      case 'overview': page = 'terminal'; refresh(); break;
+      case 'overview': page = 'terminal'; getWorkspace().render(); refresh(); break;
       case 'terminal': returnHome(); break;
       case 'search': home.closeSearch(); break;
       case 'activity': page = 'home'; refresh(); break;
@@ -151,7 +155,8 @@ export function portraitPages({ root, source, files, getWorkspace, input, folded
   }
 
   header.hidden = bar.tab.hidden = tray.hidden = true;
-  return { back, refresh,
+  return { back, refresh, choose,
+    paneTree: (tree, focus) => !portrait ? tree : page === 'terminal' ? focus : undefined,
     focus(selection) {
       const previous = focused;
       ({ pane: focused, row } = selection);

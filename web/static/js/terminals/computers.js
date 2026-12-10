@@ -1,7 +1,7 @@
 import { Control, PROTOCOL_VERSION } from '../proto.js';
 import { supportsWorkspace, WorkspaceLink } from '../session/workspace-link.js';
-import { computerList, terminalIdentity } from './terminal-ids.js';
-import { TerminalStream } from './terminal-stream.js';
+import { computerList, terminalId, terminalIdentity } from './terminal-ids.js';
+import { TerminalStream } from '../session/terminal-stream.js';
 
 export class Computers {
   constructor({ deps, observeDevices, onOffer }) {
@@ -110,13 +110,17 @@ export class Computers {
     entry.link.stop();
   }
 
-  open({ id, group, computer, size }) {
+  open({ id, group, computer, size, shown }) {
     const identity = terminalIdentity(id ?? group);
     const entry = this.entries.get(identity?.computer ?? computer);
     if (!entry || (id != null && typeof identity?.id !== 'number') || (group != null && typeof identity?.id !== 'string')) return;
-    const stream = new TerminalStream({ link: entry.link, epoch: identity?.epoch,
-      number: id == null ? null : identity.id, group: group == null ? undefined : identity.id, size,
-      remove: (stream) => entry.streams.delete(stream) });
+    const stream = new TerminalStream({ workspace: () => entry.link.channel,
+      connected: () => entry.link.state.state === 'ready', wanted: () => true, watching: shown,
+      target: id == null ? null : identity.id, group: group == null ? undefined : identity.id,
+      listed: true, epoch: identity?.epoch, timers: this.deps.timers,
+      identify: ({ id, shell }) => ({ id: terminalId(entry.link.device.id, stream.epoch, id), number: id, shell }),
+      events: { prepare: size, close: () => entry.streams.delete(stream) } });
+    stream.link = entry.link;
     entry.streams.add(stream);
     return stream;
   }

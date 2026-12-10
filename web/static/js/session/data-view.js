@@ -67,7 +67,7 @@ export class DataView {
   get canShowDesktop() {
     return this.s.mode === 'unified' && (this.s.caps ? this.s.hasCap(CAPS.DESK) : this.s.device.caps?.includes(CAPS.DESK));
   }
-  get hasTerminal() { return this.terminal.opened || !!this.terminal.stream?.attached; }
+  get hasTerminal() { return this.terminal.attachment.opened || this.terminal.attachment.attached; }
   get keeps() { return this.terminal.keeps; }
   get canClose() { return this.terminal.canClose; }
   get controlsReady() { return !this.workspaceBlocked && !this.filesVisible && this.terminal.controlsReady; }
@@ -84,11 +84,11 @@ export class DataView {
 
   show(view) {
     if (this.currentView === 'terminal' && view !== 'terminal') {
-      this.terminal.pauseOpening();
       if (this.s.mode === 'unified') this.terminal.suspend();
       else this.terminal.closeTerminalTools();
     }
     this.currentView = view;
+    this.terminal.pauseOpening();
     const blocked = this.workspaceBlocked;
     const files = this.filesVisible && !blocked;
     this.accessCard?.show(this.access, view !== 'desktop');
@@ -377,7 +377,6 @@ export class DataView {
   }
 
   keyboardSink() { return this.terminal.keyboardSink(); }
-  useChannels(channels) { if (channels.terminal) this.terminal.useChannels(channels); }
 
   applyCaps() {
     if (!this.s.hasCap(CAPS.SHELLS)) this.clearShellSettings();

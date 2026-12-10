@@ -1,7 +1,6 @@
 import { fitTerminal, mountTerminal, terminalRenderer } from '../terminal-emulator.js';
 import { h, ICONS, svg } from '../dom.js';
 import { t } from '../i18n.js';
-import { onProgramCopy } from '../terminal-clipboard.js';
 import { terminalFont } from '../terminal-font.js';
 import { installTerminalLinks } from '../session/terminal-interaction.js';
 import { holdToOpen } from '../views/hold-menu.js';
@@ -75,6 +74,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
   function fit(pane) {
     if (pane.touch?.holdingOutput || !fitTerminal(pane.screen, pane.fit)) return;
     pane.terminal?.resize({ rows: pane.term.rows, cols: pane.term.cols });
+    if (pane.touch?.revealPhase === 'rendering') pane.term.refresh(0, pane.term.rows - 1);
   }
 
   function paneNotice(pane, text, actions = []) {
@@ -88,18 +88,19 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
   function mount(pane) {
     if (search.term === pane.term) search.close();
     pane.terminalLinks?.dispose();
-    pane.touch?.destroy();
-    if (!pane.touch) pane.term?.dispose();
+    const dimensions = pane.touch && pane.term ? { rows: pane.term.rows, cols: pane.term.cols } : undefined;
+    pane.touch?.closeTerminalTools();
+    pane.term?.dispose();
     const { term, fitter } = mountTerminal(pane.screen, { family: prefs().family, shippedFont: pane.shippedFont,
-      size: prefs().size, scrollback: prefs().scrollback, paletteRoot: document.body,
-      scrollbar: true, rightClickSelectsWord: false, WebglAddon: pane.WebglAddon });
+      size: prefs().size, scrollback: prefs().scrollback, dimensions, paletteRoot: document.body,
+      scrollbar: true, rightClickSelectsWord: false, WebglAddon: pane.WebglAddon,
+      programCopy: { live: () => pane.term === term && pane.terminal.running, copy: (text) => env.programCopy(pane, text) },
+    });
     sample.style.fontFamily = term.options.fontFamily;
     paintTerminalGutters(term);
     Object.assign(pane, { term, fit: fitter, terminalLinks: undefined });
-    onProgramCopy(term, () => pane.terminal?.running, (text) => env.programCopy(pane, text));
-    pane.touch = env.paneMounted?.(pane, { fit: () => fit(pane),
-      mouseLinks: () => localTerminalLinks(pane.screen, term, env) });
-    if (!pane.touch) pane.terminalLinks = localTerminalLinks(pane.screen, term, env);
+    if (pane.touch) env.paneMounted(pane, () => localTerminalLinks(pane.screen, term, env));
+    else pane.terminalLinks = localTerminalLinks(pane.screen, term, env);
     term.onSelectionChange(() => { if (menuPane === pane) contextMenu.refresh(); });
     if (!pane.touch) {
       term.onData((value) => pane.terminal?.send(encoder.encode(value)));
@@ -119,7 +120,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     const screen = h('div', { class: 'emulator' });
     // The screen turns inert while taken, so the overlay is its sibling, not its child.
     const el = h('section', { class: 'pane' }, label, h('div', { class: 'pane-body' }, screen, overlay));
-    const pane = { id, target, provisional: id === null, el, label, screen, overlay, who, button };
+    const pane = { id, target, provisional: !!target, el, label, screen, overlay, who, button };
     screen.addEventListener('focusin', () => {
       pane.terminal.seen();
     });
@@ -149,8 +150,23 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
         return mount(pane);
       });
     }
-    pane.terminal = source.open({ id: target ? null : id, group: target?.group, computer: target?.computer, size: prepare });
+    pane.terminal = source.open({ id: target ? null : id, group: target?.group, computer: target?.computer,
+      shown: () => pane.el.isConnected, size: prepare });
+    pane.touch = env.paneCreated?.(pane, {
+      fit: () => fit(pane), retry: () => pane.terminal.retry(), choose: () => env.chooseTerminal(pane),
+      take: () => actions.take(pane),
+    });
     pane.terminal.on({
+      reset() { pane.touch?.notices.showStatus(); },
+      leaving() { pane.touch?.closeTerminalTools(); },
+      drain(done) { return pane.touch?.drainOutput(done); },
+      changed() {
+        if (!pane.touch) return;
+        updateNotices(pane);
+        events.changed(pane, 'progress');
+      },
+      refused() { pane.touch?.notices.updateRefusal(); },
+      choose() { env.chooseTerminal(pane); },
       bound(result) {
         pane.provisional = false;
         pane.number = result.number;
@@ -158,15 +174,17 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
         events.bound(pane, result.id);
         if (pane.takeOnBind) { pane.takeOnBind = false; actions.take(pane); }
       },
-      attached() {
+      attached(anchor) {
         clearError(pane);
         fit(pane);
-        events.changed(pane, 'attached');
+        if (!pane.touch) { events.changed(pane, 'attached'); return; }
+        pane.touch.revealOutput(pane.terminal, anchor, () => events.changed(pane, 'attached'));
       },
       taken() { clearError(pane); events.ended(pane, 'taken'); },
       ended() { clearError(pane); events.ended(pane); },
       disconnected() { if (!pane.errorNotice) events.ended(pane, 'disconnected'); },
       failed(why) {
+        if (pane.touch) { updateNotices(pane); return; }
         pane.errorNotice?.remove();
         pane.retryButton = h('button', { class: 'btn compact', type: 'button' }, t('local.retry'));
         pane.retryButton.onclick = () => actions.retry(pane);
@@ -189,6 +207,13 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     return pane;
   }
 
+  function updateNotices(pane) {
+    const { notices } = pane.touch;
+    if (!notices.showWaiting()) notices.stopWaiting();
+    notices.updateEarlier();
+    notices.refreshStatus();
+  }
+
   function clearError(pane) {
     pane.errorNotice?.remove();
     pane.errorNotice = undefined;
@@ -204,7 +229,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     env.paneRemoved?.(pane);
     pane.terminal.close();
     pane.terminalLinks?.dispose();
-    if (pane.touch) pane.touch.destroy();
+    if (pane.touch) { pane.touch.notices.stopWaiting(); pane.touch.destroy(); }
     else pane.term?.dispose();
     pane.headingSize?.disconnect();
     pane.el.remove();
@@ -219,6 +244,10 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     pane.overlay.hidden = !taken || !!blocked;
     pane.who.textContent = row ? t('terminal.window_using', { device: row.name, id: row.number }) : '';
     pane.button.textContent = t('terminal.window_take');
+    if (pane.touch) {
+      pane.touch.notices.updateRefusal();
+      updateNotices(pane);
+    }
     pane.label.hidden = !visible;
     if (visible) renderPaneHeading(pane, row);
     return regained;

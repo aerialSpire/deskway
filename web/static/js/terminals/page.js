@@ -239,7 +239,7 @@ export function mountTerminals({ account, observe, deps }) {
     computerTag,
     labelComputer: (tag, row) => labelComputerTag(tag, getComputer(row?.computer)),
     updatePane(pane, row) {
-      const link = source.link(row?.computer);
+      const link = pane.terminal.link;
       if (!link) return;
       if (!pane.accessCard) {
         pane.accessCard = new WorkspaceAccessCard({ id: pane.id, unlock: (password) => link.unlock(password) });
@@ -251,13 +251,23 @@ export function mountTerminals({ account, observe, deps }) {
       }
       const locked = link.state.state === 'locked';
       pane.accessCard.show(locked ? link.channel.access : null, locked);
-      pane.awayLayer.hidden = !row.away || locked;
-      pane.el.toggleAttribute('data-away', row.away && !locked);
+      const away = row?.away ?? link.state.state !== 'ready';
+      pane.awayLayer.hidden = !away || locked;
+      pane.el.toggleAttribute('data-away', away && !locked);
       pane.awayText.textContent = t('terminal.computerAway', { name: link.device.name });
-      return locked || row.away;
+      return locked || away;
     },
     // A program on another computer asks before it writes to this device's clipboard.
     programCopy: ({ terminal }, text) => files.clipboardOffer(terminal.link, terminal.number, text),
+    paneTree: portrait.paneTree,
+    chooseTerminal(pane) {
+      if (input.orientation === 'portrait') portrait.choose(pane);
+      else {
+        workspace.release(pane);
+        picker.el.querySelector('button').click();
+      }
+    },
+    paneCreated: input.create,
     paneMounted: input.mount,
     paneRemoved(pane) {
       portrait.remember(pane);

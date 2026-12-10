@@ -142,10 +142,10 @@ test('the first desktop offer uses the remembered display when the host can star
   }
 });
 
-test('the data-only offer negotiates control and terminal channels and keeps them on ICE restart', async () => {
+test('the data-only offer negotiates the control channel and keeps it on ICE restart', async () => {
   const env = await offered({ dataOnly: true });
   const channels = env.c.channels;
-  assert.deepEqual(Object.keys(env.peer.channels), ['control', 'terminal']);
+  assert.deepEqual(Object.keys(env.peer.channels), ['control']);
   assert.equal(channels.input.label, 'control');
   channels.input.open();
   assert.equal(env.c.state, 'active');
@@ -153,7 +153,6 @@ test('the data-only offer negotiates control and terminal channels and keeps the
   await settle();
   assert.equal(env.sent('restart').length, 1);
   assert.equal(env.c.channels, channels);
-  assert.equal(env.c.channels.terminal, env.peer.channels.terminal);
 });
 
 test('the offer is epoch 0 over the nonce, its candidates follow it', async () => {

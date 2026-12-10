@@ -1,6 +1,7 @@
 import { Terminal } from '../vendor/xterm.mjs';
 import { FitAddon } from '../vendor/addon-fit.mjs';
 import { loadTerminalFont, terminalFont } from './terminal-font.js';
+import { onProgramCopy } from './terminal-clipboard.js';
 import { TerminalImeAnchor } from './terminal-ime-anchor.js';
 import { enableUnicode11 } from './terminal-unicode.js';
 
@@ -12,7 +13,7 @@ export async function terminalRenderer(webgl) {
 }
 
 export function mountTerminal(screen, { family, shippedFont, size, scrollback, dimensions, WebglAddon,
-  paletteRoot = document.documentElement, scrollbar = false, rightClickSelectsWord }) {
+  paletteRoot = document.documentElement, scrollbar = false, rightClickSelectsWord, programCopy }) {
   const css = getComputedStyle(paletteRoot);
   const color = (token) => css.getPropertyValue(token).trim();
   const term = new Terminal({
@@ -37,6 +38,7 @@ export function mountTerminal(screen, { family, shippedFont, size, scrollback, d
     } catch { addon?.dispose(); }
   }
   term.loadAddon(new TerminalImeAnchor());
+  if (programCopy) onProgramCopy(term, programCopy.live, programCopy.copy);
   return { term, fitter };
 }
 

@@ -192,6 +192,7 @@ test('portrait terminal pages keep the same attachment through Back layers and r
   await page.until(visible(view('home') + ' .terminal-portrait-row'), 'portrait home');
   await page.until('!document.querySelector(".terminal-portrait-controls .dot").hidden', 'activity dot');
   assert.equal(await page.eval('document.querySelectorAll(".xterm").length'), 0);
+  assert.equal(await page.eval('controllerShell.terminalChannels'), 0);
   await page.eval('controllerShell.theme("light")');
   await page.until('document.documentElement.dataset.theme === "light"', 'light appearance');
   await capture(page, 'portrait-home-light');
@@ -278,6 +279,16 @@ test('portrait terminal pages keep the same attachment through Back layers and r
   await page.eval('history.back()');
   await page.until(visible(view('home')), 'Back puts the terminal back');
   assert.equal(await page.eval('controllerShell.events.some(([, event]) => event.t === "close")'), true);
+
+  await page.metrics(844, 390, true, 1);
+  await page.until(visible('.terminal-tool:not([data-portrait-view])'), 'landscape workspace');
+  await click(page, '.shell-computer-picker');
+  assert.equal(await page.clickText('.shell-picker-menu .menu-item', 'Build'), true);
+  await page.until(visible('.pane.focused .emulator:not(.unrendered) .xterm'), 'terminal opened in landscape');
+  const reopened = await page.eval(opens);
+  await page.metrics(390, 844, true, 1);
+  await page.until(visible(view('terminal') + ' .pane.focused .xterm'), 'open landscape terminal remains visible in portrait');
+  assert.equal(await page.eval(opens), reopened);
 });
 
 test('portrait shows a taken terminal, takes it, and ends it after confirmation', { timeout: 45000 }, async (t) => {
@@ -393,4 +404,68 @@ test('landscape exposes the shared keyboard only for touch input', { timeout: 45
   await page.until(visible('.keypad:not(.collapsed)'), 'shared landscape keyboard');
   await page.eval('document.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse" }))');
   await page.until('!(' + displayed + ') && !document.querySelector(".keypad")', 'mouse layout returns');
+});
+
+
+test('restored tabs attach only when shown and reopen only after they were shown', { timeout: 45000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await loadTerminalTool('en', { example: 'restored' });
+  const opens = 'controllerShell.events.filter(([, event]) => event.t === "open").map(([, event]) => event.id)';
+  await page.until(`${opens}.length === 1`, 'selected restored tab attaches');
+  assert.equal(await page.eval('document.querySelectorAll(".tab").length'), 10);
+  assert.deepEqual(await page.eval(opens), [1]);
+  await click(page, '.tab:nth-child(2)');
+  await page.until(`${opens}.length === 2`, 'second tab attaches when shown');
+  assert.deepEqual(await page.eval(opens), [1, 2]);
+  await page.eval('controllerShell.online("first", false)');
+  await page.until(visible('.pane[data-away]'), 'computer goes away');
+  await page.eval('controllerShell.online("first", true)');
+  await page.until(`${opens}.length === 4`, 'both shown panes reattach');
+  assert.deepEqual((await page.eval(opens)).slice(2).sort(), [1, 2]);
+  assert.equal(await page.eval('controllerShell.terminalChannels'), 4);
+});
+
+test('tool loads earlier output and preserves the visible line', { timeout: 45000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await loadTerminalTool('en', { example: 'history' });
+  const earlier = '.pane .terminal-load-earlier:not([hidden]) button';
+  await page.until(visible('.pane .emulator:not(.unrendered) .xterm'), 'initial replay drawn');
+  await page.eval('controllerShell.scrollToTop()');
+  await page.until(visible(earlier), 'bounded replay offers earlier output');
+  const visibleLine = 'controllerShell.topLine';
+  const line = await page.eval(visibleLine);
+  assert.ok(line);
+  await click(page, earlier);
+  await page.until(visible('.pane .emulator:not(.unrendered) .xterm'), 'full replay drawn');
+  assert.equal(await page.eval(visibleLine), line);
+  assert.deepEqual(await page.eval('controllerShell.events.filter(([, event]) => event.t === "open").map(([, event]) => event.replay_limit ?? null)'), [81920, null]);
+});
+
+test('terminal tool offers Retry and Choose another terminal in each orientation', { timeout: 45000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  for (const portrait of [false, true]) await t.test(portrait ? 'portrait' : 'landscape', async () => {
+    await page.metrics(portrait ? 390 : 1280, 800, portrait);
+    await loadTerminalTool('en', { portrait, example: 'timeout' });
+    if (portrait) {
+      await page.until(visible('.terminal-portrait-row'), 'terminal list');
+      await page.clickText('.terminal-portrait-row .list-row', 'Build');
+    }
+    const opens = 'controllerShell.events.filter(([, event]) => event.t === "open").length';
+    const opening = '.pane .terminal-opening:not([hidden])';
+    await page.until(`${opens} === 1`, 'first open sent');
+    assert.equal(await page.eval('controllerShell.expireOpening()'), true);
+    await page.until(`${opens} === 2`, 'automatic retry sent');
+    assert.equal(await page.eval('controllerShell.expireOpening()'), true);
+    await page.until(`document.querySelector(${lit(opening)})?.querySelectorAll("button").length === 2`, 'failure choices');
+    assert.equal(await page.clickText(opening + ' button', 'Retry', { exact: true }), true);
+    await page.until(`${opens} === 3`, 'manual retry sent');
+    assert.equal(await page.eval('controllerShell.expireOpening()'), true);
+    await page.until(`${opens} === 4`, 'manual retry gets one automatic retry');
+    assert.equal(await page.eval('controllerShell.expireOpening()'), true);
+    assert.equal(await page.clickText(opening + ' button', 'Choose another terminal', { exact: true }), true);
+    const chooser = portrait ? '[data-portrait-view="home"]' : '.shell-picker-menu:not([hidden])';
+    await page.until(visible(chooser), 'terminal chooser');
+  });
 });

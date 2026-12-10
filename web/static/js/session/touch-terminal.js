@@ -10,7 +10,6 @@ import { MODIFIERS, charMessage, eventModifiers, isModifier } from './input-mess
 import { terminalKey, terminalNativeKey } from './terminal-keys.js';
 import { TerminalInteraction } from './terminal-interaction.js';
 import { TerminalSelection } from './terminal-selection.js';
-import { onProgramCopy } from '../terminal-clipboard.js';
 
 const encoder = new TextEncoder();
 let imageNamePrefix;
@@ -41,6 +40,42 @@ export class TouchTerminal {
     this.font = options.font ?? (savedSize > 0 ? textSize(savedSize) : DEFAULT_TEXT_SIZE);
     this.screen = options.screen ?? h('div', { class: 'terminal-emulator' });
     this.el = options.el ?? h('div', { class: 'terminal-surface' }, this.screen);
+  }
+
+  get revealed() { return !!this.emulator && this.revealPhase === 'visible'; }
+
+  setRevealPhase(phase) {
+    this.revealPhase = phase;
+    this.screen.classList.toggle('pending', phase === 'pending');
+    this.screen.classList.toggle('unrendered', phase !== 'visible');
+    this.options.scrolled?.();
+  }
+
+  revealOutput(stream, anchor, ready) {
+    const attachment = stream.attachment;
+    this.reveal({ anchor, current: () => !this.destroyed && stream.attachment === attachment && !stream.switching,
+      ready: () => { if (stream.drawnFrame(attachment)) ready?.(); } });
+  }
+
+  reveal({ current, ready, anchor }) {
+    const { emulator } = this;
+    if (!emulator || this.revealPhase !== 'pending') return;
+    if (anchor !== undefined) emulator.scrollToLine(Math.max(0, emulator.buffer.active.length - anchor));
+    const render = emulator.onRender(() => {
+      render.dispose();
+      if (this.emulator !== emulator || this.revealPhase !== 'rendering' || !current()) return;
+      this.setRevealPhase('visible');
+      ready();
+    });
+    this.setRevealPhase('rendering');
+    emulator.refresh(0, emulator.rows - 1);
+  }
+
+  drainOutput(done) {
+    this.closeSelection();
+    if (!this.copyFlush) return false;
+    this.copyFlush.onDone = done;
+    return true;
   }
 
   get holdingOutput() { return !!(this.copyWrites || this.copyFlush); }
@@ -323,9 +358,10 @@ export class TouchTerminal {
     this.emulator?.dispose();
     this.writing = 0;
     this.copyFlush = null;
+    const copy = this.options.programCopy;
     const { term: emulator, fitter } = this.renderer.mountTerminal(this.screen, {
       dimensions: size, scrollback: scrollback(store.get(SCROLLBACK_KEY)), size: this.font,
-      shippedFont, WebglAddon: this.renderer.WebglAddon,
+      shippedFont, WebglAddon: this.renderer.WebglAddon, programCopy: copy && { live: () => this.emulator === emulator && copy.live(), copy: copy.copy },
     });
     this.fitter = fitter;
     this.useEmulator(emulator);
@@ -337,8 +373,6 @@ export class TouchTerminal {
   useEmulator(emulator, { touch = true } = {}) {
     this.writing = 0;
     this.emulator = emulator;
-    const { programCopy } = this.options;
-    if (programCopy) onProgramCopy(emulator, () => emulator === this.emulator && programCopy.live(), programCopy.copy);
     emulator.onData((text) => {
       if (!this.options.blocked()) this.options.terminal.send(encoder.encode(text));
     });
@@ -357,6 +391,7 @@ export class TouchTerminal {
 
   useTouch(on) {
     if (on === !!this.interaction) return;
+    this.screen.toggleAttribute('data-terminal-touch', on);
     if (on) this.interaction = new TerminalInteraction({ el: this.el, screen: this.screen, term: this.emulator,
       font: () => this.font, setFont: (size) => this.setFont(size), openSelection: () => this.openSelection(),
       canUsePaths: () => this.canUsePaths, usePath: (action, path) => this.usePath(action, path),

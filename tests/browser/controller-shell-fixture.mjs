@@ -1,6 +1,9 @@
+import { Terminal } from '/vendor/xterm.mjs';
 import { installAppFeel } from '/js/app-feel.js';
 import { FakePeer } from './connection-fakes.mjs';
-import { CAPS, CHANNEL, Control, PROTOCOL_VERSION, Signal } from '/js/proto.js';
+import { CAPS, CHANNEL, Control, PROTOCOL_VERSION, Signal, TERMINAL_FRAME } from '/js/proto.js';
+import { emptyLayout, reduceLayout } from '/js/shell/layout.js';
+import { terminalId } from '/js/terminals/terminal-ids.js';
 import { connections } from '/js/session/connections.js';
 import { browserAppearance } from '/js/appearance.js';
 import { setLanguage } from '/js/i18n.js';
@@ -19,6 +22,9 @@ const hosts = [
   { device: wire({ id: 'offline', name: 'Backup computer', online: false }), rows: [], groups: [] },
 ];
 const events = [];
+const terminalChannels = [];
+const openingTimers = new Map();
+let timerId = 0;
 const keys = [];
 let nextSession = 0;
 const peers = [];
@@ -36,6 +42,7 @@ class Peer extends FakePeer {
   constructor(config) { super(config); peers.push(this); }
   createDataChannel(label) {
     const channel = super.createDataChannel(label);
+    if (label === CHANNEL.TERMINAL) terminalChannels.push(channel);
     const original = channel.send.bind(channel);
     channel.send = (data) => {
       original(data);
@@ -46,9 +53,21 @@ class Peer extends FakePeer {
       queueMicrotask(() => {
         if (channel.readyState === 'closed') return;
         if (label === CHANNEL.TERMINAL && message.t === 'open') {
+          if (query.get('example') === 'timeout') return;
           const id = message.id ?? Math.max(...host.rows.map((row) => row.id), 0) + 1;
           if (message.new) host.rows.push(row(id, 'New shell', host.device.os === 'linux' ? 'bash' : 'PowerShell', 100, message.group ?? 'other'));
           if (message.take) Object.assign(host.rows.find((row) => row.id === id), { attached: true, closable: true });
+          if (query.get('example') === 'history') {
+            const history = Array.from({ length: 1250 }, (_, line) =>
+              String(line).padStart(4, '0') + ' ' + 'x'.repeat(73) + '\r\n').join('');
+            const full = encoder.encode(history);
+            const replay = message.replay_limit ? full.slice(-message.replay_limit) : full;
+            channel.message({ t: 'opened', id, replay: replay.length, truncated: replay.length < full.length });
+            for (let at = 0; at < replay.length; at += TERMINAL_FRAME) {
+              channel.message(replay.slice(at, at + TERMINAL_FRAME).buffer);
+            }
+            return;
+          }
           channel.message({ t: 'opened', id });
           const title = host.rows.find((row) => row.id === id)?.title;
           const output = query.has('portrait') ? '  deskway workspace\r\n  /projects/deskway\r\n\r\n$ ' + title
@@ -85,7 +104,15 @@ class Peer extends FakePeer {
 }
 
 const deps = {
-  Peer, timers: { set: (fn, delay) => setTimeout(fn, delay), clear: (id) => clearTimeout(id) },
+  Peer, timers: {
+    set(fn, delay) {
+      if (delay !== 15_000 || query.get('example') !== 'timeout') return setTimeout(fn, delay);
+      const id = --timerId;
+      openingTimers.set(id, fn);
+      return id;
+    },
+    clear: (id) => id < 0 ? openingTimers.delete(id) : clearTimeout(id),
+  },
   pageHandle: () => 'fixture-page', randomId: () => 'fixture-session-' + ++nextSession,
   sign: async ({ page }) => ({ page }),
   socket: { isOpen: () => true, send(message) {
@@ -114,6 +141,14 @@ const deps = {
 
 const query = new URLSearchParams(location.search);
 const allHeld = query.has('held');
+let historyTerminal;
+if (query.get('example') === 'history') {
+  const open = Terminal.prototype.open;
+  Terminal.prototype.open = function (parent) {
+    open.call(this, parent);
+    historyTerminal = this;
+  };
+}
 if (query.has('portrait')) {
   Object.assign(hosts[0].rows[0], { status: { plugin: 'claude-code', state: 'working' }, notice: { text: 'Running the build', at: Math.floor(Date.now() / 1000) - 30 } });
   Object.assign(hosts[0].rows[1], { status: { plugin: 'codex', state: 'waiting' }, notice: { text: 'Confirm the test database', at: Math.floor(Date.now() / 1000) - 180 } });
@@ -130,14 +165,39 @@ state.me = { user: 'fixture' };
 const update = () => setDevices(hosts.map(({ device }) => device));
 update();
 const { observeDevices } = await import('/js/state.js');
-mountTerminals({ account: query.has('portrait') ? 'portrait-fixture' : allHeld ? 'held-fixture' : 'fixture', observe: observeDevices, deps });
+const example = query.get('example');
+const account = example ? `${example}-fixture` : query.has('portrait') ? 'portrait-fixture' : allHeld ? 'held-fixture' : 'fixture';
+if (example === 'restored') {
+  const host = hosts[0];
+  for (let id = 3; id <= 10; id++) host.rows.push(row(id, `Shell ${id}`, 'PowerShell', id, 'deskway'));
+  const layout = host.rows.reduce((layout, { id }) => reduceLayout(layout, { type: 'open',
+    id: terminalId(host.device.id, 'fixture-host-run', id) }), emptyLayout());
+  layout.selected = layout.tabs[0].id;
+  localStorage.setItem('deskway.terminals.' + account, JSON.stringify({ workspace: { version: 1, epoch: null, layout } }));
+}
+mountTerminals({ account, observe: observeDevices, deps });
 window.controllerShell = {
-  events, keys, theme: (theme) => browserAppearance().set(theme), get admissions() { return nextSession; },
+  events, keys,
+  scrollToTop() { historyTerminal.scrollToTop(); },
+  get topLine() {
+    const buffer = historyTerminal.buffer.active;
+    return buffer.getLine(buffer.viewportY).translateToString(true);
+  },
+  get terminalChannels() { return terminalChannels.length; },
+  expireOpening() {
+    const next = openingTimers.entries().next().value;
+    if (!next) return false;
+    const [id, expire] = next;
+    openingTimers.delete(id);
+    expire();
+    return true;
+  },
+  theme: (theme) => browserAppearance().set(theme), get admissions() { return nextSession; },
   online(id, online) {
     const host = hosts.find(({ device }) => device.id === id);
     host.device = { ...host.device, online };
     update();
-    if (!online) connections.onSignal({ type: Signal.END, session: host.session, reason: 'offline' });
+    if (!online) connections.onSignal({ type: Signal.BYE, session: host.session, reason: 'offline' });
   },
   take(id, number) {
     const host = hosts.find(({ device }) => device.id === id);

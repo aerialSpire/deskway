@@ -120,14 +120,7 @@ export class WorkspaceChannel {
     this.pending.clear();
   }
 
-  openTerminal() {
-    const initial = this.connection.channels?.terminal;
-    if (initial && !this.initialTerminalUsed) {
-      this.initialTerminalUsed = true;
-      return initial;
-    }
-    return this.connection.pc.createDataChannel(CHANNEL.TERMINAL);
-  }
+  openTerminal() { return this.connection.pc.createDataChannel(CHANNEL.TERMINAL); }
 
   openFileManager() { return this.connection.pc.createDataChannel(CHANNEL.FILE_MANAGER); }
   openFileContent() { return this.connection.pc.createDataChannel(CHANNEL.FILE_CONTENT); }
