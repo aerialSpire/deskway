@@ -23,6 +23,10 @@ const hosts = parity ? [{ device: wire({ id: 'first', name: 'Workstation' }), ro
   { device: wire({ id: 'second', name: 'build-box', os: 'linux' }), rows: [row(1, 'Check logs', 'bash', 30)], groups: [folder] },
   { device: wire({ id: 'offline', name: 'Backup computer', online: false }), rows: [], groups: [] },
 ];
+if (!parity) {
+  hosts[0].rows[0].program = 'claude-code';
+  hosts[0].rows[1].program = 'codex';
+}
 const events = [];
 const terminalChannels = [];
 const openingTimers = new Map();
@@ -159,8 +163,8 @@ if (query.get('example') === 'history') {
   };
 }
 if (query.has('portrait')) {
-  Object.assign(hosts[0].rows[0], { status: { plugin: 'claude-code', state: 'working' }, notice: { text: 'Running the build', at: Math.floor(Date.now() / 1000) - 30 } });
-  Object.assign(hosts[0].rows[1], { status: { plugin: 'codex', state: 'waiting' }, notice: { text: 'Confirm the test database', at: Math.floor(Date.now() / 1000) - 180 } });
+  Object.assign(hosts[0].rows[0], { status: { plugin: 'Claude Code', state: 'working' }, notice: { text: 'Running the build', at: Math.floor(Date.now() / 1000) - 30 } });
+  Object.assign(hosts[0].rows[1], { status: { plugin: 'Codex', state: 'waiting' }, notice: { text: 'Confirm the test database', at: Math.floor(Date.now() / 1000) - 180 } });
   hosts.push({ device: wire({ id: 'empty', name: 'Empty computer', os: 'macos' }), rows: [], groups: [] });
   const old = wire({ id: 'old', name: 'Old computer', os: 'linux' });
   hosts.push({ device: { ...old, version: PROTOCOL_VERSION - 1, caps: [] }, rows: [], groups: [] });

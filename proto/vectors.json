@@ -45,7 +45,10 @@
           { "id": "ws:example", "name": "release", "kind": "workspace" }],
         "terminals": [{
           "id": 2, "since": 1, "attached": true, "name": "Controller", "group": "custom:example", "workspace_group": "ws:example",
-          "status": { "state": "waiting", "plugin": "Builder" }, "notice": { "text": "Approve build", "at": 2 }
+          "program": "build", "status": { "state": "waiting", "plugin": "Builder" }, "notice": { "text": "Approve build", "at": 2 }
+        }, {
+          "id": 3, "since": 1, "attached": false, "name": "Controller", "group": "ws:example", "workspace_group": "ws:example",
+          "program": "claude-code"
         }]
       }
     ],

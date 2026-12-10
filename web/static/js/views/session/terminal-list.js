@@ -11,7 +11,7 @@ import { holdToOpen } from '../../ui/hold-menu.js';
 import { store } from '../../env.js';
 import { keyedViews, setAttr, setText, syncChildren } from '../../ui/dom-update.js';
 import { foldedIds, groupActions, groupCounts, groupHeader, groupHeaderName, groupSections, groupToggle, outputTimes, recordShownOutput, toggleFold } from '../../ui/terminal/terminal-groups.js';
-import { terminalRow } from '../../ui/terminal/shell/card.js';
+import { terminalAppIcon, terminalRow } from '../../ui/terminal/shell/card.js';
 import { folderPicker } from './folder-picker.js';
 
 export class TerminalList {
@@ -85,13 +85,14 @@ export class TerminalList {
 
   createTerminalRow(id) {
     const content = terminalRow();
+    const icon = terminalAppIcon();
     const open = h('button', { class: 'btn compact', type: 'button', onclick: () => view.row.run() });
     const end = iconButton(ICONS.close, { size: 'compact', 'aria-label': t('terminal.closeLabel', { id }),
       onclick: () => this.confirmEndTerminal(id) });
     const menu = this.groupMenu('terminal-row:' + id, (...args) => view.actions.row(view.row, view.group)(...args));
-    const el = h('div', { class: 'list-row dense view-row' }, content.el, open);
+    const el = h('div', { class: 'list-row dense view-row' }, icon.el, content.el, open);
     const buttons = h('div', { class: 'terminal-actions' });
-    const view = { el, content, open, end, menu, buttons };
+    const view = { el, icon, content, open, end, menu, buttons };
     holdToOpen(el, menu);
     return view;
   }
@@ -99,6 +100,7 @@ export class TerminalList {
   terminalRow(view, row, group, actions) {
     const { id, closable, heading, label, disabled } = row;
     Object.assign(view, { row, group, actions });
+    view.icon.update(row.program, row.tone);
     view.content.update(row, { showShell: this.s.hasCap(CAPS.SHELLS), titleTarget: view.el });
     setText(view.open, label);
     setAttr(view.open, 'aria-label', label + ' · ' + heading);
@@ -108,7 +110,7 @@ export class TerminalList {
     view.menu.setName(heading);
     syncChildren(view.buttons, [this.s.connected && view.menu.el,
       this.s.connected && closable && view.end]);
-    syncChildren(view.el, [view.content.el, view.open, view.buttons.childElementCount && view.buttons]);
+    syncChildren(view.el, [view.icon.el, view.content.el, view.open, view.buttons.childElementCount && view.buttons]);
     return view.el;
   }
 

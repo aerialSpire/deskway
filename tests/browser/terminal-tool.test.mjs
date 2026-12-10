@@ -27,9 +27,9 @@ test('host and controller Shell components have the same effective styles in bot
   const width = 1280, height = 800;
   const rows = [
     { id: 1, title: 'Build', shell: 'PowerShell', cwd: '/projects/deskway', group: 'deskway', since: 40,
-      attached: true, here: true, closable: true, name: '', status: { plugin: 'claude-code', state: 'working' }, program: 'claude-code' },
+      attached: true, here: true, closable: true, name: '', program: 'claude-code' },
     { id: 2, title: 'Run tests', shell: 'PowerShell', group: 'deskway', since: 20,
-      attached: false, closable: true, name: '', status: { plugin: 'codex', state: 'waiting' }, program: 'codex' },
+      attached: false, closable: true, name: '', status: { plugin: 'Codex', state: 'waiting' }, program: 'codex' },
     { id: 3, title: 'Check logs', shell: 'bash', group: 'ws:home', since: 10, attached: false, closable: true, name: '' },
   ];
   const groups = [{ id: 'deskway', name: 'Deskway', kind: 'custom', color: 'blue' }, { id: 'ws:home', name: 'Home', kind: 'workspace' }];
@@ -69,6 +69,7 @@ test('host and controller Shell components have the same effective styles in bot
   async function sample(host) {
     await surface('.pane .xterm');
     await page.until('document.querySelectorAll("#group-sidebar [data-group-terminal]").length === 3', 'same sidebar rows');
+    await surface('#group-sidebar img[src$="/claude-code.svg"]');
     assert.equal(await page.eval('Array.from(document.querySelectorAll("#group-sidebar [data-group-terminal]")).every(row => row.closest("section[data-group]"))'), true);
     await page.eval('document.fonts.ready.then(() => true)');
     await settle();

@@ -395,8 +395,7 @@ impl LocalTerminals {
         let state = self.0.state.lock().unwrap();
         if let Some(reason) = self.0.refusal(&state, user) { return Err(reason); }
         let rows = state.ordered_terminals().map(|(id, kept)| {
-            LocalStatus { terminal: kept.present(kept.status(id), None, &state.groups), holder_rev: kept.holder_rev,
-                program: kept.shell.status.program().map(str::to_owned) }
+            LocalStatus { terminal: kept.present(kept.status(id), None, &state.groups), holder_rev: kept.holder_rev }
         }).collect();
         Ok((self.0.epoch.clone(), rows, state.group_definitions(true)))
     }
@@ -407,8 +406,6 @@ pub struct LocalStatus {
     #[serde(flatten)]
     pub terminal: TerminalPresentation,
     pub holder_rev: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub program: Option<String>,
 }
 
 #[derive(PartialEq)]
@@ -1323,6 +1320,7 @@ impl Kept {
             group: groups.group(&self.assignment, &self.shell.workspace).into(),
             workspace_group: self.shell.workspace.id.clone(),
             shell: self.shell.pty.shell_choice().map(|shell| shell.name.clone()),
+            program: self.shell.status.program().map(str::to_owned),
             cwd: self.shell.cwd()
                 .filter(|cwd| serde_json::to_vec(cwd).is_ok_and(|bytes| bytes.len() <= wire::terminal::CWD_MAX))
                 .cloned(),
@@ -1510,19 +1508,31 @@ mod tests {
         use super::super::status_rules::Rule;
 
         let mut rules = Rules::default();
-        rules.insert(Rule::parse(r#"{"version":1,"id":"builder","name":"Builder","detect":{"process":["builder"]},"states":[]}"#).unwrap());
-        let mut shell = Shell::new(OpenedPty { pty: fake_pty(), directory: std::env::current_dir().unwrap() }, mpsc::sync_channel(1).0, Arc::new(rules), [0; 16]).unwrap();
+        rules.insert(Rule::parse(r#"{"version":1,"id":"build","name":"Builder","detect":{"process":["builder"]},"states":[]}"#).unwrap());
+        let (updates, _) = Waker::default().channel();
+        let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
+        let desk = registry.admit("session".into(), "Phone".into(), "phone".into());
+        let key = desk.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap().key;
         let now = Instant::now();
-        assert!(!shell.samples_programs(now));
-        shell.output_at = Some(now);
-        assert!(shell.samples_programs(now + Duration::from_secs(9)));
-        assert!(!shell.samples_programs(now + Duration::from_secs(10)));
-        assert!(shell.status.update_programs(&["builder.exe".into()], &shell.presentation));
-        assert_eq!(shell.status.program(), Some("builder"));
-        assert!(shell.samples_programs(now + Duration::from_secs(60)));
-        assert!(shell.status.update_programs(&[], &shell.presentation));
-        assert_eq!(shell.status.program(), None);
-        assert!(!shell.samples_programs(now + Duration::from_secs(60)));
+        desk.with_shell(&key, |shell| {
+            shell.status = StatusTracker::new(Arc::new(rules));
+            assert!(!shell.samples_programs(now));
+            shell.output_at = Some(now);
+            assert!(shell.samples_programs(now + Duration::from_secs(9)));
+            assert!(!shell.samples_programs(now + Duration::from_secs(10)));
+            assert!(shell.status.update_programs(&["builder.exe".into()], &shell.presentation));
+            assert!(shell.samples_programs(now + Duration::from_secs(60)));
+            ((), None)
+        }).unwrap();
+        let idle = desk.presentation().unwrap().terminals.remove(0);
+        assert_eq!(idle.program.as_deref(), Some("build"));
+        assert!(idle.progress.is_none());
+        desk.with_shell(&key, |shell| {
+            assert!(shell.status.update_programs(&[], &shell.presentation));
+            assert!(!shell.samples_programs(now + Duration::from_secs(60)));
+            ((), None)
+        }).unwrap();
+        assert!(desk.presentation().unwrap().terminals[0].program.is_none());
     }
 
     #[test]

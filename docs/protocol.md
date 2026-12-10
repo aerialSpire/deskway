@@ -406,8 +406,9 @@ signaling. A row can include `notice{text, at}` and `status{state, plugin}`. The
 for the `working`, `waiting` and `done` states of a [terminal status rule](terminal-status-rules.md).
 The controller and Shell use `last_output` with their own saved timestamps to mark unseen output.
 A rule in `idle` omits `status`.
-The host identifies the program from the terminal's local processes. Process names and IDs
-stay on the host.
+A row can include `program`, the matching rule's ID while its program is running, including
+while idle. It is sent on authenticated control and to the local pane. The host identifies the
+program from the terminal's local processes. Process names and IDs stay on the host.
 
 `terminal-group{seq, op}` requests an edit. The `op` object is tagged by `kind`.
 

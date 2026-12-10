@@ -269,6 +269,15 @@ test('terminal identities include the host epoch, group identities outlive it', 
   assert.equal(first.groups[0].id, second.groups[0].id);
 });
 
+test('computer terminal rows keep program IDs independently of progress', () => {
+  const { terminals } = computerList('pc', { epoch: 'run', groups, terminals: [
+    row(1, { program: 'claude-code' }),
+    row(2, { program: 'codex', status: { plugin: 'Codex', state: 'working' } }),
+    row(3, { status: { plugin: 'Claude Code', state: 'waiting' } }),
+  ] });
+  assert.deepEqual(terminals.map(({ program }) => program), ['claude-code', 'codex', undefined]);
+});
+
 test('a shown terminal binds while occupied, takes on request, and reattaches when free or reconnected', async () => {
   const env = fakeEnvironment();
   const device = pc('stream');

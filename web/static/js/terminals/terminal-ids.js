@@ -19,7 +19,7 @@ export function computerList(computer, { epoch, terminals, groups }) {
   return {
     terminals: terminals.map((row) => ({ ...row, computer, number: row.id, id: terminalId(computer, epoch, row.id), group: group(row.group),
       workspace_group: group(row.workspace_group),
-      here: row.attached && row.closable === true, program: row.status?.plugin })),
+      here: row.attached && row.closable === true })),
     groups: groups.map((row) => ({ ...row, computer, id: group(row.id) })),
   };
 }
