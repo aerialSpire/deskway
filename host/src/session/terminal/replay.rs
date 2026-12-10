@@ -273,6 +273,23 @@ mod tests {
             assert_eq!(replay.parts(&prefix, offset).concat(), b"\x1b[?2004hlatest");
             assert_eq!(replay.bytes.len(), history.len());
         }
+
+        for (discarded, retained, prefix) in [
+            ("\x1b[?2004h", "", "\x1b[?2004h"),
+            ("\x1b[?2004h\x1b[?2004l", "", "\x1b[?2004l"),
+            ("old", "\x1b[?2004h", ""),
+            ("\x1b[?1;1049;1002h\x1b[?25l", "\x1b[?1049l", "\x1b[?1h\x1b[?1049h\x1b[?1002h\x1b[?25l"),
+            ("\x1b[?1003h\x1b[?1002h\x1b[?1003l", "", "\x1b[?1002h\x1b[?1003l"),
+            ("\u{009b}?2004h\x1b[?25\x18\x1b]text[?1h\x07", "", "\x1b[?2004h"),
+            ("\x1b[?2004h\x1bc", "", ""),
+        ] {
+            let mut replay = History::default();
+            replay.append(discarded.as_bytes());
+            replay.append(&vec![b'x'; LIMIT - retained.len()]);
+            replay.append(retained.as_bytes());
+            assert_eq!(replay.start(LIMIT).0, prefix.as_bytes(), "{discarded:?}");
+            assert!(replay.bytes.range(LIMIT - retained.len()..).copied().eq(retained.bytes()));
+        }
     }
 
     #[test]
@@ -297,25 +314,5 @@ mod tests {
         replay.append(&vec![b'y'; BUDGET]);
         let (_, offset) = replay.start(BUDGET);
         assert_eq!(replay.bytes.len() - offset, BUDGET);
-    }
-
-    #[test]
-    fn replay_restores_private_modes_at_its_start() {
-        for (discarded, retained, prefix) in [
-            ("\x1b[?2004h", "", "\x1b[?2004h"),
-            ("\x1b[?2004h\x1b[?2004l", "", "\x1b[?2004l"),
-            ("old", "\x1b[?2004h", ""),
-            ("\x1b[?1;1049;1002h\x1b[?25l", "\x1b[?1049l", "\x1b[?1h\x1b[?1049h\x1b[?1002h\x1b[?25l"),
-            ("\x1b[?1003h\x1b[?1002h\x1b[?1003l", "", "\x1b[?1002h\x1b[?1003l"),
-            ("\u{009b}?2004h\x1b[?25\x18\x1b]text[?1h\x07", "", "\x1b[?2004h"),
-            ("\x1b[?2004h\x1bc", "", ""),
-        ] {
-            let mut replay = History::default();
-            replay.append(discarded.as_bytes());
-            replay.append(&vec![b'x'; LIMIT - retained.len()]);
-            replay.append(retained.as_bytes());
-            assert_eq!(replay.start(LIMIT).0, prefix.as_bytes(), "{discarded:?}");
-            assert!(replay.bytes.range(LIMIT - retained.len()..).copied().eq(retained.bytes()));
-        }
     }
 }

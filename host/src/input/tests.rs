@@ -140,30 +140,6 @@ fn azerty(key: &Key, m: &Mods) -> Option<Typed> {
 }
 
 #[test]
-fn characters_resolve_through_the_hosts_layout() {
-    let r = |c| resolve(c, azerty).map(|(k, m)| (k.code, m));
-    assert_eq!(r('a'), Some(("KeyQ", no_mods())));
-    assert_eq!(r('Q'), Some(("KeyA", mods(true, false, false, false))));
-    assert_eq!(r('@'), Some(("Digit0", mods(false, true, true, false))));
-    // The main block before the keypad.
-    assert_eq!(r('2'), Some(("Digit2", mods(true, false, false, false))));
-    // A dead key types nothing by itself.
-    assert_eq!(r('^'), None);
-    assert_eq!(r('ж'), None);
-}
-
-#[test]
-fn a_character_with_modifiers_is_one_combination() {
-    let (key, need) = resolve('A', azerty).unwrap();
-    // Ctrl from the browser, Shift from the layout; Ctrl already held is not pressed again.
-    assert_eq!(
-        char_presses(key, &need, &mods(false, true, false, false), &held(&[])),
-        vec![("ShiftLeft", true), ("ControlLeft", true), ("KeyQ", true), ("KeyQ", false), ("ControlLeft", false), ("ShiftLeft", false)]
-    );
-    assert_eq!(char_presses(key, &no_mods(), &mods(false, true, false, false), &held(&["ControlRight"])), vec![("KeyQ", true), ("KeyQ", false)]);
-}
-
-#[test]
 fn labels_are_the_layouts_visible_characters() {
     let (base, shift) = labels(azerty);
     assert_eq!(base.get("KeyQ").map(String::as_str), Some("a"));
@@ -337,17 +313,27 @@ fn with_layout() -> Log {
 
 #[test]
 fn release_all_lifts_only_what_is_held() {
-    let log = Log::default();
-    let (mut inj, _rx, _) = injector(&log);
-    inj.apply(P, Command::Key("KeyA".into(), true), none);
-    inj.apply(P, Command::Key("KeyB".into(), true), none);
-    inj.apply(P, Command::Key("KeyB".into(), false), none);
-    inj.apply(P, Command::Button(0, true), none);
-    log.take();
-    inj.apply(P, Command::ReleaseAll, none);
-    assert_eq!(log.take(), vec!["key KeyA false", "button 0 false"]);
-    inj.release(P);
-    assert!(log.take().is_empty(), "a second release does nothing");
+    for exit in ["release-all", "release", "drop"] {
+        let log = Log::default();
+        let (mut inj, _rx, _) = injector(&log);
+        inj.apply(P, Command::Key("KeyA".into(), true), none);
+        inj.apply(P, Command::Key("KeyB".into(), true), none);
+        inj.apply(P, Command::Key("KeyB".into(), false), none);
+        inj.apply(P, Command::Button(0, true), none);
+        log.take();
+        match exit {
+            "release-all" => {
+                inj.apply(P, Command::ReleaseAll, none);
+                assert_eq!(log.take(), vec!["key KeyA false", "button 0 false"], "{exit}");
+                inj.release(P);
+                assert!(log.take().is_empty(), "a second release does nothing");
+                continue;
+            }
+            "release" => inj.release(P),
+            _ => drop(inj),
+        }
+        assert_eq!(log.take(), vec!["key KeyA false", "button 0 false"], "{exit}");
+    }
 }
 
 /// `Done` is answered after what came before it was injected, and on a secure desktop too,
@@ -363,17 +349,6 @@ fn done_is_answered_after_what_came_before() {
     *log.secure.lock().unwrap() = true;
     inj.apply(Hand::Ai, Command::Done("q2".into()), none);
     assert!(rx.try_iter().any(|e| matches!(e, PlatformEvent::InputDone { ref id } if id == "q2")), "answered on a secure desktop too");
-}
-
-#[test]
-fn input_ending_any_way_lifts_what_is_held() {
-    let log = Log::default();
-    let (mut inj, _rx, _) = injector(&log);
-    inj.apply(P, Command::Key("ControlLeft".into(), true), none);
-    inj.apply(P, Command::Button(2, true), none);
-    log.take();
-    drop(inj);
-    assert_eq!(log.take(), vec!["key ControlLeft false", "button 2 false"]);
 }
 
 #[test]
@@ -449,6 +424,22 @@ fn sync_sets_locks_and_modifiers_from_the_computers_state() {
 
 #[test]
 fn characters_are_typed_with_the_layout_or_as_text() {
+    let r = |c| resolve(c, azerty).map(|(k, m)| (k.code, m));
+    assert_eq!(r('a'), Some(("KeyQ", no_mods())));
+    assert_eq!(r('Q'), Some(("KeyA", mods(true, false, false, false))));
+    assert_eq!(r('@'), Some(("Digit0", mods(false, true, true, false))));
+    // The main block before the keypad.
+    assert_eq!(r('2'), Some(("Digit2", mods(true, false, false, false))));
+    // A dead key types nothing by itself.
+    assert_eq!(r('^'), None);
+    assert_eq!(r('ж'), None);
+    let (key, need) = resolve('A', azerty).unwrap();
+    // Ctrl from the browser, Shift from the layout; Ctrl already held is not pressed again.
+    assert_eq!(
+        char_presses(key, &need, &mods(false, true, false, false), &held(&[])),
+        vec![("ShiftLeft", true), ("ControlLeft", true), ("KeyQ", true), ("KeyQ", false), ("ControlLeft", false), ("ShiftLeft", false)]
+    );
+    assert_eq!(char_presses(key, &no_mods(), &mods(false, true, false, false), &held(&["ControlRight"])), vec![("KeyQ", true), ("KeyQ", false)]);
     let log = Log::default();
     let (mut inj, _rx, _) = injector(&log);
     inj.apply(P, Command::Char("a".into(), mods(false, true, false, false)), none);
