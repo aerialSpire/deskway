@@ -170,6 +170,7 @@ export function portraitPages({ root, source, files, getWorkspace, input, folded
       if (next === portrait) return;
       portrait = next;
       files.fullPage(portrait);
+      if (next && focused && page === 'home') page = 'terminal';
       closeDropdown();
       refresh();
       getWorkspace().render();

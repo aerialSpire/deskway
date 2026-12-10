@@ -279,6 +279,16 @@ test('portrait terminal pages keep the same attachment through Back layers and r
   await page.eval('history.back()');
   await page.until(visible(view('home')), 'Back puts the terminal back');
   assert.equal(await page.eval('controllerShell.events.some(([, event]) => event.t === "close")'), true);
+
+  await page.metrics(844, 390, true, 1);
+  await page.until(visible('.terminal-tool:not([data-portrait-view])'), 'landscape workspace');
+  await click(page, '.shell-computer-picker');
+  assert.equal(await page.clickText('.shell-picker-menu .menu-item', 'Build'), true);
+  await page.until(visible('.pane.focused .emulator:not(.unrendered) .xterm'), 'terminal opened in landscape');
+  const reopened = await page.eval(opens);
+  await page.metrics(390, 844, true, 1);
+  await page.until(visible(view('terminal') + ' .pane.focused .xterm'), 'open landscape terminal remains visible in portrait');
+  assert.equal(await page.eval(opens), reopened);
 });
 
 test('portrait shows a taken terminal, takes it, and ends it after confirmation', { timeout: 45000 }, async (t) => {
