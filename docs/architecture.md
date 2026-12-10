@@ -85,6 +85,9 @@ pending file offers. Signaling and server state carry each terminal's status fie
 The local Shell window receives the terminal registry's incarnation. The browser's terminal
 list carries a revision scoped to its control channel.
 
+Each surface keeps its own list of folded groups. `terminal-groups.js` keeps the 256 most
+recent folds per list, including groups absent from the current snapshot.
+
 ## Processes
 
 | Platform | Processes |

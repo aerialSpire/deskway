@@ -219,6 +219,7 @@ followed by folder groups in name order, or gather terminals by activity. The co
 uses application icons with status badges and a
 short, centered divider between groups in either mode. Group and activity headings share the same typography
 and keep their text position when folded. The expanded sidebar uses one 4 px gap between sections.
+Groups start open, and each view remembers which groups you fold, even while a group is empty.
 An expanded group shows its count and new-terminal action on hover or keyboard focus. A folded header keeps
 them visible. Sidebar items draw their card on hover or selection. Every item in a tab preview draws the same
 card and uses the sidebar hover color. When the sidebar is expanded in group view, a New group text button

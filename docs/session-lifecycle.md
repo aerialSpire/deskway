@@ -122,8 +122,8 @@ the file view and terminal attachment.
 
 Opening Files starts no shell. Entering Terminal with a current attachment returns to it directly.
 Without an attachment, Terminal opens the chooser when the computer has terminals and starts a shell
-when the list is empty. Groups start collapsed, and the browser remembers which
-groups were expanded for each computer. While the terminal
+when the list is empty. Groups start open, and the browser remembers which
+groups you fold for each computer. While the terminal
 channel is open and the browser is still preparing the terminal, the opening card shows
 **Preparing terminal**. A data-only session can keep the terminal attached in Files.
 In a unified session, switching away releases the attachment. Taking over
@@ -186,8 +186,9 @@ An established connection that recovers in place continues its existing stream. 
 after an end restores the selected terminal when it is still running and reopens the last view.
 
 Deskway Shell keeps one attachment per pane and each pane stays bound to its shell. Tabs can
-contain several panes. The resizable sidebar lists the terminal groups and shows numbered chips when collapsed. Its groups start folded and remember their expansion
-independently from the controller. The host stores terminal order and applies it to both surfaces.
+contain several panes. The resizable sidebar lists the terminal groups and shows numbered chips when collapsed.
+Its groups start open. Deskway Shell, the terminal tool sidebar, portrait home, and the session panel
+each remember which groups you fold. The host stores terminal order and applies it across these views.
 A pane heading or sidebar row can move a shell into a group at an insertion point or split an
 existing pane. The left and right thirds split horizontally. In the middle column, the top and
 bottom thirds split vertically. The centre swaps panes within a tab.
