@@ -592,7 +592,6 @@
   "terminal.portrait.noMatches": "No matching terminals",
   "terminal.portrait.overview": "Terminal overview",
   "terminal.portrait.openForPreview": "Open to see the screen",
-  "terminal.label": "Terminal",
   "terminal.title": "Terminal",
   "terminal.openConnect": "Connecting to the host",
   "terminal.openAwaitChannel": "Waiting for the terminal channel.",

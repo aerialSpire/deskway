@@ -12,8 +12,7 @@ import { noteButton, noteCard } from '../session/progress.js';
 import { shellWorkspace } from '../shell/workspace.js';
 import { shellView } from '../shell/view.js';
 import { alignTabs } from '../shell/tabs.js';
-import { paneTitle } from '../shell/title.js';
-import { terminalNumber } from '../shell/card.js';
+import { terminalNumber, terminalTitle } from '../shell/card.js';
 import { menuSeparator } from '../views/menu.js';
 import { noDesktop } from '../views/common.js';
 import { Computers } from './computers.js';
@@ -24,7 +23,6 @@ import { terminalFiles } from './files.js';
 import { terminalSettings } from './settings.js';
 import { terminalInput } from './input.js';
 import { portraitPages } from './portrait/page.js';
-import { titleOf } from './portrait/controls.js';
 
 let mounted;
 const stylesheets = ['../../shell.css', '../../vendor/xterm.css'];
@@ -112,6 +110,7 @@ export function mountTerminals({ account, observe, deps }) {
   const targetComputer = (request) => terminalComputer({ ...request, scope: selection, computers: withReady() });
   const picker = computerPicker({
     source, scope: () => selection, focused: () => focus?.computer, target: () => targetComputer({ pane: focus }),
+    lastShown: (id) => layoutState?.lastShown?.[id],
     choose(id) {
       selection = id;
       if (id && getComputer(id)?.state.state === 'unavailable') source.link(id)?.retry();
@@ -148,7 +147,7 @@ export function mountTerminals({ account, observe, deps }) {
   }
 
   function rename(row) {
-    if (isReady(row)) nameDialog(t('terminal.rename_pane'), t('terminal.rename_pane'), titleOf(row),
+    if (isReady(row)) nameDialog(t('terminal.rename_pane'), t('terminal.rename_pane'), terminalTitle(row),
       (name) => source.rename(row.id, name), { maxLength: 64 });
   }
 
@@ -201,7 +200,7 @@ export function mountTerminals({ account, observe, deps }) {
     canOpen: (pane) => !!targetComputer({ pane }),
     canFocus: () => !root.querySelector('.menu:not([hidden]), .workspace-access:not([hidden]) :focus'),
     tabTitle: (row) => windowControlsOverlay.matches ? null : {
-      name: paneTitle(row, 'program').text || row.shell || terminalNumber(row),
+      name: terminalTitle(row),
       folder: row.cwd?.split(/[/\\]/).filter(Boolean).at(-1),
     },
     // Every computer counts its terminals from 1, so a number alone names only the chosen computer's.

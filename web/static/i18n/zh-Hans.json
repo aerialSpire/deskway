@@ -592,7 +592,6 @@
   "terminal.portrait.noMatches": "没有匹配的终端",
   "terminal.portrait.overview": "终端总览",
   "terminal.portrait.openForPreview": "打开后显示画面",
-  "terminal.label": "终端",
   "terminal.title": "终端",
   "terminal.openConnect": "连接主机",
   "terminal.openAwaitChannel": "正在等待终端通道建立。",

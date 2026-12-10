@@ -5,14 +5,8 @@ import { h, svg } from '../dom.js';
 import { agoText, t } from '../i18n.js';
 import { placeTip } from '../views/tip.js';
 import { setAttr, setText, syncChildren } from '../dom-update.js';
-import { groupMark, terminalProgress, terminalProgressMark, terminalRowDetails } from '../terminal-groups.js';
-
-export const terminalStatuses = new Map([
-  ['working', 'terminal.groupStatus.working'],
-  ['waiting', 'terminal.groupStatus.waiting'],
-  ['done', 'terminal.groupStatus.done'],
-  ['idle', 'terminal.groupStatus.idle'],
-]);
+import { groupMark, terminalProgress, terminalProgressMark, terminalRowDetails, terminalStatus, terminalStatuses } from '../terminal-groups.js';
+import { paneTitle } from './title.js';
 
 // Program artwork. A one-colour mark (`ink`) is drawn in the text colour where it appears, so it
 // follows the window's appearance as the text does.
@@ -48,10 +42,11 @@ export const busy = (row) => row?.attached && !row.here;
 export const terminalNumber = (row) => row?.number == null ? t('terminal.window_new')
   : t('terminal.numbered', { id: row.number });
 
-export function terminalStatus(row) {
-  if (row.alert) return 'waiting';
-  const status = row.sourceRow.status?.state;
-  return terminalStatuses.has(status) ? status : 'idle';
+export const terminalTitle = (row) => paneTitle(row, 'program').text || row?.shell ||
+  (row ? terminalNumber(row) : t('terminal.label'));
+
+export function iconOf(row, lastShown) {
+  return { program: row?.program, tone: row && terminalProgress(row, t, lastShown).tone };
 }
 
 function elapsedOutput(unix, now) {
@@ -171,7 +166,7 @@ export function terminalCards({ groups, lastShown, describeTitle, statusView }) 
     const { text: name, path } = describeTitle(row.sourceRow);
     const title = [row.notice, row.bell, row.title, row.sourceRow.cwd]
       .find((value) => value && value !== name && value !== path && value !== row.shell);
-    const state = terminalStatus(row);
+    const state = terminalStatus(row.sourceRow);
     const statusKey = state === 'idle' && row.tone === 'accent' ? 'terminal.groupStatus.unseen' : terminalStatuses.get(state);
     return {
       row: { ...row, name, title },
@@ -228,11 +223,6 @@ export function terminalCards({ groups, lastShown, describeTitle, statusView }) 
     return view;
   }
 
-  // A terminal's icon: its program and the tone of its state.
-  function iconOf(row) {
-    return { program: row.program, tone: terminalProgress(row, t, lastShown(row.id)).tone };
-  }
-
   // A pane heading's group name, shown only for a named group.
   function groupLabel(label, id) {
     const group = namedGroup(id);
@@ -263,6 +253,6 @@ export function terminalCards({ groups, lastShown, describeTitle, statusView }) 
   }
 
   return {
-    namedGroup, describe, card, item, iconOf, groupLabel, dragCard,
+    namedGroup, describe, card, item, iconOf: (row) => iconOf(row, lastShown(row.id)), groupLabel, dragCard,
   };
 }

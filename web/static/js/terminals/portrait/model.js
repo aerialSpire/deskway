@@ -1,7 +1,4 @@
-import { groupSections } from '../../terminal-groups.js';
-
-export const activityState = (row) => row.status?.state === 'waiting' || row.bell
-  ? 'waiting' : row.status?.state ?? 'idle';
+import { groupSections, terminalStatus } from '../../terminal-groups.js';
 
 export function portraitSections({ computers, rows, groups, computer, status, query, activity }) {
   const search = query.trim().toLocaleLowerCase();
@@ -10,7 +7,7 @@ export function portraitSections({ computers, rows, groups, computer, status, qu
     const matches = (value) => value?.toLocaleLowerCase().includes(search);
     const hostMatches = !search || matches(host.name);
     const filtered = own.filter((row) => {
-      const state = activityState(row);
+      const state = terminalStatus(row);
       return (!activity || state !== 'idle') && (!status || state === status) &&
         (hostMatches || [row.custom_name, row.title, row.shell, row.cwd].some(matches));
     });

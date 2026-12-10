@@ -592,7 +592,6 @@
   "terminal.portrait.noMatches": "沒有符合的終端機",
   "terminal.portrait.overview": "終端機總覽",
   "terminal.portrait.openForPreview": "開啟後顯示畫面",
-  "terminal.label": "終端機",
   "terminal.title": "終端機",
   "terminal.openConnect": "連線至主機",
   "terminal.openAwaitChannel": "等待終端機通道建立。",

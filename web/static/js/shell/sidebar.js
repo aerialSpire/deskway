@@ -7,9 +7,8 @@ import { placeTip } from '../views/tip.js';
 import { showDialog } from '../confirmation.js';
 import { dragDivider, sidebarDrop } from './drag.js';
 import { inlineRename } from './title.js';
-import { terminalStatus, terminalStatuses } from './card.js';
 import { keyedViews, setAttr, setText, syncChildren } from '../dom-update.js';
-import { groupActions, groupCounts, groupHeader, groupHeaderName, groupSections, groupToggle } from '../terminal-groups.js';
+import { groupActions, groupCounts, groupHeader, groupHeaderName, groupSections, groupToggle, terminalStatus, terminalStatuses } from '../terminal-groups.js';
 
 const DEFAULT_WIDTH = 240;
 const MIN_WIDTH = 180;
@@ -372,7 +371,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
   function arrangeStatuses(partitions, expanded, collapsedStatuses, showRows) {
     const sections = partitions.map(({ id, rows, heading }) => {
       const buckets = new Map(Array.from(terminalStatuses.keys(), (state) => [state, []]));
-      for (const row of rows) buckets.get(terminalStatus(row)).push(row);
+      for (const row of rows) buckets.get(terminalStatus(row.sourceRow)).push(row);
       const statuses = Array.from(buckets, ([state, members]) => ({
         state, members, key: heading ? id + ':' + state : state,
       })).filter(({ members }) => members.length);

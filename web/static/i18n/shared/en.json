@@ -88,6 +88,7 @@
   "terminal.groupWorkspaceDrop": "Workspace groups follow working directories and cannot accept manual drops.",
   "terminal.here": "In use at this computer",
   "terminal.installed_font": "{font} (installed)",
+  "terminal.label": "Terminal",
   "terminal.larger": "Larger",
   "terminal.lastUsed": "Last used",
   "terminal.latest": "Back to latest output ↓",

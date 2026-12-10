@@ -3,7 +3,8 @@ import { t } from '../../i18n.js';
 import { groupSections } from '../../terminal-groups.js';
 import { dropdown } from '../../views/menu.js';
 import { computerIcon } from '../picker.js';
-import { backButton, button, programIcon, titleOf } from './controls.js';
+import { terminalTitle } from '../../shell/card.js';
+import { backButton, button, programIcon } from './controls.js';
 
 export function bufferPicture(term) {
   const buffer = term?.buffer.active;
@@ -44,10 +45,10 @@ export function portraitOverview({ source, pictures, select, back }) {
   function tile(row) {
     const picture = pictures(row.id);
     return h('button', { class: 'btn text terminal-portrait-tile', type: 'button', onclick: () => select(row),
-      'aria-label': titleOf(row), 'aria-current': row.id === current ? 'true' : null },
+      'aria-label': terminalTitle(row), 'aria-current': row.id === current ? 'true' : null },
     h('span', { class: 'terminal-portrait-picture' }, picture !== undefined
       ? h('pre', {}, picture) : h('span', {}, programIcon(row), t('terminal.portrait.openForPreview'))),
-    h('span', { class: 'terminal-portrait-caption' }, programIcon(row), h('bdi', { class: 'tip-text' }, titleOf(row))));
+    h('span', { class: 'terminal-portrait-caption' }, programIcon(row), h('bdi', { class: 'tip-text' }, terminalTitle(row))));
   }
 
   function refresh() {
