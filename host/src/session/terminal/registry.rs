@@ -85,7 +85,6 @@ impl Registry {
         let state = Mutex::new(State { workspace: Some(initial), owner: initial.user, groups, ..State::default() });
         let shared = Arc::new(Shared {
             ptys, settings, access, view_only, updates, state, wake, sample_wake, rules,
-            #[cfg(any(desktop_host, test))]
             epoch: {
                 let mut epoch = [0; 16];
                 getrandom::getrandom(&mut epoch).expect("terminal registry incarnation");
@@ -241,7 +240,6 @@ struct Shared {
     wake: SyncSender<()>,
     sample_wake: SyncSender<()>,
     rules: Arc<Rules>,
-    #[cfg(any(desktop_host, test))]
     epoch: String,
 }
 
@@ -1444,7 +1442,6 @@ impl Closed {
     }
 }
 
-#[cfg(any(desktop_host, test))]
 fn terminal_name(name: &str) -> Option<String> {
     let clean: String = name.chars().filter(|c| !c.is_control()).collect();
     let mut name: String = clean.trim().chars().take(64).collect();

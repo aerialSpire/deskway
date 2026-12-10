@@ -185,13 +185,12 @@ impl Data {
     }
 
     fn sync_workspace(&mut self, cx: &mut Cx) -> Option<Instant> {
-        let live = &mut self.live;
         #[cfg(desktop_host)]
-        if let Some(reply) = &live.unlock_reply {
+        if let Some(reply) = &self.live.unlock_reply {
             if !Self::send_workspace(cx, reply) {
                 return Some(Instant::now() + Duration::from_millis(50));
             }
-            live.unlock_reply = None;
+            self.live.unlock_reply = None;
         }
         if self.browser.as_ref().and_then(|browser| browser.send_guard.as_ref()).is_some_and(|guard| !guard()) {
             self.pause_workspace(cx);
