@@ -236,8 +236,8 @@ Publishing an upload waits up to five seconds under the registry guard for its r
 unanswered publish fails the transfer as unconfirmed and releases the guard. The Windows foreground host
 uses the same filesystem and ConPTY code in-process. On macOS and Linux the workspace uses
 the shared Unix PTY and filesystem metadata code.
-The host keeps the current transfer record and final reply in memory by authenticated login,
-page handle and session mode. A new channel takes over the same record after the prior
+The host keeps the current transfer record and final reply in memory by authenticated login
+and page handle. A new channel takes over the same record after the prior
 worker returns it. The workspace owns the staged upload, its write position, and the pinned
 download source and original metadata. The browser's session view owns its list, local source
 and destination, and the offsets and incremental digests used to resume. The browser hashes
@@ -480,7 +480,7 @@ replaces its own session, any other AI device gets `busy`, and `force` and offer
 refused. The status reports `holder`, `ai_session` and the list of `workspaces`. In the device list, `controller`
 describes only the desk seat and `Device.ai` the AI seat, so an AI client never triggers the
 takeover question. The page's toolbar says "{name} is also controlling this computer".
-**Disconnect** in the panel ends the session on that row. Auto-lock follows the desk seat.
+**Disconnect** in the panel ends that one session. Auto-lock follows the desk seat.
 Stop ends the AI seat. The host creates a fresh resume nonce on Stop and requires it in the MAC of every
 signed enable until the next Stop generates a new one. The host panel warns if saving the Stop
 fails, and the host retries on status changes.
