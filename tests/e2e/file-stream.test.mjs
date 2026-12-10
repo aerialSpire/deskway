@@ -60,7 +60,7 @@ export const area = {
     for (let i = 0; i < size; ++i) expected[i] = (i * 31 + (i >>> 16)) & 255;
     const digest = createHash('sha256').update(expected).digest('hex');
     await page.eval(`(async () => {
-      const { FileTransfers } = await import('/js/session/file-transfers.js');
+      const { fileTransferView } = await import('/js/views/session/transfer-list.js');
       const { FILE_TRANSFER_HEADER: header, FILE_TRANSFER_FRAME: frame, FILE_TRANSFER_WINDOW: windowBytes } =
         await import('/js/proto.js');
       Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true });
@@ -94,7 +94,7 @@ export const area = {
           else this.text('error', m.id, ',"why":"io"');
         }
       }
-      const transfers = new FileTransfers(null, () => true, () => {}, () => {}, () => {});
+      const transfers = fileTransferView(null, { connected: () => true, update() {}, uploaded() {}, reopen() {} });
       transfers.attach(new DownloadPeer());
       transfers.download([], 'fixture', ${lit(filename)}, ${lit(filename)}, true);
       window.__streamDownload = transfers;

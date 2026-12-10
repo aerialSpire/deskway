@@ -9,6 +9,9 @@ const technical = new Set(['ai-grants.js', 'auth-messages.js', 'controller-login
   'host-key.js', 'login-keys.js', 'mcp-approval.js', 'net.js', 'proto.js', 'relay-check.js']);
 
 function layer(path) {
+  if (path.startsWith('../vendor/')) return 'foundation';
+  if (path.startsWith('../../../proto/')) return 'technical';
+  if (path.startsWith('../')) return 'external';
   if (path.startsWith('ui/terminal/')) return 'terminal';
   if (path.startsWith('ui/')) return 'ui';
   if (foundation.has(path)) return 'foundation';
@@ -35,7 +38,7 @@ test('web modules import only their own layer or a lower layer', async () => {
     for (const [, staticImport, dynamicImport] of code.matchAll(/\b(?:import|export)\s+(?:[\w*{][^;'"`]*?\s+from\s*)?['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]/g)) {
       const target = new URL(staticImport ?? dynamicImport, source);
       const dependency = relative(root.pathname, target.pathname);
-      if (!dependency.startsWith('../') && !imports[from].includes(layer(dependency))) {
+      if (!imports[from].includes(layer(dependency))) {
         violations.push(`${path} (${from}) -> ${dependency} (${layer(dependency)})`);
       }
     }

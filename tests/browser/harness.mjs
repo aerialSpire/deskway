@@ -109,7 +109,8 @@ export async function launch(t, { webgl = false } = {}) {
     return contents.split('\n')[0];
   }, 'Chrome DevTools');
   const targets = async () => (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-  page = await Page.open((await targets()).find((target) => target.type === 'page'));
+  const target = await waitFor(async () => (await targets()).find((entry) => entry.type === 'page'), 'Chrome page target');
+  page = await Page.open(target);
   await page.metrics(390, 844, true);
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   let loadNumber = 0;

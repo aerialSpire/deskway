@@ -6,6 +6,7 @@ import { DataView } from '/js/views/session/data-view.js';
 import { Desktop } from '/js/views/session/desktop.js';
 import { FileManager } from '/js/session/file-manager.js';
 import { FileTransfers } from '/js/session/file-transfers.js';
+import { fileTransferView } from '/js/views/session/transfer-list.js';
 import { FilesView } from '/js/views/session/files-view.js';
 import { MousePad } from '/js/views/session/mouse-pad.js';
 import { Session } from '/js/views/session/session.js';
@@ -417,7 +418,9 @@ window.fixture = {
       if (type !== 'image_cache') throw new Error('Unexpected image request: ' + type);
       return { dir: { path: ['fixture-cache'], stamp: 'cache' }, absolute: 'C:\\Profile Name\\Cache\\images' };
     } };
-    const transfers = data.transfers = new FileTransfers(stack, () => true, () => s.updateRemoteControls(), () => {});
+    const transfers = data.transfers = fileTransferView(stack, {
+      connected: () => true, update: () => s.updateRemoteControls(), uploaded: () => {},
+    });
     const channel = Object.assign(new EventTarget(), { readyState: 'connecting', send() {} });
     transfers.attach(channel);
     transfers.uploadTree = (items, batch) => {
