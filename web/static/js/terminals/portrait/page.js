@@ -88,6 +88,10 @@ export function portraitPages({ root, source, files, getWorkspace, input, folded
   }
 
   function refresh() {
+    if (pictures.size) {
+      const known = new Set(source.rows.map(({ id }) => id));
+      for (const id of pictures.keys()) if (!known.has(id)) pictures.delete(id);
+    }
     const view = portrait ? page : '';
     if (view) root.dataset.portraitView = view;
     else delete root.dataset.portraitView;

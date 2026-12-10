@@ -34,9 +34,9 @@ const directory = { path: [btoa('projects'), btoa('deskway')], stamp: 'directory
 const entry = (name, kind, size) => ({ entry: { name: btoa(name), kind, size, modified: 1796870000, mode: 0o644, owner: 'deploy' }, stamp: name });
 const files = [entry('components', 'folder', 0), entry('hooks', 'folder', 0), entry('README.md', 'file', 13), entry('checkout-sheet.tsx', 'file', 8602), entry('payment-intent.ts', 'file', 1740)];
 
-function publish(host) {
-  host.control.message({ t: Control.TERMINAL_LIST, rev: ++host.rev, epoch: 'fixture-host-run', more: false,
-    groups: [...host.groups, { id: 'other', name: 'Other', kind: 'other' }], terminals: host.rows });
+function publish(host, { epoch = 'fixture-host-run', omit } = {}) {
+  host.control.message({ t: Control.TERMINAL_LIST, rev: ++host.rev, epoch, more: false,
+    groups: [...host.groups, { id: 'other', name: 'Other', kind: 'other' }], terminals: host.rows.filter(({ id }) => id !== omit) });
 }
 
 class Peer extends FakePeer {
@@ -163,7 +163,7 @@ await setLanguage(query.get('lang'));
 browserAppearance();
 installAppFeel();
 state.me = { user: 'fixture' };
-const update = () => setDevices(hosts.map(({ device }) => device));
+const update = () => setDevices(hosts.filter(({ absent }) => !absent).map(({ device }) => device));
 update();
 const { observeDevices } = await import('/js/state.js');
 const example = query.get('example');
@@ -202,6 +202,11 @@ window.controllerShell = {
     return true;
   },
   theme: (theme) => browserAppearance().set(theme), get admissions() { return nextSession; },
+  list(id, options) { publish(hosts.find(({ device }) => device.id === id), options); },
+  present(id, present) {
+    hosts.find(({ device }) => device.id === id).absent = !present;
+    update();
+  },
   online(id, online) {
     const host = hosts.find(({ device }) => device.id === id);
     host.device = { ...host.device, online };
