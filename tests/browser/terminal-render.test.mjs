@@ -544,7 +544,8 @@ test('a bounded replay loads earlier output and restores the top line', { timeou
   const tail = output(151, 100) + '\r\nlog'.repeat(900);
   const full = output(1, 150) + '\r\n' + tail;
   const receive = (frame) => page.eval(`fixture.launchTerminalMessage(${lit(frame)})`);
-  const replay = (text, truncated) => receive({ t: 'opened', id: 7, replay: Buffer.byteLength(text), truncated });
+  const replay = (text, truncated) => receive({ t: 'opened', id: 7, replay: Buffer.byteLength(text),
+    ...(truncated ? { truncated: true, holder_rev: 3 } : {}) });
   const write = (text) => page.eval(`fixture.launchTerminalOutput(${lit(text)})`);
   const openFrames = "fixture.launchFrames.filter(({ message }) => message.t === 'open')";
   const lastOpen = openFrames + '.at(-1)?.message';
@@ -582,6 +583,8 @@ test('a bounded replay loads earlier output and restores the top line', { timeou
   await page.until(openFrames + '.length === 2', 'full history requested');
   assert.equal(await page.eval(`${lastOpen}.replay_limit`), undefined);
   assert.equal(await page.eval(`${lastOpen}.id`), 7);
+  assert.equal(await page.eval(`${lastOpen}.take`), true);
+  assert.equal(await page.eval(`${lastOpen}.holder_rev`), 4);
   await replay(full);
   await write(full);
   await page.until(terminal + '.controlsReady', 'the full history rendered');

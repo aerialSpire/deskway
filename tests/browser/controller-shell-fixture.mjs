@@ -65,7 +65,8 @@ class Peer extends FakePeer {
               String(line).padStart(4, '0') + ' ' + 'x'.repeat(73) + '\r\n').join('');
             const full = encoder.encode(history);
             const replay = message.replay_limit ? full.slice(-message.replay_limit) : full;
-            channel.message({ t: 'opened', id, replay: replay.length, truncated: replay.length < full.length });
+            channel.message({ t: 'opened', id, replay: replay.length,
+              ...(replay.length < full.length ? { truncated: true, holder_rev: 3 } : {}) });
             for (let at = 0; at < replay.length; at += TERMINAL_FRAME) {
               channel.message(replay.slice(at, at + TERMINAL_FRAME).buffer);
             }

@@ -435,7 +435,7 @@ test('unified and data links share replay, opening phases, retry, and readmissio
     stream.retry();
     const third = terminals.at(-1);
     third.open();
-    third.message({ t: 'opened', id: 5, replay: 1, truncated: true });
+    third.message({ t: 'opened', id: 5, replay: 1, truncated: true, holder_rev: 4 });
     assert.equal(stream.openingPhase, 'receiving');
     third.message(new Uint8Array([65]).buffer);
     assert.equal(stream.openingPhase, 'drawing');
@@ -448,7 +448,7 @@ test('unified and data links share replay, opening phases, retry, and readmissio
     third.message({ t: 'released' });
     const earlier = terminals.at(-1);
     earlier.open();
-    assert.deepEqual(earlier.sent[0], { t: 'open', id: 5, rows: 24, cols: 80 });
+    assert.deepEqual(earlier.sent[0], { t: 'open', id: 5, rows: 24, cols: 80, take: true, holder_rev: 5 });
     earlier.message({ t: 'opened', id: 5 });
     assert.equal(anchor, 85);
     stream.drawnFrame(stream.attachment);

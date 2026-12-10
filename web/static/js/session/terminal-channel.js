@@ -200,6 +200,7 @@ export class TerminalChannel {
       this.replayLeft = replay;
       this.replayPending = replay > 0;
       this.truncated = m.truncated === true;
+      this.holderRev = m.holder_rev;
       this.opened = m;
       this.openingProgress?.();
       this.reportOpened();

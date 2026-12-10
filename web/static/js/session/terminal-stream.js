@@ -132,8 +132,9 @@ export class TerminalStream {
   }
 
   loadEarlier({ length, viewportY }) {
-    if (!this.running || !this.channel.truncated) return;
-    this.select(this.selection, { historyAnchor: length - viewportY });
+    if (!this.running || !this.channel.truncated || !Number.isSafeInteger(this.channel.holderRev)) return;
+    // The explicit release advances this attachment's revision once.
+    this.select(this.selection, { take: true, holderRev: this.channel.holderRev + 1, historyAnchor: length - viewportY });
     this.update();
   }
 

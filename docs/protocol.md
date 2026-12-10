@@ -545,8 +545,9 @@ character and VT sequence, restores the private modes at that boundary, and appl
 sizing the history. If the starting boundary falls inside an alternate-screen interval, replay
 starts at that interval's entry when retained, or uses all retained history if the entry has been
 evicted. This may exceed `replay_limit`. The host includes `truncated: true` in `opened` only if
-the resulting start leaves out earlier retained bytes. The controller can reopen the same terminal
-without `replay_limit` to request all retained history.
+the resulting start leaves out earlier retained bytes, along with the attachment's `holder_rev`.
+To request all retained history, the controller releases that attachment and reopens without
+`replay_limit`, with `take: true` and the attachment revision plus one for the release.
 To switch, the browser sends `close`, closes that channel and opens a fresh `terminal` channel on the
 same connection. The host accepts one `terminal` channel at a time from the seated session.
 Binary messages carry raw bytes in both directions. `resize{rows, cols}`

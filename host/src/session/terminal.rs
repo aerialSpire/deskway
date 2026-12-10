@@ -306,11 +306,13 @@ impl Terminal {
         let result = self.lease.attach(target, rows, cols, self.notify.clone(), self.replay_gzip, replay_limit);
         match result {
             Ok(Some(registry::Attachment { key, replay })) => {
+                let truncated = replay.as_ref().is_some_and(|replay| replay.offset > 0);
                 self.reply = Some(Msg::Opened {
                     id: Some(key.terminal),
                     replay: replay.as_ref().map(|replay| replay.len),
                     encoding: replay.as_ref().and_then(|replay| replay.encoding),
-                    truncated: replay.as_ref().and_then(|replay| (replay.offset > 0).then_some(true)),
+                    truncated: truncated.then_some(true),
+                    holder_rev: truncated.then_some(key.holder_rev),
                 });
                 self.attachment = Some(key);
                 self.stream = Some(Stream::new(rows, cols, replay));
