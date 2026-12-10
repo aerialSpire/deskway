@@ -1,4 +1,14 @@
 {
+  "workspace_sessions": {
+    "status": {"type":"status","displays":[],"workspaces":[
+      {"session":"w1","cred":"phone","name":"Phone","user":"owner","established":true},
+      {"session":"w2","cred":"phone","name":"Phone","user":"owner","established":false}
+    ]},
+    "control": [
+      {"t":"terminal-rename","id":3,"name":"Release"},
+      {"t":"terminal-seen","id":3}
+    ]
+  },
   "terminal_send": {
     "resolve": {"t":"resolve-terminal-path","r":1,"id":3,"text":"./artifact.txt"},
     "offer": {"t":"terminal-send-offer","id":3,"paths":["/workspace/artifact.txt"]},

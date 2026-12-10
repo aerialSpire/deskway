@@ -5,7 +5,7 @@
 // [T] array of T, {T} map of T, a type name, s:x|y a string limited to those values; a
 // trailing ? marks an optional field.
 
-export const PROTOCOL_VERSION = 13;
+export const PROTOCOL_VERSION = 14;
 export const MIN_VERSION = PROTOCOL_VERSION;
 
 // Capabilities. One exists only while some peer of the current protocol may leave it out.
@@ -157,6 +157,8 @@ export const CHANNELS = Object.freeze({
       'terminal-group': msg(B2H, { seq: 'i', op: 'TerminalGroupOp' }),
       'terminal-group-result': msg(H2B, { seq: 'i', ok: 'b' }),
       'terminal-send-offer': msg(H2B, { id: 'i', paths: '[s]' }),
+      'terminal-rename': msg(B2H, { id: 'i', name: 's' }),
+      'terminal-seen': msg(B2H, { id: 'i' }),
       'end-terminal': msg(B2H, { id: 'i' }),
       'end-terminal-result': msg(H2B, { id: 'i', ok: 'b' }),
       desk: msg(H2B, { v: 's' }),
@@ -295,6 +297,7 @@ export const Control = Object.freeze({
   WORKSPACE_ACCESS: 'workspace-access', WORKSPACE_UNLOCK: 'workspace-unlock', WORKSPACE_UNLOCK_RESULT: 'workspace-unlock-result',
   TERMINAL_LIST: 'terminal-list', DESKTOP_VIDEO: 'desktop-video', DESKTOP_VIDEO_STATE: 'desktop-video-state', SEND_RATE: 'send-rate', REPROBE: 'reprobe',
   TERMINAL_GROUP: 'terminal-group', TERMINAL_GROUP_RESULT: 'terminal-group-result', TERMINAL_SEND_OFFER: 'terminal-send-offer',
+  TERMINAL_RENAME: 'terminal-rename', TERMINAL_SEEN: 'terminal-seen',
   END_TERMINAL: 'end-terminal', END_TERMINAL_RESULT: 'end-terminal-result',
   CURSOR_SHAPE: 'cs', LAYOUT: 'layout', CLIP_SHARE: 'clipshare', AUDIO: 'audio', CLIPBOARD: 'cb',
   CLIPBOARD_REQUEST: 'cbreq', CLIPBOARD_DATA: 'cbdata', CLIPBOARD_ERROR: 'cberr',

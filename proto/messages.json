@@ -605,6 +605,7 @@
             "displays": { "type": "array", "items": "Display", "optional": false, "meaning": "attached displays" },
             "holder": { "type": "Holder", "optional": true, "meaning": "the session holding the computer, established or still connecting; absent: nobody" },
             "ai_session": { "type": "Holder", "optional": true, "status": "current", "since": 4, "meaning": "the AI client's session on the AI seat, beside the holder; absent: none" },
+            "workspaces": { "type": "array", "items": "Holder", "optional": true, "status": "current", "since": 14, "meaning": "the admitted data-only browser sessions; absent: none" },
             "ai_state": { "type": "string", "enum": ["off", "on", "stopped"], "optional": true, "status": "current", "since": 4, "meaning": "what AI clients may do here now; absent: a host before version 4" },
             "ai_resume": { "type": "string", "optional": true, "status": "current", "since": 7, "meaning": "base64url nonce of the newest local AI Stop; an enable counts only when signed with it" },
             "workspace_access": { "type": "string", "enum": ["locked", "no_user_session", "view_only"], "optional": true, "status": "current", "since": 4, "meaning": "why Terminal and Files are unavailable" },
@@ -1030,6 +1031,16 @@
           "type": "terminal-group-result", "status": "new", "since": 11, "directions": ["host->browser"],
           "meaning": "Whether the group edit was accepted. Definitions and members update through terminal-list.",
           "fields": { "seq": { "type": "integer", "optional": false }, "ok": { "type": "boolean", "optional": false } }
+        },
+        {
+          "type": "terminal-rename", "since": 14, "directions": ["browser->host"],
+          "meaning": "Set the name of a terminal listed in this workspace. An empty name clears it.",
+          "fields": { "id": { "type": "integer", "optional": false }, "name": { "type": "string", "optional": false } }
+        },
+        {
+          "type": "terminal-seen", "since": 14, "directions": ["browser->host"],
+          "meaning": "Clear alerts for a terminal this browser session holds.",
+          "fields": { "id": { "type": "integer", "optional": false } }
         },
         {
           "type": "end-terminal", "status": "new", "since": 10, "directions": ["browser->host"],

@@ -106,6 +106,8 @@ wire_enum! {
         "terminal-group" => TerminalGroup { "seq" seq: u32, "op" op: TerminalGroupOp },
         "terminal-group-result" => TerminalGroupResult { "seq" seq: u32, "ok" ok: bool },
         "terminal-send-offer" => TerminalSendOffer { "id" id: u64, "paths" paths: Vec<String> },
+        "terminal-rename" => TerminalRename { "id" id: u64, "name" name: String },
+        "terminal-seen" => TerminalSeen { "id" id: u64 },
         "end-terminal" => EndTerminal { "id" id: u64 },
         "end-terminal-result" => EndTerminalResult { "id" id: u64, "ok" ok: bool },
         "capture" => Capture { "v" state: CaptureState },

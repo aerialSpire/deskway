@@ -178,6 +178,7 @@ fn signaling_browser_matches_the_definition() {
 #[test]
 fn signaling_host_matches_the_definition() {
     check_channel::<Signal>("signaling.host", Signal::TYPES, Signal::kind);
+    round_trip::<Signal>("workspace sessions", &crate::contract::vectors()["workspace_sessions"]["status"]);
     round_trip::<Signal>("terminal left at the computer", &json!({
         "type": "status",
         "displays": [],
@@ -189,6 +190,9 @@ fn signaling_host_matches_the_definition() {
 fn control_matches_the_definition() {
     // The reliable channel repeats the last move of a motion: the host reads it as a `Move`.
     check_channel_except::<Control>("control", Control::TYPES, Control::kind, Move::TYPES);
+    for message in crate::contract::vectors()["workspace_sessions"]["control"].as_array().unwrap() {
+        round_trip::<Control>("workspace control", message);
+    }
 }
 
 #[test]
