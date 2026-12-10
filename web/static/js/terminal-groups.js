@@ -1,36 +1,7 @@
 // Shared presentation and menu actions for the controller and local shell window.
+import { setAttr, setText } from './dom-update.js';
+
 const groupColors = Object.freeze(['blue', 'teal', 'green', 'amber', 'rose', 'violet']);
-
-// Keep view records by key even when a row moves to a different group.
-export function keyedViews(create) {
-  let views = new Map();
-  return (keys) => {
-    views = new Map(keys.map((key) => [key, views.get(key) ?? create(key)]));
-    return views;
-  };
-}
-
-// Leave children already in the requested order attached.
-export function syncChildren(parent, children) {
-  const nodes = children.filter(Boolean);
-  const keep = new Set(nodes);
-  for (const child of Array.from(parent.children)) if (!keep.has(child)) child.remove();
-  let next = parent.firstElementChild;
-  for (const node of nodes) {
-    if (node !== next) parent.insertBefore(node, next);
-    next = node.nextElementSibling;
-  }
-}
-
-export function setText(el, value = '') {
-  if (el.textContent !== value) el.textContent = value;
-}
-
-export function setAttr(el, name, value) {
-  if (value == null) {
-    if (el.hasAttribute(name)) el.removeAttribute(name);
-  } else if (el.getAttribute(name) !== String(value)) el.setAttribute(name, value);
-}
 
 export function groupCounts(h, t) {
   const countText = h('span', { class: 'list-sub terminal-group-count', role: 'img' });
@@ -87,48 +58,6 @@ export function terminalRowDetails(row, t, ago, { lastShown, useHere = false } =
   const holder = attached ? (here ? t('terminal.here') : name ? status : t('terminal.groupInUse')) : left ? status : '';
   return { ...progress, heading: t('terminal.numbered', { id }), status, state, holder,
     name: custom_name, title, shell, lastOutput, bell: bellText, notice: notice?.text };
-}
-
-// The pieces every terminal row shows. Each surface arranges them in its own lines;
-// `fill` returns the full status, which surfaces show as text or as a title.
-export function terminalRowParts(h) {
-  const parts = {
-    number: h('span', { class: 'name terminal-row-number' }),
-    name: h('bdi', { class: 'terminal-row-label' }),
-    shell: h('span', { class: 'tag terminal-shell-tag' }),
-    heading: h('span', { class: 'list-name terminal-row-heading' }),
-    statusText: h('bdi', { class: 'terminal-row-status-text' }),
-    status: h('small', { class: 'list-sub terminal-row-status' }),
-    title: h('small', { class: 'list-sub terminal-row-title' }),
-    el: h('span', { class: 'list-text text terminal-row-content' }),
-    fill(row) {
-      setText(parts.number, row.heading);
-      setText(parts.name, row.name);
-      setText(parts.shell, row.shell);
-      setAttr(parts.shell, 'title', row.shell || null);
-      setText(parts.title, row.title);
-      return [row.state, row.holder].filter(Boolean).join(' · ');
-    },
-  };
-  return parts;
-}
-
-export function terminalRowContent(h, t) {
-  const parts = terminalRowParts(h);
-  const separator = h('span', { class: 'list-sub', 'aria-hidden': 'true' }, '·');
-  const last = h('span', { class: 'tag' });
-  const mark = terminalProgressMark(h, '');
-  return { el: parts.el, update(row, { showShell = true, titleTarget = parts.el } = {}) {
-    const fullStatus = parts.fill(row);
-    setAttr(titleTarget, 'title', fullStatus);
-    if (row.lastUsed) setText(last, t('terminal.lastUsed'));
-    setText(parts.statusText, fullStatus);
-    terminalProgressMark(h, row.tone, mark);
-    syncChildren(parts.heading, [parts.number, row.name && separator, row.name && parts.name,
-      showShell && row.shell && parts.shell, row.lastUsed && last]);
-    syncChildren(parts.status, [mark, parts.statusText]);
-    syncChildren(parts.el, [parts.heading, parts.status, row.title && parts.title]);
-  } };
 }
 
 export function outputTimes(saved) {

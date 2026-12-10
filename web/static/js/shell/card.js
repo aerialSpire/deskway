@@ -1,10 +1,11 @@
 // One terminal as the Shell shows it: an app icon followed by its summary lines. Sidebar rows,
 // the compact rail's hover card, tab previews, the zoom dock and the drag card all use these views,
 // so a terminal reads the same wherever it appears.
-import { h, svg } from './js/dom.js';
-import { agoText } from './js/i18n.js';
-import { placeTip } from './js/views/tip.js';
-import { groupMark, setAttr, setText, syncChildren, terminalProgress, terminalProgressMark, terminalRowDetails, terminalRowParts } from '../../../web/static/js/terminal-groups.js';
+import { h, svg } from '../dom.js';
+import { agoText, t } from '../i18n.js';
+import { placeTip } from '../views/tip.js';
+import { setAttr, setText, syncChildren } from '../dom-update.js';
+import { groupMark, terminalProgress, terminalProgressMark, terminalRowDetails } from '../terminal-groups.js';
 
 export const terminalStatuses = new Map([
   ['working', 'terminal.groupStatus.working'],
@@ -16,14 +17,14 @@ export const terminalStatuses = new Map([
 // Program artwork. A one-colour mark (`ink`) is drawn in the text colour where it appears, so it
 // follows the window's appearance as the text does.
 const programIcons = new Map([
-  ['claude-code', { src: './terminal-icons/claude-code.svg' }],
-  ['codex', { src: './terminal-icons/codex.svg', ink: true }],
+  ['claude-code', { src: new URL('./terminal-icons/claude-code.svg', import.meta.url).href }],
+  ['codex', { src: new URL('./terminal-icons/codex.svg', import.meta.url).href, ink: true }],
 ]);
 
 function programArt({ src, ink }) {
   if (!ink) return h('img', { src, alt: '' });
   const art = h('span', { class: 'sidebar-app-mark' });
-  art.style.setProperty('--mark', `url("${new URL(src, location.href)}")`);
+  art.style.setProperty('--mark', `url("${src}")`);
   return art;
 }
 // Artwork, like the program icons above: its colours do not follow the window's appearance.
@@ -43,13 +44,17 @@ const badgeIcons = {
   accent: badge('<circle cx="8" cy="8" r="3" fill="currentColor" stroke="none"/>'),
 };
 
+export const busy = (row) => row?.attached && !row.here;
+export const terminalNumber = (row) => row?.number == null ? t('terminal.window_new')
+  : t('terminal.numbered', { id: row.number });
+
 export function terminalStatus(row) {
   if (row.alert) return 'waiting';
-  const status = row.wire.status?.state;
+  const status = row.sourceRow.status?.state;
   return terminalStatuses.has(status) ? status : 'idle';
 }
 
-function elapsedOutput(t, unix, now) {
+function elapsedOutput(unix, now) {
   const minutes = Math.max(0, Math.floor((now - unix) / 60));
   if (!minutes) return t('time.now');
   if (minutes < 60) return t('terminal.sidebar_minutes', { minutes });
@@ -90,48 +95,81 @@ export function terminalIconStack() {
   } };
 }
 
-// The name leads the first line; the status and output time follow, then the title and shell.
-function summaryLines() {
-  const parts = terminalRowParts(h);
-  const time = h('small', { class: 'list-sub terminal-row-time' });
-  const detail = h('span', { class: 'terminal-row-detail' });
-  return { el: parts.el, update(row, { statusLabel, timeLabel, singleLine = false, titleTarget }) {
+// The pieces every terminal row shows. Each surface arranges them in its own lines;
+// `fill` returns the full status, which surfaces show as text or as a title.
+function terminalRowParts() {
+  const parts = {
+    number: h('span', { class: 'name terminal-row-number' }),
+    name: h('bdi', { class: 'terminal-row-label' }),
+    shell: h('span', { class: 'tag terminal-shell-tag' }),
+    heading: h('span', { class: 'list-name terminal-row-heading' }),
+    statusText: h('bdi', { class: 'terminal-row-status-text' }),
+    status: h('small', { class: 'list-sub terminal-row-status' }),
+    title: h('small', { class: 'list-sub terminal-row-title' }),
+    el: h('span', { class: 'list-text text terminal-row-content' }),
+    fill(row) {
+      setText(parts.number, row.heading);
+      setText(parts.name, row.name);
+      setText(parts.shell, row.shell);
+      setAttr(parts.shell, 'title', row.shell || null);
+      setText(parts.title, row.title);
+      return [row.state, row.holder].filter(Boolean).join(' · ');
+    },
+  };
+  return parts;
+}
+
+// The Shell's summaries and the controller's list arrange the same terminal fields differently.
+export function terminalRow({ summary = false } = {}) {
+  const parts = terminalRowParts();
+  const time = summary && h('small', { class: 'list-sub terminal-row-time' });
+  const detail = summary && h('span', { class: 'terminal-row-detail' });
+  const separator = !summary && h('span', { class: 'list-sub', 'aria-hidden': 'true' }, '·');
+  const last = !summary && h('span', { class: 'tag' });
+  const mark = !summary && terminalProgressMark(h, '');
+  return { el: parts.el, update(row, { statusLabel, timeLabel, singleLine, showShell = true,
+    titleTarget = summary ? null : parts.el } = {}) {
     const fullStatus = parts.fill(row);
     if (titleTarget) setAttr(titleTarget, 'title', fullStatus);
-    syncChildren(parts.heading, [row.name && parts.name, parts.number]);
-    if (singleLine) {
-      syncChildren(parts.el, [parts.heading]);
-      return;
-    }
     const description = statusLabel ?? fullStatus;
     setText(parts.statusText, description);
-    if (timeLabel) setText(time, timeLabel);
-    syncChildren(parts.status, [parts.statusText, timeLabel && time]);
-    syncChildren(detail, [row.title && parts.title, row.shell && parts.shell]);
-    syncChildren(parts.el, [parts.heading, (description || timeLabel) && parts.status, detail]);
+    if (summary) {
+      syncChildren(parts.heading, [row.name && parts.name, parts.number]);
+      if (singleLine) { syncChildren(parts.el, [parts.heading]); return; }
+      if (timeLabel) setText(time, timeLabel);
+      syncChildren(parts.status, [parts.statusText, timeLabel && time]);
+      syncChildren(detail, [row.title && parts.title, row.shell && parts.shell]);
+      syncChildren(parts.el, [parts.heading, (description || timeLabel) && parts.status, detail]);
+    } else {
+      if (row.lastUsed) setText(last, t('terminal.lastUsed'));
+      terminalProgressMark(h, row.tone, mark);
+      syncChildren(parts.heading, [parts.number, row.name && separator, row.name && parts.name,
+        showShell && row.shell && parts.shell, row.lastUsed && last]);
+      syncChildren(parts.status, [mark, parts.statusText]);
+      syncChildren(parts.el, [parts.heading, parts.status, row.title && parts.title]);
+    }
   } };
 }
 
 // Presents terminal rows for every Shell surface. `describeTitle` gives a terminal's program or
 // directory title; `statusView` says whether the sidebar sorts by status, so the status line names
 // the group instead.
-export function terminalCards({ t, lang, lastShown, describeTitle, statusView }) {
-  let groups;
-  const namedGroup = (id) => groups?.find((group) => group.id === id && group.kind !== 'other');
+export function terminalCards({ groups, lastShown, describeTitle, statusView }) {
+  const namedGroup = (id) => groups()?.find((group) => group.id === id && group.kind !== 'other');
 
   function describe(list) {
-    const ago = (time) => agoText(time, { seen: false, language: lang(), now: t('time.now') });
+    const ago = (time) => agoText(time, { seen: false, now: t('time.now') });
     const now = Date.now() / 1000;
     return list.map((row) => ({
       id: row.id, group: row.group,
-      elapsed: row.last_output ? elapsedOutput(t, row.last_output, now) : undefined,
-      ...terminalRowDetails(row, t, ago, { lastShown: lastShown(row.id) }), wire: row,
+      elapsed: row.last_output ? elapsedOutput(row.last_output, now) : undefined,
+      ...terminalRowDetails(row, t, ago, { lastShown: lastShown(row.id) }), heading: terminalNumber(row), sourceRow: row,
     }));
   }
 
   function summary(row) {
-    const { text: name, path } = describeTitle(row.wire);
-    const title = [row.notice, row.bell, row.title, row.wire.cwd]
+    const { text: name, path } = describeTitle(row.sourceRow);
+    const title = [row.notice, row.bell, row.title, row.sourceRow.cwd]
       .find((value) => value && value !== name && value !== path && value !== row.shell);
     const state = terminalStatus(row);
     const statusKey = state === 'idle' && row.tone === 'accent' ? 'terminal.groupStatus.unseen' : terminalStatuses.get(state);
@@ -146,14 +184,14 @@ export function terminalCards({ t, lang, lastShown, describeTitle, statusView })
 
   function show(icon, lines, row, options) {
     const presented = summary(row);
-    icon.update(row.wire.program, row.tone);
+    icon.update(row.sourceRow.program, row.tone);
     lines.update(presented.row, { ...presented.options, ...options });
   }
 
   // A card that only shows a terminal: the compact rail's hover card and the drag card.
   function card(attributes) {
     const icon = terminalAppIcon();
-    const lines = summaryLines();
+    const lines = terminalRow({ summary: true });
     const el = h('div', { class: 'terminal-summary terminal-summary-card', hidden: true, ...attributes }, icon.el, lines.el);
     return { el, update: (row) => show(icon, lines, row) };
   }
@@ -162,10 +200,10 @@ export function terminalCards({ t, lang, lastShown, describeTitle, statusView })
   // its icon; in one-line density, only the icon and the first line.
   function item(id, { onSelect, onPointerDown, preview = false }) {
     const icon = terminalAppIcon();
-    const lines = summaryLines();
+    const lines = terminalRow({ summary: true });
     // The summary card or tab preview shows the full text.
     const button = h('button', { type: 'button', 'data-group-terminal': id, 'data-own-tip': true,
-      onclick: () => onSelect(view.row.wire), onpointerdown: onPointerDown });
+      onclick: () => onSelect(view.row.sourceRow), onpointerdown: onPointerDown });
     const el = h('div', { class: 'group-sidebar-row', role: preview ? 'listitem' : null }, button);
     const view = { el, button, update(row, { expanded, selected, singleLine = false }) {
       view.row = row;
@@ -174,7 +212,7 @@ export function terminalCards({ t, lang, lastShown, describeTitle, statusView })
       setAttr(button, 'aria-current', selected === row.id ? 'true' : null);
       setAttr(button, 'data-keyboard-focus', '');
       setAttr(button, 'aria-label', expanded ? null : t('terminal.sidebar_terminal', {
-        terminal: describeTitle(row.wire).text || row.heading, state: row.state,
+        terminal: describeTitle(row.sourceRow).text || row.heading, state: row.state,
       }));
       setAttr(button, 'aria-description', singleLine ? row.state : null);
       if (!expanded || singleLine) setAttr(button, 'title', null);
@@ -182,7 +220,7 @@ export function terminalCards({ t, lang, lastShown, describeTitle, statusView })
         show(icon, lines, row, { singleLine, titleTarget: preview || singleLine ? null : button });
         syncChildren(button, [icon.el, lines.el]);
       } else {
-        icon.update(row.wire.program, row.tone);
+        icon.update(row.sourceRow.program, row.tone);
         syncChildren(button, [icon.el]);
       }
     } };
@@ -211,8 +249,8 @@ export function terminalCards({ t, lang, lastShown, describeTitle, statusView })
     document.body.append(view.el);
     return {
       el: view.el,
-      show(wire) {
-        view.update(describe([wire])[0]);
+      show(row) {
+        view.update(describe([row])[0]);
         view.el.hidden = false;
       },
       move(x, y) {
@@ -224,9 +262,6 @@ export function terminalCards({ t, lang, lastShown, describeTitle, statusView })
   }
 
   return {
-    // The group definitions of the terminal list, for every surface.
-    get groups() { return groups; },
-    setGroups(definitions) { groups = definitions; },
     namedGroup, describe, card, item, iconOf, groupLabel, dragCard,
   };
 }

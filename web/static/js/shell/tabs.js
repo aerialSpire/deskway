@@ -1,0 +1,191 @@
+import { byId as $, h, ICONS, svg } from '../dom.js';
+import { reducedMotion } from '../env.js';
+import { t } from '../i18n.js';
+import { setAttr } from '../dom-update.js';
+import { dropdown } from '../views/menu.js';
+import { busy, terminalIconStack, terminalNumber } from './card.js';
+import { leaves } from './layout.js';
+import { terminalTabPreview } from './tab-preview.js';
+
+export function terminalTabs({ layout, focusedId, describe, cards, canCloseTab, actionTitle, select, closeTab, selectGroupTerminal, hidden }) {
+  const tabElements = new Map();
+  const tabStrip = $('tabs');
+  const titleBar = tabStrip.closest('.hbar');
+  let drawn;
+
+  function tabLabel(ids) {
+    const content = h('span', { class: 'tab-title' });
+    ids.forEach((id, index) => {
+      const row = describe(id);
+      content.append(index ? ' · ' : '', h('span', { class: busy(row) ? 'warn' : '' }, terminalNumber(row)));
+    });
+    return content;
+  }
+
+  // A tab's terminals as the tab strip and the tab list show them: their icons, then their numbers.
+  const iconsOf = (ids) => ids.map((id) => cards.iconOf(describe(id)));
+
+  function tabDisplay() {
+    const icons = terminalIconStack();
+    const el = h('span', { class: 'tab-display' }, icons.el, h('span', { class: 'tab-title' }));
+    return { el, update(ids) {
+      icons.update(iconsOf(ids));
+      const label = tabLabel(ids);
+      if (!el.lastElementChild.isEqualNode(label)) el.lastElementChild.replaceWith(label);
+    } };
+  }
+
+  function tabPickerItem(item, tab) {
+    const display = tabDisplay();
+    display.update(leaves(tab.tree));
+    const entry = item(display.el, () => select(tab.id));
+    entry.dataset.previewTab = tab.id;
+    entry.dataset.ownTip = '';
+    setAttr(entry, 'aria-current', tab.id === layout().selected ? 'true' : null);
+    return entry;
+  }
+
+  const tabList = h('button', { class: 'btn icon compact', type: 'button' }, svg(ICONS.chevron));
+  const tabPreview = terminalTabPreview(cards, selectGroupTerminal, (id, onlyHidden) => {
+    const tab = layout().tabs.find((entry) => entry.id === id);
+    if (!tab) return;
+    const ids = onlyHidden ? hidden(tab) : leaves(tab.tree);
+    if (!ids.length) return;
+    return { title: onlyHidden ? t('terminal.zoom_hidden') : tabLabel(ids).textContent, selected: focusedId(),
+      rows: cards.describe(ids.map((id) => describe(id))) };
+  });
+  const tabMenu = dropdown('tab-list', tabList, (item) => layout().tabs.map((tab) => tabPickerItem(item, tab)),
+    { floating: 'top-layer', verticalAnchor: titleBar, className: 'menu-scroll', compact: true });
+  tabMenu.el.id = 'tab-picker';
+  tabMenu.el.hidden = true;
+  tabMenu.el.querySelector('[role="menu"]').addEventListener('beforetoggle', (event) => {
+    if (event.newState === 'closed') tabPreview.dismiss();
+  });
+  $('tab-picker').replaceWith(tabMenu.el);
+
+  function createTab(id) {
+    const display = tabDisplay();
+    const close = h('button', { class: 'btn icon inline tab-close', type: 'button' }, svg(ICONS.closeThin));
+    close.onclick = () => {
+      if (layout().selected !== id) select(id);
+      closeTab(layout().tabs.find((tab) => tab.id === id));
+    };
+    // The tab preview shows the full text of a tab's terminals.
+    const el = h('div', { class: 'tab', role: 'tab', 'data-tab-id': id, 'data-own-tip': true }, display.el, close);
+    el.onclick = (event) => { if (!event.target.closest('button')) select(id); };
+    return { el, display, close };
+  }
+
+  function render(activeTab) {
+    const tabEls = layout().tabs.map((tab) => {
+      const active = tab === activeTab;
+      const id = tab.id;
+      let view = tabElements.get(id);
+      if (!view) {
+        view = createTab(id);
+        // A tab opened while the window is up arrives; the ones there when it opens are simply there.
+        if (drawn) playOnce(view.el, 'entering', 'tab-in');
+        tabElements.set(id, view);
+      }
+      view.display.update(leaves(tab.tree));
+      setAttr(view.el, 'aria-selected', active);
+      setAttr(view.close, 'aria-label', t('terminal.close_tab'));
+      view.close.classList.toggle('on-dark', active);
+      return view.el;
+    });
+    for (const id of tabElements.keys()) if (!layout().tabs.some((tab) => tab.id === id)) tabElements.delete(id);
+    // Put back only when the order changed: a tab taken out of the page and put back starts over,
+    // without its transition.
+    if (tabEls.length !== tabStrip.children.length || tabEls.some((el, i) => tabStrip.children[i] !== el)) tabStrip.replaceChildren(...tabEls);
+    setAttr(tabList, 'aria-label', t('terminal.all_tabs'));
+    tabMenu.refresh();
+    drawn = true;
+  }
+
+  const tabRail = $('tab-rail');
+  let revealedTab, revealedWidth, revealedTabLeft, revealedTabWidth;
+  let trailingTab;
+  function overflow() {
+    const over = tabStrip.scrollWidth > tabStrip.clientWidth;
+    $('tab-picker').hidden = !over;
+    if (!over) tabMenu.close();
+    const active = tabStrip.querySelector('[aria-selected="true"]');
+    if (active !== revealedTab || tabStrip.clientWidth !== revealedWidth
+        || active?.offsetLeft !== revealedTabLeft || active?.offsetWidth !== revealedTabWidth) {
+      revealedTab = active;
+      revealedWidth = tabStrip.clientWidth;
+      revealedTabLeft = active?.offsetLeft;
+      revealedTabWidth = active?.offsetWidth;
+      active?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+    updateTabScrollEdges();
+  }
+
+  function updateTabScrollEdges() {
+    const { scrollLeft, scrollWidth, clientWidth } = tabStrip;
+    const rightEdge = scrollLeft + clientWidth;
+    tabRail.toggleAttribute('data-before', scrollLeft > 1);
+    tabRail.toggleAttribute('data-after', scrollWidth - rightEdge > 1);
+    let next = tabStrip.lastElementChild;
+    while (next && next.offsetLeft >= rightEdge) next = next.previousElementSibling;
+    if (next !== trailingTab) {
+      trailingTab?.removeAttribute('data-trailing-tab');
+      next?.setAttribute('data-trailing-tab', '');
+      trailingTab = next;
+    }
+  }
+
+  tabStrip.addEventListener('scroll', updateTabScrollEdges, { passive: true });
+  tabStrip.addEventListener('wheel', (event) => {
+    const mode = event.deltaMode;
+    if (event.ctrlKey || event.deltaX || !event.deltaY || tabStrip.scrollWidth <= tabStrip.clientWidth) return;
+    const unit = mode === WheelEvent.DOM_DELTA_PAGE ? tabStrip.clientWidth
+      : mode === WheelEvent.DOM_DELTA_LINE ? parseFloat(getComputedStyle(tabStrip).lineHeight) : 1;
+    event.preventDefault();
+    tabStrip.scrollLeft += event.deltaY * unit;
+  }, { passive: false });
+
+  function updateCloseTab() {
+    for (const tab of layout().tabs) {
+      const close = tabElements.get(tab.id)?.close;
+      if (close) {
+        close.disabled = !canCloseTab(tab);
+        close.title = actionTitle('close_tab');
+      }
+    }
+  }
+
+  function selectPosition(index) {
+    const { tabs, selected } = layout();
+    const tab = tabs.at(index);
+    if (tab && tab.id !== selected) select(tab.id);
+  }
+
+  return {
+    render, overflow, updateCloseTab, preview: tabPreview, tabLabel, iconsOf, selectPosition,
+    shift(offset) {
+      const { tabs, selected } = layout();
+      if (tabs.length) selectPosition((tabs.findIndex((tab) => tab.id === selected) + offset + tabs.length) % tabs.length);
+    },
+    clear() {
+      tabStrip.replaceChildren();
+      tabMenu.el.hidden = true;
+      tabMenu.close();
+      updateTabScrollEdges();
+    },
+  };
+}
+
+// Remove the entrance class when the animated tab or pane leaves the document mid-transition.
+export function playOnce(el, cls, name) {
+  if (reducedMotion()) return;
+  el.classList.add(cls);
+  const ended = (event) => {
+    if (event.animationName !== name) return;
+    el.classList.remove(cls);
+    el.removeEventListener('animationend', ended);
+    el.removeEventListener('animationcancel', ended);
+  };
+  el.addEventListener('animationend', ended);
+  el.addEventListener('animationcancel', ended);
+}

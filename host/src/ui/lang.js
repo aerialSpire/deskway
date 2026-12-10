@@ -9,7 +9,7 @@ export function hostLanguage(holder) {
   const { el, refresh } = dropdown('lang', button, (item) => languageChoices(item, LANGUAGES, lang(),
     (code) => t(`lang.${code}`), (code) => {
       if (code !== lang()) send({ cmd: 'lang', lang: code });
-    }), { className: 'host-menu' });
+    }), { className: 'menu-scroll' });
   holder.append(el);
   return () => {
     name.textContent = t(`lang.${lang()}`);

@@ -234,10 +234,10 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 <script type="module">
 import { hostLanguage } from './lang.js';
 import { appearanceOptions, hostAppearance } from './appearance.js';
-import { confirmation } from './confirmation.js';
+import { confirmation } from './js/native-confirmation.js';
 import { dialogKeys } from './js/confirmation.js';
 import { h, ICONS, svg } from './js/dom.js';
-import { keyedViews, setText, syncChildren } from './js/terminal-groups.js';
+import { keyedViews, setText, syncChildren } from './js/dom-update.js';
 import { passwordField } from './js/password-field.js';
 import { placeTip } from './js/views/tip.js';
 import { windowButton } from './window-buttons.js';

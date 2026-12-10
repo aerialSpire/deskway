@@ -42,7 +42,7 @@ body { font-size: var(--fs-caption); font-weight: 400; line-height: var(--lh-tig
   </div>
   <div id="tip" hidden><span data-i18n="overlay.tip_before"></span><button id="disable-remote" class="btn text mini" type="button"></button><span data-i18n="overlay.tip_after"></span></div>
 </div>
-<script>
+<script type="module">
 const noteOnly = window.deskwayTransfer === true;
 if (noteOnly) {
   document.body.classList.add('note-only');

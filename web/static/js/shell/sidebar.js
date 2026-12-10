@@ -1,23 +1,23 @@
-import { h, iconButton } from './js/dom.js';
-import { reducedMotion, reducedMotionQuery } from './js/env.js';
-import { Control } from './js/proto.js';
-import { closeDropdown, dropdown } from './js/views/menu.js';
-import { holdToOpen } from './js/views/hold-menu.js';
-import { placeTip } from './js/views/tip.js';
-import { showDialog } from './js/confirmation.js';
-import { dragDivider } from './terminal-layout.js';
-import { inlineRename } from './terminal-title.js';
-import { terminalStatus, terminalStatuses } from './terminal-card.js';
-import { chromeIcon } from './window-buttons.js';
-import { groupActions, groupCounts, groupHeader, groupHeaderName, groupSections, groupToggle, keyedViews, setAttr, setText, syncChildren } from '../../../web/static/js/terminal-groups.js';
+import { byId as $, h, iconButton, ICONS, svg } from '../dom.js';
+import { reducedMotion, reducedMotionQuery } from '../env.js';
+import { t } from '../i18n.js';
+import { closeDropdown, dropdown } from '../views/menu.js';
+import { holdToOpen } from '../views/hold-menu.js';
+import { placeTip } from '../views/tip.js';
+import { showDialog } from '../confirmation.js';
+import { dragDivider, sidebarDrop } from './drag.js';
+import { inlineRename } from './title.js';
+import { terminalStatus, terminalStatuses } from './card.js';
+import { keyedViews, setAttr, setText, syncChildren } from '../dom-update.js';
+import { groupActions, groupCounts, groupHeader, groupHeaderName, groupSections, groupToggle } from '../terminal-groups.js';
 
 const DEFAULT_WIDTH = 240;
 const MIN_WIDTH = 180;
 const MAX_WIDTH = 480;
-const menuOptions = { floating: 'top-layer', className: 'host-menu', align: 'start', compact: true };
+const menuOptions = { floating: 'top-layer', className: 'menu-scroll', align: 'start', compact: true };
 
-export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidth, ask, save, preferences, onViewChange, focusedId, cards, dragCard, open, select, drag }) {
-  let rows, groupRequest, groupFailed = false, editing;
+export function terminalSidebar({ source, hitRegions, holdPaneWidth, ask, save, preferences, onViewChange, focusedId, cards, dragCard, open, select, drag }) {
+  let groupRequest, groupFailed = false, editing;
   let minimumPaneWidth = 0, dragWidth, startX, startWidth;
   const sidebar = $('group-sidebar');
   const divider = $('group-sidebar-divider');
@@ -25,21 +25,21 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidt
   const viewport = scrollBox.parentElement;
   const sidebarList = $('group-sidebar-list');
   let widthMotion, controlMotions = [];
-  const toggle = iconButton(chromeIcon('sidebar'), {
+  const toggle = iconButton(svg(ICONS.sidebar), {
     size: 'compact',
     id: 'group-toggle', class: 'terminal-group-toggle', 'aria-controls': sidebarList.id, 'data-keyboard-focus': true,
     onclick: toggleSidebar,
   });
-  const create = iconButton(chromeIcon('newGroup'), {
+  const create = iconButton(svg(ICONS.newGroup), {
     size: 'compact', id: 'group-create',
     'aria-haspopup': 'dialog', 'data-keyboard-focus': true,
     onclick: () => sidebarActions().create(),
   });
-  const mode = iconButton(chromeIcon('sidebarMode'), {
+  const mode = iconButton(svg(ICONS.sidebarMode), {
     size: 'compact', id: 'group-view-mode', 'aria-controls': sidebarList.id, 'data-keyboard-focus': true,
     onclick: () => setView('groupSidebarMode', preferences().groupSidebarMode === 'status' ? 'groups' : 'status'),
   });
-  const density = iconButton(chromeIcon('compactRows'), {
+  const density = iconButton(svg(ICONS.compactRows), {
     size: 'compact', id: 'group-single-line', 'aria-controls': sidebarList.id, 'data-keyboard-focus': true,
     onclick: () => setView('groupSidebarSingleLine', !preferences().groupSidebarSingleLine),
   });
@@ -57,9 +57,11 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidt
   const directoryField = $('group-directory-field');
   const tipContent = cards.card({ id: 'group-chip-tip', role: 'tooltip' });
   const rowTip = tipContent.el;
-  const dropNote = h('div', { id: 'group-drop-note', class: 'tip-surface group-sidebar-tip', role: 'status', hidden: true });
-  document.body.append(rowTip, dropNote);
-  let dropSurface;
+  document.body.append(rowTip);
+  const drop = sidebarDrop({
+    source, sidebarList, scrollBox, dragCard, members: (id) => groupNodes.get(id).members,
+    enabled: () => !sidebar.hidden && isExpanded() && preferences()?.groupSidebarMode !== 'status' && !groupRequest,
+  });
   const tipRows = new Map();
   let hoveredRow, tipView;
   const maximumWidth = () => Math.min(MAX_WIDTH, sidebar.parentElement.clientWidth - minimumPaneWidth);
@@ -144,18 +146,13 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidt
   $('group-directory-cancel').onclick = () => directoryDialog.close();
   directoryDialog.addEventListener('close', () => hitRegions());
 
-  function editGroup(change) {
-    if (!rows || groupRequest) return;
-    const id = nextLink();
-    groupRequest = id;
+  async function editGroup(operation) {
+    if (!source.rows || groupRequest) return;
+    groupRequest = source.control({ kind: 'group', operation });
     groupFailed = false;
     renderSidebar();
-    send({ cmd: 'control', id, request: { t: Control.TERMINAL_GROUP, seq: id, op: change } });
-  }
-
-  function finishGroupRequest(failed) {
+    groupFailed = !await groupRequest;
     groupRequest = undefined;
-    groupFailed = failed;
     renderSidebar();
   }
 
@@ -188,64 +185,10 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidt
   }
 
   function sidebarActions() {
-    return groupActions({ h, t, groups: cards.groups, edit: editGroup, open, showMoveMarks: false,
+    return groupActions({ h, t, groups: source.groups, edit: editGroup, open, showMoveMarks: false,
       input: (group, run) => group ? renameGroup(group, run) : promptGroupName(run), directory: editDirectory,
       confirm: (title, label, run) => ask(title, '', label, run, true),
     });
-  }
-
-  function dropTarget(element, terminal, y) {
-    if (sidebar.hidden || !isExpanded() || preferences()?.groupSidebarMode === 'status' || groupRequest || !sidebarList.contains(element)) return;
-    const surface = element.closest('section[data-group], .group-sidebar-ungrouped');
-    const row = rows.find(({ id }) => id === terminal);
-    if (!surface || !row) return;
-    const group = cards.groups.find(({ id }) => id === surface.dataset.group);
-    const header = surface.querySelector('.group-sidebar-header');
-    if (group?.kind === 'workspace' && group.id !== row.workspace_group) {
-      return { surface, forbidden: true, noteKey: 'terminal.groupWorkspaceDrop',
-        noteAnchor: element.closest('.group-sidebar-row') ?? header };
-    }
-
-    const membership = { terminal, group: group?.id ?? 'other' };
-    if (header?.contains(element)) return { surface, membership };
-
-    const list = group ? groupNodes.get(group.id).members : surface;
-    const members = Array.from(list.children, (el) => ({
-      el, id: Number(el.firstElementChild.dataset.groupTerminal), box: el.getBoundingClientRect(),
-    })).filter(({ id }) => id !== terminal);
-    if (!members.length) return { surface, membership };
-
-    // Both halves of a row and any gap between rows refer to the same insertion boundaries.
-    const next = members.find(({ box }) => y < (box.top + box.bottom) / 2);
-    const anchor = next ?? members.at(-1);
-    const edge = next ? anchor.box.top : anchor.box.bottom;
-    const { left, width } = anchor.el.querySelector('.terminal-row-content').getBoundingClientRect();
-    const viewport = scrollBox.getBoundingClientRect();
-    const top = Math.max(viewport.top, Math.min(edge - 1, viewport.bottom - 2));
-    return { surface, membership: { ...membership, before: next?.id },
-      rect: new DOMRect(left, top, width, 2), insertion: true };
-  }
-
-  function showDrop({ surface, forbidden, noteAnchor, noteKey, noteByPointer } = {}) {
-    if (dropSurface !== surface) {
-      dropSurface?.removeAttribute('data-group-drop');
-      dropSurface = surface;
-    }
-    if (surface) setAttr(surface, 'data-group-drop', forbidden ? 'forbidden' : 'allowed');
-    dropNote.hidden = !noteByPointer && !noteAnchor;
-    if (dropNote.hidden) return;
-    setText(dropNote, t(noteKey));
-    const item = dragCard.el.getBoundingClientRect();
-    const place = (bounds, side) => placeTip({ getBoundingClientRect: () => bounds }, dropNote, window.visualViewport, side);
-    if (!noteByPointer) {
-      const row = noteAnchor.getBoundingClientRect();
-      const section = surface.getBoundingClientRect();
-      place(new DOMRect(section.left, row.top, section.width, row.height), 'right');
-      const note = dropNote.getBoundingClientRect();
-      if (note.right <= item.left || note.left >= item.right || note.bottom <= item.top || note.top >= item.bottom) return;
-    }
-    const gap = 4;
-    place(new DOMRect(item.left, item.top - gap, item.width, item.height + 2 * gap));
   }
 
   function dropGroup({ group, terminal, before }) {
@@ -256,7 +199,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidt
   // goes `into` a heading's actions, or into actions of its own on a row. A heading's menu also
   // opens on a touch hold and from the keyboard's menu key (`hold`).
   function withMenu(surface, key, items, { into, hold = false } = {}) {
-    const button = iconButton(chromeIcon('more'), { size: 'compact', 'data-keyboard-focus': hold || undefined });
+    const button = iconButton(svg(ICONS.moreThin), { size: 'compact', 'data-keyboard-focus': hold || undefined });
     const anchored = dropdown(key, button, items, menuOptions);
     const point = dropdown(key, null, items, { ...menuOptions, keyboard: hold });
     const actions = into ? null : h('div', { class: 'terminal-actions' });
@@ -387,7 +330,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidt
   function createGroup(id) {
     const view = createSection(id, 'group', 'expandedGroups');
     const counts = groupCounts(h, t);
-    const add = iconButton(chromeIcon('newTerminal'), { size: 'compact', 'data-keyboard-focus': true, onclick: () => open(id) });
+    const add = iconButton(svg(ICONS.newTerminal), { size: 'compact', 'data-keyboard-focus': true, onclick: () => open(id) });
     const tools = h('div', { class: 'group-sidebar-heading-actions' }, counts.el, add);
     view.header.append(tools);
     const menu = withMenu(view.header, 'sidebar-group:' + id, (...args) => sidebarActions().section(view.group)(...args),
@@ -435,7 +378,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidt
   }
 
   function arrangeGroups(presented, expanded, expandedGroups, showRows) {
-    const { ungrouped, sections: allSections } = groupSections(cards.groups, presented);
+    const { ungrouped, sections: allSections } = groupSections(source.groups, presented);
     const sections = expanded ? allSections : allSections.filter(({ rows }) => rows.length);
     groupNodes = groupViews(sections.map(({ group }) => group.id));
     showRows(ungroupedList, ungrouped);
@@ -489,9 +432,9 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidt
   function renderSidebar() {
     const prefs = preferences();
     const wasVisible = !sidebar.hidden;
-    sidebar.hidden = !rows || !cards.groups || !prefs;
+    sidebar.hidden = !source.rows || !source.groups || !prefs;
     const expanded = isExpanded();
-    if (editing && (sidebar.hidden || !expanded || !cards.groups.some(({ id }) => id === editing.id))) editing.cancel();
+    if (editing && (sidebar.hidden || !expanded || !source.groups.some(({ id }) => id === editing.id))) editing.cancel();
     if (sidebar.hidden && nameDialog.open) nameDialog.close();
     tipRows.clear();
     if (sidebar.hidden) hoveredRow = undefined;
@@ -524,7 +467,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidt
     setAttr(create, 'title', createLabel);
     $('group-warning').hidden = !groupFailed;
     setText($('group-warning'), groupFailed ? t('terminal.groupFailed') : '');
-    const presented = cards.describe(rows);
+    const presented = cards.describe(source.rows);
     const nodes = rowViews(presented.map(({ id }) => id));
     const state = { expanded, selected: focusedId(), singleLine: expanded && prefs.groupSidebarSingleLine };
     const showRows = (parent, members) => syncChildren(parent, members.map((row) => {
@@ -556,21 +499,14 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidt
 
   return {
     get dialogOpen() { return nameDialog.open || directoryDialog.open; },
-    get pendingControlId() { return groupRequest; },
     get expanded() { return isExpanded(); },
     get expandable() { return canExpand(); },
     setMinimumPaneWidth(width = 0) { minimumPaneWidth = width; },
-    setStatus(list) { rows = list; },
     render: renderSidebar,
     setView,
     toggle: toggleSidebar,
-    dropTarget,
-    showDrop,
+    dropTarget: drop.target,
+    showDrop: drop.show,
     dropGroup,
-    controlReply(id, reply) {
-      if (id !== groupRequest) return;
-      const saved = reply?.t === Control.TERMINAL_GROUP_RESULT && reply.seq === id && reply.ok;
-      finishGroupRequest(!saved);
-    },
   };
 }

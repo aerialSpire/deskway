@@ -37,13 +37,28 @@ export async function setLanguage(l, { save = false } = {}) {
   if (!LANGS.includes(l)) l = 'en';
   const [en, cur] = await Promise.all([loadCatalog('en').catch(() => null), loadCatalog(l).catch(() => null)]);
   if (request !== latestRequest) return false;
-  lang = cur ? l : 'en';
-  fallback = en || {};
-  catalog = cur || fallback;
-  plurals = null;
-  document.documentElement.lang = lang;
+  useCatalog({ lang: cur ? l : 'en', dict: cur || en || {} }, en || {});
   if (save) store.set('deskway.lang', lang);
   return true;
+}
+
+// Native pages receive their catalog with the document and again when the host language changes.
+export function useCatalog(message, english = {}) {
+  lang = message.lang;
+  catalog = message.dict;
+  fallback = english;
+  plurals = null;
+  document.documentElement.lang = lang;
+}
+
+export function applyTexts(root = document) {
+  for (const el of root.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+  for (const el of root.querySelectorAll('[data-i18n-attr]')) {
+    for (const pair of el.dataset.i18nAttr.split(',')) {
+      const [attr, key] = pair.split('=');
+      el.setAttribute(attr.trim(), t(key.trim()));
+    }
+  }
 }
 
 // The text for `key`, with {name} placeholders filled from `params`. A numeric `n` picks the

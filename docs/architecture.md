@@ -33,12 +33,17 @@ reservation. The host UI persists split geometry and shell IDs with the registry
 and stores font and shortcut preferences in the interactive user's configuration. The WebView
 holds output scrollback while its renderer is alive.
 
-The Shell page's modules each have one role. `terminal.js` owns the window, tabs, panes and
-shortcuts. `terminal-card.js` draws a terminal wherever it appears: sidebar rows, the compact
-rail's hover card, tab previews, the zoom dock and the drag card. `terminal-sidebar.js`,
-`terminal-tab-preview.js` and `terminal-zoom.js` arrange those cards. `terminal-layout.js` holds
-the pure split-tree operations, and `terminal-gutters.js` paints the gutters beside the text.
-`js/terminal-groups.js` is shared with the browser: the row parts, group headings and actions.
+The Shell window embeds the package in `web/static/js/shell/` and its `shell.css`.
+`workspace.js` owns tab and pane selection, focus, and confirmation. It composes the tab strip,
+pane renderers, sidebar, drag previews, and settings. `layout.js` operates on opaque tab and
+pane IDs and uses the source's terminal order. `card.js` also supplies the terminal row in
+the browser's session panel. `js/terminal-groups.js` supplies group headings and actions.
+
+`host/src/ui/terminal.js` starts the package with one source for this computer. `shell-bridge.js`
+translates source operations to native messages and uses `TerminalChannel` for framing and
+credit. The window supplies caption controls, saved state, clipboard access, links, appearance,
+and installed fonts. The Shell and browser use the same translation function with their
+respective catalogs.
 
 A unified peer composes the desktop and workspace handlers under one desk seat. The session
 retains the desk lease when capture is paused. A data-only browser takes a workspace slot.
@@ -923,7 +928,8 @@ js/ai-grants.js      signing AI grants and withdrawals for a computer
 js/mcp-approval.js   the remote MCP approval request, pure
 js/relay-check.js    probing a relay from this browser
 js/terminal-ui.js    shared terminal labels and row details
-js/terminal-groups.js  shared group headings, terminal rows, progress marks and drop positions
+js/terminal-groups.js  shared group headings, terminal details, progress marks and group actions
+js/shell/, shell.css  the shared Shell workspace and its styles, embedded by the host window
 js/views/            login, setup (one-time account links), list, detail,
                      devices, preferences, menu, account (with installing), members (**Members**), relays
                      (**Relays**), AI client setup (ai-client.js, with remote progress polling in ai-remote.js),
