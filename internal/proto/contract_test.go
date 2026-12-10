@@ -214,4 +214,7 @@ func TestVersionMatchesDefinition(t *testing.T) {
 	if proto.MinVersion != proto.Version {
 		t.Errorf("admission allows protocol %d as well as %d", proto.MinVersion, proto.Version)
 	}
+	if proto.MaxWorkspaces != 8 {
+		t.Errorf("workspace admission limit is %d, want 8", proto.MaxWorkspaces)
+	}
 }

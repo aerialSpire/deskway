@@ -360,6 +360,7 @@ fn version_and_capabilities_match_the_definition() {
     assert_eq!(def["constants"]["latency_bars_ms"]["value"], serde_json::json!(super::LATENCY_BARS_MS));
     let version: Value = serde_json::from_str(include_str!("../../../proto/version.json")).unwrap();
     assert_eq!(version["protocol_version"], super::PROTOCOL_VERSION);
+    assert_eq!(super::MAX_WORKSPACES, 8);
     let names: Vec<&str> = def["capabilities"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
     assert_eq!(super::caps::ALL, names);
 }

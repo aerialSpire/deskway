@@ -6,6 +6,10 @@ package proto
 import (
 	"encoding/json"
 	"slices"
+	"strconv"
+	"strings"
+
+	spec "deskway/proto"
 )
 
 // Version is the protocol version required on both signaling sockets. MinVersion is in
@@ -14,6 +18,19 @@ const (
 	Version    = 15
 	MinVersion = Version
 )
+
+// MaxWorkspaces is the number of data-only sessions a host can admit.
+var MaxWorkspaces = func() int {
+	raw, err := spec.Files.ReadFile("workspace-limit.txt")
+	if err != nil {
+		panic(err)
+	}
+	limit, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil || limit <= 0 {
+		panic("invalid workspace session limit")
+	}
+	return limit
+}()
 
 // Signaling message types.
 const (

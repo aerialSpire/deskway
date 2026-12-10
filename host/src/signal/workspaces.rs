@@ -1,10 +1,9 @@
 //! Admission of data-only browser sessions. A connecting session uses one slot.
 
 use wire::types::Holder;
+use wire::MAX_WORKSPACES;
 
 use super::registry::{Current, Entry};
-
-const LIMIT: usize = 8;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Admit<'a> {
@@ -23,7 +22,7 @@ impl<T> Workspaces<T> {
     pub fn admit(&self, login: &str, page: &str) -> Admit<'_> {
         if let Some(entry) = self.entries().find(|entry| entry.controller == login && entry.page == page) {
             Admit::Replace(&entry.id)
-        } else if self.0.len() >= LIMIT {
+        } else if self.0.len() >= MAX_WORKSPACES {
             Admit::Full
         } else {
             Admit::Start
@@ -67,7 +66,7 @@ mod tests {
     #[test]
     fn admission_is_per_login_and_page_and_counts_connecting_sessions() {
         let mut sessions = Workspaces::default();
-        for n in 0..LIMIT {
+        for n in 0..MAX_WORKSPACES {
             let id = n.to_string();
             assert_eq!(sessions.admit("phone", &id), Admit::Start);
             sessions.start(Entry { id: id.clone(), page: id, controller: "phone".into(),
