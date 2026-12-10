@@ -12,6 +12,12 @@ export function supportsReplayGzip() {
   catch { return false; }
 }
 
+const terminalEvents = {
+  [Msg.OPENED]: 'attached', [Msg.DETACHED]: 'taken', [Msg.CLOSED]: 'ended',
+  [Msg.EXIT]: 'ended', [Msg.ERROR]: 'failed',
+};
+export const terminalEvent = (message) => terminalEvents[message.t];
+
 export class TerminalChannel {
   constructor(channel, write, status, releaseReceipt = () => false, replayGzip = () => false,
     { openingProgress, onOpenTimeout, onInputPending } = {}) {

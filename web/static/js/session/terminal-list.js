@@ -2,7 +2,7 @@
 import { dialog, formDialog, shownError } from '../dialogs.js';
 import { h, iconButton, ICONS } from '../dom.js';
 import { agoText, t } from '../i18n.js';
-import { CAPS, Control, validate } from '../proto.js';
+import { CAPS, Control } from '../proto.js';
 import { terminalActions, terminalTakenNotice } from '../terminal-ui.js';
 import { dropdown } from '../views/menu.js';
 import { holdToOpen } from '../views/hold-menu.js';
@@ -25,6 +25,8 @@ export class TerminalList {
   }
 
   get groupKey() { return `deskway.terminalGroupsExpanded.${this.s.device.id}`; }
+  get rows() { return this.s.control?.rows; }
+  get groups() { return this.s.control?.groups; }
   get expandedGroups() {
     if (!this.groupExpansion) {
       let saved;
@@ -202,14 +204,12 @@ export class TerminalList {
 
   editTerminalGroup(change) {
     if (this.view.workspaceBlocked || !this.s.connected || !this.groups) return;
-    const seq = this.groupSequence = ((this.groupSequence ?? 0) + 1) >>> 0;
-    if (!this.s.send({ t: Control.TERMINAL_GROUP, seq, op: change })) this.s.note(t('terminal.groupFailed'));
-    else (this.groupPending ??= new Set()).add(seq);
-  }
-
-  terminalGroupResult(message) {
-    if (validate('control', message) || !this.groupPending?.delete(message.seq)) return;
-    if (!message.ok) this.s.note(t('terminal.groupFailed'));
+    const channel = this.s.control;
+    void channel.request(Control.TERMINAL_GROUP, { op: change }).then((reply) => {
+      if (!reply?.ok && !this.s.closed && this.s.control === channel && !this.view.workspaceBlocked) {
+        this.s.note(t('terminal.groupFailed'));
+      }
+    });
   }
 
   confirmEndTerminal(id) {
@@ -220,20 +220,15 @@ export class TerminalList {
         if (this.s.closed || !this.s.connected || this.s.connection !== connection) return;
         const pending = this.endingTerminals ??= new Set();
         if (pending.has(id)) return;
-        if (this.s.send({ t: Control.END_TERMINAL, id })) {
-          pending.add(id);
-          this.refreshPanel();
-        } else {
+        pending.add(id);
+        this.refreshPanel();
+        void this.s.control.request(Control.END_TERMINAL, { id }).then((reply) => {
+          if (reply?.ok || this.s.closed || this.s.connection !== connection || !pending.delete(id)) return;
           this.s.note(t('terminal.closeFailed', { id }));
-        }
+          this.refreshPanel();
+        });
       } },
     ]);
-  }
-
-  endTerminalResult(message) {
-    if (validate('control', message) || message.ok || !this.endingTerminals?.delete(message.id)) return;
-    this.s.note(t('terminal.closeFailed', { id: message.id }));
-    this.refreshPanel();
   }
 
   terminalDevice() {
@@ -246,22 +241,7 @@ export class TerminalList {
     };
   }
 
-  receive(message) {
-    if (this.view.workspaceBlocked || !this.s.hasCap(CAPS.WORKSPACE) || validate('control', message) || message.rev <= (this.revision ?? 0)) return;
-    if (message.rev !== this.pendingRevision) {
-      if (message.rev < (this.pendingRevision ?? 0)) return;
-      this.pendingRevision = message.rev;
-      this.pendingRows = [];
-      this.pendingGroups = [];
-    }
-    this.pendingRows.push(...message.terminals);
-    this.pendingGroups.push(...message.groups);
-    if (message.more) return;
-    this.revision = message.rev;
-    this.rows = this.pendingRows;
-    this.groups = this.pendingGroups;
-    this.pendingRows = null;
-    this.pendingGroups = null;
+  listChanged() {
     this.view.terminal.updateReturnNotice(this.rows);
     for (const id of this.endingTerminals ?? []) {
       if (!this.rows.some((row) => row.id === id)) this.endingTerminals.delete(id);
@@ -273,10 +253,6 @@ export class TerminalList {
   }
 
   reset() {
-    this.revision = this.pendingRevision = undefined;
-    this.pendingRows = this.rows = undefined;
-    this.pendingGroups = this.groups = undefined;
-    this.groupPending?.clear();
     this.endingTerminals?.clear();
     this.endedTerminals?.clear();
   }

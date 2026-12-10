@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Connection, DEADLINE_MS } from '../../web/static/js/session/connection.js';
 import { CAPS, Control, Signal } from '../../web/static/js/proto.js';
+import { FakePeer, fakeTimers, settle } from './connection-fakes.mjs';
 
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.document = {
@@ -18,59 +19,6 @@ globalThis.document = {
 const { store } = await import('../../web/static/js/env.js');
 const { Displays, chosenDisplay, rememberDisplay } = await import('../../web/static/js/session/displays.js');
 const { openDestination } = await import('../../web/static/js/session/file-relay.js');
-
-class FakeChannel extends EventTarget {
-  constructor(label) { super(); this.label = label; this.readyState = 'connecting'; this.sent = []; }
-  send(d) { this.sent.push(JSON.parse(d)); }
-  open() { this.readyState = 'open'; this.dispatchEvent(new Event('open')); }
-  message(m) { const e = new Event('message'); e.data = JSON.stringify(m); this.dispatchEvent(e); }
-}
-
-class FakePeer {
-  constructor(config) {
-    this.config = config;
-    this.channels = {};
-    this.signalingState = 'stable';
-    this.connectionState = 'new';
-    this.offers = 0;
-    this.restarts = 0;
-    this.remote = [];
-    this.remoteCandidates = [];
-    this.closed = false;
-  }
-  createDataChannel(label) { this.channels[label] = new FakeChannel(label); return this.channels[label]; }
-  async createOffer() { this.offers += 1; return { type: 'offer', sdp: `sdp${this.offers}` }; }
-  async setLocalDescription(o) { this.localDescription = o; this.signalingState = 'have-local-offer'; }
-  async setRemoteDescription(a) {
-    await this.applyingAnswer;
-    this.remote.push(a.sdp);
-    this.signalingState = 'stable';
-  }
-  restartIce() { this.restarts += 1; }
-  getConfiguration() { return { ...this.config }; }
-  setConfiguration(config) { this.config = config; }
-  async addIceCandidate({ candidate }) { this.remoteCandidates.push(candidate); }
-  close() { this.closed = true; }
-  set(state) { this.connectionState = state; this.onconnectionstatechange(); }
-  candidate(c) { this.onicecandidate({ candidate: { toJSON: () => ({ candidate: c }) } }); }
-}
-
-// A clock whose timers run only when it is moved on.
-function fakeTimers() {
-  let now = 0;
-  let next = 1;
-  const due = new Map();
-  return {
-    set: (fn, ms) => { due.set(next, { fn, at: now + ms }); return next++; },
-    clear: (id) => due.delete(id),
-    advance(ms) {
-      now += ms;
-      for (const [id, x] of [...due]) if (x.at <= now) { due.delete(id); x.fn(); }
-    },
-  };
-}
-
-const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
 
 let ids = 0;
 // A connection to computer `pc1` and everything it talks to; `verdict` is what checking an
@@ -540,58 +488,6 @@ test('B13 D1 the computer ends it on the channel: taken, by whom, the same devic
   assert.equal(env.peer.channels.input.sent.length, 0, 'nothing goes back');
 });
 
-test('file relays make independent data offers even when the destination supports unified sessions', async () => {
-  const device = { id: 'relay-target' };
-  const page = await active({ device, dataOnly: true });
-  page.c.end('left');
-  const admit = async (ended) => {
-    const relay = openDestination(page.c, device, () => {}, ended);
-    await settle();
-    relay.onSignal({ type: 'ice', session: relay.id, epoch: 0, ice: [] });
-    relay.onSignal({ type: 'nonce', session: relay.id, nonce: 'relay-nonce' });
-    await settle();
-    const offer = page.sent('offer').at(-1);
-    assert.equal(offer.session, relay.id);
-    assert.equal(offer.auth.k, 'host-mac');
-    assert.equal(offer.force, false);
-    return relay;
-  };
-  const first = await admit(() => {});
-  assert.equal(first.mode, 'data');
-  assert.equal(page.sent('offer').at(-1).mode, undefined);
-  first.onSignal({ type: 'answer', session: first.id, epoch: 0, sdp: 'answer', auth: {} });
-  await settle();
-  first.channels.input.open();
-
-  const second = await admit(() => {});
-  assert.notEqual(second.page, first.page);
-  second.onSignal({ type: 'answer', session: second.id, epoch: 0, sdp: 'answer', auth: {} });
-  await settle();
-  second.channels.input.open();
-  assert.equal(second.state, 'active');
-  second.end('left');
-  assert.equal(first.state, 'active');
-  first.end('left');
-
-  const unifiedDevice = { ...device, caps: [CAPS.DESK, CAPS.WORKSPACE] };
-  const unifiedServer = setup();
-  const unified = openDestination(unifiedServer.c, unifiedDevice, () => {}, () => {});
-  await settle();
-  unified.onSignal({ type: 'ice', session: unified.id, epoch: 0, ice: [] });
-  unified.onSignal({ type: 'nonce', session: unified.id, nonce: 'relay-nonce' });
-  await settle();
-  const offer = unifiedServer.sent('offer').at(-1);
-  assert.equal(offer.mode, undefined, 'the destination uses a data offer even when unified is available');
-  assert.equal(offer.auth.k, 'host-mac');
-  unified.onSignal({ type: 'answer', session: unified.id, epoch: 0, sdp: 'answer', auth: {} });
-  await settle();
-  unified.channels.input.open();
-  assert.equal(unified.channels.input.label, 'control');
-  unified.end('left');
-
-  const returning = await offered({ device, dataOnly: true });
-  returning.c.end('ended');
-});
 test('B6 failed recovers: restarted, again once answered, and only the deadline ends it, told to the computer', async () => {
   const env = await active();
   env.peer.set('failed');

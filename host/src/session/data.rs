@@ -676,9 +676,9 @@ fn status_batches(rev: u64, snapshot: &PresentationList) -> Option<VecDeque<Vec<
         terminals: Vec<&'a wire::types::TerminalPresentation>,
     }
     impl Batch<'_> {
-        fn frame(self, rev: u64, more: bool) -> Option<Vec<u8>> {
+        fn frame(self, epoch: &str, rev: u64, more: bool) -> Option<Vec<u8>> {
             // The wire type owns the arrays. Only the entries in this frame are cloned.
-            serde_json::to_vec(&Control::TerminalList { rev, more,
+            serde_json::to_vec(&Control::TerminalList { epoch: epoch.into(), rev, more,
                 terminals: self.terminals.into_iter().cloned().collect(),
                 groups: self.groups.into_iter().cloned().collect(),
             }).ok()
@@ -686,21 +686,22 @@ fn status_batches(rev: u64, snapshot: &PresentationList) -> Option<VecDeque<Vec<
     }
     let mut frames = VecDeque::new();
     let mut batch = Batch::default();
-    // The rest of the frame is the envelope, including the revision and array separators.
-    let mut size = 128;
+    // The epoch, the revision, the array names and separators.
+    const ENVELOPE: usize = 192;
+    let mut size = ENVELOPE;
     for (group, row) in snapshot.groups.iter().map(|group| (Some(group), None))
         .chain(snapshot.terminals.iter().map(|row| (None, Some(row)))) {
         let cost = if let Some(group) = group { serde_json::to_vec(group) } else { serde_json::to_vec(row?) }.ok()?.len() + 1;
-        if cost + 128 >= wire::DATA_CHUNK { return None; }
+        if cost + ENVELOPE >= wire::DATA_CHUNK { return None; }
         if size + cost >= wire::DATA_CHUNK {
-            frames.push_back(std::mem::take(&mut batch).frame(rev, true)?);
-            size = 128;
+            frames.push_back(std::mem::take(&mut batch).frame(&snapshot.epoch, rev, true)?);
+            size = ENVELOPE;
         }
         size += cost;
         batch.groups.extend(group);
         batch.terminals.extend(row);
     }
-    frames.push_back(batch.frame(rev, false)?);
+    frames.push_back(batch.frame(&snapshot.epoch, rev, false)?);
     Some(frames)
 }
 

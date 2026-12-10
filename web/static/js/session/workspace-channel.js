@@ -1,0 +1,135 @@
+import { CAPS, CHANNEL, Control, MIN_VERSION, PROTOCOL_VERSION, validate } from '../proto.js';
+import { supportsReplayGzip } from './terminal-channel.js';
+
+const replies = {
+  [Control.TERMINAL_GROUP]: [Control.TERMINAL_GROUP_RESULT, 'seq'],
+  [Control.SET_SHELL]: [Control.SET_SHELL_RESULT, 'seq'],
+  [Control.END_TERMINAL]: [Control.END_TERMINAL_RESULT, 'id'],
+  [Control.SHELLS]: [Control.SHELL_SETTINGS],
+  [Control.WORKSPACE_UNLOCK]: [Control.WORKSPACE_UNLOCK_RESULT],
+};
+const replyTypes = new Map(Object.values(replies));
+const key = (type, id) => `${type}:${id ?? ''}`;
+
+export class WorkspaceChannel {
+  constructor(connection, { workspace = true, notify = () => {} } = {}) {
+    Object.assign(this, { connection, workspace, notify });
+    this.access = null;
+    this.pending = new Map();
+    this.sequence = 0;
+    connection.on('ended', () => this.cancelRequests());
+  }
+
+  get rows() { return this.snapshot?.terminals; }
+  get groups() { return this.snapshot?.groups; }
+  get allowed() { return this.caps?.has(CAPS.WORKSPACE) && this.access && !this.access.reason; }
+
+  send(message) {
+    const channel = this.connection.channels?.input;
+    if (this.connection.ended || channel?.readyState !== 'open') return false;
+    try { channel.send(JSON.stringify(message)); return true; }
+    catch { return false; }
+  }
+
+  hello() {
+    if (this.helloSent) return;
+    const caps = this.workspace ? [CAPS.SHELLS] : [];
+    if (this.workspace && supportsReplayGzip()) caps.push(CAPS.REPLAY_GZIP);
+    this.helloSent = this.send({ t: Control.HELLO, version: PROTOCOL_VERSION, caps });
+    if (this.helloSent) this.offeredGzip = caps.includes(CAPS.REPLAY_GZIP);
+  }
+
+  receive(data) {
+    let message;
+    try { message = JSON.parse(data); } catch { return; }
+    if (message && !this.dispatch(message)) return message;
+  }
+
+  dispatch(message) {
+    const { t } = message;
+    if (t === Control.HELLO) {
+      if (!(message.version >= MIN_VERSION)) { this.connection.end('old'); return true; }
+      const first = !this.caps;
+      this.caps = new Set(Array.isArray(message.caps) ? message.caps : []);
+      if (first) this.replayGzip = !!this.offeredGzip && this.caps.has(CAPS.REPLAY_GZIP);
+      if (this.workspace && !this.caps.has(CAPS.WORKSPACE)) this.connection.end('no_terminal');
+      else this.notify('hello', first);
+      return true;
+    }
+    if (!this.caps) return true;
+    if (replyTypes.has(t)) {
+      if (validate('control', message)) return true;
+      const replyKey = key(t, message[replyTypes.get(t)]);
+      const pending = this.pending.get(replyKey);
+      this.pending.delete(replyKey);
+      pending?.resolve(message);
+      return true;
+    }
+    if (t === Control.WORKSPACE_ACCESS) {
+      if (!this.caps.has(CAPS.WORKSPACE) || validate('control', message)) return true;
+      const { reason, account } = message;
+      if (this.access && this.access.reason === reason && this.access.account === account) return true;
+      const wasReady = this.allowed;
+      this.access = { reason, account };
+      if (wasReady && reason) {
+        this.snapshot = this.batch = undefined;
+        this.cancelRequests();
+      }
+      this.notify('access', !!wasReady);
+      return true;
+    }
+    if (t === Control.TERMINAL_LIST) {
+      if (this.allowed && !validate('control', message)) this.receiveList(message);
+      return true;
+    }
+    if (t === Control.TERMINAL_SEND_OFFER || t === Control.OPEN_TERMINAL_URL_RESULT) {
+      this.notify(t, message);
+      return true;
+    }
+    return false;
+  }
+
+  receiveList({ epoch, rev, more, terminals, groups }) {
+    if (rev <= (this.snapshot?.rev ?? 0) || rev < (this.batch?.rev ?? 0)) return;
+    if (rev !== this.batch?.rev) this.batch = { epoch, rev, terminals: [], groups: [] };
+    this.batch.terminals.push(...terminals);
+    this.batch.groups.push(...groups);
+    if (more) return;
+    this.snapshot = this.batch;
+    this.batch = undefined;
+    this.notify('list', this.snapshot);
+  }
+
+  request(t, fields) {
+    const [reply, field] = replies[t];
+    const message = { t, ...fields };
+    if (field === 'seq') message.seq = this.sequence = (this.sequence + 1) >>> 0;
+    const replyKey = key(reply, message[field]);
+    const pending = this.pending.get(replyKey);
+    if (pending) return pending.promise;
+    if (this.connection.state !== 'active' || (t === Control.WORKSPACE_UNLOCK ? this.access?.reason !== 'locked' : !this.allowed)
+        || !this.send(message)) return Promise.resolve(null);
+    let resolve;
+    const promise = new Promise((done) => { resolve = done; });
+    this.pending.set(replyKey, { promise, resolve });
+    return promise;
+  }
+
+  cancelRequests() {
+    for (const { resolve } of this.pending.values()) resolve(null);
+    this.pending.clear();
+  }
+
+  openTerminal() {
+    const initial = this.connection.channels?.terminal;
+    if (initial && !this.initialTerminalUsed) {
+      this.initialTerminalUsed = true;
+      return initial;
+    }
+    return this.connection.pc.createDataChannel(CHANNEL.TERMINAL);
+  }
+
+  openFileManager() { return this.connection.pc.createDataChannel(CHANNEL.FILE_MANAGER); }
+  openFileContent() { return this.connection.pc.createDataChannel(CHANNEL.FILE_CONTENT); }
+  openTransfers() { return this.connection.pc.createDataChannel(CHANNEL.FILE_TRANSFER); }
+}

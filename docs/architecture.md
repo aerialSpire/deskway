@@ -53,6 +53,8 @@ through the platform and Windows agent, so the desk role can discard stale updat
 presentation is produced from the PTY output scanner and published to the local pane and
 authenticated control channel. The shell routes scanned signals to its status tracker and
 pending file offers. Signaling and server state carry each terminal's status fields only.
+The local Shell window receives the terminal registry's incarnation. The browser's terminal
+list carries a revision scoped to its control channel.
 
 ## Processes
 
@@ -909,7 +911,8 @@ js/dom.js            element helpers, icons, iconButton(), visibleArea() and the
 js/dialogs.js        dialogs, one at a time, and the form in a dialog
 js/i18n.js           language and catalogs; times, ages, sizes and file names as text
 js/net.js            api (a 401 signs out), signaling socket (reconnects itself)
-js/state.js          application state, views and their browser history, the current session
+js/state.js          application state, device list observers, views and their browser history,
+                     the current session
 js/proto.js          message types and constants (checked against proto/messages.json)
 js/auth-messages.js  the strings that are signed, MACed or hashed; pure, checked against
                      proto/vectors.json
@@ -937,10 +940,15 @@ js/views/            login, setup (one-time account links), list, detail,
                      (**Relays**), AI client setup (ai-client.js, with remote progress polling in ai-remote.js),
                      computer, vitals (gauges and latency), AI approvals, takeover (opening a browser
                      session and mapping end reasons to messages); common.js holds shared pieces
-js/session/          connection.js (the session's lifecycle: peer connection, negotiation,
+js/session/          connections.js (routes session signaling and socket changes by connection),
+                     connection-deps.js (browser signaling, proofs, IDs and timers),
+                     connection.js (the session's lifecycle: peer connection, negotiation,
                      state, deadlines, attaching again, the end; the relay for this session on
                      request, since ICE prefers a direct path whatever its quality, dropped
-                     when a lost path recovers), session.js (the session's
+                     when a lost path recovers), workspace-channel.js (the greeting, access,
+                     workspace channels, terminal snapshots and control requests),
+                     workspace-link.js and workspace-state.js (data-only admission, state and
+                     readmission after a transient end), session.js (the session's
                      parts put together), desktop.js (picture, controls, Compose Insert and
                      clipboard image paste), terminal-view.js (emulator,
                      layout, Compose paste and optional Enter, image cache uploads and path
@@ -974,6 +982,10 @@ js/session/          connection.js (the session's lifecycle: peer connection, ne
                      (the progress card), floating (dragging and remembered places), toolbar,
                      displays (also their order and the remembered choice for the detail page),
                      pip (picture in picture)
+js/terminals/        computers.js (workspace sources for the device list, routed terminal
+                     actions and retained rows), terminal-ids.js (computer, registry epoch and
+                     host ID in opaque row and group IDs), terminal-stream.js (terminal
+                     attachment, takeover and reattachment over a workspace link)
 js/test-api.js       a small, explicit surface for the e2e tests (only with a test flag)
 sw.js                the offline shell: network first, the kept copy only when the network
                      fails; never the API or the signaling socket

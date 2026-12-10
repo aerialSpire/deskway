@@ -1,20 +1,18 @@
 // A browser session and the chrome around its desktop or data-only views.
 // Connection owns negotiation and liveness. The view owns what that connection carries.
 import { $app, h, spinner } from '../dom.js';
-import { store, randomId } from '../env.js';
+import { store } from '../env.js';
 import { t } from '../i18n.js';
-import { socket } from '../net.js';
-import { proveOffer, checkAnswer, currentRoots } from '../controller-login.js';
-import { updateID } from '../host-key.js';
-import { CAPS, PROTOCOL_VERSION, MIN_VERSION, Control } from '../proto.js';
+import { CAPS, Control } from '../proto.js';
 import { dialog } from '../dialogs.js';
 import { Connection, supportsUnified } from './connection.js';
+import { connectionDeps } from './connection-deps.js';
+import { WorkspaceChannel } from './workspace-channel.js';
 import { chosenDisplay } from './displays.js';
 import { ConnectionStats } from './connection-stats.js';
 import { ConnectionDetails } from './connection-details.js';
 import { Keyboard } from './keyboard.js';
 import { OnscreenKeyboard } from './onscreen-keyboard.js';
-import { supportsReplayGzip } from './terminal-channel.js';
 import { Toolbar } from './toolbar.js';
 import { Desktop } from './desktop.js';
 import { DataView } from './data-view.js';
@@ -32,10 +30,9 @@ export class Session {
     this.onFirstContent = onFirstContent;
     this.onEnd = onEnd;
     this.closed = false;
-    this.id = randomId();
-    this.pageHandle = updateID();
-    // The computer's capabilities, from its hello on the control channel.
-    this.caps = null;
+    this.deps = connectionDeps({ chosenDisplay, view: () => this.desktop?.view() });
+    this.id = this.deps.randomId();
+    this.pageHandle = this.deps.pageHandle();
     this.waiting = null;
 
     this.notice = noteCard('passive');
@@ -110,23 +107,9 @@ export class Session {
       force,
       mode: this.mode,
       page: terminalReturn ? `${page}/${terminalReturn.session}/${terminalReturn.id}` : page,
-      deps: {
-        socket,
-        Peer: RTCPeerConnection,
-        sign: async (details) => {
-          const roots = await currentRoots();
-          if (!roots) throw new Error('nokey');
-          return proveOffer(roots, details);
-        },
-        verify: async (details) => {
-          const roots = await currentRoots();
-          return roots ? checkAnswer(roots, details) : 'bad';
-        },
-        chosenDisplay,
-        view: () => this.desktop?.view() || { w: 0, h: 0, maxW: 0, maxH: 0, fps: 0 },
-        timers: { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) },
-      },
+      deps: this.deps,
     });
+    this.control = new WorkspaceChannel(this.connection, { workspace: !!this.workspace, notify: (event, value) => this.onWorkspace(event, value) });
     this.connection
       .on('channels', (c) => this.useChannels(c))
       .on('track', (e) => this.desktop?.track(e))
@@ -208,10 +191,11 @@ export class Session {
 
   // The connection's data channels, as soon as they exist.
   useChannels(channels) {
+    const connection = this.connection;
     this.inputChannel = channels.input;
-    channels.input.onmessage = (e) => this.onHostMessage(e.data);
+    channels.input.onmessage = (e) => { if (!connection.ended) this.onHostMessage(e.data); };
     this.desktop?.useChannels(channels);
-    this.workspace?.useChannels(channels);
+    if (channels.terminal) this.workspace?.useChannels({ terminal: this.control.openTerminal() });
   }
 
   // The stage explains what is being waited for. Only a change of connection state starts or
@@ -231,12 +215,7 @@ export class Session {
       }
       this.toolbar.route('connected');
       this.connectionStats.start(this.connection.pc);
-      if (!this.helloSent) {
-        const caps = this.workspace ? [CAPS.SHELLS] : [];
-        if (this.workspace && supportsReplayGzip()) caps.push(CAPS.REPLAY_GZIP);
-        const hello = { t: Control.HELLO, version: PROTOCOL_VERSION, caps };
-        this.helloSent = this.send(hello) && hello;
-      }
+      this.control.hello();
       this.workspace?.active();
       if (this.currentView === 'desktop') this.desktop.active();
       if (this.mode === 'unified' && this.caps) this.requestVideo();
@@ -255,24 +234,18 @@ export class Session {
     }
   }
 
+  onWorkspace(event, value) {
+    if (event === 'hello') this.onHello(value);
+    else if (event === 'access') this.workspace?.workspaceAccess(value);
+    else if (event === 'list') this.workspace?.terminalList.listChanged();
+    else if (event === Control.TERMINAL_SEND_OFFER) this.workspace?.terminalFiles.terminalSendOffer(value);
+    else if (event === Control.OPEN_TERMINAL_URL_RESULT) this.workspace?.terminal.urlResult(value);
+  }
+
   onHostMessage(data) {
-    let m;
-    try { m = JSON.parse(data); } catch { return; }
-    if (m.t === Control.HELLO) { this.onHello(m); return; }
-    // Until the computer's control hello nothing it says is taken, and nothing says anything
-    // about its version (pointer positions on the move channel can arrive first): `old` is
-    // decided from the hello only.
-    if (!this.caps) return;
+    const m = this.control.receive(data);
+    if (!m) return;
     if (m.t === Control.SEND_RATE) this.connectionStats.report(m);
-    else if (m.t === Control.WORKSPACE_ACCESS) this.workspace?.workspaceAccess(m);
-    else if (m.t === Control.WORKSPACE_UNLOCK_RESULT) this.workspace?.accessCard.result(m);
-    else if (m.t === Control.TERMINAL_LIST) this.workspace?.terminalList.receive(m);
-    else if (m.t === Control.TERMINAL_GROUP_RESULT) this.workspace?.terminalList.terminalGroupResult(m);
-    else if (m.t === Control.TERMINAL_SEND_OFFER) this.workspace?.terminalFiles.terminalSendOffer(m);
-    else if (m.t === Control.END_TERMINAL_RESULT) this.workspace?.terminalList.endTerminalResult(m);
-    else if (m.t === Control.SHELL_SETTINGS) this.workspace?.shellSettings(m);
-    else if (m.t === Control.SET_SHELL_RESULT) this.workspace?.shellSetResult(m);
-    else if (m.t === Control.OPEN_TERMINAL_URL_RESULT) this.workspace?.terminal.urlResult(m);
     else if (this.mode === 'unified' && m.t === Control.DESKTOP_VIDEO_STATE) {
       if (m.seq === this.videoSeq && this.currentView === 'desktop') {
         if (m.state === 'no-display') this.video.onCapture('no-display');
@@ -286,12 +259,8 @@ export class Session {
 
   // The computer's hello says what it can do; a later one (a newer one from the same computer)
   // updates that. The first also starts what waits for the computer to be known.
-  onHello(m) {
-    if (!(m.version >= MIN_VERSION)) { this.connection.end('old'); return; }
+  onHello(first) {
     this.readmitting = false;
-    const first = !this.caps;
-    this.caps = new Set(Array.isArray(m.caps) ? m.caps : []);
-    if (first) this.replayGzip = !!this.helloSent?.caps?.includes(CAPS.REPLAY_GZIP) && this.hasCap(CAPS.REPLAY_GZIP);
     this.desktop?.applyCaps(first);
     this.workspace?.applyCaps();
     if (this.closed) return;
@@ -358,6 +327,8 @@ export class Session {
   }
 
   // Capabilities for the open session, from the control-channel hello.
+  get caps() { return this.control?.caps; }
+  get replayGzip() { return this.control?.replayGzip; }
   hasCap(cap) { return !!this.caps && this.caps.has(cap); }
   get takeover() { return this.hasCap(CAPS.WORKSPACE); }
 
@@ -465,12 +436,10 @@ export class Session {
       this.readmitting = true;
       this.connectionStats.stop();
       this.toolbar.route('reconnecting');
-      this.caps = null;
-      this.helloSent = false;
-      this.replayGzip = false;
+      this.control = undefined;
       this.desktop?.reconnect();
       this.workspace.reconnect();
-      this.connect(randomId(), false, terminalReturn);
+      this.connect(this.deps.randomId(), false, terminalReturn);
       return;
     }
     this.closed = true;

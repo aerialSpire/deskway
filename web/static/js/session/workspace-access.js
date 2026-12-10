@@ -1,7 +1,7 @@
 import { h, svg } from '../dom.js';
 import { t } from '../i18n.js';
 import { passwordField } from '../password-field.js';
-import { Control, validate } from '../proto.js';
+import { Control } from '../proto.js';
 
 const LOCK = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>';
 
@@ -48,14 +48,14 @@ export class WorkspaceAccessCard {
     this.pending = true;
     this.submit.disabled = true;
     this.feedback.hidden = true;
-    try {
-      if (this.session.send({ t: Control.WORKSPACE_UNLOCK, password })) return;
-    } catch { /* The connection closed before the request could be sent. */ }
-    this.result({ t: Control.WORKSPACE_UNLOCK_RESULT, result: 'unavailable' });
+    const access = this.access;
+    void this.session.control.request(Control.WORKSPACE_UNLOCK, { password }).then((message) => {
+      if (this.access === access && !this.session.closed) this.result(message ?? { result: 'unavailable' });
+    });
   }
 
   result(message) {
-    if (!this.pending || validate('control', message)) return;
+    if (!this.pending) return;
     this.pending = false;
     if (message.result === 'ok') return;
     this.feedback.textContent = t(`workspace.${message.result}`, message);

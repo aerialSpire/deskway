@@ -136,7 +136,7 @@ test('an idle content stream releases its slot and a closed channel can reopen',
   const { view } = filesView();
   const channels = [];
   view.manager = { ready: true };
-  view.contentPC = { createDataChannel() {
+  view.workspace = { openFileContent() {
     const channel = new EventTarget();
     Object.assign(channel, {
       readyState: 'connecting', sent: [],

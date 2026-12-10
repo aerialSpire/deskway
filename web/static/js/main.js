@@ -1,11 +1,11 @@
-import { relayConnections } from './session/file-relay.js';
 // Startup: wires the pages, the server's messages and the page's own events together, then
 // loads the language and finds out who is signed in.
+import { connections } from './session/connections.js';
 import { store } from './env.js';
 import { browserAppearance } from './appearance.js';
 import { pickLanguage, setLanguage } from './i18n.js';
 import { onUnauthorized, socket } from './net.js';
-import { state, device, registerPage, restorePage, render, renderFromServer, updateWatch, currentSession, followsServer } from './state.js';
+import { state, device, setDevices, registerPage, restorePage, render, renderFromServer, updateWatch, currentSession, followsServer } from './state.js';
 import { onDialogClosed } from './dialogs.js';
 import { start, signOut, checkSession, showLogin, showUnreachable } from './views/login.js';
 import { currentRoots } from './controller-login.js';
@@ -60,13 +60,11 @@ socket.onUp = async () => {
   updateWatch();
   locate();
   // A session outlives the socket: its connection claims it again on the new one.
-  currentSession()?.connection.onSocketUp();
-  for (const connection of relayConnections.values()) connection.onSocketUp();
+  connections.onSocketUp();
 };
 socket.onDown = () => {
   state.socketDown = true;
-  currentSession()?.connection.onSocketDown();
-  for (const connection of relayConnections.values()) connection.onSocketDown();
+  connections.onSocketDown();
   if (state.view === 'launch') showUnreachable();
   else if (followsServer()) render();
   // The server may have closed it because this browser was signed out (removed, or its account
@@ -75,8 +73,7 @@ socket.onDown = () => {
   checkSession().catch(() => {});
 };
 socket.onMessage = (m) => {
-  const relay = relayConnections.get(m.session);
-  if (relay) { relay.onSignal(m); return; }
+  if (m.session !== undefined) { connections.onSignal(m); return; }
   switch (m.type) {
     case Signal.PASSWORD_CHANGED:
       signOut('pw.signedOut');
@@ -92,8 +89,7 @@ socket.onMessage = (m) => {
       break;
     case Signal.DEVICES: {
       const previous = state.view === 'detail' && device();
-      state.devices = m.devices || [];
-      state.devicesLoaded = true;
+      setDevices(m.devices || []);
       currentSession()?.toolbar?.showAi(state.devices.find((d) => d.id === currentSession().device.id));
       renderFromServer(previous);
       startOwnWindow();
@@ -105,27 +101,12 @@ socket.onMessage = (m) => {
       if (state.view === 'aiclient') render();
       showNextApproval();
       break;
-    case Signal.ICE: {
-      const connection = currentSession()?.connection;
-      if (connection?.id === m.session) connection.onSignal(m);
-      break;
-    }
     case Signal.THUMB:
       onThumb(m);
       break;
     case Signal.AUDIT:
       onAudit(m);
       break;
-    case Signal.NONCE:
-    case Signal.ATTACHED:
-    case Signal.PRESENCE:
-    case Signal.ANSWER:
-    case Signal.CANDIDATE:
-    case Signal.BYE: {
-      const s = currentSession();
-      if (s && m.session === s.connection.id) s.connection.onSignal(m);
-      break;
-    }
   }
 };
 
@@ -149,6 +130,7 @@ window.addEventListener('online', () => socket.renew());
 // it; a page that comes back from that freeze starts fresh.
 window.addEventListener('pagehide', (e) => {
   currentSession()?.leave();
+  connections.endAll();
   if (e.persisted) socket.close();
 });
 window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });

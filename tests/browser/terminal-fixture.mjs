@@ -16,6 +16,7 @@ import { TerminalList } from '/js/session/terminal-list.js';
 import { TerminalView } from '/js/session/terminal-view.js';
 import { Transfers } from '/js/session/transfer.js';
 import { Video } from '/js/session/video.js';
+import { WorkspaceChannel } from '/js/session/workspace-channel.js';
 import { currentSession, state } from '/js/state.js';
 import { socket } from '/js/net.js';
 import { renderList } from '/js/views/list.js';
@@ -41,7 +42,8 @@ const attach = params.has('attach');
 // The session shell and the transport are test doubles. Terminal output and input run through
 // the actual view, emulator and keyboard, with the same elements and styles as the session.
 const s = {
-  root, stage, stack, caps, device, connected: true, currentView: 'terminal',
+  root, stage, stack, device, connected: true,
+  get caps() { return this.control.caps; }, get replayGzip() { return this.control.replayGzip; }, currentView: 'terminal',
   notice: stack.firstElementChild, waiting: null,
   get blocked() { return this.content.blocked; },
   hasCap: Session.prototype.hasCap,
@@ -66,9 +68,13 @@ const s = {
   layout: Session.prototype.layout,
   onHello: Session.prototype.onHello,
   leave: Session.prototype.leave,
-  connection: { pc: {}, end(reason) { s.endReason = reason; } }, connectionStats: { start() {} },
+  onWorkspace: Session.prototype.onWorkspace,
+  connection: { pc: {}, state: 'active', on() {}, end(reason) { s.endReason = reason; },
+    channels: { input: { readyState: 'open', send: (text) => control.push(JSON.parse(text)) } } }, connectionStats: { start() {} },
   releaseAll() { this.keyboard.release(); },
 };
+const connectWorkspace = () => new WorkspaceChannel(s.connection, { notify: (event, value) => s.onWorkspace(event, value) });
+s.control = Object.assign(connectWorkspace(), { caps, access: {} });
 s.osk = new OnscreenKeyboard(s);
 const terminal = new TerminalView(s, undefined, { ended: (id) => data.terminalEnded(id) });
 const channel = {
@@ -135,6 +141,9 @@ function show(view, target, take, group) {
   s.updateRemoteControls();
 }
 s.showView = show;
+
+// The host names its run in every list. Tests give only what they are about.
+const hostText = (message) => JSON.stringify(message.t === Control.TERMINAL_LIST ? { epoch: 'fixture', ...message } : message);
 
 window.fixture = {
   enableShellTags() { caps.add(CAPS.SHELLS); },
@@ -286,15 +295,18 @@ window.fixture = {
     } };
     const original = Session.prototype.connect;
     Session.prototype.connect = function () {
-      this.connection = { pc, state: 'active', ended: false, end(reason) {
-        this.ended = true;
-        this.endReason = reason;
-      } };
-      this.useChannels({
+      const channels = {
         input: pc.createDataChannel('input'),
         move: pc.createDataChannel('move'),
         file: pc.createDataChannel('file'),
-      });
+      };
+      this.connection = { pc, channels, state: 'active', ended: false, on() {}, end(reason) {
+        this.ended = true;
+        this.endReason = reason;
+      } };
+      this.control = new WorkspaceChannel(this.connection, { workspace: !!this.workspace,
+        notify: (event, value) => this.onWorkspace(event, value) });
+      this.useChannels(channels);
       queueMicrotask(() => {
         this.onHostMessage(JSON.stringify({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: live.caps }));
         this.onHostMessage(JSON.stringify({ t: Control.WORKSPACE_ACCESS, reason: workspaceAccess, account: workspaceAccess === 'locked' ? 'Local User' : undefined }));
@@ -354,7 +366,7 @@ window.fixture = {
     channel.dispatchEvent(new Event('open'));
   },
   launchMessage(message) {
-    this.launchSession.onHostMessage(JSON.stringify(message));
+    this.launchSession.onHostMessage(hostText(message));
   },
   launchTerminalMessage(message) {
     this.launchChannels.get('terminal').onmessage({ data: JSON.stringify(message) });
@@ -385,7 +397,8 @@ window.fixture = {
     terminal.stream.channel.onmessage({ data: JSON.stringify({ t: 'opened', id }) });
   },
   hello(browserGzip, hostGzip) {
-    s.caps = null;
+    const previous = s.control;
+    s.control = connectWorkspace();
     s.workspace = { terminal, active: () => terminal.active(), applyCaps: () => terminal.active() };
     const decoder = window.DecompressionStream;
     if (!browserGzip) window.DecompressionStream = undefined;
@@ -393,6 +406,8 @@ window.fixture = {
     finally { window.DecompressionStream = decoder; }
     Session.prototype.onHostMessage.call(s, JSON.stringify({ t: Control.HELLO, version: PROTOCOL_VERSION,
       caps: [CAPS.WORKSPACE, ...(hostGzip ? [CAPS.REPLAY_GZIP] : [])] }));
+    const { replayGzip } = s.control;
+    s.control = Object.assign(previous, { replayGzip });
     s.workspace = data;
   },
   openKeyboard: () => s.osk.toggle(true),
@@ -523,7 +538,7 @@ window.fixture = {
   control,
   toggleShellPanel: () => s.toolbar.togglePanel('views'),
   shellsCap(on) { if (on) s.caps.add(CAPS.SHELLS); else s.caps.delete(CAPS.SHELLS); },
-  hostMessage(message) { Session.prototype.onHostMessage.call(s, JSON.stringify(message)); },
+  hostMessage(message) { Session.prototype.onHostMessage.call(s, hostText(message)); },
   get endReason() { return s.endReason ?? null; },
   show,
   exit: () => receive({ t: 'exit', code: 0 }),

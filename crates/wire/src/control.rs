@@ -102,7 +102,7 @@ wire_enum! {
         },
         "set-shell" => SetShell { "seq" seq: u32, "id" id: String },
         "set-shell-result" => SetShellResult { "seq" seq: u32, "ok" ok: bool },
-        "terminal-list" => TerminalList { "rev" rev: u64, "more" more: bool, "terminals" terminals: Vec<TerminalPresentation>, "groups" groups: Vec<TerminalGroup> },
+        "terminal-list" => TerminalList { "epoch" epoch: String, "rev" rev: u64, "more" more: bool, "terminals" terminals: Vec<TerminalPresentation>, "groups" groups: Vec<TerminalGroup> },
         "terminal-group" => TerminalGroup { "seq" seq: u32, "op" op: TerminalGroupOp },
         "terminal-group-result" => TerminalGroupResult { "seq" seq: u32, "ok" ok: bool },
         "terminal-send-offer" => TerminalSendOffer { "id" id: u64, "paths" paths: Vec<String> },
