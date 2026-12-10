@@ -35,6 +35,135 @@ async function insets(page, { x = 0, right, height }) {
     'root.style.setProperty("--overlay-width", "calc(100vw - " + ' + lit((x + right) + 'px') + ' + ")");');
 }
 
+test('host and controller Shell components have the same effective styles in both themes', { timeout: 120000 }, async (t) => {
+  const { page, loadShell, loadTerminalTool } = await launch(t);
+  const width = 1280, height = 800;
+  const rows = [
+    { id: 1, title: 'Build', shell: 'PowerShell', cwd: '/projects/deskway', group: 'deskway', since: 40,
+      attached: true, here: true, closable: true, name: '', status: { plugin: 'claude-code', state: 'working' }, program: 'claude-code' },
+    { id: 2, title: 'Run tests', shell: 'PowerShell', group: 'deskway', since: 20,
+      attached: false, closable: true, name: '', status: { plugin: 'codex', state: 'waiting' }, program: 'codex' },
+    { id: 3, title: 'Check logs', shell: 'bash', group: 'other', since: 10, attached: false, closable: true, name: '' },
+  ];
+  const groups = [{ id: 'deskway', name: 'Deskway', kind: 'custom', color: 'blue' }];
+  const shells = [{ id: 'default', name: 'PowerShell' }];
+  const sharedRoots = ['.pane', '#group-sidebar', '.hbar', '#settings', '.menu:not([hidden])'];
+  const properties = ['fontSize', 'fontWeight', 'fontFamily', 'lineHeight', 'letterSpacing', 'color', 'backgroundColor',
+    'borderTopWidth', 'borderTopColor', 'borderTopStyle', 'borderTopLeftRadius', 'boxShadow', 'opacity',
+    'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'marginTop', 'marginRight', 'marginBottom', 'marginLeft',
+    'height', 'gap', 'display', 'alignItems', 'translate'];
+  const collect = `(() => {
+    const signature = (el) => {
+      if (el.matches('.shell-brand')) return '.shell-brand';
+      const id = el.id.replace(/^shell-choice-\\d+-label/, 'shell-label');
+      return el.localName + (id && !/\\d/.test(id) ? '#' + id : '') +
+        [...el.classList].filter((cls) => !/^(entering|arriving)$/.test(cls)).sort().map((cls) => '.' + cls).join('') +
+        (el.dataset.paneAction ? '[' + el.dataset.paneAction + ']' : '');
+    };
+    const result = {};
+    const visit = (el, key) => {
+      if (!el.getClientRects().length || el.matches('.xterm')) return;
+      const style = getComputedStyle(el);
+      result[key] = Object.fromEntries(${lit(properties)}.map((prop) => [prop, style[prop]]));
+      const seen = new Map();
+      const children = [...el.children].flatMap((child) => child.matches('.shell-choices') ? [...child.children] : [child]);
+      for (const child of children) {
+        const label = signature(child);
+        const count = (seen.get(label) ?? 0) + 1;
+        seen.set(label, count);
+        visit(child, key + '/' + label + ':' + count);
+      }
+    };
+    for (const root of ${lit(sharedRoots)}) {
+      [...document.querySelectorAll(root)].forEach((el, index) => visit(el, root + ':' + index));
+    }
+    return result;
+  })()`;
+  const surface = (selector) => page.until(visible(selector), selector);
+  const settle = () => page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
+  async function sample(host) {
+    await surface('.pane .xterm');
+    await page.until('document.querySelectorAll("#group-sidebar [data-group-terminal]").length === 3', 'same sidebar rows');
+    await page.eval('document.fonts.ready.then(() => true)');
+    await settle();
+    const plain = await page.eval(collect);
+    await click(page, '.group-sidebar-heading-actions .dropdown > button');
+    await surface('.menu:not([hidden]) .menu-item');
+    await settle();
+    const menu = await page.eval(collect);
+    await page.eval('document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))');
+    await click(page, '#gear');
+    if (host) await page.eval(`for (const { id } of bridge.filter(({ cmd, request }) => cmd === 'control' && request.t === 'shells')) {
+      terminalControlReply(id, ${lit(JSON.stringify({ t: 'shell-settings', shells, current: shells[0] }))});
+    }`);
+    await surface('#settings[open]');
+    await page.until('document.querySelector(' + lit('[id$="-label-value"][id^="shell"]') +
+      ')?.textContent === "PowerShell"', 'same shell choice');
+    await settle();
+    return { workspace: plain, menu, settings: await page.eval(collect) };
+  }
+
+  // The frame has different insets, and capsule tabs use a different track and tab label.
+  // The pane shell tag is dimmer when a computer tag precedes it.
+  const allowed = [
+    { element: /\/\.shell-brand:\d+\b/, props: ['fontSize', 'lineHeight', 'letterSpacing'], reason: 'native caption text size' },
+    { element: /^\.hbar.*(?:\.shell-brand|\.tab|#add|#gear)/, props: ['alignItems', 'backgroundColor', 'borderTopColor', 'borderTopLeftRadius',
+      'borderTopStyle', 'borderTopWidth', 'boxShadow', 'color', 'display', 'gap', 'height', 'marginBottom', 'marginLeft',
+      'marginTop', 'paddingLeft', 'paddingRight', 'translate'], reason: 'joined and capsule tab frames' },
+    { element: /^\.hbar:0$/, props: ['height', 'paddingTop', 'paddingBottom', 'paddingLeft', 'paddingRight'], reason: 'window insets' },
+    { element: /^\.pane:0(?:\/div\.pane-body:\d+(?:\/div\.emulator:\d+)?)?$/, props: ['height'], reason: 'pane area follows the frame height' },
+    { element: /^#group-sidebar:0(?:\/div[.#]group-sidebar-(?:viewport|scroll|list|divider):\d+)*$/, props: ['height'], reason: 'sidebar follows the frame height' },
+    { element: /\.pane-shell\b/, props: ['backgroundColor', 'marginLeft'], reason: 'computer and shell tags share the heading' },
+  ];
+  const differences = [];
+  for (const theme of ['light', 'dark']) {
+    await page.send('Emulation.setEmulatedMedia', { features: [
+      { name: 'prefers-color-scheme', value: theme }, { name: 'prefers-reduced-motion', value: 'reduce' },
+    ] });
+    await loadShell({ width, height, rows, groups: [...groups, { id: 'other', name: 'Other', kind: 'other' }],
+      shell: { appearance: theme, saved: { version: 1, epoch: 'epoch', prefs: { groupsExpanded: true, expandedGroups: ['deskway'] } } } });
+    const links = await page.eval('bridge.filter(({ cmd }) => cmd === "connect").map(({ id }) => id)');
+    for (const link of links) {
+      await page.eval(`terminalConnected(${lit(link)})`);
+      const terminal = await page.eval(`JSON.parse(bridge.findLast((m) =>
+        m.cmd === 'send' && m.id === ${lit(link)} && !m.binary).data).id`);
+      for (const type of ['bound', 'attach-ready', 'opened']) {
+        await page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify({ t: type, id: terminal }))})`);
+      }
+    }
+    const host = await sample(true);
+    for (const overlay of [true, false]) {
+      const { result: { identifier } } = await page.send('Page.addScriptToEvaluateOnNewDocument', {
+        source: 'window.shellParity = ' + lit({ rows, groups }),
+      });
+      const clear = await emulateTitleBar(page, { overlay });
+      try { await loadTerminalTool(); }
+      finally {
+        await clear();
+        await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+      }
+      if (overlay) await insets(page, { right: 232, height: 32 });
+      await page.eval('controllerShell.theme(' + lit(theme) + ')');
+      const controller = await sample(false);
+      for (const state of Object.keys(host)) {
+        const shared = Object.keys(host[state]).filter((element) => element in controller[state]);
+        for (const required of ['.pane-label', '.pane-shell', '.terminal-shell-tag', '.group-sidebar-row', '.group-sidebar-header',
+          '.group-sidebar-footer', '.terminal-group-count', ...(state === 'menu' ? ['.menu-item']
+            : state === 'settings' ? ['#settings-title', '#theme-label', '#shell-label', '#history-label', '#sample'] : [])]) {
+          assert.ok(shared.some((name) => name.includes(required)), `missing ${required} in ${state}`);
+        }
+        for (const element of shared) for (const prop of properties) {
+          const a = host[state][element][prop], b = controller[state][element][prop];
+          if (a === b || prop === 'height' && Math.abs(parseFloat(a) - parseFloat(b)) < 1 ||
+              allowed.some((entry) => entry.element.test(element) && entry.props.includes(prop))) continue;
+          differences.push(`${element} ${prop}: ${a} | ${b} (${theme} ${overlay ? 'window' : 'tab'})`);
+        }
+      }
+    }
+  }
+  assert.deepEqual([...new Set(differences)], []);
+});
+
 test('terminal tool scopes its sidebar, preserves disconnected panes, opens Files, and releases on close', { timeout: 90000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   const clickText = (selector, text) => page.clickText(selector, text.trim());
@@ -363,7 +492,7 @@ test('portrait keeps group folding and shows terminal and computer states', { ti
   await page.clickText('.terminal-portrait-menu .menu-item', 'State', { exact: true });
   await page.clickText('.terminal-portrait-menu .menu-item', 'Waiting', { exact: true });
   assert.equal(await find('Run tests'), true);
-  assert.equal(await find('Build'), false);
+  assert.equal(await find('Build'), true); // A notice marks a working terminal as waiting.
   await click(page, '.terminal-portrait-controls button[aria-label=Filter]');
   await page.clickText('.terminal-portrait-menu .menu-item', 'State', { exact: true });
   await page.clickText('.terminal-portrait-menu .menu-item', 'All states', { exact: true });

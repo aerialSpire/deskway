@@ -94,7 +94,7 @@ the computer that session is connected to and lets you switch between Desktop, T
 
 - In the **Terminal** section of the session panel, **New terminals use** chooses the shell when more than one is available. It opens upward in portrait. New terminals normally start in the last working directory the host recorded, with the home folder as fallback. Starting a terminal in a group can use that group’s folder.
 - **Search** in the **Terminal** section is available for the normal buffer. It is hidden while a full-screen program uses the alternate screen. On touchscreens, swipe with one finger to scroll or pinch to resize text. Touch and hold ordinary output to enter copy mode, select text, then choose **Copy** or **Done**.
-- Set **Terminal scrollback lines** in **Preferences**. At the top of the normal buffer, **Load earlier output** is available when the host has earlier output and the buffer still has room.
+- Set **Scrollback lines** in **Preferences**. At the top of the normal buffer, **Load earlier output** is available when the host has earlier output and the buffer still has room.
 - Opening a terminal shows progress while the channel connects, history arrives and output renders. An existing terminal is retried once automatically if opening times out. **Couldn’t open Terminal {id}** offers **Retry** and **Choose another terminal**. If a new terminal request times out, the chooser opens so the list can be checked before starting another shell.
 
 #### Terminal groups

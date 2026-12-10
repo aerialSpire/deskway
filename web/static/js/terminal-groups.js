@@ -21,9 +21,24 @@ export function groupCounts(h, t) {
   } };
 }
 
+export const terminalAlert = (row) => Boolean(row?.bell || row?.notice || row?.status?.state === 'waiting');
+
+export const terminalStatuses = new Map([
+  ['working', 'terminal.groupStatus.working'],
+  ['waiting', 'terminal.groupStatus.waiting'],
+  ['done', 'terminal.groupStatus.done'],
+  ['idle', 'terminal.groupStatus.idle'],
+]);
+
+export function terminalStatus(row) {
+  if (terminalAlert(row)) return 'waiting';
+  const status = row?.status?.state;
+  return terminalStatuses.has(status) ? status : 'idle';
+}
+
 export function terminalProgress(row, t, lastShown = 0) {
   const progress = row.status;
-  const alert = Boolean(row.bell || row.notice || progress?.state === 'waiting');
+  const alert = terminalAlert(row);
   const pluginTone = { working: 'working', done: 'ok' }[progress?.state];
   return {
     tone: alert ? 'warn' : pluginTone ?? (row.last_output > lastShown ? 'accent' : ''),

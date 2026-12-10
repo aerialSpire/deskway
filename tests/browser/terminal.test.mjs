@@ -4340,7 +4340,8 @@ test('single-line sidebar rows use the pane title and share their controls with 
       !!line.closest('.group-sidebar-terminal').getAttribute('aria-description')];
   })()`), [true, true, true, 'nowrap', 'ellipsis', true]);
   await click(page, await centre(page, '.group-sidebar-row .terminal-actions button'));
-  assert.equal(await page.eval(`document.querySelector('.group-sidebar-row [role=menu]:popover-open .submenu-trigger').textContent`), 'Move to');
+  assert.equal(await page.eval(`document.querySelector('.group-sidebar-row [role=menu]:popover-open .submenu-trigger').textContent`),
+    HOST_TEXTS.en['terminal.groupMove']);
   await page.eval("rowMenu.click(); $('gear').click()");
   assert.deepEqual(await page.eval(`[$('sidebar-single-line').ariaChecked, $('sidebar-collapse').ariaChecked]`), ['true', 'false']);
   await page.eval("$('sidebar-collapse-label').click()");
@@ -5853,7 +5854,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
   // A tab that has just arrived or become current is still moving: measure once it rests.
   const tabsSettled = () => page.until(`!document.querySelector('.hbar').getAnimations({ subtree: true })
     .some((animation) => animation instanceof CSSTransition || animation.animationName === 'tab-in')`, 'tabs and title buttons at rest');
-  const controls = () => page.eval(`[...document.querySelectorAll(${lit('#settings .setting-row > [data-i18n], #sample, #shortcuts')})]
+  const controls = () => page.eval(`[...document.querySelectorAll(${lit('#settings-fields .setting-row > .tip-text:first-child, #sample, #shortcuts')})]
     .map((control) => control.id)`);
   const mouseClick = async (selector) => click(page, await centre(page, selector));
   const { press } = keyboardOf(page);

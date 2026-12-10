@@ -1,16 +1,16 @@
-import { emptyState, h, ICONS, listRow, spinner, svg } from '../../dom.js';
+import { computerIcon, emptyState, h, ICONS, listRow, spinner, svg } from '../../dom.js';
 import { agoText, t } from '../../i18n.js';
 import { keyedViews, setAttr, setText, syncChildren } from '../../dom-update.js';
 import { pageBar } from '../../ui/page-bar.js';
-import { terminalAppIcon } from '../../shell/card.js';
-import { groupActions, terminalProgress } from '../../terminal-groups.js';
+import { iconOf, terminalAppIcon, terminalTitle } from '../../shell/card.js';
+import { groupActions, terminalStatus } from '../../terminal-groups.js';
 import { nameDialog } from '../../dialogs.js';
 import { WorkspaceAccessCard } from '../../session/workspace-access.js';
 import { dropdown, menuSeparator } from '../../views/menu.js';
 import { holdToOpen } from '../../views/hold-menu.js';
-import { computerIcon, computerState } from '../picker.js';
-import { activityState, portraitSections } from './model.js';
-import { backButton, button, titleOf } from './controls.js';
+import { computerState } from '../picker.js';
+import { portraitSections } from './model.js';
+import { backButton, button } from './controls.js';
 
 const menuOptions = { floating: 'top-layer', className: 'menu-scroll terminal-portrait-menu', keyboard: true };
 const stateLabel = (state) => t('terminal.groupStatus.' + state);
@@ -85,14 +85,16 @@ export function portraitHome({ source, folded, save, back, settings, select, sta
     return { el, update(next, nextGroup) {
       const before = JSON.stringify([row, group]);
       [row, group] = [next, nextGroup];
-      const state = activityState(row);
+      const state = terminalStatus(row);
       const note = activity ? row.notice?.text : row.attached && !row.here ? t('terminal.attached', { name: row.name }) : undefined;
-      icon.update(row.program, terminalProgress(row, t).tone);
-      setText(name, titleOf(row));
+      const { program, tone } = iconOf(row);
+      icon.update(program, tone);
+      const title = terminalTitle(row);
+      setText(name, title);
       setText(folder, (activity ? agoText(row.notice?.at ?? row.last_output) : row.cwd) ?? '');
       setText(detail, note ?? '');
       sub.hidden = !note;
-      setAttr(open, 'aria-label', titleOf(row));
+      setAttr(open, 'aria-label', title);
       tag.hidden = !activity;
       setAttr(tag, 'class', 'tag ' + ({ waiting: 'warn', working: 'accent', done: 'ok' }[state] ?? ''));
       setText(tag, stateLabel(state));
@@ -184,7 +186,7 @@ export function portraitHome({ source, folded, save, back, settings, select, sta
     filter.refresh();
     filterButton.toggleAttribute('data-filtered', !!(computer || status));
     setAttr(activityButton, 'aria-pressed', activity);
-    alert.hidden = activity || !source.rows.some((row) => !row.away && activityState(row) === 'waiting');
+    alert.hidden = activity || !source.rows.some((row) => !row.away && terminalStatus(row) === 'waiting');
   }
 
   return { el, refresh, closeSearch, get searching() { return !search.hidden; },

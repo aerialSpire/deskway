@@ -1,6 +1,5 @@
-// Language and texts (docs/i18n.md). The texts live in i18n/<lang>.json. Only the chosen
-// language is fetched, plus English, which fills in any key a catalog lacks. The choice is kept
-// in this browser only.
+// Language and texts (docs/i18n.md). Fetch the web and shared texts in the chosen language
+// and English. The choice is kept in this browser only.
 import { store } from './env.js';
 import { browserLanguage } from './language.js';
 
@@ -24,9 +23,12 @@ export function pickLanguage() {
 
 async function loadCatalog(l) {
   if (!catalogs[l]) {
-    const res = await fetch(`i18n/${l}.json`);
-    if (!res.ok) throw new Error(String(res.status));
-    catalogs[l] = await res.json();
+    const [web, shared] = await Promise.all([`i18n/${l}.json`, `i18n/shared/${l}.json`].map(async (path) => {
+      const res = await fetch(path);
+      if (!res.ok) throw new Error(String(res.status));
+      return res.json();
+    }));
+    catalogs[l] = { ...web, ...shared };
   }
   return catalogs[l];
 }

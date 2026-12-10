@@ -47,7 +47,7 @@ export class Computers {
         : link?.state.state === 'ready' && !link.channel.snapshot
           ? { state: entry.terminals.length ? 'reconnecting' : 'connecting' }
           : link?.state ?? { state: 'unavailable' };
-      return { id, name, kind: os, state, ...(last_seen && { last_seen }),
+      return { id, name, os, state, ...(last_seen && { last_seen }),
         terminals: entry?.terminals.length ?? 0 };
     });
   }

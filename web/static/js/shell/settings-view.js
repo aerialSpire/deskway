@@ -1,4 +1,5 @@
 import { byId as $, h, ICONS, svg } from '../dom.js';
+import { appearanceOptions } from '../appearance.js';
 import { dialogKeys, showDialog } from '../confirmation.js';
 import { currentLang as lang, t } from '../i18n.js';
 import { SCROLLBACK_VALUES } from '../terminal-scrollback.js';
@@ -7,9 +8,9 @@ import { terminalFont } from '../terminal-font.js';
 import { setAttr } from '../dom-update.js';
 import { closeDropdown, dropdown } from '../views/menu.js';
 import { stepper } from '../views/stepper.js';
-import { actions, chord, chordLabel, shortcutGroups } from './settings.js';
+import { actions, chord, chordLabel, shellSelection, shortcutGroups } from './settings.js';
 
-export function settingsPicker(label, choose) {
+function settingsPicker({ id: label, parentElement }, choose) {
   const value = h('span', { id: label + '-value' });
   const button = h('button', { class: 'btn compact picker menu-trigger', type: 'button',
     'aria-labelledby': label + ' ' + value.id }, value, svg(ICONS.chevron));
@@ -17,13 +18,64 @@ export function settingsPicker(label, choose) {
   const { el, refresh } = dropdown(label, button, (item) => choices.map(([id, name]) =>
     item(name, () => choose(id), { checked: id === current })),
   { floating: 'top-layer', align: 'start', compact: true, minAnchorWidth: true, className: 'menu-scroll' });
-  $(label).parentElement.append(el);
+  parentElement.append(el);
   return (nextChoices, nextValue, disabled = false) => {
     choices = nextChoices;
     current = nextValue;
     value.textContent = choices.find(([id]) => id === current)?.[1] ?? '';
     button.disabled = disabled;
     refresh();
+  };
+}
+
+function pickerRow(id, label, choose) {
+  const text = h('span', { id, class: 'tip-text' });
+  const el = h('div', { class: 'setting-row dense' }, text);
+  return { el, choose: settingsPicker(text, choose), label: () => { text.textContent = label(); } };
+}
+
+export function themeRow(appearance, choose) {
+  const row = pickerRow('theme-label', () => t('appearance.label'), choose);
+  return { el: row.el, render() {
+    row.label();
+    row.choose(appearanceOptions(t), appearance.mode);
+  } };
+}
+
+export function shellChoiceRow({ id, label, control }) {
+  let snapshot, warning, pending = false;
+  const row = pickerRow(id + '-label', label, (shell) => {
+    if (pending || shell === snapshot?.current?.id) return;
+    void query(shell);
+  });
+  const status = h('p', { id: id + '-warning', class: 'note warn', role: 'status', hidden: true });
+  function render() {
+    row.label();
+    const { choices, current, disabled } = shellSelection(snapshot, pending);
+    row.choose(choices.map(({ id, name }) => [id, name]), current, disabled);
+    status.hidden = !warning;
+    status.textContent = warning ? t(warning) : '';
+  }
+  async function query(shell) {
+    pending = true;
+    warning = undefined;
+    render();
+    try {
+      if (shell !== undefined && !await control({ kind: 'set-shell', shell })) {
+        warning = 'terminal.shell_set_failed';
+        return;
+      }
+      snapshot = await control({ kind: 'shells' });
+      if (!snapshot?.current) warning = 'terminal.shell_load_failed';
+    } finally {
+      pending = false;
+      render();
+    }
+  }
+  render();
+  return { el: row.el, status, render,
+    read(force = true) { if (!pending && (force || snapshot === undefined)) void query(); },
+    clear() { snapshot = undefined; render(); },
   };
 }
 
@@ -55,13 +107,13 @@ export function shellSettings({ env, prefs, sidebar, preview, hitRegions, applyP
   const closeSettings = () => settings.close();
   dialogKeys(settings, { enter: closeSettings, escape: closeSettings });
 
-  const historyPicker = settingsPicker('history-label', (lines) => { prefs().scrollback = lines; applyPreferences(); });
-  const fontPicker = settingsPicker('font-label', (font) => { prefs().family = font; applyPreferences(); });
-  const titlePicker = settingsPicker('title-mode-label', setTitleMode);
+  const historyPicker = settingsPicker($('history-label'), (lines) => { prefs().scrollback = lines; applyPreferences(); });
+  const fontPicker = settingsPicker($('font-label'), (font) => { prefs().family = font; applyPreferences(); });
+  const titlePicker = settingsPicker($('title-mode-label'), setTitleMode);
   function renderTitleMode() {
     titlePicker([['program', t('terminal.title_program')], ['cwd', t('terminal.title_directory')]], prefs().titleMode);
   }
-  const sidebarModePicker = settingsPicker('sidebar-mode-label', (mode) => sidebar.setView('groupSidebarMode', mode));
+  const sidebarModePicker = settingsPicker($('sidebar-mode-label'), (mode) => sidebar.setView('groupSidebarMode', mode));
   const singleLineSetting = $('sidebar-single-line');
   const collapseSetting = $('sidebar-collapse');
   singleLineSetting.onclick = () => sidebar.setView('groupSidebarSingleLine', !prefs().groupSidebarSingleLine);

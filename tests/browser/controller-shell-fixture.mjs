@@ -15,7 +15,8 @@ const wire = ({ id, name, os = 'windows', online = true }) =>
 const row = (id, title, shell, since, group) => ({
   id, title, shell, since, group, cwd: '/projects/deskway', name: '', attached: false, closable: true, holder_rev: 1,
 });
-const hosts = [
+const parity = window.shellParity;
+const hosts = parity ? [{ device: wire({ id: 'first', name: 'Workstation' }), rows: parity.rows, groups: parity.groups }] : [
   { device: wire({ id: 'first', name: 'Workstation' }), rows: [row(1, 'Build', 'PowerShell', 40, 'deskway'), row(2, 'Run tests', 'PowerShell', 20, 'deskway')],
     groups: [{ id: 'deskway', name: 'Deskway', kind: 'custom', color: 'blue' }] },
   { device: wire({ id: 'second', name: 'build-box', os: 'linux' }), rows: [row(1, 'Check logs', 'bash', 30, 'other')], groups: [] },
@@ -166,7 +167,7 @@ const update = () => setDevices(hosts.map(({ device }) => device));
 update();
 const { observeDevices } = await import('/js/state.js');
 const example = query.get('example');
-const account = example ? `${example}-fixture` : query.has('portrait') ? 'portrait-fixture' : allHeld ? 'held-fixture' : 'fixture';
+const account = parity ? 'shell-parity' : example ? `${example}-fixture` : query.has('portrait') ? 'portrait-fixture' : allHeld ? 'held-fixture' : 'fixture';
 if (example === 'restored') {
   const host = hosts[0];
   for (let id = 3; id <= 10; id++) host.rows.push(row(id, `Shell ${id}`, 'PowerShell', id, 'deskway'));
@@ -174,6 +175,14 @@ if (example === 'restored') {
     id: terminalId(host.device.id, 'fixture-host-run', id) }), emptyLayout());
   layout.selected = layout.tabs[0].id;
   localStorage.setItem('deskway.terminals.' + account, JSON.stringify({ workspace: { version: 1, epoch: null, layout } }));
+}
+if (parity) {
+  const id = (value) => terminalId('first', 'fixture-host-run', value);
+  localStorage.setItem('deskway.terminals.' + account, JSON.stringify({ computer: 'first', workspace: {
+    version: 1, epoch: null, prefs: { groupsExpanded: true, expandedGroups: parity.groups.map(({ id: group }) => id(group)) },
+    layout: { tabs: parity.rows.map((row) => ({ id: id(row.id), focus: id(row.id), tree: id(row.id) })),
+      selected: id(parity.rows[0].id), waiting: [] },
+  } }));
 }
 mountTerminals({ account, observe: observeDevices, deps });
 window.controllerShell = {

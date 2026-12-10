@@ -6,41 +6,10 @@
 <!--design-->
 <link rel="stylesheet" href="./vendor/xterm.css">
 <link rel="stylesheet" href="./shell.css">
-<style>
-html:has(body.windows) { background: var(--frame); }
-.host-terminal { --resize-strip: var(--s1); }
-.mac .hbar { padding-right: var(--s3); }
-.shell-brand {
-  --fs-shell-brand: calc(var(--fs-title) - var(--s1) / 2);
-  display: flex; gap: var(--s2); align-items: center; margin-right: var(--s3); flex: none;
-  font-size: var(--fs-shell-brand);
-}
-.shell-brand svg { flex: none; width: calc(var(--h-inline-icon) + var(--s1)); height: calc(var(--h-inline-icon) + var(--s1)); }
-#drag { align-self: stretch; flex: 1; min-width: 12px; }
-.pane-dragging #resize-strips > div { pointer-events: none; }
-:where(:root:not([data-touch])) .window-buttons #window-close:hover { background: var(--danger); color: var(--on-accent); }
-.host-terminal .window-buttons .btn.is-hovered { --control-motion: var(--motion-enter); }
-.hbar .window-buttons > button { color: var(--caption-icon-ink); }
-.windows:not(.maximized) { padding-block-start: var(--resize-strip); background: var(--frame); }
-#resize-strips { position: fixed; inset: 0; pointer-events: none; z-index: 3; }
-.maximized #resize-strips, body:has(dialog[open]) #resize-strips { display: none; }
-#resize-strips > div { position: absolute; pointer-events: auto; touch-action: none; }
-[data-direction="north"], [data-direction="south"] { inset-inline: var(--resize-strip); height: var(--resize-strip); }
-[data-direction="east"], [data-direction="west"] { inset-block: var(--resize-strip); width: var(--resize-strip); }
-[data-direction*="-"] { width: var(--resize-strip); height: var(--resize-strip); }
-[data-direction^="north"] { top: 0; }
-[data-direction^="south"] { bottom: 0; }
-[data-direction$="west"] { left: 0; }
-[data-direction$="east"] { right: 0; }
-[data-direction="north"], [data-direction="south"] { cursor: ns-resize; }
-[data-direction="east"], [data-direction="west"] { cursor: ew-resize; }
-[data-direction="north-east"], [data-direction="south-west"] { cursor: nesw-resize; }
-[data-direction="north-west"], [data-direction="south-east"] { cursor: nwse-resize; }
-</style>
 </head>
 <body class="host-terminal">
 <header class="hbar">
-  <h1 id="brand" class="window-title shell-brand" hidden><svg viewBox="96 106 408 398" aria-hidden="true">
+  <h1 id="brand" class="shell-brand" hidden><svg viewBox="96 106 408 398" aria-hidden="true">
     <path d="M140 106H266V406H140A44 44 0 0 1 96 362V150A44 44 0 0 1 140 106Z" fill="#2563eb"/>
     <path d="M266 106A150 150 0 0 1 266 406Z" fill="#8db8ff"/>
     <path d="M266 106A150 150 0 0 0 266 406Z" fill="#173bb0"/>
@@ -48,16 +17,11 @@ html:has(body.windows) { background: var(--frame); }
     <path d="M346 360l40 38-40 38" fill="none" stroke="#fff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
     <path d="M400 440h44" stroke="#fff" stroke-width="22" stroke-linecap="round"/>
   </svg>Deskway Shell</h1>
-  <div id="drag" aria-hidden="true"></div>
+  <div id="drag" class="shell-drag-space" aria-hidden="true"></div>
   <div class="window-buttons"></div>
 </header>
 <div id="resize-strips" aria-hidden="true"></div>
-<template id="native-settings-rows">
-      <div class="setting-row dense"><span id="theme-label" class="tip-text" data-i18n="appearance.label"></span></div>
-      <div class="setting-row dense"><span id="shell-label" class="tip-text" data-i18n="terminal.new_shell"></span></div>
-</template>
 <template id="native-settings-warnings">
-      <p id="shell-warning" class="note warn" role="status" hidden></p>
       <p id="appearance-warning" class="note warn" role="status" data-i18n="err.save_settings" hidden></p>
 </template>
 <!--page-->

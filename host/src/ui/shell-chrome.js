@@ -1,10 +1,12 @@
 import { byId as $, h } from './js/dom.js';
 import { t } from './js/i18n.js';
+import { alignTabs } from './js/shell/tabs.js';
 import { closeDropdown } from './js/views/menu.js';
 import { chromeIcon, windowButton } from './window-buttons.js';
 
 export function shellChrome({ titleBar, workspace, send }) {
   const tabRail = $('tab-rail');
+  const sidebar = $('group-sidebar');
   let mac;
   const windowButtons = titleBar.querySelector('.window-buttons');
   const minimize = windowButton('minimize', 'minimize', 'panel.minimize_aria', () => send({ cmd: 'minimize' }));
@@ -47,23 +49,8 @@ export function shellChrome({ titleBar, workspace, send }) {
       send(regions);
     }
   }
-  function alignTabs() {
-    const sidebar = $('group-sidebar');
-    const windowStyle = getComputedStyle(titleBar);
-    const brand = $('brand');
-    const brandEdge = mac ? titleBar.getBoundingClientRect().left + parseFloat(windowStyle.paddingLeft)
-      : brand.getBoundingClientRect().right;
-    const sidebarEdge = sidebar.getBoundingClientRect().right;
-    const aligned = !sidebar.hidden && !sidebar.classList.contains('sidebar-compact') && sidebarEdge > brandEdge;
-    if (aligned) {
-      const gap = mac ? 0 : parseFloat(getComputedStyle(brand).marginRight) + parseFloat(windowStyle.columnGap);
-      tabRail.style.setProperty('--sidebar-tab-offset', `${sidebarEdge - brandEdge - gap}px`);
-    }
-    tabRail.classList.toggle('sidebar-aligned', aligned);
-  }
-
   const layoutObserver = new ResizeObserver(() => {
-    alignTabs();
+    alignTabs(tabRail, sidebar);
     workspace()?.refreshTabs();
     hitRegions();
   });

@@ -1,5 +1,10 @@
 import { ICONS, svg } from '../dom.js';
-import { applyTexts } from '../i18n.js';
+import { applyTexts, t } from '../i18n.js';
+
+export const takeQuestion = ({ number, name }) => [t('terminal.window_take_title', { id: number }),
+  t('terminal.window_take_detail', { device: name }), t('terminal.window_take')];
+export const endTerminalQuestion = ({ number }) => [t('terminal.window_close_title', { id: number }),
+  t('terminal.window_close_detail'), t('terminal.end_terminal')];
 
 // The Shell supplies the workspace elements. The enclosing page supplies the title bar and its
 // insertion points, plus the settings controls that belong to that environment.
@@ -111,7 +116,7 @@ export function shellView({ bar, afterTabs, afterSettings, settingsRows, setting
   const mount = (before, ...elements) => before ? before.before(...elements) : bar.append(...elements);
   mount(afterTabs, get('tab-rail'), add, get('tab-picker'));
   mount(afterSettings, get('gear'));
-  if (settingsRows) get('settings-fields').prepend(settingsRows);
+  if (settingsRows) get('settings-fields').prepend(...settingsRows);
   const warnings = get('settings').querySelector('.dialog-status');
   if (settingsWarnings?.before) warnings.prepend(settingsWarnings.before);
   if (settingsWarnings?.after) warnings.append(settingsWarnings.after);

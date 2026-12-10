@@ -1,10 +1,9 @@
-import { h, ICONS, svg } from '../dom.js';
+import { computerIcon, h, ICONS, svg } from '../dom.js';
 import { t } from '../i18n.js';
-import { terminalAppIcon, terminalNumber } from '../shell/card.js';
-import { paneTitle } from '../shell/title.js';
+import { iconOf, terminalAppIcon, terminalNumber, terminalTitle } from '../shell/card.js';
+import { terminalStatus } from '../terminal-groups.js';
 import { dropdown } from '../views/menu.js';
 
-export const computerIcon = (computer) => ICONS[computer ? { macos: 'laptop', linux: 'server' }[computer.kind] ?? 'screen' : 'sidebarMode'];
 export const computerState = ({ state }) => t({
   connecting: 'common.loading', reconnecting: 'session.reconnecting', locked: 'workspace.locked',
   offline: 'status.offline', unavailable: 'terminal.computerUnavailable',
@@ -18,7 +17,7 @@ export function labelComputerTag(tag, computer) {
   tag.replaceChildren(svg(computerIcon(computer)), h('bdi', {}, name));
 }
 
-export function computerPicker({ source, scope, focused, choose, select, target, start }) {
+export function computerPicker({ source, scope, focused, choose, select, target, start, lastShown }) {
   const name = h('span', { class: 'tip-text' });
   const glyph = h('span', { class: 'shell-picker-icon' });
   const dot = h('span', { class: 'dot warn', 'aria-hidden': 'true', hidden: true });
@@ -37,7 +36,7 @@ export function computerPicker({ source, scope, focused, choose, select, target,
     return [filter, matches(all) ? item(all, () => choose(null), { leading: svg(computerIcon()), checked: current == null }) : null,
       ...computers.flatMap((computer) => {
         const own = rows.filter((row) => row.computer === computer.id).map((row) => ({
-          row, title: paneTitle(row, 'program').text || row.shell || terminalNumber(row),
+          row, title: terminalTitle(row),
         })).filter(({ row, title }) => matches(computer.name) || matches(title) || matches(terminalNumber(row)));
         if (!own.length && !matches(computer.name)) return [];
         const header = item(computer.name, () => choose(computer.id), {
@@ -47,7 +46,8 @@ export function computerPicker({ source, scope, focused, choose, select, target,
         header.classList.add('shell-picker-computer');
         const terminals = own.map(({ row, title }) => {
           const icon = terminalAppIcon();
-          icon.update(row.program, row.status?.state === 'waiting' || row.bell ? 'warn' : '');
+          const { program, tone } = iconOf(row, lastShown(row.id));
+          icon.update(program, tone);
           const entry = item(title, () => select(row), { leading: icon.el,
             hint: h('small', { class: 'menu-hint' }, terminalNumber(row)) });
           entry.classList.add('shell-picker-terminal');
@@ -98,7 +98,7 @@ export function computerPicker({ source, scope, focused, choose, select, target,
     if (lastIcon !== icon) { glyph.replaceChildren(svg(icon), dot); lastIcon = icon; }
     name.textContent = computer?.name ?? t('terminal.allComputers');
     const current = computer?.id ?? focused();
-    dot.hidden = !source.rows.some((row) => row.computer !== current && !row.away && (row.bell || row.status?.state === 'waiting'));
+    dot.hidden = !source.rows.some((row) => row.computer !== current && !row.away && terminalStatus(row) === 'waiting');
     refreshMenu();
   } };
 }

@@ -1,4 +1,4 @@
-import { $app, byId as $, copyText, h, ICONS, spinner, svg, visibleArea } from '../dom.js';
+import { $app, byId as $, computerIcon, copyText, h, ICONS, spinner, svg, visibleArea } from '../dom.js';
 import { CONTROLLER_MAC, standalone, store, windowControlsOverlay } from '../env.js';
 import { dialog, gotIt, nameDialog } from '../dialogs.js';
 import { t } from '../i18n.js';
@@ -10,20 +10,19 @@ import { terminalUrl } from '../session/terminal-interaction.js';
 import { terminalPath, terminalPathActions } from '../session/terminal-path.js';
 import { noteButton, noteCard } from '../session/progress.js';
 import { shellWorkspace } from '../shell/workspace.js';
-import { shellView } from '../shell/view.js';
-import { paneTitle } from '../shell/title.js';
-import { terminalNumber } from '../shell/card.js';
+import { endTerminalQuestion, shellView, takeQuestion } from '../shell/view.js';
+import { alignTabs } from '../shell/tabs.js';
+import { terminalNumber, terminalTitle } from '../shell/card.js';
 import { menuSeparator } from '../views/menu.js';
 import { noDesktop } from '../views/common.js';
 import { Computers } from './computers.js';
 import { firstLayout, sidebarScope, terminalComputer } from './layout.js';
 import { terminalId } from './terminal-ids.js';
-import { computerIcon, computerPicker, computerState, computerTag, labelComputerTag } from './picker.js';
+import { computerPicker, computerState, computerTag, labelComputerTag } from './picker.js';
 import { terminalFiles } from './files.js';
 import { terminalSettings } from './settings.js';
 import { terminalInput } from './input.js';
 import { portraitPages } from './portrait/page.js';
-import { titleOf } from './portrait/controls.js';
 
 let mounted;
 const stylesheets = ['../../shell.css', '../../vendor/xterm.css'];
@@ -85,14 +84,15 @@ export function mountTerminals({ account, observe, deps }) {
   const root = h('div', { class: 'terminal-tool', 'data-terminal-tool': '' });
   if (CONTROLLER_MAC) root.dataset.mac = '';
   $app.replaceChildren(root);
-  const brand = h('div', { class: 'brand shell-brand' }, svg(ICONS.mark), 'Deskway');
+  const brand = h('div', { class: 'shell-brand' }, svg(ICONS.mark), 'Deskway');
   const dragSpace = h('span', { class: 'shell-drag-space', 'aria-hidden': 'true' });
   const captionLine = h('span', { class: 'shell-caption-line', 'aria-hidden': 'true' },
     h('span', { class: 'glow' }), h('span', { class: 'line' }));
   const titleBar = h('header', { class: 'hbar' }, brand, dragSpace, captionLine);
   root.append(titleBar);
   const settings = terminalSettings(source);
-  shellView({ bar: titleBar, afterTabs: dragSpace, afterSettings: captionLine, settingsRows: settings.rows, root });
+  shellView({ bar: titleBar, afterTabs: dragSpace, afterSettings: captionLine,
+    settingsRows: settings.rows, settingsWarnings: { before: settings.warnings }, root });
   const getComputer = (id) => source.computers.find((computer) => computer.id === id);
   const files = terminalFiles({ source, root, signal, computer: getComputer, width: () => filesWidth, saveWidth: (width) => { filesWidth = width; save(); },
     changed: () => portrait.refresh() });
@@ -110,6 +110,7 @@ export function mountTerminals({ account, observe, deps }) {
   const targetComputer = (request) => terminalComputer({ ...request, scope: selection, computers: withReady() });
   const picker = computerPicker({
     source, scope: () => selection, focused: () => focus?.computer, target: () => targetComputer({ pane: focus }),
+    lastShown: (id) => layoutState?.lastShown?.[id],
     choose(id) {
       selection = id;
       if (id && getComputer(id)?.state.state === 'unavailable') source.link(id)?.retry();
@@ -121,26 +122,20 @@ export function mountTerminals({ account, observe, deps }) {
   });
   brand.after(picker.el);
 
-  const chrome = { close: closeTool, hitRegions: alignTabs };
   const rail = $('tab-rail');
   const sidebar = $('group-sidebar');
+  const align = () => alignTabs(rail, sidebar, windowControlsOverlay.matches);
+  const chrome = { close: closeTool, hitRegions: align };
   const focusStyle = () => root.toggleAttribute('data-window-focused', document.hasFocus());
   focusStyle();
   window.addEventListener('focus', focusStyle, { signal });
   window.addEventListener('blur', focusStyle, { signal });
   const titleStyle = () => {
     root.dataset.tabStyle = windowControlsOverlay.matches ? 'window' : 'capsule';
-    alignTabs();
+    align();
   };
-  function alignTabs() {
-    const align = windowControlsOverlay.matches && !sidebar.hidden;
-    const previous = parseFloat(rail.style.marginLeft) || 0;
-    const offset = align ? Math.max(0, Math.round(sidebar.getBoundingClientRect().right - rail.getBoundingClientRect().left + previous)) : 0;
-    rail.classList.toggle('sidebar-aligned', offset > 0);
-    rail.style.marginLeft = offset + 'px';
-  }
   titleStyle();
-  const barSize = new ResizeObserver(() => { alignTabs(); workspace.refreshTabs(); });
+  const barSize = new ResizeObserver(() => { align(); workspace.refreshTabs(); });
   barSize.observe(titleBar);
   barSize.observe(sidebar);
 
@@ -152,15 +147,16 @@ export function mountTerminals({ account, observe, deps }) {
   }
 
   function rename(row) {
-    if (isReady(row)) nameDialog(t('terminal.rename_pane'), t('terminal.rename_pane'), titleOf(row),
+    if (isReady(row)) nameDialog(t('terminal.rename_pane'), t('terminal.rename_pane'), terminalTitle(row),
       (name) => source.rename(row.id, name), { maxLength: 64 });
   }
 
   function endItem(row, item) {
     return item(t('terminal.end_terminal'), () => {
-      dialog(t('terminal.window_close_title', { id: row.number }), t('terminal.window_close_detail'), [
+      const [title, detail, label] = endTerminalQuestion(row);
+      dialog(title, detail, [
         { label: t('common.cancel') },
-        { label: t('terminal.end_terminal'), primary: true, danger: true, run: async () => {
+        { label, primary: true, danger: true, run: async () => {
           if (!await source.end(row.id)) note('terminal.close_failed');
         } },
       ]);
@@ -205,7 +201,7 @@ export function mountTerminals({ account, observe, deps }) {
     canOpen: (pane) => !!targetComputer({ pane }),
     canFocus: () => !root.querySelector('.menu:not([hidden]), .workspace-access:not([hidden]) :focus'),
     tabTitle: (row) => windowControlsOverlay.matches ? null : {
-      name: paneTitle(row, 'program').text || row.shell || terminalNumber(row),
+      name: terminalTitle(row),
       folder: row.cwd?.split(/[/\\]/).filter(Boolean).at(-1),
     },
     // Every computer counts its terminals from 1, so a number alone names only the chosen computer's.
@@ -225,10 +221,7 @@ export function mountTerminals({ account, observe, deps }) {
         } : null,
       })),
     },
-    text: {
-      take: (row) => [t('terminal.window_take_title', { id: row.number }),
-        t('terminal.window_take_detail', { device: row.name }), t('terminal.window_take')],
-    },
+    text: { take: takeQuestion },
     terminalItems,
     selectionItems(pane, item) {
       const row = source.rows.find(({ id }) => id === pane.id);
@@ -282,7 +275,7 @@ export function mountTerminals({ account, observe, deps }) {
     files.refresh();
     portrait.refresh();
     picker.refresh();
-    alignTabs();
+    align();
   }
 
   let viewportWidth;

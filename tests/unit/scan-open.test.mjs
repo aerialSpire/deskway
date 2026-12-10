@@ -31,7 +31,8 @@ const { state } = await import('../../web/static/js/state.js');
 const { showLogin } = await import('../../web/static/js/views/login.js');
 const { renderList } = await import('../../web/static/js/views/list.js');
 
-const english = JSON.parse(readFileSync(new URL('../../web/static/i18n/en.json', import.meta.url), 'utf8'));
+const english = Object.assign({}, ...['en.json', 'shared/en.json'].map((path) =>
+  JSON.parse(readFileSync(new URL('../../web/static/i18n/' + path, import.meta.url), 'utf8'))));
 
 test('Scan to open comes before the menus on signed-out and signed-in pages', async (t) => {
   let refreshed;

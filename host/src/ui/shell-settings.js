@@ -1,18 +1,13 @@
 import { byId as $ } from './js/dom.js';
 import { t } from './js/i18n.js';
-import { appearanceOptions, followAppearance } from './js/appearance.js';
-import { shellSelection } from './js/shell/settings.js';
-import { settingsPicker } from './js/shell/settings-view.js';
+import { followAppearance } from './js/appearance.js';
+import { shellChoiceRow, themeRow } from './js/shell/settings-view.js';
 
 export function nativeShellSettings({ source, send, mac }) {
-  let snapshot, pending, warning, frameTheme;
+  let frameTheme;
   const appearance = followAppearance({ onChange: syncFrameTheme });
-  const themePicker = settingsPicker('theme-label', (mode) => send({ cmd: 'appearance', mode }));
-  const shellPicker = settingsPicker('shell-label', (id) => {
-    if (pending || id === snapshot?.current?.id) return;
-    warning = undefined;
-    query({ kind: 'set-shell', shell: id });
-  });
+  const theme = themeRow(appearance, (mode) => send({ cmd: 'appearance', mode }));
+  const shell = shellChoiceRow({ id: 'shell', label: () => t('terminal.new_shell'), control: source.control });
 
   function syncFrameTheme(dark) {
     if (!mac() || dark === frameTheme) return;
@@ -20,54 +15,28 @@ export function nativeShellSettings({ source, send, mac }) {
     send({ cmd: 'frame-theme', dark });
   }
 
-  function renderShellSelection() {
-    const { choices, current, disabled } = shellSelection(snapshot, !!pending);
-    shellPicker(choices.map(({ id, name }) => [id, name]), current, disabled);
-    $('shell-warning').hidden = !warning;
-    $('shell-warning').textContent = warning ? t(warning) : '';
-  }
-
-  async function query(request = { kind: 'shells' }) {
-    pending = source.control(request);
-    renderShellSelection();
-    const result = await pending;
-    pending = undefined;
-    if (request.kind === 'shells') {
-      snapshot = result;
-      warning = snapshot?.current ? undefined : 'terminal.shell_load_failed';
-    } else {
-      warning = result ? undefined : 'terminal.shell_set_failed';
-      if (result) return query();
-    }
-    renderShellSelection();
-  }
-
-  const renderTheme = () => themePicker(appearanceOptions(t), appearance.mode);
   const setAppearance = (mode, saved = true) => {
     appearance.set(mode);
-    renderTheme();
+    theme.render();
     $('appearance-warning').hidden = saved;
   };
   window.setHostAppearance = setAppearance;
 
   return {
+    rows: [theme.el, shell.el], warning: shell.status,
     initializeAppearance(mode) {
       setAppearance(mode);
       syncFrameTheme(document.documentElement.dataset.theme === 'dark');
     },
     render(actionTitle) {
       $('window-close').title = actionTitle('close_window');
-      renderShellSelection();
-      renderTheme();
+      shell.render();
+      theme.render();
     },
-    opened() {
-      warning = undefined;
-      if (!pending) query();
-      else renderShellSelection();
-    },
+    opened: () => shell.read(),
     sourceChanged(available, wasAvailable) {
-      if (!available) snapshot = undefined;
-      else if (!wasAvailable && !pending) query();
+      if (!available) shell.clear();
+      else if (!wasAvailable) shell.read();
     },
     restore: () => send({ cmd: 'appearance', mode: 'system' }),
   };
