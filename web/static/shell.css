@@ -68,6 +68,13 @@
 }
 .shell-view :is(.tab, .group-sidebar-row):active { --control-motion: var(--motion-press); }
 .shell-view .tab[aria-selected="true"] { transition-property: color, border-color, box-shadow; }
+.tab-dragging .tabs > .tab { pointer-events: none; transition: translate 200ms ease-out; }
+.tab-dragging .tabs > [data-dragged-tab] { z-index: 3; }
+.tab-dragging .tabs > [data-dragged-tab]:not([data-tab-settling]) { transition: none; }
+.tab-dragging #clip-tip { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .tab-dragging .tabs > .tab { transition: none; }
+}
 .shell-view.pane-dragging :is(.group-sidebar-row, .group-sidebar-heading, .group-sidebar-terminal) { transition: none; }
 .shell-view :is(.pane, .group-sidebar-heading, .group-sidebar-chip, .terminal-summary-card, .group-sidebar-row:has(> .group-sidebar-terminal)) {
   --shadow-shell-card: 0 1px 2px color-mix(in srgb, var(--shell-card-shadow-ink) 34%, transparent);

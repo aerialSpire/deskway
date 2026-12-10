@@ -9,6 +9,8 @@ export const shortcutGroups = [
     ['new_tab', 'Ctrl+Shift+KeyT', 'Meta+KeyT'],
     ['previous_tab', 'Ctrl+Shift+Tab', 'Meta+Shift+BracketLeft'],
     ['next_tab', 'Ctrl+Tab', 'Meta+Shift+BracketRight'],
+    ['move_tab_left', 'Ctrl+Shift+PageUp', 'Ctrl+Shift+PageUp'],
+    ['move_tab_right', 'Ctrl+Shift+PageDown', 'Ctrl+Shift+PageDown'],
     ...Array.from({ length: 8 }, (_, i) => ['tab_' + (i + 1), 'Ctrl+Shift+Digit' + (i + 1), 'Meta+Digit' + (i + 1)]),
     ['tab_last', 'Ctrl+Shift+Digit9', 'Meta+Digit9'],
     ['close_tab', 'Ctrl+Shift+KeyW', 'Alt+Meta+KeyW'],

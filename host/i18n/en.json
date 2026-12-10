@@ -107,6 +107,8 @@
   "terminal.new_tab": "New tab",
   "terminal.previous_tab": "Previous tab",
   "terminal.next_tab": "Next tab",
+  "terminal.move_tab_left": "Move tab left",
+  "terminal.move_tab_right": "Move tab right",
   "terminal.tab_position": "Go to tab {position}",
   "terminal.tab_last": "Go to the last tab",
   "terminal.close_window": "Close window (keep terminals running)",

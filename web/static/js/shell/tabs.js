@@ -1,13 +1,15 @@
 import { byId as $, h, ICONS, svg } from '../dom.js';
 import { reducedMotion } from '../env.js';
 import { t } from '../i18n.js';
-import { setAttr } from '../dom-update.js';
+import { setAttr, syncChildren } from '../dom-update.js';
 import { dropdown } from '../views/menu.js';
 import { busy, terminalIconStack, terminalNumber } from './card.js';
 import { leaves } from './layout.js';
+import { tabDrag } from './tab-drag.js';
 import { terminalTabPreview } from './tab-preview.js';
 
-export function terminalTabs({ layout, focusedId, describe, cards, canCloseTab, actionTitle, select, closeTab, selectGroupTerminal, hidden }) {
+export function terminalTabs({ layout, focusedId, describe, cards, canCloseTab, actionTitle, select, closeTab,
+  selectGroupTerminal, hidden, canDrag, hitRegions, dropTab }) {
   const tabElements = new Map();
   const tabStrip = $('tabs');
   const titleBar = tabStrip.closest('.hbar');
@@ -54,6 +56,8 @@ export function terminalTabs({ layout, focusedId, describe, cards, canCloseTab, 
     return { title: onlyHidden ? t('terminal.zoom_hidden') : tabLabel(ids).textContent, selected: focusedId(),
       rows: cards.describe(ids.map((id) => describe(id))) };
   });
+  const drag = tabDrag(tabStrip, { canStart: canDrag, select, dismissPreview: tabPreview.dismiss, hitRegions,
+    reveal: overflow, finish: dropTab });
   const tabMenu = dropdown('tab-list', tabList, (item) => layout().tabs.map((tab) => tabPickerItem(item, tab)),
     { floating: 'top-layer', verticalAnchor: titleBar, className: 'menu-scroll', compact: true });
   tabMenu.el.id = 'tab-picker';
@@ -77,7 +81,10 @@ export function terminalTabs({ layout, focusedId, describe, cards, canCloseTab, 
   }
 
   function render(activeTab) {
-    const tabEls = layout().tabs.map((tab) => {
+    const { tabs } = layout();
+    drag.sync(tabs, activeTab);
+    if (drag.current?.active) return;
+    const tabEls = tabs.map((tab) => {
       const active = tab === activeTab;
       const id = tab.id;
       let view = tabElements.get(id);
@@ -93,10 +100,8 @@ export function terminalTabs({ layout, focusedId, describe, cards, canCloseTab, 
       view.close.classList.toggle('on-dark', active);
       return view.el;
     });
-    for (const id of tabElements.keys()) if (!layout().tabs.some((tab) => tab.id === id)) tabElements.delete(id);
-    // Put back only when the order changed: a tab taken out of the page and put back starts over,
-    // without its transition.
-    if (tabEls.length !== tabStrip.children.length || tabEls.some((el, i) => tabStrip.children[i] !== el)) tabStrip.replaceChildren(...tabEls);
+    for (const id of tabElements.keys()) if (!tabs.some((tab) => tab.id === id)) tabElements.delete(id);
+    syncChildren(tabStrip, tabEls);
     setAttr(tabList, 'aria-label', t('terminal.all_tabs'));
     tabMenu.refresh();
     drawn = true;
@@ -105,7 +110,8 @@ export function terminalTabs({ layout, focusedId, describe, cards, canCloseTab, 
   const tabRail = $('tab-rail');
   let revealedTab, revealedWidth, revealedTabLeft, revealedTabWidth;
   let trailingTab;
-  function overflow() {
+  function overflow({ reveal = true } = {}) {
+    if (drag.current) return;
     const over = tabStrip.scrollWidth > tabStrip.clientWidth;
     $('tab-picker').hidden = !over;
     if (!over) tabMenu.close();
@@ -116,7 +122,7 @@ export function terminalTabs({ layout, focusedId, describe, cards, canCloseTab, 
       revealedWidth = tabStrip.clientWidth;
       revealedTabLeft = active?.offsetLeft;
       revealedTabWidth = active?.offsetWidth;
-      active?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      if (reveal) active?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
     updateTabScrollEdges();
   }
@@ -162,12 +168,13 @@ export function terminalTabs({ layout, focusedId, describe, cards, canCloseTab, 
   }
 
   return {
-    render, overflow, updateCloseTab, preview: tabPreview, tabLabel, iconsOf, selectPosition,
+    render, overflow, updateCloseTab, preview: tabPreview, tabLabel, iconsOf, selectPosition, drag,
     shift(offset) {
       const { tabs, selected } = layout();
       if (tabs.length) selectPosition((tabs.findIndex((tab) => tab.id === selected) + offset + tabs.length) % tabs.length);
     },
     clear() {
+      drag.clear();
       tabStrip.replaceChildren();
       tabMenu.el.hidden = true;
       tabMenu.close();

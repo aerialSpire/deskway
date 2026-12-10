@@ -55,7 +55,7 @@ export function shellWorkspace({ source, env }) {
   });
   const tabs = terminalTabs({
     layout: currentLayout, focusedId: () => focused()?.id, describe, cards, canCloseTab, actionTitle, select, closeTab,
-    selectGroupTerminal, hidden: (tab) => zoom.hidden(tab),
+    selectGroupTerminal, hidden: (tab) => zoom.hidden(tab), canDrag: () => !drag.current, hitRegions, dropTab,
   });
   const preview = tabs.preview;
   const area = $('pane-area');
@@ -68,7 +68,7 @@ export function shellWorkspace({ source, env }) {
   const drag = terminalDrag({
     paneArea: area, sidebar, dragCard, layout: currentLayout, describe, search, dismissPreview: preview.dismiss,
     movePane, openExisting: (id) => { layout = reduceLayout(layout, { type: 'open', id }); }, newTabTarget: env.chrome.newTabTarget,
-    focusTerminal: () => focused()?.term?.focus(), render, hitRegions,
+    focusTerminal: () => focused()?.term?.focus(), render, hitRegions, canStart: () => !tabs.drag.current,
   });
   const setConfirm = confirmation(confirm, $('confirm-cancel'), confirmAction, (allow) => {
     const run = pendingConfirmation;
@@ -110,9 +110,9 @@ export function shellWorkspace({ source, env }) {
     return true;
   }
 
-  function change(event) {
+  function change(event, options) {
     layout = reduceLayout(layout, event);
-    render();
+    render(options);
     save();
   }
 
@@ -300,7 +300,7 @@ export function shellWorkspace({ source, env }) {
     for (const item of panes.values()) item.el.classList.toggle('focused', item === pane);
   }
 
-  function render() {
+  function render({ revealTab = true } = {}) {
     const tab = selected();
     const { tree, zoomChange } = deck.begin(tab);
     const visible = new Set(tab ? leaves(tree) : []);
@@ -320,7 +320,7 @@ export function shellWorkspace({ source, env }) {
     preview.refresh();
     showFocus();
     sidebar.render();
-    tabs.overflow();
+    tabs.overflow({ reveal: revealTab });
     for (const id of visible) paneView.fit(panes.get(id));
     if (untaken?.terminal.attached && !untaken.nameField && !document.querySelector('dialog[open]')) untaken.term.focus();
   }
@@ -368,6 +368,7 @@ export function shellWorkspace({ source, env }) {
     }
     if (epoch !== incarnation) {
       drag.end();
+      tabs.drag.clear();
       disconnectPanes();
       created.clear();
       dismissed.clear();
@@ -420,6 +421,19 @@ export function shellWorkspace({ source, env }) {
 
   function movePane(event) { search.close(); change(event); focused()?.term?.focus(); }
 
+  function dropTab(event) {
+    const options = { revealTab: false };
+    if (event) change(event, options);
+    else render(options);
+  }
+
+  function moveSelectedTab(offset) {
+    const { tabs, selected } = layout;
+    const index = tabs.findIndex(({ id }) => id === selected);
+    if (index < 0 || !tabs[index + offset]) return;
+    change({ type: 'move-tab', id: selected, before: tabs[index + (offset < 0 ? -1 : 2)]?.id });
+  }
+
   function togglePaneZoom(pane = focused()) {
     const tab = paneTab(layout, pane?.id);
     if (!isSplit(tab) || layout.selected !== tab.id) return;
@@ -450,6 +464,7 @@ export function shellWorkspace({ source, env }) {
 
   const shortcutActions = {
     new_tab: () => open(), previous_tab: () => tabs.shift(-1), next_tab: () => tabs.shift(1),
+    move_tab_left: () => moveSelectedTab(-1), move_tab_right: () => moveSelectedTab(1),
     ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => ['tab_' + (i + 1), () => tabs.selectPosition(i)])),
     tab_last: () => tabs.selectPosition(-1), right: (pane) => open('right', pane), down: (pane) => open('down', pane),
     ...Object.fromEntries(['left', 'right', 'up', 'down'].flatMap((direction) => [
@@ -464,14 +479,15 @@ export function shellWorkspace({ source, env }) {
   const modalOpen = () => confirm.open || settings.open || sidebar.dialogOpen;
   window.addEventListener('keydown', (event) => {
     if (event.isComposing) return;
-    if (event.key === 'Escape' && drag.current) {
+    if (event.key === 'Escape' && (drag.current || tabs.drag.current)) {
       event.preventDefault();
       event.stopPropagation();
       drag.end();
+      tabs.drag.cancel();
       return;
     }
     if (!prefs || event.target.closest?.('.editing input, #group-directory') || event.defaultPrevented) return;
-    if (settings.record(event) || modalOpen() || drag.current?.active) return;
+    if (settings.record(event) || modalOpen() || drag.current?.active || tabs.drag.current?.active) return;
     if (search.escape(event) || search.el.contains(event.target)) return;
     const action = shortcutFor(event, prefs.bindings);
     if (action) {
@@ -490,7 +506,7 @@ export function shellWorkspace({ source, env }) {
     else if (source.rows) render();
   });
   return {
-    close: closeWindow, refreshTabs: tabs.overflow, modalOpen, dragging: () => drag.current,
+    close: closeWindow, refreshTabs: tabs.overflow, modalOpen, dragging: () => drag.current ?? tabs.drag.current,
     initialize() {
       restored = env.restore();
       prefs = preferences(restored?.prefs, env.mac, env.fonts);

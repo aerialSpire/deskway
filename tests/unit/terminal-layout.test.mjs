@@ -24,6 +24,22 @@ test('external shells append without focus and busy panes return after their tab
 const split = (direction, first, second, ratio = .5) => ({ direction, ratio, first, second });
 const tab = (id, tree = id, focus = id) => ({ id, tree, focus });
 
+test('moving tabs only changes their order', () => {
+  const entries = [tab('a', split('right', 'a', 'extra'), 'extra'), tab('b'), tab('c')];
+  const layout = { tabs: entries, selected: 'a', waiting: ['busy'] };
+  const [a, b, c] = entries;
+  const last = reduceLayout(layout, { type: 'move-tab', id: 'a' });
+  assert.deepEqual(last, { ...layout, tabs: [b, c, a] });
+  assert.equal(last.tabs.at(-1), a);
+  assert.equal(last.waiting, layout.waiting);
+  assert.deepEqual(reduceLayout(last, { type: 'move-tab', id: 'a', before: 'c' }).tabs, [b, a, c]);
+  assert.deepEqual(reduceLayout(last, { type: 'move-tab', id: 'a', before: 'b' }), layout);
+  assert.deepEqual(layout.tabs, [a, b, c]);
+  for (const [id, before] of [['a', 'a'], ['a', 'b'], ['a', 'missing'], ['missing', 'b'], ['c', undefined]]) {
+    assert.equal(reduceLayout(layout, { type: 'move-tab', id, before }), layout);
+  }
+});
+
 test('moving a pane to each side collapses its old split and halves its target', () => {
   const layout = { ...emptyLayout(), selected: 'zeta', tabs: [tab('zeta', split('right', 'zeta', split('down', 'beta', 'alpha', .7), .4))] };
   for (const [side, tree] of [
@@ -79,6 +95,8 @@ test('settings normalize recorded shortcuts and fall back to the shipped font', 
     assert.equal(preferences({ size: 19 }, mac, ['A Mono']).size, 19);
     assert.equal(chord({ ...key, code: 'KeyF' }), edit + '+KeyF');
     assert.equal(original.bindings.search, edit + '+KeyF');
+    assert.equal(original.bindings.move_tab_left, 'Ctrl+Shift+PageUp');
+    assert.equal(original.bindings.move_tab_right, 'Ctrl+Shift+PageDown');
     assert.equal(chord({ ...key, code: 'KeyF', isComposing: true }), '');
     const old = { family: 'Removed', bindings: { right: 'Alt+Shift+KeyD', search: original.bindings.new_tab } };
     const restored = preferences(old, mac, ['A Mono']);

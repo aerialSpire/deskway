@@ -40,6 +40,7 @@ fn asset(path: &str) -> Option<Asset> {
         "/js/shell/settings.js" => ("text/javascript", include_bytes!("../../../web/static/js/shell/settings.js")),
         "/js/shell/settings-view.js" => ("text/javascript", include_bytes!("../../../web/static/js/shell/settings-view.js")),
         "/js/shell/sidebar.js" => ("text/javascript", include_bytes!("../../../web/static/js/shell/sidebar.js")),
+        "/js/shell/tab-drag.js" => ("text/javascript", include_bytes!("../../../web/static/js/shell/tab-drag.js")),
         "/js/shell/tab-preview.js" => ("text/javascript", include_bytes!("../../../web/static/js/shell/tab-preview.js")),
         "/js/shell/tabs.js" => ("text/javascript", include_bytes!("../../../web/static/js/shell/tabs.js")),
         "/js/shell/title.js" => ("text/javascript", include_bytes!("../../../web/static/js/shell/title.js")),
