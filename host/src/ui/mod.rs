@@ -92,6 +92,9 @@ fn component_asset(path: &str) -> Option<Asset> {
         "/js/app-feel.js" => include_str!("../../../web/static/js/app-feel.js"),
         "/js/focus.js" => include_str!("../../../web/static/js/focus.js"),
         "/js/confirmation.js" => include_str!("../../../web/static/js/confirmation.js"),
+        "/js/i18n.js" => include_str!("../../../web/static/js/i18n.js"),
+        "/js/env.js" => include_str!("../../../web/static/js/env.js"),
+        "/js/language.js" => include_str!("../../../web/static/js/language.js"),
         "/js/dom.js" => include_str!("../../../web/static/js/dom.js"),
         "/js/password-field.js" => include_str!("../../../web/static/js/password-field.js"),
         "/js/views/menu.js" => include_str!("../../../web/static/js/views/menu.js"),
@@ -1269,7 +1272,7 @@ mod tests {
             assert_eq!(document.body().as_ref(), page.as_bytes());
         }
         for path in ["/appearance.js", "/lang.js", "/page-context.js", "/js/app-feel.js", "/js/dom.js", "/js/focus.js", "/js/confirmation.js", "/confirmation.js", "/window-buttons.js",
-            "/js/password-field.js", "/js/views/menu.js", "/js/views/stepper.js", "/js/views/tip.js"] {
+            "/js/i18n.js", "/js/env.js", "/js/language.js", "/js/password-field.js", "/js/views/menu.js", "/js/views/stepper.js", "/js/views/tip.js"] {
             assert_eq!(page_asset(panel, None, path).headers()["Content-Type"], "text/javascript; charset=utf-8", "{path}");
         }
         assert_eq!(page_asset(panel, None, "/missing.js").status(), 404);
