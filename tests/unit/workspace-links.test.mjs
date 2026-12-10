@@ -243,7 +243,14 @@ test('aggregate maps computer rows, retains saved panes, and replaces each list 
   assert.equal(a.connection, connection);
   const returned = await env.open(a.connection);
   assert.deepEqual(source.rows.map(({ away }) => away), [true, true, undefined]);
-  env.list(returned, [row(2)]);
+  const oldId = terminalId('one', 'run', 2);
+  const sentBeforeList = returned.sent.length;
+  assert.equal(source.rename(oldId, 'Stale'), false);
+  assert.equal(await source.end(oldId), false);
+  assert.equal(await source.control({ kind: 'group', operation: { ...op, terminal: oldId } }), false);
+  assert.equal(returned.sent.length, sentBeforeList);
+  returned.message({ t: Control.TERMINAL_LIST, epoch: 'restarted', rev: 1, terminals: [row(2)], groups, more: false });
+  assert.equal(source.rename(oldId, 'Stale'), false);
   assert.deepEqual(source.rows.map(({ computer, number, away }) => [computer, number, away]), [['one', 2, undefined], ['two', 1, undefined]]);
   report([one]);
   assert.equal(source.rows.length, 1);
