@@ -67,7 +67,12 @@ html[data-own-launch] #own-launch {
   margin-inline: calc(-1 * var(--page-gutter)); padding-inline: var(--page-gutter);
 }
 .page-head.stuck { padding-bottom: var(--s2); border-bottom: 1px solid var(--line); box-shadow: var(--shadow-card); }
-.page-head.stuck .page-head + .computer-status { margin-top: var(--s1); }
+.page-head.stuck .heading { margin-top: 0; }
+.page-head.stuck h1 { font-size: var(--fs-title); }
+@media (orientation: landscape) {
+  .page-head.stuck { padding-bottom: var(--s3); }
+}
+.page-head + .computer-status { margin-top: var(--s1); }
 .home-count { margin-top: var(--s3); color: var(--quiet); font-size: var(--fs-small); }
 .home-count + .grid { margin-top: var(--s4); }
 .lead { margin-top: var(--s2); max-width: var(--w-prose); color: var(--quiet); }

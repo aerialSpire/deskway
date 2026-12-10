@@ -348,7 +348,7 @@ h1, h2, h3 { font-weight: 300; }
 button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 /* Focus never draws the browser's outline. A field shows where typing goes; every other control
-   shows focus only after the keyboard moved it (js/focus.js marks html[data-keys]), as native apps do. */
+   shows focus only after the keyboard moved it (js/ui/focus.js marks html[data-keys]), as native apps do. */
 :focus, :focus-visible { outline: none; }
 .input:focus, .password-field:has(> input:focus) { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .password-field > .input:focus { box-shadow: none; }
@@ -837,11 +837,6 @@ dialog.dialog::backdrop { background: var(--scrim); }
 
 .copyable-code { display: block; margin-top: var(--s1); padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-control); background: var(--surface); font: 400 var(--fs-caption)/var(--lh-body) var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 
-.heading { margin-top: 0; }
-.page-head.stuck h1 { font-size: var(--fs-title); }
-@media (orientation: landscape) {
-  .page-head.stuck { padding-bottom: var(--s3); }
-}
 /* Its buttons' words end where the page's content ends, as the title's ⋯ does (.heading-end). */
 .topbar-end { min-width: 0; display: flex; align-items: center; gap: var(--s2); margin-right: calc(-1 * var(--s3)); }
 .topbar-end > .dropdown:has(> .name-btn) { min-width: 0; }
