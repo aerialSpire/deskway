@@ -77,8 +77,8 @@ class RelayFile {
 }
 
 export async function sendToComputer(view, rows) {
-  const source = view.s.connection;
-  if (source.ended) return;
+  const source = view.manager?.channel;
+  if (!view.ready) return;
   const title = t('files.send');
   let task;
   let manager;
@@ -98,9 +98,9 @@ export async function sendToComputer(view, rows) {
     void reader?.cancel().catch(() => {});
     destinationLink?.stop();
   };
-  source.on('ended', cancel);
+  source.addEventListener('close', cancel);
   try {
-    const device = await computerPicker(view.s.device.id, stop.signal);
+    const device = await computerPicker(view.device.id, stop.signal);
     if (!device || cancelled) return;
     manager = view.manager;
     const content = view.content;
@@ -162,7 +162,7 @@ export async function sendToComputer(view, rows) {
     const why = error.shown ? error.message : t('files.error.io');
     task?.finish(cancelled ? t('files.transfer.cancelled') : t('files.relayFailed', { why }), cancelled ? 'muted' : 'bad');
   } finally {
-    source.off('ended', cancel);
+    source.removeEventListener('close', cancel);
     if (reader) { await reader.cancel().catch(() => {}); reader.releaseLock(); }
     if (sourceMeta) void manager.request('content_close', { handle: sourceMeta.handle }).catch(() => {});
     destinationLink?.stop();

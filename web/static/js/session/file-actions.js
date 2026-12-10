@@ -113,7 +113,7 @@ export class FileActions {
       const trash = items.filter((item) => item.trash).map((item) => item.entry);
       const permanentOnly = items.filter((item) => !item.trash).map((item) => item.entry);
       if (!trash.length) return this.permanent(refs(rows));
-      const label = t(this.view.s.device?.machine?.os === 'macos' ? 'files.moveToTrash' : 'files.moveToRecycle');
+      const label = t(this.view.device?.machine?.os === 'macos' ? 'files.moveToTrash' : 'files.moveToRecycle');
       const selection = h('ul', { class: 'files-delete-items' }, rows.map((row) =>
         h('li', {}, h('bdi', {}, displayName(row.entry.name)))));
       const body = h('div', {}, selection,

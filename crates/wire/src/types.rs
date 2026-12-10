@@ -167,6 +167,8 @@ pub struct TerminalPresentation {
     pub group: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shell: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
     #[serde(flatten)]
     pub status: TerminalStatus,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -433,7 +433,7 @@ impl LocalTerminals {
         if let Some(reason) = self.0.refusal(&state, user) { return Err(reason); }
         let rows = state.ordered_terminals().map(|(id, kept)| {
             let terminal = kept.present(kept.status(id), None, &state.groups);
-            LocalStatus { terminal, holder_rev: kept.holder_rev, cwd: kept.shell.cwd().cloned(),
+            LocalStatus { terminal, holder_rev: kept.holder_rev,
                 program: kept.shell.status.program().map(str::to_owned),
                 workspace_group: kept.workspace.as_ref().map(|workspace| workspace.id.clone()) }
         }).collect();
@@ -446,8 +446,6 @@ pub struct LocalStatus {
     #[serde(flatten)]
     pub terminal: TerminalPresentation,
     pub holder_rev: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cwd: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub program: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1378,6 +1376,7 @@ impl Kept {
         TerminalPresentation {
             group: groups.group(&self.assignment, self.workspace.as_ref()).into(),
             shell: self.shell.pty.shell_choice().map(|shell| shell.name.clone()),
+            cwd: self.shell.cwd().cloned(),
             status,
             title: self.shell.presentation.title.clone(),
             custom_name: self.custom_name.clone(),

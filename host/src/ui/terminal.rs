@@ -57,6 +57,7 @@ fn asset(path: &str) -> Option<Asset> {
         "/vendor/addon-unicode11.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/addon-unicode11.mjs")),
         "/js/proto.js" => ("text/javascript", include_bytes!("../../../web/static/js/proto.js")),
         "/js/terminal-groups.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-groups.js")),
+        "/js/terminal-emulator.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-emulator.js")),
         "/js/terminal-font.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-font.js")),
         "/js/terminal-ime-anchor.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-ime-anchor.js")),
         "/js/terminal-search.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-search.js")),

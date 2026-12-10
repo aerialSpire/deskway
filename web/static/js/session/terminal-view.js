@@ -3,9 +3,7 @@ import { h } from '../dom.js';
 import { CONTROLLER_MAC, store } from '../env.js';
 import { fmtSize, t } from '../i18n.js';
 import { CAPS, Control, TerminalMsg as Msg, CHANNEL } from '../proto.js';
-import { loadTerminalFont, terminalFont } from '../terminal-font.js';
 import { SCROLLBACK_KEY, scrollback } from '../terminal-scrollback.js';
-import { TerminalImeAnchor } from '../terminal-ime-anchor.js';
 import { TerminalSearch } from '../terminal-search.js';
 import { DEFAULT_TEXT_SIZE, MAX_TEXT_SIZE, MIN_TEXT_SIZE, textSize } from '../terminal-text-size.js';
 import { terminalReturnNotice } from '../terminal-ui.js';
@@ -202,7 +200,7 @@ export class TerminalView {
     terminal.binaryType = 'arraybuffer';
     this.stream?.dispose();
     // xterm keeps queued writes across reset. Each stream needs its own emulator.
-    if (this.xterm) this.mountEmulator();
+    if (this.renderer) this.mountEmulator();
     this.status.replaceChildren();
     this.status.hidden = true;
     this.refusedReturn = undefined;
@@ -579,14 +577,11 @@ export class TerminalView {
     const styled = new Promise((resolve, reject) => { style.onload = resolve; style.onerror = reject; });
     document.head.append(style);
     try {
-      const [{ Terminal }, { FitAddon }, { enableUnicode11 }, webgl, shippedFont] = await Promise.all([
-        import('../../vendor/xterm.mjs'), import('../../vendor/addon-fit.mjs'),
-        import('../terminal-unicode.js'),
-        import('../../vendor/addon-webgl.mjs').catch(() => null), loadTerminalFont(), styled,
-      ]);
+      const [renderer] = await Promise.all([import('../terminal-emulator.js').then(async (module) =>
+        ({ ...module, ...await module.terminalRenderer(true) })), styled]);
       if (this.s.closed) return;
-      this.xterm = { Terminal, FitAddon, enableUnicode11, WebglAddon: webgl?.WebglAddon };
-      this.mountEmulator(shippedFont);
+      this.renderer = renderer;
+      this.mountEmulator();
       this.resize = new ResizeObserver(() => this.fit());
       this.resize.observe(this.screen);
       this.fit();
@@ -595,7 +590,7 @@ export class TerminalView {
     }
   }
 
-  mountEmulator(shippedFont) {
+  mountEmulator() {
     this.closeTerminalTools();
     this.interaction?.destroy();
     this.pendingUrl = undefined;
@@ -604,17 +599,11 @@ export class TerminalView {
     this.emulator?.dispose();
     this.writing = 0;
     this.copyFlush = null;
-    const { Terminal, FitAddon, enableUnicode11 } = this.xterm;
-    const css = getComputedStyle(document.documentElement);
-    const value = (token) => css.getPropertyValue(token).trim();
-    const emulator = new Terminal({
-      ...size,
-      allowProposedApi: true,
-      scrollback: scrollback(store.get(SCROLLBACK_KEY)),
-      fontFamily: terminalFont(undefined, shippedFont),
-      fontSize: this.font,
-      theme: { background: value('--screen'), foreground: value('--dark-ink'), cursor: value('--dark-ink'), selectionBackground: value('--dark-key-down') },
+    const { term: emulator, fitter } = this.renderer.mountTerminal(this.screen, {
+      dimensions: size, scrollback: scrollback(store.get(SCROLLBACK_KEY)), size: this.font,
+      shippedFont: this.renderer.shippedFont, WebglAddon: this.renderer.WebglAddon,
     });
+    this.fitter = fitter;
     this.emulator = emulator;
     emulator.parser.registerOscHandler(52, (data) => {
       if (emulator === this.emulator && this.stream?.attached && !this.stream.replayPending && !this.switching) {
@@ -624,12 +613,6 @@ export class TerminalView {
       return true;
     });
     this.setRevealPhase('pending');
-    this.fitter = new FitAddon();
-    emulator.loadAddon(this.fitter);
-    enableUnicode11(emulator);
-    emulator.open(this.screen);
-    this.useWebgl(emulator);
-    emulator.loadAddon(new TerminalImeAnchor());
     // The session's text boxes own keyboard focus and IME.
     emulator.textarea.inert = true;
     emulator.onData((text) => {
@@ -648,22 +631,8 @@ export class TerminalView {
     });
   }
 
-  useWebgl(emulator) {
-    const { WebglAddon } = this.xterm;
-    if (!WebglAddon) return;
-    let addon;
-    try {
-      addon = new WebglAddon();
-      addon.onContextLoss(() => addon.dispose());
-      emulator.loadAddon(addon);
-    } catch {
-      addon?.dispose();
-    }
-  }
-
   fit() {
-    if (this.copyWrites || this.copyFlush || !this.fitter || !this.screen.clientWidth || !this.screen.clientHeight) return;
-    this.fitter.fit();
+    if (this.copyWrites || this.copyFlush || !this.renderer?.fitTerminal(this.screen, this.fitter)) return;
     if (this.stream && this.s.connected && !this.switching && this.s.hasCap(CAPS.WORKSPACE)) this.size();
   }
 

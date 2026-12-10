@@ -1,13 +1,12 @@
 import { h, svg } from '../dom.js';
 import { t } from '../i18n.js';
 import { passwordField } from '../password-field.js';
-import { Control } from '../proto.js';
 
 const LOCK = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>';
 
 export class WorkspaceAccessCard {
-  constructor(session) {
-    this.session = session;
+  constructor({ id, unlock, desktop }) {
+    Object.assign(this, { id, requestUnlock: unlock, desktop });
     this.el = h('section', { class: 'workspace-access', hidden: true });
     for (const type of ['keydown', 'keyup']) {
       this.el.addEventListener(type, (event) => event.stopPropagation());
@@ -28,7 +27,7 @@ export class WorkspaceAccessCard {
       return;
     }
     const { account } = access;
-    this.input = h('input', { id: `workspace-password-${this.session.id}`, class: 'input', type: 'password',
+    this.input = h('input', { id: `workspace-password-${this.id}`, class: 'input', type: 'password',
       autocomplete: 'off', required: true, maxlength: 1024 });
     const password = passwordField(this.input, t);
     this.submit = h('button', { type: 'submit', class: 'btn primary' }, t('workspace.confirm'));
@@ -37,20 +36,20 @@ export class WorkspaceAccessCard {
       account ? h('form', { onsubmit: (event) => this.unlock(event) },
         h('div', { class: 'password-entry' }, h('label', { for: this.input.id }, t('workspace.password', { account })), password.el),
         this.submit, this.feedback, h('small', { class: 'sub' }, t('workspace.passwordNote'))) : h('p', { class: 'sub' }, t('workspace.unavailable')),
-      this.session.workspace.canShowDesktop && h('button', { type: 'button', class: 'btn', onclick: () => this.session.showView('desktop') }, t('workspace.desktop'))));
+      this.desktop?.available() && h('button', { type: 'button', class: 'btn', onclick: this.desktop.open }, t('workspace.desktop'))));
   }
 
   unlock(event) {
     event.preventDefault();
-    if (this.pending || this.submit.disabled || !this.session.connected) return;
+    if (this.pending || this.submit.disabled) return;
     const password = this.input.value;
     this.input.value = '';
     this.pending = true;
     this.submit.disabled = true;
     this.feedback.hidden = true;
     const access = this.access;
-    void this.session.control.request(Control.WORKSPACE_UNLOCK, { password }).then((message) => {
-      if (this.access === access && !this.session.closed) this.result(message ?? { result: 'unavailable' });
+    void this.requestUnlock(password).then((message) => {
+      if (this.access === access && this.el.isConnected) this.result(message ?? { result: 'unavailable' });
     });
   }
 

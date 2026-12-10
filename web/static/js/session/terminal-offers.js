@@ -15,14 +15,14 @@ export function terminalClipboardText(data) {
 }
 
 export class TerminalOffers {
-  constructor(view) {
-    this.view = view;
+  constructor({ blocked, files, openFiles, visible, device, stack, note }) {
+    Object.assign(this, { blocked, files, openFiles, visible, device, stack, note });
     this.fileOffers = new Set();
-    this.clipboardNote = new Progress(view.s.stack, 'clip-note');
+    this.clipboardNote = new Progress(stack, 'clip-note');
   }
 
   terminalSendOffer(message) {
-    if (this.view.workspaceBlocked || validate('control', message)) return;
+    if (this.blocked() || validate('control', message)) return;
     const { id, paths } = message;
     if (!paths.length || paths.length > 20) return;
     if (this.fileOffers.size >= 4) {
@@ -30,14 +30,14 @@ export class TerminalOffers {
       oldest.remove();
       this.fileOffers.delete(oldest);
     }
-    const card = new Progress(this.view.s.stack, 'terminal-send-note');
+    const card = new Progress(this.stack, 'terminal-send-note');
     this.fileOffers.add(card);
     const close = () => {
       this.fileOffers.delete(card);
       card.remove();
     };
     const label = t(paths.length === 1 ? 'terminal.sendOfferOne' : 'terminal.sendOffer', { id, n: paths.length });
-    const separator = this.view.s.device.os === 'windows' ? /[/\\]/ : '/';
+    const separator = this.device.os === 'windows' ? /[/\\]/ : '/';
     const names = paths.map((path) => h('span', {}, h('bdi', { title: path }, path.split(separator).at(-1))));
     const detail = h('span', { class: 'terminal-send-files' }, names);
     const draw = (preview) => {
@@ -68,7 +68,7 @@ export class TerminalOffers {
   }
 
   terminalClipboard(id, text) {
-    if (this.view.workspaceBlocked) return;
+    if (this.blocked()) return;
     const close = () => this.clipboardNote.remove();
     const preview = Array.from(text.slice(0, 240)).slice(0, 120).join('');
     const detail = preview + (preview.length < text.length ? '…' : '');
@@ -78,29 +78,29 @@ export class TerminalOffers {
           const card = this.clipboardNote.el.firstChild;
           await navigator.clipboard.writeText(text);
           if (this.clipboardNote.el?.firstChild === card) close();
-        } catch { this.view.s.note(t('clip.denied')); }
+        } catch { this.note(t('clip.denied')); }
       } }], close: { label: t('common.close'), run: close } });
   }
 
   resolveTerminalPath(id, text) {
-    if (this.view.workspaceBlocked || !this.view.files.manager?.ready) return Promise.reject(shownError('files.disconnected'));
-    return this.view.files.manager.request('resolve-terminal-path', { id, text }, 'resolved-terminal-path');
+    if (this.blocked() || !this.files().manager?.ready) return Promise.reject(shownError('files.disconnected'));
+    return this.files().manager.request('resolve-terminal-path', { id, text }, 'resolved-terminal-path');
   }
 
   async useTerminalPath(action, id, text, resolved) {
     try {
       const item = resolved ?? await this.resolveTerminalPath(id, text);
-      if (this.view.s.closed || this.view.workspaceBlocked) return;
+      if (this.blocked()) return;
       if (action === 'download') {
         if (!item.row) throw shownError('terminal.regularFileRequired');
-        this.view.files.download(item.row.entry, item.dir.path, item.row.stamp);
+        this.files().download(item.row.entry, item.dir.path, item.row.stamp);
       } else {
         if (action === 'preview' && !item.row?.preview) throw shownError('files.previewUnavailable');
-        await this.view.openFiles(item.dir.path, { reveal: action === 'reveal' ? item.row : undefined });
-        if (action === 'preview' && this.view.filesVisible) this.view.files.previewResolved(item);
+        await this.openFiles(item.dir.path, { reveal: action === 'reveal' ? item.row : undefined });
+        if (action === 'preview' && this.visible()) this.files().previewResolved(item);
       }
     } catch (error) {
-      this.view.s.note(error.message);
+      this.note(error.message);
     }
   }
 
@@ -109,12 +109,12 @@ export class TerminalOffers {
     for (const path of paths) {
       try {
         const item = await this.resolveTerminalPath(id, path);
-        if (this.view.s.closed || this.view.workspaceBlocked) return;
+        if (this.blocked()) return;
         if (!item.row) throw shownError('terminal.regularFileRequired');
-        this.view.files.download(item.row.entry, item.dir.path, item.row.stamp, item.row.preview === 'image');
+        this.files().download(item.row.entry, item.dir.path, item.row.stamp, item.row.preview === 'image');
       } catch (error) { message = error.message; }
     }
-    if (message) this.view.s.note(message);
+    if (message) this.note(message);
   }
 
   clear() {

@@ -28,16 +28,15 @@ function savedSort(fallback = { by: 'name', direction: 'asc' }) {
 }
 
 export class FilesView {
-  constructor(s, transfers) {
-    this.s = s;
-    this.transfers = transfers;
+  constructor({ device, transfers, connected, hasCap, onContent = () => {}, onControls = () => {} }) {
+    Object.assign(this, { device, transfers, connected, hasCap, onContent, onControls });
     this.selected = new Map();
     this.actions = new FileActions(this);
     this.editor = new FileEditor(this);
     this.selection = h('div', { class: 'files-selbar', hidden: true });
     this.path = undefined;
     this.generation = 0;
-    this.dirKey = `deskway.files.dir.${s.device.id}`;
+    this.dirKey = `deskway.files.dir.${device.id}`;
     this.sort = savedSort();
     this.hidden = store.get(HIDDEN_KEY) === '1';
     this.notice = h('p', { class: 'notice', role: 'status', hidden: true });
@@ -125,12 +124,11 @@ export class FilesView {
     this.drawPath();
     if (!this.manager.ready) {
       this.fail();
-      if (!this.el.hidden) this.s.firstContent();
+      if (!this.el.hidden) this.onContent();
     } else if (this.started) this.open(this.path, { restore: true });
     this.update();
     this.transfers.next();
-    this.s.updateRemoteControls();
-    this.s.toolbar.refreshPanel('views');
+    this.onControls();
   }
 
   installManagerControls() {
@@ -192,7 +190,7 @@ export class FilesView {
     manager.request('places', {}, 'places').then(({ items }) => {
       if (this.manager !== manager || !manager.ready) return;
       this.places = items;
-      this.s.toolbar.refreshPanel('views');
+      this.onControls();
     }).catch(() => {});
   }
 
@@ -209,7 +207,7 @@ export class FilesView {
 
   pathDialog(open = (path) => this.open(path)) {
     const input = h('input', { class: 'input', required: true });
-    const suggestions = pathSuggestions(input, () => this.manager, this.s.device.os);
+    const suggestions = pathSuggestions(input, () => this.manager, this.device.os);
     const field = h('div', { class: 'path-field' },
       h('label', { class: 'field-label' }, t('files.path'), input), suggestions.list);
     formDialog(t('files.enterPath'), null, [field], t('files.open'), async () => {
@@ -327,14 +325,17 @@ export class FilesView {
     this.clearSelection();
     this.editor.close();
     this.preview?.reset();
-    this.manager?.close();
+    const manager = this.manager;
+    this.manager = null;
+    manager?.close();
+    manager?.channel?.close();
     this.content?.channel.close();
-    this.manager = this.content = null;
+    this.content = null;
     this.workspace = null;
     this.fail();
   }
 
-  get ready() { return !!this.manager?.ready && this.s.connected; }
+  get ready() { return !!this.manager?.ready && this.connected(); }
 
   get canUpload() { return this.ready && this.listed && !this.roots && this.transfers.ready; }
 
@@ -368,7 +369,7 @@ export class FilesView {
 
   update() {
     const ready = this.ready;
-    this.upload.hidden = !this.s.hasCap(CAPS.WORKSPACE);
+    this.upload.hidden = !this.hasCap(CAPS.WORKSPACE);
     this.upload.disabled = !this.canUpload;
     this.refresh.disabled = !ready;
     if (this.preview) {
@@ -376,7 +377,7 @@ export class FilesView {
       this.searchButton.hidden = !enhanced;
       this.searchButton.disabled = !this.dir;
       this.sortMenu.el.hidden = !enhanced;
-      this.uploadMenu.el.hidden = !enhanced || !this.s.hasCap(CAPS.WORKSPACE);
+      this.uploadMenu.el.hidden = !enhanced || !this.hasCap(CAPS.WORKSPACE);
       this.uploadMenu.el.querySelector('button').disabled = !this.canUpload;
       if (!this.uploadMenu.el.hidden) this.upload.hidden = true;
     }
@@ -508,7 +509,7 @@ export class FilesView {
       }
       this.showNotice(error.message);
     }
-    if (!this.el.hidden) this.s.firstContent();
+    if (!this.el.hidden) this.onContent();
   }
 
   row(entry, managed, dir, search = false) {
@@ -675,8 +676,7 @@ export class FilesView {
     this.clearSelection();
     this.editor.close({ discard: true });
     this.preview?.reset();
-    this.manager?.close();
-    this.content?.channel.close();
+    this.detach();
     this.observer.disconnect();
     this.entryMenu?.close();
     this.menu.close();

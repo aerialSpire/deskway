@@ -178,16 +178,17 @@ export const area = {
         }
         close() { this.readyState = 'closed'; this.dispatchEvent(new Event('close')); }
       }
-      const view = new FilesView({ connected: true, hasCap: () => true, firstContent() {} }, { ready: true, next() {} });
+      const view = new FilesView({ device: { id: 'fixture' }, connected: () => true, hasCap: () => true, transfers: { ready: true, next() {} } });
       const surface = document.createElement('div');
       surface.className = 'session files-session';
       surface.append(view.el);
       document.querySelector('#app').replaceChildren(surface);
-      view.connect({ createDataChannel(label) {
+      const open = (label) => {
         const channel = new Channel(label);
         queueMicrotask(() => channel.dispatchEvent(new Event('open')));
         return channel;
-      } });
+      };
+      view.connect({ openFileManager: () => open('file-manager'), openFileContent: () => open('file-content') });
       view.show(true);
       return true;
     })()`);

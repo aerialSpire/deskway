@@ -19,7 +19,7 @@ function filesView() {
     selection: {},
     generation: 0,
     editor: { close() {} },
-    s: { firstContent() {}, updateRemoteControls() {}, connected: true },
+    onContent() {}, onControls() {}, connected: () => true,
     el: { hidden: false },
     list: {},
     upload: {},
@@ -58,7 +58,7 @@ test('a listing keeps the returned path and appends the next page using its curs
   Object.assign(view, { sort, hidden: false });
   const { requests, listing } = manager(view);
   let firstContent = false;
-  view.s.firstContent = () => { firstContent = true; };
+  view.onContent = () => { firstContent = true; };
   const flush = () => new Promise(setImmediate);
 
   const first = view.load();

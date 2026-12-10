@@ -1,0 +1,47 @@
+import { Terminal } from '../vendor/xterm.mjs';
+import { FitAddon } from '../vendor/addon-fit.mjs';
+import { loadTerminalFont, terminalFont } from './terminal-font.js';
+import { TerminalImeAnchor } from './terminal-ime-anchor.js';
+import { enableUnicode11 } from './terminal-unicode.js';
+
+export async function terminalRenderer(webgl) {
+  const [shippedFont, addon] = await Promise.all([
+    loadTerminalFont(), webgl && import('../vendor/addon-webgl.mjs').catch(() => null),
+  ]);
+  return { shippedFont, WebglAddon: addon?.WebglAddon };
+}
+
+export function mountTerminal(screen, { family, shippedFont, size, scrollback, dimensions, WebglAddon,
+  paletteRoot = document.documentElement, scrollbar = false }) {
+  const css = getComputedStyle(paletteRoot);
+  const color = (token) => css.getPropertyValue(token).trim();
+  const term = new Terminal({
+    ...dimensions, allowProposedApi: true, scrollback, fontFamily: terminalFont(family, shippedFont), fontSize: size,
+    rightClickSelectsWord: false,
+    theme: { background: color('--screen'), foreground: color('--dark-ink'), cursor: color('--dark-ink'),
+      selectionBackground: color('--dark-key-down'), ...(scrollbar && {
+        scrollbarSliderBackground: color('--dark-key'), scrollbarSliderHoverBackground: color('--dark-key-down'),
+        scrollbarSliderActiveBackground: color('--dark-quiet'),
+      }) },
+  });
+  const fitter = new FitAddon();
+  term.loadAddon(fitter);
+  enableUnicode11(term);
+  term.open(screen);
+  if (WebglAddon) {
+    let addon;
+    try {
+      addon = new WebglAddon();
+      addon.onContextLoss(() => addon.dispose());
+      term.loadAddon(addon);
+    } catch { addon?.dispose(); }
+  }
+  term.loadAddon(new TerminalImeAnchor());
+  return { term, fitter };
+}
+
+export function fitTerminal(screen, fitter) {
+  if (!fitter || !screen.clientWidth || !screen.clientHeight) return false;
+  fitter.fit();
+  return true;
+}

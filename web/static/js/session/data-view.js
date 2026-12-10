@@ -19,7 +19,9 @@ export class DataView {
     this.s = s;
     this.terminalList = new TerminalList(this, deviceStatus);
     this.currentView = view;
-    this.accessCard = new WorkspaceAccessCard(s);
+    this.accessCard = new WorkspaceAccessCard({ id: s.id,
+      unlock: (password) => s.connected ? s.control.request(Control.WORKSPACE_UNLOCK, { password }) : Promise.resolve(null),
+      desktop: { available: () => this.canShowDesktop, open: () => s.showView('desktop') } });
     s.stage.append(this.accessCard.el);
     this.choosingTerminal = target === 'choose';
     this.terminal = new TerminalView(s, this.choosingTerminal ? undefined : target, {
@@ -36,7 +38,11 @@ export class DataView {
         return manager?.ready ? manager : undefined;
       }];
     this.transfers = new FileTransfers(...transferView);
-    this.files = new FilesView(s, this.transfers);
+    this.files = new FilesView({ device: s.device, transfers: this.transfers, connected: () => s.connected,
+      hasCap: (cap) => s.hasCap(cap), onContent: () => s.firstContent(), onControls: () => {
+        s.updateRemoteControls();
+        s.toolbar.refreshPanel('views');
+      } });
     this.buttons = this.terminal.buttons;
     this.viewText = h('span');
     this.viewButton = toolButton({
@@ -46,7 +52,11 @@ export class DataView {
     this.navigation = [this.viewButton];
   }
 
-  get terminalFiles() { return this.terminalOffers ??= new TerminalOffers(this); }
+  get terminalFiles() {
+    return this.terminalOffers ??= new TerminalOffers({ blocked: () => this.s.closed || this.workspaceBlocked,
+      files: () => this.files, openFiles: (path, options) => this.openFiles(path, options), visible: () => this.filesVisible,
+      device: this.s.device, stack: this.s.stack, note: (message) => this.s.note(message) });
+  }
   get access() { return this.s.control?.access ?? null; }
   get workspaceBlocked() { return this.access === null || !!this.access?.reason; }
   get filesVisible() { return this.currentView === 'files'; }

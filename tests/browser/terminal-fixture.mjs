@@ -512,7 +512,7 @@ window.fixture = {
   },
   showFiles(id = 'fixture') {
     device.id = id;
-    const files = new FilesView(s, { ready: true });
+    const files = new FilesView({ device, connected: () => s.connected, hasCap: (cap) => s.hasCap(cap), transfers: { ready: true } });
     const dir = { path: [btoa('Workspace')], stamp: 'directory' };
     const archive = { entry: { name: btoa('archive.zip'), kind: 'file', size: 1 }, stamp: 'archive' };
     this.fileRequests = [];

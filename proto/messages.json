@@ -277,6 +277,7 @@
         "here": { "type": "boolean", "optional": true, "meaning": "the terminal's last holder was the computer, with attached showing whether it still holds the terminal" },
         "shell": { "type": "string", "optional": true, "meaning": "Shell display name fixed at launch, sent only when both control hellos advertise shells." },
         "title": { "type": "string", "optional": true, "meaning": "shell title, authenticated control and local status only" },
+        "cwd": { "type": "string", "optional": true, "meaning": "Terminal working directory, authenticated control and local status only" },
         "custom_name": { "type": "string", "optional": true, "meaning": "locally assigned pane name, authenticated control and local status only" },
         "group": { "type": "string", "optional": false, "meaning": "ID of this terminal's one group in the same revision" },
         "status": { "type": "TerminalProgress", "optional": true, "meaning": "Present when a plugin reports working, waiting or done. The rule-file value idle omits this field." },
