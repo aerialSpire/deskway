@@ -397,25 +397,16 @@ impl Terminal {
         }
     }
 
-    pub(super) fn terminate_by_id(&mut self, id: u64) -> bool {
-        match self.lease.terminate_by_id(id) {
-            Some(Ok(terminated)) => {
-                if let Some(stream) = self.stream.as_mut().filter(|_| self.attachment.as_ref()
-                    .is_some_and(|key| key.terminal == id && key.revoked().is_none())) {
-                    if terminated {
-                        self.finish(Some(Msg::Closed {}));
-                    } else {
-                        // The process has already exited. Drain its output before closing.
-                        stream.close_on_exit = true;
-                    }
-                }
-                true
-            }
-            Some(Err(e)) => {
-                eprintln!("{}: {e}", t("terminal.close_failed"));
-                false
-            }
-            None => false,
+    pub(super) fn id(&self) -> Option<u64> {
+        self.attachment.as_ref().filter(|key| key.revoked().is_none()).map(|key| key.terminal)
+    }
+
+    pub(super) fn terminated(&mut self, terminated: bool) {
+        if terminated {
+            self.finish(Some(Msg::Closed {}));
+        } else if let Some(stream) = &mut self.stream {
+            // The process has already exited. Drain its output before closing.
+            stream.close_on_exit = true;
         }
     }
 
@@ -479,7 +470,7 @@ impl Terminal {
     pub(super) fn open_url_guard(&self, id: u64) -> Option<impl Fn() -> bool + Send + 'static> {
         let key = self.attachment.as_ref().filter(|key| key.terminal == id)?.clone();
         let lease = self.lease.clone();
-        Some(move || lease.holds_seat() && lease.with_shell(&key, |_| ((), None)).is_some())
+        Some(move || lease.is_admitted() && lease.with_shell(&key, |_| ((), None)).is_some())
     }
 
     pub(super) fn poll_send_offers(&self, cx: &mut super::Cx) -> Option<Instant> {

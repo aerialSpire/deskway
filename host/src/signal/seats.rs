@@ -61,7 +61,7 @@ mod tests {
     use super::*;
 
     fn entry(id: &str, device: &str) -> Entry<u32> {
-        Entry { id: id.into(), name: device.into(), user: "u".into(), controller: device.into(), since: 0, handle: 0 }
+        Entry { id: id.into(), name: device.into(), user: "u".into(), controller: device.into(), since: 0, page: String::new(), handle: 0 }
     }
 
     #[test]

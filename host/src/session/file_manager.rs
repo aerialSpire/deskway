@@ -84,7 +84,7 @@ impl FileManager {
         if std::thread::Builder::new()
             .name("file-manager".into())
             .spawn(move || {
-                let allowed = || active.load(Ordering::Acquire) && lease.holds_seat();
+                let allowed = || active.load(Ordering::Acquire) && lease.is_admitted();
                 let reply = match request {
                     Request::ResolveTerminalPath { r, id, text } => {
                         match terminal_path(&text, || lease.terminal_cwd(id)) {

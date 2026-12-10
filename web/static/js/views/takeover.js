@@ -43,7 +43,7 @@ export function press(d, again = false, view = 'desktop', target) {
 
 function offered(d, view) {
   if (view !== 'desktop') {
-    if (!supportsUnified(d) && workspaceNotice(d.workspace_access, t)) {
+    if (!supportsUnified(d) && d.workspace_access !== 'locked' && workspaceNotice(d.workspace_access, t)) {
       show(d, { reason: d.workspace_access }, view);
       return false;
     }

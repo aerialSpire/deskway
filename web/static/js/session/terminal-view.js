@@ -347,7 +347,7 @@ export class TerminalView {
   }
 
   get canOpenUrl() {
-    return this.s.mode === 'unified' && this.s.hasCap(CAPS.INPUT)
+    return this.s.hasCap(CAPS.DESK) && this.s.hasCap(CAPS.INPUT)
       && Number.isSafeInteger(this.stream?.id) && this.stream.running;
   }
 

@@ -93,6 +93,7 @@ fn component_asset(path: &str) -> Option<Asset> {
         "/js/focus.js" => include_str!("../../../web/static/js/focus.js"),
         "/js/confirmation.js" => include_str!("../../../web/static/js/confirmation.js"),
         "/js/dom.js" => include_str!("../../../web/static/js/dom.js"),
+        "/js/terminal-groups.js" => include_str!("../../../web/static/js/terminal-groups.js"),
         "/js/password-field.js" => include_str!("../../../web/static/js/password-field.js"),
         "/js/views/menu.js" => include_str!("../../../web/static/js/views/menu.js"),
         "/js/views/stepper.js" => include_str!("../../../web/static/js/views/stepper.js"),
@@ -176,6 +177,7 @@ pub enum PageMessage {
     },
     Close,
     Disconnect,
+    DisconnectWorkspace { id: String },
     /// The strip's confirmed request to turn off remote access.
     DisableRemote,
     /// Opens the panel's remote access confirmation for the current account.
@@ -213,6 +215,7 @@ impl PageMessage {
     fn request(&self) -> Option<PanelRequest> {
         Some(match self {
             PageMessage::Disconnect => PanelRequest::Disconnect,
+            PageMessage::DisconnectWorkspace { id } => PanelRequest::DisconnectWorkspace(id.clone()),
             PageMessage::DisableRemote => PanelRequest::DisableRemoteAccess,
             PageMessage::StopAi => PanelRequest::StopAi,
             PageMessage::Lock { on } => PanelRequest::AutoLock(*on),
@@ -279,6 +282,7 @@ fn panel_state(status: Option<&Status>, extras: Value) -> Value {
         "privacy_mode": s.privacy_mode, "privacy_supported": privacy::supported(),
         "remote_access": status.map(|s| s.remote_access),
         "online": s.online, "controller": s.controller,
+        "workspaces": s.workspaces.iter().map(|entry| json!({ "id": entry.session, "name": entry.name })).collect::<Vec<_>>(),
         "latency": s.rtt.map(|ms| json!({ "bars": latency_bars(ms), "text": latency_text(ms) })), "version": env!("CARGO_PKG_VERSION"),
         "ai_client": s.ai_client, "ai_state": s.ai_state, "ai_stop_save_failed": s.ai_stop_save_failed,
         "terminal_count": s.terminals.as_ref().map(Vec::len),

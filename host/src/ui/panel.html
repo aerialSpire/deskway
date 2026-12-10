@@ -36,6 +36,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 /* The sign-in's fields start below its line, as the web's do below its title. */
 #login .fields { margin-top: var(--s5); }
 :where(#running) > .btn { margin-top: var(--s3); }
+:where(#browser-sessions) { display: grid; gap: var(--s3); margin-top: var(--s3); }
+#browser-sessions > .status-row { margin-top: 0; }
 .local-alternative { margin-top: var(--s5); padding-top: var(--s4); border-top: 1px solid var(--line); }
 .local-alternative .note { margin-top: var(--s2); line-height: var(--lh-body); }
 #local-stop-options { margin-top: var(--s4); }
@@ -120,7 +122,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
         <span class="text" data-i18n="panel.remote_off"></span>
         <button class="btn compact" id="allow-remote" type="button" data-i18n="panel.allow_remote"></button>
       </div>
-      <button class="btn primary block" id="end" type="button" hidden></button>
+      <div id="browser-sessions" hidden></div>
       <div class="status-row" id="ai-row" hidden><span class="dot accent" id="ai-dot" aria-hidden="true"></span><span class="text" id="ai-line"></span><button class="btn compact" id="stop-ai" type="button"></button></div>
       <p class="note" id="ai-stop-warning" role="status" hidden></p>
       <button class="btn primary block" id="start-service" type="button" hidden data-i18n="panel.start_service"></button>
@@ -233,7 +235,8 @@ import { hostLanguage } from './lang.js';
 import { appearanceOptions, hostAppearance } from './appearance.js';
 import { confirmation } from './confirmation.js';
 import { dialogKeys } from './js/confirmation.js';
-import { ICONS, svg } from './js/dom.js';
+import { h, ICONS, svg } from './js/dom.js';
+import { keyedViews, setText, syncChildren } from './js/terminal-groups.js';
 import { passwordField } from './js/password-field.js';
 import { placeTip } from './js/views/tip.js';
 import { windowButton } from './window-buttons.js';
@@ -601,8 +604,7 @@ window.render = (s) => {
     $('latency-text').textContent = latency.text;
   }
   $('version').textContent = s.version ? `v${s.version}` : '';
-  $('end').hidden = !s.controller;
-  $('end').textContent = s.controller ? t('panel.disconnect_name', { name: s.controller }) : '';
+  renderBrowserSessions(s);
   // AI clients here: who controls this computer now (and Disconnect), or that they may (and Stop
   // AI control), or that they were stopped.
   const ai = s.ai_client ? t('panel.ai_using', { name: s.ai_client }) : s.ai_state === 'on' ? t('panel.ai_on') : s.ai_state === 'stopped' ? t('panel.ai_stopped') : '';
@@ -691,7 +693,27 @@ $('login').addEventListener('submit', (e) => {
   send({ cmd: 'login', server: $('server').value.trim(), user: $('user').value.trim(), password: $('password').value });
   $('password').value = '';
 });
-$('end').addEventListener('click', () => send({ cmd: 'disconnect' }));
+const sessionRows = keyedViews((id) => {
+  const text = h('span', { class: 'text' });
+  const disconnect = h('button', { class: 'btn compact', type: 'button',
+    onclick: () => send(id === null ? { cmd: 'disconnect' } : { cmd: 'disconnect-workspace', id }) });
+  return { text, disconnect, row: h('div', { class: 'status-row' },
+    h('span', { class: 'dot accent', 'aria-hidden': 'true' }), text, disconnect) };
+});
+
+function renderBrowserSessions(status) {
+  const sessions = status.controller ? [{ id: null, name: status.controller }, ...status.workspaces] : status.workspaces;
+  const list = $('browser-sessions');
+  list.hidden = sessions.length === 0;
+  const rows = sessionRows(sessions.map(({ id }) => id));
+  syncChildren(list, sessions.map(({ id, name }) => {
+    const { row, text, disconnect } = rows.get(id);
+    setText(text, t(id === null ? 'status.controlled' : 'panel.workspace_using', { name }));
+    setText(disconnect, t('overlay.disconnect'));
+    disconnect.setAttribute('aria-label', t('panel.disconnect_name', { name }));
+    return row;
+  }));
+}
 $('allow-remote').onclick = () => send({ cmd: 'allow-remote' });
 $('stop-ai').addEventListener('click', () => send({ cmd: 'stop-ai' }));
 $('sound').addEventListener('click', () => send({ cmd: 'sound', on: $('sound').getAttribute('aria-checked') !== 'true' }));

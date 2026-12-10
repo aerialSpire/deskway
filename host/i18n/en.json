@@ -213,6 +213,7 @@
   "panel.account": "{display} ({user})",
   "panel.sign_out_title": "Sign out?",
   "panel.sign_out_text": "This computer leaves the account. Sign in again to control it remotely.",
+  "panel.workspace_using": "{name} is using terminals and files",
   "panel.disconnect_name": "Disconnect {name}",
   "panel.stop_ai": "Stop AI control",
   "panel.ai_using": "{name} is controlling this computer.",

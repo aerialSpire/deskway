@@ -19,7 +19,7 @@ export class DataView {
     this.s = s;
     this.terminalList = new TerminalList(this, deviceStatus);
     this.currentView = view;
-    this.access = s.mode === 'unified' ? null : {};
+    this.access = null;
     this.accessCard = new WorkspaceAccessCard(s);
     s.stage.append(this.accessCard.el);
     this.choosingTerminal = target === 'choose';
@@ -388,7 +388,7 @@ export class DataView {
   workspaceAccess(message) {
     if (validate('control', message)) return;
     const { reason, account } = message;
-    if (reason && this.access?.reason === reason && this.access.account === account) return;
+    if (this.access && this.access.reason === reason && this.access.account === account) return;
     const wasReady = this.access !== null && !this.workspaceBlocked;
     this.access = { reason, account };
     if (wasReady) this.resetWorkspace();
@@ -428,7 +428,7 @@ export class DataView {
   }
 
   reconnect() {
-    if (this.s.mode === 'unified') this.access = null;
+    this.access = null;
     this.resetWorkspace();
     this.show(this.currentView);
   }

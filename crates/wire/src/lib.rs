@@ -65,10 +65,6 @@ pub mod caps {
     #[cfg(any(test, feature = "contract"))]
     pub const ALL: &[&str] = &[INPUT, DESK, AUDIO, WORKSPACE, SHELLS, REPLAY_GZIP, VITALS, REPROBE];
 
-    /// A desktop host with a workspace hands terminals between the browser and the computer.
-    pub fn takeover(caps: &[String]) -> bool {
-        [DESK, WORKSPACE].iter().all(|cap| caps.iter().any(|c| c == cap))
-    }
 }
 
 /// Declares one channel's messages as an internally tagged serde enum and its table of

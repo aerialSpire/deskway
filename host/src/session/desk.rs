@@ -41,7 +41,7 @@ pub fn spawn(mut params: session::Params, mut desk: Params) -> Sender<session::S
     session::spawn(params, |own| {
         let mut role = Desk::new(desk);
         if let Some(workspace) = workspace {
-            role.workspace = Some(Data::unified(workspace, own, greeting.unwrap()));
+            role.workspace = Some(Data::new(workspace, own, greeting.unwrap()));
             role.video = Some(VideoState { seq: None, showing: false });
         }
         role
@@ -355,9 +355,7 @@ impl Role for Desk {
     }
 
     fn terminal_url_result(&mut self, cx: &mut Cx, seq: u32, ok: bool) {
-        if self.workspace.as_ref().is_some_and(Data::authenticated) {
-            send_message(cx.rtc, cx.control(), &Control::OpenTerminalUrlResult { seq, ok });
-        }
+        if let Some(workspace) = &mut self.workspace { workspace.terminal_url_result(cx, seq, ok); }
     }
 
     fn shell_reply(&mut self, channel: ChannelId, reply: super::terminal::registry::ShellReply) {
@@ -365,7 +363,7 @@ impl Role for Desk {
     }
 
     fn workspace_unlock_result(&mut self, result: Control) {
-        if let Some(workspace) = &mut self.workspace { workspace.unlock_result(result); }
+        if let Some(workspace) = &mut self.workspace { workspace.workspace_unlock_result(result); }
     }
 
     fn file_manager_reply(&mut self, channel: ChannelId, text: Vec<u8>) {
@@ -421,7 +419,7 @@ impl Role for Desk {
         }
     }
 
-    fn channel_data(&mut self, cx: &mut Cx, mut d: ChannelData) -> bool {
+    fn channel_data(&mut self, cx: &mut Cx, d: ChannelData) -> bool {
         if self.file_ch == Some(d.id) {
             self.on_file_channel(cx.rtc, &d);
             return false;
@@ -433,40 +431,18 @@ impl Role for Desk {
             }
             if control && !d.binary {
                 match serde_json::from_slice(&d.data) {
-                    Ok(Control::WorkspaceUnlock { password }) => {
-                        use zeroize::Zeroize;
-                        d.data.zeroize();
-                        workspace.unlock(cx, password);
-                        return false;
-                    }
-                    Ok(Control::Hello { .. }) => {
+                    Ok(message @ Control::Hello { .. }) => {
                         let was_authenticated = workspace.authenticated();
-                        let ended = workspace.channel_data(cx, d);
+                        let ended = workspace.control_message(cx, d, message);
                         if !ended && !was_authenticated && workspace.authenticated() {
                             // Unified browsers accept the clipboard state after the host hello.
                             self.clipboard_do(cx, self.clip.start());
                         }
                         return ended;
                     }
-                    Ok(Control::Shells {}) if !d.binary => {
-                        workspace.request_shells(cx, d.id, None);
-                        return false;
-                    }
-                    Ok(Control::SetShell { seq, id }) if !d.binary => {
-                        workspace.request_shells(cx, d.id, Some((seq, id)));
-                        return false;
-                    }
-                    Ok(Control::EndTerminal { id }) if !d.binary => {
-                        workspace.end_terminal(cx, id);
-                        return false;
-                    }
-                    Ok(Control::TerminalGroup { .. }) => return workspace.channel_data(cx, d),
-                    Ok(Control::OpenTerminalUrl { seq, id, url })
-                        if !d.binary && !self.view_only && cx.active() && workspace.authenticated() =>
-                    {
-                        workspace.open_terminal_url(seq, id, url);
-                        return false;
-                    }
+                    Ok(message @ (Control::Shells {} | Control::SetShell { .. } | Control::EndTerminal { .. } | Control::TerminalGroup { .. }
+                        | Control::WorkspaceUnlock { .. } | Control::OpenTerminalUrl { .. } | Control::TerminalRename { .. }
+                        | Control::TerminalSeen { .. })) => return workspace.control_message(cx, d, message),
                     Ok(Control::DesktopVideo { seq, show }) if !d.binary => {
                         self.video_request(cx, seq, show);
                         return false;

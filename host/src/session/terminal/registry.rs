@@ -1,4 +1,4 @@
-//! Owns the computer's terminal PTYs and their desk and local attachments.
+//! Owns the computer's terminal PTYs and their browser and local attachments.
 
 use std::borrow::Cow;
 use std::cmp::Reverse;
@@ -110,68 +110,55 @@ impl Registry {
 
     #[cfg(test)]
     pub fn admit_user(&self, id: String, name: String, cred: String, page: String, user: u64) -> Lease {
-        self.admit_desk(id, name, cred, page, Some(user), false)
+        self.admit_browser(BrowserAdmission { id, name, cred, page, user: Some(user) })
     }
 
-    pub fn admit_desk(&self, id: String, name: String, cred: String, page: String, user: Option<u64>, unified: bool) -> Lease {
+    pub fn admit_browser(&self, admission: BrowserAdmission) -> Lease {
+        let BrowserAdmission { id, name, cred, page, user } = admission;
         let mut state = self.shared.state.lock().unwrap();
-        if let Some(old) = state.seat.clone().filter(|old| old != &id) {
-            if state.end_desk(&old, Release::Explicit(Reason::Taken), Instant::now(), SystemTime::now()) {
-                self.shared.changed();
-            }
-        }
-        state.seat = Some(id.clone());
-        state.desk_page = page;
-        state.desk_loss = None;
         let identity = Attacher::Device { name, cred: Some(cred).filter(|cred| !cred.is_empty()) };
-        let permit = unified.then(|| Arc::new(DeskPermit {
-            user: user.map_or_else(Default::default, std::sync::OnceLock::from),
+        let permit = Arc::new(BrowserPermit {
+            user: user.map_or_else(Default::default, OnceLock::from),
             unlocked: Default::default(),
-        }));
-        state.desk_permit = permit.clone();
-        Lease { shared: self.shared.clone(), holder: Holder::Desk(id), identity, user, permit }
+        });
+        state.browsers.insert(id.clone(), BrowserSession { page, lost_at: None, permit: permit.clone() });
+        Lease { shared: self.shared.clone(), holder: Holder::Browser(id), identity, user: None, permit: Some(permit) }
     }
 
     pub fn path_changed(&self, id: &str, lost_at: Option<Instant>) {
         let mut state = self.shared.state.lock().unwrap();
-        if state.seat.as_deref() == Some(id) {
-            state.desk_loss = lost_at;
+        if let Some(browser) = state.browsers.get_mut(id) {
+            browser.lost_at = lost_at;
         }
     }
 
     pub fn resuming(&self, id: &str, page: &str, now: Instant) -> bool {
         let state = self.shared.state.lock().unwrap();
-        state.seat.as_deref() == Some(id) && !page.is_empty() && state.desk_page == page
-            && state.desk_loss.is_some_and(|at| now < at + RETURN_GRACE)
+        state.browsers.get(id).is_some_and(|browser| browser.page == page
+            && browser.lost_at.is_some_and(|at| now < at + RETURN_GRACE))
     }
 
-    pub fn holds(&self, id: &str) -> bool {
-        self.shared.state.lock().unwrap().seat.as_deref() == Some(id)
+    pub fn contains(&self, id: &str) -> bool {
+        self.shared.state.lock().unwrap().browsers.contains_key(id)
     }
 
     pub fn resuming_terminal(&self, session: &str, page: &str, cred: &str, id: u64) -> bool {
         let state = self.shared.state.lock().unwrap();
-        state.seat.as_deref() == Some(session) && !page.is_empty() && state.desk_page == page
-            && !cred.is_empty() && state.terminals.get(&id).is_some_and(|kept| {
-                matches!(&kept.place, Place::Attached { holder: Holder::Desk(owner), .. } if owner == session)
+        state.browsers.get(session).is_some_and(|browser| browser.page == page)
+            && !page.is_empty() && !cred.is_empty() && state.terminals.get(&id).is_some_and(|kept| {
+                matches!(&kept.place, Place::Attached { holder: Holder::Browser(owner), .. } if owner == session)
                     && matches!(&kept.last, Attacher::Device { cred: Some(owner), .. } if owner == cred)
             })
     }
 
-    pub fn unified(&self, id: &str) -> bool {
-        let state = self.shared.state.lock().unwrap();
-        state.seat.as_deref() == Some(id) && state.desk_permit.is_some()
-    }
-
-    pub fn unified_user(&self, id: &str) -> Option<u64> {
-        let state = self.shared.state.lock().unwrap();
-        if state.seat.as_deref() != Some(id) { return None; }
-        state.desk_permit.as_ref()?.user.get().copied()
+    pub fn browser_user(&self, id: &str) -> Option<u64> {
+        self.shared.state.lock().unwrap().browsers.get(id)?.permit.user.get().copied()
     }
 
     pub fn workspace_changed(&self, next: WorkspaceState) {
         let mut state = self.shared.state.lock().unwrap();
-        if let Some(permit) = &state.desk_permit {
+        for browser in state.browsers.values() {
+            let permit = &browser.permit;
             if let Some(user) = next.user { let _ = permit.user.set(user); }
             if permit.user.get().copied() != next.user {
                 permit.unlocked.store(false, std::sync::atomic::Ordering::Release);
@@ -190,11 +177,16 @@ impl Registry {
             state.workspace_revision += 1;
         }
         if let Some(reason) = reason {
-            let local: Vec<_> = state.terminals.iter().filter_map(|(&id, kept)| {
-                let desk_refused = reason != Reason::Locked || !state.desk_permit.as_ref().is_some_and(|permit| permit.unlocked());
-                matches!(&kept.place, Place::Attached { holder, .. } if holder.pane().is_some() || desk_refused).then_some(id)
+            let refused: Vec<_> = state.terminals.iter().filter_map(|(&id, kept)| {
+                let Place::Attached { holder, .. } = &kept.place else { return None };
+                let unlocked = match holder {
+                    Holder::Browser(session) => state.browsers.get(session).is_some_and(|browser| browser.permit.unlocked()),
+                    #[cfg(any(desktop_host, test))]
+                    Holder::Pane(_) => false,
+                };
+                (reason != Reason::Locked || !unlocked).then_some(id)
             }).collect();
-            for id in local {
+            for id in refused {
                 state.detach(id, Release::Explicit(reason), Instant::now(), SystemTime::now(), Some(reason));
             }
         }
@@ -202,7 +194,7 @@ impl Registry {
     }
 
     pub fn end(&self, id: &str, why: Release) {
-        self.shared.end_desk(id, why);
+        self.shared.end_browser(id, why);
     }
 
     #[cfg(any(desktop_host, test))]
@@ -267,7 +259,7 @@ impl Shared {
             if programs.is_none() && directory.is_none() && !kept.cwd_changed() { return None; }
             Some(SampleTarget { terminal: TerminalSample::new(id, kept), programs, directory })
         }).collect();
-        let unlocked = state.desk_permit.as_ref().is_some_and(|permit| permit.unlocked());
+        let unlocked = state.browsers.values().any(|browser| browser.permit.unlocked());
         Some((state.workspace_revision, state.workspace.and_then(|workspace| workspace.user), unlocked, targets))
     }
 
@@ -347,9 +339,9 @@ impl Shared {
         self.notify();
     }
 
-    fn end_desk(&self, id: &str, why: Release) {
+    fn end_browser(&self, id: &str, why: Release) {
         let mut state = self.state.lock().unwrap();
-        if state.end_desk(id, why, Instant::now(), SystemTime::now()) {
+        if state.end_browser(id, why, Instant::now(), SystemTime::now()) {
             self.changed();
         }
     }
@@ -498,7 +490,7 @@ impl Attacher {
 
 #[derive(Clone, PartialEq, Eq)]
 enum Holder {
-    Desk(String),
+    Browser(String),
     #[cfg(any(desktop_host, test))]
     Pane(u64),
 }
@@ -506,7 +498,7 @@ enum Holder {
 impl Holder {
     fn pane(&self) -> Option<u64> {
         match self {
-            Self::Desk(_) => None,
+            Self::Browser(_) => None,
             #[cfg(any(desktop_host, test))]
             Self::Pane(id) => Some(*id),
         }
@@ -556,15 +548,15 @@ pub struct Lease {
     holder: Holder,
     identity: Attacher,
     user: Option<u64>,
-    permit: Option<Arc<DeskPermit>>,
+    permit: Option<Arc<BrowserPermit>>,
 }
 
-struct DeskPermit {
+struct BrowserPermit {
     user: std::sync::OnceLock<u64>,
     unlocked: std::sync::atomic::AtomicBool,
 }
 
-impl DeskPermit {
+impl BrowserPermit {
     fn unlocked(&self) -> bool {
         self.unlocked.load(std::sync::atomic::Ordering::Acquire)
     }
@@ -579,7 +571,6 @@ impl Lease {
         self.permit.as_ref().is_some_and(|permit| permit.unlocked())
     }
 
-    #[cfg(desktop_host)]
     pub(in crate::session) fn workspace_access(&self) -> Option<Reason> {
         let state = self.shared.state.lock().unwrap();
         let reported = state.workspace.unwrap_or(WorkspaceState { user: None, locked: false });
@@ -596,36 +587,39 @@ impl Lease {
         true
     }
 
-    pub(in crate::session) fn seated(&self) -> bool {
-        self.shared.state.lock().unwrap().seat.as_deref() == Some(self.id())
+    pub(in crate::session) fn registered(&self) -> bool {
+        self.shared.state.lock().unwrap().browsers.contains_key(self.id())
     }
 
     pub(in crate::session) fn id(&self) -> &str {
         match &self.holder {
-            Holder::Desk(id) => id,
+            Holder::Browser(id) => id,
             #[cfg(any(desktop_host, test))]
-            Holder::Pane(_) => unreachable!("files require the desk seat"),
+            Holder::Pane(_) => unreachable!("files require a browser session"),
         }
     }
+
+    #[cfg(desktop_host)]
+    pub(in crate::session) fn credential(&self) -> Option<String> { self.identity.cred() }
 
     pub(in crate::session) fn name(&self) -> Cow<'_, str> {
         self.identity.name()
     }
 
-    pub(in crate::session) fn holds_seat(&self) -> bool {
-        self.while_seated(|| ()).is_some()
+    pub(in crate::session) fn is_admitted(&self) -> bool {
+        self.while_admitted(|| ()).is_some()
     }
 
-    pub(in crate::session) fn while_seated<T>(&self, run: impl FnOnce() -> T) -> Option<T> {
+    pub(in crate::session) fn while_admitted<T>(&self, run: impl FnOnce() -> T) -> Option<T> {
         let state = self.shared.state.lock().unwrap();
-        (state.seat.as_deref() == Some(self.id()) && self.admitted(&state)).then(run)
+        self.admitted(&state).then(run)
     }
 
-    // Only desktop hosts have holders other than a desk session.
+    // Only desktop hosts have holders other than browser sessions.
     #[cfg_attr(not(desktop_host), allow(irrefutable_let_patterns))]
     fn refusal(&self, state: &State) -> Option<Reason> {
-        if let Holder::Desk(id) = &self.holder {
-            if state.seat.as_ref() != Some(id) { return Some(Reason::Taken); }
+        if let Holder::Browser(id) = &self.holder {
+            if !state.browsers.get(id).is_some_and(|browser| self.permit.as_ref().is_some_and(|permit| Arc::ptr_eq(permit, &browser.permit))) { return Some(Reason::Taken); }
         }
         let reported = state.workspace.unwrap_or(WorkspaceState { user: None, locked: false });
         let unlocked = self.unlocked();
@@ -657,13 +651,11 @@ impl Lease {
         Some(self.admitted(&state) && kept.available().is_some())
     }
 
-    #[cfg(desktop_host)]
-    pub(super) fn rename(&self, terminal: u64, name: &str) {
+    pub(in crate::session) fn rename(&self, terminal: u64, name: &str) {
         let mut state = self.shared.state.lock().unwrap();
-        let Some(id) = self.holder.pane() else { return };
         if !self.admitted(&state) { return; }
         let Some(kept) = state.terminals.get_mut(&terminal) else { return };
-        if kept.pane.as_ref().is_none_or(|pane| pane.id != id) { return; }
+        if self.holder.pane().is_some_and(|id| kept.pane.as_ref().is_none_or(|pane| pane.id != id)) { return; }
         let name = terminal_name(name);
         if kept.custom_name != name {
             kept.custom_name = name;
@@ -671,8 +663,7 @@ impl Lease {
         }
     }
 
-    #[cfg(desktop_host)]
-    pub(super) fn focus_pane(&self, terminal: u64) {
+    pub(in crate::session) fn seen(&self, terminal: u64) {
         let mut state = self.shared.state.lock().unwrap();
         if !self.admitted(&state) { return; }
         let Some(kept) = state.terminals.get_mut(&terminal) else { return };
@@ -695,7 +686,7 @@ impl Lease {
 
     pub(in crate::session) fn presentation(&self) -> Option<PresentationList> {
         let state = self.shared.state.lock().unwrap();
-        if state.seat.as_deref() != Some(self.id()) || !self.admitted(&state) { return None; }
+        if !self.admitted(&state) { return None; }
         let now = Instant::now();
         let terminals = state.ordered_terminals().map(|(id, kept)| {
             kept.present(kept.status(id), Some(kept.closable_by(self.id(), now)), &state.groups)
@@ -719,18 +710,10 @@ impl Lease {
         self.user().is_some_and(|user| self.shared.refusal(&self.shared.state.lock().unwrap(), user).is_none())
     }
 
-    fn settings_allowed(&self, state: &State) -> bool {
-        self.admitted(state) && match &self.holder {
-            Holder::Desk(id) => state.seat.as_ref() == Some(id),
-            #[cfg(any(desktop_host, test))]
-            Holder::Pane(_) => true,
-        }
-    }
-
     pub(in crate::session) fn edit_group(&self, op: TerminalGroupOp) -> bool {
         let revision = {
             let state = self.shared.state.lock().unwrap();
-            if !self.settings_allowed(&state) { return false; }
+            if !self.admitted(&state) { return false; }
             state.workspace_revision
         };
         let directory = match &op {
@@ -808,7 +791,7 @@ impl Lease {
     pub(in crate::session) fn publish_shell_reply<T>(&self, reply: &ShellReply, send: impl FnOnce(&str) -> T) -> T {
         let Some(revision) = reply.revision else { return send(&reply.json); };
         let state = self.shared.state.lock().unwrap();
-        if state.workspace_revision == revision && self.settings_allowed(&state) {
+        if state.workspace_revision == revision && self.admitted(&state) {
             send(&reply.json)
         } else {
             send(&ShellReply::failed(None).json)
@@ -818,7 +801,7 @@ impl Lease {
     fn shell_workspace(&self) -> io::Result<(u64, &Settings, BrowserPtys)> {
         let revision = {
             let state = self.shared.state.lock().unwrap();
-            if !self.settings_allowed(&state) { return Err(io::ErrorKind::PermissionDenied.into()); }
+            if !self.admitted(&state) { return Err(io::ErrorKind::PermissionDenied.into()); }
             state.workspace_revision
         };
         let settings = self.shared.settings.as_deref().ok_or(io::ErrorKind::Unsupported)?;
@@ -828,7 +811,7 @@ impl Lease {
 
     fn lock_shell_workspace(&self, revision: u64) -> io::Result<std::sync::MutexGuard<'_, State>> {
         let state = self.shared.state.lock().unwrap();
-        if state.workspace_revision != revision || !self.settings_allowed(&state) {
+        if state.workspace_revision != revision || !self.admitted(&state) {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
         Ok(state)
@@ -933,7 +916,7 @@ impl Lease {
     }
 
     pub(in crate::session) fn end(&self, why: Release) {
-        self.shared.end_desk(self.id(), why);
+        self.shared.end_browser(self.id(), why);
     }
 
     pub(super) fn terminate(&self, key: &AttachmentId) -> Option<io::Result<bool>> {
@@ -943,10 +926,10 @@ impl Lease {
         result
     }
 
-    pub(super) fn terminate_by_id(&self, id: u64) -> Option<io::Result<bool>> {
+    pub(in crate::session) fn terminate_by_id(&self, id: u64) -> Option<io::Result<bool>> {
         let mut state = self.shared.state.lock().unwrap();
         let session = self.id();
-        if state.seat.as_deref() != Some(session) || !self.admitted(&state)
+        if !self.admitted(&state)
             || !state.terminals.get(&id)?.closable_by(session, Instant::now()) {
             return None;
         }
@@ -962,6 +945,20 @@ impl Lease {
     }
 }
 
+pub struct BrowserAdmission {
+    pub id: String,
+    pub name: String,
+    pub cred: String,
+    pub page: String,
+    pub user: Option<u64>,
+}
+
+struct BrowserSession {
+    page: String,
+    lost_at: Option<Instant>,
+    permit: Arc<BrowserPermit>,
+}
+
 #[derive(Default)]
 struct State {
     workspace: Option<WorkspaceState>,
@@ -970,10 +967,7 @@ struct State {
     /// person ends them.
     owner: Option<u64>,
     workspace_revision: u64,
-    seat: Option<String>,
-    desk_permit: Option<Arc<DeskPermit>>,
-    desk_page: String,
-    desk_loss: Option<Instant>,
+    browsers: BTreeMap<String, BrowserSession>,
     terminals: BTreeMap<u64, Kept>,
     groups: GroupSettings,
     last_id: u64,
@@ -1131,7 +1125,7 @@ impl State {
         (now, wall): (Instant, SystemTime), notify: Notify,
         open: impl FnOnce() -> io::Result<(Shell, Assignment)>,
     ) -> io::Result<Option<(AttachmentId, &mut Shell, bool)>> {
-        if self.stopping || matches!(holder, Holder::Desk(session) if self.seat.as_ref() != Some(session)) {
+        if self.stopping || matches!(holder, Holder::Browser(session) if !self.browsers.contains_key(session)) {
             return Ok(None);
         }
         let pane = holder.pane();
@@ -1195,9 +1189,6 @@ impl State {
                 self.last_id
             }
         };
-        if let Some(old) = self.held_by(holder) {
-            self.detach(old, Release::Explicit(Reason::Left), now, wall, Some(Reason::Left));
-        }
         let key = AttachmentId { terminal: id, revoked: Arc::new(OnceLock::new()) };
         let kept = self.terminals.get_mut(&id).unwrap();
         if let Some(id) = pane {
@@ -1230,6 +1221,7 @@ impl State {
         true
     }
 
+    #[cfg(test)]
     fn held_by(&self, holder: &Holder) -> Option<u64> {
         self.terminals.iter().find_map(|(&id, kept)| {
             matches!(&kept.place, Place::Attached { holder: current, .. } if current == holder).then_some(id)
@@ -1242,22 +1234,19 @@ impl State {
             .then_some(&mut kept.shell)
     }
 
-    fn end_desk(&mut self, session: &str, why: Release, now: Instant, wall: SystemTime) -> bool {
-        if self.seat.as_deref() != Some(session) { return false; }
-        self.seat = None;
-        if let Some(permit) = self.desk_permit.take() {
-            permit.unlocked.store(false, std::sync::atomic::Ordering::Release);
-        }
-        self.desk_page.clear();
-        let first_loss = self.desk_loss.take();
-        let why = match (why, first_loss) {
+    fn end_browser(&mut self, session: &str, why: Release, now: Instant, wall: SystemTime) -> bool {
+        let Some(browser) = self.browsers.remove(session) else { return false };
+        browser.permit.unlocked.store(false, Ordering::Release);
+        let why = match (why, browser.lost_at) {
             (Release::Lost(at), Some(first)) => Release::Lost(at.min(first)),
             (why, _) => why,
         };
-        let mut changed = false;
-        if let Some(id) = self.held_by(&Holder::Desk(session.into())) {
+        let attached: Vec<_> = self.terminals.iter().filter_map(|(&id, kept)| {
+            matches!(&kept.place, Place::Attached { holder: Holder::Browser(owner), .. } if owner == session).then_some(id)
+        }).collect();
+        let mut changed = !attached.is_empty();
+        for id in attached {
             self.detach(id, why, now, wall, Some(why.reason()));
-            changed = true;
         }
         if let Release::Explicit(_) = why {
             changed |= self.release_reservations(|owner| owner == session);
@@ -1286,7 +1275,7 @@ impl State {
         if let Some(reason) = revoked { kept.revoke(reason); }
         kept.shell.offers.clear();
         let (reserved_until, reserved_session) = match (&kept.place, why, kept.last.cred()) {
-            (Place::Attached { holder: Holder::Desk(session), .. }, Release::Lost(at), Some(_)) if at + RETURN_GRACE > now => {
+            (Place::Attached { holder: Holder::Browser(session), .. }, Release::Lost(at), Some(_)) if at + RETURN_GRACE > now => {
                 (Some(at + RETURN_GRACE), Some(session.clone()))
             }
             _ => (None, None),
@@ -1384,7 +1373,7 @@ impl Kept {
 
     fn closable_by(&self, session: &str, now: Instant) -> bool {
         match &self.place {
-            Place::Attached { holder, .. } => matches!(holder, Holder::Desk(owner) if owner == session),
+            Place::Attached { holder, .. } => matches!(holder, Holder::Browser(owner) if owner == session),
             Place::Left(left) => left.reserved_until.is_none_or(|until| now >= until)
                 || left.reserved_session.as_deref() == Some(session),
         }
@@ -1656,6 +1645,7 @@ mod tests {
         let registry = Registry::guarded(Arc::new(move |_, _| Some(ptys.clone())), None, Arc::new(|| WorkspaceState::READY),
             WorkspaceState::READY, false, updates);
         let stale = registry.admit("stale".into(), "Old browser".into(), "old".into());
+        registry.end("stale", Release::Explicit(Reason::Ended));
         let lease = registry.admit("live".into(), "Browser".into(), "new".into());
         let directory = std::env::current_dir().unwrap();
         let create = |directory: &Path| TerminalGroupOp::Create {
@@ -1928,7 +1918,7 @@ mod tests {
     }
 
     fn desk(id: &str) -> Holder {
-        Holder::Desk(id.into())
+        Holder::Browser(id.into())
     }
 
     fn key(state: &State, session: &str) -> AttachmentId {
@@ -1942,9 +1932,15 @@ mod tests {
     }
 
     fn opened(now: Instant) -> (State, Arc<Mutex<Process>>) {
-        let mut state = State { seat: Some("one".into()), ..State::default() };
+        let mut state = State::default();
+        register(&mut state, "one");
         let (_, process) = open_fake(&mut state, now);
         (state, process)
+    }
+
+    fn register(state: &mut State, session: &str) {
+        state.browsers.insert(session.into(), BrowserSession { page: String::new(), lost_at: None,
+            permit: Arc::new(BrowserPermit { user: OnceLock::from(0), unlocked: Default::default() }) });
     }
 
     fn open_fake(state: &mut State, now: Instant) -> (u64, Arc<Mutex<Process>>) {
@@ -2015,7 +2011,7 @@ mod tests {
                 assert_eq!(resumed.key.terminal, original.key.terminal);
                 assert!(resumed.replay.is_some());
             } else {
-                assert!(registry.holds("one"));
+                assert!(registry.contains("one"));
                 assert!(original.key.revoked().is_none());
             }
             assert!(pane.key.revoked().is_none());
@@ -2069,10 +2065,10 @@ mod tests {
         let (updates, _) = Waker::default().channel();
         let registry = Registry::new(|_, _| unreachable!(), updates);
         let lease = registry.admit("first".into(), "browser".into(), "device".into());
-        assert_eq!(lease.while_seated(|| registry.shared.state.try_lock().is_err()), Some(true));
+        assert_eq!(lease.while_admitted(|| registry.shared.state.try_lock().is_err()), Some(true));
         registry.end("first", Release::Explicit(Reason::Taken));
         registry.admit("next".into(), "browser".into(), "device".into());
-        assert_eq!(lease.while_seated(|| panic!("lost the seat")), None::<()>);
+        assert_eq!(lease.while_admitted(|| panic!("lost the seat")), None::<()>);
     }
 
     #[test]
@@ -2114,11 +2110,11 @@ mod tests {
                 let taken = status.iter().find(|t| t.id == id).unwrap();
                 let left = status.iter().find(|t| t.id == second.key.terminal).unwrap();
                 assert_eq!((taken.attached, taken.here), (true, (!from_here).then_some(true)));
-                assert_eq!((left.attached, left.here), (false, (!from_here).then_some(true)));
+                assert_eq!((left.attached, left.here), (true, (!from_here).then_some(true)));
                 assert!(result.replay.is_some());
                 assert_eq!(ready.recv_timeout(Duration::from_secs(2)), Ok(()));
                 assert_eq!(first.key.revoked(), Some(Reason::Taken));
-                assert_eq!(second.key.revoked(), Some(Reason::Left));
+                assert_eq!(second.key.revoked(), None);
                 assert!(from.with_shell(&first.key, |_| ((), None)).is_none());
                 assert!(from.terminate(&first.key).is_none());
                 assert!(from.with_shell(&first.key, |_| ((), Some(Closed::Person))).is_none());
@@ -2142,13 +2138,13 @@ mod tests {
                 assert_eq!(from.with_shell(&first.key, |_| ((), None)), Some(()));
                 assert_eq!(to.with_shell(&second.key, |_| ((), None)), Some(()));
             }
-            assert!(desk.holds_seat());
+            assert!(desk.is_admitted());
         }
     }
 
     #[cfg(desktop_host)]
     #[test]
-    fn locked_workspace_requires_this_seat_and_this_sign_in() {
+    fn a_locked_workspace_unlock_is_per_session_and_sign_in() {
         let (updates, _) = crate::wake::Waker::default().channel();
         let locked = WorkspaceState { user: Some(15), locked: true };
         let native = Arc::new(Mutex::new(locked));
@@ -2157,29 +2153,29 @@ mod tests {
             Arc::new(|_, _, _| Ok(fake_pty())), Arc::new(move || *access.lock().unwrap()),
             locked, false, updates,
         );
-        let admit = |id: &str| registry.admit_desk(id.into(), "Phone".into(), "credential".into(), String::new(), locked.user, true);
+        let admit = |id: &str| registry.admit_user(id.into(), "Phone".into(), "credential".into(), String::new(), locked.user.unwrap());
         let first = admit("first");
+        let next = admit("next");
         assert_eq!(first.workspace_access(), Some(Reason::Locked));
         assert!(!first.unlock(16));
         assert!(first.unlock(15));
-        assert!(first.holds_seat());
+        assert!(first.is_admitted());
         assert!(first.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().is_some());
         assert!(registry.local_handle().lease(15).is_none());
 
-        let next = admit("next");
-        assert!(!first.holds_seat());
+        assert!(!next.is_admitted());
         assert_eq!(next.workspace_access(), Some(Reason::Locked));
         assert!(next.unlock(15));
         let no_user = WorkspaceState { user: None, locked: false };
         *native.lock().unwrap() = no_user;
         registry.workspace_changed(no_user);
         assert_eq!(next.workspace_access(), Some(Reason::NoUserSession));
-        assert!(!next.holds_seat());
+        assert!(!next.is_admitted());
 
         let changed = WorkspaceState { user: Some(16), locked: false };
         *native.lock().unwrap() = changed;
         registry.workspace_changed(changed);
-        assert!(!next.holds_seat());
+        assert!(!next.is_admitted());
         assert!(!next.unlock(16));
     }
 
@@ -2204,7 +2200,7 @@ mod tests {
     }
 
     #[test]
-    fn seat_changes_keep_here_attached_and_workspace_changes_revoke_it() {
+    fn browser_revocation_keeps_here_attached_and_workspace_changes_revoke_it() {
         for (next, remaining) in [
             (WorkspaceState { user: Some(0), locked: true }, 2),
             (WorkspaceState::NO_USER, 2),
@@ -2218,7 +2214,7 @@ mod tests {
             let first = here.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap();
             let second = desk.attach(Selection::LatestOrNew, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap();
             assert_ne!(first.key.terminal, second.key.terminal);
-            registry.admit("new".into(), "Laptop".into(), "next".into());
+            registry.end("one", Release::Explicit(Reason::Taken));
             assert!(desk.with_shell(&second.key, |_| ((), None)).is_none());
             assert_eq!(here.with_shell(&first.key, |_| ((), None)), Some(()));
             registry.workspace_changed(next);
@@ -2256,7 +2252,7 @@ mod tests {
     }
 
     #[test]
-    fn taking_the_seat_detaches_the_shell_and_another_user_closes_all_shells() {
+    fn ending_a_browser_detaches_its_shells_and_another_user_closes_them() {
         let (updates, _) = Waker::default().channel();
         // Nobody signed in for a while, as when the console session is disconnected, keeps the
         // shells for the person who comes back; another person ends them.
@@ -2275,8 +2271,9 @@ mod tests {
                 assert_eq!(lease.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap().key.terminal, id);
             }
             assert!(registry.status().iter().any(|terminal| terminal.id == 2 && terminal.attached));
+            registry.end("one", Release::Explicit(Reason::Taken));
             let new = registry.admit("two".into(), "Laptop".into(), "other".into());
-            assert!(!lease.holds_seat());
+            assert!(!lease.is_admitted());
             let status = registry.status();
             assert_eq!(status.len(), 2);
             assert!(status.iter().all(|terminal| !terminal.attached && terminal.left.is_some() && terminal.name == "Phone"));
@@ -2399,20 +2396,18 @@ mod tests {
         let now = Instant::now();
         let (mut state, _) = opened(now);
         open_fake(&mut state, now + Duration::from_secs(1));
-        for (step, leave_first, target, expected) in [
-            (2, false, Selection::Id { id: 2, take: false }, None),
-            (3, false, Selection::LatestOrNew, Some(1)),
-            (5, true, Selection::LatestOrNew, Some(1)),
+        for (step, detached, target, expected) in [
+            (2, None, Selection::Id { id: 2, take: false }, None),
+            (3, Some(1), Selection::LatestOrNew, Some(1)),
+            (5, Some(2), Selection::LatestOrNew, Some(2)),
         ] {
             let at = now + Duration::from_secs(step);
-            if leave_first {
-                let id = state.held_by(&desk("one")).unwrap();
+            if let Some(id) = detached {
                 state.detach(id, Release::Explicit(Reason::Left), at - Duration::from_secs(1), UNIX_EPOCH, None);
             }
             let attachment = state.attach(&desk("one"), &device("Phone", "cred1"), target, (at, UNIX_EPOCH), Arc::new(|| {}), || panic!("unexpected shell"))
                 .unwrap().map(|(key, _, _)| key.terminal);
             assert_eq!(attachment, expected);
-            assert_eq!(state.held_by(&desk("one")), expected.or(Some(2)));
         }
     }
 
@@ -2434,14 +2429,17 @@ mod tests {
                 assert!(state.terminate(&old).is_none());
                 let (_, other) = open_fake(&mut state, now + Duration::from_secs(1));
                 let later = Duration::from_secs(2);
-                assert!(state.end_desk("one", Release::Explicit(Reason::Left), now + later, wall + later));
-                assert!(!state.end_desk("one", Release::Lost(now), now + later, wall + later));
+                assert!(state.end_browser("one", Release::Explicit(Reason::Left), now + later, wall + later));
+                assert!(!state.end_browser("one", Release::Lost(now), now + later, wall + later));
                 (1, first, other)
             } else {
                 let (id, process) = open_fake(&mut state, now + Duration::from_secs(1));
                 (id, process, first)
             };
-            let attached = if detached { None } else { Some(key(&state, "one")) };
+            let attached = (!detached).then(|| {
+                let Place::Attached { key, .. } = &state.terminals[&id].place else { unreachable!() };
+                key.clone()
+            });
             match why {
                 Closed::Exit(code) if detached => {
                     process.lock().unwrap().exit(code);
@@ -2450,7 +2448,8 @@ mod tests {
                 Closed::Exit(code) => {
                     process.lock().unwrap().exit(code);
                     let mut stream = Stream::new(24, 80, None);
-                    let (_, exit) = stream.pump(shell(&mut state, "one"), 0, |_, _| Ok(true)).unwrap();
+                    let shell = state.attached(attached.as_ref().unwrap()).unwrap();
+                    let (_, exit) = stream.pump(shell, 0, |_, _| Ok(true)).unwrap();
                     assert_eq!(exit, Some(code));
                     state.close(attached.as_ref().unwrap().terminal, Closed::Exit(code));
                 }
@@ -2626,7 +2625,7 @@ mod tests {
         assert!(first.input.receive(b"old input".to_vec()));
         let old = key(&state, "one");
         let (_, other) = open_fake(&mut state, now);
-        assert!(state.end_desk("one", Release::Explicit(Reason::Taken), now, UNIX_EPOCH));
+        assert!(state.end_browser("one", Release::Explicit(Reason::Taken), now, UNIX_EPOCH));
         assert!(state.held_by(&desk("one")).is_none());
         let detached = b'x';
         let live = b'y';
@@ -2639,7 +2638,7 @@ mod tests {
         }
         process.lock().unwrap().redraw_error = true;
 
-        state.seat = Some("two".into());
+        register(&mut state, "two");
         assert!(state.attach(&desk("two"), &device("Laptop", "cred2"), Selection::Id { id: 99, take: false }, (now, UNIX_EPOCH), Arc::new(|| {}), || panic!("unexpected shell"))
             .unwrap().is_none());
         let (key, shell, returned) = state.attach(&desk("two"), &device("Laptop", "cred2"), Selection::Id { id: 1, take: false }, (now, UNIX_EPOCH), Arc::new(|| {}), || panic!("unexpected shell"))

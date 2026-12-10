@@ -6,7 +6,7 @@ import { t } from '../i18n.js';
 import { socket } from '../net.js';
 import { proveOffer, checkAnswer, currentRoots } from '../controller-login.js';
 import { updateID } from '../host-key.js';
-import { CAPS, PROTOCOL_VERSION, MIN_VERSION, Control, takeover } from '../proto.js';
+import { CAPS, PROTOCOL_VERSION, MIN_VERSION, Control } from '../proto.js';
 import { dialog } from '../dialogs.js';
 import { Connection, supportsUnified } from './connection.js';
 import { chosenDisplay } from './displays.js';
@@ -264,15 +264,15 @@ export class Session {
     // decided from the hello only.
     if (!this.caps) return;
     if (m.t === Control.SEND_RATE) this.connectionStats.report(m);
-    else if (m.t === Control.WORKSPACE_ACCESS && this.mode === 'unified') this.workspace.workspaceAccess(m);
-    else if (m.t === Control.WORKSPACE_UNLOCK_RESULT && this.mode === 'unified') this.workspace.accessCard.result(m);
+    else if (m.t === Control.WORKSPACE_ACCESS) this.workspace?.workspaceAccess(m);
+    else if (m.t === Control.WORKSPACE_UNLOCK_RESULT) this.workspace?.accessCard.result(m);
     else if (m.t === Control.TERMINAL_LIST) this.workspace?.terminalList.receive(m);
     else if (m.t === Control.TERMINAL_GROUP_RESULT) this.workspace?.terminalList.terminalGroupResult(m);
     else if (m.t === Control.TERMINAL_SEND_OFFER) this.workspace?.terminalFiles.terminalSendOffer(m);
     else if (m.t === Control.END_TERMINAL_RESULT) this.workspace?.terminalList.endTerminalResult(m);
     else if (m.t === Control.SHELL_SETTINGS) this.workspace?.shellSettings(m);
     else if (m.t === Control.SET_SHELL_RESULT) this.workspace?.shellSetResult(m);
-    else if (m.t === Control.OPEN_TERMINAL_URL_RESULT && this.mode === 'unified') this.workspace?.terminal.urlResult(m);
+    else if (m.t === Control.OPEN_TERMINAL_URL_RESULT) this.workspace?.terminal.urlResult(m);
     else if (this.mode === 'unified' && m.t === Control.DESKTOP_VIDEO_STATE) {
       if (m.seq === this.videoSeq && this.currentView === 'desktop') {
         if (m.state === 'no-display') this.video.onCapture('no-display');
@@ -359,7 +359,7 @@ export class Session {
 
   // Capabilities for the open session, from the control-channel hello.
   hasCap(cap) { return !!this.caps && this.caps.has(cap); }
-  get takeover() { return takeover([...(this.caps ?? [])]); }
+  get takeover() { return this.hasCap(CAPS.WORKSPACE); }
 
   remoteControlsReady() { return this.connected && !!this.caps && (this.content.controlsReady ?? true); }
 

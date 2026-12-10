@@ -42,7 +42,7 @@ export function openDestination(source, device, transfersReady, ended) {
   const connection = new Connection({
     id: randomId(), device, mode: 'data', page: `+${updateID()}`, deps: source.deps,
   });
-  let manager;
+  let manager, hello;
   const uploads = new FileTransfers(null, () => connection.state === 'active', () => {
     if (manager?.ready && uploads.ready) transfersReady({ manager, uploads });
   }, () => {}, () => connection.end('failed'));
@@ -60,9 +60,14 @@ export function openDestination(source, device, transfersReady, ended) {
     input.addEventListener('message', ({ data }) => {
       let message;
       try { message = JSON.parse(data); } catch { return; }
-      if (message.t !== Control.HELLO || manager) return;
-      if (!support(message.caps)) {
-        connection.end('failed');
+      if (message.t === Control.HELLO) {
+        hello = message.version === PROTOCOL_VERSION && support(message.caps);
+        if (!hello) connection.end('failed');
+        return;
+      }
+      if (!hello || message.t !== Control.WORKSPACE_ACCESS || manager) return;
+      if (message.reason) {
+        connection.end(message.reason);
         return;
       }
       manager = new FileManager(connection.pc.createDataChannel(CHANNEL.FILE_MANAGER), () => {
@@ -176,7 +181,7 @@ export async function sendToComputer(view, rows) {
     task.finish(t(cancelled ? 'files.transfer.cancelled' : 'files.jobState.' + treeJob.state),
       cancelled ? 'muted' : treeJob.state === 'partial' ? 'bad' : 'ok');
   } catch (error) {
-    const why = error.shown ? error.message : t(error.message === 'busy' ? 'files.relayBusy' : 'files.error.io');
+    const why = error.shown ? error.message : t('files.error.io');
     task?.finish(cancelled ? t('files.transfer.cancelled') : t('files.relayFailed', { why }), cancelled ? 'muted' : 'bad');
   } finally {
     source.off('ended', cancel);

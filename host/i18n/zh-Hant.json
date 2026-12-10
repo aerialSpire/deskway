@@ -214,6 +214,7 @@
   "panel.account": "{display}（{user}）",
   "panel.sign_out_title": "要登出嗎？",
   "panel.sign_out_text": "這台電腦將從帳號中移除，重新登入後才能再次遠端控制。",
+  "panel.workspace_using": "{name} 正在使用終端機和檔案",
   "panel.disconnect_name": "中斷 {name} 的連線",
   "panel.stop_ai": "停止 AI 控制",
   "panel.ai_using": "{name} 正在控制這台電腦。",

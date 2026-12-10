@@ -540,7 +540,7 @@ test('B13 D1 the computer ends it on the channel: taken, by whom, the same devic
   assert.equal(env.peer.channels.input.sent.length, 0, 'nothing goes back');
 });
 
-test('a relay offers a fresh admission and a busy destination leaves the first relay active', async () => {
+test('file relays make independent data offers even when the destination supports unified sessions', async () => {
   const device = { id: 'relay-target' };
   const page = await active({ device, dataOnly: true });
   page.c.end('left');
@@ -563,10 +563,13 @@ test('a relay offers a fresh admission and a busy destination leaves the first r
   await settle();
   first.channels.input.open();
 
-  let reason;
-  const second = await admit((why) => { reason = why; });
-  second.onSignal({ type: 'bye', session: second.id, reason: 'busy' });
-  assert.equal(reason, 'busy');
+  const second = await admit(() => {});
+  assert.notEqual(second.page, first.page);
+  second.onSignal({ type: 'answer', session: second.id, epoch: 0, sdp: 'answer', auth: {} });
+  await settle();
+  second.channels.input.open();
+  assert.equal(second.state, 'active');
+  second.end('left');
   assert.equal(first.state, 'active');
   first.end('left');
 

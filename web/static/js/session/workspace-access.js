@@ -37,7 +37,7 @@ export class WorkspaceAccessCard {
       account ? h('form', { onsubmit: (event) => this.unlock(event) },
         h('div', { class: 'password-entry' }, h('label', { for: this.input.id }, t('workspace.password', { account })), password.el),
         this.submit, this.feedback, h('small', { class: 'sub' }, t('workspace.passwordNote'))) : h('p', { class: 'sub' }, t('workspace.unavailable')),
-      h('button', { type: 'button', class: 'btn', onclick: () => this.session.showView('desktop') }, t('workspace.desktop'))));
+      this.session.workspace.canShowDesktop && h('button', { type: 'button', class: 'btn', onclick: () => this.session.showView('desktop') }, t('workspace.desktop'))));
   }
 
   unlock(event) {

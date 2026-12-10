@@ -14,7 +14,7 @@ test('host panel privacy mode follows the local setting during a session', { tim
     const dict = HOST_TEXTS[lang];
     const render = (extra = {}) => page.eval(`(() => {
       window.render(${lit({ enrolled: true, service: true, service_running: true, service_checked: true,
-        online: true, remote_access: true, privacy_supported: true, controller: 'Phone', ...extra })});
+        online: true, remote_access: true, privacy_supported: true, controller: 'Phone', workspaces: [], ...extra })});
       return true;
     })()`);
     await render();
@@ -32,6 +32,15 @@ test('host panel privacy mode follows the local setting during a session', { tim
     assert.equal(await page.eval(`$('lock-row').hidden && !$('privacy-row').hidden`), true);
     await render({ privacy_supported: false });
     assert.equal(await page.eval(`$('privacy-row').hidden`), true);
+
+    const workspaces = [{ id: 'w1', name: 'Laptop' }, { id: 'w2', name: 'Tablet' }];
+    await render({ workspaces });
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('#browser-sessions .text')].map(row => row.textContent)`), [
+      dict['status.controlled'].replace('{name}', 'Phone'),
+      ...workspaces.map(({ name }) => dict['panel.workspace_using'].replace('{name}', name)),
+    ]);
+    await page.eval(`document.querySelectorAll('#browser-sessions button')[2].click()`);
+    assert.deepEqual(await page.eval(`bridge.at(-1)`), { cmd: 'disconnect-workspace', id: 'w2' });
   });
 });
 
@@ -4361,7 +4370,7 @@ test('host appearance feedback and an open terminal settings dialog use the same
   const { page, loadHost } = await launch(t);
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
   await loadHost('panel', 'en', 380, 700);
-  await page.eval(`render(${lit({ name: 'Office PC', enrolled: true, online: true, remote_access: true })});
+  await page.eval(`render(${lit({ name: 'Office PC', enrolled: true, online: true, remote_access: true, workspaces: [] })});
     window.shellFrame = document.createElement('iframe');
     shellFrame.src = new URL('terminal.html', location);
     document.body.append(shellFrame);`);
@@ -4740,7 +4749,7 @@ test('password visibility in web and host forms', async (t) => {
 
   await t.test('host panel sign-in masks when the persistent form is hidden', async () => {
     await loadHost('panel', 'zh-Hant', 380, 700);
-    await page.eval(`render(${lit({ name: 'Office PC', enrolled: false, online: false })})`);
+    await page.eval(`render(${lit({ name: 'Office PC', enrolled: false, online: false, workspaces: [] })})`);
     const field = '#login .password-field';
     await checkToggle(field, 'current-password', { texts: HOST_TEXTS['zh-Hant'] });
     await toggle(field);
@@ -4749,7 +4758,7 @@ test('password visibility in web and host forms', async (t) => {
     await page.eval('hideLoginPassword()');
     assert.equal(await typeOf(field), 'password');
     await toggle(field);
-    await page.eval(`render(${lit({ name: 'Office PC', enrolled: true, online: true })})`);
+    await page.eval(`render(${lit({ name: 'Office PC', enrolled: true, online: true, workspaces: [] })})`);
     assert.equal(await typeOf(field), 'password');
     assert.equal(await page.eval('bridge.some(({ cmd }) => cmd === "login")'), false);
   });
@@ -5762,7 +5771,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
   const connected = (link) => page.eval(`terminalConnected(${lit(link)})`);
   const choose = (name, value) => page.clickText(menu(name) + ' [role=menuitemradio]', value, { exact: true });
 
-  const panel = { name: 'Office PC', enrolled: true, online: true, remote_access: true };
+  const panel = { name: 'Office PC', enrolled: true, online: true, remote_access: true, workspaces: [] };
   const macPanel = { screen: true, accessibility: true, full_disk_access: true };
   const mountPanel = (state = {}) => page.eval(`render(${lit({ ...panel, ...state })})`);
   const setup = { page: 'welcome', mode: 'install' };
@@ -5944,6 +5953,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
     const states = {
       'signed out': { enrolled: false, online: false },
       'AI client': { ...running, ai_client: 'Claude Code', ai_allowed: true },
+      'workspace session': { ...running, workspaces: [{ id: 'w1', name: 'Laptop' }] },
       'remote off': { ...running, remote_access: false },
       'service stopped': { ...running, service_running: false },
       'settings heading': { ...running, mac: macPanel },
@@ -5958,7 +5968,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
         const head = document.querySelector('#home > .head');
         const last = [...head.children].filter((e) => e.getClientRects().length).at(-1).getBoundingClientRect().bottom;
         let el = shown(document.querySelector('#home .main'));
-        while (['login', 'running', 'mac-permissions'].includes(el.id)) el = shown(el);
+        while (['login', 'running', 'mac-permissions', 'browser-sessions'].includes(el.id)) el = shown(el);
         return el.getBoundingClientRect().top - last;
       })()`);
       assert.equal(gap, 16, name);

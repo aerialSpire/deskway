@@ -214,6 +214,7 @@
   "panel.account": "{display}（{user}）",
   "panel.sign_out_title": "退出登录？",
   "panel.sign_out_text": "这台电脑将从账号中移除，重新登录后才能再次远程。",
+  "panel.workspace_using": "{name} 正在使用终端和文件",
   "panel.disconnect_name": "断开 {name}",
   "panel.stop_ai": "停止 AI 控制",
   "panel.ai_using": "{name} 正在控制这台电脑。",

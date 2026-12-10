@@ -1,6 +1,6 @@
-//! The desk seat's data-only browser role. Opening a channel starts no host program.
+//! The browser workspace role, shared by data-only and unified sessions. Opening a channel starts no host program.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{mpsc::Sender, Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -19,13 +19,20 @@ use super::file_manager::FileManager;
 use super::{file_transfer::{Page, Transfers}, Cx, Role, SessionEvent};
 use crate::workspace::BrowserUser;
 #[cfg(desktop_host)]
-use wire::control::{Password, UnlockResult, WorkspaceRefusal};
+use wire::control::{Password, UnlockResult};
+use wire::control::WorkspaceRefusal;
 
-#[cfg(desktop_host)]
 struct LiveWorkspace {
-    workspace: crate::platform::DeskWorkspace,
+    browser: crate::workspace::Browser,
+    page: Arc<Mutex<Page>>,
+    #[cfg(desktop_host)]
+    unlock: Arc<crate::workspace::unlock::Unlock>,
+    #[cfg(desktop_host)]
+    audit: Arc<crate::audit::Audit>,
     published: Option<(Option<Reason>, Option<u64>)>,
+    #[cfg(desktop_host)]
     unlocking: bool,
+    #[cfg(desktop_host)]
     unlock_reply: Option<Control>,
 }
 
@@ -63,17 +70,17 @@ impl Port for ChannelPort<'_> {
 
 pub struct Data {
     lease: Lease,
-    #[cfg(desktop_host)]
-    live: Option<LiveWorkspace>,
+    live: LiveWorkspace,
     greeting: Option<Vec<Control>>,
     #[cfg(desktop_host)]
     sound_hello: Option<Control>,
-    terminal: Terminal,
-    terminal_channel: Option<ChannelId>,
+    terminals: HashMap<ChannelId, Terminal>,
+    takeover: bool,
+    replay_gzip: bool,
     transfers: Option<Transfers>,
     manager: Option<FileManager>,
     content: Option<Transfers>,
-    _browser: Option<BrowserUser>,
+    browser: Option<BrowserUser>,
     status: Option<StatusStream>,
     shells: bool,
     // One shell job or its unsent reply, plus one busy write result and one coalesced read.
@@ -83,40 +90,42 @@ pub struct Data {
     own: Sender<SessionEvent>,
     #[cfg(desktop_host)]
     last_url: Option<u32>,
+    #[cfg(desktop_host)]
+    can_open_url: bool,
 }
 
 impl Data {
-    pub(crate) fn new(lease: Lease, browser: BrowserUser, page: Arc<Mutex<Page>>, own: Sender<SessionEvent>, greeting: Vec<Control>) -> Self {
-        let mut data = Self::unbound(lease, own, greeting);
-        data.bind_files(browser, page);
-        data
-    }
-
-    #[cfg(desktop_host)]
-    pub(super) fn unified(workspace: crate::platform::DeskWorkspace, own: Sender<SessionEvent>, greeting: Vec<Control>) -> Self {
-        let mut data = Self::unbound(workspace.lease.clone(), own, greeting);
-        data.live = Some(LiveWorkspace { workspace, published: None, unlocking: false, unlock_reply: None });
-        data
-    }
-
-    fn unbound(lease: Lease, own: Sender<SessionEvent>, greeting: Vec<Control>) -> Self {
-        let terminal_wake = own.clone();
+    pub(crate) fn new(workspace: crate::platform::WorkspaceSession, own: Sender<SessionEvent>, greeting: Vec<Control>) -> Self {
+        #[cfg(desktop_host)]
+        let can_open_url = greeting.iter().any(|message| matches!(message, Control::Hello { caps, .. }
+            if [wire::caps::DESK, wire::caps::INPUT].into_iter().all(|cap| caps.iter().any(|value| value == cap))));
         Self {
-            lease: lease.clone(),
-            #[cfg(desktop_host)]
-            live: None,
+            lease: workspace.lease,
+            live: LiveWorkspace { browser: workspace.browser, page: workspace.page, published: None,
+                #[cfg(desktop_host)]
+                unlock: workspace.unlock,
+                #[cfg(desktop_host)]
+                audit: workspace.audit,
+                #[cfg(desktop_host)]
+                unlocking: false,
+                #[cfg(desktop_host)]
+                unlock_reply: None,
+            },
             greeting: Some(greeting),
             #[cfg(desktop_host)]
             sound_hello: None,
-            terminal: Terminal::new(lease.clone(), move || { let _ = terminal_wake.send(SessionEvent::TerminalReady); }),
-            terminal_channel: None,
+            terminals: HashMap::new(),
+            takeover: false,
+            replay_gzip: false,
             manager: None,
             content: None,
             transfers: None,
             own,
             #[cfg(desktop_host)]
             last_url: None,
-            _browser: None,
+            #[cfg(desktop_host)]
+            can_open_url,
+            browser: None,
             status: None,
             shells: false,
             shell_request: None,
@@ -130,32 +139,32 @@ impl Data {
         self.manager = Some(FileManager::new(browser.manage.clone(), browser.close_manager.clone(), lease.clone(), own.clone()));
         self.content = Some(Transfers::content(browser.transfers.clone(), browser.read_content.clone(), browser.work_content.clone(), lease.clone(), own.clone()));
         self.transfers = Some(Transfers::new(browser.transfers.clone(), page, lease.clone(), own.clone()));
-        self._browser = Some(browser);
+        self.browser = Some(browser);
     }
 
     pub(super) fn authenticated(&self) -> bool {
-        self.greeting.is_none() && self.lease.seated()
+        self.greeting.is_none() && self.lease.registered()
     }
 
     #[cfg(desktop_host)]
-    pub(super) fn unlock(&mut self, cx: &mut Cx, password: Password) {
+    fn unlock(&mut self, cx: &mut Cx, password: Password) {
         use crate::workspace::unlock::reply;
         if !cx.active() || !self.authenticated() { return; }
-        let Some(live) = &mut self.live else { return; };
+        let live = &mut self.live;
         if live.unlocking || live.unlock_reply.is_some() { return; }
         if self.lease.workspace_access() != Some(Reason::Locked) {
             live.unlock_reply = Some(reply(UnlockResult::Unavailable));
             return;
         }
         let (lease, own) = (self.lease.clone(), self.own.clone());
-        let (unlock, audit, device) = (live.workspace.unlock.clone(), live.workspace.audit.clone(), live.workspace.device.clone());
+        let (unlock, audit, device) = (live.unlock.clone(), live.audit.clone(), self.lease.credential().unwrap_or_default());
         live.unlocking = std::thread::Builder::new().name("workspace-unlock".into()).spawn(move || {
             let started = Instant::now();
             let write_audit = |what, ms| audit.write(&crate::audit::Record {
                 at: crate::auth::unix_now(), client: &lease.name(), device: &device,
                 session: lease.id(), tool: "workspace_unlock", what, detail: String::new(), ms,
             });
-            let eligible = || lease.seated() && lease.workspace_access() == Some(Reason::Locked);
+            let eligible = || lease.registered() && lease.workspace_access() == Some(Reason::Locked);
             let (result, completed) = match lease.user() {
                 Some(user) => unlock.attempt(user, password.expose(), eligible, || lease.unlock(user)),
                 None => (reply(UnlockResult::Unavailable), false),
@@ -171,58 +180,52 @@ impl Data {
         if !live.unlocking { live.unlock_reply = Some(reply(UnlockResult::Unavailable)); }
     }
 
-    #[cfg(desktop_host)]
-    pub(super) fn unlock_result(&mut self, result: Control) {
-        if let Some(live) = &mut self.live {
-            live.unlocking = false;
-            live.unlock_reply = Some(result);
-        }
-    }
-
-    #[cfg(desktop_host)]
     fn send_workspace(cx: &mut Cx, message: &Control) -> bool {
         let bytes = serde_json::to_vec(message).unwrap();
         cx.control().and_then(|id| cx.rtc.channel(id))
             .is_some_and(|mut channel| channel.write(false, &bytes).unwrap_or(false))
     }
 
-    #[cfg(desktop_host)]
     fn sync_workspace(&mut self, cx: &mut Cx) -> Option<Instant> {
-        let live = self.live.as_mut()?;
+        let live = &mut self.live;
+        #[cfg(desktop_host)]
         if let Some(reply) = &live.unlock_reply {
             if !Self::send_workspace(cx, reply) {
                 return Some(Instant::now() + Duration::from_millis(50));
             }
             live.unlock_reply = None;
         }
-        if self._browser.as_ref().and_then(|browser| browser.send_guard.as_ref()).is_some_and(|guard| !guard()) {
+        if self.browser.as_ref().and_then(|browser| browser.send_guard.as_ref()).is_some_and(|guard| !guard()) {
             self.pause_workspace(cx);
         }
         let user = self.lease.user();
         let mut reason = self.lease.workspace_access();
         let mut retry = None;
         if reason.is_some() {
-            if self._browser.is_some() {
+            if self.browser.is_some() {
                 self.pause_workspace(cx);
             }
-        } else if self._browser.is_none() {
-            let live = self.live.as_ref().unwrap();
-            let browser = user.and_then(|user| (live.workspace.browser.bind)(user, self.lease.unlocked()));
+        } else if self.browser.is_none() {
+            let live = &self.live;
+            let browser = user.and_then(|user| (live.browser.bind)(user, self.lease.unlocked()));
             if let Some(browser) = browser {
-                let page = live.workspace.page.clone();
+                let page = live.page.clone();
                 self.bind_files(browser, page);
             } else {
                 reason = Some(Reason::NoUserSession);
                 retry = Some(Instant::now() + Duration::from_millis(250));
             }
         }
-        let live = self.live.as_mut().unwrap();
+        let live = &mut self.live;
         if live.published == Some((reason, user)) { return retry; }
+        #[cfg(desktop_host)]
         let account = if reason == Some(Reason::Locked) {
-            user.and_then(|user| live.workspace.unlock.account(user))
+            user.and_then(|user| live.unlock.account(user))
         } else {
             None
         };
+        #[cfg(not(desktop_host))]
+        let account = None;
         let reason_value = match reason {
             None => None,
             Some(Reason::Locked) => Some(WorkspaceRefusal::Locked),
@@ -237,17 +240,20 @@ impl Data {
         }
     }
 
-    #[cfg(desktop_host)]
     fn pause_workspace(&mut self, cx: &mut Cx) {
-        self.live.as_mut().unwrap().published = None;
-        let channels = [self.terminal_channel, self.manager.as_ref().and_then(|manager| manager.channel),
+        self.live.published = None;
+        let channels = [self.manager.as_ref().and_then(|manager| manager.channel),
             self.transfers.as_ref().and_then(Transfers::channel), self.content.as_ref().and_then(Transfers::channel)];
         for id in channels.into_iter().flatten() { cx.rtc.direct_api().close_data_channel(id); }
-        if let Some(id) = self.terminal_channel { self.close_terminal(id, Instant::now()); }
+        let at = Instant::now();
+        for (id, mut terminal) in self.terminals.drain() {
+            cx.rtc.direct_api().close_data_channel(id);
+            terminal.transport_closed(at);
+        }
         self.manager = None;
         if let Some(mut content) = self.content.take() { content.ended(Reason::Left); }
         if let Some(mut transfers) = self.transfers.take() { transfers.detach(); }
-        self._browser = None;
+        self.browser = None;
         if let Some(status) = &mut self.status {
             status.pending.clear();
             status.last = None;
@@ -265,14 +271,15 @@ impl Data {
     }
 
     #[cfg(desktop_host)]
-    pub(super) fn open_terminal_url(&mut self, seq: u32, id: u64, text: String) {
+    fn open_terminal_url(&mut self, seq: u32, id: u64, text: String) {
         if self.last_url.is_some_and(|last| seq == last || seq.wrapping_sub(last) >= 1 << 31) {
             return;
         }
         self.last_url = Some(seq);
-        let dispatch = self._browser.as_ref().and_then(|browser| {
+        let dispatch = self.browser.as_ref().and_then(|browser| {
             let url = crate::workspace::terminal_url(&text)?;
-            Some((browser.open_url.clone(), url.to_string(), self.terminal.open_url_guard(id)?, WorkerSlot::for_files()?))
+            let allowed = self.terminals.values().find_map(|terminal| terminal.open_url_guard(id))?;
+            Some((browser.open_url.clone(), url.to_string(), allowed, WorkerSlot::for_files()?))
         });
         let own = self.own.clone();
         if let Some((open, url, allowed, slot)) = dispatch {
@@ -308,7 +315,7 @@ impl Data {
         true
     }
 
-    pub(super) fn request_shells(&mut self, cx: &mut Cx, channel: ChannelId, change: Option<(u32, String)>) {
+    fn request_shells(&mut self, cx: &mut Cx, channel: ChannelId, change: Option<(u32, String)>) {
         if !self.shells || !cx.active() { return; }
         if change.is_some() && self.shell_rejection.is_some() { self.flush_shell_reply(cx); }
         if !self.queue_shell_request(channel, change) {
@@ -320,7 +327,7 @@ impl Data {
         }
     }
 
-    pub(super) fn end_terminal(&mut self, cx: &mut Cx, id: u64) {
+    fn end_terminal(&mut self, cx: &mut Cx, id: u64) {
         if let Some(reply) = self.end_terminal_reply(cx.active(), id) {
             super::send_message(cx.rtc, cx.control(), &reply);
         }
@@ -328,7 +335,19 @@ impl Data {
 
     fn end_terminal_reply(&mut self, active: bool, id: u64) -> Option<Control> {
         self.greeting.is_none().then(|| Control::EndTerminalResult {
-            id, ok: active && self.terminal.terminate_by_id(id),
+            id, ok: active && match self.lease.terminate_by_id(id) {
+                Some(Ok(terminated)) => {
+                    if let Some(terminal) = self.terminals.values_mut().find(|terminal| terminal.id() == Some(id)) {
+                        terminal.terminated(terminated);
+                    }
+                    true
+                }
+                Some(Err(error)) => {
+                    eprintln!("{}: {error}", crate::i18n::t("terminal.close_failed"));
+                    false
+                }
+                None => false,
+            },
         })
     }
 
@@ -377,29 +396,81 @@ impl Data {
         }
     }
 
+    pub(super) fn control_message(&mut self, cx: &mut Cx, d: ChannelData, control: Control) -> bool {
+        match control {
+            Control::Hello { caps, .. } => {
+                // The browser opens the shell after our hello, with its caps already known.
+                if let Some(greeting) = self.greeting.take() {
+                    let takeover = greeting.iter().any(|message| {
+                        matches!(message, Control::Hello { caps, .. } if caps.iter().any(|cap| cap == wire::caps::WORKSPACE))
+                    });
+                    let both = |capability| caps.iter().any(|cap| cap == capability) && greeting.iter().any(|message| {
+                        matches!(message, Control::Hello { caps, .. } if caps.iter().any(|cap| cap == capability))
+                    });
+                    self.shells = both(wire::caps::SHELLS);
+                    self.takeover = takeover;
+                    self.replay_gzip = both(wire::caps::REPLAY_GZIP);
+                    self.status = Some(StatusStream::default());
+                    for message in greeting {
+                        super::send_message(cx.rtc, Some(d.id), &message);
+                        #[cfg(desktop_host)]
+                        if matches!(&message, Control::Hello { caps, .. } if caps.iter().any(|cap| cap == wire::caps::AUDIO)) {
+                            self.sound_hello = Some(message);
+                        }
+                    }
+                }
+            }
+            Control::Shells {} => self.request_shells(cx, d.id, None),
+            Control::SetShell { seq, id } => self.request_shells(cx, d.id, Some((seq, id))),
+            Control::TerminalGroup { seq, op } => {
+                let ok = cx.active() && self.authenticated() && self.lease.edit_group(op);
+                super::send_message(cx.rtc, Some(d.id), &Control::TerminalGroupResult { seq, ok });
+            }
+            Control::EndTerminal { id } => self.end_terminal(cx, id),
+            Control::TerminalRename { id, name } if cx.active() && self.authenticated() => self.lease.rename(id, &name),
+            Control::TerminalSeen { id } if cx.active() && self.authenticated() => self.lease.seen(id),
+            #[cfg(desktop_host)]
+            Control::WorkspaceUnlock { password } => {
+                use zeroize::Zeroize;
+                let mut bytes = d.data;
+                bytes.zeroize();
+                self.unlock(cx, password);
+            }
+            #[cfg(desktop_host)]
+            Control::OpenTerminalUrl { seq, id, url } if self.can_open_url && cx.active() && self.authenticated() => {
+                self.open_terminal_url(seq, id, url);
+            }
+            Control::End { reason, .. } => return cx.signal(Signal::PeerEnded(reason)),
+            _ => {}
+        }
+        false
+    }
+
     fn open_terminal(&mut self, id: ChannelId) -> bool {
-        if self.terminal_channel.is_some() { return false; }
-        self.terminal_channel = Some(id);
+        if self.terminals.len() >= 32 { return false; }
+        let own = self.own.clone();
+        let mut terminal = Terminal::new(self.lease.clone(), move || { let _ = own.send(SessionEvent::TerminalReady); });
+        terminal.negotiate(self.takeover, true, self.replay_gzip);
+        self.terminals.insert(id, terminal);
         true
     }
 
     fn close_terminal(&mut self, id: ChannelId, lost_at: Instant) -> bool {
-        if self.terminal_channel.take_if(|current| *current == id).is_none() { return false; }
-        self.terminal.transport_closed(lost_at);
+        let Some(mut terminal) = self.terminals.remove(&id) else { return false };
+        terminal.transport_closed(lost_at);
         true
     }
 
-    fn poll_terminal(&mut self, cx: &mut Cx) -> Option<Instant> {
-        let id = self.terminal_channel?;
+    fn poll_terminal(cx: &mut Cx, id: ChannelId, terminal: &mut Terminal) -> Option<Instant> {
         let mut port = ChannelPort(cx.rtc.channel(id)?);
-        match self.terminal.pump(&mut port) {
+        match terminal.pump(&mut port) {
             Ok(progress) => progress.then(Instant::now),
             Err(failure) => {
-                self.terminal.pump_failed(failure);
+                terminal.pump_failed(failure);
                 // If the channel cannot send even an error, its close reports the failure.
-                if self.terminal.pump(&mut port).is_err() {
+                if terminal.pump(&mut port).is_err() {
                     cx.rtc.direct_api().close_data_channel(id);
-                    self.terminal.discard_reply();
+                    terminal.discard_reply();
                 }
                 Some(Instant::now())
             }
@@ -409,7 +480,7 @@ impl Data {
 
 impl Role for Data {
     fn send_guard(&self) -> Option<peer::net::SendGuard> {
-        self._browser.as_ref().and_then(|browser| browser.send_guard.clone())
+        self.browser.as_ref().and_then(|browser| browser.send_guard.clone())
     }
 
     fn releaser(&self) -> Box<dyn Fn() + Send> {
@@ -424,11 +495,9 @@ impl Role for Data {
         let reliable = cx.rtc.channel(id).is_some_and(|ch| {
             ch.config().is_some_and(|c| c.ordered && matches!(c.reliability, Reliability::Reliable))
         });
-        #[cfg(desktop_host)]
-        let reliable = reliable && (self.live.is_none() || (self.authenticated() && self._browser.is_some() && self.lease.holds_seat()));
-        if reliable {
+        if reliable && label == "control" && cx.control().is_none() { return true; }
+        if reliable && self.authenticated() && self.browser.is_some() && self.lease.is_admitted() {
             match label {
-                "control" if cx.control().is_none() => return true,
                 wire::terminal::CHANNEL if self.open_terminal(id) => {
                     if let Some(mut channel) = cx.rtc.channel(id) {
                         channel.set_buffered_amount_low_threshold(terminal::LOW - 1);
@@ -470,42 +539,13 @@ impl Role for Data {
 
     fn channel_data(&mut self, cx: &mut Cx, d: ChannelData) -> bool {
         if cx.control() == Some(d.id) && !d.binary {
-            match serde_json::from_slice(&d.data) {
-                Ok(Control::Hello { caps, .. }) => {
-                    // The browser opens the shell after our hello, with its caps already known.
-                    if let Some(greeting) = self.greeting.take() {
-                        let takeover = greeting.iter().any(|message| {
-                            matches!(message, Control::Hello { caps, .. } if wire::caps::takeover(caps))
-                        });
-                        let both = |capability| caps.iter().any(|cap| cap == capability) && greeting.iter().any(|message| {
-                            matches!(message, Control::Hello { caps, .. } if caps.iter().any(|cap| cap == capability))
-                        });
-                        self.shells = both(wire::caps::SHELLS);
-                        self.terminal.negotiate(takeover, true, both(wire::caps::REPLAY_GZIP));
-                        self.status = Some(StatusStream::default());
-                        for message in greeting {
-                            super::send_message(cx.rtc, Some(d.id), &message);
-                            #[cfg(desktop_host)]
-                            if matches!(&message, Control::Hello { caps, .. } if caps.iter().any(|cap| cap == wire::caps::AUDIO)) {
-                                self.sound_hello = Some(message);
-                            }
-                        }
-                    }
-                }
-                Ok(Control::Shells {}) => self.request_shells(cx, d.id, None),
-                Ok(Control::SetShell { seq, id }) => self.request_shells(cx, d.id, Some((seq, id))),
-                Ok(Control::TerminalGroup { seq, op }) => {
-                    let ok = cx.active() && self.authenticated() && self.lease.edit_group(op);
-                    super::send_message(cx.rtc, Some(d.id), &Control::TerminalGroupResult { seq, ok });
-                }
-                Ok(Control::EndTerminal { id }) => self.end_terminal(cx, id),
-                Ok(Control::End { reason, .. }) => return cx.signal(Signal::PeerEnded(reason)),
-                _ => {}
+            if let Ok(message) = serde_json::from_slice(&d.data) {
+                return self.control_message(cx, d, message);
             }
-        } else if !self.authenticated() || !self.lease.holds_seat() {
+        } else if !self.authenticated() || !self.lease.is_admitted() {
             return false;
-        } else if self.terminal_channel == Some(d.id) {
-            self.terminal.message(cx.active() && self.greeting.is_none(), d.binary, d.data);
+        } else if let Some(terminal) = self.terminals.get_mut(&d.id) {
+            terminal.message(cx.active(), d.binary, d.data);
         } else if let Some(manager) = self.manager.as_mut().filter(|m| m.channel == Some(d.id)) {
             if !manager.receive(d.binary, &d.data) {
                 cx.rtc.direct_api().close_data_channel(d.id);
@@ -544,6 +584,19 @@ impl Role for Data {
         }
     }
 
+    #[cfg(desktop_host)]
+    fn terminal_url_result(&mut self, cx: &mut Cx, seq: u32, ok: bool) {
+        if self.authenticated() {
+            super::send_message(cx.rtc, cx.control(), &Control::OpenTerminalUrlResult { seq, ok });
+        }
+    }
+
+    #[cfg(desktop_host)]
+    fn workspace_unlock_result(&mut self, result: Control) {
+        self.live.unlocking = false;
+        self.live.unlock_reply = Some(result);
+    }
+
     fn shell_reply(&mut self, channel: ChannelId, reply: ShellReply) {
         if let Some((id, _, pending)) = &mut self.shell_request {
             if *id == channel && pending.is_none() { *pending = Some(reply); }
@@ -558,7 +611,8 @@ impl Role for Data {
 
     fn ended(&mut self, reason: Reason, lost_at: Option<Instant>) {
         self.lease.end(match reason {
-            Reason::Failed | Reason::Gone => self.terminal.loss_cause(lost_at.unwrap_or_else(Instant::now)),
+            Reason::Failed | Reason::Gone if self.greeting.is_none() => Release::Lost(lost_at.unwrap_or_else(Instant::now)),
+            Reason::Failed | Reason::Gone => Release::Explicit(Reason::Failed),
             reason => Release::Explicit(reason),
         });
         self.manager = None;
@@ -566,28 +620,23 @@ impl Role for Data {
         if let Some(mut transfer) = self.transfers.take() {
             transfer.ended(reason);
         } else {
-            #[cfg(desktop_host)]
-            if let Some(live) = &self.live {
-                live.workspace.page.lock().unwrap().ended(self.lease.id(), reason);
-            }
+            self.live.page.lock().unwrap().ended(self.lease.id(), reason);
         }
     }
 
     fn before_wait(&mut self, cx: &mut Cx, _: usize) -> Option<Instant> {
         if !cx.active() || !self.authenticated() { return None; }
-        #[cfg(desktop_host)]
         let access = self.sync_workspace(cx);
-        #[cfg(not(desktop_host))]
-        let access: Option<Instant> = None;
-        if !self.lease.holds_seat() { return access; }
+        if !self.lease.is_admitted() { return access; }
         let shells = self.flush_shell_reply(cx);
         let status = self.status.as_mut().and_then(|status| status.poll(cx, &self.lease, self.shells));
-        let terminal = self.poll_terminal(cx);
-        let offer = self.terminal.poll_send_offers(cx);
+        let terminals = self.terminals.iter_mut().flat_map(|(&id, terminal)| {
+            Self::poll_terminal(cx, id, terminal).into_iter().chain(terminal.poll_send_offers(cx))
+        }).min();
         let transfer = self.transfers.as_mut().and_then(|t| t.poll(cx));
         let manager = self.manager.as_mut().and_then(|m| m.poll(cx));
         let content = self.content.as_mut().and_then(|t| t.poll(cx));
-        terminal.into_iter().chain(offer).chain(transfer).chain(manager).chain(content).chain(status).chain(shells).chain(access).min()
+        terminals.into_iter().chain(transfer).chain(manager).chain(content).chain(status).chain(shells).chain(access).min()
     }
 }
 
@@ -689,31 +738,25 @@ mod tests {
     use super::*;
     use crate::session::terminal::registry::Registry;
     use crate::wake::Waker;
+    use str0m::channel::ChannelConfig;
 
     fn admitted(registry: &Registry, id: &str) -> Data {
-        let lease = registry.admit(id.into(), "browser".into(), "device".into());
-        let data = Data {
-            lease: lease.clone(),
+        let lease = registry.admit(id.into(), "browser".into(), id.into());
+        let browser = crate::workspace::local_browser(
+            crate::platform::shells::BrowserPtys::testing(|_, _| Ok(terminal::registry::fake_pty())),
+            Arc::new(|| crate::platform::WorkspaceState::READY),
+        );
+        let page = super::super::file_transfer::Registry::default().admit(
+            super::super::file_transfer::PageKey { device: id, handle: "page", workspace: true }, id, Instant::now(),
+        );
+        let workspace = crate::platform::WorkspaceSession { lease, browser, page,
             #[cfg(desktop_host)]
-            live: None,
-            greeting: None,
+            unlock: Default::default(),
             #[cfg(desktop_host)]
-            sound_hello: None,
-            terminal: Terminal::new(lease.clone(), || {}),
-            terminal_channel: None,
-            transfers: None,
-            manager: None,
-            content: None,
-            _browser: None,
-            status: None,
-            shells: false,
-            shell_request: None,
-            shell_rejection: None,
-            shell_read_waiting: false,
-            own: std::sync::mpsc::channel().0,
-            #[cfg(desktop_host)]
-            last_url: None,
+            audit: Arc::new(crate::audit::Audit::new(None)),
         };
+        let mut data = Data::new(workspace, std::sync::mpsc::channel().0, Vec::new());
+        data.greeting = None;
         data
     }
 
@@ -725,25 +768,46 @@ mod tests {
     }
 
     #[test]
-    fn another_terminal_channel_can_attach_once_the_first_closes() {
+    fn two_workspace_sessions_hold_two_terminals_each_and_take_only_one() {
         let (updates, _) = Waker::default().channel();
-        let registry = Registry::new(|_, _| Ok(super::super::terminal::registry::fake_pty()), updates);
-        let mut data = admitted(&registry, "session");
-        let mut rtc = rtc_with_test_cert();
-        let mut api = rtc.sdp_api();
-        let [first, early, second] = [wire::terminal::CHANNEL; 3].map(|label| api.add_channel(label.into()));
-        for (channel, allowed) in [(first, true), (early, false), (second, true)] {
-            assert_eq!(data.open_terminal(channel), allowed);
-            if allowed {
-                data.terminal.message(true, false, br#"{"t":"open","rows":24,"cols":80}"#.to_vec());
-            }
-            assert_eq!(registry.status().iter().filter(|kept| kept.attached).map(|kept| kept.id).collect::<Vec<_>>(), [1]);
-            if !allowed {
-                assert!(!data.close_terminal(early, Instant::now()));
-                assert!(data.close_terminal(first, Instant::now()));
+        let registry = Registry::new(|_, _| Ok(terminal::registry::fake_pty()), updates);
+        let mut sessions = [admitted(&registry, "first"), admitted(&registry, "second")];
+        let channels: Vec<_> = (0..2).map(|_| {
+            let mut rtc = rtc_with_test_cert();
+            let mut api = rtc.sdp_api();
+            (0..33).map(|_| api.add_channel(wire::terminal::CHANNEL.into())).collect::<Vec<_>>()
+        }).collect();
+        let open = |data: &mut Data, channel: ChannelId, message: Vec<u8>| {
+            data.terminals.get_mut(&channel).unwrap().message(true, false, message);
+        };
+        let new = || br#"{"t":"open","new":true,"rows":24,"cols":80}"#.to_vec();
+        for (data, ids) in sessions.iter_mut().zip(&channels) {
+            data.takeover = true;
+            for &channel in &ids[..2] {
+                assert!(data.open_terminal(channel));
+                open(data, channel, new());
             }
         }
-        assert_eq!(registry.status().len(), 1);
+        assert_eq!(registry.status().iter().filter(|kept| kept.attached).count(), 4);
+        let target = sessions[0].terminals[&channels[0][0]].id().unwrap();
+        let revision = sessions[1].lease.presentation().unwrap().terminals.into_iter()
+            .find(|terminal| terminal.status.id == target).unwrap().holder_rev.unwrap();
+        let take = channels[1][2];
+        assert!(sessions[1].open_terminal(take));
+        open(&mut sessions[1], take, serde_json::to_vec(&wire::terminal::Terminal::Open {
+            rows: 24, cols: 80, id: Some(target), take: Some(true), holder_rev: Some(revision),
+            new: None, group: None, replay_limit: None,
+        }).unwrap());
+        assert_eq!(sessions[1].terminals[&take].id(), Some(target));
+        assert_eq!(sessions[0].terminals[&channels[0][0]].id(), None);
+        assert!(sessions[0].close_terminal(channels[0][0], Instant::now()));
+        assert_eq!(registry.status().iter().filter(|kept| kept.attached).count(), 4);
+        assert_eq!(registry.status().iter().find(|kept| kept.id == target).unwrap().name, "browser");
+        assert!(sessions[1].terminals[&take].id().is_some());
+        for &channel in &channels[1][3..32] { assert!(sessions[1].open_terminal(channel)); }
+        assert!(!sessions[1].open_terminal(channels[1][32]));
+        sessions[1].ended(Reason::Left, None);
+        assert_eq!(registry.status().iter().filter(|kept| kept.attached).count(), 1);
     }
 
     #[test]
@@ -758,10 +822,12 @@ mod tests {
             let mut data = admitted(&registry, "session");
             let target = terminal::registry::seed_replay(&data.lease, b"");
             let mut port = FakePort::default();
+            let channel = rtc_with_test_cert().sdp_api().add_channel(wire::terminal::CHANNEL.into());
+            assert!(data.open_terminal(channel));
             if attached {
                 let open = Msg::Open { id: Some(target), rows: 24, cols: 80, new: None, take: None, holder_rev: None, group: None, replay_limit: None };
-                data.terminal.message(true, false, serde_json::to_vec(&open).unwrap());
-                data.terminal.pump(&mut port).unwrap();
+                data.terminals.get_mut(&channel).unwrap().message(true, false, serde_json::to_vec(&open).unwrap());
+                data.terminals.get_mut(&channel).unwrap().pump(&mut port).unwrap();
                 assert!(matches!(serde_json::from_slice::<Msg>(&port.writes[0].1).unwrap(),
                     Msg::Opened { id: Some(id), .. } if id == target));
                 port.writes.clear();
@@ -774,7 +840,7 @@ mod tests {
                 assert_eq!(serde_json::to_value(reply).unwrap(), json!({"t": "end-terminal-result", "id": id, "ok": ok}));
                 assert_eq!(data.lease.presentation().unwrap().terminals.is_empty(), ok);
             }
-            assert_eq!(data.terminal.pump(&mut port).unwrap(), attached);
+            assert_eq!(data.terminals.get_mut(&channel).unwrap().pump(&mut port).unwrap(), attached);
             if attached {
                 assert_eq!(port.writes, [(false, serde_json::to_vec(&Msg::Closed {}).unwrap())]);
             }
@@ -861,7 +927,7 @@ mod tests {
             let (mut greeted, mut opened) = (false, false);
             let mut result = None;
             let end = super::super::tests::exchange(|own| { data.own = own; data },
-                &["control", wire::terminal::CHANNEL], Duration::from_secs(8), |rtc, event| {
+                &["control"], Duration::from_secs(8), |rtc, event| {
                 match event {
                     Event::ChannelOpen(id, label) if label == "control" => {
                         control = Some(id);
@@ -869,9 +935,15 @@ mod tests {
                     }
                     Event::ChannelOpen(id, label) if label == wire::terminal::CHANNEL => terminal = Some(id),
                     Event::ChannelData(frame) if Some(frame.id) == control => {
-                        if let Control::Hello { caps, .. } = serde_json::from_slice(&frame.data).unwrap() {
-                            assert_eq!(caps.iter().any(|cap| cap == wire::caps::REPLAY_GZIP), host);
-                            greeted = true;
+                        match serde_json::from_slice(&frame.data).unwrap() {
+                            Control::Hello { caps, .. } => {
+                                assert_eq!(caps.iter().any(|cap| cap == wire::caps::REPLAY_GZIP), host);
+                                greeted = true;
+                            }
+                            Control::WorkspaceAccess { reason: None, .. } => {
+                                rtc.direct_api().create_data_channel(ChannelConfig { label: wire::terminal::CHANNEL.into(), ..Default::default() });
+                            }
+                            _ => {}
                         }
                     }
                     Event::ChannelData(frame) if Some(frame.id) == terminal && !frame.binary => {
@@ -917,7 +989,7 @@ mod tests {
             let mut replies = Vec::new();
             let set = Control::SetShell { seq: 7, id: "cmd".into() };
             let end = super::super::tests::exchange(|own| { data.own = own; data },
-                &["control", wire::terminal::CHANNEL], Duration::from_secs(8), |rtc, event| {
+                &["control"], Duration::from_secs(8), |rtc, event| {
                 match event {
                     Event::ChannelOpen(id, label) if label == "control" => {
                         control = Some(id);
@@ -927,6 +999,10 @@ mod tests {
                     Event::ChannelData(frame) if Some(frame.id) == control => {
                         let message: Value = serde_json::from_slice(&frame.data).unwrap();
                         match message["t"].as_str().unwrap() {
+                            "workspace-access" => {
+                                assert!(message.get("reason").is_none());
+                                rtc.direct_api().create_data_channel(ChannelConfig { label: wire::terminal::CHANNEL.into(), ..Default::default() });
+                            }
                             "terminal-list" => {
                                 let rows = message["terminals"].as_array().unwrap();
                                 initial_status = true;
