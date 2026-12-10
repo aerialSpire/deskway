@@ -19,7 +19,7 @@ import { noDesktop } from '../views/common.js';
 import { Computers } from './computers.js';
 import { firstLayout, sidebarScope, terminalComputer } from './layout.js';
 import { terminalId } from './terminal-ids.js';
-import { computerIcon, computerPicker, computerState } from './picker.js';
+import { computerIcon, computerPicker, computerState, computerTag, labelComputerTag } from './picker.js';
 import { terminalFiles } from './files.js';
 import { terminalSettings } from './settings.js';
 
@@ -90,10 +90,10 @@ export function mountTerminals({ account, observe, deps }) {
   root.append(titleBar);
   const settings = terminalSettings(source);
   shellView({ bar: titleBar, afterTabs: dragSpace, afterSettings: captionLine, settingsRows: settings.rows, root });
-  const files = terminalFiles({ source, root, signal, width: () => filesWidth, saveWidth: (width) => { filesWidth = width; save(); } });
+  const getComputer = (id) => source.computers.find((computer) => computer.id === id);
+  const files = terminalFiles({ source, root, signal, computer: getComputer, width: () => filesWidth, saveWidth: (width) => { filesWidth = width; save(); } });
   const emptyAccess = new WorkspaceAccessCard({ id: 'terminal-tool', unlock: (password) => source.link(selection).unlock(password) });
   $('pane-area').append(emptyAccess.el);
-  const getComputer = (id) => source.computers.find((computer) => computer.id === id);
   const withReady = () => source.computers.map(({ id, state }) => ({
     id, ready: state.state === 'ready' && !!source.link(id)?.channel?.snapshot,
   }));
@@ -214,15 +214,8 @@ export function mountTerminals({ account, observe, deps }) {
       return path && isReady(row) ? [...terminalPathActions.map(([action, label]) =>
         item(t(label), () => files.usePath(row, action, path))), menuSeparator()] : [];
     },
-    computerTag: () => h('span', { class: 'tag terminal-shell-tag pane-computer' }),
-    labelComputer(tag, row) {
-      const computer = getComputer(row?.computer);
-      const name = computer?.name ?? '';
-      if (tag.title !== name) {
-        tag.title = name;
-        tag.replaceChildren(svg(computerIcon(computer)), h('bdi', {}, name));
-      }
-    },
+    computerTag,
+    labelComputer: (tag, row) => labelComputerTag(tag, getComputer(row?.computer)),
     updatePane(pane, row) {
       const link = source.link(row?.computer);
       if (!link) return;

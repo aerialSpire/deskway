@@ -121,7 +121,7 @@ const BOXES = new Map(Object.entries({
   'view-segments': 'the session view switch', 'mousepad': 'the mouse panel', 'pad-scroll': 'the mouse panel',
   'pad-grip': 'a grip', 'compose-box': 'the compose box',
   'terminal-emulator': 'the xterm viewport and its history slider',
-  'text-box': 'the composing text over the picture', 'pane': 'a Deskway Shell pane',
+  'text-box': 'the composing text over the picture', 'pane': 'a Deskway Shell pane', 'shell-files': 'the files beside the panes, a card like them',
   '#pane-drop-preview': 'where a dragged Deskway Shell pane will land',
   '#pane-area': 'the recessed Deskway Shell tab view',
   'tab': 'a Deskway Shell tab', 'tab-rail': 'the capsule tab track shared by browser terminal views',

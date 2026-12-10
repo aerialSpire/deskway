@@ -90,7 +90,7 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
   assert.deepEqual(await page.eval('controllerShell.events.filter(([, m]) => m.t === "resolve-terminal-path").map(([pc, m]) => [pc, m.id, m.text])'),
     [['second', 1, '.']]);
   await capture(page, 'files');
-  await click(page, '.shell-files > header > button');
+  await click(page, '.shell-files > .pane-label > button');
 
   await click(page, '.tab[aria-selected="true"] .tab-close');
   await page.until('document.querySelectorAll(".tab").length === 1', 'tab released');

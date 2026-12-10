@@ -16,7 +16,7 @@
   --tab-feet: "";
   z-index: 1; height: var(--current-tab-height);
   border-radius: var(--r-pane) var(--r-pane) 0 0; color: var(--tab-page-ink);
-  box-shadow: var(--shadow-tab); clip-path: inset(-6px calc(-1 * var(--r-pane)) 0 calc(-1 * var(--r-pane)));
+  box-shadow: var(--shadow-tab); clip-path: inset(-10px calc(-1 * var(--r-pane)) 0 calc(-1 * var(--r-pane)));
 }
 .tab[aria-selected="false"] {
   height: calc(var(--current-tab-height) - 1px); margin-block-end: 1px; color: var(--ink);
@@ -76,12 +76,12 @@
   .tab-dragging .tabs > .tab { transition: none; }
 }
 .shell-view.pane-dragging :is(.group-sidebar-row, .group-sidebar-heading, .group-sidebar-terminal) { transition: none; }
-.shell-view :is(.pane, .group-sidebar-heading, .group-sidebar-chip, .terminal-summary-card, .group-sidebar-row:has(> .group-sidebar-terminal)) {
+.shell-view :is(.pane, .shell-files, .group-sidebar-heading, .group-sidebar-chip, .terminal-summary-card, .group-sidebar-row:has(> .group-sidebar-terminal)) {
   --shadow-shell-card: 0 1px 2px color-mix(in srgb, var(--shell-card-shadow-ink) 34%, transparent);
   border: 1px solid var(--shell-card-outline, transparent); border-radius: var(--r-pane);
   background: var(--shell-card-fill, transparent); box-shadow: var(--shadow-shell-card-state);
 }
-.shell-view :where(.pane, #tab-preview .group-sidebar-row, .terminal-summary-card, .group-sidebar-chip[aria-current="true"],
+.shell-view :where(.pane, .shell-files, #tab-preview .group-sidebar-row, .terminal-summary-card, .group-sidebar-chip[aria-current="true"],
     .group-sidebar-row:has(> .group-sidebar-terminal[aria-current="true"]),
     .group-sidebar-header[data-folded]),
 :where(:root:not([data-touch])) .shell-view :is(.group-sidebar-row:has(> .group-sidebar-terminal), .group-sidebar-chip):hover,
@@ -100,10 +100,12 @@
   display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) var(--s2);
   font-size: var(--fs-caption); background: var(--screen);
 }
-.shell-view .pane {
+.shell-view :is(.pane, .shell-files) {
   --shell-card-stroke: var(--dark-key-quiet);
   --shell-card-shadow-ink: var(--shell-black);
   --shell-card-base-fill: var(--screen);
+}
+.shell-view .pane {
   position: relative; color: var(--dark-ink);
   overflow: hidden; container: shell-pane / inline-size;
   --pane-glow: transparent;
@@ -173,8 +175,13 @@ html:has(.shell-view) { color-scheme: light; }
   --tab-page: var(--shell-gutter); --tab-page-ink: var(--dark-ink);
   --tab-hover-face: color-mix(in srgb, var(--frame) 45%, var(--surface));
 }
+/* What stands beside the tabs shares their middle. */
+.hbar > :is(.shell-brand, .shell-brand + .dropdown, #tab-picker), .hbar:has(.tab) > #add {
+  align-self: flex-end; margin-block-end: calc((var(--current-tab-height) - var(--h-compact)) / 2);
+}
+.shell-brand { height: var(--h-compact); }
 .hbar:has(.tab) > #add {
-  position: relative; align-self: flex-end; margin-block-end: calc((var(--current-tab-height) - var(--h-compact)) / 2);
+  position: relative;
   margin-inline-start: calc(-1 * var(--s1));
 }
 #add::before { inset-inline-start: calc(var(--s1) / 2 - var(--r-pane)); }
@@ -253,7 +260,7 @@ html:has(.shell-view) { color-scheme: light; }
 #pane-area[data-sidebar-motion] > #panes {
   flex: 0 0 var(--held-panes-width);
   /* Center in growing space. When the sidebar covers it, keep the right edge fixed. */
-  --pane-room: calc(100% - var(--held-panes-width));
+  --pane-room: calc(100% - var(--held-panes-width) - var(--side-card-width, 0px));
   margin-inline-start: min(var(--pane-room), calc(var(--pane-room) / 2));
 }
 #terminal-zoom-dock {
@@ -297,7 +304,9 @@ html:has(.shell-view) { color-scheme: light; }
 #group-sidebar-divider { position: absolute; inset-block: 0; inset-inline-end: 0; width: 5px; cursor: ew-resize; touch-action: none; }
 .group-sidebar-footer, .group-sidebar-row { display: flex; align-items: center; min-width: 0; }
 .group-sidebar-footer {
-  flex: none; justify-content: flex-end; gap: var(--s1); padding: var(--s1) var(--s2) var(--s3);
+  flex: none; justify-content: flex-end; gap: var(--s1);
+  /* The buttons end where the terminal cards do. */
+  padding: var(--s1) var(--s2) var(--terminal-card-gap);
 }
 #group-sidebar:not(.sidebar-compact) .group-sidebar-footer > #group-create { margin-inline-end: auto; }
 .sidebar-compact .group-sidebar-footer { flex-direction: column; padding-inline: 0; }
@@ -532,7 +541,7 @@ html:has(.shell-view) { color-scheme: light; }
 #group-sidebar :is(.group-sidebar-toggle, .group-sidebar-terminal, .group-sidebar-chip, .icon-button-compact):focus-visible {
   outline: 2px solid var(--sidebar-focus); outline-offset: -2px;
 }
-.pane-group { display: inline-flex; align-items: center; gap: var(--s1); min-width: 0; max-width: 28%; color: var(--dark-quiet); }
+.pane-group { display: inline-flex; align-items: center; gap: var(--s1); min-width: 0; max-width: 28%; color: var(--dark-quiet); font-size: var(--fs-mini); }
 .pane-group > .dot:not([data-color]) { background: currentColor; }
 .pane-group[hidden] { display: none; }
 #panes:has(.pane) {
@@ -558,16 +567,17 @@ html:has(.shell-view) { color-scheme: light; }
 #pane-area > .terminal-search { top: var(--s2); right: var(--s3); max-width: calc(100% - var(--s3)); }
 .split, .pane { display: flex; flex: 1; min-width: 0; min-height: 0; }
 .split.down, .pane { flex-direction: column; }
-.split > .gap { position: relative; flex: 0 0 var(--terminal-card-gap); cursor: ew-resize; touch-action: none; }
-.split > .gap::after {
+.split > .gap { position: relative; flex: 0 0 var(--terminal-card-gap); }
+:is(.split > .gap, .shell-files-divider) { cursor: ew-resize; touch-action: none; }
+:is(.split > .gap, .shell-files-divider)::after {
   content: ""; position: absolute; inset: 0 auto 0 50%; width: 1px; pointer-events: none;
   background: var(--pane-spectrum) 0 0 / 200% 200%;
   opacity: var(--seam-opacity, 0); transition: opacity .18s ease-out;
   animation: var(--seam-motion, none);
 }
 .split.down > .gap::after { inset: 50% 0 auto; width: auto; height: 1px; }
-:where(:root:not([data-touch])) .split > .gap:hover,
-.pane-dragging .split > .gap, .split > .gap:active {
+:where(:root:not([data-touch])) :is(.split > .gap, .shell-files-divider):hover,
+.pane-dragging .split > .gap, :is(.split > .gap, .shell-files-divider):active {
   --seam-opacity: .8; --seam-motion: var(--pane-prism-motion);
 }
 .down > .gap { cursor: ns-resize; }
@@ -578,7 +588,7 @@ html:has(.shell-view) { color-scheme: light; }
 }
 .pane-label .sidebar-badge { inset-inline-end: -1px; inset-block-end: -1px; width: var(--s2); height: var(--s2); }
 .pane-label .sidebar-badge :is(svg, .terminal-progress) { width: var(--s1); height: var(--s1); }
-.pane-label > :is(.pane-identity, .pane-group, .pane-shell) { translate: 0 1px; }
+.pane-label > :is(.pane-identity, .pane-group) { translate: 0 1px; }
 .pane-identity { display: flex; align-items: center; min-width: 0; }
 .pane-identity:has(.editing) { flex: 1; }
 .pane-title { min-width: 0; font-weight: 500; }
@@ -751,13 +761,12 @@ html:has(.shell-view) { color-scheme: light; }
 .shell-computer-heading > small { margin-inline-start: auto; color: var(--quiet); font-size: var(--fs-caption); }
 .sidebar-compact .shell-computer-heading { justify-content: center; padding: 0; }
 /* A pane's computer, then its shell: two small tags, the computer the brighter one. */
-.terminal-tool .pane-label > :is(.pane-computer, .pane-shell) {
-  display: inline-flex; align-items: center; gap: var(--s1); height: var(--s5); margin-inline-start: 0;
-  padding-inline: calc(var(--s1) * 1.5); translate: none;
-  color: var(--dark-quiet); background: var(--dark-key-quiet); font-size: var(--fs-caption);
+.pane-computer {
+  display: inline-flex; align-items: center; gap: calc(var(--s1) / 2); max-width: 30%; margin-inline-start: auto;
+  color: var(--dark-ink); background: var(--dark-hover);
 }
-.terminal-tool .pane-label > .pane-computer { max-width: 30%; margin-inline-start: auto; color: var(--dark-ink); background: var(--dark-hover); }
-.pane-computer > svg { flex: none; width: var(--fs-small); height: var(--fs-small); }
+.pane-computer + .pane-shell { margin-inline-start: 0; background: var(--dark-key-quiet); }
+.pane-computer > svg { flex: none; width: var(--fs-mini); height: var(--fs-mini); }
 .pane-computer > bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @container shell-pane (max-width: 480px) {
   .terminal-tool .pane-group { display: none; }
@@ -774,6 +783,18 @@ html:has(.shell-view) { color-scheme: light; }
 .shell-away-note { width: auto; max-width: 100%; }
 .terminal-tool .workspace-access { padding: var(--s3); z-index: 3; background: var(--screen); }
 
+/* The files beside the terminals are one more card among them, with the same heading. */
+.shell-files {
+  --surface: var(--screen); --btn-fs: var(--fs-caption);
+  position: relative; display: flex; flex-direction: column; flex: 0 0 var(--shell-files-width); min-width: 0;
+  margin: calc(var(--terminal-card-gap) + var(--workspace-top-overlap)) var(--terminal-card-gap) var(--terminal-card-gap) 0;
+  color: var(--ink);
+}
+#pane-area:has(> .shell-files:not([hidden])) { --side-card-width: calc(var(--shell-files-width) + var(--terminal-card-gap)); }
+.shell-view .shell-files > .pane-label { flex: none; background: none; cursor: default; }
+.shell-files-divider { position: absolute; z-index: 1; inset: 0 100% 0 auto; width: var(--terminal-card-gap); }
+.shell-files-content { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+
 [data-tab-style="window"] .hbar {
   padding-inline-start: calc(var(--overlay-x) + var(--s3));
   padding-inline-end: max(var(--s2), calc(100% - var(--overlay-x) - var(--overlay-width) + var(--s2)));
@@ -781,10 +802,10 @@ html:has(.shell-view) { color-scheme: light; }
 }
 [data-tab-style="window"] .hbar :is(button, .dropdown, .tab-rail) { -webkit-app-region: no-drag; app-region: no-drag; }
 [data-tab-style="window"][data-mac] .shell-brand { display: none; }
-[data-tab-style="window"] .hbar > :is(.shell-brand, .dropdown, #gear) {
+/* The gear stands with the system's buttons, and so does the picker beside the Mac's. */
+[data-tab-style="window"] .hbar > #gear, [data-tab-style="window"][data-mac] .hbar > .shell-brand + .dropdown {
   align-self: start; margin-block-start: max(0px, calc((max(var(--h-compact), var(--overlay-height)) - var(--h-compact)) / 2));
 }
-[data-tab-style="window"] .shell-brand { height: var(--h-compact); }
 /* The spectrum of the pane dividers flows along the view's top edge, below the system buttons. Its light
    rises and ends before the strip the browser draws. Only transforms move, so it costs no repaint. */
 [data-tab-style="window"]:not([data-mac]) .shell-caption-line {
@@ -829,10 +850,13 @@ html:has(.shell-view) { color-scheme: light; }
 }
 [data-tab-style="capsule"] .hbar { height: calc(var(--h-row) + var(--s2)); padding-block: var(--s2) var(--s1); }
 [data-tab-style="capsule"] .tab-rail {
-  align-self: center; overflow: clip; height: var(--current-tab-height);
+  align-self: center; height: var(--current-tab-height);
   border-radius: var(--r-shell-track); background: var(--shell-tab-track);
 }
-[data-tab-style="capsule"] .tabs { align-items: center; gap: 0; padding: 0; }
+/* Tabs scrolled out of sight end at the track's round ends. */
+[data-tab-style="capsule"] .tab-rail:is([data-before], [data-after]) { overflow: clip; }
+/* The strip scrolls, and so clips: it reaches past the track for the selected tab's shadow. */
+[data-tab-style="capsule"] .tabs { align-items: center; gap: 0; margin: calc(-1 * var(--s3)); padding: var(--s3); }
 [data-tab-style="capsule"] .tab-rail::before, [data-tab-style="capsule"] .tab-rail::after { display: none; }
 [data-tab-style="capsule"] .tab:is([aria-selected="true"], [aria-selected="false"]) {
   align-self: center; min-width: 0; max-width: 300px; height: var(--current-tab-height);
@@ -840,7 +864,7 @@ html:has(.shell-view) { color-scheme: light; }
   box-shadow: none; clip-path: none; color: var(--quiet); background: transparent;
 }
 [data-tab-style="capsule"] .tab[aria-selected="true"] {
-  background: var(--shell-tab-capsule); border-color: var(--line-strong); color: var(--ink); box-shadow: var(--shadow-card);
+  background: var(--shell-tab-capsule); border-color: var(--line-strong); color: var(--ink); box-shadow: var(--shadow-tab-capsule);
 }
 [data-tab-style="capsule"] .tab::after, [data-tab-style="capsule"] #add::before { display: none; }
 [data-tab-style="capsule"] .tab-title { display: flex; align-items: baseline; gap: var(--s1); translate: none; }
@@ -850,7 +874,7 @@ html:has(.shell-view) { color-scheme: light; }
 [data-tab-style="capsule"] .tab[aria-selected="false"]:not(:focus-within) .tab-close { visibility: hidden; }
 :where(:root:not([data-touch])) [data-tab-style="capsule"] .tab[aria-selected="false"]:hover .tab-close { visibility: visible; }
 [data-tab-style="capsule"] .hbar:has(.tab) > #add { align-self: center; margin: 0; }
-[data-tab-style="capsule"] .terminal-workspace { --workspace-top-overlap: 0; border: 0; }
+[data-tab-style="capsule"] .terminal-workspace { --workspace-top-overlap: 0px; border: 0; }
 [data-tab-style="capsule"] #pane-area { overflow: visible; border-radius: 0; }
 [data-tab-style="capsule"] #pane-area::after { display: none; }
 [data-tab-style="capsule"] #panes:has(.pane) { padding: var(--terminal-card-gap); mask-image: none; }

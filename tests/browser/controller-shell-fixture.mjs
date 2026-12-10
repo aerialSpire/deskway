@@ -22,7 +22,8 @@ let nextSession = 0;
 const peers = [];
 const encoder = new TextEncoder();
 const directory = { path: [btoa('projects'), btoa('deskway')], stamp: 'directory' };
-const file = { entry: { name: btoa('README.md'), kind: 'file', size: 13 }, stamp: 'file' };
+const entry = (name, kind, size) => ({ entry: { name: btoa(name), kind, size, modified: 1796870000, mode: 0o644, owner: 'deploy' }, stamp: name });
+const files = [entry('components', 'folder', 0), entry('hooks', 'folder', 0), entry('README.md', 'file', 13), entry('checkout-sheet.tsx', 'file', 8602), entry('payment-intent.ts', 'file', 1740)];
 
 function publish(host) {
   host.control.message({ t: Control.TERMINAL_LIST, rev: ++host.rev, epoch: 'fixture-host-run', more: false,
@@ -67,7 +68,7 @@ class Peer extends FakePeer {
           const { r, t } = message;
           if (t === 'places') channel.message({ t: 'places', r, items: [] });
           if (t === 'resolve-terminal-path') channel.message({ t: 'resolved-terminal-path', r, path: '/projects/deskway', kind: 'folder', size: 0, dir: directory });
-          if (t === 'list') channel.message({ t: 'listing', r, dir: directory, rows: [file], count: 1, roots: false });
+          if (t === 'list') channel.message({ t: 'listing', r, dir: directory, rows: files, count: files.length, roots: false });
         }
       });
     };

@@ -26,7 +26,7 @@ or shadow is written as a literal anywhere else.
 | Colour, lines | `--line` dividers, `--line-strong` control borders, `--hover` hover fill, `--press` pressed fill, `--scrim` behind dialogs |
 | Colour, meaning | `--accent` (+ `--accent-soft` fill, `--accent-line` border), `--ok` (+ `--ok-soft`), `--warn` (+ `--warn-soft`), `--danger` (+ `--danger-soft`, `--danger-line`), `--on-accent` text on filled colours, `--switch-off` |
 | Colour, over the remote picture | `--dark` panels, `--dark-solid` the keyboard, `--dark-ink`, `--dark-quiet`, `--dark-key`, `--dark-key-quiet`, `--dark-key-down`, `--dark-hover`, `--dark-press` |
-| Type | `--fs-caption` 12, `--fs-small` 13, `--fs-body` 14, `--fs-subtitle` 16, `--fs-title` 20, `--fs-display` 28. `--lh-body` 1.6, `--lh-tight` 1.4, `--lh-title` 1.25. Weights 300 (light titles and display type), `--w-text` 350 (body and secondary text), and 400 (headings, emphasis and buttons). `--fs-mini` 11 only where readings must fit and cannot wrap: the gauges on a computer card in a portrait window, and the session toolbar's buttons when its row is tight. Text the person sizes (terminal text, 8 to 32) is content, not interface. |
+| Type | `--fs-caption` 12, `--fs-small` 13, `--fs-body` 14, `--fs-subtitle` 16, `--fs-title` 20, `--fs-display` 28. `--lh-body` 1.6, `--lh-tight` 1.4, `--lh-title` 1.25. Weights 300 (light titles and display type), `--w-text` 350 (body and secondary text), and 400 (headings, emphasis and buttons). `--fs-tag` 10 only in the tags for a terminal's computer and shell. `--fs-mini` 11 in a pane heading's number and group, and where readings must fit and cannot wrap: the gauges on a computer card in a portrait window, and the session toolbar's buttons when its row is tight. Text the person sizes (terminal text, 8 to 32) is content, not interface. |
 | Spacing | `--s1` 4, `--s2` 8, `--s3` 12, `--s4` 16, `--s5` 20, `--s6` 24, `--s8` 32, `--s12` 48 |
 | Radius | `--r-inline-icon` 3 (inline icon buttons), `--r-control` 4 (buttons, inputs, switches, tags), `--r-box` 6 (cards, dialogs, menus, notices, panels); circles use `50%` |
 | Height | `--h-inline-icon` 18 (inline icon buttons), `--h-mini` 24 (buttons in note cards and the control strip), `--h-compact` 32 (in-row actions, the toolbar with a mouse), `--h-row` 40 (menu items), `--h-control` 44 (actions, inputs and dense rows, touch-sized), `--h-list` 64 (rows on pages), `--h-session-note` 28 (the session's note cards) |
@@ -239,8 +239,21 @@ window drag area.
 Ordinary tabs and app windows without the overlay use capsule tabs. A tab shows the focused
 terminal's title and folder. Its close button shows on the current tab and on hover. All four
 sides of the pane area use the same padding and make room for the focus glow. A disconnected
-pane dims its last screen and shows **Retry now**. The Files panel opens to the right and
-remembers its width.
+pane dims its last screen and shows **Retry now**.
+
+The files beside the terminals are one more card among the panes, with the same surface, corners, gap and
+heading in both themes: `data-surface="dark"` gives a part of a page the dark palette whatever the theme.
+Its left gap resizes it as the gap between two panes does, and its width is remembered.
+
+The file view is one component: a page in the remote session, a card beside terminals, a full page in portrait. It
+arranges itself by its own width (`data-narrow` below 560 px puts the path above the actions and a file's details
+under its name) and takes larger rows and targets with touch. Its colours come from the surface it stands on.
+
+Everything beside the tabs (mark, name, picker, **+**) shares the tabs' middle line in every window. Only the
+gear stands with the system's buttons. The sidebar's buttons end on the line where the terminal cards end.
+The tags for a pane's computer and shell are the smallest text of the interface (`--fs-tag`), the same in the
+heading and the sidebar. The selected tab stands out by a lit top edge and its own shadow
+(`--shadow-tab`, `--shadow-tab-capsule`).
 
 The globe on every browser top bar opens the language menu. Its accessible name includes the
 current language, and the menu lists each language in its own name. Panel and setup pass the host language catalog through `host/src/ui/lang.js` to the shared menu.

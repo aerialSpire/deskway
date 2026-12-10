@@ -10,6 +10,14 @@ export const computerState = ({ state }) => t({
   offline: 'status.offline', unavailable: 'terminal.computerUnavailable',
 }[state] ?? 'status.online');
 
+export const computerTag = () => h('span', { class: 'tag terminal-shell-tag pane-computer' });
+export function labelComputerTag(tag, computer) {
+  const name = computer?.name ?? '';
+  if (tag.title === name) return;
+  tag.title = name;
+  tag.replaceChildren(svg(computerIcon(computer)), h('bdi', {}, name));
+}
+
 export function computerPicker({ source, scope, focused, choose, select, target, start }) {
   const name = h('span', { class: 'tip-text' });
   const glyph = h('span', { class: 'shell-picker-icon' });

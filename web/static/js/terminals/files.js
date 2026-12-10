@@ -1,19 +1,20 @@
-import { h, iconButton, ICONS } from '../dom.js';
+import { byId, h, ICONS, svg } from '../dom.js';
 import { t } from '../i18n.js';
 import { dragDivider } from '../shell/drag.js';
+import { computerTag, labelComputerTag } from './picker.js';
 import { FileTransfers } from '../session/file-transfers.js';
 import { FilesView } from '../session/files-view.js';
 import { Progress } from '../session/progress.js';
 import { TerminalOffers } from '../session/terminal-offers.js';
 
-export function terminalFiles({ source, root, width, saveWidth, signal }) {
-  const title = h('bdi');
-  const close = iconButton(ICONS.close, { size: 'compact', 'aria-label': t('common.close'), onclick: hide });
+export function terminalFiles({ source, root, computer, width, saveWidth, signal }) {
+  const tag = computerTag();
+  const close = h('button', { class: 'btn on-dark icon inline', type: 'button', 'aria-label': t('common.close'), onclick: hide }, svg(ICONS.closeThin));
   const content = h('div', { class: 'shell-files-content' });
   const divider = h('div', { class: 'shell-files-divider', 'aria-hidden': 'true' });
-  const panel = h('aside', { class: 'shell-files', 'aria-label': t('files.label'), hidden: true },
-    divider, h('header', {}, h('span', {}, t('files.label')), title, close), content);
-  root.querySelector('.terminal-workspace').append(panel);
+  const panel = h('aside', { class: 'shell-files', 'data-surface': 'dark', 'aria-label': t('files.label'), hidden: true },
+    divider, h('header', { class: 'pane-label' }, h('span', { class: 'pane-title' }, t('files.label')), tag, close), content);
+  byId('pane-area').append(panel);
   const stack = h('div', { class: 'stack shell-notes' });
   root.append(stack);
   const note = new Progress(stack);
@@ -67,7 +68,7 @@ export function terminalFiles({ source, root, width, saveWidth, signal }) {
   function show(entry) {
     if (active !== entry) active?.files.show(false);
     active = entry;
-    title.textContent = entry.link.device.name;
+    labelComputerTag(tag, computer(entry.link.device.id));
     if (content.firstElementChild !== entry.files.el) content.replaceChildren(entry.files.el);
     panel.hidden = false;
     entry.files.show(true);

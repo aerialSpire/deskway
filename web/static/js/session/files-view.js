@@ -17,6 +17,7 @@ import { droppedTree, folderTargets, pickedTree } from './folder-upload.js';
 import { entryIcon } from './folder-picker.js';
 
 const button = (label, action) => h('button', { class: 'btn compact', type: 'button', onclick: action }, label);
+const NARROW = 560;
 const SORT_KEY = 'deskway.files.sort';
 const HIDDEN_KEY = 'deskway.files.hidden';
 const SORT_FIELDS = ['name', 'size', 'modified'];
@@ -68,6 +69,7 @@ export class FilesView {
       this.dir && this.transferable(this.selectedRows()) && item(t('files.compress'), () => this.actions.zip(this.selectedRows())),
       this.content?.ready && this.transferable(this.selectedRows()) && item(t('files.send'), () => sendToComputer(this, this.selectedRows())),
     ]);
+    this.menu.el.classList.add('files-menu');
     this.rows = h('div', { class: 'list plain', role: 'list' });
     this.tail = h('div', { 'aria-hidden': 'true' });
     this.empty = emptyState(t('files.empty'));
@@ -76,6 +78,9 @@ export class FilesView {
     this.el = h('section', { class: 'files-surface', 'aria-label': t('files.label'), hidden: true },
       h('div', { class: 'files-bar' }, this.breadcrumbs, this.upload, this.refresh, this.menu.el, this.picker),
       this.selection, this.notice, this.list);
+    // The view arranges itself by its own width, wherever it stands.
+    this.size = new ResizeObserver(([{ contentRect }]) => this.el.toggleAttribute('data-narrow', contentRect.width < NARROW));
+    this.size.observe(this.el);
     this.observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) this.next();
     }, { root: this.list, rootMargin: '120px' });
@@ -558,7 +563,8 @@ export class FilesView {
       h('div', { class: 'files-label' }, this.preview?.marker(managed) || entryIcon(entry.kind), label,
         target ? h('span', { class: 'files-target', title: target }, '→ ', h('bdi', {}, target)) : null),
       h('div', { class: 'files-meta' }, search ? [crumbs(path).map(({ label }) => label).join(' › '), ' · '] : null,
-        t(`files.kind.${entry.kind}`), ' · ', fmtSize(entry.size),
+        h('span', { class: 'files-kind ' + entry.kind }, t(`files.kind.${entry.kind}`), entry.kind === 'folder' ? '' : ' · '),
+        entry.kind === 'folder' ? null : fmtSize(entry.size),
         entry.modified === undefined ? null : [' · ', dateTimeText(entry.modified * 1000)]),
       h('div', { class: 'files-mode' },
         entry.attributes?.map((attribute) => t('files.attribute.' + attribute)).join(' · ')
@@ -672,6 +678,7 @@ export class FilesView {
   }
 
   destroy() {
+    this.size.disconnect();
     this.cancelSearch();
     this.clearSelection();
     this.editor.close({ discard: true });
