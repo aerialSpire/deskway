@@ -549,7 +549,7 @@ the resulting start leaves out earlier retained bytes, along with the attachment
 To request all retained history, the controller releases that attachment and reopens without
 `replay_limit`, with `take: true` and the attachment revision plus one for the release.
 To switch, the browser sends `close`, closes that channel and opens a fresh `terminal` channel on the
-same connection. The host accepts one `terminal` channel at a time from the seated session.
+same connection, within the per-session limit above.
 Binary messages carry raw bytes in both directions. `resize{rows, cols}`
 changes the attached PTY size. Ending the desk session, losing the terminal channel or
 sending `close` detaches the browser. An ICE restart on the same connection preserves its
@@ -558,11 +558,10 @@ attachment and credit.
 The host waits for the browser's control hello before sending its own. `opened` always
 carries the terminal's `id`.
 
-On a host with `desk` and `workspace` (Windows and macOS), a browser can send
-`open{id, take: true}` to take the shell from its holder at execution. The displaced attachment
-receives `detached{reason: "taken"}`, as does a browser whose terminal the computer takes. This
-ends only the attachment. The desk session, Files and active transfers
-continue. The new attachment receives any pending PTY output and exit code.
+A browser admitted to a `workspace` can send `open{id, take: true}` to take a shell from another
+browser. Handing a terminal between a browser and a pane at the computer also needs `desk`.
+The displaced attachment receives `detached{reason: "taken"}`. The session, Files and active
+transfers continue. The new attachment receives any pending PTY output and exit code.
 The authenticated terminal list includes each row's `holder_rev`. A take request after a refused
 return supplies the revision shown to the browser. A changed revision yields `error{why: "open"}`
 without displacing the current holder.
