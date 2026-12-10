@@ -66,3 +66,28 @@
 /* ---- Control strip: its buttons are mini buttons; the warning in its colour ---- */
 .host-overlay .warning { --btn-text: var(--warn); }
 .host-overlay #disable-remote { --btn-text: var(--accent); --btn-pad: 0; display: inline; min-height: 0; }
+
+/* Shell window frame, native caption buttons and resize strips. */
+html:has(body.windows) { background: var(--frame); }
+.host-terminal { --resize-strip: var(--s1); }
+.host-terminal.shell-view { --fs-shell-brand: calc(var(--fs-title) - var(--s1) / 2); }
+.mac .hbar { padding-right: var(--s3); }
+.pane-dragging #resize-strips > div { pointer-events: none; }
+:where(:root:not([data-touch])) .window-buttons #window-close:hover { background: var(--danger); color: var(--on-accent); }
+.host-terminal .window-buttons .btn.is-hovered { --control-motion: var(--motion-enter); }
+.hbar .window-buttons > button { color: var(--caption-icon-ink); }
+.windows:not(.maximized) { padding-block-start: var(--resize-strip); background: var(--frame); }
+#resize-strips { position: fixed; inset: 0; pointer-events: none; z-index: 3; }
+.maximized #resize-strips, body:has(dialog[open]) #resize-strips { display: none; }
+#resize-strips > div { position: absolute; pointer-events: auto; touch-action: none; }
+#resize-strips [data-direction="north"], #resize-strips [data-direction="south"] { inset-inline: var(--resize-strip); height: var(--resize-strip); }
+#resize-strips [data-direction="east"], #resize-strips [data-direction="west"] { inset-block: var(--resize-strip); width: var(--resize-strip); }
+#resize-strips [data-direction*="-"] { width: var(--resize-strip); height: var(--resize-strip); }
+#resize-strips [data-direction^="north"] { top: 0; }
+#resize-strips [data-direction^="south"] { bottom: 0; }
+#resize-strips [data-direction$="west"] { left: 0; }
+#resize-strips [data-direction$="east"] { right: 0; }
+#resize-strips [data-direction="north"], #resize-strips [data-direction="south"] { cursor: ns-resize; }
+#resize-strips [data-direction="east"], #resize-strips [data-direction="west"] { cursor: ew-resize; }
+#resize-strips [data-direction="north-east"], #resize-strips [data-direction="south-west"] { cursor: nesw-resize; }
+#resize-strips [data-direction="north-west"], #resize-strips [data-direction="south-east"] { cursor: nwse-resize; }

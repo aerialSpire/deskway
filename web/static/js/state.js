@@ -2,7 +2,7 @@
 // follow the server (list, detail, devices) and the account's own (account, members) register here
 // and are redrawn by `render`; the other views ('login', 'waiting', 'setup', 'session') draw themselves.
 import { socket } from './net.js';
-import { closeDialogs, dialogOpen } from './dialogs.js';
+import { closeDialogs, dialogOpen } from './views/page-dialogs.js';
 import { Signal } from './proto.js';
 
 export const state = {

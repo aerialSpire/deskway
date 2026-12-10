@@ -17,6 +17,8 @@ const chrome = process.env.CHROME || {
 
 export async function serveFixtures() {
   const files = new Map([
+    ['/components.html', fileURLToPath(new URL('./components.html', import.meta.url))],
+    ['/components-fixture.mjs', fileURLToPath(new URL('./components-fixture.mjs', import.meta.url))],
     ['/terminal.html', fileURLToPath(new URL('./terminal.html', import.meta.url))],
     ['/terminal-fixture.mjs', fileURLToPath(new URL('./terminal-fixture.mjs', import.meta.url))],
     ['/controller-shell-fixture.mjs', fileURLToPath(new URL('./controller-shell-fixture.mjs', import.meta.url))],
@@ -39,7 +41,7 @@ export async function serveFixtures() {
     if (url.pathname === '/controller-shell.html') {
       const page = await readFile(join(staticRoot, 'index.html'), 'utf8');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page
-        .replace('</head>', '<link rel="stylesheet" href="/shell.css"><link rel="stylesheet" href="/vendor/xterm.css"></head>')
+        .replace('</head>', '<link rel="stylesheet" href="/vendor/xterm.css"></head>')
         .replace('src="js/main.js"', 'src="/controller-shell-fixture.mjs"'));
       return;
     }
@@ -59,7 +61,7 @@ export async function serveFixtures() {
         ${url.searchParams.has('transfer') ? 'window.deskwayTransfer = true;' : ''}
         const LANGUAGES = ${lit(languages)};`;
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page.replace('<!--design-->', () => `<style>${design}\n${hostDesign}</style>`)
-        .replace('<!--page-->', () => `<script>${bridge}${pageScript}</script><script type="module">import { installFocusRule } from "./js/focus.js"; import { installClipTips } from "./js/views/tip.js"; installFocusRule(); installClipTips();</script><script type="module" src="./page-context.js"></script>`));
+        .replace('<!--page-->', () => `<script>${bridge}${pageScript}</script><script type="module">import { installFocusRule } from "./js/ui/focus.js"; import { installClipTips } from "./js/ui/tip.js"; installFocusRule(); installClipTips();</script><script type="module" src="./page-context.js"></script>`));
       return;
     }
     const native = url.pathname.match(/^\/host\/src\/ui\/((?:lang|page-context|window-buttons|terminal|shell-(?:bridge|chrome|settings))\.js)$/);
@@ -127,6 +129,19 @@ export async function launch(t, { webgl = false } = {}) {
   };
   return {
     page, loadHost,
+    async loadComponents({ lang, theme, width, height, touch }) {
+      const visit = new URL('components.html', url);
+      visit.searchParams.set('lang', lang);
+      visit.searchParams.set('run', ++loadNumber);
+      await page.send('Emulation.setEmulatedMedia', { features: [
+        { name: 'prefers-color-scheme', value: theme },
+        { name: 'prefers-reduced-motion', value: 'reduce' },
+      ] });
+      await page.metrics(width, height, touch);
+      await page.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
+      await page.send('Page.navigate', { url: visit.href });
+      await page.until('location.href === ' + lit(visit.href) + ' && !!window.components', 'component fixture');
+    },
     async loadTerminalTool(lang = 'en', { allHeld = false, portrait = false, example } = {}) {
       const visit = new URL('controller-shell.html', url);
       visit.searchParams.set('lang', lang);

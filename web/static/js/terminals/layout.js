@@ -1,4 +1,4 @@
-import { emptyLayout, reduceLayout } from '../shell/layout.js';
+import { emptyLayout, reduceLayout } from '../ui/terminal/shell/layout.js';
 import { terminalIdentity } from './terminal-ids.js';
 
 export function firstLayout(rows) {

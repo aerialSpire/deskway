@@ -2,7 +2,7 @@
 import { h } from '../dom.js';
 import { t } from '../i18n.js';
 import { CAPS, LATENCY_BARS_MS } from '../proto.js';
-import { tipText } from './tip.js';
+import { tipText } from '../ui/tip.js';
 
 export function latency(d) {
   const rtt = d.online ? d.vitals?.rtt : undefined;

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CAPS, CHANNEL, Control, PROTOCOL_VERSION, REASONS, Signal } from '../../web/static/js/proto.js';
-import { terminalProgress } from '../../web/static/js/terminal-groups.js';
+import { terminalProgress } from '../../web/static/js/ui/terminal/terminal-groups.js';
 import { Connection } from '../../web/static/js/session/connection.js';
 import { TerminalStream } from '../../web/static/js/session/terminal-stream.js';
 import { WorkspaceChannel } from '../../web/static/js/session/workspace-channel.js';
@@ -173,7 +173,7 @@ test('a missing workspace reply releases the request at its deadline', async (t)
 test('file relays open independent data links without readmission', async () => {
   globalThis.matchMedia = () => ({ matches: false });
   globalThis.document = { getElementById: () => null, addEventListener() {} };
-  const { openDestination } = await import('../../web/static/js/session/file-relay.js');
+  const { openDestination } = await import('../../web/static/js/views/session/file-relay.js');
   const env = fakeEnvironment();
   const device = pc('destination');
   const ready = [];

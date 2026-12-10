@@ -2,11 +2,7 @@
 import { CAPS, FileTransferMsg as Msg, FILE_TRANSFER_FRAME as FRAME, FILE_TRANSFER_HEADER as HEADER,
   FILE_TRANSFER_WINDOW as WINDOW, validate, CHANNEL } from '../proto.js';
 import { Credit } from './credit.js';
-import { chooseDownload } from './download-file.js';
-import { HAS_TOUCH } from '../env.js';
 import { readFileChunk } from './file-chunks.js';
-import { safeText } from './file-listing.js';
-import { TransferList } from './transfer-list.js';
 import { Sha256 } from './sha256.js';
 
 const CHUNK = FRAME - HEADER;
@@ -15,14 +11,9 @@ const sizeOk = (size) => Number.isSafeInteger(size) && size >= 0;
 let lastId = 0;
 
 export class FileTransfers {
-  constructor(stack, connected, update, uploaded, reopen, uploadManager) {
+  constructor({ connected, update, uploaded, reopen, uploadManager, downloadTarget, presentation = {} }) {
+    Object.assign(this, { connected, update, uploaded, reopen, uploadManager, downloadTarget, presentation });
     this.jobs = [];
-    this.connected = connected;
-    this.update = update;
-    this.uploaded = uploaded;
-    this.reopen = reopen;
-    this.uploadManager = uploadManager;
-    this.list = new TransferList(stack, this);
   }
 
   get ready() { return this.channel?.readyState === 'open' && this.connected(); }
@@ -49,13 +40,13 @@ export class FileTransfers {
   uploadTree(items, batch = {}) {
     if (!this.ready) return;
     for (const { path, file, stamp } of items) {
-      this.add({ path, file, stamp, name: safeText(file.name), size: file.size, direction: 'upload', batch });
+      this.add({ path, file, stamp, name: file.name, size: file.size, direction: 'upload', batch });
     }
     this.next();
   }
 
   download(path, entry, name, suggestedName, stamp, imageSize) {
-    const target = chooseDownload(suggestedName, globalThis, { shareSize: HAS_TOUCH ? imageSize : undefined })
+    const target = this.downloadTarget(suggestedName, imageSize)
       .catch((e) => e.name === 'AbortError' ? null : undefined);
     this.add({ path, entry, name, suggestedName, target, stamp, imageSize, direction: 'download' });
     this.next();
@@ -261,7 +252,7 @@ export class FileTransfers {
     if (this.current !== job || job.phase !== 'conflict') return;
     const batch = job.request.batch;
     const many = this.jobs.some((other) => other.phase === 'waiting' && other.request.batch === batch);
-    this.list.conflict(job, job.conflict, many, (choice, remember) => {
+    this.presentation.conflict?.(job, job.conflict, many, (choice, remember) => {
       if (this.current !== job || job.phase !== 'conflict') return;
       if (remember) batch.choice = choice;
       this.answerConflict(job, choice);
@@ -346,10 +337,10 @@ export class FileTransfers {
 
   moved(job, done) {
     job.done = done;
-    this.list.moved(job);
+    this.presentation.moved?.(job);
   }
 
-  render() { this.list.render(this.jobs, this.current); }
+  render() { this.presentation.render?.(this.jobs, this.current); }
 
   stop(job, problem = 'cancelled') {
     if (problem === 'cancelled' && job.saving) return;
@@ -363,7 +354,7 @@ export class FileTransfers {
     if (this.current !== job || job.problem) return;
     if (job.phase === 'preparing' && !job.accepted) { this.end(job, problem); return; }
     job.problem = problem;
-    this.list.closeConflict();
+    this.presentation.closeConflict?.();
     this.abortWriter(job);
     if (this.ready) this.sendStop(job);
     this.render();
@@ -384,7 +375,7 @@ export class FileTransfers {
 
   end(job, why) {
     if (this.current !== job) return;
-    this.list.closeConflict();
+    this.presentation.closeConflict?.();
     const { batch } = job.request;
     job.phase = 'ended';
     job.problem = why;
@@ -424,7 +415,7 @@ export class FileTransfers {
     const channel = this.channel;
     this.channel = null;
     channel?.close();
-    this.list.closeConflict();
+    this.presentation.closeConflict?.();
     if (this.current) this.current.phase = 'interrupted';
     this.render();
     this.update();

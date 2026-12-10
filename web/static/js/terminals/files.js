@@ -1,12 +1,14 @@
-import { byId, h, ICONS, svg } from '../dom.js';
+import { fileErrorText } from '../views/file-error.js';
+import { byId, h, svg } from '../dom.js';
+import { ICONS } from '../ui/controls.js';
 import { t } from '../i18n.js';
-import { dragDivider } from '../shell/drag.js';
+import { dragDivider } from '../ui/split-divider.js';
 import { pageBar } from '../ui/page-bar.js';
 import { computerTag, labelComputerTag } from './picker.js';
-import { FileTransfers } from '../session/file-transfers.js';
-import { FilesView } from '../session/files-view.js';
-import { Progress } from '../session/progress.js';
-import { TerminalOffers } from '../session/terminal-offers.js';
+import { fileTransferView } from '../views/session/transfer-list.js';
+import { FilesView } from '../views/session/files-view.js';
+import { Progress } from '../ui/progress.js';
+import { TerminalOffers } from '../views/session/terminal-offers.js';
 
 export function terminalFiles({ source, root, computer, width, saveWidth, signal, changed }) {
   const tag = computerTag();
@@ -58,8 +60,8 @@ export function terminalFiles({ source, root, computer, width, saveWidth, signal
     if (views.has(link)) return views.get(link);
     const connected = () => link.state.state === 'ready';
     let files;
-    const transfers = new FileTransfers(stack, connected, () => files.update(), (path) => files.uploaded(path),
-      () => sync(entry), () => files.manager?.ready ? files.manager : undefined);
+    const transfers = fileTransferView(stack, { connected, update: () => files.update(), uploaded: (path) => files.uploaded(path),
+      reopen: () => sync(entry), uploadManager: () => files.manager?.ready ? files.manager : undefined });
     files = new FilesView({ device: link.device, transfers, connected, hasCap: (cap) => link.channel?.caps?.has(cap) });
     const entry = { link, files, transfers };
     entry.offers = new TerminalOffers({ blocked: () => !connected(), files: () => files, device: link.device, stack, note: notify,
@@ -140,7 +142,7 @@ export function terminalFiles({ source, root, computer, width, saveWidth, signal
         try {
           const resolved = await entry.offers.resolveTerminalPath(row.number, '.');
           if (active === entry && openRequest === request) await entry.files.open(resolved.dir.path);
-        } catch (error) { if (active === entry && openRequest === request) entry.files.showNotice(error.message); }
+        } catch (error) { if (active === entry && openRequest === request) entry.files.showNotice(fileErrorText(error)); }
       });
     },
     async fileOffer(link, message) {

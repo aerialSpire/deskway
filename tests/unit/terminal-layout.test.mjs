@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyLayout, leaves, paneDivider, paneInDirection, reduceLayout } from '../../web/static/js/shell/layout.js';
-import { chord, defaults, preferences, shellSelection, shortcutFor } from '../../web/static/js/shell/settings.js';
+import { emptyLayout, leaves, paneDivider, paneInDirection, reduceLayout } from '../../web/static/js/ui/terminal/shell/layout.js';
+import { chord, defaults, preferences, shellSelection, shortcutFor } from '../../web/static/js/ui/terminal/shell/settings.js';
 import { firstLayout, sidebarScope, terminalComputer } from '../../web/static/js/terminals/layout.js';
 import { terminalId } from '../../web/static/js/terminals/terminal-ids.js';
 

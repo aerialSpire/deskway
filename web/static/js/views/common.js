@@ -1,10 +1,14 @@
 // Pieces every page shows (docs/design.md, Page structure): the top bar, the title, the way back,
 // a notice line, a computer's status and thumbnail, the language switcher, and a setting's row.
-import { isTypingPlace } from '../focus.js';
+import { isTypingPlace } from '../ui/focus.js';
 import { appearanceOptions, browserAppearance } from '../appearance.js';
-import { $app, h, svg, spinner, ICONS } from '../dom.js';
-import { dropdown, languageChoices } from './menu.js';
-import { gotIt, scanOpenDialog } from '../dialogs.js';
+import { pageHeading } from '../ui/page-bar.js';
+import { $app } from '../page-roots.js';
+import { h, svg } from '../dom.js';
+import { spinner, ICONS, notice } from '../ui/controls.js';
+import { dropdown, languageChoices } from '../ui/menu.js';
+import { gotIt } from '../views/page-dialogs.js';
+import { scanOpenDialog } from './scan-open.js';
 import { LANGS, currentLang, setLanguage, t, agoText } from '../i18n.js';
 import { CAPS, PROTOCOL_VERSION } from '../proto.js';
 import { state, backTo, render } from '../state.js';
@@ -70,17 +74,6 @@ export const topbar = (end, { redraw = render, signedIn = false, first = null } 
     languagePicker(redraw),
     end));
 
-// The mark goes back in history, or to the given page (the list by default).
-// `beside` follows the title and `end` sits at the far end of its row.
-export const heading = (title, { back = false, beside = null, end = null } = {}) =>
-  h('div', { class: 'heading' },
-    h('div', { class: 'heading-row' },
-      h('h1', {},
-        back ? h('button', { class: 'title-back', type: 'button', 'aria-label': t('nav.back'), onclick: () => backTo(...(back === true ? ['list'] : back)) }, svg(ICONS.titleBack)) : null,
-        h('span', { class: 'title-text' }, title)),
-      beside,
-      end ? h('div', { class: 'heading-end' }, end) : null));
-
 let headMark;
 let observedHead;
 let headStuck;
@@ -91,7 +84,8 @@ export function pageHead(menu, title, { redraw = render, sub = null, first = nul
   const mark = h('div', { 'aria-hidden': 'true' });
   const compact = headMark?.isConnected && headMark.getBoundingClientRect().top < 0;
   const head = h('div', { class: compact ? 'page-head stuck' : 'page-head' }, topbar(menu, { redraw, signedIn: true, first }),
-    title == null ? null : heading(title, options));
+    title == null ? null : pageHeading(title, { ...options,
+      onBack: options.back ? () => backTo(...(options.back === true ? ['list'] : options.back)) : null }));
   headStuck ??= new IntersectionObserver((entries) => {
     for (const entry of entries) {
       entry.target.nextElementSibling?.classList.toggle('stuck', !entry.isIntersecting && entry.boundingClientRect.top < 0);
@@ -114,7 +108,7 @@ export function pageHead(menu, title, { redraw = render, sub = null, first = nul
 export function redrawSinglePage(name, title, redraw, drawBody, { fallbackFocus, sticky = false } = {}) {
   const active = document.activeElement;
   const body = drawBody();
-  const header = sticky ? pageHead(null, t(title), { redraw }) : [topbar(null, { redraw }), heading(t(title))];
+  const header = sticky ? pageHead(null, t(title), { redraw }) : [topbar(null, { redraw }), pageHeading(t(title))];
   const page = h('div', { class: 'page single', 'data-page': name }, header, body);
   $app.replaceChildren(page);
   if (isTypingPlace(active) && body.contains(active)) active.focus();
@@ -134,17 +128,12 @@ export function translatedError() {
 }
 
 // A newer Deskway is on the server: reloading takes it.
-export const updateNote = () => (state.updateReady ? h('div', { class: 'notice', role: 'status' },
+export const updateNote = () => (state.updateReady ? notice([
   h('span', { class: 'dot accent', 'aria-hidden': 'true' }), h('span', { class: 'text' }, t('update.ready')),
-  h('button', { class: 'btn compact', onclick: () => location.reload() }, t('update.reload'))) : null);
+  h('button', { class: 'btn compact', onclick: () => location.reload() }, t('update.reload'))]) : null);
 
 // A line of state on a page that is still being brought up to date.
-export const staleNote = (key) => h('div', { class: 'notice', role: 'status' }, spinner(), h('span', { class: 'text' }, t(key)));
-
-// One setting: what it is, a line under it (text or an element), and its control at the end.
-export const settingRow = (label, sub, control) => h('div', { class: 'setting-row' },
-  h('div', {}, h('div', {}, label), sub === null || sub === undefined ? null : h('div', { class: 'sub' }, sub)),
-  control);
+export const staleNote = (key) => notice([spinner(), h('span', { class: 'text' }, t(key))]);
 
 export function thumbPlaceholder(d) {
   if (needsComputerUpdate(d)) return 'update.computerTitle';

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { crumbs, decodeName, displayName, entryActions, permissions } from '../../web/static/js/session/file-listing.js';
+import { crumbs, decodeName, displayName, entryActions, permissions } from '../../web/static/js/views/session/file-listing.js';
 
 const key = (name) => Buffer.from(name).toString('base64url');
 
@@ -9,8 +9,8 @@ globalThis.document = {
   createElement: () => ({ append() {}, addEventListener() {}, setAttribute() {} }),
 };
 globalThis.matchMedia = () => ({ matches: false });
-const { FilesView } = await import('../../web/static/js/session/files-view.js');
-const { FileEditor } = await import('../../web/static/js/session/file-editor.js');
+const { FilesView } = await import('../../web/static/js/views/session/files-view.js');
+const { FileEditor } = await import('../../web/static/js/views/session/file-editor.js');
 
 function filesView() {
   const entries = [];
@@ -181,9 +181,9 @@ test('an idle content stream releases its slot and a closed channel can reopen',
   first.open();
   const content = await opening;
   const idle = content.range('handle', 0, 16);
-  const rejected = assert.rejects(idle.read(), { message: 'files.contentTimeout' });
+  const rejected = assert.rejects(idle.read(), { why: 'timeout' });
   const next = content.range('handle', 16, 16);
-  const nextResult = assert.rejects(next.read(), { message: 'files.disconnected' });
+  const nextResult = assert.rejects(next.read(), { why: 'disconnected' });
   await Promise.resolve();
   t.mock.timers.tick(30_000);
   await rejected;

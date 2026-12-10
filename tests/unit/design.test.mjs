@@ -100,8 +100,9 @@ for (const [file, css] of sheets) {
 // (--btn-h, --btn-fs, --btn-pad, --btn-text) and set its text, but not draw it again.
 const HOMES = new Map([
   ...['btn', 'switch', 'menu-item', 'list', 'list-row', 'option', 'input', 'callout', 'status-row', 'empty',
-    'menu', 'dialog', 'tag', 'stepper', 'tip-surface'].map((name) => [name, 'web/static/design.css']),
-  ...['card', 'panel', 'note-card', 'toolbar'].map((name) => [name, 'web/static/style.css']),
+    'menu', 'dialog', 'tag', 'stepper', 'tip-surface', 'note-card'].map((name) => [name, 'web/static/design.css']),
+  ['terminal-search', 'web/static/shell.css'],
+  ...['card', 'panel', 'toolbar'].map((name) => [name, 'web/static/style.css']),
 ]);
 const LOOK = new Set(['background', 'background-color', 'border', 'border-color', 'border-radius', 'box-shadow', 'color']);
 // Places that draw a shared component differently on purpose, each with its reason.

@@ -2,8 +2,8 @@ import { browserAppearance } from '../appearance.js';
 import { h } from '../dom.js';
 import { t } from '../i18n.js';
 import { CAPS } from '../proto.js';
-import { shellChoiceRow, themeRow } from '../shell/settings-view.js';
-import { keyedViews, syncChildren } from '../dom-update.js';
+import { shellChoiceRow, themeRow } from '../ui/terminal/shell/settings-view.js';
+import { keyedViews, syncChildren } from '../ui/dom-update.js';
 
 export function terminalSettings(source) {
   const appearance = browserAppearance();

@@ -7,7 +7,7 @@ import { store } from './env.js';
 import { socket } from './net.js';
 import { state, setView, currentSession } from './state.js';
 import { openSession, press } from './views/takeover.js';
-import { Session } from './session/session.js';
+import { Session } from './views/session/session.js';
 import { Control } from './proto.js';
 import { locating } from './here.js';
 

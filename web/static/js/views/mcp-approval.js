@@ -1,4 +1,5 @@
-import { h, loading, copyText } from '../dom.js';
+import { h, copyText } from '../dom.js';
+import { loading } from '../ui/controls.js';
 import { t } from '../i18n.js';
 import { currentRoots } from '../controller-login.js';
 import { grantAI } from '../ai-grants.js';

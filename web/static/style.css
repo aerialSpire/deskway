@@ -24,11 +24,6 @@
 .gauge.unavailable .g-track { background: var(--line); }
 .g-status, .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* ---- Notice: one line of state, its dot, an optional action ---- */
-.notice { display: flex; align-items: center; gap: var(--s2); color: var(--quiet); font-size: var(--fs-small); line-height: var(--lh-tight); }
-.notice > .text { flex: 1; min-width: 0; }
-.notice > .btn { flex: none; }
-
 .code {
   margin-top: var(--s3); font: 400 var(--fs-display)/var(--lh-title) var(--font-mono);
   letter-spacing: .08em; font-variant-numeric: tabular-nums; color: var(--ink);
@@ -37,11 +32,6 @@
 /* ---- QR code ---- */
 .qr { margin: var(--s4) auto 0; width: min(100%, 180px); aspect-ratio: 1; padding: var(--s2); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--dark-ink); }
 .qr svg { width: 100%; height: 100%; display: block; }
-
-.menu.floating-menu { position: fixed; inset: auto; overflow: auto; }
-
-.menu-head { padding: var(--s2) var(--s3); display: flex; flex-direction: column; font-weight: 400; line-height: var(--lh-tight); }
-.menu-head span { color: var(--quiet); font-size: var(--fs-caption); font-weight: var(--w-text); }
 
 .bar-btn > .bar-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name-btn > svg { flex: none; }
@@ -70,8 +60,6 @@ html[data-own-launch] #own-launch {
 }
 .own-launch-status { color: var(--dark-quiet); font-size: var(--fs-small); }
 
-.copyable-code { display: block; margin-top: var(--s1); padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-control); background: var(--surface); font: 400 var(--fs-caption)/var(--lh-body) var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-
 /* ---- Pages: a top bar, the title, the content, top aligned ---- */
 .page { --page-gutter: var(--s8); max-width: 1280px; margin: 0 auto; padding: var(--s6) var(--page-gutter) var(--s12); }
 .page-head {
@@ -79,31 +67,9 @@ html[data-own-launch] #own-launch {
   margin-inline: calc(-1 * var(--page-gutter)); padding-inline: var(--page-gutter);
 }
 .page-head.stuck { padding-bottom: var(--s2); border-bottom: 1px solid var(--line); box-shadow: var(--shadow-card); }
-.page-head.stuck .heading { margin-top: 0; }
-.page-head.stuck h1 { font-size: var(--fs-title); }
-@media (orientation: landscape) {
-  .page-head.stuck { padding-bottom: var(--s3); }
-}
-/* Its buttons' words end where the page's content ends, as the title's ⋯ does (.heading-end). */
-.topbar-end { min-width: 0; display: flex; align-items: center; gap: var(--s2); margin-right: calc(-1 * var(--s3)); }
-.topbar-end > .dropdown:has(> .name-btn) { min-width: 0; }
-:root:not([data-theme="dark"]) .theme-btn > svg:last-child,
-:root[data-theme="dark"] .theme-btn > svg:first-child { display: none; }
-.heading { margin-top: var(--heading-top, var(--s5)); }
-.heading-row { display: flex; align-items: baseline; gap: var(--s4); }
-.heading h1 { min-width: 0; display: flex; align-items: baseline; font-size: var(--fs-display); line-height: var(--lh-title); letter-spacing: -.01em; }
-/* One line (docs/design.md, Words): a name too long ends in …; the way back before it stays whole. */
-.heading .title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.heading-end { flex: none; margin-left: auto; align-self: center; }
-.page-head + .computer-status { margin-top: var(--s1); }
+.page-head.stuck .page-head + .computer-status { margin-top: var(--s1); }
 .home-count { margin-top: var(--s3); color: var(--quiet); font-size: var(--fs-small); }
 .home-count + .grid { margin-top: var(--s4); }
-.menu-label { padding: var(--s2) var(--s3) var(--s1); color: var(--quiet); font-size: var(--fs-caption); line-height: var(--lh-tight); }
-/* The way back sits on the title's baseline. Its hit area extends into the left gutter. */
-.title-back { position: relative; display: inline-block; margin-right: var(--s2); padding: 0; border: 0; background: transparent; color: inherit; vertical-align: baseline; }
-.title-back svg { display: block; width: .4em; height: .66em; }
-.title-back::after { content: ""; position: absolute; right: 0; top: 50%; width: var(--h-control); height: var(--h-control); transform: translateY(-50%); }
-:where(:root:not([data-touch])) .title-back:hover { color: var(--accent); }
 .lead { margin-top: var(--s2); max-width: var(--w-prose); color: var(--quiet); }
 .hint { color: var(--quiet); }
 .copy-page-link { margin-block-start: var(--s3); }
@@ -389,20 +355,6 @@ html[data-own-launch] #own-launch {
   position: relative; flex: 1; min-height: 0; background: var(--screen); overflow: hidden;
   touch-action: none; cursor: default; outline: none;
 }
-/* The workspace refusal shares the stage in both orientations. */
-.workspace-access {
-  position: absolute;
-  inset: 0;
-  overflow: auto;
-  display: grid;
-  place-items: safe center;
-  padding: calc(var(--s12) + var(--s5)) var(--s4) var(--s4);
-}
-.workspace-access[hidden] { display: none; }
-.workspace-access-body, .workspace-access > p { width: min(100%, 400px); }
-.workspace-access-body, .workspace-access form { display: grid; gap: var(--s3); }
-.workspace-access :is(h2, p) { margin: 0; }
-
 .stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transform-origin: 0 0; pointer-events: none; }
 .terminal-stage { touch-action: pan-y; }
 .terminal-surface { position: absolute; inset: 0; display: flex; flex-direction: column; margin: var(--s2); overflow: hidden; font-size: var(--fs-body); }
@@ -579,6 +531,8 @@ html[data-own-launch] #own-launch {
   flex: 0 1 auto; min-height: calc(var(--h-compact) + var(--s1) + var(--h-session-note));
 }
 .transfer-list.expanded > div { max-height: 35dvh; overflow-y: auto; }
+.transfer-list .note-card .x-name { flex: 1 1 12ch; }
+.transfer-list .x-detail { min-width: 0; white-space: normal; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 
 
 /* Toolbar: one height for everything in it, larger only where fingers are the pointer. */
@@ -595,19 +549,9 @@ html[data-own-launch] #own-launch {
 }
 @media (pointer: coarse) { .toolbar { --btn-h: var(--h-control); } }
 .toolbar.shown { transform: translate(-50%, 0); visibility: visible; transition: transform .18s ease; }
-.toolbar-tab {
-  position: absolute; z-index: 8; top: env(safe-area-inset-top); left: 50%; width: 64px; height: var(--s4); transform: translateX(-50%);
-  padding: 0; border: 0; border-radius: 0 0 var(--r-box) var(--r-box); background: var(--dark-key-down); cursor: pointer;
-}
-/* The bar or its tab: never both. */
-.shown + .toolbar-tab { visibility: hidden; }
-:where(:root:not([data-touch])) .toolbar-tab:hover { background: var(--dark-quiet); }
 /* An AI client controlling the computer too: the tab grows to say who, in the accent, always in sight. */
 .toolbar-tab.ai { width: auto; max-width: 70vw; height: auto; min-height: var(--s4); padding: var(--s1) var(--s3); background: var(--accent-on-dark); color: var(--dark-ink); font-size: var(--fs-caption); line-height: var(--lh-title); }
 .toolbar-tab .tab-ai { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* A finger finds the tab in a 44 high band below the screen's edge; it looks no larger. Touch only:
-   a mouse resting there would pull the toolbar out. */
-@media (pointer: coarse) { .toolbar-tab::after { content: ""; position: absolute; inset: 0 -10px auto; height: 44px; } }
 :where(:root:not([data-touch])) .toolbar-tab.ai:hover { background: var(--accent-on-dark); filter: brightness(1.08); }
 /* All in one row, never wrapped: the computer's name gives way first. */
 .tool-main { display: flex; align-items: center; gap: var(--s1); min-width: 0; }
@@ -696,39 +640,6 @@ html[data-own-launch] #own-launch {
 .clip-actions .btn, .connection-actions .btn { flex: 1 1 auto; }
 .connection-actions { padding-top: var(--s2); }
 
-/* Notes over the picture: one card each in the stack at the top right; a transfer's progress
-   fills it from the left. */
-.note-card {
-  --p: 0%; position: relative; display: flex; align-items: center; gap: var(--s2); min-height: var(--h-session-note);
-  padding: var(--s1) var(--s3); border-radius: var(--r-box); background: linear-gradient(to right, var(--dark-accent) var(--p), var(--dark) var(--p));
-  color: var(--dark-ink); font-size: var(--fs-small); line-height: var(--lh-tight); box-shadow: var(--shadow-float);
-}
-.note-card:has(> .btn:last-child) { padding-inline-end: var(--s1); }
-.note-card.ok { background: var(--dark-ok); }
-.note-card.bad { background: var(--dark-warn); }
-.note-card.warn { color: var(--warn-on-dark); }
-.note-card > .text { flex: 1; min-width: 0; }
-.note-card .spinner { border-color: var(--dark-key); border-top-color: var(--dark-ink); }
-.note-card > .text :is(.x-name, .x-detail) { display: block; white-space: normal; overflow-wrap: anywhere; }
-.note-card .x-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.transfer-list .note-card .x-name { flex: 1 1 12ch; }
-.transfer-list .x-detail { min-width: 0; white-space: normal; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.x-thumb { flex: none; width: var(--h-session-note); height: var(--h-session-note); object-fit: cover; border-radius: var(--r-control); }
-.note-card .x-pct { font-variant-numeric: tabular-nums; }
-.note-card .x-more { opacity: .8; }
-.note-card > .btn { flex: none; }
-:is(.stage, .terminal-surface, .pane-body) > .terminal-opening {
-  position: absolute; z-index: 6; top: 50%; left: 50%; transform: translate(-50%, -50%);
-  width: max-content; max-width: calc(100% - var(--s4)); pointer-events: none;
-}
-.terminal-opening-body .terminal-create { flex-wrap: wrap; }
-.terminal-opening-body .terminal-create > .btn { flex: none; white-space: nowrap; pointer-events: auto; }
-.terminal-opening-body { min-width: 0; display: grid; gap: var(--s1); }
-.terminal-opening-body > small { color: var(--dark-quiet); }
-.terminal-opening-body > progress { width: 100%; accent-color: var(--dark-ink); }
-.pane-body > .pane-terminal-notes { --stack-top: var(--s2); z-index: 3; }
-.stack > .terminal-load-earlier { width: auto; padding-inline: var(--s1); }
-
 /* The remote pointer, drawn over the video on touch screens; a light outline keeps a black
    pointer visible on dark backgrounds. */
 .rcursor { position: absolute; left: 0; top: 0; pointer-events: none; image-rendering: auto; filter: drop-shadow(0 0 1px rgba(255, 255, 255, .9)) drop-shadow(0 1px 2px rgba(0, 0, 0, .35)); will-change: transform; }
@@ -759,7 +670,7 @@ html[data-own-launch] #own-launch {
 /* The on-screen keyboard: a whole computer keyboard across the bottom. A documented exception
    (docs/design.md): it keeps a keyboard's own proportions. */
 .keypad { position: fixed; z-index: 30; display: flex; flex-direction: column; gap: 4px; padding: 5px 4px calc(5px + env(safe-area-inset-bottom)); box-shadow: 0 -2px 10px rgba(0, 0, 0, .25); touch-action: none; }
-.keypad, .compose-box { background: rgb(var(--dark-base)); }
+.keypad { background: rgb(var(--dark-base)); }
 .kb-row { display: flex; gap: 4px; }
 /* The compact keyboard stays above the system input method. */
 .keypad:is(.ime, .collapsed) .kb-row { display: none; }
@@ -860,47 +771,6 @@ html[data-own-launch] #own-launch {
 .terminal-create > .btn { flex: 1; }
 .terminal-tools { flex-wrap: wrap; }
 .terminal-tools .stepper { margin-inline-start: auto; }
-.compose-box { position: absolute; display: grid; gap: var(--s2); margin: var(--s2); padding: var(--s2); border-radius: var(--r-box); }
-.compose-box[hidden] { display: none; }
-.compose-box textarea { width: 100%; min-height: 0; max-height: 22dvh; resize: vertical; font-size: var(--fs-subtitle); }
-.compose-box textarea::placeholder {
-  font-size: var(--fs-body); color: color-mix(in srgb, var(--dark-quiet) 86%, transparent); opacity: 1;
-}
-.compose-actions { display: flex; gap: var(--s2); }
-.btn.compose-close { flex: none; width: var(--btn-h, var(--h-compact)); margin-inline-end: auto; padding: 0; }
-
-/* Keep xterm's canvas and decoration layers below the terminal tools. */
-.pane-body > [data-terminal-touch] { touch-action: none; }
-.terminal-emulator { flex: 1; min-height: 0; touch-action: none; isolation: isolate; }
-/* Keep the box measurable for fitting, and outside the surface so xterm pauses rendering. */
-:is(.terminal-emulator, .pane-body > .emulator).pending { transform: translateX(calc(100% + 1px)); }
-:is(.terminal-emulator, .pane-body > .emulator).unrendered { visibility: hidden; }
-/* Paint the terminal's own draggable slider and keep it visible when viewing earlier output. */
-:is(.terminal-emulator, .pane-body > [data-terminal-touch]) .xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
-  border-inline: calc(var(--s1) + 2px) solid transparent; border-radius: var(--r-box);
-  background: var(--accent-on-dark) padding-box;
-}
-:is(.terminal-surface, .pane-body):has(> .terminal-bottom:not([hidden])) .xterm-scrollable-element > .scrollbar.vertical.invisible {
-  opacity: 1; pointer-events: auto; z-index: 11;
-}
-@media (pointer: coarse) { .terminal-search .input { font-size: var(--fs-subtitle); } }
-.terminal-selection {
-  position: absolute; z-index: 4; inset: 0; display: flex; flex-direction: column; align-items: flex-start;
-  gap: var(--s2);
-}
-.terminal-selection-text {
-  position: relative; flex: 1; min-height: 0; max-width: 100%; overflow: hidden auto; scrollbar-width: none; margin: 0;
-  white-space: pre; direction: ltr; letter-spacing: 0; font-kerning: none; font-variant-ligatures: none; touch-action: pan-y; overflow-anchor: none;
-}
-.terminal-selection-content { display: block; position: relative; }
-.terminal-selection-row { position: absolute; inset-inline: 0; height: 1lh; overflow: clip; }
-.terminal-selection-cell { display: inline-block; vertical-align: top; letter-spacing: normal; }
-.terminal-selection-actions { align-self: flex-end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); }
-.terminal-send-note .terminal-send-files { display: grid; gap: var(--s1); max-height: 7rem; overflow: auto; white-space: normal; overflow-wrap: anywhere; }
-.terminal-bottom { position: absolute; z-index: 2; right: var(--s3); bottom: var(--s3); }
-.menu.terminal-url-menu { z-index: 3; top: auto; right: auto; max-width: min(22rem, 100%); }
-.terminal-url-destination { padding: var(--s2) var(--s3); color: var(--quiet); font-size: var(--fs-caption); overflow-wrap: anywhere; }
-
 .terminal-tool-entry { gap: var(--s2); white-space: nowrap; }
 .terminal-tool-entry .chrome-icon { width: var(--h-inline-icon); height: var(--h-inline-icon); }
 @media (orientation: portrait) { .terminal-tool-entry > span { display: none; } }
@@ -955,12 +825,6 @@ html[data-own-launch] #own-launch {
 :root[data-touch] .terminal-tool:not([data-portrait-view]) .tab { min-height: var(--h-control); }
 :root[data-touch] .terminal-tool .toolbar-tab::after { content: ""; position: absolute; inset: 0 calc(-1 * var(--s2)) auto; height: var(--h-control); }
 
-:is(.terminal-portrait-home, .terminal-portrait-overview) {
-  position: absolute; z-index: 4; inset: 0;
-  display: flex; flex-direction: column; min-height: 0; background: var(--ground);
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
-}
-.terminal-portrait-back > svg { width: var(--s3); height: var(--s4); }
 .terminal-portrait-home > .input { margin: var(--s1) var(--s3); min-width: 0; }
 .terminal-portrait-scroll {
   flex: 1; overflow: auto; padding: 0 var(--s3) calc(var(--h-control) + 2 * var(--s4));
@@ -1024,9 +888,6 @@ html[data-own-launch] #own-launch {
 /* A single control fills its capsule when chosen. */
 .terminal-portrait-pill:has(> .btn:only-child) { padding-inline: 0; }
 .terminal-portrait-pill .dot { position: absolute; inset: var(--s2) var(--s2) auto auto; }
-.terminal-portrait-menu .menu-item { min-height: var(--h-control); overflow-wrap: anywhere; }
-.terminal-portrait-menu > .stepper { padding: var(--s1) var(--s3); justify-content: space-between; }
-.terminal-portrait-menu > .stepper .btn { --btn-h: var(--h-control); }
 .terminal-portrait-controls [data-filtered] { --btn-text: var(--accent); }
 .terminal-portrait-title {
   position: absolute; z-index: 9; inset: env(safe-area-inset-top) env(safe-area-inset-right) auto env(safe-area-inset-left);
@@ -1052,34 +913,6 @@ html[data-own-launch] #own-launch {
 .terminal-portrait-open-strip { min-width: 0; overflow: auto; scrollbar-width: none; }
 .terminal-portrait-open-strip .sidebar-app-icon { --row-fill: var(--dark-solid); }
 .terminal-tool[data-keyboard-open] .terminal-portrait-tray { display: none; }
-
-.terminal-portrait-tiles {
-  display: grid; flex: 1; align-content: start; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4) var(--s3);
-  padding: var(--s2) var(--s3) var(--s4); min-height: 0; overflow: auto; touch-action: pan-y;
-}
-.terminal-portrait-tile { display: flex; flex-direction: column; align-items: stretch; min-width: 0; padding: 0; }
-.terminal-portrait-picture {
-  position: relative; display: grid; place-items: center; aspect-ratio: 3 / 4; overflow: hidden;
-  border: 1px solid var(--line-strong); border-radius: var(--r-box); background: var(--shell-screen); color: var(--dark-quiet);
-}
-.terminal-portrait-tile[aria-current="true"] .terminal-portrait-picture { outline: 2px solid var(--accent); outline-offset: 2px; }
-.terminal-portrait-picture > pre {
-  position: absolute; inset: var(--s2); margin: 0; font-family: var(--font-mono); font-size: var(--fs-caption);
-  color: var(--dark-ink); text-align: start; transform-origin: top left; scale: .5;
-}
-.terminal-portrait-picture > span { display: grid; place-items: center; gap: var(--s2); padding: var(--s2); font-size: var(--fs-caption); }
-.terminal-portrait-caption { display: flex; align-items: center; gap: var(--s2); min-width: 0; padding-inline: calc(var(--s1) / 2); text-align: start; font-size: var(--fs-item); }
-.terminal-portrait-caption .sidebar-app-icon { width: var(--h-inline-icon); height: var(--h-inline-icon); --row-fill: var(--ground); }
-.terminal-portrait-caption .sidebar-badge { width: 10px; height: 10px; }
-.terminal-portrait-caption .sidebar-badge :is(svg, .terminal-progress) { width: 6px; height: 6px; }
-.terminal-portrait-overview-footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2);
-  padding: var(--s2) var(--s3) max(var(--s2), env(safe-area-inset-bottom) - var(--s3));
-}
-.terminal-portrait-overview-footer > .dropdown { max-width: 100%; }
-.terminal-portrait-overview-footer .picker { max-width: 100%; --btn-pad: var(--s2); }
-.terminal-portrait-pages { display: flex; flex: 1; justify-content: end; overflow-x: auto; }
-.terminal-portrait-page-dot::before { content: ""; width: var(--s2); height: var(--s2); border-radius: 50%; background: var(--faint); }
-.terminal-portrait-page-dot[aria-pressed="true"]::before { background: var(--accent); }
 
 .terminal-tool[data-portrait-view] .shell-files {
   position: absolute; z-index: 20; inset: 0; margin: 0; border: 0; border-radius: 0; --shell-card-base-fill: var(--surface); --shadow-shell-card: none;

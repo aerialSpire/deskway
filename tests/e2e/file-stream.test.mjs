@@ -166,7 +166,7 @@ export const area = {
         rows: [{ entry, stamp: 'file', preview: 'text' }], volume: { label: 'C:', free: 123, total: 456 } }),
     };
     await page.eval(`(async () => {
-      const { FilesView } = await import('/js/session/files-view.js');
+      const { FilesView } = await import('/js/views/session/files-view.js');
       const replies = ${lit(replies)};
       class Channel extends EventTarget {
         constructor(label) { super(); this.label = label; this.readyState = 'open'; }

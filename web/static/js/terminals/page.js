@@ -1,19 +1,21 @@
-import { $app, byId as $, computerIcon, copyText, h, ICONS, spinner, svg, visibleArea } from '../dom.js';
+import { $app } from '../page-roots.js';
+import { byId as $, copyText, h, svg, visibleArea } from '../dom.js';
+import { computerIcon, ICONS, spinner } from '../ui/controls.js';
 import { CONTROLLER_MAC, standalone, store, windowControlsOverlay } from '../env.js';
-import { gotIt, nameDialog } from '../dialogs.js';
+import { gotIt, nameDialog } from '../views/page-dialogs.js';
 import { t } from '../i18n.js';
 import { observeDevices, ownWindowHistory, setView, state } from '../state.js';
 import { openComputerWindow, pageUrl } from '../windows.js';
 import { connectionDeps } from '../session/connection-deps.js';
-import { WorkspaceAccessCard } from '../session/workspace-access.js';
-import { terminalUrl } from '../session/terminal-interaction.js';
-import { terminalPath, terminalPathActions } from '../session/terminal-path.js';
-import { noteButton, noteCard } from '../session/progress.js';
-import { shellWorkspace } from '../shell/workspace.js';
-import { endTerminalQuestion, shellView, takeQuestion } from '../shell/view.js';
-import { alignTabs } from '../shell/tabs.js';
-import { terminalNumber, terminalTitle } from '../shell/card.js';
-import { menuSeparator } from '../views/menu.js';
+import { WorkspaceAccessCard } from '../ui/terminal/workspace-access.js';
+import { terminalUrl } from '../ui/terminal/terminal-interaction.js';
+import { terminalPath, terminalPathActions } from '../ui/terminal/terminal-path.js';
+import { noteButton, noteCard } from '../ui/progress.js';
+import { shellWorkspace } from '../ui/terminal/shell/workspace.js';
+import { endTerminalQuestion, shellView, takeQuestion } from '../ui/terminal/shell/view.js';
+import { alignTabs } from '../ui/terminal/shell/tabs.js';
+import { terminalNumber, terminalTitle } from '../ui/terminal/shell/card.js';
+import { menuSeparator } from '../ui/menu.js';
 import { noDesktop } from '../views/common.js';
 import { Computers } from './computers.js';
 import { firstLayout, sidebarScope, terminalComputer } from './layout.js';
@@ -25,7 +27,6 @@ import { terminalInput } from './input.js';
 import { portraitPages } from './portrait/page.js';
 
 let mounted;
-const stylesheets = ['../../shell.css', '../../vendor/xterm.css'];
 const reserved = /^(?:Ctrl\+(?:Tab|Digit[0-9]|Equal|Minus|Shift\+(?:Tab|Key[BCTW]|PageUp|PageDown))|Meta\+(?:Digit[0-9]|Key[DTW]|Equal|Minus|Comma|Shift\+(?:BracketLeft|BracketRight|KeyD))|Alt\+(?:ArrowLeft|ArrowRight|F4|Meta\+KeyW))$/;
 
 function closeTool() {
@@ -41,20 +42,20 @@ export function closeTerminals() {
 export async function showTerminals() {
   setView('terminals');
   const account = state.me.user;
-  const links = stylesheets.map((href) => h('link', { rel: 'stylesheet', href: new URL(href, import.meta.url) }));
-  const ready = Promise.all(links.map((el) => new Promise((resolve, reject) => {
-    el.onload = resolve;
-    el.onerror = reject;
-  })));
-  document.head.append(...links);
+  const stylesheet = h('link', { rel: 'stylesheet', href: new URL('../../vendor/xterm.css', import.meta.url) });
+  const ready = new Promise((resolve, reject) => {
+    stylesheet.onload = resolve;
+    stylesheet.onerror = reject;
+  });
+  document.head.append(stylesheet);
   try {
     await ready;
     if (state.view === 'terminals' && state.me?.user === account) {
       mounted = mountTerminals({ account, observe: observeDevices, deps: connectionDeps() });
-      mounted.signal.addEventListener('abort', () => links.forEach((el) => el.remove()), { once: true });
-    } else links.forEach((el) => el.remove());
+      mounted.signal.addEventListener('abort', () => stylesheet.remove(), { once: true });
+    } else stylesheet.remove();
   } catch {
-    links.forEach((el) => el.remove());
+    stylesheet.remove();
     if (state.view === 'terminals') $app.replaceChildren(h('button', { class: 'btn', type: 'button',
       onclick: () => location.reload() }, t('common.retry')));
   }
@@ -174,6 +175,7 @@ export function mountTerminals({ account, observe, deps }) {
       pane?.terminal.attached ? item(t('terminal.putBack'), release) : null, endItem(row, item)];
   }
 
+  const paneLayers = new WeakMap();
   const workspace = shellWorkspace({ source, env: {
     chrome, root, settings, fonts: [], mac: CONTROLLER_MAC, webgl: true,
     restore: () => layoutState, save: (value) => { layoutState = value; save(); },
@@ -230,20 +232,22 @@ export function mountTerminals({ account, observe, deps }) {
     updatePane(pane, row) {
       const link = pane.terminal.link;
       if (!link) return;
-      if (!pane.accessCard) {
-        pane.accessCard = new WorkspaceAccessCard({ id: pane.id, unlock: (password) => link.unlock(password) });
-        pane.awayText = h('span');
-        pane.awayNote = noteCard('shell-away-note', spinner(), pane.awayText,
+      if (!paneLayers.has(pane)) {
+        const card = new WorkspaceAccessCard({ id: pane.id, unlock: (password) => link.unlock(password) });
+        const text = h('span');
+        const note = noteCard('shell-away-note', spinner(), text,
           noteButton({ onclick: () => link.retry() }, t('terminal.retryNow')));
-        pane.awayLayer = h('div', { class: 'shell-away' }, pane.awayNote);
-        pane.screen.after(pane.accessCard.el, pane.awayLayer);
+        const layer = h('div', { class: 'shell-away' }, note);
+        pane.insertLayers(card.el, layer);
+        paneLayers.set(pane, { card, text, layer });
       }
+      const { card, text, layer } = paneLayers.get(pane);
       const locked = link.state.state === 'locked';
-      pane.accessCard.show(locked ? link.channel.access : null, locked);
+      card.show(locked ? link.channel.access : null, locked);
       const away = row?.away ?? link.state.state !== 'ready';
-      pane.awayLayer.hidden = !away || locked;
+      layer.hidden = !away || locked;
       pane.el.toggleAttribute('data-away', away && !locked);
-      pane.awayText.textContent = t('terminal.computerAway', { name: link.device.name });
+      text.textContent = t('terminal.computerAway', { name: link.device.name });
       return locked || away;
     },
     // A program on another computer asks before it writes to this device's clipboard.
@@ -261,7 +265,7 @@ export function mountTerminals({ account, observe, deps }) {
     paneRemoved(pane) {
       portrait.remember(pane);
       input.remove(pane);
-      pane.accessCard?.destroy();
+      paneLayers.get(pane)?.card.destroy();
     },
   } });
 

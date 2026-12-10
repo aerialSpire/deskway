@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { onProgramCopy } from '../../web/static/js/terminal-clipboard.js';
+import { onProgramCopy } from '../../web/static/js/ui/terminal/terminal-clipboard.js';
 
 test('a program copies once, with text it wrote while the terminal was live', () => {
   let request, live = true;

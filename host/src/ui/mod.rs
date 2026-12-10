@@ -77,7 +77,7 @@ pub(crate) fn designed(page: &'static std::sync::OnceLock<String>, html: &str) -
         });
         let languages: Vec<&str> = i18n::Lang::ALL.iter().map(|l| l.code()).collect();
         html.replacen(DESIGN_MARK, design, 1)
-            .replacen(PAGE_MARK, &format!("<script>\nconst LANGUAGES = {};\n{PAGE_JS}</script><script type=\"module\">import {{ installFocusRule }} from \"./js/focus.js\"; import {{ installClipTips }} from \"./js/views/tip.js\"; installFocusRule(); installClipTips();</script><script type=\"module\" src=\"./page-context.js\"></script>", json!(languages)), 1)
+            .replacen(PAGE_MARK, &format!("<script>\nconst LANGUAGES = {};\n{PAGE_JS}</script><script type=\"module\">import {{ installFocusRule }} from \"./js/ui/focus.js\"; import {{ installClipTips }} from \"./js/ui/tip.js\"; installFocusRule(); installClipTips();</script><script type=\"module\" src=\"./page-context.js\"></script>", json!(languages)), 1)
     })
 }
 
@@ -89,20 +89,21 @@ fn component_asset(path: &str) -> Option<Asset> {
         "/lang.js" => include_str!("lang.js"),
         "/js/appearance.js" => include_str!("../../../web/static/js/appearance.js"),
         "/page-context.js" => include_str!("page-context.js"),
-        "/js/app-feel.js" => include_str!("../../../web/static/js/app-feel.js"),
-        "/js/focus.js" => include_str!("../../../web/static/js/focus.js"),
-        "/js/confirmation.js" => include_str!("../../../web/static/js/confirmation.js"),
+        "/js/ui/app-feel.js" => include_str!("../../../web/static/js/ui/app-feel.js"),
+        "/js/ui/focus.js" => include_str!("../../../web/static/js/ui/focus.js"),
+        "/js/ui/confirmation.js" => include_str!("../../../web/static/js/ui/confirmation.js"),
         "/js/i18n.js" => include_str!("../../../web/static/js/i18n.js"),
         "/js/env.js" => include_str!("../../../web/static/js/env.js"),
         "/js/language.js" => include_str!("../../../web/static/js/language.js"),
         "/js/dom.js" => include_str!("../../../web/static/js/dom.js"),
-        "/js/dom-update.js" => include_str!("../../../web/static/js/dom-update.js"),
-        "/js/password-field.js" => include_str!("../../../web/static/js/password-field.js"),
-        "/js/views/menu.js" => include_str!("../../../web/static/js/views/menu.js"),
-        "/js/views/stepper.js" => include_str!("../../../web/static/js/views/stepper.js"),
-        "/js/views/tip.js" => include_str!("../../../web/static/js/views/tip.js"),
+        "/js/ui/controls.js" => include_str!("../../../web/static/js/ui/controls.js"),
+        "/js/ui/dom-update.js" => include_str!("../../../web/static/js/ui/dom-update.js"),
+        "/js/ui/password-field.js" => include_str!("../../../web/static/js/ui/password-field.js"),
+        "/js/ui/menu.js" => include_str!("../../../web/static/js/ui/menu.js"),
+        "/js/ui/stepper.js" => include_str!("../../../web/static/js/ui/stepper.js"),
+        "/js/ui/tip.js" => include_str!("../../../web/static/js/ui/tip.js"),
         "/window-buttons.js" => include_str!("window-buttons.js"),
-        "/js/native-confirmation.js" => include_str!("../../../web/static/js/native-confirmation.js"),
+        "/js/ui/native-confirmation.js" => include_str!("../../../web/static/js/ui/native-confirmation.js"),
         _ => return None,
     };
     Some(("text/javascript", script.as_bytes()))
@@ -1275,8 +1276,8 @@ mod tests {
             assert_eq!(document.headers()["Content-Type"], "text/html; charset=utf-8");
             assert_eq!(document.body().as_ref(), page.as_bytes());
         }
-        for path in ["/js/appearance.js", "/lang.js", "/page-context.js", "/js/app-feel.js", "/js/dom.js", "/js/focus.js", "/js/confirmation.js", "/js/native-confirmation.js", "/window-buttons.js",
-            "/js/i18n.js", "/js/env.js", "/js/language.js", "/js/password-field.js", "/js/views/menu.js", "/js/views/stepper.js", "/js/views/tip.js"] {
+        for path in ["/js/appearance.js", "/lang.js", "/page-context.js", "/js/ui/app-feel.js", "/js/dom.js", "/js/ui/controls.js", "/js/ui/focus.js", "/js/ui/confirmation.js", "/js/ui/native-confirmation.js", "/window-buttons.js",
+            "/js/i18n.js", "/js/env.js", "/js/language.js", "/js/ui/password-field.js", "/js/ui/menu.js", "/js/ui/stepper.js", "/js/ui/tip.js"] {
             assert_eq!(page_asset(panel, None, path).headers()["Content-Type"], "text/javascript; charset=utf-8", "{path}");
         }
         assert_eq!(page_asset(panel, None, "/missing.js").status(), 404);

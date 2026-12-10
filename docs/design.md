@@ -4,11 +4,10 @@ Every Deskway surface uses the same visual language: the browser client (`web/st
 host's panel, setup window, terminal window and in-session bar (`host/src/ui`).
 
 - `web/static/design.css` contains the tokens, fonts and components used by both clients.
-- `web/static/design-host.css` contains host-only components and modifiers and uses the shared
-  tokens and components. The host embeds the shared file first and the host file second through
-  `designed()`.
-- `web/static/shell.css` styles the shared Shell workspace, including the native caption and
-  resize strips and the controller's window controls overlay.
+- `web/static/shell.css` styles terminal panes, tabs, groups, settings and the terminal interface.
+- `web/static/style.css` styles the browser pages, including the remote desktop and the terminal tool's page layout.
+- `web/static/design-host.css` styles host pages, including Shell's native caption and resize strips.
+  The host embeds the shared design first through `designed()`.
 
 When the browser client starts using a host component, move its common rules into `design.css`.
 Browser-only rules live in `style.css`.
@@ -85,10 +84,27 @@ and macOS also shows it in the menu.
 
 ## Components
 
-Shared control modules live in `web/static/js/views/`. Host-only controls live in `host/src/ui/`
+Generic controls live in `web/static/js/ui/`. Terminal controls live in `web/static/js/ui/terminal/`. Host-only controls live in `host/src/ui/`
 and load through the host's asset table. Panel, setup, terminal, the control strip and the macOS
 transfer notice use the same embedded page builder and page bridge. The transfer notice uses the
 strip's document with a transfer flag.
+
+| Library component | Module under `web/static/js/ui/` |
+|---|---|
+| Icons, buttons, list and setting rows, notice, empty and loading states, copyable code | `controls.js`, `tool-button.js` |
+| Page bar and heading | `page-bar.js` |
+| Dropdown, submenu and point menu, press-and-hold trigger | `menu.js`, `hold-menu.js` |
+| Clipped text tip | `tip.js` |
+| Overlay dialog, form and name prompt | `dialogs.js` |
+| Dialog keyboard handling, native questions and host answers | `confirmation.js`, `native-confirmation.js` |
+| Stepper, password field, Compose field | `stepper.js`, `password-field.js`, `compose-box.js` |
+| Focus, pointer appearance and DOM updates | `focus.js`, `app-feel.js`, `dom-update.js` |
+| Floating bar and draggable panel, split divider and horizontal scrolling | `floating-bar.js`, `floating.js`, `split-divider.js`, `scroll-sideways.js` |
+| Note and progress card | `progress.js` |
+| Shell window, tabs, panes, zoom dock and divider layout | `terminal/shell/view.js`, `terminal/shell/workspace.js`, `terminal/shell/tabs.js`, `terminal/shell/pane.js`, `terminal/shell/zoom.js`, `terminal/shell/pane-layout.js` |
+| Terminal cards, group headings, sidebar, tab previews and settings | `terminal/shell/card.js`, `terminal/terminal-groups.js`, `terminal/shell/sidebar.js`, `terminal/shell/tab-preview.js`, `terminal/shell/settings-view.js` |
+| Terminal emulator, touch input, search, selection, links, notices and access card | `terminal/terminal-emulator.js`, `terminal/touch-terminal.js`, `terminal/terminal-search.js`, `terminal/terminal-selection.js`, `terminal/terminal-interaction.js`, `terminal/terminal-notices.js`, `terminal/workspace-access.js` |
+| Portrait terminal buttons and buffer overview | `terminal/portrait/controls.js`, `terminal/portrait/overview.js` |
 
 | Component | Classes and rules | Surfaces | Stylesheet |
 |---|---|---|---|
@@ -98,16 +114,16 @@ strip's document with a transfer flag.
 | Input | `.input` uses `--h-control` and `--r-control`; `.input.on-dark` is a field on a dark layer. `passwordField()` adds the show-password button to a password input. Native `<select>` is not used: a choice among a few options is a menu (`.dropdown`) whose entries are `menuitemradio`, with the current choice checked. | Browser, panel, terminal | `design.css` |
 | Form fields | `.fields` is a column of labelled inputs. `.check` is a checkbox with its label, and `.error` (`role="alert"`) is the line below the fields that says what went wrong. | Browser, panel, setup | `design.css` |
 | Switch | `.switch[aria-checked]`; pressed anywhere in a 44 square around it. | Browser, panel | `design.css` |
-| Dialog | `.dialog` and `.dialog-actions` supply the shared surface, padding, scrim and action row. `.dialog-head` pairs a title and close button. Use `.dialog.dialog-wide` with direct children `.dialog-head`, `.dialog-content` and `.dialog-actions`. The wide dialog is 560 px wide and takes its height from its content. It has `--s3` top padding, `--s4` side and bottom padding, and a `--s6` head that centres the compact close button. The content has full inner-width hairlines with `--s3` above and below each. Put optional status text in `.dialog-status` before the action buttons. A card in the middle of the remote picture (Terminal and Files on a locked computer) uses the dialog's surface. Browser dialogs use the overlay in `js/dialogs.js`. Native host confirmations use `confirmation.js` to dispatch both answers and treat Escape as the negative answer. | Browser, panel, terminal | `design.css` |
-| List | `.list` is a white card of rows with a line between them; `.list.plain` has no frame (a file list, the servers found). A row is `.list-row`: its `.list-icon`, its `.list-name` over a `.list-sub`, and its `.list-end`; 64 high (`--h-list`) on pages and `.dense` (`--h-control`) in panels, windows and file lists. `listRow()` in `dom.js` builds every page row; a row that opens something is a button ending in the forward icon. | All | `design.css` |
-| Setting row | `.setting-row` is a label (with its `.sub` line) and its control at the end, built by `settingRow()` in `views/common.js` on pages. 64 high, `.dense` 44 in host windows and panels. Inside a `.list` the list draws the lines. | All | `design.css` |
+| Dialog | `.dialog` and `.dialog-actions` supply the shared surface, padding, scrim and action row. `.dialog-head` pairs a title and close button. Use `.dialog.dialog-wide` with direct children `.dialog-head`, `.dialog-content` and `.dialog-actions`. The wide dialog is 560 px wide and takes its height from its content. It has `--s3` top padding, `--s4` side and bottom padding, and a `--s6` head that centres the compact close button. The content has full inner-width hairlines with `--s3` above and below each. Put optional status text in `.dialog-status` before the action buttons. A card in the middle of the remote picture (Terminal and Files on a locked computer) uses the dialog's surface. Browser pages create their overlay through `ui/dialogs.js`. Shell and the Host panel bind native `<dialog>` surfaces through `ui/native-confirmation.js`. | Browser, panel, terminal | `design.css` |
+| List | `.list` is a white card of rows with a line between them; `.list.plain` has no frame (a file list, the servers found). A row is `.list-row`: its `.list-icon`, its `.list-name` over a `.list-sub`, and its `.list-end`; 64 high (`--h-list`) on pages and `.dense` (`--h-control`) in panels, windows and file lists. `listRow()` in `ui/controls.js` builds every page row; a row that opens something is a button ending in the forward icon. | All | `design.css` |
+| Setting row | `.setting-row` is a label (with its `.sub` line) and its control at the end, built by `settingRow()` in `ui/controls.js` on pages. 64 high, `.dense` 44 in host windows and panels. Inside a `.list` the list draws the lines. | All | `design.css` |
 | Callout | `.callout` is a tinted box that explains: accent by default, `.warn` (a step still to take, such as a macOS permission), `.danger`; `.outlined` adds the tone's border. An inline confirmation is `.callout.danger.confirm` with its actions. | All | `design.css`, `design-host.css` |
 | Status row | `.status-row` is a framed line with its dot, its words and its actions; `.bad` when it failed. The panel's AI, terminal, remote access and local service rows. | Panel | `design.css` |
-| Notice | `.notice` is one line of state on a page: a `.dot`, the text and an optional `.btn.compact`. | Browser | `style.css` |
-| Note card | `.note-card` is every note over the remote picture, one under another at the top right: `noteCard()` makes a standing note (connecting, locked, a key hint, the terminal's state), `Progress` one that comes and goes (a transfer, the clipboard), filling it with its progress. Tones `.ok`, `.bad`, `.warn`; buttons from `noteButton()` and `closeButton()` (`session/progress.js`). | Browser | `style.css` |
-| Empty | `emptyState()` in `dom.js` draws a dashed box where the list would start, with an optional title. | All | `design.css` |
+| Notice | `.notice` is one line of state on a page: a `.dot`, the text and an optional `.btn.compact`. | Browser | `design.css` |
+| Note card | `.note-card` is every note over the remote picture, one under another at the top right: `noteCard()` makes a standing note (connecting, locked, a key hint, the terminal's state), `Progress` one that comes and goes (a transfer, the clipboard), filling it with its progress. Tones `.ok`, `.bad`, `.warn`; buttons from `noteButton()` and `closeButton()` (`ui/progress.js`). | Browser | `design.css` |
+| Empty | `emptyState()` in `ui/controls.js` draws a dashed box where the list would start, with an optional title. | All | `design.css` |
 | Menu | `dropdown()` in `menu.js` shares the menu and its dismissal behavior. Menus fit their contents and follow their triggers. Browser menu items are in the tab order. Host menus opt into Arrow, Home and End navigation and focus the item reached by keyboard. Escape closes the menu and restores focus. A terminal link or path menu uses the same `.menu` and `.menu-item` at the pressed point. | Browser, panel, setup, terminal | `design.css`, `design-host.css`, `style.css` |
-| Session toolbar | `toolButton()` (`session/tool-button.js`) makes every button of the bar, a `.btn.text.compact.tool`; the bar gives them their height (32, or 44 where fingers point). In a landscape window everything is one row; when it does not fit the words go to `--fs-caption` (`.small`), and when even that does not fit the bar stacks as in a portrait window (`.stacked`): name, connection, picture and Disconnect first, the buttons stretched in rows beneath. Disconnect is the bar's one primary button. | Browser | `style.css` |
+| Session toolbar | `toolButton()` (`ui/tool-button.js`) makes every button of the bar, a `.btn.text.compact.tool`; the bar gives them their height (32, or 44 where fingers point). In a landscape window everything is one row; when it does not fit the words go to `--fs-caption` (`.small`), and when even that does not fit the bar stacks as in a portrait window (`.stacked`): name, connection, picture and Disconnect first, the buttons stretched in rows beneath. Disconnect is the bar's one primary button. | Browser | `style.css` |
 | Status | `.status` with a `.dot` (`.ok`, `.warn`, `.accent` while someone controls the computer, or neither for off). On computers, the installed host version uses the right edge of the same line. The latency indicator fills four bars below 30 ms, three below 80 ms, two below 150 ms, and one in warning colour from 150 ms. | Browser, panel | `design.css` |
 | Usage gauge | `.gauge` puts the label and percentage above a thin bar. It uses accent below 80%, warning from 80%, and danger from 95%. | Browser | `style.css` |
 | Tag | `.tag` (`.accent`, `.ok`, or plain). | Browser, panel, control strip | `design.css` |
@@ -117,11 +133,11 @@ strip's document with a transfer flag.
 | Section headings | `.sec` styles the panel section headings. | Panel | `design-host.css` |
 | Note and warning text | `.note` is small secondary text. Host modifiers apply the status colours and emphasis. | Panel, setup, terminal | `design.css`, `design-host.css` |
 | Stepper | `.stepper` and `stepper.js` pair decrement and increment buttons with a numeric output and explicit limits. | Browser terminal, terminal | `design.css` |
-| Terminal search | `.terminal-search` styles the input and compact actions above a terminal pane. The search state lives in `js/terminal-search.js`. | Browser terminal, terminal | `design.css` |
+| Terminal search | `.terminal-search` styles the input and compact actions above a terminal pane. The search state lives in `js/ui/terminal/terminal-search.js`. | Browser terminal, terminal | `shell.css` |
 | Tab and pane | A tab has `aria-selected` and shares its display with the overflow menu. Pane headers use `.btn.on-dark.icon.inline` actions and an accent outline marks the focused pane. | Terminal | `shell.css` |
 | Scrollbar | Dialogs use the shared thin neutral scrollbar. `.thin-scrollbar` and `.menu-scroll` apply it to the host panel and menus. | Browser, panel, setup, terminal | `design.css`, `design-host.css` |
 | Code and text tips | `.tip-text` keeps a label on one line with an ellipsis. `.text-tip` is the shared tip with a clipped line's full text. `.tip-surface` styles supplemental text. `.code` supplies a mono typeface. | All | `design.css` |
-| Icons | `ICONS` in `dom.js` holds content glyphs, including the Shell's thin toolbar icons. `window-buttons.js` supplies the native caption glyphs. Terminal app artwork and state badges live with `js/shell/card.js` and `terminal-icons/`. | All | — |
+| Icons | `ICONS` in `dom.js` holds content glyphs, including the Shell's thin toolbar icons. `window-buttons.js` supplies the native caption glyphs. Terminal app artwork and state badges live with `js/ui/terminal/shell/card.js` and `terminal-icons/`. | All | — |
 | Keyboard focus | `app-feel.js` marks the page (`html[data-keys]`) when Tab, an arrow, Home or End is pressed, and clears the mark on any pointer press. A field always shows where typing goes (accent border, soft ring). Under the mark, rows and menu items take the hover fill, and buttons, switches, options and cards a 3 px accent ring. In the browser, Tab moves between fields only (`focus.js`), as on a Mac. | All | `design.css` |
 | Hover and press | Hover (`--hover`, `--dark-hover`) is drawn while a mouse, trackpad or pen is in use: `app-feel.js` marks the page (`html[data-touch]`) while a finger is, and every `:hover` rule sits under `:where(:root:not([data-touch]))`, never under a hover media query (a laptop with a touch screen reports no hover to those). Pressed controls take `--press` / `--dark-press`, by finger too. | All | `design.css` |
 | Setup steps | The mark, enrollment information (a callout) and progress steps use the common status tokens. | Setup | `design-host.css` |

@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Terminal } from '../../web/static/vendor/xterm.mjs';
-import { enableUnicode11 } from '../../web/static/js/terminal-unicode.js';
-import { selectedBufferText, selectionColumn, selectionRow } from '../../web/static/js/session/terminal-selection-buffer.js';
+import { enableUnicode11 } from '../../web/static/js/ui/terminal/terminal-unicode.js';
+import { selectedBufferText, selectionColumn, selectionRow } from '../../web/static/js/ui/terminal/terminal-selection-buffer.js';
 import { createElement, Element } from './dom.mjs';
-import { DEFAULT_TEXT_SIZE } from '../../web/static/js/terminal-text-size.js';
+import { DEFAULT_TEXT_SIZE } from '../../web/static/js/ui/terminal/terminal-text-size.js';
 
 globalThis.window = new EventTarget();
 globalThis.document = {
@@ -15,9 +15,9 @@ globalThis.document = {
 };
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.getComputedStyle = () => ({ fontSize: '14px', getPropertyValue: () => '' });
-const { DataView } = await import('../../web/static/js/session/data-view.js');
-const { TerminalView } = await import('../../web/static/js/session/terminal-view.js');
-const { TerminalList } = await import('../../web/static/js/session/terminal-list.js');
+const { DataView } = await import('../../web/static/js/views/session/data-view.js');
+const { TerminalView } = await import('../../web/static/js/views/session/terminal-view.js');
+const { TerminalList } = await import('../../web/static/js/views/session/terminal-list.js');
 const { imageSize } = await import('../../web/static/js/session/image-preparation.js');
 
 test('keyboard image sizing caps the longer edge and preserves aspect ratio', () => {
@@ -135,7 +135,7 @@ test('fresh admission reattaches an open terminal from Files at its last size', 
   assert.equal(output(), 'earlier output');
   assert.equal(terminal.controlsReady, false);
   terminal.emulator.render();
-  assert.equal(terminal.key({ t: 'x', v: 'echo current\r' }), true);
+  assert.equal(terminal.keyboardSink().send({ t: 'x', v: 'echo current\r' }), true);
   assert.deepEqual(second.sent.at(-1), encoder.encode('echo current\r'));
   second.receive(' current');
   assert.equal(output(), 'earlier output current');

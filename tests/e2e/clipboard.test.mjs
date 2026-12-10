@@ -1,4 +1,4 @@
-// The shared clipboard in the browser (web/static/js/session/clipboard.js and clipboard-ui.js),
+// The shared clipboard in the browser (web/static/js/views/session/clipboard.js and clipboard-ui.js),
 // through the test API: messages as if from the computer, what the page sends recorded, a
 // simulated computer on the file channel, and this device's clipboard stubbed (it is never
 // touched). The protocol

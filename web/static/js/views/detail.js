@@ -1,6 +1,8 @@
 // A computer's page: its name with the way back and its ⋯, its status, and its picture (or its
 // displays, where they sit), followed by the available actions, vitals, AI control and activity.
-import { $app, h, loading } from '../dom.js';
+import { $app } from '../page-roots.js';
+import { h } from '../dom.js';
+import { loading, notice as statusNotice } from '../ui/controls.js';
 import { currentLang, t } from '../i18n.js';
 import { state, device, setView } from '../state.js';
 import { statusLine, staleNote, thumbFor, thumbPlaceholder, pageHead, updateNote, hereTag } from './common.js';
@@ -10,7 +12,7 @@ import { press } from './takeover.js';
 import { workspaceActions } from './offer-message.js';
 import { auditSection } from './audit.js';
 import { aiControl } from './ai-control.js';
-import { chosenDisplay, rememberDisplay, orderedDisplays } from '../session/displays.js';
+import { chosenDisplay, rememberDisplay, orderedDisplays } from './session/displays.js';
 import { CAPS } from '../proto.js';
 import { vitalsBars } from './vitals.js';
 
@@ -37,7 +39,7 @@ export function renderDetail() {
     state.socketDown ? staleNote('detail.stale') : null,
   ].filter(Boolean);
   const below = [
-    notice ? h('div', { class: 'terminal-kept' }, h('p', { class: 'notice', role: 'status' }, notice)) : null,
+    notice ? h('div', { class: 'terminal-kept' }, statusNotice(notice, { tag: 'p' })) : null,
     showActions
       ? h('div', { class: 'computer-actions' },
         h('button', { class: 'btn', type: 'button', disabled, onclick: open('terminal') }, t('terminal.label')),

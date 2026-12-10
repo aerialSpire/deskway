@@ -1,4 +1,5 @@
-import { h, ICONS, svg } from './js/dom.js';
+import { h, svg } from './js/dom.js';
+import { ICONS } from './js/ui/controls.js';
 
 const shapes = {
   minimize: '<path d="M1 6h10"/>',

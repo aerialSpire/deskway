@@ -8,7 +8,7 @@
 // Public surface: ownComputer (the computer this window is for, or null), openWindow(d) (true:
 // handled here).
 import { store } from './env.js';
-import { gotIt } from './dialogs.js';
+import { gotIt } from './views/page-dialogs.js';
 import { t } from './i18n.js';
 
 const query = new URLSearchParams(location.search);

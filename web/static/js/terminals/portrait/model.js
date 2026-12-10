@@ -1,4 +1,4 @@
-import { groupSections, terminalStatus } from '../../terminal-groups.js';
+import { groupSections, terminalStatus } from '../../ui/terminal/terminal-groups.js';
 
 export function portraitSections({ computers, rows, groups, computer, status, query, activity }) {
   const search = query.trim().toLocaleLowerCase();

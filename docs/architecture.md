@@ -33,11 +33,11 @@ reservation. The host UI persists split geometry and shell IDs with the registry
 and stores font and shortcut preferences in the interactive user's configuration. The WebView
 holds output scrollback while its renderer is alive.
 
-The Shell window embeds the package in `web/static/js/shell/` and its `shell.css`.
+The Shell window embeds the package in `web/static/js/ui/terminal/shell/` and its `shell.css`.
 `workspace.js` owns tab and pane selection, focus, and confirmation. It composes the tab strip,
 pane renderers, sidebar, drag previews, and settings. `layout.js` operates on opaque tab and
 pane IDs and uses the source's terminal order. `card.js` also supplies the terminal row in
-the browser's session panel. `js/terminal-groups.js` supplies group headings and actions.
+the browser's session panel. `js/ui/terminal/terminal-groups.js` supplies group headings and actions.
 
 `host/src/ui/terminal.js` starts the package with one source for this computer. `shell-bridge.js`
 translates source operations to native messages and uses `TerminalChannel` for framing and
@@ -63,13 +63,13 @@ attachment until closed. Returning from a portrait terminal page puts that termi
 Workspace control requests time out after 30 seconds. Shell settings show a failure when a
 read or change is unanswered.
 
-`session/touch-terminal.js` supplies reveal after the first drawn frame, the keyboard sink,
+`ui/terminal/touch-terminal.js` supplies reveal after the first drawn frame, the keyboard sink,
 gestures, copy mode with held output, search, Compose and image sending. Both browser surfaces use
-it and `session/terminal-notices.js` for opening progress, failure actions, and loading earlier
+it and `ui/terminal/terminal-notices.js` for opening progress, failure actions, and loading earlier
 output. The remote session wraps them with session controls. The tool wraps them with Shell
 tabs and panes in landscape and its own title and menu in portrait. Mouse input in a Shell pane
 uses the native xterm controls and the Shell's context menu. The host Shell uses the native
-bridge and full replay. `session/floating-bar.js` owns the reveal tab and the delay shared by
+bridge and full replay. `ui/floating-bar.js` owns the reveal tab and the delay shared by
 the desktop toolbar and the portrait terminal title.
 
 A unified peer composes the desktop and workspace handlers under one desk seat. The session
@@ -688,7 +688,7 @@ blocks while sharing is off. The `NSPasteboardItemDataProvider` in `clipboard/pr
 dispatches Cocoa events while it waits for the browser's answer. A new announcement, or turning
 sharing off, revokes the promise. Large data is carried by `transfer/` under the clipboard's ids
 and generations. On the browser side the clipboard is implemented in
-`web/static/js/session/clipboard.js`, with its UI in `clipboard-ui.js`.
+`web/static/js/views/session/clipboard.js`, with its UI in `clipboard-ui.js`.
 
 ## Video
 
@@ -932,111 +932,51 @@ on disconnect, reconnecting after network loss, and a long idle soak.
 
 The web client uses native ES modules, with no build step:
 
-```
-js/main.js           startup: pages, signaling messages, page events; loads js/test-api.js only
-                     under the test flag
-js/env.js            storage (local and per tab), device facts (pointer, touch, platform, an
-                     installed app)
-js/dom.js            element helpers, icons, iconButton(), visibleArea() and the spinner
-js/dialogs.js        dialogs, one at a time, and the form in a dialog
-js/i18n.js           language and catalogs; times, ages, sizes and file names as text
-js/net.js            api (a 401 signs out), signaling socket (reconnects itself)
-js/state.js          application state, device list observers, views and their browser history,
-                     the current session
-js/proto.js          message types and constants (checked against proto/messages.json)
-js/auth-messages.js  the strings that are signed, MACed or hashed; pure, checked against
-                     proto/vectors.json
-js/host-key.js       password derivation and authenticated computer messages
-js/controller-login.js, js/login-keys.js  password sign-in and per-login key storage
-js/pwa.js            the offline shell's worker and the browser's install prompt
-js/windows.js        opens and focuses the terminal tool (?terminals) and each computer's own
-                     window (?computer=<id>) using the same BroadcastChannel
-js/own-launch.js     a computer window's cover while its session opens
-js/page-head.js      the computer window marker and the theme before the first paint
-js/appearance.js    shared appearance resolution and system changes; the browser saves its
-                     choice locally, and the Host supplies its own choice
-js/app-feel.js       app behaviour: no text selection, dragging or long-press menus outside
-                     editable fields
-js/language.js       the browser's preferred languages, for the first choice
-js/here.js           which computer this browser runs on (mDNS names over a peer connection)
-js/ai-grants.js      signing AI grants and withdrawals for a computer
-js/mcp-approval.js   the remote MCP approval request, pure
-js/relay-check.js    probing a relay from this browser
-js/terminal-ui.js    shared terminal labels and row details
-js/terminal-groups.js  shared group headings, terminal details, progress marks and group actions
-js/shell/, shell.css  the shared Shell workspace and its styles, embedded by the host window
-js/views/            login, setup (one-time account links), list, detail,
-                     devices, preferences, menu, account (with installing), members (**Members**), relays
-                     (**Relays**), AI client setup (ai-client.js, with remote progress polling in ai-remote.js),
-                     computer, vitals (gauges and latency), AI approvals, takeover (opening a browser
-                     session and mapping end reasons to messages); common.js holds shared pieces
-js/session/          connections.js (routes session signaling and socket changes by connection),
-                     connection-deps.js (browser signaling, proofs, IDs and timers),
-                     connection.js (the session's lifecycle: peer connection, negotiation,
-                     state, deadlines, attaching again, the end; the relay for this session on
-                     request, since ICE prefers a direct path whatever its quality, dropped
-                     when a lost path recovers), workspace-channel.js (the greeting, access,
-                     workspace channels, terminal snapshots and control requests),
-                     workspace-link.js and workspace-state.js (data-only admission, state and
-                     readmission after a transient end), session.js (the session's
-                     parts put together), desktop.js (picture, controls, Compose Insert and
-                     clipboard image paste), terminal-view.js (the shared terminal inside the remote session),
-                     terminal-stream.js (opening, switching, replay and readmission),
-                     terminal-notices.js (opening progress, earlier output and refusal),
-                     touch-terminal.js (shared emulator input, gestures, search, copy mode,
-                     Compose and image sending), terminal-keys.js (keyboard input for the PTY),
-                     terminal-channel.js (byte stream and credit), terminal-interaction.js (links
-                     and selection), terminal-offers.js (terminal file and clipboard requests),
-                     data-view.js (the Desktop, Terminal and Files panel), terminal-list.js (the
-                     Terminal section), audio.js (desktop sound playback),
-                     files-view.js (listing, selection and folder operations over file-manager.js),
-                     file-actions.js (move, copy, delete, zip and their jobs), file-editor.js and
-                     file-preview.js (text editing and previews over file-content.js),
-                     file-relay.js (sending files to another computer), folder-upload.js,
-                     file-listing.js (name and metadata display), file-transfers.js (contents
-                     channel and queue), transfer-list.js (list and collision dialog),
-                     connection-stats.js and connection-details.js (the path, its numbers and
-                     the two actions: use the relay, measure again),
-                     folder-picker.js (choosing a folder on the computer), path-suggestions.js (folder
-                     suggestions through the file manager), file-chunks.js
-                     (reading a local file a frame at a time), virtual-file.js (verified
-                     downloads served to the page through the service worker),
-                     input-messages.js (input messages and their decisions, pure),
-                     ime-viewport.js (the on-screen keyboard's room), clipboard-preview.js
-                     (masking previews of sensitive text),
-                     sha256.js (incremental content hashing), download-file.js (browser save destinations),
-                     video, pointer, touch, mouse-pad, keyboard, onscreen-keyboard (the shared
-                     keyboard and its active input target), keyboard-layout.js (the on-screen
-                     US layout), text-box.js (live typing and IME), compose-box.js (shared
-                     draft and rendering of view-declared actions), image-send.js (shared picker and progress),
-                     image-preparation.js (bitmap resizing and PNG conversion), clipboard
-                     (state) and clipboard-ui, transfer, progress
-                     (the progress card), floating (dragging and remembered places), toolbar,
-                     displays (also their order and the remembered choice for the detail page),
-                     pip (picture in picture)
-js/terminals/        page.js (the controller's terminal tool), picker.js (computer and terminal choice),
-                     portrait/ (computer groups, activity, terminal chrome and buffer overview),
-                     input.js (keyboard and touch controls for the focused pane),
-                     files.js (one visible Files view), settings.js (appearance and shells),
-                     layout.js (initial layout, target computer and sidebar scope),
-                     computers.js (workspace sources for the device list, routed terminal
-                     actions and retained rows), terminal-ids.js (computer, registry epoch and
-                     host ID in opaque row and group IDs)
-js/test-api.js       a small, explicit surface for the e2e tests (only with a test flag)
-sw.js                the offline shell: network first, the kept copy only when the network
-                     fails; never the API or the signaling socket
-manifest.json, icons/  installable; the icons are host/src/icon.rs's drawing (its test writes
-                     and checks them)
-design.css           every design token and shared component (docs/design.md); the host builds
-                     the same file into its panel, setup window, terminal and in-session bar
-style.css            the client's page and session layout, in those tokens only
-fonts/               Inter Variable for the UI and four Maple Mono NL faces for Terminal;
-                     the host serves the same terminal faces from its embedded assets
-js/terminal-font.js  waits for regular and bold or returns the system stack
-js/terminal-emulator.js  shared xterm setup, appearance, fitting and WebGL fallback
-vendor/              upstream xterm.js modules and stylesheet for Terminal, and qrcode-generator
-                     for the Scan to open dialog
-```
+| Layer | Modules | Dependencies |
+|---|---|---|
+| Pages | Controller startup and history, `js/views/`, `js/views/session/`, `js/terminals/` and `host/src/ui/` | The interface library and transport adapters |
+| Terminal interface | `js/ui/terminal/` covers Shell tabs, panes, groups and settings, the emulator, terminal input and notices, workspace access and buffer previews | The generic interface and browser primitives |
+| Generic interface | `js/ui/` covers controls, fields, menus, dialogs, tips, floating bars, dividers and child updates | The generic interface and browser primitives |
+| Browser primitives | `dom.js` builds and queries elements, `env.js` describes the browser and its storage, `key-modifiers.js` reads keyboard modifier state, and `i18n.js` and `language.js` resolve the language | Other browser primitives |
+| Transport | `js/session/` holds peer connections, workspace admission and channels, terminal streams, file requests, content and transfers. `net.js` provides HTTP and signaling. `proto.js` supplies the wire definitions. | Other technical modules and browser primitives |
+
+The controller owns the application and overlay roots in `page-roots.js`. File requests return
+codes and the view supplies the words. File transfer queues publish their state and solicit
+decisions through the view that owns the transfer list. Browser keyboard sinks translate input
+messages into local key events for the terminal interface. `tests/unit/ui-layers.test.mjs` checks
+static and dynamic imports among web modules.
+
+`design.css` supplies tokens and generic controls, `shell.css` supplies the terminal interface,
+and `style.css` and `design-host.css` supply browser and host page rules. The Host embeds its
+assets from explicit lists in `host/src/ui/mod.rs` and `host/src/ui/terminal.rs`. The server embeds
+`web/static`. The browser uses the service worker in `sw.js` and the test surface in
+`js/test-api.js`.
+
+`main.js` starts the controller, registers pages and routes signaling. `state.js` owns the device
+list, the active view and session, and browser history. `windows.js` reuses the controller's
+terminal and computer windows through a BroadcastChannel. `page-head.js` sets the initial theme
+and window markers before paint. `own-launch.js` covers a computer window while admission runs.
+The controller stores its appearance preference in the browser. The Host supplies its own preference.
+
+`controller-login.js` and `login-keys.js` own browser sign-in and per-login keys. `host-key.js`
+derives computer keys and authenticates computer messages with the transcripts in `auth-messages.js`.
+`here.js` matches this browser to a computer by mDNS. `ai-grants.js` signs grants and withdrawals.
+`relay-check.js` probes a relay from the browser.
+
+The shared session views assemble a desktop, terminal, and file browser over one authenticated
+connection. Files keep their listing and selection in `files-view.js`, jobs in `file-actions.js`,
+previews and drafts in `file-preview.js` and `file-editor.js`, and transfer presentation in
+`transfer-list.js`. The terminal tool owns computer selection, preferences, layout restoration and
+its portrait page stack in `js/terminals/`. The session and tool share terminal input, rendering,
+and terminal cards through the interface library.
+
+On the technical side, `connections.js` routes signaling and socket updates by connection.
+`connection.js` owns the peer, negotiation, deadlines, relay routing and restart. `workspace-channel.js`
+owns the greeting, snapshots and control requests. `workspace-link.js` and `workspace-state.js`
+handle data-only admission and readmission. `terminal-stream.js` owns terminal opening and replay
+over either kind of connection. `file-manager.js`, `file-content.js`, and `file-transfers.js` own
+their request and transfer lifetimes. `virtual-file.js` publishes verified streams through the
+service worker.
 
 ## Tests
 
