@@ -42,8 +42,8 @@ the browser's session panel. `js/terminal-groups.js` supplies group headings and
 `host/src/ui/terminal.js` starts the package with one source for this computer. `shell-bridge.js`
 translates source operations to native messages and uses `TerminalChannel` for framing and
 credit. The window supplies caption controls, saved state, clipboard access, links, appearance,
-and installed fonts. The Shell and browser use the same translation function with their
-respective catalogs. The shared terminal emulator supplies the font, palette, Unicode support,
+and installed fonts. The Shell and browser use the same translation function and merge the
+shared texts with their own catalogs. The shared terminal emulator supplies the font, palette, Unicode support,
 fitting and IME anchor for the Shell workspace and the remote session's Terminal.
 
 The browser terminal tool opens from the computer list as a separate page at `?terminals`.
@@ -133,7 +133,7 @@ discovery.rs       on-demand mDNS browsing with mdns-sd and mapping advertisemen
                    server addresses. The Host panel and signaling own their browse lifetimes.
 settings.rs        what the panel asks (PanelRequest) and the settings the host carries out:
                    saved first, then applied (keep-awake, language, the signaling host)
-i18n.rs            the texts of host/i18n (en, zh-Hans, zh-Hant) and the language in use
+i18n.rs            the host and shared catalogs (en, zh-Hans, zh-Hant) and the language in use
 display.rs         the displays attached (the wire's Display), the one to capture
 auth/              computer key and update queue (enrollment.rs), AI switch and local Stop
                    (ai.rs), page admission (offers.rs), and the MCP transport key (mod.rs).

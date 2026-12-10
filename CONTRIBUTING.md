@@ -24,8 +24,9 @@ each piece of state and sets out the rules every change follows.
 - Make protocol changes in `proto/` (`messages.json`, `tools.json`, `vectors.json`), and bump the
   version when a change breaks compatibility. The contract tests check every side against these
   files.
-- Add interface text to all three catalogs (`en`, `zh-Hans`, `zh-Hant`) in `web/static/i18n/` or
-  `host/i18n/`, using the terms in [Translations](docs/i18n.md). Write code, comments and source documentation
+- Add interface text in all three languages (`en`, `zh-Hans`, `zh-Hant`). Use `web/static/i18n/shared/`
+  for shared modules and the respective client catalogs for client-specific text. Use the terms
+  in [Translations](docs/i18n.md). Write code, comments and source documentation
   in English. User guides also have Simplified and Traditional Chinese editions.
   `tests/unit/i18n.test.mjs` checks the web and host code for Chinese text.
 - If the change affects behavior that users or self-hosters see, update the docs in the same pull
