@@ -122,8 +122,7 @@ the file view and terminal attachment.
 
 Opening Files starts no shell. Entering Terminal with a current attachment returns to it directly.
 Without an attachment, Terminal opens the chooser when the computer has terminals and starts a shell
-when the list is empty. The chooser pins the last terminal used in this session above the group
-sections and labels it **Last used**. Groups start collapsed, and the browser remembers which
+when the list is empty. Groups start collapsed, and the browser remembers which
 groups were expanded for each computer. While the terminal
 channel is open and the browser is still preparing the terminal, the opening card shows
 **Preparing terminal**. A data-only session can keep the terminal attached in Files.
@@ -162,9 +161,8 @@ The host keeps Deskway terminals independently of browser sessions. Disconnectin
 the channel or switching terminals leaves the shell and its jobs running. The computer's
 page offers **Terminal** and **Files**. In the Terminal view, the toolbar picker shows the attached
 terminal's ID when a shell is attached and **Terminal** otherwise. The authenticated list shows
-ungrouped terminals first, followed by workspace and custom group sections and the global
-**New terminal** action.
-Workspace and custom group headings have a **+** action. The controller rows, Shell sidebar and pane
+custom groups first, followed by folder groups in name order and the global **New terminal** action.
+Folder and custom group headings have a **+** action. The controller rows, Shell sidebar and pane
 headings use an orange dot for attention, a spinning ring for work, a green dot for completion, a blue
 dot for unseen output, and a grey dot otherwise. Each surface remembers which output it showed.
 The terminal list shows the holder and keeps notification text in the tooltip. Right-click a terminal row or
@@ -188,8 +186,7 @@ An established connection that recovers in place continues its existing stream. 
 after an end restores the selected terminal when it is still running and reopens the last view.
 
 Deskway Shell keeps one attachment per pane and each pane stays bound to its shell. Tabs can
-contain several panes. The resizable groups sidebar lists ungrouped terminals above the group sections
-and shows numbered chips when collapsed. Its groups start folded and remember their expansion
+contain several panes. The resizable sidebar lists the terminal groups and shows numbered chips when collapsed. Its groups start folded and remember their expansion
 independently from the controller. The host stores terminal order and applies it to both surfaces.
 A pane heading or sidebar row can move a shell into a group at an insertion point or split an
 existing pane. The left and right thirds split horizontally. In the middle column, the top and

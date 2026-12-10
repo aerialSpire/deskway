@@ -99,9 +99,9 @@ the computer that session is connected to and lets you switch between Desktop, T
 
 #### Terminal groups
 
-Terminals group automatically by their Git workspace. Use **New group…** to create a custom group. Its menu can rename it, change its colour and set a **Starting folder…**. The manual order is stored on the computer and shared by the terminal tool, the session panel and Deskway Shell.
+By default, each terminal belongs to the group for the folder where it started, even after you change directories. Custom groups appear first, followed by folder groups in name order. Use **New group…** to create a custom group. Its menu can rename it, change its colour and set a **Starting folder…**. The manual order is stored on the computer and shared by the terminal tool, the session panel and Deskway Shell.
 
-In the terminal tool and in Deskway Shell, drag a terminal onto a group or between its rows to place it. Workspace groups accept only terminals from that workspace. Group headers show working and total counts. Terminal rows mark **Working** with a ring, and can show **Done**, **Waiting** for attention or **Unseen output**. See [Terminal status rules](terminal-status-rules.md) for custom rules.
+In the terminal tool and in Deskway Shell, drag a terminal onto a group or between its rows to place it. Folder groups accept only terminals started in that folder. **Remove from custom group** returns a terminal from a custom group to its starting folder group. Group headers show working and total counts. Terminal rows mark **Working** with a ring, and can show **Done**, **Waiting** for attention or **Unseen output**. See [Terminal status rules](terminal-status-rules.md) for custom rules.
 
 #### Files and clipboard from a terminal
 
