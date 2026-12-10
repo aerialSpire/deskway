@@ -52,7 +52,7 @@ html { scrollbar-gutter: stable; }
 /* A session fills the viewport and scrolls inside its own views. */
 html:has(#app > .session) { scrollbar-gutter: auto; overflow: hidden; }
 body { background: var(--ground); }
-:root[data-theme="dark"] { --ground: var(--shell-black); --control-line: var(--faint); }
+:root[data-theme="dark"] { --ground: var(--shell-black); }
 
 /* A computer's window paints this background while its session is getting ready. */
 html[data-own-launch]:not([data-own-revealing]),
