@@ -11,6 +11,7 @@ import { terminalPath, terminalPathActions } from '../session/terminal-path.js';
 import { noteButton, noteCard } from '../session/progress.js';
 import { shellWorkspace } from '../shell/workspace.js';
 import { shellView } from '../shell/view.js';
+import { alignTabs } from '../shell/tabs.js';
 import { paneTitle } from '../shell/title.js';
 import { terminalNumber } from '../shell/card.js';
 import { menuSeparator } from '../views/menu.js';
@@ -85,7 +86,7 @@ export function mountTerminals({ account, observe, deps }) {
   const root = h('div', { class: 'terminal-tool', 'data-terminal-tool': '' });
   if (CONTROLLER_MAC) root.dataset.mac = '';
   $app.replaceChildren(root);
-  const brand = h('div', { class: 'brand shell-brand' }, svg(ICONS.mark), 'Deskway');
+  const brand = h('div', { class: 'shell-brand' }, svg(ICONS.mark), 'Deskway');
   const dragSpace = h('span', { class: 'shell-drag-space', 'aria-hidden': 'true' });
   const captionLine = h('span', { class: 'shell-caption-line', 'aria-hidden': 'true' },
     h('span', { class: 'glow' }), h('span', { class: 'line' }));
@@ -121,26 +122,20 @@ export function mountTerminals({ account, observe, deps }) {
   });
   brand.after(picker.el);
 
-  const chrome = { close: closeTool, hitRegions: alignTabs };
   const rail = $('tab-rail');
   const sidebar = $('group-sidebar');
+  const align = () => alignTabs(rail, sidebar, windowControlsOverlay.matches);
+  const chrome = { close: closeTool, hitRegions: align };
   const focusStyle = () => root.toggleAttribute('data-window-focused', document.hasFocus());
   focusStyle();
   window.addEventListener('focus', focusStyle, { signal });
   window.addEventListener('blur', focusStyle, { signal });
   const titleStyle = () => {
     root.dataset.tabStyle = windowControlsOverlay.matches ? 'window' : 'capsule';
-    alignTabs();
+    align();
   };
-  function alignTabs() {
-    const align = windowControlsOverlay.matches && !sidebar.hidden;
-    const previous = parseFloat(rail.style.marginLeft) || 0;
-    const offset = align ? Math.max(0, Math.round(sidebar.getBoundingClientRect().right - rail.getBoundingClientRect().left + previous)) : 0;
-    rail.classList.toggle('sidebar-aligned', offset > 0);
-    rail.style.marginLeft = offset + 'px';
-  }
   titleStyle();
-  const barSize = new ResizeObserver(() => { alignTabs(); workspace.refreshTabs(); });
+  const barSize = new ResizeObserver(() => { align(); workspace.refreshTabs(); });
   barSize.observe(titleBar);
   barSize.observe(sidebar);
 
@@ -272,7 +267,7 @@ export function mountTerminals({ account, observe, deps }) {
     files.refresh();
     portrait.refresh();
     picker.refresh();
-    alignTabs();
+    align();
   }
 
   let viewportWidth;

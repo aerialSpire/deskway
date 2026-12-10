@@ -8,6 +8,15 @@ import { leaves } from './layout.js';
 import { tabDrag } from './tab-drag.js';
 import { terminalTabPreview } from './tab-preview.js';
 
+export function alignTabs(rail, sidebar, joined = true) {
+  const current = parseFloat(getComputedStyle(rail).marginLeft) || 0;
+  const offset = sidebar.getBoundingClientRect().right - rail.getBoundingClientRect().left + current;
+  const aligned = joined && !sidebar.hidden && !sidebar.classList.contains('sidebar-compact') && offset > 0;
+  rail.classList.toggle('sidebar-aligned', aligned);
+  if (aligned) rail.style.setProperty('--sidebar-tab-offset', `${offset}px`);
+  else rail.style.removeProperty('--sidebar-tab-offset');
+}
+
 export function terminalTabs({ signal, root, displayTitle, numberOf = terminalNumber, selectBeforeClose, layout, focusedId, describe, cards, canCloseTab, actionTitle, select, closeTab,
   selectGroupTerminal, hidden, canDrag, hitRegions, dropTab }) {
   const tabElements = new Map();
