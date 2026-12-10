@@ -9,7 +9,7 @@ import { nativeShellSettings } from './shell-settings.js';
 const titleBar = document.querySelector('.hbar');
 const windowButtons = titleBar.querySelector('.window-buttons');
 let workspace, saved;
-const source = shellBridge(send);
+const source = shellBridge({ send, onStatus: () => $('shell-loading')?.remove() });
 const settings = nativeShellSettings({ source, send, mac: () => document.body.classList.contains('mac') });
 const warnings = $('native-settings-warnings').content;
 shellView({

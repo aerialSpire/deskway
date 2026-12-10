@@ -240,6 +240,13 @@ size, and record keyboard shortcuts for tabs, panes, appearance and editing. Ter
 to 12 px in Deskway Shell and the browser client. Each uses its saved size when available.
 Closing a Shell window leaves its terminals running. Reopening it restores its layout and uses the
 saved window placement when the original display can still fit it.
+The Shell window shows a centred loading spinner before its first terminal list or availability
+status. It restores history in the visible panes first, then restores hidden panes one at a
+time. A newly selected tab starts loading at once. The host and controller use the same
+centred card for opening phases and history progress. It fades in after a short delay, so quick
+openings finish before the card appears. Reduced motion keeps the delay and skips the fade.
+In a host pane the emulator stays transparent and focusable while replay is being written.
+On failure the host pane offers Retry and Close.
 
 The **Terminal** button on the computers page shows its icon and label in landscape and its icon
 in portrait. The controller tool keeps its computer picker to the left of the tab strip. The

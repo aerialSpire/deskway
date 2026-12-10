@@ -23,22 +23,18 @@ export class TerminalStream {
     if (channel?.closing || this.taken || (this.refused !== undefined && !this.listed)) return;
     if (this.failure === 'timeout' || (this.failure === 'io' && !this.startSent) ||
         (this.listed && (this.failure || this.refused !== undefined))) return 'failed';
-    if (this.ended || this.failure || this.drawn) return;
+    if (this.ended || this.failure) return;
     if (this.retried && (this.switching || !channel || ['ready', 'opening'].includes(channel.phase))) return 'retrying';
-    if (this.switching || !channel || channel.phase === 'ready') {
+    if (this.switching || !channel) {
       return channel?.channel.readyState === 'open' ? 'preparing' : 'connecting';
     }
-    if (channel.phase === 'opening') return 'opening';
-    return channel.replayLeft ? 'receiving' : 'drawing';
+    return channel.openingPhase;
   }
 
   get deadlinePhase() {
     if (!this.connected() || !this.watching() || !this.channel) return;
     if (this.switching) return 'releasing';
-    const { phase, channel, replayPending } = this.channel;
-    if (phase === 'ready') return channel.readyState === 'open' ? 'preparing' : 'connecting';
-    if (phase === 'opening') return 'opening';
-    if (phase === 'running' && !this.drawn) return replayPending ? 'receiving' : 'drawing';
+    return this.channel.openingPhase;
   }
 
   changed() {
@@ -148,7 +144,6 @@ export class TerminalStream {
   attach(workspace) {
     this.owner = workspace;
     this.attachment = Symbol();
-    this.drawn = false;
     this.startSent = false;
     this.refused = undefined;
     this.taken = false;
@@ -198,7 +193,7 @@ export class TerminalStream {
 
   drawnFrame(attachment) {
     if (this.attachment !== attachment || !this.channel || this.switching || this.closed) return false;
-    this.drawn = true;
+    this.channel.drawn = true;
     this.retried = false;
     this.historyAnchor = undefined;
     this.changed();
@@ -279,7 +274,6 @@ export class TerminalStream {
     const channel = this.channel;
     if (!channel || (this.switching && !abandon)) return;
     this.switching = true;
-    this.drawn = false;
     this.events.leaving?.();
     this.changed();
     const released = () => {

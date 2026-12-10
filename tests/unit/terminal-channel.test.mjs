@@ -1,16 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter, once } from 'node:events';
+import { registerHooks } from 'node:module';
 import { gzipSync } from 'node:zlib';
 import { supportsReplayGzip, TerminalChannel } from '../../web/static/js/session/terminal-channel.js';
 import { TERMINAL_FRAME, TERMINAL_INPUT_WINDOW, TERMINAL_OUTPUT_WINDOW, TERMINAL_REPLAY_MAX } from '../../web/static/js/proto.js';
 
-function setup(target = null, { release = false, gzip = false } = {}) {
+function setup(target = null, { release = false, gzip = false, readyState = 'open' } = {}) {
   const sent = [], output = [], status = [];
   const changes = new EventEmitter();
   const record = (list, item) => { list.push(item); changes.emit('change'); };
   const channel = {
-    readyState: 'open', bufferedAmount: 0,
+    readyState, bufferedAmount: 0,
     send: (data) => record(sent, typeof data === 'string' ? JSON.parse(data) : data),
     close() { this.readyState = 'closed'; this.onclose(); },
   };
@@ -89,6 +90,92 @@ test('replay consumes ordinary output credit and enables input after the emulato
   assert.deepEqual(status, [opened]);
   assert.equal(terminal.running, true);
   assert.deepEqual(sent.at(-1), { t: 'ack', bytes: 2 });
+});
+
+test('opening phase follows the channel from preparation through rendering', () => {
+  const { terminal, channel, output, receive } = setup(null, { readyState: 'connecting' });
+  assert.equal(terminal.openingPhase, 'connecting');
+  channel.readyState = 'open';
+  assert.equal(terminal.openingPhase, 'preparing');
+  terminal.size(24, 80, 3);
+  assert.equal(terminal.openingPhase, 'opening');
+  receive({ t: 'opened', id: 3, replay: 3 });
+  assert.equal(terminal.openingPhase, 'receiving');
+  receive(new ArrayBuffer(3));
+  assert.equal(terminal.openingPhase, 'drawing');
+  output[0].done();
+  assert.equal(terminal.openingPhase, 'drawing');
+  terminal.drawn = true;
+  assert.equal(terminal.openingPhase, undefined);
+
+  const failed = setup(3);
+  failed.receive({ t: 'error', why: 'io' });
+  assert.equal(failed.terminal.openingPhase, undefined);
+});
+
+test('the host bridge replays shown panes first and loads background panes one at a time', async (t) => {
+  globalThis.matchMedia = () => ({ matches: false });
+  globalThis.window = {};
+  t.after(() => { delete globalThis.matchMedia; delete globalThis.window; });
+  const bridgeUrl = new URL('../../host/src/ui/shell-bridge.js', import.meta.url);
+  const assets = new URL('../../web/static/', import.meta.url);
+  const hook = registerHooks({
+    resolve(specifier, context, next) {
+      return next(context.parentURL === bridgeUrl.href && specifier.startsWith('./js/')
+        ? new URL(specifier, assets).href : specifier, context);
+    },
+  });
+  const { shellBridge } = await import(bridgeUrl.href).finally(() => hook.deregister());
+  const frames = [], writes = [];
+  const bridge = shellBridge({ send(frame) { frames.push(frame); } });
+  bridge.onChange(() => {});
+  window.setTerminalStatus([{ id: 6, attached: true, here: false }], false, 'epoch');
+  const shown = new Set([1, 6]);
+  const panes = new Map();
+  const size = () => ({ rows: 24, cols: 80 });
+  for (const id of [2, 3, 4, 5, 6, 1]) {
+    const terminal = bridge.open({ id: String(id), size, shown: () => shown.has(id) });
+    terminal.on({ bound() {}, attached() {}, taken() {}, ended() {}, failed() {},
+      output(_bytes, done) { writes.push(done); } });
+    panes.set(id, { terminal, link: frames.at(-1).id });
+  }
+  const message = (id, frame) => window.terminalMessage(panes.get(id).link, false, JSON.stringify(frame));
+  const opened = (id, replay) => message(id, { t: 'opened', id, replay });
+  const replays = () => frames.filter(({ cmd }) => cmd === 'send').map(({ data }) => JSON.parse(data))
+    .filter(({ t }) => t === 'open').map(({ id }) => id);
+  const connect = async (id) => {
+    await window.terminalConnected(panes.get(id).link);
+    message(id, { t: 'bound', id });
+    if (id !== 6) message(id, { t: 'attach-ready', id });
+  };
+  for (const id of panes.keys()) await connect(id);
+  assert.deepEqual(replays(), [1]);
+  assert.equal(frames.filter(({ cmd, data }) => cmd === 'send' && JSON.parse(data).t === 'bind').length, panes.size);
+
+  opened(1, 1);
+  window.terminalMessage(panes.get(1).link, true, 'YQ==');
+  shown.delete(1);
+  shown.add(4);
+  for (const { terminal } of panes.values()) terminal.changed();
+  assert.deepEqual(replays(), [1, 4]);
+  message(1, { t: 'error', why: 'io' });
+  await Promise.resolve();
+  assert.deepEqual(replays(), [1, 4]);
+
+  panes.get(4).terminal.close();
+  await Promise.resolve();
+  assert.deepEqual(replays(), [1, 4, 2]);
+  opened(2, 1);
+  window.terminalMessage(panes.get(2).link, true, 'Yg==');
+  await Promise.resolve();
+  assert.deepEqual(replays(), [1, 4, 2]);
+  writes[1]();
+  await Promise.resolve();
+  assert.deepEqual(replays(), [1, 4, 2, 3]);
+  message(3, { t: 'closed' });
+  await Promise.resolve();
+  assert.deepEqual(replays(), [1, 4, 2, 3, 5]);
+  writes[0]();
 });
 
 test('gzip capability requires a working gzip decoder', (t) => {

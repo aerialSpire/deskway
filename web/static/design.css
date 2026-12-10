@@ -254,6 +254,7 @@
   --motion-pop-in: 160ms ease-out;
   --motion-pop-out: 110ms ease-in;
   --motion-offset: 3px;
+  --terminal-opening-delay: 150ms;
 }
 
 @media (prefers-reduced-motion: reduce) {

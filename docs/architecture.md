@@ -40,9 +40,11 @@ pane IDs and uses the source's terminal order. `card.js` also supplies the termi
 the browser's session panel. `js/ui/terminal/terminal-groups.js` supplies group headings and actions.
 
 `host/src/ui/terminal.js` starts the package with one source for this computer. `shell-bridge.js`
-translates source operations to native messages and uses `TerminalChannel` for framing and
-credit. The window supplies caption controls, saved state, clipboard access, links, appearance,
-and installed fonts. The Shell and browser use the same translation function and merge the
+translates source operations to native messages. It binds all panes and schedules replay for the
+visible panes first. Hidden panes replay one at a time when the visible panes finish, and
+selecting a waiting pane starts its replay immediately. User-created shells, retries and
+takeovers start immediately. The window supplies caption controls, saved state, clipboard access,
+links, appearance, and installed fonts. The Shell and browser use the same translation function and merge the
 shared texts with their own catalogs. The shared terminal emulator supplies the font, palette, Unicode support,
 fitting and IME anchor for the Shell workspace and the remote session's Terminal.
 
@@ -65,10 +67,13 @@ attachment until closed. Returning from a portrait terminal page puts that termi
 Workspace control requests time out after 30 seconds. Shell settings show a failure when a
 read or change is unanswered.
 
-`ui/terminal/touch-terminal.js` supplies reveal after the first drawn frame, the keyboard sink,
-gestures, copy mode with held output, search, Compose and image sending. Both browser surfaces use
-it and `ui/terminal/terminal-notices.js` for opening progress, failure actions, and loading earlier
-output. The remote session wraps them with session controls. The tool wraps them with Shell
+`TerminalChannel` owns framing, credit and the channel's opening phase for the browser and
+the native bridge. `ui/terminal/terminal-opening.js` draws the shared opening card from that phase
+and the replay byte counts. The host keeps the emulator focusable and transparent until its
+replay writes finish. `ui/terminal/touch-terminal.js` supplies reveal after the first drawn frame,
+the keyboard sink, gestures, copy mode with held output, search, Compose and image sending.
+Both browser surfaces use it and `ui/terminal/terminal-notices.js` for opening, failure actions and
+loading earlier output. The remote session wraps them with session controls. The tool wraps them with Shell
 tabs and panes in landscape and its own title and menu in portrait. Mouse input in a Shell pane
 uses the native xterm controls and the Shell's context menu. The host Shell uses the native
 bridge and full replay. `ui/floating-bar.js` owns the reveal tab and the delay shared by

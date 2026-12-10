@@ -2,11 +2,105 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { click } from '../browser-input.mjs';
 import { centre, HOST_TEXTS, hover, lit } from '../e2e/harness.mjs';
-import { launch, assertTypingFocus, mouseReporting, homeGroup, visible, hostWindow } from './harness.mjs';
+import { TERMINAL_FRAME } from '../../web/static/js/proto.js';
+import { launch, assertTypingFocus, capture, mouseReporting, homeGroup, visible, hostWindow } from './harness.mjs';
 
 const hostTerminalTyping = '.pane.focused .xterm-helper-textarea';
 
 const group = { id: 'ws:fixture', kind: 'workspace', name: 'Workbench' };
+
+test('host pane shows replay progress and keeps focus through the last draw', { timeout: 30000 }, async (t) => {
+  const { page, loadShell } = await launch(t);
+  const card = '.pane-body > .terminal-opening';
+  const emulator = '.pane.focused .emulator';
+  const source = 'bridge.findLast(({ cmd }) => cmd === "connect").id';
+  for (const appearance of ['light', 'dark']) {
+    await loadShell({ width: 940, height: 580, shell: { appearance },
+      rows: [{ id: 1, title: 'Build', cwd: 'C:\\Projects\\Workbench', group: group.id }], groups: [group] });
+    const link = await page.eval(source);
+    const reply = (frame) => page.eval(`terminalMessage(${lit(link)}, false, ${lit(lit(frame))})`);
+    await page.eval(`terminalConnected(${lit(link)})`);
+    await reply({ t: 'bound', id: 1, shell: 'PowerShell' });
+    await reply({ t: 'attach-ready', id: 1 });
+    await reply({ t: 'opened', id: 1, replay: 128 * 1024 });
+    await click(page, await centre(page, emulator));
+    await assertTypingFocus(page, hostTerminalTyping);
+    const bytes = Buffer.from('Build output\r\n'.repeat(4096).slice(0, 3 * TERMINAL_FRAME));
+    for (let start = 0; start < bytes.length; start += TERMINAL_FRAME) {
+      const chunk = bytes.subarray(start, start + TERMINAL_FRAME).toString('base64');
+      await page.eval(`terminalMessage(${lit(link)}, true, ${lit(chunk)})`);
+    }
+    await page.until(`getComputedStyle(document.querySelector(${lit(card)})).opacity === '1'`, 'opening card after its delay');
+    assert.deepEqual(await page.eval(`(() => {
+      const bar = document.querySelector(${lit(card + ' progress')});
+      const screen = document.querySelector(${lit(emulator)});
+      return [bar.value, bar.max, getComputedStyle(screen).opacity, getComputedStyle(screen).visibility];
+    })()`), [bytes.length, 128 * 1024, '0', 'visible']);
+    await capture(page, 'shell-loading-' + appearance);
+
+    await page.eval(`(async () => {
+      const { Terminal } = await import('./vendor/xterm.mjs');
+      const write = Terminal.prototype.write;
+      const last = 'Finished restoring history';
+      let left = ${lit(128 * 1024 - bytes.length)};
+      const frame = (text) => terminalMessage(${lit(link)}, true, btoa(text));
+      while (left > ${lit(TERMINAL_FRAME)}) { frame(' '.repeat(${lit(TERMINAL_FRAME)})); left -= ${lit(TERMINAL_FRAME)}; }
+      Terminal.prototype.write = function (bytes, done) {
+        Terminal.prototype.write = write;
+        window.drawHistory = () => write.call(this, bytes, done);
+      };
+      frame(' '.repeat(left - last.length - 2) + '\\r\\n' + last);
+    })()`);
+    assert.equal(await page.eval(`document.querySelector(${lit(card + ' .terminal-opening-body > span')}).textContent`),
+      HOST_TEXTS.en['terminal.openDraw']);
+    await assertTypingFocus(page, hostTerminalTyping);
+    await page.eval('drawHistory()');
+    await page.until(`!document.querySelector(${lit(card)}) &&
+      document.querySelector(${lit(emulator + ' .xterm-rows')})?.textContent.includes('Finished restoring history')`, 'history is visible');
+    assert.equal(await page.eval(`getComputedStyle(document.querySelector(${lit(emulator)})).opacity`), '1');
+    await assertTypingFocus(page, hostTerminalTyping);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
+test('a new host terminal finishes before its delayed opening card is visible', { timeout: 30000 }, async (t) => {
+  const { page, loadShell } = await launch(t);
+  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await loadShell({ width: 800, height: 500, rows: [] });
+  assert.deepEqual(await page.eval(`(async () => {
+    const { id } = bridge.find(({ cmd }) => cmd === 'connect');
+    await terminalConnected(id);
+    terminalMessage(id, false, ${lit(lit({ t: 'bound', id: 1 }))});
+    const card = document.querySelector('.terminal-opening');
+    const animation = card?.getAnimations().find(({ animationName }) => animationName === 'terminal-opening-in');
+    animation?.pause();
+    if (animation) animation.currentTime = 0;
+    const opacity = card && getComputedStyle(card).opacity;
+    const { delay, duration } = animation?.effect.getTiming() ?? {};
+    terminalMessage(id, false, ${lit(lit({ t: 'opened', id: 1, replay: 0 }))});
+    return [opacity, delay > 0, duration, !!document.querySelector('.terminal-opening')];
+  })()`), ['0', true, 0, false]);
+  assert.deepEqual(page.errors, []);
+});
+
+test('the static Shell spinner leaves on the first list, locked or unavailable status', { timeout: 30000 }, async (t) => {
+  const { page, loadSettings } = await launch(t);
+  for (const [rows, locked, status] of [
+    [[{ id: 1 }], false, ''], [null, true, 'terminal.window_locked'], [null, false, 'terminal.window_unavailable'],
+  ]) {
+    await loadSettings('en', 800, 500);
+    assert.equal(await page.eval(`(async () => {
+      const html = await (await fetch(location.href)).text();
+      const parsed = new DOMParser().parseFromString(html, 'text/html');
+      return parsed.querySelector('#shell-loading').textContent;
+    })()`), HOST_TEXTS.en['panel.loading']);
+    assert.equal(await page.eval("document.querySelector('#shell-loading').textContent"), HOST_TEXTS.en['panel.loading']);
+    await page.eval(`setTerminalStatus(${lit(rows)}, ${lit(locked)}, 'epoch')`);
+    assert.equal(await page.eval(visible('#shell-loading')), false);
+    assert.equal(await page.eval("document.querySelector('#status').textContent"), status ? HOST_TEXTS.en[status] : '');
+  }
+  assert.deepEqual(page.errors, []);
+});
 
 test('host terminal IME stays at the settled cursor during output and follows after quiet', { timeout: 30000 }, async (t) => {
   const { page, loadSettings } = await launch(t);

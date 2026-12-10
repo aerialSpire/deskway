@@ -42,6 +42,13 @@ export class TerminalChannel {
   get slowInput() { return this.inputShownAt !== undefined; }
   get attached() { return !this.disposed && this.phase === 'running'; }
   get running() { return this.attached && !this.replayPending && !this.closing && !this.releasing; }
+  get openingPhase() {
+    if (this.disposed || this.closing || this.releasing || this.drawn) return;
+    if (this.phase === 'ready') return this.channel.readyState === 'open' ? 'preparing' : 'connecting';
+    if (this.phase === 'opening') return 'opening';
+    if (this.phase === 'running') return this.replayLeft ? 'receiving' : 'drawing';
+    if (this.result) return 'drawing';
+  }
 
   send(m) {
     if (this.channel.readyState !== 'open') return false;
@@ -303,6 +310,7 @@ export class TerminalChannel {
     this.closing = false;
     this.stopInput();
     this.result = result;
+    this.openingProgress?.();
     this.closeGzip();
     this.reportProgress();
   }

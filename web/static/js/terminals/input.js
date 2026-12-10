@@ -1,10 +1,8 @@
 import { byId as $, h } from '../dom.js';
-import { spinner } from '../ui/controls.js';
 import { Keyboard, terminalKeyboardSink } from '../views/session/keyboard.js';
 import { OnscreenKeyboard } from '../views/session/onscreen-keyboard.js';
 import { TouchTerminal } from '../ui/terminal/touch-terminal.js';
 import { TerminalNotices } from '../ui/terminal/terminal-notices.js';
-import { noteCard } from '../ui/progress.js';
 
 export function terminalInput({ root, source, files, workspace, signal }) {
   const stage = $('pane-area');
@@ -110,19 +108,9 @@ export function terminalInput({ root, source, files, workspace, signal }) {
         scrolled: () => view.notices.updateEarlier(), wrote: () => view.notices.updateEarlier(),
       });
       const stack = h('div', { class: 'stack pane-terminal-notes' });
-      const waiting = noteCard('terminal-opening');
-      waiting.hidden = true;
-      view.el.append(stack, waiting);
+      view.el.append(stack);
       view.notices = new TerminalNotices({ stack, stream: terminal, view, choose, retry, take,
-        opening: {
-          parent: () => shown() && view.el,
-          current: () => !waiting.hidden,
-          show(content, _parent, { busy }) {
-            waiting.hidden = false;
-            waiting.replaceChildren(...(busy ? [spinner(), content] : [content]));
-          },
-          hide: () => { waiting.hidden = true; },
-        },
+        opening: { parent: () => shown() && view.el },
       });
       view.bind();
       mounted.set(pane, { view });

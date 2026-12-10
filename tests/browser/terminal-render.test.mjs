@@ -122,12 +122,17 @@ test('terminal backgrounds match the screen token even when mounted off-document
     const links = await page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch');
       bridge.filter(({ cmd }) => cmd === 'connect').map(({ id }) => id)`);
     assert.equal(links.length, 2);
+    const reply = (link, message) => page.eval(`terminalMessage(${lit(link)}, false, ${lit(lit(message))})`);
     for (const [index, link] of links.entries()) {
-      await page.eval(`terminalConnected(${link})`);
+      await page.eval(`terminalConnected(${lit(link)})`);
       for (const type of ['bound', 'attach-ready']) {
-        const message = { t: type, id: rows[index].id };
-        await page.eval(`terminalMessage(${link}, false, ${lit(JSON.stringify(message))})`);
+        await reply(link, { t: type, id: rows[index].id });
       }
+    }
+    for (const [index, link] of links.entries()) {
+      await page.until(`bridge.some(({ cmd, id, binary, data }) => cmd === 'send' && id === ${lit(link)}
+        && !binary && JSON.parse(data).t === 'open')`, 'terminal replay requested');
+      await reply(link, { t: 'opened', id: rows[index].id, replay: 0 });
     }
     assert.equal(await page.eval("document.querySelector('.tab[aria-selected=true] .tab-title').textContent"), '#1');
     await page.eval('window.hostTerminal = hostTerminals.find(term => term.element.isConnected)');

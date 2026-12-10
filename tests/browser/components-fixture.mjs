@@ -85,15 +85,9 @@ const compose = new ComposeBox({ deviceId: 'components', target: () => ({ compos
   composeActions: [{ label: 'common.save', primary: true, send: (text) => { events.push(text); return true; } }] }),
   composeFocus() {}, layout() {}, focusStage: () => typing.focus(), orientation: () => 'landscape' });
 const screen = h('div', { id: 'terminal-frame', class: 'terminal-emulator terminal-surface' });
-const openingCard = noteCard('terminal-opening');
-openingCard.hidden = true;
 const stream = { target: 1, openingPhase: 'receiving', channel: { replayTotal: 4096, replayLeft: 2048 } };
 const notices = new TerminalNotices({ stack: screen, stream, view: { options: { shown: () => true } },
-  retry: record('retry-terminal'), choose: record('choose-terminal'), opening: {
-    parent: () => screen, current: () => !openingCard.hidden,
-    show(content) { openingCard.hidden = false; openingCard.replaceChildren(content); },
-    hide() { openingCard.hidden = true; },
-  } });
+  retry: record('retry-terminal'), choose: record('choose-terminal'), opening: { parent: () => screen } });
 const search = new TerminalSearch({ search: t('terminal.search'), previous: t('terminal.previous'),
   next: t('terminal.next'), close: t('common.close') }, () => typing.focus());
 const termSpecs = { id: 'term', number: 1, computer: 'host', group: 'ws:home', title: 'Build', shell: 'PowerShell' };
@@ -120,6 +114,5 @@ root.append(pageBar({ title: t('terminal.label') }), pageHeading(t('terminal.set
 const { term, fitter } = mountTerminal(screen, { ...(await terminalRenderer(false)), size: 12, scrollback: 1000 });
 fitTerminal(screen, fitter);
 term.write('Build ready\r\nBuild complete');
-screen.append(openingCard);
 window.components = { events, dialogs, field, compose, floating, search, term, access, overview, menu, keyboardMenu,
   notices, stream };

@@ -1,21 +1,13 @@
 import { h } from '../../dom.js';
-import { fmtSize, t } from '../../i18n.js';
+import { t } from '../../i18n.js';
 import { terminalReturnNotice } from './terminal-ui.js';
 import { noteButton, noteCard } from '../progress.js';
-
-const OPEN_PHASE = {
-  retrying: ['terminal.openRetrying'],
-  failed: ['terminal.openFailed'],
-  connecting: ['terminal.openConnect', 'terminal.openAwaitChannel'],
-  preparing: ['terminal.openPrepare', 'terminal.openAwaitPrepare'],
-  opening: ['terminal.openRequest', 'terminal.openAwaitHost'],
-  receiving: ['terminal.openReceive', 'terminal.openAwaitHistory'],
-  drawing: ['terminal.openDraw', 'terminal.openAwaitRender'],
-};
+import { TerminalOpening } from './terminal-opening.js';
 
 export class TerminalNotices {
   constructor({ stack, stream, view, opening, choose, retry, take, canTake }) {
-    Object.assign(this, { stream, view, opening, choose, retry, take, canTake });
+    Object.assign(this, { stream, view, take, canTake });
+    this.opening = new TerminalOpening({ ...opening, retry, choose });
     this.status = noteCard('passive terminal-status');
     this.earlier = noteCard('terminal-load-earlier', noteButton({ onclick: () => {
       view.options.stage.focus({ preventScroll: true });
@@ -25,50 +17,8 @@ export class TerminalNotices {
     stack.append(this.earlier, this.status);
   }
 
-  showWaiting() {
-    const parent = this.opening.parent();
-    const phase = parent && this.stream.openingPhase;
-    if (!phase) return false;
-    const [key, detailKey] = OPEN_PHASE[phase];
-    let card = this.card;
-    if (card?.phase !== phase || !this.opening.current(card.notice)) {
-      clearTimeout(card?.timer);
-      const label = h('span');
-      const detail = detailKey ? h('small', { hidden: true }, t(detailKey)) : null;
-      const bar = phase === 'receiving' ? h('progress', { 'aria-label': t(key) }) : null;
-      const actions = phase === 'failed' ? h('div', { class: 'terminal-create' },
-        noteButton({ class: 'primary', onclick: this.retry }, t('common.retry')),
-        noteButton({ onclick: this.choose }, t('terminal.chooseAnother'))) : null;
-      const content = h('div', { class: 'terminal-opening-body' }, label, bar, detail, actions);
-      const notice = this.opening.show(content, parent, { busy: phase !== 'failed' });
-      const timer = detail && setTimeout(() => { if (this.opening.current(notice)) detail.hidden = false; }, 5000);
-      card = this.card = { phase, notice, timer, label, bar, parent };
-    } else if (card.parent !== parent) {
-      this.opening.place(parent);
-      card.parent = parent;
-    }
-    const id = this.stream.target;
-    const label = phase === 'opening' && id != null ? 'terminal.openNumbered'
-      : phase === 'failed' && id == null ? 'terminal.error.' + this.stream.failure : key;
-    let text = t(label, { id });
-    if (card.bar) {
-      const { replayTotal, replayLeft } = this.stream.channel;
-      const received = replayTotal - replayLeft;
-      card.bar.max = replayTotal;
-      card.bar.value = received;
-      text = t('terminal.openReceiveBytes', { received: fmtSize(received), total: fmtSize(replayTotal) });
-    }
-    if (card.label.textContent !== text) card.label.textContent = text;
-    return true;
-  }
-
-  stopWaiting() {
-    if (!this.card) return;
-    const { notice, timer } = this.card;
-    this.card = null;
-    clearTimeout(timer);
-    this.opening.hide(notice);
-  }
+  showWaiting() { return this.opening.show(this.stream); }
+  stopWaiting() { this.opening.hide(); }
 
   updateEarlier() {
     const { view, stream } = this;

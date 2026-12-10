@@ -913,6 +913,10 @@ html:has(.shell-view) { color-scheme: light; }
   position: absolute; z-index: 6; top: 50%; left: 50%; transform: translate(-50%, -50%);
   width: max-content; max-width: calc(100% - var(--s4)); pointer-events: none;
 }
+.terminal-opening:has(> .spinner) {
+  animation: terminal-opening-in var(--motion-enter) ease-out var(--terminal-opening-delay) both;
+}
+@keyframes terminal-opening-in { from { opacity: 0; } }
 .terminal-opening-body .terminal-create { flex-wrap: wrap; }
 .terminal-opening-body .terminal-create > .btn { flex: none; white-space: nowrap; pointer-events: auto; }
 .terminal-opening-body { min-width: 0; display: grid; gap: var(--s1); }
@@ -923,6 +927,7 @@ html:has(.shell-view) { color-scheme: light; }
 
 /* Keep xterm's canvas and decoration layers below the terminal tools. */
 .pane-body > [data-terminal-touch] { touch-action: none; }
+.pane-body > .emulator.replaying { opacity: 0; }
 .terminal-emulator { flex: 1; min-height: 0; touch-action: none; isolation: isolate; }
 /* Keep the box measurable for fitting, and outside the surface so xterm pauses rendering. */
 :is(.terminal-emulator, .pane-body > .emulator).pending { transform: translateX(calc(100% + 1px)); }

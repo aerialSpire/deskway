@@ -3,6 +3,7 @@ import { h, svg } from '../../../dom.js';
 import { ICONS } from '../../controls.js';
 import { t } from '../../../i18n.js';
 import { terminalFont } from '../terminal-font.js';
+import { TerminalOpening } from '../terminal-opening.js';
 import { installTerminalLinks } from '../terminal-interaction.js';
 import { holdToOpen } from '../../hold-menu.js';
 import { dropdown, menuSeparator } from '../../menu.js';
@@ -158,14 +159,15 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
       fit: () => fit(pane), retry: () => pane.terminal.retry(), choose: () => env.chooseTerminal(pane),
       take: () => actions.take(pane),
     });
+    if (!pane.touch) pane.opening = new TerminalOpening({ parent: () => pane.el.isConnected && screen.parentElement });
     pane.terminal.on({
       reset() { pane.touch?.notices.showStatus(); },
       leaving() { pane.touch?.closeTerminalTools(); },
       drain(done) { return pane.touch?.drainOutput(done); },
       changed() {
-        if (!pane.touch) return;
+        if (pane.closed) return;
         updateNotices(pane);
-        events.changed(pane, 'progress');
+        if (pane.touch) events.changed(pane, 'progress');
       },
       refused() { pane.touch?.notices.updateRefusal(); },
       choose() { env.chooseTerminal(pane); },
@@ -210,6 +212,11 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
   }
 
   function updateNotices(pane) {
+    if (pane.opening) {
+      pane.screen.classList.toggle('replaying', !!pane.terminal.openingPhase);
+      if (!pane.opening.show(pane.terminal)) pane.opening.hide();
+      return;
+    }
     const { notices } = pane.touch;
     if (!notices.showWaiting()) notices.stopWaiting();
     notices.updateEarlier();
@@ -232,7 +239,10 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     pane.terminal.close();
     pane.terminalLinks?.dispose();
     if (pane.touch) { pane.touch.notices.stopWaiting(); pane.touch.destroy(); }
-    else pane.term?.dispose();
+    else {
+      pane.opening.hide();
+      pane.term?.dispose();
+    }
     pane.headingSize?.disconnect();
     pane.el.remove();
   }
@@ -411,6 +421,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     create, remove, update, fit, applyPreferences, renderPaneTitle, renderPaneHeading,
     relabel(pane) {
       if (pane.term) pane.term.options.fontFamily = terminalFont(prefs().family, pane.shippedFont);
+      if (pane.opening) updateNotices(pane);
     },
     copy(pane) {
       const text = pane?.term?.getSelection();

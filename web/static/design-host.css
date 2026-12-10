@@ -71,6 +71,16 @@
 html:has(body.windows) { background: var(--frame); }
 .host-terminal { --resize-strip: var(--s1); }
 .host-terminal.shell-view { --fs-shell-brand: calc(var(--fs-title) - var(--s1) / 2); }
+#shell-loading { position: absolute; inset: 0; justify-content: center; pointer-events: none; }
+:root:not([data-theme]):has(#shell-loading) {
+  color-scheme: light dark; background: light-dark(var(--ground), var(--shell-black));
+}
+:root:not([data-theme]) #shell-loading {
+  color: light-dark(var(--quiet), var(--dark-quiet));
+}
+:root:not([data-theme]) #shell-loading > .spinner {
+  border-color: light-dark(var(--line-strong), var(--dark-key)); border-top-color: currentColor;
+}
 .mac .hbar { padding-right: var(--s3); }
 .pane-dragging #resize-strips > div { pointer-events: none; }
 :where(:root:not([data-touch])) .window-buttons #window-close:hover { background: var(--danger); color: var(--on-accent); }

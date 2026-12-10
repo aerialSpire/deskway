@@ -1,13 +1,28 @@
 import { Control, PaneMsg, TerminalMsg, validate } from './js/proto.js';
 import { TerminalChannel, terminalEvent } from './js/session/terminal-channel.js';
+import { busy } from './js/ui/terminal/shell/card.js';
 
 const rowFromHost = (row) => ({ ...row, id: String(row.id), number: row.id });
 const wireId = (id) => id == null ? id : Number(id);
 
-export function shellBridge(send) {
+export function shellBridge({ send, onStatus }) {
   let serial = 0, rows, groups, epoch, locked, changed;
   const links = new Map();
   const controls = new Map();
+  let replayScheduled = false;
+
+  function scheduleReplay() {
+    if (replayScheduled) return;
+    replayScheduled = true;
+    // A layout change can close several panes before the next one is eligible to replay.
+    queueMicrotask(() => {
+      replayScheduled = false;
+      const loading = [...links.values()].filter((terminal) => terminal.openingPhase);
+      if (loading.some((terminal) => terminal.shown() || terminal.replaying)) return;
+      loading.find((terminal) => terminal.attachReady)?.attach();
+    });
+  }
+  const held = (id) => busy(rows?.find((row) => row.number === id));
 
   function connect(terminal) {
     const id = ++serial;
@@ -34,6 +49,7 @@ export function shellBridge(send) {
     groups = definitions;
     epoch = incarnation;
     locked = isLocked;
+    onStatus?.();
     changed();
     if (!rows) {
       for (const resolve of controls.values()) resolve(null);
@@ -79,84 +95,112 @@ export function shellBridge(send) {
     get epoch() { return epoch; },
     get locked() { return locked; },
     onChange(notify) { changed = notify; },
-    open(options) { return new BridgeTerminal(connect, options); },
+    open(options) { return new BridgeTerminal({ connect, scheduleReplay, held }, options); },
     control,
   };
 }
 
 class BridgeTerminal {
-  constructor(connect, { id, group, size }) {
-    Object.assign(this, { connect, id: wireId(id), group, size });
+  constructor(bridge, { id, group, size, shown }) {
+    Object.assign(this, bridge, { id: wireId(id), group, size, shown });
     this.reconnect();
   }
 
   on(events) { this.events = events; }
-  get attached() { return this.stream?.attached; }
-  get running() { return this.stream?.running; }
-  send(bytes) { this.stream?.input(bytes); }
-  resize({ rows, cols }) { if (this.attached) this.stream.size(rows, cols); }
-  terminate() { return this.stream?.terminate(); }
-  rename(name) { this.stream?.send({ t: PaneMsg.RENAME, name }); }
-  seen() { if (this.attached) this.stream.send({ t: PaneMsg.FOCUS }); }
+  get target() { return this.id; }
+  get attached() { return this.channel?.attached; }
+  get running() { return this.channel?.running; }
+  get replaying() { return this.channel?.phase === 'opening' || (this.attached && !this.channel.drawn); }
+  get openingPhase() {
+    if (this.link.readyState === 'closed' || (this.failed && !this.retrying)) return;
+    if (this.attachReady) return 'preparing';
+    if (this.channel?.phase === 'done') return;
+    if (!this.channel || this.channel.phase === 'ready') {
+      if (this.held(this.id)) return;
+      return this.channel?.openingPhase ?? 'preparing';
+    }
+    return this.channel.openingPhase;
+  }
+
+  changed() {
+    if (this.attachReady && (this.retrying || (!this.failed && this.shown()))) this.attach();
+    this.events.changed?.();
+    this.scheduleReplay();
+  }
+
+  send(bytes) { this.channel?.input(bytes); }
+  resize({ rows, cols }) { if (this.attached) this.channel.size(rows, cols); }
+  terminate() { return this.channel?.terminate(); }
+  rename(name) { this.channel?.send({ t: PaneMsg.RENAME, name }); }
+  seen() { if (this.attached) this.channel.send({ t: PaneMsg.FOCUS }); }
   paste(insert) {
     if (!this.running) return;
     this.insert = insert;
-    this.channel.paste();
+    this.link.paste();
   }
   pasteText(text) { if (this.running) this.insert?.(text); }
 
   reconnect() {
-    this.stream?.dispose();
-    this.stream = undefined;
+    this.channel?.dispose();
+    this.channel = undefined;
     this.bound = this.attachReady = this.retryAfterEnd = false;
-    this.channel = this.connect(this);
+    this.link = this.connect(this);
+    if (this.events) this.changed();
   }
 
   resetStream() {
     this.attachment = Symbol();
-    this.stream = new TerminalChannel(this.channel, this.events.output, (event) => {
+    this.channel = new TerminalChannel(this.link, this.events.output, (event) => {
       const kind = terminalEvent(event);
       if (kind === 'failed') { this.fail(event.why); return; }
       this.failed = false;
-      if (kind === 'attached') this.retrying = false;
+      if (kind === 'attached') {
+        this.channel.drawn = true;
+        this.retrying = false;
+      }
+      this.changed();
       this.events[kind]();
-    });
+    }, undefined, undefined, { openingProgress: () => {
+      this.events.changed?.();
+      if (this.channel.phase === 'done') this.scheduleReplay();
+    } });
   }
 
   async connected() {
-    const channel = this.channel;
-    const current = () => this.channel === channel && channel.readyState !== 'closed';
+    const link = this.link;
+    const current = () => this.link === link && link.readyState !== 'closed';
     const dimensions = await this.size({ current });
     if (!current()) return;
-    channel.readyState = 'open';
+    link.readyState = 'open';
     this.resetStream();
     const bind = { t: PaneMsg.BIND, id: this.id, ...dimensions, ...(this.id === null && { group: this.group }) };
-    if (this.id === null) this.stream.start(bind);
-    else this.stream.send(bind);
+    if (this.id === null) this.channel.start(bind);
+    else this.channel.send(bind);
   }
 
   attach() {
     this.attachReady = this.retryAfterEnd = false;
-    this.stream?.dispose();
+    this.channel?.dispose();
     const { rows, cols } = this.size();
     this.resetStream();
-    this.stream.size(rows, cols, this.id);
+    this.channel.size(rows, cols, this.id);
   }
 
   take(holderRev) {
-    if (!this.bound || this.channel.readyState !== 'open') return;
-    this.stream?.dispose();
+    if (!this.bound || this.link.readyState !== 'open') return;
+    this.attachReady = false;
+    this.channel?.dispose();
     const size = this.size();
     this.resetStream();
-    this.stream.start({ t: PaneMsg.TAKE, id: this.id, holder_rev: holderRev, ...size });
+    this.channel.start({ t: PaneMsg.TAKE, id: this.id, holder_rev: holderRev, ...size });
   }
 
   retry() {
     this.retrying = true;
     if (this.attachReady) this.attach();
-    else if (this.channel.readyState !== 'closed') {
+    else if (this.link.readyState !== 'closed') {
       this.retryAfterEnd = true;
-      if (this.attached) this.stream.send({ t: TerminalMsg.CLOSE });
+      if (this.attached) this.channel.send({ t: TerminalMsg.CLOSE });
     } else this.reconnect();
   }
 
@@ -171,29 +215,32 @@ class BridgeTerminal {
       }
       if (event.t === PaneMsg.ATTACH_READY) {
         this.attachReady = true;
-        if (!this.failed || this.retrying) this.attach();
+        this.changed();
         return;
       }
       if (event.t === PaneMsg.SEND_UNAVAILABLE) { this.events.sendUnavailable(); return; }
     }
-    this.channel.onmessage?.({ data: binary ? Uint8Array.from(atob(data), (char) => char.charCodeAt(0)).buffer : data });
+    this.link.onmessage?.({ data: binary ? Uint8Array.from(atob(data), (char) => char.charCodeAt(0)).buffer : data });
   }
 
   fail(why) {
     this.failed = true;
     this.retrying = this.retryAfterEnd = false;
+    this.changed();
     this.events.failed(why);
   }
 
   disconnected(why) {
-    this.channel.readyState = 'closed';
+    this.link.readyState = 'closed';
     if (this.retryAfterEnd) { this.reconnect(); return; }
-    if (this.stream) this.stream.channelClosed(() => this.events.disconnected());
+    if (this.channel) this.channel.channelClosed(() => this.events.disconnected());
     else this.fail(why);
+    this.changed();
   }
 
   close() {
-    this.stream?.dispose();
-    this.channel.close();
+    this.channel?.dispose();
+    this.link.close();
+    this.scheduleReplay();
   }
 }

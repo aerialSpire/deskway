@@ -1,5 +1,5 @@
 // source is one computer: rows (opaque id and display number), groups, epoch, locked, onChange.
-// open({ id, group, size }) returns a terminal. size prepares the renderer and returns rows/cols.
+// open({ id, group, shown, size }) returns a terminal. size prepares the renderer and returns rows/cols.
 // On connect, size({ current }) waits for fonts and mounts only while the connection is current.
 // A terminal sends bytes, resizes, takes a holder revision, terminates, renames, reports seen,
 // retries or closes. Its on() handlers receive bound, attached, output(bytes, done), taken,
@@ -343,9 +343,7 @@ export function shellWorkspace({ source, env }) {
     }
     tabs.updateCloseTab();
     deck.render(shown && tab, shown, zoomChange);
-    for (const pane of panes.values()) {
-      if (pane.touch) pane.terminal.changed();
-    }
+    for (const pane of panes.values()) pane.terminal.changed();
     const hidden = zoom.hidden(tab);
     zoom.showDock(tabs.iconsOf(hidden), { peekLabel: t('terminal.zoom_show_hidden', { count: hidden.length }),
       restoreLabel: actionName('zoom_pane_out'), restoreHint: actionTitle('zoom_pane_out', 'zoom_pane') });
