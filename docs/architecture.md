@@ -48,8 +48,8 @@ fitting and IME anchor for the Shell workspace and the remote session's Terminal
 
 The browser terminal tool opens from the computer list as a separate page at `?terminals`.
 The page owns its workspace links, saved layout, preferences and group folding. The landscape
-workspace and portrait pages share those links and the same live panes. Each terminal and group
-ID includes the computer and registry run. A lost connection keeps its pane and last rendered
+workspace and portrait pages share those links and the same live panes. Each terminal ID
+includes the computer and registry run. A group ID includes the computer and outlives the run. A lost connection keeps its pane and last rendered
 screen until the link returns. Putting a terminal back releases its attachment. The portrait
 overview reads open panes' emulator buffers and caches pictures of put-back panes while their
 terminal remains listed. The Files view uses the terminal's connection in

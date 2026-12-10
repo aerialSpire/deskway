@@ -4,7 +4,7 @@ import { emptyLayout, leaves, paneDivider, paneInDirection, reduceLayout } from 
 import { chord, defaults, preferences, shellSelection, shortcutFor } from '../../web/static/js/ui/terminal/shell/settings.js';
 import { toggleFold } from '../../web/static/js/ui/terminal/terminal-groups.js';
 import { firstLayout, sidebarScope, terminalComputer } from '../../web/static/js/terminals/layout.js';
-import { terminalId } from '../../web/static/js/terminals/terminal-ids.js';
+import { groupId } from '../../web/static/js/terminals/terminal-ids.js';
 
 test('external shells append without focus and busy panes return after their tab closes', () => {
   const ordered = reduceLayout(emptyLayout(), { type: 'reconcile', rows: [{ id: 'zeta' }, { id: 'alpha' }, { id: 'beta' }] });
@@ -179,7 +179,7 @@ test('the controller starts with the most recently used free terminal and does n
 test('computer selection scopes the sidebar and splits and groups keep their own computer', () => {
   const computers = [{ id: 'a', ready: true }, { id: 'b', ready: true }, { id: 'off', ready: false }];
   const pane = { computer: 'a' };
-  const group = { computer: 'b', id: terminalId('b', 'epoch', 'group') };
+  const group = { computer: 'b', id: groupId('b', 'group') };
   const target = (options) => terminalComputer({ pane, computers, ...options });
   assert.equal(target({ scope: 'b' }), 'b');
   assert.equal(target({ scope: 'b', direction: 'right' }), 'a');

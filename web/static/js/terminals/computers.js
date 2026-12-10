@@ -133,7 +133,7 @@ export class Computers {
       if (!identity || (computer && identity.computer !== computer)) return false;
       computer = identity.computer;
       const entry = this.entries.get(computer);
-      if (identity.epoch !== entry?.epoch) return false;
+      if (!entry || (identity.epoch !== undefined && identity.epoch !== entry.epoch)) return false;
       op[key] = identity.id;
     }
     const link = this.entries.get(computer)?.link;
