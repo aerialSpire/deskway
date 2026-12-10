@@ -130,21 +130,20 @@ impl GroupSettings {
         } else if self.custom(&id).is_some() {
             Assignment::Custom(id)
         } else if workspace.id == id {
-            return self.unassign(terminal, current, workspace);
+            return Some(self.unassign(terminal, workspace));
         } else {
             return None;
         };
         Some(Change::Terminal(terminal, assignment))
     }
 
-    pub(super) fn unassign(&self, terminal: u64, current: &Assignment, workspace: &Workspace) -> Option<Change> {
-        if self.group(current, workspace) == workspace.id { return None; }
+    pub(super) fn unassign(&self, terminal: u64, workspace: &Workspace) -> Change {
         let assignment = if self.group(&Assignment::Inherit, workspace) == workspace.id {
             Assignment::Inherit
         } else {
             Assignment::Except
         };
-        Some(Change::Terminal(terminal, assignment))
+        Change::Terminal(terminal, assignment)
     }
 
     /// Saved positions precede new members, whose IDs increase as the host starts terminals.
@@ -268,13 +267,12 @@ mod tests {
         assert_eq!(encoded["workspaces"], serde_json::json!({ (&a.id): "first", (&b.id): "second" }));
         let decoded: GroupSettings = serde_json::from_value(encoded).unwrap();
         assert_eq!(decoded, settings);
-        let Some(Change::Terminal(1, unassigned)) = decoded.unassign(1, &Assignment::Inherit, &a) else { panic!("expected terminal assignment") };
+        let Change::Terminal(1, unassigned) = decoded.unassign(1, &a) else { panic!("expected terminal assignment") };
         for (assignment, workspace, group) in [
             (Assignment::Custom("second".into()), &a, "second"), (Assignment::Inherit, &a, "first"),
             (Assignment::Inherit, &b, "second"), (unassigned, &a, a.id.as_str()),
             (Assignment::Inherit, &plain, plain.id.as_str()), (Assignment::Inherit, &home, home.id.as_str()),
         ] { assert_eq!(decoded.group(&assignment, workspace), group); }
-        assert!(decoded.unassign(1, &Assignment::Inherit, &home).is_none());
         let definitions = decoded.definitions([&b, &a, &b, &home, &plain].into_iter(), false);
         assert_eq!(definitions.iter().map(|group| group.name.as_str()).collect::<Vec<_>>(),
             ["Zeta", "Alpha", "app — work/a", "app — work/b", "folder", "person"]);

@@ -705,7 +705,7 @@ impl Lease {
                 state.group_workspace(&workspace).and_then(|workspace| groups.assign_workspace(id, workspace))
             }
             TerminalGroupOp::Unassign { terminal } => state.terminals.get(&terminal)
-                .and_then(|kept| groups.unassign(terminal, &kept.assignment, &kept.shell.workspace)),
+                .map(|kept| groups.unassign(terminal, &kept.shell.workspace)),
             _ => None,
         };
         let Some(change) = change else { return false };
