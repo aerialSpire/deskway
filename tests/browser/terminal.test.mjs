@@ -4278,7 +4278,7 @@ test('the Shell follows system appearance and keeps the add-group action outside
   const media = (value) => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] });
   const mount = (saved = { version: 1, prefs: { expandedGroups: [group.id] } }, appearance = 'system') => loadShell({
     width: 1140, height: 610, shell: { saved, minWidth: 640, appearance }, rows, groups: [otherGroup, group] });
-  const theme = 'document.documentElement.dataset.hostTheme';
+  const theme = 'document.documentElement.dataset.theme';
   const colors = () => page.eval(`(() => {
     const bg = (selector) => getComputedStyle(document.querySelector(selector)).backgroundColor;
     const ink = (selector) => getComputedStyle(document.querySelector(selector)).color;
@@ -4402,7 +4402,7 @@ test('host appearance feedback and an open terminal settings dialog use the same
     await page.eval(`setHostAppearance(${lit(mode)}, true, true); shellFrame.contentWindow.setHostAppearance(${lit(mode)});`);
     assert.deepEqual(await page.eval(`(() => {
       const doc = shellFrame.contentDocument;
-      return [document.documentElement.dataset.hostTheme, doc.documentElement.dataset.hostTheme,
+      return [document.documentElement.dataset.theme, doc.documentElement.dataset.theme,
         $('appearance-tip').hidden, $('appearance-tip').textContent, doc.getElementById('settings').open,
         doc.getElementById('theme-label-value').textContent];
     })()`), [resolved, resolved, false, 'Appearance set to ' + label, true, label]);

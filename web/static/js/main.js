@@ -2,6 +2,7 @@ import { relayConnections } from './session/file-relay.js';
 // Startup: wires the pages, the server's messages and the page's own events together, then
 // loads the language and finds out who is signed in.
 import { store } from './env.js';
+import { browserAppearance } from './appearance.js';
 import { pickLanguage, setLanguage } from './i18n.js';
 import { onUnauthorized, socket } from './net.js';
 import { state, device, registerPage, restorePage, render, renderFromServer, updateWatch, currentSession, followsServer } from './state.js';
@@ -30,6 +31,7 @@ import { PROTOCOL_VERSION, Signal } from './proto.js';
 import { finishOwnLaunch, startOwnLaunch } from './own-launch.js';
 
 const setupLink = captureSetupLink();
+browserAppearance();
 installAppFeel();
 installFocusRule();
 // In the browser only the texts made by tipText show their full text.

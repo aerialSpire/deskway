@@ -23,7 +23,7 @@ or shadow is written as a literal anywhere else.
 |---|---|
 | Colour, page | `--ground` page, `--surface` cards and dialogs, `--frame` behind pictures, `--screen` an empty picture |
 | Colour, text | `--ink` text, `--quiet` secondary text, `--faint` disabled and offline |
-| Colour, lines | `--line` dividers, `--line-strong` control borders, `--hover` hover fill, `--press` pressed fill, `--scrim` behind dialogs |
+| Colour, lines | `--line` dividers, `--line-strong` control borders, `--control-line` higher-contrast outlines for the dark controller, `--hover` hover fill, `--press` pressed fill, `--scrim` behind dialogs |
 | Colour, meaning | `--accent` (+ `--accent-soft` fill, `--accent-line` border), `--ok` (+ `--ok-soft`), `--warn` (+ `--warn-soft`), `--danger` (+ `--danger-soft`, `--danger-line`), `--on-accent` text on filled colours, `--switch-off` |
 | Colour, over the remote picture | `--dark` panels, `--dark-solid` the keyboard, `--dark-ink`, `--dark-quiet`, `--dark-key`, `--dark-key-quiet`, `--dark-key-down`, `--dark-hover`, `--dark-press` |
 | Type | `--fs-caption` 12, `--fs-small` 13, `--fs-body` 14, `--fs-subtitle` 16, `--fs-title` 20, `--fs-display` 28. `--lh-body` 1.6, `--lh-tight` 1.4, `--lh-title` 1.25. Weights 300 (light titles and display type), `--w-text` 350 (body and secondary text), and 400 (headings, emphasis and buttons). `--fs-mini` 11 only where readings must fit and cannot wrap: the gauges on a computer card in a portrait window, and the session toolbar's buttons when its row is tight. Text the person sizes (terminal text, 8 to 32) is content, not interface. |
@@ -149,8 +149,9 @@ tighter spacing in a landscape window lower than 500. Within a layout, component
 own width (container queries) and the session toolbar fits itself (Session toolbar). The on-screen
 keyboard keeps its own sizes (Exceptions). Host windows have fixed sizes.
 
-The browser's top bar (`.topbar`) shows the Deskway mark and `Deskway` on the left. On the right, the **Scan to open**
-and language icons come first, followed by the account menu on signed-in pages that have one.
+The browser's top bar (`.topbar`) shows the Deskway mark and `Deskway` on the left. On the right,
+**Scan to open** comes first, then **Appearance** on signed-in pages, the language icon and the
+account menu where available.
 **Scan to open** shows a QR code and copyable address for the site's root. When the local hub
 provides a guide address, the dialog uses it and mentions the one-time certificate install. The
 title (`.heading h1`, `--fs-display`) has a `--s5` top margin. Forms are at most 360 wide and
@@ -218,6 +219,14 @@ saved window placement when the original display can still fit it.
 The globe on every browser top bar opens the language menu. Its accessible name includes the
 current language, and the menu lists each language in its own name. Panel and setup pass the host language catalog through `host/src/ui/lang.js` to the shared menu.
 They show the current language beside the globe when space allows.
+
+On signed-in browser pages the sun or moon beside the globe opens the **Appearance** menu.
+**Follow system** is the default. **Light** and **Dark** override it for this browser and update its
+open windows. Sign-in, setup and the session use the same choice. Both clients set `data-theme`
+on the root and use the palette in `design.css`. Dark controller pages use `--shell-black` for
+their page ground so cards stand out. The browser chrome's theme color follows that ground.
+Controls on the terminal and remote picture use fixed colors such as `--accent-on-dark` and
+`--ink-on-light` for the on-screen keyboard's active and locked keys.
 
 The session panel’s **Desktop**, **Terminal** and **Files** tabs stay above the scrolling section.
 The shared on-screen keyboard provides **Compose** and **Images** in its bar. The shell picker

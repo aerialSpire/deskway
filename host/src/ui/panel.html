@@ -233,7 +233,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 
 <script type="module">
 import { hostLanguage } from './lang.js';
-import { appearanceOptions, hostAppearance } from './appearance.js';
+import { appearanceOptions, followAppearance } from './js/appearance.js';
 import { confirmation } from './js/native-confirmation.js';
 import { dialogKeys } from './js/confirmation.js';
 import { h, ICONS, svg } from './js/dom.js';
@@ -251,19 +251,18 @@ window.setPanelTrafficInset = (inset) => document.body.style.setProperty('--traf
 const appearanceButton = $('appearance');
 const appearanceTip = $('appearance-tip');
 const appearanceIcons = { system: ICONS.appearanceSystem, light: ICONS.sun, dark: ICONS.moon };
-const applyAppearance = hostAppearance();
+const appearance = followAppearance();
 const positionAppearanceTip = () => {
   if (!appearanceTip.hidden) placeTip(appearanceButton, appearanceTip, window.visualViewport);
 };
-let appearance = 'system', appearanceTimer;
+let appearanceTimer;
 function renderAppearance() {
-  const name = appearanceOptions(t).find(([mode]) => mode === appearance)[1];
+  const name = appearanceOptions(t).find(([mode]) => mode === appearance.mode)[1];
   appearanceButton.setAttribute('aria-label', t('panel.appearance_label', { mode: name }));
   return name;
 }
 window.setHostAppearance = (mode, announce = false, saved = true) => {
-  appearance = mode;
-  applyAppearance(mode);
+  appearance.set(mode);
   appearanceButton.replaceChildren(svg(appearanceIcons[mode]));
   const name = renderAppearance();
   clearTimeout(appearanceTimer);
@@ -275,7 +274,7 @@ window.setHostAppearance = (mode, announce = false, saved = true) => {
 };
 appearanceButton.onclick = () => send({ cmd: 'cycle-appearance' });
 window.addEventListener('resize', positionAppearanceTip);
-window.setHostAppearance(appearance);
+window.setHostAppearance(appearance.mode);
 
 const confirmRemote = confirmation($('remote-dialog'), $('remote-no'), $('remote-yes'),
   (allow) => send({ cmd: 'remote-answer', allow }));

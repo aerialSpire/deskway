@@ -124,7 +124,8 @@
   --shell-spectrum-sky: #6DC5FF;
   --shell-spectrum-violet: #BB9AF8;
   /* Colour: text */
-  --ink: #272B30;
+  --ink-on-light: #272B30;
+  --ink: var(--ink-on-light);
   --quiet: #5C636B;
   --faint: #9AA0A7;
   /* Colour: lines and fills */
@@ -141,10 +142,11 @@
   --depth-middle: #B7C2CE;
   --depth-far: #D4DDE5;
   /* Colour: meaning */
-  --accent: #2563EB;
+  --accent-on-dark: #2563EB;
+  --accent: var(--accent-on-dark);
   --accent-soft: rgba(37, 99, 235, .10);
   --accent-line: rgba(37, 99, 235, .45);
-  --on-accent: #FFFFFF;
+  --on-accent: var(--dark-ink);
   --ok: #2F7D5B;
   --ok-soft: rgba(47, 125, 91, .12);
   --warn: #A8612A;
@@ -264,8 +266,8 @@
 
 .xterm { font-variant-ligatures: none; }
 
-/* The host windows theme their controls independently of the terminal screen. */
-:root[data-host-theme="dark"] {
+/* Both clients theme their controls independently of the terminal screen. */
+:root[data-theme="dark"] {
   color-scheme: dark;
   --ground: #292D33;
   --surface: #2B3037;
@@ -296,6 +298,7 @@
   --danger: #FFA99C;
   --danger-soft: #442C2A;
   --danger-line: rgba(255, 169, 156, .50);
+  --dialog-danger-ink: #2C1512;
   --shadow-dialog: 0 0 0 1px var(--line-strong), 0 3px 10px rgba(0, 0, 0, .32), 0 20px 48px rgba(0, 0, 0, .32);
   --shell-group-surface: var(--shell-gutter);
   --shell-item-surface: color-mix(in srgb, var(--screen) 95%, var(--dark-ink));
@@ -346,7 +349,7 @@ button { cursor: pointer; }
    and turns its chevron while the menu is open. ---- */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--s2);
-  min-height: var(--btn-h, var(--h-control)); padding: 0 var(--btn-pad, var(--s4)); border: 1px solid var(--line-strong); border-radius: var(--r-control);
+  min-height: var(--btn-h, var(--h-control)); padding: 0 var(--btn-pad, var(--s4)); border: 1px solid var(--control-line, var(--line-strong)); border-radius: var(--r-control);
   background: var(--surface); color: var(--ink); font-weight: 400; line-height: var(--lh-tight); text-align: center; text-decoration: none;
 }
 .btn.primary { border-color: transparent; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-button); }
@@ -396,7 +399,7 @@ button { cursor: pointer; }
 /* ---- An option: a bordered choice among a few (displays, ways to add an AI client) ---- */
 .option {
   display: flex; flex-direction: column; align-items: flex-start; gap: var(--s1); padding: var(--s2) var(--s3);
-  border: 1px solid var(--line-strong); border-radius: var(--r-box); background: var(--surface); color: var(--ink); text-align: start;
+  border: 1px solid var(--control-line, var(--line-strong)); border-radius: var(--r-box); background: var(--surface); color: var(--ink); text-align: start;
 }
 
 /* ---- Setting rows: the label (and its .sub line), then the control. 64 high on pages, .dense 44
@@ -474,7 +477,7 @@ button { cursor: pointer; }
    A container sets its fields' height through --input-h: a page's own form keeps --h-control, a
    dialog (and a row of filters) uses --h-compact, the height of its buttons. */
 .input {
-  width: 100%; height: var(--input-h, var(--h-control)); padding: 0 var(--s3); border: 1px solid var(--line-strong); border-radius: var(--r-control);
+  width: 100%; height: var(--input-h, var(--h-control)); padding: 0 var(--s3); border: 1px solid var(--control-line, var(--line-strong)); border-radius: var(--r-control);
   background: var(--surface); color: var(--ink); user-select: text;
 }
 /* A field on a dark layer (the terminal's compose box). */
@@ -493,7 +496,7 @@ button { cursor: pointer; }
 
 .stepper {
   display: inline-flex; align-items: stretch; flex: none; min-height: var(--h-compact);
-  border: 1px solid var(--line-strong); border-radius: var(--r-control); background: var(--surface);
+  border: 1px solid var(--control-line, var(--line-strong)); border-radius: var(--r-control); background: var(--surface);
 }
 .stepper button {
   display: grid; place-items: center; width: var(--h-compact); padding: 0; border: 0;
@@ -523,16 +526,17 @@ button { cursor: pointer; }
 
 /* ---- Switch ---- */
 .switch {
+  --switch-track: var(--control-line, var(--switch-off));
   position: relative; flex: none; width: 34px; height: 20px; padding: 2px; display: flex; border: 0; border-radius: var(--r-control);
-  background: var(--switch-off); box-shadow: inset 0 1px 2px rgba(22, 26, 30, .12);
+  background: var(--switch-track); box-shadow: inset 0 1px 2px rgba(22, 26, 30, .12);
 }
 .switch[aria-checked="true"] { justify-content: flex-end; background: var(--accent); }
 .switch span { width: 16px; height: 16px; border-radius: 3px; background: var(--surface); box-shadow: 0 1px 2px rgba(22, 26, 30, .22); }
 .switch:disabled { opacity: .55; cursor: default; }
 /* Under the pointer the track deepens, or brightens when on (as a primary button); pressed, a step more. */
-:where(:root:not([data-touch])) .switch:enabled:hover { background: color-mix(in srgb, var(--switch-off), var(--ink) 8%); }
+:where(:root:not([data-touch])) .switch:enabled:hover { background: color-mix(in srgb, var(--switch-track), var(--ink) 8%); }
 :where(:root:not([data-touch])) .switch[aria-checked="true"]:enabled:hover { background: var(--accent); filter: brightness(1.08); }
-.switch:enabled:active { background: color-mix(in srgb, var(--switch-off), var(--ink) 14%); }
+.switch:enabled:active { background: color-mix(in srgb, var(--switch-track), var(--ink) 14%); }
 .switch[aria-checked="true"]:enabled:active { background: var(--accent); filter: brightness(.94); }
 /* Pressed anywhere in a 44 square around it, so a finger finds it; it looks no larger. */
 .switch::after { content: ""; position: absolute; inset: -12px -5px; }
@@ -696,7 +700,6 @@ dialog.dialog::backdrop { background: var(--scrim); }
   --dialog-button-fill: var(--danger);
   color: var(--dialog-danger-ink, white);
 }
-:root[data-host-theme="dark"] { --dialog-danger-ink: #2C1512; }
 :where(:root:not([data-touch])) .dialog-actions > .btn:enabled:hover {
   background: var(--dialog-button-hover); filter: none;
   box-shadow: 0 2px 4px color-mix(in srgb, var(--shell-black) 18%, transparent);

@@ -1,6 +1,7 @@
 // Pieces every page shows (docs/design.md, Page structure): the top bar, the title, the way back,
 // a notice line, a computer's status and thumbnail, the language switcher, and a setting's row.
 import { isTypingPlace } from '../focus.js';
+import { appearanceOptions, browserAppearance } from '../appearance.js';
 import { $app, h, svg, spinner, ICONS } from '../dom.js';
 import { dropdown, languageChoices } from './menu.js';
 import { gotIt, scanOpenDialog } from '../dialogs.js';
@@ -56,14 +57,15 @@ export const statusLine = (d) => {
       d.app ? h('span', { class: 'ver' }, `v${d.app}`) : null));
 };
 
-// The top bar of every page: Deskway, Scan to open, Language, and the page's own menu.
-export const topbar = (end, { redraw = render } = {}) => h('header', { class: 'topbar' },
+// Signed-in pages let the browser choose an appearance.
+export const topbar = (end, { redraw = render, signedIn = false } = {}) => h('header', { class: 'topbar' },
   h('div', { class: 'brand' }, svg(ICONS.mark), 'Deskway'),
   h('div', { class: 'topbar-end' },
     h('button', {
       class: 'btn icon', type: 'button', 'aria-label': t('scanOpen.title'), 'aria-haspopup': 'dialog',
       onclick: () => scanOpenDialog(state.me),
     }, svg(ICONS.qr)),
+    signedIn ? appearancePicker() : null,
     languagePicker(redraw),
     end));
 
@@ -87,7 +89,7 @@ let headSize;
 export function pageHead(menu, title, { redraw = render, sub = null, ...options } = {}) {
   const mark = h('div', { 'aria-hidden': 'true' });
   const compact = headMark?.isConnected && headMark.getBoundingClientRect().top < 0;
-  const head = h('div', { class: compact ? 'page-head stuck' : 'page-head' }, topbar(menu, { redraw }),
+  const head = h('div', { class: compact ? 'page-head stuck' : 'page-head' }, topbar(menu, { redraw, signedIn: true }),
     title == null ? null : heading(title, options));
   headStuck ??= new IntersectionObserver((entries) => {
     for (const entry of entries) {
@@ -162,6 +164,14 @@ export function thumbFor(d, placeholder = thumbPlaceholder(d)) {
   inner.append(img);
   if (!src) inner.append(h('span', { 'data-placeholder': d.id }, t('thumb.loading')));
   return inner;
+}
+
+function appearancePicker() {
+  const appearance = browserAppearance();
+  const button = h('button', { class: 'btn icon theme-btn', type: 'button', 'aria-label': t('appearance.label') },
+    svg(ICONS.sun), svg(ICONS.moon));
+  return dropdown('appearance', button, (item) => appearanceOptions(t).map(([mode, name]) =>
+    item(name, () => appearance.set(mode), { checked: appearance.mode === mode }))).el;
 }
 
 // Each language is listed in its own name. Pages with local state supply their own redraw.

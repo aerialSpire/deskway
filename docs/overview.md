@@ -35,6 +35,8 @@ being verified, so it can try them as soon as that answer is applied.
   and [macOS](install-host-macos.md) guides.
 - In **Preferences**, under **Picture**, **Sharper** keeps text crisp and **Smoother** runs at up
   to 24 fps. The desktop toolbar switches between the same modes as **Sharp** and **Smooth**.
+- Open **Appearance** beside the language button to choose **Follow system**, **Light**, or
+  **Dark**. The choice is saved in this browser and applies to all its Deskway windows.
 - The web app can be installed on a desktop or home screen in supported browsers. Its icon is a
   blue tile with a white D. The Deskway Host app icon is a white tile with a three-colour D.
 - To hear the computer in the browser, enable **Send sound when controlled** in Deskway Host on Windows or macOS and use **Sound** in the desktop toolbar. The same button mutes playback. Choose **Play** if the browser pauses the sound. The control requires a negotiated audio track. Sound stops when leaving the desktop view. Linux hosts provide terminal and file access without desktop sound.

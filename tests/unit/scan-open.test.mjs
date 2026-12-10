@@ -13,12 +13,12 @@ globalThis.document = {
       this.content = { firstChild: Object.assign(new Element('svg'), { markup }) };
     },
   } : Object.assign(new Element(tag), { querySelectorAll: () => [] }),
-  documentElement: {},
+  documentElement: { dataset: {} },
   addEventListener() {},
   removeEventListener() {},
 };
-globalThis.matchMedia = () => ({ matches: false });
-globalThis.window = {};
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
+globalThis.window = { addEventListener() {} };
 globalThis.IntersectionObserver = globalThis.ResizeObserver = globalThis.MutationObserver = class {
   observe() {}
   disconnect() {}
@@ -42,7 +42,7 @@ test('Scan to open comes before the menus on signed-out and signed-in pages', as
   const publicUrl = 'https://desk.example:18492/';
   const guideUrl = 'http://192.168.3.2:18498/';
   const lang = 'btn icon lang-btn';
-  const signedIn = [lang, 'btn text bar-btn name-btn'];
+  const signedIn = ['btn icon theme-btn', lang, 'btn text bar-btn name-btn'];
   for (const [me, draw, menus, url, leadKey] of [
     [null, showLogin, [lang], publicUrl, 'scanOpen.lead'],
     [{ display: 'Sean', local_mode: false }, renderList, signedIn, publicUrl, 'scanOpen.lead'],

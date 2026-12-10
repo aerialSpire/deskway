@@ -49,7 +49,7 @@ export async function serveFixtures() {
         .replace('<!--page-->', () => `<script>${bridge}${pageScript}</script><script type="module">import { installFocusRule } from "./js/focus.js"; import { installClipTips } from "./js/views/tip.js"; installFocusRule(); installClipTips();</script><script type="module" src="./page-context.js"></script>`));
       return;
     }
-    const native = url.pathname.match(/^\/host\/src\/ui\/((?:appearance|lang|page-context|window-buttons|terminal|shell-(?:bridge|chrome|settings))\.js)$/);
+    const native = url.pathname.match(/^\/host\/src\/ui\/((?:lang|page-context|window-buttons|terminal|shell-(?:bridge|chrome|settings))\.js)$/);
     const asset = url.pathname.replace(/^\/host\/src\/ui\/(?=fonts\/|js\/|vendor\/|shell\.css$)/, '/');
     const path = native ? join(hostRoot, 'src/ui', native[1]) : files.get(asset);
     const bytes = path && await readFile(path).catch(() => null);

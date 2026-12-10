@@ -1,12 +1,12 @@
 import { byId as $ } from './js/dom.js';
 import { t } from './js/i18n.js';
-import { appearanceOptions, hostAppearance } from './appearance.js';
+import { appearanceOptions, followAppearance } from './js/appearance.js';
 import { shellSelection } from './js/shell/settings.js';
 import { settingsPicker } from './js/shell/settings-view.js';
 
 export function nativeShellSettings({ source, send, mac }) {
-  let snapshot, pending, warning, frameTheme, appearance = 'system';
-  const applyAppearance = hostAppearance(syncFrameTheme);
+  let snapshot, pending, warning, frameTheme;
+  const appearance = followAppearance({ onChange: syncFrameTheme });
   const themePicker = settingsPicker('theme-label', (mode) => send({ cmd: 'appearance', mode }));
   const shellPicker = settingsPicker('shell-label', (id) => {
     if (pending || id === snapshot?.current?.id) return;
@@ -42,10 +42,9 @@ export function nativeShellSettings({ source, send, mac }) {
     renderShellSelection();
   }
 
-  const renderTheme = () => themePicker(appearanceOptions(t), appearance);
+  const renderTheme = () => themePicker(appearanceOptions(t), appearance.mode);
   const setAppearance = (mode, saved = true) => {
-    appearance = mode;
-    applyAppearance(mode);
+    appearance.set(mode);
     renderTheme();
     $('appearance-warning').hidden = saved;
   };
@@ -54,7 +53,7 @@ export function nativeShellSettings({ source, send, mac }) {
   return {
     initializeAppearance(mode) {
       setAppearance(mode);
-      syncFrameTheme(document.documentElement.dataset.hostTheme === 'dark');
+      syncFrameTheme(document.documentElement.dataset.theme === 'dark');
     },
     render(actionTitle) {
       $('window-close').title = actionTitle('close_window');

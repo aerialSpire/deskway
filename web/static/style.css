@@ -35,7 +35,7 @@
 }
 
 /* ---- QR code ---- */
-.qr { margin: var(--s4) auto 0; width: min(100%, 180px); aspect-ratio: 1; padding: var(--s2); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); }
+.qr { margin: var(--s4) auto 0; width: min(100%, 180px); aspect-ratio: 1; padding: var(--s2); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--dark-ink); }
 .qr svg { width: 100%; height: 100%; display: block; }
 
 .menu.floating-menu { position: fixed; inset: auto; overflow: auto; }
@@ -52,6 +52,7 @@ html { scrollbar-gutter: stable; }
 /* A session fills the viewport and scrolls inside its own views. */
 html:has(#app > .session) { scrollbar-gutter: auto; overflow: hidden; }
 body { background: var(--ground); }
+:root[data-theme="dark"] { --ground: var(--shell-black); --control-line: var(--faint); }
 
 /* A computer's window paints this background while its session is getting ready. */
 html[data-own-launch]:not([data-own-revealing]),
@@ -86,6 +87,8 @@ html[data-own-launch] #own-launch {
 /* Its buttons' words end where the page's content ends, as the title's ⋯ does (.heading-end). */
 .topbar-end { min-width: 0; display: flex; align-items: center; gap: var(--s2); margin-right: calc(-1 * var(--s3)); }
 .topbar-end > .dropdown:has(> .name-btn) { min-width: 0; }
+:root:not([data-theme="dark"]) .theme-btn > svg:last-child,
+:root[data-theme="dark"] .theme-btn > svg:first-child { display: none; }
 .heading { margin-top: var(--heading-top, var(--s5)); }
 .heading-row { display: flex; align-items: baseline; gap: var(--s4); }
 .heading h1 { min-width: 0; display: flex; align-items: baseline; font-size: var(--fs-display); line-height: var(--lh-title); letter-spacing: -.01em; }
@@ -143,6 +146,7 @@ html[data-own-launch] #own-launch {
   border-radius: var(--r-box) var(--r-box) 0 0;
 }
 .thumb.offline .thumb-inner { opacity: .6; }
+:root[data-theme="dark"] .thumb.offline .thumb-inner { opacity: 1; }
 .thumb-inner {
   width: 100%; height: 100%; border-radius: var(--r-control); background: var(--screen); overflow: hidden;
   display: flex; align-items: center; justify-content: center; color: var(--faint); font-size: var(--fs-caption);
@@ -562,12 +566,12 @@ html[data-own-launch] #own-launch {
 }
 :where(:root:not([data-touch])) .toolbar-tab:hover { background: var(--dark-quiet); }
 /* An AI client controlling the computer too: the tab grows to say who, in the accent, always in sight. */
-.toolbar-tab.ai { width: auto; max-width: 70vw; height: auto; min-height: var(--s4); padding: var(--s1) var(--s3); background: var(--accent); color: var(--on-accent); font-size: var(--fs-caption); line-height: var(--lh-title); }
+.toolbar-tab.ai { width: auto; max-width: 70vw; height: auto; min-height: var(--s4); padding: var(--s1) var(--s3); background: var(--accent-on-dark); color: var(--dark-ink); font-size: var(--fs-caption); line-height: var(--lh-title); }
 .toolbar-tab .tab-ai { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* A finger finds the tab in a 44 high band below the screen's edge; it looks no larger. Touch only:
    a mouse resting there would pull the toolbar out. */
 @media (pointer: coarse) { .toolbar-tab::after { content: ""; position: absolute; inset: 0 -10px auto; height: 44px; } }
-:where(:root:not([data-touch])) .toolbar-tab.ai:hover { background: var(--accent); filter: brightness(1.08); }
+:where(:root:not([data-touch])) .toolbar-tab.ai:hover { background: var(--accent-on-dark); filter: brightness(1.08); }
 /* All in one row, never wrapped: the computer's name gives way first. */
 .tool-main { display: flex; align-items: center; gap: var(--s1); min-width: 0; }
 .tool-group, .tool-picture { display: contents; }
@@ -635,6 +639,7 @@ html[data-own-launch] #own-launch {
 .connection-readings tbody tr { border-top: 1px solid var(--line); }
 .connection-readings .reading-note { display: block; color: var(--quiet); font-size: var(--fs-caption); }
 .session :is(.keypad, .mousepad)[inert] { opacity: .55; }
+.session .on-dark { --accent: var(--accent-on-dark); --on-accent: var(--dark-ink); }
 
 /* The session's displays panel */
 .panel.displays { display: flex; gap: var(--s2); flex-wrap: wrap; }
@@ -727,8 +732,8 @@ html[data-own-launch] #own-launch {
 .kb-row:first-child .kb-key { height: 30px; font-size: 12px; background: var(--dark-key-quiet); }
 .kb-key.down { background: var(--dark-key-down); }
 .kb-key.mod, .kb-key[data-code="Tab"], .kb-key[data-code="CapsLock"], .kb-key[data-code="Enter"], .kb-key[data-code="Backspace"] { background: var(--dark-key-quiet); font-size: 13px; }
-.kb-key.mod[aria-pressed="true"] { background: var(--accent); }
-.kb-key.mod.locked { background: var(--surface); color: var(--ink); }
+.kb-key.mod[aria-pressed="true"] { background: var(--accent-on-dark); }
+.kb-key.mod.locked { background: var(--dark-ink); color: var(--ink-on-light); }
 .kb-key.mod.down { background: var(--dark-key-down); }
 .kb-alt { font-size: 10px; color: var(--dark-quiet); }
 .keypad.shift .kb-alt { font-size: 15px; color: var(--dark-ink); }
@@ -833,7 +838,7 @@ html[data-own-launch] #own-launch {
 /* Paint the terminal's own draggable slider and keep it visible when viewing earlier output. */
 .terminal-emulator .xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
   border-inline: calc(var(--s1) + 2px) solid transparent; border-radius: var(--r-box);
-  background: var(--accent) padding-box;
+  background: var(--accent-on-dark) padding-box;
 }
 .terminal-surface:has(> .terminal-bottom:not([hidden])) .xterm-scrollable-element > .scrollbar.vertical.invisible {
   opacity: 1; pointer-events: auto; z-index: 11;

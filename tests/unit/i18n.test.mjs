@@ -246,6 +246,7 @@ check('web: every key is named by the client', unnamed(join(web, 'i18n'), [
 ]));
 check('host: every key is named by the host', unnamed(join(host, 'i18n'), [
   ...files(join(host, 'src'), (f) => /\.(rs|js|html)$/.test(f)).map((f) => join(host, 'src', f)),
+  join(web, 'js', 'appearance.js'),
   join(web, 'js', 'password-field.js'), // The panel imports the shared control and supplies its own catalog.
   join(web, 'js', 'terminal-groups.js'), // The Shell loads the host catalog.
   ...files(join(web, 'js', 'shell'), (f) => f.endsWith('.js')).map((f) => join(web, 'js', 'shell', f)),

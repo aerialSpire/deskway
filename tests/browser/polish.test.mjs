@@ -13,6 +13,47 @@ const devices = [
     vitals: { rtt: 180 }, controller: { name: '跨地區協作工作站 '.repeat(16), connecting: false } },
 ];
 
+test('the controller appearance follows the system and stays in sync across windows', async (t) => {
+  const { page, load, openPreferences } = await launch(t);
+  const scheme = (value) => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] });
+  const check = (tab, theme) => tab.until(`(() => {
+    const root = document.documentElement;
+    const ground = getComputedStyle(root).getPropertyValue('--ground').trim();
+    return root.dataset.theme === ${lit(theme)} && document.querySelector('meta[name="theme-color"]').content === ground;
+  })()`, theme + ' appearance and theme color');
+  const showList = () => page.eval(`fixture.showDevices(${lit(devices)})`);
+  const choose = async (mode) => {
+    await page.eval("document.querySelector('.theme-btn').click()");
+    assert.ok(await page.clickText('.theme-btn + [role="menu"] [role="menuitemradio"]', words('appearance.' + mode), { exact: true }));
+  };
+
+  await scheme('light');
+  await load();
+  await check(page, 'light');
+  await showList();
+  await page.eval("document.querySelector('.theme-btn').click()");
+  assert.equal(await page.eval("document.querySelector('.theme-btn + .menu [aria-checked=\"true\"]').textContent"), words('appearance.system'));
+  await page.eval("document.querySelector('.theme-btn').click()");
+  await scheme('dark');
+  await check(page, 'dark');
+  const other = await openPreferences();
+  await choose('light');
+  await check(page, 'light');
+  await check(other, 'light');
+  await load();
+  await check(page, 'light');
+  await showList();
+  await choose('dark');
+  await check(page, 'dark');
+  await check(other, 'dark');
+  await scheme('light');
+  await check(page, 'dark');
+  await choose('system');
+  await check(page, 'light');
+  await scheme('dark');
+  await check(page, 'dark');
+});
+
 test('P1 a needed update replaces card thumbnails and detail display tiles', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   await load();

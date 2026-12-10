@@ -918,8 +918,10 @@ js/controller-login.js, js/login-keys.js  password sign-in and per-login key sto
 js/pwa.js            the offline shell's worker and the browser's install prompt
 js/windows.js        each computer in a window of its own, when the device chose so (?computer=
                      <id>; the windows find each other over a BroadcastChannel)
-js/own-launch.js, js/own-window-head.js  that window's cover while its session opens, and its
-                     marking before the first paint
+js/own-launch.js     a computer window's cover while its session opens
+js/page-head.js      the computer window marker and the theme before the first paint
+js/appearance.js    shared appearance resolution and system changes; the browser saves its
+                     choice locally, and the Host supplies its own choice
 js/app-feel.js       app behaviour: no text selection, dragging or long-press menus outside
                      editable fields
 js/language.js       the browser's preferred languages, for the first choice

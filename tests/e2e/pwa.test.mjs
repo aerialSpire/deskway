@@ -40,7 +40,7 @@ export const area = {
     const kept = await p.eval(`caches.open('deskway-shell').then((c) => c.keys()).then((ks) => ks.map((k) => new URL(k.url).pathname))`);
     h.check('the shell keeps styles and Inter, and excludes the API', kept.includes('/style.css') && kept.includes('/fonts/InterVariable-latin.woff2') && !kept.some((x) => x.startsWith('/api/') || x.startsWith('/ws/')), JSON.stringify(kept));
     h.check('the shell keeps the QR, own window and tip dependencies',
-      ['/vendor/qrcode.mjs', '/js/own-window-head.js', '/js/own-launch.js', '/js/views/tip.js'].every((path) => kept.includes(path)), JSON.stringify(kept));
+      ['/vendor/qrcode.mjs', '/js/page-head.js', '/js/appearance.js', '/js/own-launch.js', '/js/views/tip.js'].every((path) => kept.includes(path)), JSON.stringify(kept));
 
     // A new version: a notice with "Reload" on the pages; never during a session.
     const newer = `d.serverSays({ type: 'hello', version: ${PROTOCOL_VERSION}, caps: [], build: 'newer-build' })`;
