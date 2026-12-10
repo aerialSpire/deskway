@@ -130,6 +130,8 @@ export const ICONS = {
   hideKeyboard: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3" width="19" height="11.5" rx="2"/><path d="M6 6.8h.01M9.3 6.8h.01M12.6 6.8h.01M15.9 6.8h.01M18 6.8h.01M6 10.6h.01M18 10.6h.01M9 10.6h6"/><path d="M8.5 18l3.5 3 3.5-3"/></svg>',
 };
 
+export const computerIcon = (computer) => ICONS[computer ? { macos: 'laptop', linux: 'server' }[computer.os] ?? 'screen' : 'sidebarMode'];
+
 export const spinner = () => h('span', { class: 'spinner', 'aria-hidden': 'true' });
 
 export const loading = (text, cls = '') => h('div', { class: `loading ${cls}`, role: 'status' }, spinner(), text);

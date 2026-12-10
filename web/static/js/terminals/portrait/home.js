@@ -1,4 +1,4 @@
-import { emptyState, h, ICONS, listRow, spinner, svg } from '../../dom.js';
+import { computerIcon, emptyState, h, ICONS, listRow, spinner, svg } from '../../dom.js';
 import { agoText, t } from '../../i18n.js';
 import { keyedViews, setAttr, setText, syncChildren } from '../../dom-update.js';
 import { iconOf, terminalAppIcon, terminalTitle } from '../../shell/card.js';
@@ -7,7 +7,7 @@ import { nameDialog } from '../../dialogs.js';
 import { WorkspaceAccessCard } from '../../session/workspace-access.js';
 import { dropdown, menuSeparator } from '../../views/menu.js';
 import { holdToOpen } from '../../views/hold-menu.js';
-import { computerIcon, computerState } from '../picker.js';
+import { computerState } from '../picker.js';
 import { portraitSections } from './model.js';
 import { backButton, button } from './controls.js';
 

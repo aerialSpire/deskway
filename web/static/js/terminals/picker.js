@@ -1,10 +1,9 @@
-import { h, ICONS, svg } from '../dom.js';
+import { computerIcon, h, ICONS, svg } from '../dom.js';
 import { t } from '../i18n.js';
 import { iconOf, terminalAppIcon, terminalNumber, terminalTitle } from '../shell/card.js';
 import { terminalStatus } from '../terminal-groups.js';
 import { dropdown } from '../views/menu.js';
 
-export const computerIcon = (computer) => ICONS[computer ? { macos: 'laptop', linux: 'server' }[computer.kind] ?? 'screen' : 'sidebarMode'];
 export const computerState = ({ state }) => t({
   connecting: 'common.loading', reconnecting: 'session.reconnecting', locked: 'workspace.locked',
   offline: 'status.offline', unavailable: 'terminal.computerUnavailable',

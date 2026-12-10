@@ -1,12 +1,11 @@
 import { closeDialogs, dialogOpen } from '../../dialogs.js';
-import { h, ICONS, svg } from '../../dom.js';
+import { computerIcon, h, ICONS, svg } from '../../dom.js';
 import { keyedViews, setAttr, syncChildren } from '../../dom-update.js';
 import { t } from '../../i18n.js';
 import { terminalAppIcon, terminalTitle as titleOf } from '../../shell/card.js';
 import { terminalProgress } from '../../terminal-groups.js';
 import { FloatingBar } from '../../session/floating-bar.js';
 import { closeDropdown, dropdown, menuSeparator } from '../../views/menu.js';
-import { computerIcon } from '../picker.js';
 import { backButton, button, programIcon } from './controls.js';
 import { portraitHome } from './home.js';
 import { backStep } from './model.js';

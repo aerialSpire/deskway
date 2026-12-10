@@ -1,7 +1,7 @@
 // My devices: every device on the account, in two groups: the ones used to control (this phone,
 // a laptop) and the computers being controlled, each group one card. A device's actions are
 // under its ⋯. Each computer row opens its page.
-import { $app, h, svg, iconButton, ICONS, loading, emptyState, listRow } from '../dom.js';
+import { $app, computerIcon, h, svg, iconButton, ICONS, loading, emptyState, listRow } from '../dom.js';
 import { t, agoText, currentLang } from '../i18n.js';
 import { api, signedOut } from '../net.js';
 import { withdrawAI } from '../ai-grants.js';
@@ -42,7 +42,7 @@ export async function renderDevices() {
   }
   // A newer call is under way, or the person has left the page.
   if (mine !== seq || state.view !== 'devices') return;
-  const now = JSON.stringify([rows, state.devices.map((d) => [d.id, d.name, statusOf(d), d.ai?.state]), currentLang(), state.me.display, state.updateReady]);
+  const now = JSON.stringify([rows, state.devices.map((d) => [d.id, d.name, d.os, statusOf(d), d.ai?.state]), currentLang(), state.me.display, state.updateReady]);
   if (now === shown && $app.querySelector('.page[data-page="devices"]')) return;
   shown = now;
   // A device: its name alone on the first line (… when long), then its tags and its state, which
@@ -73,7 +73,7 @@ export async function renderDevices() {
     const s = statusOf(d);
     const tag = d.ai?.state === 'on' ? h('span', { class: 'tag accent' }, t('devices.aiTag')) : null;
     const status = h('span', {}, h('span', { class: `dot ${s.dot}`, 'aria-hidden': 'true' }), s.text);
-    return listRow({ icon: ICONS.screen, name: d.name, sub: [tag, status], onclick: () => navigate('detail', d.id) });
+    return listRow({ icon: computerIcon(d), name: d.name, sub: [tag, status], onclick: () => navigate('detail', d.id) });
   });
 
   page(

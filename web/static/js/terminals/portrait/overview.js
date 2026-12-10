@@ -1,8 +1,7 @@
-import { h, ICONS, svg } from '../../dom.js';
+import { computerIcon, h, ICONS, svg } from '../../dom.js';
 import { t } from '../../i18n.js';
 import { groupSections } from '../../terminal-groups.js';
 import { dropdown } from '../../views/menu.js';
-import { computerIcon } from '../picker.js';
 import { terminalTitle } from '../../shell/card.js';
 import { backButton, button, programIcon } from './controls.js';
 

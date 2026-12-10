@@ -1,4 +1,4 @@
-import { $app, byId as $, copyText, h, ICONS, spinner, svg, visibleArea } from '../dom.js';
+import { $app, byId as $, computerIcon, copyText, h, ICONS, spinner, svg, visibleArea } from '../dom.js';
 import { CONTROLLER_MAC, standalone, store, windowControlsOverlay } from '../env.js';
 import { dialog, gotIt, nameDialog } from '../dialogs.js';
 import { t } from '../i18n.js';
@@ -18,7 +18,7 @@ import { noDesktop } from '../views/common.js';
 import { Computers } from './computers.js';
 import { firstLayout, sidebarScope, terminalComputer } from './layout.js';
 import { terminalId } from './terminal-ids.js';
-import { computerIcon, computerPicker, computerState, computerTag, labelComputerTag } from './picker.js';
+import { computerPicker, computerState, computerTag, labelComputerTag } from './picker.js';
 import { terminalFiles } from './files.js';
 import { terminalSettings } from './settings.js';
 import { terminalInput } from './input.js';

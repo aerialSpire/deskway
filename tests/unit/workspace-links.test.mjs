@@ -211,7 +211,7 @@ test('aggregate maps computer rows, retains saved panes, and replaces each list 
   assert.equal(await end, true);
   report([{ ...one, online: false, caps: undefined }, two]);
   assert.deepEqual(source.rows.map(({ away }) => away), [true, true, undefined]);
-  assert.deepEqual(source.computers[0], { id: 'one', name: 'ONE', kind: 'windows', state: { state: 'offline' }, terminals: 2 });
+  assert.deepEqual(source.computers[0], { id: 'one', name: 'ONE', os: 'windows', state: { state: 'offline' }, terminals: 2 });
   a.connection.end('gone');
   report([{ ...one, caps: undefined }, two]);
   const connection = a.connection;
