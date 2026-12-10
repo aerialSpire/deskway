@@ -3,6 +3,7 @@ import { computerIcon, emptyState, ICONS, listRow, spinner } from '../../ui/cont
 import { agoText, t } from '../../i18n.js';
 import { keyedViews, setAttr, setText, syncChildren } from '../../ui/dom-update.js';
 import { pageBar } from '../../ui/page-bar.js';
+import { noteButton } from '../../ui/progress.js';
 import { iconOf, terminalAppIcon, terminalTitle } from '../../ui/terminal/shell/card.js';
 import { groupActions, terminalStatus, toggleFold } from '../../ui/terminal/terminal-groups.js';
 import { nameDialog } from '../../views/page-dialogs.js';
@@ -133,12 +134,13 @@ export function portraitHome({ source, folded, save, back, settings, select, sta
     const icon = h('span', { class: 'terminal-portrait-computer-icon' });
     const name = h('h2'), label = h('span'), waiting = spinner();
     const status = h('small', { role: 'status' }, waiting, label);
+    const retry = noteButton({ onclick: () => source.link(id)?.retry() }, t('terminal.retryNow'));
     const card = new WorkspaceAccessCard({ id: 'portrait-' + id, unlock: (password) => source.link(id).unlock(password) });
     access.set(id, card);
     const fresh = h('div', { class: 'list' }, h('button', { class: 'btn text terminal-portrait-new', type: 'button', onclick: () => start(id) },
       svg(ICONS.plus), t('terminal.window_new')));
     const el = h('section', { class: 'terminal-portrait-computer' });
-    const title = h('div', { class: 'terminal-portrait-computer-title' }, icon, name, status);
+    const title = h('div', { class: 'terminal-portrait-computer-title' }, icon, name, status, retry);
     let kind;
     return { el, update({ host, sections: groups, empty }) {
       const state = host.state.state;
@@ -152,9 +154,11 @@ export function portraitHome({ source, folded, save, back, settings, select, sta
       setText(name, host.name);
       setText(label, text);
       status.hidden = !text;
+      const link = source.link(id);
+      retry.hidden = state !== 'unavailable' || !link || link.canRetry;
       waiting.hidden = state !== 'connecting' && state !== 'reconnecting';
       setAttr(el, 'data-state', state);
-      card.show(state === 'locked' ? source.link(id).channel.access : null, state === 'locked');
+      card.show(state === 'locked' ? link.channel.access : null, state === 'locked');
       syncChildren(el, [title, state === 'locked' && card.el, ...groups.map(({ group, rows }) => {
         const view = shownSections.get(id + '/' + group.id);
         view.update(host, group, rows);

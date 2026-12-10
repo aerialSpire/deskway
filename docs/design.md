@@ -328,7 +328,7 @@ short enough not to need truncation.
 Labels stay on one line: a setting's label, a field's label, a shortcut's name, a title, a tab and a
 pane name. A label too long to fit ends in an ellipsis (`.tip-text` or another one-line rule).
 Explanations under a label, notes, warnings and dialog text wrap instead. `installClipTips` in
-`views/tip.js` shows a clipped line's full text in one shared tip while the mouse rests on it or the
+[`ui/tip.js`](../web/static/js/ui/tip.js) shows a clipped line's full text in one shared tip while the mouse rests on it or the
 keyboard focuses it. A click or tap pins the tip on static text. Inside a control the click keeps
 its own action. Escape closes the tip. Host windows apply this to every clipped line. The browser
 applies it only to `.tip-text` lines, such as the gauge sub-lines on a computer's detail page. Text

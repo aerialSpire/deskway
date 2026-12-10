@@ -234,7 +234,7 @@ window.fixture = {
       const location = text === 'C:\\fixture\\sample.png' ? { ...dir, path: ['C:', 'fixture'] } : dir;
       return { dir: location, row: text === '.' ? undefined : row };
     } };
-    data.files.download = (entry, path, stamp, share) => events.push(['download', entry.name, path, stamp, share]);
+    data.files.download = (entry, path, stamp, { shareImage } = {}) => events.push(['download', entry.name, path, stamp, shareImage]);
     data.files.previewResolved = ({ row }) => events.push(['preview', row.entry.name]);
     data.files.open = async (path, { reveal }) => events.push(['open', path, reveal?.entry.name]);
     s.showView = (view) => { data.currentView = view; };

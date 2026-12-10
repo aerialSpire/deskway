@@ -390,7 +390,7 @@ desk.example.net {
 sudo -u deskway /usr/local/bin/deskway-server upgrade-check -data /var/lib/deskway/state.json
 ```
 
-退出狀態 0 表示所有已註冊電腦都使用目前程式的協定版本。狀態 1 表示至少一台電腦標示為 `older`、`newer` 或 `unknown`。狀態 2 表示檢查失敗。先讓版本未知的電腦上線並回報版本。協定 13 要求伺服器、Host 和 AI 用戶端使用相同的協定版本。
+退出狀態 0 表示所有已註冊電腦都使用目前程式的協定版本。狀態 1 表示至少一台電腦標示為 `older`、`newer` 或 `unknown`。狀態 2 表示檢查失敗。先讓版本未知的電腦上線並回報版本。Host 和 AI 用戶端必須與已安裝的伺服器使用相同的協定版本。
 
 <a name="automated-upgrade"></a>
 

@@ -398,6 +398,9 @@ func validTerminal(terminal proto.TerminalStatus) bool {
 
 // onStatus takes the sessions the host admits, what AI clients may do there, and its displays.
 func (s *Server) onStatus(c *conn, m proto.Msg) {
+	if len(m.Workspaces) > proto.MaxWorkspaces {
+		return
+	}
 	valid := func(h *proto.Holder) *proto.Holder {
 		if h != nil && !validHolder(h) {
 			return nil

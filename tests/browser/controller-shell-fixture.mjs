@@ -65,7 +65,8 @@ class Peer extends FakePeer {
               String(line).padStart(4, '0') + ' ' + 'x'.repeat(73) + '\r\n').join('');
             const full = encoder.encode(history);
             const replay = message.replay_limit ? full.slice(-message.replay_limit) : full;
-            channel.message({ t: 'opened', id, replay: replay.length, truncated: replay.length < full.length });
+            channel.message({ t: 'opened', id, replay: replay.length,
+              ...(replay.length < full.length ? { truncated: true, holder_rev: 3 } : {}) });
             for (let at = 0; at < replay.length; at += TERMINAL_FRAME) {
               channel.message(replay.slice(at, at + TERMINAL_FRAME).buffer);
             }
@@ -131,8 +132,13 @@ const deps = {
       const peer = peers.find((entry) => !entry.host);
       peer.host = host;
       const control = peer.channels.control;
+      const full = query.get('example') === 'full' && device === 'first' && !host.session;
       Object.assign(host, { peer, control, rev: 0, session });
       queueMicrotask(() => {
+        if (full) {
+          connections.onSignal({ session, type: Signal.BYE, reason: 'full' });
+          return;
+        }
         control.open();
         control.message({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: [CAPS.WORKSPACE, CAPS.SHELLS] });
         control.message({ t: Control.WORKSPACE_ACCESS });
@@ -205,6 +211,13 @@ window.controllerShell = {
   },
   theme: (theme) => browserAppearance().set(theme), get admissions() { return nextSession; },
   list(id, options) { publish(hosts.find(({ device }) => device.id === id), options); },
+  closeChannel(id, label) { hosts.find(({ device }) => device.id === id).peer.channels[label].close(); },
+  sendOffer(id, paths) {
+    hosts.find(({ device }) => device.id === id).control.message({ t: Control.TERMINAL_SEND_OFFER, id: 1, paths });
+  },
+  output(id, text) {
+    hosts.find(({ device }) => device.id === id).peer.channels.terminal.message(encoder.encode(text).buffer);
+  },
   present(id, present) {
     hosts.find(({ device }) => device.id === id).absent = !present;
     update();

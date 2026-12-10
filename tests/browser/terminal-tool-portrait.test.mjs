@@ -3,6 +3,21 @@ import assert from 'node:assert/strict';
 import { LANGS, lit } from '../e2e/harness.mjs';
 import { launch, capture, activate, visible } from './harness.mjs';
 
+test('portrait home retries a computer whose workspace slots were full', { timeout: 30000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(390, 844, true, 1);
+  await loadTerminalTool('en', { portrait: true, example: 'full' });
+  const retry = '.terminal-portrait-computer[data-state="unavailable"] button:not([hidden])';
+  await page.until(visible(retry), 'computer offers retry after refusal');
+  const attempts = await page.eval('controllerShell.admissions');
+  await activate(page, retry);
+  await page.until(`[...document.querySelectorAll('.terminal-portrait-computer[data-state="ready"]')].some((row) =>
+    row.querySelector('h2').textContent === 'Workstation' && row.querySelector('.terminal-portrait-row'))`,
+    'the refused computer shows terminals after retry');
+  assert.equal(await page.eval('controllerShell.admissions'), attempts + 1);
+  assert.equal(await page.eval(visible(retry)), false);
+});
+
 test('portrait terminal pages keep the same attachment through Back layers and rotation', { timeout: 90000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   const view = (name) => '[data-portrait-view="' + name + '"]';

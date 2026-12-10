@@ -3,12 +3,19 @@ import { h } from '../../dom.js';
 import { dialog } from '../page-dialogs.js';
 import { shownError } from '../../ui/dialogs.js';
 import { fmtSize, t } from '../../i18n.js';
+import { Sha256 } from '../../session/sha256.js';
 import { displayName } from './file-listing.js';
 import { fileButton } from './folder-picker.js';
 
 const LIMIT = 1024 * 1024;
 const BOM = new Uint8Array([0xef, 0xbb, 0xbf]);
 const encoder = new TextEncoder();
+
+function digest(bytes) {
+  const hash = new Sha256();
+  hash.update(bytes);
+  return hash.finish();
+}
 
 function decode(bytes) {
   const bom = BOM.every((byte, index) => bytes[index] === byte);
@@ -37,8 +44,7 @@ export class FileEditor {
     const editor = { row, manager: view.manager };
     this.editor = editor;
     try {
-      await this.load(editor);
-      if (this.editor === editor) this.mount(editor);
+      if (await this.load(editor) && this.editor === editor) this.mount(editor);
     } catch (error) {
       if (this.editor === editor) {
         this.close();
@@ -48,23 +54,36 @@ export class FileEditor {
   }
 
   async load(editor) {
+    const manager = this.view.manager;
     const content = await this.view.openContent();
-    if (this.editor !== editor) return;
+    const loaded = await this.read(editor, manager, content);
+    if (!loaded) return false;
+    const { bytes, meta } = loaded;
+    let draft;
+    try { draft = decode(bytes); }
+    catch (error) { this.closeHandle({ manager, meta }); throw error; }
+    this.closeHandle(editor);
+    Object.assign(editor, draft, { manager, meta, digest: digest(bytes) });
+    return true;
+  }
+
+  async read(editor, manager, content) {
+    if (this.editor !== editor || this.view.manager !== manager) return;
     let ref = editor.row.ref;
     let meta;
     try {
-      meta = await editor.manager.request('content_open', { entry: ref, purpose: 'edit' }, 'content');
+      meta = await manager.request('content_open', { entry: ref, purpose: 'edit' }, 'content');
     } catch (error) {
       if (error.why !== 'stale') throw error;
       let cursor;
       do {
-        const listing = await editor.manager.request('list', {
+        const listing = await manager.request('list', {
           path: ref.dir.path, sort: { by: 'name', direction: 'asc' }, hidden: true, folders_only: false, cursor,
         }, 'listing');
         const matching = listing.rows.find((row) => row.entry.name === ref.entry);
         if (matching) {
           ref = { dir: listing.dir, entry: ref.entry, stamp: matching.stamp };
-          meta = await editor.manager.request('content_open', { entry: ref, purpose: 'edit' }, 'content');
+          meta = await manager.request('content_open', { entry: ref, purpose: 'edit' }, 'content');
           editor.row.ref = ref;
           break;
         }
@@ -72,25 +91,21 @@ export class FileEditor {
       } while (cursor);
       if (!meta) throw error;
     }
-    if (this.editor !== editor) {
-      void editor.manager.request('content_close', { handle: meta.handle }).catch(() => {});
-      return;
-    }
+    let loaded;
     try {
+      if (this.editor !== editor || this.view.manager !== manager) return;
       if (meta.size > LIMIT) throw shownError('files.error.limit');
       const bytes = await content.bytes(meta.handle, meta.size);
-      const draft = decode(bytes);
-      if (this.editor !== editor) {
-        void editor.manager.request('content_close', { handle: meta.handle }).catch(() => {});
-        return;
-      }
-      if (editor.meta) void editor.manager.request('content_close', { handle: editor.meta.handle }).catch(() => {});
-      editor.meta = meta;
-      Object.assign(editor, draft);
-    } catch (error) {
-      void editor.manager.request('content_close', { handle: meta.handle }).catch(() => {});
-      throw error;
+      if (this.editor !== editor || this.view.manager !== manager) return;
+      loaded = { bytes, meta };
+      return loaded;
+    } finally {
+      if (!loaded) this.closeHandle({ manager, meta });
     }
+  }
+
+  closeHandle({ manager, meta }) {
+    if (meta) void manager.request('content_close', { handle: meta.handle }).catch(() => {});
   }
 
   mount(editor) {
@@ -190,7 +205,17 @@ export class FileEditor {
     editor.notify('');
     editor.update();
     try {
+      const manager = this.view.manager;
       const content = await this.view.openContent();
+      if (editor.manager !== manager) {
+        const loaded = await this.read(editor, manager, content);
+        if (!loaded) return;
+        // A manager's revision only applies to its own handles.
+        if (editor.digest !== digest(loaded.bytes)) loaded.meta.revision = editor.meta.revision;
+        this.closeHandle(editor);
+        Object.assign(editor, { manager, meta: loaded.meta });
+        overwrite = undefined;
+      }
       const reply = await content.save(editor.meta.handle, bytes, editor.meta.revision, overwrite);
       if (this.editor !== editor) return;
       if (reply.t === 'text_changed') {
@@ -198,8 +223,7 @@ export class FileEditor {
           { label: t('common.cancel') },
           { label: t('files.reloadText'), run: async () => {
             try {
-              await this.load(editor);
-              if (this.editor !== editor) return;
+              if (!await this.load(editor) || this.editor !== editor) return;
               editor.input.value = editor.value;
               editor.update();
             } catch (error) { editor.notify(fileErrorText(error, t('files.error.io'))); }
@@ -208,6 +232,7 @@ export class FileEditor {
         ]);
       } else {
         editor.meta.revision = reply.revision;
+        editor.digest = digest(bytes);
         editor.value = draft;
         editor.eol = eol;
         editor.changed = true;
@@ -228,7 +253,7 @@ export class FileEditor {
     this.editor = null;
     this.view.el.classList.remove('editing');
     editor.el?.remove();
-    if (editor.meta) void editor.manager.request('content_close', { handle: editor.meta.handle }).catch(() => {});
+    this.closeHandle(editor);
     return true;
   }
 }

@@ -430,6 +430,21 @@ func TestAttachAfterAServerRestart(t *testing.T) {
 		}
 	}
 
+	oversized := status
+	oversized.Workspaces = make([]proto.Holder, proto.MaxWorkspaces+1)
+	for i := range oversized.Workspaces {
+		oversized.Workspaces[i] = *status.Holder
+		oversized.Workspaces[i].Session = "extra" + strconv.Itoa(i)
+	}
+	s2.mu.Lock()
+	host := s2.hosts["pc1"]
+	s2.mu.Unlock()
+	s2.onStatus(host, oversized)
+	b.send(proto.Msg{Type: proto.TypeRestart, Session: "W1", Epoch: epoch(1), SDP: "r"})
+	if restart := h.next(proto.TypeRestart); restart.Session != "W1" {
+		t.Fatalf("%+v", restart)
+	}
+
 	status.Workspaces = status.Workspaces[1:]
 	h.send(status)
 	if bye := b.next(proto.TypeBye); bye.Session != "W1" || bye.Reason != "ended" {

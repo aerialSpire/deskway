@@ -67,6 +67,54 @@ test('terminal file path actions and file offer cards use the Files view', { tim
   await page.until("fixture.fileEvents.some(([type]) => type === 'preview')", 'offer preview');
 });
 
+test('a Files draft saves after the manager is replaced and asks before overwriting a changed file', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  for (const changed of [false, true]) {
+    const result = await page.eval(`(async () => {
+      const { FileEditor } = await import('/js/views/session/file-editor.js');
+      const changed = ${lit(changed)};
+      const requests = [];
+      let text = 'loaded', revision = 'old-revision';
+      const ref = { dir: { path: [], stamp: 'old-folder' }, entry: 'dGV4dA', stamp: 'old-entry' };
+      const manager = (handle) => ({ async request(type, fields) {
+        requests.push([handle, type, fields.entry?.stamp]);
+        if (type === 'list') return { dir: { path: [], stamp: 'new-folder' }, rows: [{ entry: { name: ref.entry }, stamp: 'new-entry' }] };
+        if (type !== 'content_open') return;
+        if (handle === 'second' && fields.entry.stamp !== 'new-entry') throw { why: 'stale' };
+        return { handle, size: text.length, revision };
+      } });
+      const content = {
+        bytes: async () => new TextEncoder().encode(text),
+        async save(handle, data, base, overwrite) {
+          requests.push([handle, 'save', base, overwrite, new TextDecoder().decode(data)]);
+          return (overwrite ?? base) === revision ? { t: 'text_saved', revision } : { t: 'text_changed', revision };
+        },
+      };
+      const view = { el: document.createElement('div'), manager: manager('first'), openContent: async () => content };
+      const editor = new FileEditor(view);
+      const draft = editor.editor = { row: { ref }, notify() {}, update() {} };
+      await editor.load(draft);
+      draft.input = { value: 'draft' };
+      view.manager = manager('second');
+      revision = 'new-revision';
+      if (changed) text = 'edited';
+      await editor.save(draft);
+      const question = document.querySelector('.dialog h2')?.textContent;
+      if (question) document.querySelector('.dialog-actions .danger').click();
+      await Promise.resolve();
+      return { requests, question: question ?? null, value: draft.input.value };
+    })()`);
+    assert.deepEqual(result.requests.filter(([, type]) => type !== 'content_close'), [
+      ['first', 'content_open', 'old-entry'], ['second', 'content_open', 'old-entry'], ['second', 'list', null],
+      ['second', 'content_open', 'new-entry'], ['second', 'save', changed ? 'old-revision' : 'new-revision', null, 'draft'],
+      ...(changed ? [['second', 'save', 'old-revision', 'new-revision', 'draft']] : []),
+    ]);
+    assert.equal(result.question, changed ? words('files.editorChanged') : null);
+    assert.equal(result.value, 'draft');
+  }
+});
+
 test('terminal image saving uses the share sheet only for files the device can share', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   await load();

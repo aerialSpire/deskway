@@ -358,6 +358,7 @@ fn version_and_capabilities_match_the_definition() {
     let def = def();
     assert_eq!(def["constants"]["clipboard_inline_bytes"]["value"], super::CLIPBOARD_INLINE);
     assert_eq!(def["constants"]["latency_bars_ms"]["value"], serde_json::json!(super::LATENCY_BARS_MS));
+    assert_eq!(def["constants"]["max_workspaces"]["value"], super::MAX_WORKSPACES);
     let version: Value = serde_json::from_str(include_str!("../../../proto/version.json")).unwrap();
     assert_eq!(version["protocol_version"], super::PROTOCOL_VERSION);
     let names: Vec<&str> = def["capabilities"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();

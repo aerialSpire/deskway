@@ -15,6 +15,9 @@ const (
 	MinVersion = Version
 )
 
+// MaxWorkspaces is the number of data-only sessions a host can admit.
+const MaxWorkspaces = 8
+
 // Signaling message types.
 const (
 	TypeHello           = "hello"            // every side, first message: version and capabilities

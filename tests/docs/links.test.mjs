@@ -74,3 +74,13 @@ test('Markdown links and anchors resolve', () => {
   }
   assert.deepEqual(broken, []);
 });
+
+test('protocol and self-hosting guides describe the installed protocol version', () => {
+  const { protocol_version: version } = JSON.parse(readFileSync(join(root, 'proto/version.json'), 'utf8'));
+  for (const [directory, label] of [['docs', 'Protocol'], ['docs/zh-Hans', '版本'], ['docs/zh-Hant', '版本為']]) {
+    const guide = readFileSync(join(root, directory, 'protocol.md'), 'utf8');
+    assert.match(guide, new RegExp(label + ' ' + version + '\\b'), directory);
+    const hosting = readFileSync(join(root, directory, 'self-hosting.md'), 'utf8');
+    assert.doesNotMatch(hosting, /(?:Protocol|協定|协议) \d+ (?:requires|要求)/, directory);
+  }
+});

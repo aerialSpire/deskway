@@ -445,7 +445,9 @@ export class FilesView {
 
   open(path, options) {
     this.cancelSearch();
-    const request = this.enqueue(() => this.loadFolder(path, options));
+    const request = this.enqueue(() => {
+      if (!options?.signal?.aborted) return this.loadFolder(path, options);
+    });
     this.pendingFolderOpen = request;
     return request.finally(() => {
       if (this.pendingFolderOpen === request) this.pendingFolderOpen = null;
@@ -626,9 +628,10 @@ export class FilesView {
     return !!this.workspace && row?.preview === 'text' && row.entry.size <= 1024 * 1024;
   }
 
-  download(entry, path, stamp, shareImage = false) {
+  download(entry, path, stamp, { shareImage, signal } = {}) {
     const name = displayName(entry.name);
-    this.transfers.download(path, entry.name, name, decodeName(entry.name).value ?? name, stamp, shareImage ? entry.size : undefined);
+    this.transfers.download(path, entry.name, name, decodeName(entry.name).value ?? name, stamp,
+      { imageSize: shareImage ? entry.size : undefined, signal });
   }
 
   previewResolved({ dir, row }) {

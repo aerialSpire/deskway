@@ -939,6 +939,7 @@ struct State {
 #[derive(Clone)]
 pub(in crate::session) struct AttachmentId {
     pub(in crate::session) terminal: u64,
+    pub(super) holder_rev: u64,
     // Each attachment gets its own token, even when returning to the same shell.
     revoked: Arc<OnceLock<Reason>>,
 }
@@ -1135,13 +1136,13 @@ impl State {
                 self.last_id
             }
         };
-        let key = AttachmentId { terminal: id, revoked: Arc::new(OnceLock::new()) };
         let kept = self.terminals.get_mut(&id).unwrap();
+        kept.holder_rev += 1;
+        let key = AttachmentId { terminal: id, holder_rev: kept.holder_rev, revoked: Arc::new(OnceLock::new()) };
         if let Some(id) = pane {
             kept.pane = Some(PaneBinding { id, notify: notify.clone() });
         }
         kept.place = Place::Attached { holder: holder.clone(), key: key.clone(), notify };
-        kept.holder_rev += 1;
         kept.last = identity.clone();
         if !matches!(selection, Selection::Id { take: false, .. } if pane.is_some()) {
             kept.shell.clear_alerts();
@@ -1322,7 +1323,9 @@ impl Kept {
             group: groups.group(&self.assignment, &self.shell.workspace).into(),
             workspace_group: self.shell.workspace.id.clone(),
             shell: self.shell.pty.shell_choice().map(|shell| shell.name.clone()),
-            cwd: self.shell.cwd().cloned(),
+            cwd: self.shell.cwd()
+                .filter(|cwd| serde_json::to_vec(cwd).is_ok_and(|bytes| bytes.len() <= wire::terminal::CWD_MAX))
+                .cloned(),
             status,
             title: self.shell.presentation.title.clone(),
             custom_name: self.custom_name.clone(),
@@ -1658,6 +1661,26 @@ mod tests {
         }
     }
 
+    #[test]
+    fn terminal_presentation_omits_a_working_directory_that_will_not_fit_on_the_wire() {
+        let (updates, _) = Waker::default().channel();
+        let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
+        let lease = registry.admit("live".into(), "Browser".into(), "cred".into());
+        let key = lease.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap().key;
+        let cwd = "/".to_owned() + &"\u{1}".repeat(3000);
+        lease.with_shell(&key, |shell| {
+            shell.presentation.cwd = Some(cwd.clone());
+            ((), None)
+        }).unwrap();
+        let snapshot = lease.presentation().unwrap();
+        assert_eq!(snapshot.terminals.len(), 1);
+        assert_eq!(snapshot.terminals[0].cwd, None);
+        lease.with_shell(&key, |shell| {
+            assert_eq!(shell.cwd(), Some(&cwd));
+            ((), None)
+        }).unwrap();
+    }
+
     #[derive(Default)]
     struct Process {
         events: Option<PtyEvents>,
@@ -1889,6 +1912,11 @@ mod tests {
             if allowed {
                 registry.end(session, Release::Lost(Instant::now()));
                 assert_eq!(original.key.revoked(), Some(Reason::Failed));
+                let stranger = registry.admit_user("stranger".into(), "Phone".into(), "other".into(), page.into(), user);
+                let reserved = &stranger.presentation().unwrap().terminals[0];
+                assert!(reserved.status.attached);
+                assert_eq!(reserved.closable, Some(false));
+                assert!(attach(&stranger, Selection::Id { id, take: false }).is_none());
                 let next = registry.admit_user("two".into(), "Phone".into(), cred.into(), page.into(), user);
                 let resumed = attach(&next, Selection::Id { id, take: false }).unwrap();
                 assert_eq!(resumed.key.terminal, original.key.terminal);
@@ -1919,6 +1947,27 @@ mod tests {
         assert!(current.key.revoked().is_none());
         assert!(attach(&browser, Selection::Take { id, revision: revision() }).is_some());
         assert_eq!(current.key.revoked(), Some(Reason::Taken));
+    }
+
+    #[test]
+    fn earlier_replay_can_reopen_a_released_terminal_with_a_bound_pane() {
+        let (updates, _) = Waker::default().channel();
+        let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
+        let browser = registry.admit("browser".into(), "Phone".into(), "cred".into());
+        let local = registry.local_handle().lease(WorkspaceState::READY.user.unwrap()).unwrap();
+        let attach = |lease: &Lease, selection| lease.attach(selection, 24, 80, Arc::new(|| {}), false, None).unwrap();
+        let pane = attach(&local, Selection::New).unwrap();
+        let id = pane.key.terminal;
+        let first = attach(&browser, Selection::Take { id, revision: pane.key.holder_rev }).unwrap();
+        let reopen = Selection::Take { id, revision: first.key.holder_rev + 1 };
+        browser.detach(&first.key, Release::Explicit(Reason::Left));
+        assert!(attach(&browser, Selection::Id { id, take: false }).is_none());
+        let earlier = attach(&browser, reopen).unwrap();
+        assert!(earlier.replay.is_some());
+        browser.detach(&earlier.key, Release::Explicit(Reason::Left));
+        let current = attach(&local, Selection::Id { id, take: false }).unwrap();
+        assert!(attach(&browser, Selection::Take { id, revision: earlier.key.holder_rev + 1 }).is_none());
+        assert!(current.key.revoked().is_none());
     }
 
     #[test]
@@ -2474,6 +2523,7 @@ mod tests {
             assert_eq!(serde_json::from_slice::<Msg>(header).unwrap(), Msg::Opened {
                 id: Some(id), replay: Some(replay.len()), encoding,
                 truncated: replay_limit.filter(|&limit| limit < history.len()).map(|_| true),
+                holder_rev: replay_limit.filter(|&limit| limit < history.len()).map(|_| 3),
             });
             if encoding.is_some() {
                 assert!(replay.len() < decoded.len());

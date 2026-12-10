@@ -74,10 +74,12 @@ export function terminalFiles({ source, root, computer, width, saveWidth, signal
 
   function sync(entry) {
     const { link, files, transfers } = entry;
-    if (link.state.state !== 'ready' || files.workspace !== link.channel) {
-      if (files.workspace) files.detach();
-      if (transfers.channel) transfers.recover();
+    const managerReplaced = !!files.workspace && (files.workspace !== link.channel || !link.channel.allowed);
+    if (managerReplaced) {
+      entry.offers.clear();
+      files.detach();
     }
+    if (managerReplaced || (link.state.state !== 'ready' && transfers.channel)) transfers.recover({ managerReplaced });
     if (link.state.state !== 'ready') return;
     files.connect(link.channel);
     if (!transfers.channel) transfers.attach(link.channel.openTransfers());
@@ -147,12 +149,14 @@ export function terminalFiles({ source, root, computer, width, saveWidth, signal
     },
     async fileOffer(link, message) {
       const entry = view(link);
-      if (await ready(entry)) entry.offers.terminalSendOffer(message);
+      const { signal } = entry.offers.scope;
+      if (await ready(entry) && !signal.aborted) entry.offers.terminalSendOffer(message);
     },
     clipboardOffer(link, number, text) { view(link).offers.terminalClipboard(number, text); },
     async usePath(row, action, path) {
       const entry = view(source.link(row.computer));
-      if (await ready(entry)) await entry.offers.useTerminalPath(action, row.number, path);
+      const { signal } = entry.offers.scope;
+      if (await ready(entry) && !signal.aborted) await entry.offers.useTerminalPath(action, row.number, path);
     },
     destroy() { for (const entry of views.values()) remove(entry); },
   };

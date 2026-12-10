@@ -100,7 +100,7 @@ export class Computers {
   changed(link, list) {
     const entry = this.entries.get(link.device.id);
     if (entry?.link !== link) return;
-    if (list) Object.assign(entry, computerList(link.device.id, list), { epoch: list.epoch });
+    if (list) Object.assign(entry, computerList(link.device.id, list));
     for (const stream of entry.streams) stream.update();
     if (!this.updating) this.notify?.();
   }
@@ -132,8 +132,7 @@ export class Computers {
       const identity = terminalIdentity(op[key]);
       if (!identity || (computer && identity.computer !== computer)) return false;
       computer = identity.computer;
-      const entry = this.entries.get(computer);
-      if (!entry || (identity.epoch !== undefined && identity.epoch !== entry.epoch)) return false;
+      if (identity.epoch !== undefined && !this.channelFor(identity)) return false;
       op[key] = identity.id;
     }
     const link = this.entries.get(computer)?.link;
@@ -148,7 +147,7 @@ export class Computers {
   channelFor(identity) {
     if (!identity || typeof identity.id !== 'number') return;
     const entry = this.entries.get(identity.computer);
-    if (entry?.link.state.state === 'ready' && identity.epoch === entry.epoch) return entry.link.channel;
+    if (entry?.link.state.state === 'ready' && identity.epoch === entry.link.channel.snapshot?.epoch) return entry.link.channel;
   }
 
   async end(id) {

@@ -45,10 +45,11 @@ export class FileTransfers {
     this.next();
   }
 
-  download(path, entry, name, suggestedName, stamp, imageSize) {
+  download(path, entry, name, suggestedName, stamp, { imageSize, signal } = {}) {
+    if (signal?.aborted) return;
     const target = this.downloadTarget(suggestedName, imageSize)
       .catch((e) => e.name === 'AbortError' ? null : undefined);
-    this.add({ path, entry, name, suggestedName, target, stamp, imageSize, direction: 'download' });
+    this.add({ path, entry, name, suggestedName, target, stamp, imageSize, signal, direction: 'download' });
     this.next();
   }
 
@@ -98,6 +99,7 @@ export class FileTransfers {
 
   async offer(job) {
     const request = job.request;
+    if (request.signal?.aborted) { this.end(job, 'cancelled'); return; }
     const manager = request.refreshStamp && this.uploadManager?.();
     if (request.refreshStamp && manager === undefined) return;
     const channel = this.channel;
@@ -118,6 +120,7 @@ export class FileTransfers {
     const { path, stamp } = request;
     const target = file ? null : await request.target;
     if (!this.attempt(job, channel)) return;
+    if (request.signal?.aborted) { this.end(job, 'cancelled'); return; }
     if (!file && !target) {
       this.end(job, target === null ? 'cancelled' : 'local_io');
       return;
@@ -396,8 +399,8 @@ export class FileTransfers {
       this.add({ ...job.request, batch: {} });
       this.next();
     } else {
-      const { path, entry, name, suggestedName, stamp, imageSize } = job.request;
-      this.download(path, entry, name, suggestedName, stamp, imageSize);
+      const { path, entry, name, suggestedName, stamp, imageSize, signal } = job.request;
+      this.download(path, entry, name, suggestedName, stamp, { imageSize, signal });
     }
   }
 

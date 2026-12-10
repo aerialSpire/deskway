@@ -212,6 +212,39 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
   assert.deepEqual(await page.eval('controllerShell.events.filter(([, m]) => m.t === "resolve-terminal-path").map(([pc, m]) => [pc, m.id, m.text])'),
     [['second', 1, '.']]);
   await capture(page, 'files');
+  await page.eval(`(async () => {
+    const { FileTransfers } = await import('/js/session/file-transfers.js');
+    const recover = FileTransfers.prototype.recover;
+    window.recoveries = [];
+    FileTransfers.prototype.recover = function (options) {
+      recoveries.push([!!options?.managerReplaced, !!this.channel]);
+      return recover.call(this, options);
+    };
+    controllerShell.closeChannel('second', 'file-manager');
+  })()`);
+  assert.deepEqual(await page.eval('recoveries'), []);
+  await page.eval(`controllerShell.sendOffer('second', ['old.txt', 'other.txt']); controllerShell.output('second', '\\x1b]52;c;' + btoa('old clipboard') + '\\x07');`);
+  await page.until(visible('.terminal-send-note'), 'old file offer');
+  await page.until(visible('.clip-note'), 'old clipboard card');
+  await page.eval(`(async () => {
+    const { FileManager } = await import('/js/session/file-manager.js');
+    const request = FileManager.prototype.request;
+    FileManager.prototype.request = function (type, fields, ...rest) {
+      if (type === 'resolve-terminal-path' && fields.text === 'old.txt') {
+        return new Promise((resolve) => { window.finishOffer = resolve; });
+      }
+      return request.call(this, type, fields, ...rest);
+    };
+    document.querySelector('.terminal-send-note button').click();
+    controllerShell.sendOffer('second', ['untouched.txt']);
+  })()`);
+  await page.until(visible('.terminal-send-note'), 'another old offer');
+  await page.eval('controllerShell.online("second", false); controllerShell.online("second", true);');
+  await page.until('!document.querySelector(".pane")?.hasAttribute("data-away")', 'replacement workspace');
+  assert.deepEqual(await page.eval('recoveries.filter(([replaced]) => replaced)'), [[true, false]]);
+  assert.equal(await page.eval('!!document.querySelector(".terminal-send-note, .clip-note")'), false);
+  await page.eval(`finishOffer({ dir: { path: [], stamp: 'old' }, row: { entry: { name: btoa('old.txt'), size: 0 }, stamp: 'old' } });`);
+  assert.equal(await page.eval('controllerShell.events.some(([, m]) => m.t === "download")'), false);
   await activate(page, '.shell-files > .pane-label > button');
 
   await activate(page, '.tab[aria-selected="true"] .tab-close');
