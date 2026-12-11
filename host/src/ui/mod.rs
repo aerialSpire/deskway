@@ -742,7 +742,7 @@ fn tray_text(status: Option<&Status>, local: Option<&LocalState>, server_deadlin
 
 fn tray_icon(badge: Option<TrayBadge>) -> Result<Icon> {
     let size = native::tray_size();
-    let pixels = crate::icon::rgba_with_badge(size, native::TRAY_TEMPLATE, badge);
+    let pixels = native::tray_rgba(size, badge);
     Ok(Icon::from_rgba(pixels, size, size)?)
 }
 
