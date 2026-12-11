@@ -187,7 +187,7 @@
   "terminal.window_locked": "终端已锁定。",
   "terminal.window_new": "新建终端",
   "terminal.in_use": "{device} 正在使用",
-  "terminal.typing": "此设备在过去 10 秒内向终端发送了输入。",
+  "terminal.typing": "它刚刚还在输入。",
   "terminal.use_here": "在这里使用",
   "terminal.continue_here": "在这里继续",
   "terminal.window_unavailable": "终端不可用。",

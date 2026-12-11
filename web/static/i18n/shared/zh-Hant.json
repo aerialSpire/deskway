@@ -187,7 +187,7 @@
   "terminal.window_locked": "終端機已鎖定。",
   "terminal.window_new": "新增終端機",
   "terminal.in_use": "{device} 正在使用",
-  "terminal.typing": "此裝置在過去 10 秒內向終端機傳送了輸入。",
+  "terminal.typing": "它剛剛還在輸入。",
   "terminal.use_here": "在這裡使用",
   "terminal.continue_here": "在這裡繼續",
   "terminal.window_unavailable": "終端機無法使用。",
