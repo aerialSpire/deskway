@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { keyboardOf } from '../browser-input.mjs';
 import { LANGS, lit, WEB_TEXTS } from '../e2e/harness.mjs';
 import { launch, capture, activate, clickSteady, visible, emulateTitleBar, insets } from './harness.mjs';
 
@@ -19,6 +20,28 @@ test('portrait home retries a computer whose workspace slots were full', { timeo
     'the refused computer shows terminals after retry');
   assert.equal(await page.eval('controllerShell.admissions'), attempts + 1);
   assert.equal(await page.eval(visible(retry)), false);
+});
+
+test('portrait Find terminal returns from the terminal to the focused home search', { timeout: 30000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(390, 844, true, 1);
+  const clear = await emulateTitleBar(page, { overlay: false });
+  try { await loadTerminalTool('en', { portrait: true }); }
+  finally { await clear(); }
+  await page.until(visible('.terminal-portrait-row .list-row'), 'portrait terminal list');
+  assert.equal(await page.clickText('.terminal-portrait-row .list-row', 'Build'), true);
+  await page.until(visible('[data-portrait-view=terminal] .pane.focused .xterm'), 'terminal open');
+  await page.eval("localStorage.setItem('deskway.hwkbd', '1'); document.getElementById('pane-area').focus()");
+  await page.until("document.activeElement.matches('.text-box')", 'terminal keyboard focused');
+  const { press } = keyboardOf(page);
+  await press('ControlLeft', true);
+  await press('ShiftLeft', true);
+  for (const down of [true, false]) await press('KeyP', down, { key: 'P', windowsVirtualKeyCode: 80 });
+  await press('ShiftLeft', false);
+  await press('ControlLeft', false);
+  await page.until("document.activeElement.matches('[data-portrait-view=home] .terminal-portrait-home input[type=search]:not([hidden])')",
+    'home search is open and focused');
+  assert.deepEqual(page.errors, []);
 });
 
 test('portrait pages keep their layout on rotation and preserve the live terminal when switching layouts', { timeout: 90000 }, async (t) => {

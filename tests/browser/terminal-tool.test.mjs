@@ -74,6 +74,8 @@ test('host and controller Shell components have the same effective styles in bot
     const sharedId = (id) => id.replace(/^shell-choice-\\d+-label/, 'shell-label').replace(/^group-sidebar-group-.+/, 'group-sidebar-group');
     const signature = (el) => {
       if (el.matches('.shell-brand')) return '.shell-brand';
+      if (el.matches('#shortcuts .setting-row')) return '.setting-row[' + el.querySelector('button').dataset.shortcutAction + ']';
+      if (el.matches('#shortcuts section') && el.querySelector('[data-shortcut-action=next_waiting]')) return 'section[next_waiting]';
       if (el.matches('.setting-row') && el.firstElementChild?.id) return '.setting-row[' + sharedId(el.firstElementChild.id) + ']';
       const id = sharedId(el.id);
       return el.localName + (id && !/\\d/.test(id) ? '#' + id : '') +
@@ -120,6 +122,7 @@ test('host and controller Shell components have the same effective styles in bot
     }`);
     await surface('#settings[open]');
     assert.equal(await page.eval('!!document.querySelector("[data-layout-switch], #layout-label")'), !host);
+    assert.equal(await page.eval(visible('[data-shortcut-action=find_terminal]')), !host);
     await page.until('document.querySelector(' + lit('[id$="-label-value"][id^="shell"]') +
       ')?.textContent === "PowerShell"', 'same shell choice');
     await settle();
@@ -129,6 +132,7 @@ test('host and controller Shell components have the same effective styles in bot
   // The frame has different insets, and capsule tabs use a different track and tab label.
   // The pane shell tag is dimmer when a computer tag precedes it.
   const allowed = [
+    { element: /\/section\[next_waiting\]:\d+$/, props: ['height'], reason: 'the controller includes Find terminal' },
     { element: /\/\.shell-brand:\d+\b/, props: ['fontSize', 'lineHeight', 'letterSpacing'], reason: 'native caption text size' },
     { element: /^\.hbar.*(?:\.shell-brand|\.tab|#add|#gear)/, props: ['alignItems', 'backgroundColor', 'borderTopColor', 'borderTopLeftRadius',
       'borderTopStyle', 'borderTopWidth', 'boxShadow', 'color', 'display', 'gap', 'height', 'marginBottom', 'marginLeft',
@@ -246,6 +250,44 @@ test('number shortcuts select the matching terminal on the Shell and controller'
     }
     assert.deepEqual(page.errors, []);
   });
+});
+
+test('landscape terminal shortcuts focus the picker, scroll, select and cycle through waiting computers', { timeout: 30000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  const clear = await emulateTitleBar(page, { overlay: true });
+  try { await loadTerminalTool('en', { example: 'history' }); }
+  finally { await clear(); }
+  const shortcut = (code, mods) => page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', ${lit({
+    bubbles: true, cancelable: true, code, ...mods,
+  })}))`);
+  const ctrlShift = { ctrlKey: true, shiftKey: true };
+  await page.until("parseInt(controllerShell.topLine, 10) > 1000", 'history is open at the bottom');
+  const bottom = await page.eval('controllerShell.topLine');
+  await shortcut('Home', ctrlShift);
+  const top = await page.eval('controllerShell.topLine');
+  assert.notEqual(top, bottom);
+  await shortcut('End', ctrlShift);
+  assert.equal(await page.eval('controllerShell.topLine'), bottom);
+  await shortcut('KeyA', ctrlShift);
+  assert.equal(await page.eval('controllerShell.historySelected'), true);
+
+  await shortcut('KeyP', ctrlShift);
+  await page.until("document.activeElement.matches('.shell-picker-menu input[type=search]')", 'picker search focused');
+  assert.equal(await page.clickText('.shell-picker-computer', 'Workstation'), true);
+  const waiting = { plugin: 'Codex', state: 'waiting' };
+  const row = (id, title, group, status) => ({ id, title, group, status, number: id, since: 1, name: '', attached: false, closable: true });
+  await page.eval(`controllerShell.list('first', { rows: ${lit([
+    row(1, 'Build', 'deskway'), row(2, 'Run tests', 'deskway', waiting),
+  ])} }); controllerShell.list('second', { rows: ${lit([row(1, 'Check logs', 'ws:home', waiting)])} });`);
+  await page.until("document.querySelector('#group-sidebar').textContent.includes('Waiting')", 'waiting status listed');
+  const focus = (host, number) => `document.querySelector('.pane.focused .pane-computer')?.textContent === ${lit(host)}
+    && document.querySelector('.pane.focused .pane-number')?.textContent === ${lit(number)}`;
+  for (const [host, number] of [['Workstation', '#2'], ['build-box', '#1'], ['Workstation', '#2']]) {
+    await shortcut('KeyJ', { altKey: true, shiftKey: true });
+    await page.until(focus(host, number), `${host} ${number} selected in sidebar order`);
+  }
+  assert.deepEqual(page.errors, []);
 });
 
 test('terminal tool scopes its sidebar, preserves disconnected panes, opens Files, and releases on close', { timeout: 90000 }, async (t) => {

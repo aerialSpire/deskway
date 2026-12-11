@@ -237,7 +237,8 @@ The dragged terminal's summary card follows the pointer and uses the same floati
 sidebar's terminal tooltip. A subtle texture marks the original pane, where releasing the terminal keeps it in place. Pane drops use left and right columns and
 the thirds of the centre column, and the overlay labels the split or swap. A pane taken by another
 device offers **Take over** in that pane. Settings lets the user choose a monospace font, adjust text
-size, and record keyboard shortcuts for tabs, panes, appearance and editing. Terminal text defaults
+size, and record keyboard shortcuts for windows, panes, terminal navigation, appearance and editing.
+It saves only shortcuts that differ from the platform defaults. Terminal text defaults
 to 12 px in Deskway Shell and the browser client. Each uses its saved size when available.
 Closing a Shell window leaves its terminals running. Reopening it restores its layout and uses the
 saved window placement when the original display can still fit it.
@@ -259,6 +260,9 @@ the computer appears before the shell. The group disappears below 480 px and the
 When more than one computer can take an unscoped action, the native dialog lists ready computers as
 dense rows. It marks and focuses the suggested computer, scrolls long lists within the dialog,
 and keeps Cancel visible below the rows. Arrow keys move between rows and Enter chooses the focused row.
+
+Find terminal focuses the picker search in landscape and the home search in portrait. Next waiting
+follows the sidebar order across computers and wraps at the end.
 
 With the window controls overlay on, controller pages and remote sessions have a window-wide
 title bar on `--frame`, above one rounded content view. The browser supplies the insets for

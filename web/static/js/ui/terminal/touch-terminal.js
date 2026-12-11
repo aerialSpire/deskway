@@ -454,11 +454,9 @@ export class TouchTerminal {
   }
 
   typeKey(key) {
-    const { code, shift, ctrl, alt, meta } = key;
+    const { code, shift } = key;
     if (shift && (code === 'PageUp' || code === 'PageDown')) {
       this.emulator.scrollLines((this.emulator.rows - 1) * (code === 'PageUp' ? -1 : 1));
-    } else if (CONTROLLER_MAC && meta && !shift && !ctrl && !alt && /^[a]$/i.test(key.key)) {
-      this.emulator.selectAll();
     } else {
       const input = terminalKey({ ...key, applicationCursor: this.emulator.modes.applicationCursorKeysMode,
         mac: CONTROLLER_MAC, os: this.options.os(), program: this.options.program?.() });

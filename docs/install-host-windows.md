@@ -116,6 +116,9 @@ Drag a tab along the strip to change its saved position. Hold it near an edge to
 more tabs, or press **Esc** to return it to its original position. **Ctrl+Shift+Page Up** and
 **Ctrl+Shift+Page Down** move the selected tab one position left or right.
 
+Use **Alt+Shift+J** for the next waiting terminal, **Ctrl+Shift+Home** and **Ctrl+Shift+End**
+to scroll to the top or bottom, and **Ctrl+Shift+A** to select all terminal text.
+
 When more than one shell is available, **New terminals use** in **Settings** changes the shell for new tabs and panes.
 
 The **Groups** sidebar lists terminals by group. Drag its seam to change its width, or

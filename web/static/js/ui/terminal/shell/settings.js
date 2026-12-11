@@ -16,6 +16,8 @@ export const shortcutGroups = [
     ['close_window', 'Alt+F4', 'Shift+Meta+KeyW'],
   ]],
   ['terminal.shortcut_group.panes', [
+    ['find_terminal', 'Ctrl+Shift+KeyP', 'Meta+KeyP'],
+    ['next_waiting', 'Alt+Shift+KeyJ', 'Meta+KeyJ'],
     ...Array.from({ length: 8 }, (_, i) => ['terminal_' + (i + 1), 'Ctrl+Shift+Digit' + (i + 1), 'Meta+Digit' + (i + 1)]),
     ['terminal_last', 'Ctrl+Shift+Digit9', 'Meta+Digit9'],
     ['right', 'Alt+Shift+KeyD', 'Meta+KeyD'],
@@ -35,7 +37,10 @@ export const shortcutGroups = [
   ['terminal.shortcut_group.edit', [
     ['copy', 'Ctrl+Shift+KeyC', 'Meta+KeyC'],
     ['paste', 'Ctrl+Shift+KeyV', 'Meta+KeyV'],
+    ['select_all', 'Ctrl+Shift+KeyA', 'Meta+KeyA'],
     ['search', 'Ctrl+Shift+KeyF', 'Meta+KeyF'],
+    ['scroll_top', 'Ctrl+Shift+Home', 'Meta+Home'],
+    ['scroll_bottom', 'Ctrl+Shift+End', 'Meta+End'],
   ]],
 ];
 export const actions = shortcutGroups.flatMap(([, entries]) => entries.map(([action]) => action));
@@ -52,10 +57,10 @@ export function chord(event) {
   return [...modifiers.filter((_, i) => flags[i]), event.code].join('+');
 }
 
-export function shortcutFor(event, bindings, { mac, works } = {}) {
+export function shortcutFor(event, bindings, { mac, works, supports } = {}) {
   const pressed = chord(event);
   if (!pressed || works?.(pressed) === false) return;
-  const exact = actions.find((action) => bindings[action] === pressed);
+  const exact = actions.find((action) => bindings[action] === pressed && supports?.(action) !== false);
   if (exact) return exact;
   // A saved physical shortcut takes precedence over the alternate keys.
   if (mac && pressed === 'Ctrl+Tab') return 'next_tab';

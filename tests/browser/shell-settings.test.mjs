@@ -62,6 +62,7 @@ test('Native Shell settings', { timeout: 90000 }, async (t) => {
     for (const dismiss of ['Enter', 'Escape']) {
       await mouseClick('#gear');
       await assertTypingFocus(page, '#settings');
+      assert.equal(await page.eval("!!document.querySelector('[data-shortcut-action=find_terminal]')"), false);
       await page.eval("document.querySelector('#shortcuts [data-shortcut-action=right]').scrollIntoView({ block: 'nearest' })");
       await mouseClick('#shortcuts [data-shortcut-action=right]');
       await assertTypingFocus(page, '#settings');

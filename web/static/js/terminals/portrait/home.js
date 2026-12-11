@@ -42,10 +42,8 @@ export function portraitHome({ source, folded, save, back, settings, layoutSwitc
     ], { backLabel: t('common.back') }),
   ], menuOptions);
   const searchButton = button(ICONS.search, t('terminal.search'), () => {
-    if (!search.hidden) { closeSearch(); return; }
-    search.hidden = false;
-    searchButton.setAttribute('aria-pressed', 'true');
-    search.focus();
+    if (search.hidden) openSearch();
+    else closeSearch();
   }, { class: 'capsule', 'aria-pressed': 'false' });
   const el = h('section', { class: 'terminal-portrait-home', hidden: true }, head, search, scroll,
     h('footer', { class: 'terminal-portrait-controls' },
@@ -55,6 +53,11 @@ export function portraitHome({ source, folded, save, back, settings, layoutSwitc
 
   function setComputer(value) { computer = value; refresh(); }
   function setStatus(value) { status = value; refresh(); }
+  function openSearch() {
+    search.hidden = false;
+    searchButton.setAttribute('aria-pressed', 'true');
+    search.focus();
+  }
   function closeSearch() {
     search.hidden = true;
     search.value = '';
@@ -193,7 +196,7 @@ export function portraitHome({ source, folded, save, back, settings, layoutSwitc
     alert.hidden = activity || !source.rows.some((row) => !row.away && terminalStatus(row) === 'waiting');
   }
 
-  return { el, refresh, closeSearch, get searching() { return !search.hidden; },
+  return { el, refresh, openSearch, closeSearch, get searching() { return !search.hidden; },
     show(next) {
       el.hidden = next !== 'home' && next !== 'activity';
       const label = t(next === 'home' && singleWindowApp() ? 'nav.myComputers' : 'common.back');

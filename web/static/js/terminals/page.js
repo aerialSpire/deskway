@@ -30,7 +30,7 @@ import { portraitPages } from './portrait/page.js';
 
 let mounted;
 const guard = 'terminal-tool';
-const reserved = /^(?:Ctrl\+(?:Tab|Digit[0-9]|Equal|Minus|Shift\+(?:Tab|Key[BCTW]|PageUp|PageDown))|Meta\+(?:Digit[0-9]|Key[DTW]|Equal|Minus|Comma)|Shift\+Meta\+(?:BracketLeft|BracketRight|Key[DW])|Alt\+(?:ArrowLeft|ArrowRight|F4|Meta\+KeyW))$/;
+const reserved = /^(?:Ctrl\+(?:Tab|Digit[0-9]|Equal|Minus|Shift\+(?:Tab|Key[ABCTW]|PageUp|PageDown))|Meta\+(?:Digit[0-9]|Key[DTW]|Equal|Minus|Comma)|Shift\+Meta\+(?:BracketLeft|BracketRight|Key[DW])|Alt\+(?:ArrowLeft|ArrowRight|F4|Meta\+KeyW))$/;
 
 function closeTool() {
   // The tool's button still has the guard above its launch entry. Browser Back already popped it.
@@ -225,8 +225,10 @@ export function mountTerminals({ account, observe, deps }) {
     },
     openLink: (url) => { if (terminalUrl(url.href)) window.open(url.href, '_blank', 'noopener,noreferrer'); },
     shortcutWorks: (binding) => standalone() || !reserved.test(binding ?? ''),
-    acceptShortcut: (target) => !target.closest?.('input, textarea:not(.xterm-helper-textarea), [contenteditable="true"]'),
+    acceptShortcut: (target) => input.shortcutTarget(target)
+      || !target.closest?.('input, textarea:not(.xterm-helper-textarea), [contenteditable="true"]'),
     releaseOnClose: true, adoptTerminals: false, chooseComputer, beforeSelectTerminal: portrait.opening,
+    findTerminal: () => isPortrait() ? portrait.findTerminal() : picker.open(),
     initialLayout: (rows) => source.listed && firstLayout(isPortrait() ? [] : rows),
     focusChanged({ row, pane }) {
       portrait.focus({ row, pane });
@@ -251,7 +253,7 @@ export function mountTerminals({ account, observe, deps }) {
       selectedComputer: () => selection,
       canCreate: canOpen,
       chooseComputer: (run) => chooseComputer({ creatingGroup: true, run }),
-      partitions: (rows, groups) => sidebarScope(selection, source.computers, rows, groups).map((partition) => ({
+      partitions: (rows, groups, all) => sidebarScope(all ? null : selection, source.computers, rows, groups).map((partition) => ({
         ...partition, heading: selection === null ? computerHeading(getComputer(partition.id)) : null,
       })),
     },

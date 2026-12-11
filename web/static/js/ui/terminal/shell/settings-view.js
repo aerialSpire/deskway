@@ -9,7 +9,7 @@ import { terminalFont } from '../terminal-font.js';
 import { setAttr } from '../../dom-update.js';
 import { closeDropdown, dropdown } from '../../menu.js';
 import { stepper } from '../../stepper.js';
-import { actions, chord, chordLabel, shellSelection, shortcutGroups } from './settings.js';
+import { chord, chordLabel, shellSelection, shortcutGroups } from './settings.js';
 
 function settingsPicker({ id: label, parentElement }, choose) {
   const value = h('span', { id: label + '-value' });
@@ -103,11 +103,13 @@ export function shortcutLabels(prefs, mac, works = () => true) {
   };
 }
 
-export function shellSettings({ env, prefs, sidebar, preview, hitRegions, applyPreferences, save, restore,
+export function shellSettings({ env, prefs, sidebar, preview, hitRegions, applyPreferences, save, restore, supportsShortcut,
   setTitleMode, setSize, actionTitle, updateCloseTab, shippedFont }) {
   const settings = $('settings');
   const sample = $('sample');
   let recording;
+  const groups = shortcutGroups.map(([name, entries]) => [name, entries.map(([action]) => action).filter(supportsShortcut)]);
+  const actions = groups.flatMap(([, actions]) => actions);
   const shippedName = 'Maple Mono';
   const closeSettings = () => settings.close();
   dialogKeys(settings, { enter: closeSettings, escape: closeSettings });
@@ -171,8 +173,8 @@ export function shellSettings({ env, prefs, sidebar, preview, hitRegions, applyP
       };
       return h('div', { class: 'setting-row dense' }, h('span', { class: 'tip-text' }, actionName(action)), button);
     };
-    list.replaceChildren(...shortcutGroups.map(([group, entries]) =>
-      h('section', {}, h('h3', {}, t(group)), ...entries.map(([action]) => row(action)))));
+    list.replaceChildren(...groups.map(([group, actions]) =>
+      h('section', {}, h('h3', {}, t(group)), ...actions.map(row))));
     list.scrollTop = offset;
     if (active) list.querySelector(`[data-shortcut-action="${active}"]`)?.focus({ preventScroll: true });
   }

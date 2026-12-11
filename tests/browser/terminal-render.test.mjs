@@ -873,7 +873,7 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     assert.equal(await page.eval(match), newer);
     await page.eval(`document.querySelector('${search} input').focus()`);
     await press('ShiftLeft', true);
-    await key('Enter');
+    await key('Enter', { key: 'Enter', windowsVirtualKeyCode: 13 });
     await press('ShiftLeft', false);
     assert.ok(await page.eval(match) < newer);
     await write(enterAlt);
@@ -946,7 +946,8 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
       const find = async (previous) => {
         if (mac) await press('MetaLeft', true);
         if (previous) await press('ShiftLeft', true);
-        await key(mac ? 'KeyG' : 'F3');
+        if (mac) await key('KeyG', { key: previous ? 'G' : 'g', windowsVirtualKeyCode: 71 });
+        else await key('F3', { key: 'F3', windowsVirtualKeyCode: 114 });
         if (previous) await press('ShiftLeft', false);
         if (mac) await press('MetaLeft', false);
       };

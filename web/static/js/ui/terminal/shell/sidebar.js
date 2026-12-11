@@ -397,23 +397,26 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     setAttr(view.add, 'aria-label', t('terminal.groupNewTerminal'));
   }
 
+  function statusSections(rows) {
+    const buckets = new Map(Array.from(terminalStatuses.keys(), (state) => [state, []]));
+    for (const row of rows) buckets.get(terminalStatus(row.sourceRow)).push(row);
+    return Array.from(buckets, ([state, rows]) => ({ state, rows })).filter(({ rows }) => rows.length);
+  }
+
   function arrangeStatuses(partitions, expanded, collapsedStatuses, showRows) {
-    const sections = partitions.map(({ id, rows, heading }) => {
-      const buckets = new Map(Array.from(terminalStatuses.keys(), (state) => [state, []]));
-      for (const row of rows) buckets.get(terminalStatus(row.sourceRow)).push(row);
-      const statuses = Array.from(buckets, ([state, members]) => ({
-        state, members, key: heading ? id + ':' + state : state,
-      })).filter(({ members }) => members.length);
-      return { heading, statuses };
-    });
+    const sections = partitions.map(({ id, rows, heading }) => ({
+      heading, statuses: statusSections(rows).map((section) => ({
+        ...section, key: heading ? id + ':' + section.state : section.state,
+      })),
+    }));
     const views = statusViews(sections.flatMap(({ statuses }) => statuses.map(({ key }) => key)));
-    return sections.flatMap(({ heading, statuses }) => [heading, ...statuses.map(({ state, members, key }) => {
+    return sections.flatMap(({ heading, statuses }) => [heading, ...statuses.map(({ state, rows, key }) => {
       const view = views.get(key);
       const name = t(terminalStatuses.get(state));
       view.label.update({ name });
-      updateSection(view, name, members, expanded, !collapsedStatuses.includes(key));
+      updateSection(view, name, rows, expanded, !collapsedStatuses.includes(key));
       setAttr(view.el, 'aria-label', name);
-      showRows(view.members, members);
+      showRows(view.members, rows);
       return view.el;
     })].filter(Boolean));
   }
@@ -472,7 +475,20 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     save();
   }
 
-  const partitions = () => scope?.partitions(source.rows, source.groups) ?? [{ id: '', rows: source.rows, groups: source.groups }];
+  const partitions = (all) => scope?.partitions(source.rows, source.groups, all) ?? [{ id: '', rows: source.rows, groups: source.groups }];
+  const sidebarRows = (rows) => cards.describe(rows.filter(({ group }) => group !== undefined));
+
+  function waitingAfter(id) {
+    if (!source.rows || !source.groups) return;
+    const byStatus = preferences().groupSidebarMode === 'status';
+    const ordered = partitions(true).flatMap(({ groups, rows }) => {
+      const listed = sidebarRows(rows);
+      return (byStatus ? statusSections(listed) : groupSections(groups, listed)).flatMap(({ rows }) => rows);
+    });
+    const index = ordered.findIndex((row) => row.id === id);
+    const waiting = ({ sourceRow }) => terminalStatus(sourceRow) === 'waiting';
+    return (ordered.slice(index + 1).find(waiting) ?? (index > 0 ? ordered.slice(0, index).find(waiting) : undefined))?.sourceRow;
+  }
 
   function renderSidebar() {
     const prefs = preferences();
@@ -517,7 +533,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     const presented = parts.map((partition) => {
       const heading = headings.get(partition.id);
       heading?.update(partition.heading, expanded);
-      return { ...partition, heading: heading?.el, rows: cards.describe(partition.rows.filter(({ group }) => group !== undefined)) };
+      return { ...partition, heading: heading?.el, rows: sidebarRows(partition.rows) };
     });
     const nodes = rowViews(presented.flatMap(({ rows }) => rows.map(({ id }) => id)));
     const state = { expanded, selected: focusedId(), singleLine: expanded && prefs.groupSidebarSingleLine };
@@ -556,6 +572,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     setMinimumPaneWidth(width = 0) { minimumPaneWidth = width; },
     render: renderSidebar,
     firstComputer: () => scope && partitions().find(({ rows }) => rows.some(({ group }) => group !== undefined))?.id,
+    waitingAfter,
     setView,
     toggle: toggleSidebar,
     dropTarget: drop.target,

@@ -102,6 +102,9 @@ In landscape, use the picker to scope the sidebar or find a terminal. The open
 tabs stay visible when you switch computers. In portrait, browse computers and their groups on the
 home page. Search by title, folder or computer, filter by computer or state, or open **Activity**
 to see terminals that are waiting, working or done and read their latest notices.
+Press **Command+P** on macOS or **Ctrl+Shift+P** on Windows and Linux to open the search.
+Press **Command+J** or **Alt+Shift+J**, respectively, to go to the next waiting terminal across computers.
+Settings lists the shortcuts for scrolling to the top or bottom and selecting terminal text.
 
 With **All computers** selected, opening a new terminal, splitting a pane or creating a group
 from the sidebar footer asks you to choose when several computers are ready. The dialog starts
@@ -127,6 +130,11 @@ Other browsers open the desktop in another window. The remote session's **Termin
 the computer that session is connected to and lets you switch between Desktop, Terminal and Files.
 
 ### Terminal
+
+Use **Shift+Enter** to insert a newline in Claude Code and Codex. With terminal search open, use
+**Shift+Enter** in the search field to find the previous match. **Command+G** and
+**Shift+Command+G** on macOS, or **F3** and **Shift+F3** on Windows and Linux, move to the next
+or previous match even with focus in the terminal.
 
 - In the **Terminal** section of the session panel, **New terminals use** chooses the shell when more than one is available. It opens upward in portrait. New terminals normally start in the last working directory the host recorded, with the home folder as fallback. Starting a terminal in a group can use that group’s folder.
 - **Search** in the **Terminal** section is available for the normal buffer. It is hidden while a full-screen program uses the alternate screen. On touchscreens, swipe with one finger to scroll or pinch to resize text. Touch and hold ordinary output to enter copy mode, select text, then choose **Copy** or **Done**.

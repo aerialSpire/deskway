@@ -51,6 +51,7 @@ export function shellWorkspace({ source, env }) {
   const search = new TerminalSearch(searchLabels(), () => focused()?.term?.focus());
   const hitRegions = () => env.chrome.hitRegions();
   const { actionTitle, actionItem } = shortcutLabels(() => prefs, () => env.mac, env.shortcutWorks);
+  const supportsShortcut = (action) => action !== 'find_terminal' || !!env.findTerminal;
   const cards = terminalCards({ groups: () => source.groups, lastShown: (id) => lastShown[id], describeTitle,
     statusView: () => prefs.groupSidebarMode === 'status' });
   const dragCard = cards.dragCard(root);
@@ -82,7 +83,7 @@ export function shellWorkspace({ source, env }) {
     focusTerminal: () => focused()?.term?.focus(), render, hitRegions, canStart: () => !tabs.drag.current,
   });
   const settings = shellSettings({
-    env, prefs: () => prefs, sidebar, preview, hitRegions, applyPreferences, save,
+    env, prefs: () => prefs, sidebar, preview, hitRegions, applyPreferences, save, supportsShortcut,
     restore: () => { prefs = defaults(env.mac); }, setTitleMode, setSize, actionTitle,
     updateCloseTab: tabs.updateCloseTab, shippedFont: () => focused()?.shippedFont,
   });
@@ -522,6 +523,10 @@ export function shellWorkspace({ source, env }) {
   const shortcutActions = {
     new_tab: () => open(), previous_tab: () => tabs.shift(-1), next_tab: () => tabs.shift(1),
     move_tab_left: () => moveSelectedTab(-1), move_tab_right: () => moveSelectedTab(1),
+    find_terminal: env.findTerminal, next_waiting: (pane) => {
+      const row = sidebar.waitingAfter(pane?.id);
+      if (row) selectGroupTerminal(row);
+    },
     ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => ['terminal_' + (i + 1), () => selectNumber(i + 1)])),
     terminal_last: () => selectNumber(), right: (pane) => open({ direction: 'right', pane }), down: (pane) => open({ direction: 'down', pane }),
     ...Object.fromEntries(['left', 'right', 'up', 'down'].flatMap((direction) => [
@@ -531,6 +536,8 @@ export function shellWorkspace({ source, env }) {
     toggle_groups: sidebar.toggle, larger: () => setSize(prefs.size + 1), smaller: () => setSize(prefs.size - 1),
     reset_size: () => setSize(DEFAULT_TEXT_SIZE), settings: settings.show,
     copy: paneView.copy, paste: paneView.paste, search: (pane) => paneView.showSearch(pane, area),
+    scroll_top: (pane) => pane?.term?.scrollToTop(), scroll_bottom: (pane) => pane?.term?.scrollToBottom(),
+    select_all: (pane) => pane?.term?.selectAll(),
   };
 
   const modalOpen = () => !!root.querySelector('dialog[open]');
@@ -547,7 +554,7 @@ export function shellWorkspace({ source, env }) {
     if (settings.record(event) || modalOpen() || drag.current?.active || tabs.drag.current?.active) return;
     if (search.escape(event) || search.navigate(event, env.mac) || search.el.contains(event.target)
         || env.acceptShortcut?.(event.target) === false) return;
-    const action = shortcutFor(event, prefs.bindings, { mac: env.mac, works: env.shortcutWorks });
+    const action = shortcutFor(event, prefs.bindings, { mac: env.mac, works: env.shortcutWorks, supports: supportsShortcut });
     if (action) {
       event.preventDefault();
       event.stopPropagation();

@@ -156,6 +156,14 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
 
   header.hidden = bar.tab.hidden = true;
   return { back, refresh, choose, opening,
+    findTerminal() {
+      closeDropdown();
+      page = 'home';
+      if (files.openPanel) files.hide();
+      if (focused) getWorkspace().release(focused);
+      refresh();
+      home.openSearch();
+    },
     paneTree: (tree, focus) => !isPortrait() ? tree : page === 'terminal' ? focus : undefined,
     focus(selection) {
       const previous = focused, previousId = row?.id;

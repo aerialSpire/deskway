@@ -70,6 +70,7 @@ export function terminalInput({ root, source, files, orientation, workspace, sig
 
   return {
     button: osk.button,
+    shortcutTarget: (target) => target === keyboard.box || target === osk.typer,
     get keyboardOpen() { return osk.expanded || osk.compose.opened; },
     closeKeyboard() { if (osk.compose.opened) osk.compose.close(true); else osk.toggle(false); },
     focus(next, options) {

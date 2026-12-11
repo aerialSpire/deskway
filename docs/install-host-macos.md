@@ -165,6 +165,11 @@ Drag a tab along the strip to change its saved position. Hold it near an edge to
 more tabs, or press **Esc** to return it to its original position. **Ctrl+Shift+Page Up** and
 **Ctrl+Shift+Page Down** move the selected tab one position left or right.
 
+**Command+W** closes the focused pane, **Option+Command+W** closes its tab, and
+**Shift+Command+W** closes the Shell window. **Ctrl+Tab** and **Ctrl+Shift+Tab** also switch to
+the next or previous tab. Use **Command+J** for the next waiting terminal, **Command+Home** and
+**Command+End** to scroll to the top or bottom, and **Command+A** to select all terminal text.
+
 When more than one shell is available, **New terminals use** in **Settings** changes the shell for new tabs and panes.
 
 The **Groups** sidebar lists terminals by group. Drag its seam to change its width, or

@@ -330,6 +330,48 @@ test('a host pane waits for its last write before handling a dropped link', { ti
   assert.deepEqual(page.errors, []);
 });
 
+test('Mac Shell Command+W closes the focused pane and Shift+Command+W closes the window', { timeout: 30000 }, async (t) => {
+  const { page, loadShell, connected, press } = await hostWindow(t);
+  const rows = [1, 2].map((id) => ({ id, group: homeGroup.id, here: true, attached: true, program: 'codex' }));
+  const tree = { direction: 'right', ratio: .5, first: '1', second: '2' };
+  const layout = { selected: '1', waiting: [], tabs: [{ id: '1', focus: '2', tree }] };
+  await loadShell({ width: 900, height: 600, rows, groups: [homeGroup],
+    shell: { mac: true, saved: { version: 1, epoch: 'epoch', layout, prefs: { confirmTerminalClose: false } } } });
+  const links = await page.eval("bridge.filter(({ cmd }) => cmd === 'connect').map(({ id }) => id)");
+  const byPane = new Map();
+  for (const link of links) {
+    await connected(link);
+    const id = await page.eval(`JSON.parse(bridge.findLast((m) => m.cmd === 'send' && !m.binary && m.id === ${lit(link)}).data).id`);
+    byPane.set(id, link);
+    for (const message of [{ t: 'bound', id, number: id }, { t: 'attach-ready', id }, { t: 'opened', id, number: id, replay: 0 }]) {
+      await page.eval(`terminalMessage(${lit(link)}, false, ${lit(lit(message))})`);
+    }
+  }
+  const terminal = ".pane.focused .xterm-helper-textarea";
+  await page.until(visible(terminal), 'focused pane is ready');
+  await page.eval(`document.querySelector(${lit(terminal)}).focus()`);
+  const chord = async (code, key, windowsVirtualKeyCode, modifiers) => {
+    for (const modifier of modifiers) await press(modifier, true);
+    for (const down of [true, false]) await press(code, down, { key, windowsVirtualKeyCode });
+    for (const modifier of [...modifiers].reverse()) await press(modifier, false);
+  };
+  await chord('ArrowLeft', 'ArrowLeft', 37, ['MetaLeft']);
+  await chord('Enter', 'Enter', 13, ['ShiftLeft']);
+  assert.equal(await page.eval(`bridge.filter(m => m.binary && m.id === ${lit(byPane.get(2))}).map(m => atob(m.data)).join('')`), '\x01\x1b\r');
+  const terminations = () => page.eval("bridge.filter(m => m.cmd === 'send' && !m.binary && JSON.parse(m.data).t === 'terminate').map(m => m.id)");
+  const closed = () => page.eval("bridge.some(m => m.cmd === 'close')");
+  await chord('KeyW', 'w', 87, ['MetaLeft']);
+  assert.deepEqual(await terminations(), [byPane.get(2)]);
+  assert.equal(await closed(), false);
+  await page.eval(`terminalMessage(${lit(byPane.get(2))}, false, ${lit(lit({ t: 'closed' }))});
+    setTerminalStatus(${lit(rows.slice(0, 1))}, false, 'epoch', ${lit([homeGroup])})`);
+  await page.until("document.querySelectorAll('.pane').length === 1", 'only the other pane remains');
+  await chord('KeyW', 'W', 87, ['ShiftLeft', 'MetaLeft']);
+  assert.equal(await closed(), true);
+  assert.deepEqual(await terminations(), [byPane.get(2)]);
+  assert.deepEqual(page.errors, []);
+});
+
 test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
   const { page, loadHost, loadSettings, evalClick, tabsSettled, mouseClick, press, paneMenuButton, paneMenuPanel, key, button, menu, shown, watchSettingsClose, frames, saved, openLink, connected, choose, mountPanel, setup, rows, status, bindTerminal } = await hostWindow(t);
   const terminalConfirmation = async (height = 500) => {

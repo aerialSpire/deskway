@@ -98,7 +98,7 @@ export function computerPicker({ source, scope, focused, choose, select, canOpen
     menu.open();
   });
 
-  return { el: menu.el, refresh() {
+  return { el: menu.el, open: menu.open, refresh() {
     const computer = source.computers.find(({ id }) => id === scope());
     const icon = computerIcon(computer);
     if (lastIcon !== icon) { glyph.replaceChildren(svg(icon), dot); lastIcon = icon; }

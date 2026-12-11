@@ -245,6 +245,7 @@ if (navigating) addEventListener('pageshow', (event) => { if (event.persisted) l
 window.controllerShell = {
   events, keys,
   scrollToTop() { historyTerminal.scrollToTop(); },
+  get historySelected() { return historyTerminal.hasSelection(); },
   get topLine() {
     const buffer = historyTerminal.buffer.active;
     return buffer.getLine(buffer.viewportY).translateToString(true);

@@ -453,6 +453,9 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     paste(pane) {
       if (pane?.terminal.running) env.paste(pane.terminal, (text) => pane.term.paste(text));
     },
-    showSearch(pane, area) { if (pane?.term && !pane.screen.inert) search.open(pane.term, area); },
+    showSearch(pane, area) {
+      if (pane?.touch?.terminalVisible) pane.touch.openSearch();
+      else if (pane?.term && !pane.screen.inert) search.open(pane.term, area);
+    },
   };
 }
