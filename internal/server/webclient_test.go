@@ -103,7 +103,7 @@ func TestWebClientGraph(t *testing.T) {
 	if graph.Version != client.version || graph.Protocol != proto.Version || len(graph.Texts) != 3 {
 		t.Fatalf("invalid graph: %v", graph)
 	}
-	for _, asset := range []string{"js/client.js", "js/main.js", "js/page-head.js", "design.css", "style.css", "shell.css", passwordTable, "fonts/InterVariable-latin.woff2"} {
+	for _, asset := range []string{"js/client.js", "js/main.js", "js/page-head.js", "design.css", "style.css", "shell.css", unicodeTable, "fonts/InterVariable-latin.woff2"} {
 		if graph.First[asset] == 0 || graph.Later[asset] != 0 {
 			t.Errorf("%s should only be in the first group", asset)
 		}

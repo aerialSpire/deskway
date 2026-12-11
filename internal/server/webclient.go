@@ -22,7 +22,7 @@ import (
 	spec "deskway/proto"
 )
 
-const passwordTable = "proto/password-unicode.js"
+const unicodeTable = "proto/password-unicode.js"
 
 type webAsset struct {
 	body, gzip []byte
@@ -46,7 +46,7 @@ func newWebClient(source fs.FS) *webClient {
 	if err != nil {
 		panic(err)
 	}
-	add(passwordTable, table)
+	add(unicodeTable, table)
 	if err := fs.WalkDir(source, ".", func(name string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
@@ -62,7 +62,7 @@ func newWebClient(source fs.FS) *webClient {
 	client := &webClient{version: hex.EncodeToString(hash.Sum(nil))[:12], files: make(map[string]webAsset, len(raw)+1)}
 	index, hasClient := raw["index.html"]
 	if hasClient {
-		imports, _ := json.Marshal(map[string]any{"imports": map[string]string{"/" + passwordTable: client.prefix() + passwordTable}})
+		imports, _ := json.Marshal(map[string]any{"imports": map[string]string{"/" + unicodeTable: client.prefix() + unicodeTable}})
 		guard := raw["js/boot-guard.js"]
 		hashScript := func(source []byte) string {
 			digest := sha256.Sum256(source)
