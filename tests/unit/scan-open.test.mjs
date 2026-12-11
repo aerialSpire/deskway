@@ -4,6 +4,19 @@ import { test } from 'node:test';
 import { qrcode } from '../../web/static/vendor/qrcode.mjs';
 import { Element, dispatch } from './dom.mjs';
 
+class PageElement extends Element {
+  classList = { toggle() {}, contains: () => false };
+  get hidden() { return this.hasAttribute('hidden'); }
+  set hidden(value) { this.toggleAttribute('hidden', value); }
+  querySelectorAll() { return []; }
+  querySelector(selector) {
+    return this.children.find((child) => selector.startsWith('.')
+      ? child.className?.split(' ').includes(selector.slice(1)) : child.tagName === selector) ?? null;
+  }
+  closest() { return null; }
+  contains() { return false; }
+}
+
 const app = new Element('div');
 const dialogs = new Element('div');
 globalThis.document = {
@@ -12,8 +25,9 @@ globalThis.document = {
     set innerHTML(markup) {
       this.content = { firstChild: Object.assign(new Element('svg'), { markup }) };
     },
-  } : Object.assign(new Element(tag), { querySelectorAll: () => [] }),
+  } : new PageElement(tag),
   documentElement: { dataset: {} },
+  hasFocus: () => false,
   addEventListener() {},
   removeEventListener() {},
 };
@@ -55,7 +69,7 @@ test('Scan to open comes before the menus on signed-out and signed-in pages', as
     draw();
     const page = app.firstElementChild;
     const header = me ? page.childNodes.find((el) => el.className === 'page-head').firstElementChild : page.firstElementChild;
-    const [, end] = header.childNodes;
+    const end = header.firstElementChild.children.at(-1);
     const [terminal, ...rest] = me ? end.childNodes : [null, ...end.childNodes];
     if (terminal) assert.equal(terminal.getAttribute('aria-label'), english['terminal.label']);
     const [scan, ...dropdowns] = rest;

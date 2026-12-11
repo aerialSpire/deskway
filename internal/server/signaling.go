@@ -398,7 +398,7 @@ func validTerminal(terminal proto.TerminalStatus) bool {
 
 // onStatus takes the sessions the host admits, what AI clients may do there, and its displays.
 func (s *Server) onStatus(c *conn, m proto.Msg) {
-	if len(m.Workspaces) > proto.MaxWorkspaces {
+	if len(m.Workspaces) > proto.MaxWorkspaces || len(m.AISessions) > proto.MaxAISessions {
 		return
 	}
 	valid := func(h *proto.Holder) *proto.Holder {
@@ -407,8 +407,12 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 		}
 		return h
 	}
-	holder, ai := valid(m.Holder), valid(m.AIHolder)
-	holders := []*proto.Holder{holder, ai}
+	holder := valid(m.Holder)
+	ai := slices.DeleteFunc(m.AISessions, func(h proto.Holder) bool { return !validHolder(&h) })
+	holders := []*proto.Holder{holder}
+	for i := range ai {
+		holders = append(holders, &ai[i])
+	}
 	for i := range m.Workspaces {
 		if workspace := valid(&m.Workspaces[i]); workspace != nil {
 			holders = append(holders, workspace)
@@ -433,7 +437,7 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 	if len(m.Displays) > 0 && len(m.Displays) <= 4096 {
 		s.displays[c.deviceID] = m.Displays
 	}
-	c.holder, c.aiHolder, c.aiState, c.aiResume = holder, ai, state, resume
+	c.holder, c.aiSessions, c.aiState, c.aiResume = holder, ai, state, resume
 	takeover := proto.Takeover(c.caps)
 	for i := range terminals {
 		terminal := &terminals[i]

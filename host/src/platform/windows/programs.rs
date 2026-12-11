@@ -169,6 +169,14 @@ pub fn start_terminal(command: Option<&str>, cwd: Option<&str>, cols: u16, rows:
 
 fn start_console(line: &OsStr, cwd: Option<&OsStr>, cols: u16, rows: u16, browser: Option<(&Job, &dyn Fn() -> bool)>, environment: Option<&[u16]>) -> io::Result<(Terminal, File, File)> {
     use windows::Win32::System::Threading::{ResumeThread, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT};
+    let default_environment;
+    let environment = match environment {
+        Some(block) => block,
+        None => {
+            default_environment = environment_block(Vec::new());
+            &default_environment
+        }
+    };
     let (cols, rows) = (i16::try_from(cols).map_err(io::Error::other)?, i16::try_from(rows).map_err(io::Error::other)?);
     unsafe {
         let (mut in_read, mut in_write, mut out_read, mut out_write) = (HANDLE::default(), HANDLE::default(), HANDLE::default(), HANDLE::default());
@@ -200,10 +208,9 @@ fn start_console(line: &OsStr, cwd: Option<&OsStr>, cols: u16, rows: u16, browse
             let create = |flags: u32| {
                 let mut cmd: Vec<u16> = line.encode_wide().chain([0]).collect();
                 let mut pi = PROCESS_INFORMATION::default();
-                let flags = EXTENDED_STARTUPINFO_PRESENT | PROCESS_CREATION_FLAGS(flags)
-                    | environment.map_or(PROCESS_CREATION_FLAGS(0), |_| CREATE_UNICODE_ENVIRONMENT);
+                let flags = EXTENDED_STARTUPINFO_PRESENT | PROCESS_CREATION_FLAGS(flags) | CREATE_UNICODE_ENVIRONMENT;
                 CreateProcessW(None, Some(PWSTR(cmd.as_mut_ptr())), None, None, false, flags,
-                    environment.map(|block| block.as_ptr().cast()), dir.as_ref().map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr())), &si.StartupInfo, &mut pi).map(|()| pi)
+                    Some(environment.as_ptr().cast()), dir.as_ref().map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr())), &si.StartupInfo, &mut pi).map(|()| pi)
             };
             if let Some((job, allowed)) = browser {
                 let pi = create(CREATE_SUSPENDED.0)?;
@@ -442,22 +449,22 @@ fn interactive_launch(shell: &ShellEntry, init: Option<&str>, bash_prompt: Optio
     (launch_line(&shell.executable, &args), env)
 }
 
-fn environment_block(overrides: Vec<(&str, OsString)>) -> Option<Vec<u16>> {
-    if overrides.is_empty() { return None; }
+fn environment_block(overrides: Vec<(&str, OsString)>) -> Vec<u16> {
     let key = |name: &OsStr| name.to_string_lossy().to_uppercase();
     let mut env = std::collections::BTreeMap::new();
     for (name, value) in std::env::vars_os() {
         env.insert(key(&name), (name, value));
     }
     for (name, value) in overrides {
-        env.insert(name.to_owned(), (name.into(), value));
+        env.insert(key(OsStr::new(name)), (name.into(), value));
     }
+    env.insert("COLORTERM".into(), ("COLORTERM".into(), "truecolor".into()));
     let mut block = Vec::new();
     for (name, value) in env.into_values() {
         block.extend(name.encode_wide().chain([b'=' as u16]).chain(value.encode_wide()).chain([0]));
     }
     block.push(0);
-    Some(block)
+    block
 }
 
 pub(super) fn browser_shells(profile: Option<PathBuf>, init: Option<String>, access: Arc<dyn Fn(bool) -> bool + Send + Sync>) -> BrowserPtys {
@@ -482,7 +489,7 @@ pub(super) fn browser_shells(profile: Option<PathBuf>, init: Option<String>, acc
                 env.push((crate::terminal_send::LANG_ENV, crate::i18n::current().code().into()));
                 if let Some(path) = &helpers { env.push(("PATH", path.clone())); }
                 let env = environment_block(env);
-                let mut pty = browser_pty(&line, directory, rows, cols, allowed.clone(), env.as_deref())?;
+                let mut pty = browser_pty(&line, directory, rows, cols, allowed.clone(), Some(&env))?;
                 pty.directory = Some(Arc::new(directories.opened(directory.to_path_buf())));
                 pty.shell = Some(entry.choice.clone());
                 pty.unlocked = unlocked.clone();
@@ -697,9 +704,10 @@ fn browser_conpty_exchanges_utf8_and_resizes() {
     pty.listen(listener).unwrap();
     let mut output = Vec::new();
     wait_for_conpty_output(&events, &mut output, "PS ");
-    pty.write_all("Write-Output ('\u{6587}' + '\u{5b57}'); Write-Output ('width=' + $Host.UI.RawUI.WindowSize.Width)\r".as_bytes()).unwrap();
+    pty.write_all("Write-Output ('\u{6587}' + '\u{5b57}'); Write-Output ('width=' + $Host.UI.RawUI.WindowSize.Width); Write-Output ('color=' + $env:COLORTERM)\r".as_bytes()).unwrap();
     wait_for_conpty_output(&events, &mut output, "\u{6587}\u{5b57}");
     wait_for_conpty_output(&events, &mut output, "width=80");
+    wait_for_conpty_output(&events, &mut output, "color=truecolor");
     pty.resize(31, 95).unwrap();
     pty.write_all(b"Write-Output ('width=' + $Host.UI.RawUI.WindowSize.Width)\r").unwrap();
     wait_for_conpty_output(&events, &mut output, "width=95");
@@ -758,7 +766,7 @@ fn browser_conpty_probes_osc_passthrough() {
         "--exact platform::windows::programs::browser_conpty_probes_osc_passthrough --nocapture");
     let environment = environment_block(vec![(CHILD, "1".into())]);
     let dir = std::env::temp_dir();
-    let mut pty = browser_pty(&line, &dir, 24, 120, Arc::new(|| true), environment.as_deref()).unwrap();
+    let mut pty = browser_pty(&line, &dir, 24, 120, Arc::new(|| true), Some(&environment)).unwrap();
     let (listener, events) = test_events();
     pty.listen(listener).unwrap();
     let mut output = Vec::new();
@@ -799,6 +807,10 @@ fn browser_conpty_ctrl_c_interrupts_powershell() {
 #[cfg(test)]
 #[test]
 fn interactive_catalog_and_start_lines() {
+    let env = environment_block(vec![("ColorTerm", "inherited".into())]);
+    let env = String::from_utf16(&env).unwrap();
+    assert_eq!(env.split('\0').filter(|entry| entry.to_ascii_uppercase().starts_with("COLORTERM="))
+        .collect::<Vec<_>>(), ["COLORTERM=truecolor"]);
     let system = Path::new(r"D:\System");
     let program_files = Path::new(r"D:\Program Files");
     let path = r"D:\Tools\pwsh.exe";
@@ -867,7 +879,7 @@ fn check_directory_hook(id: &str) {
         env.extend([("HOME", home.as_os_str().to_owned()), ("HISTFILE", "/dev/null".into())]);
     }
     let env = environment_block(env);
-    let mut pty = browser_pty(&line, &home, 24, 100, Arc::new(|| true), env.as_deref()).unwrap();
+    let mut pty = browser_pty(&line, &home, 24, 100, Arc::new(|| true), Some(&env)).unwrap();
     let (listener, events) = test_events();
     pty.listen(listener).unwrap();
     let mut output = Vec::new();

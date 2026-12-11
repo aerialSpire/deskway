@@ -9,7 +9,8 @@
   "constants": {
     "clipboard_inline_bytes": { "value": 49152, "meaning": "clipboard text and HTML up to this many bytes travel inline in cb and cbdata; larger data goes on the file channel" },
     "latency_bars_ms": { "value": [30, 80, 150], "meaning": "signaling round trips below each bound show 4, 3 and 2 of 4 bars; slower ones show 1" },
-    "max_workspaces": { "value": 8, "meaning": "data-only browser sessions a host admits at once, connecting ones included; the server ignores a status naming more" }
+    "max_workspaces": { "value": 8, "meaning": "data-only browser sessions a host admits at once, connecting ones included; the server ignores a status naming more" },
+    "max_ai_sessions": { "value": 8, "meaning": "AI device sessions a host admits at once, connecting ones included; the server ignores a status naming more" }
   },
   "capabilities": [
     { "name": "input", "who": "host", "meaning": "The host takes input and files. Absent: view-only host; the browser hides input controls and sends no input." },
@@ -109,13 +110,18 @@
       }
     },
     "AiView": {
-      "meaning": "AI clients on a computer, as its account sees it (docs/architecture.md, \"AI control\"): the switch, and the AI client using it now.",
+      "meaning": "AI clients on a computer, as its account sees it (docs/architecture.md, \"AI control\"): the switch and the AI sessions using it.",
       "fields": {
         "state": { "type": "string", "enum": ["off", "on", "stopped"], "optional": false, "meaning": "off: not allowed; on: allowed; stopped: allowed, but stopped at the computer until a newer switch" },
         "admin": { "type": "boolean", "optional": false, "meaning": "with administrator rights" },
         "ts": { "type": "integer", "optional": false, "meaning": "the latest switch's time: a new switch is signed later than it" },
-        "name": { "type": "string", "optional": true, "meaning": "the AI client using the computer now, its device name; absent: none" },
-        "since": { "type": "integer", "optional": true, "meaning": "unix seconds: since when it uses it" }
+        "sessions": { "type": "array", "items": "AiSession", "optional": false, "meaning": "AI devices using the computer" }
+      }
+    },
+    "AiSession": {
+      "fields": {
+        "name": { "type": "string", "optional": false, "meaning": "the AI device name" },
+        "since": { "type": "integer", "optional": false, "meaning": "when the session was admitted, in unix seconds" }
       }
     },
     "AuditQuery": {
@@ -252,6 +258,7 @@
       "meaning": "A running terminal and its last attachment.",
       "fields": {
         "id": { "type": "integer", "optional": false, "meaning": "the host-assigned terminal ID" },
+        "number": { "type": "integer", "optional": false, "since": 16, "meaning": "the terminal display number, the smallest positive number free at creation" },
         "since": { "type": "integer", "optional": false, "meaning": "unix seconds when the shell was started" },
         "attached": { "type": "boolean", "optional": false, "meaning": "the terminal is in use" },
         "name": { "type": "string", "optional": false, "meaning": "the last attached device's name or This computer" },
@@ -270,6 +277,7 @@
       "meaning": "A terminal row on authenticated control, with shell display metadata.",
       "fields": {
         "id": { "type": "integer", "optional": false, "meaning": "the host-assigned terminal ID" },
+        "number": { "type": "integer", "optional": false, "since": 16, "meaning": "the terminal display number, the smallest positive number free at creation" },
         "since": { "type": "integer", "optional": false, "meaning": "unix seconds when the shell was started" },
         "attached": { "type": "boolean", "optional": false, "meaning": "the terminal is in use" },
         "name": { "type": "string", "optional": false, "meaning": "the last attached device's name or This computer" },
@@ -278,9 +286,10 @@
         "here": { "type": "boolean", "optional": true, "meaning": "the terminal's last holder was the computer, with attached showing whether it still holds the terminal" },
         "shell": { "type": "string", "optional": true, "meaning": "Shell display name fixed at launch, sent only when both control hellos advertise shells." },
         "title": { "type": "string", "optional": true, "meaning": "shell title, authenticated control and local status only" },
+        "program": { "type": "string", "optional": true, "meaning": "matching terminal status rule ID, including while idle, authenticated control and local status only" },
         "cwd": { "type": "string", "optional": true, "meaning": "Terminal working directory, authenticated control and local status only" },
         "custom_name": { "type": "string", "optional": true, "meaning": "locally assigned pane name, authenticated control and local status only" },
-        "workspace_group": { "type": "string", "optional": false, "meaning": "ID of the default launch-folder group" },
+        "workspace_group": { "type": "string", "optional": false, "meaning": "ID of the terminal's current folder group" },
         "group": { "type": "string", "optional": false, "meaning": "ID of this terminal's one group in the same revision" },
         "status": { "type": "TerminalProgress", "optional": true, "meaning": "Present when a plugin reports working, waiting or done. The rule-file value idle omits this field." },
         "notice": { "type": "TerminalNotice", "optional": true },
@@ -317,7 +326,7 @@
         "name": { "type": "string", "optional": false },
         "kind": { "type": "string", "enum": ["custom", "workspace"], "optional": false },
         "color": { "type": "string", "enum": ["blue", "teal", "green", "amber", "rose", "violet"], "optional": true },
-        "directory": { "type": "string", "optional": true, "meaning": "Custom start directory. Launch folders of workspace groups are available only on the local pane status." }
+        "directory": { "type": "string", "optional": true, "meaning": "Custom start directory. Workspace group folder paths are available only on the local pane status." }
       }
     },
     "TerminalNotice": {
@@ -607,7 +616,7 @@
           "fields": {
             "displays": { "type": "array", "items": "Display", "optional": false, "meaning": "attached displays" },
             "holder": { "type": "Holder", "optional": true, "meaning": "the session holding the computer, established or still connecting; absent: nobody" },
-            "ai_session": { "type": "Holder", "optional": true, "status": "current", "since": 4, "meaning": "the AI client's session on the AI seat, beside the holder; absent: none" },
+            "ai_sessions": { "type": "array", "items": "Holder", "optional": false, "status": "new", "since": 16, "meaning": "AI sessions admitted alongside the desk holder" },
             "workspaces": { "type": "array", "items": "Holder", "optional": true, "status": "current", "since": 14, "meaning": "the admitted data-only browser sessions, at most max_workspaces; absent: none" },
             "ai_state": { "type": "string", "enum": ["off", "on", "stopped"], "optional": true, "status": "current", "since": 4, "meaning": "what AI clients may do here now; absent: a host before version 4" },
             "ai_resume": { "type": "string", "optional": true, "status": "current", "since": 7, "meaning": "base64url nonce of the newest local AI Stop; an enable counts only when signed with it" },
@@ -1570,10 +1579,10 @@
       "output_window_bytes": 131072,
       "input_window_bytes": 65536,
       "replay_history_bytes": 1048576,
-      "replay_max_bytes": 1049600,
+      "replay_max_bytes": 1052672,
       "messages": [
-        {"type": "open", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Use id to return to a terminal or new: true to start one. Sending neither or both, take without id, holder_rev without take: true, or group without new: true is a protocol error.", "fields": {"rows": {"type": "integer", "optional": false, "meaning": "rows (1–65535)"}, "cols": {"type": "integer", "optional": false, "meaning": "columns (1–65535)"}, "id": {"type": "integer", "optional": true, "since": 5, "meaning": "return to this terminal"}, "new": {"type": "boolean", "optional": true, "since": 5, "meaning": "true starts a new terminal"}, "take": {"type": "boolean", "optional": true, "since": 5, "meaning": "true with id takes the terminal from its holder. Taking over requires workspace and also desk when handing a terminal to or from a pane at the computer"}, "holder_rev": {"type": "integer", "optional": true, "since": 10, "meaning": "for take: true, require the holder revision from the terminal list or the released attachment revision when reopening for earlier replay"}, "group": {"type": "string", "optional": true, "since": 11, "meaning": "with new: true, resolve this group and its start directory on the host"}, "replay_limit": {"type": "integer", "optional": true, "since": 11, "meaning": "maximum retained history bytes for this attachment, between 1 and replay_history_bytes, before the mode prefix and compression"}}},
-        {"type": "opened", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "The terminal is attached. Follows open and precedes output. The replay limit for both wire and decoded bytes is replay_max_bytes, which allows 1024 bytes for restored modes in addition to replay_history_bytes.", "fields": {"id": {"type": "integer", "optional": true, "since": 5, "meaning": "the attached terminal ID"}, "replay": {"type": "integer", "optional": true, "meaning": "wire bytes of replay before live output; present when returning to a shell"}, "encoding": {"type": "string", "enum": ["gzip"], "optional": true, "meaning": "encoding of the replay when both peers advertised replay-gzip and compression reduced its size"}, "truncated": {"type": "boolean", "optional": true, "since": 11, "meaning": "true when the requested replay limit omitted earlier retained history"}, "holder_rev": {"type": "integer", "optional": true, "since": 15, "meaning": "the attachment revision when truncated; explicit release advances it once before reopening for earlier output"}}},
+        {"type": "open", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Use id to return to a terminal or new: true to start one. Sending neither or both, take without id, holder_rev without take: true, or group without new: true is a protocol error.", "fields": {"rows": {"type": "integer", "optional": false, "meaning": "rows (1–65535)"}, "cols": {"type": "integer", "optional": false, "meaning": "columns (1–65535)"}, "id": {"type": "integer", "optional": true, "since": 5, "meaning": "return to this terminal"}, "new": {"type": "boolean", "optional": true, "since": 5, "meaning": "true starts a new terminal"}, "take": {"type": "boolean", "optional": true, "since": 5, "meaning": "true with id takes the terminal from its holder. Taking over requires workspace and also desk when handing a terminal to or from a pane at the computer"}, "holder_rev": {"type": "integer", "optional": true, "since": 10, "meaning": "for take: true, require the holder revision from the terminal list or the released attachment revision when reopening for earlier replay"}, "group": {"type": "string", "optional": true, "since": 11, "meaning": "with new: true, resolve this group and its start directory on the host"}, "replay_limit": {"type": "integer", "optional": true, "since": 11, "meaning": "maximum retained history bytes for this attachment, between 1 and replay_history_bytes, before the terminal state prefix and compression"}}},
+        {"type": "opened", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "The terminal is attached. Follows open and precedes output. The replay limit for both wire and decoded bytes is replay_max_bytes, which allows 4096 bytes for restored terminal state in addition to replay_history_bytes.", "fields": {"id": {"type": "integer", "optional": true, "since": 5, "meaning": "the attached terminal ID"}, "number": {"type": "integer", "optional": false, "since": 16, "meaning": "the attached terminal display number"}, "replay": {"type": "integer", "optional": true, "meaning": "wire bytes of replay before live output; present when returning to a shell"}, "encoding": {"type": "string", "enum": ["gzip"], "optional": true, "meaning": "encoding of the replay when both peers advertised replay-gzip and compression reduced its size"}, "truncated": {"type": "boolean", "optional": true, "since": 11, "meaning": "true when the requested replay limit omitted earlier retained history"}, "holder_rev": {"type": "integer", "optional": true, "since": 15, "meaning": "the attachment revision when truncated; explicit release advances it once before reopening for earlier output"}}},
         {"type": "resize", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Changes the shell's terminal size.", "fields": {"rows": {"type": "integer", "optional": false, "meaning": "rows (1–65535)"}, "cols": {"type": "integer", "optional": false, "meaning": "columns (1–65535)"}}},
         {"type": "ack", "status": "current", "since": 4, "directions": ["browser->host", "host->browser"], "meaning": "Returns wire credit after input is written to the PTY, output is processed by the emulator, or output enters the bounded copy-mode queue. During gzip replay each frame earns credit after its decoded output is processed, and the last frame also waits for the decoder to finish.", "fields": {"bytes": {"type": "integer", "optional": false, "meaning": "newly consumed wire bytes, between 1 and the remaining unacknowledged byte count"}}},
         {"type": "close", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Leaves the terminal channel; the shell keeps running, detached.", "fields": {}},
@@ -1590,7 +1599,7 @@
       "discriminator": "t",
       "messages": [
         {"type":"bind","status":"new","since":5,"directions":["panel->host"],"meaning":"Binds a persistent pane. A null ID creates a terminal, optionally in a group.","fields":{"id":{"type":"integer","nullable":true,"optional":false},"rows":{"type":"integer","optional":false},"cols":{"type":"integer","optional":false},"group":{"type":"string","optional":true}}},
-        {"type":"bound","status":"new","since":5,"directions":["host->panel"],"meaning":"Confirms the pane's terminal ID and may include its shell display name.","fields":{"id":{"type":"integer","optional":false},"shell":{"type":"string","optional":true}}},
+        {"type":"bound","status":"new","since":5,"directions":["host->panel"],"meaning":"Confirms the pane's terminal ID and display number and may include its shell display name.","fields":{"id":{"type":"integer","optional":false},"number":{"type":"integer","optional":false,"since":16},"shell":{"type":"string","optional":true}}},
         {"type":"send-unavailable","status":"current","since":11,"directions":["host->panel"],"fields":{}},
         {"type":"attach-ready","status":"new","since":5,"directions":["host->panel"],"meaning":"The bound pane can open a fresh attachment.","fields":{"id":{"type":"integer","optional":false}}},
         {"type":"take-pane","status":"new","since":5,"directions":["panel->host"],"meaning":"A confirmed takeover against the revision in the pane status.","fields":{"id":{"type":"integer","optional":false},"holder_rev":{"type":"integer","optional":false},"rows":{"type":"integer","optional":false},"cols":{"type":"integer","optional":false}}},

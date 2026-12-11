@@ -138,14 +138,9 @@ impl Remote {
     fn checked_browser_link(&self, user: u64, unlocked: bool) -> Option<(Arc<Link>, peer::net::SendGuard)> {
         let link = self.worker.lock().unwrap().clone()?;
         let state = link.state.lock().unwrap();
-        if state.current.user != Some(user) || (!unlocked && !state.allowed.load(Ordering::Acquire)) { return None; }
-        let allowed: peer::net::SendGuard = if unlocked {
-            let link = link.clone();
-            Arc::new(move || link.state.lock().unwrap().current.user == Some(user))
-        } else {
-            let allowed = state.allowed.clone();
-            Arc::new(move || allowed.load(Ordering::Acquire))
-        };
+        if state.current.user != Some(user) || state.current.refusal_with_unlock(false, unlocked).is_some() { return None; }
+        let token = state.current_token.clone();
+        let allowed: peer::net::SendGuard = Arc::new(move || token.load(Ordering::Acquire));
         drop(state);
         Some((link, allowed))
     }
@@ -870,13 +865,14 @@ mod tests {
         pty.consumed();
         pty.set_workspace_unlock(false);
         assert_eq!(pty.write(b"unavailable").unwrap_err().kind(), io::ErrorKind::WouldBlock);
-        drop(verified);
         state.lock().unwrap().locked = false;
         client.send_json(&Reply::Workspace(WorkspaceState::READY)).unwrap();
         notices.recv_timeout(Duration::from_secs(5)).unwrap(); // lock before background output
         notices.recv_timeout(Duration::from_secs(5)).unwrap(); // lock before verified output
         notices.recv_timeout(Duration::from_secs(5)).unwrap(); // unlock
         assert!(!send(), "unlock cannot revive packets from the ended session");
+        assert!(!access(), "unlock withdraws access bound during the lock");
+        drop(verified);
         assert!((browser.bind)(0, false).unwrap().send_guard.unwrap()());
         assert_eq!(output.prepare(&|| true), Ok(CHUNK as u64));
         for bytes in &chunks[1..] {

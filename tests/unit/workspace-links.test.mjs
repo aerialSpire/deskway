@@ -13,7 +13,7 @@ import { computerList, groupId, terminalId, terminalIdentity } from '../../web/s
 import { FakePeer, fakeTimers, settle } from './connection-fakes.mjs';
 
 const pc = (id, online = true) => ({ id, online, name: id.toUpperCase(), os: 'windows', caps: [CAPS.DESK, CAPS.WORKSPACE] });
-const row = (id, fields) => ({ id, since: 1, attached: false, name: '', group: 'home', workspace_group: 'home', ...fields });
+const row = (id, fields) => ({ id, number: id, since: 1, attached: false, name: '', group: 'home', workspace_group: 'home', ...fields });
 const groups = [{ id: 'home', name: 'Home', kind: 'workspace' }, { id: 'project', name: 'Project', kind: 'workspace' }];
 let serial = 0;
 
@@ -263,10 +263,19 @@ test('aggregate maps computer rows, retains saved panes, and replaces each list 
 test('terminal identities include the host epoch, group identities outlive it', () => {
   const snapshot = (epoch) => computerList('pc:with/slash', { epoch, terminals: [row(4, { group: '4' })], groups });
   const first = snapshot('epoch1'), second = snapshot('epoch2');
-  assert.deepEqual(terminalIdentity(first.terminals[0].id), { computer: 'pc:with/slash', epoch: 'epoch1', id: 4 });
-  assert.deepEqual(terminalIdentity(first.terminals[0].group), { computer: 'pc:with/slash', id: '4' });
+  assert.deepEqual(terminalIdentity(first.terminals[0].id), { computer: 'pc:with/slash', epoch: 'epoch1', wire: 4 });
+  assert.deepEqual(terminalIdentity(first.terminals[0].group), { computer: 'pc:with/slash', group: '4' });
   assert.notEqual(first.terminals[0].id, second.terminals[0].id);
   assert.equal(first.groups[0].id, second.groups[0].id);
+});
+
+test('computer terminal rows keep program IDs independently of progress', () => {
+  const { terminals } = computerList('pc', { epoch: 'run', groups, terminals: [
+    row(1, { program: 'claude-code' }),
+    row(2, { program: 'codex', status: { plugin: 'Codex', state: 'working' } }),
+    row(3, { status: { plugin: 'Claude Code', state: 'waiting' } }),
+  ] });
+  assert.deepEqual(terminals.map(({ program }) => program), ['claude-code', 'codex', undefined]);
 });
 
 test('a shown terminal binds while occupied, takes on request, and reattaches when free or reconnected', async () => {
@@ -293,7 +302,7 @@ test('a shown terminal binds while occupied, takes on request, and reattaches wh
   terminal().open();
   await settle();
   assert.deepEqual(terminal().sent, [{ t: 'open', id: 5, rows: 24, cols: 80, replay_limit: 80 * 1024, take: true, holder_rev: 7 }]);
-  terminal().message({ t: 'opened', id: 5 });
+  terminal().message({ t: 'opened', id: 5, number: 5 });
   assert.equal(stream.running, true);
   terminal().message({ t: 'detached', reason: 'taken' });
   assert.equal(messages.at(-1), 'taken');
@@ -303,7 +312,7 @@ test('a shown terminal binds while occupied, takes on request, and reattaches wh
   terminal().open();
   await settle();
   assert.deepEqual(terminal().sent, [{ t: 'open', id: 5, rows: 24, cols: 80, replay_limit: 80 * 1024 }]);
-  terminal().message({ t: 'opened', id: 5 });
+  terminal().message({ t: 'opened', id: 5, number: 5 });
   terminal().close();
   link.connection.end('failed');
   assert.equal(stream.running, false);
@@ -313,7 +322,7 @@ test('a shown terminal binds while occupied, takes on request, and reattaches wh
   terminal().open();
   await settle();
   assert.deepEqual(terminal().sent, [{ t: 'open', id: 5, rows: 24, cols: 80, replay_limit: 80 * 1024 }]);
-  terminal().message({ t: 'opened', id: 5 });
+  terminal().message({ t: 'opened', id: 5, number: 5 });
   link.connection.end('failed');
   env.timers.advance(1000);
   const occupied = await env.open(link.connection);
@@ -377,7 +386,7 @@ test('gzip replay requires both workspace hellos', (t) => {
     const terminal = peer.channels[CHANNEL.TERMINAL];
     terminal.open();
     assert.equal(terminal.sent[0].t, 'open');
-    terminal.message({ t: 'opened', id: 5, replay: 40, encoding: 'gzip' });
+    terminal.message({ t: 'opened', id: 5, number: 5, replay: 40, encoding: 'gzip' });
     assert.equal(stream.failure, 'protocol');
   }
 });
@@ -435,7 +444,7 @@ test('unified and data links share replay, opening phases, retry, and readmissio
     stream.retry();
     const third = terminals.at(-1);
     third.open();
-    third.message({ t: 'opened', id: 5, replay: 1, truncated: true, holder_rev: 4 });
+    third.message({ t: 'opened', id: 5, number: 5, replay: 1, truncated: true, holder_rev: 4 });
     assert.equal(stream.openingPhase, 'receiving');
     third.message(new Uint8Array([65]).buffer);
     assert.equal(stream.openingPhase, 'drawing');
@@ -449,7 +458,7 @@ test('unified and data links share replay, opening phases, retry, and readmissio
     const earlier = terminals.at(-1);
     earlier.open();
     assert.deepEqual(earlier.sent[0], { t: 'open', id: 5, rows: 24, cols: 80, take: true, holder_rev: 5 });
-    earlier.message({ t: 'opened', id: 5 });
+    earlier.message({ t: 'opened', id: 5, number: 5 });
     assert.equal(anchor, 85);
     stream.drawnFrame(stream.attachment);
     connection.end('failed');
@@ -458,12 +467,12 @@ test('unified and data links share replay, opening phases, retry, and readmissio
     const returned = terminals.at(-1);
     returned.open();
     assert.deepEqual(returned.sent[0], first.sent[0]);
-    returned.message({ t: 'opened', id: 5 });
+    returned.message({ t: 'opened', id: 5, number: 5 });
     env.timers.advance(15_000);
     const redraw = terminals.at(-1);
     assert.notEqual(redraw, returned);
     redraw.open();
-    redraw.message({ t: 'opened', id: 5 });
+    redraw.message({ t: 'opened', id: 5, number: 5 });
     env.timers.advance(15_000);
     assert.equal(stream.openingPhase, 'failed');
     assert.equal(terminals.at(-1), redraw);

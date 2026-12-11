@@ -30,6 +30,54 @@ function input(page, finger) {
   return { point, activate, key };
 }
 
+test('a long native choice scrolls to the initially focused row and keeps Cancel in view', { timeout: 30000 }, async (t) => {
+  const { page, loadComponents } = await launch(t);
+  await loadComponents({ lang: 'en', theme: 'light', width: 360, height: 450, touch: true });
+  await page.eval(`(async () => {
+    const { choiceDialog } = await import('/js/ui/choice-dialog.js');
+    const dialog = choiceDialog(document.body, { id: 'choice', cancelLabel: 'Cancel', signal: new AbortController().signal });
+    window.choiceAnswer = dialog.choose({ heading: 'New terminal', initialFocus: 24,
+      rows: () => Array.from({ length: 25 }, (_, id) => ({ id, name: 'Computer ' + id, sub: 'Ready' })) });
+  })()`);
+  assert.deepEqual(await page.eval(`(() => {
+    const list = document.querySelector('#choice .list');
+    const cancel = document.querySelector('#choice .dialog-actions button');
+    return [list.scrollTop > 0, list.scrollHeight > list.clientHeight,
+      document.activeElement.textContent, cancel.getBoundingClientRect().bottom <= innerHeight];
+  })()`), [true, true, 'Computer 24Ready', true]);
+  await input(page, true).activate('#choice .dialog-actions button');
+  assert.equal(await page.eval('choiceAnswer'), undefined);
+  assert.equal(await page.eval('document.querySelector("#choice").open'), false);
+});
+
+test('the close button of every kind of dialog does what Cancel does', { timeout: 30000 }, async (t) => {
+  const { page, loadComponents } = await launch(t);
+  await loadComponents({ lang: 'en', theme: 'light', width: 390, height: 844, touch: true });
+  const { activate } = input(page, true);
+  await page.eval(`(async () => {
+    const { choiceDialog } = await import('/js/ui/choice-dialog.js');
+    const choice = choiceDialog(document.body, { id: 'choice', cancelLabel: 'Cancel', signal: new AbortController().signal });
+    const { events, dialogs } = components;
+    window.openers = {
+      question: () => dialogs.dialog('Question', null, [{ label: 'Cancel', run: () => events.push('cancelled') }, { label: 'Go', run: () => events.push('go') }]),
+      form: () => document.querySelector('#form').click(),
+      native: () => document.querySelector('#native').click(),
+      choice: () => { choice.choose({ heading: 'Computer', rows: () => [{ id: 1, name: 'One' }] }).then((answer) => events.push('answer ' + answer)); },
+      mandatory: () => dialogs.dialog('Allow?', null, [{ label: 'Deny' }, { label: 'Allow' }], { mustAnswer: true }),
+    };
+  })()`);
+  const open = ':is(.overlay:not(.dialog-leaving) .dialog, dialog.dialog[open])';
+  for (const [name, events] of [['question', ['cancelled']], ['form', []], ['native', []], ['choice', ['answer undefined']]]) {
+    await page.eval(`components.events.length = 0; openers.${name}(); true`);
+    await page.until(`document.querySelector(${lit(open + ' .dialog-close')})`, name + ' opens');
+    await activate(open + ' .dialog-close');
+    await page.until(`!document.querySelector(${lit(open)})`, name + ' closes');
+    await page.until(`JSON.stringify(components.events) === ${lit(JSON.stringify(events))}`, name + ' answers as Cancel');
+  }
+  await page.eval('openers.mandatory(); true');
+  assert.deepEqual(await page.eval(`[!!document.querySelector(${lit(open)}), !!document.querySelector(${lit(open + ' .dialog-close')})]`), [true, false]);
+});
+
 test('library controls fit on a narrow touch screen and keep typing focus', { timeout: 120000 }, async (t) => {
   const { page, loadComponents } = await launch(t);
   for (const [width, height, finger, theme] of [[360, 800, true, 'dark'], [1024, 650, false, 'light']]) {

@@ -8,22 +8,24 @@ const arrows = directions.map((direction) => 'Arrow' + direction[0].toUpperCase(
 export const shortcutGroups = [
   ['terminal.shortcut_group.tabs', [
     ['new_tab', 'Ctrl+Shift+KeyT', 'Meta+KeyT'],
-    ['previous_tab', 'Ctrl+Shift+Tab', 'Meta+Shift+BracketLeft'],
-    ['next_tab', 'Ctrl+Tab', 'Meta+Shift+BracketRight'],
+    ['previous_tab', 'Ctrl+Shift+Tab', 'Shift+Meta+BracketLeft'],
+    ['next_tab', 'Ctrl+Tab', 'Shift+Meta+BracketRight'],
     ['move_tab_left', 'Ctrl+Shift+PageUp', 'Ctrl+Shift+PageUp'],
     ['move_tab_right', 'Ctrl+Shift+PageDown', 'Ctrl+Shift+PageDown'],
-    ...Array.from({ length: 8 }, (_, i) => ['tab_' + (i + 1), 'Ctrl+Shift+Digit' + (i + 1), 'Meta+Digit' + (i + 1)]),
-    ['tab_last', 'Ctrl+Shift+Digit9', 'Meta+Digit9'],
     ['close_tab', 'Ctrl+Shift+KeyW', 'Alt+Meta+KeyW'],
-    ['close_window', 'Alt+F4', 'Meta+KeyW'],
+    ['close_window', 'Alt+F4', 'Shift+Meta+KeyW'],
   ]],
   ['terminal.shortcut_group.panes', [
+    ['find_terminal', 'Ctrl+Shift+KeyP', 'Meta+KeyP'],
+    ['next_waiting', 'Alt+Shift+KeyJ', 'Meta+KeyJ'],
+    ...Array.from({ length: 8 }, (_, i) => ['terminal_' + (i + 1), 'Ctrl+Shift+Digit' + (i + 1), 'Meta+Digit' + (i + 1)]),
+    ['terminal_last', 'Ctrl+Shift+Digit9', 'Meta+Digit9'],
     ['right', 'Alt+Shift+KeyD', 'Meta+KeyD'],
     ['down', 'Alt+Shift+KeyE', 'Shift+Meta+KeyD'],
     ...directions.map((direction, i) => ['focus_' + direction, 'Alt+' + arrows[i], 'Alt+Meta+' + arrows[i]]),
     ...directions.map((direction, i) => ['resize_' + direction, 'Alt+Shift+' + arrows[i], 'Ctrl+Meta+' + arrows[i]]),
     ['zoom_pane', 'Alt+Shift+KeyZ', 'Shift+Meta+Enter'],
-    ['close_pane', 'Alt+Shift+KeyW', 'Alt+Shift+KeyW'],
+    ['close_pane', 'Alt+Shift+KeyW', 'Meta+KeyW'],
   ]],
   ['terminal.shortcut_group.appearance', [
     ['toggle_groups', 'Ctrl+Shift+KeyB', 'Meta+KeyB'],
@@ -35,7 +37,10 @@ export const shortcutGroups = [
   ['terminal.shortcut_group.edit', [
     ['copy', 'Ctrl+Shift+KeyC', 'Meta+KeyC'],
     ['paste', 'Ctrl+Shift+KeyV', 'Meta+KeyV'],
+    ['select_all', 'Ctrl+Shift+KeyA', 'Meta+KeyA'],
     ['search', 'Ctrl+Shift+KeyF', 'Meta+KeyF'],
+    ['scroll_top', 'Ctrl+Shift+Home', 'Meta+Home'],
+    ['scroll_bottom', 'Ctrl+Shift+End', 'Meta+End'],
   ]],
 ];
 export const actions = shortcutGroups.flatMap(([, entries]) => entries.map(([action]) => action));
@@ -52,21 +57,30 @@ export function chord(event) {
   return [...modifiers.filter((_, i) => flags[i]), event.code].join('+');
 }
 
-export function shortcutFor(event, bindings) {
+export function shortcutFor(event, bindings, { mac, works, supports } = {}) {
   const pressed = chord(event);
-  if (!pressed) return;
-  const exact = actions.find((action) => bindings[action] === pressed);
+  if (!pressed || works?.(pressed) === false) return;
+  const exact = actions.find((action) => bindings[action] === pressed && supports?.(action) !== false);
   if (exact) return exact;
-  // A saved physical shortcut takes precedence over an alternate way of typing + or −.
-  if (event.code === 'NumpadSubtract' && bindings.smaller === pressed.replace(/NumpadSubtract$/, 'Minus')) return 'smaller';
-  if (event.code === 'NumpadAdd' && bindings.larger === pressed.replace(/NumpadAdd$/, 'Equal')) return 'larger';
-  if (event.code === 'Equal' && event.key === '+' && bindings.larger === pressed.replace('Shift+', '')) return 'larger';
+  // A saved physical shortcut takes precedence over the alternate keys.
+  if (mac && pressed === 'Ctrl+Tab') return 'next_tab';
+  if (mac && pressed === 'Ctrl+Shift+Tab') return 'previous_tab';
+  if (event.code === 'NumpadSubtract' && bindings.smaller === pressed.replace(/NumpadSubtract$/, 'Minus')
+      && works?.(bindings.smaller) !== false) return 'smaller';
+  if (event.code === 'NumpadAdd' && bindings.larger === pressed.replace(/NumpadAdd$/, 'Equal')
+      && works?.(bindings.larger) !== false) return 'larger';
+  if (event.code === 'Equal' && event.key === '+' && bindings.larger === pressed.replace('Shift+', '')
+      && works?.(bindings.larger) !== false) return 'larger';
 }
 
 export function chordLabel(binding, mac) {
   if (!binding) return '';
   const pieces = binding.split('+').map((part) => keyNames[part] ?? part.replace(/^(Key|Digit)(?=[A-Z0-9]$)/, ''));
   return mac ? pieces.map((part) => ({ Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Meta: '⌘', Enter: '↩' })[part] ?? part).join('') : pieces.join('+');
+}
+
+function defaultBindings(mac) {
+  return Object.fromEntries(shortcutGroups.flatMap(([, entries]) => entries.map(([action, win, apple]) => [action, mac ? apple : win])));
 }
 
 export function defaults(mac) {
@@ -82,7 +96,7 @@ export function defaults(mac) {
     groupSidebarWidth: null,
     foldedGroups: [],
     collapsedStatuses: [],
-    bindings: Object.fromEntries(shortcutGroups.flatMap(([, entries]) => entries.map(([action, win, apple]) => [action, mac ? apple : win]))),
+    bindings: defaultBindings(mac),
   };
 }
 
@@ -98,7 +112,7 @@ export function preferences(saved, mac, fonts) {
   const used = new Set();
   // Restore existing bindings first. A newly added default must yield to a saved custom key.
   for (const action of actions) {
-    const value = saved?.bindings?.[action];
+    const value = saved?.shortcuts?.[action];
     if (value === null || typeof value === 'string' && value && !used.has(value)) {
       bindings[action] = value;
       if (value) used.add(value);
@@ -123,4 +137,10 @@ export function preferences(saved, mac, fonts) {
     collapsedStatuses: foldedIds(saved?.collapsedStatuses),
     bindings,
   };
+}
+
+export function savedPreferences({ bindings, ...prefs }, mac) {
+  const base = defaultBindings(mac);
+  return { ...prefs, shortcuts: Object.fromEntries(actions.filter((action) => bindings[action] !== base[action])
+    .map((action) => [action, bindings[action]])) };
 }

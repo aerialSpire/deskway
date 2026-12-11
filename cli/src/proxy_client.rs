@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
-use std::net::TcpStream;
+use std::net::{Shutdown, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
@@ -17,6 +17,7 @@ use crate::store::ProxyPlace;
 pub struct Proxy {
     conn: Mutex<Option<Arc<Conn>>>,
     next: Mutex<u64>,
+    http: bool,
 }
 
 /// One connection to the proxy: requests out, each answer to whoever waits for its id.
@@ -40,7 +41,7 @@ pub fn stop_proxy() {
 impl Conn {
     /// Connects to the proxy, starting it if none runs. `newest`: this process was started
     /// from the current program file, so it replaces a proxy using a different protocol.
-    fn open(newest: bool) -> Result<Arc<Conn>> {
+    fn open(newest: bool, http: bool) -> Result<Arc<Conn>> {
         let own = wire::PROTOCOL_VERSION;
         let want = newest && ProxyPlace::load().is_ok_and(|p| p.protocol != own);
         if want {
@@ -52,7 +53,7 @@ impl Conn {
                 bail!("the proxy using another protocol is still there");
             }
             let mut s = TcpStream::connect(("127.0.0.1", place.port))?;
-            writeln!(s, "{}", json!({ "token": place.token }))?;
+            writeln!(s, "{}", json!({ "token": place.token, "http": http }))?;
             Ok(s)
         };
         let stream = match try_once() {
@@ -89,8 +90,8 @@ impl Conn {
 }
 
 impl Proxy {
-    pub fn connect() -> Result<Arc<Proxy>> {
-        Ok(Arc::new(Proxy { conn: Mutex::new(Some(Conn::open(true)?)), next: Mutex::new(0) }))
+    pub fn connect(http: bool) -> Result<Arc<Proxy>> {
+        Ok(Arc::new(Proxy { conn: Mutex::new(Some(Conn::open(true, http)?)), next: Mutex::new(0), http }))
     }
 
     /// Reconnect to the running proxy, which a newer process may have started.
@@ -99,7 +100,7 @@ impl Proxy {
         if let Some(open) = c.as_ref().filter(|c| !c.closed.load(Ordering::SeqCst)) {
             return Ok(open.clone());
         }
-        let open = Conn::open(false)?;
+        let open = Conn::open(false, self.http)?;
         *c = Some(open.clone());
         Ok(open)
     }
@@ -152,5 +153,13 @@ impl Proxy {
             bail!("{e}");
         }
         Ok(answer["result"].clone())
+    }
+}
+
+impl Drop for Proxy {
+    fn drop(&mut self) {
+        if let Some(conn) = self.conn.get_mut().unwrap().take() {
+            let _ = conn.writer.lock().unwrap().shutdown(Shutdown::Both);
+        }
     }
 }

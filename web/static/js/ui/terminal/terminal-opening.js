@@ -53,10 +53,10 @@ export class TerminalOpening {
       surface.place(parent, card.notice);
       card.parent = parent;
     }
-    const id = stream.target;
-    const label = phase === 'opening' && id != null ? 'terminal.openNumbered'
-      : phase === 'failed' && id == null ? 'terminal.error.' + stream.failure : key;
-    let text = t(label, { id });
+    const number = stream.number;
+    const label = phase === 'opening' && number != null ? 'terminal.openNumbered'
+      : phase === 'failed' && number == null ? 'terminal.error.' + (stream.failure ?? 'open') : key;
+    let text = t(label, { id: number });
     if (card.bar) {
       const { replayTotal, replayLeft } = stream.channel;
       const received = replayTotal - replayLeft;

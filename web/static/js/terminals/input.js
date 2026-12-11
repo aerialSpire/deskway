@@ -4,24 +4,25 @@ import { OnscreenKeyboard } from '../views/session/onscreen-keyboard.js';
 import { TouchTerminal } from '../ui/terminal/touch-terminal.js';
 import { TerminalNotices } from '../ui/terminal/terminal-notices.js';
 
-export function terminalInput({ root, source, files, workspace, signal }) {
+export function terminalInput({ root, source, files, orientation, workspace, signal }) {
   const stage = $('pane-area');
   stage.tabIndex = -1;
   stage.dataset.typingTarget = '';
   const stack = root.querySelector('.shell-notes');
   const mounted = new Map();
   const idleSink = { send: () => false };
-  let pane, sinkView, portrait = false, active = false;
-  const touch = () => active && (portrait || document.documentElement.hasAttribute('data-touch'));
+  let pane, sinkView, active = false;
+  const portrait = () => orientation() === 'portrait';
+  const touch = () => active && (portrait() || document.documentElement.hasAttribute('data-touch'));
   const targetPane = () => pane;
   const target = () => pane?.touch;
   const blocked = () => !pane?.touch?.revealed || !pane.terminal.running || pane.screen.inert;
   const content = () => ({ keyboardSurface: touch() && pane?.screen, keyboardInput: target(), searchFocused: target()?.searchFocused });
   const osk = new OnscreenKeyboard({ stage, stack, root: () => root, deviceId: 'terminals',
     mac: () => pane?.terminal.link.device.os === 'macos', keyboard: () => keyboard, content,
-    blocked, ready: () => !blocked(), note: files.notify, transfers: () => access()?.transfers, layout,
+    blocked, ready: () => !blocked(), note: files.notify, transfers: () => access()?.transfers, layout, layoutOrientation: orientation,
     placeSurface: ({ stage, bottom }) => {
-      if (!portrait && !osk.expanded && !osk.compose.opened) bottom = stage.bottom;
+      if (!portrait() && !osk.expanded && !osk.compose.opened) bottom = stage.bottom;
       root.style.setProperty('--tool-keyboard-room', Math.max(0, stage.bottom - bottom) + 'px');
     } });
   const keyboard = new Keyboard({ stage, stack, sink: idleSink, textInput: osk.textInput, blocked,
@@ -38,7 +39,7 @@ export function terminalInput({ root, source, files, workspace, signal }) {
   function layout() {
     osk.layout();
     root.toggleAttribute('data-keyboard-open', osk.expanded || osk.compose.opened || osk.imeShown);
-    osk.pad?.toggleAttribute('data-landscape-closed', !portrait && !osk.expanded);
+    osk.pad?.toggleAttribute('data-landscape-closed', !portrait() && !osk.expanded);
     if (!osk.keypad || !active) root.style.removeProperty('--tool-keyboard-room');
   }
 
@@ -69,7 +70,7 @@ export function terminalInput({ root, source, files, workspace, signal }) {
 
   return {
     button: osk.button,
-    get orientation() { return osk.orientation(); },
+    shortcutTarget: (target) => target === keyboard.box || target === osk.typer,
     get keyboardOpen() { return osk.expanded || osk.compose.opened; },
     closeKeyboard() { if (osk.compose.opened) osk.compose.close(true); else osk.toggle(false); },
     focus(next, options) {
@@ -80,7 +81,7 @@ export function terminalInput({ root, source, files, workspace, signal }) {
         keyboard.release();
       }
       pane = next;
-      ({ portrait, active } = options);
+      ({ active } = options);
       if (sinkView !== target()) {
         sinkView = target();
         keyboard.sink = sinkView ? terminalKeyboardSink(sinkView) : idleSink;
@@ -92,10 +93,11 @@ export function terminalInput({ root, source, files, workspace, signal }) {
       const link = terminal.link;
       const row = () => source.rows.find(({ id }) => id === pane.id);
       const shown = () => pane.el.isConnected && !screen.inert
-        && (!root.dataset.portraitView || (active && pane === targetPane()));
+        && (!portrait() || (active && pane === targetPane()));
       const view = new TouchTerminal({
         root, stage, screen, el: screen.parentElement, fit, terminal, shown,
         osk: () => osk, keyboard: () => keyboard, os: () => link.device.os,
+        program: () => row()?.program,
         visible: () => active && target() === view && touch(),
         blocked: () => !view.revealed || !terminal.running || screen.inert,
         searchable: () => terminal.running && view.revealed && !screen.inert,

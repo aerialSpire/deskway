@@ -4,7 +4,7 @@ use anyhow::Result;
 use serde_json::{json, Value};
 use wire::tools::ToolSpec;
 
-pub const INSTRUCTIONS: &str = "Each tool acts on one Deskway computer of the account: call `computers` first to see their names, which are online and where AI is allowed, then pass `computer` to the others. A computer allows AI only after a person turns on Allow AI control for it in My devices; errors say what to do next. Its person may be using it at the same time.";
+pub const INSTRUCTIONS: &str = "Each tool acts on one Deskway computer of the account: call `computers` first to see their names, which are online and where AI is allowed, then pass `computer` to the others. A computer allows AI only after a person turns on Allow AI control for it in My devices; errors say what to do next. Other AI clients and the person may work on the same computer. Files and the clipboard are shared. On `screen_changed`, take a new screenshot and decide again.";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Access {

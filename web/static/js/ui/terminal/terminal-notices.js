@@ -17,7 +17,11 @@ export class TerminalNotices {
     stack.append(this.earlier, this.status);
   }
 
-  showWaiting() { return this.opening.show(this.stream); }
+  showWaiting() {
+    // Taking it over answers the notice that offered it.
+    if (this.refusal && this.stream.refused === undefined) this.showStatus();
+    return this.opening.show(this.stream);
+  }
   stopWaiting() { this.opening.hide(); }
 
   updateEarlier() {

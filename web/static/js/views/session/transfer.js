@@ -6,7 +6,7 @@
 //
 // Public surface: stall (ms without progress that ends a transfer), current, queue, progress
 // (the card), attach(channel), open(), sendMessage(m), send(files), sendClip(job),
-// cancelClip(id), onMessage(data), pump(), cancel(), dismiss(), busy(), bindDrop(), destroy().
+// placeImage(blob, signal), cancelJob(id), onMessage(data), pump(), cancel(), dismiss(), busy(), bindDrop(), destroy().
 import { randomId } from '../../env.js';
 import { t, filesText } from '../../i18n.js';
 import { CAPS, DATA_CHUNK, FileMsg } from '../../proto.js';
@@ -64,7 +64,7 @@ export class Transfers {
 
   // Transfers waiting or under way, for the question before disconnecting.
   busy() {
-    return (this.current && !this.current.error && !this.current.clip ? 1 : 0) + this.queue.filter((j) => !j.clip).length;
+    return (this.current && !this.current.error && !this.current.onEnd ? 1 : 0) + this.queue.filter((j) => !j.onEnd).length;
   }
 
   // A single picture from the picker is clipboard-only. Keep sends in order while decoding it.
@@ -104,8 +104,24 @@ export class Transfers {
     this.pump();
   }
 
-  // The paste was given up: its transfer stops, or never starts.
-  cancelClip(id) {
+  // An Images action already owns the progress card. Put the PNG on the computer's clipboard.
+  placeImage(blob, signal) {
+    if (blob.size > XFER.IMAGE_MAX) return false;
+    const id = randomId();
+    const file = new File([blob], 'image.png', { type: blob.type });
+    return new Promise((resolve) => {
+      const onEnd = (ok, why) => {
+        signal.removeEventListener('abort', abort);
+        resolve(why === 'timeout' ? why : ok);
+      };
+      const abort = () => { this.cancelJob(id); onEnd(false); };
+      signal.addEventListener('abort', abort, { once: true });
+      this.queue.unshift({ id, kind: 'image', files: [file], total: file.size, done: 0, onEnd });
+      this.pump();
+    });
+  }
+
+  cancelJob(id) {
     if (this.current && this.current.id === id) this.cancel();
     else this.queue = this.queue.filter((j) => j.id !== id);
   }
@@ -118,7 +134,7 @@ export class Transfers {
     job.moved = job.started;
     this.watch(job);
     clearTimeout(this.cardTimer);
-    if (!job.clip) this.cardTimer = setTimeout(() => this.render(), SHOW_AFTER);
+    if (!job.onEnd) this.cardTimer = setTimeout(() => this.render(), SHOW_AFTER);
     const items = job.files.map((f) => ({ n: f.name, s: f.size }));
     this.sendMessage(job.clip ? { t: FileMsg.PUT, id: job.id, kind: job.clip.kind, items, gen: job.clip.gen } : { t: FileMsg.PUT, id: job.id, kind: job.kind, items });
   }
@@ -165,7 +181,7 @@ export class Transfers {
         job.done += buf.byteLength;
         job.moved = performance.now();
         if (job.onProgress) job.onProgress(job.done);
-        else this.render();
+        else if (!job.onEnd) this.render();
       }
     }
   }
@@ -194,7 +210,7 @@ export class Transfers {
   fail(job, why) {
     if (job.onEnd) {
       if (this.current === job) this.current = null;
-      job.onEnd(false);
+      job.onEnd(false, why);
       this.pump();
       return;
     }
@@ -216,15 +232,14 @@ export class Transfers {
       this.sendMessage({ t: FileMsg.CANCEL, id: job.id });
       this.current = null;
     }
-    if (!job?.clip) this.render();
+    if (!job?.onEnd) this.render();
     this.pump();
   }
 
   // The card: what moves, how far; or how it ended.
   render(ended) {
     const job = ended || this.current;
-    // Clipboard transfers show in the clipboard's own note.
-    const show = job && !job.clip && (ended || performance.now() - job.started >= SHOW_AFTER);
+    const show = job && !job.onEnd && (ended || performance.now() - job.started >= SHOW_AFTER);
     if (!show) {
       this.dismissCard();
       return;

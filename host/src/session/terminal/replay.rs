@@ -1,7 +1,6 @@
 //! Recent output, trimmed only at UTF-8 and terminal parser boundaries.
 
 use std::collections::VecDeque;
-use std::fmt::Write;
 use std::io;
 
 use flate2::{Compression, write::GzEncoder};
@@ -9,7 +8,7 @@ use wire::terminal::REPLAY_HISTORY as LIMIT;
 
 use wire::types::TerminalNotice;
 
-use super::osc::{Boundary, Scanner, Signal, file_directory};
+use super::osc::{Scanner, Signal};
 
 pub(super) fn gzip(parts: [&[u8]; 3]) -> io::Result<Vec<u8>> {
     use io::Write;
@@ -23,7 +22,7 @@ pub(super) fn gzip(parts: [&[u8]; 3]) -> io::Result<Vec<u8>> {
 #[derive(Default)]
 pub(super) struct History {
     pub(super) bytes: VecDeque<u8>,
-    head: Boundary,
+    head: Scanner<false>,
 }
 
 impl History {
@@ -35,20 +34,20 @@ impl History {
     pub(super) fn start(&self, limit: usize) -> (Vec<u8>, usize) {
         let requested_offset = self.bytes.len().saturating_sub(limit);
         if requested_offset == 0 {
-            return (Self::mode_prefix(&self.head), 0);
+            return (self.head.prefix(), 0);
         }
         let mut boundary = self.head.clone();
         let mut offset = 0;
         let mut sequence_start = 0;
         let mut alternate_entry = 0;
-        let mut alternate = boundary.alternate_screen;
+        let mut alternate = boundary.alternate_screen();
         for &byte in &self.bytes {
             if sequence_start == offset && offset >= requested_offset { break; }
             boundary.advance(byte);
             offset += 1;
             if boundary.ground() {
-                if !alternate && boundary.alternate_screen { alternate_entry = sequence_start; }
-                alternate = boundary.alternate_screen;
+                if !alternate && boundary.alternate_screen() { alternate_entry = sequence_start; }
+                alternate = boundary.alternate_screen();
                 sequence_start = offset;
             }
         }
@@ -58,16 +57,7 @@ impl History {
             boundary = self.head.clone();
             for &byte in self.bytes.iter().take(offset) { boundary.advance(byte); }
         }
-        (Self::mode_prefix(&boundary), offset)
-    }
-
-    fn mode_prefix(boundary: &Boundary) -> Vec<u8> {
-        let mut prefix = String::new();
-        for &(mode, set) in &boundary.modes {
-            let final_byte = if set { 'h' } else { 'l' };
-            write!(prefix, "\x1b[?{mode}{final_byte}").unwrap();
-        }
-        prefix.into_bytes()
+        (boundary.prefix(), offset)
     }
 
     pub(super) fn append(&mut self, bytes: &[u8]) {
@@ -91,12 +81,10 @@ impl History {
 
 const TITLE_LIMIT: usize = 256;
 const NOTICE_LIMIT: usize = 512;
-/// Presentation scans only newly consumed PTY bytes, at the same parser boundaries as replay.
+/// Presentation follows output as the attachment consumes it.
 #[derive(Default)]
 pub(super) struct Presentation {
-    parser: Scanner<false>,
     pub title: Option<String>,
-    pub cwd: Option<String>,
     pub last_output: Option<u64>,
     pub serial: u64,
     pub bell: bool,
@@ -111,25 +99,21 @@ impl Presentation {
         true
     }
 
-    pub fn append(&mut self, bytes: &[u8], wall: u64,
+    pub fn append(&mut self, signals: impl IntoIterator<Item = Signal<String>>, wall: u64,
         mut status: impl FnMut(Option<&str>, Option<&TerminalNotice>, bool, bool), mut offer: impl FnMut(&str),
     ) {
         self.last_output = Some(wall);
         self.serial = self.serial.wrapping_add(1);
-        self.parser.scan(bytes, |signal| {
+        for signal in signals {
             let mut new_notice = false;
             match signal {
                 Signal::Bell => self.bell = true,
                 Signal::Osc(osc) => {
-                    let Some((kind, text)) = osc.split_once(';') else { return };
+                    let Some((kind, text)) = osc.split_once(';') else { continue };
                     match kind {
                         "0" | "2" => {
                             let end = text.floor_char_boundary(TITLE_LIMIT.min(text.len()));
                             self.title = (end > 0).then(|| text[..end].to_owned());
-                        }
-                        "7" if cfg!(not(windows)) => {
-                            if let Some((_, path)) = file_directory(text) { self.cwd = Some(path); }
-                            return;
                         }
                         "9" if !matches!(text.split(';').next(), Some("9" | "4")) => {
                             if let Some(notice) = notice(text, wall) {
@@ -138,7 +122,7 @@ impl Presentation {
                             }
                         }
                         "777" => {
-                            let Some((title, body)) = text.strip_prefix("notify;").and_then(|text| text.split_once(';')) else { return };
+                            let Some((title, body)) = text.strip_prefix("notify;").and_then(|text| text.split_once(';')) else { continue };
                             let text = [title.trim(), body.trim()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(": ");
                             if let Some(notice) = notice(&text, wall) {
                                 new_notice = true;
@@ -146,15 +130,15 @@ impl Presentation {
                             }
                         }
                         "7799" => {
-                            offer(osc);
-                            return;
+                            offer(&osc);
+                            continue;
                         }
-                        _ => return,
+                        _ => continue,
                     }
                 }
             }
             status(self.title.as_deref(), self.notice.as_ref(), self.bell, new_notice);
-        });
+        }
     }
 }
 
@@ -167,6 +151,12 @@ fn notice(text: &str, at: u64) -> Option<TerminalNotice> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::osc::OutputScanner;
+
+    fn present(scanner: &mut OutputScanner, presentation: &mut Presentation, bytes: &[u8], wall: u64, offer: impl FnMut(&str)) {
+        let output = scanner.scan(bytes, &mut String::new());
+        presentation.append(output.signals.into_iter().map(|(_, signal)| signal), wall, |_, _, _, _| {}, offer);
+    }
 
     #[test]
     fn notification_sequences_and_bell_survive_every_output_split() {
@@ -179,11 +169,12 @@ mod tests {
             let input = input.as_bytes();
             for split in 0..=input.len() {
                 let mut presentation = Presentation::default();
-                presentation.append(&input[..split], 42, |_, _, _, _| {}, |_| {});
-                presentation.append(&input[split..], 42, |_, _, _, _| {}, |_| {});
+                let mut scanner = OutputScanner::default();
+                present(&mut scanner, &mut presentation, &input[..split], 42, |_| {});
+                present(&mut scanner, &mut presentation, &input[split..], 42, |_| {});
                 assert_eq!(presentation.notice.as_ref().map(|notice| (notice.text.as_str(), notice.at)), expected.map(|text| (text, 42)));
                 assert!(!presentation.bell);
-                presentation.append(b"\x07", 43, |_, _, _, _| {}, |_| {});
+                present(&mut scanner, &mut presentation, b"\x07", 43, |_| {});
                 assert!(presentation.bell && presentation.clear_alerts());
                 assert!(presentation.notice.is_none() && !presentation.bell);
             }
@@ -196,41 +187,31 @@ mod tests {
         let path = if cfg!(windows) { "C:/fixture.txt" } else { "/fixture.txt" };
         let sequence = crate::terminal_send::encode(&wire::crypto::hex(&token), vec![path.into()]).unwrap();
         let mut presentation = Presentation::default();
+        let mut scanner = OutputScanner::default();
         let mut offers = crate::terminal_send::PendingOffers::new(token);
         for byte in sequence.bytes() {
-            presentation.append(&[byte], 1, |_, _, _, _| {}, |raw| offers.observe(raw));
+            present(&mut scanner, &mut presentation, &[byte], 1, |raw| offers.observe(raw));
         }
         assert_eq!(offers.pop(), Some(vec![path.into()]));
         let bad = sequence.replacen("send;", "send;\x1bX", 1);
-        presentation.append(bad.as_bytes(), 2, |_, _, _, _| {}, |raw| offers.observe(raw));
+        present(&mut scanner, &mut presentation, bad.as_bytes(), 2, |raw| offers.observe(raw));
         assert!(offers.pop().is_none());
     }
 
     #[test]
     fn presentation_scans_a_live_stream_across_output_boundaries() {
         let mut presentation = Presentation::default();
-        for part in [b"\x1b]2;task".as_slice(), b" title\x1b", b"\\", b"\x1b]7;file:///Work/a%20b\x07"] {
-            presentation.append(part, 10, |_, _, _, _| {}, |_| {});
+        let mut scanner = OutputScanner::default();
+        for part in [b"\x1b]2;task".as_slice(), b" title\x1b", b"\\"] {
+            present(&mut scanner, &mut presentation, part, 10, |_| {});
         }
         assert_eq!(presentation.title.as_deref(), Some("task title"));
-        assert_eq!(presentation.cwd.as_deref(), cfg!(not(windows)).then_some("/Work/a b"));
         assert!(!presentation.bell);
-        presentation.append(b"\x07", 11, |_, _, _, _| {}, |_| {});
+        present(&mut scanner, &mut presentation, b"\x07", 11, |_| {});
         assert!(presentation.bell);
         assert_eq!(presentation.last_output, Some(11));
-        presentation.append(b"\x1b]2;invalid\x00title\x07", 12, |_, _, _, _| {}, |_| {});
+        present(&mut scanner, &mut presentation, b"\x1b]2;invalid\x00title\x07", 12, |_| {});
         assert_eq!(presentation.title.as_deref(), Some("task title"));
-
-        for (report, cwd) in [
-            ("7;file://remote name/C:relative", "C:relative"),
-            ("7;file:///Work/a b#c", "/Work/a b#c"),
-            ("7;file:///Work/old framing\x1b \\", "/Work/old framing"),
-            ("7;file:///Work/%0A", "/Work/old framing"),
-            (r"9;9;C:\Work", "/Work/old framing"),
-        ].into_iter().filter(|_| cfg!(not(windows))) {
-            presentation.append(format!("\x1b]{report}\x07").as_bytes(), 13, |_, _, _, _| {}, |_| {});
-            assert_eq!(presentation.cwd.as_deref(), Some(cwd), "{report}");
-        }
     }
 
     #[test]
@@ -264,15 +245,76 @@ mod tests {
     }
 
     #[test]
-    fn limited_replay_starts_at_a_whole_sequence_and_restores_modes() {
-        for sequence in ["中", "\x1b[31m", "\x1b]2;title\x07"] {
+    fn limited_replay_starts_at_a_whole_sequence_and_restores_state() {
+        for (sequence, sgr) in [("中", ""), ("\x1b[31m", "\x1b[0;31m"), ("\x1b]2;title\x07", "")] {
             let history = format!("earlier\x1b[?2004h{sequence}latest");
             let mut replay = History::default();
             replay.append(history.as_bytes());
             let (prefix, offset) = replay.start(b"latest".len() + 1);
-            assert_eq!(replay.parts(&prefix, offset).concat(), b"\x1b[?2004hlatest");
+            assert_eq!(replay.parts(&prefix, offset).concat(), format!("\x1b[?2004h{sgr}latest").as_bytes());
             assert_eq!(replay.bytes.len(), history.len());
         }
+    }
+
+    #[test]
+    fn replay_prefix_restores_rendition_and_palette_after_a_cut_or_eviction() {
+        for (discarded, prefix) in [
+            ("\x1b[1;2;3;4:3;5;7;8;9;53;31;104m", "\x1b[0;1;2;3;5;7;8;9;53;4:3;31;104m"),
+            ("\x1b[1;3;4;7;38;2;240;0;7;48:5:27;58:2::16:32:48m\x1b[22;23;27;39m",
+                "\x1b[0;4:1;48;5;27;58;2;16;32;48m"),
+            ("\x1b[1;31m\x1b[m\x1b[2m\x1b[0m", ""),
+            ("\x1b[1;4;31;47;58;5;120m\x1b[22;24;39;49;59m", ""),
+            ("\x1b]4;1;#abcdef;2;rgb:1/2/f\x1b\\\x1b]10;#112233;#444444;#778899\x07",
+                "\x1b]4;1;#abcdef;2;#1122ff\x07\x1b]10;#112233\x07\x1b]11;#444444\x07\x1b]12;#778899\x07"),
+            ("\x1b]4;1;#abcdef;2;#2200ff\x07\x1b]104;1\x07\x1b]10;#112233;#444444;#778899\x07\x1b]111\x07\x1b]112;\x1b\\",
+                "\x1b]4;2;#2200ff\x07\x1b]10;#112233\x07"),
+            ("\x1b]4;1;#abcdef\x07\x1b]104\x07\x1b]10;#112233\x07\x1b]110\x07", ""),
+            ("\x1b[1;32m\x1b]4;3;#abcdef\x07\x1b]12;#112233\x07\x1bc", ""),
+        ] {
+            let mut replay = History::default();
+            replay.append(discarded.as_bytes());
+            replay.append(b"paint");
+            assert_eq!(replay.start(5), (prefix.as_bytes().to_vec(), discarded.len()), "{discarded:?}");
+            replay.append(&vec![b'x'; LIMIT - 5]);
+            assert_eq!(replay.start(LIMIT), (prefix.as_bytes().to_vec(), 0), "{discarded:?}");
+        }
+    }
+
+    #[test]
+    fn replay_from_every_cut_has_the_same_state_as_the_full_stream() {
+        let stream = b"first\x1b[31mred\x1b]4;1;#112233\x07palette\x1b[4:3;48:2::10:20:30mstyle\x1b]11;#010203\x1b\\color\x1b[0mplain\x1b]104\x07reset";
+        let mut replay = History::default();
+        replay.append(stream);
+        for cut in 0..=stream.len() {
+            let (prefix, offset) = replay.start(stream.len() - cut);
+            let mut restored = Scanner::<false>::default();
+            restored.scan(&prefix, |_| {});
+            let mut full = Scanner::<false>::default();
+            full.scan(&stream[..offset], |_| {});
+            assert_eq!(restored.prefix(), full.prefix(), "cut {cut}, offset {offset}");
+            for &byte in &stream[offset..] {
+                full.advance(byte);
+                restored.advance(byte);
+                assert_eq!(restored.prefix(), full.prefix(), "cut {cut}, offset {offset}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_full_terminal_state_prefix_fits_the_replay_budget() {
+        use std::fmt::Write;
+        let mut settings = String::from("\x1b]4");
+        for index in 0..=255 { write!(settings, ";{index};#012345").unwrap(); }
+        settings.push_str("\x07\x1b]10;#123456;#234567;#345678\x07");
+        for mode in u32::MAX - 63..=u32::MAX { write!(settings, "\x1b[?{mode}h").unwrap(); }
+        settings.push_str("\x1b[1;2;3;4:5;5;7;8;9;53;38;2;255;255;255;48;2;255;255;255;58;2;255;255;255m");
+        let mut replay = History::default();
+        replay.append(settings.as_bytes());
+        replay.append(&vec![b'x'; LIMIT]);
+        let (prefix, offset) = replay.start(LIMIT);
+        assert_eq!(offset, 0);
+        assert!(prefix.len() > 1024);
+        assert!(prefix.len() + LIMIT <= wire::terminal::REPLAY_MAX);
     }
 
     #[test]

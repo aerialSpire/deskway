@@ -113,7 +113,7 @@ test('fresh admission reattaches an open terminal from Files at its last size', 
   s.stage.hidden = false;
   data.currentView = 'terminal';
   data.active();
-  first.receive({ t: 'opened', id: 7 });
+  first.receive({ t: 'opened', id: 7, number: 7 });
   first.receive('earlier output');
   assert.equal(output(), 'earlier output');
 
@@ -124,7 +124,7 @@ test('fresh admission reattaches an open terminal from Files at its last size', 
   assert.equal(data.hasTerminal, true);
   const second = connect();
   assert.deepEqual(second.sent, [{ t: 'open', id: 7, rows: 31, cols: 93, replay_limit: 80 * 1024 }]);
-  second.receive({ t: 'opened', replay: 14 });
+  second.receive({ t: 'opened', number: 1, replay: 14 });
   second.receive('earlier output');
   assert.equal(data.canClose, true);
   assert.deepEqual(second.sent.at(-1), { t: 'ack', bytes: 14 });
@@ -148,7 +148,7 @@ test('readmission during a switch uses the pending selection and discards old wr
     const { terminal, connect, flushWrites, output } = setup('terminal', { queueWrites: true });
     t.after(() => terminal.attachment.close());
     const first = connect();
-    first.receive({ t: 'opened', id: 7 });
+    first.receive({ t: 'opened', id: 7, number: 7 });
     const replaced = terminal.emulator;
     first.receive('old output');
     terminal.select(target);
@@ -159,7 +159,7 @@ test('readmission during a switch uses the pending selection and discards old wr
     first.channel.readyState = 'closed';
     lateClose();
     assert.deepEqual(reconnected.sent, [{ t: 'open', rows: 31, cols: 93, replay_limit: 80 * 1024, ...selection }]);
-    reconnected.receive({ t: 'opened', id: target ?? 10 });
+    reconnected.receive({ t: 'opened', id: target ?? 10, number: target ?? 10 });
     reconnected.receive('new output');
     flushWrites();
     assert.equal(replaced.disposed, true);
@@ -173,8 +173,9 @@ test('terminal switch progress clears at reveal only for the visible terminal', 
     const { s, terminal, connect, makeChannel } = setup('terminal');
     const first = connect();
     const next = makeChannel();
+    s.control.rows = [{ id: 9, number: 2 }];
     s.connection = { pc: { createDataChannel: () => next.channel } };
-    first.receive({ t: 'opened', id: 7 });
+    first.receive({ t: 'opened', id: 7, number: 7 });
     terminal.select(9);
 
     s.stage.hidden = hiddenOnClose;
@@ -183,7 +184,7 @@ test('terminal switch progress clears at reveal only for the visible terminal', 
 
     s.stage.hidden = hiddenOnOpen;
     if (hiddenOnOpen) s.setWaiting('files notice');
-    next.receive({ t: 'opened', id: 9 });
+    next.receive({ t: 'opened', id: 9, number: 9 });
     assert.equal(hiddenOnOpen ? s.waiting : s.waiting?.firstElementChild?.textContent,
       hiddenOnOpen ? 'files notice' : 'terminal.openDraw');
     terminal.emulator.render();
@@ -210,11 +211,12 @@ test('opened refreshes the toolbar and a picker drawn before attachment', () => 
   data.refreshTerminalList();
   const firstAction = () => panel.childNodes.find((node) => node.className === 'session-section')
     .childNodes.find((node) => node.className === 'terminal-group-list').childNodes[0].childNodes[1]
-    .childNodes.find((row) => row.className === 'list-row dense view-row').childNodes[1];
+    .childNodes.find((row) => row.className === 'list-row dense view-row')
+    .childNodes.find((node) => node.className === 'btn compact');
   assert.equal(firstAction().getAttribute('disabled'), null);
   assert.equal(data.viewText.textContent, 'terminal.label');
 
-  first.receive({ t: 'opened', id: 7 });
+  first.receive({ t: 'opened', id: 7, number: 7 });
   assert.equal(firstAction().getAttribute('disabled'), '');
   assert.equal(firstAction().childNodes[0], 'terminal.current');
   assert.equal(data.viewText.textContent, 'terminal.numbered');

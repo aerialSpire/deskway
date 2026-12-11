@@ -1,6 +1,7 @@
 //! Generates the AppKit iconset from the same artwork as the Windows application icon.
 
 #[path = "../src/icon.rs"]
+#[allow(dead_code)]
 mod icon;
 
 use std::fs::File;
@@ -17,7 +18,7 @@ fn main() -> Result<()> {
             let mut encoder = png::Encoder::new(file, pixels, pixels);
             encoder.set_color(png::ColorType::Rgba);
             encoder.set_depth(png::BitDepth::Eight);
-            encoder.write_header()?.write_image_data(&icon::rgba(pixels, false))?;
+            encoder.write_header()?.write_image_data(&icon::mac_rgba(pixels))?;
         }
     }
     Ok(())

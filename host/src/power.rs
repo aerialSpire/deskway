@@ -7,8 +7,8 @@
 //!   turn off, and a closed laptop lid follows the system's own setting.
 //! - a session in progress, by the process that runs the platform (the Windows agent, the macOS
 //!   app). The display stays on too: someone is watching it.
-//! - an AI client on the AI seat, by the always-running part, which holds the seats. The system
-//!   stays awake for it; the display may turn off: nobody needs to watch.
+//! - at least one AI session, by the always-running part that admits them. The display may turn
+//!   off because nobody needs to watch.
 //!
 //! The native request (`platform::PowerRequest`) is held while it lives and released on drop.
 
@@ -142,10 +142,10 @@ pub fn session(on: bool) {
     }
 }
 
-/// An AI client holds the AI seat, or no longer does.
-pub fn ai_session(on: bool) {
+/// Whether any AI sessions are admitted.
+pub fn ai_active(on: bool) {
     if let Err(e) = POWER.lock().unwrap().0.set_ai(on) {
-        eprintln!("cannot keep the computer awake for the AI client: {e:#}");
+        eprintln!("cannot keep the computer awake for AI sessions: {e:#}");
     }
 }
 

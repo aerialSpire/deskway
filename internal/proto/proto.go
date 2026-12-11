@@ -11,12 +11,15 @@ import (
 // Version is the protocol version required on both signaling sockets. MinVersion is in
 // lockstep with it (docs/protocol.md, "Versions and capabilities").
 const (
-	Version    = 15
+	Version    = 16
 	MinVersion = Version
 )
 
 // MaxWorkspaces is the number of data-only sessions a host can admit.
 const MaxWorkspaces = 8
+
+// MaxAISessions is the number of AI device sessions a host can admit.
+const MaxAISessions = 8
 
 // Signaling message types.
 const (
@@ -160,14 +163,18 @@ const (
 )
 
 // AiView is AI clients on a computer, as its account sees it: the switch (from the latest
-// signed one, or as the computer itself reports it once it is online) and the AI client using
-// the computer now.
+// signed one, or as the computer itself reports it once it is online) and the AI sessions using
+// the computer.
 type AiView struct {
-	State string `json:"state"` // AIOff, AIOn or AIStopped
-	Admin bool   `json:"admin"`
-	TS    int64  `json:"ts"`
-	Name  string `json:"name,omitempty"`
-	Since int64  `json:"since,omitempty"`
+	State    string      `json:"state"` // AIOff, AIOn or AIStopped
+	Admin    bool        `json:"admin"`
+	TS       int64       `json:"ts"`
+	Sessions []AiSession `json:"sessions"`
+}
+
+type AiSession struct {
+	Name  string `json:"name"`
+	Since int64  `json:"since"`
 }
 
 // Holder is the session holding a computer (established or still connecting), as its host
@@ -187,6 +194,7 @@ type TerminalStatus struct {
 	Name     string `json:"name"`
 	Cred     string `json:"cred,omitempty"` // host status only
 	ID       uint64 `json:"id"`
+	Number   uint64 `json:"number"`
 	Attached bool   `json:"attached"`
 	Left     int64  `json:"left,omitempty"`
 	Here     bool   `json:"here,omitempty"` // the last holder was the computer
@@ -232,25 +240,25 @@ type Msg struct {
 	Devices    []Device        `json:"devices,omitempty"`
 	Approvals  []Approval      `json:"approvals,omitempty"`
 	HostEnded  bool            `json:"host_ended,omitempty"`
-	Reason     string          `json:"reason,omitempty"`     // why a bye
-	By         string          `json:"by,omitempty"`         // taken: the taker's device name
-	Same       bool            `json:"same,omitempty"`       // taken: the taker is the same device
-	Holder     *Holder         `json:"holder,omitempty"`     // status, and a host's busy bye
-	AIHolder   *Holder         `json:"ai_session,omitempty"` // status: the AI client on the AI seat
-	Workspaces []Holder        `json:"workspaces,omitempty"` // status: data-only browser sessions
-	AIState    string          `json:"ai_state,omitempty"`   // status: off, on or stopped
-	AIResume   string          `json:"ai_resume,omitempty"`  // status: nonce from the computer's local AI Stop
-	Controller *Controller     `json:"controller,omitempty"` // a busy bye to a browser
-	Host       string          `json:"host,omitempty"`       // attached, presence: online or away
-	Login      string          `json:"login_id,omitempty"`   // the authenticated login for an offer or restart
-	Logins     []string        `json:"logins,omitempty"`     // host-revocation
-	Grants     []string        `json:"grants,omitempty"`     // host-revocation, host-authority
-	KeyStatus  string          `json:"status,omitempty"`     // host-authority
-	Reset      bool            `json:"reset,omitempty"`      // host-revocation
-	From       string          `json:"from,omitempty"`       // login label, set by the server
-	User       string          `json:"user,omitempty"`       // the browser's account, set by the server; account: the sign-in name
-	Display    string          `json:"display,omitempty"`    // offer: initial display id; account: the name others see
-	Force      bool            `json:"force,omitempty"`      // take over the session holding the computer
+	Reason     string          `json:"reason,omitempty"`      // why a bye
+	By         string          `json:"by,omitempty"`          // taken: the taker's device name
+	Same       bool            `json:"same,omitempty"`        // taken: the taker is the same device
+	Holder     *Holder         `json:"holder,omitempty"`      // status, and a host's busy bye
+	AISessions []Holder        `json:"ai_sessions,omitempty"` // status: AI sessions admitted alongside the desk holder
+	Workspaces []Holder        `json:"workspaces,omitempty"`  // status: data-only browser sessions
+	AIState    string          `json:"ai_state,omitempty"`    // status: off, on or stopped
+	AIResume   string          `json:"ai_resume,omitempty"`   // status: nonce from the computer's local AI Stop
+	Controller *Controller     `json:"controller,omitempty"`  // a busy bye to a browser
+	Host       string          `json:"host,omitempty"`        // attached, presence: online or away
+	Login      string          `json:"login_id,omitempty"`    // the authenticated login for an offer or restart
+	Logins     []string        `json:"logins,omitempty"`      // host-revocation
+	Grants     []string        `json:"grants,omitempty"`      // host-revocation, host-authority
+	KeyStatus  string          `json:"status,omitempty"`      // host-authority
+	Reset      bool            `json:"reset,omitempty"`       // host-revocation
+	From       string          `json:"from,omitempty"`        // login label, set by the server
+	User       string          `json:"user,omitempty"`        // the browser's account, set by the server; account: the sign-in name
+	Display    string          `json:"display,omitempty"`     // offer: initial display id; account: the name others see
+	Force      bool            `json:"force,omitempty"`       // take over the session holding the computer
 	On         bool            `json:"on,omitempty"`
 	Data       string          `json:"data,omitempty"` // base64 JPEG thumbnail
 	Nonce      string          `json:"nonce,omitempty"`

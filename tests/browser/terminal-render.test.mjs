@@ -80,7 +80,7 @@ async function assertScreenBackground(page, paneSelector) {
   const { pane, clip, token } = await page.eval(`(() => {
     const pane = document.querySelector(${lit(paneSelector)});
     const probe = document.createElement('span');
-    probe.style.backgroundColor = 'var(--screen)';
+    probe.style.backgroundColor = 'var(--terminal-screen)';
     pane.append(probe);
     const token = getComputedStyle(probe).backgroundColor;
     probe.remove();
@@ -91,20 +91,27 @@ async function assertScreenBackground(page, paneSelector) {
       token,
     };
   })()`);
-  assert.notEqual(token, 'rgba(0, 0, 0, 0)', '--screen resolves to a colour');
-  assert.equal(pane, token, 'pane background equals --screen');
-  assert.equal(await screenshotPixel(page, clip), token, 'emulator background equals pane background and --screen');
+  assert.equal(token, 'rgb(14, 17, 22)', '--terminal-screen resolves to the terminal background');
+  assert.equal(pane, token, 'pane background equals --terminal-screen');
+  assert.equal(await screenshotPixel(page, clip), token, 'emulator background equals pane background and --terminal-screen');
 }
 
 test('terminal backgrounds match the screen token even when mounted off-document', { timeout: 30000 }, async (t) => {
-  const { page, load, loadSettings } = await launch(t);
+  const { page, load, loadSettings, loadTerminalTool } = await launch(t);
 
-  await t.test('browser terminal remounted before its surface is attached', async () => {
+  await t.test('remote session terminal remounted before its surface is attached', async () => {
     await load();
     await assertScreenBackground(page, '.stage');
     await page.eval('fixture.remountDetached()');
     await page.until('fixture.revealed', 'detached emulator has painted');
     await assertScreenBackground(page, '.stage');
+  });
+
+  await t.test('terminal tool uses the same background', async () => {
+    await page.metrics(800, 500, false);
+    await loadTerminalTool();
+    await page.until("!!document.querySelector('.pane .xterm')", 'tool emulator mounted');
+    await assertScreenBackground(page, '.pane');
   });
 
   await t.test('host terminal mounted in a background tab', async () => {
@@ -126,13 +133,13 @@ test('terminal backgrounds match the screen token even when mounted off-document
     for (const [index, link] of links.entries()) {
       await page.eval(`terminalConnected(${lit(link)})`);
       for (const type of ['bound', 'attach-ready']) {
-        await reply(link, { t: type, id: rows[index].id });
+        await reply(link, { t: type, id: rows[index].id, ...(type === 'bound' && { number: rows[index].id }) });
       }
     }
     for (const [index, link] of links.entries()) {
       await page.until(`bridge.some(({ cmd, id, binary, data }) => cmd === 'send' && id === ${lit(link)}
         && !binary && JSON.parse(data).t === 'open')`, 'terminal replay requested');
-      await reply(link, { t: 'opened', id: rows[index].id, replay: 0 });
+      await reply(link, { t: 'opened', id: rows[index].id, number: rows[index].id, replay: 0 });
     }
     assert.equal(await page.eval("document.querySelector('.tab[aria-selected=true] .tab-title').textContent"), '#1');
     await page.eval('window.hostTerminal = hostTerminals.find(term => term.element.isConnected)');
@@ -249,12 +256,12 @@ test('both terminals wait for the shipped faces and can open with system fonts',
         assert.equal(await page.eval("performance.getEntriesByType('resource').some(({ name }) => name.includes('/fonts/MapleMonoNL-'))"), false);
         const link = await page.eval(`setTerminalStatus([], false, 'epoch'); bridge.findLast(({ cmd }) => cmd === 'connect').id`);
         await Promise.all([page.eval(`terminalConnected(${link})`), gate(surface, outcome)]);
-        await message(link, { t: 'bound', id: 1, shell: 'PowerShell' });
+        await message(link, { t: 'bound', id: 1, number: 1, shell: 'PowerShell' });
         const frames = () => page.eval("bridge.filter(({ cmd }) => cmd === 'send').map(({ data }) => JSON.parse(data))");
         const [bind] = await frames();
         assert.equal(bind.t, 'bind');
         assert.deepEqual((await frames()).filter(({ t }) => t === 'resize'), []);
-        await message(link, { t: 'opened', id: 1 });
+        await message(link, { t: 'opened', id: 1, number: 1 });
         await writeHost(link);
         const sizes = (await frames()).filter(({ t }) => t === 'resize');
         assert.equal(sizes.length, 1);
@@ -549,7 +556,7 @@ test('a bounded replay loads earlier output and restores the top line', { timeou
   const tail = output(151, 100) + '\r\nlog'.repeat(900);
   const full = output(1, 150) + '\r\n' + tail;
   const receive = (frame) => page.eval(`fixture.launchTerminalMessage(${lit(frame)})`);
-  const replay = (text, truncated) => receive({ t: 'opened', id: 7, replay: Buffer.byteLength(text),
+  const replay = (text, truncated) => receive({ t: 'opened', id: 7, number: 7, replay: Buffer.byteLength(text),
     ...(truncated ? { truncated: true, holder_rev: 3 } : {}) });
   const write = (text) => page.eval(`fixture.launchTerminalOutput(${lit(text)})`);
   const openFrames = "fixture.launchFrames.filter(({ message }) => message.t === 'open')";
@@ -625,7 +632,7 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     assert.equal(await page.eval(`${notice}.querySelector('.terminal-opening-body > span').textContent`), tText('terminal.openConnect'));
     await page.eval('fixture.openChannel()');
     assert.equal(await page.eval(`${notice}.querySelector('.terminal-opening-body > span').textContent`), tText('terminal.openRequest'));
-    await page.eval(`fixture.receive(${lit({ t: 'opened', id: 1, replay: first.length + last.length })})`);
+    await page.eval(`fixture.receive(${lit({ t: 'opened', id: 1, number: 1, replay: first.length + last.length })})`);
     assert.deepEqual(await page.eval(`[...document.querySelectorAll('.terminal-opening progress')].map(bar => [bar.value, bar.max])`),
       [[0, first.length + last.length]]);
     const watchLastWrite = `fixture.afterWrite(() => {
@@ -671,7 +678,7 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
 
   await t.test('reveal preserves a closing notice set after the final replay write', async () => {
     await load({ attach: true });
-    await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', replay: 4 })});
+    await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', number: 1, replay: 4 })});
       fixture.afterWrite(fixture.terminate);
       fixture.receive(${lit('last')})`);
     await page.until('fixture.revealed', 'replay revealed');
@@ -679,11 +686,24 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
       document.querySelector(${lit('.stack > .note-card:first-child')}).textContent === ${q('terminal.closing')}`));
   });
 
+  await t.test('a replayed colour question sends no input', async () => {
+    await load({ attach: true });
+    const replay = '\x1b]11;#203040\x07\x1bc\x1b[38;2;24;48;72m\x1b]11;?\x1b\\paint';
+    await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', number: 1, replay: replay.length })});
+      fixture.receive(${lit(replay)})`);
+    await page.until('fixture.revealed', 'colour replay revealed');
+    assert.equal(await page.eval(`${buffer}.getLine(0).getCell(0).getFgColor()`), 0x183048);
+    assert.equal(await output(), '');
+    await page.eval(`fixture.receive(${lit('\x1b]11;?\x07')})`);
+    await page.until('fixture.sent.length > 0', 'emulator reports the reset background in live output');
+    assert.equal(await output(), '\x1b]11;rgb:0e0e/1111/1616\x1b\\');
+  });
+
   await t.test('gzip replay renders before reveal and acknowledges compressed chunks', async () => {
     await load({ attach: true });
     const line = 'compressed replay';
     const compressed = gzipSync(line);
-    const opened = { t: 'opened', replay: compressed.length, encoding: 'gzip' };
+    const opened = { t: 'opened', number: 1, replay: compressed.length, encoding: 'gzip' };
     await page.eval(`fixture.hello(true, true); fixture.openChannel(); fixture.receive(${lit(opened)})`);
     assert.deepEqual(await page.eval('fixture.control[0].caps'), ['shells', 'replay-gzip']);
     const split = compressed.length - 8;
@@ -851,6 +871,11 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     assert.ok(await page.eval(match) < newer);
     await mouseClick(`${search} button[type=submit]`);
     assert.equal(await page.eval(match), newer);
+    await page.eval(`document.querySelector('${search} input').focus()`);
+    await press('ShiftLeft', true);
+    await key('Enter', { key: 'Enter', windowsVirtualKeyCode: 13 });
+    await press('ShiftLeft', false);
+    assert.ok(await page.eval(match) < newer);
     await write(enterAlt);
     await page.until(`!${exists(search)}`, 'entering alternate screen closes search');
 
@@ -873,7 +898,7 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
         else ${session}.toolbar.togglePanel('views');`;
       await page.eval("document.querySelector('.view-panel .list .view-row button').click()");
       await page.until("fixture.launchFrames.some(({ message }) => message.t === 'open' && message.id === 1)", 'terminal opening');
-      await page.eval("fixture.launchTerminalMessage({ t: 'opened', id: 1, replay: 0 }); fixture.launchTerminalOutput('Searchable output')");
+      await page.eval("fixture.launchTerminalMessage({ t: 'opened', id: 1, number: 1, replay: 0 }); fixture.launchTerminalOutput('Searchable output')");
       await page.until(terminal + '.revealed', 'terminal output revealed');
       await page.eval(open);
       await page.until(search, 'visible terminal has Search');
@@ -890,23 +915,21 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     }
   });
 
-  await t.test('Ctrl+Shift+F and Cmd+F open search and plain Ctrl+F goes to the computer', async () => {
+  await t.test('find shortcuts open and navigate search while terminal input passes through otherwise', async () => {
     for (const [shortcut, modifiers, mac] of [
       ['Ctrl+Shift+F', ['ControlLeft', 'ShiftLeft'], false],
       ['Cmd+F', ['MetaLeft'], true],
     ]) {
-      const profile = mac && (await page.send('Page.addScriptToEvaluateOnNewDocument', {
+      const { result: { identifier } } = await page.send('Page.addScriptToEvaluateOnNewDocument', {
         source: `Object.defineProperties(navigator, {
-          userAgentData: { value: { platform: 'macOS' } },
-          platform: { value: 'MacIntel' },
+          userAgentData: { value: undefined },
+          platform: { value: ${lit(mac ? 'MacIntel' : 'Win32')} },
           maxTouchPoints: { value: 0 },
         });`,
-      })).result.identifier;
+      });
       await load();
-      if (profile) {
-        await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: profile });
-        assert.equal(await page.eval("import('/js/env.js').then((env) => env.CONTROLLER_MAC)"), true);
-      }
+      await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+      await write('needle old\r\nneedle new');
       await press('ControlLeft', true);
       await key('KeyF');
       await press('ControlLeft', false);
@@ -915,9 +938,28 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
       await key('KeyF', { key: mac ? 'f' : 'F' });
       for (const modifier of [...modifiers].reverse()) await press(modifier, false);
       await page.until(exists(search), `${shortcut} opens search`);
+      await page.send('Input.insertText', { text: 'needle' });
+      const match = 'fixture.term.getSelectionPosition()?.start.y';
+      await page.until(`${match} !== undefined`, 'search match selected');
+      const newer = await page.eval(match);
+      await page.eval("document.querySelector('.stage').focus()");
+      const find = async (previous) => {
+        if (mac) await press('MetaLeft', true);
+        if (previous) await press('ShiftLeft', true);
+        if (mac) await key('KeyG', { key: previous ? 'G' : 'g', windowsVirtualKeyCode: 71 });
+        else await key('F3', { key: 'F3', windowsVirtualKeyCode: 114 });
+        if (previous) await press('ShiftLeft', false);
+        if (mac) await press('MetaLeft', false);
+      };
+      await find(true);
+      assert.ok(await page.eval(match) < newer);
+      await find(false);
+      assert.equal(await page.eval(match), newer);
       await key('Escape');
       await page.until(`!${exists(search)} && document.activeElement.matches('.stage, .text-box')`, 'Esc restores terminal focus');
       assert.equal(await output(), '\x06');
+      await find(false);
+      assert.equal(await output(), mac ? '\x06' : '\x06\x1bOR');
     }
   });
 
@@ -948,7 +990,7 @@ test('the host terminal thumb appears only with scrollback and keeps xterm scrol
   await loadShell({ width: 800, height: 600, shell: { saved: { version: 1, epoch: 'epoch', layout } }, rows });
   const link = await page.eval("bridge.find((message) => message.cmd === 'connect').id");
   await page.eval(`terminalConnected(${lit(link)})`);
-  for (const frame of [{ t: 'bound', id: 1 }, { t: 'attach-ready', id: 1 }, { t: 'opened', id: 1, replay: 0 }]) {
+  for (const frame of [{ t: 'bound', id: 1, number: 1 }, { t: 'attach-ready', id: 1 }, { t: 'opened', id: 1, number: 1, replay: 0 }]) {
     await page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify(frame))})`);
   }
   const write = (data) => page.eval(`terminalMessage(${lit(link)}, true, btoa(${lit(data)}))`);
@@ -983,7 +1025,7 @@ test('Native Shell replay', { timeout: 90000 }, async (t) => {
     await page.eval(`setTerminalStatus([], false, 1)`);
     const link = await openLink();
     await connected(link);
-    await page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify({ t: 'opened', id: 1, replay: 32, encoding: 'gzip' }))})`);
+    await page.eval(`terminalMessage(${lit(link)}, false, ${lit(lit({ t: 'opened', id: 1, number: 1, replay: 32, encoding: 'gzip' }))})`);
     assert.equal(await page.eval("document.querySelector('.terminal-pane-notice')?.firstChild.textContent"), 'Could not open the terminal');
     assert.deepEqual(await page.eval("[$('status').hidden, $('status').textContent]"), [true, '']);
     assert.ok(await page.eval(`bridge.some((m) => m.cmd === ${lit('disconnect')} && m.id === ${lit(link)})`));

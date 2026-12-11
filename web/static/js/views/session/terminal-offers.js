@@ -1,13 +1,15 @@
 import { fileErrorText } from '../file-error.js';
 import { shownError } from '../../ui/dialogs.js';
 import { validate } from '../../proto.js';
-import { h } from '../../dom.js';
+import { copyText, h } from '../../dom.js';
 import { fmtSize, t } from '../../i18n.js';
 import { Progress } from '../../ui/progress.js';
 
+const terminalName = (number) => number == null ? t('terminal.label') : t('terminal.numbered', { id: number });
+
 export class TerminalOffers {
-  constructor({ blocked, files, openFiles, visible, device, stack, note }) {
-    Object.assign(this, { blocked, files, openFiles, visible, device, stack, note });
+  constructor({ blocked, files, openFiles, visible, device, here, stack, note, numberFor }) {
+    Object.assign(this, { blocked, files, openFiles, visible, device, here, stack, note, numberFor });
     this.fileOffers = new Set();
     this.scope = new AbortController();
     this.clipboardNote = new Progress(stack, 'clip-note');
@@ -15,7 +17,7 @@ export class TerminalOffers {
 
   terminalSendOffer(message) {
     if (this.blocked() || validate('control', message)) return;
-    const { id, paths } = message;
+    const { id: wire, paths } = message;
     if (!paths.length || paths.length > 20) return;
     if (this.fileOffers.size >= 4) {
       const oldest = this.fileOffers.values().next().value;
@@ -28,7 +30,7 @@ export class TerminalOffers {
       this.fileOffers.delete(card);
       card.remove();
     };
-    const label = t(paths.length === 1 ? 'terminal.sendOfferOne' : 'terminal.sendOffer', { id, n: paths.length });
+    const label = t(paths.length === 1 ? 'terminal.sendOfferOne' : 'terminal.sendOffer', { terminal: terminalName(this.numberFor(wire)), n: paths.length });
     const separator = this.device.os === 'windows' ? /[/\\]/ : '/';
     const names = paths.map((path) => h('span', {}, h('bdi', { title: path }, path.split(separator).at(-1))));
     const detail = h('span', { class: 'terminal-send-files' }, names);
@@ -37,23 +39,23 @@ export class TerminalOffers {
       const actions = [{ text: t('common.save'), accent: true, run: () => {
         if (!this.fileOffers.has(card)) return;
         close();
-        void this.saveTerminalFiles(id, paths);
+        void this.saveTerminalFiles(wire, paths);
       } }];
       if (preview) actions.push({ text: t('files.preview'), run: () => {
         if (!this.fileOffers.has(card)) return;
         close();
-        void this.useTerminalPath('preview', id, paths[0]);
+        void this.useTerminalPath('preview', wire, paths[0]);
       } });
       card.draw({ label, detail, wrap: true, actions, close: { label: t('common.close'), run: close } });
     };
     draw(false);
-    void this.fillOfferDetails(id, paths, names, card, draw);
+    void this.fillOfferDetails(wire, paths, names, card, draw);
   }
 
-  async fillOfferDetails(id, paths, names, card, draw) {
+  async fillOfferDetails(wire, paths, names, card, draw) {
     for (const [index, path] of paths.entries()) {
       if (!this.fileOffers.has(card)) return;
-      const item = await this.resolveTerminalPath(id, path).catch(() => null);
+      const item = await this.resolveTerminalPath(wire, path).catch(() => null);
       if (!this.fileOffers.has(card)) return;
       if (!item?.row) continue;
       names[index].append(' · ', fmtSize(item.row.entry.size));
@@ -61,32 +63,36 @@ export class TerminalOffers {
     }
   }
 
-  terminalClipboard(id, text) {
+  async terminalClipboard(number, text) {
     if (this.blocked()) return;
     const { signal } = this.scope;
     const close = () => this.clipboardNote.remove();
+    const offer = this.clipboardOffer = Symbol();
+    if (this.here()) {
+      close();
+      if (await copyText(text) || signal.aborted || this.blocked() || this.clipboardOffer !== offer) return;
+    }
     const preview = Array.from(text.slice(0, 240)).slice(0, 120).join('');
     const detail = preview + (preview.length < text.length ? '…' : '');
-    this.clipboardNote.draw({ label: t('terminal.clipboardOffer', { id }), detail, wrap: true,
+    this.clipboardNote.draw({ label: t('terminal.clipboardOffer', { terminal: terminalName(number) }), detail, wrap: true,
       actions: [{ text: t('common.copy'), accent: true, run: async () => {
         if (signal.aborted || this.blocked()) return;
-        try {
-          const card = this.clipboardNote.el.firstChild;
-          await navigator.clipboard.writeText(text);
+        const card = this.clipboardNote.el.firstChild;
+        if (await copyText(text)) {
           if (this.clipboardNote.el?.firstChild === card) close();
-        } catch { if (!signal.aborted) this.note(t('clip.denied')); }
+        } else if (!signal.aborted) this.note(t('clip.denied'));
       } }], close: { label: t('common.close'), run: close } });
   }
 
-  resolveTerminalPath(id, text) {
+  resolveTerminalPath(wire, text) {
     if (this.blocked() || !this.files().manager?.ready) return Promise.reject(shownError('files.disconnected'));
-    return this.files().manager.request('resolve-terminal-path', { id, text }, 'resolved-terminal-path');
+    return this.files().manager.request('resolve-terminal-path', { id: wire, text }, 'resolved-terminal-path');
   }
 
-  async useTerminalPath(action, id, text, resolved) {
+  async useTerminalPath(action, wire, text, resolved) {
     const { signal } = this.scope;
     try {
-      const item = resolved ?? await this.resolveTerminalPath(id, text);
+      const item = resolved ?? await this.resolveTerminalPath(wire, text);
       if (signal.aborted || this.blocked()) return;
       if (action === 'download') {
         if (!item.row) throw shownError('terminal.regularFileRequired');
@@ -101,13 +107,13 @@ export class TerminalOffers {
     }
   }
 
-  async saveTerminalFiles(id, paths) {
+  async saveTerminalFiles(wire, paths) {
     const { signal } = this.scope;
     let message;
     for (const path of paths) {
       if (signal.aborted || this.blocked()) return;
       try {
-        const item = await this.resolveTerminalPath(id, path);
+        const item = await this.resolveTerminalPath(wire, path);
         if (signal.aborted || this.blocked()) return;
         if (!item.row) throw shownError('terminal.regularFileRequired');
         this.files().download(item.row.entry, item.dir.path, item.row.stamp, { shareImage: item.row.preview === 'image', signal });

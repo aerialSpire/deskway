@@ -55,7 +55,6 @@
 /* ---- Terminal pane chrome ---- */
 .shell-view {
   --fs-shell-brand: var(--fs-body);
-  --screen: var(--shell-screen);
   --shadow-menu: var(--shadow-terminal-pop);
   --shadow-shell-card-state: none;
   --r-pane: calc(var(--r-box) + var(--r-control));
@@ -99,12 +98,12 @@
 }
 .shell-view .pane-label {
   display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) var(--s2);
-  font-size: var(--fs-item); background: var(--screen);
+  font-size: var(--fs-item); background: var(--terminal-screen);
 }
 .shell-view :is(.pane, .shell-files) {
   --shell-card-stroke: var(--dark-key-quiet);
   --shell-card-shadow-ink: var(--shell-black);
-  --shell-card-base-fill: var(--screen);
+  --shell-card-base-fill: var(--terminal-screen);
 }
 .shell-view .pane {
   position: relative; color: var(--dark-ink);
@@ -127,7 +126,7 @@
 .shell-view .pane-body { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 .shell-view .pane-taken {
   position: absolute; inset: 0; z-index: 10; display: grid; place-items: center;
-  background: color-mix(in srgb, var(--screen) 76%, transparent); backdrop-filter: blur(5px);
+  background: color-mix(in srgb, var(--terminal-screen) 76%, transparent); backdrop-filter: blur(5px);
 }
 .shell-view .pane-taken > div { padding: var(--s4); text-align: center; }
 .shell-view .pane-taken p { margin: 0 0 var(--s3); font-size: var(--fs-title); overflow-wrap: anywhere; }
@@ -186,7 +185,7 @@ html:has(.shell-view) { color-scheme: light; }
   font-weight: 400; letter-spacing: .01em; line-height: var(--lh-tight);
   white-space: nowrap;
 }
-.shell-brand > svg { flex: none; width: calc(var(--h-inline-icon) + var(--s1)); height: calc(var(--h-inline-icon) + var(--s1)); }
+.shell-brand > img { flex: none; width: calc(var(--h-inline-icon) + var(--s1)); height: calc(var(--h-inline-icon) + var(--s1)); }
 .shell-drag-space { flex: 1; min-width: var(--s2); align-self: stretch; }
 .hbar:has(.tab) > #add {
   position: relative;
@@ -236,15 +235,16 @@ html:has(.shell-view) { color-scheme: light; }
 :is(.tab-icons .tab-icon-tile, .group-sidebar-chip > .sidebar-app-icon) > :is(img, svg, .sidebar-app-mark) {
   width: calc(var(--h-mini) - var(--s1) - 2px); height: calc(var(--h-mini) - var(--s1) - 2px);
 }
-.tab-icons > :first-child { z-index: 2; }
-.tab-icons > :nth-child(2) { z-index: 1; }
+.tab-icons > :first-child { z-index: 3; }
+.tab-icons > :nth-child(2) { z-index: 2; }
+.tab-icons > :nth-child(3) { z-index: 1; }
 .tab-icons > .tab-icon-tile:not(:first-child) {
   --tab-stack-fill: color-mix(in srgb, var(--frame) 72%, var(--depth-edge));
-  margin-inline-start: calc(-1 * var(--h-mini) + var(--s2));
+  margin-inline-start: calc(var(--s2) - var(--h-mini));
   background: var(--tab-stack-fill);
 }
 /* Each tile further back in the stack is a step deeper. */
-.tab-icons > .tab-icon-tile:nth-child(3) { background: color-mix(in srgb, var(--tab-stack-fill) 90%, var(--depth-edge)); }
+.tab-icons > .tab-icon-tile:nth-child(n + 3) { background: color-mix(in srgb, var(--tab-stack-fill) 90%, var(--depth-edge)); }
 :is(.tab-icons, .group-sidebar-row[data-single-line], .group-sidebar-chip) .sidebar-badge { width: 10px; height: 10px; }
 :is(.tab-icons, .group-sidebar-row[data-single-line], .group-sidebar-chip) .sidebar-badge :is(svg, .terminal-progress) { width: 6px; height: 6px; }
 .tab-icons .sidebar-badge { --row-fill: var(--surface); }
@@ -375,7 +375,7 @@ html:has(.shell-view) { color-scheme: light; }
 .group-sidebar-heading-actions .terminal-group-count { font-size: inherit; line-height: var(--lh-tight); }
 .group-sidebar-heading-actions .terminal-group-count[title] { color: var(--warn); }
 .group-sidebar-heading-actions .terminal-group-alerts { display: none; }
-:where(:root:not([data-touch])) .group-sidebar-header:not([data-folded], :hover, :focus-within) .group-sidebar-heading-actions {
+:where(:root:not([data-touch])) :is(.group-sidebar-header:not([data-folded]), .shell-computer-heading):not(:hover, :focus-within) .group-sidebar-heading-actions {
   opacity: 0; pointer-events: none;
 }
 .group-sidebar-body { display: grid; grid-template-rows: 1fr; }
@@ -551,12 +551,10 @@ html:has(.shell-view) { color-scheme: light; }
 .pane-group > .dot:not([data-color]) { background: currentColor; }
 .pane-group[hidden] { display: none; }
 #panes:has(.pane) {
-  /* The same visible inset on every side, as between two panes; the top also covers the overlap
-     at the tab seam. */
-  --pane-padding-top: calc(var(--terminal-card-gap) + var(--workspace-top-overlap));
-  padding: var(--pane-padding-top) var(--terminal-card-gap) var(--terminal-card-gap);
+  /* The same visible inset on every side, as between two panes. */
+  padding: var(--terminal-card-gap);
   /* Fade the cast light before it reaches the seam between the selected tab and its view. */
-  mask-image: linear-gradient(to bottom, transparent var(--s1), var(--shell-black) var(--pane-padding-top));
+  mask-image: linear-gradient(to bottom, transparent var(--s1), var(--shell-black) var(--terminal-card-gap));
 }
 /* A little of the split guide's color appears behind the entering panes. */
 #panes > .arriving { animation: panes-in var(--pane-switch-time) ease-out; }
@@ -590,7 +588,7 @@ html:has(.shell-view) { color-scheme: light; }
 :is(.pane-label, .group-sidebar-header, .group-sidebar-row) { cursor: pointer; }
 .pane-label { min-height: var(--pane-heading-height); touch-action: none; }
 .pane-label .sidebar-app-icon {
-  width: calc(1em + var(--s1) / 2); height: calc(1em + var(--s1) / 2); --row-fill: var(--screen);
+  width: calc(1em + var(--s1) / 2); height: calc(1em + var(--s1) / 2); --row-fill: var(--terminal-screen);
 }
 .pane-label .sidebar-badge { inset-inline-end: -1px; inset-block-end: -1px; width: var(--s2); height: var(--s2); }
 .pane-label .sidebar-badge :is(svg, .terminal-progress) { width: var(--s1); height: var(--s1); }
@@ -714,7 +712,7 @@ html:has(.shell-view) { color-scheme: light; }
 #shortcuts h3 { margin: var(--s1) 0; font-size: var(--fs-caption); color: var(--quiet); }
 #shortcuts .setting-row { gap: var(--s2); min-height: var(--h-compact); border-top: 1px solid var(--line); }
 #shortcuts .btn { padding-inline: var(--s2); white-space: nowrap; font-size: var(--fs-caption); }
-#sample { display: flex; align-items: center; margin: 0; padding: 0 var(--s3); background: var(--screen); color: var(--dark-ink); overflow: hidden; }
+#sample { display: flex; align-items: center; margin: 0; padding: 0 var(--s3); background: var(--terminal-screen); color: var(--dark-ink); overflow: hidden; }
 .settings-text-size { padding-block-end: var(--s2); border-block-end: 1px solid var(--line); }
 #settings-fields > .setting-row:not(:last-child) { border-block-end: 1px solid var(--line); }
 .terminal-pane-notice {
@@ -732,8 +730,11 @@ html:has(.shell-view) { color-scheme: light; }
   content: ""; position: absolute; inset-block: var(--s2); inset-inline-start: calc(-1 * var(--s2));
   border-inline-start: 1px solid var(--line-strong);
 }
-.shell-computer-picker { gap: var(--s2); max-width: 180px; }
+.terminal-tool .hbar > .shell-brand + .dropdown { min-width: 0; max-width: min(180px, 45%); }
+.shell-computer-picker { --btn-fs: var(--fs-item); gap: var(--s2); max-width: 100%; }
 .shell-computer-picker > .tip-text { min-width: 0; }
+.shell-computer-picker > svg { width: .75em; height: .75em; }
+.shell-picker-icon > svg { width: 1.25em; height: 1.25em; }
 .shell-computer-picker svg, .shell-computer-heading svg { flex: none; }
 .shell-picker-icon { position: relative; display: flex; }
 .shell-picker-icon > .dot { position: absolute; inset: -1px -1px auto auto; }
@@ -750,25 +751,28 @@ html:has(.shell-view) { color-scheme: light; }
 .shell-picker-menu .menu-item { justify-content: flex-start; gap: var(--s2); }
 .shell-picker-menu .menu-item > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shell-picker-menu .menu-item > :is(svg, .menu-hint):last-child { margin-inline-start: auto; }
+.shell-picker-menu .shell-picker-computer > .menu-hint { flex: 0 1 auto; max-width: 16em; white-space: normal; }
 .shell-picker-menu [data-away], .group-sidebar-row[data-away] { opacity: .6; }
 .shell-computer-heading {
   display: flex; align-items: center; gap: var(--s2); min-height: var(--h-compact);
-  margin-block-start: var(--s2); padding-inline: var(--s2); font-size: var(--fs-small);
+  margin-block-start: var(--s2); padding-inline: var(--s2) var(--sidebar-action-inset); font-size: var(--fs-small);
 }
 .shell-computer-heading:first-child { margin-block-start: 0; }
 .shell-computer-heading > bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.shell-computer-heading > small { margin-inline-start: auto; color: var(--quiet); font-size: var(--fs-caption); }
+.shell-computer-heading > small { color: var(--quiet); font-size: var(--fs-caption); }
+.shell-computer-heading > :nth-child(3) { margin-inline-start: auto; }
+.shell-computer-icon { display: flex; }
 /* The drawing starts 2px inside its box: what is drawn, not the box, stands in line with the names below. */
-.shell-computer-heading > svg, .terminal-portrait-computer-icon { margin-inline-start: -2px; }
+.shell-computer-icon, .terminal-portrait-computer-icon { margin-inline-start: -2px; }
 .sidebar-compact .shell-computer-heading { justify-content: center; padding: 0; }
-.sidebar-compact .shell-computer-heading > svg { margin-inline-start: 0; }
-/* A pane's computer, then its shell: two small tags, the computer the brighter one. */
+.sidebar-compact .shell-computer-icon { margin-inline-start: 0; }
+/* A pane's computer, then its shell: two tags alike, the computer's text the brighter one. */
 .pane-computer {
   display: inline-flex; align-items: center; gap: calc(var(--s1) / 2); max-width: 30%; margin-inline-start: auto;
-  color: var(--dark-ink); background: var(--dark-hover);
+  color: var(--dark-ink); background: var(--dark-key-quiet);
 }
 .pane-computer + .pane-shell { margin-inline-start: 0; background: var(--dark-key-quiet); }
-.pane-computer > svg { flex: none; width: var(--fs-mini); height: var(--fs-mini); }
+.pane-computer > svg { flex: none; width: calc(var(--fs-tag) - 1px); height: calc(var(--fs-tag) - 1px); }
 .pane-computer > bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @container shell-pane (max-width: 480px) {
   .pane-label:has(.pane-computer) .pane-group { display: none; }
@@ -779,18 +783,18 @@ html:has(.shell-view) { color-scheme: light; }
 .shell-empty { margin: auto; }
 .shell-away {
   position: absolute; inset: 0; display: flex; align-items: end; justify-content: center;
-  padding: var(--s3) var(--s3) calc(var(--s6) + var(--s1)); background: color-mix(in srgb, var(--screen) 62%, transparent);
+  padding: var(--s3) var(--s3) calc(var(--s6) + var(--s1)); background: color-mix(in srgb, var(--terminal-screen) 62%, transparent);
 }
 .shell-away[hidden], .shell-files[hidden] { display: none; }
 .shell-away-note { width: auto; max-width: 100%; }
-:is(#pane-area, .pane-body) > .workspace-access { padding: var(--s3); z-index: 3; background: var(--screen); }
+:is(#pane-area, .pane-body) > .workspace-access { padding: var(--s3); z-index: 3; background: var(--terminal-screen); }
 
 /* The files beside the terminals are one more card among them, with the same heading. */
-.shell-files[data-surface] { --surface: var(--screen); }
+.shell-files[data-surface] { --surface: var(--terminal-screen); }
 .shell-files:not([data-surface]) .pane-computer { color: var(--ink); background: var(--hover); }
 .shell-files {
   position: relative; display: flex; flex-direction: column; flex: 0 0 var(--shell-files-width); min-width: 0;
-  margin: calc(var(--terminal-card-gap) + var(--workspace-top-overlap)) var(--terminal-card-gap) var(--terminal-card-gap) 0;
+  margin: var(--terminal-card-gap) var(--terminal-card-gap) var(--terminal-card-gap) 0;
   color: var(--ink);
 }
 #pane-area:has(> .shell-files:not([hidden])) { --side-card-width: calc(var(--shell-files-width) + var(--terminal-card-gap)); }
@@ -798,52 +802,20 @@ html:has(.shell-view) { color-scheme: light; }
 .shell-files-divider { position: absolute; z-index: 1; inset: 0 100% 0 auto; width: var(--terminal-card-gap); }
 .shell-files-content { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 
+.terminal-tool .hbar { container: terminal-title / inline-size; }
+.terminal-tool .hbar > :is(.shell-brand, .shell-brand + .dropdown, #tab-picker, #add) {
+  align-self: center; margin-block-end: 0;
+}
+[data-tab-style="window"][data-mac] .shell-brand { display: none; }
 [data-tab-style="window"][data-mac] .shell-brand + .dropdown { margin-inline-start: 0; }
 [data-tab-style="window"][data-mac] .shell-brand + .dropdown::before { display: none; }
-.shell-caption-line { display: none; }
-[data-tab-style="window"] .hbar {
-  padding-inline-start: calc(var(--overlay-x) + var(--s3));
-  padding-inline-end: max(var(--s2), calc(100% - var(--overlay-x) - var(--overlay-width) + var(--s2)));
-  -webkit-app-region: drag; app-region: drag;
+/* Tab feet meet the workspace. Their contents share the centre of the window controls. */
+.terminal-tool[data-tab-style="window"] .hbar {
+  --current-tab-height: calc(var(--caption-height) + var(--caption-tail));
 }
-[data-tab-style="window"] .hbar :is(button, .dropdown, .tab-rail) { -webkit-app-region: no-drag; app-region: no-drag; }
-[data-tab-style="window"][data-mac] .shell-brand { display: none; }
-/* The gear stands with the system's buttons, and so does the picker beside the Mac's. */
-[data-tab-style="window"] .hbar > #gear, [data-tab-style="window"][data-mac] .hbar > .shell-brand + .dropdown {
-  align-self: start; margin-block-start: max(0px, calc((max(var(--h-compact), var(--overlay-height)) - var(--h-compact)) / 2));
-}
-/* The spectrum of the pane dividers flows along the view's top edge, below the system buttons. Its light
-   rises and ends before the strip the browser draws. Only transforms move, so it costs no repaint. */
-[data-tab-style="window"]:not([data-mac]) .shell-caption-line {
-  --caption-period: 420px;
-  position: absolute; display: block; pointer-events: none; inset-inline-end: 0;
-  inset-block: var(--overlay-height) 1px;
-  width: min(100%, calc(100% - var(--overlay-x) - var(--overlay-width) + 300px));
-  mask: linear-gradient(to right, transparent, color-mix(in srgb, var(--shell-black) 8%, transparent) 12%, color-mix(in srgb, var(--shell-black) 45%, transparent) 32%, var(--shell-black) 56%, var(--shell-black) 84%, color-mix(in srgb, var(--shell-black) 40%, transparent) 94%, transparent);
-}
-.shell-caption-line > span { position: absolute; inset: 0; overflow: hidden; }
-.shell-caption-line > span::before {
-  content: ""; position: absolute; inset-block: 0; inset-inline-start: calc(-1 * var(--caption-period));
-  width: calc(100% + var(--caption-period));
-  background: repeating-linear-gradient(90deg, var(--shell-spectrum-rose) 0,
-    var(--shell-spectrum-amber) calc(var(--caption-period) * .2),
-    var(--shell-spectrum-mint) calc(var(--caption-period) * .4),
-    var(--shell-spectrum-sky) calc(var(--caption-period) * .6),
-    var(--shell-spectrum-violet) calc(var(--caption-period) * .8), var(--shell-spectrum-rose) var(--caption-period));
-  animation: shell-caption-flow 24s linear infinite paused; will-change: transform;
-}
-.shell-caption-line > .line { inset-block-start: auto; height: 2px; opacity: .85; }
-.shell-caption-line > .glow {
-  opacity: .78;
-  mask: linear-gradient(to top, var(--shell-black) 10%, color-mix(in srgb, var(--shell-black) 66%, transparent) 30%, color-mix(in srgb, var(--shell-black) 34%, transparent) 52%, color-mix(in srgb, var(--shell-black) 12%, transparent) 76%, transparent);
-}
-:root[data-theme="dark"] .shell-caption-line > .line { opacity: .7; }
-:root[data-theme="dark"] .shell-caption-line > .glow { opacity: .62; }
-[data-window-focused] .shell-caption-line > span::before { animation-play-state: running; }
-@keyframes shell-caption-flow { to { transform: translateX(var(--caption-period)); } }
-@media (prefers-reduced-motion: reduce) {
-  .shell-caption-line > span::before { animation: none; }
-}
+.terminal-tool[data-tab-style="window"] .tab-rail { align-self: start; height: var(--current-tab-height); }
+.terminal-tool[data-tab-style="window"] .tab { --tab-close-inset: calc((var(--caption-height) - var(--h-inline-icon)) / 2 - 1px); padding-block-end: var(--caption-tail); }
+.terminal-tool[data-tab-style="window"] .tab-display > .tab-title { translate: none; }
 [data-tab-style="capsule"] {
   --shell-gutter: var(--frame);
   --r-shell-track: calc((var(--h-compact) + var(--s1)) / 2);
@@ -883,10 +855,11 @@ html:has(.shell-view) { color-scheme: light; }
 [data-tab-style="capsule"] .terminal-workspace { --workspace-top-overlap: 0px; border: 0; }
 [data-tab-style="capsule"] #pane-area { overflow: visible; border-radius: 0; }
 [data-tab-style="capsule"] #pane-area::after { display: none; }
-[data-tab-style="capsule"] #panes:has(.pane) { padding: var(--terminal-card-gap); mask-image: none; }
+[data-tab-style="capsule"] #panes:has(.pane) { mask-image: none; }
 
-@media (orientation: portrait) {
-  .hbar:has(.shell-computer-picker) .shell-brand { display: none; }
+@container terminal-title (max-width: 480px) {
+  .terminal-tool .shell-brand, .terminal-tool .shell-brand + .dropdown::before { display: none; }
+  .terminal-tool .shell-brand + .dropdown { margin-inline-start: 0; }
 }
 
 .terminal-search {
@@ -976,7 +949,7 @@ html:has(.shell-view) { color-scheme: light; }
 .terminal-portrait-tile { display: flex; flex-direction: column; align-items: stretch; min-width: 0; padding: 0; }
 .terminal-portrait-picture {
   position: relative; display: grid; place-items: center; aspect-ratio: 3 / 4; overflow: hidden;
-  border: 1px solid var(--line-strong); border-radius: var(--r-box); background: var(--shell-screen); color: var(--dark-quiet);
+  border: 1px solid var(--line-strong); border-radius: var(--r-box); background: var(--terminal-screen); color: var(--dark-quiet);
 }
 .terminal-portrait-tile[aria-current="true"] .terminal-portrait-picture { outline: 2px solid var(--accent); outline-offset: 2px; }
 .terminal-portrait-picture > pre {
@@ -985,9 +958,10 @@ html:has(.shell-view) { color-scheme: light; }
 }
 .terminal-portrait-picture > span { display: grid; place-items: center; gap: var(--s2); padding: var(--s2); font-size: var(--fs-caption); }
 .terminal-portrait-caption { display: flex; align-items: center; gap: var(--s2); min-width: 0; padding-inline: calc(var(--s1) / 2); text-align: start; font-size: var(--fs-item); }
-.terminal-portrait-caption .sidebar-app-icon { width: var(--h-inline-icon); height: var(--h-inline-icon); --row-fill: var(--ground); }
-.terminal-portrait-caption .sidebar-badge { width: 10px; height: 10px; }
-.terminal-portrait-caption .sidebar-badge :is(svg, .terminal-progress) { width: 6px; height: 6px; }
+:is(.terminal-portrait-caption, .terminal-portrait-switch-menu) .sidebar-app-icon { width: var(--h-inline-icon); height: var(--h-inline-icon); }
+.terminal-portrait-caption .sidebar-app-icon { --row-fill: var(--ground); }
+:is(.terminal-portrait-caption, .terminal-portrait-switch-menu) .sidebar-badge { width: 10px; height: 10px; }
+:is(.terminal-portrait-caption, .terminal-portrait-switch-menu) .sidebar-badge :is(svg, .terminal-progress) { width: 6px; height: 6px; }
 .terminal-portrait-overview-footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2);
   padding: var(--s2) var(--s3) max(var(--s2), env(safe-area-inset-bottom) - var(--s3));
 }

@@ -10,7 +10,7 @@ import { FilesView } from '../views/session/files-view.js';
 import { Progress } from '../ui/progress.js';
 import { TerminalOffers } from '../views/session/terminal-offers.js';
 
-export function terminalFiles({ source, root, computer, width, saveWidth, signal, changed }) {
+export function terminalFiles({ source, root, isPortrait, computer, width, saveWidth, signal, changed }) {
   const tag = computerTag();
   const close = h('button', { class: 'btn on-dark icon inline', type: 'button', 'aria-label': t('common.close'), onclick: hide }, svg(ICONS.closeThin));
   const content = h('div', { class: 'shell-files-content' });
@@ -21,7 +21,7 @@ export function terminalFiles({ source, root, computer, width, saveWidth, signal
     h('span', { class: 'sidebar-app-icon', 'aria-hidden': 'true' }, svg(ICONS.folder)),
     h('span', { class: 'pane-identity' }, h('span', { class: 'pane-title' }, t('files.label'))));
   const pageHead = pageBar({ title: t('files.label') });
-  fullPage(false);
+  layoutChanged();
   byId('pane-area').append(panel);
   const stack = h('div', { class: 'stack shell-notes' });
   root.append(stack);
@@ -42,7 +42,8 @@ export function terminalFiles({ source, root, computer, width, saveWidth, signal
     finish: saveWidth,
   });
 
-  function fullPage(on) {
+  function layoutChanged() {
+    const on = isPortrait();
     if (on) delete panel.dataset.surface;
     else panel.dataset.surface = 'dark';
     close.className = on ? 'btn text icon plain' : 'btn on-dark icon inline';
@@ -65,6 +66,7 @@ export function terminalFiles({ source, root, computer, width, saveWidth, signal
     files = new FilesView({ device: link.device, transfers, connected, hasCap: (cap) => link.channel?.caps?.has(cap) });
     const entry = { link, files, transfers };
     entry.offers = new TerminalOffers({ blocked: () => !connected(), files: () => files, device: link.device, stack, note: notify,
+      here: () => link.device.here, numberFor: (wire) => link.channel.rows?.find(({ id }) => id === wire)?.number,
       openFiles: (path, options) => { const result = files.open(path, options); show(entry); return result; },
       visible: () => active === entry });
     views.set(link, entry);
@@ -127,7 +129,7 @@ export function terminalFiles({ source, root, computer, width, saveWidth, signal
   return {
     notify, hide, get openPanel() { return !panel.hidden; },
     // Beside terminals it is a card in their colours, alone on the page it follows the theme.
-    fullPage,
+    layoutChanged,
     access: (computer) => { const link = source.link(computer); return link && view(link); },
     refresh() {
       for (const entry of views.values()) {
@@ -142,7 +144,7 @@ export function terminalFiles({ source, root, computer, width, saveWidth, signal
       void ready(entry).then(async (connected) => {
         if (!connected || active !== entry || openRequest !== request) return;
         try {
-          const resolved = await entry.offers.resolveTerminalPath(row.number, '.');
+          const resolved = await entry.offers.resolveTerminalPath(row.wire, '.');
           if (active === entry && openRequest === request) await entry.files.open(resolved.dir.path);
         } catch (error) { if (active === entry && openRequest === request) entry.files.showNotice(fileErrorText(error)); }
       });
@@ -156,7 +158,7 @@ export function terminalFiles({ source, root, computer, width, saveWidth, signal
     async usePath(row, action, path) {
       const entry = view(source.link(row.computer));
       const { signal } = entry.offers.scope;
-      if (await ready(entry) && !signal.aborted) await entry.offers.useTerminalPath(action, row.number, path);
+      if (await ready(entry) && !signal.aborted) await entry.offers.useTerminalPath(action, row.wire, path);
     },
     destroy() { for (const entry of views.values()) remove(entry); },
   };

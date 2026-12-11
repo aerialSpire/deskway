@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyLayout, leaves, paneDivider, paneInDirection, reduceLayout } from '../../web/static/js/ui/terminal/shell/layout.js';
-import { chord, defaults, preferences, shellSelection, shortcutFor } from '../../web/static/js/ui/terminal/shell/settings.js';
+import { chord, defaults, preferences, savedPreferences, shellSelection, shortcutFor } from '../../web/static/js/ui/terminal/shell/settings.js';
 import { toggleFold } from '../../web/static/js/ui/terminal/terminal-groups.js';
-import { firstLayout, sidebarScope, terminalComputer } from '../../web/static/js/terminals/layout.js';
+import { firstLayout, sidebarScope, terminalTargets } from '../../web/static/js/terminals/layout.js';
 import { groupId } from '../../web/static/js/terminals/terminal-ids.js';
 
 test('external shells append without focus and busy panes return after their tab closes', () => {
@@ -89,28 +89,44 @@ test('moving to a new tab keeps tab IDs unique even when the original tab keeps 
   assert.equal(reordered.selected, reordered.tabs.at(-1).id);
 });
 
-test('settings normalize recorded shortcuts and fall back to the shipped font', () => {
-  for (const [mac, edit, key] of [[false, 'Ctrl+Shift', { ctrlKey: true, shiftKey: true }], [true, 'Meta', { metaKey: true }]]) {
+test('both sets of default shortcuts use distinct chords in keyboard order', () => {
+  for (const mac of [false, true]) {
+    const { bindings } = defaults(mac);
+    const options = { mac };
+    assert.equal(new Set(Object.values(bindings)).size, Object.keys(bindings).length);
+    for (const [action, binding] of Object.entries(bindings)) {
+      const keys = binding.split('+');
+      const event = { code: keys.at(-1), ctrlKey: keys.includes('Ctrl'), altKey: keys.includes('Alt'),
+        shiftKey: keys.includes('Shift'), metaKey: keys.includes('Meta') };
+      assert.equal(chord(event), binding, action);
+      assert.equal(shortcutFor(event, bindings, options), action);
+    }
+  }
+});
+
+test('settings save only changed shortcuts and fall back to the shipped font', () => {
+  for (const mac of [false, true]) {
     const original = defaults(mac);
     assert.equal(original.family, null);
     assert.equal(original.size, 12);
     assert.equal(preferences({ family: 'A Mono' }, mac, ['A Mono']).family, 'A Mono');
     assert.equal(preferences({ size: 19 }, mac, ['A Mono']).size, 19);
-    assert.equal(chord({ ...key, code: 'KeyF' }), edit + '+KeyF');
-    assert.equal(original.bindings.search, edit + '+KeyF');
-    assert.equal(original.bindings.move_tab_left, 'Ctrl+Shift+PageUp');
-    assert.equal(original.bindings.move_tab_right, 'Ctrl+Shift+PageDown');
-    assert.equal(chord({ ...key, code: 'KeyF', isComposing: true }), '');
-    const old = { family: 'Removed', expandedGroups: ['ws:home'], bindings: { right: 'Alt+Shift+KeyD', search: original.bindings.new_tab } };
+    assert.equal(chord({ ctrlKey: true, code: 'KeyF', isComposing: true }), '');
+    const old = { family: 'Removed', expandedGroups: ['ws:home'], bindings: { search: 'Ctrl+KeyX' } };
     const restored = preferences(old, mac, ['A Mono']);
     assert.equal(restored.family, null);
     assert.deepEqual(restored.foldedGroups, []);
     assert.equal(Object.hasOwn(restored, 'expandedGroups'), false);
-    assert.equal(restored.bindings.right, old.bindings.right);
-    assert.equal(restored.bindings.search, old.bindings.search);
-    assert.equal(restored.bindings.new_tab, null);
-    assert.equal(restored.bindings.next_tab, original.bindings.next_tab);
-    assert.equal(preferences({ bindings: restored.bindings }, mac, []).bindings.new_tab, null);
+    assert.deepEqual(restored.bindings, original.bindings);
+    restored.bindings.search = 'Ctrl+KeyX';
+    restored.bindings.right = null;
+    const saved = savedPreferences(restored, mac);
+    assert.equal(Object.hasOwn(saved, 'bindings'), false);
+    assert.deepEqual(saved.shortcuts, { right: null, search: 'Ctrl+KeyX' });
+    assert.deepEqual(preferences(saved, mac, []), restored);
+    const conflict = preferences({ shortcuts: { search: original.bindings.new_tab } }, mac, []);
+    assert.equal(conflict.bindings.search, original.bindings.new_tab);
+    assert.equal(conflict.bindings.new_tab, null);
   }
   const ids = Array.from({ length: 257 }, (_, id) => `ws:${id}`);
   const { foldedGroups } = preferences({ foldedGroups: ids }, false, []);
@@ -129,12 +145,23 @@ test('saved physical shortcuts take priority over the alternative font size keys
     assert.equal(shortcutFor(plus, bindings), 'larger');
     assert.equal(shortcutFor(keypadPlus, bindings), 'larger');
     assert.equal(shortcutFor(keypadMinus, bindings), 'smaller');
-    const saved = { bindings: { copy: chord(plus), paste: chord(keypadPlus), search: chord(keypadMinus) } };
+    const saved = { shortcuts: { copy: chord(plus), paste: chord(keypadPlus), search: chord(keypadMinus) } };
     const restored = preferences(saved, mac, []).bindings;
     assert.equal(shortcutFor(plus, restored), 'copy');
     assert.equal(shortcutFor(keypadPlus, restored), 'paste');
     assert.equal(shortcutFor(keypadMinus, restored), 'search');
     assert.equal(shortcutFor({ ...modifiers, code: 'Equal', key: '=' }, restored), 'larger');
+  }
+});
+
+test('Mac tab alternatives yield to exact shortcuts and respect browser reservations', () => {
+  const options = { mac: true };
+  const { bindings } = defaults(true);
+  for (const [shiftKey, action] of [[false, 'next_tab'], [true, 'previous_tab']]) {
+    const event = { code: 'Tab', ctrlKey: true, shiftKey };
+    assert.equal(shortcutFor(event, bindings, options), action);
+    assert.equal(shortcutFor(event, { ...bindings, copy: chord(event) }, options), 'copy');
+    assert.equal(shortcutFor(event, bindings, { ...options, works: (key) => key !== chord(event) }), undefined);
   }
 });
 
@@ -176,16 +203,27 @@ test('the controller starts with the most recently used free terminal and does n
   assert.deepEqual(reduceLayout(chosen, { type: 'reconcile', rows: rows.slice(2), adopt: false }), emptyLayout());
 });
 
-test('computer selection scopes the sidebar and splits and groups keep their own computer', () => {
-  const computers = [{ id: 'a', ready: true }, { id: 'b', ready: true }, { id: 'off', ready: false }];
+test('new terminals can target ready computers in scope or the computer named by an action', () => {
+  const computers = ['a', 'b', 'off', 'locked', 'loading'].map((id, i) => ({
+    id, state: { state: ['ready', 'ready', 'offline', 'locked', 'connecting'][i] },
+  }));
   const pane = { computer: 'a' };
   const group = { computer: 'b', id: groupId('b', 'group') };
-  const target = (options) => terminalComputer({ pane, computers, ...options });
-  assert.equal(target({ scope: 'b' }), 'b');
-  assert.equal(target({ scope: 'b', direction: 'right' }), 'a');
-  assert.equal(target({ group: group.id, scope: 'a' }), 'b');
-  assert.equal(target({ scope: 'off' }), undefined);
-  assert.equal(target({ scope: null }), 'a');
+  for (const [request, expected] of [
+    [{ scope: null }, ['a', 'b']],
+    [{ scope: 'b', pane, direction: 'right' }, ['b']],
+    [{ scope: null, pane, direction: 'down' }, ['a', 'b']],
+    [{ scope: 'a', group: group.id }, ['b']],
+    [{ scope: 'a', computer: 'b' }, ['b']],
+    [{ scope: 'a', group: 'invalid' }, []],
+    [{ scope: 'off' }, []],
+    [{ scope: null, computer: 'locked' }, ['locked']],
+    [{ scope: 'locked' }, []],
+    [{ scope: null, computers: computers.slice(1) }, ['b']],
+    [{ scope: null, computers: computers.slice(2) }, []],
+  ]) {
+    assert.deepEqual(terminalTargets({ computers, ...request }).map(({ id }) => id), expected);
+  }
   assert.deepEqual(sidebarScope('b', computers, [pane], [group]), [{ id: 'b', rows: [], groups: [group] }]);
-  assert.deepEqual(sidebarScope(null, computers, [pane], [group]).map(({ id }) => id), ['a', 'b', 'off']);
+  assert.deepEqual(sidebarScope(null, computers, [pane], [group]).map(({ id }) => id), computers.map(({ id }) => id));
 });

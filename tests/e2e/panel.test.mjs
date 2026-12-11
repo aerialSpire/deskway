@@ -366,10 +366,9 @@ export const area = {
         h.check('panel: confirmed, the host is told to sign out', JSON.stringify(await sent()) === JSON.stringify([{ cmd: 'leave' }]), JSON.stringify(await sent()));
       }
 
-      // AI clients here: the line says who controls this computer now (with "Disconnect"), that they
-      // may (with "Stop AI control"), or that they were stopped here; the button asks the host to stop them.
+      // The AI row shows who is connected and offers Stop AI control while AI is enabled.
       for (const [name, s, line, stop] of [
-        ['ai-working', { ai_client: 'Claude Code', ai_state: 'on' }, t['panel.ai_using'].replace('{name}', 'Claude Code'), t['overlay.disconnect']],
+        ['ai-working', { ai_sessions: [{ id: 'a1', name: 'Claude Code', since: 1 }], ai_state: 'on' }, t['panel.ai_using'].replace('{name}', 'Claude Code'), t['panel.stop_ai']],
         ['ai-allowed', { ai_state: 'on' }, t['panel.ai_on'], t['panel.stop_ai']],
         ['ai-stopped', { ai_state: 'stopped' }, t['panel.ai_stopped'], ''],
         ['ai-off', { ai_state: 'off' }, '', ''],
@@ -382,13 +381,13 @@ export const area = {
           await p.shot(`panel-${lang}-${name}`, 380, 700);
         }
       }
-      await render(base({ ai_client: 'Claude Code', ai_state: 'on' }));
+      await render(base({ ai_sessions: [{ id: 'a1', name: 'Claude Code', since: 1 }], ai_state: 'on' }));
       await clearSent();
       await render(base({ ai_state: 'stopped', ai_stop_save_failed: true }));
       h.check(`panel ${lang}: a failed Stop save warns that it may be lost after restart`, await p.eval(`
         !document.querySelector('#ai-stop-warning').hidden &&
         document.querySelector('#ai-stop-warning').textContent === ${lit(t['panel.ai_stop_save_failed'])}`));
-      await render(base({ ai_client: 'Claude Code', ai_state: 'on' }));
+      await render(base({ ai_sessions: [{ id: 'a1', name: 'Claude Code', since: 1 }], ai_state: 'on' }));
       await p.eval(`document.querySelector('#stop-ai').click()`);
       h.check(`panel ${lang}: Stop AI control asks the host to stop AI clients`, (await sent()).some((m) => m.cmd === 'stop-ai'), JSON.stringify(await sent()));
 
@@ -452,18 +451,17 @@ export const area = {
 
       await h.dropContext(p);
 
-      // The on-screen strip (overlay.html): who controls this computer, a person and an AI
-      // client each with their own way to end it.
+      // The on-screen strip names the controllers and offers a Stop AI control button.
       const o = await h.contextPage({ lang: null });
       await o.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.ipc = { postMessage: (m) => (window.__sent = window.__sent || []).push(JSON.parse(m)) }; window.I18N = ${JSON.stringify({ lang, dict: HOST_TEXTS[lang] })};` });
       await o.metrics(900, 120, false, 1);
       await o.send('Page.navigate', { url: fixtures.hostUrl('overlay', lang).href });
       await o.until(`typeof window.setState === 'function'`, `${lang}: the strip`);
       const long = 'Upstairs study room laptop with a very long device name';
-      for (const [name, s] of [['person', { person: 'Windows PC · Chrome', ai: null }], ['ai', { person: null, ai: 'Claude Code' }], ['both', { person: 'Windows PC · Chrome', ai: 'Claude Code' }], ['long', { person: long, ai: long }]]) {
-        await o.eval(`(() => { window.setState(${JSON.stringify(s)}); return true; })()`);
+      for (const [name, s] of [['person', { person: 'Windows PC · Chrome', ai: [] }], ['ai', { person: null, ai: [{ name: 'Claude Code' }] }], ['both', { person: 'Windows PC · Chrome', ai: [{ name: 'Claude Code' }] }], ['long', { person: long, ai: [{ name: long }] }]]) {
+        await o.eval(`(() => { window.setState(${lit(s)}); return true; })()`);
         const shown = await o.eval(`JSON.stringify({ text: document.querySelector('#person').hidden ? '' : document.querySelector('#text').textContent, ai: document.querySelector('#ai-row').hidden ? '' : document.querySelector('#ai').textContent, end: !document.querySelector('#person').hidden, stop: !document.querySelector('#ai-row').hidden })`).then(JSON.parse);
-        const want = { text: s.person ? t['overlay.controlling'].replace('{name}', s.person) : '', ai: s.ai ? t['overlay.ai'].replace('{name}', s.ai) : '', end: !!s.person, stop: !!s.ai };
+        const want = { text: s.person ? t['overlay.controlling'].replace('{name}', s.person) : '', ai: s.ai.length ? t['overlay.ai'].replace('{name}', s.ai[0].name) : '', end: !!s.person, stop: !!s.ai.length };
         h.check(`strip ${lang}: ${name}: who is named, each in a row of their own with their way to end it`, JSON.stringify(shown) === JSON.stringify(want), JSON.stringify(shown));
         h.check(`strip ${lang}: ${name}: at most 560 wide, names give way to the buttons, the buttons whole and in one column`, await o.eval(`(() => {
           const bar = document.querySelector('#bar').getBoundingClientRect();

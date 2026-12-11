@@ -130,7 +130,7 @@ test('channels, messages, directions and fields', () => {
   }
 });
 
-test('device lists accept vitals and hosts without them', () => {
+test('device lists accept vitals and AI sessions', () => {
   const check = (device) => proto.validate('signaling.browser', { type: 'devices', devices: [device] }, { strict: true });
   const device = { ...object(def.types.Device.fields, false), version: proto.MIN_VERSION };
   assert.equal(check(device), null);
@@ -139,6 +139,12 @@ test('device lists accept vitals and hosts without them', () => {
   assert.equal(check({ ...current, vitals: stats }), null);
   assert.equal(check({ ...current, vitals: { ...stats, rtt: 0 } }), null);
   assert.notEqual(check({ ...current, vitals: { ...stats, rtt: '12' } }), null);
+  const ai = { state: 'on', admin: false, ts: 1 };
+  const sessions = ['Claude', 'Cursor', 'Codex', 'Assistant'].map((name, i) => ({ name, since: i + 1 }));
+  for (const count of [0, 1, 2, 4]) {
+    assert.equal(check({ ...current, ai: { ...ai, sessions: sessions.slice(0, count) } }), null);
+  }
+  assert.notEqual(check({ ...current, ai: { ...ai, name: 'Claude' } }), null);
 });
 
 test('the file manager accepts neighbor results without the request fields', () => {
@@ -156,7 +162,7 @@ test('the file manager accepts neighbor results without the request fields', () 
 
 test('device lists accept a detached terminal with and without a last holder at the computer', () => {
   const device = object(def.types.Device.fields, false);
-  const terminal = { id: 2, since: 123, attached: false, name: 'This computer', left: 456 };
+  const terminal = { id: 2, number: 1, since: 123, attached: false, name: 'This computer', left: 456 };
   for (const status of [terminal, { ...terminal, here: true }]) {
     assert.equal(proto.validate('signaling.browser', { type: 'devices', devices: [{ ...device, terminals: [status] }] }, { strict: true }), null);
   }

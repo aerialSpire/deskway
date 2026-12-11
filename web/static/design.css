@@ -113,7 +113,7 @@
   --surface: #FFFFFF;
   --frame: #E7E9EC;
   --screen: #1E2226;
-  --shell-screen: #0E1116;
+  --terminal-screen: #0E1116;
   --shell-black: #131619;
   --shell-gutter: var(--shell-black);
   --shell-group-surface: #F4F5F7;
@@ -367,7 +367,7 @@ button { cursor: pointer; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--s2);
   min-height: var(--btn-h, var(--h-control)); padding: 0 var(--btn-pad, var(--s4)); border: 1px solid var(--line-strong); border-radius: var(--r-control);
-  background: var(--surface); color: var(--ink); font-weight: 400; line-height: var(--lh-tight); text-align: center; text-decoration: none;
+  background: var(--btn-face, var(--surface)); color: var(--ink); font-weight: 400; line-height: var(--lh-tight); text-align: center; text-decoration: none;
 }
 .btn.primary { border-color: transparent; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-button); }
 .btn.text { border-color: transparent; background: transparent; color: var(--btn-text, var(--quiet)); font-weight: var(--w-text); }
@@ -418,10 +418,9 @@ button { cursor: pointer; }
 /* In a floating capsule: round, and filled when chosen. A dot only shows which page is open. */
 .btn.capsule { border-radius: var(--r-capsule); }
 .btn.capsule[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
-.btn.on-dark.capsule[aria-pressed="true"] { background: var(--dark-key); }
 .btn.text.page-dot { background: transparent; }
 /* An icon that answers with its colour alone: its whole size stays the target, without a block behind it. */
-.btn.icon.plain:is(:enabled, :enabled:active, [aria-expanded="true"]) { background: transparent; }
+.btn.plain:is(:enabled, :enabled:active, [aria-expanded="true"]) { background: transparent; }
 :where(:root:not([data-touch])) .btn.icon.plain:enabled:hover { background: transparent; color: var(--ink); }
 .btn.icon.plain:is(:enabled:active, [aria-expanded="true"]:not(.terminal-group-toggle)) { color: var(--accent); }
 
@@ -709,6 +708,13 @@ dialog.dialog::backdrop { background: var(--scrim); }
   /* Align the 12px icon with the content edge while keeping its compact hit target. */
   margin-inline-end: calc((var(--s3) - var(--h-compact)) / 2);
 }
+/* × on the title's line, its icon on the content's edge. */
+.overlay > .dialog { position: relative; }
+.dialog > .dialog-close {
+  position: absolute; inset-block-start: calc(var(--s5) + (var(--fs-subtitle) * var(--lh-tight) - var(--h-compact)) / 2);
+  inset-inline-end: calc(var(--s5) - (var(--h-compact) - var(--s3)) / 2);
+}
+.dialog:has(> .dialog-close) h2 { padding-inline-end: var(--h-compact); }
 .dialog p { margin-top: var(--s2); color: var(--quiet); }
 .dialog .fields { margin-top: var(--s4); gap: var(--s3); }
 /* A dialog makes room for an error only when there is one: it grows to say it. */
@@ -753,11 +759,14 @@ dialog.dialog::backdrop { background: var(--scrim); }
 }
 :is(.btn, .menu-item):active { --control-motion: var(--motion-press); }
 @media (pointer: coarse) {
-  .dialog-actions > .btn.compact { position: relative; }
-  .dialog-actions > .btn.compact::after { content: ""; position: absolute; inset: calc((var(--h-compact) - var(--h-control)) / 2 - 1px) 0; }
+  .dialog-actions > .btn.compact, .dialog-head > .dialog-close { position: relative; }
+  :is(.dialog-actions > .btn.compact, .dialog-close)::after { content: ""; position: absolute; inset: calc((var(--h-compact) - var(--h-control)) / 2 - 1px) 0; }
 }
 .dialog-status { flex: 1; min-width: 0; }
 .dialog .dialog-status .note { margin-block-start: 0; }
+.choice-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--s3); }
+.choice-dialog > .list { overflow-y: auto; }
+.choice-dialog > .dialog-actions { margin-block-start: 0; }
 .dialog { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 
 /* ---- Menu: drops from the button that opens it, aligned to its right edge ---- */
@@ -770,7 +779,7 @@ dialog.dialog::backdrop { background: var(--scrim); }
   padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-menu);
 }
 .menu.point-menu, .menu.terminal-group-menu[popover], .menu.submenu { position: fixed; inset: auto; margin: 0; overflow: auto; }
-.menu-item[role="menuitemradio"] > svg { flex: none; }
+.menu-item:is([role="menuitemradio"], [role="menuitemcheckbox"]) > svg { flex: none; }
 .menu-item {
   display: block; width: 100%; min-height: var(--h-row); padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-control);
   background: transparent; color: inherit; text-align: left; line-height: var(--lh-tight);
@@ -783,7 +792,7 @@ dialog.dialog::backdrop { background: var(--scrim); }
 .menu-item.danger { color: var(--danger); }
 :where(:root:not([data-touch])) .menu-item.danger:enabled:hover { background: var(--danger-soft); }
 /* A checked choice in a menu (the language): its words, then the mark in the accent. */
-.menu-item[role="menuitemradio"] { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.menu-item:is([role="menuitemradio"], [role="menuitemcheckbox"]) { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .menu-item[aria-checked="true"] { font-weight: 400; }
 .menu-item[aria-checked="true"] svg { color: var(--accent); }
 .menu-item.submenu-trigger { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }

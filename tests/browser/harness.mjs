@@ -68,6 +68,26 @@ async function startBrowser(webgl) {
   };
 }
 
+export async function emulateTitleBar(page, { overlay, mac = false }) {
+  // CDP has no override for display-mode or the titlebar-area environment variables.
+  const { result: { identifier } } = await page.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: 'const originalMedia = window.matchMedia.bind(window); ' +
+      'window.testOverlay = Object.assign(new EventTarget(), { matches: ' + lit(overlay) + ' }); ' +
+      'window.matchMedia = (query) => query === "(display-mode: window-controls-overlay)" ? testOverlay : originalMedia(query); ' +
+      'Object.defineProperties(navigator, {' +
+      'userAgentData: { value: undefined }, platform: { value: ' + lit(mac ? 'MacIntel' : 'Win32') +
+      ' }, maxTouchPoints: { value: 0 } });',
+  });
+  return () => page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+}
+
+export async function insets(page, { x = 0, right, height }) {
+  await page.eval('const root = document.documentElement; ' +
+    'root.style.setProperty("--overlay-x", ' + lit(x + 'px') + '); ' +
+    'root.style.setProperty("--overlay-height", ' + lit(height + 'px') + '); ' +
+    'root.style.setProperty("--overlay-width", "calc(100vw - " + ' + lit((x + right) + 'px') + ' + ")");');
+}
+
 export async function launch(t, { webgl = false } = {}) {
   fixtureServer ??= serveFixtures();
   if (!browsers.has(webgl)) browsers.set(webgl, startBrowser(webgl));
@@ -105,8 +125,8 @@ export async function launch(t, { webgl = false } = {}) {
         const folders = new Set(groups?.filter(({ kind }) => kind === 'workspace').map(({ id }) => id));
         const folder = folders.values().next().value ?? home.id;
         folders.add(home.id);
-        const rows = list?.map(({ group = home.id, workspace_group = group, ...row }) =>
-          ({ ...row, group, workspace_group: folders.has(workspace_group) ? workspace_group : folder }));
+        const rows = list?.map(({ id, number = id, group = home.id, workspace_group = group, ...row }) =>
+          ({ ...row, id, number, group, workspace_group: folders.has(workspace_group) ? workspace_group : folder }));
         const definitions = rows?.some((row) => row.group === home.id || row.workspace_group === home.id) && !groups?.some(({ id }) => id === home.id)
           ? [...(groups ?? []), home] : groups;
         publish(rows, locked, epoch, definitions);
@@ -115,6 +135,13 @@ export async function launch(t, { webgl = false } = {}) {
   };
   return {
     page, loadHost,
+    async loadControllerWindows() {
+      await page.send('Page.bringToFront');
+      const visit = new URL('controller-windows.html', url).href;
+      const { result } = await page.send('Page.navigate', { url: visit });
+      assert.equal(result.errorText, undefined, result.errorText);
+      await page.until(`location.href === ${lit(visit)} && !!document.querySelector('[data-page=list]')`, 'My computers', 30000);
+    },
     async loadComponents({ lang, theme, width, height, touch }) {
       const visit = new URL('components.html', url);
       visit.searchParams.set('lang', lang);
@@ -149,10 +176,10 @@ export async function launch(t, { webgl = false } = {}) {
       await loadHost('terminal', lang, w, h, scale);
       await page.eval(`initShell({ fonts: ${lit(['Consolas', 'Cascadia Mono'])} })`);
     },
-    async load({ attach = false, lang = 'en', os = 'windows' } = {}) {
+    async load({ attach = false, lang = 'en', os = 'windows', touch = true } = {}) {
       // A new Preferences tab can leave this one hidden and xterm waiting to render.
       await page.send('Page.bringToFront');
-      await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+      await page.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
       const visit = new URL(url);
       visit.searchParams.set('run', ++loadNumber);
       if (lang !== 'en') visit.searchParams.set('lang', lang);
@@ -349,7 +376,7 @@ export async function hostWindow(t) {
   const connected = (link) => page.eval(`terminalConnected(${lit(link)})`);
   const bindTerminal = async (link, id) => {
     await connected(link);
-    for (const message of [{ t: 'bound', id, shell: 'Git Bash' }, { t: 'attach-ready', id }, { t: 'opened', id, replay: 0 }]) {
+    for (const message of [{ t: 'bound', id, number: id, shell: 'Git Bash' }, { t: 'attach-ready', id }, { t: 'opened', id, number: id, replay: 0 }]) {
       await page.eval(`terminalMessage(${lit(link)}, false, ${lit(lit(message))})`);
     }
     return link;

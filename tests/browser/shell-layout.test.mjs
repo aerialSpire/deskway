@@ -389,14 +389,16 @@ test('the host uses grouped shortcuts and keeps the split layout when zooming a 
     const clip = await page.eval(`(() => {
       const list = $('group-sidebar-scroll');
       const bottom = list.getBoundingClientRect().bottom;
-      for (const icon of list.querySelectorAll('.sidebar-app-icon > svg')) {
+      for (const icon of list.querySelectorAll('.sidebar-app-icon > img[src$="/terminal.svg"]')) {
         const { left, top, width, height } = icon.getBoundingClientRect();
         const y = Math.floor(top + height / 2);
         if (y > bottom - 75 && y < bottom - 3) return { x: Math.floor(left + width * .15), y, width: 1, height: 1, scale: 1 };
       }
     })()`);
     assert.ok(clip, 'a visible terminal icon intersects the bottom scroll hint');
-    assert.equal(await screenshotPixel(page, clip), 'rgb(33, 39, 46)', 'the scroll hint leaves the terminal icon visible');
+    const rgb = await screenshotPixel(page, clip);
+    assert.match(rgb, /^rgb\(\d+, \d+, \d+\)$/);
+    assert.ok(rgb.match(/\d+/g).every((channel) => Number(channel) < 64), 'the scroll hint leaves the dark terminal tile visible');
   };
 
   for (const isMac of [false, true]) {
@@ -463,7 +465,7 @@ test('the host uses grouped shortcuts and keeps the split layout when zooming a 
     assert.equal(await focusedId(), 2);
     await shown();
     await click(page, await centre(page, zoomButton));
-    await keys('Digit2', isMac ? { metaKey: true } : { ctrlKey: true, shiftKey: true });
+    await keys('Digit3', isMac ? { metaKey: true } : { ctrlKey: true, shiftKey: true });
     assert.deepEqual(await rendered(), [3]);
     assert.deepEqual(await page.eval(`(() => {
       document.querySelector('#tabs [data-tab-id="1"]').click();
@@ -472,11 +474,11 @@ test('the host uses grouped shortcuts and keeps the split layout when zooming a 
       return [surface.animationName, surface.backgroundImage === guide.backgroundImage, surface.pointerEvents];
     })()`), ['pane-switch-light', true, 'none']);
     assert.deepEqual(await rendered(), [1, 2]);
-    await keys('Digit2', isMac ? { metaKey: true } : { ctrlKey: true, shiftKey: true });
+    await keys('Digit3', isMac ? { metaKey: true } : { ctrlKey: true, shiftKey: true });
     await keys('KeyB', isMac ? { metaKey: true } : { ctrlKey: true, shiftKey: true });
     await page.until(`$('group-sidebar').offsetWidth === ${COMPACT_RAIL}`, 'collapsed sidebar at rest');
     assert.equal(await page.eval("$('group-sidebar-list').querySelectorAll('section').length"), 1);
-    assert.equal(await page.eval("document.querySelectorAll('#group-sidebar .sidebar-app-icon > :is(img, .sidebar-app-mark)').length"), 2);
+    assert.equal(await page.eval(`document.querySelectorAll('#group-sidebar .sidebar-app-icon > :is(img[src$="/claude-code.svg"], .sidebar-app-mark)').length`), 2);
     assert.equal(await page.eval(`(() => {
       const chip = document.querySelector('#group-sidebar .group-sidebar-chip');
       const tab = document.querySelector('#tabs .tab-icons');
@@ -531,12 +533,12 @@ test('the terminal view has a gray frame and only joins the left corner to the f
           sidebarGray: getComputedStyle($('group-sidebar')).backgroundColor === gray,
           frameWidth: [innerWidth - bounds.right, innerHeight - bounds.bottom],
           cardInsets: [pane.left - bounds.left, bounds.right - pane.right,
-            pane.top - title.getBoundingClientRect().bottom, bounds.bottom - pane.bottom],
+            pane.top - bounds.top, bounds.bottom - pane.bottom],
           tabFill: getComputedStyle(tab).backgroundColor, viewShadow: getComputedStyle(area, '::after').boxShadow };
       })()`);
       assert.ok(frame.frameWidth[0] > 0 && frame.frameWidth[0] === frame.frameWidth[1]);
       const [left, right, top, bottom] = frame.cardInsets;
-      // The view keeps the same visible inset around its cards on every side.
+      // The view keeps the same visible inset around its cards on every side. It paints over the title bar's last pixel.
       assert.ok([right, top, bottom].every((inset) => Math.abs(inset - left) < .03), frame.cardInsets.join(', '));
       assert.ok(frame.sidebarGray);
       assert.ok(frame.overlap > 0);
@@ -647,7 +649,7 @@ test('Native Shell tab layout', { timeout: 90000 }, async (t) => {
       await page.eval(how);
       const link = await openLink();
       await connected(link);
-      await page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify({ t: 'bound', id }))})`);
+      await page.eval(`terminalMessage(${lit(link)}, false, ${lit(lit({ t: 'bound', id, number: id }))})`);
     };
     const status = (...ids) => page.eval(`setTerminalStatus(${lit(ids.map((id) => ({ id, here: true, attached: true, since: 1, name: 'x' })))}, false, ${lit('epoch')})`);
     const cardLayout = () => page.eval(`(() => {
@@ -708,7 +710,7 @@ test('Native Shell tab layout', { timeout: 90000 }, async (t) => {
       // The gear stands with the window's buttons. Everything else shares the tabs' middle.
       const off = (selector, line) => [...bar.querySelectorAll(selector)].filter((item) =>
         Math.abs(centre(item.getBoundingClientRect()) - centre(line)) > .5).map((item) => item.id || item.tagName);
-      const offCentre = [...off('#gear, .window-buttons button', box), ...off('#brand, #brand svg, #tab-picker > button, #add', tab)];
+      const offCentre = [...off('#gear, .window-buttons button', box), ...off('#brand, #brand img, #tab-picker > button, #add', tab)];
       const inTab = [...bar.querySelectorAll('.tab-title, .tab button')].map((item) => item.getBoundingClientRect());
       const closeInsetMatches = [...bar.querySelectorAll('.tab')].every((item) => {
         const bounds = item.getBoundingClientRect();

@@ -1,5 +1,6 @@
 //! Samples PTY metadata without holding up output draining.
 
+use std::path::PathBuf;
 use std::sync::{mpsc::Receiver, Arc};
 use std::time::{Duration, Instant};
 
@@ -17,7 +18,7 @@ pub(super) struct Target {
 pub(super) struct Sample {
     pub terminal: TerminalSample,
     pub programs: Option<Vec<String>>,
-    pub cwd: Option<String>,
+    pub cwd: Option<PathBuf>,
 }
 
 pub(super) fn run(registry: &Shared, ready: Receiver<()>) {
@@ -34,8 +35,7 @@ pub(super) fn run(registry: &Shared, ready: Receiver<()>) {
             let mut sample = ProgramSample::default();
             let results = targets.into_iter().map(|target| {
                 let programs = target.programs.and_then(|source| source.programs(&mut sample));
-                let cwd = target.directory.and_then(|directory| directory.current_directory())
-                    .map(|cwd| cwd.to_string_lossy().into_owned());
+                let cwd = target.directory.and_then(|directory| directory.current_directory());
                 Sample { terminal: target.terminal, programs, cwd }
             }).collect();
             registry.apply_samples(revision, results);

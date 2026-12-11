@@ -243,7 +243,8 @@ impl Terminal {
     pub fn start<T>(mut c: Command, cols: u16, rows: u16, configure: impl FnOnce(&File) -> io::Result<T>) -> io::Result<(Self, T)> {
         let (master, slave) = open_pty(size(cols, rows))?;
         let output = configure(&master)?;
-        c.stdin(Stdio::from(slave.try_clone()?)).stdout(Stdio::from(slave.try_clone()?)).stderr(Stdio::from(slave)).env("TERM", "xterm-256color");
+        c.stdin(Stdio::from(slave.try_clone()?)).stdout(Stdio::from(slave.try_clone()?)).stderr(Stdio::from(slave))
+            .env("TERM", "xterm-256color").env("COLORTERM", "truecolor");
         // A session of its own with the terminal as its controlling one. Interactive shells
         // allocate separate process groups for their foreground and background jobs.
         unsafe {
@@ -321,6 +322,8 @@ pub(crate) fn browser_shells(
                 move || access(check.load(std::sync::atomic::Ordering::Acquire))
             };
             catalog()?.launch(preferred.as_deref(), start.as_deref().map(Path::new), &directories, allowed(unlocked.clone()), |entry, directory| {
+                // Process cwd sampling returns the physical path, including through symlinks such as /tmp.
+                let launch_directory = directory.canonicalize().unwrap_or_else(|_| directory.to_path_buf());
                 let mut command = prepare(interactive_launch(&entry.executable, directory));
                 command.env(crate::terminal_send::TOKEN_ENV, wire::crypto::hex(&token));
                 command.env(crate::terminal_send::LANG_ENV, crate::i18n::current().code());
@@ -329,12 +332,12 @@ pub(crate) fn browser_shells(
                 #[cfg(desktop_host)]
                 { pty.unlocked = unlocked.clone(); }
                 let child = pty.child.clone();
-                pty.directory = Some(Arc::new(directories.opened(directory.to_path_buf(), Arc::new(move || {
+                pty.directory = Some(Arc::new(directories.opened(launch_directory.clone(), Arc::new(move || {
                     let pid = child.lock().unwrap().as_ref()?.id();
                     cwd(pid as libc::pid_t)
                 }))));
                 pty.shell = Some(entry.choice.clone());
-                Ok(OpenedPty { pty: Box::new(pty), directory: directory.to_path_buf() })
+                Ok(OpenedPty { pty: Box::new(pty), directory: launch_directory })
             })
         }),
     }
@@ -393,6 +396,7 @@ struct Input {
     closed: bool,
     pending: Vec<u8>,
     offset: usize,
+    reply: bool,
 }
 
 struct PtyWriter {
@@ -413,7 +417,7 @@ impl PtyWriter {
                     // Serialize the nonblocking write with detach, including partial writes.
                     let mut input = input.lock().unwrap();
                     if input.pending.is_empty() || !allowed() {
-                        // Detach will discard this input and wake the writer.
+                        // Detach discards queued typing. Both input sources use the same writer.
                         false
                     } else {
                         match master.write(&input.pending[input.offset..]) {
@@ -463,24 +467,25 @@ impl PtyWriter {
     fn set_attached(&self, attached: bool) {
         let mut input = self.queue.lock().unwrap();
         input.attached = attached;
-        if !attached {
+        if !attached && !input.reply {
             input.pending.clear();
             input.offset = 0;
-            let _ = self.notify();
         }
+        let _ = self.notify();
     }
 
-    fn write(&self, bytes: &[u8]) -> io::Result<usize> {
+    fn write(&self, bytes: &[u8], reply: bool) -> io::Result<usize> {
         let mut input = self.queue.lock().unwrap();
         if input.closed {
             return Err(io::ErrorKind::BrokenPipe.into());
         }
-        if !input.attached || !input.pending.is_empty() {
+        if (!input.attached && !reply) || !input.pending.is_empty() {
             return Err(io::ErrorKind::WouldBlock.into());
         }
         let len = bytes.len().min(FRAME);
         self.notify()?;
         input.pending.extend_from_slice(&bytes[..len]);
+        input.reply = reply;
         Ok(len)
     }
 }
@@ -535,24 +540,28 @@ fn read_output(mut master: File, wake: UnixStream, status: mpsc::Receiver<io::Re
     });
 }
 
-impl Write for BrowserPty {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let result = self.input.as_ref().ok_or(io::ErrorKind::NotConnected)?.write(buf);
+impl BrowserPty {
+    fn write_input(&mut self, buf: &[u8], reply: bool) -> io::Result<usize> {
+        let result = self.input.as_ref().ok_or(io::ErrorKind::NotConnected)?.write(buf, reply);
         if result.as_ref().is_err_and(|error| error.kind() == io::ErrorKind::BrokenPipe)
             && self.child.lock().unwrap().as_ref().is_none_or(|child| exited(child.id() as libc::pid_t).unwrap_or(false))
         {
             return Err(io::ErrorKind::WouldBlock.into());
         }
-        if result.as_ref().is_ok_and(|&bytes| bytes > 0) {
+        if !reply && result.as_ref().is_ok_and(|&bytes| bytes > 0) {
             if let Some(directory) = &self.directory { directory.used(); }
         }
         result
     }
+}
 
+impl Write for BrowserPty {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> { self.write_input(buf, false) }
     fn flush(&mut self) -> io::Result<()> { Ok(()) }
 }
 
 impl Pty for BrowserPty {
+    fn write_reply(&mut self, bytes: &[u8]) -> io::Result<usize> { self.write_input(bytes, true) }
     #[cfg(desktop_host)]
     fn set_workspace_unlock(&mut self, unlocked: bool) {
         self.unlocked.store(unlocked, std::sync::atomic::Ordering::Release);
@@ -846,7 +855,7 @@ mod tests {
     #[test]
     fn browser_pty_keeps_raw_output_input_size_and_exit_status() {
         let mut command = Command::new("/bin/sh");
-        command.args(["-c", "stty -echo; printf '\\033[31mready\\033[0m\\n'; stty size; read -r line; stty size; printf '%s\\n' \"$line\"; exit 17"]);
+        command.env("COLORTERM", "inherited").args(["-c", "stty -echo; printf '\\033[31m%s %s\\033[0m\\n' \"$TERM\" \"$COLORTERM\"; stty size; read -r line; stty size; printf '%s\\n' \"$line\"; exit 17"]);
         let mut pty = BrowserPty::start(command, 24, 80, || true).unwrap();
         let (listener, events) = test_events();
         pty.listen(listener).unwrap();
@@ -856,7 +865,7 @@ mod tests {
         pty.set_attached(true);
         pty.write_all(b"last line\n").unwrap();
         assert_eq!(read_exit(&events, &mut output), 17);
-        assert_eq!(output, b"\x1b[31mready\x1b[0m\r\n24 80\r\n31 93\r\nlast line\r\n");
+        assert_eq!(output, b"\x1b[31mxterm-256color truecolor\x1b[0m\r\n24 80\r\n31 93\r\nlast line\r\n");
     }
 
     #[test]
@@ -890,7 +899,7 @@ mod tests {
         use std::sync::atomic::{AtomicBool, Ordering};
 
         let mut command = Command::new("/bin/sh");
-        command.args(["-c", "stty -echo; echo ready; read -r line; printf '%s\\n' \"$line\""]);
+        command.args(["-c", "stty -echo; echo ready; read -r reply; printf 'reply=%s\\n' \"$reply\"; read -r line; printf '%s\\n' \"$line\""]);
         let allowed = Arc::new(AtomicBool::new(true));
         let check = allowed.clone();
         let mut pty = BrowserPty::start(command, 24, 80, move || check.load(Ordering::Acquire)).unwrap();
@@ -898,6 +907,8 @@ mod tests {
         pty.listen(listener).unwrap();
         let mut output = Vec::new();
         read_until(&events, &mut output, b"ready\r\n");
+        assert_eq!(pty.write_reply(b"detached\n").unwrap(), b"detached\n".len());
+        read_until(&events, &mut output, b"reply=detached\r\n");
         pty.set_attached(true);
         allowed.store(false, Ordering::Release);
         pty.write_all(b"old attachment\n").unwrap();
@@ -906,7 +917,7 @@ mod tests {
         pty.set_attached(true);
         pty.write_all(b"current attachment\n").unwrap();
         assert_eq!(read_exit(&events, &mut output), 0);
-        assert_eq!(output, b"ready\r\ncurrent attachment\r\n");
+        assert_eq!(output, b"ready\r\nreply=detached\r\ncurrent attachment\r\n");
     }
 
     #[cfg(target_os = "linux")]

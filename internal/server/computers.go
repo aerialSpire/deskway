@@ -125,7 +125,7 @@ func (s *Server) deviceList(c *conn) []proto.Device {
 				d.Terminals = h.terminals
 				d.WorkspaceAccess = h.workspaceAccess
 			}
-			d.AI = aiView(d.AI, h.aiState, h.aiHolder)
+			d.AI = aiView(d.AI, h.aiState, h.aiSessions)
 		}
 		d.Displays = s.displays[d.ID]
 		d.Here = c.here[d.ID]
@@ -149,10 +149,9 @@ func (s *Server) deviceList(c *conn) []proto.Device {
 
 // aiView is AI clients on an online computer as its account sees it: the switch the server
 // keeps (signed), with what the computer itself says it allows now (stopped there, or a switch
-// it has not taken) and the AI client using it. Separate from the controller: an AI client is
-// beside the person, never someone to take over from.
-func aiView(sw *proto.AiView, state string, holder *proto.Holder) *proto.AiView {
-	if sw == nil && state == "" && holder == nil {
+// it has not taken) and the AI devices using it alongside the desk controller.
+func aiView(sw *proto.AiView, state string, holders []proto.Holder) *proto.AiView {
+	if sw == nil && state == "" && len(holders) == 0 {
 		return nil
 	}
 	v := proto.AiView{State: proto.AIOff}
@@ -162,8 +161,9 @@ func aiView(sw *proto.AiView, state string, holder *proto.Holder) *proto.AiView 
 	if state != "" {
 		v.State = state
 	}
-	if holder != nil {
-		v.Name, v.Since = holder.Name, holder.Since
+	v.Sessions = make([]proto.AiSession, 0, len(holders))
+	for _, h := range holders {
+		v.Sessions = append(v.Sessions, proto.AiSession{Name: h.Name, Since: h.Since})
 	}
 	return &v
 }

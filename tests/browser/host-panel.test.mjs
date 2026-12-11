@@ -144,13 +144,13 @@ test('Native panel, setup and overlay', { timeout: 90000 }, async (t) => {
       return left;
     };
     await loadHost('overlay', 'en', 560, 160);
-    await page.eval("setState({ person: 'Alex' })");
+    await page.eval("setState({ person: 'Alex', ai: [] })");
     const left = await inset('#person .warning svg', '#end');
     await page.eval("document.querySelector('#person .warning').click()");
     assert.equal(await page.eval("document.querySelector('#tip span').getBoundingClientRect().left"), left);
-    await page.eval("hideTip(); setState({ ai: 'Deskway' })");
+    await page.eval("hideTip(); setState({ ai: [{ name: 'Deskway' }] })");
     await inset('#ai-row .warning svg', '#stop-ai');
-    await page.eval("setState({ person: 'Alex', ai: 'Deskway' })");
+    await page.eval("setState({ person: 'Alex', ai: [{ name: 'Deskway' }] })");
     await inset('#person .warning svg', '#end');
     await inset('#ai-row .warning svg', '#stop-ai');
     await loadHost('transfer', 'en', 560, 160);
@@ -162,7 +162,7 @@ test('Native panel, setup and overlay', { timeout: 90000 }, async (t) => {
 
   await t.test('control strip labels fit at the narrow width', async () => {
     await loadHost('overlay', 'en', 560, 160);
-    await page.eval(`setState({ person: 'Alex'.repeat(80), ai: 'Deskway'.repeat(80) });
+    await page.eval(`setState({ person: 'Alex'.repeat(80), ai: [{ name: 'Deskway'.repeat(80) }] });
       setNote({ text: t('note.receiving.one', { n: 1, p: 40 }) });
       document.querySelector('#person .warning').click();
       document.fonts.ready.then(() => true)`);
@@ -237,12 +237,45 @@ test('Native panel, setup and overlay', { timeout: 90000 }, async (t) => {
     assert.ok(Math.abs(layout.languageCenter - layout.titleCenter) <= 0.5);
   });
 
+  await t.test('the panel and strip name 0, 1, 2 and 4 AI sessions in each language', async () => {
+    const ais = ['Claude', 'Codex', 'Cursor', 'Assistant'].map((name, i) => ({ id: 'ai' + i, name, since: i + 1 }));
+    for (const lang of LANGS) {
+      const dict = HOST_TEXTS[lang];
+      const words = (key, values) => dict[key].replace(/\{(\w+)\}/g, (_, k) => values[k]);
+      const names = ['', 'Claude', words('ai.names.two', { name: 'Claude', other: 'Codex' }),
+        words('ai.names.more', { name: 'Claude', n: 3 })];
+      await loadHost('panel', lang, 340, 700);
+      for (const [i, count] of [0, 1, 2, 4].entries()) {
+        const sessions = ais.slice(0, count);
+        await mountPanel({ ai_state: 'on', ai_sessions: sessions });
+        const expected = count ? words(count === 1 ? 'panel.ai_using' : 'panel.ai_using_many', { name: names[i] }) : dict['panel.ai_on'];
+        assert.deepEqual(await page.eval(`[ $('ai-line').textContent, $('ai-line').title,
+          $('stop-ai').textContent, ...[...$('ai-sessions').querySelectorAll('.text')].map(el => el.textContent) ]`),
+          [expected, sessions.map(({ name }) => name).join('\n'), dict['panel.stop_ai'], ...sessions.map(({ name }) => name)]);
+        if (count) {
+          await page.eval(`[...$('ai-sessions').querySelectorAll('button')].at(-1).click()`);
+          assert.deepEqual(await page.eval('bridge.at(-1)'), { cmd: 'disconnect-ai', id: sessions.at(-1).id });
+        }
+      }
+      await page.eval("$('stop-ai').click()");
+      assert.deepEqual(await page.eval('bridge.at(-1)'), { cmd: 'stop-ai' });
+      await loadHost('overlay', lang, 560, 180);
+      for (const [i, count] of [0, 1, 2, 4].entries()) {
+        const sessions = ais.slice(0, count);
+        await page.eval(`setState(${lit({ ai: sessions })})`);
+        assert.deepEqual(await page.eval("[$('ai-row').hidden, $('ai').textContent, $('ai').title]"),
+          [count === 0, count ? words(count === 1 ? 'overlay.ai' : 'overlay.ai_many', { name: names[i] }) : '',
+            sessions.map(({ name }) => name).join('\n')]);
+      }
+    }
+  });
+
   await t.test('the panel header alone sets the distance to whatever shows first under it', async () => {
     await loadHost('panel', 'en', 380, 700);
     const running = { service: true, service_running: true, service_checked: true };
     const states = {
       'signed out': { enrolled: false, online: false },
-      'AI client': { ...running, ai_client: 'Claude Code', ai_allowed: true },
+      'AI client': { ...running, ai_sessions: [{ id: 'ai1', name: 'Claude Code', since: 1 }], ai_state: 'on' },
       'workspace session': { ...running, workspaces: [{ id: 'w1', name: 'Laptop' }] },
       'remote off': { ...running, remote_access: false },
       'service stopped': { ...running, service_running: false },
@@ -377,7 +410,7 @@ test('Native panel, setup and overlay', { timeout: 90000 }, async (t) => {
     await assertFixtureInput();
 
     await loadHost('overlay', 'en', 560, 180);
-    await page.eval(`setState(${lit({ person: 'Alex', ai: 'Deskway' })})`);
+    await page.eval(`setState(${lit({ person: 'Alex', ai: [{ name: 'Deskway' }] })})`);
     await assertUiText('#text');
     await assertUiText('#ai');
     await loadHost('transfer', 'en', 560, 180);

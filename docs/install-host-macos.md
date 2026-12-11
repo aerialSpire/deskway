@@ -20,7 +20,7 @@ You need:
    **`DeskwayHost-macos-universal.dmg`** from its **Assets** list. (The `deskway-macos-arm64` and
    `deskway-macos-x64` files there are the AI client programs, not the host.)
 2. Open the DMG and drag **Deskway.app** into **Applications**.
-3. Open Deskway from Applications. The Host app icon is a white tile with a three-colour D.
+3. Open Deskway from Applications. Look for the dark tile with the glass phone and lens.
 
 The release app is ad-hoc signed, not notarized by Apple. If macOS says it can't verify the app,
 open **System Settings → Privacy & Security**, find the message about Deskway near the bottom, and
@@ -149,7 +149,8 @@ Open **Terminal** on the computer’s page to choose a running shell or start on
 During a session, open the [session panel](overview.md#session-panel) to choose a terminal or
 switch views. See [Terminal](overview.md#terminal) for shell selection and the starting folder.
 While the screen is locked, enter the signed-in local macOS account’s password in Terminal
-or Files to use them in the current browser session. The screen stays locked. Kept terminals
+or Files. The screen stays locked. This device can reconnect with the same Deskway login
+without entering the password again until the Mac is unlocked. Kept terminals
 continue to run, and interrupted transfers can resume on the same page. Switching users
 ends workspace access. Logging out ends the host and its terminals.
 A computer set to view only offers desktop viewing.
@@ -163,6 +164,11 @@ and lets you adjust text size, change shortcuts, and restore defaults.
 Drag a tab along the strip to change its saved position. Hold it near an edge to scroll through
 more tabs, or press **Esc** to return it to its original position. **Ctrl+Shift+Page Up** and
 **Ctrl+Shift+Page Down** move the selected tab one position left or right.
+
+**Command+W** closes the focused pane, **Option+Command+W** closes its tab, and
+**Shift+Command+W** closes the Shell window. **Ctrl+Tab** and **Ctrl+Shift+Tab** also switch to
+the next or previous tab. Use **Command+J** for the next waiting terminal, **Command+Home** and
+**Command+End** to scroll to the top or bottom, and **Command+A** to select all terminal text.
 
 When more than one shell is available, **New terminals use** in **Settings** changes the shell for new tabs and panes.
 

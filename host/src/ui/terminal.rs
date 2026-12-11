@@ -50,6 +50,7 @@ fn asset(path: &str) -> Option<Asset> {
         "/shell.css" => ("text/css", include_bytes!("../../../web/static/shell.css")),
         "/js/ui/terminal/shell/terminal-icons/claude-code.svg" => ("image/svg+xml", include_bytes!("../../../web/static/js/ui/terminal/shell/terminal-icons/claude-code.svg")),
         "/js/ui/terminal/shell/terminal-icons/codex.svg" => ("image/svg+xml", include_bytes!("../../../web/static/js/ui/terminal/shell/terminal-icons/codex.svg")),
+        "/js/ui/terminal/shell/terminal-icons/terminal.svg" => ("image/svg+xml", include_bytes!("../../../web/static/js/ui/terminal/shell/terminal-icons/terminal.svg")),
         "/vendor/xterm.css" => ("text/css", include_bytes!("../../../web/static/vendor/xterm.css")),
         "/vendor/xterm.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/xterm.mjs")),
         "/vendor/addon-search.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/addon-search.mjs")),
@@ -58,6 +59,8 @@ fn asset(path: &str) -> Option<Asset> {
         "/js/proto.js" => ("text/javascript", include_bytes!("../../../web/static/js/proto.js")),
         "/js/ui/terminal/terminal-groups.js" => ("text/javascript", include_bytes!("../../../web/static/js/ui/terminal/terminal-groups.js")),
         "/js/ui/terminal/terminal-emulator.js" => ("text/javascript", include_bytes!("../../../web/static/js/ui/terminal/terminal-emulator.js")),
+        "/js/ui/terminal/terminal-keys.js" => ("text/javascript", include_bytes!("../../../web/static/js/ui/terminal/terminal-keys.js")),
+        "/js/ui/keyboard-layout.js" => ("text/javascript", include_bytes!("../../../web/static/js/ui/keyboard-layout.js")),
         "/js/ui/split-divider.js" => ("text/javascript", include_bytes!("../../../web/static/js/ui/split-divider.js")),
         "/js/ui/scroll-sideways.js" => ("text/javascript", include_bytes!("../../../web/static/js/ui/scroll-sideways.js")),
         "/js/ui/terminal/terminal-clipboard.js" => ("text/javascript", include_bytes!("../../../web/static/js/ui/terminal/terminal-clipboard.js")),
@@ -133,7 +136,7 @@ mod tests {
         }
         assert!(seen.contains("/js/ui/terminal/shell/workspace.js") && seen.contains("/js/ui/terminal/terminal-path.js"));
         assert_eq!(page_asset("", Some(asset), "/shell.css").headers()["Content-Type"], "text/css; charset=utf-8");
-        for icon in ["claude-code", "codex"] {
+        for icon in ["claude-code", "codex", "terminal"] {
             let path = format!("/js/ui/terminal/shell/terminal-icons/{icon}.svg");
             assert_eq!(page_asset("", Some(asset), &path).headers()["Content-Type"], "image/svg+xml", "{path}");
         }

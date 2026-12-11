@@ -32,7 +32,7 @@ To build it yourself instead, see [Building from source](#building-from-source).
 3. The installer installs and starts the system service, then shows **Installation complete**.
    Click **Done**.
 
-Deskway Host now starts with Windows. Look for the white tile with the three-colour D in the
+Deskway Host starts with Windows. Look for the dark tile with the glass phone and lens in the
 notification area (system tray).
 
 If the panel disconnects, all remote sessions end. The Deskway agent tries up to three times to
@@ -99,7 +99,8 @@ Open **Terminal** on the computer’s page to choose a running shell or start on
 During a session, open the [session panel](overview.md#session-panel) to choose a terminal or
 switch views. See [Terminal](overview.md#terminal) for shell selection and the starting folder.
 While Windows is locked, open Terminal or Files and enter the signed-in Windows account’s
-password. The screen stays locked and access applies to the current browser session. Use
+password. The screen stays locked. This device can reconnect with the same Deskway login
+without entering the password again until Windows is unlocked. Use
 the desktop to dismiss a secure prompt or unlock Windows itself.
 Kept terminals continue to run while the screen is locked. Signing out or changing Windows
 users ends their terminals. Interrupted uploads can resume on the same browser page.
@@ -114,6 +115,9 @@ and lets you adjust text size, change shortcuts, and restore defaults.
 Drag a tab along the strip to change its saved position. Hold it near an edge to scroll through
 more tabs, or press **Esc** to return it to its original position. **Ctrl+Shift+Page Up** and
 **Ctrl+Shift+Page Down** move the selected tab one position left or right.
+
+Use **Alt+Shift+J** for the next waiting terminal, **Ctrl+Shift+Home** and **Ctrl+Shift+End**
+to scroll to the top or bottom, and **Ctrl+Shift+A** to select all terminal text.
 
 When more than one shell is available, **New terminals use** in **Settings** changes the shell for new tabs and panes.
 

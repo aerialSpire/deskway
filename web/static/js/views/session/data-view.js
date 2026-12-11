@@ -26,7 +26,7 @@ export class DataView {
     s.stage.append(this.accessCard.el);
     this.choosingTerminal = target === 'choose';
     this.terminal = new TerminalView(s, this.choosingTerminal ? undefined : target, {
-      taken: (id) => this.terminalTaken(id),
+      taken: (number) => this.terminalTaken(number),
       ended: (id) => this.terminalEnded(id),
     });
     this.transfers = fileTransferView(s.stack, {
@@ -51,13 +51,14 @@ export class DataView {
       class: 'picker', 'data-session-view': '', 'aria-expanded': 'false',
       onclick: () => s.toolbar.togglePanel('views'),
     }, this.viewText, svg(ICONS.chevron));
-    this.navigation = [this.viewButton];
   }
 
   get terminalFiles() {
     return this.terminalOffers ??= new TerminalOffers({ blocked: () => this.s.closed || this.workspaceBlocked,
       files: () => this.files, openFiles: (path, options) => this.openFiles(path, options), visible: () => this.filesVisible,
-      device: this.s.device, stack: this.s.stack, note: (message) => this.s.note(message) });
+      device: this.s.device, here: () => this.s.here, stack: this.s.stack, note: (message) => this.s.note(message),
+      numberFor: (wire) => this.terminal.attachment.wire === wire ? this.terminal.attachment.number
+        : this.s.control?.rows?.find(({ id }) => id === wire)?.number });
   }
   get access() { return this.s.control?.access ?? null; }
   get workspaceBlocked() { return this.access === null || !!this.access?.reason; }
@@ -223,7 +224,7 @@ export class DataView {
       saved && this.pickerRow(saved.length ? displayName(saved.at(-1)) : '/', () => this.openFiles(saved), {
         tags: [t('files.lastUsedFolder')], detail: this.pickerPath(saved), item: 'saved-folder',
       }),
-      (resolved || directory?.pending) && this.pickerRow(t('terminal.currentDirectory', { id: stream.id }),
+      (resolved || directory?.pending) && this.pickerRow(t('terminal.currentDirectory', { id: stream.number }),
         () => void this.terminalFiles.useTerminalPath('reveal', stream.id, '.', resolved), {
           detail: resolved ? this.pickerPath(resolved.dir.path) : h('small', { class: 'list-sub' }, t('common.loading')),
           item: 'terminal-directory', disabled: !resolved,
@@ -273,15 +274,15 @@ export class DataView {
         detail: h('small', { class: 'list-sub' }, t('workspace.' + this.access.reason)), item: 'workspace-access',
       })) : this.loadingChoices()];
     const stream = this.terminal.stream;
-    const choose = (target, take, group) => {
+    const choose = (target, { take, group, number } = {}) => {
       const open = () => {
         if (this.s.closed) return;
-        this.terminalList.takenId = undefined;
+        this.terminalList.takenNumber = undefined;
         this.s.toolbar.closePanel(this.s.stage);
         this.s.showView('terminal', target, take, group);
       };
       if (take) {
-        dialog(t('terminal.takeOverTitle', { id: target }), null, [
+        dialog(t('terminal.takeOverTitle', { id: number }), null, [
           { label: t('common.cancel') },
           { label: t('terminal.takeOver'), primary: true, run: open },
         ]);
@@ -347,9 +348,9 @@ export class DataView {
     return menu.el;
   }
 
-  terminalTaken(id) {
+  terminalTaken(number) {
     if (this.s.closed) return;
-    this.terminalList.takenId = id;
+    this.terminalList.takenNumber = number;
     this.openChooser();
     if (!this.filesVisible) this.s.firstContent();
   }
@@ -357,7 +358,7 @@ export class DataView {
   terminalEnded(id) {
     // The terminal channel can deliver the end before the revised list reaches the controller.
     if (id !== undefined) (this.terminalList.endedTerminals ??= new Set()).add(id);
-    this.terminalList.takenId = undefined;
+    this.terminalList.takenNumber = undefined;
     if (this.currentView === 'terminal') this.s.showView('terminal', 'choose');
   }
 
@@ -365,10 +366,10 @@ export class DataView {
 
   updateControls() {
     const stream = this.terminal.stream;
-    const id = stream?.attached ? stream.id : undefined;
+    const number = stream?.attached ? stream.number : undefined;
     const label = this.currentView === 'desktop' ? t('terminal.desktop')
       : this.filesVisible ? t('files.label')
-        : id === undefined ? t('terminal.label') : t('terminal.numbered', { id });
+        : number === undefined ? t('terminal.label') : t('terminal.numbered', { id: number });
     const hidden = !this.canBrowse && this.s.mode !== 'unified';
     if (this.viewButton.hidden !== hidden || this.viewText.textContent !== label) {
       this.viewText.textContent = label;

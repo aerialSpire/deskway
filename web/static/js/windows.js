@@ -7,7 +7,7 @@
 //
 // Public surface: ownComputer (the computer this window is for, or null), openWindow(d) (true:
 // handled here).
-import { store } from './env.js';
+import { singleWindowApp, store, tabStore } from './env.js';
 import { gotIt } from './views/page-dialogs.js';
 import { t } from './i18n.js';
 
@@ -15,6 +15,15 @@ const query = new URLSearchParams(location.search);
 export const ownComputer = query.get('computer');
 export const ownTerminals = query.has('terminals');
 const ownWindow = ownComputer ? 'computer:' + ownComputer : ownTerminals ? 'terminals' : null;
+
+// Only a launch from this tab has a Deskway page to return to. Keep the mark across reloads.
+const launchKey = 'deskway.window-launch';
+const destination = tabStore.get(launchKey);
+if (destination !== null) {
+  tabStore.remove(launchKey);
+  if (destination === location.href) history.replaceState({ ...history.state, sameWindow: true }, '');
+}
+export const sameWindowEntry = () => history.state?.sameWindow === true;
 
 const channel = 'BroadcastChannel' in window ? new BroadcastChannel('deskway.windows') : null;
 // Windows this page opened, by computer: brought to the front directly.
@@ -52,7 +61,7 @@ const separate = () => store.get('deskway.windows') === '1';
 
 // Pressing a computer uses its own window when the device chose that preference.
 export function openWindow(d, view, target) {
-  return separate() && openComputerWindow(d, { view, target });
+  return !singleWindowApp() && separate() && openComputerWindow(d, { view, target });
 }
 
 export function openComputerWindow(d, { view = 'desktop', target, refused } = {}) {
@@ -67,12 +76,18 @@ export function openComputerWindow(d, { view = 'desktop', target, refused } = {}
 export function openTerminalWindow() {
   const url = pageUrl();
   url.search = '?terminals';
-  present({ id: 'terminals', name: t('terminal.label'), url, refused: () => location.assign(url) });
+  present({ id: 'terminals', name: t('terminal.label'), url, refused: () => openHere(url) });
 }
 
 export const pageUrl = () => new URL(location.pathname, location.origin);
 
+function openHere(url) {
+  tabStore.set(launchKey, url.href);
+  location.assign(url);
+}
+
 function present({ id, name, url, view, target, refused }) {
+  if (singleWindowApp()) { openHere(url); return true; }
   const front = () => channel?.postMessage({ t: 'front', id, view, target });
   const launch = () => {
     const openedWindow = window.open(url.href, 'deskway-' + id);

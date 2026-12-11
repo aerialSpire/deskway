@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 const dialogs = { childElementCount: 0, replaceChildren() { this.childElementCount = 0; } };
-globalThis.document = { getElementById: (id) => id === 'dialog-root' ? dialogs : null, addEventListener() {} };
+globalThis.document = { getElementById: (id) => id === 'dialog-root' ? dialogs : null, querySelector: () => null, addEventListener() {} };
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.window = { scrollTo() {} };
 const { backTo, currentSession, endCurrentSession, navigate, registerPage, render, restorePage,

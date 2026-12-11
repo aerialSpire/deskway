@@ -37,7 +37,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
 
 ## Versions and capabilities
 
-- **Protocol 15, in lockstep.** The server requires the current version on both signaling
+- **Protocol 16, in lockstep.** The server requires the current version on both signaling
   sockets, the host requires it during session negotiation, and the web client comes from the
   server. No peer carries code for another protocol version: no fallback, no compatibility
   field, no migration. A change an older peer cannot follow raises the protocol version, and
@@ -146,7 +146,8 @@ section lists its messages.
   while the computer synchronizes its keys, and `ai_off` when AI control is disabled.
   A data-only browser offer uses one of eight workspace slots and may replace the session
   of the same login and page. The host refuses a ninth workspace session with `full` and
-  a forced data-only offer with `forbidden`.
+  a forced data-only offer with `forbidden`. The host logs refusals with the reason and session
+  ID. The terminal tool displays the refusal reason at the computer's status.
   An installed Windows host uses `no_user_session` when nobody is signed in at the console,
   `panel_unavailable` when the signed-in user's panel is disconnected, and `user_changed` to
   end all remote sessions on a console user change. `panel_unavailable` is used only in `bye` and
@@ -172,7 +173,7 @@ host                       server (restarted)                 browser
   |<------- restart{S, epoch, sdp} -------|<-- restart{S, ...} ----|  (only if ICE needs it)
 ```
 
-- A host's `status` names the desk session in `holder`, the AI session in `ai_session`, and
+- A host's `status` names the desk session in `holder`, AI sessions in `ai_sessions`, and
   data-only browser sessions in `workspaces`. Each holder gives the session ID, device credential,
   device name, account and establishment state. The host sends status after each connect and
   when its status changes. The server keeps the session records (`internal/server/sessions.go`).
@@ -254,6 +255,10 @@ Get it here (host owns): browser -> cbreq{gen:7, format:"image"|"files", id, i?}
   channel's `cancel` for bytes already in transit); the host then gives the OS no data.
 - `clipshare{on}`: the host sends the setting when the channel opens and whenever it changes,
   including changes made in its panel. The browser requests a change with the same message.
+- If the device list marks the session's computer `here`, the browser leaves `clipshare` alone
+  and ignores clipboard announcements and requests. Desktop **Images** places a selected PNG
+  on the host's clipboard with a file-channel `put` of kind `image` without `gen`, then sends
+  the paste keys after `done`.
 - Paste keys are ordinary keys.
 
 ## Video, input, files
@@ -297,15 +302,19 @@ Get it here (host owns): browser -> cbreq{gen:7, format:"image"|"files", id, i?}
   After the control hello, it sends `workspace-access{reason?, account?}`
   and sends it again when access changes. An absent reason means Terminal and Files are ready.
   Reasons are `locked`, `no_user_session`, and `view_only`. A locked console account
-  that can be verified is identified by `account`. The status applies to this session.
+  that can be verified is identified by `account`. If a locked status is sent without an account,
+  the host retries the lookup every 250 ms and sends the account as soon as it is available.
+  The status applies to this session.
 - The browser may send `workspace-unlock{password}` on the authenticated, end-to-end control
   channel of either workspace mode. The host replies with
   `workspace-unlock-result{result, tries?, seconds?}` using `ok`, `wrong` with
   attempts left, `wait` with whole seconds left, or `unavailable`. Five failed
   verifications across the host start a five-minute cooldown. Successful verification
-  clears the failure count and lifts the lock refusal for this session and console sign-in,
-  followed by a ready workspace status. The physical desktop stays locked. Only the
-  verification outcome is recorded in the host audit log.
+  clears the failure count and lifts the lock refusal for the authenticated login during
+  the current lock and console sign-in. Its pages and reconnections receive a ready workspace
+  status. The physical desktop stays locked. The verification is held in host memory and expires
+  on screen unlock, workspace user change or sign-out, host stop, login revocation, Deskway
+  account password change, or remote access off. The audit log records actual password checks.
 
 - Pointer: `m{x, y, s}` (absolute) and `mr{dx, dy, s}` (relative, used in Pointer Lock, a
   session mode that Esc leaves) are sent on the move channel with a single increasing sequence
@@ -391,7 +400,8 @@ When the host advertises `reprobe`, the browser may send `reprobe{}` to start th
 estimate afresh. The host accepts a request at most once every 10 seconds.
 
 The host sends authenticated `terminal-list{epoch, rev, more, terminals, groups}` frames below 16 KiB. The epoch
-identifies the run of the host's terminal registry. Terminal IDs start over with a new one. A browser applies a revision when
+identifies the run of the host's terminal registry. Terminal IDs start over with a new epoch. The display number is the smallest positive number
+free when the terminal starts and stays with it until it ends. A browser applies a revision when
 its final batch arrives. Rows may include a shell title, last output time in Unix seconds and
 a bell flag. Shell titles and directories stay within authenticated control and the local
 pane status. Signaling carries only the attachment status fields of each terminal. With `shells` in both live
@@ -399,15 +409,16 @@ control hellos, a row may also include `shell`, the display name assigned to tha
 
 Each row has a `group` ID. An entire revision carries the ordered definitions
 `{id, name, kind, color?, directory?}`, including empty custom groups. Custom groups appear first,
-then workspace groups by name. A workspace group takes its name from its launch folder.
-The controller receives workspace IDs and names. Only local pane status includes the launch
-folder paths for workspace groups. Group definitions, notifications and plugin states stay off
+then workspace groups by name. A workspace group takes its name from the folder it represents.
+The controller receives workspace IDs and names. Only local pane status includes the folder paths
+for workspace groups. Group definitions, notifications and plugin states stay off
 signaling. A row can include `notice{text, at}` and `status{state, plugin}`. The latter is present
 for the `working`, `waiting` and `done` states of a [terminal status rule](terminal-status-rules.md).
 The controller and Shell use `last_output` with their own saved timestamps to mark unseen output.
 A rule in `idle` omits `status`.
-The host identifies the program from the terminal's local processes. Process names and IDs
-stay on the host.
+A row can include `program`, the matching rule's ID while its program is running, including
+while idle. It is sent on authenticated control and to the local pane. The host identifies the
+program from the terminal's local processes. Process names and IDs stay on the host.
 
 `terminal-group{seq, op}` requests an edit. The `op` object is tagged by `kind`.
 
@@ -425,15 +436,17 @@ When **New group…** is chosen from a terminal's **Move to group** submenu, the
 client sends the terminal ID with `create` so the host creates the group and assigns the terminal
 in the same operation.
 
-For a terminal assignment, `id` is a custom group or the terminal's default launch-folder group.
+For a terminal assignment, `id` is a custom group or the terminal's current folder group.
 Assigning within the same group reorders the terminal. The
 optional `before` names a different live terminal in the destination. Omitting it appends to that
 group. An invalid anchor or another folder group is refused. `unassign` returns a terminal from a
-custom group to its launch-folder group. A folder assignment moves terminals from that launch
-folder to a custom group and takes no position.
+custom group to its current folder group and overrides that folder's rule until the terminal
+changes folders. A folder assignment routes terminals in that folder to a custom group and takes
+no position. An explicit custom assignment follows the terminal across folder changes.
 
 The host saves group order with its group settings and publishes the same member order in the
-authenticated terminal list and local pane status. Newly opened terminals follow saved members.
+authenticated terminal list and local pane status. Newly opened and newly arriving terminals follow
+existing members in the destination group.
 Positions refer to live PTYs and are removed when those terminals end. The lightweight signaling
 status keeps its departure order for returning to a recent terminal.
 
@@ -541,7 +554,7 @@ for opening progress. With gzip, the count is encoded bytes on the wire. Its ren
 when all replay bytes have arrived and continues through the emulator’s write callbacks and first render.
 Starting in protocol 11, an optional positive `replay_limit` limits the retained history sent on that
 attachment, up to 1 MiB. The controller normally requests 80 KiB. The host starts at a whole UTF-8
-character and VT sequence, restores the private modes at that boundary, and applies gzip after
+character and VT sequence, restores the terminal state at that boundary, and applies gzip after
 sizing the history. If the starting boundary falls inside an alternate-screen interval, replay
 starts at that interval's entry when retained, or uses all retained history if the entry has been
 evicted. This may exceed `replay_limit`. The host includes `truncated: true` in `opened` only if
@@ -556,7 +569,7 @@ sending `close` detaches the browser. An ICE restart on the same connection pres
 attachment and credit.
 
 The host waits for the browser's control hello before sending its own. `opened` always
-carries the terminal's `id`.
+carries the terminal's `id` and display `number`.
 
 A browser admitted to a `workspace` can send `open{id, take: true}` to take a shell from another
 browser. Handing a terminal between a browser and a pane at the computer also needs `desk`.
@@ -569,8 +582,9 @@ without displacing the current holder.
 An `open{new:true, group}` or local `bind{id:null, group}` asks the host to start a shell in that
 group. A workspace group starts in its folder. A custom group starts in its saved folder if set,
 otherwise it uses the last used directory. The list reports the current group in `group` and the
-folder where the PTY was launched in `workspace_group`, as group IDs. The launch-folder ID is
-fixed for the terminal’s lifetime.
+current folder group in `workspace_group`. The registry initializes the folder from the PTY's
+actual starting directory. Valid local PTY directory reports update it on Windows. On macOS and
+Linux it follows the working directory sampled from the local shell process.
 A local `focus` clears the notification and bell on its bound pane.
 
 The local terminal window uses the same messages and byte credit over a persistent TerminalPane link per
@@ -593,7 +607,8 @@ draining each PTY while detached. When trimming, it tracks UTF-8 continuation by
 the terminal parser's escape states and discards through the next ground boundary. This
 also discards an escape string longer than the whole buffer. On return, an `opened` message
 with `replay` gives the wire byte count before live output. The replay includes the latest
-DECSET and DECRST settings at the cut, followed by the retained PTY bytes. When both live
+DECSET and DECRST settings, text attributes and palette overrides at the cut, followed by the
+retained PTY bytes. Protocol 16 allows up to 4096 bytes for this prefix. When both live
 control hellos include `replay-gzip`, the host may send `encoding: "gzip"` and one gzip stream
 if that stream is smaller than the raw replay. The browser advertises the capability only
 when it can create a gzip `DecompressionStream`. Without `encoding`, the replay is raw.
@@ -608,7 +623,15 @@ UTF-8 bytes and replay restores the modes observed in ConPTY's output. ConPTY ca
 bracketed-paste markers for a program without virtual terminal input enabled, in which case
 the paste arrives as text.
 
-Host `status` carries `terminals`. Each entry has `id`,
+Interactive PTYs advertise `COLORTERM=truecolor`, and the emulator renders true-colour SGR
+values. When the PTY forwards `OSC 10;?`, `OSC 11;?` or `OSC 12;?`, the host replies on the
+PTY input in sequence with typed input, using the request's BEL or ST terminator. The reply
+uses the current foreground, background or cursor colour and does not require an attachment.
+The host omits each answered query from live output and replay. The emulator applies palette
+changes from OSC 4, 10, 11 and 12 and the corresponding resets from OSC 104, 110, 111 and 112.
+RIS restores the initial palette in the host and emulator.
+
+Host `status` carries `terminals`. Each entry has `id`, `number`,
 `since` (creation time in Unix seconds), `attached`, `name` and the verified `cred` when
 available. `here: true` means the window at the computer was the last holder. `attached`
 tells whether it still holds the terminal. For that holder, `name` is `This computer` in
@@ -656,13 +679,15 @@ card offers Save to Photos alongside Save. Without a controller,
 the host drops the offer and shows a short notice in the bound local pane when available.
 
 The controller also recognizes live `OSC 52;c;<base64 UTF-8>` writes terminated by BEL or ST.
-A card previews the requested text. The controller writes it to the clipboard on a Copy tap.
+If the device list marks the terminal's computer `here`, the controller tries to write the
+text to its clipboard immediately. A refused write or a write from another computer shows a
+preview card. The controller writes the text to its clipboard on a Copy tap.
 Clipboard reads and requests in replay history are ignored.
 
 ## AI sessions
 
 An AI client's `deskway` connects the same way a browser does (challenge, signed offer with
-`auth.k = "dk"`, signed answer, epochs and restarts), with the differences listed below. The
+`auth.k = "ai-v3"`, signed answer, epochs and restarts), with the differences listed below. The
 design is described in [architecture.md](architecture.md), "AI control".
 
 - **Channels.** There is no media track and no bandwidth estimation. `control` carries `hello`
@@ -672,25 +697,24 @@ design is described in [architecture.md](architecture.md), "AI control".
   channels are opened by the AI side during the session. Each carries one TCP connection to that
   loopback port of the computer and is accepted only for a port that this session's `tunnel`
   call allowed.
-- **Admission on the AI seat.** The same AI device always replaces its own session, whether or
-  not that session was established. Any other AI device gets `bye{busy}`, and an offer with
-  media or with `force` is refused as `forbidden`. A person's session on the desk seat is not
-  affected. AI offers use the current grant and a fresh nonce.
-- **Reasons.** `ai_off` means AI is not allowed on this computer or has been stopped at the
-  computer (`computer_info` and the device list say which). `idle` means no tool call was
-  awaiting its reply and no `tools/call`, tool reply or tunnel traffic had passed for
-  10 minutes. The proxy connects again on the next call.
-- **Status.** The host's `status` names the AI holder in `ai_session` and its state in
-  `ai_state` (`off | on | stopped`). The device list uses `controller` for the desk seat
-  and `ai` (`AiView`: the
-  state, whether administrator rights are allowed, and the client using it) and `tools`, the
-  computer's tool names from its hello.
-- **MCP.** The computer answers `tools/list`, `tools/call` and `ping`. The proxy itself answers
-  `initialize` and the tool list for the MCP client, from `proto/tools.json`. Tool errors carry
-  a code the AI client can act on (for example `ai_off`, `busy`, `secure_desktop`,
-  `no_user_session`, `view_only`, `invalid_args`, `unsupported`, `too_large`, `elevation_off`),
-  together with what happened and what to do next (`mcp::gate::ToolError`). When a link
-  ends, the error for a sent, unanswered call says that the call may have taken effect.
+- **Admission.** A host admits eight AI sessions, including sessions still connecting. The
+  same device replaces its own session even at capacity. A ninth AI device gets `bye{full}`.
+  Offers with media or `force` get `forbidden`. AI offers use the current grant and a fresh nonce.
+- **Reasons.** `ai_off` means AI is disabled or was stopped at the computer. `idle` means no
+  call was awaiting its reply and no tool call, reply or tunnel traffic passed for 10 minutes.
+  The proxy connects again on the next call.
+- **Status.** The host sends `ai_sessions` (a list of holders) and `ai_state`
+  (`off | on | stopped`). The server validates each holder and ignores a status over the cap.
+  In the device list, `controller` describes the desk and `ai.sessions` gives each AI device's
+  `name` and `since` in Unix seconds. `tools` holds the tool names from the computer's hello.
+- **MCP.** The computer answers `tools/list`, `tools/call` and `ping`. The client process
+  answers `initialize` and reads the tool list from `proto/tools.json`. The proxy stamps each
+  forwarded `tools/call` with a top-level `caller` (32 hex characters). It sends a
+  `caller/left` notification with that ID when the caller leaves. The ID is internal to the
+  link. A call with a missing or invalid ID gets JSON-RPC error −32600. Tool errors include
+  a code such as `ai_off`, `full`, `screen_changed`, `secure_desktop`, `no_user_session`,
+  `view_only`, `invalid_args`, `unsupported`, `too_large` or `elevation_off`, with what
+  happened and what to do next. An unanswered call sent before a disconnect may have taken effect.
 - **Sign-in.** A new client signs in with `POST /api/login/ai {user}`, which works only while the
   account accepts AI sign-ins (`POST /api/ai/window`). An approved client sends `{ts, sig}` over
   `deskway-ai-login-v1` instead. `GET /api/ai/clients` lists the programs the server distributes,

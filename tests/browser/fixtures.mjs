@@ -32,8 +32,9 @@ export async function serveFixtures() {
   const design = (await readFile(join(staticRoot, 'design.css'), 'utf8')).replace('fonts/InterVariable-latin.woff2', `data:font/woff2;base64,${font}`);
   const hostDesign = await readFile(join(staticRoot, 'design-host.css'), 'utf8');
   const server = createServer(async (req, res) => {
+    res.setHeader('Referrer-Policy', 'no-referrer');
     const url = new URL(req.url, 'http://localhost');
-    if (url.pathname === '/controller-shell.html') {
+    if (url.pathname === '/controller-shell.html' || url.pathname === '/controller-windows.html') {
       const page = await readFile(join(staticRoot, 'index.html'), 'utf8');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page
         .replace('</head>', '<link rel="stylesheet" href="/vendor/xterm.css"></head>')
@@ -60,7 +61,7 @@ export async function serveFixtures() {
       return;
     }
     const native = url.pathname.match(/^\/host\/src\/ui\/((?:lang|page-context|window-buttons|terminal|shell-(?:bridge|chrome|settings))\.js)$/);
-    const asset = url.pathname.replace(/^\/host\/src\/ui\/(?=fonts\/|js\/|vendor\/|shell\.css$)/, '/');
+    const asset = url.pathname.replace(/^\/host\/src\/ui\/(?=fonts\/|icons\/|js\/|vendor\/|shell\.css$)/, '/');
     const path = native ? join(hostRoot, 'src/ui', native[1]) : files.get(asset);
     const bytes = path && await readFile(path).catch(() => null);
     if (!bytes) { res.writeHead(404).end(); return; }

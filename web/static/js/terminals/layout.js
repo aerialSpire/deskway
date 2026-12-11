@@ -8,10 +8,12 @@ export function firstLayout(rows) {
   return row ? reduceLayout(emptyLayout(), { type: 'open', id: row.id }) : emptyLayout();
 }
 
-export function terminalComputer({ direction, pane, group, chosen, scope, computers }) {
-  const target = group ? terminalIdentity(group)?.computer
-    : chosen ?? (direction ? pane?.computer : scope ?? pane?.computer ?? computers.find(({ ready }) => ready)?.id);
-  return computers.some(({ id, ready }) => target === id && ready) ? target : undefined;
+// A locked computer is a target only when it is named: its pane asks for the password first.
+export function terminalTargets({ computer, group, scope, computers }) {
+  const named = group == null ? computer : terminalIdentity(group)?.computer;
+  const target = group == null ? computer ?? scope : named;
+  return computers.filter(({ id, state }) => (state.state === 'ready' || (state.state === 'locked' && id === named)) &&
+    ((group == null && target == null) || target === id));
 }
 
 export function sidebarScope(scope, computers, rows, groups) {

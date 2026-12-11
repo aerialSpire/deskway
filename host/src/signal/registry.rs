@@ -1,5 +1,4 @@
-//! A seat's session registry: at most one session holds a seat of this computer (the desk seat
-//! for a person's browser, the AI seat for an AI client; `seats`), and the single-use nonces
+//! A seat's session registry: at most one session holds the desk seat, and the single-use nonces
 //! that new sessions prove themselves with. Pure (no network, no threads), so the rules are
 //! tested on their own: admission by device (docs/session-lifecycle.md, "Admission"), the
 //! holder the status names, and that a nonce works once, for its session, within its time.
@@ -92,8 +91,7 @@ impl<T> Current<T> {
 pub enum Admit {
     /// Nobody holds the computer.
     Free,
-    /// The same device's session still connecting (on the AI seat: in any state): the new one
-    /// replaces it (the same person trying again, an AI client's command started again).
+    /// The same device's session is still connecting: the new attempt replaces it.
     Replace,
     /// The offer was signed with `force`: the holder ends `taken`.
     TakeOver,
@@ -103,28 +101,20 @@ pub enum Admit {
 
 pub struct Registry<T> {
     current: Option<Current<T>>,
-    /// The same device's new session replaces its established one too: the AI seat, whose one
-    /// AI client per machine may have started again with its old session still held.
-    rejoin: bool,
 }
 
 impl<T> Default for Registry<T> {
     fn default() -> Self {
-        Registry { current: None, rejoin: false }
+        Registry { current: None }
     }
 }
 
 impl<T> Registry<T> {
-    /// The AI seat's registry.
-    pub fn rejoining() -> Registry<T> {
-        Registry { current: None, rejoin: true }
-    }
-
     /// Admission of an offer from the device `cred`.
     pub fn admit(&self, cred: &str, force: bool) -> Admit {
         match &self.current {
             None => Admit::Free,
-            Some(c) if (!c.established || self.rejoin) && c.entry.controller == cred => Admit::Replace,
+            Some(c) if !c.established && c.entry.controller == cred => Admit::Replace,
             Some(_) if force => Admit::TakeOver,
             Some(c) => Admit::Busy { holder: c.holder() },
         }
@@ -255,15 +245,6 @@ mod tests {
         assert!(holder.established);
         assert_eq!(r.admit("A", true), Admit::TakeOver);
         assert!(matches!(r.admit("B", false), Admit::Busy { .. }));
-    }
-
-    #[test]
-    fn on_the_ai_seat_the_same_device_always_takes_its_place_and_no_other_does() {
-        let mut r: Registry<u32> = Registry::rejoining();
-        r.start(entry("s1", "A"));
-        r.established("s1");
-        assert_eq!(r.admit("A", false), Admit::Replace, "the AI client started again, its old session still held");
-        assert!(matches!(r.admit("B", false), Admit::Busy { .. }), "another AI client");
     }
 
     #[test]

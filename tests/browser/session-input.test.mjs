@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { click, keyboardOf, swipe, touch } from '../browser-input.mjs';
 import { centre, lit, q, t as tText, tap } from '../e2e/harness.mjs';
-import { launch, assertTypingFocus, stageTyping, enterAlt, mouseReporting, overlay, search, visible, sessionTerminal } from './harness.mjs';
+import { launch, assertTypingFocus, capture, stageTyping, enterAlt, mouseReporting, overlay, search, visible, sessionTerminal } from './harness.mjs';
 
 const leaveAlt = '\x1b[?1049l';
 const onscreenKey = (code) => `.keypad .kb-row [data-code="${code}"]`;
@@ -45,7 +45,7 @@ test('Remote terminal keyboard and gestures', { timeout: 90000 }, async (t) => {
     for (const replay of [false, true]) {
     await load({ attach: true });
     assert.ok(await page.eval(exists('.keypad:not(.collapsed)')));
-    if (replay) await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', replay: 4 })})`);
+    if (replay) await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', number: 1, replay: 4 })})`);
     await key('KeyA');
     assert.equal(await output(), '');
     assert.ok(await page.eval(exists('.keypad.collapsed')));
@@ -61,7 +61,7 @@ test('Remote terminal keyboard and gestures', { timeout: 90000 }, async (t) => {
 
   await t.test('input panels keep their choices across views and terminal exit', async () => {
     await load({ attach: true });
-    await page.eval(`fixture.openChannel(); fixture.receive({ t: 'opened', id: 1 }); fixture.showDesktop()`);
+    await page.eval(`fixture.openChannel(); fixture.receive({ t: 'opened', id: 1, number: 1 }); fixture.showDesktop()`);
     const panels = () => page.eval(`[${exists('.keypad:not(.collapsed)')}, ${exists('.mousepad')}]`);
     const show = (view) => page.eval(`fixture.show(${lit(view)})`);
     assert.deepEqual(await panels(), [true, true]);
@@ -216,7 +216,7 @@ test('Remote terminal keyboard and gestures', { timeout: 90000 }, async (t) => {
     await page.metrics(390, 844, true);
     await load({ attach: true });
     await page.eval(`Storage.prototype.setItem = () => { throw new DOMException('Storage blocked', 'SecurityError'); };
-      fixture.openChannel(); fixture.receive({ t: 'opened', id: 1 });`);
+      fixture.openChannel(); fixture.receive({ t: 'opened', id: 1, number: 1 });`);
     await page.until('fixture.revealed', 'terminal revealed');
     assert.ok(await page.eval(exists('.keypad:not(.collapsed)')));
     await key('KeyA');
@@ -360,6 +360,21 @@ test('Disconnect takes the session keyboard and returns it to the terminal', asy
   await press('KeyA', true);
   await press('KeyA', false);
   assert.equal(await page.eval('fixture.sent.join("")'), 'a');
+});
+
+test('the text being composed keeps its room on both sides however long it gets', { timeout: 30000 }, async (t) => {
+  const { page, load } = await sessionTerminal(t);
+  await load({ attach: true });
+  await page.eval(`document.querySelector('.text-box').focus()`);
+  const text = '我们把今天下午的会议改到明天上午十点，请大家提前准备好材料';
+  await page.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+  assert.deepEqual(await page.eval(`(() => {
+    const box = document.activeElement;
+    const { paddingLeft, paddingRight, borderRadius } = getComputedStyle(box);
+    return [box.classList.contains('composing'), box.scrollWidth > box.clientWidth, box.scrollLeft > 0,
+      paddingLeft, paddingRight, box.clientLeft, box.offsetWidth - box.clientWidth, parseFloat(borderRadius) >= box.offsetHeight / 2];
+  })()`), [true, true, true, '0px', '0px', 16, 32, true]);
+  await capture(page, 'composing-strip');
 });
 
 test('the terminal and desktop share the keyboard bar, shortcuts, and placement', async (t) => {
@@ -543,7 +558,7 @@ test('the system input keyboard remembers its mode and sends the quick keys', { 
   assert.ok(await page.eval(`document.querySelector('.keypad.ime') && document.activeElement.matches('.typer')`));
 
   await load({ attach: true, os: 'macos' });
-  await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', id: 1 })})`);
+  await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', id: 1, number: 1 })})`);
   await page.until('fixture.revealed', 'terminal revealed');
   assert.equal(await page.eval(`document.querySelector('.keypad').classList.contains('ime')`), true);
   await assertTypingFocus(page, stageTyping);
@@ -648,7 +663,7 @@ test('terminal input reports slow acknowledgements and Compose keeps an unconfir
   const visible = `!!document.querySelector(${lit(status + ':not([hidden])')})`;
   const input = (text) => page.eval(`${terminal}.emulator.input(${lit(text)})`);
   const opened = async () => {
-    await message({ t: 'opened', id: 7 });
+    await message({ t: 'opened', id: 7, number: 7 });
     await page.until(terminal + '.controlsReady', 'terminal attached');
   };
   const start = async () => {

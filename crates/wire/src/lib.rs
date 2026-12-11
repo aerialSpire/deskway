@@ -32,10 +32,12 @@ pub mod contract;
 mod tests;
 
 /// The protocol version this build speaks. Version 1 is everything before `hello` existed.
-pub const PROTOCOL_VERSION: u32 = 15;
+pub const PROTOCOL_VERSION: u32 = 16;
 
 /// Number of data-only sessions a host can admit.
 pub const MAX_WORKSPACES: usize = 8;
+/// AI device sessions a host can admit, including those still connecting.
+pub const MAX_AI_SESSIONS: usize = 8;
 
 /// Shared maximum frame size for terminal and file data.
 pub const DATA_CHUNK: usize = 16 * 1024;

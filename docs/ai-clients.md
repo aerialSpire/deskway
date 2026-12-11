@@ -26,9 +26,10 @@ within 10 minutes after you click **Copy install prompt**. Remote applications u
 approval described below.
 
 Approval alone does not give access to any computer. AI control is off for every computer until
-you turn on **Allow AI control** in the **AI control** card on its page. While an AI client is in
-control, your browser sessions show it. On desktop hosts the person at the computer can end it
-with **Stop AI control**. To enable control again, use the computer's web page after the Stop.
+you turn on **Allow AI control** in the **AI control** card on its page. Up to eight AI devices
+can use a computer at once, alongside a person. The browser and host show who is connected.
+In the host panel, **Disconnect** ends one AI session and **Stop AI control** ends all of them.
+To enable control again, use the computer's web page.
 Each computer keeps its own record of AI activity. Read it in the browser's audit view or
 with the `audit_read` tool.
 
@@ -214,7 +215,7 @@ The gateway writes one readiness line to stderr when it begins serving HTTP. The
 error on stderr. If `deskway logout` clears the profile sign-in or the owned proxy cannot renew
 it, the gateway releases its links and reports the error on stderr. It exits with status 3
 when the sign-in is gone. After a forced
-exit, an open AI seat clears when the computer detects the lost link.
+exit, its AI session ends when the computer detects the lost link.
 
 The gateway serves MCP `2025-06-18` and `2025-11-25` with the initialization handshake and
 `2026-07-28` with per-request metadata and `server/discover`. Requests are independent of
@@ -223,9 +224,13 @@ request the unsupported `2025-03-26` revision during initialization. Clients can
 offered revision if they support it. The gateway supports one approved identity per process.
 Use separate `DESKWAY_CLI_HOME` directories and processes for separate identities.
 
-The computer keeps its AI seat while a tool call is awaiting its reply. It gives up the seat
+The HTTP gateway uses stateless requests. Requests through one profile share one caller.
+Each `deskway mcp` connection has its own caller, even when it shares an AI device and proxy
+with other windows.
+
+The computer keeps an AI session while a tool call is awaiting its reply. That session ends
 after 10 minutes without a tool call, tool reply or tunnel traffic. The shared proxy also
-gives it up when its last client disconnects or when you call `release`. The gateway offers
+ends it when its last client disconnects or when you call `release`. The gateway offers
 the same tool annotations as `deskway mcp`. Use stdio for `copy_to`, `copy_from`, and
 `tunnel`, which use paths or ports on the machine running Deskway.
 
@@ -302,12 +307,19 @@ and `copy_from` with a Linux host.
 | Accessibility tree | `ui_tree`, `ui_act` |
 | Network | `tunnel` (reach a port on the computer's loopback from the AI's machine) |
 
+`computers` reports the AI devices using each computer in `in_use_by`. Files and the clipboard
+are shared. Each caller has its own latest screenshot. If another caller acts after your last
+`screenshot`, `ui_tree` or `windows` call began, pointer and keyboard tools return
+`screen_changed`. Take a new screenshot and decide again. Pointer tools always need a newer
+`screenshot`, because their positions are its pixels. `window_act`, `ui_act`, `app_open`
+and `app_quit` can still act on their named targets.
+
 `proc_list` shows only retained programs started by AI clients. Each record has `started_by`
 (the starter's name) and `mine` (whether you are using the same AI client device that started it).
 Running programs also show `running_for` in seconds. Every AI client can read or stop any of
 these programs.
 
-Programs keep running when the seat is given up. A disconnect before a reply can leave a
+Programs keep running when an AI session ends. A disconnect before a reply can leave a
 sent call's outcome unknown. After reconnecting, check `proc_list` for programs you started
 before repeating work. Use `proc_read` for output and the exit code. An offset past the end
 returns empty text and the current end offset.
@@ -322,5 +334,6 @@ returns empty text and the current end offset.
 | `invalid_request` with a repeated `resource` | Check `error_description`. The authorization request must send `resource` once, with the exact MCP address ending in `/mcp`. Remove a duplicate resource setting if the app added it automatically. |
 | The SHA-256 doesn't match | Don't run the file. Download it again from the server; if it still differs, tell the server's administrator |
 | `computers` lists a computer but calls are refused | Turn on **Allow AI control** on the computer's page. If someone stopped AI control at the computer, re-enable it on that page |
+| `full` | The computer has eight AI sessions. Wait for one to finish or ask someone at the computer to disconnect one. |
 | A tool is reported as unsupported | That computer does not offer the tool. Call `computers` to see which tools it lacks. |
 | A file operation is denied | Check the workspace user's permissions on the path. |

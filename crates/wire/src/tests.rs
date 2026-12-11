@@ -178,11 +178,12 @@ fn signaling_browser_matches_the_definition() {
 #[test]
 fn signaling_host_matches_the_definition() {
     check_channel::<Signal>("signaling.host", Signal::TYPES, Signal::kind);
-    round_trip::<Signal>("workspace sessions", &crate::contract::vectors()["workspace_sessions"]["status"]);
+    round_trip::<Signal>("workspace and AI sessions", &crate::contract::vectors()["workspace_sessions"]["status"]);
     round_trip::<Signal>("terminal left at the computer", &json!({
         "type": "status",
         "displays": [],
-        "terminals": [{ "id": 2, "since": 123, "attached": false, "name": "This computer", "left": 456, "here": true }],
+        "ai_sessions": [],
+        "terminals": [{ "id": 2, "number": 1, "since": 123, "attached": false, "name": "This computer", "left": 456, "here": true }],
     }));
 }
 
@@ -359,6 +360,7 @@ fn version_and_capabilities_match_the_definition() {
     assert_eq!(def["constants"]["clipboard_inline_bytes"]["value"], super::CLIPBOARD_INLINE);
     assert_eq!(def["constants"]["latency_bars_ms"]["value"], serde_json::json!(super::LATENCY_BARS_MS));
     assert_eq!(def["constants"]["max_workspaces"]["value"], super::MAX_WORKSPACES);
+    assert_eq!(def["constants"]["max_ai_sessions"]["value"], super::MAX_AI_SESSIONS);
     let version: Value = serde_json::from_str(include_str!("../../../proto/version.json")).unwrap();
     assert_eq!(version["protocol_version"], super::PROTOCOL_VERSION);
     let names: Vec<&str> = def["capabilities"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();

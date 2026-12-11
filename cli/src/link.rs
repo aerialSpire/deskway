@@ -40,8 +40,7 @@ pub enum LinkEvent {
     Net(NetEvent),
     /// A signaling message for this session, from the server.
     Signal(Client),
-    /// An MCP request (JSON-RPC text without its id) and where its answer goes.
-    Call { request: Value, reply: Sender<Value>, deadline: Option<Instant> },
+    Mcp(McpRequest),
     /// Give the computer up (release, or the proxy quitting).
     Leave,
     /// Listen on this machine's port `local` (any, when 0) for the computer's port `port`,
@@ -87,11 +86,11 @@ fn send(out: &Sender<String>, m: Client) {
 pub fn refusal(reason: Option<Reason>, computer: &str) -> (&'static str, String, &'static str) {
     match reason {
         Some(Reason::AiOff) => ("ai_off", format!("AI control is not allowed on {computer} now: never turned on, turned off, or stopped there"), "A person turns on Allow AI control for it in My devices."),
-        Some(Reason::Busy) => ("busy", format!("another AI client is using {computer}"), "Wait, or ask the person to stop the other AI client."),
+        Some(Reason::Full) => ("full", format!("{computer} already has {} AI sessions", wire::MAX_AI_SESSIONS), "Wait for an AI session to end or ask the person to disconnect one, then try again."),
         Some(Reason::SyncPending) => ("sync_pending", format!("{computer} is syncing its access settings"), "Try connecting again in a moment."),
         Some(Reason::Auth) => ("auth", format!("{computer} did not accept this AI client's signature"), "Sign in again: deskway login."),
         Some(Reason::Offline) | Some(Reason::Gone) => ("offline", format!("{computer} is offline"), "Try again once it is online."),
-        Some(Reason::Idle) => ("idle", format!("the seat on {computer} was given up after 10 minutes without a tool call. Programs started there keep running"), "Call any tool to connect again. Use proc_list to find programs and proc_read for their output and exit code."),
+        Some(Reason::Idle) => ("idle", format!("the AI session on {computer} ended after 10 minutes without a tool call. Programs started there keep running"), "Call any tool to connect again. Use proc_list to find programs and proc_read for their output and exit code."),
         Some(Reason::Forbidden) => ("forbidden", format!("{computer} refused this AI client"), "Check that the account owns it and AI is allowed on it."),
         Some(Reason::Permissions) => ("permissions", format!("{computer} cannot take a session now (its permissions)"), "A person at the computer grants Deskway what it asks for."),
         Some(Reason::NoUserSession) => ("no_user_session", format!("nobody is signed in to Windows on {computer}"), "Sign in to Windows at the computer first."),
@@ -135,6 +134,11 @@ enum Refresh {
     Waiting { epoch: u32, until: Instant },
 }
 
+pub enum McpRequest {
+    Call { request: Value, reply: Sender<Value>, deadline: Option<Instant> },
+    CallerLeft(String),
+}
+
 struct Link {
     p: Params,
     machine: Machine,
@@ -146,7 +150,7 @@ struct Link {
     ai: ChannelId,
     joiner: Joiner,
     /// Requests waiting for the session to be Active, and those sent, by the id given here.
-    queued: VecDeque<(Value, Sender<Value>, Option<Instant>)>,
+    queued: VecDeque<McpRequest>,
     /// The "ai" channel is open: requests can go (it opens after, or before, "control").
     ai_open: bool,
     waiting: HashMap<u64, (Value, Sender<Value>)>,
@@ -194,8 +198,16 @@ impl Link {
     /// Requests held until the link was ready go now.
     fn flush(&mut self, rtc: &mut Rtc) {
         while self.ready() {
-            let Some((req, reply, deadline)) = self.queued.pop_front() else { break };
-            self.call(rtc, req, reply, deadline);
+            match self.queued.pop_front() {
+                Some(McpRequest::Call { request, reply, deadline }) => self.call(rtc, request, reply, deadline),
+                Some(McpRequest::CallerLeft(caller)) => {
+                    let text = json!({ "jsonrpc": "2.0", "method": wire::mcp::CALLER_LEFT, "caller": caller });
+                    for frame in frames(&text.to_string()) {
+                        self.outbox.send(rtc, self.ai, frame);
+                    }
+                }
+                None => break,
+            }
         }
     }
 
@@ -273,8 +285,10 @@ impl Link {
     fn refuse_all(&mut self, reason: Option<Reason>) {
         let (code, message, next) = refusal(reason, &self.p.name);
         let queued = call_refusal(code, &message, next, false);
-        for (request, reply, _) in self.queued.drain(..) {
-            let _ = reply.send(json!({ "jsonrpc": "2.0", "id": request["id"], "result": queued }));
+        for request in self.queued.drain(..) {
+            if let McpRequest::Call { request, reply, .. } = request {
+                let _ = reply.send(json!({ "jsonrpc": "2.0", "id": request["id"], "result": queued }));
+            }
         }
         let waiting = call_refusal(code, &message, next, true);
         for (_, (id, reply)) in self.waiting.drain() {
@@ -387,7 +401,7 @@ pub fn run(p: Params, rx: Receiver<LinkEvent>, tx: Sender<LinkEvent>) {
     // Requests that came meanwhile, or never reached the computer, get the same answer.
     for e in rx.try_iter() {
         match e {
-            LinkEvent::Call { request, reply, .. } => {
+            LinkEvent::Mcp(McpRequest::Call { request, reply, .. }) => {
                 let _ = reply.send(json!({ "jsonrpc": "2.0", "id": request["id"], "result": error_result(code, &message, next) }));
             }
             LinkEvent::Tunnel { reply, .. } => {
@@ -476,8 +490,8 @@ fn serve(p: Params, rx: &Receiver<LinkEvent>, tx: Sender<LinkEvent>) -> Result<O
     });
     let mut l = Link { p, machine: Machine::new(Instant::now()), epoch: 0, pending: Some((pending, sdp)), control, ai, joiner: Joiner::default(), queued: VecDeque::new(), ai_open: false, waiting: HashMap::new(), outbox: Outbox::default(), own, listeners: Vec::new(), opening: HashMap::new(), pipes: Pipes::default(), next_id: 0, restarted: None, refresh: Refresh::Idle, started: Instant::now() };
     for e in early {
-        if let LinkEvent::Call { request, reply, deadline } = e {
-            l.queued.push_back((request, reply, deadline));
+        if let LinkEvent::Mcp(request) = e {
+            l.queued.push_back(request);
         }
     }
     let over = drive(&mut l, &mut rtc, &mut net, rx);
@@ -600,8 +614,8 @@ fn drive(l: &mut Link, rtc: &mut Rtc, net: &mut Net<LinkEvent>, rx: &Receiver<Li
                     return Ok(reason(l));
                 }
             }
-            Ok(LinkEvent::Call { request, reply, deadline }) => {
-                l.queued.push_back((request, reply, deadline));
+            Ok(LinkEvent::Mcp(request)) => {
+                l.queued.push_back(request);
                 l.flush(rtc);
             }
             Ok(LinkEvent::Tunnel { port, local, reply }) => l.listen(port, local, reply),
@@ -628,7 +642,7 @@ mod tests {
     fn every_way_a_link_ends_is_told_to_the_ai_client_with_what_to_do() {
         for (r, want) in [
             (Some(Reason::AiOff), "ai_off"),
-            (Some(Reason::Busy), "busy"),
+            (Some(Reason::Full), "full"),
             (Some(Reason::SyncPending), "sync_pending"),
             (Some(Reason::Offline), "offline"),
             (Some(Reason::Idle), "idle"),
@@ -642,7 +656,7 @@ mod tests {
             assert!(!next.is_empty() && v["content"][0]["text"].as_str().unwrap().starts_with(code), "{r:?}");
         }
         let (_, message, next) = refusal(Some(Reason::Idle), "Desk");
-        assert_eq!(message, "the seat on Desk was given up after 10 minutes without a tool call. Programs started there keep running");
+        assert_eq!(message, "the AI session on Desk ended after 10 minutes without a tool call. Programs started there keep running");
         assert_eq!(next, "Call any tool to connect again. Use proc_list to find programs and proc_read for their output and exit code.");
     }
 

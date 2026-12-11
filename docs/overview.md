@@ -37,13 +37,28 @@ being verified, so it can try them as soon as that answer is applied.
   to 24 fps. The desktop toolbar switches between the same modes as **Sharp** and **Smooth**.
 - Open **Appearance** beside the language button to choose **Follow system**, **Light**, or
   **Dark**. The choice is saved in this browser and applies to all its Deskway windows.
-- The web app can be installed on a desktop or home screen in supported browsers. Its icon is a
-  blue tile with a white D. The Deskway Host app icon is a white tile with a three-colour D.
+- The web app can be installed on a desktop or home screen in supported browsers. Look for a
+  glass phone and lens on the colourful Aurora tile. The Deskway Host uses the dark Night tile.
+  On supported systems, the installed app's Terminal shortcut opens the terminal tool.
 - To hear the computer in the browser, enable **Send sound when controlled** in Deskway Host on Windows or macOS and use **Sound** in the desktop toolbar. The same button mutes playback. Choose **Play** if the browser pauses the sound. The control requires a negotiated audio track. Sound stops when leaving the desktop view. Linux hosts provide terminal and file access without desktop sound.
 - Open **Connection details** from **Direct** or **Relay** in the toolbar. **Path** shows the route, and **Sending** reports whether the picture is waiting for the network. On a direct connection with a relay available, **Use the relay** reconnects through the relay for this session. **Choose the path automatically** restores automatic selection. **Measure bandwidth again** restarts the host’s bandwidth estimate where available while viewing the desktop.
 - **Clipboard** offers **Share the clipboard with this computer**. With sharing enabled, text and HTML can pass between devices. Pictures, files and text that needs a browser gesture can be fetched with **Get it here**. When the clipboard card offers **Paste**, select it to paste the local clipboard at the remote cursor. **Send files or images** puts a single picture on the remote clipboard. Other files also go to `Downloads/Deskway`.
 
+  When you control the computer you’re using, the browser and desktop use the same clipboard. Paste with the usual keyboard shortcut. The panel explains this and still offers **Send files or images**.
+
   ![The Clipboard panel, with a file to retrieve and a button to send files](images/clipboard-en.png)
+
+With the window controls overlay enabled in the installed desktop app, **My computers** puts
+**Terminal** in the title bar and keeps account actions at the other end. Open the account menu
+for Language, Appearance or QR when the window is narrow. On a computer’s detail page, its ⋯
+is beside the name or at the end of the status line. A remote window puts its computer name,
+connection and session tools in the title bar. Use ⋯ for tools that don’t fit.
+
+A remote window chooses one row in landscape or two in portrait when it opens. Use the button
+beside **Full screen** to switch. Resizing and reloading keep your choice. In a regular tab, on a
+phone, or in full screen, the toolbar floats and follows the shape of the viewport. In portrait,
+look for the connection, Sharp or Smooth, and Disconnect on the first row, with view and input
+controls below.
 
 ### Session panel
 
@@ -59,7 +74,7 @@ In a session, use the button that names the current view or terminal to open the
 **Keyboard** opens the same on-screen keyboard in Desktop and Terminal. The quick row has modifier keys, **Esc**, **Tab**, **Shift+Tab**, **Ctrl+C**, a directional joystick and **Enter**. **Hide keyboard** collapses it to the bar. **Expand keyboard** opens the keys again. **Input method** uses the device’s own input method.
 
 - **Compose** edits text before sending. In Terminal, **Paste only** pastes the draft and **Send** pastes it and presses Enter. In Desktop, **Insert** sends the text without an Enter keystroke.
-- **Images** in Terminal uploads images to the computer’s image cache and pastes their paths. In Desktop, it pastes through the remote clipboard when clipboard sharing is available.
+- **Images** in Terminal uploads images to the computer’s image cache and pastes their paths. In Desktop, it pastes through the computer’s clipboard when you’re using that computer or clipboard sharing is enabled.
   If **Compose** is open in Terminal, the paths are inserted into the draft.
 - Terminal input awaiting acknowledgement from the computer shows **Sending…**. The Compose draft stays in the box until the paste is acknowledged.
 
@@ -69,28 +84,58 @@ The tool connects to online computers to show their terminal lists and activity.
 individual terminal when you show its tab or page. Opening and loading earlier output work the
 same way in the tool and the remote session.
 
-Choose **Terminal** on the computers page to use terminals from several computers in a separate
-tab or app window. In landscape, use the picker to scope the sidebar or find a terminal. The open
+Choose **Terminal** on **My computers** to use terminals from several computers. An installed
+app on Android, iPhone or iPad opens the tool in the current window. From the portrait home
+page, tap **My computers** or use Back to return to the list. Other browsers open a separate
+tab or app window.
+
+The computer's status explains a refusal. When a computer is locked and the account is
+available, enter its sign-in password to use Terminal and Files while the desktop stays locked.
+The password check applies to all pages and reconnections with the same Deskway login on this
+device until the computer is unlocked.
+On macOS, a screen saver restricts access when the system starts requiring a password.
+
+The tool chooses a landscape or portrait layout when the window opens. The choice stays with
+that window when you resize it, rotate it or reload. Use the button beside Settings or the
+**Layout** setting to switch while keeping your open terminals.
+
+In landscape, use the picker to scope the sidebar or find a terminal. The open
 tabs stay visible when you switch computers. In portrait, browse computers and their groups on the
 home page. Search by title, folder or computer, filter by computer or state, or open **Activity**
 to see terminals that are waiting, working or done and read their latest notices.
+Press **Command+P** on macOS or **Ctrl+Shift+P** on Windows and Linux to open the search.
+Press **Command+J** or **Alt+Shift+J**, respectively, to go to the next waiting terminal across computers.
+Settings lists the shortcuts for scrolling to the top or bottom and selecting terminal text.
+
+With **All computers** selected, opening a new terminal, splitting a pane or creating a group
+from the sidebar footer asks you to choose when several computers are ready. The dialog starts
+on the focused pane's computer, or on the computer of the pane being split. A selected computer or the
+only ready computer is used directly. A group's **+** and the portrait **+** use the computer they
+belong to. Each computer uses its default shell from Settings. Recognized programs such as
+Claude Code and Codex show their icons while running, including when idle.
 
 Tap a terminal to open it. Tap its title to see the computer's terminals by group, with a preview
 for each one opened in this window. If the title hides, tap the grey tab to bring it back. Back
 dismisses the current menu, keyboard or Files view before returning to the list and putting the
-terminal back. Turning the window keeps the open connection. In landscape, tapping a pane brings
+terminal back. In landscape, tapping a pane brings
 the keyboard control and touch gestures to that pane.
 
 Closing a pane or tab puts the terminal back and leaves its programs running. Closing or reloading
-the tool also leaves them running. This browser remembers your layout for the account. To stop the
+the tool also leaves them running. This browser remembers your tabs and panes for the account. To stop the
 programs, choose **End terminal** from the pane or sidebar menu and confirm.
 
 **View files** opens the terminal's current folder in the right panel in landscape and
-full-screen in portrait. **View desktop** opens the computer's
-remote session in another window. The remote session's **Terminal** section shows the terminals of
+full-screen in portrait. **View desktop** opens the computer's remote session in the current
+window on an installed mobile app, where Back returns to the tool and restores the layout.
+Other browsers open the desktop in another window. The remote session's **Terminal** section shows the terminals of
 the computer that session is connected to and lets you switch between Desktop, Terminal and Files.
 
 ### Terminal
+
+Use **Shift+Enter** to insert a newline in Claude Code and Codex. With terminal search open, use
+**Shift+Enter** in the search field to find the previous match. **Command+G** and
+**Shift+Command+G** on macOS, or **F3** and **Shift+F3** on Windows and Linux, move to the next
+or previous match even with focus in the terminal.
 
 - In the **Terminal** section of the session panel, **New terminals use** chooses the shell when more than one is available. It opens upward in portrait. New terminals normally start in the last working directory the host recorded, with the home folder as fallback. Starting a terminal in a group can use that group’s folder.
 - **Search** in the **Terminal** section is available for the normal buffer. It is hidden while a full-screen program uses the alternate screen. On touchscreens, swipe with one finger to scroll or pinch to resize text. Touch and hold ordinary output to enter copy mode, select text, then choose **Copy** or **Done**.
@@ -99,15 +144,15 @@ the computer that session is connected to and lets you switch between Desktop, T
 
 #### Terminal groups
 
-By default, each terminal belongs to the group for the folder where it started, even after you change directories. Custom groups appear first, followed by folder groups in name order. Use **New group…** to create a custom group. Its menu can rename it, change its colour and set a **Starting folder…**. The manual order is stored on the computer and shared by the terminal tool, the session panel and Deskway Shell.
+By default, each terminal starts in the group for its starting folder and follows the local shell's working folder as it changes. Terminals you move to a custom group stay in that group. Custom groups appear first, followed by folder groups in name order. Use **New group…** to create a custom group. Its menu can rename it, change its colour and set a **Starting folder…**. The manual order is stored on the computer and shared by the terminal tool, the session panel and Deskway Shell.
 
-In the terminal tool and in Deskway Shell, drag a terminal onto a group or between its rows to place it. Folder groups accept only terminals started in that folder. **Remove from custom group** returns a terminal from a custom group to its starting folder group. Group headers show working and total counts. Terminal rows mark **Working** with a ring, and can show **Done**, **Waiting** for attention or **Unseen output**. See [Terminal status rules](terminal-status-rules.md) for custom rules.
+In the terminal tool and in Deskway Shell, drag a terminal onto a group or between its rows to place it. Folder groups accept only terminals currently in that folder. **Move folder to group** routes terminals in that folder to a custom group. **Remove from custom group** puts a terminal in its current folder group until it changes folders. Group headers show working and total counts. Terminal rows mark **Working** with a ring, and can show **Done**, **Waiting** for attention or **Unseen output**. See [Terminal status rules](terminal-status-rules.md) for custom rules.
 
 #### Files and clipboard from a terminal
 
 - Select a path in the output and open its context menu, or touch and hold a path. Choose **Preview**, **Download**, **Show in Files** or **Copy**. File actions depend on the resolved item. Web links have their own **Copy link** and, where supported, **Open on the computer** actions.
 - `deskway-send` is available in Deskway-managed terminals on Windows, macOS and Linux. Pass one or more file paths to it. The browser shows the filenames and **Save**, with **Preview** for a single supported file.
-- An OSC 52 clipboard write from terminal output shows **Terminal {id} requests to write to the clipboard** with a text preview. Choose **Copy** to approve writing to the browser device’s clipboard, or close the card. In the Deskway Shell window on the computer itself the text goes to its clipboard at once.
+- An OSC 52 write from a terminal on the computer you’re using goes straight to its clipboard. If the browser refuses the write, or the terminal is on another computer, **Terminal {id} requests to write to the clipboard** shows a text preview. Choose **Copy** to write it to the browser device’s clipboard, or close the card. In the local Deskway Shell window, the text goes straight to the clipboard.
 
 ### Files
 
@@ -141,8 +186,10 @@ In the terminal tool and in Deskway Shell, drag a terminal onto a group or betwe
 ### AI control
 
 - Local AI clients connect through `deskway mcp` without an account password. Enter the 16-character code shown by the AI client to approve it in the browser. Remote apps use the server’s HTTPS endpoint when [remote MCP](self-hosting.md#remote-mcp) is enabled.
-- AI control is off for every computer until you turn it on. Desktop hosts show when an AI
-  client is in control. A person and an AI client can use the same desktop in separate sessions. If the AI encounters a dialog that needs your confirmation, open the desktop and handle it so the AI can continue. End the AI session from the browser or at the computer without ending your own. Each host logs AI tool calls and their results.
+- AI control is off until you turn it on for a computer. Up to eight AI devices can use the
+  computer alongside you. The browser and desktop host show their names. In the host panel
+  you can disconnect one client or stop all AI control. Each host logs AI tool calls and their
+  results.
 - The tools cover the screen, mouse and keyboard, commands and programs, files, the clipboard,
   windows and apps, the accessibility tree, and port tunnels. See [AI clients](ai-clients.md).
 
