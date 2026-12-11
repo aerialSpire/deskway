@@ -72,6 +72,22 @@ On a restart it binds its local addresses again (its own network may have change
 and the relays again, and trickles the new candidates. Sockets for addresses that no longer
 exist are closed.
 
+## Connection methods and stall recovery
+
+The browser remembers one connection method per computer and uses it for the first offer.
+Standard, Jitter resistant and Loss based use automatic path selection. UDP relay and TLS
+relay use Standard sending and require the corresponding relay offered for this session.
+A path change restarts ICE on the same peer. A sending strategy change goes over its control
+channel. If ICE loses the path, the first recovery restart keeps the selected method.
+Later restarts in that recovery use Standard, without changing the saved preference.
+
+Once a second on a visible page, the stall watch checks for input with no progress for 3 s.
+For a desktop it also checks whether both received bitrate and the host estimate stay below
+a tenth of the session's best received bitrate for 10 s while encoding is held. The desktop
+asks the host to measure again first. If the stall persists for another 5 s, the browser
+restarts ICE and waits 30 s before acting on the same stall again. A data-only link observes
+the same delays and goes straight to ICE. Progress clears the stall.
+
 ## Admission (the host)
 
 - The host returns `auth` when the enrollment or proof fails validation and `sync_pending`

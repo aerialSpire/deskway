@@ -6,6 +6,11 @@ Notable changes to Deskway are recorded here. The format follows
 
 ## [Unreleased]
 
+- Choose a connection method per computer in Connection details, with the best received
+  bitrate for each method tried in the session.
+- Desktop and browser terminal sessions can recover stalled input over the existing connection.
+  Host SCTP retransmission timers are capped at 3 seconds.
+
 ## [0.2.0] - 2026-12-06
 
 ### Added
@@ -53,8 +58,7 @@ Notable changes to Deskway are recorded here. The format follows
 - Install Deskway Host as a Linux service on x86-64 or ARM64 for AI commands, files and
   tunnels, and stop AI control locally with `deskway-host stop-ai`.
 - AI applications on Linux x64 and ARM64 can connect to Deskway computers with `deskway`.
-- Connection details show the route, relays, send state, jitter and bandwidth estimate. Choose
-  **Use the relay** or **Measure bandwidth again** when available.
+- Connection details show the route, relays, send state, jitter and bandwidth estimate.
 - Admins can check whether their browser can pass traffic through each relay over UDP, TCP,
   and TLS where available.
 - Self-hosted servers can add regional relay nodes from **Relays** in the admin menu with a

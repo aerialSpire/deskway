@@ -1,11 +1,14 @@
 import { proveOffer, checkAnswer, currentRoots } from '../controller-login.js';
-import { randomId } from '../env.js';
+import { connectionMethod, standardMethod } from './connection-methods.js';
+import { randomId, store } from '../env.js';
 import { updateID } from '../host-key.js';
 import { socket } from '../net.js';
 
 export function connectionDeps(desktop) {
   return {
     socket, Peer: RTCPeerConnection, randomId, pageHandle: updateID,
+    chosenMethod: (device) => connectionMethod(store.get(`deskway.method.${device}`)) ?? standardMethod,
+    rememberMethod: (device, id) => store.set(`deskway.method.${device}`, id),
     async sign(details) {
       const roots = await currentRoots();
       if (!roots) throw new Error('nokey');

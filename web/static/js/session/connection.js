@@ -18,13 +18,15 @@
 //   connection.onSignal(m)                         ice, nonce, attached, presence, answer, candidate, bye
 //   connection.onSocketUp(), onSocketDown()        the signaling socket came back or is gone
 //   connection.restart()                           an ICE restart (the next epoch)
-//   connection.useRelay(on)                        choose the relay or automatic path selection
-//   connection.relayOnly, connection.canRelay       relay-only policy and TURN availability
+//   connection.useMethod(id)                       change path and sending strategy
+//   connection.method, connection.methodStatus()  the current method and availability
 //   connection.epoch
 //
 // With a missing login key or a failed answer proof the page ends its attempt.
 import { CAPS, Control, Signal, REASONS, takeover } from '../proto.js';
 import { connections } from './connections.js';
+import { connectionMethod, connectionMethods, standardMethod } from './connection-methods.js';
+import { StallWatch } from './stall-watch.js';
 
 // 30 s to connect (from the challenge) and 30 s to recover (from entering recovering), the same
 // on both ends.
@@ -42,7 +44,7 @@ export function supportsUnified(device) {
 }
 
 export class Connection {
-  constructor({ id, device, force = false, mode = 'desktop', page, deps }) {
+  constructor({ id, device, force = false, mode = 'desktop', page, deps, method = deps.chosenMethod?.(device.id) ?? standardMethod }) {
     this.id = id;
     this.device = device.id;
     this.offersAudio = mode !== 'data' && device.caps?.includes(CAPS.AUDIO);
@@ -58,7 +60,11 @@ export class Connection {
     this.handlers = {};
     this.channels = null;
     this.pc = null;
-    this.relayOnly = false;
+    this.method = method;
+    this.iceServers = [];
+    this.recoveryRestarts = 0;
+    this.stall = new StallWatch();
+    this.terminalInputs = new Set();
     // The negotiation waited for: its number, and whether its answer came.
     this.epoch = 0;
     this.answered = false;
@@ -98,9 +104,58 @@ export class Connection {
 
   get cause() { return this.serverDown ? 'server' : this.hostAway ? 'host' : 'network'; }
 
-  get canRelay() {
-    return this.pc?.getConfiguration().iceServers.some(({ urls }) =>
-      [].concat(urls).some((url) => /^turns?:/.test(url))) ?? false;
+  methodStatus() {
+    return connectionMethods.map(({ id, path }) => ({ id, unavailable: path(this.iceServers).unavailable }));
+  }
+
+  applyMethod(method) {
+    const previous = this.method;
+    this.method = method;
+    if (previous.rate !== method.rate) this.sendRateStrategy();
+    if (previous !== method) this.emit('method');
+  }
+
+  sendRateStrategy() {
+    if (this.mode === 'data') return;
+    if ((this.sentStrategy ?? standardMethod.rate) === this.method.rate) return;
+    if (this.sendControl({ t: Control.RATE_STRATEGY, strategy: this.method.rate })) this.sentStrategy = this.method.rate;
+  }
+
+  sendControl(message) {
+    const channel = this.channels?.input;
+    if (channel?.readyState !== 'open') return false;
+    try { channel.send(JSON.stringify(message)); return true; }
+    catch { return false; }
+  }
+
+  watchTerminalInput(terminal) {
+    this.terminalInputs.add(terminal);
+    return () => this.terminalInputs.delete(terminal);
+  }
+
+  noteDesktopInput(before) {
+    this.desktopInputProgress(before);
+    this.desktopInputBuffered = this.channels.input.bufferedAmount;
+  }
+
+  desktopInputProgress(buffered) {
+    if (this.desktopInputBuffered > buffered) this.desktopProgress = (this.desktopProgress ?? 0) + this.desktopInputBuffered - buffered;
+    this.desktopInputBuffered = Math.min(this.desktopInputBuffered ?? 0, buffered || 0);
+  }
+
+  watchStall({ now, received, estimate, unmet, desktop = false }) {
+    const inputs = [];
+    this.desktopInputProgress(this.channels?.input.bufferedAmount);
+    if (desktop && this.desktopInputBuffered > 0) inputs.push({ id: this.channels.input, progress: this.desktopProgress ?? 0 });
+    for (const terminal of this.terminalInputs) {
+      if (terminal.running && terminal.inputQueued > terminal.inputAcknowledged) {
+        inputs.push({ id: terminal, progress: terminal.inputAcknowledged });
+      }
+    }
+    const action = this.stall.update({ now, active: this.state === 'active', hidden: globalThis.document?.hidden,
+      desktop, inputs, received, estimate, unmet });
+    if (action === 'reprobe') this.sendControl({ t: Control.REPROBE });
+    if (action === 'restart') void this.restart().catch(() => this.end('failed'));
   }
 
   setState(state) {
@@ -121,6 +176,8 @@ export class Connection {
   async start() {
     if (this.ended) return;
     connections.add(this);
+    this.onVisibility = () => { if (document.hidden) this.stall.clear(); };
+    globalThis.document?.addEventListener?.('visibilitychange', this.onVisibility);
     this.setState('connecting');
     if (this.ended) return;
     this.arm();
@@ -135,7 +192,10 @@ export class Connection {
     this.challenge();
     const ice = await initialIce;
     if (this.ended) return;
-    const pc = new this.deps.Peer({ iceServers: ice });
+    this.iceServers = ice;
+    const selected = this.method.path(ice);
+    if (selected.unavailable) this.applyMethod(standardMethod);
+    const pc = new this.deps.Peer(selected.configuration ?? standardMethod.path(ice).configuration);
     this.pc = pc;
     const input = pc.createDataChannel(this.mode === 'data' ? 'control' : 'input');
     if (this.mode !== 'data') {
@@ -214,23 +274,28 @@ export class Connection {
     for (const c of this.candidates) this.send(c);
   }
 
-  // Only when a restart can go out now, so the choice never claims a policy not applied.
-  useRelay(on) {
-    if (this.state !== 'active' || on === this.relayOnly || this.hostAway || !this.deps.socket.isOpen()) return;
-    this.relayOnly = on;
-    this.restart();
+  async useMethod(id) {
+    const method = connectionMethod(id);
+    if (!method || this.state !== 'active' || method === this.method || this.refresh || method.path(this.iceServers).unavailable) return;
+    if (method.path === this.method.path) this.applyMethod(method);
+    else {
+      try { await this.restart(method); }
+      catch { return; }
+    }
+    if (this.method === method) this.deps.rememberMethod?.(this.device, id);
   }
 
   // An ICE restart on the same peer connection: new ICE credentials, the same DTLS, so the
   // computer takes it without a new proof. It replaces any restart still unanswered. While the
   // socket is down or the computer away it waits: attaching again, or the computer coming back,
   // restarts afresh.
-  async restart() {
+  async restart(selected) {
     const pc = this.pc;
     if (!pc || (this.state !== 'active' && this.state !== 'recovering')) return;
     if (this.hostAway || !this.deps.socket.isOpen() || this.refresh) return;
     const epoch = ++this.epoch;
     const recovering = this.state === 'recovering';
+    const method = selected ?? (recovering && this.recoveryRestarts > 0 ? standardMethod : this.method);
     // Fresh relay credentials and the nearest relay now; without an answer in time, the
     // configuration it has.
     const ice = await new Promise((resolve) => {
@@ -244,10 +309,19 @@ export class Connection {
       this.send({ type: Signal.ICE, session: this.id, epoch });
     });
     if (this.ended || epoch !== this.epoch || this.hostAway || !this.deps.socket.isOpen() || (recovering && this.state !== 'recovering')) return;
-    try {
-      pc.setConfiguration({ ...pc.getConfiguration(), ...(ice && { iceServers: ice }),
-        iceTransportPolicy: this.relayOnly ? 'relay' : 'all' });
-    } catch { /* restart with the current configuration */ }
+    if (ice) this.iceServers = ice;
+    const { configuration } = method.path(this.iceServers);
+    if (!configuration && selected) return;
+    if (configuration) {
+      try {
+        pc.setConfiguration({ ...pc.getConfiguration(), ...configuration });
+        this.applyMethod(method);
+      } catch (error) {
+        if (selected) return;
+        /* The current configuration can still be restarted. */
+      }
+    }
+    if (recovering) this.recoveryRestarts++;
     this.answered = false;
     this.described = false;
     this.candidates = [];
@@ -363,6 +437,7 @@ export class Connection {
     this.established = true;
     this.deps.timers.clear(this.timer);
     this.setState('active');
+    this.sendRateStrategy();
   }
 
   // The peer connection is the authority on whether the session lives. Established, the path
@@ -378,7 +453,8 @@ export class Connection {
       this.setState('active');
     } else if ((st === 'disconnected' || st === 'failed') && this.state === 'active') {
       this.arm();
-      this.relayOnly = false;
+      this.recoveryRestarts = 0;
+      this.stall.clear();
       this.setState('recovering');
       this.restart();
     } else if (st === 'failed' && this.state === 'recovering') {
@@ -413,10 +489,7 @@ export class Connection {
   end(reason) {
     if (this.ended) return;
     const wire = REASONS.includes(reason) ? reason : OWN_REASONS[reason] || 'left';
-    const input = this.channels && this.channels.input;
-    if (input && input.readyState === 'open') {
-      try { input.send(JSON.stringify({ t: Control.END, reason: wire })); } catch { /* closing anyway */ }
-    }
+    this.sendControl({ t: Control.END, reason: wire });
     this.send({ type: Signal.BYE, session: this.id, reason: wire });
     this.finish(reason, { via: 'local' });
   }
@@ -431,6 +504,8 @@ export class Connection {
     if (this.waitNonce) { this.waitNonce(null); this.waitNonce = null; }
     const cause = this.cause;
     this.state = 'ended';
+    this.terminalInputs.clear();
+    globalThis.document?.removeEventListener?.('visibilitychange', this.onVisibility);
     connections.remove(this);
     if (this.pc) {
       this.pc.onconnectionstatechange = null;

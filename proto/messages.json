@@ -972,8 +972,13 @@
           "meaning": "How this computer sends the picture, at most once a second while it is shown and when it changes.",
           "fields": {
             "state": { "type": "string", "enum": ["ok", "congested"], "optional": false, "meaning": "congested: what was sent is waiting to go out, and encoding waits for it" },
-            "estimate": { "type": "integer", "optional": false, "meaning": "the bandwidth the computer estimates it can send at, in bits per second" }
+            "estimate": { "type": "integer", "optional": false, "meaning": "the trusted send rate in bits per second" }
           }
+        },
+        {
+          "type": "rate-strategy", "status": "new", "since": 17, "directions": ["browser->host"],
+          "meaning": "Changes the sending strategy on this session.",
+          "fields": { "strategy": { "type": "string", "enum": ["standard", "steady", "loss"], "optional": false } }
         },
         {
           "type": "reprobe", "status": "new", "since": 9, "directions": ["browser->host"],

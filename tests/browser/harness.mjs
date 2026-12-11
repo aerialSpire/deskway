@@ -28,7 +28,10 @@ after(async () => {
 // WebGL in headless Chrome needs SwiftShader, which slows every page: only WebGL tests ask for it.
 async function startBrowser(webgl) {
   const profile = await mkdtemp(join(await realpath(tmpdir()), 'deskway-browser-'));
-  const browser = spawnHeadlessChrome(chrome, profile, 0, webgl ? ['--enable-unsafe-swiftshader'] : []);
+  const local = ['--remote-debugging-address=127.0.0.1', '--disable-background-networking',
+    '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost',
+    '--proxy-server=http://127.0.0.1:1', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'];
+  const browser = spawnHeadlessChrome(chrome, profile, 0, webgl ? [...local, '--enable-unsafe-swiftshader'] : local);
   let launchError, root;
   browser.on('error', (error) => { launchError = error; });
   const exited = new Promise((resolve) => browser.once('close', resolve));

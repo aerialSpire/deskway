@@ -37,7 +37,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
 
 ## Versions and capabilities
 
-- **Protocol 16, in lockstep.** The server requires the current version on both signaling
+- **Protocol 17, in lockstep.** The server requires the current version on both signaling
   sockets, the host requires it during session negotiation, and the web client comes from the
   server. No peer carries code for another protocol version: no fallback, no compatibility
   field, no migration. A change an older peer cannot follow raises the protocol version, and
@@ -66,7 +66,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
   | `shells` | host and browser | both live control hellos must advertise it to exchange shell settings and include the shell display name in terminal rows |
   | `replay-gzip` | host and browser | both live control hellos must advertise it for gzip terminal replay |
   | `vitals` | host | the server omits `vitals` on preview requests |
-  | `reprobe` | host | no **Measure bandwidth again** in connection details |
+  | `reprobe` | host | no **Measure speed again** in connection details |
 - `shells` and `replay-gzip` are advertised only in live control hellos. `workspace` is also advertised in signaling.
 - A capability exists only while some current peer may leave it out. When every current peer
   has a feature, its capability and the checks for it are removed. Receivers ignore unknown
@@ -392,8 +392,12 @@ the same request when it is negotiated and enabled by both sides. The host ackno
 `desktop-video-state{seq, state}` using `paused`, `starting`, `ready`, or `no-display`.
 The host and browser ignore superseded sequences. Resuming begins with a keyframe.
 
+A browser can send `rate-strategy{strategy}` with `standard`, `steady` or `loss` on
+the live desktop control channel. The host starts the selected strategy from the current
+trusted send rate. The strategy change keeps the same peer connection.
+
 While the picture is shown the host sends `send-rate{state, estimate}`: `congested` while
-encoding waits for what was sent to drain, `ok` otherwise, and its bandwidth estimate in bits
+encoding waits for what was sent to drain, `ok` otherwise, and its trusted send rate in bits
 per second. It is sent when either changes, at most once a second, and again when the control
 channel opens and when the picture is shown. The browser shows it in the connection details.
 When the host advertises `reprobe`, the browser may send `reprobe{}` to start the bandwidth

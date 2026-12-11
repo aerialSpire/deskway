@@ -257,6 +257,7 @@ impl Desk {
             }
             // The browser lost the picture while no display was attached.
             Incoming::Control(Control::CaptureKeyframe {}) if control => self.platform.keyframe(&self.id),
+            Incoming::Control(Control::RateStrategy { strategy }) if control => self.feed_rate(cx, rate::Input::Strategy(strategy)),
             Incoming::Control(Control::Reprobe {}) if control => self.feed_rate(cx, rate::Input::Reprobe),
             // Input (keys, sync, kc, moves) reaches the computer only while Active.
             m if self.showing() && !self.view_only && !self.capture_unavailable && cx.active() => match m {
@@ -473,6 +474,7 @@ impl Role for Desk {
                 self.platform.keyframe(&self.id);
             }
             Event::KeyframeRequest(_) => self.platform.keyframe(&self.id),
+            Event::PeerStats(stats) => self.feed_rate(cx, rate::Input::Link { loss: stats.egress_loss_fraction, rtt: stats.rtt, sent: stats.peer_bytes_tx }),
             Event::EgressBitrateEstimate(BweKind::Twcc { estimate, .. }) => {
                 let estimate = estimate.as_u64().min(u64::from(u32::MAX)) as u32;
                 self.feed_rate(cx, rate::Input::Estimate(estimate));
@@ -599,7 +601,7 @@ impl Role for Desk {
     }
 
     /// What waits to be sent goes to the send rate, which holds the encoder while it drains
-    /// (rate.rs) and says when to look again.
+    /// (rate) and says when to look again.
     fn before_wait(&mut self, cx: &mut Cx, queued: usize) -> Option<Instant> {
         let workspace = self.workspace.as_mut().and_then(|work| work.before_wait(cx, queued));
         if !self.showing() { return workspace; }

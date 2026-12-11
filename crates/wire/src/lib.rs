@@ -32,7 +32,7 @@ pub mod contract;
 mod tests;
 
 /// The protocol version this build speaks. Version 1 is everything before `hello` existed.
-pub const PROTOCOL_VERSION: u32 = 16;
+pub const PROTOCOL_VERSION: u32 = 17;
 
 /// Number of data-only sessions a host can admit.
 pub const MAX_WORKSPACES: usize = 8;

@@ -82,9 +82,9 @@ export const emptyState = (text, { title } = {}) => h('div', { class: 'empty' },
 // A row of a .list (design.css): its icon, its name, the line under it and its end. With
 // `onclick` the whole row is a button, with a forward icon when no end is supplied. Use null for no icon.
 // `name` is a string (one line, … when long) or a node; `sub` and `end` are text, nodes or lists.
-export function listRow({ icon, name, sub, end, onclick, link = false, dense = false, className = '', attrs = {} }) {
+export function listRow({ icon, name, sub, end, onclick, link = false, dense = false, className = '', attrs = {}, tag = 'div' }) {
   const button = !!onclick;
-  return h(button ? 'button' : 'div', { class: `list-row${dense ? ' dense' : ''}${className ? ` ${className}` : ''}`, ...(button ? { type: 'button', onclick } : {}), ...attrs },
+  return h(button ? 'button' : tag, { class: `list-row${dense ? ' dense' : ''}${className ? ` ${className}` : ''}`, ...(button ? { type: 'button', onclick } : {}), ...attrs },
     icon ? h('span', { class: 'list-icon' }, typeof icon === 'string' ? svg(icon) : icon) : null,
     h('span', { class: 'list-text' },
       h('span', { class: `list-name${link ? ' link' : ''}` }, typeof name === 'string' ? h('span', { class: 'name', title: name }, name) : name),

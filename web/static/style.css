@@ -777,6 +777,13 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .clip-actions, .connection-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .clip-actions .btn, .connection-actions .btn { flex: 1 1 auto; }
 .connection-actions { padding-top: var(--s2); }
+.connection-methods { border: 0; margin: var(--s2) 0 0; padding: 0; min-inline-size: 0; }
+.connection-methods legend { margin-bottom: var(--s1); }
+.connection-methods .list-row { cursor: pointer; }
+.connection-methods .list-row:has(input:disabled) { cursor: default; }
+.connection-methods input { accent-color: var(--accent); margin: 0; }
+.connection-methods .list-row .list-sub { white-space: normal; }
+.method-reason:not([hidden]) { display: block; }
 
 /* The remote pointer, drawn over the video on touch screens; a light outline keeps a black
    pointer visible on dark backgrounds. */

@@ -212,7 +212,7 @@ session/
                    what the session is for
   desk.rs          the desk role, a person's browser: the picture, input, clipboard and files
                    on the browser's channels (input, move, file)
-  desk/            channels.rs: those channels' messages, read once and routed; rate.rs:
+  desk/            channels.rs: those channels' messages, read once and routed; rate.rs and rate/:
                    the send rate (video budget, probing, encoding waits while the queue is
                    full, what the browser is told); media.rs: the picture's track (payload,
                    mid, keyframes); audio.rs: the sound track (payload, mid, sample clock)
@@ -808,10 +808,13 @@ The source of truth is the viewer's constraints.
   stream gets the full gauge; at 2 frames a second each frame gets about six times as many bits as
   at 24 (up to about 410 KB for a 3840x2160 frame), which keeps text sharp. The agent reports the
   ceiling (`EncodedSize`).
-- Send rate (`session/desk/rate.rs`): one controller makes every rate decision; the desk role
-  feeds it and carries out what it says. It hears str0m's bandwidth estimate (TWCC), the
-  ceiling, what sound takes and what waits to be sent. Video may spend four fifths of the
-  estimate less sound, never less than half of those four fifths, up to the ceiling; reductions
+- Send rate (`session/desk/rate.rs` and `rate/`): the desk role passes str0m's estimate and one-second peer
+  statistics, the ceiling, sound and queue readings to one controller. Standard uses the
+  estimate as given. Steady restores half of the highest estimate held while healthy if the
+  estimate falls below it, with longer waits after a harmful reset. Loss uses packet loss and
+  queue growth to change the rate and resets str0m's pacer when it strays. A switch starts at
+  the current trusted rate. Video may spend four fifths of that rate less sound, never less
+  than half of those four fifths, up to the ceiling. Reductions
   apply at once, rises only past a tenth. Probing aims at the ceiling plus sound. Real time takes
   priority over completeness: a TCP relay never drops data, so on a slow or proxied link what
   the computer sends could queue up for seconds. The system send buffer is kept small
@@ -1052,7 +1055,12 @@ when the destination is ambiguous and checks the answer against current readines
 and terminal cards through the interface library.
 
 On the technical side, `connections.js` routes signaling and socket updates by connection.
-`connection.js` owns the peer, negotiation, deadlines, relay routing and restart. `workspace-channel.js`
+`connection.js` owns the peer, negotiation, deadlines, connection method and restart.
+`connection-methods.js` defines each method's ICE path and rate strategy. The controller remembers
+the selected method per computer. Once a second `connection-stats.js` feeds the stall watch
+with input progress and, for the desktop, received bitrate and the host's sending state.
+The same watch handles data-mode workspace links. SCTP timers in the host use the patched
+`sctp-proto` default maximum retransmission interval of 3 s. `workspace-channel.js`
 owns the greeting, snapshots and control requests. `workspace-link.js` and `workspace-state.js`
 handle data-only admission and readmission. `terminal-stream.js` owns terminal opening and replay
 over either kind of connection. `file-manager.js`, `file-content.js`, and `file-transfers.js` own

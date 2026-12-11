@@ -81,6 +81,14 @@ export class ConnectionHistory {
     this.generation = 0;
   }
 
+  get received() {
+    const [before, last] = this.samples.slice(-2);
+    if (!before?.video || !last?.video || before.generation !== last.generation) return;
+    const bytes = delta(before.video.bytesReceived, last.video.bytesReceived);
+    const seconds = (last.video.timestamp - before.video.timestamp) / 1000;
+    if (bytes !== null && seconds > 0) return bytes * 8 / seconds;
+  }
+
   // `sending`: the computer's last send-rate message, if any.
   update(report, now, mode = null, sending = null) {
     const streams = [...report.values()].filter((s) => s.type === 'inbound-rtp' && s.kind === 'video');
@@ -118,7 +126,8 @@ export class ConnectionHistory {
 }
 
 export class ConnectionStats {
-  constructor(getMode, publish) {
+  constructor(getMode, publish, timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) }) {
+    this.timers = timers;
     this.getMode = getMode;
     this.publish = publish;
     this.watch = null;
@@ -143,8 +152,11 @@ export class ConnectionStats {
     try { report = await watch.pc.getStats(); } catch { report = new Map(); }
     // An outstanding getStats call may finish after a disconnect or ICE recovery.
     if (watch !== this.watch) return;
-    this.publish(watch.history.update(report, performance.now(), this.getMode(), this.sending));
-    if (watch === this.watch) watch.timer = setTimeout(() => this.sample(watch), SAMPLE_MS);
+    const now = performance.now();
+    const sample = watch.history.update(report, now, this.getMode(), this.sending);
+    this.publish(sample, { now, received: watch.history.received, estimate: this.sending?.estimate,
+      unmet: sample.sending === 'congested' });
+    if (watch === this.watch) watch.timer = this.timers.set(() => this.sample(watch), SAMPLE_MS);
   }
 
   report({ state, estimate }) {
@@ -152,7 +164,7 @@ export class ConnectionStats {
   }
 
   stop() {
-    clearTimeout(this.watch?.timer);
+    this.timers.clear(this.watch?.timer);
     this.watch = null;
   }
 }

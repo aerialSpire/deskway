@@ -23,6 +23,7 @@ import { terminalDisconnectActions } from '../../ui/terminal/terminal-ui.js';
 import { noteCard } from '../../ui/progress.js';
 
 // What the stage says while the session is not active, by why.
+const PERSON_INPUT = new Set([Control.KEY, Control.CHAR, Control.TEXT, Control.BUTTON, Control.WHEEL]);
 const AWAY_TEXT = { network: 'session.reconnecting', host: 'session.hostAway', server: 'session.serverAway' };
 // Like connection and recovery, the launch cover can wait up to 30 s.
 const FIRST_CONTENT_TIMEOUT_MS = 30_000;
@@ -58,13 +59,17 @@ export class Session {
     this.desktop?.picture.classList.add('desktop-tool');
     this.toolbar = new Toolbar(this, { buttons, picture: this.desktop?.picture, view: this.workspace?.viewButton });
     const details = new ConnectionDetails(() => this.toolbar.closePanel(this.toolbar.routeButton), {
-      relay: (on) => this.connection?.useRelay(on),
+      useMethod: (id) => this.connection.useMethod(id),
       reprobe: () => this.send({ t: Control.REPROBE }),
     });
     this.toolbar.addPanel('connection', this.toolbar.routeButton, () => details.el);
-    this.connectionStats = new ConnectionStats(() => this.content.statsMode, (sample) => {
-      const { relayOnly, canRelay } = this.connection;
-      this.toolbar.route(sample.path.route, details.update({ ...sample, relayOnly, canRelay, reprobe: this.hasCap(CAPS.REPROBE) }), sample.current.rtt);
+    this.details = details;
+    this.connectionStats = new ConnectionStats(() => this.content.statsMode, (sample, health) => {
+      const connection = this.connection;
+      details.updateMethods(connection.methodStatus(), connection.method.id, health.received);
+      details.update({ ...sample, reprobe: this.hasCap(CAPS.REPROBE) });
+      this.toolbar.route(sample.path.route, true, sample.current.rtt);
+      connection.watchStall({ ...health, desktop: this.currentView === 'desktop' });
     });
     this.toolbar.showAi(this.device);
     this.root = h('div', { class: 'session', 'data-view': view }, this.toolbar.el, this.toolbar.tab, this.stage,
@@ -131,6 +136,13 @@ export class Session {
     this.connection
       .on('channels', (c) => this.useChannels(c))
       .on('track', (e) => this.desktop?.track(e))
+      .on('method', () => {
+        this.details.updateMethods(this.connection.methodStatus(), this.connection.method.id);
+        if (this.connection.state === 'active') {
+          this.connectionStats.stop();
+          this.connectionStats.start(this.connection.pc);
+        }
+      })
       .on('state', (s) => this.onState(s))
       .on('ended', (end) => this.onEnded(end));
     const connection = this.connection;
@@ -191,7 +203,9 @@ export class Session {
 
   send(e) {
     if (!this.channelOpen || this.connection.ended || this.content.canSend?.(e) === false) return false;
+    const before = this.inputChannel.bufferedAmount;
     this.inputChannel.send(JSON.stringify(e));
+    if (PERSON_INPUT.has(e.t)) this.connection.noteDesktopInput(before);
     return true;
   }
 
@@ -239,7 +253,8 @@ export class Session {
         if (this.waiting) this.setWaiting(t(this.content.waiting));
         else this.showNotice(null);
       }
-      this.toolbar.route('connected');
+      this.details.updateMethods(this.connection.methodStatus(), this.connection.method.id);
+      this.toolbar.route('connected', true);
       this.connectionStats.start(this.connection.pc);
       this.control.hello();
       this.workspace?.active();

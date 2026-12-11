@@ -154,7 +154,9 @@ export class TerminalStream {
     }, () => true, () => workspace.replayGzip, {
       openingProgress: () => this.changed(),
       onInputPending: () => this.events.changed?.(),
+      onDispose: () => unwatch?.(),
     });
+    const unwatch = workspace.connection?.watchTerminalInput?.(channel);
     this.events.reset?.();
     data.onopen = () => { if (current()) this.update(); };
     this.changed();

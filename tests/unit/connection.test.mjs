@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Connection, DEADLINE_MS } from '../../web/static/js/session/connection.js';
+import { connectionMethod } from '../../web/static/js/session/connection-methods.js';
 import { CAPS, Control, Signal } from '../../web/static/js/proto.js';
 import { FakePeer, fakeTimers, settle } from './connection-fakes.mjs';
 
@@ -21,19 +22,20 @@ const { Displays, chosenDisplay, rememberDisplay } = await import('../../web/sta
 
 let ids = 0;
 // A connection to computer `pc1` and everything it talks to; `verdict` is what checking an
-// answer says. The server answers each ICE refresh request with an empty list unless
+// answer says. The server answers each ICE refresh request with the supplied list unless
 // `answersRefresh` is false.
-function setup({ force = false, verdict = 'ok', socketOpen = true, dataOnly = false, device = { id: 'pc1' }, answersRefresh = true } = {}) {
+function setup({ force = false, verdict = 'ok', socketOpen = true, dataOnly = false, device = { id: 'pc1' }, answersRefresh = true, ice = [], method } = {}) {
   const socket = { open: socketOpen, sent: [], isOpen() { return this.open; }, send(m) {
     this.sent.push(m);
-    if (answersRefresh && m.type === 'ice') queueMicrotask(() => c.onSignal({ type: 'ice', session: m.session, epoch: m.epoch, ice: [] }));
+    if (answersRefresh && m.type === 'ice') queueMicrotask(() => c.onSignal({ type: 'ice', session: m.session, epoch: m.epoch, ice }));
   } };
   const timers = fakeTimers();
   let peer = null;
-  const env = { socket, timers, verdict, signed: [] };
+  const env = { socket, timers, verdict, signed: [], remembered: [] };
   const c = new Connection({
     id: `S${++ids}`,
     device,
+    method: connectionMethod(method),
     force,
     mode: dataOnly ? "data" : "desktop",
     deps: {
@@ -43,6 +45,7 @@ function setup({ force = false, verdict = 'ok', socketOpen = true, dataOnly = fa
       sign: async ({ nonce, page }) => ({ k: 'host-mac', nonce, page, mac: 'm' }),
       verify: async () => env.verdict,
       chosenDisplay,
+      rememberMethod: (device, id) => env.remembered.push([device, id]),
       view: async () => ({ w: 1, h: 1, maxW: 1, maxH: 1, fps: 2 }),
     },
   });
@@ -299,60 +302,62 @@ test('a refresh timeout restarts with the current ICE configuration', async () =
   assert.deepEqual(env.peer.config.iceServers, scoped.ice);
 });
 
-test('an active connection can use the relay and return to automatic path selection', async () => {
-  const env = await active({ ...scoped, answersRefresh: false });
-  env.c.useRelay(true);
-  env.timers.advance(1000);
-  await settle();
-  assert.equal(env.c.relayOnly, true);
-  assert.equal(env.peer.config.iceTransportPolicy, 'relay');
-  assert.equal(env.sent('restart').length, 1);
+const mixed = { urls: ['stun:example.test', 'turn:example.test?transport=udp', 'turn:example.test?transport=tcp',
+  'turns:example.test?transport=tcp'], username: 'u', credential: 'p' };
+const relayOffers = { ice: [mixed] };
 
-  env.c.useRelay(false);
-  env.signal({ type: 'ice', epoch: 2, ice: scoped.ice });
-  await settle();
-  assert.equal(env.c.relayOnly, false);
-  assert.equal(env.peer.config.iceTransportPolicy, 'all');
-  assert.equal(env.sent('restart').length, 2);
-});
-
-test('using the relay is ignored while connecting, without signaling and when the policy is unchanged', async () => {
-  const env = await offered(scoped);
-  env.c.useRelay(true);
-  assert.equal(env.c.relayOnly, false);
-  env.c.channels.input.open();
+test('rate switches use control, while path switches restart the same connection', async () => {
+  const env = await active(relayOffers);
+  await env.c.useMethod('steady');
+  await env.c.useMethod('loss');
+  assert.equal(env.peer.restarts, 0);
+  assert.deepEqual(env.c.channels.input.sent, [
+    { t: Control.RATE_STRATEGY, strategy: 'steady' },
+    { t: Control.RATE_STRATEGY, strategy: 'loss' },
+  ]);
+  await env.c.useMethod('relay-udp');
+  assert.equal(env.c.method.id, 'relay-udp');
+  assert.equal(env.c.channels.input.sent.at(-1).strategy, 'standard');
+  assert.deepEqual(env.peer.config, { iceTransportPolicy: 'relay', iceServers: [{ ...mixed, urls: [mixed.urls[1]] }] });
+  await env.c.useMethod('relay-tls');
+  assert.deepEqual(env.peer.config.iceServers, [{ ...mixed, urls: [mixed.urls[3]] }]);
+  await env.c.useMethod('standard');
+  assert.deepEqual(env.peer.config, { iceTransportPolicy: 'all', iceServers: [mixed] });
+  assert.equal(env.peer.restarts, 3);
   assert.equal(env.c.state, 'active');
-  env.c.useRelay(false);
-  env.socket.open = false;
-  env.c.useRelay(true);
-  assert.equal(env.c.relayOnly, false);
-  await settle();
-  assert.equal(env.sent('ice').length, 0);
+  assert.deepEqual(env.remembered.map(([, id]) => id), ['steady', 'loss', 'relay-udp', 'relay-tls', 'standard']);
 });
 
-test('recovering a connection using the relay restores automatic path selection', async () => {
-  const env = await active(scoped);
-  env.c.useRelay(true);
-  await settle();
-  assert.equal(env.peer.config.iceTransportPolicy, 'relay');
-  env.peer.set('disconnected');
-  assert.equal(env.c.state, 'recovering');
-  assert.equal(env.c.relayOnly, false);
-  await settle();
-  assert.equal(env.peer.config.iceTransportPolicy, 'all');
-  assert.equal(env.sent('restart').length, 2);
+test('a remembered method configures the first offer, with fallback if unavailable', async () => {
+  const relay = await offered({ ...relayOffers, method: 'relay-tls' });
+  assert.equal(relay.peer.config.iceTransportPolicy, 'relay');
+  assert.deepEqual(relay.peer.config.iceServers[0].urls, [mixed.urls[3]]);
+  const fallback = await active({ method: 'relay-tls' });
+  assert.equal(fallback.c.method.id, 'standard');
+  assert.equal(fallback.c.methodStatus().find(({ id }) => id === 'relay-tls').unavailable, 'noTls');
+  await fallback.c.useMethod('relay-tls');
+  assert.equal(fallback.peer.restarts, 0);
+  assert.deepEqual(fallback.remembered, []);
+  const steady = await active({ method: 'steady' });
+  assert.deepEqual(steady.c.channels.input.sent, [{ t: Control.RATE_STRATEGY, strategy: 'steady' }]);
 });
 
-test('TURN URLs in the current ICE configuration allow a relay', async () => {
-  const env = await offered();
-  for (const [iceServers, canRelay] of [
-    [[], false],
-    [[{ urls: 'stun:example.test' }], false],
-    [[{ urls: ['stun:example.test', 'turn:example.test'] }], true],
-    [[{ urls: 'turns:example.test' }], true],
-  ]) {
-    env.peer.setConfiguration({ iceServers });
-    assert.equal(env.c.canRelay, canRelay);
+test('the first recovery restart keeps the method and subsequent ones use standard', async () => {
+  for (const method of ['relay-tls', 'loss']) {
+    const env = await active({ ...relayOffers, method });
+    env.peer.set('disconnected');
+    await settle();
+    assert.equal(env.c.method.id, method);
+    assert.equal(env.peer.config.iceTransportPolicy, method === 'relay-tls' ? 'relay' : 'all');
+    env.signal({ type: 'answer', epoch: 1, sdp: 'restart1' });
+    await settle();
+    env.peer.set('failed');
+    await settle();
+    assert.equal(env.c.method.id, 'standard');
+    assert.equal(env.peer.config.iceTransportPolicy, 'all');
+    assert.equal(env.peer.restarts, 2);
+    assert.deepEqual(env.remembered, []);
+    if (method === 'loss') assert.equal(env.c.channels.input.sent.at(-1).strategy, 'standard');
   }
 });
 

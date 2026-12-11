@@ -1,5 +1,6 @@
 import { CAPS, Control } from '../proto.js';
 import { Connection } from './connection.js';
+import { ConnectionStats } from './connection-stats.js';
 import { WorkspaceChannel } from './workspace-channel.js';
 import { endStates, retryDelay, workspaceState } from './workspace-state.js';
 
@@ -63,6 +64,7 @@ export class WorkspaceLink {
     this.endReason = undefined;
     const connection = this.connection = new Connection({ id: this.deps.randomId(), device: this.device,
       mode: 'data', page: this.page, deps: this.deps });
+    const stats = new ConnectionStats(() => null, (_, sample) => connection.watchStall(sample), this.deps.timers);
     const channel = this.channel = new WorkspaceChannel(connection, { notify: (event, value) => {
       if (event === 'access') this.attempt = 0;
       if (event === Control.TERMINAL_SEND_OFFER) this.onOffer?.(value);
@@ -71,9 +73,13 @@ export class WorkspaceLink {
     connection.on('channels', ({ input }) => input.addEventListener('message', ({ data }) => {
       if (!connection.ended) channel.receive(data);
     })).on('state', ({ state }) => {
-      if (state === 'active') channel.hello();
+      if (state === 'active') {
+        channel.hello();
+        stats.start(connection.pc);
+      } else stats.stop();
       this.publish();
     }).on('ended', (result) => {
+      stats.stop();
       this.connection = this.channel = undefined;
       this.endReason = result.reason;
       this.scheduleRetry();

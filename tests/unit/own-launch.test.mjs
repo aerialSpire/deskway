@@ -48,6 +48,7 @@ test('an open control channel reveals the own window after 30 s without a first 
     content: { waiting: 'session.waitingPicture', active() {} },
     toolbar: { route() {} },
     connectionStats: { start() {} },
+    details: { updateMethods() {} },
     setWaiting(text) { this.waiting = text; },
     updateRemoteControls() {},
     control: { hello() {} },

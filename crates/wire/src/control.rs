@@ -18,6 +18,10 @@ wire_values! {
 }
 
 wire_values! {
+    pub enum RateStrategy { "standard" => Standard, "steady" => Steady, "loss" => Loss }
+}
+
+wire_values! {
     pub enum Owner { "host" => Host, "browser" => Browser }
 }
 
@@ -89,6 +93,7 @@ wire_enum! {
         "desktop-video" => DesktopVideo { "seq" seq: u32, "show" show: bool },
         "desktop-video-state" => DesktopVideoState { "seq" seq: u32, "state" state: DesktopVideoState },
         "send-rate" => SendRate { "state" state: SendState, "estimate" estimate: u32 },
+        "rate-strategy" => RateStrategy { "strategy" strategy: RateStrategy },
         "reprobe" => Reprobe {},
         "open-terminal-url" => OpenTerminalUrl { "seq" seq: u32, "id" id: u64, "url" url: String },
         "open-terminal-url-result" => OpenTerminalUrlResult { "seq" seq: u32, "ok" ok: bool },

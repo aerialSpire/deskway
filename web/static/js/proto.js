@@ -5,7 +5,7 @@
 // [T] array of T, {T} map of T, a type name, s:x|y a string limited to those values; a
 // trailing ? marks an optional field.
 
-export const PROTOCOL_VERSION = 16;
+export const PROTOCOL_VERSION = 17;
 export const MIN_VERSION = PROTOCOL_VERSION;
 
 // Capabilities. One exists only while some peer of the current protocol may leave it out.
@@ -147,6 +147,7 @@ export const CHANNELS = Object.freeze({
       'desktop-video': msg(B2H, { seq: 'i', show: 'b' }),
       'desktop-video-state': msg(H2B, { seq: 'i', state: 's:paused|starting|ready|no-display' }),
       'send-rate': msg(H2B, { state: 's:ok|congested', estimate: 'i' }),
+      'rate-strategy': msg(B2H, { strategy: 's:standard|steady|loss' }),
       reprobe: msg(B2H),
       'open-terminal-url': msg(B2H, { seq: 'i', id: 'i', url: 's' }),
       'open-terminal-url-result': msg(H2B, { seq: 'i', ok: 'b' }),
@@ -296,7 +297,7 @@ export const Control = Object.freeze({
   OPEN_TERMINAL_URL: 'open-terminal-url', OPEN_TERMINAL_URL_RESULT: 'open-terminal-url-result',
   SHELLS: 'shells', SHELL_SETTINGS: 'shell-settings', SET_SHELL: 'set-shell', SET_SHELL_RESULT: 'set-shell-result',
   WORKSPACE_ACCESS: 'workspace-access', WORKSPACE_UNLOCK: 'workspace-unlock', WORKSPACE_UNLOCK_RESULT: 'workspace-unlock-result',
-  TERMINAL_LIST: 'terminal-list', DESKTOP_VIDEO: 'desktop-video', DESKTOP_VIDEO_STATE: 'desktop-video-state', SEND_RATE: 'send-rate', REPROBE: 'reprobe',
+  TERMINAL_LIST: 'terminal-list', DESKTOP_VIDEO: 'desktop-video', DESKTOP_VIDEO_STATE: 'desktop-video-state', SEND_RATE: 'send-rate', RATE_STRATEGY: 'rate-strategy', REPROBE: 'reprobe',
   TERMINAL_GROUP: 'terminal-group', TERMINAL_GROUP_RESULT: 'terminal-group-result', TERMINAL_SEND_OFFER: 'terminal-send-offer',
   TERMINAL_RENAME: 'terminal-rename', TERMINAL_SEEN: 'terminal-seen',
   END_TERMINAL: 'end-terminal', END_TERMINAL_RESULT: 'end-terminal-result',

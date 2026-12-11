@@ -3,9 +3,13 @@
 // so focus is preserved.
 import { h } from '../../dom.js';
 import { currentLang, t } from '../../i18n.js';
+import { listRow } from '../../ui/controls.js';
+import { connectionMethods, standardMethod } from '../../session/connection-methods.js';
 import { SHARP_FPS } from '../../session/constraints.js';
 
 const ms = (n, f) => `${f(n, 0)} ms`;
+const number = (value, maximumFractionDigits, minimumFractionDigits = 0) =>
+  value.toLocaleString(currentLang(), { maximumFractionDigits, minimumFractionDigits });
 const bps = (n, f) => n < 1_000_000 ? `${f(n / 1_000, 0)} kbps` : `${f(n / 1_000_000, 1)} Mbps`;
 // `optional`: shown only with a value (not every browser reports jitter; the computer's
 // estimate comes from its first report on).
@@ -18,15 +22,8 @@ const METRICS = [
   { key: 'estimate', format: bps, optional: true },
 ];
 
-export function panelActions({ route, relayOnly, canRelay, reprobe, hasVideo }) {
-  return {
-    relay: relayOnly ? 'auto' : canRelay && route === 'direct' ? 'use' : null,
-    reprobe: reprobe && hasVideo,
-  };
-}
-
 export class ConnectionDetails {
-  constructor(close, { relay, reprobe }) {
+  constructor(close, { useMethod, reprobe }) {
     const id = 'connection-details';
     const heading = h('h2', { id: `${id}-title` }, t('connectionDetails.title'));
     const dismiss = h('button', { type: 'button', class: 'btn compact icon', 'aria-label': t('common.close'), onclick: close }, '×');
@@ -37,11 +34,26 @@ export class ConnectionDetails {
     });
     this.pathTable = h('table', { class: 'connection-readings connection-path', hidden: true },
       h('tbody', {}, this.pathRows.map((r) => r.el)));
-    // What the relay button does now: 'use' the relay, or go back to 'auto'.
-    this.relayAction = null;
-    this.relayButton = h('button', { type: 'button', class: 'btn compact', onclick: () => relay(this.relayAction === 'use') });
+    this.method = standardMethod.id;
+    this.methods = connectionMethods.map(({ id }) => {
+      const prefix = `connectionDetails.method.${id}`;
+      const name = h('span', { id: `method-${id}-name` }, t(`${prefix}.name`));
+      const info = h('span', { id: `method-${id}-info` }, t(`${prefix}.info`));
+      const reason = h('span', { id: `method-${id}-reason`, class: 'method-reason', hidden: true });
+      const best = h('span');
+      const input = h('input', { type: 'radio', name: 'connection-method', value: id,
+        'aria-labelledby': name.id, 'aria-describedby': `${info.id} ${reason.id}`,
+        onchange: async () => {
+          try { await useMethod(id); }
+          finally { for (const item of this.methods) item.input.checked = item.id === this.method; }
+        } });
+      const row = listRow({ tag: 'label', dense: true, name, sub: [info, reason], icon: input, end: best });
+      return { id, row, input, reason, best };
+    });
+    const methods = h('fieldset', { class: 'connection-methods' },
+      h('legend', {}, t('connectionDetails.method')), h('div', { class: 'list' }, this.methods.map(({ row }) => row)));
     this.reprobeButton = h('button', { type: 'button', class: 'btn compact', onclick: reprobe }, t('connectionDetails.reprobe'));
-    this.actions = h('div', { class: 'connection-actions', hidden: true }, this.relayButton, this.reprobeButton);
+    const actions = h('div', { class: 'connection-actions', hidden: true }, this.reprobeButton);
     this.previous = h('th', { scope: 'col' }, t('connectionDetails.previous'));
     this.header = h('thead', {}, h('tr', {}, h('th', { scope: 'col', 'aria-label': t('connectionDetails.metric') }),
       h('th', { scope: 'col' }, t('connectionDetails.recent')), this.previous));
@@ -58,10 +70,25 @@ export class ConnectionDetails {
     });
     const readings = h('table', { class: 'connection-readings' }, this.header, h('tbody', {}, this.rows.map((r) => r.el)));
     this.el = h('section', { id, class: 'panel connection-details', 'aria-labelledby': heading.id },
-      h('div', { class: 'connection-details-head' }, heading, dismiss), this.pathTable, this.actions, readings);
+      h('div', { class: 'connection-details-head' }, heading, dismiss), this.pathTable, methods, actions, readings);
   }
 
-  update({ path, current, previous, mode, sending, relayOnly, canRelay, reprobe }) {
+  updateMethods(status, selected, received) {
+    this.method = selected;
+    for (const item of this.methods) {
+      const unavailable = status.find(({ id }) => id === item.id)?.unavailable;
+      item.input.checked = item.id === selected;
+      item.input.disabled = !!unavailable;
+      item.reason.hidden = !unavailable;
+      item.reason.textContent = unavailable ? t(`connectionDetails.method.${unavailable}`) : '';
+      if (item.id === selected && received != null && received > (item.rate ?? -1)) {
+        item.rate = received;
+        item.best.textContent = t('connectionDetails.method.best', { rate: bps(received, number) });
+      }
+    }
+  }
+
+  update({ path, current, previous, mode, sending, reprobe }) {
     const { route, sameNetwork, computerRelay, browserRelay, relayProtocol } = path;
     const kind = route === 'direct' ? (sameNetwork ? 'sameNetwork' : 'internet') : route;
     const hasPath = route !== 'connected';
@@ -80,18 +107,11 @@ export class ConnectionDetails {
     }
 
     const hasVideo = this.rows.some(({ key }) => key !== 'rtt' && current[key] != null);
-    const actions = panelActions({ route, relayOnly, canRelay, reprobe, hasVideo });
-    this.actions.hidden = !actions.relay && !actions.reprobe;
-    this.relayAction = actions.relay;
-    this.relayButton.hidden = !actions.relay;
-    if (actions.relay) this.relayButton.textContent = t(actions.relay === 'use' ? 'connectionDetails.useRelay' : 'connectionDetails.autoPath');
-    this.reprobeButton.hidden = !actions.reprobe;
+    this.reprobeButton.parentElement.hidden = !(reprobe && hasVideo);
     const hasPrevious = this.rows.some(({ key }) => current[key] != null && previous[key] != null);
     this.header.hidden = !hasPrevious;
     this.previous.hidden = !hasPrevious;
     this.sharp.hidden = mode !== 'sharp';
-    const number = (value, maximumFractionDigits, minimumFractionDigits = 0) =>
-      value.toLocaleString(currentLang(), { maximumFractionDigits, minimumFractionDigits });
     for (const row of this.rows) {
       const { key, format, optional } = row;
       row.el.hidden = key !== 'rtt' && (!hasVideo || (optional && current[key] == null));
@@ -99,6 +119,5 @@ export class ConnectionDetails {
       row.current.textContent = current[key] == null ? '—' : format(current[key], number);
       row.previous.textContent = current[key] == null || previous[key] == null ? '—' : format(previous[key], number);
     }
-    return hasPath || hasVideo || current.rtt != null;
   }
 }

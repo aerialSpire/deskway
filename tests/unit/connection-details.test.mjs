@@ -1,22 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { connectionMethod } from '../../web/static/js/session/connection-methods.js';
 
-globalThis.matchMedia = () => ({ matches: false });
-globalThis.document = { getElementById: () => null };
-
-const { panelActions } = await import('../../web/static/js/views/session/connection-details.js');
-
-test('connection details show actions for the path and video readings', () => {
-  const direct = { route: 'direct', relayOnly: false, canRelay: true, reprobe: true, hasVideo: true };
-  for (const [name, sample, relay, reprobe] of [
-    ['direct with TURN and video', {}, 'use', true],
-    ['direct without TURN', { canRelay: false }, null, true],
-    ['automatic relay path', { route: 'relay' }, null, true],
-    ['forced relay path', { route: 'relay', relayOnly: true, canRelay: false }, 'auto', true],
-    ['path not known yet', { route: 'connected', hasVideo: false }, null, false],
-    ['host without the capability', { reprobe: false }, 'use', false],
-    ['no video readings', { hasVideo: false }, 'use', false],
-  ]) {
-    assert.deepEqual(panelActions({ ...direct, ...sample }), { relay, reprobe }, name);
+test('each relay path filters URLs without changing the offered credentials', () => {
+  const urls = ['stun:example.test', 'turn:example.test?transport=udp',
+    'turn:example.test?transport=tcp', 'turns:example.test?transport=tcp'];
+  const ice = [{ urls, username: 'relay', credential: 'credential' }, { urls: 'turn:other.test' }];
+  for (const [id, index, unavailable] of [['relay-udp', 1, 'noUdp'], ['relay-tls', 3, 'noTls']]) {
+    const { path } = connectionMethod(id);
+    assert.deepEqual(path(ice).configuration, { iceTransportPolicy: 'relay', iceServers: [{ ...ice[0], urls: [urls[index]] }] });
+    assert.deepEqual(path([ice[1]]), { unavailable });
   }
+  assert.equal(connectionMethod('standard').path(ice).configuration.iceServers, ice);
+  assert.equal(ice[0].urls.length, 4);
 });

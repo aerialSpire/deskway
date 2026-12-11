@@ -381,3 +381,54 @@ test('the Mac title bar leaves room on the left and keeps the sign-in form when 
     assert.equal(await page.eval("loginInput.isConnected && loginInput.value === 'Building 4' && document.activeElement === loginInput"), true);
   }
 });
+
+test('connection method panel fits both orientations and presents each language', { timeout: 60000 }, async (t) => {
+  const { page, load } = await launch(t);
+  for (const [lang, names] of [
+    ['en', ['Standard', 'Jitter resistant', 'Loss based', 'UDP relay', 'TLS relay']],
+    ['zh-Hans', ['标准', '抗抖动', '按丢包调速', '中转 UDP', '中转 TLS']],
+    ['zh-Hant', ['標準', '抗抖動', '依封包遺失調速', 'UDP 中繼', 'TLS 中繼']],
+  ]) {
+    for (const [width, height] of [[390, 844], [844, 390]]) {
+      await page.metrics(width, height, true);
+      await load({ lang });
+      await openSession(page);
+      await page.eval(`(() => {
+        const s = fixture.launchSession;
+        localStorage.removeItem('deskway.method.' + s.device.id);
+        s.connectionStats.stop();
+        s.connection.iceServers = [{ urls: 'turn:relay.example.test?transport=udp' }];
+        s.connectionStats.publish({ path: { route: 'direct' }, current: { bitrate: 2_000_000, rtt: 12 },
+          previous: {}, mode: 'smooth' }, { now: 1000, received: 2_000_000 });
+        s.caps.add('reprobe');
+        s.details.update({ path: { route: 'direct' }, current: { bitrate: 2_000_000 }, previous: {}, reprobe: true });
+        s.toolbar.togglePanel('connection');
+      })()`);
+      await page.until('document.querySelector("#connection-details").getClientRects().length > 0', 'connection details');
+      const result = await page.eval(`(() => {
+        const panel = document.querySelector('#connection-details');
+        const list = panel.querySelector('fieldset');
+        const box = panel.parentElement.getBoundingClientRect();
+        return {
+          rows: [...list.querySelectorAll('label')].map(row => {
+            const input = row.querySelector('input');
+            return { name: row.querySelector('.list-name').textContent, info: row.querySelector('.list-sub').textContent,
+              disabled: input.disabled, checked: input.checked, reason: !row.querySelector('.method-reason').hidden };
+          }),
+          best: list.querySelector('.list-end').textContent,
+          fits: box.left >= -1 && box.right <= innerWidth + 1 && box.top >= -1 && box.bottom <= innerHeight + 1 && list.scrollWidth <= list.clientWidth,
+          measure: !panel.querySelector('.connection-actions').hidden,
+        };
+      })()`);
+      assert.deepEqual(result.rows.map((row) => row.name), names);
+      assert.deepEqual(result.rows.map((row) => [row.checked, row.disabled, row.reason]),
+        [[true, false, false], [false, false, false], [false, false, false], [false, false, false], [false, true, true]]);
+      assert.ok(result.rows.every((row) => row.info.length) && result.measure && result.fits, `${lang} ${width}: ${lit(result)}`);
+      assert.match(result.best, /2 Mbps/);
+      await page.eval("document.querySelector('#connection-details input[value=steady]').click()");
+      await page.until('fixture.launchSession.connection.method.id === "steady"', 'steady method selected');
+      assert.equal(await page.eval("fixture.launchFrames.findLast(frame => frame.message.t === 'rate-strategy').message.strategy"), 'steady');
+      await page.eval("localStorage.removeItem('deskway.method.' + fixture.launchSession.device.id)");
+    }
+  }
+});

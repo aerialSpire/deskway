@@ -1,6 +1,7 @@
 import { installAppFeel } from '/js/ui/app-feel.js';
 import { setLanguage } from '/js/i18n.js';
 import { CAPS, Control, PROTOCOL_VERSION } from '/js/proto.js';
+import { Connection } from '/js/session/connection.js';
 import { Clipboard } from '/js/views/session/clipboard.js';
 import { DataView } from '/js/views/session/data-view.js';
 import { Desktop } from '/js/views/session/desktop.js';
@@ -278,6 +279,7 @@ window.fixture = {
     const channels = new Map();
     class FixtureChannel extends EventTarget {
       readyState = 'open';
+      bufferedAmount = 0;
       send(data) {
         if (typeof data !== 'string') {
           terminalInput.push([...data]);
@@ -311,10 +313,11 @@ window.fixture = {
         move: pc.createDataChannel('move'),
         file: pc.createDataChannel('file'),
       };
-      this.connection = { pc, channels, state: 'active', ended: false, on() {}, end(reason) {
-        this.ended = true;
+      this.connection = new Connection({ id: this.id, device: live, mode: this.mode, deps: this.deps });
+      Object.assign(this.connection, { pc, channels, state: 'active', end(reason) {
+        this.state = 'ended';
         this.endReason = reason;
-      } };
+      } });
       this.control = new WorkspaceChannel(this.connection, { workspace: !!this.workspace,
         notify: (event, value) => {
           if (event === 'access' && this.control.allowed && !this.control.snapshot) {

@@ -19,7 +19,7 @@ export const terminalEvent = (message) => terminalEvents[message.t];
 
 export class TerminalChannel {
   constructor(channel, write, status, releaseReceipt = () => false, replayGzip = () => false,
-    { openingProgress, onInputPending } = {}) {
+    { openingProgress, onInputPending, onDispose } = {}) {
     this.channel = channel;
     this.write = write;
     this.status = status;
@@ -27,6 +27,7 @@ export class TerminalChannel {
     this.replayGzip = replayGzip;
     this.openingProgress = openingProgress;
     this.onInputPending = onInputPending;
+    this.onDispose = onDispose;
     this.phase = 'ready';
     this.outputCredit = new Credit(TERMINAL_OUTPUT_WINDOW);
     this.replayLeft = 0;
@@ -369,6 +370,7 @@ export class TerminalChannel {
 
   dispose() {
     this.disposed = true;
+    this.onDispose?.();
     this.closeGzip();
     this.onLeft = null;
     this.stopInput();

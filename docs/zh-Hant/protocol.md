@@ -2,7 +2,7 @@
 
 [English](../protocol.md) · [简体中文](../zh-Hans/protocol.md) · 繁體中文
 
-信令使用 WebSocket，影音及控制資料使用 WebRTC。伺服器要求信令協定版本為 16，各端須使用相同版本。凡是變更 AI 用戶端使用的伺服器 HTTP API 或信令，都必須提高協定版本。
+信令使用 WebSocket，影音及控制資料使用 WebRTC。伺服器要求信令協定版本為 17，各端須使用相同版本。凡是變更 AI 用戶端使用的伺服器 HTTP API 或信令，都必須提高協定版本。
 
 ## 建立連線
 

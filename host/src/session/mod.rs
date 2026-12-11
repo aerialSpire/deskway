@@ -570,7 +570,7 @@ fn start<R: Role>(p: Params, role: R, tx: &Sender<SessionEvent>) -> Result<(Sess
     let cert = provider.dtls_provider.generate_certificate().context("generate DTLS certificate")?;
     let mut builder = Rtc::builder().set_crypto_provider(Arc::new(provider)).set_dtls_cert(cert);
     if let Some(b) = role.bandwidth() {
-        builder = builder.enable_bwe(Some(Bitrate::bps(b as u64)));
+        builder = builder.enable_bwe(Some(Bitrate::bps(b as u64))).set_stats_interval(Some(Duration::from_secs(1)));
     }
     let mut rtc = builder.build(Instant::now());
     if let Some(b) = role.bandwidth() {
