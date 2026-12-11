@@ -49,12 +49,15 @@ being verified, so it can try them as soon as that answer is applied.
 
 With the window controls overlay enabled in the installed desktop app, **My computers** puts
 **Terminal** in the title bar and keeps account actions at the other end. Open the account menu
-for Language, Appearance or QR when the window is narrow. A remote window puts its computer
-name, connection and session tools in the title bar. Use ⋯ for tools that don’t fit.
+for Language, Appearance or QR when the window is narrow. On a computer’s detail page, its ⋯
+is beside the name or at the end of the status line. A remote window puts its computer name,
+connection and session tools in the title bar. Use ⋯ for tools that don’t fit.
 
 A remote window chooses one row in landscape or two in portrait when it opens. Use the button
 beside **Full screen** to switch. Resizing and reloading keep your choice. In a regular tab, on a
-phone, or in full screen, the toolbar floats and follows the shape of the viewport.
+phone, or in full screen, the toolbar floats and follows the shape of the viewport. In portrait,
+look for the connection, Sharp or Smooth, and Disconnect on the first row, with view and input
+controls below.
 
 ### Session panel
 

@@ -262,23 +262,35 @@ With the window controls overlay on, controller pages and remote sessions have a
 title bar on `--frame`, above one rounded content view. The browser supplies the insets for
 system controls on either side. Buttons and menus remain interactive and the rest of the bar
 drags the window, including at least 40 px of empty space in each row. The terminal tool keeps
-its Shell bar and joined tabs. Outside macOS, both bars draw the same line below the system buttons.
+its Shell bar and joined tabs. Outside macOS, both bars draw the same 2 px line with a short glow
+below the system buttons. In portrait it sits between the first row and the tools.
 It pauses while the window is unfocused and becomes static with reduced motion.
 
 My computers puts the Deskway mark, page name and Terminal at the start and QR, Appearance,
-Language and the account at the end. Other signed-in pages show the parent link and page name
-beside the mark. The heading remains available to assistive technology. As space runs out,
+Language and the account at the end. A hairline separates Deskway from the page name or parent
+link. Buttons use caption size and page names use small size. Controls beside a page heading
+follow its name in the title bar and move to the end of its status line when space runs out.
+The heading remains available to assistive technology. As space runs out,
 Language, Appearance and QR move into the account menu in that order. Then the page name,
 account name, Deskway wordmark and Terminal label give way. The account's person icon also
 appears in a regular tab when its name has no room.
 
-The remote title shows the computer and any AI client beside it. The landscape layout has one row.
+The remote title shows the computer and any AI client beside it. In landscape a hairline separates
+them from the connection label. The landscape layout has one row.
 Portrait puts the session controls in a second row. The layout switch just before Full screen
 changes the window's saved choice. The toolbar folds latency first, then picture mode, Sound,
 Screen, touch and pointer actions, Keyboard, Clipboard and Full screen. After the AI tag and
 connection are shortened, Disconnect, the view picker and the layout switch can move into ⋯.
-The computer name takes an ellipsis when it needs to. A folded Clipboard still marks new content
-on ⋯. The remote picture and the panels begin below the bar.
+The AI tag folds to its dot before the computer name takes an ellipsis, leaving at least four
+characters. A folded Clipboard still marks new content on ⋯. The remote picture and the panels
+begin below the bar.
+
+The floating portrait toolbar puts the computer name, connection, picture mode and Disconnect
+on the first row. Picture mode stays there while the name has room for six characters. The
+second row starts with the view picker and stretches its compact tools to fill the width.
+When they run out of room, ⋯ takes Sound, Screen, Lock pointer, Full screen, Clipboard, Mouse,
+Touchpad and Keyboard in that order. Full screen folds first in an installed window or while
+the session is in full screen.
 
 Ordinary tabs and app windows without the overlay use capsule tabs. A tab shows the focused
 terminal's title and folder. Its close button shows on the current tab and on hover. All four

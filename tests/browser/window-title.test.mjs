@@ -5,8 +5,11 @@ import { activate, capture, emulateTitleBar, insets, launch } from './harness.mj
 
 const widths = [1280, 760, 420];
 const ai = ['Claude', 'Codex', 'Cursor', 'Assistant'].map((name, i) => ({ name, since: i + 1 }));
+const shortName = 'DESK_WEST';
+const longName = 'DESK_WEST_Studio_Workstation01';
 const waitForLayout = (page) => page.eval('document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))))');
 const selectOverlay = (page, enabled) => page.eval(`testOverlay.matches = ${lit(enabled)}; testOverlay.dispatchEvent(new Event('change'))`);
+const setTheme = (page, theme) => page.eval(`import('/js/appearance.js').then(({ browserAppearance }) => browserAppearance().set(${lit(theme)}))`);
 
 async function rowsFit(page, selector, { left = 0, right = 232, height = 32 } = {}) {
   const report = await page.eval(`(async () => {
@@ -42,8 +45,8 @@ async function rowsFit(page, selector, { left = 0, right = 232, height = 32 } = 
   return report.length;
 }
 
-async function openSession(page) {
-  await page.eval(`fixture.preparePanel({ view: 'desktop' })`);
+async function openSession(page, name = shortName) {
+  await page.eval(`fixture.preparePanel({ view: 'desktop', name: ${lit(name)} })`);
   await page.until("fixture.launchSession?.connected && fixture.launchSession?.caps?.has('workspace')", 'connected desktop');
   await page.eval(`(() => {
     const s = fixture.launchSession;
@@ -76,9 +79,9 @@ for (const lang of LANGS) {
     await page.metrics(1280, 850);
     await load({ lang, touch: false });
     await insets(page, { right: 232, height: 32 });
-    await page.eval(`fixture.showDevices(${lit([{ id: 'desk', name: 'Studio workstation', online: true }])})`);
+    await page.eval(`fixture.showDevices(${lit([{ id: 'desk', name: shortName, online: true }, { id: 'studio', name: longName, online: true }])})`);
     for (const theme of ['light', 'dark']) {
-      await page.eval(`import('/js/appearance.js').then(({ browserAppearance }) => browserAppearance().set(${lit(theme)}))`);
+      await setTheme(page, theme);
       for (const width of widths) {
         await page.metrics(width, 850);
         await waitForLayout(page);
@@ -92,20 +95,28 @@ for (const lang of LANGS) {
           for (const key of ['lang.label', 'appearance.label', 'scanOpen.title']) assert.ok(items.includes(WEB_TEXTS[lang][key]), key);
           await activate(page, '.name-btn');
         }
-        if (theme === 'light') await capture(page, `window-title-computers-${lang}-${width}`);
+        if (theme === (width === 760 ? 'dark' : 'light')) await capture(page, `window-title-computers-${lang}-${width}`);
       }
     }
     await page.metrics(1280, 850);
     await page.eval(`(async () => {
       const { state } = await import('/js/state.js');
       const { renderDetail } = await import('/js/views/detail.js');
-      state.deviceId = 'desk';
+      state.deviceId = 'studio';
       renderDetail();
     })()`);
     await waitForLayout(page);
     await rowsFit(page, '.topbar .title-row');
+    assert.ok(await page.eval(`!!document.querySelector('.caption-action-slot .heading-end button') &&
+      document.querySelector('.page-head .heading').offsetHeight === 0`));
     await capture(page, `window-title-detail-${lang}`);
     assert.equal(await page.eval("document.querySelector('.caption-back').textContent.trim()"), WEB_TEXTS[lang]['nav.myComputers']);
+    await page.metrics(420, 850);
+    await waitForLayout(page);
+    await rowsFit(page, '.topbar .title-row');
+    assert.ok(await page.eval(`!!document.querySelector('.computer-status .heading-end button') &&
+      document.querySelector('.page-head .heading').offsetHeight === 0`));
+    await page.metrics(1280, 850);
     for (const [path, method, title] of [['login', 'showLogin', 'login.title'], ['login', 'showUnreachable', 'unreach.title']]) {
       await page.eval(`import('/js/views/' + ${lit(path)} + '.js').then(view => { view[${lit(method)}](); return true; })`);
       await waitForLayout(page);
@@ -134,7 +145,7 @@ for (const lang of LANGS) {
     ];
     for (const [i, count] of [0, 1, 2, 4].entries()) {
       const sessions = ai.slice(0, count);
-      const device = { id: 'desk', name: 'Studio workstation', online: true, ai: { sessions } };
+      const device = { id: 'desk', name: shortName, online: true, ai: { sessions } };
       await page.eval(`fixture.showDevices(${lit([device])})`);
       const [text, title] = await page.eval(`(() => {
         const presence = document.querySelector('.card .presence');
@@ -145,7 +156,7 @@ for (const lang of LANGS) {
         ? WEB_TEXTS[lang]['status.online'] + ' · ' + words(count === 1 ? 'status.aiUsing' : 'status.aiUsingMany', { name: names[i] })
         : WEB_TEXTS[lang]['status.online']);
     }
-    await openSession(page);
+    await openSession(page, lang === 'en' ? shortName : longName);
     const update = (sessions) => page.eval(`(() => {
       const { toolbar, device } = fixture.launchSession;
       const notes = [];
@@ -168,20 +179,43 @@ for (const lang of LANGS) {
       assert.deepEqual(got.notes, (count < previous ? ai.slice(count, previous) : ai.slice(previous, count))
         .map(({ name }) => words(count < previous ? 'tb.aiStopped' : 'tb.aiStarted', { name })));
     }
+    await update(ai.slice(0, 1));
     assert.equal(await page.eval('fixture.launchSession.root.dataset.layout'), 'landscape');
     for (const layout of ['landscape', 'portrait']) {
       if (layout === 'portrait') await activate(page, '[data-layout-switch]');
       for (const theme of ['light', 'dark']) {
-        await page.eval(`import('/js/appearance.js').then(({ browserAppearance }) => browserAppearance().set(${lit(theme)}))`);
+        await setTheme(page, theme);
         for (const width of widths) {
           await page.metrics(width, 850);
           await waitForLayout(page);
           assert.equal(await rowsFit(page, '.toolbar .title-row'), layout === 'portrait' ? 2 : 1, `${layout} ${theme} ${width}`);
           assert.equal(await page.eval('fixture.launchSession.root.dataset.layout'), layout);
+          if (layout === 'portrait') {
+            assert.ok(await page.eval(`(() => {
+              const { caption, second } = fixture.launchSession.toolbar;
+              const effect = caption.querySelector('.shell-caption-line');
+              const glow = effect.querySelector('.glow').getBoundingClientRect();
+              const line = effect.querySelector('.line').getBoundingClientRect();
+              return line.height === 2 && glow.height >= line.height && glow.height <= 8 &&
+                line.bottom === glow.bottom && line.bottom === second.getBoundingClientRect().top - 1;
+            })()`), `caption line above the tools at ${width}px`);
+          }
+          if (width === 1280) {
+            assert.equal(await page.eval("document.querySelector('.tool-ai-caption > span:last-child').textContent"),
+              words('tb.aiName', { name: ai[0].name }));
+          }
           const overflow = await page.eval('!fixture.launchSession.toolbar.overflow.el.hidden');
           if (overflow) await activate(page, '.tool-more');
           await toolReachability(page);
           if (width === 420 && layout === 'landscape') {
+            assert.ok(await page.eval(`(() => {
+              const { aiCaption, aiCaptionName, name, nameMeasure } = fixture.launchSession.toolbar;
+              const text = name.querySelector('.tool-name-text');
+              const measured = text.textContent.slice(0, 4) + '…';
+              return aiCaption.getClientRects().length && !aiCaptionName.getClientRects().length &&
+                nameMeasure.textContent === measured && text.clientWidth > nameMeasure.getBoundingClientRect().width &&
+                text.clientWidth < text.scrollWidth;
+            })()`), 'AI dot and at least four characters of the computer name');
             assert.ok(await page.eval("!document.querySelector('.tool-more .dot').hidden"));
             const clip = '.menu:not([hidden]) [data-tool-action="clipboard"]';
             assert.equal(await page.eval(`document.querySelector(${lit(clip)}).querySelector('.tool-badge').textContent`), '2');
@@ -189,7 +223,9 @@ for (const lang of LANGS) {
             assert.equal(await page.eval('fixture.launchSession.toolbar.panelKind'), 'clip');
             await page.eval('fixture.launchSession.toolbar.closePanel(fixture.launchSession.stage)');
           } else if (overflow) await activate(page, '.tool-more');
-          if (theme === 'dark' && (width === 1280 || width === 420)) await capture(page, `window-title-remote-${lang}-${layout}-${width}`);
+          if ((width === 1280 && theme === 'dark') || (width === 420 && theme === 'light')) {
+            await capture(page, `window-title-remote-${lang}-${layout}-${width}`);
+          }
         }
       }
       await page.metrics(1280, 850);
@@ -199,11 +235,12 @@ for (const lang of LANGS) {
 
   test(`phone toolbar uses at most two rows in ${lang}`, { timeout: 30000 }, async (t) => {
     const { page, load } = await launch(t);
-    await page.metrics(390, 844, true);
+    await page.metrics(390, 844, true, 1);
     await load({ lang });
     await openSession(page);
     for (const [width, height, rows] of [[390, 844, 2], [844, 390, 1]]) {
-      await page.metrics(width, height, true);
+      await page.metrics(width, height, true, 1);
+      await setTheme(page, rows === 2 ? 'light' : 'dark');
       await waitForLayout(page);
       const result = await page.eval(`(() => {
         const toolbar = fixture.launchSession.toolbar;
@@ -212,11 +249,49 @@ for (const lang of LANGS) {
           switch: shown(toolbar.layoutSwitch), fits: [...toolbar.el.querySelectorAll('.tool-main')].every(row => row.scrollWidth <= row.clientWidth) };
       })()`);
       assert.deepEqual(result, { docked: false, rows, switch: false, fits: true });
+      if (rows === 2) {
+        const shown = await page.eval(`(() => {
+          const { main, second, name, routeButton, tools, folded } = fixture.launchSession.toolbar;
+          const names = (row, buttons) => buttons.filter(el => el?.parentElement === row && el.getClientRects().length);
+          return { top: names(main, [name, routeButton, tools.picture, tools.end]).length,
+            keysOnSecond: names(second, [tools.touch, tools.mouse, tools.keyboard, tools.clipboard]).length, folded };
+        })()`);
+        assert.equal(shown.top, 4, JSON.stringify(shown));
+        assert.equal(shown.keysOnSecond, 4, JSON.stringify(shown));
+      }
       const overflow = await page.eval('!fixture.launchSession.toolbar.overflow.el.hidden');
       if (overflow) await activate(page, '.tool-more');
       await toolReachability(page);
       if (overflow) await activate(page, '.tool-more');
+      if (rows === 2 && lang === 'zh-Hans') {
+        const result = await page.eval(`(() => {
+          const original = window.matchMedia;
+          window.matchMedia = (query) => query === '(display-mode: standalone)' ? { matches: true } : original(query);
+          const { toolbar } = fixture.launchSession;
+          const { pointer, screen } = toolbar.tools;
+          const hidden = [pointer.hidden, screen.hidden];
+          pointer.hidden = screen.hidden = false;
+          window.restorePhoneWindow = () => {
+            window.matchMedia = original;
+            [pointer.hidden, screen.hidden] = hidden;
+            toolbar.fit();
+          };
+          toolbar.fit();
+          return { folded: toolbar.folded, fits: toolbar.second.scrollWidth <= toolbar.second.clientWidth,
+            allPresent: Object.entries(titleTools).every(([key, button]) => key === 'layout' || (button && !button.hidden)) };
+        })()`);
+        assert.deepEqual(result, { folded: ['full', 'sound'], fits: true, allPresent: true });
+        await activate(page, '.tool-more');
+        await toolReachability(page);
+        await activate(page, '.tool-more');
+      }
+      await page.eval(`(async () => {
+        const { toolbar } = fixture.launchSession;
+        toolbar.show();
+        await Promise.all(toolbar.el.getAnimations().map(({ finished }) => finished));
+      })()`);
       await capture(page, `window-title-phone-${lang}-${width}`);
+      if (rows === 2 && lang === 'zh-Hans') await page.eval('restorePhoneWindow()');
     }
   });
 }

@@ -1021,7 +1021,8 @@ With the window controls overlay active, `style.css` supplies caption insets and
 `ui/window-title.js` supplies the caption line and measured folding to the page and remote title bars. The terminal
 tool shares its caption rules and layout owner. The layout owner retains the window’s choice
 through reload. A window opened from it chooses from its own shape. `views/common.js` fits page
-controls and adds folded actions to the account menu. `views/session/toolbar.js` places the same
+controls, adds folded actions to the account menu and moves heading controls between the caption
+and the status line. `views/session/toolbar.js` places the same
 buttons and panels in the installed bar and the floating toolbar, including during live overlay
 changes and full screen. The video observes the reduced stage below the installed bar. Floating
 controls and input placement use the viewport’s real orientation.
