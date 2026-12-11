@@ -88,7 +88,7 @@ export function terminalInput({ root, source, files, orientation, workspace, sig
       }
       updateMode();
     },
-    create(pane, { fit, choose, retry, take }) {
+    create(pane, { fit, choose, retry }) {
       const { terminal, screen } = pane;
       const link = terminal.link;
       const row = () => source.rows.find(({ id }) => id === pane.id);
@@ -111,7 +111,7 @@ export function terminalInput({ root, source, files, orientation, workspace, sig
       });
       const stack = h('div', { class: 'stack pane-terminal-notes' });
       view.el.append(stack);
-      view.notices = new TerminalNotices({ stack, stream: terminal, view, choose, retry, take,
+      view.notices = new TerminalNotices({ stack, stream: terminal, view, choose, retry,
         opening: { parent: () => shown() && view.el },
       });
       view.bind();

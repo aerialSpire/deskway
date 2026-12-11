@@ -17,7 +17,7 @@ const terminals = [
     since: 2, attached: true, here: false, closable: false, shell: 'bash', group: group.id },
 ];
 
-test('a refused return explains the terminal holder and offers a direct takeover', { timeout: 30000 }, async (t) => {
+test('a refused passive return explains the terminal holder', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   const notice = "document.querySelector('.terminal-status')";
   const error = { t: 'error', why: 'open' };
@@ -34,21 +34,12 @@ test('a refused return explains the terminal holder and offers a direct takeover
     await page.eval(`fixture.returnTo(${lit(id)})`);
     await page.until(`fixture.frames.some(({ t, id }) => t === 'open' && id === ${lit(id)})`, 'return request');
     // The control list can arrive before or after the error on the terminal channel.
-    if (holder?.here) await host({ id, since: 1, holder_rev: 3, ...holder });
+    if (holder?.here) await host({ id, since: 1, ...holder });
     await page.eval(`fixture.receive(${lit(error)})`);
-    if (!holder?.here) await host(holder && { id, since: 1, holder_rev: 3, ...holder });
+    if (!holder?.here) await host(holder && { id, since: 1, ...holder });
     assert.equal(await page.eval(`${notice}.hidden`), false);
     assert.equal(await page.eval(`${notice}.querySelector('.text').textContent`), text);
-    assert.deepEqual(await page.eval(`Array.from(${notice}.querySelectorAll('button'), (button) => button.textContent)`),
-      holder && takeover ? ['Take over'] : []);
-    if (!holder || !takeover) continue;
-    await page.eval(`${notice}.querySelector('button').click()`);
-    await page.until("fixture.frames.some(({ t, take }) => t === 'open' && take)", 'direct takeover request');
-    const request = await page.eval("fixture.frames.find(({ t, take }) => t === 'open' && take)");
-    assert.deepEqual([request.id, request.holder_rev], [id, 3]);
-    assert.equal(await page.eval("!!document.querySelector('dialog[open]')"), false);
-    await page.eval(`fixture.receive(${lit({ t: 'opened', id, number: id })})`);
-    assert.equal(await page.eval(`${notice}.hidden`), true);
+    assert.equal(await page.eval(`${notice}.querySelectorAll('button').length`), 0);
   }
 });
 
@@ -65,6 +56,23 @@ test('the computer Terminal action waits for a choice only when terminals exist'
   await page.eval(`fixture.launchFromDetail(${lit([])})`);
   await page.until("fixture.launchFrames.some(({ message }) => message.t === 'open' && message.new === true)", 'terminal opened directly');
   assert.equal(await page.eval("!!document.querySelector('.view-panel')"), false);
+});
+
+test('the desktop session chooses a held terminal and confirms only a typing reply', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  await page.eval(`fixture.launchFromDetail(${lit([{ id: 7, attached: true, here: true, name: 'Workstation' }])})`);
+  const button = '.view-panel .view-row > button';
+  await page.until(`!!document.querySelector(${lit(button)})`, 'held terminal in chooser');
+  await page.eval(`document.querySelector(${lit(button)}).click()`);
+  const opens = 'fixture.launchFrames.filter(({ message }) => message.t === "open")';
+  await page.until(`${opens}.some(({ message }) => message.id === 7 && message.take)`, 'choice requests the terminal');
+  assert.equal(await page.eval('!!document.querySelector(".dialog")'), false);
+  await page.eval(`fixture.launchTerminalMessage(${lit({ t: 'error', why: 'typing', holder: 'Workstation' })})`);
+  await page.until('!!document.querySelector(".dialog")', 'typing opens the confirmation');
+  assert.match(await page.eval('document.querySelector(".dialog").textContent'), /In use on Workstation/);
+  assert.equal(await page.clickText('.dialog button', 'Use it here', { exact: true }), true);
+  await page.until(`${opens}.some(({ message }) => message.id === 7 && message.take && message.force)`, 'confirmation sends a forced open');
 });
 
 test('the session panel browses sections and opens the selected item', { timeout: 30000 }, async (t) => {
@@ -278,7 +286,7 @@ test('terminal opening deadlines recover an existing terminal and leave timed-ou
     assert.equal(await expiry(), true);
     assert.equal(await title(), tText('terminal.openRetrying'));
     assert.equal(await page.eval('abandonedChannel.readyState'), 'closed');
-    assert.deepEqual((await openings()).map(({ id, take }) => [id, take]), [[7, undefined], [7, undefined]]);
+    assert.deepEqual((await openings()).map(({ id, take }) => [id, take]), [[7, true], [7, true]]);
     await page.eval(`lateOpen({ data: ${lit(lit({ t: 'opened', id: 99, number: 99 }))} })`);
     assert.equal(await page.eval(terminal + '.stream.phase'), 'opening');
     await attach(7);
@@ -307,16 +315,16 @@ test('terminal opening deadlines recover an existing terminal and leave timed-ou
     assert.equal(await page.eval(`!!document.querySelector(${lit(chooser + ' .view-row')})`), true);
   });
 
-  await t.test('release and open deadlines preserve the original takeover revision', async () => {
+  await t.test('a chosen terminal is requested after release and on its opening retry', async () => {
     for (const releaseTimedOut of [true, false]) {
       await start();
       await attach(7);
-      await page.eval(terminal + '.select(8, true, 41)');
+      await page.eval(terminal + '.select(8, { chosen: true })');
       if (!releaseTimedOut) await message({ t: 'released' });
       assert.equal(await expiry(), true);
-      const expected = [[7, undefined, undefined], [8, true, 41]];
-      if (!releaseTimedOut) expected.push([8, true, 41]);
-      assert.deepEqual((await openings()).map(({ id, take, holder_rev }) => [id, take, holder_rev]), expected);
+      const expected = [[7, true], [8, true]];
+      if (!releaseTimedOut) expected.push([8, true]);
+      assert.deepEqual((await openings()).map(({ id, take }) => [id, take]), expected);
       await attach(8);
       assert.equal(await expiry(), false);
     }

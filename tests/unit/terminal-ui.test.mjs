@@ -63,16 +63,16 @@ test('disconnect offers cancel, destructive close, and primary leave in that ord
   }
 });
 
-test('a terminal here offers takeover only with the live capability', () => {
+test('a terminal here opens on selection with the live workspace capability', () => {
   const t = (key, args) => args ? [key, args] : key;
   const device = { terminals: [{ id: 7, number: 2, name: 'This computer', attached: true, here: true }] };
   for (const takeover of [false, true]) {
     const calls = [];
     const { rows: [row] } = terminalActions(device.terminals, { t, open: (...args) => calls.push(args), takeover });
     assert.deepEqual(row.status, takeover ? 'terminal.here' : ['terminal.attached', { name: 'This computer' }]);
-    assert.equal(row.label, takeover ? 'terminal.takeOver' : 'terminal.return');
+    assert.equal(row.label, 'terminal.return');
     row.run();
-    assert.deepEqual(calls, [takeover ? [7, { take: true, number: 2 }] : [7]]);
+    assert.deepEqual(calls, [[7, { chosen: takeover }]]);
   }
   assert.deepEqual(terminalTakenNotice(t, 7), ['terminal.takenHere', { id: 7 }]);
 });
@@ -90,7 +90,7 @@ test('a terminal left at this computer uses the browser wording when marked here
     assert.deepEqual(row.status, text);
     assert.equal(row.label, 'terminal.return');
     row.run();
-    assert.deepEqual(calls, [[7]]);
+    assert.deepEqual(calls, [[7, { chosen: true }]]);
   }
 });
 

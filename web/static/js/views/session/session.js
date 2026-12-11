@@ -318,14 +318,14 @@ export class Session {
     this.send({ t: Control.DESKTOP_VIDEO, seq: this.videoSeq, show });
   }
 
-  showView(view, target, take, group) {
+  showView(view, target, chosen, group) {
     if (!this.workspace || (view === 'desktop' && this.mode !== 'unified')) return;
     if (view === 'terminal' && target !== undefined) {
       if (target === 'choose') {
         this.workspace.choosingTerminal = true;
       } else {
         this.workspace.choosingTerminal = false;
-        this.workspace.terminal.select(target, take, undefined, { group });
+        this.workspace.terminal.select(target, { chosen, group });
       }
     }
     const changed = view !== this.currentView;

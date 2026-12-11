@@ -635,8 +635,6 @@
   "terminal.new": "新增終端機",
   "terminal.empty": "沒有終端機",
   "terminal.current": "目前的終端機",
-  "terminal.takeOver": "接管",
-  "terminal.takeOverTitle": "接管 #{id}？",
   "terminal.closeLabel": "關閉 #{id}",
   "terminal.closeTitle": "關閉 #{id}？",
   "terminal.closeDetail": "其中執行的程式會結束。",

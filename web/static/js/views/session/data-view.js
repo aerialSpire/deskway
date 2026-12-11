@@ -1,5 +1,4 @@
 // Terminal and Files share one authenticated connection and one toolbar.
-import { dialog } from '../page-dialogs.js';
 import { h, svg } from '../../dom.js';
 import { ICONS, loading } from '../../ui/controls.js';
 import { t } from '../../i18n.js';
@@ -274,19 +273,11 @@ export class DataView {
         detail: h('small', { class: 'list-sub' }, t('workspace.' + this.access.reason)), item: 'workspace-access',
       })) : this.loadingChoices()];
     const stream = this.terminal.stream;
-    const choose = (target, { take, group, number } = {}) => {
-      const open = () => {
-        if (this.s.closed) return;
-        this.terminalList.takenNumber = undefined;
-        this.s.toolbar.closePanel(this.s.stage);
-        this.s.showView('terminal', target, take, group);
-      };
-      if (take) {
-        dialog(t('terminal.takeOverTitle', { id: number }), null, [
-          { label: t('common.cancel') },
-          { label: t('terminal.takeOver'), primary: true, run: open },
-        ]);
-      } else open();
+    const choose = (target, { chosen, group } = {}) => {
+      if (this.s.closed) return;
+      this.terminalList.takenNumber = undefined;
+      this.s.toolbar.closePanel(this.s.stage);
+      this.s.showView('terminal', target, chosen, group);
     };
     const { empty, items } = this.terminalList.terminalChoices({
       stream, choose, shellMenu: this.shellMenu(),

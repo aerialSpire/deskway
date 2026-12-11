@@ -697,6 +697,19 @@ test('landscape exposes the shared keyboard only for touch input', { timeout: 45
   await page.until('!(' + displayed + ') && !document.querySelector(".keypad")', 'mouse layout returns');
 });
 
+test('a restored tab shows its holder until the person chooses it', { timeout: 30000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1100, 720);
+  await loadTerminalTool('en', { example: 'restored', allHeld: true });
+  const card = '.pane.focused .terminal-holder:not([hidden])';
+  await page.until(visible(card), 'restored pane shows the holder');
+  assert.equal(await page.eval('controllerShell.events.filter(([, m]) => m.t === "open").length'), 0);
+  await activate(page, '#tabs [aria-selected=true]');
+  await page.until(visible('.pane.focused .emulator:not(.unrendered) .xterm'), 'choosing the restored tab attaches');
+  assert.deepEqual(await page.eval('controllerShell.events.filter(([, m]) => m.t === "open").map(([, m]) => [m.id, m.take])'), [[1, true]]);
+  assert.equal(await page.eval(visible(card)), false);
+});
+
 test('restored tabs attach only when shown and reopen only after they were shown', { timeout: 45000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);

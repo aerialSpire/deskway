@@ -123,12 +123,16 @@
 .shell-view .split .pane.focused::after { opacity: 1; transition-duration: var(--motion-enter); }
 .shell-view .chrome-icon > :is(path, rect) { stroke-width: 1; vector-effect: non-scaling-stroke; }
 .shell-view .pane-body { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
-.shell-view .pane-taken {
-  position: absolute; inset: 0; z-index: 10; display: grid; place-items: center;
-  background: color-mix(in srgb, var(--terminal-screen) 76%, transparent); backdrop-filter: blur(5px);
+.pane-body > .terminal-holder {
+  position: absolute; z-index: 2; align-self: center; inset-block-start: 50%; transform: translateY(-50%);
+  width: max-content; max-width: calc(100% - var(--s4));
 }
-.shell-view .pane-taken > div { padding: var(--s4); text-align: center; }
-.shell-view .pane-taken p { margin: 0 0 var(--s3); font-size: var(--fs-title); overflow-wrap: anywhere; }
+.pane-body > .terminal-holder > button { flex: none; }
+.pane-body > .terminal-picture {
+  position: absolute; inset: 0; overflow: hidden; margin: 0; pointer-events: none;
+  background: var(--terminal-screen); color: var(--dark-ink);
+}
+.pane[data-held] > .pane-body > :is(.emulator, .terminal-picture) { opacity: .45; }
 html:has(.shell-view), .shell-view { height: 100%; }
 html:has(.shell-view) { color-scheme: light; }
 .shell-view {

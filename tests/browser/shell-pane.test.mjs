@@ -543,21 +543,52 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
   });
 
   await t.test('a takeover that wins during tab close can be reopened from the sidebar', async () => {
-    const remote = [{ ...rows[0], here: false, name: 'Remote', holder_rev: 2 }];
+    const remote = [{ ...rows[0], here: false, name: 'Remote' }];
     const update = () => page.eval(`setTerminalStatus(${lit(remote)}, false, 'epoch', ${lit([homeGroup])})`);
     const tabCount = () => page.eval("$('tabs').children.length");
     for (const statusFirst of [true, false]) {
       const link = await terminalConfirmation();
       await mouseClick('#tabs [aria-selected=true] .tab-close');
+      assert.equal(await page.eval("$('confirm').open"), true, 'close asks while the shell is attached');
       await evalClick('confirm-action');
+      assert.equal((await frames()).some(({ t }) => t === 'terminate'), true, 'close reaches the driver');
       if (statusFirst) await update();
       await page.eval(`terminalMessage(${link}, false, ${lit(lit({ t: 'detached', reason: 'taken' }))})`);
       if (!statusFirst) await update();
-      assert.equal(await tabCount(), 0);
+      assert.equal(await tabCount(), 0, 'the dismissed tab stays closed (status first: ' + statusFirst + ')');
       await page.eval("document.querySelector('[data-group-terminal=\"1\"]').click()");
       await update();
       assert.equal(await tabCount(), 1);
     }
+  });
+
+  await t.test('the Shell window waits for a choice and confirms a typing refusal once', async () => {
+    await loadSettings('en', 800, 500);
+    const holder = '.pane.focused .terminal-holder';
+    const remote = [{ ...rows[0], here: false, name: 'Phone' }];
+    await page.eval(`setTerminalStatus(${lit(remote)}, false, 'epoch', ${lit([homeGroup])})`);
+    await page.eval("document.querySelector('[data-group-terminal=\"1\"]').click()");
+    const link = await openLink();
+    const receive = (message) => page.eval(`terminalMessage(${lit(link)}, false, ${lit(lit(message))})`);
+    await connected(link);
+    await receive({ t: 'bound', id: 1, number: 1 });
+    const opens = async () => (await frames()).filter(({ t }) => t === 'open').map(({ take, force }) => [take, force]);
+    assert.deepEqual(await opens(), [[true, undefined]]);
+    assert.equal(await page.eval("$('confirm').open"), false);
+    await receive({ t: 'error', why: 'typing', holder: 'Phone' });
+    await page.until("$('confirm').open", 'recent typing requires confirmation');
+    assert.equal(await page.eval("$('question').textContent"), 'In use on Phone');
+    await evalClick('confirm-action');
+    assert.deepEqual(await opens(), [[true, undefined], [true, true]]);
+    await receive({ t: 'opened', id: 1, number: 1, replay: 0 });
+    await page.eval(`terminalMessage(${lit(link)}, true, btoa('Hello from Shell'))`);
+    await page.until(`document.querySelector(${lit(holder)}).hidden && !document.querySelector('.pane.focused .emulator').classList.contains('replaying')`, 'output remains live on the stale list');
+    await receive({ t: 'detached', reason: 'taken' });
+    await page.until(`!document.querySelector(${lit(holder)}).hidden`, 'the lost pane shows its holder');
+    assert.equal(await page.eval(`document.querySelector(${lit(holder + ' button')}).textContent`), 'Continue here');
+    await mouseClick('.pane.focused [data-pane-action=close_pane]');
+    assert.equal(await page.eval("document.querySelectorAll('.pane').length"), 0);
+    assert.equal((await frames()).some(({ t }) => t === 'terminate'), false);
   });
 
   await t.test('an interrupted tab close reconciles any surviving terminal after reconnecting', async () => {
@@ -882,7 +913,7 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
     })()`), [0, true]);
   });
 
-  await t.test('pane menus and heading drags move the live pane and its taken overlay', async () => {
+  await t.test('pane menus and heading drags move the live pane and its holder card', async () => {
     await loadHost('terminal', 'en', 800, 500);
     const rows = [
       { id: 1, attached: true, name: 'Phone' },
@@ -911,25 +942,22 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
       return start;
     };
     const waitForTab = (id) => page.until(`document.querySelector('.tab[aria-selected=true]').dataset.tabId === ${lit(String(id))}`, 'hovered tab');
-    const taken = pane(1) + ' .pane-taken';
-    assert.equal(await page.eval(`document.querySelector(${lit(taken + ' p')}).textContent`), 'Phone is using #1');
-    assert.equal(await page.eval(`document.querySelector(${lit(taken + ' button')}).classList.contains('compact')`), false);
-    // Everything under the heading; the heading stays visible for dragging.
+    const taken = pane(1) + ' .terminal-holder';
+    assert.equal(await page.eval(`document.querySelector(${lit(taken + ' .text')}).textContent`), 'In use on Phone');
+    assert.equal(await page.eval(`document.querySelector(${lit(taken + ' button')}).textContent`), 'Continue here');
     assert.deepEqual(await page.eval(`(() => {
-      const overlay = document.querySelector(${lit(taken)});
-      const pane = overlay.closest('.pane');
+      const card = document.querySelector(${lit(taken)});
+      const pane = card.closest('.pane');
       const label = pane.querySelector('.pane-label').getBoundingClientRect();
       const box = pane.getBoundingClientRect();
-      const scrim = overlay.getBoundingClientRect();
+      const rect = card.getBoundingClientRect();
       return {
-        blurred: getComputedStyle(overlay).backdropFilter !== 'none',
-        width: scrim.width >= box.width - 4,
-        top: Math.abs(scrim.top - label.bottom) <= 1,
-        bottom: Math.abs(scrim.bottom - box.bottom) <= 1,
-        onTop: overlay.contains(document.elementFromPoint(scrim.left + 5, scrim.top + 5)),
-        otherFree: document.querySelector('[data-pane-id="2"] .pane-taken').hidden,
+        fits: rect.width < box.width && rect.top > label.bottom && rect.bottom < box.bottom,
+        dimmed: Number(getComputedStyle(pane.querySelector('.emulator')).opacity) < 1,
+        close: !pane.querySelector('[data-pane-action=close_pane]').hidden,
+        otherFree: document.querySelector('[data-pane-id="2"] .terminal-holder').hidden,
       };
-    })()`), { blurred: true, width: true, top: true, bottom: true, onTop: true, otherFree: true });
+    })()`), { fits: true, dimmed: true, close: true, otherFree: true });
 
     assert.deepEqual(await page.eval(`(() => {
       const focus = getComputedStyle(originalPane);
@@ -1007,7 +1035,7 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
     await pointer('mouseReleased', add);
     assert.deepEqual(await visible(), [1]);
     assert.equal(await page.eval("Math.abs($('pane-area').getBoundingClientRect().bottom - originalPane.getBoundingClientRect().bottom - parseFloat(getComputedStyle($('panes')).paddingBottom)) < .02"), true);
-    assert.equal(await page.eval("originalPane.querySelector('.pane-label').getBoundingClientRect().bottom === originalPane.querySelector('.pane-taken').getBoundingClientRect().top"), true);
+    assert.equal(await page.eval("originalPane.querySelector('.pane-label').getBoundingClientRect().bottom < originalPane.querySelector('.terminal-holder').getBoundingClientRect().top"), true);
 
     await mouseClick(pane(1) + ' .pane-label [data-pane-action=pane_more]');
     const menu = pane(1) + ' .pane-label [data-pane-action=pane_more] + .menu';

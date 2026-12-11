@@ -635,8 +635,6 @@
   "terminal.new": "New terminal",
   "terminal.empty": "No terminals",
   "terminal.current": "Current",
-  "terminal.takeOver": "Take over",
-  "terminal.takeOverTitle": "Take over #{id}?",
   "terminal.closeLabel": "Close #{id}",
   "terminal.closeTitle": "Close #{id}?",
   "terminal.closeDetail": "The programs running in it will end.",

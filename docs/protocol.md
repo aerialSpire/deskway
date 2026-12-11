@@ -546,12 +546,13 @@ folder. When the host's two filesystem workers are occupied, requests answer `bu
 The browser offers a terminal when the live host advertises `workspace`, verifies the answer as
 usual, and waits for the control hello to confirm the capability.
 
-The browser sends `open{rows, cols, id?, new?, take?, holder_rev?, group?, replay_limit?}` the first time the Terminal view is shown and can
+The browser sends `open{rows, cols, id?, new?, take?, force?, holder_rev?, group?, replay_limit?}` when a Terminal view needs an attachment and can
 size the emulator. An `id` returns to that shell. `new: true` starts a login shell. The host sends `error{why: "open"}` when the requested terminal is unavailable,
 for example if it ended or is attached elsewhere without `take: true`. It sends
 `error{why: "start"}` when a system error prevents starting the shell or opening its PTY.
-The frame requires either `id` or `new: true`. Sending both, `take` without `id`, or
-`holder_rev` without `take: true` yields `error{why: "protocol"}`. The host assigns IDs in increasing
+The frame requires either `id` or `new: true`. `take` requires `id`. `force` and `holder_rev`
+each require `take: true`, and they are mutually exclusive. An invalid combination yields
+`error{why: "protocol"}`. The host assigns IDs in increasing
 order for its lifetime and sends `opened` before any binary output. Each channel has one
 attachment. The controller uses the terminal channel state and the announced replay byte count
 for opening progress. With gzip, the count is encoded bytes on the wire. Its rendering phase starts
@@ -564,7 +565,8 @@ starts at that interval's entry when retained, or uses all retained history if t
 evicted. This may exceed `replay_limit`. The host includes `truncated: true` in `opened` only if
 the resulting start leaves out earlier retained bytes, along with the attachment's `holder_rev`.
 To request all retained history, the controller releases that attachment and reopens without
-`replay_limit`, with `take: true` and the attachment revision plus one for the release.
+`replay_limit`, with `take: true` and the attachment revision plus one for the release. This
+revision identifies the same session's released attachment.
 To switch, the browser sends `close`, closes that channel and opens a fresh `terminal` channel on the
 same connection, within the per-session limit above.
 Binary messages carry raw bytes in both directions. `resize{rows, cols}`
@@ -575,13 +577,14 @@ attachment and credit.
 The host waits for the browser's control hello before sending its own. `opened` always
 carries the terminal's `id` and display `number`.
 
-A browser admitted to a `workspace` can send `open{id, take: true}` to take a shell from another
-browser. Handing a terminal between a browser and a pane at the computer also needs `desk`.
+A browser admitted to a `workspace` sends `open{id, take: true}` when the person chooses a
+terminal. A bound pane in Deskway Shell uses the same request. If the current attachment sent
+input bytes in the last ten seconds, the host replies `error{why: "typing", holder}`. The
+person can confirm with a fresh `open{id, take: true, force: true}` request.
 The displaced attachment receives `detached{reason: "taken"}`. The session, Files and active
 transfers continue. The new attachment receives any pending PTY output and exit code.
-The authenticated terminal list includes each row's `holder_rev`. A take request after a refused
-return supplies the revision shown to the browser. A changed revision yields `error{why: "open"}`
-without displacing the current holder.
+The authenticated terminal list is published as soon as a holder changes. Other presentation
+updates are limited to one list per second.
 
 An `open{new:true, group}` or local `bind{id:null, group}` asks the host to start a shell in that
 group. A workspace group starts in its folder. A custom group starts in its saved folder if set,

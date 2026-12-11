@@ -86,7 +86,7 @@ export function terminalTabs({ signal, root, displayTitle, numberOf = terminalNu
     const display = tabDisplay();
     const close = h('button', { class: 'btn icon inline tab-close', type: 'button' }, svg(ICONS.closeThin));
     close.onclick = () => {
-      if (selectBeforeClose && layout().selected !== id) select(id);
+      if (selectBeforeClose && layout().selected !== id) select(id, { chosen: false });
       closeTab(layout().tabs.find((tab) => tab.id === id));
     };
     // The tab preview shows the full text of a tab's terminals.

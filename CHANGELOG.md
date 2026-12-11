@@ -10,6 +10,10 @@ Notable changes to Deskway are recorded here. The format follows
   bitrate for each method tried in the session.
 - Desktop and browser terminal sessions can recover stalled input over the existing connection.
   Host SCTP retransmission timers are capped at 3 seconds.
+- Choosing a terminal opens it on this device. Input from its holder in the past ten seconds
+  prompts for confirmation. Displaced panes keep their last screen and offer **Continue here**.
+- Portrait keeps the four most recently used terminals attached. Reopening a terminal in either
+  layout shows its last screen while output loads.
 
 ## [0.2.0] - 2026-12-06
 

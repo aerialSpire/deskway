@@ -4,13 +4,12 @@ import { terminalRowDetails } from './terminal-groups.js';
 export function terminalActions(terminals, { t, ago, open, current, takeover, lastShown = {} }) {
   const rows = terminals.map((row) => {
     const { id, number, attached, here, closable, group, program } = row;
-    const take = attached && here && takeover;
     return {
-      ...terminalRowDetails(row, t, ago, { lastShown: lastShown[id], useHere: take }),
+      ...terminalRowDetails(row, t, ago, { lastShown: lastShown[id], useHere: attached && here && takeover }),
       id, number, closable, group, program,
-      label: t(take ? 'terminal.takeOver' : id === current ? 'terminal.current' : 'terminal.return'),
-      disabled: !take && id === current,
-      run: take ? () => open(id, { take: true, number }) : () => open(id),
+      label: t(id === current ? 'terminal.current' : 'terminal.return'),
+      disabled: id === current,
+      run: () => open(id, { chosen: takeover }),
     };
   });
   return { rows, newTerminal: { label: t('terminal.new'), run: () => open(null) } };

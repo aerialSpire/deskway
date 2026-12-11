@@ -215,8 +215,14 @@ existing pane. The left and right thirds split horizontally. In the middle colum
 bottom thirds split vertically. The centre swaps panes within a tab.
 The pane menu lists the other tabs as merge destinations. The merge command is disabled
 when the window has only one tab.
-A pane taken by another device shows its name and a **Take over** action.
-Explicit release returns the shell to that pane with replay. A dropped transport gives the same
+Choosing a terminal opens it on this device. If its holder sent input in the last ten seconds,
+the chooser names the device and asks **Use it here** or **Cancel**. A displaced pane keeps its
+last picture dimmed and shows **In use on {device}** with **Continue here**. The heading and pane
+actions stay accessible. Restored panes and reconnecting panes wait for a release or a choice.
+Both layouts keep the last picture visible when reopening a terminal until the emulator draws its
+output. Returning to the portrait list keeps the four most recently used terminals attached.
+Choosing a fifth releases the least recently used one.
+Explicit release returns the shell to a waiting pane with replay. A dropped transport gives the same
 controller up to 60 seconds from the first observed loss before the pane returns. If the user
 closes a tab that contains a busy terminal, the confirmation names the terminal that will stay
 open. It returns as a new tab when released. Other newly opened shells also appear at the end

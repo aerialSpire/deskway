@@ -5,6 +5,8 @@ import { CAPS, Control } from '../../proto.js';
 import { TerminalStream } from '../../session/terminal-stream.js';
 import { TouchTerminal } from '../../ui/terminal/touch-terminal.js';
 import { TerminalNotices } from '../../ui/terminal/terminal-notices.js';
+import { typingQuestion } from '../../ui/terminal/shell/view.js';
+import { dialog } from '../page-dialogs.js';
 
 export class TerminalView extends TouchTerminal {
   constructor(s, target, { taken, ended } = {}) {
@@ -86,6 +88,14 @@ export class TerminalView extends TouchTerminal {
           this.notices.showStatus(t(`terminal.error.${why}`));
         },
         refused: () => { this.closeTerminalTools(); this.revealOutput(this.attachment); this.updateReturnNotice(); },
+        typing: (holder, useHere) => {
+          this.stopWaiting();
+          const [heading, text, label] = typingQuestion(holder);
+          dialog(heading, text, [
+            { label: t('common.cancel'), run: () => this.chooseAnother() },
+            { label, primary: true, run: () => { if (!s.closed) useHere(); } },
+          ]);
+        },
         choose: () => this.chooseAnother(),
       },
     });
@@ -98,8 +108,6 @@ export class TerminalView extends TouchTerminal {
       },
       retry: () => this.attachment.retry(),
       choose: () => this.chooseAnother(),
-      canTake: () => s.takeover,
-      take: (revision) => { if (this.canSwitch && !s.closed) this.attachment.take(revision); },
     });
     s.stage.prepend(this.el);
   }
@@ -125,9 +133,9 @@ export class TerminalView extends TouchTerminal {
   active() { this.resume(); this.fit(); }
   pauseOpening() { this.attachment.changed(); }
 
-  select(target, take, holderRev, { group } = {}) {
+  select(target, { chosen, group } = {}) {
     if (this.stream && this.stream.phase !== 'ready' && this.s.mode !== 'unified' && !this.canSwitch) return;
-    this.attachment.select(target, { take: take && this.s.takeover, holderRev, group });
+    this.attachment.select(target, { chosen: chosen && this.s.takeover, group });
   }
 
   chooseAnother() {

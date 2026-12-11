@@ -7,13 +7,6 @@ import { dropdown } from '../../menu.js';
 import { terminalTitle } from '../shell/card.js';
 import { button, programIcon } from './controls.js';
 
-export function bufferPicture(term) {
-  const buffer = term?.buffer.active;
-  if (!buffer) return;
-  return Array.from({ length: term.rows }, (_, index) =>
-    buffer.getLine(buffer.viewportY + index)?.translateToString(true) ?? '').join('\n');
-}
-
 export function portraitOverview({ source, pictures, select, back }) {
   const header = pageBar({ leading: barBack(back, { icon: ICONS.close }), title: t('terminal.portrait.overview') });
   const tiles = h('div', { class: 'terminal-portrait-tiles thin-scrollbar' });

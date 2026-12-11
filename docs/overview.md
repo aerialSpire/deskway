@@ -114,10 +114,13 @@ only ready computer is used directly. A group's **+** and the portrait **+** use
 belong to. Each computer uses its default shell from Settings. Recognized programs such as
 Claude Code and Codex show their icons while running, including when idle.
 
-Tap a terminal to open it. Tap its title to see the computer's terminals by group, with a preview
+Choose a terminal to open it on this device. If another device sent input in the last ten
+seconds, choose **Use it here** or **Cancel**. The device that had the terminal keeps its
+last screen dimmed and offers **Continue here**. Tap the terminal title to see the computer's terminals by group, with a preview
 for each one opened in this window. If the title hides, tap the grey tab to bring it back. Back
-dismisses the current menu, keyboard or Files view before returning to the list and putting the
-terminal back. In landscape, tapping a pane brings
+dismisses the current menu, keyboard or Files view before returning to the list. The four most
+recent terminals stay open in portrait. Opening a fifth puts the least recently used one back.
+When you reopen a terminal, its last screen stays visible until the output draws. In landscape, tapping a pane brings
 the keyboard control and touch gestures to that pane.
 
 Closing a pane or tab puts the terminal back and leaves its programs running. Closing or reloading

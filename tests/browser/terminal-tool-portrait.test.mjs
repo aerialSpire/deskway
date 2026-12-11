@@ -147,8 +147,8 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   assert.equal(await page.eval('controllerShell.admissions'), admissions);
   assert.equal(await page.eval(opens), opened);
   await page.eval('history.back()');
-  await page.until(visible(view('home')), 'Back puts the terminal back');
-  assert.equal(await page.eval('controllerShell.events.some(([, event]) => event.t === "close")'), true);
+  await page.until(visible(view('home')), 'Back returns to the list');
+  assert.equal(await page.eval('controllerShell.events.some(([, event]) => event.t === "close")'), false);
 
   await page.metrics(844, 390, true, 1);
   assert.equal(await page.eval(visible(view('home'))), true);
@@ -221,17 +221,17 @@ test('portrait forgets cached pictures when their terminal, computer or run is g
   ]) {
     await open('Build');
     await back();
-    await page.until(visible(home), 'Build is put back');
+    await page.until(visible(home), 'Back from Build');
     await open('Run tests');
     await activate(page, '.terminal-portrait-identity');
-    assert.equal(await page.eval(visible(tile + ' pre')), true, 'putting it back keeps the picture');
+    assert.equal(await page.eval(visible(tile + ' pre')), true, 'the opened terminal has a picture');
     await back();
     await page.until(visible('[data-portrait-view="terminal"]'), 'back from overview');
     await back();
-    await page.until(visible(home), 'Run tests is put back');
+    await page.until(visible(home), 'Back from Run tests');
     await page.eval(change);
     await page.eval(restore);
-    await page.until('document.querySelector(".terminal-portrait-scroll").textContent.includes("Run tests")', 'list returned');
+    await page.until('["Run tests", "Build"].every(title => document.querySelector(".terminal-portrait-scroll").textContent.includes(title))', 'both rows returned');
     await open('Run tests');
     await activate(page, '.terminal-portrait-identity');
     assert.equal(await page.eval(visible(tile)), true);
@@ -243,19 +243,14 @@ test('portrait forgets cached pictures when their terminal, computer or run is g
   }
 });
 
-test('portrait shows a taken terminal, takes it, and ends it after confirmation', { timeout: 45000 }, async (t) => {
+test('portrait ends the selected terminal after confirmation', { timeout: 45000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(390, 844, true, 1);
   await loadTerminalTool('en', { portrait: true });
   await page.until(visible('.terminal-portrait-row'), 'terminal rows');
   await page.eval('controllerShell.take("first", 1)');
   await page.clickText('.terminal-portrait-row .list-row', 'Build');
-  await page.until(visible('.pane-taken:not([hidden])'), 'taken overlay');
-  assert.match(await page.eval('document.querySelector(".pane-taken").textContent'), /Other window/);
-  await activate(page, '.pane-taken button');
-  await activate(page, '#confirm-action');
-  await page.until('controllerShell.events.some(([, event]) => event.t === "open" && event.take && event.holder_rev === 7)', 'take sends the holder revision');
-  await page.until(visible('.pane.focused .xterm'), 'taken terminal opens');
+  await page.until(visible('.pane.focused .emulator:not(.unrendered) .xterm'), 'terminal opens on selection');
   await activate(page, '.terminal-tool > .toolbar-tab');
   await activate(page, '.terminal-portrait-title [aria-label="Terminal actions"]');
   await page.clickText('.terminal-portrait-title .menu-item', 'End terminal');
@@ -268,24 +263,84 @@ test('portrait shows a taken terminal, takes it, and ends it after confirmation'
   await page.until('controllerShell.events.some(([, event]) => event.t === "end-terminal" && event.id === 1)', 'end reaches the host');
 });
 
-test('taking a terminal shows how opening goes before the computer answers', { timeout: 60000 }, async (t) => {
+test('choosing a held terminal stays live across delayed lists in both layouts and all languages', { timeout: 90000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
-  for (const portrait of [true, false]) {
+  for (const portrait of [true, false]) for (const lang of LANGS) {
     await page.metrics(portrait ? 390 : 1100, portrait ? 844 : 700, portrait, 1);
-    await loadTerminalTool('en', { portrait, example: 'timeout' });
+    await loadTerminalTool(lang, { portrait, allHeld: true, example: 'held-' + portrait + '-' + lang });
     const row = portrait ? '.terminal-portrait-row .list-row' : '.group-sidebar-terminal';
     await page.until(visible(row), 'terminal rows');
-    await page.eval('controllerShell.take("first", 1)');
-    await page.clickText(row, 'Build');
-    const taken = '.pane.focused .pane-taken';
-    await page.until(visible(taken + ' button'), 'taken overlay');
-    await activate(page, taken + ' button');
-    await activate(page, '#confirm-action');
-    const state = () => page.eval(`[document.querySelector(${lit(taken)}).hidden, !!document.querySelector('.pane.focused .terminal-opening .spinner')]`);
-    assert.deepEqual(await state(), [true, true], 'the confirmation leads straight to the opening notice');
-    await page.eval('controllerShell.list("first")');
-    assert.deepEqual(await state(), [true, true], 'an older list does not bring the question back');
+    await page.eval(`
+      controllerShell.delayLists('first', true);
+      window.cardsShown = 0;
+      window.cardsWatch = new MutationObserver((records) => {
+        if (document.querySelector('.terminal-holder:not([hidden])') || records.some((record) =>
+          record.attributeName === 'hidden' && record.oldValue === null && record.target.matches('.terminal-holder'))) cardsShown++;
+      });
+      cardsWatch.observe(document.querySelector('#pane-area'), { subtree: true, childList: true,
+        attributes: true, attributeFilter: ['hidden'], attributeOldValue: true });
+    `);
+    assert.equal(await page.clickText(row, 'Build'), true);
+    await page.until(visible('.pane.focused .emulator:not(.unrendered) .xterm'), 'output drawn with the stale list');
+    const opens = () => page.eval('controllerShell.events.filter(([, event]) => event.t === "open" && event.id === 1).map(([, { take, force }]) => [take, force])');
+    assert.deepEqual(await opens(), [[true, null]]);
+    assert.equal(await page.eval("cardsShown + document.querySelectorAll('dialog[open]').length"), 0);
+    await page.eval("cardsWatch.disconnect(); controllerShell.delayLists('first', false); controllerShell.take('first', 1, true)");
+    const holder = '.pane.focused .terminal-holder:not([hidden])';
+    await page.until(visible(holder), 'the displaced pane shows the holder');
+    const words = WEB_TEXTS[lang];
+    assert.equal(await page.eval(`document.querySelector(${lit(holder + ' .text')}).textContent`),
+      words['terminal.in_use'].replace('{device}', 'Other window'));
+    assert.equal(await page.eval(`document.querySelector(${lit(holder + ' button')}).textContent`), words['terminal.continue_here']);
+    for (const accept of [false, true]) {
+      await activate(page, holder + ' button');
+      await page.until(visible('#confirm[open]'), 'typing asks once');
+      assert.equal(await page.eval('document.querySelector("#confirm-action").textContent'), words['terminal.use_here']);
+      assert.equal(await page.eval('document.querySelector("#confirm-cancel").textContent'), words['common.cancel']);
+      await activate(page, accept ? '#confirm-action' : '#confirm-cancel');
+      if (!accept) await page.until(visible(holder), 'cancel leaves the pane and holder');
+    }
+    await page.until(visible('.pane.focused .emulator:not(.unrendered) .xterm'), 'forced open draws the terminal');
+    assert.equal(await page.eval(visible(holder)), false);
+    assert.deepEqual(await opens(), [[true, null], [true, null], [true, null], [true, true]]);
   }
+});
+
+test('portrait keeps four attachments and shows the evicted terminal picture on return', { timeout: 45000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(390, 844, true, 1);
+  await loadTerminalTool('en', { portrait: true, example: 'switcher' });
+  const rows = '.terminal-portrait-row .list-row';
+  const select = async (title) => assert.equal(await page.clickText(rows, title), true);
+  const drawn = () => page.until(visible('.pane.focused .emulator:not(.unrendered) .xterm'), 'terminal painted');
+  const home = async () => {
+    await page.eval('history.back()');
+    await page.until(visible('[data-portrait-view=home]'), 'back to the terminal list');
+  };
+  await page.until(visible(rows), 'terminal list');
+  for (const title of ['Build', 'Run tests', 'Deploy', 'Review']) {
+    await select(title);
+    await drawn();
+    await home();
+  }
+  assert.deepEqual(await page.eval('controllerShell.attached'), [21, 22, 23, 24]);
+  await select('Build');
+  await drawn();
+  assert.equal(await page.eval('controllerShell.events.filter(([, m]) => m.t === "open" && m.id === 21).length'), 1);
+  await home();
+  await select('Monitor');
+  await drawn();
+  await page.until('controllerShell.attached.length === 4 && !controllerShell.attached.includes(22)', 'fifth choice releases the least recent terminal');
+  await home();
+  await page.eval('controllerShell.delayOutput("first", true)');
+  await select('Run tests');
+  const picture = '.pane.focused .terminal-picture:not([hidden])';
+  await page.until(visible(picture), 'last picture stays visible during the open');
+  assert.match(await page.eval(`document.querySelector(${lit(picture)}).textContent`), /Run tests/);
+  await page.until('controllerShell.events.filter(([, m]) => m.t === "open" && m.id === 22).length === 2', 'evicted terminal opens again');
+  await page.eval('controllerShell.delayOutput("first", false)');
+  await drawn();
+  assert.equal(await page.eval(visible(picture)), false);
 });
 
 test('the portrait switcher orders terminals by selection and opens a terminal in the current group', { timeout: 60000 }, async (t) => {

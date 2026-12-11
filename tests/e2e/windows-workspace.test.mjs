@@ -52,15 +52,6 @@ async function pickTerminal(page, id) {
   await clickLabel(page, button, t('terminal.return'));
 }
 
-async function takeFromPicker(page, id) {
-  const action = terminalAction(id, 'terminal.takeOver') + ':enabled';
-  await openViewPicker(page);
-  await page.until('!!document.querySelector(' + lit(action) + ')', 'takeover available');
-  await clickLabel(page, action, t('terminal.takeOver'));
-  await page.until(title + ' === ' + q('terminal.takeOverTitle', { id }), 'browser takeover confirmation');
-  await clickLabel(page, '.dialog button', t('terminal.takeOver'));
-}
-
 async function browseView(page, view) {
   await openViewPicker(page);
   const label = { desktop: 'terminal.desktop', terminal: 'terminal.label', files: 'files.label' }[view];
@@ -649,7 +640,7 @@ export const area = {
       };
       await waitFor(() => outcomes.some(m => m.t === 'opened' && m.id === originalId), 'local pane opens the free shell');
       await page.until(`(${device})?.terminals?.some(x => x.id === ${lit(originalId)} && x.attached && x.here)`, 'terminal attached at the computer');
-      await takeFromPicker(page, originalId);
+      await pickTerminal(page, originalId);
       await waitFor(() => outcomes.some(m => m.t === 'detached' && m.reason === 'taken'), 'local stream loses the attachment');
       await page.until(`(${terminal}).includes('interrupt-returned')`, 'browser takes the terminal and gets its replay');
       await switchView(page, 'files');
@@ -657,11 +648,9 @@ export const area = {
         && output.includes('interrupt-returned'), 'the same pane reattaches and replays on release');
       h.check('leaving the browser terminal returns the bound pane', true);
 
-      await takeFromPicker(page, originalId);
+      await pickTerminal(page, originalId);
       await waitFor(() => outcomes.filter(m => m.t === 'detached').length === 2, 'browser attaches again');
-      const holderRev = await waitFor(() => panel.statuses.at(-1)?.terminals?.find(row =>
-        row.id === originalId && row.attached && !row.here)?.holder_rev, 'current holder revision');
-      attach((stream) => stream.start({ t: PaneMsg.TAKE, id: originalId, holder_rev: holderRev, rows: 24, cols: 80 }));
+      attach((stream) => stream.start({ t: 'open', id: originalId, take: true, rows: 24, cols: 80 }));
       await waitFor(() => outcomes.filter(m => m.t === 'opened' && m.id === originalId).length === 3, 'local pane takes its shell back');
       await page.until(`document.querySelector('.view-panel')?.textContent.includes(${q('terminal.takenHere', { id: originalId })}) && !!s && s.info().connection === 'connected'`, 'browser sees terminal takeover without losing its session');
       h.check('the local terminal and browser can take the same shell in both directions', true);

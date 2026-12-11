@@ -635,8 +635,6 @@
   "terminal.new": "新建终端",
   "terminal.empty": "没有终端",
   "terminal.current": "当前终端",
-  "terminal.takeOver": "接管",
-  "terminal.takeOverTitle": "接管 #{id}？",
   "terminal.closeLabel": "关闭 #{id}",
   "terminal.closeTitle": "关闭 #{id}？",
   "terminal.closeDetail": "其中运行的程序会结束。",

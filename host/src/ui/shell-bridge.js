@@ -110,9 +110,14 @@ class BridgeTerminal {
   get number() { return this.channel?.number ?? this.rowOf(this.wire)?.number; }
   get attached() { return this.channel?.attached; }
   get running() { return this.channel?.running; }
-  get replaying() { return this.channel?.phase === 'opening' || (this.attached && !this.channel.drawn); }
+  get replaying() { return this.channel?.phase === 'opening' || (this.attached && !this.running); }
+  get held() { return !this.attached && !this.choice && !this.replaying && !!(this.taken || busy(this.rowOf(this.wire))); }
+  get holder() {
+    const row = this.rowOf(this.wire);
+    if (this.held) return busy(row) ? row.name : this.typingHolder;
+  }
   get openingPhase() {
-    if (this.link.readyState === 'closed' || (this.failed && !this.retrying)) return;
+    if (this.running || this.link.readyState === 'closed' || (this.failed && !this.retrying)) return;
     if (this.attachReady) return 'preparing';
     if (this.channel?.phase === 'done') return;
     if (!this.channel || this.channel.phase === 'ready') {
@@ -123,7 +128,8 @@ class BridgeTerminal {
   }
 
   changed() {
-    if (this.attachReady && (this.retrying || (!this.failed && this.shown()))) this.attach();
+    if (this.choice && this.bound && !this.replaying) this.attach();
+    else if (this.attachReady && (this.retrying || (!this.failed && this.shown()))) this.attach();
     this.events.changed?.();
     this.scheduleReplay();
   }
@@ -144,6 +150,7 @@ class BridgeTerminal {
     this.channel?.dispose();
     this.channel = undefined;
     this.bound = this.attachReady = this.retryAfterEnd = false;
+    this.choice = undefined;
     this.link = this.connect(this);
     if (this.events) this.changed();
   }
@@ -152,10 +159,24 @@ class BridgeTerminal {
     this.attachment = Symbol();
     this.channel = new TerminalChannel(this.link, this.events.output, (event) => {
       const kind = terminalEvent(event);
+      const deferred = event.why === 'open' && this.choice && !this.sentChoice;
+      this.sentChoice = undefined;
+      if (deferred) { this.attach(); return; }
+      this.choice = undefined;
+      if (event.why === 'typing') {
+        this.taken = true;
+        this.typingHolder = event.holder;
+        this.changed();
+        this.events.typing?.(event.holder, () => {
+          if (this.taken) this.choose({ force: true });
+        });
+        return;
+      }
+      if (event.why === 'open' && this.bound && this.held) { this.changed(); return; }
       if (kind === 'failed') { this.fail(event.why); return; }
       this.failed = false;
+      this.taken = kind === 'taken';
       if (kind === 'attached') {
-        this.channel.drawn = true;
         this.retrying = false;
       }
       this.changed();
@@ -179,20 +200,29 @@ class BridgeTerminal {
   }
 
   attach() {
-    this.attachReady = this.retryAfterEnd = false;
-    this.channel?.dispose();
-    const { rows, cols } = this.size();
-    this.resetStream();
-    this.channel.size(rows, cols, this.wire);
-  }
-
-  take(holderRev) {
-    if (!this.bound || this.link.readyState !== 'open') return;
-    this.attachReady = false;
+    this.attachReady = this.retryAfterEnd = this.taken = false;
+    this.typingHolder = undefined;
     this.channel?.dispose();
     const size = this.size();
     this.resetStream();
-    this.channel.start({ t: PaneMsg.TAKE, id: this.wire, holder_rev: holderRev, ...size });
+    this.sentChoice = this.choice;
+    this.channel.start({ t: TerminalMsg.OPEN, ...size, id: this.wire,
+      ...(this.choice && { take: true, force: this.choice.force }),
+    });
+  }
+
+  choose({ force } = {}) {
+    if (this.closed || this.attached || this.choice || this.wire == null || this.link.readyState === 'closed') return;
+    this.choice = { force: force || undefined };
+    this.failed = false;
+    this.changed();
+  }
+
+  drawnFrame(attachment) {
+    if (this.attachment !== attachment || !this.channel?.attached) return false;
+    this.channel.drawn = true;
+    this.changed();
+    return true;
   }
 
   retry() {
@@ -211,10 +241,11 @@ class BridgeTerminal {
         this.bound = true;
         this.wire = event.id;
         this.events.bound({ id: String(this.wire), number: event.number, shell: event.shell });
+        this.changed();
         return;
       }
       if (event.t === PaneMsg.ATTACH_READY) {
-        this.attachReady = true;
+        this.attachReady = this.retryAfterEnd || (!this.attached && !this.replaying);
         this.changed();
         return;
       }
@@ -239,6 +270,7 @@ class BridgeTerminal {
   }
 
   close() {
+    this.closed = true;
     this.channel?.dispose();
     this.link.close();
     this.scheduleReplay();

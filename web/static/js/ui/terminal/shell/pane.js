@@ -9,15 +9,35 @@ import { installTerminalLinks } from '../terminal-interaction.js';
 import { holdToOpen } from '../../hold-menu.js';
 import { dropdown, menuSeparator } from '../../menu.js';
 import { setAttr, setText } from '../../dom-update.js';
+import { noteButton, noteCard } from '../../progress.js';
 import { isSplit, leaves } from './layout.js';
 import { fitDirectory, inlineRename, textWidthFor } from './title.js';
-import { busy, terminalAppIcon, terminalNumber } from './card.js';
+import { terminalAppIcon, terminalNumber } from './card.js';
 import { onPaneHeading } from './drag.js';
 import { paintTerminalGutters } from './gutters.js';
 
 const encoder = new TextEncoder();
 export const searchLabels = () => ({ search: t('terminal.search'), previous: t('terminal.previous'),
   next: t('terminal.next'), close: t('common.close') });
+
+function bufferPicture(term) {
+  const buffer = term.buffer.active;
+  return Array.from({ length: term.rows }, (_, index) =>
+    buffer.getLine(buffer.viewportY + index)?.translateToString(true) ?? '').join('\n');
+}
+
+function holderCard(choose) {
+  const text = h('span', { class: 'text' });
+  const button = noteButton({ class: 'primary', onclick: choose });
+  const el = noteCard('terminal-holder', text, button);
+  el.hidden = true;
+  return { el, button, show(holder) {
+    el.hidden = !holder;
+    if (!holder) return;
+    setText(text, t('terminal.in_use', { device: holder }));
+    setText(button, t('terminal.continue_here'));
+  } };
+}
 
 function localTerminalLinks(screen, term, env) {
   const listeners = new AbortController();
@@ -73,6 +93,11 @@ function localTerminalLinks(screen, term, env) {
 
 export function terminalPanes({ source, env, root, sample, prefs, rowOf, describeTitle, cards, search, actions }) {
   let menuPane;
+  const pictures = new Map();
+  const picture = (id, pane) => pane?.drawn ? bufferPicture(pane.term) : pictures.get(id);
+  function remember(pane) {
+    if (pane.drawn) pictures.set(pane.id, bufferPicture(pane.term));
+  }
   const zoomAction = (pane) => actions.isZoomed(pane) ? 'zoom_pane_out' : 'zoom_pane_in';
   function fit(pane) {
     if (pane.touch?.holdingOutput || !fitTerminal(pane.screen, pane.fit)) return;
@@ -89,6 +114,11 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
   }
 
   function mount(pane) {
+    remember(pane);
+    pane.drawn = pane.written = false;
+    const previous = pictures.get(pane.id);
+    pane.picture.hidden = previous === undefined;
+    setText(pane.picture, previous ?? '');
     if (search.term === pane.term) search.close();
     pane.terminalLinks?.dispose();
     const dimensions = pane.touch && pane.term ? { rows: pane.term.rows, cols: pane.term.cols } : undefined;
@@ -127,20 +157,15 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
 
   function create(id, target, events) {
     const label = h('div', { class: 'pane-label' });
-    const who = h('p');
-    const button = h('button', { class: 'btn primary', type: 'button' });
-    // Under the heading only: a taken pane still shows its name and can be dragged by it.
-    const overlay = h('div', { class: 'pane-taken' }, h('div', {}, who, button));
-    overlay.hidden = true;
+    const holder = holderCard(() => pane.terminal.choose());
     const screen = h('div', { class: 'emulator' });
-    // The screen turns inert while taken, so the overlay is its sibling, not its child.
-    const el = h('section', { class: 'pane' }, label, h('div', { class: 'pane-body' }, screen, overlay));
-    const pane = { id, target, provisional: !!target, el, label, screen, overlay, who, button,
+    const preview = h('pre', { class: 'terminal-picture', 'aria-hidden': 'true', hidden: !pictures.has(id) }, pictures.get(id));
+    const el = h('section', { class: 'pane' }, label, h('div', { class: 'pane-body' }, screen, preview, holder.el));
+    const pane = { id, target, provisional: !!target, el, label, screen, picture: preview, holderCard: holder,
       insertLayers: (...layers) => screen.after(...layers) };
     screen.addEventListener('focusin', () => {
       pane.terminal.seen();
     });
-    button.onclick = () => actions.take(pane);
     label.onpointerdown = (event) => actions.drag(event, pane);
     label.ondblclick = (event) => {
       if (onPaneHeading(event)) actions.toggleTitleMode();
@@ -170,9 +195,29 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
       shown: () => pane.el.isConnected, size: prepare });
     pane.touch = env.paneCreated?.(pane, {
       fit: () => fit(pane), retry: () => pane.terminal.retry(), choose: () => env.chooseTerminal(pane),
-      take: () => actions.take(pane),
     });
     if (!pane.touch) pane.opening = new TerminalOpening({ parent: () => pane.el.isConnected && screen.parentElement });
+    let anchor;
+    function reveal() {
+      const { terminal, term } = pane;
+      if (pane.drawn || !terminal.running || !term || (!pane.written && !preview.hidden)) return;
+      const current = terminal.attachment;
+      if (pane.revealing === current) return;
+      pane.revealing = current;
+      const ready = () => {
+        pane.drawn = true;
+        preview.hidden = true;
+        events.changed(pane, 'attached');
+      };
+      if (pane.touch) pane.touch.revealOutput(terminal, anchor, ready);
+      else {
+        const render = term.onRender(() => {
+          render.dispose();
+          if (!pane.closed && terminal.drawnFrame(current)) ready();
+        });
+        term.refresh(0, term.rows - 1);
+      }
+    }
     pane.terminal.on({
       reset() { pane.touch?.notices.showStatus(); },
       leaving() { pane.touch?.closeTerminalTools(); },
@@ -182,21 +227,20 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
         updateNotices(pane);
         if (pane.touch) events.changed(pane, 'progress');
       },
-      refused() { pane.touch?.notices.updateRefusal(); },
       choose() { env.chooseTerminal(pane); },
       bound(result) {
         pane.provisional = false;
         pane.number = result.number;
         pane.shell = result.shell;
         events.bound(pane, result.id);
-        if (pane.takeOnBind) { pane.takeOnBind = false; actions.take(pane); }
       },
-      attached(anchor) {
+      attached(historyAnchor) {
+        anchor = historyAnchor;
         clearError(pane);
         fit(pane);
-        if (!pane.touch) { events.changed(pane, 'attached'); return; }
-        pane.touch.revealOutput(pane.terminal, anchor, () => events.changed(pane, 'attached'));
+        reveal();
       },
+      typing(holder, useHere) { events.typing(pane, holder, useHere); },
       taken() { clearError(pane); events.ended(pane, 'taken'); },
       ended() { clearError(pane); events.ended(pane); },
       disconnected() { if (!pane.errorNotice) events.ended(pane, 'disconnected'); },
@@ -212,8 +256,14 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
         events.changed(pane, 'failed');
       },
       output(bytes, done) {
-        if (pane.touch) pane.touch.writeOutput(bytes, done);
-        else pane.term.write(bytes, done);
+        const term = pane.term;
+        const written = () => {
+          if (pane.term === term) pane.written = true;
+          done();
+          reveal();
+        };
+        if (pane.touch) pane.touch.writeOutput(bytes, written);
+        else term.write(bytes, written);
       },
       sendUnavailable() {
         pane.sendNotice?.remove();
@@ -224,17 +274,11 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     return pane;
   }
 
-  // Someone else's terminal is covered until this pane starts to take it: from then on the pane shows how
-  // opening goes. The list that names the new holder follows later.
-  function showHolder(pane) {
-    const phase = pane.terminal.openingPhase;
-    const held = !!pane.heldElsewhere && (!phase || phase === 'failed');
-    pane.screen.inert = held || !!pane.blocked;
-    pane.overlay.hidden = !held || !!pane.blocked;
-  }
-
   function updateNotices(pane) {
-    showHolder(pane);
+    const { held, holder } = pane.terminal;
+    pane.screen.inert = held || !!pane.blocked;
+    pane.el.toggleAttribute('data-held', held && !pane.blocked);
+    pane.holderCard.show(pane.blocked ? undefined : holder);
     if (pane.opening) {
       pane.screen.classList.toggle('replaying', !!pane.terminal.openingPhase);
       if (!pane.opening.show(pane.terminal)) pane.opening.hide();
@@ -257,6 +301,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
       menuPane = undefined;
     }
     if (search.term === pane.term) search.close();
+    remember(pane);
     pane.closed = true;
     env.paneRemoved?.(pane);
     pane.terminal.close();
@@ -272,17 +317,10 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
 
   function update(pane, row, visible) {
     pane.el.dataset.paneId = pane.id;
-    const unavailable = pane.heldElsewhere || pane.blocked;
+    const unavailable = pane.screen.inert;
     pane.blocked = env.updatePane?.(pane, row);
-    pane.heldElsewhere = busy(row);
-    const regained = unavailable && !pane.heldElsewhere && !pane.blocked;
-    showHolder(pane);
-    pane.who.textContent = row ? t('terminal.window_using', { device: row.name, id: row.number }) : '';
-    pane.button.textContent = t('terminal.window_take');
-    if (pane.touch) {
-      pane.touch.notices.updateRefusal();
-      updateNotices(pane);
-    }
+    updateNotices(pane);
+    const regained = unavailable && !pane.screen.inert;
     pane.label.hidden = !visible;
     if (visible) renderPaneHeading(pane, row);
     return regained;
@@ -377,12 +415,11 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
       if (pane.computerTag) pane.label.append(pane.computerTag);
       pane.label.append(pane.shellTag, pane.actions.el);
     }
-    const { buttons, close, zoom: zoomButton, menus } = pane.actions;
+    const { buttons, zoom: zoomButton, menus } = pane.actions;
     const zoomed = actions.isZoomed(pane);
     zoomButton.hidden = !isSplit(actions.tabOf(pane));
     zoomButton.firstElementChild.toggleAttribute('hidden', zoomed);
     zoomButton.lastElementChild.toggleAttribute('hidden', !zoomed);
-    close.hidden = !env.releaseOnClose && !!busy(row);
     env.labelComputer?.(pane.computerTag, row);
     for (const button of buttons) {
       const action = button.dataset.paneAction;
@@ -424,7 +461,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
       ...paneSplitItems(item, pane),
       actions.item(item, zoomAction(pane), () => actions.zoom(pane), !isSplit(actions.tabOf(pane)), 'zoom_pane'),
       menuSeparator(), ...paneMoreItems(item, submenu, pane), menuSeparator(),
-      actions.item(item, 'close_pane', () => actions.close(pane), !env.releaseOnClose && !!busy(rowOf(pane.id))),
+      actions.item(item, 'close_pane', () => actions.close(pane)),
     ];
   }
 
@@ -441,7 +478,8 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
   root.append(contextMenu.el);
 
   return {
-    create, remove, update, fit, applyPreferences, renderPaneTitle, renderPaneHeading,
+    create, remove, update, fit, picture, applyPreferences, renderPaneTitle, renderPaneHeading,
+    prunePictures(live) { for (const id of pictures.keys()) if (!live.has(id)) pictures.delete(id); },
     relabel(pane) {
       if (pane.term) pane.term.options.fontFamily = terminalFont(prefs().family, pane.shippedFont);
       if (pane.opening) updateNotices(pane);

@@ -2,8 +2,8 @@ import { svg } from '../../../dom.js';
 import { ICONS } from '../../controls.js';
 import { applyTexts, t } from '../../../i18n.js';
 
-export const takeQuestion = ({ number, name }) => [t('terminal.window_take_title', { id: number }),
-  t('terminal.window_take_detail', { device: name }), t('terminal.window_take')];
+export const typingQuestion = (holder) => [t('terminal.in_use', { device: holder }),
+  t('terminal.typing'), t('terminal.use_here')];
 export const endTerminalQuestion = ({ number }) => [t('terminal.window_close_title', { id: number }),
   t('terminal.window_close_detail'), t('terminal.end_terminal')];
 

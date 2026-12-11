@@ -68,9 +68,10 @@ controller tool use display numbers for keyboard selection through the sidebar's
 path. The portrait page owns recent selections for its title switcher. It lists terminals on
 the focused computer and uses home group order for terminals the window has yet to select.
 A group ID includes the computer and outlives the run. A lost connection keeps its pane and last rendered
-screen until the link returns. Putting a terminal back releases its attachment. The portrait
-overview reads open panes' emulator buffers and caches pictures of put-back panes while their
-terminal remains listed. The Files view uses the terminal's connection in
+screen until the link returns. Putting a terminal back releases its attachment. The shared pane
+renderer keeps each terminal's last picture while it remains listed. Reopening uses that picture
+until the next output draws, and the portrait overview reads it through the workspace.
+The Files view uses the terminal's connection in
 either orientation. Browser Back dismisses one overlay or page at a time through `state.js`.
 
 `session/terminal-stream.js` opens a terminal over either workspace connection when its pane
@@ -86,7 +87,8 @@ the terminal changes folders. A terminal that changes groups joins after existin
 registry publishes the change through the same terminal presentation as a group edit and saves
 only changes to saved positions. The stream requests 80 KiB of history, requests the retained history
 when asked, and reopens the same shell after readmission. A shown landscape pane keeps its
-attachment until closed. Returning from a portrait terminal page puts that terminal back.
+attachment until closed. Portrait keeps its four most recent terminals attached when returning to
+the list and releases the least recently used attachment on the fifth choice.
 Workspace control requests time out after 30 seconds. Shell settings show a failure when a
 read or change is unanswered.
 
@@ -321,8 +323,10 @@ SHA-256 blocks incrementally as it sends or writes each chunk. Web Crypto's dige
 the entire input.
 
 The host's terminal registry owns each PTY and its replay by terminal ID. A browser session
-can open up to 32 terminal channels. Each PTY has one attachment at a time. Taking a terminal
-revokes the old attachment ID and wakes its driver. Each attachment uses
+can open up to 32 terminal channels. Each PTY has one attachment at a time. A person can choose a
+held terminal, and input within ten seconds of the choice requires confirmation. The registry
+records input with the attachment. Taking a terminal revokes its attachment ID and wakes the
+displaced driver. Each attachment uses
 a fresh stream with its own input queue and credit. The process that owns a PTY uses a
 blocking reader to deliver output followed by exit.
 The registry scans each read before handing it to the attachment. It removes answered colour

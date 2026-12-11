@@ -14,7 +14,7 @@ const wire = ({ id, name, os = 'windows', online = true }) =>
   ({ id, name, os, online, version: PROTOCOL_VERSION, caps: [CAPS.WORKSPACE, CAPS.DESK] });
 const folder = { id: 'ws:home', name: 'Home', kind: 'workspace' };
 const row = (id, title, shell, since, group = folder.id) => ({
-  id, number: id, title, shell, since, group, workspace_group: folder.id, cwd: '/projects/deskway', name: '', attached: false, closable: true, holder_rev: 1,
+  id, number: id, title, shell, since, group, workspace_group: folder.id, cwd: '/projects/deskway', name: '', attached: false, closable: true,
 });
 const parity = window.shellParity;
 const hosts = parity ? [{ device: wire({ id: 'first', name: 'Workstation' }), rows: parity.rows.map((row) => ({ number: row.id, ...row })), groups: parity.groups }] : [
@@ -40,9 +40,40 @@ const entry = (name, kind, size) => ({ entry: { name: btoa(name), kind, size, mo
 const files = [entry('components', 'folder', 0), entry('hooks', 'folder', 0), entry('README.md', 'file', 13), entry('checkout-sheet.tsx', 'file', 8602), entry('payment-intent.ts', 'file', 1740)];
 
 function publish(host, { epoch = 'fixture-host-run', omit, groups = host.groups, rows = host.rows } = {}) {
-  host.control.message({ t: Control.TERMINAL_LIST, rev: ++host.rev, epoch, more: false,
-    groups, terminals: rows.filter(({ id }) => id !== omit)
-      .map((row) => ({ workspace_group: folder.id, ...row })) });
+  const terminals = rows.filter(({ id }) => id !== omit).map((row) => ({ workspace_group: folder.id, ...row }));
+  const holders = new Map(terminals.filter(({ attached }) => attached).map(({ id, name, closable }) => [id, name + ':' + closable]));
+  const changed = host.published?.epoch !== epoch || host.holders?.size !== holders.size
+    || [...holders].some(([id, holder]) => host.holders.get(id) !== holder);
+  const next = host.nextList ?? 0;
+  clearTimeout(host.listTimer);
+  host.publishList = () => {
+    if (host.delayLists) return;
+    host.publishList = undefined;
+    const snapshot = { epoch, groups, terminals };
+    if (JSON.stringify(snapshot) !== JSON.stringify(host.published)) {
+      host.control.message({ t: Control.TERMINAL_LIST, rev: ++host.rev, more: false, ...snapshot });
+      host.published = structuredClone(snapshot);
+      host.holders = holders;
+    }
+    host.nextList = performance.now() + 1000;
+  };
+  if (changed || performance.now() >= next) host.publishList();
+  else host.listTimer = setTimeout(host.publishList, next - performance.now());
+}
+
+function release(host, channel) {
+  const id = channel.terminalId;
+  if (host.attachments.get(id) !== channel) return;
+  host.attachments.delete(id);
+  Object.assign(host.rows.find((row) => row.id === id) ?? {}, { attached: false, closable: true });
+  publish(host);
+}
+
+function dropAttachments(host) {
+  for (const row of host.rows) {
+    if (host.attachments.has(row.id)) Object.assign(row, { attached: false, closable: true });
+  }
+  host.attachments.clear();
 }
 
 class Peer extends FakePeer {
@@ -58,6 +89,11 @@ class Peer extends FakePeer {
       const host = this.host;
       events.push([host.device.id, message]);
       queueMicrotask(() => {
+        if (label === CHANNEL.TERMINAL && message.t === 'close') {
+          release(host, channel);
+          if (channel.readyState !== 'closed') channel.message({ t: 'released' });
+          return;
+        }
         if (channel.readyState === 'closed') return;
         if (label === CHANNEL.TERMINAL && message.t === 'open') {
           if (query.get('example') === 'timeout') return;
@@ -69,8 +105,20 @@ class Peer extends FakePeer {
             host.rows.push({ ...row(id, 'New shell', host.device.os === 'linux' ? 'bash' : 'PowerShell', 100, message.group), number });
           }
           const opened = host.rows.find((row) => row.id === id);
-          const number = opened?.number;
-          if (message.take) Object.assign(host.rows.find((row) => row.id === id), { attached: true, closable: true });
+          if (!opened || (opened.attached && (!message.take || host.attachments.has(id)))) {
+            channel.message({ t: 'error', why: 'open' });
+            return;
+          }
+          if (opened.attached && !message.force && performance.now() - host.typed.get(id) < 10_000) {
+            channel.message({ t: 'error', why: 'typing', holder: opened.name });
+            return;
+          }
+          host.typed.delete(id);
+          host.attachments.set(id, channel);
+          channel.terminalId = id;
+          Object.assign(opened, { attached: true, name: 'This browser', closable: true });
+          publish(host);
+          const { number } = opened;
           if (query.get('example') === 'history') {
             const history = Array.from({ length: 1250 }, (_, line) =>
               String(line).padStart(4, '0') + ' ' + 'x'.repeat(73) + '\r\n').join('');
@@ -87,11 +135,12 @@ class Peer extends FakePeer {
           const title = opened?.title;
           const output = query.has('portrait') ? '  deskway workspace\r\n  /projects/deskway\r\n\r\n$ ' + title
             + '\r\nStarting workspace…\r\nReady.\r\n\r\n$ ' : '$ ' + title;
-          channel.message(encoder.encode(output + '\r\n').buffer);
-          publish(host);
+          const write = () => channel.message(encoder.encode(output + '\r\n').buffer);
+          if (host.delayOutput) host.write = write;
+          else write();
         }
-        if (label === CHANNEL.TERMINAL && message.t === 'close') channel.message({ t: 'released' });
         if (label === 'control' && message.t === Control.END_TERMINAL) {
+          host.attachments.delete(message.id);
           host.rows = host.rows.filter(({ id }) => id !== message.id);
           channel.message({ t: Control.END_TERMINAL_RESULT, id: message.id, ok: true });
           publish(host);
@@ -150,7 +199,8 @@ const deps = {
       peer.host = host;
       const control = peer.channels.control;
       const full = query.get('example') === 'full' && device === 'first' && !host.session;
-      Object.assign(host, { peer, control, rev: 0, session });
+      dropAttachments(host);
+      Object.assign(host, { peer, control, rev: 0, session, published: undefined });
       queueMicrotask(() => {
         if (full) {
           connections.onSignal({ session, type: Signal.BYE, reason: 'full' });
@@ -194,7 +244,11 @@ if (query.get('example') === 'switcher') {
   );
   hosts[1].rows[0].id = 31;
 }
-if (allHeld) for (const { rows } of hosts) for (const row of rows) Object.assign(row, { attached: true, closable: false });
+if (allHeld) for (const { rows } of hosts) for (const row of rows) Object.assign(row, { attached: true, closable: false, name: 'Other window' });
+for (const host of hosts) {
+  host.attachments = new Map();
+  host.typed = new Map();
+}
 await setLanguage(query.get('lang'));
 browserAppearance();
 installAppFeel();
@@ -260,7 +314,26 @@ window.controllerShell = {
     return true;
   },
   theme: (theme) => browserAppearance().set(theme), get admissions() { return nextSession; },
-  list(id, options) { publish(hosts.find(({ device }) => device.id === id), options); },
+  list(id, { rows, ...options } = {}) {
+    const host = hosts.find(({ device }) => device.id === id);
+    if (rows) host.rows = rows.map((row) => {
+      const previous = host.rows.find(({ id }) => id === row.id);
+      const holder = host.attachments.has(row.id) ? { attached: true, name: previous.name, closable: true } : {};
+      return { ...previous, ...row, ...holder };
+    });
+    publish(host, options);
+  },
+  delayLists(id, delay) {
+    const host = hosts.find(({ device }) => device.id === id);
+    host.delayLists = delay;
+    if (!delay) { clearTimeout(host.listTimer); host.publishList?.(); }
+  },
+  delayOutput(id, delay) {
+    const host = hosts.find(({ device }) => device.id === id);
+    host.delayOutput = delay;
+    if (!delay) { host.write?.(); host.write = undefined; }
+  },
+  get attached() { return [...hosts[0].attachments.keys()]; },
   closeChannel(id, label) { hosts.find(({ device }) => device.id === id).peer.channels[label].close(); },
   sendOffer(id, paths) {
     hosts.find(({ device }) => device.id === id).control.message({ t: Control.TERMINAL_SEND_OFFER, id: 1, paths });
@@ -278,12 +351,20 @@ window.controllerShell = {
     update();
     if (!online) connections.onSignal({ type: Signal.BYE, session: host.session, reason: 'offline' });
   },
-  take(id, number) {
+  take(id, number, typing = false) {
     const host = hosts.find(({ device }) => device.id === id);
-    Object.assign(host.rows.find((row) => row.id === number), { name: 'Other window', attached: true, closable: false, holder_rev: 7 });
+    const old = host.attachments.get(number);
+    host.attachments.delete(number);
+    if (typing) host.typed.set(number, performance.now());
+    else host.typed.delete(number);
+    Object.assign(host.rows.find((row) => row.id === number), { name: 'Other window', attached: true, closable: false });
     publish(host);
+    old?.message({ t: 'detached', reason: 'taken' });
   },
   lock(id, account = 'Builder') {
-    hosts.find(({ device }) => device.id === id).control.message({ t: Control.WORKSPACE_ACCESS, reason: 'locked', account: account ?? undefined });
+    const host = hosts.find(({ device }) => device.id === id);
+    dropAttachments(host);
+    host.published = undefined;
+    host.control.message({ t: Control.WORKSPACE_ACCESS, reason: 'locked', account: account ?? undefined });
   },
 };

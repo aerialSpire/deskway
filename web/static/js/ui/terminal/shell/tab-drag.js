@@ -26,7 +26,7 @@ export function tabDrag(strip, { canStart, select, dismissPreview, hitRegions, r
         settle(!!event);
       } });
     hitRegions();
-    select(tab.dataset.tabId);
+    select(tab.dataset.tabId, { chosen: false });
   });
 
   function startDrag() {

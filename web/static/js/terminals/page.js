@@ -14,7 +14,7 @@ import { foldedIds } from '../ui/terminal/terminal-groups.js';
 import { terminalPath, terminalPathActions } from '../ui/terminal/terminal-path.js';
 import { noteButton, noteCard } from '../ui/progress.js';
 import { shellWorkspace } from '../ui/terminal/shell/workspace.js';
-import { endTerminalQuestion, shellView, takeQuestion } from '../ui/terminal/shell/view.js';
+import { endTerminalQuestion, shellView } from '../ui/terminal/shell/view.js';
 import { alignTabs } from '../ui/terminal/shell/tabs.js';
 import { terminalNumber, terminalTitle } from '../ui/terminal/shell/card.js';
 import { menuSeparator } from '../ui/menu.js';
@@ -257,7 +257,6 @@ export function mountTerminals({ account, observe, deps }) {
         ...partition, heading: selection === null ? computerHeading(getComputer(partition.id)) : null,
       })),
     },
-    text: { take: takeQuestion },
     terminalItems,
     selectionItems(pane, item) {
       const row = source.rows.find(({ id }) => id === pane.id);
@@ -303,7 +302,6 @@ export function mountTerminals({ account, observe, deps }) {
     },
     paneMounted: input.mount,
     paneRemoved(pane) {
-      portrait.remember(pane);
       input.remove(pane);
       paneLayers.get(pane)?.card.destroy();
     },

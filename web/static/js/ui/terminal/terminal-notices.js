@@ -5,8 +5,8 @@ import { noteButton, noteCard } from '../progress.js';
 import { TerminalOpening } from './terminal-opening.js';
 
 export class TerminalNotices {
-  constructor({ stack, stream, view, opening, choose, retry, take, canTake }) {
-    Object.assign(this, { stream, view, take, canTake });
+  constructor({ stack, stream, view, opening, choose, retry }) {
+    Object.assign(this, { stream, view });
     this.opening = new TerminalOpening({ ...opening, retry, choose });
     this.status = noteCard('passive terminal-status');
     this.earlier = noteCard('terminal-load-earlier', noteButton({ onclick: () => {
@@ -18,7 +18,6 @@ export class TerminalNotices {
   }
 
   showWaiting() {
-    // Taking it over answers the notice that offered it.
     if (this.refusal && this.stream.refused === undefined) this.showStatus();
     return this.opening.show(this.stream);
   }
@@ -34,18 +33,15 @@ export class TerminalNotices {
   updateRefusal() {
     if (this.stream.refused === undefined) return;
     const row = this.stream.row;
-    const revision = this.canTake?.() ? row?.holder_rev : undefined;
     const text = terminalReturnNotice(t, row);
-    if (this.refusal?.text === text && this.refusal?.revision === revision) return;
-    this.refusal = { text, revision };
-    this.showStatus(text, Number.isSafeInteger(revision)
-      && noteButton({ onclick: () => this.take(revision) }, t('terminal.takeOver')));
+    if (this.refusal === text) return;
+    this.refusal = text;
+    this.showStatus(text);
   }
 
-  showStatus(text, action) {
+  showStatus(text) {
     if (!text) this.refusal = undefined;
-    this.status.replaceChildren(...(text ? [h('span', { class: 'text' }, text)] : []), ...(action ? [action] : []));
-    this.status.classList.toggle('passive', !action);
+    this.status.replaceChildren(...(text ? [h('span', { class: 'text' }, text)] : []));
     this.refreshStatus();
   }
 
