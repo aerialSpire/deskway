@@ -182,7 +182,7 @@ In the terminal tool and in Deskway Shell, drag a terminal onto a group or betwe
 ### Accounts and devices
 
 - **My computers** shows the installed Host version, CPU, memory and system disk usage, and
-  latency to the server when available. A computer’s page also shows its CPU model and each disk’s
+  latency from this device when connected. A computer’s page also shows its CPU model and each disk’s
   capacity. An incompatible older Host shows **This computer needs an update** in the preview. An offline computer shows **Offline** with the time since it was last seen, when known.
 - A server can be shared by several people. The admin creates their accounts in **Members**, and
   each person sees and controls only their own computers.

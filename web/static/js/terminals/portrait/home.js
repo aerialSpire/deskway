@@ -1,7 +1,7 @@
 import { h, svg } from '../../dom.js';
 import { singleWindowApp } from '../../env.js';
 import { computerIcon, emptyState, ICONS, listRow, spinner } from '../../ui/controls.js';
-import { agoText, t } from '../../i18n.js';
+import { t } from '../../i18n.js';
 import { keyedViews, setAttr, setText, syncChildLists } from '../../ui/dom-update.js';
 import { barBack, pageBar } from '../../ui/page-bar.js';
 import { noteButton } from '../../ui/progress.js';
@@ -11,7 +11,7 @@ import { nameDialog } from '../../views/page-dialogs.js';
 import { WorkspaceAccessCard } from '../../ui/terminal/workspace-access.js';
 import { dropdown, menuSeparator } from '../../ui/menu.js';
 import { holdToOpen } from '../../ui/hold-menu.js';
-import { computerState } from '../picker.js';
+import { computerState, latency, statusMark } from '../../views/computer-status.js';
 import { portraitSections } from './model.js';
 import { button } from '../../ui/terminal/portrait/controls.js';
 
@@ -130,7 +130,7 @@ export function portraitHome({ source, folded, save, back, settings, layoutSwitc
       for (const label of ['aria-label', 'title']) setAttr(fold, label, group.name);
       setAttr(fold, 'aria-expanded', !closed);
       add.hidden = activity;
-      add.disabled = host.state.state !== 'ready';
+      add.disabled = host.status.state !== 'ready';
       list.hidden = closed || !members.length;
       return [list, members.map((row) => { const view = shownRows.get(row.id); view.update(row, group, closed); return view.el; })];
     } };
@@ -138,8 +138,8 @@ export function portraitHome({ source, folded, save, back, settings, layoutSwitc
 
   function createComputer(id) {
     const icon = h('span', { class: 'terminal-portrait-computer-icon' });
-    const name = h('h2'), label = h('span'), waiting = spinner();
-    const status = h('small', { role: 'status' }, waiting, label);
+    const name = h('h2');
+    const status = h('small');
     const retry = noteButton({ onclick: () => source.link(id)?.retry() }, t('terminal.retryNow'));
     const card = new WorkspaceAccessCard({ id: 'portrait-' + id, unlock: (password) => source.link(id).unlock(password) });
     access.set(id, card);
@@ -149,21 +149,16 @@ export function portraitHome({ source, folded, save, back, settings, layoutSwitc
     const title = h('div', { class: 'terminal-portrait-computer-title' }, icon, name, status, retry);
     let kind;
     return { el, update({ host, sections: groups, empty }) {
-      const state = host.state.state;
-      let text = '';
-      if (state === 'offline' && host.last_seen) text = t('status.offlineSince', { ago: agoText(host.last_seen) });
-      else if (state !== 'ready') text = computerState(host.state, host.name);
-      else if (empty) text = t('terminal.portrait.none');
+      const state = host.status.state;
+      const text = state === 'ready' && empty ? t('terminal.portrait.none') : computerState(host.status, host);
       const glyph = computerIcon(host);
       if (kind !== glyph) { icon.replaceChildren(svg(glyph)); kind = glyph; }
       setText(name, host.name);
-      setText(label, text);
-      status.hidden = !text;
       const link = source.link(id);
-      retry.hidden = state !== 'unavailable' || !link || link.canRetry;
-      waiting.hidden = state !== 'connecting' && state !== 'reconnecting';
+      status.replaceChildren(statusMark(host.status, host) ?? latency(host.status) ?? (state === 'failed' ? '' : text));
+      retry.hidden = state !== 'failed';
       setAttr(el, 'data-state', state);
-      card.show(state === 'locked' ? link.channel.access : null, state === 'locked');
+      card.show(state === 'locked' ? host.status : null, state === 'locked');
       const lists = [];
       const headings = groups.map(({ group, rows }) => {
         const view = shownSections.get(id + '/' + group.id);

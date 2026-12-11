@@ -4,22 +4,18 @@ import { keyboardOf } from '../browser-input.mjs';
 import { LANGS, lit, WEB_TEXTS } from '../e2e/harness.mjs';
 import { launch, capture, activate, clickSteady, visible, emulateTitleBar, insets } from './harness.mjs';
 
-test('portrait home retries a computer whose workspace slots were full', { timeout: 30000 }, async (t) => {
+test('portrait home explains that the workspace slots are full', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(390, 844, true, 1);
   await loadTerminalTool('en', { portrait: true, example: 'full' });
-  const retry = '.terminal-portrait-computer[data-state="unavailable"] button:not([hidden])';
-  await page.until(visible(retry), 'computer offers retry after refusal');
-  const refused = '.terminal-portrait-computer[data-state="unavailable"] [role="status"]';
+  const refused = '.terminal-portrait-computer[data-state="blocked"] .terminal-portrait-computer-title small';
+  await page.until(visible(refused), 'computer explains the refusal');
   assert.equal(await page.eval(`document.querySelector(${lit(refused)}).textContent`), WEB_TEXTS.en['workspace.full']);
   await capture(page, 'portrait-workspace-refusal');
   const attempts = await page.eval('controllerShell.admissions');
-  await activate(page, retry);
-  await page.until(`[...document.querySelectorAll('.terminal-portrait-computer[data-state="ready"]')].some((row) =>
-    row.querySelector('h2').textContent === 'Workstation' && row.querySelector('.terminal-portrait-row'))`,
-    'the refused computer shows terminals after retry');
-  assert.equal(await page.eval('controllerShell.admissions'), attempts + 1);
-  assert.equal(await page.eval(visible(retry)), false);
+  await page.eval("window.dispatchEvent(new Event('online'))");
+  assert.equal(await page.eval('controllerShell.admissions'), attempts);
+  assert.equal(await page.eval(visible('.terminal-portrait-computer[data-state="blocked"] .terminal-portrait-computer-title button:not([hidden])')), false);
 });
 
 test('portrait Find terminal returns from the terminal to the focused home search', { timeout: 30000 }, async (t) => {
@@ -562,6 +558,6 @@ test('portrait keeps group folding and shows terminal and computer states', { ti
   await clickSteady(page, `document.querySelector(${lit(rows + '[aria-label="Check logs"]')})`);
   await page.until(visible('.pane.focused .xterm'), 'open on the second computer');
   await page.eval('controllerShell.online("second", false); controllerShell.theme("dark");');
-  await page.until(visible('.pane.focused[data-away] .shell-away:not([hidden])'), 'lost connection keeps the last screen');
+  await page.until(visible('.pane.focused[data-away] .emulator'), 'lost connection keeps the last screen');
   await capture(page, 'portrait-reconnecting-dark');
 });

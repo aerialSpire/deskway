@@ -16,7 +16,7 @@ function desktop(caps) {
     stage: new Element(),
     toolbar: { isFull: true },
     link: { channel: { caps: new Set([CAPS.INPUT, ...caps]) }, connection: { state: 'active' },
-      deskState: 'open', noteDesktopInput() {} },
+      deskState: 'open', active: true },
     inputChannel: { readyState: 'open', send: (wire) => sent.push(wire) },
     video: {},
   });

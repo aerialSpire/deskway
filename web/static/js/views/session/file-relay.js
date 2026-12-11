@@ -10,6 +10,7 @@ import { FileManager } from '../../session/file-manager.js';
 import { fileTransferView } from './transfer-list.js';
 import { folderPicker } from './folder-picker.js';
 import { folderTargets } from '../../session/folder-upload.js';
+import { computerState, statusFor } from '../computer-status.js';
 
 function computerPicker(source, signal) {
   if (signal.aborted) return Promise.resolve(null);
@@ -21,12 +22,15 @@ function computerPicker(source, signal) {
     };
     const abort = () => finish(null);
     const devices = state.devices.filter((device) => device.id !== source);
-    const list = h('div', { class: 'list plain folder-list', role: 'list' }, devices.map((device) =>
-      h('div', { class: 'list-row dense folder-choice', role: 'listitem' },
-        h('button', { class: 'btn text files-name', type: 'button', disabled: !device.online || !supportsWorkspace(device),
+    const list = h('div', { class: 'list plain folder-list', role: 'list' }, devices.map((device) => {
+      const status = statusFor(pageComputers, device);
+      const supported = supportsWorkspace(device);
+      return h('div', { class: 'list-row dense folder-choice', role: 'listitem' },
+        h('button', { class: 'btn text files-name', type: 'button', disabled: !supported || ['offline', 'blocked', 'locked'].includes(status.state),
           onclick: () => finish(device),
         }, h('bdi', {}, device.name || device.machine?.name || device.id)),
-        h('span', {}, t(!device.online ? 'files.relayOffline' : supportsWorkspace(device) ? 'files.relayOnline' : 'files.relayUnsupported')))));
+        h('span', {}, !supported && status.state !== 'offline' ? t('files.relayUnsupported') : computerState(status, device)));
+    }));
     const overlay = dialog(t('files.send'), h('div', {},
       h('p', {}, t('files.relayExplanation')), list,
       devices.length ? null : h('p', {}, t('files.relayNoComputers')),
@@ -58,7 +62,7 @@ export function openDestination({ device, transfersReady, ended, computers = pag
   };
   const update = () => {
     if (link.channel?.access?.reason) { stop(link.channel.access.reason); return; }
-    if (link.state.state !== 'ready' || manager) return;
+    if (!link.ready || manager) return;
     channel = link.channel;
     if (channel.filesClient) {
       ({ manager, uploads } = channel.filesClient);
@@ -67,7 +71,7 @@ export function openDestination({ device, transfersReady, ended, computers = pag
       return;
     }
     own = true;
-    uploads = fileTransferView(null, { connected: () => link.state.state === 'ready', update: ready,
+    uploads = fileTransferView(null, { connected: () => link.ready, update: ready,
       uploaded: () => {}, reopen: () => stop('failed') });
     manager = new FileManager(channel.openFileManager(), () => {
       if (manager.ready) ready();

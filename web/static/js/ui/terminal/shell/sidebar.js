@@ -355,7 +355,9 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     return { el, update(heading, expanded) {
       if (drawn !== heading.icon) { drawn = heading.icon; icon.replaceChildren(svg(drawn)); }
       setText(name, heading.name);
-      setText(note, heading.note);
+      if (heading.note instanceof Node) note.replaceChildren(heading.note);
+      else if (note.firstElementChild) note.textContent = heading.note || '';
+      else setText(note, heading.note || '');
       setAttr(el, 'title', heading.name);
       for (const label of ['aria-label', 'title']) setAttr(add, label, t('terminal.groupNewTerminal'));
       setAttr(add, 'disabled', heading.canStart ? null : '');

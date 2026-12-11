@@ -30,15 +30,14 @@ test('keyboard image sizing caps the longer edge and preserves aspect ratio', ()
 
 function setup(view = 'files', { queueWrites = false } = {}) {
   const s = {
-    connected: true, hasCap: () => true, caps: new Set(), device: {}, waiting: null,
+    connected: true, hasCap: () => true, caps: new Set(), device: {},
     control: { access: {}, allowed: true, snapshot: {}, rows: [], groups: [], openTerminal: () => s.connection.pc.createDataChannel() },
     stage: Object.assign(new Element('div'), { hidden: view === 'files', prepend() {} }), stack: new Element('div'), updateRemoteControls() {}, releaseAll() {},
-    osk: {},
+    osk: { compose: { appendDraft() {} } },
+    link: { get ready() { return s.connected && s.control.allowed; } },
     get currentView() { return data.currentView; },
     toolbar: { refreshPanel() {} },
-    ready(id = this.noticeId) { if (id === this.noticeId) this.waiting = null; },
     firstContent() {},
-    setWaiting(notice) { this.waiting = notice; return this.noticeId = Symbol(); },
   };
   const data = Object.assign(Object.create(DataView.prototype), {
     s, currentView: view, openTransfers() {}, files: { update() {} }, transfers: { next() {} },
@@ -180,15 +179,14 @@ test('terminal switch progress clears at reveal only for the visible terminal', 
 
     s.stage.hidden = hiddenOnClose;
     first.closed();
-    assert.equal(s.waiting?.firstElementChild?.textContent, hiddenOnClose ? 'terminal.openPrepare' : 'terminal.openNumbered');
+    const opening = () => terminal.notices.opening.card?.label.textContent;
+    assert.equal(opening(), hiddenOnClose ? undefined : 'terminal.openNumbered');
 
     s.stage.hidden = hiddenOnOpen;
-    if (hiddenOnOpen) s.setWaiting('files notice');
     next.receive({ t: 'opened', id: 9, number: 9 });
-    assert.equal(hiddenOnOpen ? s.waiting : s.waiting?.firstElementChild?.textContent,
-      hiddenOnOpen ? 'files notice' : 'terminal.openDraw');
+    assert.equal(opening(), hiddenOnOpen ? undefined : 'terminal.openDraw');
     terminal.emulator.render();
-    assert.equal(s.waiting, hiddenOnOpen ? 'files notice' : null);
+    assert.equal(opening(), undefined);
   }
 });
 

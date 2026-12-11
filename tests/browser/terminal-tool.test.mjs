@@ -337,8 +337,8 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
 
   const paneId = await page.eval('document.querySelector(".pane").dataset.paneId');
   await page.eval('controllerShell.online("second", false)');
-  await page.until(visible('.pane[data-away] .shell-away:not([hidden])'), 'lost workspace');
-  assert.equal(await page.eval('document.querySelector(".pane .emulator").inert'), true);
+  await page.until(visible('.pane[data-away] .emulator'), 'lost workspace keeps the terminal usable');
+  assert.equal(await page.eval('document.querySelector(".pane .emulator").inert'), false);
   assert.equal(await page.eval('document.querySelector(".pane .emulator .xterm") !== null'), true);
   await capture(page, 'away');
   await page.eval('controllerShell.online("second", true)');

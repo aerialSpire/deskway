@@ -18,7 +18,7 @@ export function connectionDeps(desktop) {
       const roots = await currentRoots();
       return roots ? checkAnswer(roots, details) : 'bad';
     },
-    timers: { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) },
+    timers: { now: Date.now, set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) },
     ...desktop,
   };
 }

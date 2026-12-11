@@ -18,6 +18,7 @@ export class Video {
     this.s = s;
     this.el = h('video', { autoplay: true, playsinline: true, muted: true });
     this.el.muted = true;
+    this.held = h('canvas', { class: 'held-video', hidden: true, 'aria-hidden': 'true' });
     this.note = h('div', { class: 'capture-note', hidden: true, role: 'status' });
     this.zoom = { s: 1, x: 0, y: 0 };
     // The stage and picture sizes the zoom was last set against.
@@ -28,25 +29,38 @@ export class Video {
     this.limit = decodeLimit(navigator.mediaCapabilities).catch(() => null);
     this.lastView = null;
     this.resizes = null;
-    // The first picture clears the progress message, whichever event shows it first.
-    const pictured = () => { if (this.el.videoWidth > 0) this.s.ready(); };
     const available = () => {
-      pictured();
+      if (this.s.connected) this.held.hidden = true;
       if (!this.el.requestVideoFrameCallback && this.el.readyState >= this.el.HAVE_CURRENT_DATA) this.s.firstContent();
     };
     this.el.onplaying = available;
     this.el.onloadeddata = available;
-    this.el.addEventListener('resize', () => { this.refit(); pictured(); });
+    this.el.addEventListener('resize', () => this.refit());
   }
 
   show(stream) {
     this.el.srcObject = stream;
     if (this.s.onFirstContent) this.el.requestVideoFrameCallback?.(() => {
       if (this.s.closed || this.el.srcObject !== stream) return;
-      this.s.ready();
       this.s.firstContent();
     });
     this.el.play().catch(() => {});
+  }
+
+  hold() {
+    if (this.s.connected || !this.held.hidden || !this.el.videoWidth || !this.el.videoHeight) return;
+    this.held.width = this.el.videoWidth;
+    this.held.height = this.el.videoHeight;
+    this.held.getContext('2d').drawImage(this.el, 0, 0);
+    this.held.hidden = false;
+    this.held.style.cssText = this.el.style.cssText;
+  }
+
+  resume() {
+    const stream = this.el.srcObject;
+    this.el.requestVideoFrameCallback?.(() => {
+      if (this.s.connected && this.el.srcObject === stream) this.held.hidden = true;
+    });
   }
 
   get statsMode() { return !this.captureState && this.el.videoWidth > 0 ? picture() : null; }
@@ -245,8 +259,6 @@ export class Video {
       s.touch.reset();
       this.recovery = null;
       this.captureState = 'no-display';
-      s.waiting = null;
-      s.showNotice(null);
       this.note.textContent = t('session.noDisplay');
       this.note.hidden = false;
       s.updateRemoteControls();

@@ -471,7 +471,7 @@ body:has(.topbar.window-caption) { background: var(--frame); }
   position: relative; flex: 1; min-height: 0; background: var(--screen); overflow: hidden;
   touch-action: none; cursor: default; outline: none;
 }
-.stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transform-origin: 0 0; pointer-events: none; }
+.stage :is(video, .held-video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transform-origin: 0 0; pointer-events: none; }
 .terminal-stage { touch-action: pan-y; background: var(--terminal-screen); }
 .terminal-surface { position: absolute; inset: 0; display: flex; flex-direction: column; margin: var(--s2); overflow: hidden; font-size: var(--fs-body); }
 
@@ -902,6 +902,8 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 }
 
 .desktop-surface { position: absolute; inset: 0; }
+.desktop-surface[data-link-lost] { cursor: default !important; }
+.desktop-surface[data-link-lost] > video, .desktop-surface > .held-video { filter: brightness(.58); }
 .session:not([data-view="desktop"]) .desktop-tool,
 .session:not([data-view="desktop"]) .mousepad { display: none; }
 .terminal-group-list { display: grid; gap: var(--s3); }
@@ -990,8 +992,8 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .terminal-portrait-computer-title small {
   display: flex; align-items: center; gap: var(--s1); color: var(--quiet); font-size: var(--fs-caption);
 }
-.terminal-portrait-computer[data-state="unavailable"] .terminal-portrait-computer-title { flex-wrap: wrap; }
-.terminal-portrait-computer[data-state="unavailable"] .terminal-portrait-computer-title small { order: 1; flex-basis: 100%; }
+.terminal-portrait-computer[data-state="blocked"] .terminal-portrait-computer-title { flex-wrap: wrap; }
+.terminal-portrait-computer[data-state="blocked"] .terminal-portrait-computer-title small { order: 1; flex-basis: 100%; }
 .terminal-portrait-computer[data-state="offline"] .terminal-portrait-computer-title { color: var(--faint); }
 .terminal-portrait-computer-title .spinner { width: var(--s3); height: var(--s3); flex: none; }
 .terminal-portrait-group { color: var(--quiet); font-size: var(--fs-item); gap: 0; }

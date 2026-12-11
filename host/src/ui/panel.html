@@ -69,8 +69,6 @@ body { display: flex; flex-direction: column; overflow: hidden; }
     </div>
     <div class="status" id="status-line">
       <span class="dot" id="dot" aria-hidden="true"></span><span id="status"></span>
-      <span id="lat-sep" aria-hidden="true" hidden>·</span>
-      <span class="lat" id="latency" hidden><span class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="latency-text"></span></span>
       <span class="ver" id="version"></span>
     </div>
   </header>
@@ -600,14 +598,6 @@ window.render = (s) => {
   if (ownLocal && !localOn) { text = t('local.stopped'); dot = ''; }
   $('status').textContent = text;
   $('dot').className = `dot ${dot}`;
-  const latency = s.online ? s.latency : null;
-  $('lat-sep').hidden = $('latency').hidden = !latency;
-  if (latency) {
-    const bars = latency.bars;
-    $('latency').classList.toggle('warn', bars === 1);
-    [...$('latency').querySelectorAll('.signal i')].forEach((bar, i) => bar.classList.toggle('on', i < bars));
-    $('latency-text').textContent = latency.text;
-  }
   $('version').textContent = s.version ? `v${s.version}` : '';
   $('end').hidden = !s.controller;
   $('end').textContent = s.controller ? t('panel.disconnect_name', { name: s.controller }) : '';

@@ -6,7 +6,7 @@ import { holdToOpen } from '../ui/hold-menu.js';
 import { openTerminalWindow } from '../windows.js';
 import { t } from '../i18n.js';
 import { state, navigate } from '../state.js';
-import { statusOf, statusLine, staleNote, thumbFor, thumbPlaceholder, pageHead, hereTag, needsComputerUpdate } from './common.js';
+import { statusLine, staleNote, thumbFor, thumbPlaceholder, pageHead, hereTag, needsComputerUpdate } from './common.js';
 import { computerUpdateNote } from '../ui/version-note.js';
 import { accountMenu } from './account.js';
 import { computerMenu } from './computer.js';
@@ -32,15 +32,16 @@ export function renderList() {
 function card(d) {
   const menu = computerMenu(d);
   const placeholder = thumbPlaceholder(d);
+  const open = h('button', { class: 'card-open', onclick: () => navigate('detail', d.id) }, d.name);
   const el = h('div', { class: 'card' },
     h('div', { class: placeholder === 'thumb.none' ? 'thumb offline' : 'thumb' }, thumbFor(d, placeholder)),
     h('div', { class: 'card-body' },
       h('div', { class: 'card-head' },
         h('div', { class: 'card-name' },
-          h('button', { class: 'card-open', 'aria-label': t('list.card', { name: d.name, status: statusOf(d).text }), onclick: () => navigate('detail', d.id) }, d.name),
+          open,
           hereTag(d)),
         menu.el),
-      statusLine(d),
+      statusLine(d, (status) => open.setAttribute('aria-label', t('list.card', { name: d.name, status }))),
       needsComputerUpdate(d) ? computerUpdateNote(d.name) : null,
       vitalsBars(d)));
   holdToOpen(el, menu);

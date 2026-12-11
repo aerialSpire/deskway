@@ -205,7 +205,7 @@ test('the controller starts with the most recently used free terminal and does n
 
 test('new terminals can target ready computers in scope or the computer named by an action', () => {
   const computers = ['a', 'b', 'off', 'locked', 'loading'].map((id, i) => ({
-    id, state: { state: ['ready', 'ready', 'offline', 'locked', 'connecting'][i] },
+    id, status: { state: ['ready', 'ready', 'offline', 'locked', 'connecting'][i] },
   }));
   const pane = { computer: 'a' };
   const group = { computer: 'b', id: groupId('b', 'group') };

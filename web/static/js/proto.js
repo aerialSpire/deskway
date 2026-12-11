@@ -59,7 +59,7 @@ export const TYPES = Object.freeze({
   Machine: { cpu: 's', cores: 'i', threads: 'i', memory: 'i' },
   Usage: { used: 'i', total: 'i' },
   DiskUsage: { name: 's', used: 'i', total: 'i', system: 'b?' },
-  Vitals: { cpu: 'n', memory: 'Usage', disks: '[DiskUsage]', rtt: 'i?' },
+  Vitals: { cpu: 'n', memory: 'Usage', disks: '[DiskUsage]' },
   AiView: { state: 's:off|on|stopped', admin: 'b', ts: 'i', sessions: '[AiSession]' },
   AiSession: { name: 's', since: 'i' },
   Controller: { device: 'b', name: 's', connecting: 'b' },

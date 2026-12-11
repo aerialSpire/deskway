@@ -1,18 +1,8 @@
 // Components shared by the computer list and detail page.
 import { h } from '../dom.js';
 import { t } from '../i18n.js';
-import { CAPS, LATENCY_BARS_MS } from '../proto.js';
+import { CAPS } from '../proto.js';
 import { tipText } from '../ui/tip.js';
-
-export function latency(d) {
-  const rtt = d.online ? d.vitals?.rtt : undefined;
-  if (!Number.isFinite(rtt)) return null;
-  const bars = 4 - LATENCY_BARS_MS.filter((bound) => rtt >= bound).length;
-  return h('span', { class: bars === 1 ? 'lat warn' : 'lat', title: t('vitals.latency') },
-    h('span', { class: 'signal', 'aria-hidden': 'true' },
-      Array.from({ length: 4 }, (_, i) => h('i', { class: i < bars ? 'on' : '' }))),
-    t(rtt ? 'vitals.ms' : 'vitals.subMs', { rtt }));
-}
 
 function gauge(label, usage, sub, key, unavailable) {
   if (!unavailable && !Number.isFinite(usage)) return null;

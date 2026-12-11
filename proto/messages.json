@@ -8,7 +8,7 @@
   ],
   "constants": {
     "clipboard_inline_bytes": { "value": 49152, "meaning": "clipboard text and HTML up to this many bytes travel inline in cb and cbdata; larger data goes on the file channel" },
-    "latency_bars_ms": { "value": [30, 80, 150], "meaning": "signaling round trips below each bound show 4, 3 and 2 of 4 bars; slower ones show 1" },
+    "latency_bars_ms": { "value": [30, 80, 150], "meaning": "browser-to-computer round trips below each bound show 4, 3 and 2 of 4 bars; slower ones show 1" },
     "max_workspaces": { "value": 16, "meaning": "browser sessions a host admits at once, connecting ones included; the server ignores a status naming more" },
     "max_ai_sessions": { "value": 8, "meaning": "AI device sessions a host admits at once, connecting ones included; the server ignores a status naming more" }
   },
@@ -19,7 +19,7 @@
     { "name": "workspace", "who": "host", "meaning": "The host offers the browser workspace as the signed-in user: terminals and files. With desk, terminals can be handed between the browser and the computer." },
     { "name": "shells", "who": "host and browser", "meaning": "Advertised only in live control hellos. Both peers must advertise it for interactive shell settings and shell names on terminal rows." },
     { "name": "replay-gzip", "who": "host and browser", "meaning": "Advertised only in live control hellos. Both peers must advertise it for optional gzip compression of terminal replay." },
-    { "name": "vitals", "who": "host", "meaning": "The host reports load and signaling latency when requested in thumbs." },
+    { "name": "vitals", "who": "host", "meaning": "The host reports load when requested in thumbs." },
     { "name": "reprobe", "who": "host", "meaning": "The host can start its bandwidth estimate afresh on request." }
   ],
   "types": {
@@ -101,12 +101,11 @@
       }
     },
     "Vitals": {
-      "meaning": "Load and the latest host-to-server signaling round trip.",
+      "meaning": "The computer’s load.",
       "fields": {
         "cpu": { "type": "number", "optional": false, "meaning": "CPU load in percent, rounded to one decimal place" },
         "memory": { "type": "Usage", "optional": false, "meaning": "memory usage" },
-        "disks": { "type": "array", "items": "DiskUsage", "optional": false, "meaning": "fixed local disks" },
-        "rtt": { "type": "integer", "optional": true, "meaning": "keepalive round trip in milliseconds, absent before the first measurement" }
+        "disks": { "type": "array", "items": "DiskUsage", "optional": false, "meaning": "fixed local disks" }
       }
     },
     "AiView": {
@@ -623,7 +622,7 @@
           "meaning": "Someone is looking: capture one preview of each display.",
           "fields": {
             "on": { "type": "boolean", "optional": false, "meaning": "capture (false: stop)" },
-            "vitals": { "type": "boolean", "optional": true, "since": 5, "meaning": "sample load and report latency; sent only to hosts with the vitals capability" }
+            "vitals": { "type": "boolean", "optional": true, "since": 5, "meaning": "sample load; sent only to hosts with the vitals capability" }
           }
         },
         {
@@ -636,12 +635,11 @@
         },
         {
           "type": "vitals", "status": "current", "since": 5, "directions": ["host->server"],
-          "meaning": "A requested sample of the computer's load and latest signaling round trip.",
+          "meaning": "A requested sample of the computer's load.",
           "fields": {
             "cpu": { "type": "number", "optional": false, "meaning": "CPU load in percent, rounded to one decimal place" },
             "memory": { "type": "Usage", "optional": false, "meaning": "memory usage" },
-            "disks": { "type": "array", "items": "DiskUsage", "optional": false, "meaning": "fixed local disks" },
-            "rtt": { "type": "integer", "optional": true, "meaning": "keepalive round trip in milliseconds, absent before the first measurement" }
+            "disks": { "type": "array", "items": "DiskUsage", "optional": false, "meaning": "fixed local disks" }
           }
         },
         {

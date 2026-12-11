@@ -1,8 +1,9 @@
-import { Control, PROTOCOL_VERSION } from '../proto.js';
+import { Control } from '../proto.js';
 import { supportsLink, supportsWorkspace, WorkspaceLink } from '../session/workspace-link.js';
 import { connectionDeps } from '../session/connection-deps.js';
 import { store } from '../env.js';
 import { computerList, terminalId, terminalIdentity } from './terminal-ids.js';
+import { TIMING } from '../session/workspace-state.js';
 import { TerminalStream } from '../session/terminal-stream.js';
 
 export function keptComputers(ids, preferences) {
@@ -24,8 +25,8 @@ export function stopComputers() {
 }
 
 export class Computers {
-  constructor({ account, deps, observeDevices }) {
-    Object.assign(this, { deps, observeDevices });
+  constructor({ account, deps, observeDevices, document = globalThis.document, window = globalThis.window, network = globalThis.navigator?.connection }) {
+    Object.assign(this, { deps, observeDevices, document, window, network });
     this.preferenceKey = `deskway.connected.${account}`;
     this.preferences = Object.create(null);
     if (account) {
@@ -45,19 +46,35 @@ export class Computers {
   start() {
     if (this.unobserve) return;
     this.unobserve = this.observeDevices((devices) => this.update(devices));
-    this.front = () => {
-      for (const { link } of this.entries.values()) {
-        if (document.hidden) link.stall?.clear();
-        else link.retry();
-      }
+    this.recover = () => {
+      for (const { link } of this.entries.values()) link.networkChanged();
     };
-    globalThis.document?.addEventListener('visibilitychange', this.front);
+    this.front = () => {
+      for (const { link } of this.entries.values()) link.setHidden(this.document.hidden);
+      if (!this.document.hidden) this.recover();
+    };
+    this.document?.addEventListener('visibilitychange', this.front);
+    this.window?.addEventListener?.('online', this.recover);
+    this.network?.addEventListener('change', this.recover);
+    this.watchClock();
+  }
+
+  watchClock() {
+    const { timers } = this.deps;
+    const due = timers.now() + TIMING.sample;
+    this.clock = timers.set(() => {
+      if (timers.now() - due > TIMING.sleep) this.recover();
+      this.watchClock();
+    }, TIMING.sample);
   }
 
   stop() {
     this.unobserve?.();
     this.unobserve = undefined;
-    globalThis.document?.removeEventListener?.('visibilitychange', this.front);
+    this.document?.removeEventListener('visibilitychange', this.front);
+    this.window?.removeEventListener?.('online', this.recover);
+    this.network?.removeEventListener('change', this.recover);
+    this.deps.timers.clear(this.clock);
     for (const entry of this.entries.values()) this.remove(entry);
     this.entries.clear();
     this.devices = [];
@@ -68,7 +85,7 @@ export class Computers {
 
   get rows() {
     return [...[...this.retained.values()].flatMap((rows) => [...rows.values()]),
-      ...[...this.entries.values()].flatMap(({ link, terminals }) => link.state.state === 'ready' && link.channel.snapshot
+      ...[...this.entries.values()].flatMap(({ link, terminals }) => link.status.state === 'ready' && link.channel?.snapshot
         ? terminals : terminals.map((row) => ({ ...row, away: true })))];
   }
 
@@ -78,15 +95,9 @@ export class Computers {
   get epoch() { return null; }
 
   get computers() {
-    return this.devices.map(({ id, name, os, online, last_seen, version }) => {
-      const entry = this.entries.get(id);
-      const link = entry?.link;
-      const state = !online ? { state: 'offline' } : version && version < PROTOCOL_VERSION ? { state: 'update' }
-        : link?.state.state === 'ready' && !link.channel.snapshot
-          ? { state: entry.terminals.length ? 'reconnecting' : 'connecting' }
-          : link?.state ?? { state: 'unavailable' };
-      return { id, name, os, state, ...(last_seen && { last_seen }),
-        terminals: entry?.terminals.length ?? 0 };
+    return this.devices.map(({ id, name, os, last_seen }) => {
+      const { link, terminals } = this.entries.get(id);
+      return { id, name, os, status: link.status, ...(last_seen && { last_seen }), terminals: terminals.length };
     });
   }
 
@@ -108,7 +119,8 @@ export class Computers {
 
   get listed() {
     return this.loaded && [...this.entries.values()].every(({ link }) =>
-      !supportsWorkspace(link.device) || (link.state.state === 'ready' ? !!link.channel.snapshot : link.state.state !== 'connecting'));
+      !supportsWorkspace(link.device) || (!link.connection && link.status.state !== 'connecting')
+      || !!link.channel?.snapshot || ['blocked', 'locked', 'offline', 'failed'].includes(link.status.state));
   }
 
   link(id) { return this.entries.get(id)?.link; }
@@ -124,7 +136,7 @@ export class Computers {
   }
 
   applyPreferences() {
-    const kept = keptComputers([...this.entries.keys()], this.preferences);
+    const kept = keptComputers([...this.entries].filter(([, { link }]) => supportsLink(link.device)).map(([id]) => id), this.preferences);
     for (const [id, { link }] of this.entries) link.setKept(kept.has(id));
   }
 
@@ -145,12 +157,16 @@ export class Computers {
       let entry = previous.get(device.id);
       const retained = this.retained.get(device.id);
       this.retained.delete(device.id);
-      // Signaling announces the socket before the host's hello supplies its capabilities.
-      const advertised = device.online && (device.version || device.caps);
-      if (!supportsLink(device) && (advertised || (!entry && !retained))) continue;
       if (!entry) {
-        const link = new WorkspaceLink({ device, deps: this.deps, onChange: (link, list) => this.changed(link, list),
+        const link = new WorkspaceLink({ device, deps: this.deps,
           onOffer: (message) => { for (const offer of this.offers) offer(link, message); } });
+        link.setHidden(!!this.document?.hidden);
+        link.on('status', () => { if (!this.updating) this.notify(); });
+        link.on('transport', () => this.changed(link));
+        link.on('ended', () => this.changed(link));
+        link.on('workspace', ({ event, value }) => {
+          if (event === 'list' || event === 'access') this.changed(link, event === 'list' ? value : undefined);
+        });
         entry = { link, terminals: [...(retained?.values() ?? [])], groups: [], streams: new Set() };
       }
       entries.set(device.id, entry);
@@ -182,7 +198,7 @@ export class Computers {
     if (!entry || (id != null && identity?.wire === undefined) || (group != null && identity?.group === undefined)) return;
     const release = this.use(entry.link.device.id);
     const stream = new TerminalStream({ workspace: () => entry.link.channel,
-      connected: () => entry.link.state.state === 'ready', wanted: () => true, watching: shown,
+      connected: () => entry.link.ready, wanted: () => true, watching: shown,
       target: id == null ? null : identity.wire, group: identity?.group,
       listed: true, epoch: identity?.epoch, timers: this.deps.timers,
       identify: ({ id: wire, number, shell }) => ({ id: terminalId(entry.link.device.id, stream.epoch, wire), number, shell }),
@@ -203,7 +219,7 @@ export class Computers {
       op[key] = identity.wire ?? identity.group;
     }
     const link = this.entries.get(computer)?.link;
-    const channel = link?.state.state === 'ready' ? link.channel : undefined;
+    const channel = link?.ready ? link.channel : undefined;
     if (kind === 'shells') return await channel?.request(Control.SHELLS) ?? null;
     if (kind !== 'group' && kind !== 'set-shell') return false;
     const reply = kind === 'group' ? await channel?.request(Control.TERMINAL_GROUP, { op })
@@ -214,7 +230,7 @@ export class Computers {
   channelFor(identity) {
     if (identity?.wire === undefined) return;
     const entry = this.entries.get(identity.computer);
-    if (entry?.link.state.state === 'ready' && identity.epoch === entry.link.channel.snapshot?.epoch) return entry.link.channel;
+    if (entry?.link.ready && identity.epoch === entry.link.channel.snapshot?.epoch) return entry.link.channel;
   }
 
   async end(id) {

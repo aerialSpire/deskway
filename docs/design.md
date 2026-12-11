@@ -133,7 +133,7 @@ strip's document with a transfer flag.
 | Empty | `emptyState()` in `ui/controls.js` draws a dashed box where the list would start, with an optional title. | All | `design.css` |
 | Menu | `dropdown()` in `menu.js` shares the menu and its dismissal behavior. Menus fit their contents and follow their triggers. Browser menu items are in the tab order. Host menus opt into Arrow, Home and End navigation and focus the item reached by keyboard. Escape closes the menu and restores focus. A terminal link or path menu uses the same `.menu` and `.menu-item` at the pressed point. | Browser, panel, setup, terminal | `design.css`, `design-host.css`, `style.css` |
 | Session toolbar | `toolButton()` in `ui/tool-button.js` makes the session controls. The same buttons dock in the installed title bar, or float over the desktop in a tab or in full screen. Landscape uses one row and portrait uses two. The floating toolbar follows the window's shape. The bar measures its contents and moves controls into ⋯ as space runs out. Menu entries show the state of the buttons they open. | Browser | `style.css` |
-| Status | `.status` with a `.dot` (`.ok`, `.warn`, `.accent` while someone controls the computer, or neither for off). On computers, the installed host version uses the right edge of the same line. The latency indicator fills four bars below 30 ms, three below 80 ms, two below 150 ms, and one in warning colour from 150 ms. | Browser, panel | `design.css` |
+| Status | `.status` reads the computer's workspace link. The toolbar shows Connecting or Reconnecting with a spinner. A busy sidebar heading uses an accessible spinner and tooltip. The installed host version sits at the right edge of the computer's status line. The latency indicator fills four bars below 30 ms, three below 80 ms, two below 150 ms, and one in warning colour from 150 ms. Stale latency uses quiet bars without a number. | Browser | `design.css` |
 | Usage gauge | `.gauge` puts the label and percentage above a thin bar. It uses accent below 80%, warning from 80%, and danger from 95%. | Browser | `style.css` |
 | Tag | `.tag` (`.accent`, `.ok`, or plain). | Browser, panel, control strip | `design.css` |
 | Spinner, loading | `.spinner` is the spinner. `.loading` is a spinner together with a description of what is being waited for. | Browser, panel, setup | `design.css` |
@@ -199,7 +199,7 @@ The client suppresses tap highlights. Text selection, dragging and the browser's
 are available only in editable fields and `.copyable-code`.
 
 The host panel puts the computer's name, language menu and window buttons on the top row.
-The status line beneath them shows presence and measured signaling latency, with the installed
+The status line beneath them shows connection status and measured browser-to-computer latency, with the installed
 version aligned to the content's right edge. On macOS the native traffic lights take the
 window buttons' place. The footer shows the account and server host,
 with the full text on hover, alongside **Sign out**. At the

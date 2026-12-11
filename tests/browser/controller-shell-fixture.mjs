@@ -179,6 +179,7 @@ class Peer extends FakePeer {
 
 const deps = {
   Peer, timers: {
+    now: Date.now,
     set(fn, delay) {
       if (delay !== 15_000 || query.get('example') !== 'timeout') return setTimeout(fn, delay);
       const id = --timerId;

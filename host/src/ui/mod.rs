@@ -29,7 +29,7 @@ use crate::icon::TrayBadge;
 use crate::local_server::{Phase, State as LocalState};
 use crate::platform::ui as native;
 use crate::settings::PanelRequest;
-use crate::signal::{latency_bars, Status};
+use crate::signal::Status;
 
 mod appearance;
 mod indicator;
@@ -293,7 +293,7 @@ fn panel_state(status: Option<&Status>, extras: Value) -> Value {
         "remote_access": status.map(|s| s.remote_access),
         "online": s.online, "controller": s.controller,
         "workspaces": s.workspaces.iter().map(|entry| json!({ "id": entry.session, "name": entry.name })).collect::<Vec<_>>(),
-        "latency": s.rtt.map(|ms| json!({ "bars": latency_bars(ms), "text": latency_text(ms) })), "version": env!("CARGO_PKG_VERSION"),
+        "version": env!("CARGO_PKG_VERSION"),
         "ai_sessions": s.ai_sessions.iter().map(|entry| json!({ "id": entry.session, "name": entry.name, "since": entry.since })).collect::<Vec<_>>(), "ai_state": s.ai_state, "ai_stop_save_failed": s.ai_stop_save_failed,
         "terminal_count": s.terminals.as_ref().map(Vec::len),
         "problem": s.problem, "prevent_sleep": s.prevent_sleep,
@@ -304,10 +304,6 @@ fn panel_state(status: Option<&Status>, extras: Value) -> Value {
         state.extend(extras);
     }
     state
-}
-
-fn latency_text(ms: u64) -> String {
-    if ms == 0 { "<1 ms".into() } else { format!("{ms} ms") }
 }
 
 fn root_problem(error: Option<&str>) -> Option<String> {
@@ -734,10 +730,7 @@ fn tray_text(status: Option<&Status>, local: Option<&LocalState>, server_deadlin
         return t(key);
     }
     match status {
-        Some(s) if s.online => {
-            let online = t("status.online");
-            if let Some(ms) = s.rtt { format!("{online} · {}", latency_text(ms)) } else { online }
-        }
+        Some(s) if s.online => t("status.online"),
         Some(_) => t("status.connecting"),
         None => t("login.title"),
     }
@@ -1305,16 +1298,14 @@ mod tests {
     #[test]
     fn the_panel_state_is_the_status_with_the_backend_facts() {
         let account = Some(crate::config::Account { user: "me".into(), display: "Alex".into() });
-        let s = Status { online: true, rtt: Some(0), name: "Desk".into(), server: "https://s.example".into(), account, prevent_sleep: true, ..Status::default() };
+        let s = Status { online: true, name: "Desk".into(), server: "https://s.example".into(), account, prevent_sleep: true, ..Status::default() };
         let state = panel_state(Some(&s), json!({ "enrolled": true, "autostart": false }));
         assert_eq!((state["account"]["user"].as_str(), state["account"]["display"].as_str(), state["server"].as_str()), (Some("me"), Some("Alex"), Some("https://s.example")), "the account and its server, for the footer");
         assert_eq!((state["name"].as_str(), state["online"].as_bool(), state["enrolled"].as_bool()), (Some("Desk"), Some(true), Some(true)));
         assert_eq!(state["version"], env!("CARGO_PKG_VERSION"));
-        assert_eq!(state["latency"], json!({ "bars": 4, "text": "<1 ms" }));
         assert_eq!((state["autostart"].as_bool(), state["prevent_sleep"].as_bool()), (Some(false), Some(true)));
         // Before any status: nothing is claimed, and the backend's facts still show.
         let none = panel_state(None, json!({ "enrolled": false }));
-        assert!(none["latency"].is_null());
         assert_eq!((none["online"].as_bool(), none["controller"].is_null(), none["enrolled"].as_bool()), (Some(false), true, Some(false)));
     }
 

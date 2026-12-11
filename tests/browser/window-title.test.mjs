@@ -399,7 +399,7 @@ test('connection method panel fits both orientations and presents each language'
         s.link.stats.stop();
         s.connection.iceServers = [{ urls: 'turn:relay.example.test?transport=udp' }];
         s.link.stats.publish({ path: { route: 'direct' }, current: { bitrate: 2_000_000, rtt: 12 },
-          previous: {}, mode: 'smooth' }, { now: 1000, received: 2_000_000 });
+          previous: {}, mode: 'smooth' }, { now: 1000, received: 2_000_000, transport: { pair: 'fixture', counters: [1] } });
         s.caps.add('reprobe');
         s.details.update({ path: { route: 'direct' }, current: { bitrate: 2_000_000 }, previous: {}, reprobe: true });
         s.toolbar.togglePanel('connection');

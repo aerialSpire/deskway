@@ -18,8 +18,10 @@ Notable changes to Deskway are recorded here. The format follows
   and stages updates before offering **Update now**.
 - Choose a connection method per computer in Connection details, with the best received
   bitrate for each method tried in the session.
-- Desktop and browser terminal sessions can recover stalled input over the existing connection.
-  Host SCTP retransmission timers are capped at 3 seconds.
+- The browser shows one connection status per computer, with latency measured from this device.
+  Links recover together after a network change or wake. During recovery, Terminal keeps its
+  screen and holds typed input, Desktop keeps a dimmed frame, and Files keeps its listing.
+  Printable terminal input that could not be acknowledged goes into Compose if the link is rebuilt.
 - Choosing a terminal opens it on this device. Input from its holder in the past ten seconds
   prompts for confirmation. Displaced panes keep their last screen and offer **Continue here**.
 - Portrait keeps the four most recently used terminals attached. Reopening a terminal in either

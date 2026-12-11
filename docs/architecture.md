@@ -1072,10 +1072,10 @@ and terminal cards through the interface library.
 
 On the technical side, `connections.js` routes signaling and socket updates by connection.
 `connection.js` owns the peer, negotiation, deadlines and ICE restart.
-`WorkspaceLink` owns the browser's desktop state, remembered connection method and stall watch.
+`WorkspaceLink` owns the browser's desktop state, remembered connection method and published computer status.
 `Computers` keeps one link per computer for the signed-in page. The default keeps the five most
 recently used computers connected. The other links open when used and close after two idle
-minutes. Running links recover concurrently when the page returns to the foreground.
+minutes. `Computers` checks running links concurrently after a network change, foreground return or wake.
 `workspace-channel.js` applies each terminal-list revision after its last frame.
 Terminal and file channels use the same peer as the desktop. `virtual-file.js` publishes verified
 streams through the service worker.

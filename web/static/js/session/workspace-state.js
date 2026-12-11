@@ -1,24 +1,66 @@
-export const endStates = Object.freeze({
-  left: 'unavailable', taken: 'unavailable', ended: 'unavailable',
-  failed: 'reconnecting', gone: 'reconnecting', offline: 'offline', auth: 'unavailable',
-  sync_pending: 'unavailable', forbidden: 'unavailable', permissions: 'unavailable',
-  no_desktop: 'unavailable', no_terminal: 'unavailable', locked: 'unavailable',
-  no_user_session: 'unavailable', panel_unavailable: 'unavailable', user_changed: 'unavailable',
-  view_only: 'unavailable', denied: 'unavailable', full: 'unavailable', ai_off: 'unavailable',
-  idle: 'unavailable', remote_off: 'unavailable', unreachable: 'unavailable',
-  old: 'unavailable', nokey: 'unavailable', forged: 'unavailable',
+import { LATENCY_BARS_MS, PROTOCOL_VERSION } from '../proto.js';
+
+export const TIMING = Object.freeze({
+  sample: 1_000,       // Read local WebRTC counters once a second.
+  stale: 4_000,        // An idle browser checks its path about every 2.5 s.
+  inputStale: 2_000,   // Pending input should get an answer sooner.
+  window: 10_000,      // A median over ten seconds smooths individual checks.
+  latency: 2_000,      // Give the display time to settle between readings.
+  showBusy: 300,       // Hide brief negotiations and path flaps.
+  deadline: 30_000,    // Match the host's negotiation and ICE recovery deadlines.
+  iceRefresh: 1_000,   // Use existing relay credentials if signaling is slow.
+  retry: Object.freeze([1_000, 2_000, 5_000, 10_000, 30_000]), // Rebuild promptly, then back off.
+  wakeProbe: 1_000,    // Give the current path one sample to prove it still works.
+  sleep: 10_000,       // A timer this late is a reason to check all paths.
+  unused: 120_000,     // Keep an on-demand link briefly after its last use.
 });
 
-export function workspaceState({ online, connection, end, access, retrying }) {
-  if (end && (!Object.hasOwn(endStates, end) || endStates[end] === 'unavailable')) return { state: 'unavailable', reason: end };
-  if (!online) return { state: 'offline' };
-  if (end === 'offline') return { state: 'offline', reason: end };
-  if (end || connection === 'recovering') return { state: 'reconnecting', ...(end && { reason: end }) };
-  if (connection !== 'active' || !access) return { state: retrying ? 'reconnecting' : 'connecting' };
-  if (!access.reason) return { state: 'ready' };
-  if (access.reason === 'locked' && access.account) return { state: 'locked', account: access.account };
-  return { state: 'unavailable', reason: access.reason };
+const blocked = new Set(['auth', 'nokey', 'old', 'forged', 'forbidden', 'permissions', 'no_user_session',
+  'panel_unavailable', 'user_changed', 'remote_off', 'full', 'no_desktop', 'no_terminal', 'view_only', 'denied', 'ai_off']);
+
+export const retryable = (reason) => reason === 'failed' || reason === 'gone';
+export const retryDelay = (attempt) => TIMING.retry[Math.min(attempt, TIMING.retry.length - 1)];
+export const busy = ({ state }) => state === 'connecting' || state === 'reconnecting';
+
+export function workspaceStatus({ device, running, connection, end, access, retrying, health }) {
+  const { online, key_status, version } = device;
+  const refusal = (reason, account) => ({ state: reason === 'locked' ? 'locked' : 'blocked', reason, ...(account && { account }) });
+  if (!online || end === 'offline') return Object.freeze({ state: 'offline' });
+  if (key_status === 'sign_in_again') return Object.freeze(refusal('auth'));
+  if (version && version < PROTOCOL_VERSION) return Object.freeze(refusal('old'));
+  if (!running || (!connection && !end && !retrying)) return Object.freeze({ state: 'idle' });
+  if (blocked.has(end) || end === 'locked') return Object.freeze(refusal(end));
+  if (end && !retrying) return Object.freeze({ state: 'failed', reason: end });
+  if (retrying || connection === 'recovering') return Object.freeze({ state: 'reconnecting' });
+  if (connection !== 'active' || !access) return Object.freeze({ state: 'connecting' });
+  if (access.reason) return Object.freeze(refusal(access.reason, access.account));
+  const { route, rtt, bars, stale } = health ?? {};
+  return Object.freeze({ state: 'ready', ...(route && { route }), ...(stale ? { stale } : rtt === undefined ? {} : { rtt, bars }) });
 }
 
-const retrySeconds = [1, 2, 5, 10, 30];
-export const retryDelay = (attempt) => retrySeconds[Math.min(attempt, retrySeconds.length - 1)] * 1000;
+export function sameStatus(a, b) {
+  return a.state === b.state && a.reason === b.reason && a.account === b.account &&
+    a.route === b.route && a.rtt === b.rtt && a.bars === b.bars && a.stale === b.stale;
+}
+
+export function pathProgress(previous, { pair, counters }, now) {
+  const changed = pair !== previous?.pair;
+  const advanced = !!pair && (previous?.pair === undefined
+    ? counters.some((value) => value > 0)
+    : changed || counters.some((value, i) => value > (previous.counters[i] ?? 0)));
+  return { pair, counters, advanced, last: advanced ? now : previous?.last ?? now };
+}
+
+export function pathHealth(previous, { route, rtt, progress, pendingSince = Infinity }, now) {
+  const stale = now - progress.last >= TIMING.stale ||
+    (now - Math.max(progress.last, pendingSince) >= TIMING.inputStale);
+  const health = { ...previous, route, stale };
+  if (stale || !Number.isFinite(rtt) || now - (previous?.at ?? -Infinity) < TIMING.latency) return health;
+  const crossed = LATENCY_BARS_MS.filter((bound) => rtt >= bound).length;
+  const shown = 4 - (previous?.bars ?? 4 - crossed);
+  const prior = previous?.crossed ?? shown;
+  // Each bound needs two readings on its other side, even when the readings cross different bounds.
+  const level = crossed > shown ? Math.max(shown, Math.min(crossed, prior))
+    : Math.min(shown, Math.max(crossed, prior));
+  return { ...health, at: now, rtt: Math.round(rtt), crossed, bars: 4 - level };
+}

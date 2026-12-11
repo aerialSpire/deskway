@@ -6,6 +6,22 @@ import { Credit } from './credit.js';
 const SLOW_INPUT_AFTER = 500;
 const SHOW_SLOW_INPUT_FOR = 300;
 
+// Escape sequences represent keys and terminal replies. A draft holds the visible input.
+const INPUT_ESCAPE = /\x1b(?:\[[0-?]*[ -/]*[@-~]|[PX\]^_].*?(?:\x07|\x1b\\)|O.|[()][0-~]|[^\r\n])?|[\p{Cc}\ufffd]/gsu;
+
+export function printableInput(bytes, acknowledged = 0) {
+  const decoder = new TextDecoder();
+  const start = decoder.decode(bytes.subarray(0, acknowledged), { stream: true }).length;
+  const text = new TextDecoder().decode(bytes);
+  let end = start;
+  let printable = '';
+  for (const control of text.matchAll(INPUT_ESCAPE)) {
+    printable += text.slice(end, Math.max(end, control.index));
+    end = Math.max(end, control.index + control[0].length);
+  }
+  return printable + text.slice(end);
+}
+
 export function supportsReplayGzip() {
   try { new DecompressionStream('gzip'); return true; }
   catch { return false; }
@@ -19,7 +35,7 @@ export const terminalEvent = (message) => terminalEvents[message.t];
 
 export class TerminalChannel {
   constructor(channel, write, status, releaseReceipt = () => false, replayGzip = () => false,
-    { openingProgress, onInputPending, onDispose } = {}) {
+    { openingProgress, onInputPending, onInputLost, canSendInput = () => true, now = () => performance.now(), onDispose } = {}) {
     this.channel = channel;
     this.write = write;
     this.status = status;
@@ -27,11 +43,15 @@ export class TerminalChannel {
     this.replayGzip = replayGzip;
     this.openingProgress = openingProgress;
     this.onInputPending = onInputPending;
+    this.onInputLost = onInputLost;
+    this.canSendInput = canSendInput;
+    this.now = now;
     this.onDispose = onDispose;
     this.phase = 'ready';
     this.outputCredit = new Credit(TERMINAL_OUTPUT_WINDOW);
     this.replayLeft = 0;
     this.queuedInput = [];
+    this.inputRecords = [];
     this.inputCredit = new Credit(TERMINAL_INPUT_WINDOW);
     this.inputQueued = 0;
     this.inputAcknowledged = 0;
@@ -40,6 +60,7 @@ export class TerminalChannel {
     channel.onclose = () => this.channelClosed();
   }
 
+  get inputPendingSince() { return this.inputMarks[0]?.at; }
   get slowInput() { return this.inputShownAt !== undefined; }
   get attached() { return !this.disposed && this.phase === 'running'; }
   get running() { return this.attached && !this.replayPending && !this.closing && !this.releasing; }
@@ -83,8 +104,9 @@ export class TerminalChannel {
     return true;
   }
 
-  input(bytes) {
+  input(bytes, { printable = true } = {}) {
     if (!this.running || !bytes.length || this.channel.readyState !== 'open') return;
+    if (this.onInputLost && printable) this.inputRecords.push({ bytes, start: this.inputQueued, receipt: this.receipt });
     this.inputQueued += bytes.length;
     this.queuedInput.push(bytes);
     this.flushInput();
@@ -93,12 +115,15 @@ export class TerminalChannel {
   inputReceipt(send) {
     if (!this.running) return false;
     const start = this.inputQueued;
-    send();
+    const receipt = this.receipt = {};
+    try { send(); }
+    finally { this.receipt = undefined; }
     const end = this.inputQueued;
     if (!this.running || end === start) return false;
     // Input credit is returned in byte order, including any input queued before this action.
     if (end <= this.inputAcknowledged) return Promise.resolve(true);
     return new Promise((resolve) => {
+      receipt.resolve = resolve;
       const last = this.inputMarks.at(-1);
       if (last?.end !== end) {
         // Credit may still be holding these bytes. Their mark gets a timestamp when sent.
@@ -111,11 +136,12 @@ export class TerminalChannel {
   }
 
   flushInput() {
+    if (!this.canSendInput()) return;
     while (this.running && this.queuedInput.length && this.inputCredit.available && this.channel.readyState === 'open') {
       const bytes = this.queuedInput[0];
       const n = Math.min(bytes.length, TERMINAL_FRAME, this.inputCredit.available);
       try { this.channel.send(bytes.subarray(0, n)); }
-      catch { this.finish({ t: Msg.ERROR, why: 'io' }); return; }
+      catch { this.recoverInput(); this.finish({ t: Msg.ERROR, why: 'io' }); return; }
       this.inputCredit.take(n);
       this.markInputSent(this.inputAcknowledged + this.inputCredit.outstanding);
       if (n === bytes.length) this.queuedInput.shift();
@@ -125,7 +151,7 @@ export class TerminalChannel {
   }
 
   markInputSent(end) {
-    const at = performance.now();
+    const at = this.now();
     const index = this.inputMarks.findLastIndex((mark) => mark.end < end) + 1;
     const mark = this.inputMarks[index];
     if (mark?.end === end) mark.at = at;
@@ -134,6 +160,9 @@ export class TerminalChannel {
 
   acknowledgeInput(bytes) {
     this.inputAcknowledged += bytes;
+    while (this.inputRecords.length && this.inputRecords[0].start + this.inputRecords[0].bytes.length <= this.inputAcknowledged) {
+      this.inputRecords.shift();
+    }
     while (this.inputMarks[0]?.end <= this.inputAcknowledged) this.inputMarks.shift().resolve?.(true);
     this.flushInput();
   }
@@ -144,7 +173,7 @@ export class TerminalChannel {
     const oldest = this.inputMarks[0]?.at;
     const pending = oldest !== undefined;
     if (pending === this.slowInput) return;
-    const now = performance.now();
+    const now = this.now();
     const until = pending ? oldest + SLOW_INPUT_AFTER : this.inputShownAt + SHOW_SLOW_INPUT_FOR;
     if (until > now) {
       this.inputStatusTimer = setTimeout(() => this.updateInputStatus(), Math.ceil(until - now));
@@ -154,9 +183,22 @@ export class TerminalChannel {
     this.onInputPending();
   }
 
+  recoverInput() {
+    if (!this.onInputLost) return;
+    const drafts = new Map();
+    for (const { bytes, start, receipt } of this.inputRecords.splice(0)) {
+      const text = printableInput(bytes, Math.max(0, this.inputAcknowledged - start));
+      drafts.set(receipt, (drafts.get(receipt) ?? '') + text);
+    }
+    for (const [receipt, text] of drafts) {
+      if (receipt) receipt.resolve?.({ recovered: text });
+      else if (text) this.onInputLost(text);
+    }
+  }
+
   stopInput() {
     clearTimeout(this.inputStatusTimer);
-    this.queuedInput.length = 0;
+    this.queuedInput.length = this.inputRecords.length = 0;
     this.inputQueued = this.inputAcknowledged + this.inputCredit.outstanding;
     for (const { resolve } of this.inputMarks.splice(0)) resolve?.(false);
     if (this.slowInput) {
@@ -303,7 +345,10 @@ export class TerminalChannel {
   channelClosed(onClose) {
     if (onClose) this.onLeft = onClose;
     if (this.phase === 'done') this.reportProgress();
-    else this.finish({ t: Msg.ERROR, why: 'io' });
+    else {
+      this.recoverInput();
+      this.finish({ t: Msg.ERROR, why: 'io' });
+    }
   }
 
   finish(result) {

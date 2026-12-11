@@ -138,7 +138,7 @@ export class FilesView {
     if (ready) this.installManagerControls();
     this.drawPath();
     if (!ready) {
-      this.fail();
+      if (this.connected()) this.fail();
       if (!this.el.hidden) this.onContent();
     } else if (this.started) this.open(this.path, { restore: true });
     this.update();
@@ -335,7 +335,7 @@ export class FilesView {
     }
   }
 
-  detach() {
+  detach({ reconnecting = false } = {}) {
     this.cancelSearch();
     this.clearSelection();
     this.editor.close();
@@ -347,7 +347,10 @@ export class FilesView {
     this.content?.channel.close();
     this.content = null;
     this.workspace = null;
-    this.fail();
+    if (reconnecting) {
+      this.notice.hidden = true;
+      this.update();
+    } else this.fail();
   }
 
   get ready() { return !!this.manager?.ready && this.connected(); }

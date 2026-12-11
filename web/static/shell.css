@@ -779,12 +779,9 @@ html:has(.shell-view) { color-scheme: light; }
   .pane-label:has(.pane-computer) .pane-shell { display: none; }
 }
 .shell-empty { margin: auto; }
-.shell-away {
-  position: absolute; inset: 0; display: flex; align-items: end; justify-content: center;
-  padding: var(--s3) var(--s3) calc(var(--s6) + var(--s1)); background: color-mix(in srgb, var(--terminal-screen) 62%, transparent);
-}
-.shell-away[hidden], .shell-files[hidden] { display: none; }
-.shell-away-note { width: auto; max-width: 100%; }
+.shell-files[hidden] { display: none; }
+.tool-link-status { display: inline-flex; align-items: center; gap: var(--s2); }
+.tool-link-status:empty { display: none; }
 :is(#pane-area, .pane-body) > .workspace-access { padding: var(--s3); z-index: 3; background: var(--terminal-screen); }
 
 /* The files beside the terminals are one more card among them, with the same heading. */

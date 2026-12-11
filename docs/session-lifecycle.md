@@ -20,7 +20,7 @@ it, and every case below has a test (see "Cases").
 
 | Side | Owner | Owns |
 |---|---|---|
-| Browser | `Computers` and `WorkspaceLink` | one peer per computer, desktop state, retention, connection method and stall watch |
+| Browser | `Computers` and `WorkspaceLink` | one peer and one published status per computer, desktop state, retention, connection method and path sampling |
 | Browser | `Connection` (`web/static/js/session/connection.js`) | the peer connection, negotiation, the state and its deadlines, re-attaching, the end |
 | Server | `Sessions` (`internal/server/sessions.go`) | the session records: which browser each belongs to, which of its sockets carries it now, routing |
 | Host | `peer::state::Machine` (per session, the same on every end) and `signal::Host` with its desk and slot registries | the peer connection, its state, deadlines and end, and admission to the computer |
@@ -65,7 +65,7 @@ On a restart it binds its local addresses again (its own network may have change
 and the relays again, and trickles the new candidates. Sockets for addresses that no longer
 exist are closed.
 
-## Connection methods and stall recovery
+## Connection methods and browser status
 
 The browser remembers one connection method per computer and uses it for the first offer.
 Standard, Jitter resistant and Loss based use automatic path selection. UDP relay and TLS
@@ -74,12 +74,28 @@ A path change restarts ICE on the same peer. A sending strategy change goes over
 channel. If ICE loses the path, the first recovery restart keeps the selected method.
 Later restarts in that recovery use Standard, without changing the saved preference.
 
-Once a second on a visible page, the stall watch checks for input with no progress for 3 s.
-For a desktop it also checks whether both received bitrate and the host estimate stay below
-a tenth of the session's best received bitrate for 10 s while encoding is held. The desktop
-asks the host to measure again first. If the stall persists for another 5 s, the browser
-restarts ICE and waits 30 s before acting on the same stall again. A link without an open desktop observes
-the same delays and goes straight to ICE. Progress clears the stall.
+Every browser surface displays the same immutable `WorkspaceLink.status`. The transport can
+pause input and transfers immediately while the status waits out a short interruption.
+
+| State or timing | Meaning |
+|---|---|
+| `idle` | The computer is online and connects when used. An on-demand link closes after two minutes without a use. |
+| `connecting` | Admission is in progress. The label appears after 300 ms. The peer allows 30 s to connect. |
+| `ready` | The link can be used. Route and round-trip time describe the path from this browser to the computer. |
+| `reconnecting` | The link is recovering or waiting to rebuild. The label appears after 300 ms and clears directly to `ready` when the link recovers. ICE gets 30 s on the same peer before admitting a new peer. The first rebuild waits 1 s, then 2, 5, 10 and 30 s, then 30 s between attempts. |
+| `offline` | Signaling reports the computer offline. Retries stop until it returns. Kept links and links in use connect when it comes back. |
+| `locked` | The workspace is locked. The state can carry the account for the password form. |
+| `blocked` | The reason identifies an action needed at a computer or with the login, including updates, permissions, lack of a user session, capacity, remote access disabled or a failed proof. No automatic retry runs. |
+| `failed` | The link gave up. Retry starts another attempt on demand. |
+| Path sampling | On visible pages, each active peer reads local WebRTC counters every second. Latency is the median of the last 10 s, published at most once every 2 s. A signal bar changes after two published readings cross its bound. |
+| Stale latency | No received packet or STUN answer for 4 s, or for 2 s while input is awaiting acknowledgement. The old value is hidden. Idle browsers check the path about every 2.5 s. |
+| Network change or wake | Coming online, a browser network-change event, returning to the foreground, or a timer running more than 10 s late checks all running links together. Waiting retries start immediately with fresh backoff. An active link gets 1 s to receive traffic before restarting ICE. |
+
+During recovery, Terminal keeps its last screen available for scrolling, searching and copying.
+Queued input can continue on the same peer. If that peer is replaced, unacknowledged printable
+input goes into the terminal's Compose draft. Control keys are dropped. Desktop keeps its last
+frame dimmed, releases held input and shows the local arrow. Files keeps the listing as transfers
+pause and resume. The toolbar shows the connection state without covering the content.
 
 ## Admission (the host)
 

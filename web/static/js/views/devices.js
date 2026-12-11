@@ -9,7 +9,7 @@ import { api, signedOut } from '../net.js';
 import { withdrawAI } from '../ai-grants.js';
 import { state, navigate } from '../state.js';
 import { dialog, gotIt, nameDialog } from '../views/page-dialogs.js';
-import { statusOf, pageHead } from './common.js';
+import { bindComputerStatus, statusOf, pageHead } from './common.js';
 import { addAiClientRow } from './ai-client.js';
 import { dropdown } from '../ui/menu.js';
 import { accountMenu } from './account.js';
@@ -72,9 +72,11 @@ export async function renderDevices() {
       menu.el);
   });
   const computers = state.devices.map((d) => {
-    const s = statusOf(d);
     const tag = d.ai?.state === 'on' ? h('span', { class: 'tag accent' }, t('devices.aiTag')) : null;
-    const status = h('span', {}, h('span', { class: `dot ${s.dot}`, 'aria-hidden': 'true' }), s.text);
+    const status = h('span');
+    bindComputerStatus(status, d, (_, { text, dot }) => {
+      status.replaceChildren(h('span', { class: `dot ${dot}`, 'aria-hidden': 'true' }), text);
+    });
     return listRow({ icon: computerIcon(d), name: d.name, sub: [tag, status], onclick: () => navigate('detail', d.id) });
   });
 

@@ -59,7 +59,7 @@ export class DataView {
       numberFor: (wire) => this.terminal.attachment.wire === wire ? this.terminal.attachment.number
         : this.s.control?.rows?.find(({ id }) => id === wire)?.number });
   }
-  get access() { return this.s.control?.access ?? null; }
+  get access() { return this.s.control?.access ?? this.lastAccess ?? null; }
   get workspaceBlocked() { return this.access === null || !!this.access?.reason; }
   get filesVisible() { return this.currentView === 'files'; }
   get searchFocused() { return this.terminal.searchFocused; }
@@ -75,8 +75,6 @@ export class DataView {
   get controlsReady() { return !this.workspaceBlocked && !this.filesVisible && this.terminal.controlsReady; }
   get keyboardAvailable() { return !this.workspaceBlocked && !this.filesVisible && !this.choosingTerminal && this.terminal.keyboardAvailable; }
   get blocked() { return !this.controlsReady; }
-  get recoveringNotice() { return this.filesVisible ? null : this.terminal.recoveringNotice; }
-  get waiting() { return 'common.loading'; }
 
   bind() {
     this.terminal.bind();
@@ -108,23 +106,18 @@ export class DataView {
     if (view === 'desktop') return;
     this.s.updateRemoteControls();
     if (blocked) {
-      if (this.access) {
-        this.s.ready();
-        queueMicrotask(() => this.s.firstContent());
-      } else this.terminal.showWaiting();
+      if (this.access) queueMicrotask(() => this.s.firstContent());
+      else this.terminal.showWaiting();
     } else if (files) {
       if (this.s.caps && !canBrowse) {
         this.files.showNotice(t('files.unavailable'));
         this.s.firstContent();
       }
       if (this.files.listed) this.s.firstContent();
-      if (this.s.connected && this.s.caps) this.s.ready();
     } else if (this.choosingTerminal) {
       this.openChooser();
-      if (this.s.caps) this.s.ready();
     } else {
       this.terminal.resume();
-      if (this.terminal.revealed && !this.terminal.switching) this.s.ready();
       this.s.stage.focus({ preventScroll: true });
     }
     if (!blocked) this.terminal.active();
@@ -380,11 +373,13 @@ export class DataView {
   }
 
   connectFiles() {
+    if (!this.s.link.ready) return;
     this.files.connect(this.s.control);
     this.openTransfers();
   }
 
   workspaceAccess(wasReady) {
+    this.lastAccess = this.s.control?.access;
     if (wasReady) this.resetWorkspace();
     if (!this.workspaceBlocked) this.connectFiles();
     this.show(this.currentView);
@@ -402,12 +397,12 @@ export class DataView {
     this.openTransfers();
     this.transfers.next();
     this.files.update();
-    if (this.filesVisible && this.s.caps) this.s.ready();
     this.terminal.active();
   }
 
   recover() {
     this.terminal.pauseOpening();
+    this.files.update();
     this.transfers.recover();
   }
 
@@ -425,18 +420,18 @@ export class DataView {
   }
 
   reconnect() {
-    this.resetWorkspace();
+    this.resetWorkspace({ reconnecting: true });
     this.show(this.currentView);
   }
 
-  resetWorkspace() {
+  resetWorkspace({ reconnecting = false } = {}) {
     this.clearShellSettings();
     this.shellReadOnOpen = this.s.toolbar?.panelKind === 'views' && this.panelView === 'terminal';
     this.transfers.recover({ managerReplaced: true });
     this.terminalList.reset();
     this.terminalOffers?.clear();
     this.terminal.transportLost();
-    this.files.detach();
+    this.files.detach({ reconnecting });
   }
   terminate() { this.terminal.terminate({ then: () => this.s.leave() }); }
 

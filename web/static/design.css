@@ -635,6 +635,7 @@ button { cursor: pointer; }
 .terminal-group-mark[data-color="violet"] { --group-color: color-mix(in srgb, var(--accent) 65%, var(--danger)); }
 .status { display: flex; align-items: center; gap: var(--s2); color: var(--quiet); }
 /* Signaling latency, with a visible value at every level. */
+.link-spinner { display: inline-flex; align-items: center; }
 .lat { display: inline-flex; align-items: center; gap: var(--s1); flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lat.warn { color: var(--warn); }
 .signal { display: inline-flex; align-items: flex-end; gap: 1px; height: 9px; }

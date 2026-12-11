@@ -59,7 +59,7 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
 
   function view(link) {
     if (views.has(link)) return views.get(link);
-    const connected = () => link.state.state === 'ready';
+    const connected = () => link.ready;
     let files;
     const transfers = fileTransferView(stack, { connected, update: () => files.update(), uploaded: (path) => files.uploaded(path),
       reopen: () => sync(entry), uploadManager: () => files.manager?.ready ? files.manager : undefined });
@@ -80,10 +80,11 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
     const managerReplaced = !!files.workspace && (files.workspace !== link.channel || !link.channel.allowed);
     if (managerReplaced) {
       entry.offers.clear();
-      files.detach();
+      files.detach({ reconnecting: !link.channel });
     }
-    if (managerReplaced || (link.state.state !== 'ready' && transfers.channel)) transfers.recover({ managerReplaced });
-    if (link.state.state !== 'ready') return;
+    if (managerReplaced || (!link.ready && transfers.channel)) transfers.recover({ managerReplaced });
+    files.update();
+    if (!link.ready) return;
     files.connect(link.channel);
     if (!transfers.channel) transfers.attach(link.channel.openTransfers());
     link.channel.filesClient = { manager: files.manager, uploads: transfers };
@@ -141,7 +142,7 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
       for (const { link, files, transfers } of views.values()) {
         if (link.channel?.filesClient?.uploads === transfers) link.channel.filesClient = undefined;
         transfers.recover({ managerReplaced: true });
-        files.detach();
+        files.detach({ reconnecting: !link.channel });
       }
     },
     resume() { paused = false; },

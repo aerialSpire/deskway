@@ -1,5 +1,5 @@
 import { Control, TerminalMsg as Msg } from '../proto.js';
-import { TerminalChannel, terminalEvent } from './terminal-channel.js';
+import { printableInput, TerminalChannel, terminalEvent } from './terminal-channel.js';
 
 const REPLAY_LIMIT = 80 * 1024;
 const OPEN_TIMEOUT = 15_000;
@@ -8,7 +8,7 @@ const OPEN_TIMEOUT = 15_000;
 export class TerminalStream {
   constructor({ workspace, connected, wanted, watching = wanted, target, group, epoch, listed = false, identify = (row) => row, events, timers }) {
     Object.assign(this, { workspace, connected, wanted, watching, target, group, epoch, listed, identify, events });
-    this.timers = timers ?? { set: (run, ms) => setTimeout(run, ms), clear: (timer) => clearTimeout(timer) };
+    this.timers = timers ?? { now: Date.now, set: (run, ms) => setTimeout(run, ms), clear: (timer) => clearTimeout(timer) };
   }
 
   on(events) { Object.assign(this.events, events); queueMicrotask(() => this.update()); }
@@ -16,6 +16,7 @@ export class TerminalStream {
   get row() { return this.workspace()?.rows?.find(({ id }) => id === this.wire); }
   get wire() { return this.switching ? this.target : this.channel?.id ?? this.target; }
   get number() { return (this.switching ? undefined : this.channel?.number) ?? this.row?.number; }
+  get opened() { return this.openedId !== undefined; }
   get attached() { return !this.switching && !!this.channel?.attached; }
   get running() { return this.connected() && !this.switching && !!this.channel?.running; }
   get otherHolder() {
@@ -25,6 +26,7 @@ export class TerminalStream {
   get held() { return !this.attached && !this.intent && !!(this.taken || this.otherHolder); }
   get holder() { return this.held ? this.otherHolder?.name ?? this.typingHolder : undefined; }
   get openingPhase() {
+    if (!this.connected()) return;
     const channel = this.channel;
     if (channel?.closing || (this.listed ? this.held : this.taken || this.refused !== undefined)) return;
     if (this.failure === 'timeout' || (this.failure === 'io' && !this.startSent) ||
@@ -53,7 +55,18 @@ export class TerminalStream {
     this.events.changed?.();
   }
 
-  send(bytes) { if (this.running) this.channel.input(bytes); }
+  get canType() {
+    return !this.closed && !this.ended && !this.switching &&
+      (this.running || (this.opened && this.target === this.openedId && !this.workspace()?.access?.reason));
+  }
+
+  send(bytes, options) {
+    if (!this.canType) return;
+    if (this.channel?.running) this.channel.input(bytes, options);
+    else if (options?.printable !== false && (!this.connected() || !this.channel)) this.saveInput(printableInput(bytes));
+  }
+
+  saveInput(text, id = this.wire) { if (text) this.events.inputLost?.(text, id); }
   inputReceipt(send) { if (this.running) return this.channel.inputReceipt(send); }
   resize({ rows, cols }) {
     if (this.attached && this.connected()) this.channel.resize(rows, cols);
@@ -77,6 +90,7 @@ export class TerminalStream {
     this.changed();
     if (!this.connected() || !workspace?.allowed || !this.wanted() || this.failure || (!this.listed && this.taken)) return;
     if (this.channel) {
+      this.channel.flushInput();
       if (this.channel.phase === 'ready' && this.channel.channel.readyState === 'open') {
         if (this.prepared) this.start(this.prepared);
         else this.prepare(this.channel);
@@ -160,6 +174,9 @@ export class TerminalStream {
     }, () => true, () => workspace.replayGzip, {
       openingProgress: () => this.changed(),
       onInputPending: () => this.events.changed?.(),
+      canSendInput: this.connected,
+      now: this.timers.now,
+      onInputLost: (text) => this.saveInput(text, channel.id),
       onDispose: () => unwatch?.(),
     });
     const unwatch = workspace.watchTerminalInput?.(channel);
@@ -226,7 +243,7 @@ export class TerminalStream {
     this.intent = this.sentIntent = this.group = undefined;
     this.returning = this.returning === 'pending' && message.why === 'open' ? 'refused' : undefined;
     if (event === 'attached') {
-      this.opened = true;
+      this.openedId = message.id;
       this.target = message.id;
       this.bind(this.row ?? { id: message.id, number: message.number });
       this.events.attached?.(this.historyAnchor);
@@ -240,7 +257,7 @@ export class TerminalStream {
         if (then && event === 'ended') then();
         else if (event === 'ended') this.finish(id);
         else {
-          this.opened = false;
+          this.openedId = undefined;
           this.taken = true;
           this.waitingFor = this.otherHolder ? undefined : this.owner.snapshot;
           this.events.taken?.(number);
@@ -279,7 +296,7 @@ export class TerminalStream {
   }
 
   finish(id) {
-    this.opened = false;
+    this.openedId = undefined;
     this.ended = true;
     if (!this.listed) this.target = undefined;
     this.release({ abandon: true });
@@ -322,6 +339,7 @@ export class TerminalStream {
     } else this.failure = undefined;
     this.channel = this.owner = this.preparing = this.prepared = this.waitingFor = this.afterTerminate = this.typingHolder = undefined;
     this.switching = this.retried = this.taken = false;
+    channel?.recoverInput();
     channel?.dispose();
     this.changed();
   }

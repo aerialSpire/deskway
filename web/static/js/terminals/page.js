@@ -1,6 +1,6 @@
 import { $app } from '../page-roots.js';
 import { byId as $, copyText, h, svg, visibleArea } from '../dom.js';
-import { appMark, computerIcon, ICONS, spinner } from '../ui/controls.js';
+import { appMark, computerIcon, ICONS } from '../ui/controls.js';
 import { choiceDialog } from '../ui/choice-dialog.js';
 import { CONTROLLER_MAC, singleWindowApp, standalone, store, windowControlsOverlay } from '../env.js';
 import { gotIt, nameDialog } from '../views/page-dialogs.js';
@@ -11,7 +11,6 @@ import { WorkspaceAccessCard } from '../ui/terminal/workspace-access.js';
 import { terminalUrl } from '../ui/terminal/terminal-interaction.js';
 import { foldedIds } from '../ui/terminal/terminal-groups.js';
 import { terminalPath, terminalPathActions } from '../ui/terminal/terminal-path.js';
-import { noteButton, noteCard } from '../ui/progress.js';
 import { shellWorkspace } from '../ui/terminal/shell/workspace.js';
 import { endTerminalQuestion, shellView } from '../ui/terminal/shell/view.js';
 import { alignTabs } from '../ui/terminal/shell/tabs.js';
@@ -22,7 +21,8 @@ import { noDesktop } from '../views/common.js';
 import { openSession } from '../views/takeover.js';
 import { pageComputers } from './computers.js';
 import { firstLayout, sidebarScope, terminalTargets } from './layout.js';
-import { computerPicker, computerState, computerTag, labelComputerTag } from './picker.js';
+import { computerPicker, computerTag, labelComputerTag } from './picker.js';
+import { computerState, drawLinkStatus, latency, statusMark } from '../views/computer-status.js';
 import { terminalFiles } from './files.js';
 import { terminalSettings } from './settings.js';
 import { terminalInput } from './input.js';
@@ -117,7 +117,8 @@ function mountTerminals({ account, source }) {
   const portrait = portraitPages({ root, source, files, getWorkspace: () => workspace,
     input, isPortrait, layoutSwitch: portraitSwitch, folded, save, close: closeTool, rowActions: { view: viewItems, end: endItem }, rename, signal });
   input.button.classList.add('terminal-tool-keyboard');
-  titleBar.append(input.button);
+  const linkStatus = h('span', { class: 'tool-link-status', role: 'status' });
+  titleBar.append(linkStatus, input.button);
   const emptyAccess = new WorkspaceAccessCard({ id: 'terminal-tool', unlock: (password) => source.link(selection).unlock(password) });
   $('pane-area').append(emptyAccess.el);
   const choice = choiceDialog(root, { id: 'terminal-computer-dialog', cancelLabel: t('common.cancel'), signal });
@@ -174,7 +175,7 @@ function mountTerminals({ account, source }) {
   barSize.observe(titleBar);
   barSize.observe(sidebar);
 
-  const isReady = (row) => !!row && !row.away && getComputer(row.computer)?.state.state === 'ready';
+  const isReady = (row) => !!row && !row.away && getComputer(row.computer)?.status.state === 'ready';
   const note = (key) => files.notify(t(key));
   function desktop(row) {
     const d = state.devices.find(({ id }) => id === row.computer);
@@ -213,7 +214,8 @@ function mountTerminals({ account, source }) {
 
   const computerHeading = (computer) => ({
     name: computer.name, icon: computerIcon(computer),
-    note: computer.state.state === 'ready' ? '' : computerState(computer.state, computer.name),
+    note: statusMark(computer.status, computer) ?? latency(computer.status)
+      ?? (computer.status.state !== 'ready' && computerState(computer.status, computer)),
     canStart: terminalTargets({ computer: computer.id, computers: source.computers }).length > 0,
   });
   const paneLayers = new WeakMap();
@@ -236,8 +238,8 @@ function mountTerminals({ account, source }) {
       portrait.focus({ row, pane });
       focus = row;
       const link = source.link(selection);
-      const locked = !row && link?.state.state === 'locked';
-      emptyAccess.show(locked ? link.channel.access : null, locked);
+      const locked = !row && link?.status.state === 'locked';
+      emptyAccess.show(locked ? link.status : null, locked);
       picker.refresh();
     },
     canOpen,
@@ -273,21 +275,13 @@ function mountTerminals({ account, source }) {
       if (!link) return;
       if (!paneLayers.has(pane)) {
         const card = new WorkspaceAccessCard({ id: pane.id, unlock: (password) => link.unlock(password) });
-        const text = h('span');
-        const note = noteCard('shell-away-note', spinner(), text,
-          noteButton({ onclick: () => link.retry() }, t('terminal.retryNow')));
-        const layer = h('div', { class: 'shell-away' }, note);
-        pane.insertLayers(card.el, layer);
-        paneLayers.set(pane, { card, text, layer });
+        pane.insertLayers(card.el);
+        paneLayers.set(pane, card);
       }
-      const { card, text, layer } = paneLayers.get(pane);
-      const locked = link.state.state === 'locked';
-      card.show(locked ? link.channel.access : null, locked);
-      const away = row?.away ?? link.state.state !== 'ready';
-      layer.hidden = !away || locked;
-      pane.el.toggleAttribute('data-away', away && !locked);
-      text.textContent = t('terminal.computerAway', { name: link.device.name });
-      return locked || away;
+      const locked = link.status.state === 'locked';
+      paneLayers.get(pane).show(locked ? link.status : null, locked);
+      pane.el.toggleAttribute('data-away', !locked && (row?.away ?? link.status.state !== 'ready'));
+      return locked || !!link.channel?.access?.reason;
     },
     programCopy: ({ terminal }, text) => files.clipboardOffer(terminal.link, terminal.number, text),
     paneTree: portrait.paneTree,
@@ -305,7 +299,7 @@ function mountTerminals({ account, source }) {
     paneMounted: input.mount,
     paneRemoved(pane) {
       input.remove(pane);
-      paneLayers.get(pane)?.card.destroy();
+      paneLayers.get(pane)?.destroy();
     },
   } });
 
@@ -315,6 +309,8 @@ function mountTerminals({ account, source }) {
     files.refresh();
     portrait.refresh();
     picker.refresh();
+    const computer = getComputer(focus?.computer ?? selection);
+    drawLinkStatus(linkStatus, computer, () => source.link(computer.id).retry());
     choice.refresh();
     align();
   }

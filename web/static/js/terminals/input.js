@@ -17,7 +17,7 @@ export function terminalInput({ root, source, files, orientation, workspace, sig
   const touch = () => active && (portrait() || document.documentElement.hasAttribute('data-touch'));
   const targetPane = () => pane;
   const target = () => pane?.touch;
-  const blocked = () => !pane?.touch?.revealed || !pane.terminal.running || pane.screen.inert;
+  const blocked = () => !pane?.touch?.revealed || !pane.terminal.canType || pane.screen.inert;
   const content = () => ({ keyboardSurface: touch() && pane?.screen, keyboardInput: target(), searchFocused: target()?.searchFocused });
   const osk = new OnscreenKeyboard({ stage, stack, root: () => root, deviceId: 'terminals',
     mac: () => pane?.terminal.link.device.os === 'macos', keyboard: () => keyboard, content,
@@ -100,9 +100,9 @@ export function terminalInput({ root, source, files, orientation, workspace, sig
         osk: () => osk, keyboard: () => keyboard, os: () => link.device.os,
         program: () => row()?.program,
         visible: () => active && target() === view && touch(),
-        blocked: () => !view.revealed || !terminal.running || screen.inert,
-        searchable: () => terminal.running && view.revealed && !screen.inert,
-        context: () => terminal.running ? pane.id : undefined,
+        blocked: () => !view.revealed || !terminal.canType || screen.inert,
+        searchable: () => view.revealed && !screen.inert,
+        context: () => terminal.canType ? pane.id : undefined,
         imageAccess: () => true, files: () => files.access(link.device.id),
         canUsePaths: () => terminal.attached && link.channel?.allowed && !!row(),
         usePath: (action, path) => files.usePath(row(), action, path),
@@ -115,6 +115,7 @@ export function terminalInput({ root, source, files, orientation, workspace, sig
       view.notices = new TerminalNotices({ stack, stream: terminal, view, choose, retry,
         opening: { parent: () => shown() && view.el },
       });
+      terminal.on({ inputLost: (text) => osk.compose.appendDraft(pane.id, text) });
       view.bind();
       mounted.set(pane, { view });
       return view;

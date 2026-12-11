@@ -50,18 +50,11 @@ pub(crate) use registry::DeskActivity;
 use seats::{Seat, Seats};
 use workspaces::{Admit as SlotAdmit, Slots};
 
-pub(crate) fn latency_bars(ms: u64) -> u8 {
-    4 - wire::LATENCY_BARS_MS.iter().filter(|&&bound| ms >= bound).count() as u8
-}
-
 /// What the panel shows, wherever the host runs.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(default)]
 pub struct Status {
     pub online: bool,
-    /// The latest signaling round trip in milliseconds, for this connection.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub rtt: Option<u64>,
     /// Whether this computer accepts remote connections.
     pub remote_access: bool,
     pub controller: Option<String>,
@@ -353,7 +346,6 @@ struct Host {
     #[cfg_attr(not(desktop_host), allow(dead_code))]
     share_tx: Wake<bool>,
     online: bool,
-    rtt: Option<u64>,
     /// Why the last attempt to reach the server failed, in words for the panel.
     problem: Option<String>,
     quit: bool,
@@ -546,13 +538,6 @@ impl Host {
         }
     }
 
-    fn update_rtt(&mut self, rtt: Option<u64>) {
-        let previous = std::mem::replace(&mut self.rtt, rtt);
-        if previous.map(latency_bars) != rtt.map(latency_bars) {
-            self.report();
-        }
-    }
-
     fn report(&self) {
         // Settings an administrator or the panel changed meanwhile show at once.
         let cfg = self.settings.load().unwrap_or_else(|_| self.cfg.clone());
@@ -562,7 +547,6 @@ impl Host {
         self.update_facts(&cfg.name);
         (self.notify)(Status {
             online: self.online,
-            rtt: self.rtt,
             remote_access: self.remote_access,
             controller,
             workspaces: self.workspaces.holders().filter(|holder| holder.established).collect(),
@@ -1719,10 +1703,6 @@ fn serve(ws: &mut Socket, host: &mut Host, q: &Queues) -> Result<()> {
                     WsMessage::Text(t) => {
                         sample_requested |= q.on_message(host, t.as_str()) && !sampling_here;
                     }
-                    WsMessage::Pong(payload) => {
-                        alive.pong(&payload, now);
-                        host.update_rtt(alive.rtt());
-                    }
                     _ => {}
                 }
                 true
@@ -1736,7 +1716,7 @@ fn serve(ws: &mut Socket, host: &mut Host, q: &Queues) -> Result<()> {
         let now = Instant::now();
         match alive.due(now) {
             alive::Due::Nothing => {}
-            alive::Due::Ping => ws.send(WsMessage::Ping(alive.ping_payload(now).to_vec().into()))?,
+            alive::Due::Ping => ws.send(WsMessage::Ping(Vec::new().into()))?,
             alive::Due::Gone => anyhow::bail!("the server said nothing for {}s", alive::SILENT.as_secs()),
         }
         q.drain_local(host, None);
@@ -1748,7 +1728,7 @@ fn serve(ws: &mut Socket, host: &mut Host, q: &Queues) -> Result<()> {
                 // A sample from an old connection must never be sent on its replacement.
                 if std::mem::take(&mut sampling_here) && host.remote_enabled() {
                     if let Ok(Some(sample)) = result {
-                        ws.send(WsMessage::text(serde_json::to_string(&sample.message(alive.rtt()))?))?;
+                        ws.send(WsMessage::text(serde_json::to_string(&sample.message())?))?;
                     }
                 }
             }
@@ -1853,7 +1833,6 @@ impl Host {
             cfg,
             share_tx,
             online: false,
-            rtt: None,
             problem: None,
             quit: false,
             desktop,
@@ -1969,7 +1948,6 @@ pub fn run(p: Params, control: Controls) -> Result<()> {
                 host.key_online = false;
                 host.request_key_sync();
                 host.online = false;
-                host.rtt = None;
                 host.report();
                 // Thumbnails resume only if the server asks again after reconnecting.
                 if let Some(desk) = &host.desktop {
@@ -2495,17 +2473,6 @@ mod tests {
     }
 
     #[test]
-    fn the_first_round_trip_and_changes_in_signal_bars_are_reported() {
-        let mut test = Test::with_features("latency", false, false, Features::default());
-        for ms in [0, 29, 30, 79, 80, 149, 150, 151, 20] {
-            test.host.update_rtt(Some(ms));
-            assert_eq!(test.host.rtt, Some(ms));
-        }
-        let reported: Vec<_> = test.shown.lock().unwrap().iter().filter_map(|s| s.rtt).collect();
-        assert_eq!(reported, [0, 30, 80, 150, 20]);
-    }
-
-    #[test]
     fn a_preview_request_samples_vitals_only_when_supported_and_requested() {
         for (cap, flag, want) in [(true, Some(true), true), (true, None, false), (true, Some(false), false), (false, Some(true), false)] {
             let mut test = Test::with_features("vitals", false, false, Features::default());
@@ -2517,7 +2484,6 @@ mod tests {
             assert_eq!(app.as_deref(), Some(env!("CARGO_PKG_VERSION")));
             assert_eq!(machine.is_some(), cap);
 
-            let shown = test.shown.clone();
             let (mut server, control, done) = test.serve();
             let mut request = json!({ "type": "thumbs", "on": true });
             if let Some(flag) = flag {
@@ -2530,8 +2496,6 @@ mod tests {
                 let report = read_signal(&mut server);
                 assert_eq!(report["type"], "vitals");
                 assert!(report["cpu"].is_number() && report["memory"].is_object() && report["disks"].is_array());
-                let rtt = report["rtt"].as_u64().expect("measured signaling round trip");
-                assert_eq!(shown.lock().unwrap().last().and_then(|s| s.rtt), Some(rtt));
             } else {
                 server.get_mut().set_read_timeout(Some(Duration::from_millis(500))).unwrap();
                 assert!(matches!(server.read(), Err(tungstenite::Error::Io(e))
@@ -2562,13 +2526,6 @@ mod tests {
 
     /// How long a test waits for the host's real CPU, memory and disk sample.
     const SAMPLE_WAIT: Duration = Duration::from_secs(15);
-
-    #[test]
-    fn latency_bars_follow_the_shared_bounds() {
-        for (ms, bars) in [(0, 4), (29, 4), (30, 3), (79, 3), (80, 2), (149, 2), (150, 1), (5000, 1)] {
-            assert_eq!(latency_bars(ms), bars, "{ms} ms");
-        }
-    }
 
     fn read_signal(server: &mut WebSocket<TcpStream>) -> Value {
         serde_json::from_str(server.read().unwrap().into_text().unwrap().as_str()).unwrap()

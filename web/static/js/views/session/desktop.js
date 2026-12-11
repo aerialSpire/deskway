@@ -34,12 +34,11 @@ export class Desktop {
     this.lockNote = noteCard('warn', t('session.locked'));
     this.lockNote.hidden = true;
     s.stack.append(this.lockNote);
-    (s.desktopStage ?? s.stage).prepend(s.video.el, this.sound.el, s.pointer.img, s.video.note);
+    (s.desktopStage ?? s.stage).prepend(s.video.el, s.video.held, this.sound.el, s.pointer.img, s.video.note);
     (s.desktopStage ?? s.stage).setAttribute('data-drop', t('session.drop'));
     this.buttons = { screen: s.displays.button, touch: s.touch.modeBtn, mouse: s.mousePad.button,
       keyboard: s.osk.button, pointer: s.pointer.lockBtn, clipboard: s.clip.ui.button, sound: this.sound.button };
     this.picture = s.video.pictureButton();
-    this.waiting = 'session.waitingPicture';
   }
 
   bind() {
@@ -99,6 +98,7 @@ export class Desktop {
 
   active() {
     const s = this.s;
+    s.video.resume();
     s.video.sendView();
     s.displays.restore();
     s.clip.check();
@@ -117,13 +117,16 @@ export class Desktop {
     s.touch.reset();
     s.mousePad.release();
     s.pointer.resetMotion();
+    s.pointer.draw();
+    s.video.hold();
+    if (!s.connected && document.pointerLockElement) document.exitPointerLock?.();
     (s.desktopStage ?? s.stage).classList.remove('dropping');
   }
 
   message(m) {
     const s = this.s;
-    if (m.t === Move.CURSOR_POS) s.pointer.onPos(m);
-    else if (m.t === Control.CURSOR_SHAPE) s.pointer.onShape(m);
+    if (m.t === Move.CURSOR_POS) { if (s.connected) s.pointer.onPos(m); }
+    else if (m.t === Control.CURSOR_SHAPE) { if (s.connected) s.pointer.onShape(m); }
     else if (m.t === Control.DISPLAYS) s.displays.onDisplays(m);
     else if (m.t === Control.CAPTURE) s.video.onCapture(m.v);
     else if (CLIPBOARD.has(m.t)) s.clip.onHostMessage(m);

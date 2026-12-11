@@ -44,19 +44,19 @@ test('an open control channel reveals the own window after 30 s without a first 
   const session = Object.assign(Object.create(Session.prototype), {
     onFirstContent: finishOwnLaunch,
     inputChannel: { readyState: 'connecting' },
-    waiting: 'session.connecting',
-    content: { waiting: 'session.waitingPicture', active() {} },
     toolbar: { route() {} },
     connectionStats: { start() {} },
     details: { updateMethods() {} },
-    setWaiting(text) { this.waiting = text; },
     updateRemoteControls() {},
     link: { channel: { hello() {} } },
   });
   const connection = session.link.connection = new Connection({
     id: 'own-window', device: { id: 'computer' }, deps: { timers: { clear() {} }, socket: {} },
   });
-  connection.on('state', (status) => session.onState(status));
+  connection.on('state', ({ state }) => {
+    session.link.active = state === 'active';
+    session.onTransport(session.link.active);
+  });
 
   test.mock.timers.tick(5_000);
   session.inputChannel.readyState = 'open';
@@ -67,5 +67,4 @@ test('an open control channel reveals the own window after 30 s without a first 
   assert.equal(app.inert, false);
   assert.equal(root.hasAttribute('data-own-launch'), false);
   assert.equal(session.connected, true);
-  assert.equal(session.waiting, 'session.waitingPicture');
 });

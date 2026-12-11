@@ -43,8 +43,6 @@ wire_enum! {
             "cpu" cpu: f64,
             "memory" memory: Usage,
             "disks" disks: Vec<DiskUsage>,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            "rtt" rtt: Option<u64>,
         },
         "thumb" => Thumb { "screen" screen: String, "data" data: String },
         "key-state" => KeyState {},

@@ -32,6 +32,7 @@ export class FakePeer {
     this.remote.push(a.sdp);
     this.signalingState = 'stable';
   }
+  async getStats() { return this.report ?? new Map(); }
   restartIce() { this.restarts += 1; }
   getConfiguration() { return { ...this.config }; }
   setConfiguration(config) { this.config = config; }
@@ -65,6 +66,7 @@ export function fakeTimers() {
   let next = 1;
   const due = new Map();
   return {
+    now: () => now,
     set: (fn, ms) => { due.set(next, { fn, at: now + ms }); return next++; },
     clear: (id) => due.delete(id),
     advance(ms) {

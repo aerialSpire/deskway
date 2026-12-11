@@ -17,8 +17,8 @@ export class TerminalView extends TouchTerminal {
       stage: s.stage, osk: () => s.osk, keyboard: () => s.keyboard,
       ready: finishClient,
       visible: () => !s.stage.hidden, shown, blocked: () => s.blocked,
-      searchable: () => this.controlsReady,
-      context: () => this.attachment.attached ? this.selection : undefined,
+      searchable: () => this.revealed && !s.workspace?.workspaceBlocked,
+      context: () => this.attachment.canType ? this.selection : undefined,
       imageAccess: () => this.keeps, files: () => s.workspace, os: () => s.device.os,
       program: () => this.attachment.row?.program,
       canUsePaths: () => this.attachment.attached && s.workspace?.canBrowse,
@@ -31,7 +31,7 @@ export class TerminalView extends TouchTerminal {
       scrolled: () => this.updateEarlierOutput(), wrote: () => this.updateEarlierOutput(),
       bufferChanged: () => s.workspace?.terminalList?.refreshPanel(),
       terminal: {
-        send: (bytes) => this.attachment.send(bytes),
+        send: (bytes, options) => this.attachment.send(bytes, options),
         resize: (size) => this.attachment.resize(size),
         inputReceipt: (send) => this.attachment.inputReceipt(send),
       },
@@ -39,10 +39,10 @@ export class TerminalView extends TouchTerminal {
     this.s = s;
     this.buttons = { keyboard: s.osk.button };
     this.attachment = new TerminalStream({
-      workspace: () => s.control, connected: () => s.connected,
+      workspace: () => s.control, connected: () => s.link.ready,
       wanted: () => !s.workspace?.choosingTerminal && (s.currentView === 'terminal' || this.attachment.opened),
       watching: () => s.currentView === 'terminal' && shown() && !s.workspace?.workspaceBlocked,
-      target,
+      target, timers: s.link.deps?.timers,
       events: {
         reset: () => {
           this.pendingUrl = undefined;
@@ -50,9 +50,10 @@ export class TerminalView extends TouchTerminal {
           this.notices.showStatus();
         },
         prepare: () => this.prepare(),
+        inputLost: (text, id) => s.osk.compose.appendDraft(id, text),
         output: (bytes, done) => this.writeOutput(bytes, done),
         changed: () => {
-          if (!this.showWaiting() && !s.stage.hidden && !this.stream?.closing) this.stopWaiting();
+          this.showWaiting();
           this.updateEarlierOutput();
           s.updateRemoteControls();
         },
@@ -77,12 +78,11 @@ export class TerminalView extends TouchTerminal {
           this.setRevealPhase('pending');
           this.notices.showStatus();
           this.stopWaiting();
-          if (shown()) { s.releaseAll(); s.ready(); }
+          if (shown()) s.releaseAll();
           ended?.(id);
         },
         failed: (why) => {
-          if (why === 'close') s.ready();
-          else {
+          if (why !== 'close') {
             this.closeTerminalTools();
             this.revealOutput(this.attachment);
           }
@@ -104,8 +104,6 @@ export class TerminalView extends TouchTerminal {
       opening: {
         parent: () => (s.currentView === undefined || s.currentView === 'terminal') && !s.stage.hidden && !s.workspace?.choosingTerminal
           && !s.workspace?.access?.reason && (this.el.hidden ? s.stage : this.el),
-        show: (...args) => s.setWaiting(...args), current: (id) => s.noticeId === id,
-        place: (parent) => s.placeNotice(parent), hide: (id) => s.ready(id),
       },
       retry: () => this.attachment.retry(),
       choose: () => this.chooseAnother(),
@@ -124,7 +122,7 @@ export class TerminalView extends TouchTerminal {
   get keeps() { return this.s.caps ? this.s.hasCap(CAPS.WORKSPACE) : this.s.device.caps?.includes(CAPS.WORKSPACE); }
   get canClose() { return this.attachment.attached && !this.stream.closing; }
   get canSwitch() { return this.s.connected && this.keeps && !!this.stream && !this.switching && !this.stream.closing; }
-  get recoveringNotice() { if (this.attachment.attached && this.keeps) return 'terminal.reconnecting'; }
+  get canType() { return this.revealed && this.attachment.canType && !this.s.workspace.workspaceBlocked; }
 
   showWaiting() { return this.notices.showWaiting(); }
   stopWaiting() { this.notices.stopWaiting(); }
@@ -152,10 +150,7 @@ export class TerminalView extends TouchTerminal {
   }
 
   transportLost() {
-    this.closeTerminalTools();
     this.pendingUrl = undefined;
-    this.interaction?.cancel();
-    this.setRevealPhase('pending');
     this.attachment.transportLost();
   }
 
@@ -193,7 +188,7 @@ export class TerminalView extends TouchTerminal {
 
   terminate({ then } = {}) {
     if (this.attachment.terminate(then)) {
-      this.s.setWaiting(t('terminal.closing'));
+      this.notices.showStatus(t('terminal.closing'));
       this.s.updateRemoteControls();
     }
   }

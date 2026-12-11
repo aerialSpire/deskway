@@ -1,3 +1,4 @@
+import { drawLinkStatus } from '../../views/computer-status.js';
 import { closeDialogs, dialogOpen } from '../../views/page-dialogs.js';
 import { h, svg } from '../../dom.js';
 import { computerIcon, ICONS } from '../../ui/controls.js';
@@ -53,10 +54,11 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
     })),
     h('div', { class: 'terminal-portrait-switch-footer' }, menuSeparator(),
       item(t('terminal.window_new'), () => start(row.computer, groupOf(row)?.id), {
-        leading: svg(ICONS.plus), disabled: !row || computerOf(row)?.state.state !== 'ready',
+        leading: svg(ICONS.plus), disabled: !row || computerOf(row)?.status.state !== 'ready',
       })),
   ], { ...menuOptions, className: menuOptions.className + ' terminal-portrait-switch-menu' });
-  const header = pageBar({ class: 'terminal-portrait-title', leading: barBack(back), title: identity, trailing: [switcher.el, menu.el] });
+  const linkStatus = h('span', { class: 'tool-link-status', role: 'status' });
+  const header = pageBar({ class: 'terminal-portrait-title', leading: barBack(back), title: identity, trailing: [linkStatus, switcher.el, menu.el] });
   const bar = new FloatingBar({ el: header, panelOpen: () => !!hasMenu() });
   for (const dropdown of [menu, switcher]) dropdown.el.querySelector('[role="menu"]').addEventListener('beforetoggle', (event) => {
     if (event.newState === 'closed') bar.hideSoon(1500);
@@ -94,6 +96,7 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
     header.hidden = bar.tab.hidden = !terminal;
     if (terminal) {
       const host = computerOf(row);
+      drawLinkStatus(linkStatus, host, () => source.link(host.id).retry());
       const group = groupOf(row);
       identity.replaceChildren(programIcon(row), h('span', {},
         h('bdi', { class: 'tip-text' }, titleOf(row)),

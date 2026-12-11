@@ -83,7 +83,7 @@ export class TouchTerminal {
     return this.terminalVisible && this.options.searchable() && this.emulator?.buffer.active.type === 'normal';
   }
   get composeContext() {
-    if (this.terminalVisible && !this.options.blocked()) return this.options.context();
+    if (this.terminalVisible) return this.options.context();
   }
   get imagesSupported() { return this.options.imageAccess(); }
   get imageDropSurface() { return this.el; }
@@ -376,7 +376,9 @@ export class TouchTerminal {
       if (!this.options.blocked()) this.options.terminal.send(encoder.encode(text));
     });
     emulator.onBinary((text) => {
-      if (!this.options.blocked()) this.options.terminal.send(Uint8Array.from(text, (char) => char.charCodeAt(0)));
+      if (!this.options.blocked()) {
+        this.options.terminal.send(Uint8Array.from(text, (char) => char.charCodeAt(0)), { printable: false });
+      }
     });
     this.useTouch(touch);
     emulator.onScroll(() => this.options.scrolled?.());

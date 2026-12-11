@@ -17,24 +17,18 @@ import { LANGS, currentLang, setLanguage, t, agoText } from '../i18n.js';
 import { CAPS, PROTOCOL_VERSION } from '../proto.js';
 import { state, backTo, render } from '../state.js';
 import { aiNames, allAiNames } from '../ui/ai-names.js';
-import { latency } from './vitals.js';
+import { computerState, latency, statusFor, statusMark } from './computer-status.js';
+import { pageComputers } from '../terminals/computers.js';
 
 export const needsComputerUpdate = (d) => d.version && d.version < PROTOCOL_VERSION;
 
-export const statusOf = (d) => {
-  const { text, dot } = presenceOf(d);
-  return { text: needsComputerUpdate(d) ? `${text} · ${computerUpdateText(d.name)}` : text, dot };
-};
-
-const presenceOf = (d) => {
-  if (d.key_status === 'sign_in_again') return { text: t('session.signInAgain'), dot: 'warn' };
-  if (!d.online) return { text: d.last_seen ? t('status.offlineSince', { ago: agoText(d.last_seen) }) : t('status.offline'), dot: '' };
-  // An AI client works beside whoever holds the computer: said too, never someone to take over from.
+export const statusOf = (d, status = statusFor(pageComputers, d)) => {
+  const ready = status.state === 'ready';
+  const warn = ['failed', 'locked', 'blocked'].includes(status.state);
   const ai = aiUsing(d);
-  const also = ai ? ` · ${ai}` : '';
-  // Someone or something controlling the computer is the accent (docs/design.md, Status).
-  if (d.controller) return { text: holderText(d.controller) + also, dot: 'accent' };
-  return { text: ai ? `${t('status.online')} · ${ai}` : t('status.online'), dot: ai ? 'accent' : 'ok' };
+  const holder = d.controller && holderText(d.controller);
+  const text = [computerState(status, d), holder, ai].filter(Boolean).join(' · ');
+  return { text, dot: warn ? 'warn' : ready ? (ai || holder ? 'accent' : 'ok') : '' };
 };
 
 // This computer: the computer this browser runs on (here.js); null for any other.
@@ -58,15 +52,37 @@ export const aiUsing = (d) => {
 // name; still connecting or in control.
 const holderText = (c) => t(c.connecting ? 'status.connecting' : 'status.controlledBy', { name: c.name });
 
-export const statusLine = (d) => {
-  const { text, dot } = presenceOf(d);
-  const roundTrip = latency(d);
-  return h('div', { class: 'computer-status' },
-    h('div', { class: 'status' },
-      h('span', { class: `dot ${dot}`, 'aria-hidden': 'true' }),
-      h('span', { class: 'presence', title: d.online ? allAiNames(aiSessions(d)) : '' }, roundTrip ? `${text} ·` : text),
+const statusUpdates = new WeakMap();
+
+export function refreshComputerStatuses() {
+  for (const label of $app.querySelectorAll('[data-computer-status]')) statusUpdates.get(label)?.();
+}
+
+export function bindComputerStatus(label, device, draw) {
+  label.setAttribute('data-computer-status', '');
+  let previous;
+  const update = () => {
+    const status = statusFor(pageComputers, device);
+    if (previous === status) return;
+    previous = status;
+    draw(status, statusOf(device, status));
+  };
+  statusUpdates.set(label, update);
+  update();
+  return label;
+}
+
+export const statusLine = (d, onLabel) => {
+  const line = h('div', { class: 'computer-status' });
+  return bindComputerStatus(line, d, (status, { text, dot }) => {
+    const roundTrip = latency(status);
+    line.replaceChildren(h('div', { class: 'status' },
+      statusMark(status, d) ?? h('span', { class: `dot ${dot}`, 'aria-hidden': 'true' }),
+      h('span', { class: 'presence', title: allAiNames(aiSessions(d)) }, text),
       roundTrip,
       d.app ? h('span', { class: 'ver' }, `v${d.app}`) : null));
+    onLabel?.(text);
+  });
 };
 
 // The same controls stay mounted when the system caption is turned on or off.

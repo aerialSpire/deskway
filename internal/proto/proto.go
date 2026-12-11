@@ -30,7 +30,7 @@ const (
 	TypeICE             = "ice"              // a session's ICE configuration, or a refresh request before an ICE restart
 	TypeWatch           = "watch"            // browser -> server: overview open or closed
 	TypeThumbs          = "thumbs"           // server -> host: capture previews and optionally sample vitals
-	TypeVitals          = "vitals"           // host -> server: requested load and latency
+	TypeVitals          = "vitals"           // host -> server: requested load
 	TypeThumb           = "thumb"            // host -> browser, via server
 	TypeStatus          = "status"           // host -> server: the session holding it, its displays
 	TypeHostRevocation  = "host-revocation"
@@ -152,7 +152,6 @@ type Vitals struct {
 	CPU    float64     `json:"cpu"`
 	Memory Usage       `json:"memory"`
 	Disks  []DiskUsage `json:"disks"`
-	RTT    *uint64     `json:"rtt,omitempty"`
 }
 
 // The states of AiView.
@@ -217,18 +216,18 @@ type Hello struct {
 
 // Msg is the single signaling envelope.
 type Msg struct {
-	Type       string          `json:"type"`
-	Version    int             `json:"version,omitempty"` // hello
-	Caps       []string        `json:"caps,omitempty"`    // hello
-	Tools      []string        `json:"tools,omitempty"`   // a host's hello: the AI tools it carries out
-	App        string          `json:"app,omitempty"`     // host hello
-	Machine    *Machine        `json:"machine,omitempty"` // host hello
-	Vitals     bool            `json:"vitals,omitempty"`  // thumbs: request load and latency
-	CPU        *float64        `json:"cpu,omitempty"`     // vitals
-	Memory     *Usage          `json:"memory,omitempty"`  // vitals
-	Disks      *[]DiskUsage    `json:"disks,omitempty"`   // vitals, including an empty list
-	RTT        *uint64         `json:"rtt,omitempty"`     // vitals
-	Build      string          `json:"build,omitempty"`   // hello, to browsers
+	Type    string       `json:"type"`
+	Version int          `json:"version,omitempty"` // hello
+	Caps    []string     `json:"caps,omitempty"`    // hello
+	Tools   []string     `json:"tools,omitempty"`   // a host's hello: the AI tools it carries out
+	App     string       `json:"app,omitempty"`     // host hello
+	Machine *Machine     `json:"machine,omitempty"` // host hello
+	Vitals  bool         `json:"vitals,omitempty"`  // thumbs: request load
+	CPU     *float64     `json:"cpu,omitempty"`     // vitals
+	Memory  *Usage       `json:"memory,omitempty"`  // vitals
+	Disks   *[]DiskUsage `json:"disks,omitempty"`   // vitals, including an empty list
+
+	Build      string          `json:"build,omitempty"` // hello, to browsers
 	Session    string          `json:"session,omitempty"`
 	Device     string          `json:"device,omitempty"`
 	Epoch      *int            `json:"epoch,omitempty"` // ICE, offer, restart, answer: a pointer, so 0 is sent

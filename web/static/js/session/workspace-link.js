@@ -3,29 +3,24 @@ import { Connection } from './connection.js';
 import { standardMethod } from './connection-methods.js';
 import { ConnectionStats } from './connection-stats.js';
 import { WorkspaceChannel } from './workspace-channel.js';
-import { endStates, retryDelay, workspaceState } from './workspace-state.js';
-import { StallWatch } from './stall-watch.js';
+import { busy, pathHealth, pathProgress, retryable, retryDelay, sameStatus, TIMING, workspaceStatus } from './workspace-state.js';
 
 export const supportsWorkspace = (device) => !!device.caps?.includes(CAPS.WORKSPACE);
 export const supportsLink = (device) => supportsWorkspace(device) || !!device.caps?.includes(CAPS.DESK);
-const UNUSED_MS = 120_000;
 
 export class WorkspaceLink {
-  constructor({ device, deps, reconnect = true, onChange = () => {}, onEnd = () => {}, onOffer }) {
-    Object.assign(this, { device, deps, reconnect, onChange, onEnd, onOffer });
+  constructor({ device, deps, reconnect = true, onOffer }) {
+    Object.assign(this, { device, deps, reconnect, onOffer });
     this.page = `+${deps.pageHandle()}`;
     this.attempt = 0;
-    this.state = this.readState();
+    this.status = this.readStatus();
     this.deskState = 'closed';
     this.listeners = new Map();
     this.tracks = new Map();
     this.uses = 0;
     this.terminalInputs = new Set();
     this.stats = new ConnectionStats(() => this.deskState === 'open' ? this.statsMode?.() : null,
-      (sample, health) => {
-        this.watchStall(health);
-        this.emit('stats', { sample, health });
-      }, deps.timers);
+      (sample, reading) => this.sample(sample, reading), deps.timers);
   }
 
   on(event, handler) {
@@ -47,7 +42,8 @@ export class WorkspaceLink {
 
   use() {
     this.uses++;
-    this.start();
+    if (this.status.state === 'failed') this.retry();
+    else this.start();
     this.armIdle();
     return () => { this.uses--; this.armIdle(); };
   }
@@ -56,7 +52,7 @@ export class WorkspaceLink {
     this.deps.timers.clear(this.idleTimer);
     this.idleTimer = undefined;
     if (!this.kept && !this.uses && this.running) {
-      this.idleTimer = this.deps.timers.set(() => this.stop(), UNUSED_MS);
+      this.idleTimer = this.deps.timers.set(() => this.stop(), TIMING.unused);
     }
   }
 
@@ -71,59 +67,118 @@ export class WorkspaceLink {
     this.clearRetry();
     this.armIdle();
     this.connection?.end(reason);
+    this.publish();
   }
 
   updateDevice(device) {
-    const online = this.device.online;
+    const wasOnline = this.device.online;
     this.device = device;
     if (!device.online) this.clearRetry();
-    else if (!online && this.running && !this.connection && this.canRetry) this.connect();
-    this.publish();
+    else if (!wasOnline && (this.endReason === 'offline' || this.canRetry)) {
+      this.attempt = 0;
+      this.endReason = undefined;
+    }
+    if (this.running && !this.connection && !this.timer && !this.endReason) this.connect();
+    this.syncTransport();
   }
 
   retry() {
     if (!this.running) return;
     if (this.connection) {
-      if (this.connection.state === 'recovering') void this.connection.restart();
+      if (this.connection.state === 'recovering') this.connection.recover();
       return;
     }
     this.clearRetry();
-    this.endReason = undefined;
     this.attempt = 0;
-    if (this.device.online) this.connect();
-    else this.publish();
+    if (this.endReason !== 'offline') this.endReason = undefined;
+    this.connect();
+    this.publish();
   }
 
-  readState() {
-    if (!this.running && this.device.online) return { state: 'unavailable' };
-    return workspaceState({ online: this.device.online, connection: this.connection?.state,
-      end: this.endReason, access: this.channel?.access, retrying: this.attempt > 0 });
+  readStatus() {
+    return workspaceStatus({ device: this.device, running: this.running, connection: this.connection?.state,
+      end: this.endReason, access: this.channel?.access ?? (!supportsWorkspace(this.device) && this.channel?.caps ? {} : null),
+      retrying: this.timer != null || (!this.endReason && this.attempt > 0 && !this.connection?.established), health: this.health });
   }
 
-  publish(list) {
-    const state = this.readState();
-    const previous = this.state;
-    if (previous?.state === state.state && previous.reason === state.reason && previous.account === state.account && !list) return;
-    this.state = state;
-    this.onChange(this, list);
+  publish() {
+    const status = this.readStatus();
+    if (busy(status) && status.state !== this.status.state) {
+      if (this.pendingStatus === status.state) return;
+      this.clearPublish();
+      this.pendingStatus = status.state;
+      this.statusTimer = this.deps.timers.set(() => {
+        this.pendingStatus = undefined;
+        this.setStatus(this.readStatus());
+      }, TIMING.showBusy);
+      return;
+    }
+    this.clearPublish();
+    this.setStatus(status);
+  }
+
+  clearPublish() {
+    this.deps.timers.clear(this.statusTimer);
+    this.pendingStatus = undefined;
+  }
+
+  setStatus(status) {
+    if (sameStatus(status, this.status)) return;
+    this.status = status;
+    this.emit('status', status);
+  }
+
+  get active() { return this.device.online && this.connection?.state === 'active'; }
+  get ready() { return this.active && this.channel?.allowed; }
+
+  syncTransport() {
+    const active = this.active;
+    if (active && !this.hidden) this.stats.start(this.connection.pc);
+    else this.stats.stop();
+    if (active !== this.transportActive) {
+      this.transportActive = active;
+      if (!active) this.probe = undefined;
+      this.emit('transport', active);
+    }
+    this.publish();
+  }
+
+  setHidden(hidden) {
+    this.hidden = hidden;
+    if (hidden) this.probe = undefined;
+    this.syncTransport();
+  }
+
+  networkChanged() {
+    if (!this.running || !this.device.online || this.hidden) return;
+    if (this.timer != null) {
+      this.retry();
+    } else if (this.active) {
+      if (this.probe !== undefined) return;
+      this.probe = this.deps.timers.now() + TIMING.wakeProbe;
+      this.stats.checkAfter(TIMING.wakeProbe);
+    } else if (this.connection?.state === 'recovering') {
+      this.connection.recover();
+    }
   }
 
   connect() {
-    this.endReason = undefined;
+    if (this.endReason || !this.device.online || !supportsLink(this.device) || this.readStatus().state === 'blocked') return;
+    this.progress = this.health = undefined;
     const connection = this.connection = new Connection({ id: this.deps.randomId(), device: this.device,
       page: this.page, deps: this.deps });
-    this.stall = new StallWatch();
-    this.desktopInputBuffered = this.desktopProgress = 0;
     this.sentStrategy = standardMethod.rate;
     const channel = this.channel = new WorkspaceChannel(connection, { workspace: supportsWorkspace(this.device), notify: (event, value) => {
       if (event === 'hello') {
-        this.attempt = 0;
         this.page = `=${this.page.slice(1)}`;
         this.sendRateStrategy();
         this.syncDesk();
       }
       if (event === Control.TERMINAL_SEND_OFFER) this.onOffer?.(value);
-      if (event === 'access' || event === 'list') this.publish(event === 'list' ? value : undefined);
+      if (event === 'access' || event === 'hello') {
+        if (channel.access || !supportsWorkspace(this.device)) this.attempt = 0;
+        this.publish();
+      }
       this.emit('workspace', { event, value });
     } });
     channel.watchTerminalInput = (terminal) => {
@@ -141,24 +196,14 @@ export class WorkspaceLink {
       this.emit('track', event);
     }).on('method', () => {
       this.sendRateStrategy();
-      if (connection.state === 'active') {
-        this.stats.stop();
-        this.stats.start(connection.pc);
-      }
       this.emit('method');
-    }).on('state', ({ state, cause }) => {
+    }).on('state', ({ state }) => {
       if (state === 'active') {
         channel.hello();
-        this.stats.start(connection.pc);
         this.syncDesk();
-      } else {
-        this.stats.stop();
-        this.stall.clear();
       }
-      this.publish();
-      this.emit('state', { state, cause });
+      this.syncTransport();
     }).on('ended', (result) => {
-      this.stats.stop();
       this.tracks.clear();
       this.connection = this.channel = undefined;
       this.deskRequest = undefined;
@@ -169,19 +214,19 @@ export class WorkspaceLink {
         this.endReason = 'gone';
       }
       this.scheduleRetry();
-      this.publish();
-      this.onEnd(result);
       this.emit('ended', result);
+      this.syncTransport();
     });
     void connection.start().catch(() => connection.end('failed'));
   }
 
-  get canRetry() { return !this.endReason || (this.reconnect && ['reconnecting', 'offline'].includes(endStates[this.endReason])); }
+  get canRetry() { return this.reconnect && retryable(this.endReason); }
 
   scheduleRetry() {
     if (!this.running || !this.canRetry || !this.device.online) return;
     this.timer = this.deps.timers.set(() => {
       this.timer = undefined;
+      this.endReason = undefined;
       this.connect();
     }, retryDelay(this.attempt++));
   }
@@ -236,31 +281,20 @@ export class WorkspaceLink {
         && this.channel.send({ t: Control.RATE_STRATEGY, strategy })) this.sentStrategy = strategy;
   }
 
-  noteDesktopInput(before) {
-    this.desktopInputProgress(before);
-    this.desktopInputBuffered = this.connection.channels.input.bufferedAmount;
-  }
-
-  desktopInputProgress(buffered) {
-    if (this.desktopInputBuffered > buffered) this.desktopProgress += this.desktopInputBuffered - buffered;
-    this.desktopInputBuffered = Math.min(this.desktopInputBuffered, buffered || 0);
-  }
-
-  watchStall({ now, received, estimate, unmet }) {
-    const connection = this.connection;
-    if (!connection) return;
-    const desktop = this.deskState === 'open' && !!this.deskWanted;
-    const input = connection.channels?.input;
-    const inputs = [];
-    this.desktopInputProgress(input?.bufferedAmount);
-    if (desktop && this.desktopInputBuffered > 0) inputs.push({ id: input, progress: this.desktopProgress });
-    for (const terminal of this.terminalInputs) {
-      if (terminal.running && terminal.inputQueued > terminal.inputAcknowledged) inputs.push({ id: terminal, progress: terminal.inputAcknowledged });
+  sample(sample, { now, started, transport, received }) {
+    const progress = this.progress = pathProgress(this.progress, transport, now);
+    const pendingSince = Math.min(...[...this.terminalInputs].map((terminal) => terminal.inputPendingSince ?? Infinity));
+    this.health = pathHealth(this.health, { route: transport.pair ? sample.path.route : undefined, rtt: sample.current.rtt,
+      progress, pendingSince }, now);
+    if (this.probe !== undefined && started >= this.probe - TIMING.wakeProbe && (progress.advanced || started >= this.probe)) {
+      this.probe = undefined;
+      if (!progress.advanced) {
+        this.connection.recover();
+        return;
+      }
     }
-    const action = this.stall.update({ now, active: connection.state === 'active', hidden: globalThis.document?.hidden,
-      desktop, inputs, received, estimate, unmet });
-    if (action === 'reprobe') this.channel.send({ t: Control.REPROBE });
-    if (action === 'restart') void connection.restart().catch(() => connection.end('failed'));
+    this.publish();
+    this.emit('stats', { sample, received });
   }
 
   unlock(password) { return this.channel?.request(Control.WORKSPACE_UNLOCK, { password }) ?? Promise.resolve(null); }

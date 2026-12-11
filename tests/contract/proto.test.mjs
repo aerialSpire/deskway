@@ -137,8 +137,6 @@ test('device lists accept vitals and AI sessions', () => {
   const stats = object(def.types.Vitals.fields, false);
   const current = { ...device, version: proto.PROTOCOL_VERSION, app: '0.1.3', machine: object(def.types.Machine.fields, true) };
   assert.equal(check({ ...current, vitals: stats }), null);
-  assert.equal(check({ ...current, vitals: { ...stats, rtt: 0 } }), null);
-  assert.notEqual(check({ ...current, vitals: { ...stats, rtt: '12' } }), null);
   const ai = { state: 'on', admin: false, ts: 1 };
   const sessions = ['Claude', 'Cursor', 'Codex', 'Assistant'].map((name, i) => ({ name, since: i + 1 }));
   for (const count of [0, 1, 2, 4]) {

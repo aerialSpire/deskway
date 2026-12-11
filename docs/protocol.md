@@ -89,14 +89,14 @@ least 30 seconds old. The same check applies when a host sends its hello. The se
 `thumbs {on:true}` at most once every 30 seconds on a host connection. It adds `vitals:true`
 for hosts with the capability. A headless host with that capability answers with vitals alone.
 
-The host sends `vitals {cpu, memory, disks, rtt?}`. CPU is a percentage rounded to one decimal
+The host sends `vitals {cpu, memory, disks}`. CPU is a percentage rounded to one decimal
 place. Memory is `{used,total}` in bytes, and each disk is `{name,used,total,system?}`, with
 capacities in bytes and the name taken from its mount point or drive letter. The host marks
-the operating system's disk with `system:true`. The optional `rtt` is the latest
-host-to-server WebSocket keepalive round trip in milliseconds. It first appears after the host
-receives a matching pong. The server accepts one valid sample per request, includes it in
+the operating system's disk with `system:true`. The server accepts one valid sample per request, includes it in
 `devices`, and sends the updated list to watching browsers of the account. Going offline
 clears the sample, previews, and request cooldown.
+
+The browser measures round trips to the computer locally from WebRTC statistics.
 
 ## The computer you are using
 

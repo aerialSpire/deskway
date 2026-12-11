@@ -24,13 +24,11 @@
 //
 // With a missing login key or a failed answer proof the page ends its attempt.
 import { Control, Signal, REASONS } from '../proto.js';
+import { TIMING } from './workspace-state.js';
 import { connections } from './connections.js';
 import { connectionMethod, connectionMethods, standardMethod } from './connection-methods.js';
 
-// 30 s to connect (from the challenge) and 30 s to recover (from entering recovering), the same
-// on both ends.
-export const DEADLINE_MS = 30000;
-const ICE_REFRESH_MS = 1000;
+export const DEADLINE_MS = TIMING.deadline;
 
 const OWN_REASONS = { forged: 'auth' };
 
@@ -238,7 +236,7 @@ export class Connection {
         this.refresh = null;
         resolve(ice);
       };
-      const timeout = this.deps.timers.set(() => done(null), ICE_REFRESH_MS);
+      const timeout = this.deps.timers.set(() => done(null), TIMING.iceRefresh);
       this.refresh = { epoch, done };
       this.send({ type: Signal.ICE, session: this.id, epoch });
     });
@@ -385,15 +383,21 @@ export class Connection {
       this.deps.timers.clear(this.timer);
       this.setState('active');
     } else if ((st === 'disconnected' || st === 'failed') && this.state === 'active') {
-      this.arm();
-      this.recoveryRestarts = 0;
-      this.setState('recovering');
-      this.restart();
+      this.recover();
     } else if (st === 'failed' && this.state === 'recovering') {
       if (this.answered) this.restart();
     } else if (st === 'failed') {
       this.end('failed');
     }
+  }
+
+  recover() {
+    if (this.state === 'active') {
+      this.arm();
+      this.recoveryRestarts = 0;
+      this.setState('recovering');
+    }
+    if (this.state === 'recovering') void this.restart().catch(() => this.end('failed'));
   }
 
   // A new socket: a session the server has answered for is attached to it; one it has not

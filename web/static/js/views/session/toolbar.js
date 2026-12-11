@@ -1,10 +1,12 @@
 // One set of session controls, docked beneath the system caption or floating over the picture.
 import { $dialogs } from '../../page-roots.js';
 import { h, svg } from '../../dom.js';
-import { computerIcon, ICONS } from '../../ui/controls.js';
+import { computerIcon, ICONS, spinner } from '../../ui/controls.js';
 import { aiNames, allAiNames } from '../../ui/ai-names.js';
 import { aiSessions, aiUsing } from '../common.js';
-import { currentLang, t } from '../../i18n.js';
+import { computerState, latencyText } from '../computer-status.js';
+import { busy } from '../../session/workspace-state.js';
+import { t } from '../../i18n.js';
 import { FloatingBar } from '../../ui/floating-bar.js';
 import { toolButton } from '../../ui/tool-button.js';
 
@@ -21,15 +23,16 @@ export class Toolbar {
     this.builders = {};
     this.openPanelHooks = {};
     this.buttons = {};
-    this.routeText = h('span', {}, t('route.connecting'));
+    this.routeText = h('span', { 'aria-live': 'polite' });
     this.latency = h('span', { class: 'tool-latency', hidden: true });
     this.routeDot = h('span', { class: 'dot', 'aria-hidden': 'true' });
+    this.routeSpinner = h('span', { 'aria-hidden': 'true', hidden: true }, spinner());
     this.routeArrow = svg(ICONS.chevron);
     this.routeArrow.setAttribute('hidden', '');
     this.routeButton = toolButton({
-      class: 'picker', disabled: true, 'aria-expanded': 'false', 'aria-label': t('route.connecting'),
-      'aria-controls': 'connection-details', onclick: () => this.togglePanel('connection'),
-    }, this.routeDot, this.routeText, this.latency, this.routeArrow);
+      class: 'picker', disabled: true, 'aria-expanded': 'false',
+      'aria-controls': 'connection-details', onclick: () => s.link.status.state === 'failed' ? s.link.retry() : this.togglePanel('connection'),
+    }, this.routeDot, this.routeSpinner, this.routeText, this.latency, this.routeArrow);
     this.inputStatus = h('span', { class: 'tag tool-sending', role: 'status', 'data-terminal-sending': true, hidden: true }, t('terminal.sending'));
     this.panels = h('div', { class: 'panels' });
     this.fullBtn = toolButton({ 'aria-pressed': 'false', onclick: () => this.toggleFullscreen() }, t('tb.full'));
@@ -334,22 +337,22 @@ export class Toolbar {
     }
   }
 
-  route(kind, hasDetails = false, rtt) {
-    const latency = rtt != null ? `· ${rtt.toLocaleString(currentLang(), { maximumFractionDigits: 0 })} ms` : '';
+  route(status) {
+    const details = status.state === 'ready';
+    const retry = status.state === 'failed';
+    const label = details && status.route ? t(`route.${status.route}`) : computerState(status, this.s.device);
+    const text = details ? latencyText(status) : '';
+    const latency = text ? `· ${text}` : '';
     this.latency.toggleAttribute('hidden', !latency);
-    const changed = this.latency.textContent !== latency;
     setText(this.latency, latency);
-    const label = t(`route.${kind}`);
-    if (this.routeText.textContent === label && this.routeButton.disabled === !hasDetails) {
-      if (changed && this.visible) this.fit();
-      return;
-    }
-    if (!hasDetails && this.panelKind === 'connection') this.closePanel(this.s.stage);
-    this.routeText.textContent = label;
-    this.routeDot.className = kind === 'connecting' ? 'dot' : kind === 'reconnecting' ? 'dot warn' : 'dot ok';
-    this.routeButton.disabled = !hasDetails;
-    this.routeArrow.toggleAttribute('hidden', !hasDetails);
-    this.routeButton.setAttribute('aria-label', hasDetails ? t('connectionDetails.open', { route: label }) : label);
+    setText(this.routeText, label);
+    if (!details && this.panelKind === 'connection') this.closePanel(this.s.stage);
+    this.routeSpinner.hidden = !busy(status);
+    this.routeDot.hidden = busy(status);
+    this.routeDot.className = `dot ${status.stale ? '' : details ? 'ok' : retry || status.state === 'blocked' ? 'warn' : ''}`;
+    this.routeButton.disabled = !(details || retry);
+    this.routeArrow.toggleAttribute('hidden', !details);
+    this.routeButton.setAttribute('aria-label', details ? t('connectionDetails.open', { route: label }) : label);
     if (this.visible) this.fit();
   }
 

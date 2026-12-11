@@ -6,11 +6,11 @@ import { launch, assertTypingFocus } from './harness.mjs';
 import { CAPS, PROTOCOL_VERSION } from '../../web/static/js/proto.js';
 
 const devices = [
-  { id: 'online', name: 'Online workstation', online: true, version: PROTOCOL_VERSION, app: '0.2.1', vitals: { rtt: 24 } },
-  { id: 'offline', name: 'Offline workstation', online: false, version: PROTOCOL_VERSION, app: '0.2.1', last_seen: Math.floor(Date.now() / 1000) - 185, vitals: { rtt: 24 } },
-  { id: 'update', name: 'Update available', online: true, version: PROTOCOL_VERSION - 1, app: '0.1.3', vitals: { rtt: 96 } },
+  { id: 'online', name: 'Online workstation', online: true, version: PROTOCOL_VERSION, app: '0.2.1' },
+  { id: 'offline', name: 'Offline workstation', online: false, version: PROTOCOL_VERSION, app: '0.2.1', last_seen: Math.floor(Date.now() / 1000) - 185 },
+  { id: 'update', name: 'Update available', online: true, version: PROTOCOL_VERSION - 1, app: '0.1.3' },
   { id: 'held', name: 'Shared workstation', online: true, version: PROTOCOL_VERSION, app: '0.2.1',
-    vitals: { rtt: 180 }, controller: { name: '跨地區協作工作站 '.repeat(16), connecting: false } },
+    controller: { name: '跨地區協作工作站 '.repeat(16), connecting: false } },
 ];
 
 test('browser sign-in and main pages keep focus in typing places', async (t) => {
@@ -257,8 +257,8 @@ test('computer cards keep status on one line and replace stale latency when offl
     return { presence: presence.textContent, version: version.textContent, latency: row.querySelector('.lat')?.textContent ?? null,
       sameLine: presence.getBoundingClientRect().top === version.getBoundingClientRect().top };
   })()`);
-  assert.deepEqual(await status(), { presence: words('status.online') + ' ·', version: 'v0.2.1',
-    latency: words('vitals.ms', { rtt: 24 }), sameLine: true });
+  assert.deepEqual(await status(), { presence: words('status.idle'), version: 'v0.2.1',
+    latency: null, sameLine: true });
   await showDevices([{ ...devices[0], online: false, last_seen: Math.floor(Date.now() / 1000) - 185 }, ...devices.slice(1)]);
   assert.deepEqual(await status(), { presence: words('status.offlineSince', { ago: words('time.minutes.other', { n: 3 }) }),
     version: 'v0.2.1', latency: null, sameLine: true });

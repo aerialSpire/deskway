@@ -6,7 +6,7 @@ import { api, signedOut } from '../net.js';
 import { probeRelay } from '../relay-check.js';
 import { state, setView } from '../state.js';
 import { dialog, gotIt, nameDialog } from '../views/page-dialogs.js';
-import { pageHead, statusOf } from './common.js';
+import { pageHead } from './common.js';
 import { dropdown, menuSeparator } from '../ui/menu.js';
 import { accountMenu } from './account.js';
 
@@ -102,7 +102,7 @@ function row(relay) {
     menuSeparator(),
     item(t('common.remove'), () => remove(relay), { danger: true }),
   ]);
-  return listRow({ icon: ICONS.globe, name: relay.name, sub: `${relay.public_ip}:${relay.port} · ${statusOf(relay).text}`, end: menu.el });
+  return listRow({ icon: ICONS.globe, name: relay.name, sub: `${relay.public_ip}:${relay.port} · ${t(relay.online ? 'status.online' : 'status.offline')}`, end: menu.el });
 }
 
 async function addRelay(e) {

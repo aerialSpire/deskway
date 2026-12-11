@@ -12,7 +12,7 @@ export function firstLayout(rows) {
 export function terminalTargets({ computer, group, scope, computers }) {
   const named = group == null ? computer : terminalIdentity(group)?.computer;
   const target = group == null ? computer ?? scope : named;
-  return computers.filter(({ id, state }) => (state.state === 'ready' || (state.state === 'locked' && id === named)) &&
+  return computers.filter(({ id, status }) => (status.state === 'ready' || (status.state === 'locked' && id === named)) &&
     ((group == null && target == null) || target === id));
 }
 

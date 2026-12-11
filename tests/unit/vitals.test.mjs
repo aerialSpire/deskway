@@ -10,6 +10,7 @@ globalThis.document = {
     tag, children: [], attrs: {},
     setAttribute(key, value) { this.attrs[key] = value; },
     append(child) { this.children.push(child); },
+    replaceChildren(...children) { this.children = children; },
     get textContent() { return this.children.map((child) => child.textContent ?? child).join(''); },
   }),
 };
@@ -18,7 +19,8 @@ globalThis.fetch = async (url) => ({
   ok: true, json: () => JSON.parse(readFileSync(url, 'utf8')),
 });
 const { setLanguage } = await import('../../web/static/js/i18n.js');
-const { statusLine, thumbFor } = await import('../../web/static/js/views/common.js');
+const { statusLine } = await import('../../web/static/js/views/common.js');
+const { latency } = await import('../../web/static/js/views/computer-status.js');
 const { vitalsBars } = await import('../../web/static/js/views/vitals.js');
 await setLanguage('en');
 
@@ -37,21 +39,19 @@ const device = {
 
 test('status shows app version and measured latency, with four signal levels', () => {
   for (const [rtt, bars] of [[0, 4], [29, 4], [30, 3], [79, 3], [80, 2], [149, 2], [150, 1]]) {
-    const { children: [, presence, latency, version] } = statusLine({ ...device, vitals: { rtt } }).children[0];
-    assert.equal(presence.textContent, 'Online ·');
-    assert.equal(latency.textContent, rtt ? `${rtt} ms` : '<1 ms');
-    assert.equal(latency.children[0].children.length, 4);
-    assert.equal(latency.children[0].children.filter((bar) => bar.className === 'on').length, bars);
-    assert.equal(version.textContent, 'v0.1.3');
+    const readout = latency({ state: 'ready', rtt, bars });
+    assert.equal(readout.textContent, rtt ? `${rtt} ms` : '<1 ms');
+    assert.equal(readout.children[0].children.length, 4);
+    assert.equal(readout.children[0].children.filter((bar) => bar.className === 'on').length, bars);
   }
-  const offline = { ...device, online: false, vitals: { ...device.vitals, rtt: 12 } };
-  const legacy = { online: true, version: 5 };
+  const offline = { ...device, online: false };
+  assert.equal(latency({ state: 'offline' }), null);
+  const idle = { online: true };
   for (const [computer, expected] of [
     [offline, ['', 'Offline', 'v0.1.3']],
-    [legacy, ['', 'Online']],
-    [device, ['', 'Online', 'v0.1.3']],
+    [idle, ['', 'Not connected']],
   ]) assert.deepEqual(statusLine(computer).children[0].children.map((node) => node.textContent), expected);
-  assert.equal(thumbFor(legacy).textContent, '');
+  assert.equal(latency({ state: 'ready', stale: true }).textContent, '');
 });
 
 test('gauges stay hidden without vitals support or while waiting for an online sample', () => {

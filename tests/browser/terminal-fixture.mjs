@@ -50,9 +50,8 @@ const attach = params.has('attach');
 // the actual view, emulator and keyboard, with the same elements and styles as the session.
 const s = {
   root, stage, stack, device, connected: true,
-  link: { deskState: 'closed' },
+  link: { deskState: 'closed', get ready() { return s.connected && s.control?.allowed; } },
   get caps() { return this.control.caps; }, currentView: 'terminal',
-  notice: stack.firstElementChild, waiting: null,
   get blocked() { return this.content.blocked; },
   hasCap: Session.prototype.hasCap,
   send: (message) => { control.push(message); return true; },
@@ -68,10 +67,6 @@ const s = {
   updateRemoteControls: Session.prototype.updateRemoteControls,
   remoteControlsReady: Session.prototype.remoteControlsReady,
   firstContent: Session.prototype.firstContent,
-  setWaiting: Session.prototype.setWaiting,
-  placeNotice: Session.prototype.placeNotice,
-  showNotice: Session.prototype.showNotice,
-  ready: Session.prototype.ready,
   note: Session.prototype.note,
   layout: Session.prototype.layout,
   onHello: Session.prototype.onHello,
