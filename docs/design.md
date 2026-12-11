@@ -252,7 +252,9 @@ On failure the host pane offers Retry and Close.
 The **Terminal** button on the computers page shows its icon and label in landscape and its icon
 in portrait. The controller tool keeps its computer picker to the left of the tab strip. The
 button shows an attention dot when a terminal on another computer is waiting. The expanded
-sidebar shows a heading for each computer when **All computers** is selected. In a pane heading,
+sidebar shows a heading for each computer when **All computers** is selected.
+Its button starts a terminal there. For a locked computer the new tab asks for the password first; for one
+that cannot be reached the button is disabled. In a pane heading,
 the computer appears before the shell. The group disappears below 480 px and the shell below 380 px.
 When more than one computer can take an unscoped action, the native dialog lists ready computers as
 dense rows. It marks and focuses the suggested computer, scrolls long lists within the dialog,

@@ -1030,16 +1030,15 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .terminal-portrait-identity small { color: var(--quiet); font-size: var(--fs-caption); }
 .terminal-portrait-identity small > svg { width: var(--s3); height: var(--s3); margin-inline-end: var(--s1); vertical-align: middle; }
 .terminal-portrait-title > .dropdown { flex: none; }
-.terminal-portrait-switch {
-  --tab-icon-step: calc(var(--h-mini) / 2 + 2px);
-  --btn-pad: calc((var(--h-control) - var(--h-mini)) / 2 - 1px);
-  max-inline-size: calc(var(--h-control) + 3 * var(--tab-icon-step));
-}
+/* The capsule fits its circles; the button around it is the target. */
+.terminal-portrait-switch { --tab-icon-step: 5px; --btn-pad: var(--s1); }
+.terminal-portrait-switch .tab-icons { padding: calc(var(--s1) / 2); border: 1px solid var(--line-strong); border-radius: var(--r-capsule); background: var(--surface); }
+.terminal-portrait-switch[aria-expanded="true"] .tab-icons { border-color: var(--accent); }
 .terminal-portrait-switch .tab-icons > .tab-icon-tile { border-radius: 50%; }
 .terminal-portrait-switch-menu > .menu-item > span:not(.sidebar-app-icon) { flex: 1; min-width: 0; }
 .terminal-portrait-switch-footer { position: sticky; bottom: 0; z-index: 1; display: flow-root; background: var(--surface); }
 .terminal-portrait-switch-footer > .menu-item { display: flex; align-items: center; gap: var(--s3); }
-.terminal-portrait-switch-footer > .menu-item > svg { flex: none; width: var(--s4); height: var(--s4); }
+.terminal-portrait-switch-footer > .menu-item > svg { flex: none; width: var(--h-inline-icon); height: var(--s4); }
 
 .terminal-tool[data-layout="portrait"] .shell-files {
   position: absolute; z-index: 20; inset: 0; margin: 0; border: 0; border-radius: 0; --shell-card-base-fill: var(--surface); --shadow-shell-card: none;

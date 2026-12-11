@@ -190,7 +190,8 @@ test('new terminals can target ready computers in scope or the computer named by
     [{ scope: 'a', computer: 'b' }, ['b']],
     [{ scope: 'a', group: 'invalid' }, []],
     [{ scope: 'off' }, []],
-    [{ scope: null, computer: 'locked' }, []],
+    [{ scope: null, computer: 'locked' }, ['locked']],
+    [{ scope: 'locked' }, []],
     [{ scope: null, computers: computers.slice(1) }, ['b']],
     [{ scope: null, computers: computers.slice(2) }, []],
   ]) {

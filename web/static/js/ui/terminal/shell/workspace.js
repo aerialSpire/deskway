@@ -59,7 +59,7 @@ export function shellWorkspace({ source, env }) {
   const sidebar = terminalSidebar({
     source, root, signal, scope: env.sidebar, extraItems: env.terminalItems, hitRegions, holdPaneWidth: (held) => deck.holdPaneWidth(held), ask, save, preferences: () => prefs,
     onViewChange: () => settings.renderSidebar(), focusedId: () => focused()?.id, cards, dragCard,
-    open: (group) => open({ group }), select: selectGroupTerminal,
+    open, select: selectGroupTerminal,
     drag: (event, id) => drag.startSidebar(event, id),
   });
   const tabs = terminalTabs({
@@ -203,7 +203,7 @@ export function shellWorkspace({ source, env }) {
       panes.set(id, pane);
       created.delete(previous);
       if (!status(id)) created.add(id);
-      pending = undefined;
+      if (pending === pane) pending = undefined;
       change(previous === null ? { ...pane.target, type: 'open', id }
         : { type: 'replace-pane', id: previous, replacement: id });
       reconcile();
@@ -263,10 +263,12 @@ export function shellWorkspace({ source, env }) {
     if (pane.provisional) created.delete(pane.id);
   }
 
+  // One terminal opens at a time. A pane waiting for its computer's password does not count.
+  const opening = () => pending && !pending.blocked;
   function open({ direction, pane = focused(), group, computer } = {}) {
-    if (!source.rows || pending) return;
+    if (!source.rows || opening()) return;
     function start(computer) {
-      if (!source.rows || pending || (direction && pane?.closed)) return;
+      if (!source.rows || opening() || (direction && pane?.closed)) return;
       if (direction && zoom.pane !== undefined) { zoom.clear(); render(); }
       const tab = pane ? paneTab(layout, pane.id) : selected();
       const target = { tab: tab?.id, focus: pane?.id ?? tab?.focus, direction, group, computer };

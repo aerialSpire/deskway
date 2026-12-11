@@ -333,7 +333,7 @@ test('the portrait switcher orders terminals by selection and opens a terminal i
   await ready('Check logs');
   assert.deepEqual(await page.eval(iconNames), ['shell']);
   assert.equal(await page.eval(`(() => {
-    const { width, height } = document.querySelector(${lit(button)}).getBoundingClientRect();
+    const { width, height } = document.querySelector(${lit(button + ' .tab-icons')}).getBoundingClientRect();
     return width === height;
   })()`), true, 'one terminal has a circular switcher');
   assert.deepEqual(page.errors, []);
@@ -359,24 +359,23 @@ test('the portrait switcher fits the browser and installed title bars at 360 px'
       const actions = button.parentElement.nextElementSibling.querySelector('button');
       const stack = [...button.querySelectorAll('.tab-icon-tile')];
       const box = button.getBoundingClientRect();
+      const capsule = button.querySelector('.tab-icons');
+      const { width, height } = capsule.getBoundingClientRect();
       const rects = stack.map((tile) => tile.getBoundingClientRect());
-      const art = stack.map((tile) => tile.firstElementChild.getBoundingClientRect());
-      const exposed = art.slice(1).map((rect, i) => (rect.right - Math.max(rect.left, rects[i].right)) / rect.width);
-      return { label: button.ariaLabel, height: box.height, width: box.width,
-        capsule: parseFloat(getComputedStyle(button).borderRadius) >= box.height / 2 && getComputedStyle(button).borderTopWidth === '1px',
+      return { label: button.ariaLabel, height: box.height, size: [width, height],
+        capsule: parseFloat(getComputedStyle(capsule).borderRadius) >= height / 2 && getComputedStyle(capsule).borderTopWidth === '1px',
         circles: stack.every((tile) => getComputedStyle(tile).borderRadius === '50%'),
-        exposed, inside: box.left >= title.getBoundingClientRect().right && box.right <= actions.getBoundingClientRect().left
+        steps: rects.slice(1).map((rect, i) => rect.left - rects[i].left), inside: box.left >= title.getBoundingClientRect().right && box.right <= actions.getBoundingClientRect().left
           && actions.getBoundingClientRect().right <= innerWidth - ${lit(installed ? 144 : 0)},
         readable: title.clientWidth >= title.scrollWidth && title.clientWidth > 0,
         nextToActions: button.parentElement.nextElementSibling.contains(actions) };
     })()`);
-    const height = installed ? 32 : 44;
     assert.equal(geometry.label, WEB_TEXTS[lang]['terminal.portrait.switchTerminal'], context);
-    assert.equal(geometry.height, height, context);
-    assert.equal(geometry.width, height + 42, context);
+    assert.equal(geometry.height, installed ? 32 : 44, context);
+    assert.deepEqual(geometry.size, [45, 30], context);
+    assert.deepEqual(geometry.steps, [5, 5, 5], context);
     assert.equal(geometry.capsule && geometry.circles && geometry.inside && geometry.readable && geometry.nextToActions, true,
       `${context} ${JSON.stringify(geometry)}`);
-    assert.ok(geometry.exposed.every((fraction) => fraction >= .5), `${context} ${geometry.exposed}`);
     assert.deepEqual(page.errors, []);
   }
 });

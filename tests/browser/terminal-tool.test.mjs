@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { keyboardOf } from '../browser-input.mjs';
-import { centre, LANGS, lit, tap, WEB_TEXTS } from '../e2e/harness.mjs';
+import { centre, hover, LANGS, lit, tap, WEB_TEXTS } from '../e2e/harness.mjs';
 import { launch, overlay, capture, activate, visible, emulateTitleBar, insets } from './harness.mjs';
 
 async function titleTextCentres(page, selectors) {
@@ -16,6 +16,44 @@ async function titleTextCentres(page, selectors) {
     return top + height / 2;
   })`);
 }
+
+test("a computer's sidebar heading starts a terminal there, after its password when it is locked", { timeout: 45000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await loadTerminalTool('zh-Hans');
+  await page.until(visible('.pane .xterm'), 'first terminal');
+  const heading = (id) => `#group-sidebar [data-computer-heading=${id}]`;
+  const add = (id) => heading(id) + ' button';
+  const tabs = () => page.eval('document.querySelectorAll(".tab").length');
+  const opened = (id) => page.eval(`controllerShell.events.filter(([host, event]) => host === ${lit(id)} && event.t === 'open' && event.new).length`);
+  const shown = (id) => page.eval(`getComputedStyle(document.querySelector(${lit(heading(id) + ' .group-sidebar-heading-actions')})).opacity`);
+  await hover(page, '#panes');
+  assert.equal(await shown('first'), '0');
+  await hover(page, heading('first') + ' bdi');
+  assert.equal(await shown('first'), '1');
+  await capture(page, 'computer-heading');
+  let [count, starts] = [await tabs(), await opened('first')];
+  await page.eval(`document.querySelector(${lit(add('first'))}).click()`);
+  await page.until(`document.querySelectorAll('.tab').length === ${count + 1}`, 'a tab on the first computer');
+  assert.equal(await opened('first'), starts + 1);
+
+  await page.eval('controllerShell.online("second", false)');
+  await page.until(`document.querySelector(${lit(add('second'))}).disabled`, 'offline computer cannot start one');
+  await page.eval('controllerShell.online("second", true)');
+  await page.until(`!document.querySelector(${lit(add('second'))}).disabled`, 'computer is back');
+  await page.eval('controllerShell.lock("second")');
+  await page.until(`document.querySelector(${lit(heading('second') + ' small')})`, 'locked computer says so');
+  [count, starts] = [await tabs(), await opened('second')];
+  await page.eval(`document.querySelector(${lit(add('second'))}).click()`);
+  const field = '.pane.focused .workspace-access:not([hidden]) input[type=password]';
+  await page.until(visible(field), 'the new tab asks for the password');
+  assert.deepEqual([await tabs(), await opened('second')], [count + 1, starts]);
+  await page.eval(`(() => { const field = document.querySelector(${lit(field)}); field.value = 'fixture'; field.form.requestSubmit(); })()`);
+  await page.until(`controllerShell.events.filter(([host, event]) => host === 'second' && event.t === 'open' && event.new).length === ${starts + 1}`,
+    'the terminal starts in the same tab');
+  assert.equal(await tabs(), count + 1);
+  assert.deepEqual(page.errors, []);
+});
 
 test('host and controller Shell components have the same effective styles in both themes', { timeout: 120000 }, async (t) => {
   const { page, loadShell, loadTerminalTool } = await launch(t);

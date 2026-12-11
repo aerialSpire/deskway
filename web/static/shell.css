@@ -375,7 +375,7 @@ html:has(.shell-view) { color-scheme: light; }
 .group-sidebar-heading-actions .terminal-group-count { font-size: inherit; line-height: var(--lh-tight); }
 .group-sidebar-heading-actions .terminal-group-count[title] { color: var(--warn); }
 .group-sidebar-heading-actions .terminal-group-alerts { display: none; }
-:where(:root:not([data-touch])) .group-sidebar-header:not([data-folded], :hover, :focus-within) .group-sidebar-heading-actions {
+:where(:root:not([data-touch])) :is(.group-sidebar-header:not([data-folded]), .shell-computer-heading):not(:hover, :focus-within) .group-sidebar-heading-actions {
   opacity: 0; pointer-events: none;
 }
 .group-sidebar-body { display: grid; grid-template-rows: 1fr; }
@@ -755,15 +755,17 @@ html:has(.shell-view) { color-scheme: light; }
 .shell-picker-menu [data-away], .group-sidebar-row[data-away] { opacity: .6; }
 .shell-computer-heading {
   display: flex; align-items: center; gap: var(--s2); min-height: var(--h-compact);
-  margin-block-start: var(--s2); padding-inline: var(--s2); font-size: var(--fs-small);
+  margin-block-start: var(--s2); padding-inline: var(--s2) var(--sidebar-action-inset); font-size: var(--fs-small);
 }
 .shell-computer-heading:first-child { margin-block-start: 0; }
 .shell-computer-heading > bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.shell-computer-heading > small { margin-inline-start: auto; color: var(--quiet); font-size: var(--fs-caption); }
+.shell-computer-heading > small { color: var(--quiet); font-size: var(--fs-caption); }
+.shell-computer-heading > :nth-child(3) { margin-inline-start: auto; }
+.shell-computer-icon { display: flex; }
 /* The drawing starts 2px inside its box: what is drawn, not the box, stands in line with the names below. */
-.shell-computer-heading > svg, .terminal-portrait-computer-icon { margin-inline-start: -2px; }
+.shell-computer-icon, .terminal-portrait-computer-icon { margin-inline-start: -2px; }
 .sidebar-compact .shell-computer-heading { justify-content: center; padding: 0; }
-.sidebar-compact .shell-computer-heading > svg { margin-inline-start: 0; }
+.sidebar-compact .shell-computer-icon { margin-inline-start: 0; }
 /* A pane's computer, then its shell: two tags alike, the computer's text the brighter one. */
 .pane-computer {
   display: inline-flex; align-items: center; gap: calc(var(--s1) / 2); max-width: 30%; margin-inline-start: auto;
@@ -956,9 +958,10 @@ html:has(.shell-view) { color-scheme: light; }
 }
 .terminal-portrait-picture > span { display: grid; place-items: center; gap: var(--s2); padding: var(--s2); font-size: var(--fs-caption); }
 .terminal-portrait-caption { display: flex; align-items: center; gap: var(--s2); min-width: 0; padding-inline: calc(var(--s1) / 2); text-align: start; font-size: var(--fs-item); }
-.terminal-portrait-caption .sidebar-app-icon { width: var(--h-inline-icon); height: var(--h-inline-icon); --row-fill: var(--ground); }
-.terminal-portrait-caption .sidebar-badge { width: 10px; height: 10px; }
-.terminal-portrait-caption .sidebar-badge :is(svg, .terminal-progress) { width: 6px; height: 6px; }
+:is(.terminal-portrait-caption, .terminal-portrait-switch-menu) .sidebar-app-icon { width: var(--h-inline-icon); height: var(--h-inline-icon); }
+.terminal-portrait-caption .sidebar-app-icon { --row-fill: var(--ground); }
+:is(.terminal-portrait-caption, .terminal-portrait-switch-menu) .sidebar-badge { width: 10px; height: 10px; }
+:is(.terminal-portrait-caption, .terminal-portrait-switch-menu) .sidebar-badge :is(svg, .terminal-progress) { width: 6px; height: 6px; }
 .terminal-portrait-overview-footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2);
   padding: var(--s2) var(--s3) max(var(--s2), env(safe-area-inset-bottom) - var(--s3));
 }

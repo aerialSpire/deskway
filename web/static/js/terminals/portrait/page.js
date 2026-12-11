@@ -45,7 +45,7 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
   ], menuOptions);
   const icons = terminalIconStack({ max: 4 });
   const switchLabel = t('terminal.portrait.switchTerminal');
-  const switchButton = h('button', { class: 'btn capsule terminal-portrait-switch', type: 'button', 'data-keyboard-focus': true,
+  const switchButton = h('button', { class: 'btn text plain terminal-portrait-switch', type: 'button', 'data-keyboard-focus': true,
     'aria-label': switchLabel, title: switchLabel }, icons.el);
   const switcher = dropdown('portrait-switch', switchButton, (item) => [
     ...switchRows().map((entry) => item(h('bdi', { class: 'tip-text' }, titleOf(entry)), () => select(entry), {

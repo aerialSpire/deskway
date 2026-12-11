@@ -420,7 +420,7 @@ button { cursor: pointer; }
 .btn.capsule[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 .btn.text.page-dot { background: transparent; }
 /* An icon that answers with its colour alone: its whole size stays the target, without a block behind it. */
-.btn.icon.plain:is(:enabled, :enabled:active, [aria-expanded="true"]) { background: transparent; }
+.btn.plain:is(:enabled, :enabled:active, [aria-expanded="true"]) { background: transparent; }
 :where(:root:not([data-touch])) .btn.icon.plain:enabled:hover { background: transparent; color: var(--ink); }
 .btn.icon.plain:is(:enabled:active, [aria-expanded="true"]:not(.terminal-group-toggle)) { color: var(--accent); }
 

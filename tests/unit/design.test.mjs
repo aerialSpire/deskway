@@ -136,6 +136,7 @@ const BOXES = new Map(Object.entries({
   'terminal-summary': 'the terminal summary’s detail label in the sidebar and previews',
   'sidebar-badge': 'the state glyph on a Shell sidebar application icon',
   'terminal-portrait-pill': 'the portrait terminal tool’s floating controls',
+  'terminal-portrait-switch': 'the capsule of program icons in the portrait terminal title',
   'terminal-portrait-picture': 'a terminal’s last screen in the portrait overview',
   'terminal-portrait-page-dot': 'the group pages in the portrait overview',
   'tab-icon-tile': 'the application icon in the Shell tab strip and overflow menu',

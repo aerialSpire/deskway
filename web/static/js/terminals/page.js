@@ -209,6 +209,11 @@ export function mountTerminals({ account, observe, deps }) {
       pane?.terminal.attached ? item(t('terminal.putBack'), release) : null, endItem(row, item)];
   }
 
+  const computerHeading = (computer) => ({
+    name: computer.name, icon: computerIcon(computer),
+    note: computer.state.state === 'ready' ? '' : computerState(computer.state),
+    canStart: terminalTargets({ computer: computer.id, computers: source.computers }).length > 0,
+  });
   const paneLayers = new WeakMap();
   const workspace = shellWorkspace({ source, env: {
     chrome, root, settings, fonts: [], mac: CONTROLLER_MAC, webgl: true,
@@ -246,12 +251,7 @@ export function mountTerminals({ account, observe, deps }) {
       canCreate: canOpen,
       chooseComputer: (run) => chooseComputer({ creatingGroup: true, run }),
       partitions: (rows, groups) => sidebarScope(selection, source.computers, rows, groups).map((partition) => ({
-        ...partition, heading: selection === null ? (el, expanded) => {
-          const computer = getComputer(partition.id);
-          el.replaceChildren(...[svg(computerIcon(computer)), expanded && h('bdi', {}, computer.name),
-            expanded && computer.state.state !== 'ready' && h('small', {}, computerState(computer.state))].filter(Boolean));
-          el.title = computer.name;
-        } : null,
+        ...partition, heading: selection === null ? computerHeading(getComputer(partition.id)) : null,
       })),
     },
     text: { take: takeQuestion },

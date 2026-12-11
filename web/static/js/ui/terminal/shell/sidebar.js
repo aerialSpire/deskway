@@ -9,7 +9,7 @@ import { dialogClose, showDialog } from '../../confirmation.js';
 import { dragDivider } from '../../split-divider.js';
 import { sidebarDrop } from './drag.js';
 import { inlineRename } from './title.js';
-import { keyedViews, setAttr, setText, syncChildLists } from '../../dom-update.js';
+import { keyedViews, setAttr, setText, syncChildLists, syncChildren } from '../../dom-update.js';
 import { groupActions, groupCounts, groupHeader, groupHeaderName, groupSections, groupToggle, terminalStatus, terminalStatuses, toggleFold } from '../terminal-groups.js';
 
 const DEFAULT_WIDTH = 240;
@@ -50,7 +50,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
   });
   const controls = [create, mode, density, toggle];
   sidebar.querySelector('.group-sidebar-footer').append(...controls);
-  const computerViews = keyedViews((id) => ({ el: h('div', { class: 'shell-computer-heading', 'data-computer-heading': id }) }));
+  const computerViews = keyedViews(createComputer);
   const rowViews = keyedViews(createRow);
   const groupViews = keyedViews(createGroup);
   const statusViews = keyedViews((id) => createSection(id, 'status', 'collapsedStatuses'));
@@ -344,10 +344,28 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     return { el, header, body, members, label, control };
   }
 
+  function createComputer(computer) {
+    let drawn;
+    const icon = h('span', { class: 'shell-computer-icon' });
+    const name = h('bdi'), note = h('small');
+    const add = iconButton(svg(ICONS.newTerminal), { size: 'compact', 'data-keyboard-focus': true, onclick: () => open({ computer }) });
+    const tools = h('div', { class: 'group-sidebar-heading-actions' }, add);
+    const el = h('div', { class: 'shell-computer-heading', 'data-computer-heading': computer }, icon);
+    return { el, update(heading, expanded) {
+      if (drawn !== heading.icon) { drawn = heading.icon; icon.replaceChildren(svg(drawn)); }
+      setText(name, heading.name);
+      setText(note, heading.note);
+      setAttr(el, 'title', heading.name);
+      for (const label of ['aria-label', 'title']) setAttr(add, label, t('terminal.groupNewTerminal'));
+      setAttr(add, 'disabled', heading.canStart ? null : '');
+      syncChildren(el, [icon, expanded && name, expanded && heading.note && note, expanded && tools]);
+    } };
+  }
+
   function createGroup(id) {
     const view = createSection(id, 'group', 'foldedGroups');
     const counts = groupCounts(h, t);
-    const add = iconButton(svg(ICONS.newTerminal), { size: 'compact', 'data-keyboard-focus': true, onclick: () => open(id) });
+    const add = iconButton(svg(ICONS.newTerminal), { size: 'compact', 'data-keyboard-focus': true, onclick: () => open({ group: id }) });
     const tools = h('div', { class: 'group-sidebar-heading-actions' }, counts.el, add);
     view.header.append(tools);
     const menu = withMenu(view.header, 'sidebar-group:' + id, (...args) => sidebarActions(view.group.computer).section(view.group)(...args),
@@ -497,9 +515,9 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     const parts = partitions();
     const headings = computerViews(parts.filter(({ heading }) => heading).map(({ id }) => id));
     const presented = parts.map((partition) => {
-      const heading = headings.get(partition.id)?.el;
-      if (heading) partition.heading(heading, expanded);
-      return { ...partition, heading, rows: cards.describe(partition.rows.filter(({ group }) => group !== undefined)) };
+      const heading = headings.get(partition.id);
+      heading?.update(partition.heading, expanded);
+      return { ...partition, heading: heading?.el, rows: cards.describe(partition.rows.filter(({ group }) => group !== undefined)) };
     });
     const nodes = rowViews(presented.flatMap(({ rows }) => rows.map(({ id }) => id)));
     const state = { expanded, selected: focusedId(), singleLine: expanded && prefs.groupSidebarSingleLine };

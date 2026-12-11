@@ -8,9 +8,11 @@ export function firstLayout(rows) {
   return row ? reduceLayout(emptyLayout(), { type: 'open', id: row.id }) : emptyLayout();
 }
 
+// A locked computer is a target only when it is named: its pane asks for the password first.
 export function terminalTargets({ computer, group, scope, computers }) {
-  const target = group == null ? computer ?? scope : terminalIdentity(group)?.computer;
-  return computers.filter(({ id, state }) => state.state === 'ready' &&
+  const named = group == null ? computer : terminalIdentity(group)?.computer;
+  const target = group == null ? computer ?? scope : named;
+  return computers.filter(({ id, state }) => (state.state === 'ready' || (state.state === 'locked' && id === named)) &&
     ((group == null && target == null) || target === id));
 }
 
