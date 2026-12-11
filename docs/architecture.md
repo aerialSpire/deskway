@@ -326,9 +326,13 @@ holder was the window at the computer. The registry drops a shell,
 its jobs and its replay when it closes,
 and drops all of them when the host stops or its workspace user changes. The signaling
 host processes queued workspace transitions before judging offers. A lock detaches local
-panes and pauses each browser session's workspace until it has an unlock permit for the
-signed-in user. The workspace checks the live console state before attached output, input
-and filesystem calls. Linux has no workspace lock.
+panes and pauses a browser's workspace until the terminal registry holds a verified unlock
+for its authenticated login. The registry keeps unlocks in memory for the current lock and
+workspace user, shares them across pages and connections of the login, and clears them on
+workspace transitions, loss of login authority, remote access off, or host stop. Duplicate
+lock reports keep the same workspace revision. A password check can complete only against
+the same revision, admitted session and live locked sign-in. The workspace checks the live
+console state before attached output, input and filesystem calls. Linux has no workspace lock.
 
 - Windows uses WTS session notifications for console lock and sign-in changes. The user worker
   checks for secure prompts when activity begins and every 100 ms while it is answering a
@@ -348,9 +352,9 @@ and filesystem calls. Linux has no workspace lock.
   workspace access. A marked lock requires a password at `CGSSessionScreenLockedTime`, or
   immediately if the time is absent. A one-shot timer rechecks the screen at the deadline.
   Wake and system clock changes recheck it and reschedule the timer. Invalid lock values
-  make access fail closed. Real lock notifications revoke existing unlocks even if the
-  screen has opened again. `kCGSSessionOnConsoleKey` reports whether the app's session is on
-  the console. Switching away locks access to that app's workspace. Logging out stops the
+  make access fail closed. Lock and unlock notifications preserve transitions even when the
+  screen has changed again. `kCGSSessionOnConsoleKey` reports whether the app's session is on
+  the console. Switching away leaves that app without a workspace user. Logging out stops the
   app and its workspace. These checks are independent of capture.
 
 The Linux host keeps its state in `$XDG_STATE_HOME/deskway` or `~/.local/state/deskway`.

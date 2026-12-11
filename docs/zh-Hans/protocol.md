@@ -18,7 +18,7 @@ AI 客户端以 P-256 签名证明其身份。电脑检查对应的授权和本�
 
 仅使用数据通道的浏览器请求建立工作区会话。电脑最多接受八个，第九个会收到 `full`。同一登录和页面标识可替换原会话，带 `force` 的请求会收到 `forbidden`。`status` 的 `holder`、`ai_session` 和 `workspaces` 分别标识桌面会话、AI 会话和工作区会话。服务器为报告中的会话恢复路由，并结束报告中不再出现的会话。设备列表的 `controller` 只显示桌面会话。
 
-统一和工作区会话均使用 `workspace-access`、`workspace-unlock` 和 `workspace-unlock-result`。验证系统密码只解锁发起请求的会话。浏览器可用 `terminal-rename{id, name}` 为可列出的终端改名，或用 `terminal-seen{id}` 清除自己连接的终端的提醒。
+统一和工作区会话均使用 `workspace-access`、`workspace-unlock` 和 `workspace-unlock-result`。系统密码验证成功后，主机为本次锁屏及当前电脑用户记住已验证的浏览器登录。该登录的其他页面和重连会收到可用的工作区状态。主机只在内存中保存验证结果。实际验证密码时才写入审计记录。浏览器可用 `terminal-rename{id, name}` 为可列出的终端改名，或用 `terminal-seen{id}` 清除自己连接的终端的提醒。
 
 ## 终端分组
 

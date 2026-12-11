@@ -145,14 +145,19 @@ window expires.
 A locked Windows console or Mac desktop admits workspace sessions. Unified and workspace
 sessions keep their peer connections when the computer locks. Terminal and Files show a workspace
 access card, and a unified session offers a return to Desktop. Shells and their jobs keep running.
-Verifying the signed-in user's password in the card grants access to that session alone.
+Verifying the signed-in user's password grants access to every page and reconnection of the
+same authenticated browser login for that lock. A session without a login ID uses only its own
+verification. The host forgets the verification when the computer unlocks, the workspace user
+changes or signs out, or the host stops. Revoking a browser login withdraws its access, including
+on signaling reconnect. Changing the Deskway account password revokes the previous logins.
+Turning off remote access withdraws workspace access for every login.
 Unlocking the computer locally restores access to its workspace. Paused transfers resume at
 the receiver's recorded offset. Linux has no workspace lock.
 
 On Windows, sign-out and fast user switching end the previous user's shells and discard their
 transfer record. While the console is temporarily detached, Deskway reports the retained sign-in
-as locked. When nobody is signed in, the card says so and offers Desktop. A Mac reports its
-workspace as locked while fast user switching takes the host app's session off the console.
+as locked. When nobody is signed in, the card says so and offers Desktop. A Mac reports no
+workspace user while fast user switching takes the host app's session off the console.
 Logging out of macOS ends the host and its workspace. Before login the Mac appears offline.
 Auto-lock follows the end of a desk session. In view-only mode, a data-only offer is
 refused and the unified workspace card explains why Terminal and Files are unavailable.
@@ -368,7 +373,7 @@ are written `tests/e2e/area.test.mjs::"check"`.
 | W1 | Two workspace sessions open two terminals each and one takes a terminal | the other attachments stay open | `session::data::tests::two_workspace_sessions_hold_two_terminals_each_and_take_only_one` |
 | W2 | A browser takes the desk seat | workspace sessions stay admitted | `signal::tests::a_takeover_ends_the_holder_and_the_status_waits_for_its_goodbye` |
 | W3 | The host panel disconnects a workspace session | only that session ends, without auto-lock | `signal::tests::workspace_disconnection_leaves_the_other_page_and_never_locks` |
-| W4 | A browser verifies the operating system password while the workspace is locked | only that session can use Terminal and Files | `session::terminal::registry::tests::a_locked_workspace_unlock_is_per_session_and_sign_in` |
+| W4 | A browser verifies the operating system password while the workspace is locked | the same browser login can use Terminal and Files across pages and reconnects during that lock. Unlocking, changing or losing the workspace user, stopping the host, revoking the login or turning off remote access ends the verification | `session::terminal::registry::tests::a_locked_workspace_unlock_follows_the_login_and_current_lock`, `signal::tests::reconnect_reconciles_workspace_unlocks_before_key_sync` |
 | W5 | The host stops naming a workspace session in status | only the missing live session ends | `signaling_test.go::TestAttachAfterAServerRestart` |
 | B1 | **Disconnect** / back | `end{left}`; ends at once; back ends only its own session | `connection.test.mjs::"B1 A13 ending here…"`; e2e `takeover.test.mjs::"B1 going back ends the session"`, `"back after take-back keeps the new session"` |
 | B2 | Tab closed / app killed | `end{left}` if it can; otherwise the host ends it when consent fails (about 30 s) | `peer::state::tests::no_recovery_by_the_deadline_ends_failed_on_the_channel_and_through_the_server` (the host's side; the page's `pagehide` is `leave()`, as B1) |

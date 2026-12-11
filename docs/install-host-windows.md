@@ -99,7 +99,8 @@ Open **Terminal** on the computer’s page to choose a running shell or start on
 During a session, open the [session panel](overview.md#session-panel) to choose a terminal or
 switch views. See [Terminal](overview.md#terminal) for shell selection and the starting folder.
 While Windows is locked, open Terminal or Files and enter the signed-in Windows account’s
-password. The screen stays locked and access applies to the current browser session. Use
+password. The screen stays locked. This device can reconnect with the same Deskway login
+without entering the password again until Windows is unlocked. Use
 the desktop to dismiss a secure prompt or unlock Windows itself.
 Kept terminals continue to run while the screen is locked. Signing out or changing Windows
 users ends their terminals. Interrupted uploads can resume on the same browser page.

@@ -76,6 +76,8 @@ tab or app window.
 
 The computer's status explains a refusal. When a computer is locked and the account is
 available, enter its sign-in password to use Terminal and Files while the desktop stays locked.
+The password check applies to all pages and reconnections with the same Deskway login on this
+device until the computer is unlocked.
 On macOS, a screen saver restricts access when the system starts requiring a password.
 
 The tool chooses a landscape or portrait layout when the window opens. The choice stays with

@@ -18,7 +18,7 @@ AI 用戶端使用 P-256 簽章證明身分。電腦會檢查對應授權和本�
 
 只有資料通道的瀏覽器請求會建立工作區工作階段。電腦最多接受八個，第九個會收到 `full`。相同登入和頁面識別碼可取代原有工作階段，帶有 `force` 的請求會收到 `forbidden`。`status` 的 `holder`、`ai_session` 和 `workspaces` 分別列出桌面、AI 及工作區工作階段。伺服器為清單中的工作階段恢復路由，並結束清單中已移除的工作階段。裝置清單的 `controller` 只顯示桌面工作階段。
 
-整合與工作區工作階段共用 `workspace-access`、`workspace-unlock` 和 `workspace-unlock-result`。驗證系統密碼只會解鎖送出請求的工作階段。瀏覽器可用 `terminal-rename{id, name}` 重新命名清單中的終端機，也可用 `terminal-seen{id}` 清除目前連線所持有終端機的通知。
+整合與工作區工作階段共用 `workspace-access`、`workspace-unlock` 和 `workspace-unlock-result`。系統密碼驗證成功後，主機會在這次鎖定期間為目前的電腦使用者記住已驗證的瀏覽器登入。該登入的其他頁面和重新連線會收到工作區可用的狀態。主機只在記憶體中保留驗證結果。實際驗證密碼時才會寫入稽核紀錄。瀏覽器可用 `terminal-rename{id, name}` 重新命名清單中的終端機，也可用 `terminal-seen{id}` 清除目前連線所持有終端機的通知。
 
 ## 終端機群組
 

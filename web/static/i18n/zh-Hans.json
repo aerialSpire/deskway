@@ -72,7 +72,7 @@
   "detail.offline": "电脑离线，上线后自动显示画面",
   "detail.stale": "与服务器的连接中断，正在重新连接。",
   "workspace.locked": "电脑已锁屏",
-  "workspace.lockedText": "输入这台电脑的登录密码，即可使用终端和文件。电脑屏幕仍保持锁定。",
+  "workspace.lockedText": "输入这台电脑的登录密码，即可使用终端和文件。电脑解锁前，本设备无需再次验证。电脑屏幕仍保持锁定。",
   "workspace.password": "{account} 的登录密码",
   "workspace.confirm": "确定",
   "workspace.desktop": "去桌面解锁",

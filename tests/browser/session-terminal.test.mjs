@@ -440,6 +440,7 @@ test('desktop-first workspace access changes on the same connection', { timeout:
   await page.until("fixture.launchSession.caps?.has('workspace')", 'unified desktop hello');
   await selectTerminal('[data-session-item=workspace-access]');
   assert.match(await read(), /Computer locked.*Local User/);
+  assert.match(await read(), /valid on this device until the computer is unlocked\. The screen stays locked\./);
   assert.equal(await page.eval("fixture.launchChannels.has('terminal')"), false);
    await page.eval(`document.querySelector(${lit(card + ' .workspace-access-body > button')}).click()`);
   assert.equal(await page.eval("fixture.launchSession.currentView"), 'desktop');

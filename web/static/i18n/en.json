@@ -72,7 +72,7 @@
   "detail.offline": "This computer is offline. Its screen shows here once it’s back.",
   "detail.stale": "Lost the connection to the server; reconnecting.",
   "workspace.locked": "Computer locked",
-  "workspace.lockedText": "Enter the password for this computer to use Terminal and Files. The computer’s screen stays locked.",
+  "workspace.lockedText": "Enter this computer’s password to use Terminal and Files. It’s valid on this device until the computer is unlocked. The screen stays locked.",
   "workspace.password": "{account}’s sign-in password",
   "workspace.confirm": "Confirm",
   "workspace.desktop": "Unlock from Desktop",

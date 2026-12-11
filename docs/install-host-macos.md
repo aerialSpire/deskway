@@ -149,7 +149,8 @@ Open **Terminal** on the computer’s page to choose a running shell or start on
 During a session, open the [session panel](overview.md#session-panel) to choose a terminal or
 switch views. See [Terminal](overview.md#terminal) for shell selection and the starting folder.
 While the screen is locked, enter the signed-in local macOS account’s password in Terminal
-or Files to use them in the current browser session. The screen stays locked. Kept terminals
+or Files. The screen stays locked. This device can reconnect with the same Deskway login
+without entering the password again until the Mac is unlocked. Kept terminals
 continue to run, and interrupted transfers can resume on the same page. Switching users
 ends workspace access. Logging out ends the host and its terminals.
 A computer set to view only offers desktop viewing.

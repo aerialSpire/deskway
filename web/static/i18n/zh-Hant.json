@@ -72,7 +72,7 @@
   "detail.offline": "電腦離線，上線後會自動顯示畫面",
   "detail.stale": "與伺服器的連線中斷，正在重新連線。",
   "workspace.locked": "電腦已鎖定",
-  "workspace.lockedText": "輸入這台電腦的登入密碼，即可使用終端機和檔案。電腦螢幕仍會保持鎖定。",
+  "workspace.lockedText": "輸入這台電腦的登入密碼，即可使用終端機和檔案。電腦解鎖前，這部裝置無須再次驗證。電腦螢幕仍會保持鎖定。",
   "workspace.password": "{account} 的登入密碼",
   "workspace.confirm": "確定",
   "workspace.desktop": "前往桌面解鎖",

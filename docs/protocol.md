@@ -306,9 +306,11 @@ Get it here (host owns): browser -> cbreq{gen:7, format:"image"|"files", id, i?}
   `workspace-unlock-result{result, tries?, seconds?}` using `ok`, `wrong` with
   attempts left, `wait` with whole seconds left, or `unavailable`. Five failed
   verifications across the host start a five-minute cooldown. Successful verification
-  clears the failure count and lifts the lock refusal for this session and console sign-in,
-  followed by a ready workspace status. The physical desktop stays locked. Only the
-  verification outcome is recorded in the host audit log.
+  clears the failure count and lifts the lock refusal for the authenticated login during
+  the current lock and console sign-in. Its pages and reconnections receive a ready workspace
+  status. The physical desktop stays locked. The verification is held in host memory and expires
+  on screen unlock, workspace user change or sign-out, host stop, login revocation, Deskway
+  account password change, or remote access off. The audit log records actual password checks.
 
 - Pointer: `m{x, y, s}` (absolute) and `mr{dx, dy, s}` (relative, used in Pointer Lock, a
   session mode that Esc leaves) are sent on the move channel with a single increasing sequence
