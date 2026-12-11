@@ -208,7 +208,7 @@ pub(crate) fn connect(lease: Lease) -> io::Result<Connection> {
         let mut announced = false;
         let mut event = None;
         while !driver.closed() {
-            if bound.is_some() && !lease.accessible() { driver.discard_output(); break; }
+            if bound.is_some() && !lease.is_admitted() { driver.discard_output(); break; }
 
             if let Some(message) = &event {
                 let bytes = serde_json::to_vec(message).expect("pane event serializes");
@@ -224,7 +224,7 @@ pub(crate) fn connect(lease: Lease) -> io::Result<Connection> {
             if let Some(frame) = frame {
                 let pane = (!frame.binary).then(|| serde_json::from_slice::<PaneRequest>(&frame.bytes).ok()).flatten();
                 match (bound, pane) {
-                    (None, Some(PaneRequest::Bind { id, rows, cols, group })) if rows > 0 && cols > 0 && lease.accessible() => {
+                    (None, Some(PaneRequest::Bind { id, rows, cols, group })) if rows > 0 && cols > 0 && lease.is_admitted() => {
                         if let Some(id) = id {
                             if group.is_some() { break; }
                             if lease.bind(id, notify.clone()) {

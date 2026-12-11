@@ -178,10 +178,10 @@ impl Data {
         if !cx.active() || !self.authenticated() { return; }
         let live = &mut self.live;
         if live.unlocking || live.unlock_reply.is_some() { return; }
-        if self.lease.workspace_access() != Some(Reason::Locked) {
+        let Some(check) = self.lease.unlock_check() else {
             live.unlock_reply = Some(reply(UnlockResult::Unavailable));
             return;
-        }
+        };
         let (lease, own) = (self.lease.clone(), self.own.clone());
         let (unlock, audit, device) = (live.unlock.clone(), live.audit.clone(), self.lease.credential().unwrap_or_default());
         live.unlocking = std::thread::Builder::new().name("workspace-unlock".into()).spawn(move || {
@@ -190,11 +190,8 @@ impl Data {
                 at: crate::auth::unix_now(), client: &lease.name(), device: &device,
                 session: lease.id(), tool: "workspace_unlock", what, detail: String::new(), ms,
             });
-            let eligible = || lease.registered() && lease.workspace_access() == Some(Reason::Locked);
-            let (result, completed) = match lease.user() {
-                Some(user) => unlock.attempt(user, password.expose(), eligible, || lease.unlock(user)),
-                None => (reply(UnlockResult::Unavailable), false),
-            };
+            let (result, completed) = unlock.attempt(check.user, password.expose(),
+                || lease.checking_unlock(check), || lease.grant_unlock(check));
             drop(password);
             if completed {
                 if let Control::WorkspaceUnlockResult { result, .. } = &result {

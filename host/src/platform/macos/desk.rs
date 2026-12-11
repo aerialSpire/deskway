@@ -168,8 +168,7 @@ pub(crate) fn workspace_browser(control: Wake<Control>) -> (Browser, WorkspaceWa
     (browser, WorkspaceWatch::new(control))
 }
 
-#[derive(PartialEq, Eq)]
-enum WorkspaceEvent { Refresh, Lock, Resign }
+enum WorkspaceEvent { Refresh, Lock, Unlock, Resign }
 
 struct ObserverState {
     control: Wake<Control>,
@@ -195,9 +194,14 @@ define_class!(
             self.refresh(WorkspaceEvent::Refresh);
         }
 
-        #[unsafe(method(workspaceRevoked:))]
-        fn revoked(&self, _: &NSNotification) {
+        #[unsafe(method(workspaceLocked:))]
+        fn locked(&self, _: &NSNotification) {
             self.refresh(WorkspaceEvent::Lock);
+        }
+
+        #[unsafe(method(workspaceUnlocked:))]
+        fn unlocked(&self, _: &NSNotification) {
+            self.refresh(WorkspaceEvent::Unlock);
         }
 
         #[unsafe(method(workspaceResigned:))]
@@ -230,15 +234,18 @@ impl WorkspaceObserver {
                 published.timer = Some(timer);
             }
         }
-        if event == WorkspaceEvent::Resign || event == WorkspaceEvent::Lock && !matches!(lock, ScreenLock::Delayed(_)) {
-            // The screen may have unlocked by the time the run loop handles a real lock.
-            let locked = WorkspaceState { locked: true, ..next };
-            published.state = Some(locked);
-            let _ = self.ivars().control.send(Control::WorkspaceChanged(locked));
-        }
-        if published.state != Some(next) {
-            published.state = Some(next);
-            let _ = self.ivars().control.send(Control::WorkspaceChanged(next));
+        // The screen or console user may have changed again before the notification arrived.
+        let reported = match event {
+            WorkspaceEvent::Lock if next.user.is_some() && !matches!(lock, ScreenLock::Delayed(_)) => WorkspaceState { locked: true, ..next },
+            WorkspaceEvent::Unlock => WorkspaceState { locked: false, ..next },
+            WorkspaceEvent::Resign => WorkspaceState::NO_USER,
+            _ => next,
+        };
+        for state in [reported, next] {
+            if published.state != Some(state) {
+                published.state = Some(state);
+                let _ = self.ivars().control.send(Control::WorkspaceChanged(state));
+            }
         }
     }
 }
@@ -260,8 +267,7 @@ impl WorkspaceWatch {
             msg_send![super(WorkspaceObserver::alloc().set_ivars(ObserverState { control, published: Mutex::default() })), init]
         };
         let selector = sel!(workspaceChanged:);
-        let revoke = sel!(workspaceRevoked:);
-        for (name, handler) in [("com.apple.screenIsLocked", revoke), ("com.apple.screenIsUnlocked", selector)] {
+        for (name, handler) in [("com.apple.screenIsLocked", sel!(workspaceLocked:)), ("com.apple.screenIsUnlocked", sel!(workspaceUnlocked:))] {
             unsafe {
                 distributed.addObserver_selector_name_object_suspensionBehavior(
                     &observer, handler, Some(&NSString::from_str(name)), None, NSNotificationSuspensionBehavior::DeliverImmediately,

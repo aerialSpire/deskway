@@ -500,6 +500,9 @@ impl Host {
         if previous == next {
             return false;
         }
+        if let Some(terminal) = &self.terminal {
+            terminal.workspace_changed(next);
+        }
         let changed_user = previous.user.is_some() && previous.user != next.user;
         if let Some(user) = next.user {
             self.retire_sessions(Reason::UserChanged, |host, _, entry| {
@@ -512,13 +515,16 @@ impl Host {
         if changed_user {
             self.transfers.clear();
         }
+        self.wake_workspaces();
+        true
+    }
+
+    fn wake_workspaces(&self) {
         if let Some(terminal) = &self.terminal {
-            terminal.workspace_changed(next);
             for (_, entry) in self.entries().filter(|(_, entry)| terminal.contains(&entry.id)) {
                 let _ = entry.handle.send(SessionEvent::TerminalReady);
             }
         }
-        true
     }
 
     fn features(&self) -> Features {
@@ -749,6 +755,9 @@ impl Host {
             let live = if seat == Some(Seat::Ai) { &authority.grants } else { &authority.logins };
             !live.contains(&entry.controller)
         });
+        if let Some(terminal) = &self.terminal {
+            terminal.retain_unlocks(|login| authority.logins.contains(login));
+        }
         self.authority = authority;
     }
 
@@ -1285,6 +1294,8 @@ impl Host {
                     terminal.path_changed(&id, lost_at);
                 }
             }
+            #[cfg(desktop_host)]
+            SessionUpdate::WorkspaceUnlocked => self.wake_workspaces(),
             SessionUpdate::TerminalChanged => self.status_changed(),
             SessionUpdate::TerminalPresentation => self.report(),
         }
@@ -1472,6 +1483,7 @@ impl Host {
         self.pages.clear();
         self.retire_sessions(reason, |_, _, _| true);
         if let Some(terminal) = &self.terminal {
+            if reason == Reason::RemoteOff { terminal.retain_unlocks(|_| false); }
             terminal.release_reservations();
         }
         self.transfers.clear();
@@ -2196,6 +2208,39 @@ mod tests {
         http.join().unwrap();
         assert_eq!(t.host.admission_problem(), Some(Reason::SyncPending));
         assert!(t.host.authority.logins.is_empty());
+    }
+
+    #[cfg(desktop_host)]
+    #[test]
+    fn reconnect_reconciles_workspace_unlocks_before_key_sync() {
+        let locked = WorkspaceState { locked: true, ..WorkspaceState::READY };
+        let mut t = Test::with_params("reconnect-workspace-unlock", true, true,
+            Features { browser: true, ..Features::default() }, true, |p| {
+                p.browser.as_mut().unwrap().state = Arc::new(move || locked);
+            });
+        let admit = |host: &Host, id: &str, cred: &str| host.terminal.as_ref().unwrap().admit_browser(BrowserAdmission {
+            id: id.into(), name: id.into(), cred: cred.into(), page: id.into(), user: locked.user,
+        });
+        for (id, login) in [("phone", PHONE), ("laptop", "laptop")] {
+            let lease = admit(&t.host, id, login);
+            assert!(lease.grant_unlock(lease.unlock_check().unwrap()));
+            t.host.terminal.as_ref().unwrap().end(id, TerminalRelease::Lost(Instant::now()));
+        }
+
+        // The logins can change while the socket is away, even with no sessions left to retire.
+        t.host.request_key_sync();
+        t.host.on_message(&json!({ "type": "host-authority", "status": "ready", "epoch": 1, "logins": ["laptop"] }).to_string());
+        assert!(admit(&t.host, "returning phone", PHONE).unlock_check().is_some());
+        assert!(admit(&t.host, "returning laptop", "laptop").unlock_check().is_none());
+        assert!(!t.host.key_ready);
+
+        t.host.on_message(&json!({ "type": "host-authority", "status": "ready", "epoch": 2, "logins": ["laptop"] }).to_string());
+        let laptop = admit(&t.host, "after password change", "laptop");
+        assert!(laptop.grant_unlock(laptop.unlock_check().unwrap()));
+        t.host.terminal.as_ref().unwrap().end("after password change", TerminalRelease::Lost(Instant::now()));
+        t.host.set_remote_access(false);
+        t.host.set_remote_access(true);
+        assert!(admit(&t.host, "after remote access restored", "laptop").unlock_check().is_some());
     }
 
     #[test]

@@ -363,7 +363,7 @@ impl Terminal {
             }
             Ok(Msg::Resize { rows, cols }) if rows > 0 && cols > 0 => {
                 if let (Some(stream), Some(key)) = (&mut self.stream, &self.attachment) {
-                    if let Some(Err(e)) = self.lease.with_shell(key, |shell| {
+                    if let Some(Err(e)) = self.lease.with_shell(key, |shell, _| {
                         let result = stream.resize(shell, rows, cols);
                         let closed = result.is_err().then_some(Closed::Io);
                         (result, closed)
@@ -427,9 +427,9 @@ impl Terminal {
         }
         let buffered = port.buffered();
         let (Some(stream), Some(key)) = (&mut self.stream, &self.attachment) else { return Ok(false) };
-        let Some(result) = self.lease.with_shell(key, |shell| {
+        let Some(result) = self.lease.with_shell(key, |shell, accessible| {
             let result = stream.pump(shell, buffered, |binary, data| {
-                if binary && !self.lease.accessible() { return Ok(false); }
+                if binary && !accessible() { return Ok(false); }
                 Ok(port.write(binary, data).map_err(PortWrite)?)
             }).map_err(|e| match e.downcast::<PortWrite>() {
                 Ok(PortWrite(e)) => PumpError::Transport(e),
@@ -472,13 +472,13 @@ impl Terminal {
     pub(super) fn open_url_guard(&self, id: u64) -> Option<impl Fn() -> bool + Send + 'static> {
         let key = self.attachment.as_ref().filter(|key| key.terminal == id)?.clone();
         let lease = self.lease.clone();
-        Some(move || lease.is_admitted() && lease.with_shell(&key, |_| ((), None)).is_some())
+        Some(move || lease.is_admitted() && lease.with_shell(&key, |_, _| ((), None)).is_some())
     }
 
     pub(super) fn poll_send_offers(&self, cx: &mut super::Cx) -> Option<Instant> {
         let key = self.attachment.as_ref()?;
         let mut channel = cx.rtc.channel(cx.control()?)?;
-        self.lease.with_shell(key, |shell| {
+        self.lease.with_shell(key, |shell, _| {
             while let Some(paths) = shell.offers.front() {
                 let offer = Control::TerminalSendOffer { id: key.terminal, paths: paths.to_vec() };
                 let bytes = serde_json::to_vec(&offer).expect("terminal send offer serializes");

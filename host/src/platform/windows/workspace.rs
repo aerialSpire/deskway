@@ -347,6 +347,10 @@ impl WorkspaceWatch {
                 let mut next = state(in_use);
                 match session {
                     Some(WTS_SESSION_LOCK) => next.locked = true,
+                    // The desktop read may already see the next lock.
+                    Some(WTS_SESSION_UNLOCK) if next.locked && next.user.is_some() => {
+                        changed(WorkspaceState { locked: false, ..next });
+                    }
                     Some(WTS_SESSION_LOGOFF) => next = WorkspaceState::NO_USER,
                     Some(WTS_CONSOLE_DISCONNECT) if worker => next = WorkspaceState::NO_USER,
                     _ => {}

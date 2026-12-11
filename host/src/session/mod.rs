@@ -96,6 +96,8 @@ pub enum SessionUpdate {
     Ended(String),
     /// The first observed loss of the established path, cleared on ICE recovery.
     PathChanged(String, Option<Instant>),
+    #[cfg(desktop_host)]
+    WorkspaceUnlocked,
     /// The host's terminal became detached, was reattached, or ended while detached.
     TerminalChanged,
     TerminalPresentation,
