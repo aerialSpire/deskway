@@ -18,7 +18,7 @@ import { noDesktop } from './common.js';
 import { offerMessage, takeoverMessage, workspaceNotice } from './offer-message.js';
 import { CAPS } from '../proto.js';
 import { supportsUnified } from '../session/connection.js';
-import { backToPreviousPage, ownComputer, openWindow, onWindowView } from '../windows.js';
+import { ownComputer, openWindow, onWindowView, sameWindowEntry } from '../windows.js';
 import { finishOwnLaunch, nameOwnLaunch, ownLaunchActive } from '../own-launch.js';
 
 // Pressing a computer's picture (and every Retry / reconnect after an end, `again`: chosen
@@ -64,9 +64,9 @@ export function openSession(d, force, view = 'desktop', target) {
   const live = state.devices.find((x) => x.id === d.id);
   if (!offered(live || d, view)) return;
   const launching = ownLaunchActive();
-  // In a mobile app the tool already has a browser entry below this launch.
-  const sameWindowLaunch = launching && singleWindowApp();
-  const replacesLaunch = launching && (sameWindowLaunch || state.view === 'session' && history.state?.deskway === 'session');
+  // The tool already has a browser entry below a same-window launch.
+  const sameWindowLaunch = sameWindowEntry() && ownComputer === d.id && !history.state?.back;
+  const replacesLaunch = sameWindowLaunch || launching && state.view === 'session' && history.state?.deskway === 'session';
   setView('session', d.id);
   const onFirstContent = launching ? () => finishOwnLaunch(() => {
     if (currentSession() === s && !s.stage.hidden && !dialogOpen()) s.stage.focus({ preventScroll: true });
@@ -75,6 +75,7 @@ export function openSession(d, force, view = 'desktop', target) {
   setCurrentSession(s);
   // The phone's back gesture (or the browser's back button) ends this session, like “Disconnect”.
   const entry = { deskway: 'session', id: s.id, deviceId: d.id, user: state.me?.user, back: !sameWindowLaunch };
+  if (sameWindowEntry()) entry.sameWindow = true;
   if (replacesLaunch) history.replaceState(entry, '');
   else history.pushState(entry, '');
   shown = history.state;
@@ -98,7 +99,7 @@ function ended(s, end) {
   // the page can be closed; another stays, on the computer's page).
   if (end.reason === 'left' && s.device.id === ownComputer) {
     if (!singleWindowApp()) window.close();
-    else if (history.state?.id === s.id && !history.state.back && backToPreviousPage('?terminals')) return;
+    else if (history.state?.id === s.id && history.state.back === false) { history.back(); return; }
   }
   const backToDetail = () => {
     setView('detail', s.device.id);

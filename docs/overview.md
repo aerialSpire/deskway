@@ -91,8 +91,8 @@ belong to. Each computer uses its default shell from Settings. Recognized progra
 Claude Code and Codex show their icons while running, including when idle.
 
 Tap a terminal to open it. Tap its title to see the computer's terminals by group, with a preview
-for each one opened in this window. If the title hides, tap the grey tab to bring it back. The
-tool's Back controls dismiss the current menu, keyboard or Files view before returning to the list and putting the
+for each one opened in this window. If the title hides, tap the grey tab to bring it back. Back
+dismisses the current menu, keyboard or Files view before returning to the list and putting the
 terminal back. Turning the window keeps the open connection. In landscape, tapping a pane brings
 the keyboard control and touch gestures to that pane.
 

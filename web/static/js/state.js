@@ -44,7 +44,8 @@ export function observeDevices(notify) {
 // `draw()` draws the page into the app root; `leave()` releases resources owned by it.
 export function registerPage(name, draw, leave) { pages[name] = { draw, leave }; }
 
-const pageEntry = (view, id) => ({ deskway: 'page', view, id, user: state.me?.user });
+const pageEntry = (view, id) => ({ deskway: 'page', view, id, user: state.me?.user,
+  ...(history.state?.sameWindow && { sameWindow: true }) });
 const isPageEntry = (entry) => entry?.deskway === 'page';
 
 function replacePage(view, id, back) {
@@ -89,7 +90,7 @@ export function restorePage({ state: entry }) {
 // An own window advances through its overlays before leaving the page. One history entry
 // catches the browser's Back gesture, including when a transient overlay has already closed.
 export function ownWindowHistory(name, back, signal) {
-  const guard = { deskway: name, user: state.me?.user };
+  const guard = { ...history.state, deskway: name, user: state.me?.user };
   const push = () => history.pushState(guard, '');
   if (history.state?.deskway !== name) push();
   window.addEventListener('popstate', ({ state: entry }) => {

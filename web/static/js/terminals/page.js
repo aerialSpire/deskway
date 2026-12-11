@@ -6,7 +6,7 @@ import { CONTROLLER_MAC, singleWindowApp, standalone, store, windowControlsOverl
 import { gotIt, nameDialog } from '../views/page-dialogs.js';
 import { t } from '../i18n.js';
 import { observeDevices, ownWindowHistory, setView, state } from '../state.js';
-import { backToPreviousPage, openComputerWindow, pageUrl } from '../windows.js';
+import { openComputerWindow, pageUrl, sameWindowEntry } from '../windows.js';
 import { connectionDeps } from '../session/connection-deps.js';
 import { WorkspaceAccessCard } from '../ui/terminal/workspace-access.js';
 import { terminalUrl } from '../ui/terminal/terminal-interaction.js';
@@ -28,12 +28,13 @@ import { terminalInput } from './input.js';
 import { portraitPages } from './portrait/page.js';
 
 let mounted;
+const guard = 'terminal-tool';
 const reserved = /^(?:Ctrl\+(?:Tab|Digit[0-9]|Equal|Minus|Shift\+(?:Tab|Key[BCTW]|PageUp|PageDown))|Meta\+(?:Digit[0-9]|Key[DTW]|Equal|Minus|Comma|Shift\+(?:BracketLeft|BracketRight|KeyD))|Alt\+(?:ArrowLeft|ArrowRight|F4|Meta\+KeyW))$/;
 
 function closeTool() {
-  if (singleWindowApp()) {
-    if (!backToPreviousPage('')) location.replace(pageUrl());
-  } else if (window.opener) window.close();
+  // The tool's button still has the guard above its launch entry. Browser Back already popped it.
+  if (sameWindowEntry()) history.go(history.state?.deskway === guard ? -2 : -1);
+  else if (!singleWindowApp() && window.opener) window.close();
   else location.replace(pageUrl());
 }
 
@@ -323,7 +324,7 @@ export function mountTerminals({ account, observe, deps }) {
   window.visualViewport?.addEventListener('resize', viewport, { signal });
   window.visualViewport?.addEventListener('scroll', viewport, { signal });
   navigator.virtualKeyboard?.addEventListener('geometrychange', viewport, { signal });
-  if (!singleWindowApp()) ownWindowHistory('terminal-tool', portrait.back, signal);
+  ownWindowHistory(guard, portrait.back, signal);
   source.onChange(refresh);
   source.start();
   windowControlsOverlay.addEventListener('change', () => { titleStyle(); workspace.relabel(); }, { signal });

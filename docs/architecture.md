@@ -62,8 +62,7 @@ includes the computer and registry run. A group ID includes the computer and out
 screen until the link returns. Putting a terminal back releases its attachment. The portrait
 overview reads open panes' emulator buffers and caches pictures of put-back panes while their
 terminal remains listed. The Files view uses the terminal's connection in
-either orientation. The tool's Back controls dismiss one overlay or page at a time. In a
-separate tool window, `state.js` handles the same steps for browser Back.
+either orientation. Browser Back dismisses one overlay or page at a time through `state.js`.
 
 `session/terminal-stream.js` opens a terminal over either workspace connection when its pane
 or page first appears. The terminal lists render from the computer's snapshots, including

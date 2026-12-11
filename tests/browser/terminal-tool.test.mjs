@@ -553,6 +553,8 @@ test('installed mobile apps open the tool and computers in one window', { timeou
   }` });
   const list = '[data-page="list"]';
   const home = '.terminal-tool[data-portrait-view="home"]';
+  const toolHome = "location.search === '?terminals' && " + visible(home + ' .terminal-portrait-row');
+  const terminal = visible('[data-portrait-view="terminal"] .pane.focused .xterm');
   const backButton = '.terminal-portrait-home button[aria-label="My computers"]';
   const windowSetting = '[aria-label="Open each computer in its own window"]';
   const historyIndex = async () => (await page.send('Page.getNavigationHistory')).result.currentIndex;
@@ -578,21 +580,46 @@ test('installed mobile apps open the tool and computers in one window', { timeou
       await page.eval("import('/js/state.js').then(({ setView }) => setView('list'))");
       const from = await historyIndex();
       await openTool();
-      await page.until(visible(home + ' .terminal-portrait-row'), 'tool home');
-      assert.equal(await historyIndex(), from + 1);
+      await page.until(toolHome, 'tool home');
+      assert.equal(await historyIndex(), from + 2);
       assert.equal(await page.eval(`document.querySelector(${lit(backButton)}).getClientRects().length`), 1);
+      assert.equal(await page.eval('document.referrer'), '');
 
       if (device === 'Android') {
         await capture(page, 'portrait-my-computers-back');
-        await page.send('Page.reload');
-        await page.until(visible(home + ' .terminal-portrait-row'), 'tool home after reload');
-        assert.equal(await historyIndex(), from + 1);
-        await back();
-      } else await activate(page, backButton);
-      await page.until(visible(list), 'one Back returns to My computers');
-      assert.equal(await historyIndex(), from);
+        for (const reload of [false, true]) {
+          if (reload) {
+            await openTool();
+            await page.until(toolHome, 'tool home on reopening');
+            const opened = await page.eval('performance.timeOrigin');
+            await page.send('Page.reload');
+            await page.until(`performance.timeOrigin > ${lit(opened)} && ${toolHome}`, 'tool home after reload');
+          }
+          assert.equal(await page.clickText('.terminal-portrait-row .list-row', 'Run tests'), true);
+          await page.until(terminal, 'open portrait terminal');
+          assert.equal(await historyIndex(), from + 2);
+          await back();
+          await page.until(toolHome, 'one Back puts the terminal back');
+          assert.equal(await historyIndex(), from + 2);
+          await back();
+          await page.until(visible(list), 'the next Back returns to My computers');
+          assert.equal(await historyIndex(), from);
+        }
+      } else {
+        await activate(page, backButton);
+        await page.until(visible(list), 'the page button returns to My computers');
+        assert.equal(await historyIndex(), from);
+      }
     });
   }
+
+  const direct = new URL('?terminals', await page.eval('location.href'));
+  await page.send('Page.navigate', { url: direct.href });
+  await page.until(toolHome, 'tool opened directly');
+  const directIndex = await historyIndex();
+  await activate(page, backButton);
+  await page.until(visible(list), 'directly opened tool replaces its address');
+  assert.equal(await historyIndex(), directIndex);
 
   await page.send('Emulation.setUserAgentOverride', { userAgent: userAgents[0][1], platform: userAgents[0][2] });
   await page.metrics(900, 550, true, 1);
@@ -603,17 +630,34 @@ test('installed mobile apps open the tool and computers in one window', { timeou
   await page.until(visible('.pane.focused .xterm'), 'saved terminal pane');
   const focused = await page.eval("document.querySelector('.tab[aria-selected=true]').textContent");
   const toolIndex = await historyIndex();
+  const menu = '.menu:not([hidden])';
+  const openMenu = () => activate(page, '.pane.focused [data-pane-action=pane_more]');
+  await openMenu();
+  await page.until(visible(menu), 'landscape pane menu');
+  await back();
+  await page.until("location.search === '?terminals' && !" + visible(menu), 'Back closes the landscape menu');
+  assert.equal(await historyIndex(), toolIndex);
+  const computer = "location.search === '?computer=first' && " + visible('.session');
+  const restored = "location.search === '?terminals' && " + visible('.pane.focused .xterm');
   const openDesktop = async () => {
-    await activate(page, '.pane.focused [data-pane-action=pane_more]');
-    assert.equal(await page.clickText('.menu:not([hidden]) .menu-item', 'View desktop'), true);
-    await page.until("location.search === '?computer=first' && !!document.querySelector('.session')", 'computer on the same page');
+    await openMenu();
+    assert.equal(await page.clickText(menu + ' .menu-item', 'View desktop'), true);
+    await page.until(computer, 'computer on the same page');
+    assert.equal(await historyIndex(), toolIndex + 1);
   };
   await openDesktop();
-  assert.equal(await historyIndex(), toolIndex + 1);
   await back();
-  await page.until("location.search === '?terminals' && !!document.querySelector('.pane.focused .xterm')", 'Back restores the tool layout');
+  await page.until(restored, 'Back restores the tool layout');
   assert.equal(await historyIndex(), toolIndex);
   assert.equal(await page.eval("document.querySelector('.tab[aria-selected=true]').textContent"), focused);
+  await openDesktop();
+  const opened = await page.eval('performance.timeOrigin');
+  await page.send('Page.reload');
+  await page.until(`performance.timeOrigin > ${lit(opened)} && ${computer}`, 'computer after reload');
+  assert.equal(await historyIndex(), toolIndex + 1);
+  await page.eval("import('/js/state.js').then(({ currentSession }) => currentSession().leave())");
+  await page.until(restored, 'Disconnect returns to the tool');
+  assert.equal(await historyIndex(), toolIndex);
   await openDesktop();
   await page.eval("import('/js/views/login.js').then(({ signOut }) => signOut())");
   await page.until(visible('.login'), 'sign-out shows the login form');

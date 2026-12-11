@@ -32,6 +32,7 @@ export async function serveFixtures() {
   const design = (await readFile(join(staticRoot, 'design.css'), 'utf8')).replace('fonts/InterVariable-latin.woff2', `data:font/woff2;base64,${font}`);
   const hostDesign = await readFile(join(staticRoot, 'design-host.css'), 'utf8');
   const server = createServer(async (req, res) => {
+    res.setHeader('Referrer-Policy', 'no-referrer');
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/controller-shell.html' || url.pathname === '/controller-windows.html') {
       const page = await readFile(join(staticRoot, 'index.html'), 'utf8');
