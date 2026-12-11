@@ -169,7 +169,7 @@ export class TouchTerminal {
     this.closeSelection();
     this.interaction?.cancel();
     this.options.beforeSearch?.();
-    this.search ??= new this.renderer.TerminalSearch({ search: t('terminal.search'), previous: t('terminal.previous'),
+    this.search ??= new this.Search({ search: t('terminal.search'), previous: t('terminal.previous'),
       next: t('terminal.next'), close: t('common.close') }, () => this.options.stage.focus({ preventScroll: true }));
     this.search.open(this.emulator, this.el);
   }
@@ -362,15 +362,16 @@ export class TouchTerminal {
       shippedFont, WebglAddon: this.renderer.WebglAddon, programCopy: copy && { live: () => this.emulator === emulator && copy.live(), copy: copy.copy },
     });
     this.fitter = fitter;
-    this.useEmulator(emulator);
+    this.useEmulator(emulator, { Search: this.renderer.TerminalSearch });
     // The text boxes own keyboard focus and IME.
     emulator.textarea.inert = true;
     this.options.mounted?.();
   }
 
-  useEmulator(emulator, { touch = true } = {}) {
+  useEmulator(emulator, { touch = true, Search }) {
     this.writing = 0;
     this.emulator = emulator;
+    this.Search = Search;
     emulator.onData((text) => {
       if (!this.options.blocked()) this.options.terminal.send(encoder.encode(text));
     });

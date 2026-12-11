@@ -3,6 +3,7 @@ import { Keyboard, terminalKeyboardSink } from '../views/session/keyboard.js';
 import { OnscreenKeyboard } from '../views/session/onscreen-keyboard.js';
 import { TouchTerminal } from '../ui/terminal/touch-terminal.js';
 import { TerminalNotices } from '../ui/terminal/terminal-notices.js';
+import { TerminalSearch } from '../ui/terminal/terminal-search.js';
 
 export function terminalInput({ root, source, files, orientation, workspace, signal }) {
   const stage = $('pane-area');
@@ -130,7 +131,7 @@ export function terminalInput({ root, source, files, orientation, workspace, sig
       if (!touch()) entry.localLinks.install();
       view.useTouch(false);
       view.font = pane.term.options.fontSize;
-      view.useEmulator(pane.term, { touch: touch() });
+      view.useEmulator(pane.term, { touch: touch(), Search: TerminalSearch });
       view.setRevealPhase('pending');
       pane.term.textarea.inert = touch();
     },
