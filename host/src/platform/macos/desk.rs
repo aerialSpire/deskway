@@ -6,13 +6,14 @@
 
 use std::ptr::{null, null_mut, NonNull};
 use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use objc2::rc::Retained;
 use objc2::{define_class, msg_send, sel, AnyThread, DefinedClass};
 use objc2_app_kit::{NSWorkspace, NSWorkspaceDidWakeNotification, NSWorkspaceSessionDidBecomeActiveNotification, NSWorkspaceSessionDidResignActiveNotification};
-use objc2_core_foundation::{CFArray, CFBoolean, CFDictionary, CFError, CFNumber, CFRetained, CFString, CFType};
+use objc2_core_foundation::{CFArray, CFBoolean, CFDictionary, CFError, CFNumber, CFRetained, CFRunLoop, CFRunLoopTimer, CFString, CFType, kCFRunLoopCommonModes};
 use objc2_core_graphics::CGSessionCopyCurrentDictionary;
-use objc2_foundation::{NSDistributedNotificationCenter, NSNotification, NSNotificationCenter, NSNotificationSuspensionBehavior, NSObject, NSObjectProtocol, NSString};
+use objc2_foundation::{NSDistributedNotificationCenter, NSNotification, NSNotificationCenter, NSNotificationSuspensionBehavior, NSObject, NSObjectProtocol, NSString, NSSystemClockDidChangeNotification, NSTimer};
 
 use crate::platform::{unix::programs, Desk, WorkspaceState};
 use crate::signal::Control;
@@ -25,7 +26,7 @@ use super::programs::cwd;
 /// the lock screen or the login window (another user, fast user switching) is showing.
 pub fn current() -> Desk {
     session().map_or(Desk::Winlogon, |session| {
-        classify(flag(&session, "kCGSSessionOnConsoleKey"), flag(&session, "CGSSessionScreenIsLocked"))
+        classify(flag(&session, "kCGSSessionOnConsoleKey"), screen_lock(&session, wall_time()).locked())
     })
 }
 
@@ -41,6 +42,38 @@ fn flag(session: &CFDictionary<CFString, CFType>, key: &str) -> bool {
         .is_some_and(|value| value.as_bool())
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum ScreenLock {
+    Unlocked,
+    Delayed(f64),
+    Locked,
+}
+
+impl ScreenLock {
+    fn locked(self) -> bool { self == Self::Locked }
+}
+
+fn wall_time() -> f64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(f64::NAN, |elapsed| elapsed.as_secs_f64())
+}
+
+fn lock_at(marked: Result<bool, ()>, deadline: Result<Option<f64>, ()>, now: f64) -> ScreenLock {
+    match (marked, deadline) {
+        (Ok(_), Ok(Some(time))) if !time.is_finite() => ScreenLock::Locked,
+        (Ok(false), Ok(_)) => ScreenLock::Unlocked,
+        (Ok(true), Ok(Some(time))) if now < time => ScreenLock::Delayed(time),
+        _ => ScreenLock::Locked,
+    }
+}
+
+fn screen_lock(session: &CFDictionary<CFString, CFType>, now: f64) -> ScreenLock {
+    let marked = session.get(&CFString::from_str("CGSSessionScreenIsLocked"))
+        .map_or(Ok(false), |value| value.downcast::<CFBoolean>().map(|flag| flag.as_bool()).map_err(|_| ()));
+    let deadline = session.get(&CFString::from_str("CGSSessionScreenLockedTime")).map(|value|
+        value.downcast::<CFNumber>().ok().and_then(|number| number.as_f64()).ok_or(())).transpose();
+    lock_at(marked, deadline, now)
+}
+
 fn classify(on_console: bool, locked: bool) -> Desk {
     if on_console && !locked {
         Desk::Default
@@ -50,15 +83,17 @@ fn classify(on_console: bool, locked: bool) -> Desk {
 }
 
 fn workspace_state() -> WorkspaceState {
-    session().as_deref().map_or(WorkspaceState::NO_USER, workspace_for_session)
+    session().as_deref().map_or(WorkspaceState::NO_USER, |session| {
+        workspace_for_session(session, screen_lock(session, wall_time()))
+    })
 }
 
-fn workspace_for_session(session: &CFDictionary<CFString, CFType>) -> WorkspaceState {
+fn workspace_for_session(session: &CFDictionary<CFString, CFType>, lock: ScreenLock) -> WorkspaceState {
     let user = session.get(&CFString::from_str("kCGSSessionUserIDKey"))
         .and_then(|value| value.downcast::<CFNumber>().ok()?.as_i64())
         .and_then(|uid| u64::try_from(uid).ok());
     let on_console = flag(session, "kCGSSessionOnConsoleKey") && flag(session, "kCGSessionLoginDoneKey");
-    browser_state(user, on_console, flag(session, "CGSSessionScreenIsLocked"), unsafe { libc::getuid() }.into())
+    browser_state(user, on_console, lock.locked(), unsafe { libc::getuid() }.into())
 }
 
 fn browser_state(user: Option<u64>, on_console: bool, locked: bool, own_uid: u64) -> WorkspaceState {
@@ -88,7 +123,7 @@ pub(crate) struct ConsoleVerifier;
 impl workspace::unlock::Verifier for ConsoleVerifier {
     fn account(&self, user: u64) -> Option<String> {
         let session = session()?;
-        let state = workspace_for_session(&session);
+        let state = workspace_for_session(&session, screen_lock(&session, wall_time()));
         if state.user != Some(user) || !state.locked { return None; }
         let name = session.get(&CFString::from_str("kCGSSessionUserNameKey"))?.downcast::<CFString>().ok()?.to_string();
         (!name.is_empty()).then_some(name)
@@ -133,9 +168,18 @@ pub(crate) fn workspace_browser(control: Wake<Control>) -> (Browser, WorkspaceWa
     (browser, WorkspaceWatch::new(control))
 }
 
+#[derive(PartialEq, Eq)]
+enum WorkspaceEvent { Refresh, Lock, Resign }
+
 struct ObserverState {
     control: Wake<Control>,
-    previous: Mutex<Option<WorkspaceState>>,
+    published: Mutex<Published>,
+}
+
+#[derive(Default)]
+struct Published {
+    state: Option<WorkspaceState>,
+    timer: Option<Retained<NSTimer>>,
 }
 
 define_class!(
@@ -148,28 +192,52 @@ define_class!(
     impl WorkspaceObserver {
         #[unsafe(method(workspaceChanged:))]
         fn changed(&self, _: &NSNotification) {
-            self.refresh(false);
+            self.refresh(WorkspaceEvent::Refresh);
         }
 
         #[unsafe(method(workspaceRevoked:))]
         fn revoked(&self, _: &NSNotification) {
-            self.refresh(true);
+            self.refresh(WorkspaceEvent::Lock);
+        }
+
+        #[unsafe(method(workspaceResigned:))]
+        fn resigned(&self, _: &NSNotification) {
+            self.refresh(WorkspaceEvent::Resign);
+        }
+
+        #[unsafe(method(workspaceLockDeadline:))]
+        fn lock_deadline(&self, _: &NSTimer) {
+            self.refresh(WorkspaceEvent::Refresh);
         }
     }
 );
 
 impl WorkspaceObserver {
-    fn refresh(&self, revoked: bool) {
-        let mut previous = self.ivars().previous.lock().unwrap();
-        let next = workspace_state();
-        if revoked {
-            // The screen may have unlocked by the time the run loop handles the lock.
+    fn refresh(&self, event: WorkspaceEvent) {
+        let mut published = self.ivars().published.lock().unwrap();
+        if let Some(timer) = published.timer.take() { AsRef::<CFRunLoopTimer>::as_ref(&*timer).invalidate(); }
+        let (next, lock) = session().as_deref().map_or((WorkspaceState::NO_USER, ScreenLock::Locked), |session| {
+            let lock = screen_lock(session, wall_time());
+            (workspace_for_session(session, lock), lock)
+        });
+        if let ScreenLock::Delayed(deadline) = lock {
+            if next.user.is_some() {
+                let timer = unsafe { NSTimer::timerWithTimeInterval_target_selector_userInfo_repeats(
+                    (deadline - wall_time()).max(0.001), self, sel!(workspaceLockDeadline:), None, false,
+                ) };
+                CFRunLoop::main().expect("main run loop")
+                    .add_timer(Some((*timer).as_ref()), unsafe { kCFRunLoopCommonModes });
+                published.timer = Some(timer);
+            }
+        }
+        if event == WorkspaceEvent::Resign || event == WorkspaceEvent::Lock && !matches!(lock, ScreenLock::Delayed(_)) {
+            // The screen may have unlocked by the time the run loop handles a real lock.
             let locked = WorkspaceState { locked: true, ..next };
-            *previous = Some(locked);
+            published.state = Some(locked);
             let _ = self.ivars().control.send(Control::WorkspaceChanged(locked));
         }
-        if *previous != Some(next) {
-            *previous = Some(next);
+        if published.state != Some(next) {
+            published.state = Some(next);
             let _ = self.ivars().control.send(Control::WorkspaceChanged(next));
         }
     }
@@ -178,6 +246,7 @@ impl WorkspaceObserver {
 pub(crate) struct WorkspaceWatch {
     distributed: Retained<NSDistributedNotificationCenter>,
     workspace: Retained<NSNotificationCenter>,
+    clock: Retained<NSNotificationCenter>,
     observer: Retained<WorkspaceObserver>,
 }
 
@@ -185,9 +254,10 @@ impl WorkspaceWatch {
     fn new(control: Wake<Control>) -> Self {
         let distributed = NSDistributedNotificationCenter::defaultCenter();
         let workspace = NSWorkspace::sharedWorkspace().notificationCenter();
+        let clock = NSNotificationCenter::defaultCenter();
         // The panel's main run loop receives distributed notifications, even while hidden.
         let observer: Retained<WorkspaceObserver> = unsafe {
-            msg_send![super(WorkspaceObserver::alloc().set_ivars(ObserverState { control, previous: Mutex::default() })), init]
+            msg_send![super(WorkspaceObserver::alloc().set_ivars(ObserverState { control, published: Mutex::default() })), init]
         };
         let selector = sel!(workspaceChanged:);
         let revoke = sel!(workspaceRevoked:);
@@ -202,10 +272,11 @@ impl WorkspaceWatch {
             for name in [NSWorkspaceSessionDidBecomeActiveNotification, NSWorkspaceDidWakeNotification] {
                 workspace.addObserver_selector_name_object(&observer, selector, Some(name), None);
             }
-            workspace.addObserver_selector_name_object(&observer, revoke, Some(NSWorkspaceSessionDidResignActiveNotification), None);
+            workspace.addObserver_selector_name_object(&observer, sel!(workspaceResigned:), Some(NSWorkspaceSessionDidResignActiveNotification), None);
+            clock.addObserver_selector_name_object(&observer, selector, Some(NSSystemClockDidChangeNotification), None);
         }
-        observer.refresh(false);
-        Self { distributed, workspace, observer }
+        observer.refresh(WorkspaceEvent::Refresh);
+        Self { distributed, workspace, clock, observer }
     }
 }
 
@@ -214,6 +285,10 @@ impl Drop for WorkspaceWatch {
         unsafe {
             self.distributed.removeObserver_name_object(&self.observer, None, None);
             self.workspace.removeObserver(&self.observer);
+            self.clock.removeObserver(&self.observer);
+        }
+        if let Some(timer) = self.observer.ivars().published.lock().unwrap().timer.take() {
+            AsRef::<CFRunLoopTimer>::as_ref(&*timer).invalidate();
         }
     }
 }
@@ -221,6 +296,28 @@ impl Drop for WorkspaceWatch {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn password_delay_starts_at_the_window_server_deadline() {
+        use ScreenLock::*;
+        let never = 100.0 + f64::from(i32::MAX);
+        for (marked, deadline, now, expected) in [
+            (Ok(false), Ok(None), 100.0, Unlocked),
+            (Ok(true), Ok(Some(110.0)), 100.0, Delayed(110.0)),
+            (Ok(true), Ok(Some(110.0)), 110.0, Locked),
+            (Ok(true), Ok(Some(110.0)), 120.0, Locked),
+            (Ok(true), Ok(Some(never)), 100.0, Delayed(never)),
+            // Control-Command-Q records the time of the lock even with a four-hour delay.
+            (Ok(true), Ok(Some(100.0)), 100.0, Locked),
+            (Ok(true), Ok(None), 100.0, Locked),
+            (Err(()), Ok(None), 100.0, Locked),
+            (Ok(true), Err(()), 100.0, Locked),
+            (Ok(false), Err(()), 100.0, Locked),
+            (Ok(true), Ok(Some(f64::NAN)), 100.0, Locked),
+        ] {
+            assert_eq!(lock_at(marked, deadline, now), expected);
+        }
+    }
 
     #[test]
     fn only_an_unlocked_session_on_the_console_is_the_desktop() {
