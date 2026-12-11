@@ -114,7 +114,7 @@ const REDRAWN = new Map([
 const BOXES = new Map(Object.entries({
   'ai-prompt': 'the AI prompt and its bar', 'ai-prompt-bar': 'the AI prompt and its bar', 'ai-steps': 'the steps of adding an AI client',
   'ai-step': 'a step number', 'audit': 'a computer page section', 'vitals-card': 'a computer page section',
-  'thumb': 'a computer card picture', 'thumb-line': 'what a computer needs, over its picture', 'tool-switch': 'the four tools in one capsule', 'thumb-alert': 'a program to handle, over its picture',
+  'thumb': 'a computer card picture', 'thumb-line': 'what a computer needs, over its picture', 'tool-switch': 'the four tools in one capsule', 'workspace-layer': 'a tool\'s view over the tool in use', 'thumb-alert': 'a program to handle, over its picture',
   'thumb-inner': 'a computer picture', 'thumb-sq': 'a file thumbnail',
   'preview': 'a computer page picture', 'display-tile': 'a display in the picture', 'display-label': 'a display number',
   'copyable-code': 'code to copy', 'qr': 'a QR code', 'desktop-surface': 'the drop target over the picture',
@@ -124,7 +124,7 @@ const BOXES = new Map(Object.entries({
   'view-segments': 'the session view switch', 'mousepad': 'the mouse panel', 'pad-scroll': 'the mouse panel',
   'pad-grip': 'a grip', 'compose-box': 'the compose box',
   'terminal-emulator': 'the xterm viewport and its history slider',
-  'text-box': 'the composing text over the picture', 'pane': 'a Deskway Shell pane', 'shell-files': 'the files beside the panes, a card like them',
+  'text-box': 'the composing text over the picture', 'pane': 'a Deskway Shell pane',
   '#pane-drop-preview': 'where a dragged Deskway Shell pane will land',
   '#pane-area': 'the recessed Deskway Shell tab view',
   'tab': 'a Deskway Shell tab', 'tab-rail': 'the capsule tab track shared by browser terminal views',

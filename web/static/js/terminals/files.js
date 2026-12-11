@@ -1,58 +1,23 @@
+// A computer's Files view for the terminals: opened from a terminal it shows in the layer over the workspace, and the
+// Files tool docks the same view in its own place. One view per computer's link, with its transfers and the offers a
+// terminal makes (a path to show, a file a program sends).
 import { fileErrorText } from '../views/file-error.js';
-import { byId, h, svg } from '../dom.js';
+import { h } from '../dom.js';
 import { ICONS } from '../ui/controls.js';
 import { t } from '../i18n.js';
-import { dragDivider } from '../ui/split-divider.js';
-import { barBack, pageBar } from '../ui/page-bar.js';
-import { computerTag, labelComputerTag } from './picker.js';
 import { fileTransferView } from '../views/session/transfer-list.js';
 import { FilesView } from '../views/session/files-view.js';
+import { displayName, pathText } from '../views/session/file-listing.js';
 import { Progress } from '../ui/progress.js';
 import { TerminalOffers } from '../views/session/terminal-offers.js';
 
-export function terminalFiles({ source, root, isPortrait, computer, width, saveWidth, signal, changed }) {
-  const tag = computerTag();
-  const close = h('button', { class: 'btn on-dark icon inline', type: 'button', 'aria-label': t('common.close'), onclick: hide }, svg(ICONS.closeThin));
-  const content = h('div', { class: 'shell-files-content' });
-  const divider = h('div', { class: 'shell-files-divider', 'aria-hidden': 'true' });
-  const panel = h('aside', { class: 'shell-files', 'data-surface': 'dark', 'aria-label': t('files.label'), hidden: true },
-    divider, content);
-  const cardHead = h('header', { class: 'pane-label' },
-    h('span', { class: 'sidebar-app-icon', 'aria-hidden': 'true' }, svg(ICONS.folder)),
-    h('span', { class: 'pane-identity' }, h('span', { class: 'pane-title' }, t('files.label'))), close);
-  const pageHead = pageBar({ leading: barBack(hide, { label: t('common.close'), icon: ICONS.close }), title: t('files.label') });
-  layoutChanged();
-  byId('pane-area').append(panel);
+export function terminalFiles({ source, root, layer, go, computer, signal, changed }) {
   const stack = h('div', { class: 'stack shell-notes' });
   root.append(stack);
   const note = new Progress(stack);
   const views = new Map();
   let placed;
-  let active, startX, startWidth, openRequest, releaseFiles, paused;
-  const fit = (w) => Math.max(240, Math.min(480, root.clientWidth / 2, w ?? 340));
-  const setWidth = (w) => panel.style.setProperty('--shell-files-width', fit(w) + 'px');
-  setWidth(width());
-  window.addEventListener('resize', () => setWidth(width()), { signal });
-  dragDivider(divider, {
-    start(event) { startX = event.clientX; startWidth = panel.getBoundingClientRect().width; },
-    move(event) {
-      const next = fit(startWidth + startX - event.clientX);
-      setWidth(next);
-      return next;
-    },
-    finish: saveWidth,
-  });
-
-  function layoutChanged() {
-    const on = isPortrait();
-    if (on) delete panel.dataset.surface;
-    else panel.dataset.surface = 'dark';
-    (on ? cardHead : pageHead).remove();
-    const head = on ? pageHead : cardHead;
-    if (on) head.append(tag);
-    else close.before(tag);
-    content.before(head);
-  }
+  let active, openRequest, releaseFiles, paused;
 
   function notify(message) {
     note.draw({ label: message, wrap: true, close: { label: t('common.close'), run: () => note.remove() } });
@@ -61,12 +26,13 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
   function view(link) {
     if (views.has(link)) return views.get(link);
     const connected = () => link.ready;
-    let files;
+    // The view speaks as it is made, before its entry is complete.
+    let files, entry;
     const transfers = fileTransferView(stack, { connected, update: () => files.update(), uploaded: (path) => files.uploaded(path),
       reopen: () => sync(entry), uploadManager: () => files.manager?.ready ? files.manager : undefined });
     files = new FilesView({ device: link.device, transfers, connected, hasCap: (cap) => link.channel?.caps?.has(cap),
-      onControls: () => changed() });
-    const entry = { link, files, transfers };
+      onControls: () => changed(), onPath: () => { if (entry && active === entry) layer.describe(where(entry)); } });
+    entry = { link, files, transfers };
     entry.offers = new TerminalOffers({ blocked: () => !connected(), files: () => files, device: link.device, stack, note: notify,
       here: () => link.device.here, numberFor: (wire) => link.channel.rows?.find(({ id }) => id === wire)?.number,
       openFiles: (path, options) => { const result = files.open(path, options); show(entry); return result; },
@@ -92,27 +58,37 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
     link.channel.filesClient = { manager: files.manager, uploads: transfers };
   }
 
+  // The folder's name, and the computer and path it is in.
+  function where({ link, files }) {
+    const path = files.path ?? [], name = computer(link.device.id)?.name ?? link.device.name;
+    return { name: path.length ? displayName(path.at(-1)) : name, place: path.length ? `${name} · ${pathText(path, link.device.os)}` : '' };
+  }
+
   function show(entry) {
     if (active !== entry) {
-      active?.files.show(false);
       releaseFiles?.();
       releaseFiles = source.use(entry.link.device.id);
     }
+    if (layer.view?.content !== entry.files.el) {
+      const id = entry.link.device.id;
+      layer.open({ kind: 'files', icon: ICONS.folder, content: entry.files.el, escapes: true, ...where(entry),
+        goTo: () => go({ type: 'open', tool: 'files', computer: id, at: entry.files.path }), closed: () => left(entry) });
+    }
     active = entry;
-    labelComputerTag(tag, computer(entry.link.device.id));
-    if (content.firstElementChild !== entry.files.el) content.replaceChildren(entry.files.el);
-    panel.hidden = false;
     entry.files.show(true);
     changed();
   }
 
-  function hide() {
-    active?.files.show(false);
+  // The layer closed, or showed something else.
+  function left(entry) {
+    if (active !== entry) return;
+    entry.files.show(false);
     releaseFiles?.();
     releaseFiles = active = openRequest = undefined;
-    panel.hidden = true;
     changed();
   }
+
+  function hide() { if (active) layer.close(); }
 
   function remove(entry) {
     if (active === entry) hide();
@@ -124,7 +100,7 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
     views.delete(entry.link);
   }
 
-  // The files tool shows the view of a computer in its own place; the panel beside a terminal gives it up.
+  // The Files tool docks the view of a computer in its own place; the layer gives it up.
   function put(entry, place) {
     if (active === entry) hide();
     placed = place ? entry : undefined;
@@ -147,7 +123,7 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
   }
 
   return {
-    notify, hide, get openPanel() { return !panel.hidden; },
+    notify, hide, get openPanel() { return !!active; },
     pause() {
       paused = true;
       for (const { link, files, transfers } of views.values()) {
@@ -159,8 +135,6 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
     resume() { paused = false; },
     put,
     async showFolder(entry, path) { if (await ready(entry)) await entry.files.open(path); },
-    // Beside terminals it is a card in their colours, alone on the page it follows the theme.
-    layoutChanged,
     access: (computer) => { const link = source.link(computer); return link && view(link); },
     refresh() {
       for (const entry of views.values()) {

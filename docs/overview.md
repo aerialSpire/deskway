@@ -139,8 +139,10 @@ Closing a pane or tab puts the terminal back and leaves its programs running. Cl
 the tool also leaves them running. This browser remembers your tabs and panes for the account. To stop the
 programs, choose **End terminal** from the pane or sidebar menu and confirm.
 
-**View files** opens the terminal's current folder in the right panel in landscape and
-full-screen in portrait. **View desktop** switches to the computer's desktop in the same page.
+**View files** opens the terminal's current folder in a layer over the terminals, full-screen in portrait.
+The layer moves by its bar, resizes at its edges and corners, and fills the workspace on a double click of
+its bar; it keeps the size you gave it. Its arrow goes to Files at that folder. Esc, Back or a press outside
+close it, and the terminals stay as they were. **View desktop** switches to the computer's desktop in the same page.
 
 ### Terminal
 

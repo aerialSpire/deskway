@@ -118,10 +118,10 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   await page.until('!document.querySelector(".terminal-portrait-title .menu:not([hidden])")', 'Back hides menu');
   await activate(page, '.terminal-portrait-title [aria-label="Terminal actions"]');
   await page.clickText('.terminal-portrait-title .menu-item', 'View files');
-  await page.until(visible('.shell-files:not([hidden]) .files-surface'), 'full-screen files');
+  await page.until(visible('.workspace-layer:not([hidden]) .files-surface'), 'full-screen files');
   await capture(page, 'portrait-files');
   await page.eval('history.back()');
-  await page.until('!document.querySelector(".shell-files:not([hidden])")', 'Back hides files');
+  await page.until('!document.querySelector(".workspace-layer:not([hidden])")', 'Back hides files');
   await activate(page, '.terminal-tool > .toolbar-tab');
   await activate(page, '.terminal-portrait-title [aria-label="Terminal actions"]');
   await page.clickText('.terminal-portrait-title .menu-item', 'Search', { exact: true });

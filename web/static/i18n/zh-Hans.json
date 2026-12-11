@@ -894,6 +894,7 @@
   "windows.goTo": "前往",
   "windows.moveBack": "移回这里",
   "windows.blocked": "浏览器拦截了新窗口，桌面仍在这里。",
+  "layer.goTo": "转到「{tool}」",
   "tb.ownWindow": "在独立窗口中打开",
   "prefs.title": "偏好设置",
   "prefs.lead": "仅对当前浏览器生效。",

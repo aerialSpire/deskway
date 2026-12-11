@@ -75,12 +75,12 @@
   .tab-dragging .tabs > .tab { transition: none; }
 }
 .shell-view.pane-dragging :is(.group-sidebar-row, .group-sidebar-heading, .group-sidebar-terminal) { transition: none; }
-.shell-view :is(.pane, .shell-files, .group-sidebar-heading, .group-sidebar-chip, .terminal-summary-card, .group-sidebar-row:has(> .group-sidebar-terminal)) {
+.shell-view :is(.pane, .group-sidebar-heading, .group-sidebar-chip, .terminal-summary-card, .group-sidebar-row:has(> .group-sidebar-terminal)) {
   --shadow-shell-card: 0 1px 2px color-mix(in srgb, var(--shell-card-shadow-ink) 34%, transparent);
   border: 1px solid var(--shell-card-outline, transparent); border-radius: var(--r-card);
   background: var(--shell-card-fill, transparent); box-shadow: var(--shadow-shell-card-state);
 }
-.shell-view :where(.pane, .shell-files, #tab-preview .group-sidebar-row, .terminal-summary-card, .group-sidebar-chip[aria-current="true"],
+.shell-view :where(.pane, #tab-preview .group-sidebar-row, .terminal-summary-card, .group-sidebar-chip[aria-current="true"],
     .group-sidebar-row:has(> .group-sidebar-terminal[aria-current="true"]),
     .group-sidebar-header[data-folded]),
 :where(:root:not([data-touch])) .shell-view :is(.group-sidebar-row:has(> .group-sidebar-terminal), .group-sidebar-chip):hover,
@@ -99,7 +99,7 @@
   display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) var(--s2);
   font-size: var(--fs-item); background: var(--terminal-screen);
 }
-.shell-view :is(.pane, .shell-files) {
+.shell-view .pane {
   --shell-card-stroke: var(--dark-key-quiet);
   --shell-card-shadow-ink: var(--shell-black);
   --shell-card-base-fill: var(--terminal-screen);
@@ -575,16 +575,16 @@ html:has(.shell-view) { color-scheme: light; }
 .split, .pane { display: flex; flex: 1; min-width: 0; min-height: 0; }
 .split.down, .pane { flex-direction: column; }
 .split > .gap { position: relative; flex: 0 0 var(--terminal-card-gap); }
-:is(.split > .gap, .shell-files-divider) { cursor: ew-resize; touch-action: none; }
-:is(.split > .gap, .shell-files-divider)::after {
+.split > .gap { cursor: ew-resize; touch-action: none; }
+.split > .gap::after {
   content: ""; position: absolute; inset: 0 auto 0 50%; width: 1px; pointer-events: none;
   background: var(--pane-spectrum) 0 0 / 200% 200%;
   opacity: var(--seam-opacity, 0); transition: opacity .18s ease-out;
   animation: var(--seam-motion, none);
 }
 .split.down > .gap::after { inset: 50% 0 auto; width: auto; height: 1px; }
-:where(:root:not([data-touch])) :is(.split > .gap, .shell-files-divider):hover,
-.pane-dragging .split > .gap, :is(.split > .gap, .shell-files-divider):active {
+:where(:root:not([data-touch])) .split > .gap:hover,
+.pane-dragging .split > .gap, .split > .gap:active {
   --seam-opacity: .8; --seam-motion: var(--pane-prism-motion);
 }
 .down > .gap { cursor: ns-resize; }
@@ -768,21 +768,8 @@ html:has(.shell-view) { color-scheme: light; }
   .pane-label:has(.pane-computer) .pane-shell { display: none; }
 }
 .shell-empty { margin: auto; }
-.shell-files[hidden] { display: none; }
 :is(#pane-area, .pane-body) > .workspace-access { padding: var(--s3); z-index: 3; background: var(--terminal-screen); }
 
-/* The files beside the terminals are one more card among them, with the same heading. */
-.shell-files[data-surface] { --surface: var(--terminal-screen); }
-.shell-files:not([data-surface]) .pane-computer { color: var(--ink); background: var(--hover); }
-.shell-files {
-  position: relative; display: flex; flex-direction: column; flex: 0 0 var(--shell-files-width); min-width: 0;
-  margin: var(--terminal-card-gap) var(--terminal-card-gap) var(--terminal-card-gap) 0;
-  color: var(--ink);
-}
-#pane-area:has(> .shell-files:not([hidden])) { --side-card-width: calc(var(--shell-files-width) + var(--terminal-card-gap)); }
-.shell-view .shell-files > .pane-label { flex: none; background: none; cursor: default; }
-.shell-files-divider { position: absolute; z-index: 1; inset: 0 100% 0 auto; width: var(--terminal-card-gap); }
-.shell-files-content { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 
 .terminal-tool .hbar { container: terminal-title / inline-size; }
 .terminal-tool .hbar > :is(.workspace-lead, .workspace-lead + .dropdown, #tab-picker, #add) {

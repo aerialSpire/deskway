@@ -894,6 +894,7 @@
   "windows.goTo": "前往",
   "windows.moveBack": "移回這裡",
   "windows.blocked": "瀏覽器封鎖了新視窗，桌面仍留在這裡。",
+  "layer.goTo": "前往「{tool}」",
   "tb.ownWindow": "在獨立視窗中開啟",
   "prefs.title": "偏好設定",
   "prefs.lead": "僅套用於目前的瀏覽器。",

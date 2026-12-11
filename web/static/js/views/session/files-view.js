@@ -38,8 +38,8 @@ function savedSort(fallback = { by: 'name', direction: 'asc' }) {
 }
 
 export class FilesView {
-  constructor({ device, transfers, connected, hasCap, onContent = () => {}, onControls = () => {} }) {
-    Object.assign(this, { device, transfers, connected, hasCap, onContent, onControls });
+  constructor({ device, transfers, connected, hasCap, onContent = () => {}, onControls = () => {}, onPath = () => {} }) {
+    Object.assign(this, { device, transfers, connected, hasCap, onContent, onControls, onPath });
     this.selected = new Map();
     this.actions = new FileActions(this);
     this.editor = new FileEditor(this);
@@ -473,6 +473,8 @@ export class FilesView {
       }, h('bdi', {}, label)),
     ].filter(Boolean)));
     this.breadcrumbs.scrollLeft = this.breadcrumbs.scrollWidth;
+    // Where it is shows outside it too, in a layer's title.
+    this.onPath();
   }
 
   open(path, options) {

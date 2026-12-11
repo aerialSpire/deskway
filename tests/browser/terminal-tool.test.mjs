@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { keyboardOf } from '../browser-input.mjs';
+import { click, keyboardOf } from '../browser-input.mjs';
 import { centre, hover, LANGS, lit, tap, WEB_TEXTS } from '../e2e/harness.mjs';
 import { launch, overlay, capture, activate, pressSidebar, sidebarComputer, visible, emulateTitleBar, insets } from './harness.mjs';
 
@@ -351,11 +351,14 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
   await activate(page, '.pane [data-pane-action="pane_more"]');
   await capture(page, 'pane-menu');
   assert.equal(await clickText('.menu:not([hidden]) .menu-item', 'View files'), true);
-  await page.until('document.querySelector(".shell-files .files-list")?.textContent.includes("README.md") && ' +
+  await page.until('document.querySelector(".workspace-layer:not([hidden]) .files-list")?.textContent.includes("README.md") && ' +
     'controllerShell.events.some(([pc, m]) => pc === "second" && m.t === "list" && m.path?.at(-1) === btoa("deskway"))',
     'files in the working directory');
   assert.deepEqual(await page.eval('controllerShell.events.filter(([, m]) => m.t === "resolve-terminal-path").map(([pc, m]) => [pc, m.id, m.text])'),
     [['second', 1, '.']]);
+  // In the layer over the terminals: the folder, and the computer and path it is in.
+  assert.deepEqual(await page.eval('[...document.querySelectorAll(".workspace-layer .layer-title > *")].map((part) => part.textContent)'),
+    ['deskway', 'build-box · /projects/deskway']);
   await capture(page, 'files');
   await page.eval(`(async () => {
     const { FileTransfers } = await import('/js/session/file-transfers.js');
@@ -390,7 +393,8 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
   assert.equal(await page.eval('!!document.querySelector(".terminal-send-note, .clip-note")'), false);
   await page.eval(`finishOffer({ dir: { path: [], stamp: 'old' }, row: { entry: { name: btoa('old.txt'), size: 0 }, stamp: 'old' } });`);
   assert.equal(await page.eval('controllerShell.events.some(([, m]) => m.t === "download")'), false);
-  await activate(page, '.shell-files > .pane-label > button');
+  await activate(page, '.workspace-layer .layer-bar button[aria-label="Close"]');
+  assert.equal(await page.eval('document.querySelector(".workspace-layer").hidden'), true);
 
   await activate(page, '.tab[aria-selected="true"] .tab-close');
   await page.until('document.querySelectorAll(".tab").length === 1', 'tab released');
@@ -644,8 +648,8 @@ test('installed portrait headers drag within the Windows and Mac title bar areas
     await activate(page, '.terminal-portrait-overview .title-back');
     await activate(page, terminal + ' [aria-label="Terminal actions"]');
     assert.equal(await page.clickText(terminal + ' .menu-item', 'View files'), true);
-    await checkHeader('.shell-files > header');
-    await activate(page, '.shell-files > header button');
+    await checkHeader('.workspace-layer > .layer-bar');
+    await activate(page, '.workspace-layer .layer-bar button[aria-label="Close"]');
     await activate(page, '.terminal-tool > .toolbar-tab');
     await page.until(`!document.querySelector(${lit(terminal)}).classList.contains('shown')`, 'terminal title hidden');
     assert.deepEqual(await page.eval(`(() => {
@@ -966,4 +970,63 @@ test('Files lists every computer\'s drives with their kind, file system and spac
   // A drive opens its computer's folders there.
   await page.eval(`document.querySelector('.drives-table .drive-name').click()`);
   await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'files' && !!document.querySelector('[data-tool-area=files] .files-list')`, 'the drive opened');
+});
+
+test('the layer moves, resizes, fills, keeps its size and closes, and Go to takes its view to its tool', { timeout: 90000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await loadTerminalTool();
+  await page.until(visible('.pane .xterm'), 'terminal');
+  const layer = '.workspace-layer';
+  const box = () => page.eval(`(() => { const r = document.querySelector('${layer}').getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); })()`);
+  const mouse = async (type, [x, y], clickCount = 1) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount });
+  const dragBy = async ([x, y], [dx, dy]) => {
+    await mouse('mousePressed', [x, y]);
+    for (const step of [1, 2, 3]) await mouse('mouseMoved', [x + dx * step / 3, y + dy * step / 3]);
+    await mouse('mouseReleased', [x + dx, y + dy]);
+  };
+  const openFiles = async () => {
+    await activate(page, '.pane [data-pane-action="pane_more"]');
+    assert.equal(await page.clickText('.menu:not([hidden]) .menu-item', 'View files'), true);
+    await page.until(`document.querySelector('${layer}:not([hidden]) .files-list')?.textContent.includes('README.md')`, 'files in the layer');
+  };
+  await openFiles();
+  const [x, y, width, height] = await box();
+  // Opened in the middle, below the bar, at two thirds of the area by default.
+  assert.ok(Math.abs(x + width / 2 - 640) <= 1 && y >= await page.eval(`document.querySelector('.terminal-tool > .hbar').getBoundingClientRect().bottom`), `${[x, y, width, height]}`);
+  // Moved by its bar, it keeps its size; its south-east corner resizes it.
+  await dragBy([x + 120, y + 12], [-60, 40]);
+  assert.deepEqual(await box(), [x - 60, y + 40, width, height]);
+  await dragBy([x - 60 + width - 2, y + 40 + height - 2], [-100, -80]);
+  assert.deepEqual(await box(), [x - 60, y + 40, width - 100, height - 80]);
+  // Never smaller than 480 × 320.
+  await dragBy([x - 60 + width - 102, y + 40 + height - 82], [-800, -800]);
+  assert.deepEqual((await box()).slice(2), [480, 320]);
+  // A double click on the bar fills the workspace and back.
+  const small = await box();
+  await mouse('mousePressed', [small[0] + 120, small[1] + 12], 2);
+  await mouse('mouseReleased', [small[0] + 120, small[1] + 12], 2);
+  assert.deepEqual((await box()).slice(2), [1280, await page.eval(`innerHeight - Math.round(document.querySelector('.terminal-tool > .hbar').getBoundingClientRect().bottom)`)]);
+  await page.eval(`document.querySelector('${layer} .layer-bar').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+  assert.deepEqual(await box(), small);
+  // Esc closes Files; opened again it keeps the size it was given.
+  assert.equal(await page.eval(`document.querySelector('${layer}').contains(document.activeElement)`), true, 'the keyboard is in the layer');
+  const kb = keyboardOf(page);
+  for (const down of [true, false]) await kb.press('Escape', down, { key: 'Escape', windowsVirtualKeyCode: 27 });
+  await page.until(`document.querySelector('${layer}').hidden`, 'Esc closes');
+  await openFiles();
+  assert.deepEqual((await box()).slice(2), [480, 320]);
+  // A press outside closes it; so does Back.
+  await click(page, [20, 780]);
+  await page.until(`document.querySelector('${layer}').hidden`, 'a press outside closes');
+  await openFiles();
+  await page.eval('history.back()');
+  await page.until(`document.querySelector('${layer}').hidden`, 'Back closes');
+  assert.equal(await page.eval(`document.querySelector('.terminal-tool').dataset.tool`), 'terminal', 'and the workspace stays');
+  // Go to: the Files tool, on that computer, at that folder.
+  await openFiles();
+  await page.eval(`document.querySelector('${layer} .layer-go').click()`);
+  await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'files' && document.querySelector('[data-tool-area=files] .files-list')?.textContent.includes('README.md')`, 'Files at the same folder');
+  assert.equal(await page.eval(`document.querySelector('${layer}').hidden`), true);
+  assert.deepEqual(page.errors, []);
 });

@@ -79,8 +79,8 @@ html[data-own-launch] #own-launch {
   padding: var(--overlay-y) max(var(--s2), calc(var(--caption-end) + var(--s2)))
     var(--caption-tail) calc(var(--overlay-x) + var(--s3));
 }
-:is(.caption-drag, .terminal-tool[data-layout="portrait"][data-tab-style="window"] .page-bar) { -webkit-app-region: drag; app-region: drag; }
-:is(.caption-drag, .terminal-tool[data-layout="portrait"][data-tab-style="window"] .page-bar) :is(button, input, .dropdown, .tab-rail, [role="menu"]) {
+:is(.caption-drag, .terminal-tool[data-layout="portrait"][data-tab-style="window"] :is(.page-bar, .layer-bar)) { -webkit-app-region: drag; app-region: drag; }
+:is(.caption-drag, .terminal-tool[data-layout="portrait"][data-tab-style="window"] :is(.page-bar, .layer-bar)) :is(button, input, .dropdown, .tab-rail, [role="menu"]) {
   -webkit-app-region: no-drag; app-region: no-drag;
 }
 .caption-space, .caption-divider, .shell-caption-line { display: none; }
@@ -818,14 +818,14 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .terminal-create { display: flex; align-items: center; gap: var(--s2); }
 .terminal-create > .btn { flex: 1; }
 
-.terminal-tool[data-portrait-view="terminal"]:not(:has(> .terminal-portrait-title.shown, .shell-files:not([hidden])))::before {
+.terminal-tool[data-portrait-view="terminal"]:not(:has(> .terminal-portrait-title.shown, .workspace-layer:not([hidden])))::before {
   content: var(--caption-strip, none); position: absolute; z-index: 10;
   inset: var(--overlay-y) auto auto var(--overlay-x);
   width: var(--overlay-width); height: calc(var(--caption-height) + var(--caption-tail));
   -webkit-app-region: drag; app-region: drag;
 }
 
-.shell-files-content .files-surface { width: 100%; margin: 0; border-radius: 0; background: transparent; }
+.layer-body .files-surface { width: 100%; margin: 0; border-radius: 0; background: transparent; }
 .shell-notes { --stack-origin: calc(var(--h-row) + var(--s2)); }
 
 /* The same panes and attachments serve both layouts. */
@@ -837,7 +837,7 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .terminal-tool[data-layout="portrait"] :is(#group-sidebar, #terminal-zoom-dock),
 .terminal-tool[data-layout="portrait"] #pane-area::after,
 .terminal-tool[data-portrait-view="terminal"] #panes :is(.pane-label, .gap, .pane:not(.focused)),
-.terminal-tool[data-layout="portrait"]:not([data-portrait-view="terminal"]) #pane-area:not(:has(> .shell-files:not([hidden]))) { display: none; }
+.terminal-tool[data-layout="portrait"]:not([data-portrait-view="terminal"]) #pane-area { display: none; }
 .terminal-tool[data-layout="portrait"] .terminal-workspace { border: 0; }
 .terminal-tool[data-layout="portrait"] #pane-area { margin: 0; border-radius: 0; background: none; }
 .terminal-tool[data-portrait-view="terminal"] #panes {
@@ -965,12 +965,6 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .terminal-portrait-switch-footer > .menu-item { display: flex; align-items: center; gap: var(--s3); }
 .terminal-portrait-switch-footer > .menu-item > svg { flex: none; width: var(--h-inline-icon); height: var(--s4); }
 
-.terminal-tool[data-layout="portrait"] .shell-files {
-  position: absolute; z-index: 20; inset: 0; margin: 0; border: 0; border-radius: 0; --shell-card-base-fill: var(--surface); --shadow-shell-card: none;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-}
-.terminal-tool[data-layout="portrait"] .shell-files > .page-bar:has(> .title-back) { --page-bar-start: var(--s2); }
-.terminal-tool[data-layout="portrait"] .shell-files-divider { display: none; }
 .terminal-tool[data-layout="portrait"] #settings .settings-columns { display: block; overflow-y: auto; }
 .terminal-tool[data-layout="portrait"] #settings .settings-columns > * { max-height: none; overflow: visible; }
 .terminal-tool[data-layout="portrait"] #settings .settings-columns > * + * { margin-block-start: var(--s4); }
@@ -990,7 +984,6 @@ body:has(.topbar.window-caption) { background: var(--frame); }
   padding-right: calc(var(--caption-end) + var(--s1));
 }
 .terminal-tool[data-layout="portrait"][data-tab-style="window"] .page-bar-title { font-size: var(--fs-body); }
-.terminal-tool[data-layout="portrait"][data-tab-style="window"] .shell-files { border: 0; }
 .terminal-tool[data-tab-style="window"] .terminal-portrait-identity {
   flex: 0 1 auto; font-size: var(--fs-small); line-height: var(--lh-title);
 }
@@ -1205,6 +1198,51 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
   .drive-row > .files-meta { display: block; }
 }
 .drives-table { container: drives / inline-size; }
+
+/* ---- The layer: a tool's view over the tool in use (workspace/layer.js) ---- */
+.workspace-layer {
+  position: absolute; z-index: 30; inset-inline-start: var(--layer-x); top: var(--layer-y); display: flex; flex-direction: column;
+  width: var(--layer-width); height: var(--layer-height);
+  border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-pop);
+}
+.workspace-layer[hidden] { display: none; }
+.workspace-layer:focus { outline: none; }
+.layer-bar {
+  flex: none; display: flex; align-items: center; gap: var(--s2); height: calc(var(--h-compact) + 2 * var(--s1));
+  padding-inline: var(--s3) var(--s1); border-block-end: 1px solid var(--line); cursor: move; touch-action: none; user-select: none;
+}
+.layer-icon { flex: none; display: flex; color: var(--quiet); }
+.layer-icon > svg { width: var(--s4); height: var(--s4); }
+.layer-title { flex: 1; display: flex; align-items: baseline; gap: var(--s2); min-width: 0; font-size: var(--fs-small); }
+.layer-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.layer-place { flex: 0 10 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--quiet); }
+.layer-body { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-end-start-radius: inherit; border-end-end-radius: inherit; }
+.layer-body > * { flex: 1; min-height: 0; }
+/* Dragged, the view keeps its size until the drag ends. */
+.workspace-layer[data-dragging] > .layer-body > * { flex: none; width: var(--held-width); height: var(--held-height); pointer-events: none; }
+.layer-edge { position: absolute; z-index: 1; touch-action: none; }
+.layer-edge:is([data-edge="n"], [data-edge="s"]) { inset-inline: var(--s3); height: 6px; cursor: ns-resize; }
+.layer-edge:is([data-edge="e"], [data-edge="w"]) { inset-block: var(--s3); width: 6px; cursor: ew-resize; }
+.layer-edge[data-edge="n"] { top: -3px; }
+.layer-edge[data-edge="s"] { bottom: -3px; }
+.layer-edge[data-edge="e"] { inset-inline-end: -3px; }
+.layer-edge[data-edge="w"] { inset-inline-start: -3px; }
+.layer-edge:is([data-edge="ne"], [data-edge="nw"], [data-edge="se"], [data-edge="sw"]) { width: var(--s3); height: var(--s3); }
+.layer-edge[data-edge="nw"] { top: -3px; inset-inline-start: -3px; cursor: nwse-resize; }
+.layer-edge[data-edge="se"] { bottom: -3px; inset-inline-end: -3px; cursor: nwse-resize; }
+.layer-edge[data-edge="ne"] { top: -3px; inset-inline-end: -3px; cursor: nesw-resize; }
+.layer-edge[data-edge="sw"] { bottom: -3px; inset-inline-start: -3px; cursor: nesw-resize; }
+/* Portrait: the whole screen, nothing to move. */
+.terminal-tool[data-layout="portrait"] .workspace-layer {
+  inset: 0; width: auto; height: auto; border: 0; border-radius: 0; box-shadow: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.terminal-tool[data-layout="portrait"][data-tab-style="window"] .layer-bar {
+  min-height: calc(var(--caption-height) + var(--caption-tail)); margin-block-start: var(--overlay-y);
+  padding-inline: calc(var(--overlay-x) + var(--s2)) calc(var(--caption-end) + var(--s1));
+}
+.terminal-tool[data-layout="portrait"] .layer-bar { cursor: default; }
+.terminal-tool[data-layout="portrait"] .layer-edge { display: none; }
 
 /* ---- Pointers, one rule set for the client (the Host's windows keep design.css's own) ----
    The hand on everything a press acts on, whole label rows included; the arrow on the rest and on what is disabled;

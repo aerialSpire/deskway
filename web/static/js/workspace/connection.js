@@ -7,6 +7,7 @@ import { busy } from '../session/workspace-state.js';
 import { setAttr, setText } from '../ui/dom-update.js';
 import { computerState, latencyText } from '../views/computer-status.js';
 import { ConnectionDetails } from '../views/session/connection-details.js';
+import { belowBars } from './below-bars.js';
 
 export function connectionStatus({ link, signal }) {
   const text = h('span', { class: 'connection-text', 'aria-live': 'polite' }), latency = h('span', { class: 'connection-latency' });
@@ -36,8 +37,7 @@ export function connectionStatus({ link, signal }) {
     methods();
     panel.append(details.el);
     // Under the workspace's bar, whatever its height: the title bar's style, or the portrait bar.
-    const ground = panel.offsetParent, bars = ground ? [...ground.querySelectorAll(':scope > header')].map((bar) => bar.getBoundingClientRect()).filter(({ height }) => height) : [];
-    panel.style.setProperty('--panels-above', bars.length ? `${Math.round(Math.max(...bars.map(({ bottom }) => bottom)) - ground.getBoundingClientRect().top)}px` : null);
+    if (panel.offsetParent) panel.style.setProperty('--panels-above', `${belowBars(panel.offsetParent)}px`);
     button.setAttribute('aria-expanded', 'true');
   }
 

@@ -894,6 +894,7 @@
   "windows.goTo": "Go to it",
   "windows.moveBack": "Move it back",
   "windows.blocked": "The browser blocked the new window, so the desktop stays here.",
+  "layer.goTo": "Go to {tool}",
   "tb.ownWindow": "Open in its own window",
   "prefs.title": "Preferences",
   "prefs.lead": "These settings apply to this browser only.",

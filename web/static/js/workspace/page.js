@@ -24,6 +24,7 @@ import { toolIcon, toolName, workspaceLead } from './lead.js';
 import { workspaceSidebar } from './sidebar.js';
 import { toolMenu } from './tool-menu.js';
 import { portraitBar } from './portrait-bar.js';
+import { workspaceLayer } from './layer.js';
 import { connectionStatus } from './connection.js';
 import { movePlace, placeAt, restorePlace, scopeOf, TOOLS } from './place.js';
 import { desktopTool } from './desktop/tool.js';
@@ -90,12 +91,11 @@ function workspacePage({ account, source, move }) {
   let place = restorePlace(saved?.place);
   if (move) place = movePlace(place, move);
   const selection = () => scopeOf(place);
-  let filesWidth = Number.isFinite(saved?.filesWidth) ? saved.filesWidth : null;
   let layoutState = saved?.workspace?.version === 1 ? saved.workspace : undefined;
   const folded = foldedIds(saved?.folded);
   const unfolded = { ...saved?.unfolded };
   const sidebarOpen = () => !$('group-sidebar').classList.contains('sidebar-compact');
-  const save = () => store.set(key, JSON.stringify({ workspace: layoutState, place, unfolded, filesWidth, folded }));
+  const save = () => store.set(key, JSON.stringify({ workspace: layoutState, place, unfolded, folded }));
   if (Array.isArray(layoutState?.layout?.tabs)) {
     const ids = [];
     function retain(tree) {
@@ -128,7 +128,8 @@ function workspacePage({ account, source, move }) {
     settingsRows: settings.rows, settingsWarnings: { before: settings.warnings }, root });
   $('gear').before(landscapeSwitch);
   const getComputer = (id) => source.computers.find((computer) => computer.id === id);
-  const files = terminalFiles({ source, root, signal, isPortrait, computer: getComputer, width: () => filesWidth, saveWidth: (width) => { filesWidth = width; save(); },
+  const layer = workspaceLayer({ root, signal });
+  const files = terminalFiles({ source, root, signal, layer, go: (next) => go(next), computer: getComputer,
     changed: () => { portrait.refresh(); tools[place.tool]?.refresh(); } });
   const input = terminalInput({ root, source, files, orientation: toolLayout, workspace: () => workspace, signal });
   // Portrait: the four tools behind one button, on the terminals' home and in the other tools' bar.
@@ -464,7 +465,7 @@ function workspacePage({ account, source, move }) {
     const fromSwitch = document.activeElement?.matches('[data-layout-switch]');
     labelSwitches();
     settings.layoutChanged();
-    files.layoutChanged();
+    layer.layout();
     portrait.layoutChanged();
     tools[place.tool]?.refresh();
     drawBar();
@@ -492,8 +493,9 @@ function workspacePage({ account, source, move }) {
   navigator.virtualKeyboard?.addEventListener('geometrychange', viewport, { signal });
   // Back goes through the workspace's own steps first; past them it is the page before.
   let leaving = false;
+  // Back closes the layer first, then what the page has open.
   const pushGuard = ownWindowHistory(terminalToolGuard, () => !leaving && state.view === 'terminals'
-    && (place.tool === 'terminal' || !isPortrait() ? portrait.back() : toolBack()), signal);
+    && (layer.close() || (place.tool === 'terminal' || !isPortrait() ? portrait.back() : toolBack())), signal);
   function leaveForHome() {
     leaving = true;
     const above = history.state?.deskway === terminalToolGuard ? 2 : 1;
