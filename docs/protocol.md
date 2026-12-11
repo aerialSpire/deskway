@@ -146,7 +146,8 @@ section lists its messages.
   while the computer synchronizes its keys, and `ai_off` when AI control is disabled.
   A data-only browser offer uses one of eight workspace slots and may replace the session
   of the same login and page. The host refuses a ninth workspace session with `full` and
-  a forced data-only offer with `forbidden`.
+  a forced data-only offer with `forbidden`. The host logs refusals with the reason and session
+  ID. The terminal tool displays the refusal reason at the computer's status.
   An installed Windows host uses `no_user_session` when nobody is signed in at the console,
   `panel_unavailable` when the signed-in user's panel is disconnected, and `user_changed` to
   end all remote sessions on a console user change. `panel_unavailable` is used only in `bye` and
@@ -297,7 +298,9 @@ Get it here (host owns): browser -> cbreq{gen:7, format:"image"|"files", id, i?}
   After the control hello, it sends `workspace-access{reason?, account?}`
   and sends it again when access changes. An absent reason means Terminal and Files are ready.
   Reasons are `locked`, `no_user_session`, and `view_only`. A locked console account
-  that can be verified is identified by `account`. The status applies to this session.
+  that can be verified is identified by `account`. If a locked status is sent without an account,
+  the host retries the lookup every 250 ms and sends the account as soon as it is available.
+  The status applies to this session.
 - The browser may send `workspace-unlock{password}` on the authenticated, end-to-end control
   channel of either workspace mode. The host replies with
   `workspace-unlock-result{result, tries?, seconds?}` using `ok`, `wrong` with

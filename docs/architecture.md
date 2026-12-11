@@ -49,15 +49,21 @@ shared texts with their own catalogs. The shared terminal emulator supplies the 
 fitting and IME anchor for the Shell workspace and the remote session's Terminal.
 Interactive PTYs advertise `COLORTERM=truecolor`. The initial foreground, background and cursor
 colours come from `design.css`. The host checks its reply defaults against the same tokens.
+The tool, the local Shell and the remote Terminal share `--terminal-screen` for their emulator
+and the space around it.
 
-The browser terminal tool opens from the computer list as a separate page at `?terminals`.
+The browser terminal tool opens from the computer list at `?terminals`. On an installed Android
+or iOS app, the tool and the desktop it opens use the same window. The tool checkpoints its
+layout on departure, and browser history returns to it from the computer or to the list from
+the tool. The other browsers open a separate tab or window.
 The page owns its workspace links, saved layout, preferences and group folding. The landscape
 workspace and portrait pages share those links and the same live panes. Each terminal ID
 includes the computer and registry run. A group ID includes the computer and outlives the run. A lost connection keeps its pane and last rendered
 screen until the link returns. Putting a terminal back releases its attachment. The portrait
 overview reads open panes' emulator buffers and caches pictures of put-back panes while their
 terminal remains listed. The Files view uses the terminal's connection in
-either orientation. Browser Back dismisses one overlay or page at a time through `state.js`.
+either orientation. The tool's Back controls dismiss one overlay or page at a time. In a
+separate tool window, `state.js` handles the same steps for browser Back.
 
 `session/terminal-stream.js` opens a terminal over either workspace connection when its pane
 or page first appears. The terminal lists render from the computer's snapshots, including
@@ -254,7 +260,8 @@ according to the live hello's `desk` capability. Linux, macOS and Windows offer 
 (terminals and files) through the ordinary user's workspace; view-only hosts omit it. With
 `desk` and `workspace`, terminals can be handed between the browser and the computer and the
 browser can open one unified session. The host status reports why a browser workspace is
-unavailable.
+unavailable. The terminal tool uses the session view's refusal messages. A signaling refusal
+logs the session ID and reason.
 
 The Windows user worker owns the file manager's indexes, search state and open content.
 The network process dispatches bounded requests on the existing worker pipe under the browser
@@ -326,12 +333,20 @@ and filesystem calls. Linux has no workspace lock.
   A temporarily detached console has no active console session ID. The worker checks its own
   WTS logon identity and reports it locked during detachment. Logoff or a switch to another
   console session ends the old workspace, including its shell, replay and transfer record.
+  The network service resolves the account name and domain from the worker's authenticated
+  pipe identity with `LookupAccountSidW`. The foreground host uses its process identity and
+  local workspace state. The verifier checks the locked sign-in before and after `LogonUserW`
+  and checks the returned token's SID. The workspace sends the locked status immediately and
+  retries a missing account every 250 ms.
 - macOS reads `CGSessionCopyCurrentDictionary` when the workspace watch starts, on distributed
   lock and unlock notifications, on NSWorkspace session activation and deactivation, and at
-  workspace access.
-  `CGSSessionScreenIsLocked` reports the lock and `kCGSSessionOnConsoleKey` reports whether the app's
-  session is on the console. Switching away locks access to that app's workspace. Logging out
-  stops the app and its workspace. These checks are independent of capture.
+  workspace access. A marked lock requires a password at `CGSSessionScreenLockedTime`, or
+  immediately if the time is absent. A one-shot timer rechecks the screen at the deadline.
+  Wake and system clock changes recheck it and reschedule the timer. Invalid lock values
+  make access fail closed. Real lock notifications revoke existing unlocks even if the
+  screen has opened again. `kCGSSessionOnConsoleKey` reports whether the app's session is on
+  the console. Switching away locks access to that app's workspace. Logging out stops the
+  app and its workspace. These checks are independent of capture.
 
 The Linux host keeps its state in `$XDG_STATE_HOME/deskway` or `~/.local/state/deskway`.
 Starting or enrolling the host takes the same exclusive `host.lock` for that state directory.
@@ -973,8 +988,8 @@ assets from explicit lists in `host/src/ui/mod.rs` and `host/src/ui/terminal.rs`
 `js/test-api.js`.
 
 `main.js` starts the controller, registers pages and routes signaling. `state.js` owns the device
-list, the active view and session, and browser history. `windows.js` reuses the controller's
-terminal and computer windows through a BroadcastChannel. `page-head.js` sets the initial theme
+list, the active view and session, and browser history. `windows.js` uses same-window navigation in installed mobile apps and reuses the controller's
+separate terminal and computer windows through a BroadcastChannel. `page-head.js` sets the initial theme
 and window markers before paint. `own-launch.js` covers a computer window while admission runs.
 The controller stores its appearance preference in the browser. The Host supplies its own preference.
 

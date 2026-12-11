@@ -69,8 +69,16 @@ The tool connects to online computers to show their terminal lists and activity.
 individual terminal when you show its tab or page. Opening and loading earlier output work the
 same way in the tool and the remote session.
 
-Choose **Terminal** on the computers page to use terminals from several computers in a separate
-tab or app window. In landscape, use the picker to scope the sidebar or find a terminal. The open
+Choose **Terminal** on **My computers** to use terminals from several computers. An installed
+app on Android, iPhone or iPad opens the tool in the current window. From the portrait home
+page, tap **My computers** or use Back to return to the list. Other browsers open a separate
+tab or app window.
+
+The computer's status explains a refusal. When a computer is locked and the account is
+available, enter its sign-in password to use Terminal and Files while the desktop stays locked.
+On macOS, a screen saver restricts access when the system starts requiring a password.
+
+In landscape, use the picker to scope the sidebar or find a terminal. The open
 tabs stay visible when you switch computers. In portrait, browse computers and their groups on the
 home page. Search by title, folder or computer, filter by computer or state, or open **Activity**
 to see terminals that are waiting, working or done and read their latest notices.
@@ -83,8 +91,8 @@ belong to. Each computer uses its default shell from Settings. Recognized progra
 Claude Code and Codex show their icons while running, including when idle.
 
 Tap a terminal to open it. Tap its title to see the computer's terminals by group, with a preview
-for each one opened in this window. If the title hides, tap the grey tab to bring it back. Back
-dismisses the current menu, keyboard or Files view before returning to the list and putting the
+for each one opened in this window. If the title hides, tap the grey tab to bring it back. The
+tool's Back controls dismiss the current menu, keyboard or Files view before returning to the list and putting the
 terminal back. Turning the window keeps the open connection. In landscape, tapping a pane brings
 the keyboard control and touch gestures to that pane.
 
@@ -93,8 +101,9 @@ the tool also leaves them running. This browser remembers your layout for the ac
 programs, choose **End terminal** from the pane or sidebar menu and confirm.
 
 **View files** opens the terminal's current folder in the right panel in landscape and
-full-screen in portrait. **View desktop** opens the computer's
-remote session in another window. The remote session's **Terminal** section shows the terminals of
+full-screen in portrait. **View desktop** opens the computer's remote session in the current
+window on an installed mobile app, where Back returns to the tool and restores the layout.
+Other browsers open the desktop in another window. The remote session's **Terminal** section shows the terminals of
 the computer that session is connected to and lets you switch between Desktop, Terminal and Files.
 
 ### Terminal
