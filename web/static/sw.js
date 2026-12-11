@@ -11,7 +11,7 @@ const SHELL_DEPENDENCIES = {
   '/js/views/scan-open.js': ['/vendor/qrcode.mjs'],
   '/js/host-key.js': ['/proto/password-unicode.js'],
   '/js/main.js': ['/js/appearance.js', '/js/own-launch.js'],
-  '/js/views/common.js': ['/js/appearance.js', '/js/ui/window-title.js', '/js/views/scan-open.js'],
+  '/js/views/common.js': ['/icons/mark-controller.svg', '/js/appearance.js', '/js/ui/window-title.js', '/js/views/scan-open.js'],
   '/js/views/login.js': ['/js/own-launch.js'],
   '/js/views/takeover.js': ['/js/own-launch.js'],
   '/js/views/vitals.js': ['/js/ui/tip.js'],

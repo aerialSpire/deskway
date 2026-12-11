@@ -5,7 +5,7 @@
 
 .topbar > .title-row { min-height: var(--h-control); display: flex; align-items: center; justify-content: space-between; gap: var(--s4); }
 .brand { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--fs-subtitle); font-weight: 400; letter-spacing: .01em; }
-.brand > svg { flex: none; width: 1.2em; height: 1.2em; }
+.brand > img { flex: none; width: 1.2em; height: 1.2em; }
 
 .gauge {
   min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto;

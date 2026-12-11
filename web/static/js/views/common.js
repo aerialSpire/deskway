@@ -8,7 +8,7 @@ import { captionDivider, dragSpace, fitRow, fold, followCaptionFocus, watchRows,
 import { $app } from '../page-roots.js';
 import { h, svg } from '../dom.js';
 import { windowControlsOverlay } from '../env.js';
-import { spinner, ICONS, notice } from '../ui/controls.js';
+import { appMark, spinner, ICONS, notice } from '../ui/controls.js';
 import { dropdown, languageChoices } from '../ui/menu.js';
 import { scanOpenDialog } from './scan-open.js';
 import { LANGS, currentLang, setLanguage, t, agoText } from '../i18n.js';
@@ -77,7 +77,7 @@ export function topbar(account, { redraw = render, signedIn = false, first, titl
   previous?.lifetime.abort();
 
   const word = h('span', {}, 'Deskway');
-  const brand = h('div', { class: 'brand', 'aria-label': 'Deskway' }, svg(ICONS.mark), word);
+  const brand = h('div', { class: 'brand', 'aria-label': 'Deskway' }, appMark('controller'), word);
   const name = title == null ? null : h('span', { class: 'caption-page-name', 'aria-hidden': 'true' }, title);
   const parent = back && (back[0] === 'detail' ? state.devices.find(({ id }) => id === back[1])?.name
     : t(back[0] === 'devices' ? 'devices.title' : 'nav.myComputers'));

@@ -1,6 +1,6 @@
-import { byId as $, svg } from './js/dom.js';
+import { byId as $ } from './js/dom.js';
 import { t } from './js/i18n.js';
-import { ICONS } from './js/ui/controls.js';
+import { appMark } from './js/ui/controls.js';
 import { endTerminalQuestion, shellView, takeQuestion } from './js/ui/terminal/shell/view.js';
 import { shellWorkspace } from './js/ui/terminal/shell/workspace.js';
 import { shellBridge } from './shell-bridge.js';
@@ -9,7 +9,7 @@ import { nativeShellSettings } from './shell-settings.js';
 
 const titleBar = document.querySelector('.hbar');
 const windowButtons = titleBar.querySelector('.window-buttons');
-$('brand').prepend(svg(ICONS.mark));
+$('brand').prepend(appMark('host'));
 let workspace, saved;
 const source = shellBridge({ send, onStatus: () => $('shell-loading')?.remove() });
 const settings = nativeShellSettings({ source, send, mac: () => document.body.classList.contains('mac') });

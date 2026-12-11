@@ -61,7 +61,7 @@ export async function serveFixtures() {
       return;
     }
     const native = url.pathname.match(/^\/host\/src\/ui\/((?:lang|page-context|window-buttons|terminal|shell-(?:bridge|chrome|settings))\.js)$/);
-    const asset = url.pathname.replace(/^\/host\/src\/ui\/(?=fonts\/|js\/|vendor\/|shell\.css$)/, '/');
+    const asset = url.pathname.replace(/^\/host\/src\/ui\/(?=fonts\/|icons\/|js\/|vendor\/|shell\.css$)/, '/');
     const path = native ? join(hostRoot, 'src/ui', native[1]) : files.get(asset);
     const bytes = path && await readFile(path).catch(() => null);
     if (!bytes) { res.writeHead(404).end(); return; }

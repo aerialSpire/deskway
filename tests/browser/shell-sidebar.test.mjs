@@ -995,12 +995,13 @@ test('the host sidebar cycles group and status views and keeps the compact contr
   const mount = (width, prefs = {}, appearance = 'system') => loadShell({ width, height: 530,
     shell: { saved: { version: 1, prefs }, minWidth: 640, appearance }, rows, groups });
   await mount(1200, { foldedGroups: [groups[0].id] }, 'dark');
+  await page.until("$('brand').querySelector('img').naturalWidth > 0", 'the app tile is drawn');
   // P11 checks where New group sits in the footer.
   assert.deepEqual(await page.eval(`(() => {
     const a = $('group-view-mode').getBoundingClientRect(), b = $('group-toggle').getBoundingClientRect();
     const bar = $('group-sidebar').getBoundingClientRect();
     const firstSection = $('group-sidebar-list').firstElementChild.getBoundingClientRect();
-    const brand = $('brand'), brandIcon = brand.querySelector('svg').getBoundingClientRect();
+    const brand = $('brand'), brandIcon = brand.querySelector('img').getBoundingClientRect();
     return [a.right <= b.left && a.top === b.top, $('group-create').childElementCount,
       firstSection.top - bar.top, Math.round(bar.bottom - b.bottom), getComputedStyle(brand).fontSize, brandIcon.width];
   })()`), [true, 1, 4, 5, '18px', 22], 'the buttons end where the terminal cards do');
@@ -1297,7 +1298,6 @@ test('the Shell follows system appearance and keeps the add-group action outside
       group: bg('section[data-group] .group-sidebar-heading'), item: bg('.group-sidebar-row'), add: bg('#group-create'),
       itemBorder: getComputedStyle(document.querySelector('.group-sidebar-row')).borderTopColor,
       preview: bg('#tab-preview'), footer: ink('#group-toggle'), title: ink('#brand'),
-      mark: [...document.querySelectorAll('#brand svg [fill]')].map((part) => part.getAttribute('fill')),
     };
     preview.hidePopover();
     return result;
@@ -1338,8 +1338,6 @@ test('the Shell follows system appearance and keeps the add-group action outside
   assert.equal(dark.paneShadow, light.paneShadow);
   assert.notEqual(dark.footer, light.footer);
   assert.notEqual(dark.title, light.title);
-  assert.deepEqual(light.mark, ['#3F7FFA', '#93BCFF', '#1C48C8']);
-  assert.deepEqual(dark.mark, light.mark);
 
   await page.eval("$('gear').click()");
   assert.deepEqual(await page.eval(`(() => {

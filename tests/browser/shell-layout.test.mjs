@@ -710,7 +710,7 @@ test('Native Shell tab layout', { timeout: 90000 }, async (t) => {
       // The gear stands with the window's buttons. Everything else shares the tabs' middle.
       const off = (selector, line) => [...bar.querySelectorAll(selector)].filter((item) =>
         Math.abs(centre(item.getBoundingClientRect()) - centre(line)) > .5).map((item) => item.id || item.tagName);
-      const offCentre = [...off('#gear, .window-buttons button', box), ...off('#brand, #brand svg, #tab-picker > button, #add', tab)];
+      const offCentre = [...off('#gear, .window-buttons button', box), ...off('#brand, #brand img, #tab-picker > button, #add', tab)];
       const inTab = [...bar.querySelectorAll('.tab-title, .tab button')].map((item) => item.getBoundingClientRect());
       const closeInsetMatches = [...bar.querySelectorAll('.tab')].every((item) => {
         const bounds = item.getBoundingClientRect();

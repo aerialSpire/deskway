@@ -1,6 +1,6 @@
 import { $app } from '../page-roots.js';
 import { byId as $, copyText, h, svg, visibleArea } from '../dom.js';
-import { computerIcon, ICONS, spinner } from '../ui/controls.js';
+import { appMark, computerIcon, ICONS, spinner } from '../ui/controls.js';
 import { choiceDialog } from '../ui/choice-dialog.js';
 import { CONTROLLER_MAC, singleWindowApp, standalone, store, windowControlsOverlay } from '../env.js';
 import { gotIt, nameDialog } from '../views/page-dialogs.js';
@@ -96,7 +96,7 @@ export function mountTerminals({ account, observe, deps }) {
   const isPortrait = () => toolLayout() === 'portrait';
   followCaptionFocus(root, signal);
   $app.replaceChildren(root);
-  const brand = h('div', { class: 'shell-brand' }, svg(ICONS.mark), 'Deskway');
+  const brand = h('div', { class: 'shell-brand' }, appMark('controller'), 'Deskway');
   const dragSpace = h('span', { class: 'shell-drag-space', 'aria-hidden': 'true' });
   const caption = captionLine();
   const titleBar = h('header', { class: 'hbar' }, brand, dragSpace, caption);

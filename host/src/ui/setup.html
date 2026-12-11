@@ -30,16 +30,14 @@ main > .note { margin-top: var(--s3); }
 <template id="mark-todo"><span class="mark"><span class="dot"></span></span></template>
 <script type="module">
 import { dialogKeys } from './js/ui/confirmation.js';
-import { svg } from './js/dom.js';
-import { ICONS } from './js/ui/controls.js';
+import { appMark } from './js/ui/controls.js';
 import { hostLanguage } from './lang.js';
 import { windowButton } from './window-buttons.js';
 
 document.querySelector('.window-buttons').append(windowButton('close', 'close', 'common.close', () => send({ cmd: 'close' })));
 
 const picture = (id) => $(id).content.cloneNode(true);
-// The Deskway mark, as the browser's top bar draws it.
-const logo = () => { const mark = svg(ICONS.mark); mark.classList.add('logo'); return mark; };
+const logo = () => appMark('host', { class: 'logo' });
 const actions = (...buttons) => h('div', { class: 'actions' }, buttons);
 const btn = (id, label, primary) => h('button', { class: primary ? 'btn primary' : 'btn', id, type: 'button' }, label);
 const grow = () => h('div', { class: 'grow' });

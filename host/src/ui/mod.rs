@@ -85,6 +85,9 @@ type Asset = (&'static str, &'static [u8]);
 type Assets = fn(&str) -> Option<Asset>;
 
 fn component_asset(path: &str) -> Option<Asset> {
+    if path == "/icons/mark-host.svg" {
+        return Some(("image/svg+xml", include_bytes!("../../../web/static/icons/mark-host.svg")));
+    }
     let script = match path {
         "/lang.js" => include_str!("lang.js"),
         "/js/appearance.js" => include_str!("../../../web/static/js/appearance.js"),
@@ -1295,6 +1298,7 @@ mod tests {
             "/js/i18n.js", "/js/env.js", "/js/language.js", "/js/ui/password-field.js", "/js/ui/menu.js", "/js/ui/stepper.js", "/js/ui/tip.js"] {
             assert_eq!(page_asset(panel, None, path).headers()["Content-Type"], "text/javascript; charset=utf-8", "{path}");
         }
+        assert_eq!(page_asset(panel, None, "/icons/mark-host.svg").headers()["Content-Type"], "image/svg+xml");
         assert_eq!(page_asset(panel, None, "/missing.js").status(), 404);
     }
 

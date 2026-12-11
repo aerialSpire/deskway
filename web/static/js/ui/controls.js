@@ -6,6 +6,10 @@ export function iconButton(icon, { size = 'page', class: extra = '', ...attrs } 
     typeof icon === 'string' ? svg(icon) : icon);
 }
 
+// The app's tile beside its name: icons/mark-controller.svg here, icons/mark-host.svg in the host's windows. They are
+// host/src/icon.rs's tiles as vectors, drawn for small sizes.
+export const appMark = (app, attrs) => h('img', { src: `icons/mark-${app}.svg`, alt: '', draggable: 'false', ...attrs });
+
 export const copyableCode = (text) => h('code', { class: 'copyable-code' }, text);
 
 const thinIcon = (shape) => `<svg class="chrome-icon" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true">${shape}</svg>`;
@@ -51,8 +55,6 @@ export const ICONS = {
   screen: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="10" rx="1"/><path d="M10 13.5v3M7 16.5h6"/></svg>',
   // A row that opens a page.
   forward: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>',
-  // The same phone and lens as the app tiles in host/src/icon.rs.
-  mark: '<svg viewBox="86 86 340 340" aria-hidden="true"><rect x="96" y="106" width="170" height="300" rx="32" fill="#3F7FFA"/><circle cx="266" cy="256" r="150" fill="#93BCFF"/><rect x="96" y="106" width="170" height="300" rx="32" fill="#1C48C8" style="clip-path: circle(150px at 170px 150px) fill-box"/></svg>',
   // Entries of a folder, by kind.
   folder: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5.5a1 1 0 0 1 1-1h4l1.6 1.8h7.4a1 1 0 0 1 1 1v8.2a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1z"/></svg>',
   file: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5h6.5l3.5 3.5v11.5H5z"/><path d="M11.5 2.5V6H15"/></svg>',
