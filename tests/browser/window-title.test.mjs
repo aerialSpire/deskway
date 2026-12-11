@@ -8,10 +8,9 @@ const waitForLayout = (page) => page.eval('document.fonts.ready.then(() => new P
 const selectOverlay = (page, enabled) => page.eval(`testOverlay.matches = ${lit(enabled)}; testOverlay.dispatchEvent(new Event('change'))`);
 
 async function rowsFit(page, selector, { left = 0, right = 232, height = 32 } = {}) {
-  const report = await page.eval(`(() => {
-    const rows = [...document.querySelectorAll(${lit(selector)})].filter(row => row.getClientRects().length);
+  const report = await page.eval(`(async () => {
     const shown = (node) => node.getClientRects().length > 0;
-    return rows.map((row, i) => {
+    const measure = () => [...document.querySelectorAll(${lit(selector)})].filter(shown).map((row, i) => {
       const items = [...row.children].flatMap(el => getComputedStyle(el).display === 'contents' ? [...el.children] : [el]).filter(shown);
       const rects = items.map(el => el.getBoundingClientRect()).sort((a,b) => a.left - b.left);
       const first = rects[0], last = rects.at(-1);
@@ -28,6 +27,13 @@ async function rowsFit(page, selector, { left = 0, right = 232, height = 32 } = 
           el.getBoundingClientRect().top, el.getBoundingClientRect().height]),
       };
     });
+    // The metrics override and the resize observer may be applied in different frames.
+    for (const until = performance.now() + 2000; performance.now() < until;) {
+      const rows = measure();
+      if (rows.length && rows.every(row => !row.overlap && !row.system && row.drag && row.controls)) return rows;
+      await new Promise(requestAnimationFrame);
+    }
+    return measure();
   })()`);
   assert.ok(report.length, selector);
   for (const { boxes, ...row } of report) assert.deepEqual(row, { overlap: false, system: false, drag: true, controls: true },
@@ -211,7 +217,7 @@ test('overlay, resizing, fullscreen and reload preserve the live toolbar or its 
   await insets(page, { x: 20, right: 232, height: 32 });
   await openSession(page);
   assert.equal(await page.eval(`${s}.root.dataset.layout`), 'portrait');
-  const fromOpener = await page.eval(`(async () => {
+  const expression = `(async () => {
     const child = window.open('/terminal.html');
     if (!child) throw new Error('child window did not open');
     try {
@@ -229,7 +235,10 @@ test('overlay, resizing, fullscreen and reload preserve the live toolbar or its 
       child.fixture.preparePanel({ view: 'desktop' });
       return [saved, shape, child.fixture.launchSession.root.dataset.layout];
     } finally { child.close(); }
-  })()`);
+  })()`;
+  const reply = await page.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
+  assert.equal(reply.result.exceptionDetails, undefined, reply.result.exceptionDetails?.exception?.description);
+  const fromOpener = reply.result.result.value;
   assert.equal(fromOpener[0], 'portrait');
   assert.equal(fromOpener[1], fromOpener[2]);
 });
