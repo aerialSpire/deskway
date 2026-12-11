@@ -85,7 +85,6 @@ const NOTICE_LIMIT: usize = 512;
 #[derive(Default)]
 pub(super) struct Presentation {
     pub title: Option<String>,
-    pub cwd: Option<String>,
     pub last_output: Option<u64>,
     pub serial: u64,
     pub bell: bool,

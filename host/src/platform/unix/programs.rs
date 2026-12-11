@@ -322,6 +322,8 @@ pub(crate) fn browser_shells(
                 move || access(check.load(std::sync::atomic::Ordering::Acquire))
             };
             catalog()?.launch(preferred.as_deref(), start.as_deref().map(Path::new), &directories, allowed(unlocked.clone()), |entry, directory| {
+                // Process cwd sampling returns the physical path, including through symlinks such as /tmp.
+                let launch_directory = directory.canonicalize().unwrap_or_else(|_| directory.to_path_buf());
                 let mut command = prepare(interactive_launch(&entry.executable, directory));
                 command.env(crate::terminal_send::TOKEN_ENV, wire::crypto::hex(&token));
                 command.env(crate::terminal_send::LANG_ENV, crate::i18n::current().code());
@@ -330,12 +332,12 @@ pub(crate) fn browser_shells(
                 #[cfg(desktop_host)]
                 { pty.unlocked = unlocked.clone(); }
                 let child = pty.child.clone();
-                pty.directory = Some(Arc::new(directories.opened(directory.to_path_buf(), Arc::new(move || {
+                pty.directory = Some(Arc::new(directories.opened(launch_directory.clone(), Arc::new(move || {
                     let pid = child.lock().unwrap().as_ref()?.id();
                     cwd(pid as libc::pid_t)
                 }))));
                 pty.shell = Some(entry.choice.clone());
-                Ok(OpenedPty { pty: Box::new(pty), directory: directory.to_path_buf() })
+                Ok(OpenedPty { pty: Box::new(pty), directory: launch_directory })
             })
         }),
     }
