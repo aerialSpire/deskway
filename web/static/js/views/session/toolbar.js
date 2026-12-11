@@ -171,7 +171,7 @@ export class Toolbar {
     this.panelExpanded(this.panelKind, false);
     this.panels.replaceChildren();
     this.panelKind = null;
-    if (focus?.hasAttribute('data-folded')) focus = this.moreButton;
+    if (focus?.hasAttribute('data-no-room')) focus = this.moreButton;
     focus?.focus({ preventScroll: true });
   }
 
@@ -203,7 +203,7 @@ export class Toolbar {
     this.caption.classList.toggle('window-caption', this.docked);
     this.caption.classList.toggle('caption-drag', this.docked);
     this.second.classList.toggle('caption-drag', this.docked);
-    this.aiLine.toggleAttribute('data-folded', this.docked);
+    this.aiLine.toggleAttribute('data-no-room', this.docked);
     for (const button of [this.routeButton, ...Object.values(this.tools)]) {
       button?.toggleAttribute('data-keyboard-focus', this.docked);
     }
@@ -310,7 +310,7 @@ export class Toolbar {
       this.overflowState = signature;
       overflow.refresh();
     }
-    const foldedFocus = Object.values(tools).includes(focused) && focused.hasAttribute('data-folded');
+    const foldedFocus = Object.values(tools).includes(focused) && focused.hasAttribute('data-no-room');
     if (foldedFocus || (focused === moreButton && !overflow.el.hidden && document.activeElement !== focused)) {
       moreButton.focus({ preventScroll: true });
     } else if (focused?.dataset.toolAction && document.activeElement !== focused) {

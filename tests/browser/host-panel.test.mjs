@@ -198,7 +198,7 @@ test('Native panel, setup and overlay', { timeout: 90000 }, async (t) => {
       assert.ok(button.margin >= 8);
       assert.deepEqual(button.size, [32, 32]);
       assert.deepEqual(button.icon, [12, '1']);
-      assert.equal(button.radius, '4px');
+      assert.equal(button.radius, '6px');
       assert.equal(button.label, true);
       const selector = '#' + button.id;
       const [x, y] = await hover(page, selector);

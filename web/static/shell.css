@@ -15,12 +15,12 @@
   --tab-face: var(--tab-page);
   --tab-feet: "";
   z-index: 1; height: var(--current-tab-height);
-  border-radius: var(--r-pane) var(--r-pane) 0 0; color: var(--tab-page-ink);
-  box-shadow: var(--shadow-tab); clip-path: inset(-10px calc(-1 * var(--r-pane)) 0 calc(-1 * var(--r-pane)));
+  border-radius: var(--r-card) var(--r-card) 0 0; color: var(--tab-page-ink);
+  box-shadow: var(--shadow-tab); clip-path: inset(-10px calc(-1 * var(--r-card)) 0 calc(-1 * var(--r-card)));
 }
 .tab[aria-selected="false"] {
   height: calc(var(--current-tab-height) - 1px); margin-block-end: 1px; color: var(--ink);
-  border-radius: var(--r-pane) var(--r-pane) 0 0;
+  border-radius: var(--r-card) var(--r-card) 0 0;
 }
 .tab[aria-selected="false"] + .tab[aria-selected="false"]::before,
 .hbar:has(.tab) > #add::before {
@@ -30,11 +30,11 @@
 }
 .tab[aria-selected="false"] + .tab[aria-selected="false"]::before { inset-inline-start: calc(-1px - var(--s1) / 2); }
 .tab::after {
-  --foot: transparent calc(var(--r-pane) - .5px), var(--tab-face) var(--r-pane);
-  content: var(--tab-feet, none); position: absolute; inset: auto calc(-1 * var(--r-pane)) -1px;
-  height: var(--r-pane); pointer-events: none;
-  background: var(--tab-left-foot, radial-gradient(circle at 0 0, var(--foot))) left / var(--r-pane) 100% no-repeat,
-    radial-gradient(circle at 100% 0, var(--foot)) right / var(--r-pane) 100% no-repeat;
+  --foot: transparent calc(var(--r-card) - .5px), var(--tab-face) var(--r-card);
+  content: var(--tab-feet, none); position: absolute; inset: auto calc(-1 * var(--r-card)) -1px;
+  height: var(--r-card); pointer-events: none;
+  background: var(--tab-left-foot, radial-gradient(circle at 0 0, var(--foot))) left / var(--r-card) 100% no-repeat,
+    radial-gradient(circle at 100% 0, var(--foot)) right / var(--r-card) 100% no-repeat;
 }
 @media (prefers-reduced-motion: reduce) {
   .tab { transition: none; }
@@ -57,7 +57,6 @@
   --fs-shell-brand: var(--fs-body);
   --shadow-menu: var(--shadow-terminal-pop);
   --shadow-shell-card-state: none;
-  --r-pane: calc(var(--r-box) + var(--r-control));
 }
 .shell-view :is(.btn, .tab, .group-sidebar-heading, .group-sidebar-row) {
   transition-property: var(--motion-control-properties);
@@ -78,7 +77,7 @@
 .shell-view.pane-dragging :is(.group-sidebar-row, .group-sidebar-heading, .group-sidebar-terminal) { transition: none; }
 .shell-view :is(.pane, .shell-files, .group-sidebar-heading, .group-sidebar-chip, .terminal-summary-card, .group-sidebar-row:has(> .group-sidebar-terminal)) {
   --shadow-shell-card: 0 1px 2px color-mix(in srgb, var(--shell-card-shadow-ink) 34%, transparent);
-  border: 1px solid var(--shell-card-outline, transparent); border-radius: var(--r-pane);
+  border: 1px solid var(--shell-card-outline, transparent); border-radius: var(--r-card);
   background: var(--shell-card-fill, transparent); box-shadow: var(--shadow-shell-card-state);
 }
 .shell-view :where(.pane, .shell-files, #tab-preview .group-sidebar-row, .terminal-summary-card, .group-sidebar-chip[aria-current="true"],
@@ -152,7 +151,7 @@ html:has(.shell-view) { color-scheme: light; }
 .tab-rail {
   position: relative; display: flex; flex: 0 1 auto; min-width: 0; align-self: stretch;
 }
-.tabs { display: flex; align-items: flex-end; min-width: 0; gap: var(--s1); padding-inline: var(--r-pane); overflow-x: auto; scrollbar-width: none; }
+.tabs { display: flex; align-items: flex-end; min-width: 0; gap: var(--s1); padding-inline: var(--r-card); overflow-x: auto; scrollbar-width: none; }
 .tab-rail.sidebar-aligned { margin-left: var(--sidebar-tab-offset); }
 .tab-rail.sidebar-aligned .tabs { padding-left: 0; }
 .tab-rail.sidebar-aligned .tab:first-child { --tab-left-foot: none; }
@@ -191,7 +190,7 @@ html:has(.shell-view) { color-scheme: light; }
   position: relative;
   margin-inline-start: calc(-1 * var(--s1));
 }
-#add::before { inset-inline-start: calc(var(--s1) / 2 - var(--r-pane)); }
+#add::before { inset-inline-start: calc(var(--s1) / 2 - var(--r-card)); }
 .tab-rail[data-after] + #add::before { inset-inline-start: 0; }
 .tab-rail:has(.tab[data-trailing-tab][aria-selected="true"]) + #add::before,
 :where(:root:not([data-touch])) .tab-rail:has(.tab[data-trailing-tab]:hover) + #add::before { opacity: 0; }
@@ -252,7 +251,7 @@ html:has(.shell-view) { color-scheme: light; }
 /* A terminal keeps its width until it is fitted again: neither may take its width from that. */
 #pane-area, #panes { display: flex; flex: 1; min-width: 0; min-height: 0; }
 #pane-area {
-  position: relative; overflow: clip; border-radius: var(--r-pane); background: var(--shell-gutter);
+  position: relative; overflow: clip; border-radius: var(--r-card); background: var(--shell-gutter);
   --pane-switch-time: 160ms;
   /* Cover the fractional device pixel at the title bar seam. */
   margin-block-start: calc(-1 * var(--workspace-top-overlap));
@@ -262,8 +261,8 @@ html:has(.shell-view) { color-scheme: light; }
   border-start-start-radius: 0;
 }
 #pane-area::after {
-  content: ""; position: absolute; inset: 0; border-radius: var(--r-pane); pointer-events: none;
-  box-shadow: var(--shadow-tab-view); clip-path: inset(var(--r-pane) 0 0);
+  content: ""; position: absolute; inset: 0; border-radius: var(--r-card); pointer-events: none;
+  box-shadow: var(--shadow-tab-view); clip-path: inset(var(--r-card) 0 0);
 }
 #pane-area[data-sidebar-motion] > #panes {
   flex: 0 0 var(--held-panes-width);
@@ -508,7 +507,7 @@ html:has(.shell-view) { color-scheme: light; }
   width: min(308px, var(--tip-viewport-width, 100vw));
   max-height: min(420px, var(--tip-viewport-height, 100vh)); overflow: auto;
   overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent;
-  border: 1px solid var(--line-strong); border-radius: var(--r-pane);
+  border: 1px solid var(--line-strong); border-radius: var(--r-card);
   background: var(--shell-preview-surface); color: var(--ink); box-shadow: var(--shadow-float);
 }
 #group-chip-tip, #pane-drag-item {
@@ -623,7 +622,7 @@ html:has(.shell-view) { color-scheme: light; }
   border-radius: var(--r-inline-icon);
 }
 #pane-drop-preview[data-pane-return] {
-  border-radius: var(--r-pane);
+  border-radius: var(--r-card);
   background: repeating-linear-gradient(135deg, transparent 0 var(--s3), var(--dark-key-quiet) var(--s3) calc(var(--s3) + 1px)),
     color-mix(in srgb, var(--dark-accent) 7%, transparent);
 }
@@ -643,7 +642,7 @@ html:has(.shell-view) { color-scheme: light; }
 }
 #pane-drop-preview[data-drop-label]::after {
   content: attr(data-drop-label); position: absolute; inset: 0; display: grid; place-items: center;
-  border: 1px solid var(--dark-key); border-radius: var(--r-pane);
+  border: 1px solid var(--dark-key); border-radius: var(--r-card);
   padding: var(--s1); color: var(--dark-ink); font-size: var(--fs-small); font-weight: var(--w-text);
   text-align: center; overflow-wrap: anywhere;
   background-image:
@@ -693,27 +692,22 @@ html:has(.shell-view) { color-scheme: light; }
 .terminal-gutter[data-edge="end"] { inset-inline: 100% calc(100% - 100cqi - var(--terminal-gutter)); }
 #status { padding: var(--s3); }
 #detail { white-space: pre-line; }
-/* Keep the shortcut list scrollable alongside the appearance settings. */
+/* Settings are cards under small headings. The shortcuts scroll beside the others; each column keeps its
+   scrollbar in the space after its cards. */
 #settings { width: 810px; }
 #settings[open] { grid-template-rows: auto minmax(0, 1fr) auto; }
 .settings-columns {
-  display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1.15fr);
-  gap: var(--s3); min-height: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: var(--s4) var(--s2); min-height: 0; margin-inline-end: calc(-1 * var(--s3));
 }
-.settings-columns > .thin-scrollbar { min-width: 0; min-height: 0; max-height: min(390px, 57vh); overflow-y: auto; }
-#settings-fields { margin-inline-end: calc(-1 * var(--s2)); padding-inline-end: var(--s2); overflow-x: hidden; }
-.settings-column-divider { border-inline-start: 1px solid var(--line); }
-.shell-choices > .setting-row { border-bottom: 1px solid var(--line); }
+.settings-columns > * { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--s4); min-height: 0; max-height: min(560px, 66vh); overflow-y: auto; padding-inline-end: var(--s3); padding-block-end: 1px; }
+.settings-columns h3 { margin: 0 0 var(--s2); font-size: var(--fs-caption); line-height: var(--lh-tight); color: var(--quiet); }
+.settings-columns section:not(:has(.setting-row:not([hidden]))) { display: none; }
 .setting-row > .dropdown, .setting-row > .stepper { flex: none; width: 132px; }
 .setting-row > .stepper output { flex: 1; }
-#shortcuts { padding-inline-end: var(--s2); }
-#shortcuts section + section { margin-block-start: var(--s2); }
-#shortcuts h3 { margin: var(--s1) 0; font-size: var(--fs-caption); color: var(--quiet); }
-#shortcuts .setting-row { gap: var(--s2); min-height: var(--h-compact); border-top: 1px solid var(--line); }
+#shortcuts .setting-row { gap: var(--s2); }
 #shortcuts .btn { padding-inline: var(--s2); white-space: nowrap; font-size: var(--fs-caption); }
-#sample { display: flex; align-items: center; margin: 0; padding: 0 var(--s3); background: var(--terminal-screen); color: var(--dark-ink); overflow: hidden; }
-.settings-text-size { padding-block-end: var(--s2); border-block-end: 1px solid var(--line); }
-#settings-fields > .setting-row:not(:last-child) { border-block-end: 1px solid var(--line); }
+#sample { display: flex; align-items: center; margin: 0 var(--s4) var(--s3); padding: 0 var(--s3); border-radius: var(--r-small); background: var(--terminal-screen); color: var(--dark-ink); overflow: hidden; }
 .terminal-pane-notice {
   position: relative; z-index: 11; flex: none; margin: 0; padding: var(--s2) var(--s3); background: var(--frame);
   border-bottom: 1px solid var(--line-strong); overflow-wrap: anywhere;
@@ -730,10 +724,11 @@ html:has(.shell-view) { color-scheme: light; }
   border-inline-start: 1px solid var(--line-strong);
 }
 .terminal-tool .hbar > .shell-brand + .dropdown { min-width: 0; max-width: min(180px, 45%); }
-.shell-computer-picker { --btn-fs: var(--fs-item); gap: var(--s2); max-width: 100%; }
+/* A computer looks the same in the picker, its menu and the sidebar: one icon size, one text size, the ink. */
+.shell-computer-picker { --btn-fs: var(--fs-small); --btn-text: var(--ink); gap: var(--s2); max-width: 100%; }
 .shell-computer-picker > .tip-text { min-width: 0; }
 .shell-computer-picker > svg { width: 10px; height: 10px; }
-.shell-picker-icon > svg { width: var(--s4); height: var(--s4); }
+:is(.shell-picker-icon, .shell-picker-menu .menu-item, .shell-computer-icon) > svg:first-child { width: var(--s4); height: var(--s4); }
 .shell-computer-picker svg, .shell-computer-heading svg { flex: none; }
 .shell-picker-icon { position: relative; display: flex; }
 .shell-picker-icon > .dot { position: absolute; inset: -1px -1px auto auto; }
@@ -754,12 +749,12 @@ html:has(.shell-view) { color-scheme: light; }
 .shell-picker-menu [data-away], .group-sidebar-row[data-away] { opacity: .6; }
 .shell-computer-heading {
   display: flex; align-items: center; gap: var(--s2); min-height: var(--h-compact);
-  margin-block-start: var(--s2); padding-inline: var(--s2) var(--sidebar-action-inset); font-size: var(--fs-small);
+  margin-block-start: var(--s2); padding-inline: var(--s2) var(--sidebar-action-inset); font-size: var(--fs-small); line-height: var(--lh-tight);
 }
 .shell-computer-heading:first-child { margin-block-start: 0; }
-.shell-computer-heading > bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.shell-computer-heading > small { color: var(--quiet); font-size: var(--fs-caption); }
-.shell-computer-heading > :nth-child(3) { margin-inline-start: auto; }
+.shell-computer-text { display: flex; align-items: baseline; justify-content: space-between; flex: 1; gap: var(--s2); min-width: 0; }
+.shell-computer-text > bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell-computer-text > small { flex: none; color: var(--quiet); font-size: var(--fs-caption); }
 .shell-computer-icon { display: flex; }
 /* The drawing starts 2px inside its box: what is drawn, not the box, stands in line with the names below. */
 .shell-computer-icon, .terminal-portrait-computer-icon { margin-inline-start: -2px; }

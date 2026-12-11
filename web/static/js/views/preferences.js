@@ -28,13 +28,13 @@ function localSetting(key, defaultOn) {
 
 export function renderPreferences() {
   const chosen = picture();
-  const pictureMenu = dropdown('picture', h('button', { class: 'btn compact picker', 'aria-label': `${t('devices.picture')}: ${t(`picture.${chosen}`)}` },
+  const pictureMenu = dropdown('picture', h('button', { class: 'btn compact picker menu-trigger', 'aria-label': `${t('devices.picture')}: ${t(`picture.${chosen}`)}` },
     t(`picture.${chosen}`), svg(ICONS.chevron)), (item) => PICTURES.map((p) => item(t(`picture.${p}`), () => {
     setPicture(p);
     renderPreferences();
   }, { checked: p === chosen })), { minAnchorWidth: true }).el;
   const history = scrollback(store.get(SCROLLBACK_KEY));
-  const historyMenu = dropdown('scrollback', h('button', { class: 'btn compact picker', 'aria-label': `${t('terminal.scrollback')}: ${numberText(history)}` },
+  const historyMenu = dropdown('scrollback', h('button', { class: 'btn compact picker menu-trigger', 'aria-label': `${t('terminal.scrollback')}: ${numberText(history)}` },
     numberText(history), svg(ICONS.chevron)), (item) => SCROLLBACK_VALUES.map((lines) => item(numberText(lines), () => {
     store.set(SCROLLBACK_KEY, String(lines));
     renderPreferences();

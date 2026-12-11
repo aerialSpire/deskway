@@ -32,6 +32,15 @@ test("a computer's sidebar heading starts a terminal there, after its password w
   await hover(page, heading('first') + ' bdi');
   assert.equal(await shown('first'), '1');
   await capture(page, 'computer-heading');
+  const group = `document.querySelector('#group-sidebar [data-group] .group-sidebar-toggle')`;
+  const fold = () => page.eval(`(() => { const toggle = ${group}; toggle.click(); return [toggle.ariaExpanded, toggle.getBoundingClientRect().height > 0]; })()`);
+  assert.deepEqual([await fold(), await fold()], [['false', true], ['true', true]], 'a folded group keeps its heading');
+  assert.equal(await page.eval(`(() => {
+    const look = (el) => { const { color, fontSize } = getComputedStyle(el); return [color, fontSize]; };
+    const size = (el) => el.querySelector('svg').getBoundingClientRect().width;
+    const picker = document.querySelector('.shell-computer-picker'), name = document.querySelector('.shell-computer-heading');
+    return JSON.stringify([look(picker), size(picker)]) === JSON.stringify([look(name), size(name)]);
+  })()`), true, 'a computer looks the same in the picker and the sidebar');
   let [count, starts] = [await tabs(), await opened('first')];
   await page.eval(`document.querySelector(${lit(add('first'))}).click()`);
   await page.until(`document.querySelectorAll('.tab').length === ${count + 1}`, 'a tab on the first computer');
@@ -88,7 +97,7 @@ test('host and controller Shell components have the same effective styles in bot
       const style = getComputedStyle(el);
       result[key] = Object.fromEntries(${lit(properties)}.map((prop) => [prop, style[prop]]));
       const seen = new Map();
-      const children = [...el.children].flatMap((child) => child.matches('.shell-choices') ? [...child.children] : [child]);
+      const children = [...el.children].flatMap((child) => child.matches('.list-rows') ? [...child.children] : [child]);
       for (const child of children) {
         const label = signature(child);
         const count = (seen.get(label) ?? 0) + 1;
@@ -132,7 +141,8 @@ test('host and controller Shell components have the same effective styles in bot
   // The frame has different insets, and capsule tabs use a different track and tab label.
   // The pane shell tag is dimmer when a computer tag precedes it.
   const allowed = [
-    { element: /\/section\[next_waiting\]:\d+$/, props: ['height'], reason: 'the controller includes Find terminal' },
+    { element: /\/section\[next_waiting\]:\d+(?:\/div\.list:1(?:\/\.setting-row\[next_waiting\]:1)?)?$/, props: ['height', 'borderTopColor'], reason: 'the controller lists Find terminal first' },
+    { element: /#settings-fields[^/]*\/section:[12](?:\/div#settings-(?:appearance|shell)\.list:1)?$/, props: ['height'], reason: 'layout is a controller setting, confirming a close a host one' },
     { element: /\/\.shell-brand:\d+\b/, props: ['fontSize', 'lineHeight', 'letterSpacing'], reason: 'native caption text size' },
     { element: /^\.hbar.*(?:\.shell-brand|\.tab|#add|#gear)/, props: ['alignItems', 'backgroundColor', 'borderTopColor', 'borderTopLeftRadius',
       'borderTopStyle', 'borderTopWidth', 'boxShadow', 'color', 'display', 'gap', 'height', 'marginBottom', 'marginLeft',
@@ -562,10 +572,6 @@ test('terminal title bars and picker fit in tabs and narrow app windows', { time
     const centres = await titleTextCentres(page, ['.shell-brand', '.shell-computer-picker .tip-text', '.tab-title']);
     assert.ok(Math.max(...centres) - Math.min(...centres) <= 1, `${mode} text centres ${centres}`);
     if (overlay) assert.ok(centres.every((y) => Math.abs(y - 20) <= 1), `the middle of the 40 px bar ${centres}`);
-    assert.equal(await page.eval(`(() => {
-      const css = getComputedStyle(document.querySelector('.shell-computer-picker'));
-      return css.fontSize === css.getPropertyValue('--fs-item').trim();
-    })()`), true);
     const [computer, shell] = await page.eval(`['.pane-computer', '.pane-shell'].map((selector) => {
       const el = document.querySelector(selector);
       const { fontSize, backgroundColor } = getComputedStyle(el);

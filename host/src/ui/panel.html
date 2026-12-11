@@ -8,7 +8,7 @@
 <style>
 /* The panel: a top bar, the content (the only part that scrolls), a bottom bar. Tokens and shared
    components come from design.css (docs/design.md). */
-html, body { height: 100%; background: var(--surface); }
+html, body { height: 100%; background: var(--dialog-ground); }
 body { display: flex; flex-direction: column; overflow: hidden; }
 .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .main { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--s5) var(--s4); }
@@ -45,7 +45,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 #local-dialog-error { margin-top: var(--s3); }
 
 /* Settings */
-#running .confirm { margin-top: var(--s2); }
+#running .list { margin-top: var(--s2); }
 
 .advanced { margin-top: var(--s5); }
 .advanced .sec { margin-top: 0; }
@@ -133,6 +133,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
         <button class="btn compact" id="open-terminal" type="button" data-i18n="panel.terminal_open"></button>
       </div>
       <h2 class="sec" data-i18n="panel.settings"></h2>
+      <div class="list">
       <!-- Windows: the services' start type. macOS: the login item. -->
       <div id="autostart-row" class="setting-row dense" hidden>
         <span><span id="autostart-label" class="tip-text" data-i18n="panel.autostart"></span><span class="note" id="autostart-note" role="status"></span>
@@ -149,6 +150,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
       <div id="lock-row" class="setting-row dense"><span class="tip-text" data-i18n="panel.lock"></span><button class="switch" id="lock" type="button" role="switch" data-i18n-attr="aria-label=panel.lock"><span></span></button></div>
       <div id="privacy-row" class="setting-row dense" hidden><span><span class="tip-text" data-i18n="panel.privacy"></span><span class="note" id="privacy-note" data-i18n="panel.privacy_note"></span></span><button class="switch" id="privacy" type="button" role="switch" data-i18n-attr="aria-label=panel.privacy" aria-describedby="privacy-note"><span></span></button></div>
       <div id="sound-row" class="setting-row dense" hidden><span><span class="tip-text" data-i18n="panel.sound"></span><span class="note" id="sound-note" data-i18n="panel.sound_note"></span></span><button class="switch" id="sound" type="button" role="switch" data-i18n-attr="aria-label=panel.sound" aria-describedby="sound-note"><span></span></button></div>
+      </div>
 
     </div>
 

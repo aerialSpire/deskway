@@ -98,9 +98,9 @@ export function topbar(account, { redraw = render, signedIn = false, first, titl
   const accountName = account?.button.querySelector('.bar-name');
   const terminalWord = first?.querySelector('span');
   const switchMenu = (item, submenu) => [
-    language.el.hasAttribute('data-folded') && submenu(t('lang.label'), language.items),
-    appearance?.el.hasAttribute('data-folded') && submenu(t('appearance.label'), appearance.items),
-    qr.hasAttribute('data-folded') && item(t('scanOpen.title'), scan),
+    language.el.hasAttribute('data-no-room') && submenu(t('lang.label'), language.items),
+    appearance?.el.hasAttribute('data-no-room') && submenu(t('appearance.label'), appearance.items),
+    qr.hasAttribute('data-no-room') && item(t('scanOpen.title'), scan),
   ].filter(Boolean);
   account?.setExtras(switchMenu);
 
@@ -112,7 +112,7 @@ export function topbar(account, { redraw = render, signedIn = false, first, titl
       return;
     }
     const focused = document.activeElement;
-    const before = [language.el, appearance?.el, qr].filter((node) => node?.hasAttribute('data-folded'));
+    const before = [language.el, appearance?.el, qr].filter((node) => node?.hasAttribute('data-no-room'));
     fitRow(row, [
       ...(account ? [
         (hide) => fold(language.el, hide),
@@ -129,10 +129,10 @@ export function topbar(account, { redraw = render, signedIn = false, first, titl
       (hide) => fold(terminalWord, hide),
       (hide) => backButton?.toggleAttribute('data-short-name', hide),
     ]);
-    const after = [language.el, appearance?.el, qr].filter((node) => node?.hasAttribute('data-folded'));
+    const after = [language.el, appearance?.el, qr].filter((node) => node?.hasAttribute('data-no-room'));
     if (before.length !== after.length) account?.refresh();
     for (const menu of [language, appearance]) {
-      if (menu?.el.hasAttribute('data-folded')) menu.close();
+      if (menu?.el.hasAttribute('data-no-room')) menu.close();
     }
     if (after.some((node) => node.contains(focused))) account?.button.focus({ preventScroll: true });
   }
