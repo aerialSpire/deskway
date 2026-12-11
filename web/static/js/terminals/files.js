@@ -11,7 +11,8 @@ import { displayName, pathText } from '../views/session/file-listing.js';
 import { Progress } from '../ui/progress.js';
 import { TerminalOffers } from '../views/session/terminal-offers.js';
 
-export function terminalFiles({ source, root, layer, go, computer, showDesktop, signal, changed }) {
+// `terminals`: { openIn(computer, path), insert(computer) } for the Files menus.
+export function terminalFiles({ source, root, layer, go, computer, showDesktop, terminals, signal, changed }) {
   const stack = h('div', { class: 'stack shell-notes' });
   root.append(stack);
   const note = new Progress(stack);
@@ -32,6 +33,7 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
       reopen: () => sync(entry), uploadManager: () => files.manager?.ready ? files.manager : undefined });
     files = new FilesView({ device: link.device, transfers, connected, hasCap: (cap) => link.channel?.caps?.has(cap),
       showDesktop: () => showDesktop(link.device.id),
+      terminals: { openIn: (path) => terminals.openIn(link.device.id, path), insert: () => terminals.insert(link.device.id) },
       onControls: () => changed(), onPath: () => { if (entry && active === entry) layer.describe(where(entry)); } });
     entry = { link, files, transfers };
     entry.offers = new TerminalOffers({ blocked: () => !connected(), files: () => files, device: link.device, stack, note: notify,

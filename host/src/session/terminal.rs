@@ -227,6 +227,16 @@ fn retry(e: &io::Error) -> bool {
     matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted)
 }
 
+// A new terminal goes into a group or starts in a folder, not both; returning to one takes neither.
+fn placed(target: Selection, group: Option<String>, dir: Option<String>) -> Option<Selection> {
+    match (group, dir) {
+        (Some(group), None) if target == Selection::New => Some(Selection::Group(group)),
+        (None, Some(dir)) if target == Selection::New => Some(Selection::In(dir.into())),
+        (None, None) => Some(target),
+        _ => None,
+    }
+}
+
 fn selection(id: Option<u64>, new: Option<bool>, intent: (Option<bool>, Option<bool>, Option<u64>)) -> Option<Selection> {
     match (id, new, intent) {
         (Some(id), None, (None | Some(false), None, None)) => Some(Selection::Id { id, mode: OpenMode::Return }),
@@ -341,15 +351,10 @@ impl Terminal {
             return;
         }
         match serde_json::from_slice(&bytes) {
-            Ok(Msg::Open { rows, cols, id, new, take, force, holder_rev, group, replay_limit })
+            Ok(Msg::Open { rows, cols, id, new, take, force, holder_rev, group, dir, replay_limit })
                 if active && rows > 0 && cols > 0 && self.stream.is_none()
                     && replay_limit.is_none_or(|limit| (1..=REPLAY_HISTORY).contains(&limit)) => {
-                let target = selection(id, new, (take, force, holder_rev)).and_then(|target| match group {
-                    Some(group) if target == Selection::New => Some(Selection::Group(group)),
-                    Some(_) => None,
-                    None => Some(target),
-                });
-                match target {
+                match selection(id, new, (take, force, holder_rev)).and_then(|target| placed(target, group, dir)) {
                     Some(target) => self.open(rows, cols, target, replay_limit),
                     None => self.error(TerminalError::Protocol),
                 }
@@ -500,6 +505,22 @@ impl Terminal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_terminal_goes_into_a_group_or_starts_in_a_folder_but_not_both() {
+        let returning = || Selection::Id { id: 3, mode: OpenMode::Return };
+        for (target, group, dir, placed_as) in [
+            (Selection::New, None, None, Some(Selection::New)),
+            (Selection::New, Some("g"), None, Some(Selection::Group("g".into()))),
+            (Selection::New, None, Some("/srv/app"), Some(Selection::In("/srv/app".into()))),
+            (Selection::New, Some("g"), Some("/srv/app"), None),
+            (returning(), None, Some("/srv/app"), None),
+            (returning(), Some("g"), None, None),
+            (returning(), None, None, Some(returning())),
+        ] {
+            assert_eq!(placed(target, group.map(str::to_owned), dir.map(str::to_owned)), placed_as);
+        }
+    }
 
     #[test]
     fn refused_and_failed_start_have_distinct_error_replies() {

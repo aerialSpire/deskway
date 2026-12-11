@@ -76,7 +76,8 @@ icons with the button at its foot; Desktop starts folded.
 - **Files** lists the drives of all computers with their kind, file system and free space, or one computer's
   folders. A network drive that does not answer at once is left out. Press a column
   heading to sort, drag its edge to resize, and choose columns from ⋯. Drop files or folders on a place in the
-  sidebar to upload them there; the open folder stays.
+  sidebar to upload them there; the open folder stays. **Open a terminal here** starts a terminal in a folder, and
+  **Insert the path into** a terminal types a file's or folder's path into the terminal in sight on that computer.
 - **AI** lists programs to handle and programs at work, AI clients controlling a computer with **View desktop**
   and **Stop**, the record of AI calls by time, and each computer's permissions.
 

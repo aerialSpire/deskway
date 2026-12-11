@@ -6,8 +6,9 @@ const OPEN_TIMEOUT = 15_000;
 
 // One requested terminal, independent of the peer connection carrying it.
 export class TerminalStream {
-  constructor({ workspace, connected, wanted, watching = wanted, target, group, epoch, listed = false, identify = (row) => row, events, timers }) {
-    Object.assign(this, { workspace, connected, wanted, watching, target, group, epoch, listed, identify, events });
+  // A new terminal (`target` null) goes into `group`, or starts in the folder `dir`.
+  constructor({ workspace, connected, wanted, watching = wanted, target, group, dir, epoch, listed = false, identify = (row) => row, events, timers }) {
+    Object.assign(this, { workspace, connected, wanted, watching, target, group, dir, epoch, listed, identify, events });
     this.timers = timers ?? { now: Date.now, set: (run, ms) => setTimeout(run, ms), clear: (timer) => clearTimeout(timer) };
   }
 
@@ -207,10 +208,10 @@ export class TerminalStream {
   start(size) {
     this.waitingFor = undefined;
     this.attemptedWith = this.owner.snapshot;
-    const { target, intent, group, historyAnchor } = this;
+    const { target, intent, group, dir, historyAnchor } = this;
     this.sentIntent = intent;
     this.startSent = this.channel.start({ t: Msg.OPEN, ...size,
-      ...(target === null ? { new: true, group } : { id: target }),
+      ...(target === null ? { new: true, group, dir } : { id: target }),
       ...(intent && target != null ? { take: true, ...intent } : {}),
       ...(historyAnchor === undefined ? { replay_limit: REPLAY_LIMIT } : {}),
     });
@@ -240,7 +241,7 @@ export class TerminalStream {
   status(message) {
     const event = terminalEvent(message);
     const deferred = message.why === 'open' && !this.sentIntent && this.intent;
-    this.intent = this.sentIntent = this.group = undefined;
+    this.intent = this.sentIntent = this.group = this.dir = undefined;
     this.returning = this.returning === 'pending' && message.why === 'open' ? 'refused' : undefined;
     if (event === 'attached') {
       this.openedId = message.id;
@@ -332,7 +333,7 @@ export class TerminalStream {
     this.returning = wasAttached || this.returning === 'pending' ? 'pending' : undefined;
     this.target = this.wire;
     this.intent = this.sentIntent = undefined;
-    if (channel?.phase === 'opening') this.group = undefined;
+    if (channel?.phase === 'opening') this.group = this.dir = undefined;
     if (this.listed && this.target == null && this.startSent) {
       this.failure = 'io';
       this.events.failed?.('io');

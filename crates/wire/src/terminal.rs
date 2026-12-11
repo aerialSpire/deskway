@@ -52,6 +52,8 @@ wire_enum! {
             #[serde(skip_serializing_if = "Option::is_none")]
             "group" group: Option<String>,
             #[serde(skip_serializing_if = "Option::is_none")]
+            "dir" dir: Option<String>,
+            #[serde(skip_serializing_if = "Option::is_none")]
             "replay_limit" replay_limit: Option<usize>,
         },
         "opened" => Opened {

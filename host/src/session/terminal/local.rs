@@ -245,7 +245,7 @@ pub(crate) fn connect(lease: Lease) -> io::Result<Connection> {
                     (Some(bound), Some(PaneRequest::Focus)) => lease.seen(bound),
                     (Some(bound), None) => {
                         let open = (!frame.binary).then(|| serde_json::from_slice::<Msg>(&frame.bytes).ok()).flatten();
-                        if let Some(Msg::Open { id: Some(id), new: None, take, holder_rev: None, group: None, replay_limit: None, .. }) = open {
+                        if let Some(Msg::Open { id: Some(id), new: None, take, holder_rev: None, group: None, dir: None, replay_limit: None, .. }) = open {
                             if id != bound || (take != Some(true) && !announced) { break; }
                             if terminal.stream.is_none() {
                                 terminal.message(true, false, frame.bytes);

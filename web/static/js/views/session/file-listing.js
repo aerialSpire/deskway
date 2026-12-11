@@ -22,6 +22,14 @@ export function displayName(key) {
   return escaped ?? safeText(value);
 }
 
+// An absolute path as a person types it. Windows' verbatim prefix goes where no part ends in a dot or a space, which
+// that prefix alone keeps.
+export function typedLocation(absolute) {
+  const verbatim = absolute.match(/^\\\\\?\\(UNC\\)?(.*)$/);
+  if (!verbatim || verbatim[2].split('\\').some((part) => /[. ]$/.test(part))) return absolute;
+  return verbatim[1] ? `\\\\${verbatim[2]}` : verbatim[2];
+}
+
 export function pathText(path, os) {
   if (!path.length) return '/';
   const parts = path.map(displayName);

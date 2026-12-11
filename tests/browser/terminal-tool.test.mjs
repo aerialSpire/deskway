@@ -1080,3 +1080,25 @@ test('Open on computer shows the computer\'s desktop in the layer, and Go to tak
   await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'desktop' && document.querySelector('.workspace-layer').hidden && !!document.querySelector('[data-tool-area=desktop] .session:not([hidden])')`, 'the desktop tool');
   assert.deepEqual(page.errors, []);
 });
+
+test('Files opens a terminal in a folder and puts a path into the terminal in sight', { timeout: 60000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await loadTerminalTool();
+  await page.until(visible('.pane .xterm'), 'terminal');
+  await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first' }))`);
+  const readme = `[...document.querySelectorAll('[data-tool-area=files] .files-row')].find((row) => row.textContent.includes('README.md'))`;
+  await page.until(`!!(${readme})`, 'the folder');
+  // A file's path goes into the terminal in sight on that computer, quoted as the shell takes it.
+  await page.eval(`(${readme}).querySelector('.more, button[aria-label^="Actions"]').click()`);
+  await page.until(visible('.menu:not([hidden]) .menu-item'), 'the file menu');
+  assert.equal(await page.clickText('.menu:not([hidden]) .menu-item', 'Insert the path into Build', { exact: true }), true);
+  await page.until(`controllerShell.keys.join('').includes('C:\\\\projects\\\\deskway\\\\README.md')`, 'the path typed');
+  // The folder's menu opens a terminal there.
+  // Docked in the Files tool, its folder menu stands in the bar.
+  await page.eval(`document.querySelector('.terminal-tool > .hbar button[aria-label="Folder actions"]').click()`);
+  await page.until(visible('.menu:not([hidden]) .menu-item'), 'the folder menu');
+  assert.equal(await page.clickText('.menu:not([hidden]) .menu-item', 'Open a terminal here', { exact: true }), true);
+  await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'terminal' && controllerShell.events.some(([id, m]) => id === 'first' && m.t === 'open' && m.new && m.dir === 'C:\\\\projects\\\\deskway')`, 'a new terminal in the folder');
+  assert.deepEqual(page.errors, []);
+});

@@ -258,13 +258,13 @@ export function shellWorkspace({ source, env }) {
 
   // One terminal opens at a time. A pane waiting for its computer's password does not count.
   const opening = () => pending && !pending.blocked;
-  function open({ direction, pane = focused(), group, computer } = {}) {
+  function open({ direction, pane = focused(), group, dir, computer } = {}) {
     if (!source.rows || opening()) return;
     function start(computer) {
       if (!source.rows || opening() || (direction && pane?.closed)) return;
       if (direction && zoom.pane !== undefined) { zoom.clear(); render(); }
       const tab = pane ? paneTab(layout, pane.id) : selected();
-      const target = { tab: tab?.id, focus: pane?.id ?? tab?.focus, direction, group, computer };
+      const target = { tab: tab?.id, focus: pane?.id ?? tab?.focus, direction, group, dir, computer };
       if (!env.paneTree) { pending = paneView.create(null, target, paneEvents); return; }
       const id = nextProvisionalId();
       pending = paneView.create(id, target, paneEvents);
@@ -566,7 +566,8 @@ export function shellWorkspace({ source, env }) {
   }, { signal });
   return {
     close: closeWindow, checkpoint, selectTerminal: selectGroupTerminal,
-    startTerminal: (computer, { group } = {}) => open({ computer, group }),
+    // A new terminal on `computer`, in `group` or starting in the folder `dir`.
+    startTerminal: (computer, { group, dir } = {}) => open({ computer, group, dir }),
     release: (pane) => { if (pending && !panes.has(pending.id)) disconnect(pending); closePane(pane); },
     park: disconnect,
     picture: (id) => paneView.picture(id, panes.get(id)),

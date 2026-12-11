@@ -12,7 +12,7 @@ import { dropdown } from '../../ui/menu.js';
 import { cell, tableColumns } from '../../ui/columns.js';
 import { toolButton } from '../../ui/tool-button.js';
 import { fileType } from './file-types.js';
-import { crumbs, decodeName, displayName, entryActions, permissions, safeText } from './file-listing.js';
+import { crumbs, decodeName, displayName, entryActions, permissions, safeText, typedLocation } from './file-listing.js';
 import { FileManager } from '../../session/file-manager.js';
 import { pathSuggestions } from './path-suggestions.js';
 import { FileContent } from '../../session/file-content.js';
@@ -38,9 +38,10 @@ function savedSort(fallback = { by: 'name', direction: 'asc' }) {
 }
 
 export class FilesView {
-  // `showDesktop` shows the computer's desktop once a file was opened there.
-  constructor({ device, transfers, connected, hasCap, onContent = () => {}, onControls = () => {}, onPath = () => {}, showDesktop }) {
-    Object.assign(this, { device, transfers, connected, hasCap, onContent, onControls, onPath, showDesktop });
+  // `showDesktop` shows the computer's desktop once a file was opened there. `terminals`: { openIn(path) } starts a
+  // terminal in a folder, insert() → { label, run(path) } or nothing, for the terminal a path can go into.
+  constructor({ device, transfers, connected, hasCap, onContent = () => {}, onControls = () => {}, onPath = () => {}, showDesktop, terminals }) {
+    Object.assign(this, { device, transfers, connected, hasCap, onContent, onControls, onPath, showDesktop, terminals });
     this.selected = new Map();
     this.actions = new FileActions(this);
     this.editor = new FileEditor(this);
@@ -72,6 +73,7 @@ export class FilesView {
     this.menu = dropdown('files:bar', actions, (item, submenu) => [
       item(t('files.home'), () => this.open()),
       this.listed && !this.roots && item(t('files.mkdir'), () => this.enqueue(() => this.nameDialog(this.path))),
+      this.dir && this.terminals && item(t('files.terminalHere'), () => this.withPath(this.dir, null, this.terminals.openIn)),
       this.manager?.ready && item(t('files.showHidden'), () => {
         this.hidden = !this.hidden;
         store.set(HIDDEN_KEY, this.hidden ? '1' : '0');
@@ -585,6 +587,11 @@ export class FilesView {
         ref && this.editable(managed) && item(t('files.edit'), () => this.editor.open(managed)),
         downloadable && item(t('files.download'), () => this.actions.download([managed])),
         this.openable(managed) && item(t('files.openDefault'), () => this.openDefault(ref)),
+        ref && entry.kind === 'folder' && this.terminals && item(t('files.terminalHere'), () => this.withPath(dir ?? this.dir, entry.name, this.terminals.openIn)),
+        ...(() => {
+          const insert = ref && valid && this.terminals?.insert();
+          return insert ? [item(insert.label, () => this.withPath(dir ?? this.dir, entry.name, insert.run))] : [];
+        })(),
         actions.includes('rename') && item(t('common.rename'), () => this.nameDialog(path, entry, ref)),
         ref && valid && item(t('files.moveTo'), () => this.actions.pick('move', [managed])),
         ref && valid && item(t('files.copyTo'), () => this.actions.pick('copy', [managed])),
@@ -679,6 +686,17 @@ export class FilesView {
 
   openable(row) {
     return !!row?.ref && row.open_default === true;
+  }
+
+  // The absolute path of a folder, or of a name in it, as the computer writes it; names that are not text have none.
+  async withPath(dir, name, use) {
+    try {
+      const { absolute } = await this.manager.request('resolve_dir', { dir }, 'directory');
+      const value = name === null ? '' : decodeName(name).value;
+      if (!absolute || value === undefined) throw shownError('files.pathUnavailable');
+      const separator = this.device.os === 'windows' ? '\\' : '/';
+      use(typedLocation(value ? absolute.replace(/[\\/]+$/, '') + separator + value : absolute));
+    } catch (error) { this.showNotice(fileErrorText(error)); }
   }
 
   // Opened on the computer by its own program, then shown on its desktop.

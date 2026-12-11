@@ -8,6 +8,7 @@ import { MODIFIERS, eventModifiers, isModifier, modsOfCodes } from '../../key-mo
 import { terminalKey, terminalNativeKey } from './terminal-keys.js';
 import { TerminalInteraction } from './terminal-interaction.js';
 import { TerminalSelection } from './terminal-selection.js';
+import { typedPath } from './terminal-path.js';
 
 const encoder = new TextEncoder();
 let imageNamePrefix;
@@ -269,10 +270,7 @@ export class TouchTerminal {
     if (!this.imagesReady || files.manager !== manager || this.options.context() !== context) throw new Error();
     const images = cacheFiles(prepared);
     const separator = this.options.os() === 'windows' ? '\\' : '/';
-    const paths = images.map(({ name }) => {
-      const path = absolute + separator + name;
-      return path.includes(' ') ? `"${path}"` : path;
-    }).join(' ');
+    const paths = images.map(({ name }) => typedPath(absolute + separator + name)).join(' ');
     const stop = () => transfers.cancelBatch(batch);
     const end = (detail, tone) => {
       signal.removeEventListener('abort', stop);

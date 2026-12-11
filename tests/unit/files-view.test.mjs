@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { crumbs, decodeName, displayName, entryActions, permissions } from '../../web/static/js/views/session/file-listing.js';
+import { crumbs, decodeName, displayName, entryActions, permissions, typedLocation } from '../../web/static/js/views/session/file-listing.js';
 
 const key = (name) => Buffer.from(name).toString('base64url');
 
@@ -236,4 +236,14 @@ test('entry menus and permissions use the entry kind and the host’s mode', () 
     assert.deepEqual(entryActions({ kind, opens }), actions);
     assert.equal(permissions({ kind, mode }), expected);
   }
+});
+
+test('a path is typed without Windows\' verbatim prefix unless a part needs it', () => {
+  for (const [absolute, typed] of [
+    ['\\\\?\\C:\\projects\\a b', 'C:\\projects\\a b'],
+    ['\\\\?\\UNC\\nas\\share\\dir', '\\\\nas\\share\\dir'],
+    ['\\\\?\\C:\\x\\build.', '\\\\?\\C:\\x\\build.'],
+    ['\\\\?\\C:\\x\\trailing \\y', '\\\\?\\C:\\x\\trailing \\y'],
+    ['/home/lin/Downloads', '/home/lin/Downloads'],
+  ]) assert.equal(typedLocation(absolute), typed, absolute);
 });

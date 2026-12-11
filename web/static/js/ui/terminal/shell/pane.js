@@ -199,7 +199,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
         return mount(pane);
       });
     }
-    pane.terminal = source.open({ id: target ? null : id, group: target?.group, computer: target?.computer,
+    pane.terminal = source.open({ id: target ? null : id, group: target?.group, dir: target?.dir, computer: target?.computer,
       shown: () => pane.el.isConnected, size: prepare });
     pane.touch = env.paneCreated?.(pane, {
       fit: () => fit(pane), retry: () => pane.terminal.retry(), choose: () => env.chooseTerminal(pane),

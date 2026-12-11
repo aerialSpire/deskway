@@ -42,6 +42,7 @@ Notable changes to Deskway are recorded here. The format follows
 - AI lists programs to handle and at work, connected AI clients with **View desktop** and **Stop**,
   the record of AI calls across computers by time, and the permissions. It replaces the AI section
   of a computer's page and the portrait terminals' Activity page.
+- Files opens a terminal in a folder and types a path into the terminal in sight on that computer.
 - A web link in a terminal opens where it belongs: an address only the computer reaches in its browser, with its
   desktop then in the layer, the rest on this device; a modifier, the right button or a long touch asks. Open on
   computer in Files and View desktop on an AI client show the desktop in the layer too.

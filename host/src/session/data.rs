@@ -985,7 +985,7 @@ mod tests {
         assert!(sessions[1].open_terminal(take));
         open(&mut sessions[1], take, serde_json::to_vec(&wire::terminal::Terminal::Open {
             rows: 24, cols: 80, id: Some(target), take: Some(true), force: None, holder_rev: None,
-            new: None, group: None, replay_limit: None,
+            new: None, group: None, dir: None, replay_limit: None,
         }).unwrap());
         assert_eq!(sessions[1].terminals[&take].id(), Some(target));
         assert_eq!(sessions[0].terminals[&channels[0][0]].id(), None);
@@ -1014,7 +1014,7 @@ mod tests {
             let channel = rtc_with_test_cert().sdp_api().add_channel(wire::terminal::CHANNEL.into());
             assert!(data.open_terminal(channel));
             if attached {
-                let open = Msg::Open { id: Some(target), rows: 24, cols: 80, new: None, take: None, force: None, holder_rev: None, group: None, replay_limit: None };
+                let open = Msg::Open { id: Some(target), rows: 24, cols: 80, new: None, take: None, force: None, holder_rev: None, group: None, dir: None, replay_limit: None };
                 data.terminals.get_mut(&channel).unwrap().message(true, false, serde_json::to_vec(&open).unwrap());
                 data.terminals.get_mut(&channel).unwrap().pump(&mut port).unwrap();
                 assert!(matches!(serde_json::from_slice::<Msg>(&port.writes[0].1).unwrap(),
@@ -1142,7 +1142,7 @@ mod tests {
                 }
                 if let Some(channel) = terminal.filter(|_| greeted && !opened) {
                     opened = true;
-                    let open = Msg::Open { id: Some(id), rows: 24, cols: 80, new: None, take: None, force: None, holder_rev: None, group: None, replay_limit: None };
+                    let open = Msg::Open { id: Some(id), rows: 24, cols: 80, new: None, take: None, force: None, holder_rev: None, group: None, dir: None, replay_limit: None };
                     assert!(rtc.channel(channel).unwrap().write(false, &serde_json::to_vec(&open).unwrap()).unwrap());
                 }
                 result.is_some()

@@ -840,11 +840,14 @@ impl Lease {
             return Ok(None);
         }
         let before = state.terminals.len();
-        let (start, assignment) = if let Selection::Group(id) = &target {
-            let Some(start) = state.groups.start(id, state.group_workspace(id)) else { return Ok(None) };
-            start
-        } else {
-            (None, Assignment::Inherit)
+        let (start, assignment) = match &target {
+            Selection::Group(id) => {
+                let Some(start) = state.groups.start(id, state.group_workspace(id)) else { return Ok(None) };
+                start
+            }
+            // A folder the person chose: the shell starts there, or fails to start if it is not one.
+            Selection::In(dir) => (Some(dir.clone()), Assignment::Inherit),
+            _ => (None, Assignment::Inherit),
         };
         let unlocked = self.unlocked_in(&state);
         let info = state.attach(&self.holder, &self.identity, target, (Instant::now(), SystemTime::now()), notify, || {
@@ -1020,6 +1023,8 @@ pub(super) enum Selection {
     Id { id: u64, mode: OpenMode },
     New,
     Group(String),
+    // A new terminal that starts in this folder.
+    In(PathBuf),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1184,7 +1189,7 @@ impl State {
                 }
                 Some(id)
             }
-            Selection::New | Selection::Group(_) => None,
+            Selection::New | Selection::Group(_) | Selection::In(_) => None,
         };
         let id = match target {
             Some(id) => id,
@@ -1692,6 +1697,26 @@ mod tests {
         assert!(shell.status.update_programs(&[], &shell.presentation));
         assert!(!shell.samples_programs(now + Duration::from_secs(60)));
         assert!(presented(&state).program.is_none());
+    }
+
+    #[test]
+    fn a_terminal_opened_in_a_folder_starts_its_shell_there_in_that_folder_s_group() {
+        let (updates, _) = Waker::default().channel();
+        let starts = Arc::new(Mutex::new(Vec::<Option<PathBuf>>::new()));
+        let open = starts.clone();
+        let mut ptys = BrowserPtys::testing(|_, _| unreachable!());
+        ptys.open = Arc::new(move |PtyRequest { start, .. }| {
+            let start = start.map(PathBuf::from);
+            open.lock().unwrap().push(start.clone());
+            Ok(OpenedPty { pty: fake_pty(), directory: start.unwrap_or_else(|| std::env::home_dir().unwrap()) })
+        });
+        let registry = Registry::guarded(Arc::new(move |_, _| Some(ptys.clone())), None, Arc::new(|| WorkspaceState::READY),
+            WorkspaceState::READY, false, updates);
+        let lease = registry.admit("live".into(), "Browser".into(), "new".into());
+        let directory = std::env::current_dir().unwrap();
+        assert!(lease.attach(Selection::In(directory.clone()), 24, 80, Arc::new(|| {}), false, None).unwrap().is_some());
+        assert_eq!(*starts.lock().unwrap(), [Some(directory.clone())]);
+        assert_eq!(lease.presentation(None).unwrap().terminals[0].group, Workspace::new(directory).id);
     }
 
     #[test]
@@ -2794,7 +2819,7 @@ mod tests {
             let mut terminal = Terminal::new(lease, || {});
             terminal.negotiate(true, gzip);
             terminal.message(true, false, serde_json::to_vec(&Msg::Open {
-                rows: 24, cols: 80, id: Some(id), new: None, take: None, force: None, holder_rev: None, group: None, replay_limit,
+                rows: 24, cols: 80, id: Some(id), new: None, take: None, force: None, holder_rev: None, group: None, dir: None, replay_limit,
             }).unwrap());
             if wrapped {
                 let key = terminal.attachment.as_ref().unwrap();

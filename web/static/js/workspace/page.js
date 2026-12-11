@@ -8,7 +8,7 @@ import { t } from '../i18n.js';
 import { backTo, navigate, ownWindowHistory, registerPage, setView, state, terminalToolGuard } from '../state.js';
 import { WorkspaceAccessCard } from '../ui/terminal/workspace-access.js';
 import { foldedIds } from '../ui/terminal/terminal-groups.js';
-import { terminalPath, terminalPathActions } from '../ui/terminal/terminal-path.js';
+import { terminalPath, terminalPathActions, typedPath } from '../ui/terminal/terminal-path.js';
 import { shellWorkspace } from '../ui/terminal/shell/workspace.js';
 import { endTerminalQuestion, shellView } from '../ui/terminal/shell/view.js';
 import { alignTabs } from '../ui/terminal/shell/tabs.js';
@@ -131,6 +131,7 @@ function workspacePage({ account, source, move }) {
   const getComputer = (id) => source.computers.find((computer) => computer.id === id);
   const layer = workspaceLayer({ root, signal });
   const files = terminalFiles({ source, root, signal, layer, go: (next) => go(next), computer: getComputer, showDesktop: (id) => desktopInLayer(id),
+    terminals: { openIn: (id, dir) => openTerminalIn(id, dir), insert: (id) => pathTarget(id) },
     changed: () => { portrait.refresh(); tools[place.tool]?.refresh(); } });
   const links = terminalLinks({ root, source, showDesktop: (computer) => desktopInLayer(computer), note: (text) => files.notify(text) });
   // The terminal a press in a pane was in.
@@ -369,6 +370,25 @@ function workspacePage({ account, source, move }) {
   const openTerminal = (row) => { go({ type: 'open', tool: 'terminal', computer: row.computer }); workspace.selectTerminal(row); };
   const openDesktop = (computer) => go({ type: 'open', tool: 'desktop', computer });
   const problem = (id) => linkProblem(getComputer(id), state.devices.find((d) => d.id === id), () => source.link(id).retry());
+  // Files' "Open a terminal here": the terminals, with a new one starting in that folder.
+  function openTerminalIn(computer, dir) {
+    go({ type: 'open', tool: 'terminal', computer });
+    workspace.startTerminal(computer, { dir });
+  }
+
+  // The terminal a path from Files goes into: the one in sight on that computer, typed as the shell takes it.
+  function pathTarget(computer) {
+    const panes = workspace.openPanes().filter((pane) => pane.terminal?.link?.device.id === computer && pane.terminal.running);
+    const pane = panes.find((candidate) => candidate.el.classList.contains('focused')) ?? panes[0];
+    const row = pane && source.rows.find(({ id }) => id === pane.id);
+    if (!row) return;
+    const name = terminalTitle(row);
+    return { label: t('files.insertPath', { terminal: name }), run: (path) => {
+      pane.term.paste(typedPath(path));
+      files.notify(t('files.pathInserted', { terminal: name }));
+    } };
+  }
+
   // A computer's desktop in the layer: the desktop tool lends its desk, and takes it again when it is shown.
   function desktopInLayer(computer) {
     if (place.tool === 'desktop' && selection() === computer) return;
