@@ -7,7 +7,6 @@ import { $app } from '../page-roots.js';
 import { h, svg } from '../dom.js';
 import { spinner, ICONS, notice } from '../ui/controls.js';
 import { dropdown, languageChoices } from '../ui/menu.js';
-import { gotIt } from '../views/page-dialogs.js';
 import { scanOpenDialog } from './scan-open.js';
 import { LANGS, currentLang, setLanguage, t, agoText } from '../i18n.js';
 import { CAPS, PROTOCOL_VERSION } from '../proto.js';
@@ -37,7 +36,6 @@ export const hereTag = (d) => (d.here ? h('span', { class: 'tag accent' }, t('he
 
 // The live hello supplies the caps. Before it arrives, the desk seat is unknown.
 export const noDesktop = (d) => d.online && Array.isArray(d.caps) && !d.caps.includes(CAPS.DESK);
-export const showNoDesktop = () => gotIt(t('session.noDesktop'));
 
 // Whether the computer takes AI control: it said which AI tools it carries out (an older
 // Deskway says none). Known while it is offline too: the server keeps what it last said.

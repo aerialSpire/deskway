@@ -14,7 +14,7 @@ import { socket } from '../net.js';
 import { state, setView, navigate, currentSession, setCurrentSession, endCurrentSession, device } from '../state.js';
 import { Session } from './session/session.js';
 import { dialog, dialogOpen, gotIt } from '../views/page-dialogs.js';
-import { noDesktop, showNoDesktop } from './common.js';
+import { noDesktop } from './common.js';
 import { offerMessage, takeoverMessage, workspaceNotice } from './offer-message.js';
 import { CAPS } from '../proto.js';
 import { supportsUnified } from '../session/connection.js';
@@ -53,7 +53,7 @@ function offered(d, view) {
     else show(d, { reason: 'no_terminal' }, view);
     return false;
   }
-  if (noDesktop(d)) { showNoDesktop(); return false; }
+  if (noDesktop(d)) { show(d, { reason: 'no_desktop' }, view); return false; }
   return true;
 }
 
