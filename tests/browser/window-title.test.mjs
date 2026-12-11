@@ -384,10 +384,10 @@ test('the Mac title bar leaves room on the left and keeps the sign-in form when 
 
 test('connection method panel fits both orientations and presents each language', { timeout: 60000 }, async (t) => {
   const { page, load } = await launch(t);
-  for (const [lang, names] of [
-    ['en', ['Standard', 'Jitter resistant', 'Loss based', 'UDP relay', 'TLS relay']],
-    ['zh-Hans', ['标准', '抗抖动', '按丢包调速', '中转 UDP', '中转 TLS']],
-    ['zh-Hant', ['標準', '抗抖動', '依封包遺失調速', 'UDP 中繼', 'TLS 中繼']],
+  for (const [lang, heading, names] of [
+    ['en', 'Connection method', ['Standard', 'Jitter resistant', 'Loss based', 'UDP relay', 'TLS relay']],
+    ['zh-Hans', '连接方案', ['标准', '抗抖动', '按丢包调速', '中转 UDP', '中转 TLS']],
+    ['zh-Hant', '連線方案', ['標準', '抗抖動', '依封包遺失調速', 'UDP 中繼', 'TLS 中繼']],
   ]) {
     for (const [width, height] of [[390, 844], [844, 390]]) {
       await page.metrics(width, height, true);
@@ -415,11 +415,13 @@ test('connection method panel fits both orientations and presents each language'
             return { name: row.querySelector('.list-name').textContent, info: row.querySelector('.list-sub').textContent,
               disabled: input.disabled, checked: input.checked, reason: !row.querySelector('.method-reason').hidden };
           }),
+          heading: list.querySelector('legend').textContent,
           best: list.querySelector('.list-end').textContent,
           fits: box.left >= -1 && box.right <= innerWidth + 1 && box.top >= -1 && box.bottom <= innerHeight + 1 && list.scrollWidth <= list.clientWidth,
           measure: !panel.querySelector('.connection-actions').hidden,
         };
       })()`);
+      assert.equal(result.heading, heading);
       assert.deepEqual(result.rows.map((row) => row.name), names);
       assert.deepEqual(result.rows.map((row) => [row.checked, row.disabled, row.reason]),
         [[true, false, false], [false, false, false], [false, false, false], [false, false, false], [false, true, true]]);
