@@ -23,6 +23,8 @@ pub(crate) use features::DeskParams;
 pub use features::{WorkspaceSession, DesktopFeatures, Features, WorkspaceState};
 pub(crate) mod pty;
 pub(crate) mod shells;
+// Linux and macOS name their volumes' kinds; tests cover it everywhere.
+#[cfg(any(unix, test))]
 pub(crate) mod volume;
 pub use pty::Pty;
 
