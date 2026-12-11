@@ -207,7 +207,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
       const ready = () => {
         pane.drawn = true;
         preview.hidden = true;
-        events.changed(pane, 'attached');
+        if (pane.touch) events.changed(pane, 'attached');
       };
       if (pane.touch) pane.touch.revealOutput(terminal, anchor, ready);
       else {
@@ -238,6 +238,8 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
         anchor = historyAnchor;
         clearError(pane);
         fit(pane);
+        // It can be closed and typed into from now on, before its first frame.
+        if (!pane.touch) events.changed(pane, 'attached');
         reveal();
       },
       typing(holder, useHere) { events.typing(pane, holder, useHere); },
