@@ -16,6 +16,7 @@ function filesView() {
   const entries = [];
   const view = Object.assign(Object.create(FilesView.prototype), {
     selected: new Map(),
+    device: { id: 'computer' },
     selection: {},
     generation: 0,
     editor: { close() {} },

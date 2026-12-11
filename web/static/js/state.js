@@ -12,15 +12,14 @@ export const state = {
   thumbs: {},
   // Thumbnails per display, keyed "<computer>|<display>".
   screenThumbs: {},
+  // The workspace shows the screens of all computers.
+  screensShown: false,
   view: 'login',
   deviceId: null,
   // False until the server sends the first list: before that, "no computers" would be a lie.
   devicesLoaded: false,
   // The signaling socket dropped and has not come back for a moment: what is shown may be stale.
   socketDown: false,
-  // A computer's AI activity is open: closed again on every change of view, so entering a
-  // computer's page asks it for nothing until the person opens the record (views/audit.js).
-  auditOpen: false,
 };
 
 const pages = {};
@@ -83,14 +82,9 @@ export function backTo(view, id = null) {
 }
 
 export function restorePage({ state: entry }) {
-  // takeover.js ends the live session and returns to its computer.
-  if (!entry?.user || entry.user !== state.me?.user || currentSession() || !pages[state.view]) return;
-  const ended = entry.deskway === 'session';
-  if (!ended && !isPageEntry(entry)) return;
-  const view = ended ? 'detail' : entry.view;
-  const id = ended ? entry.deviceId : entry.id;
+  if (!isPageEntry(entry) || !entry.user || entry.user !== state.me?.user || !pages[state.view]) return;
+  const { view, id } = entry;
   if (!pages[view]) return;
-  if (ended) replacePage(view, id, entry.back);
   if (state.view !== view || state.deviceId !== id) {
     closeDialogs();
     setView(view, id);
@@ -101,11 +95,18 @@ export function restorePage({ state: entry }) {
 // catches the browser's Back gesture, including when a transient overlay has already closed.
 export function ownWindowHistory(name, back, signal) {
   const guard = { ...history.state, deskway: name, user: state.me?.user };
-  const push = () => history.pushState(guard, '');
-  if (history.state?.deskway !== name) push();
+  // Only leaving the guard is a step back: coming forward to the page is not.
+  let on, left;
+  const push = () => {
+    if (history.state?.deskway !== name) history.pushState({ ...guard, back: history.state?.back }, '');
+    on = true;
+  };
+  push();
+  window.addEventListener('popstate', ({ state: entry }) => { left = on; on = entry?.deskway === name; }, { capture: true, signal });
   window.addEventListener('popstate', ({ state: entry }) => {
-    if (entry?.deskway !== name && back()) push();
+    if (left && entry?.deskway !== name && back()) push();
   }, { signal });
+  return push;
 }
 
 export const device = () => state.devices.find((d) => d.id === state.deviceId);
@@ -115,32 +116,27 @@ export const followsServer = () => state.view === 'list' || state.view === 'deta
 
 // Ask for previews and vitals when a page that shows computers opens.
 export function updateWatch() {
-  socket.sendNow({ type: Signal.WATCH, on: followsServer() });
+  socket.sendNow({ type: Signal.WATCH, on: followsServer() || (state.view === 'terminals' && state.screensShown) });
 }
 
 function prepareHistory(view, deviceId) {
   const entry = history.state;
-  if ((view === 'session' && state.view === 'terminals') || (view === 'terminals' && state.view === 'session')) return;
   // The terminal tool uses its guard to restore the layout when the document reloads.
   if (view === 'terminals' && entry?.deskway === terminalToolGuard && entry.user === state.me?.user) return;
-  if (entry?.deskway === 'session' && entry.back && state.view === 'session') return;
-  // takeover.js pushes the session entry above its computer, including in an own window.
-  const page = view === 'session' ? 'detail' : view;
   const onPage = !!pages[state.view];
   const ours = isPageEntry(entry) && entry.user === state.me?.user;
-  if (ours && entry.view === page && entry.id === deviceId && (onPage || state.view === 'session')) return;
-  replacePage(page, deviceId, ours && onPage && entry.back);
+  if (ours && entry.view === view && entry.id === deviceId && onPage) return;
+  replacePage(view, deviceId, ours && onPage && entry.back);
 }
 
 // Every change of view goes through here; `deviceId` is the computer it is about, if any.
 export function setView(view, deviceId = null) {
-  if (pages[view] || view === 'session') prepareHistory(view, deviceId);
+  if (pages[view]) prepareHistory(view, deviceId);
   if (state.view !== view) pages[state.view]?.leave?.();
   // Presses on the page being left are not this page's.
   down.clear();
   state.view = view;
   state.deviceId = deviceId;
-  state.auditOpen = false;
   updateWatch();
   render();
 }
@@ -149,16 +145,10 @@ export function render() {
   pages[state.view]?.draw();
 }
 
-// The remote session open on this page, if any. A closed one is gone.
-let current = null;
-export const currentSession = () => (current && !current.closed ? current : null);
-export function setCurrentSession(s) { current = s; }
-
-export function endCurrentSession(s) {
-  if (current !== s) return false;
-  current = null;
-  return true;
-}
+// The remote desktop shown on this page, if any: an update waits for it.
+let desktop = null;
+export const liveDesktop = () => desktop;
+export function setLiveDesktop(shown) { desktop = shown; }
 
 // Fingers and buttons down on the page, by pointer. A page rebuilt now would take the control
 // from under them and the tap would do nothing, so updates from the server wait until they lift;
@@ -194,5 +184,4 @@ export function renderFromServer(previousDetail) {
   renderWaiting = false;
   if (state.view === 'devices' || state.view === 'aiclient') { if (!dialogOpen()) render(); }
   else if (followsServer()) render();
-  else if (state.view === 'session') currentSession()?.content.refreshTerminalList?.();
 }

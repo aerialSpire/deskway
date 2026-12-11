@@ -7,35 +7,39 @@ for (const theme of ['light', 'dark']) {
   test(`workspace content remains usable during path loss in the ${theme} theme`, { timeout: 30_000 }, async (t) => {
     const { page, load } = await launch(t);
     const view = 'fixture.launchSession';
+    const link = 'fixture.launchLink';
     const lost = async () => {
-      await page.eval(`${view}.connection.setState('recovering')`);
-      await page.until(`${view}.toolbar.routeText.textContent === ${lit(words('route.reconnecting'))}`, 'reconnecting in toolbar');
-      assert.equal(await page.eval("!!document.querySelector('.stage .terminal-opening')"), false);
+      await page.eval(`${link}.connection.setState('recovering')`);
+      await page.until(`document.querySelector('.connection-status').textContent.includes(${lit(words('route.reconnecting'))})`, 'reconnecting in the bar');
+      assert.equal(await page.eval("!!document.querySelector('.pane .terminal-opening')"), false);
     };
-    const recover = () => page.eval(`${view}.connection.setState('active')`);
+    const recover = () => page.eval(`${link}.connection.setState('active')`);
     const appearance = () => page.eval(`import('/js/appearance.js').then(({ browserAppearance }) => browserAppearance().set(${lit(theme)}))`);
+    // The tool draws with WebGL: the output is there once the screen is revealed and nothing covers it.
+    const shown = "!!document.querySelector('.pane .emulator:not(.unrendered)') && !document.querySelector('.pane .terminal-opening')";
 
-    await load();
+    // Wide, with a mouse and keyboard: typing goes into the terminal's own text field.
+    await page.metrics(1280, 800, false);
+    await load({ touch: false });
     await appearance();
-    await page.eval('fixture.launchFromDetail([])');
+    await page.eval(`fixture.launchFromDetail(${lit([{ id: 1 }])})`);
     await page.until("fixture.launchFrames.some(({ message }) => message.t === 'open')", 'terminal open');
     await page.eval(`fixture.launchTerminalMessage(${lit({ t: 'opened', id: 1, number: 1 })});
       fixture.launchTerminalOutput(${lit('Previous terminal output\r\n')});`);
-    await page.until(`${view}.workspace.terminal.revealed`, 'terminal output revealed');
-    const terminal = `${view}.workspace.terminal`;
-    await page.until(`${terminal}.emulator.buffer.active.getLine(0).translateToString(true).startsWith('Previous')`, 'output drawn');
+    await page.until(shown, 'output drawn');
     await lost();
-    assert.equal(await page.eval(`${terminal}.canSearch && ${terminal}.canType`), true);
-    assert.equal(await page.eval(`${terminal}.emulator.select(0, 0, 8); ${terminal}.emulator.getSelection()`), 'Previous');
-    await page.eval(`${terminal}.emulator.input('queued')`);
+    await page.eval("document.querySelector('.pane .xterm-helper-textarea').focus()");
+    await page.send('Input.insertText', { text: 'queued' });
     assert.equal(await page.eval('fixture.launchInput.length'), 0);
+    assert.equal(await page.eval(shown), true, 'the output stays readable');
     await recover();
-    assert.equal(await page.eval('new TextDecoder().decode(Uint8Array.from(fixture.launchInput.at(-1)))'), 'queued');
+    await page.until("fixture.launchInput.length > 0", 'typing goes once the path is back');
+    assert.equal(await page.eval('new TextDecoder().decode(Uint8Array.from(fixture.launchInput.flat()))'), 'queued');
 
     await load();
     await appearance();
     await page.eval(`fixture.launchFromDetail([], undefined, 'desktop')`);
-    await page.until(`${view}.link.deskState === 'open'`, 'desktop seat ready');
+    await page.until(`${view}?.link.deskState === 'open'`, 'desktop seat ready');
     await page.eval(`const frame = document.createElement('canvas');
       const paint = frame.getContext('2d');
       const stream = frame.captureStream();
@@ -59,12 +63,12 @@ for (const theme of ['light', 'dark']) {
         ? { t: 'listing', dir, rows: [{ entry: { name: btoa('notes.txt'), kind: 'file', size: 4 }, stamp: 'notes' }],
             count: 1, roots: false } : undefined });`);
     await page.until("fixture.launchChannels.has('file-manager')", 'file manager available');
-    await page.eval(`fixture.openPanelFileManager(); ${view}.showView('files')`);
+    await page.eval('fixture.openPanelFileManager()');
     await page.until("document.querySelector('.files-row')?.textContent.includes('notes.txt')", 'files listed');
+    const refresh = `document.querySelector('[aria-label=${lit(words('files.refresh'))}]')`;
     await lost();
-    assert.equal(await page.eval(`document.querySelector('.files-row').textContent.includes('notes.txt') &&
-      ${view}.workspace.files.refresh.disabled && !${view}.workspace.transfers.channel`), true);
+    assert.equal(await page.eval(`document.querySelector('.files-row').textContent.includes('notes.txt') && ${refresh}.disabled`), true);
     await recover();
-    await page.until(`!!${view}.workspace.transfers.channel && !${view}.workspace.files.refresh.disabled`, 'file transfers resume');
+    await page.until(`!${refresh}.disabled`, 'files work again');
   });
 }

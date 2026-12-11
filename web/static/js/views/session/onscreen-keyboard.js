@@ -57,7 +57,7 @@ export class OnscreenKeyboard extends PortraitPanel {
     this.images = new ImageSend({ stage, stack, target, transfers, note, orientation });
     stage.append(this.compose.el, this.images.picker);
     this.images.bindDrop(this.compose.el);
-    this.button = toolButton({ 'aria-pressed': 'false', onclick: () => this.toggle() }, t('tb.keyboard'));
+    this.button = toolButton({ icon: ICONS.keyboard, label: t('tb.keyboard'), 'aria-pressed': 'false', onclick: () => this.toggle() });
     stage.addEventListener('click', (e) => {
       if (!blocked() && !e.target.closest('button, input, .compose-box') && this.ime && !this.imeStart && !this.pendingIme
           && !keyboard().sink.hasNativeSelection?.()) this.focusIme();

@@ -1,15 +1,15 @@
 // Home: the account's computers, with their previews and vitals.
 import { $app } from '../page-roots.js';
-import { h, svg } from '../dom.js';
+import { h } from '../dom.js';
 import { iconButton, loading, emptyState, ICONS } from '../ui/controls.js';
 import { holdToOpen } from '../ui/hold-menu.js';
-import { openTerminalWindow } from '../windows.js';
 import { agoText, t } from '../i18n.js';
 import { state, navigate } from '../state.js';
 import { allAiNames } from '../ui/ai-names.js';
 import { aiSessions, aiUsing, bindComputerStatus, holderText, staleNote, thumbFor, thumbPlaceholder, pageHead, hereTag } from './common.js';
 import { computerState, latency, statusFor, statusMark } from './computer-status.js';
-import { press } from './takeover.js';
+import { openWorkspace } from '../workspace/open.js';
+import { workspaceLead } from '../workspace/lead.js';
 import { pageComputers } from '../terminals/computers.js';
 import { terminalStatus } from '../ui/terminal/terminal-groups.js';
 import { iconOf, terminalAppIcon, terminalTitle } from '../ui/terminal/shell/card.js';
@@ -27,9 +27,15 @@ export function renderList() {
     ? h('div', { class: 'grid' }, state.devices.map(card))
     : emptyState(t('list.emptyText'), { title: t('list.emptyTitle') });
   $app.replaceChildren(h('div', { class: 'page', 'data-page': 'list' },
-    pageHead(accountMenu(), null, { first: h('button', { class: 'btn text terminal-tool-entry', type: 'button',
-      'aria-label': t('terminal.label'), onclick: openTerminalWindow }, svg(ICONS.terminal), h('span', {}, t('terminal.label'))) }),
+    pageHead(accountMenu(), null, { lead: lead().el }),
     h('h1', { class: 'visually-hidden', tabindex: '-1', 'data-keyboard-focus': '' }, t('nav.myComputers')), stale, count, body));
+}
+
+// Pressing a tool goes where it was left.
+function lead() {
+  const lead = workspaceLead({ home: () => {}, select: (tool) => openWorkspace({ type: 'tool', tool }) });
+  lead.update({ waiting: !!pageComputers?.rows.some((row) => !row.away && terminalStatus(row) === 'waiting') });
+  return lead;
 }
 
 // A computer's card has one size and every line its place, whatever the computer is doing: text that does not fit
@@ -38,7 +44,7 @@ export function renderList() {
 function card(d) {
   const menu = computerMenu(d);
   const placeholder = thumbPlaceholder(d);
-  const open = (view, target) => press(d, false, view, target);
+  const open = (tool, at) => openWorkspace({ type: 'open', tool, computer: d.id, at });
   const tool = (icon, label, view) => iconButton(icon, { size: 'compact', class: 'card-tool', title: t(label),
     'aria-label': `${t(label)}: ${d.name}`, disabled: !d.online, onclick: () => open(view) });
   const picture = h('div', { class: placeholder ? 'thumb offline' : 'thumb' }, thumbFor(d, placeholder), placeholder ? null : pictureLine(d),

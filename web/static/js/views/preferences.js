@@ -47,6 +47,6 @@ export function renderPreferences() {
       settingRow(t('devices.picture'), t(`picture.${chosen}Sub`), pictureMenu),
       settingRow(t('terminal.scrollback'), null, historyMenu),
       localSetting('sound', true),
-      localSetting('autofull', true),
+      localSetting('autofull', false),
       !singleWindowApp() && localSetting('windows', false))));
 }

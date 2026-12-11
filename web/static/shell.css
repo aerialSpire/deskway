@@ -188,22 +188,6 @@ html:has(.shell-view) { color-scheme: light; }
   font-weight: 400; letter-spacing: .01em; line-height: var(--lh-tight);
   white-space: nowrap;
 }
-button.shell-brand { padding: 0; border: 0; background: none; color: inherit; font-family: inherit; }
-/* Home and the four tools: the same place in every bar. */
-.workspace-lead { display: flex; align-items: center; gap: calc(var(--s2) + var(--s1) / 2); flex: none; }
-.tool-switch {
-  display: flex; align-items: center; gap: calc(var(--s1) / 2); height: calc(var(--h-compact) - var(--s1) / 2); padding: calc(var(--s1) / 2);
-  border-radius: var(--r-capsule); background: color-mix(in srgb, var(--ink) 7%, var(--frame));
-}
-.tool-switch > button {
-  position: relative; display: grid; place-items: center; width: calc(var(--h-compact) - 5px); height: 100%; padding: 0;
-  border: 1px solid transparent; border-radius: var(--r-capsule); background: none; color: var(--quiet);
-  transition-property: var(--motion-control-properties); transition-duration: var(--motion-leave);
-}
-.tool-switch > button > svg { width: calc(var(--s4) - 1px); height: calc(var(--s4) - 1px); }
-:where(:root:not([data-touch])) .tool-switch > button:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
-.tool-switch > button[aria-pressed="true"] { border-color: var(--line-strong); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-card); }
-.tool-switch .dot { position: absolute; inset-block-start: calc(var(--s1) / 2); inset-inline-end: calc(var(--s1) / 2); width: 5px; height: 5px; }
 .shell-brand > img { flex: none; width: calc(var(--h-inline-icon) + var(--s1)); height: calc(var(--h-inline-icon) + var(--s1)); }
 .shell-drag-space { flex: 1; min-width: var(--s2); align-self: stretch; }
 .hbar:has(.tab) > #add {
@@ -394,7 +378,7 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
 .group-sidebar-heading-actions .terminal-group-count { font-size: inherit; line-height: var(--lh-tight); }
 .group-sidebar-heading-actions .terminal-group-count[title] { color: var(--warn); }
 .group-sidebar-heading-actions .terminal-group-alerts { display: none; }
-:where(:root:not([data-touch])) :is(.group-sidebar-header:not([data-folded]), .shell-computer-heading):not(:hover, :focus-within) .group-sidebar-heading-actions {
+:where(:root:not([data-touch])) .group-sidebar-header:not([data-folded]):not(:hover, :focus-within) .group-sidebar-heading-actions {
   opacity: 0; pointer-events: none;
 }
 .group-sidebar-body { display: grid; grid-template-rows: 1fr; }
@@ -738,18 +722,18 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
   display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0;
 }
 #app > :has(> .terminal-workspace) { position: relative; background: var(--frame); }
-.shell-brand + .dropdown { position: relative; margin-inline-start: var(--s3); }
-.shell-brand + .dropdown::before {
+.workspace-lead + .dropdown { position: relative; margin-inline-start: var(--s3); }
+.workspace-lead + .dropdown::before {
   content: ""; position: absolute; inset-block: var(--s2); inset-inline-start: calc(-1 * var(--s2));
   border-inline-start: 1px solid var(--line-strong);
 }
-.terminal-tool .hbar > .shell-brand + .dropdown { min-width: 0; max-width: min(180px, 45%); }
+.terminal-tool .hbar > .workspace-lead + .dropdown { min-width: 0; max-width: min(180px, 45%); }
 /* A computer looks the same in the picker, its menu and the sidebar: one icon size, one text size, the ink. */
 .shell-computer-picker { --btn-fs: var(--fs-small); --btn-text: var(--ink); gap: var(--s2); max-width: 100%; }
 .shell-computer-picker > .tip-text { min-width: 0; }
 .shell-computer-picker > svg { width: 10px; height: 10px; }
-:is(.shell-picker-icon, .shell-picker-menu .menu-item, .shell-computer-icon) > svg:first-child { width: var(--s4); height: var(--s4); }
-.shell-computer-picker svg, .shell-computer-heading svg { flex: none; }
+:is(.shell-picker-icon, .shell-picker-menu .menu-item) > svg:first-child { width: var(--s4); height: var(--s4); }
+.shell-computer-picker svg { flex: none; }
 .shell-picker-icon { position: relative; display: flex; }
 .shell-picker-icon > .dot { position: absolute; inset: -1px -1px auto auto; }
 .shell-picker-menu { width: min(320px, var(--menu-viewport-width)); padding: var(--s2); }
@@ -767,19 +751,8 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
 .shell-picker-menu .menu-item > :is(svg, .menu-hint):last-child { margin-inline-start: auto; }
 .shell-picker-menu .shell-picker-computer > .menu-hint { flex: 0 1 auto; max-width: 16em; white-space: normal; }
 .shell-picker-menu [data-away], .group-sidebar-row[data-away] { opacity: .6; }
-.shell-computer-heading {
-  display: flex; align-items: center; gap: var(--s2); min-height: var(--h-compact);
-  margin-block-start: var(--s2); padding-inline: var(--s2) var(--sidebar-action-inset); font-size: var(--fs-small); line-height: var(--lh-tight);
-}
-.shell-computer-heading:first-child { margin-block-start: 0; }
-.shell-computer-text { display: flex; align-items: baseline; justify-content: space-between; flex: 1; gap: var(--s2); min-width: 0; }
-.shell-computer-text > bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.shell-computer-text > small { flex: none; color: var(--quiet); font-size: var(--fs-caption); }
-.shell-computer-icon { display: flex; }
 /* The drawing starts 2px inside its box: what is drawn, not the box, stands in line with the names below. */
-.shell-computer-icon, .terminal-portrait-computer-icon { margin-inline-start: -2px; }
-.sidebar-compact .shell-computer-heading { justify-content: center; padding: 0; }
-.sidebar-compact .shell-computer-icon { margin-inline-start: 0; }
+.terminal-portrait-computer-icon { margin-inline-start: -2px; }
 /* A pane's computer, then its shell: two tags alike, the computer's text the brighter one. */
 .pane-computer {
   display: inline-flex; align-items: center; gap: calc(var(--s1) / 2); max-width: 30%; margin-inline-start: auto;
@@ -796,8 +769,6 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
 }
 .shell-empty { margin: auto; }
 .shell-files[hidden] { display: none; }
-.tool-link-status { display: inline-flex; align-items: center; gap: var(--s2); }
-.tool-link-status:empty { display: none; }
 :is(#pane-area, .pane-body) > .workspace-access { padding: var(--s3); z-index: 3; background: var(--terminal-screen); }
 
 /* The files beside the terminals are one more card among them, with the same heading. */
@@ -814,15 +785,13 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
 .shell-files-content { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 
 .terminal-tool .hbar { container: terminal-title / inline-size; }
-.terminal-tool .hbar > :is(.shell-brand, .shell-brand + .dropdown, #tab-picker, #add) {
+.terminal-tool .hbar > :is(.workspace-lead, .workspace-lead + .dropdown, #tab-picker, #add) {
   align-self: center; margin-block-end: 0;
 }
 /* The system draws its buttons in the strip at the top. What stands away from them takes the middle of the whole bar,
    the buttons beside them keep to theirs. */
-.terminal-tool[data-tab-style="window"] .hbar > :is(.shell-brand, .shell-brand + .dropdown, #tab-picker, #add) { margin-block-start: var(--caption-tail); }
-[data-tab-style="window"][data-mac] .shell-brand { display: none; }
-[data-tab-style="window"][data-mac] .shell-brand + .dropdown { margin-inline-start: 0; }
-[data-tab-style="window"][data-mac] .shell-brand + .dropdown::before { display: none; }
+.terminal-tool[data-tab-style="window"] .hbar > :is(.workspace-lead, .workspace-lead + .dropdown, #tab-picker, #add) { margin-block-start: var(--caption-tail); }
+[data-tab-style="window"][data-mac] .workspace-lead > .shell-brand { display: none; }
 /* Tab feet meet the workspace. */
 .terminal-tool[data-tab-style="window"] .hbar {
   --current-tab-height: calc(var(--caption-height) + var(--caption-tail));
@@ -873,8 +842,7 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
 [data-tab-style="capsule"] #panes:has(.pane) { mask-image: none; }
 
 @container terminal-title (max-width: 480px) {
-  .terminal-tool .shell-brand, .terminal-tool .shell-brand + .dropdown::before { display: none; }
-  .terminal-tool .shell-brand + .dropdown { margin-inline-start: 0; }
+  .terminal-tool .workspace-lead > .shell-brand > span { display: none; }
 }
 
 .terminal-search {

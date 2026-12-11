@@ -152,6 +152,7 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   assert.equal(await page.eval(`document.querySelector(${lit(switchButton)}).nextElementSibling.ariaLabel`), 'Settings');
   await activate(page, switchButton);
   await page.until(visible('[data-layout="landscape"]'), 'home switch opens landscape');
+  // At this width the sidebar is folded: the bar's picker names the terminals.
   await activate(page, '.shell-computer-picker');
   assert.equal(await page.clickText('.shell-picker-menu .menu-item', 'Build'), true);
   await page.until(visible('.pane.focused .emulator:not(.unrendered) .xterm'), 'terminal opened in landscape');

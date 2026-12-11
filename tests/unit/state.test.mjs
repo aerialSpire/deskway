@@ -5,10 +5,8 @@ const dialogs = { childElementCount: 0, replaceChildren() { this.childElementCou
 globalThis.document = { getElementById: (id) => id === 'dialog-root' ? dialogs : null, querySelector: () => null, addEventListener() {} };
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.window = { scrollTo() {} };
-const { backTo, currentSession, endCurrentSession, navigate, registerPage, render, restorePage,
-  setCurrentSession, setView, state } = await import('../../web/static/js/state.js');
+const { backTo, navigate, registerPage, render, restorePage, setView, state } = await import('../../web/static/js/state.js');
 
-const ours = { device: true, name: 'This browser', connecting: false };
 
 test('page history replaces the initial entry, pushes navigation and restores pages on traversal', () => {
   state.me = { user: 'alice' };
@@ -71,64 +69,3 @@ test('page history replaces the initial entry, pushes navigation and restores pa
   assert.equal(entries.length, 2);
 });
 
-test('the title back fallback and session transitions add no page entries', () => {
-  state.me = { user: 'alice' };
-  const writes = [];
-  globalThis.history = {
-    state: null,
-    replaceState(entry) { this.state = entry; writes.push(entry); },
-    pushState() { assert.fail('a page was pushed'); },
-    back() { assert.fail('went back to an entry outside the app'); },
-  };
-  registerPage('detail', () => {});
-  registerPage('list', () => {});
-  setView('launch', 'own');
-  setView('session', 'own');
-  assert.deepEqual(writes, [{ deskway: 'page', view: 'detail', id: 'own', user: 'alice' }]);
-  const session = { id: 'remote' };
-  setCurrentSession(session);
-  const detail = history.state;
-  restorePage({ state: detail });
-  assert.equal(state.view, 'session');
-  endCurrentSession(session);
-  const ended = { deskway: 'session', id: 'remote', deviceId: 'own', user: 'alice', back: true };
-  history.state = ended;
-  setView('detail', 'own');
-  assert.equal(writes.length, 1);
-  history.state = detail;
-  backTo('list');
-  assert.equal(state.view, 'list');
-  const list = { deskway: 'page', view: 'list', id: null, user: 'alice' };
-  assert.deepEqual(writes.at(-1), list);
-
-  history.state = ended;
-  restorePage({ state: ended });
-  assert.equal(state.view, 'detail');
-  assert.equal(state.deviceId, 'own');
-  assert.deepEqual(history.state, { ...detail, back: true });
-
-  setView('login');
-  history.state = { deskway: 'session', id: 'before-reload' };
-  setView('list');
-  assert.deepEqual(history.state, list);
-});
-
-test('ending a session preserves the computer status reported by the server', () => {
-  const d = { id: 'computer', controller: ours };
-  state.devices = [d];
-  const s = { device: { id: d.id }, closed: true };
-  setCurrentSession(s);
-  assert.equal(endCurrentSession(s), true);
-  assert.equal(currentSession(), null);
-  assert.equal(d.controller, ours);
-});
-
-test('a late end leaves the new session and its controller report in place', () => {
-  const d = { id: 'computer', controller: ours };
-  state.devices = [d];
-  const next = { device: d };
-  setCurrentSession(next);
-  assert.equal(endCurrentSession({ device: d }), false);
-  assert.equal(currentSession(), next);
-  assert.equal(d.controller, ours);
-});

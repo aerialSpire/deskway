@@ -7,9 +7,9 @@ import { terminalId } from '/js/terminals/terminal-ids.js';
 import { connections } from '/js/session/connections.js';
 import { browserAppearance } from '/js/appearance.js';
 import { setLanguage } from '/js/i18n.js';
-import { observeDevices, registerPage, setDevices, setView, state } from '/js/state.js';
+import { observeDevices, registerPage, restorePage, setDevices, setView, state } from '/js/state.js';
 import { startComputers } from '/js/terminals/computers.js';
-import { showTerminals } from '/js/terminals/page.js';
+import { openWorkspace, ownPlace, resumesWorkspace } from '/js/workspace/open.js';
 
 const wire = ({ id, name, os = 'windows', online = true }) =>
   ({ id, name, os, online, version: PROTOCOL_VERSION, caps: [CAPS.WORKSPACE, CAPS.DESK] });
@@ -274,7 +274,7 @@ if (example === 'restored') {
 }
 if (parity) {
   const id = (value) => terminalId('first', 'fixture-host-run', value);
-  localStorage.setItem('deskway.terminals.' + account, JSON.stringify({ computer: 'first', workspace: {
+  localStorage.setItem('deskway.terminals.' + account, JSON.stringify({ place: { tool: 'terminal', computer: 'first', all: { terminal: false }, at: {} }, workspace: {
     version: 1, epoch: null, prefs: { groupsExpanded: true },
     layout: { tabs: parity.rows.map((row) => ({ id: id(row.id), focus: id(row.id), tree: id(row.id) })),
       selected: id(parity.rows[0].id), waiting: [] },
@@ -284,23 +284,17 @@ const navigating = location.pathname === '/controller-windows.html';
 const { ownComputer, ownTerminals } = await import('/js/windows.js');
 state.me = { user: account };
 startComputers({ account, observeDevices, deps });
-if (!navigating || ownTerminals) await showTerminals();
-else if (ownComputer) {
-  const { socket } = await import('/js/net.js');
-  const { startOwnLaunch } = await import('/js/own-launch.js');
-  const { startOwnWindow } = await import('/js/views/takeover.js');
-  socket.isOpen = () => true;
-  socket.send = socket.sendNow = () => {};
-  startOwnLaunch(Promise.resolve());
-  setView('launch', ownComputer);
-  startOwnWindow();
-} else {
+if (navigating) {
+  const { renderDetail } = await import('/js/views/detail.js');
   const { renderList } = await import('/js/views/list.js');
   const { renderPreferences } = await import('/js/views/preferences.js');
   registerPage('list', renderList);
+  registerPage('detail', renderDetail);
   registerPage('preferences', renderPreferences);
-  setView('list');
+  addEventListener('popstate', restorePage);
 }
+if (!navigating || ownTerminals || ownComputer || resumesWorkspace()) await openWorkspace(ownPlace());
+else setView('list');
 if (navigating) addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
 window.controllerShell = {
   events, keys,

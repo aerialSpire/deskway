@@ -13,7 +13,12 @@ import { supportsLink } from '../session/workspace-link.js';
 // Returns the ⋯ to place and `open`.
 export function computerMenu(d) {
   const button = iconButton(ICONS.more, { 'aria-label': t('computer.menu', { name: d.name }) });
-  return dropdown(`computer:${d.id}`, button, (item) => [
+  return dropdown(`computer:${d.id}`, button, (item) => computerItems(d, item));
+}
+
+// What every menu of a computer offers, on its card and in the workspace's sidebar.
+export function computerItems(d, item) {
+  return [
     item(t('common.rename'), () => renameComputer(d)),
     ...(pageComputers && supportsLink(d) ? [
       item(t('workspace.keepConnected'), () => pageComputers.setKept(d.id, true), { checked: !!pageComputers.link(d.id)?.kept }),
@@ -21,7 +26,7 @@ export function computerMenu(d) {
     ] : []),
     menuSeparator(),
     item(t('computer.removeFromAccount'), () => confirmRemoveComputer(d), { danger: true }),
-  ]);
+  ];
 }
 
 function renameComputer(d) {

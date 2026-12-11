@@ -1,0 +1,180 @@
+// What the sidebar shows in every tool: all computers, each computer with its state, and under it what the current tool has
+// there. The frame around it (width, folding, the terminals and their groups) is the terminal workspace's own sidebar.
+//
+// A tool gives a slot: items(computer) → [{ id, name, icon, press, current, label?, state?, action?, menu? }] and
+// action(computer) → { icon, label, run }. One action at most on a row; everything else is in its menu.
+import { h, svg } from '../dom.js';
+import { agoText, t } from '../i18n.js';
+import { computerIcon, iconButton, ICONS } from '../ui/controls.js';
+import { keyedViews, setAttr, setText } from '../ui/dom-update.js';
+import { rowMenu } from '../ui/terminal/shell/sidebar.js';
+import { iconOf, terminalAppIcon, terminalNumber, terminalTitle } from '../ui/terminal/shell/card.js';
+import { busy } from '../session/workspace-state.js';
+import { computerState, latency, latencyText, statusSpinner } from '../views/computer-status.js';
+import { findTargets } from './find.js';
+
+// The state at the end of a computer's row: one thing at a time, and the same words everywhere.
+export function rowState(computer) {
+  const { status, last_seen } = computer;
+  if (status.state === 'ready') return { node: () => latency(status), text: latencyText(status), key: `ready ${status.bars} ${status.rtt} ${status.stale}` };
+  const text = status.state === 'offline' && last_seen ? agoText(last_seen) : computerState(status, computer);
+  return { text, key: `${status.state} ${text}`, off: status.state === 'offline', warn: ['blocked', 'locked', 'failed'].includes(status.state),
+    node: () => h('span', { class: 'side-state-text' }, busy(status) ? statusSpinner(text) : null, h('span', {}, text)) };
+}
+
+// One row of the sidebar: an icon, a name and a state that gives way to the actions under the pointer.
+function sideRow(id) {
+  let row, icon, state, shownAction;
+  const glyph = h('span', { class: 'side-icon', 'aria-hidden': 'true' }), name = h('bdi', { class: 'side-name' });
+  const press = h('button', { class: 'side-press', type: 'button', 'data-keyboard-focus': true, onclick: () => row.press() }, glyph, name);
+  const end = h('span', { class: 'side-state' });
+  const act = iconButton(ICONS.forward, { size: 'compact', class: 'side-action', 'data-keyboard-focus': true, onclick: () => row.action.run() });
+  const actions = h('div', { class: 'side-actions' }, act);
+  const el = h('div', { class: 'side-row' }, press, end, actions);
+  const menu = rowMenu(el, `side:${id}`, (item, submenu) => row.menu?.(item, submenu) ?? [], { into: actions, hold: true });
+  return { el, press, update(next, { expanded }) {
+    row = next;
+    if (icon !== row.icon) {
+      icon = row.icon;
+      glyph.replaceChildren(typeof icon === 'string' ? svg(icon) : icon);
+    }
+    setText(name, row.name);
+    const key = row.state?.key ?? '';
+    if (state !== key) {
+      state = key;
+      end.replaceChildren(row.state?.node?.() ?? '');
+    }
+    setAttr(el, 'data-warn', row.state?.warn ? '' : null);
+    setAttr(el, 'data-off', row.state?.off ? '' : null);
+    setAttr(el, 'data-item', row.item ? '' : null);
+    setAttr(el, 'data-computer', row.computer ?? null);
+    setAttr(press, 'aria-current', row.current ? 'true' : null);
+    setAttr(press, 'aria-label', [row.name, row.label ?? row.state?.text].filter(Boolean).join(', '));
+    setAttr(press, 'data-tip', expanded ? null : row.name);
+    act.hidden = !row.action;
+    if (row.action) {
+      if (shownAction !== row.action.icon) {
+        shownAction = row.action.icon;
+        act.replaceChildren(svg(shownAction));
+      }
+      setAttr(act, 'aria-label', `${row.action.label}: ${row.name}`);
+      setAttr(act, 'data-tip', row.action.label);
+      act.disabled = !!row.action.disabled;
+    }
+    menu.setName(t('computer.menu', { name: row.name }));
+    menu.setVisible(expanded && !!row.menu);
+  } };
+}
+
+export function workspaceSidebar({ source, scope, tool, choose, pressComputer, computerMenu, selectTerminal, openFolder, recentFolders, lastShown, refresh }) {
+  const computerRows = keyedViews(sideRow), itemRows = keyedViews(sideRow);
+  const all = sideRow('all');
+  const search = sidebarSearch({ source, pressComputer, selectTerminal, openFolder, recentFolders, lastShown, refresh });
+
+  function describe(computer) {
+    const slot = tool();
+    return { computer: computer.id, name: computer.name, icon: computerIcon(computer), state: slot.state?.(computer) ?? rowState(computer),
+      current: scope() === computer.id && !slot.items(computer).some(({ current }) => current),
+      press: () => pressComputer(computer.id), action: computer.status.state === 'offline' ? null : slot.action?.(computer),
+      menu: (item, submenu) => computerMenu(computer.id, item, submenu) };
+  }
+
+  let rows;
+  return {
+    search,
+    lead(expanded) {
+      if (expanded && search.open) return [search.el];
+      all.update({ name: t('terminal.allComputers'), icon: computerIcon(), current: scope() === null, press: () => choose(null) }, { expanded });
+      rows = computerRows(source.computers.map(({ id }) => id));
+      return [all.el];
+    },
+    heading(id, expanded) {
+      const view = rows.get(id);
+      view.update(describe(source.computers.find((computer) => computer.id === id)), { expanded });
+      return view.el;
+    },
+    // What stands in place of the terminals: the results of a search, or another tool's items.
+    content(expanded) {
+      if (expanded && search.open) return search.results();
+      if (tool().terminals) return null;
+      const items = new Map(source.computers.map((computer) => [computer.id, expanded ? tool().items(computer) : []]));
+      const views = itemRows([...items].flatMap(([computer, list]) => list.map(({ id }) => `${computer}\n${id}`)));
+      return source.computers.flatMap((computer) => [this.heading(computer.id, expanded), ...items.get(computer.id).map((row) => {
+        const view = views.get(`${computer.id}\n${row.id}`);
+        view.update({ ...row, item: true }, { expanded });
+        return view.el;
+      })]);
+    },
+  };
+}
+
+// Finds a computer, a terminal or a folder visited lately, in the sidebar itself.
+function sidebarSearch({ source, pressComputer, selectTerminal, openFolder, recentFolders, lastShown, refresh }) {
+  let open = false, returnTo;
+  const field = h('input', { type: 'search', class: 'input', autocomplete: 'off', spellcheck: 'false' });
+  const el = h('div', { class: 'side-search' }, svg(ICONS.search), field);
+  const rows = keyedViews(sideRow), appIcons = keyedViews(() => terminalAppIcon());
+  const list = h('div', { class: 'side-results' });
+  const presses = () => [...list.querySelectorAll('.side-press')];
+
+  function close({ focus = true } = {}) {
+    if (!open) return;
+    open = false;
+    field.value = '';
+    refresh();
+    if (focus && returnTo?.isConnected) returnTo.focus({ preventScroll: true });
+  }
+  const chosen = (run) => () => { close({ focus: false }); run(); };
+
+  field.oninput = refresh;
+  const walk = (event) => {
+    if (event.isComposing) return;
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }
+    if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return;
+    const choices = presses(), at = choices.indexOf(document.activeElement);
+    event.preventDefault();
+    if (event.key === 'Enter') choices[Math.max(0, at)]?.click();
+    else (choices[event.key === 'ArrowDown' ? at + 1 : at < 0 ? choices.length - 1 : at - 1] ?? field).focus();
+  };
+  el.addEventListener('keydown', walk);
+  list.addEventListener('keydown', walk);
+
+  return {
+    el, close, get open() { return open; },
+    show() {
+      if (!open) returnTo = document.activeElement;
+      open = true;
+      refresh();
+      field.focus({ preventScroll: true });
+    },
+    results() {
+      setAttr(field, 'aria-label', t('terminal.filterComputers'));
+      setAttr(field, 'placeholder', t('terminal.filterComputers'));
+      const name = (id) => source.computers.find((computer) => computer.id === id)?.name ?? '';
+      const at = (computer) => ({ key: name(computer), text: name(computer), node: () => h('span', { class: 'side-state-text' }, name(computer)) });
+      const found = findTargets(field.value, { source, folders: recentFolders() });
+      const icons = appIcons(found.terminals.map(({ id }) => id));
+      const sections = [
+        ['computers', 'nav.computers', found.computers.map((computer) => ({ id: `c ${computer.id}`, name: computer.name, icon: computerIcon(computer),
+          state: rowState(computer), press: chosen(() => pressComputer(computer.id)) }))],
+        ['terminals', 'terminal.label', found.terminals.map((row) => {
+          const icon = icons.get(row.id);
+          const { program, tone } = iconOf(row, lastShown(row.id));
+          icon.update(program, tone);
+          return { id: `t ${row.id}`, name: terminalTitle(row), icon: icon.el, label: `${terminalNumber(row)}, ${name(row.computer)}`,
+            state: at(row.computer), press: chosen(() => selectTerminal(row)) };
+        })],
+        ['folders', 'files.recent', found.folders.map(({ computer, path, name: folder }) => ({ id: `f ${computer} ${JSON.stringify(path)}`, name: folder,
+          icon: ICONS.folder, state: at(computer), press: chosen(() => openFolder(computer, path)) }))],
+      ].filter(([, , items]) => items.length);
+      const views = rows(sections.flatMap(([, , items]) => items.map(({ id }) => id)));
+      list.replaceChildren(...sections.map(([id, title, items]) => h('section', { 'data-results': id }, h('h3', { class: 'side-results-title' }, t(title)),
+        items.map((row) => {
+          const view = views.get(row.id);
+          view.update(row, { expanded: true });
+          return view.el;
+        }))), ...(sections.length ? [] : [h('p', { class: 'side-none', role: 'status' }, t('workspace.nothingFound'))]));
+      return [list];
+    },
+  };
+}

@@ -30,9 +30,9 @@ export function closeAiClient() {
   remote = undefined;
 }
 
-// Opened from My devices or a computer's page; the way back returns there.
+// Opened from My devices or the AI tool; the way back returns there.
 function openAiClient() {
-  startPage(state.view === 'detail' ? ['detail', state.deviceId] : undefined);
+  startPage(state.view === 'terminals' ? ['terminals'] : undefined);
   navigate('aiclient');
 }
 

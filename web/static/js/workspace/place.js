@@ -26,13 +26,14 @@ export function movePlace(place, move) {
     case 'computer': return { ...place, computer, all: { ...place.all, [place.tool]: false } };
     case 'all': return place.all[place.tool] ? place : { ...place, all: { ...place.all, [place.tool]: true } };
     // Something in a tool that shows all computers was chosen: its computer is the current one for the other tools.
-    case 'focus': return place.computer === computer ? place : { ...place, computer };
+    // A tool showing one computer keeps it, whatever else stands in its tabs.
+    case 'focus': return !place.all[place.tool] || place.computer === computer ? place : { ...place, computer };
     // Something named: the tool, its computer and what to show there.
     case 'open': return {
       ...place, tool, computer, all: { ...place.all, [tool]: place.all[tool] && (tool === 'terminal' || tool === 'ai') },
       at: at === undefined ? place.at : remember(place.at, tool, computer, at),
     };
-    case 'at': return { ...place, at: remember(place.at, tool, computer, at) };
+    case 'at': return same(placeAt(place, tool, computer), at) ? place : { ...place, at: remember(place.at, tool, computer, at) };
     // Computers that left the account take their memory with them.
     case 'computers': {
       const known = new Set(move.ids);
@@ -46,4 +47,5 @@ export function movePlace(place, move) {
   }
 }
 
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const remember = (at, tool, computer, value) => ({ ...at, [tool]: { ...at[tool], [computer]: value } });

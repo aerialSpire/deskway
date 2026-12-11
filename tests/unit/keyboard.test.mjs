@@ -7,11 +7,13 @@ globalThis.document = { getElementById: () => null, createElement, addEventListe
 globalThis.matchMedia = () => ({ matches: false });
 
 const { Desktop } = await import('../../web/static/js/views/session/desktop.js');
-const { Session } = await import('../../web/static/js/views/session/session.js');
+const { RemoteDesktop } = await import('../../web/static/js/workspace/desktop/remote.js');
+const { Keyboard } = await import('../../web/static/js/views/session/keyboard.js');
+const { OnscreenKeyboard } = await import('../../web/static/js/views/session/onscreen-keyboard.js');
 
 function desktop(caps) {
   const sent = [];
-  const s = Object.assign(Object.create(Session.prototype), {
+  const s = Object.assign(Object.create(RemoteDesktop.prototype), {
     device: { os: 'windows' },
     stage: new Element(),
     toolbar: { isFull: true },
@@ -19,11 +21,14 @@ function desktop(caps) {
       deskState: 'open', active: true },
     inputChannel: { readyState: 'open', send: (wire) => sent.push(wire) },
     video: {},
+    shown: true,
   });
-  s.content = Object.assign(Object.create(Desktop.prototype), { s });
-  s.osk = Session.prototype.createOnscreenKeyboard.call(s);
+  s.desktop = Object.assign(Object.create(Desktop.prototype), { s });
+  s.osk = new OnscreenKeyboard({ stage: s.stage, stack: new Element(), root: () => s.stage, deviceId: 'computer', mac: () => false,
+    keyboard: () => s.keyboard, content: () => s.desktop, blocked: () => false, ready: () => true, layout() {}, note() {}, transfers: () => undefined });
   s.osk.fingers = new Map();
-  s.keyboard = Session.prototype.createKeyboard.call(s, s.content.keyboardSink());
+  s.keyboard = new Keyboard({ stage: s.stage, stack: new Element(), sink: s.desktop.keyboardSink(), textInput: s.osk.textInput,
+    hardware: () => s.osk.noteHardwareKeyboard(), blocked: () => false, releaseAll() {}, full: () => true });
   s.keyboard.bind();
 
   const physical = (type, code, key, held = [], repeat = false) => dispatch(s.stage, type, {

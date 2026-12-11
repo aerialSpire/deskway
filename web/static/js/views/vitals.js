@@ -4,21 +4,25 @@ import { t } from '../i18n.js';
 import { CAPS } from '../proto.js';
 import { tipText } from '../ui/tip.js';
 
+// How full something is: the bar, and the class its surroundings take for a high value.
+export const usageLevel = (usage) => usage >= 95 ? ' high' : usage >= 80 ? ' warn' : '';
+export const usageBar = (percent) => h('span', { class: 'g-track', 'aria-hidden': 'true' },
+  percent === null ? null : h('span', { class: 'g-fill', style: `width: ${percent}%` }));
+
 // A card keeps its three gauges and shows a dash for what is not known; the details leave it out.
 function gauge(label, usage, sub, key, unavailable, { detail }) {
   const unknown = !Number.isFinite(usage);
   if (detail && !unavailable && unknown) return null;
   unavailable ||= unknown;
   const percent = unavailable ? null : Math.round(usage);
-  const level = unavailable ? ' unavailable' : usage >= 95 ? ' high' : usage >= 80 ? ' warn' : '';
+  const level = unavailable ? ' unavailable' : usageLevel(usage);
   return h('div', { class: `gauge${level}` },
     h('span', { class: 'g-label' }, label),
     h('span', { class: 'g-value' }, unavailable ? [
       h('span', { 'aria-hidden': 'true' }, '—'),
       h('span', { class: 'g-status' }, t('vitals.unavailable')),
     ] : `${percent}%`),
-    h('span', { class: 'g-track', 'aria-hidden': 'true' },
-      unavailable ? null : h('span', { class: 'g-fill', style: `width: ${percent}%` })),
+    usageBar(percent),
     sub ? tipText(key, sub, 'g-sub') : null);
 }
 

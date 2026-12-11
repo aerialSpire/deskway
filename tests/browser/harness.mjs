@@ -243,9 +243,7 @@ export const overlay = '.terminal-selection';
 
 export const search = '.terminal-search';
 
-export const searchRow = `document.querySelector('.terminal-tools')`;
 
-export const searchButton = `${searchRow}.querySelector(':scope > button')`;
 
 export const chineseGlyph = "[...document.querySelectorAll('.xterm-rows span')].find((span) => span.textContent === '中')";
 
@@ -293,9 +291,6 @@ export async function saveDropShot(page, name, width, height, measurements) {
   console.log('Drop shot', JSON.stringify({ name, width, height, measurements }));
 }
 
-export const pickTab = (page, tab) => page.eval(`Array.from(document.querySelectorAll('[data-session-target]'))
-  .find((button) => button.dataset.sessionTarget === ${lit(tab)}).click()`);
-
 export const captureDirectory = process.env.DESKWAY_TERMINAL_SHOTS;
 
 export async function capture(page, name) {
@@ -306,6 +301,10 @@ export async function capture(page, name) {
 }
 
 export const activate = (page, selector) => page.eval('document.querySelector(' + lit(selector) + ').click()');
+
+// The workspace's sidebar: a computer's row, or All computers.
+export const sidebarComputer = (id) => `#group-sidebar .side-row[data-computer=${id}]`;
+export const pressSidebar = (page, name) => page.clickText('#group-sidebar .side-press', name, { exact: true });
 
 export const visible = (selector) => '!!document.querySelector(' + lit(selector) + ')';
 
@@ -331,17 +330,13 @@ export async function sessionTerminal(t) {
   };
   const mouseClick = async (selector) => click(page, await centre(page, selector));
   const tapElement = async (selector) => tap(page, await centre(page, selector));
-  const tapSearch = async () => tap(page, await page.eval(`(() => {
-    const { x, y, width, height } = ${searchButton}.getBoundingClientRect();
-    return [x + width / 2, y + height / 2];
-  })()`));
   const hold = async (at, selector) => {
     await touch(page, 'touchStart', [at]);
     try { await page.until(exists(selector), selector); }
     finally { await touch(page, 'touchEnd', []); }
   };
   const run = async (name, body) => t.test(name, async () => { await load(); await body(); });
-  return { page, load, openPreferences, write, cell, exists, output, buffer, scrollRows, press, key, searchKey, mouseClick, tapElement, tapSearch, hold, run };
+  return { page, load, openPreferences, write, cell, exists, output, buffer, scrollRows, press, key, searchKey, mouseClick, tapElement, hold, run };
 }
 
 export async function hostWindow(t) {

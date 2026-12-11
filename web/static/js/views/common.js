@@ -89,7 +89,7 @@ export const statusLine = (d, onLabel) => {
 };
 
 // The same controls stay mounted when the system caption is turned on or off.
-export function topbar(account, { redraw = render, signedIn = false, first, title, back, actions } = {}) {
+export function topbar(account, { redraw = render, signedIn = false, lead, title, back, actions } = {}) {
   const lifetime = new AbortController();
   const { signal } = lifetime;
   const active = document.activeElement;
@@ -97,8 +97,9 @@ export function topbar(account, { redraw = render, signedIn = false, first, titl
   const focused = previous?.el.contains(active) && previous.controls.findIndex((control) => control?.contains(active));
   previous?.lifetime.abort();
 
-  const word = h('span', {}, 'Deskway');
-  const brand = h('div', { class: 'brand', 'aria-label': 'Deskway' }, appMark('controller'), word);
+  // With the workspace's lead the word is its brand's: it goes first when the bar has no room.
+  const word = lead?.querySelector('.shell-brand > span') ?? h('span', {}, 'Deskway');
+  const brand = lead ?? h('div', { class: 'brand', 'aria-label': 'Deskway' }, appMark('controller'), word);
   const name = title == null ? null : h('span', { class: 'caption-page-name', 'aria-hidden': 'true' }, title);
   const parent = back && (back[0] === 'detail' ? state.devices.find(({ id }) => id === back[1])?.name
     : t(back[0] === 'devices' ? 'devices.title' : 'nav.myComputers'));
@@ -112,13 +113,14 @@ export function topbar(account, { redraw = render, signedIn = false, first, titl
   const appearance = signedIn ? appearancePicker() : null;
   const language = languagePicker(redraw);
   const actionSlot = actions && h('div', { class: 'caption-action-slot' });
-  const controls = [backButton, first, qr, appearance?.el, language.el, account?.el, actions?.el];
+  const controls = [...(lead?.querySelectorAll('button') ?? []), backButton, qr, appearance?.el, language.el, account?.el, actions?.el];
   const row = h('div', { class: 'title-row' }, brand, captionDivider(), backButton, name, actionSlot, dragSpace(),
-    h('div', { class: 'topbar-end' }, first, qr, appearance?.el, language.el, account?.el));
+    h('div', { class: 'topbar-end' }, qr, appearance?.el, language.el, account?.el));
   const el = windowTitle(row, 'topbar');
   const accountName = account?.button.querySelector('.bar-name');
-  const terminalWord = first?.querySelector('span');
+  const tools = lead?.querySelector('.tool-switch');
   const switchMenu = (item, submenu) => [
+    ...(tools?.hasAttribute('data-no-room') ? [...tools.children].map((button) => item(button.getAttribute('aria-label'), () => button.click())) : []),
     language.el.hasAttribute('data-no-room') && submenu(t('lang.label'), language.items),
     appearance?.el.hasAttribute('data-no-room') && submenu(t('appearance.label'), appearance.items),
     qr.hasAttribute('data-no-room') && item(t('scanOpen.title'), scan),
@@ -127,13 +129,13 @@ export function topbar(account, { redraw = render, signedIn = false, first, titl
 
   function fit() {
     if (!el.isConnected) return;
-    if (!el.classList.contains('window-caption')) {
+    if (!el.classList.contains('window-caption') && !lead) {
       account?.button.removeAttribute('data-icon-only');
       if (accountName) account.button.toggleAttribute('data-icon-only', !accountName.clientWidth);
       return;
     }
     const focused = document.activeElement;
-    const before = [language.el, appearance?.el, qr].filter((node) => node?.hasAttribute('data-no-room'));
+    const before = [language.el, appearance?.el, qr, tools].filter((node) => node?.hasAttribute('data-no-room'));
     fitRow(row, [
       ...(account ? [
         (hide) => fold(language.el, hide),
@@ -147,10 +149,11 @@ export function topbar(account, { redraw = render, signedIn = false, first, titl
       (hide) => fold(name, hide),
       (hide) => account?.button.toggleAttribute('data-icon-only', hide),
       (hide) => fold(word, hide),
-      (hide) => fold(terminalWord, hide),
       (hide) => backButton?.toggleAttribute('data-short-name', hide),
+      // Last of all the four tools go into the account's menu.
+      (hide) => fold(tools, hide),
     ]);
-    const after = [language.el, appearance?.el, qr].filter((node) => node?.hasAttribute('data-no-room'));
+    const after = [language.el, appearance?.el, qr, tools].filter((node) => node?.hasAttribute('data-no-room'));
     if (before.length !== after.length) account?.refresh();
     for (const menu of [language, appearance]) {
       if (menu?.el.hasAttribute('data-no-room')) menu.close();
@@ -169,10 +172,10 @@ export function topbar(account, { redraw = render, signedIn = false, first, titl
       const button = control?.querySelector('button') ?? control;
       button?.toggleAttribute('data-keyboard-focus', installed);
     }
-    if (installed) fit();
+    if (installed || lead) fit();
     else {
       if (actions && actions.el.parentElement !== actions.home) moveChild(actions.home, actions.el);
-      for (const node of [language.el, appearance?.el, qr, name, word, terminalWord]) fold(node, false);
+      for (const node of [language.el, appearance?.el, qr, name, word, tools]) fold(node, false);
       account?.button.removeAttribute('data-icon-only');
       account?.refresh();
       if (backFocused) page?.querySelector('h1')?.focus({ preventScroll: true });
@@ -214,7 +217,7 @@ let headStuck;
 let headSize;
 
 // The signed-in page head sticks as one unit. A status line under the title scrolls with the body.
-export function pageHead(menu, title, { redraw = render, sub = null, first = null, back: parent, beside, end } = {}) {
+export function pageHead(menu, title, { redraw = render, sub = null, lead, back: parent, beside, end } = {}) {
   const mark = h('div', { 'aria-hidden': 'true' });
   const compact = headMark?.isConnected && headMark.getBoundingClientRect().top < 0;
   const back = parent === true ? ['list'] : parent;
@@ -226,7 +229,7 @@ export function pageHead(menu, title, { redraw = render, sub = null, first = nul
   } : null;
   if (actions) headingRow.append(actions.el);
   const head = h('div', { class: compact ? 'page-head stuck' : 'page-head' },
-    topbar(menu, { redraw, signedIn: true, first, title: title ?? t('nav.myComputers'), back, actions }), heading);
+    topbar(menu, { redraw, signedIn: true, lead, title: title ?? t('nav.myComputers'), back, actions }), heading);
   headStuck ??= new IntersectionObserver((entries) => {
     for (const entry of entries) {
       entry.target.nextElementSibling?.classList.toggle('stuck', !entry.isIntersecting && entry.boundingClientRect.top < 0);

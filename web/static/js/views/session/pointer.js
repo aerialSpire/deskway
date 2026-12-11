@@ -7,6 +7,7 @@
 // active}, touchInput, locked, lockBtn, onShape(m), onPos(m), draw(), queueMove(), toNorm(e),
 // button(index, down), click(index), resetMotion(), toggleLock(), syncCaps(), bind(), destroy().
 import { h } from '../../dom.js';
+import { ICONS } from '../../ui/controls.js';
 import { buzz, COARSE, HAS_MOUSE } from '../../env.js';
 import { t } from '../../i18n.js';
 import { CAPS, Control } from '../../proto.js';
@@ -35,7 +36,7 @@ export class Pointer {
     this.locked = false;
     // Which pointer drives the screen now: a finger draws the remote pointer, a mouse does not.
     this.touchInput = false;
-    this.lockBtn = toolButton({ hidden: true, 'aria-pressed': 'false', title: t('tb.pointerLockLabel'), 'aria-label': t('tb.pointerLockLabel'), onclick: () => this.toggleLock() }, t('tb.pointerLock'));
+    this.lockBtn = toolButton({ icon: ICONS.pointerLock, label: t('tb.pointerLock'), tip: t('tb.pointerLockLabel'), hidden: true, 'aria-pressed': 'false', onclick: () => this.toggleLock() });
   }
 
   // Mouse on the stage; fingers and pens go to touch.

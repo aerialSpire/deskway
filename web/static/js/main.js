@@ -2,13 +2,12 @@
 // loads the language and finds out who is signed in.
 import { connections } from './session/connections.js';
 import { stopComputers } from './terminals/computers.js';
-import { singleWindowApp, store } from './env.js';
-import { ownComputer } from './windows.js';
+import { store } from './env.js';
 import { browserAppearance } from './appearance.js';
 import { pickLanguage, setLanguage, t } from './i18n.js';
 import { checkClientUpdate, finishClient, showClientUpdates } from './client.js';
 import { onUnauthorized, socket } from './net.js';
-import { state, device, endCurrentSession, setDevices, registerPage, restorePage, render, renderFromServer, updateWatch, currentSession, followsServer, rememberUpdatePlace } from './state.js';
+import { state, device, setDevices, registerPage, restorePage, render, renderFromServer, updateWatch, liveDesktop, followsServer, rememberUpdatePlace } from './state.js';
 import { onDialogClosed } from './views/page-dialogs.js';
 import { start, signOut, checkSession, showLogin, showUnreachable } from './views/login.js';
 import { currentRoots } from './controller-login.js';
@@ -23,10 +22,10 @@ import { renderRelays } from './views/relays.js';
 import { closeAiClient, renderAiClient } from './views/ai-client.js';
 import { renderMcpApproval } from './views/mcp-approval.js';
 import { showNextApproval } from './views/approvals.js';
-import { startOwnWindow } from './views/takeover.js';
+import { nameOwnWindow } from './workspace/open.js';
 import { startPwa } from './pwa.js';
 import { locate } from './here.js';
-import { onAudit } from './views/audit.js';
+import { onAudit } from './workspace/ai/record.js';
 import { installAppFeel } from './ui/app-feel.js';
 import { installFocusRule, isTypingPlace } from './ui/focus.js';
 import { installClipTips } from './ui/tip.js';
@@ -40,7 +39,7 @@ installAppFeel();
 installFocusRule();
 // In the browser only the texts made by tipText show their full text.
 installClipTips('.tip-text');
-startPwa(() => { if (!currentSession() && state.view !== 'login') render(); });
+startPwa(() => { if (!['login', 'terminals'].includes(state.view)) render(); });
 const note = document.getElementById('client-note');
 let readyAction, retryAction, composing = false, lastInput = -Infinity;
 const presentClientNote = () => {
@@ -51,7 +50,7 @@ const presentClientNote = () => {
   })]));
 };
 showClientUpdates({
-  canUpdate: () => !currentSession() && !composing && performance.now() - lastInput > 1500,
+  canUpdate: () => !liveDesktop() && !composing && performance.now() - lastInput > 1500,
   beforeReload() {
     rememberUpdatePlace();
     if (state.view === 'setup') setupLink?.restoreLink();
@@ -97,14 +96,13 @@ socket.onUp = async () => {
   }
   updateWatch();
   locate();
-  // A session outlives the socket: its connection claims it again on the new one.
+  // A connection outlives the socket: it claims it again on the new one.
   connections.onSocketUp();
 };
 socket.onDown = () => {
   state.socketDown = true;
   connections.onSocketDown();
-  if (state.view === 'launch') showUnreachable();
-  else if (followsServer()) render();
+  if (followsServer()) render();
   // The server may have closed it because this browser was signed out (removed, or its account
   // removed): asking who is signed in shows the sign-in page then (api's 401), which also ends
   // a session. Unreachable, it stays as it is.
@@ -122,9 +120,8 @@ socket.onMessage = (m) => {
     case Signal.DEVICES: {
       const previous = state.view === 'detail' && device();
       setDevices(m.devices || []);
-      currentSession()?.toolbar?.showAi(state.devices.find((d) => d.id === currentSession().device.id));
       renderFromServer(previous);
-      startOwnWindow();
+      nameOwnWindow();
       break;
     }
     case Signal.APPROVALS:
@@ -161,10 +158,6 @@ window.addEventListener('online', () => socket.renew());
 // reload starts a new page handle. Safari may keep the page frozen in memory instead of closing
 // it; a page that comes back from that freeze starts fresh.
 window.addEventListener('pagehide', (e) => {
-  const session = currentSession();
-  // This traversal is already leaving the computer's page.
-  if (session && ownComputer && singleWindowApp()) endCurrentSession(session);
-  session?.leave();
   stopComputers();
   connections.endAll();
   if (e.persisted) socket.close();

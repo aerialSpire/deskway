@@ -143,6 +143,8 @@ test('the controller appearance follows the system and stays in sync across wind
     assert.ok(await page.clickText('.theme-btn + [role="menu"] [role="menuitemradio"]', words('appearance.' + mode), { exact: true }));
   };
 
+  // Wide enough that the bar has room for the appearance menu: narrower, it goes into the account's menu.
+  await page.metrics(1280, 800);
   await scheme('light');
   await load();
   await check(page, 'light');

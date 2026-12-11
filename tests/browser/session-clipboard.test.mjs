@@ -29,9 +29,12 @@ test('OSC 52 writes directly on this computer and offers Copy when needed', { ti
       terminalCopied.push(text);
     } } });
     fixture.launchFromDetail([]);`);
+  // A computer without terminals offers a new one.
+  await page.until("[...document.querySelectorAll('#pane-area button')].some((button) => button.textContent.includes('New terminal'))", 'empty terminal tool');
+  await page.eval("[...document.querySelectorAll('#pane-area button')].find((button) => button.textContent.includes('New terminal')).click()");
   await page.until("fixture.launchFrames.some(({ message }) => message.t === 'open')", 'terminal opening');
   await page.eval(`fixture.launchTerminalMessage(${lit({ t: 'opened', id: 1, number: 1 })})`);
-  await page.until('fixture.launchSession.workspace.terminal.controlsReady', 'terminal attached');
+  await page.until("!!document.querySelector('.pane .xterm') && !document.querySelector('.terminal-opening')", 'terminal attached');
   const card = "document.querySelector('.clip-note')";
   const offer = () => page.until(`(${card})?.querySelector('.x-detail').textContent === ${lit(text)}`, 'clipboard offer');
   const output = (data) => page.eval(`fixture.launchTerminalOutput(${lit(data)})`);
@@ -83,7 +86,7 @@ test('a desktop session stops clipboard syncing when the device becomes this com
       writeText: async (text) => clipWrites.push(text),
     }) });
     fixture.launchFromDetail([], undefined, 'desktop');`);
-  await page.until(`${session}.caps?.has('desk')`, 'desktop ready');
+  await page.until(`${session}?.caps?.has('desk') && ${session}.live`, 'desktop ready');
   await here('other');
   await host({ t: 'clipshare', on: true });
   await page.until("fixture.launchFrames.some(({ message }) => message.t === 'cb')", 'another computer still syncs');
@@ -100,7 +103,7 @@ test('a desktop session stops clipboard syncing when the device becomes this com
   await here('other');
   await page.until("fixture.launchFrames.filter(({ message }) => message.t === 'cb').length === 2", 'sharing resumes');
   await host({ t: 'cb', gen: 2, owner: 'host', formats: [image] });
-  await page.until("document.querySelector('.tool-clip .tool-badge')?.textContent === '1'", 'incoming offer');
+  await page.until("document.querySelector('.tool .tool-badge')?.textContent === '1'", 'incoming offer');
   await page.eval(`window.denyRead = true; ${session}.clip.check()`);
   assert.equal(await page.eval(`document.querySelector('.stack').textContent.includes(${q('clip.readDenied')})`), true);
   await here('fixture');
@@ -111,7 +114,7 @@ test('a desktop session stops clipboard syncing when the device becomes this com
   await page.eval(`window.dispatchEvent(new Event('focus')); navigator.clipboard.dispatchEvent(new Event('clipboardchange')); ${session}.clip.check()`);
   assert.equal(await page.eval('clipReads'), reads);
   assert.deepEqual(await page.eval('clipWrites'), []);
-  assert.equal(await page.eval(`!document.querySelector('.clip-note, .tool-clip .tool-badge') &&
+  assert.equal(await page.eval(`!document.querySelector('.clip-note, .tool .tool-badge') &&
     !document.querySelector('.stack').textContent.includes(${q('clip.readDenied')}) && ${session}.clip.remote === null`), true);
   for (const type of ['clipshare', 'cbreq', 'cberr']) assert.deepEqual(await messages(type), []);
   assert.equal((await messages('cb')).length, 2);
@@ -445,11 +448,11 @@ test('the four native pickers suppress only their own clipboard return', { timeo
   await page.eval('fixture.showFiles()');
   for (const label of ['files.uploadFiles', 'files.uploadFolder']) {
     assert.equal(await page.eval(`(() => {
-      const bar = document.querySelector('.files-bar');
+      const bar = document.querySelector('.files-surface');
       const picker = bar.querySelector(${lit(label === 'files.uploadFiles' ? 'input[type=file]:not([webkitdirectory])' : 'input[webkitdirectory]')});
       let opened = false;
       picker.click = () => { opened = true; };
-      [...bar.querySelectorAll('button')].find((button) => button.getClientRects().length && button.textContent === ${q('files.upload')}).click();
+      [...bar.querySelectorAll('button')].find((button) => button.getClientRects().length && button.getAttribute('aria-label') === ${q('files.upload')}).click();
       [...document.querySelectorAll('.menu button')].find((button) => button.textContent === ${q(label)}).click();
       ${returned} picker.dispatchEvent(new Event('cancel'));
       return opened;
@@ -556,24 +559,4 @@ test('the shared transfer and clipboard stack ends above the keyboard', { timeou
     await page.eval(`document.querySelector('.transfer-list > button').click()`);
     assert.equal(await page.eval(`document.querySelectorAll('.transfer-list .note-card').length`), 1);
   }
-
-  await page.metrics(390, 844, true);
-  await load();
-  await page.eval(`fixture.launchFromDetail([], undefined, 'desktop')`);
-  await page.until("fixture.launchSession.caps?.has('workspace')", 'unified workspace');
-  await page.eval(`fixture.launchSession.showView('files'); fixture.launchSession.note('Transfer', 8000)`);
-  const belowToolbar = `(() => {
-    const toolbar = document.querySelector('.files-session > .toolbar').getBoundingClientRect();
-    const stack = document.querySelector('.files-session > .stack').getBoundingClientRect();
-    return toolbar.height > 0 && stack.height > 0 && stack.top > toolbar.bottom;
-  })()`;
-  assert.equal(await page.eval(belowToolbar), true, 'the portrait Files stack starts below the toolbar');
-  await page.eval(`(() => {
-    const { toolbar, device } = fixture.launchSession;
-    toolbar.isFull = true;
-    toolbar.applyFull();
-    toolbar.showAi({ ...device, ai: { sessions: [{ name: 'Fixture AI', since: 1 }] } });
-  })()`);
-  assert.equal(await page.eval("fixture.launchSession.toolbar.el.classList.contains('shown')"), false);
-  assert.equal(await page.eval(belowToolbar), true, 'the Files stack stays below the added AI row');
 });

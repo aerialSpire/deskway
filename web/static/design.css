@@ -604,12 +604,6 @@ button { cursor: pointer; }
 .btn.icon-button-compact > svg:has(> .more-dots) { width: 14px; height: 14px; }
 .btn.icon:not(.inline, .compact) > svg:has(> .more-dots) { width: 18px; height: 18px; }
 .btn.icon-button-compact > svg > path { vector-effect: non-scaling-stroke; stroke-width: 1.2; }
-/* The chevron path spans x=2–8 of 10 units. Align that glyph's slot to the end of the button. */
-:root { --terminal-disclosure-start: calc(var(--h-inline-icon) - var(--s3) * .6); }
-.terminal-group-disclosure > svg { transform: translateX(calc(var(--terminal-disclosure-start) / 2)); }
-.terminal-group-disclosure > svg > path { transform-box: view-box; transform-origin: center; }
-/* Rotation halves the path's horizontal span. Restore it around the same center. */
-.terminal-group-disclosure[aria-expanded="false"] > svg > path { transform: scaleX(2) rotate(-90deg); }
 .terminal-group-name { flex: 1 1 auto; min-inline-size: 3em; }
 .terminal-group-name:has(> .terminal-group-mark:not([hidden])) { min-inline-size: calc(3em + var(--s2) + 6px); }
 .terminal-group-stats {
@@ -801,7 +795,7 @@ dialog.dialog::backdrop { background: var(--scrim); }
   overflow-wrap: anywhere;
   padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-menu);
 }
-.menu.point-menu, .menu.terminal-group-menu[popover], .menu.submenu { position: fixed; inset: auto; margin: 0; overflow: auto; }
+.menu.point-menu, .menu.submenu { position: fixed; inset: auto; margin: 0; overflow: auto; }
 .menu-item:is([role="menuitemradio"], [role="menuitemcheckbox"]) > svg { flex: none; }
 .menu-item {
   display: block; width: 100%; min-height: var(--h-row); padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-small);

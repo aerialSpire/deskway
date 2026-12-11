@@ -37,3 +37,16 @@ test('a saved place is restored, anything else starts fresh', () => {
   assert.deepEqual(restorePlace(JSON.parse(JSON.stringify(place))), place);
   for (const saved of [undefined, null, 'x', {}, { ...place, tool: 'settings' }, { ...place, computer: 3 }]) assert.deepEqual(restorePlace(saved), firstPlace());
 });
+
+test('a place already remembered changes nothing', () => {
+  const place = movePlace(firstPlace(), { type: 'at', tool: 'files', computer: 'a', at: ['C:', 'Users'] });
+  assert.equal(movePlace(place, { type: 'at', tool: 'files', computer: 'a', at: ['C:', 'Users'] }), place);
+  assert.notEqual(movePlace(place, { type: 'at', tool: 'files', computer: 'a', at: ['C:'] }), place);
+});
+
+test('focusing something of another computer moves the current computer only where all computers are shown', () => {
+  const scoped = movePlace(firstPlace(), { type: 'computer', computer: 'b' });
+  assert.equal(movePlace(scoped, { type: 'focus', computer: 'a' }), scoped);
+  const all = movePlace(scoped, { type: 'all' });
+  assert.equal(movePlace(all, { type: 'focus', computer: 'a' }).computer, 'a');
+});

@@ -1,0 +1,140 @@
+// The desktop's part of the workspace's bar: its displays as tabs, its actions, and the panels that open under them.
+// The desktop's own parts (views/session) speak to it as their toolbar.
+import { $dialogs } from '../../page-roots.js';
+import { h } from '../../dom.js';
+import { ICONS } from '../../ui/controls.js';
+import { t } from '../../i18n.js';
+import { nameTool, toolButton } from '../../ui/tool-button.js';
+import { keyedViews, setAttr, setText, syncChildren } from '../../ui/dom-update.js';
+import { aiNames, allAiNames } from '../../ui/ai-names.js';
+
+export class DesktopBar {
+  // `root` is what goes full screen; `changed` asks the workspace to lay the bar out again.
+  constructor({ root, stage, changed }) {
+    Object.assign(this, { root, stage, changed, docked: true, isFull: false, panelKind: null, builders: {}, buttons: {} });
+    this.panels = h('div', { class: 'panels' });
+    this.full = toolButton({ icon: ICONS.fullScreen, label: t('tb.full'), 'aria-pressed': 'false', onclick: () => this.toggleFullscreen() });
+    this.tabsEl = h('div', { class: 'display-tabs', role: 'tablist' });
+    this.aiName = h('span');
+    this.ai = h('span', { class: 'tag accent desktop-ai', hidden: true }, h('span', { class: 'dot accent', 'aria-hidden': 'true' }), this.aiName);
+    this.middle = h('div', { class: 'desktop-middle' }, this.ai, this.tabsEl);
+    this.tabs = keyedViews((id) => h('button', { type: 'button', class: 'display-tab', role: 'tab', 'data-keyboard-focus': true, onclick: () => this.displays.choose(id) }));
+    this.lifetime = new AbortController();
+    const { signal } = this.lifetime;
+    stage.addEventListener('pointerdown', () => this.closePanel(stage), { signal });
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && this.isFull) this.applyFull(false); }, { signal });
+  }
+
+  // The actions in the order of the bar; the ones folded into ⋯ first come last.
+  use({ displays, buttons, picture }) {
+    this.displays = displays;
+    this.remote = [picture, ...Object.values(buttons)].filter(Boolean);
+    this.actions = [picture, buttons.keyboard, buttons.clipboard, buttons.sound, this.full];
+    this.more = [buttons.pointer].filter(Boolean);
+    this.input = [buttons.touch, buttons.mouse].filter(Boolean);
+  }
+
+  setRemoteAvailable(ready) {
+    for (const button of this.remote) button.disabled = !ready;
+    if (this.buttons[this.panelKind]?.disabled) this.closePanel(this.stage);
+  }
+
+  drawDisplays() {
+    const choices = this.displays.choices();
+    const shown = choices.length > 1 ? choices : [];
+    const views = this.tabs(shown.map(({ id }) => id));
+    syncChildren(this.tabsEl, shown.map(({ id, name, current, size }) => {
+      const tab = views.get(id);
+      setText(tab, name);
+      setAttr(tab, 'aria-selected', current);
+      setAttr(tab, 'data-tip', size);
+      return tab;
+    }));
+    this.changed();
+  }
+
+  // Which AI clients control this computer now, and a note when one starts or stops.
+  showAi(sessions, note) {
+    const name = aiNames(sessions, t);
+    this.ai.hidden = !name;
+    setText(this.aiName, name ? t('tb.aiName', { name }) : '');
+    setAttr(this.ai, 'title', allAiNames(sessions) || null);
+    const before = this.aiSessions;
+    this.aiSessions = sessions;
+    if (!before) return;
+    const named = (list) => new Set(list.map(({ name }) => name));
+    const was = named(before), now = named(sessions);
+    for (const { name } of before) if (!now.has(name)) note(t('tb.aiStopped', { name }), 5000);
+    for (const { name } of sessions) if (!was.has(name)) note(t('tb.aiStarted', { name }), 5000);
+    this.changed();
+  }
+
+  addPanel(kind, button, build) {
+    this.buttons[kind] = button;
+    this.builders[kind] = build;
+  }
+
+  togglePanel(kind) {
+    const button = this.buttons[kind];
+    if (!button || button.disabled) return;
+    const open = this.panelKind !== kind;
+    this.closePanel(open ? undefined : this.stage);
+    if (!open) return;
+    this.panelKind = kind;
+    button.setAttribute('aria-pressed', 'true');
+    this.panels.append(this.builders[kind]());
+  }
+
+  closePanel(focus) {
+    if (!this.panelKind) return;
+    this.buttons[this.panelKind].setAttribute('aria-pressed', 'false');
+    this.panels.replaceChildren();
+    this.panelKind = null;
+    focus?.focus({ preventScroll: true });
+  }
+
+  refreshPanel(kind) {
+    if (kind === 'displays') this.drawDisplays();
+    else if (this.panelKind === kind) this.panels.replaceChildren(this.builders[kind]());
+  }
+
+  async toggleFullscreen() {
+    const { root } = this;
+    if (this.isFull) {
+      if (document.fullscreenElement === root) await document.exitFullscreen().catch(() => {});
+      if (this.isFull) this.applyFull(false);
+      return;
+    }
+    this.applyFull(true);
+    // Browsers without element full screen, like Safari on iPhone, still give the picture the whole page.
+    if (!root.requestFullscreen) return;
+    await root.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+    // Sends Esc and system shortcuts to the computer. Holding Esc still leaves.
+    if (document.fullscreenElement === root) navigator.keyboard?.lock?.().catch(() => {});
+  }
+
+  applyFull(full) {
+    this.isFull = full;
+    this.root.toggleAttribute('data-full', full);
+    // Questions show over the picture in full screen.
+    if (full) this.root.append($dialogs);
+    else {
+      if ($dialogs.parentElement === this.root) document.body.append($dialogs);
+      navigator.keyboard?.unlock?.();
+    }
+    nameTool(this.full, t(full ? 'tb.exitFull' : 'tb.full'));
+    this.full.setAttribute('aria-pressed', String(full));
+    this.closePanel();
+    this.stage.focus({ preventScroll: true });
+    this.changed();
+  }
+
+  destroy() {
+    this.lifetime.abort();
+    if (this.isFull) {
+      if (document.fullscreenElement === this.root) document.exitFullscreen().catch(() => {});
+      this.applyFull(false);
+    }
+    this.panels.remove();
+  }
+}

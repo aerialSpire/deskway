@@ -1,14 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lit, q, words } from '../e2e/harness.mjs';
-import { launch, assertTypingFocus, clickSteady, pickTab } from './harness.mjs';
-
-async function openViewPanel(page, extra = 0) {
-  await page.eval(`fixture.preparePanel(${lit({ extra })})`);
-  await page.until("fixture.launchChannels.has('file-manager')", 'fixture file channel');
-  await page.eval('fixture.openPanelFileManager()');
-  await page.until("!!document.querySelector('.view-panel .view-segments')", 'view panel');
-}
+import { launch, assertTypingFocus, clickSteady } from './harness.mjs';
 
 test('terminal file path actions and file offer cards use the Files view', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
@@ -194,7 +187,9 @@ test('file controls keep focus through the folder picker, uploads, and Extract',
   const dialog = '#dialog-root .dialog';
   const cancel = dialog + ' .dialog-actions button:first-child';
   const rowMenu = (label) => pressText('.files-row .menu:not([hidden]) button', label);
-  await pressText('.files-bar > button', 'files.search');
+  const pressTool = (label) => clickSteady(page,
+    `[...document.querySelectorAll('.files-bar button')].find((el) => el.ariaLabel === ${q(label)} && el.getClientRects().length)`);
+  await pressTool('files.search');
   await assertTypingFocus(page, activeSearch);
 
   await pressAt('.files-row .more');
@@ -212,14 +207,14 @@ test('file controls keep focus through the folder picker, uploads, and Extract',
   await assertTypingFocus(page, activeSearch);
 
   await page.eval(`window.uploads = [];
-    for (const input of document.querySelectorAll('.files-bar input[type=file]')) {
+    for (const input of document.querySelectorAll('.files-surface input[type=file]')) {
       input.addEventListener('click', (event) => {
         event.preventDefault();
         uploads.push(input.webkitdirectory);
       });
     }`);
   for (const label of ['files.uploadFiles', 'files.uploadFolder']) {
-    await pressText('.files-bar .dropdown > button', 'files.upload');
+    await pressTool('files.upload');
     await pressText('.files-bar .menu:not([hidden]) button', label);
     await assertTypingFocus(page, activeSearch);
   }
@@ -236,46 +231,6 @@ test('file controls keep focus through the folder picker, uploads, and Extract',
   assert.equal(await page.eval("fixture.fileRequests.some(({ type }) => type === 'job_start')"), false);
   await pressAt(cancel);
   await assertTypingFocus(page, activeSearch);
-});
-
-test('only the selected view section scrolls', { timeout: 30000 }, async (t) => {
-  const { page, load } = await launch(t);
-  await load();
-  await openViewPanel(page, 18);
-  for (const [width, height] of [[390, 844], [844, 390]]) {
-    await page.metrics(width, height);
-    for (const tab of ['desktop', 'terminal', 'files']) {
-      await pickTab(page, tab);
-      await page.until("document.querySelector('.session-section').scrollHeight > document.querySelector('.session-section').clientHeight", `long ${tab} section`);
-      const result = await page.eval(`(() => {
-        const tabs = document.querySelector('.view-segments');
-        const section = document.querySelector('.session-section');
-        const panel = document.querySelector('.panels');
-        section.scrollTop = 0;
-        const start = tabs.getBoundingClientRect().top;
-        section.scrollTop = 90;
-        return { delta: tabs.getBoundingClientRect().top - start, section: section.scrollTop,
-          outer: panel.scrollTop, maxHeight: parseFloat(getComputedStyle(panel).maxHeight),
-          height: panel.getBoundingClientRect().height };
-      })()`);
-      assert.equal(result.delta, 0);
-      assert.equal(result.outer, 0);
-      assert.ok(result.section >= 80);
-      assert.ok(result.height <= result.maxHeight + 1);
-      if (tab === 'files' && width === 390) {
-        const path = await page.eval(`(() => {
-          const section = document.querySelector('.session-section');
-          const button = [...section.querySelectorAll('button')].find((el) => el.textContent === ${lit(words('files.enterPath'))});
-          button.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-          const { width, height, left, top } = button.getBoundingClientRect();
-          const scroller = section.getBoundingClientRect();
-          return { fills: Math.abs(width - section.clientWidth) < 1,
-            reachable: top + height / 2 >= scroller.top && top + height / 2 <= scroller.bottom };
-        })()`);
-        assert.deepEqual(path, { fills: true, reachable: true });
-      }
-    }
-  }
 });
 
 test('path suggestions debounce, ignore stale results, and complete folders on Windows and POSIX', { timeout: 90000 }, async (t) => {

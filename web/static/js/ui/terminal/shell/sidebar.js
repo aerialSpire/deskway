@@ -15,7 +15,54 @@ import { groupActions, groupCounts, groupHeader, groupHeaderName, groupSections,
 const DEFAULT_WIDTH = 240;
 const MIN_WIDTH = 180;
 const MAX_WIDTH = 480;
+// `scope`, where one sidebar serves several computers: partitions(rows, groups, all) splits the terminals by computer;
+// lead(expanded), heading(id, expanded) and content(expanded) give what stands above the list, over a partition and in
+// place of the terminals; expansion keeps whether the sidebar is open; canCreate and chooseComputer serve new groups.
 const menuOptions = { floating: 'top-layer', className: 'menu-scroll', align: 'start', compact: true };
+
+// A ⋯ button for the surface's menu, which a right-click on the surface opens as well. The button
+// goes `into` a heading's actions, or into actions of its own on a row. A heading's menu also
+// opens on a touch hold and from the keyboard's menu key (`hold`).
+export function rowMenu(surface, key, items, { into, hold = false } = {}) {
+  const button = iconButton(ICONS.more, { size: 'compact', 'data-keyboard-focus': hold || undefined });
+  const anchored = dropdown(key, button, items, menuOptions);
+  const point = dropdown(key, null, items, { ...menuOptions, keyboard: hold });
+  const actions = into ? null : h('div', { class: 'terminal-actions' });
+  (into ?? actions).append(anchored.el);
+  if (actions) surface.append(actions);
+  surface.append(point.el);
+  let enabled = true;
+  const allows = (event) => enabled && !event.target.closest('.menu, input, .group-sidebar-heading-actions, .side-actions');
+  if (hold) {
+    holdToOpen(surface, point, { allows, touchOnly: true });
+    surface.addEventListener('keydown', (event) => {
+      if (!allows(event) || (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10'))) return;
+      event.preventDefault();
+      const { left, bottom } = event.target.getBoundingClientRect();
+      point.open({ x: left, y: bottom });
+      point.el.querySelector('.menu-item:enabled')?.focus({ preventScroll: true });
+    });
+  } else {
+    surface.addEventListener('contextmenu', (event) => {
+      if (!allows(event)) return;
+      event.preventDefault();
+      point.open({ x: event.clientX, y: event.clientY });
+    });
+  }
+  return {
+    setName(label) {
+      setAttr(button, 'aria-label', label);
+      setAttr(button, 'title', label);
+    },
+    setVisible(visible) {
+      enabled = visible;
+      if (!visible) { anchored.close(); point.close(); }
+      if (actions) actions.hidden = !visible;
+    },
+    refresh() { anchored.refresh(); point.refresh(); },
+    keepOpenIn(root, live) { anchored.keepOpenIn(root, live); point.keepOpenIn(root, live); },
+  };
+}
 
 export function terminalSidebar({ source, root, signal, scope, extraItems, hitRegions, holdPaneWidth, ask, save, preferences, onViewChange, focusedId, cards, dragCard, open, select, drag }) {
   let groupRequest, groupFailed = false, editing;
@@ -50,7 +97,6 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
   });
   const controls = [create, mode, density, toggle];
   sidebar.querySelector('.group-sidebar-footer').append(...controls);
-  const computerViews = keyedViews(createComputer);
   const rowViews = keyedViews(createRow);
   const groupViews = keyedViews(createGroup);
   const statusViews = keyedViews((id) => createSection(id, 'status', 'collapsedStatuses'));
@@ -72,7 +118,8 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
   const maximumWidth = () => Math.min(MAX_WIDTH, sidebar.parentElement.clientWidth - minimumPaneWidth);
   // Keep enough room for a terminal when even the smallest expanded sidebar would crowd it.
   const canExpand = () => maximumWidth() >= MIN_WIDTH;
-  const preferredExpanded = () => preferences()?.groupsExpanded ?? (innerWidth >= 900);
+  const expansion = scope?.expansion ?? { get: () => preferences()?.groupsExpanded, set: (expanded) => { preferences().groupsExpanded = expanded; } };
+  const preferredExpanded = () => expansion.get() ?? (innerWidth >= 900);
   const isExpanded = () => canExpand() && preferredExpanded();
   const clampWidth = (width) => Math.max(MIN_WIDTH, Math.min(maximumWidth(), width));
 
@@ -203,51 +250,6 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     sidebarActions().assign(group, { terminal, before });
   }
 
-  // A ⋯ button for the surface's menu, which a right-click on the surface opens as well. The button
-  // goes `into` a heading's actions, or into actions of its own on a row. A heading's menu also
-  // opens on a touch hold and from the keyboard's menu key (`hold`).
-  function withMenu(surface, key, items, { into, hold = false } = {}) {
-    const button = iconButton(ICONS.more, { size: 'compact', 'data-keyboard-focus': hold || undefined });
-    const anchored = dropdown(key, button, items, menuOptions);
-    const point = dropdown(key, null, items, { ...menuOptions, keyboard: hold });
-    const actions = into ? null : h('div', { class: 'terminal-actions' });
-    (into ?? actions).append(anchored.el);
-    if (actions) surface.append(actions);
-    surface.append(point.el);
-    let enabled = true;
-    const allows = (event) => enabled && !event.target.closest('.menu, input, .group-sidebar-heading-actions');
-    if (hold) {
-      holdToOpen(surface, point, { allows, touchOnly: true });
-      surface.addEventListener('keydown', (event) => {
-        if (!allows(event) || (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10'))) return;
-        event.preventDefault();
-        const { left, bottom } = event.target.getBoundingClientRect();
-        point.open({ x: left, y: bottom });
-        point.el.querySelector('.menu-item:enabled')?.focus({ preventScroll: true });
-      });
-    } else {
-      surface.addEventListener('contextmenu', (event) => {
-        if (!allows(event)) return;
-        event.preventDefault();
-        point.open({ x: event.clientX, y: event.clientY });
-      });
-    }
-    return {
-      setName(name) {
-        const label = t('terminal.groupMenu', { name });
-        setAttr(button, 'aria-label', label);
-        setAttr(button, 'title', label);
-      },
-      setVisible(visible) {
-        enabled = visible;
-        if (!visible) { anchored.close(); point.close(); }
-        if (actions) actions.hidden = !visible;
-      },
-      refresh() { anchored.refresh(); point.refresh(); },
-      keepOpenIn(root, live) { anchored.keepOpenIn(root, live); point.keepOpenIn(root, live); },
-    };
-  }
-
   function positionRowTip() {
     if (!tipView) return;
     const { top, bottom } = tipView.button.getBoundingClientRect();
@@ -295,7 +297,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
 
   function createRow(id) {
     const view = cards.item(id, { onSelect: select, onPointerDown: (event) => drag(event, id) });
-    const menu = withMenu(view.el, 'sidebar-row:' + id, (item, submenu, separator) => {
+    const menu = rowMenu(view.el, 'sidebar-row:' + id, (item, submenu, separator) => {
       const row = view.row.sourceRow;
       const items = sidebarActions(row.computer).row(view.row, view.group)(item, submenu, separator);
       return [...items, ...extraItems?.(row, item) ?? []];
@@ -308,7 +310,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     view.update(row, state);
     view.group = cards.namedGroup(row.group);
     view.menu.setVisible(state.expanded || !!extraItems);
-    if (state.expanded || extraItems) view.menu.setName(row.heading);
+    if (state.expanded || extraItems) view.menu.setName(t('terminal.groupMenu', { name: row.heading }));
     if (previous && previous.id !== row.group) {
       if (folded) view.menu.keepOpenIn(sidebar, () => source.rows?.some(({ id }) => id === row.id));
       if (previous.kind === 'custom' || view.group?.kind === 'custom') view.menu.refresh();
@@ -344,35 +346,13 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     return { el, header, body, members, label, control };
   }
 
-  function createComputer(computer) {
-    let drawn;
-    const icon = h('span', { class: 'shell-computer-icon' });
-    const name = h('bdi'), note = h('small');
-    const text = h('span', { class: 'shell-computer-text' }, name);
-    const add = iconButton(svg(ICONS.newTerminal), { size: 'compact', 'data-keyboard-focus': true, onclick: () => open({ computer }) });
-    const tools = h('div', { class: 'group-sidebar-heading-actions' }, add);
-    const el = h('div', { class: 'shell-computer-heading', 'data-computer-heading': computer }, icon);
-    return { el, update(heading, expanded) {
-      if (drawn !== heading.icon) { drawn = heading.icon; icon.replaceChildren(svg(drawn)); }
-      setText(name, heading.name);
-      if (heading.note instanceof Node) note.replaceChildren(heading.note);
-      else if (note.firstElementChild) note.textContent = heading.note || '';
-      else setText(note, heading.note || '');
-      setAttr(el, 'title', heading.name);
-      for (const label of ['aria-label', 'title']) setAttr(add, label, t('terminal.groupNewTerminal'));
-      setAttr(add, 'disabled', heading.canStart ? null : '');
-      syncChildren(text, [name, heading.note && note]);
-      syncChildren(el, [icon, expanded && text, expanded && tools]);
-    } };
-  }
-
   function createGroup(id) {
     const view = createSection(id, 'group', 'foldedGroups');
     const counts = groupCounts(h, t);
     const add = iconButton(svg(ICONS.newTerminal), { size: 'compact', 'data-keyboard-focus': true, onclick: () => open({ group: id }) });
     const tools = h('div', { class: 'group-sidebar-heading-actions' }, counts.el, add);
     view.header.append(tools);
-    const menu = withMenu(view.header, 'sidebar-group:' + id, (...args) => sidebarActions(view.group.computer).section(view.group)(...args),
+    const menu = rowMenu(view.header, 'sidebar-group:' + id, (...args) => sidebarActions(view.group.computer).section(view.group)(...args),
       { into: tools, hold: true });
     return Object.assign(view, { tools, counts, menu, add });
   }
@@ -396,7 +376,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     view.counts.update(rows, alerts);
     view.tools.hidden = renaming;
     view.menu.setVisible(expanded && !renaming);
-    view.menu.setName(group.name);
+    view.menu.setName(t('terminal.groupMenu', { name: group.name }));
     setAttr(view.add, 'title', t('terminal.groupNewTerminal'));
     setAttr(view.add, 'aria-label', t('terminal.groupNewTerminal'));
   }
@@ -458,14 +438,13 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
   }
 
   function setExpanded(expanded) {
-    const prefs = preferences();
-    if (prefs.groupsExpanded === expanded) return;
+    if (expansion.get() === expanded) return;
     const animated = !reducedMotion() && !sidebar.hidden && canExpand() && expanded !== isExpanded();
     const start = animated && getComputedStyle(sidebar).flexBasis;
     if (animated) holdPaneWidth(true);
     widthMotion?.cancel();
     stopControlMotions();
-    prefs.groupsExpanded = expanded;
+    expansion.set(expanded);
     renderSidebar();
     if (animated) {
       const end = getComputedStyle(sidebar).flexBasis;
@@ -521,24 +500,29 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     setAttr(mode, 'aria-pressed', activity);
     setAttr(mode, 'aria-label', modeLabel);
     setAttr(mode, 'title', modeLabel);
-    density.hidden = !expanded;
+    const lead = scope?.lead(expanded) ?? [];
+    const content = scope?.content(expanded);
+    mode.hidden = !!content;
+    density.hidden = !expanded || !!content;
     setAttr(density, 'aria-pressed', prefs.groupSidebarSingleLine);
     setAttr(density, 'aria-label', t('terminal.sidebar_single_line'));
     setAttr(density, 'title', t('terminal.sidebar_single_line'));
-    create.hidden = activity;
+    create.hidden = activity || !!content;
     create.disabled = !!groupRequest || (scope && !scope.canCreate());
     const createLabel = t('terminal.groupCreate');
     setAttr(create, 'aria-label', createLabel);
     setAttr(create, 'title', createLabel);
     $('group-warning').hidden = !groupFailed;
     setText($('group-warning'), groupFailed ? t('terminal.groupFailed') : '');
-    const parts = partitions();
-    const headings = computerViews(parts.filter(({ heading }) => heading).map(({ id }) => id));
-    const presented = parts.map((partition) => {
-      const heading = headings.get(partition.id);
-      heading?.update(partition.heading, expanded);
-      return { ...partition, heading: heading?.el, rows: sidebarRows(partition.rows) };
-    });
+    if (content) {
+      syncChildren(sidebarList, [...lead, ...content]);
+      updateRowTip();
+      updateScrollEdges();
+      return;
+    }
+    const presented = partitions().map((partition) => ({
+      ...partition, heading: scope?.heading(partition.id, expanded), rows: sidebarRows(partition.rows),
+    }));
     const nodes = rowViews(presented.flatMap(({ rows }) => rows.map(({ id }) => id)));
     const state = { expanded, selected: focusedId(), singleLine: expanded && prefs.groupSidebarSingleLine };
     const lists = [];
@@ -549,7 +533,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     })]);
     const sections = activity ? arrangeStatuses(presented, expanded, prefs.collapsedStatuses, showRows)
       : arrangeGroups(presented, expanded, prefs.foldedGroups, showRows);
-    syncChildLists([[sidebarList, sections], ...lists]);
+    syncChildLists([[sidebarList, [...lead, ...sections]], ...lists]);
     updateRowTip();
     updateScrollEdges();
   }

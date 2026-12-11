@@ -2,7 +2,7 @@ import { refreshComputerStatuses } from './common.js';
 import { pageHeading } from '../ui/page-bar.js';
 import { $app } from '../page-roots.js';
 import { h } from '../dom.js';
-import { separateHomeScreenApp, singleWindowApp } from '../env.js';
+import { separateHomeScreenApp } from '../env.js';
 import { t, currentLang, setLanguage } from '../i18n.js';
 import { socket } from '../net.js';
 import { connections } from '../session/connections.js';
@@ -10,19 +10,18 @@ import { bindLogin, currentRoots, LoginKeySaveError, revokeLogin, signInWithPass
 import { loginKeys, sameLogin } from '../login-keys.js';
 import { passwordCharacters } from '../host-key.js';
 import { passwordField } from '../ui/password-field.js';
-import { state, setDevices, setView, currentSession, endCurrentSession, restoreUpdatePlace, observeDevices } from '../state.js';
+import { state, setDevices, setView, restoreUpdatePlace, observeDevices } from '../state.js';
 import { pageComputers, startComputers, stopComputers } from '../terminals/computers.js';
-import { finishClient } from '../client.js';
 import { closeDialogs } from '../views/page-dialogs.js';
 import { ownComputer, ownTerminals } from '../windows.js';
-import { finishOwnLaunch, ownLaunchActive } from '../own-launch.js';
+import { closeWorkspace, openWorkspace, ownPlace, resumesWorkspace } from '../workspace/open.js';
+import { finishOwnLaunch } from '../own-launch.js';
 import { topbar } from './common.js';
 import { mcpRequest } from '../mcp-approval.js';
 import { mcpSignInNotice } from './mcp-approval.js';
 
 let pageLogin = null;
 let bindingTimer;
-let closeTerminals;
 
 export async function signOut(message) {
   const binding = pageLogin;
@@ -75,15 +74,10 @@ export async function start(expected) {
   pageComputers.onChange(refreshComputerStatuses);
   socket.connect();
   if (mcpRequest(location)) { setView('mcp-approval'); finishOwnLaunch(); return; }
-  // The first device report takes over in an own window. Detail is drawn if that falls back.
-  if (ownTerminals) {
-    const opening = pageLogin;
-    await finishClient();
-    const page = await import('../terminals/page.js');
-    if (pageLogin !== opening) return;
-    closeTerminals = page.closeTerminals;
-    await page.showTerminals();
-  } else if (ownComputer) setView(ownLaunchActive() ? 'launch' : 'detail', ownComputer);
+  if (ownComputer || ownTerminals || resumesWorkspace()) {
+    await openWorkspace(ownPlace());
+    finishOwnLaunch();
+  }
   else if (!restoreUpdatePlace()) setView('list');
 }
 
@@ -93,10 +87,7 @@ export function showLogin(message) {
   clearInterval(bindingTimer);
   pageLogin = null;
   bindLogin(null);
-  const session = currentSession();
-  if (session && singleWindowApp() && (ownComputer || history.state?.fromTerminals)) endCurrentSession(session);
-  session?.leave();
-  closeTerminals?.();
+  closeWorkspace();
   stopComputers();
   connections.endAll();
   state.me = null;

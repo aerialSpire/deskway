@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { swipe, touch } from '../browser-input.mjs';
 import { centre, clipboardStub, HOST_TEXTS, hover, lit, q, t as tText, tap, WEB_TEXTS, words } from '../e2e/harness.mjs';
-import { launch, assertTypingFocus, stageTyping, enterAlt, mouseReporting, overlay, search, searchRow, searchButton, chineseGlyph, chineseOutput, systemMono, chineseGlyphFont, screenshotPixel, pickTab, visible, hostWindow, sessionTerminal } from './harness.mjs';
+import { launch, assertTypingFocus, stageTyping, enterAlt, mouseReporting, overlay, search, chineseGlyph, chineseOutput, systemMono, chineseGlyphFont, screenshotPixel, visible, hostWindow, sessionTerminal } from './harness.mjs';
 
 const leaveAlt = '\x1b[?1049l';
 
@@ -97,15 +97,7 @@ async function assertScreenBackground(page, paneSelector) {
 }
 
 test('terminal backgrounds match the screen token even when mounted off-document', { timeout: 30000 }, async (t) => {
-  const { page, load, loadSettings, loadTerminalTool } = await launch(t);
-
-  await t.test('remote session terminal remounted before its surface is attached', async () => {
-    await load();
-    await assertScreenBackground(page, '.stage');
-    await page.eval('fixture.remountDetached()');
-    await page.until('fixture.revealed', 'detached emulator has painted');
-    await assertScreenBackground(page, '.stage');
-  });
+  const { page, loadSettings, loadTerminalTool } = await launch(t);
 
   await t.test('terminal tool uses the same background', async () => {
     await page.metrics(800, 500, false);
@@ -535,11 +527,10 @@ test('copy mode keeps scrollback stable while returning output credit', { timeou
     fixture.receive('Final line one\\r\\n');
     fixture.receive('Final line two');
     fixture.exit();
-    return !document.querySelector('.view-panel');
-  })()`), true, 'the chooser waits for the held writes');
-  await page.until("!!document.querySelector('.view-panel')", 'chooser after shell exit');
+    return !fixture.ended;
+  })()`), true, 'the end waits for the held writes');
+  await page.until('fixture.ended', 'the end after shell exit');
   assert.equal(await page.eval("document.querySelector('.terminal-status').hidden"), true);
-  assert.equal(await page.eval('fixture.endReason'), null);
   assert.deepEqual(await page.eval(`(() => {
     const buffer = fixture.term.buffer.active;
     const row = buffer.baseY + buffer.cursorY;
@@ -549,67 +540,8 @@ test('copy mode keeps scrollback stable while returning output credit', { timeou
   assert.deepEqual(page.errors, []);
 });
 
-test('a bounded replay loads earlier output and restores the top line', { timeout: 30000 }, async (t) => {
-  const { page, load } = await launch(t);
-  await load();
-  const output = (start, count) => Array.from({ length: count }, (_, i) => 'History line ' + (start + i)).join('\r\n');
-  const tail = output(151, 100) + '\r\nlog'.repeat(900);
-  const full = output(1, 150) + '\r\n' + tail;
-  const receive = (frame) => page.eval(`fixture.launchTerminalMessage(${lit(frame)})`);
-  const replay = (text, truncated) => receive({ t: 'opened', id: 7, number: 7, replay: Buffer.byteLength(text),
-    ...(truncated ? { truncated: true, holder_rev: 3 } : {}) });
-  const write = (text) => page.eval(`fixture.launchTerminalOutput(${lit(text)})`);
-  const openFrames = "fixture.launchFrames.filter(({ message }) => message.t === 'open')";
-  const lastOpen = openFrames + '.at(-1)?.message';
-  const terminal = 'fixture.launchSession.workspace.terminal';
-  const scrollback = terminal + '.emulator.buffer.active';
-  const topLine = () => page.eval(`${scrollback}.getLine(${scrollback}.viewportY).translateToString(true)`);
-  const button = '.terminal-load-earlier:not([hidden]) button';
-
-  await page.eval(`fixture.launchFromDetail(${lit([{ id: 7 }])})`);
-  await page.until("fixture.launchSession.caps?.has('workspace')", 'the control hello');
-  await page.eval("document.querySelector('.view-panel .view-row button').click()");
-  await page.until(`${lastOpen}?.id === 7`, 'terminal 7 opening');
-  assert.equal(await page.eval(`${lastOpen}.replay_limit`), 80 * 1024);
-  await replay(tail, true);
-  assert.equal(await page.eval(`!!document.querySelector(${lit(button)})`), false);
-  await write(tail);
-  await page.until(terminal + '.controlsReady', 'the recent output rendered');
-  assert.equal(await page.eval(`!!document.querySelector(${lit(button)})`), false);
-  await page.eval(terminal + '.emulator.scrollToTop()');
-  await page.until(`!!document.querySelector(${lit(button)})`, 'the history action at the top');
-  assert.equal(await topLine(), 'History line 151');
-  assert.equal(await page.eval(`document.querySelector(${lit(button)}).textContent`), tText('terminal.loadEarlier'));
-
-  const setScrollback = (lines) => page.eval(`localStorage.setItem('deskway.scrollback', ${lit(String(lines))});
-    window.dispatchEvent(new StorageEvent('storage', { key: 'deskway.scrollback' }));`);
-  await setScrollback(1000);
-  assert.equal(await page.eval(`${scrollback}.length`), 1000);
-  assert.equal(await page.eval(`!!document.querySelector(${lit(button)})`), false);
-  await setScrollback(20000);
-  await page.until(`!!document.querySelector(${lit(button)})`, 'the history action returns when the buffer has room');
-
-  await page.eval(`document.querySelector(${lit(button)}).click()`);
-  assert.equal(await page.eval("!!document.querySelector('.terminal-opening')"), true);
-  await receive({ t: 'released' });
-  await page.until(openFrames + '.length === 2', 'full history requested');
-  assert.equal(await page.eval(`${lastOpen}.replay_limit`), undefined);
-  assert.equal(await page.eval(`${lastOpen}.id`), 7);
-  assert.equal(await page.eval(`${lastOpen}.take`), true);
-  assert.equal(await page.eval(`${lastOpen}.holder_rev`), 4);
-  await replay(full);
-  await write(full);
-  await page.until(terminal + '.controlsReady', 'the full history rendered');
-  assert.equal(await topLine(), 'History line 151');
-  assert.equal(await page.eval(`${scrollback}.getLine(0).translateToString(true)`), 'History line 1');
-  assert.equal(await page.eval("!!document.querySelector('.terminal-opening')"), false);
-  await page.eval(terminal + '.emulator.scrollToTop()');
-  assert.equal(await page.eval(`!!document.querySelector(${lit(button)})`), false);
-  assert.deepEqual(page.errors, []);
-});
-
 test('Remote terminal replay, selection and search', { timeout: 90000 }, async (t) => {
-  const { page, load, openPreferences, write, cell, exists, output, buffer, scrollRows, press, key, searchKey, mouseClick, tapElement, tapSearch, hold, run } = await sessionTerminal(t);
+  const { page, load, openPreferences, write, cell, exists, output, buffer, scrollRows, press, key, searchKey, mouseClick, tapElement, hold, run } = await sessionTerminal(t);
 
   for (const [name, result, rotate] of [
     ['layout and waiting notice stay through replay until the latest output is revealed', 'complete', false],
@@ -652,12 +584,12 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
       assert.ok(await page.eval(`${status}.textContent === ${q('terminal.error.io')}`));
       return;
     }
-    await page.eval(`fixture.receive(${lit(first)}); fixture.openPanel()`);
+    await page.eval(`fixture.receive(${lit(first)})`);
     await page.until(`fixture.frames.some((frame) => frame.t === ${lit('ack')} && frame.bytes === ${lit(first.length)})`, 'first replay frame written');
     assert.ok(await page.eval(`!(${visible}) && ${notice}.isConnected && ${keyboard}.inert`));
     assert.equal(await page.eval(`${notice}.querySelector('progress').value`), first.length);
     if (rotate) await page.until(`!${notice}.querySelector('small').hidden`, 'history wait explanation', 7000);
-    assert.equal(await page.eval(`!!(${searchButton})`), false);
+    assert.equal(await page.eval('fixture.canSearch'), false);
     await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent(${lit('keydown')},
       { code: ${lit('KeyF')}, ctrlKey: true, shiftKey: true, bubbles: true }))`);
     assert.equal(await page.eval(exists(search)), false);
@@ -673,17 +605,7 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     await page.until(`(${visible}) && !${notice}.isConnected && !${keyboard}.inert && window.firstRender`, 'completed replay revealed');
     assert.equal(await page.eval('replayWaiting'), true);
     assert.match(await page.eval('firstRender'), /last replay line/);
-    assert.equal(await page.eval(`${searchButton}.disabled`), false);
-  });
-
-  await t.test('reveal preserves a closing notice set after the final replay write', async () => {
-    await load({ attach: true });
-    await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', number: 1, replay: 4 })});
-      fixture.afterWrite(fixture.terminate);
-      fixture.receive(${lit('last')})`);
-    await page.until('fixture.revealed', 'replay revealed');
-    assert.ok(await page.eval(`!document.querySelector(${lit('.stack > .terminal-status')}).hidden &&
-      document.querySelector(${lit('.stack > .terminal-status')}).textContent === ${q('terminal.closing')}`));
+    assert.equal(await page.eval('fixture.canSearch'), true);
   });
 
   await t.test('a replayed colour question sends no input', async () => {
@@ -841,16 +763,12 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
 
   await run('search overlays the emulator without resizing it and navigates history above the keyboard', async () => {
     await write('needle old\r\n' + scrollRows(90) + 'needle new');
-    await page.eval('fixture.openPanel()');
-    assert.equal(await page.eval(`${searchRow}.parentElement.previousElementSibling.className`), 'view-segments');
-    assert.equal(await page.eval(`${searchRow}.nextElementSibling.matches('.list, .terminal-group-list')`), true);
-    assert.match(await page.eval(`${searchRow}.querySelector('.stepper').textContent`), /^A−\d+A\+$/);
     const layout = () => page.eval('({ rows: fixture.term.rows, cols: fixture.term.cols, sizes: fixture.sizes.length })');
     const settleLayout = () => page.eval('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))');
     await settleLayout();
     const before = await layout();
-    await tapSearch();
-    await page.until(`document.activeElement.matches('${search} input') && !${exists('.view-panel')}`, 'search opened from panel');
+    await page.eval('fixture.openSearch()');
+    await page.until(`document.activeElement.matches('${search} input')`, 'search opened');
     await settleLayout();
     assert.deepEqual(await layout(), before);
     await mouseClick(`${search} button:last-of-type`);
@@ -858,8 +776,7 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     await settleLayout();
     assert.deepEqual(await layout(), before);
 
-    await page.eval('fixture.openPanel()');
-    await tapSearch();
+    await page.eval('fixture.openSearch()');
     await page.send('Input.insertText', { text: 'needle' });
     await page.until(`fixture.term.getSelection() === 'needle' && ${exists('.xterm-decoration')}`, 'highlighted search result');
     const match = 'fixture.term.getSelectionPosition().start.y';
@@ -879,40 +796,9 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     await write(enterAlt);
     await page.until(`!${exists(search)}`, 'entering alternate screen closes search');
 
-    await page.eval('fixture.openPanel()');
-    await page.until(`(${searchRow})?.getBoundingClientRect().height > 0 && !(${searchButton})`, 'alternate screen hides search and keeps terminal tools');
-    assert.equal(await page.eval(`${searchRow}.querySelector('.stepper').getBoundingClientRect().height > 0`), true);
+    assert.equal(await page.eval('fixture.canSearch'), false, 'the alternate screen has no history to search');
     await write(leaveAlt);
-    await page.until(`(${searchButton})?.getBoundingClientRect().height > 0 && !${searchButton}.disabled`, 'normal screen shows search');
-
-
-    {
-      await page.eval('fixture.preparePanel({ unified: false })');
-      await page.until("fixture.launchChannels.has('file-manager')", 'fixture file channel');
-      await page.eval('fixture.openPanelFileManager()');
-      await page.until("!!document.querySelector('.view-panel .list .view-row button')", 'terminal picker');
-      const session = 'fixture.launchSession';
-      const terminal = session + '.workspace.terminal';
-      const search = `[...document.querySelectorAll('.terminal-tools button')].some(el => el.textContent === ${lit(words('terminal.search'))})`;
-      const open = `if (${session}.toolbar.panelKind === 'views') ${session}.toolbar.refreshPanel('views');
-        else ${session}.toolbar.togglePanel('views');`;
-      await page.eval("document.querySelector('.view-panel .list .view-row button').click()");
-      await page.until("fixture.launchFrames.some(({ message }) => message.t === 'open' && message.id === 1)", 'terminal opening');
-      await page.eval("fixture.launchTerminalMessage({ t: 'opened', id: 1, number: 1, replay: 0 }); fixture.launchTerminalOutput('Searchable output')");
-      await page.until(terminal + '.revealed', 'terminal output revealed');
-      await page.eval(open);
-      await page.until(search, 'visible terminal has Search');
-
-      await page.eval(`${session}.showView('files'); ${open}`);
-      await pickTab(page, 'terminal');
-      assert.equal(await page.eval(`${terminal}.revealed && !${terminal}.terminalVisible`), true);
-      assert.equal(await page.eval(search), false);
-
-      await page.eval(`${session}.showView('terminal'); ${open}`);
-      await pickTab(page, 'terminal');
-      await page.until(search, 'Search returns with the visible terminal');
-      await page.eval(`${session}.onEnded({ reason: 'left' })`);
-    }
+    assert.equal(await page.eval('fixture.canSearch'), true);
   });
 
   await t.test('find shortcuts open and navigate search while terminal input passes through otherwise', async () => {

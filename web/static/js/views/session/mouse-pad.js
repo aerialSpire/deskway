@@ -6,6 +6,7 @@
 // Public surface: button (touch screens only), el (null while closed), toggle(on),
 // release(), layout().
 import { h, keepEvents } from '../../dom.js';
+import { ICONS } from '../../ui/controls.js';
 import { store, buzz, HAS_MOUSE, HAS_TOUCH } from '../../env.js';
 import { t } from '../../i18n.js';
 import { Control } from '../../proto.js';
@@ -20,7 +21,7 @@ export class MousePad extends PortraitPanel {
     this.s = s;
     this.surface = s.desktopStage ?? s.stage;
     this.el = null;
-    this.button = HAS_TOUCH ? toolButton({ 'aria-pressed': 'false', onclick: () => this.toggle() }, t('tb.mouse')) : null;
+    this.button = HAS_TOUCH ? toolButton({ icon: ICONS.mouse, label: t('tb.mouse'), 'aria-pressed': 'false', onclick: () => this.toggle() }) : null;
   }
 
   orientation() { return this.s.osk.orientation(); }
@@ -167,7 +168,7 @@ export class MousePad extends PortraitPanel {
     if (show === !!this.el) return;
     if (show) {
       this.el = this.build();
-      this.el.toggleAttribute('inert', !this.s.remoteControlsReady());
+      this.el.toggleAttribute('inert', !this.s.ready);
       this.surface.append(this.el);
       this.layout();
     } else {

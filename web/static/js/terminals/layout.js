@@ -1,10 +1,15 @@
 import { emptyLayout, reduceLayout } from '../ui/terminal/shell/layout.js';
 import { terminalIdentity } from './terminal-ids.js';
 
-export function firstLayout(rows) {
+// The terminal used last among those nobody else holds.
+export function latestTerminal(rows) {
   const recent = (row) => Math.max(row.left ?? 0, row.last_output ?? 0, row.since ?? 0);
-  const row = rows.filter(({ attached, away }) => !attached && !away)
+  return rows.filter(({ attached, away }) => !attached && !away)
     .reduce((best, row) => !best || recent(row) > recent(best) ? row : best, null);
+}
+
+export function firstLayout(rows) {
+  const row = latestTerminal(rows);
   return row ? reduceLayout(emptyLayout(), { type: 'open', id: row.id }) : emptyLayout();
 }
 
@@ -16,8 +21,10 @@ export function terminalTargets({ computer, group, scope, computers }) {
     ((group == null && target == null) || target === id));
 }
 
+// The terminals of every computer. With one computer chosen the others keep their row, without what they run.
 export function sidebarScope(scope, computers, rows, groups) {
-  return computers.filter(({ id }) => scope == null || id === scope).map(({ id }) => ({
-    id, rows: rows.filter((row) => row.computer === id), groups: groups.filter((group) => group.computer === id),
-  }));
+  return computers.map(({ id }) => {
+    const own = scope == null || id === scope;
+    return { id, rows: own ? rows.filter((row) => row.computer === id) : [], groups: own ? groups.filter((group) => group.computer === id) : [] };
+  });
 }

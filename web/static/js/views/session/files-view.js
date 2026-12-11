@@ -9,6 +9,9 @@ import { dateTimeText, fmtSize, numberText, t } from '../../i18n.js';
 import { CAPS } from '../../proto.js';
 import { scrollSideways } from '../../ui/scroll-sideways.js';
 import { dropdown } from '../../ui/menu.js';
+import { cell, tableColumns } from '../../ui/columns.js';
+import { toolButton } from '../../ui/tool-button.js';
+import { fileType } from './file-types.js';
 import { crumbs, decodeName, displayName, entryActions, permissions, safeText } from './file-listing.js';
 import { FileManager } from '../../session/file-manager.js';
 import { pathSuggestions } from './path-suggestions.js';
@@ -19,6 +22,8 @@ import { FileEditor } from './file-editor.js';
 import { sendToComputer } from './file-relay.js';
 import { droppedTree, folderTargets, pickedTree } from '../../session/folder-upload.js';
 import { entryIcon } from './folder-picker.js';
+import { rememberFolder } from './recent-folders.js';
+import { placeName } from '../../workspace/files/places.js';
 
 const button = (label, action) => h('button', { class: 'btn compact', type: 'button', onclick: action }, label);
 const NARROW = 560;
@@ -56,14 +61,14 @@ export class FilesView {
       this.uploadPath = this.uploadStamp = undefined;
       this.picker.value = '';
     } });
-    this.upload = button(t('files.upload'), () => {
+    this.upload = toolButton({ icon: ICONS.upload, label: t('files.upload'), onclick: () => {
       this.uploadPath = this.path;
       this.uploadStamp = this.dir?.stamp;
       openFilePicker(this.picker);
-    });
-    this.refresh = button(t('files.refresh'), () => this.open(this.path));
+    } });
+    this.refresh = toolButton({ icon: ICONS.refresh, label: t('files.refresh'), onclick: () => this.open(this.path) });
     const actions = iconButton(ICONS.more, { 'aria-label': t('files.actions') });
-    this.menu = dropdown('files:bar', actions, (item) => [
+    this.menu = dropdown('files:bar', actions, (item, submenu) => [
       item(t('files.home'), () => this.open()),
       this.listed && !this.roots && item(t('files.mkdir'), () => this.enqueue(() => this.nameDialog(this.path))),
       this.manager?.ready && item(t('files.showHidden'), () => {
@@ -71,6 +76,10 @@ export class FilesView {
         store.set(HIDDEN_KEY, this.hidden ? '1' : '0');
         this.open(this.path);
       }, { checked: this.hidden }),
+      this.manager?.ready && submenu(t('files.sort'), (item) => SORT_FIELDS.flatMap((by) => SORT_DIRECTIONS.map((direction) =>
+        item(`${t(`files.sort.${by}`)} ${direction === 'asc' ? '↑' : '↓'}`, () => this.sortBy({ by, direction }),
+          { checked: this.sort.by === by && this.sort.direction === direction })))),
+      !this.el.hasAttribute('data-narrow') && submenu(t('table.columns'), (item) => this.columns.choices(item)),
       this.dir && this.transferable(this.selectedRows()) && item(t('files.compress'), () => this.actions.zip(this.selectedRows())),
       this.content?.ready && this.transferable(this.selectedRows()) && item(t('files.send'), () => sendToComputer(this, this.selectedRows())),
     ]);
@@ -80,9 +89,13 @@ export class FilesView {
     this.empty = emptyState(t('files.empty'));
     this.empty.setAttribute('role', 'status');
     this.list = h('div', { class: 'files-list' }, this.rows, this.tail, this.empty);
+    this.bar = h('div', { class: 'files-bar' });
     this.el = h('section', { class: 'files-surface', 'aria-label': t('files.label'), hidden: true },
-      h('div', { class: 'files-bar' }, this.breadcrumbs, this.upload, this.refresh, this.menu.el, this.picker),
-      this.selection, this.notice, this.list);
+      this.bar, this.picker, this.selection, this.notice, this.list);
+    this.columns = tableColumns({ key: 'deskway.files.columns', table: this.list, columns: this.columnsOf(device), sort: () => this.sort,
+      onSort: (sort) => this.sortBy(sort) });
+    this.list.prepend(this.columns.head);
+    this.dock(false);
     // The view arranges itself by its own width, wherever it stands.
     this.size = new ResizeObserver(([{ contentRect }]) => this.el.toggleAttribute('data-narrow', contentRect.width < NARROW));
     this.size.observe(this.el);
@@ -155,21 +168,11 @@ export class FilesView {
     this.searchInput.addEventListener('input', () => this.searchInputChanged());
     this.searchBar = h('div', { class: 'files-search', hidden: true }, this.searchInput,
       button(t('common.close'), () => this.open(this.path)));
-    this.searchButton = button(t('files.search'), () => {
+    this.searchButton = toolButton({ icon: ICONS.search, label: t('files.search'), onclick: () => {
       this.searchBar.hidden = false;
       this.searchInput.placeholder = t('files.searchHere', { folder: this.path.length ? displayName(this.path.at(-1)) : '/' });
       this.searchInput.focus();
-    });
-    this.sortButton = button(this.sortLabel(), () => {});
-    this.sortMenu = dropdown('files:sort', this.sortButton, (item) =>
-      SORT_FIELDS.flatMap((by) => SORT_DIRECTIONS.map((direction) =>
-        item(this.sortLabel({ by, direction }), () => {
-          this.sort = { by, direction };
-          store.set(SORT_KEY, `${by}:${direction}`);
-          this.sortButton.textContent = this.sortLabel();
-          this.open(this.path);
-        }, { checked: this.sort.by === by && this.sort.direction === direction }))),
-    { minAnchorWidth: true });
+    } });
     this.placesMenu = dropdown('files:places', button(t('files.places'), () => {}), (item) => [
       ...this.placeChoices().map(({ label, path }) => item(label, () => this.open(path))),
       item(t('files.enterPath'), () => this.pathDialog()),
@@ -180,21 +183,48 @@ export class FilesView {
       this.folderPicker.value = '';
       if (dir && files.length) this.uploadFolder(dir, () => pickedTree(files));
     } });
-    this.uploadMenu = dropdown('files:upload', button(t('files.upload'), () => {}), (item) => [
+    this.uploadMenu = dropdown('files:upload', toolButton({ icon: ICONS.upload, label: t('files.upload') }), (item) => [
       item(t('files.uploadFiles'), () => this.upload.click()),
       item(t('files.uploadFolder'), () => {
         this.folderUploadDir = this.dir;
         openFilePicker(this.folderPicker);
       }),
     ]);
-    const bar = this.breadcrumbs.parentElement;
-    bar.classList.add('files-bar-managed');
-    bar.insertBefore(this.searchButton, this.upload);
-    bar.insertBefore(this.sortMenu.el, this.upload);
-    bar.insertBefore(this.uploadMenu.el, this.upload);
-    bar.append(this.folderPicker);
+    this.placesMenu.el.classList.add('files-places');
     this.el.insertBefore(this.searchBar, this.notice);
-    this.el.append(this.footer, this.preview.el);
+    this.el.append(this.folderPicker, this.footer, this.preview.el);
+    this.dock(this.docked);
+  }
+
+  // The path and the actions stand in this view's own bar, or where the place that shows it puts them.
+  dock(docked) {
+    this.docked = docked;
+    this.bar.hidden = docked;
+    if (!docked) this.bar.replaceChildren(this.breadcrumbs, ...this.tools);
+  }
+
+  get tools() { return [this.searchButton, this.uploadMenu?.el, this.upload, this.refresh, this.menu.el].filter(Boolean); }
+
+  sortBy(sort) {
+    this.sort = sort;
+    store.set(SORT_KEY, `${sort.by}:${sort.direction}`);
+    this.columns.draw();
+    this.open(this.path);
+  }
+
+  columnsOf({ os }) {
+    const column = (id, label, width, options) => ({ id, label: () => t(label), width, min: 64, ...options });
+    return [
+      column('name', 'files.sort.name', 0, { min: 160, grows: true, fixed: true, sortable: true }),
+      column('modified', 'files.sort.modified', 150, { sortable: true }),
+      column('created', 'files.column.created', 150, { optional: true }),
+      column('type', 'files.column.type', 120),
+      column('size', 'files.sort.size', 90, { numeric: true, sortable: true }),
+      ...(os === 'windows' ? [column('attributes', 'files.column.attributes', 140, { optional: true })] : [
+        column('mode', 'files.column.permissions', 110, { optional: true }),
+        column('owner', 'files.column.owner', 100, { optional: true }),
+      ]),
+    ];
   }
 
   loadPlaces() {
@@ -211,13 +241,8 @@ export class FilesView {
 
   placeChoices() {
     return (this.places || []).map(({ path, kind, volume }) => ({
-      path, label: kind === 'drive' ? this.space(volume) || displayName(path[0])
-        : t(kind === 'home' ? 'files.home' : `files.place.${kind}`),
+      path, label: placeName({ kind, path, volume }),
     }));
-  }
-
-  sortLabel({ by, direction } = this.sort) {
-    return `${t(`files.sort.${by}`)} ${direction === 'asc' ? '↑' : '↓'}`;
   }
 
   pathDialog(open = (path) => this.open(path)) {
@@ -236,9 +261,8 @@ export class FilesView {
 
   space(volume) {
     if (volume?.free === undefined) return '';
-    return t(volume.total === undefined ? 'files.free' : 'files.freeTotal', {
-      label: safeText(volume.label), free: fmtSize(volume.free), total: fmtSize(volume.total ?? 0),
-    });
+    return volume.total === undefined ? t('files.free', { free: fmtSize(volume.free) })
+      : t('files.freeOf', { free: fmtSize(volume.free), total: fmtSize(volume.total) });
   }
 
   async uploadFolder(dir, tree) {
@@ -394,7 +418,6 @@ export class FilesView {
       const enhanced = this.manager?.ready;
       this.searchButton.hidden = !enhanced;
       this.searchButton.disabled = !this.dir;
-      this.sortMenu.el.hidden = !enhanced;
       this.uploadMenu.el.hidden = !enhanced || !this.hasCap(CAPS.WORKSPACE);
       this.uploadMenu.el.querySelector('button').disabled = !this.canUpload;
       if (!this.uploadMenu.el.hidden) this.upload.hidden = true;
@@ -418,7 +441,7 @@ export class FilesView {
       this.sort = savedSort(this.sort);
       const hidden = store.get(HIDDEN_KEY);
       if (hidden !== null) this.hidden = hidden === '1';
-      if (this.sortButton) this.sortButton.textContent = this.sortLabel();
+      this.columns.draw();
       // A pending folder request takes precedence over the saved location on entry.
       if (this.started && this.ready && !this.pendingFolderOpen) this.open(this.savedFolder() ?? this.path, { restore: true });
     }
@@ -498,6 +521,7 @@ export class FilesView {
       if (!cursor) {
         this.path = result.dir?.path || [];
         store.set(this.dirKey, JSON.stringify(this.path));
+        rememberFolder(this.device.id, this.path);
         this.dir = result.dir;
         this.listed = true;
         this.roots = result.roots === true;
@@ -565,7 +589,10 @@ export class FilesView {
     const label = actions.includes('open') || preview
       ? h('button', { class: 'btn text files-name', type: 'button', title: name, onclick: preview ? () => this.preview.show(managed) : open }, nameText)
       : h('span', { class: 'files-name', title: name }, nameText);
-    const target = entry.target === undefined ? '' : displayName(entry.target);
+    // Beside the name: where a link leads, or where a search found it.
+    const beside = search ? crumbs(path).map(({ label }) => label).join(' › ') : entry.target === undefined ? '' : `→ ${displayName(entry.target)}`;
+    const modified = entry.modified === undefined ? '' : dateTimeText(entry.modified * 1000);
+    const size = entry.kind === 'folder' ? '' : fmtSize(entry.size);
     const checkbox = managed && h('input', { class: 'files-check', type: 'checkbox',
       'aria-label': t('files.selectEntry', { name }), disabled: !managed.ref,
       onchange: () => {
@@ -574,18 +601,17 @@ export class FilesView {
         row.classList.toggle('selected', checkbox.checked);
         this.renderSelection();
       } });
-    const row = h('div', { class: managed ? 'list-row dense files-row sel' : 'list-row dense files-row', role: 'listitem' }, checkbox,
-      h('div', { class: 'files-label' }, this.preview?.marker(managed) || entryIcon(entry.kind), label,
-        target ? h('span', { class: 'files-target', title: target }, '→ ', h('bdi', {}, target)) : null),
-      h('div', { class: 'files-meta' }, search ? [crumbs(path).map(({ label }) => label).join(' › '), ' · '] : null,
-        h('span', { class: 'files-kind ' + entry.kind }, t(`files.kind.${entry.kind}`), entry.kind === 'folder' ? '' : ' · '),
-        entry.kind === 'folder' ? null : fmtSize(entry.size),
-        entry.modified === undefined ? null : [' · ', dateTimeText(entry.modified * 1000)]),
-      h('div', { class: 'files-mode' },
-        entry.attributes?.map((attribute) => t('files.attribute.' + attribute)).join(' · ')
-          ?? (entry.mode === undefined ? '' : permissions(entry)),
-        entry.owner === undefined ? null : ['  ', h('bdi', {}, safeText(entry.owner))]),
+    const row = h('div', { class: managed ? 'list-row dense files-row sel' : 'list-row dense files-row', role: 'listitem', 'data-cells': '' },
+      checkbox,
+      h('div', { class: 'files-label', 'data-column': 'name' }, this.preview?.marker(managed) || entryIcon(entry.kind), label,
+        beside ? h('span', { class: 'files-beside', title: beside }, h('bdi', {}, beside)) : null),
+      cell('modified', modified), cell('created', entry.created === undefined ? '' : dateTimeText(entry.created * 1000)),
+      cell('type', this.roots && !search ? t('files.drive') : fileType(entry)), cell('size', size, { numeric: true }),
+      cell('attributes', entry.attributes?.map((attribute) => t('files.attribute.' + attribute)).join(' · ') ?? ''),
+      cell('mode', entry.mode === undefined ? '' : permissions(entry)), cell('owner', entry.owner === undefined ? '' : safeText(entry.owner)),
+      h('div', { class: 'files-meta' }, [size, modified].filter(Boolean).join(' · ')),
       this.roots ? null : menu.el);
+    this.columns.dress(row);
     return row;
   }
 

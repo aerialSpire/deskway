@@ -1,22 +1,16 @@
-// The two AI permissions on a computer's page, and the way to connect a client.
-import { h } from '../dom.js';
+// The two AI permissions of one computer (the workspace's AI tool).
+import { h, svg } from '../dom.js';
 import { t } from '../i18n.js';
 import { signedOut } from '../net.js';
 import { AiSignInRequired, setAi } from '../ai-grants.js';
 import { dialog, gotIt } from '../views/page-dialogs.js';
-import { aiSessions, aiSupported, aiUsing } from './common.js';
-import { allAiNames } from '../ui/ai-names.js';
-import { settingRow } from '../ui/controls.js';
-import { addAiClientRow } from './ai-client.js';
+import { aiSupported } from './common.js';
+import { computerIcon, settingRow } from '../ui/controls.js';
 
 export function aiControl(d) {
-  const title = t('aiControl.title');
-  const using = aiUsing(d);
-  return h('section', { class: 'vitals-card ai-control', 'aria-label': title },
-    h('div', { class: 'ai-head' }, h('h2', {}, title),
-      using ? h('span', { class: 'ai-now', title: allAiNames(aiSessions(d)) }, h('span', { class: 'dot accent', 'aria-hidden': 'true' }), using) : null),
-    aiSupported(d) ? aiSettings(d) : note(t('devices.aiOld')),
-    addAiClientRow('aiControl.addSub', 'ai-entry'));
+  return h('section', { class: 'ai-control', 'aria-label': d.name, 'data-computer': d.id },
+    h('h4', {}, svg(computerIcon(d)), h('bdi', {}, d.name)),
+    h('div', { class: 'list' }, aiSupported(d) ? aiSettings(d) : note(t('devices.aiOld'))));
 }
 
 // A line about the permissions, in the place of a setting.

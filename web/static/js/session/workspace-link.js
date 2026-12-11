@@ -49,6 +49,18 @@ export class WorkspaceLink {
     return () => { this.uses--; this.armIdle(); };
   }
 
+  // Waits for the connection of a computer in use: the state it ends in, or undefined when the wait was given up.
+  settled(signal) {
+    const reached = () => ['ready', 'locked', 'blocked', 'failed', 'offline'].includes(this.status.state) && this.status.state;
+    return new Promise((resolve) => {
+      if (reached()) { resolve(reached()); return; }
+      const done = (state) => { off(); signal?.removeEventListener('abort', stop); resolve(state); };
+      const stop = () => done();
+      const off = this.on('status', () => { if (reached()) done(reached()); });
+      signal?.addEventListener('abort', stop, { once: true });
+    });
+  }
+
   armIdle() {
     this.deps.timers.clear(this.idleTimer);
     this.idleTimer = undefined;

@@ -5,13 +5,14 @@
 // Public surface: el, note, show(stream), rect(), zoom, setZoom(scale, cx, cy, panX, panY),
 // refit(), zoomEnded(), constraints(), startView(), sendView(), statsMode, pictureButton(), captureState (null | 'no-display' |
 // 'recovering'), onCapture(status), reset().
-import { h } from '../../dom.js';
+import { h, svg } from '../../dom.js';
+import { ICONS } from '../../ui/controls.js';
 import { t } from '../../i18n.js';
 import { Control } from '../../proto.js';
 import { decodeLimit, viewport, viewMessage, watchPixelRatio } from '../../session/constraints.js';
 import { picture, setPicture } from '../../picture.js';
 import { pictureArea } from '../../session/ime-viewport.js';
-import { toolButton } from '../../ui/tool-button.js';
+import { nameTool, toolButton } from '../../ui/tool-button.js';
 
 export class Video {
   constructor(s) {
@@ -29,10 +30,7 @@ export class Video {
     this.limit = decodeLimit(navigator.mediaCapabilities).catch(() => null);
     this.lastView = null;
     this.resizes = null;
-    const available = () => {
-      if (this.s.connected) this.held.hidden = true;
-      if (!this.el.requestVideoFrameCallback && this.el.readyState >= this.el.HAVE_CURRENT_DATA) this.s.firstContent();
-    };
+    const available = () => { if (this.s.connected) this.held.hidden = true; };
     this.el.onplaying = available;
     this.el.onloadeddata = available;
     this.el.addEventListener('resize', () => this.refit());
@@ -40,10 +38,6 @@ export class Video {
 
   show(stream) {
     this.el.srcObject = stream;
-    if (this.s.onFirstContent) this.el.requestVideoFrameCallback?.(() => {
-      if (this.s.closed || this.el.srcObject !== stream) return;
-      this.s.firstContent();
-    });
     this.el.play().catch(() => {});
   }
 
@@ -230,10 +224,10 @@ export class Video {
   pictureButton() {
     const label = () => {
       const now = picture();
-      this.pictureBtn.textContent = t(`tb.${now}`);
-      this.pictureBtn.setAttribute('aria-label', t('tb.pictureLabel', { mode: t(`picture.${now}`) }));
+      this.pictureBtn.replaceChildren(svg(ICONS[now]));
+      nameTool(this.pictureBtn, t('tb.pictureLabel', { mode: t(`picture.${now}`) }), t(`picture.${now}`));
     };
-    this.pictureBtn = toolButton({ onclick: () => {
+    this.pictureBtn = toolButton({ icon: ICONS.sharp, onclick: () => {
       setPicture(picture() === 'sharp' ? 'smooth' : 'sharp');
       label();
       this.sendView();
@@ -262,7 +256,6 @@ export class Video {
       this.note.textContent = t('session.noDisplay');
       this.note.hidden = false;
       s.updateRemoteControls();
-      s.firstContent();
       return;
     }
     if (status !== 'ready' || this.captureState !== 'no-display' || s.closed) return;

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { keyboardOf } from '../browser-input.mjs';
 import { centre, hover, LANGS, lit, tap, WEB_TEXTS } from '../e2e/harness.mjs';
-import { launch, overlay, capture, activate, visible, emulateTitleBar, insets } from './harness.mjs';
+import { launch, overlay, capture, activate, pressSidebar, sidebarComputer, visible, emulateTitleBar, insets } from './harness.mjs';
 
 async function titleTextCentres(page, selectors) {
   await page.eval('document.fonts.ready.then(() => true)');
@@ -22,36 +22,31 @@ test("a computer's sidebar heading starts a terminal there, after its password w
   await page.metrics(1280, 800);
   await loadTerminalTool('zh-Hans');
   await page.until(visible('.pane .xterm'), 'first terminal');
-  const heading = (id) => `#group-sidebar [data-computer-heading=${id}]`;
-  const add = (id) => heading(id) + ' button';
+  const heading = sidebarComputer;
+  const add = (id) => heading(id) + ' .side-action';
   const tabs = () => page.eval('document.querySelectorAll(".tab").length');
   const opened = (id) => page.eval(`controllerShell.events.filter(([host, event]) => host === ${lit(id)} && event.t === 'open' && event.new).length`);
-  const shown = (id) => page.eval(`getComputedStyle(document.querySelector(${lit(heading(id) + ' .group-sidebar-heading-actions')})).opacity`);
+  const shown = (id) => page.eval(`getComputedStyle(document.querySelector(${lit(heading(id) + ' .side-actions')})).opacity`);
   await hover(page, '#panes');
   assert.equal(await shown('first'), '0');
-  await hover(page, heading('first') + ' bdi');
+  await hover(page, heading('first') + ' .side-name');
   assert.equal(await shown('first'), '1');
   await capture(page, 'computer-heading');
   const group = `document.querySelector('#group-sidebar [data-group] .group-sidebar-toggle')`;
   const fold = () => page.eval(`(() => { const toggle = ${group}; toggle.click(); return [toggle.ariaExpanded, toggle.getBoundingClientRect().height > 0]; })()`);
   assert.deepEqual([await fold(), await fold()], [['false', true], ['true', true]], 'a folded group keeps its heading');
-  assert.equal(await page.eval(`(() => {
-    const look = (el) => { const { color, fontSize } = getComputedStyle(el); return [color, fontSize]; };
-    const size = (el) => el.querySelector('svg').getBoundingClientRect().width;
-    const picker = document.querySelector('.shell-computer-picker'), name = document.querySelector('.shell-computer-heading');
-    return JSON.stringify([look(picker), size(picker)]) === JSON.stringify([look(name), size(name)]);
-  })()`), true, 'a computer looks the same in the picker and the sidebar');
   let [count, starts] = [await tabs(), await opened('first')];
   await page.eval(`document.querySelector(${lit(add('first'))}).click()`);
   await page.until(`document.querySelectorAll('.tab').length === ${count + 1}`, 'a tab on the first computer');
   assert.equal(await opened('first'), starts + 1);
 
   await page.eval('controllerShell.online("second", false)');
-  await page.until(`document.querySelector(${lit(add('second'))}).disabled`, 'offline computer cannot start one');
+  // Offline, a computer keeps only its menu.
+  await page.until(`document.querySelector(${lit(add('second'))}).hidden`, 'offline computer cannot start one');
   await page.eval('controllerShell.online("second", true)');
-  await page.until(`!document.querySelector(${lit(add('second'))}).disabled`, 'computer is back');
+  await page.until(`!document.querySelector(${lit(add('second'))}).hidden`, 'computer is back');
   await page.eval('controllerShell.lock("second")');
-  await page.until(`document.querySelector(${lit(heading('second') + ' small')})`, 'locked computer says so');
+  await page.until(`document.querySelector(${lit(heading('second') + ' .side-state')}).textContent !== ''`, 'locked computer says so');
   [count, starts] = [await tabs(), await opened('second')];
   await page.eval(`document.querySelector(${lit(add('second'))}).click()`);
   const field = '.pane.focused .workspace-access:not([hidden]) input[type=password]';
@@ -227,14 +222,12 @@ test('number shortcuts select the matching terminal on the Shell and controller'
       finally { await clear(); }
       await page.until("document.querySelectorAll('#group-sidebar [data-group-terminal]').length === 6", 'both computers listed');
       assert.equal(await page.eval(number), undefined);
-      await activate(page, '.shell-computer-picker');
-      assert.equal(await page.clickText('.shell-picker-computer', 'build-box'), true);
+      assert.equal(await pressSidebar(page, 'build-box'), true);
       await press(1, false);
-      await page.until("document.querySelector('.pane.focused .pane-computer')?.textContent === 'build-box'", 'picker computer used without focus');
+      await page.until("document.querySelector('.pane.focused .pane-computer')?.textContent === 'build-box'", 'chosen computer used without focus');
       await activate(page, '#tabs .tab-close');
       await page.until(`${number} === undefined`, 'workspace has no focused terminal');
-      await activate(page, '.shell-computer-picker');
-      assert.equal(await page.clickText('.shell-computer-picker + .menu .menu-item', 'All computers'), true);
+      assert.equal(await pressSidebar(page, 'All computers'), true);
       await page.eval('controllerShell.events.length = 0');
     }
     for (const [digit, expected] of steps) {
@@ -247,12 +240,10 @@ test('number shortcuts select the matching terminal on the Shell and controller'
       const openIds = "controllerShell.events.filter(([, event]) => event.t === 'open').map(([host, event]) => [host, event.id])";
       await page.until(`${openIds}.length === 3`, 'three controller terminals opened');
       assert.deepEqual(await page.eval(openIds), [['first', 21], ['first', 22], ['first', 23]]);
-      await activate(page, '.shell-computer-picker');
-      assert.equal(await page.clickText('.shell-picker-computer', 'build-box'), true);
+      assert.equal(await pressSidebar(page, 'build-box'), true);
       await press(2, false);
-      await page.until(`${number} === '#2'`, 'focused computer takes priority over picker');
-      await activate(page, '.shell-computer-picker');
-      assert.equal(await page.clickText('.shell-picker-terminal', 'Check logs'), true);
+      await page.until(`${number} === '#2'`, 'focused computer takes priority over the chosen one');
+      assert.equal(await page.clickText('#group-sidebar [data-group-terminal]', 'Check logs'), true);
       await page.until("document.querySelector('.pane.focused .pane-computer')?.textContent === 'build-box'", 'other computer focused');
       await press(9, false);
       assert.equal(await page.eval(number), '#1');
@@ -262,7 +253,7 @@ test('number shortcuts select the matching terminal on the Shell and controller'
   });
 });
 
-test('landscape terminal shortcuts focus the picker, scroll, select and cycle through waiting computers', { timeout: 30000 }, async (t) => {
+test('landscape terminal shortcuts open the search, scroll, select and cycle through waiting computers', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
   const clear = await emulateTitleBar(page, { overlay: true });
@@ -283,8 +274,8 @@ test('landscape terminal shortcuts focus the picker, scroll, select and cycle th
   assert.equal(await page.eval('controllerShell.historySelected'), true);
 
   await shortcut('KeyP', ctrlShift);
-  await page.until("document.activeElement.matches('.shell-picker-menu input[type=search]')", 'picker search focused');
-  assert.equal(await page.clickText('.shell-picker-computer', 'Workstation'), true);
+  await page.until("document.activeElement.matches('.side-search input')", 'sidebar search focused');
+  assert.equal(await page.clickText('.side-results .side-press', 'Workstation', { exact: true }), true);
   const waiting = { plugin: 'Codex', state: 'waiting' };
   const row = (id, title, group, status) => ({ id, title, group, status, number: id, since: 1, name: '', attached: false, closable: true });
   await page.eval(`controllerShell.list('first', { rows: ${lit([
@@ -317,12 +308,16 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
   await activate(page, disclosure);
   await capture(page, 'first-terminal');
 
-  await activate(page, '.shell-computer-picker');
-  await page.until('document.activeElement.matches(".shell-picker-menu input")', 'picker filter focus');
-  await page.send('Input.insertText', { text: 'Check logs' });
-  await capture(page, 'picker');
   const kb = keyboardOf(page);
-  for (const [key, windowsVirtualKeyCode] of [['ArrowDown', 40], ['ArrowDown', 40], ['Enter', 13]]) {
+  await kb.press('ControlLeft', true);
+  await kb.press('ShiftLeft', true);
+  for (const down of [true, false]) await kb.press('KeyP', down, { key: 'P', windowsVirtualKeyCode: 80 });
+  await kb.press('ShiftLeft', false);
+  await kb.press('ControlLeft', false);
+  await page.until('document.activeElement.matches(".side-search input")', 'search field focus');
+  await page.send('Input.insertText', { text: 'Check logs' });
+  await capture(page, 'search');
+  for (const [key, windowsVirtualKeyCode] of [['ArrowDown', 40], ['Enter', 13]]) {
     await kb.press(key, true, { key, windowsVirtualKeyCode });
     await kb.press(key, false, { key, windowsVirtualKeyCode });
   }
@@ -330,8 +325,7 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
   assert.deepEqual(await page.eval('[...document.querySelectorAll(".tab")].map((tab) => JSON.parse(tab.dataset.tabId).filter((_, i) => i !== 1))'),
     [['first', 1], ['second', 1]]);
   await page.until(visible('.pane .xterm'), 'second emulator');
-  await activate(page, '.shell-computer-picker');
-  assert.equal(await clickText('.shell-picker-computer', 'build-box'), true);
+  assert.equal(await pressSidebar(page, 'build-box'), true);
   assert.equal(await page.eval('document.querySelectorAll("#group-sidebar [data-group-terminal]").length'), 1);
   assert.equal(await page.eval('document.querySelectorAll(".tab").length'), 2);
 
@@ -455,8 +449,7 @@ test('all-computers actions choose a ready destination for tabs, splits and grou
   await page.until('!(' + visible(dialog) + ')', 'Escape dismisses the choice');
   assert.equal(await page.eval(opens + '.length'), 0);
 
-  await activate(page, '.shell-computer-picker');
-  assert.equal(await page.clickText('.shell-picker-menu .menu-item', 'New terminal', { exact: true }), true);
+  await activate(page, '#add');
   await key('ArrowDown', { key: 'ArrowDown', windowsVirtualKeyCode: 40 });
   assert.match(await page.eval('document.activeElement.textContent'), /build-box/);
   await key('ArrowUp', { key: 'ArrowUp', windowsVirtualKeyCode: 38 });
@@ -552,7 +545,7 @@ test('the computer choice fits at 360 px in all languages and accepts a touch an
   }
 });
 
-test('terminal title bars and picker fit in tabs and narrow app windows', { timeout: 90000 }, async (t) => {
+test('terminal title bars fit in tabs and narrow app windows', { timeout: 90000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   for (const [lang, dark, width, overlay] of [['en', false, 1280, false], ['en', true, 900, true], ['zh-Hant', false, 900, true]]) {
     const height = width === 1280 ? 800 : 600;
@@ -569,7 +562,7 @@ test('terminal title bars and picker fit in tabs and narrow app windows', { time
     await page.until(visible('.pane .xterm'), 'terminal ready');
     assert.equal(await page.eval('document.querySelector(".terminal-tool").dataset.tabStyle'), overlay ? 'window' : 'capsule', mode);
     assert.equal(await page.eval('document.documentElement.scrollWidth'), width, mode);
-    const centres = await titleTextCentres(page, ['.shell-brand', '.shell-computer-picker .tip-text', '.tab-title']);
+    const centres = await titleTextCentres(page, ['.shell-brand', '.tab-title']);
     assert.ok(Math.max(...centres) - Math.min(...centres) <= 1, `${mode} text centres ${centres}`);
     if (overlay) assert.ok(centres.every((y) => Math.abs(y - 20) <= 1), `the middle of the 40 px bar ${centres}`);
     const [computer, shell] = await page.eval(`['.pane-computer', '.pane-shell'].map((selector) => {
@@ -583,9 +576,7 @@ test('terminal title bars and picker fit in tabs and narrow app windows', { time
       assert.equal(await page.eval('document.querySelector(".hbar").offsetHeight'), 40);
     }
     await capture(page, ['layout', mode, lang, dark ? 'dark' : 'light', width].join('-'));
-    await activate(page, '.shell-computer-picker');
-    assert.equal(await page.eval('getComputedStyle(document.querySelector(".shell-picker-menu .sidebar-app-icon")).overflow'), 'visible', 'the state badge is whole');
-    assert.equal(await page.eval('document.querySelector(".shell-picker-menu input").getAttribute("placeholder")'), WEB_TEXTS[lang]['terminal.filterComputers']);
+
     assert.equal(await page.eval('document.documentElement.scrollWidth'), width);
     assert.deepEqual(page.errors, []);
   }
@@ -603,7 +594,7 @@ test('macOS overlay aligns the terminal controls with the titlebar area', { time
     await clear();
     await insets(page, { x: 82, right: 78, height: 38 });
     await page.until(visible('.pane .xterm'), 'terminal ready');
-    const centres = [...await titleTextCentres(page, ['.shell-computer-picker .tip-text', '.tab-title']), 19];
+    const centres = [...await titleTextCentres(page, ['.tab-title']), 19];
     assert.ok(Math.max(...centres) - Math.min(...centres) <= 1, `macOS overlay text centres ${centres}`);
     assert.equal(await page.eval('getComputedStyle(document.querySelector(".shell-caption-line")).display'), 'none');
     assert.equal(await page.eval('getComputedStyle(document.querySelector(".shell-brand")).display'), 'none');
@@ -665,20 +656,27 @@ test('installed portrait headers drag within the Windows and Mac title bar areas
   }
 });
 
-test('the computers page opens one terminal window and shows the icon alone in portrait', { timeout: 30000 }, async (t) => {
-  const { page, load } = await launch(t);
-  await load();
+test('the home page opens the terminals in place, its capsule fitting portrait', { timeout: 30000 }, async (t) => {
+  const { page, loadControllerWindows } = await launch(t);
   await page.metrics(1280, 800);
-  await page.eval('fixture.showDevices([]); window.opened = []; const win = { closed: false, focus: () => opened.push("focus") }; ' +
-    'window.open = (url) => { opened.push(new URL(url).search); return win; }');
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.open = () => { throw new Error("opened a window"); };' });
+  await loadControllerWindows();
   await capture(page, 'computers-landscape');
-  await activate(page, '.terminal-tool-entry');
-  await activate(page, '.terminal-tool-entry');
-  assert.deepEqual(await page.eval('opened'), ['?terminals', 'focus']);
+  // Measured with the brand's own face: before it loads the word is narrower.
+  const lead = () => page.eval(`document.fonts.ready.then(() => [...document.querySelectorAll('.workspace-lead, .tool-switch')].map((el) => {
+    const { left, top, width, height } = el.getBoundingClientRect();
+    return [left, top, width, height];
+  }))`);
+  const home = await lead();
+  await activate(page, '.tool-switch [data-tool=terminal]');
+  await page.until(visible('.terminal-tool:not([hidden]) .pane .xterm'), 'the terminals in this page');
+  assert.deepEqual(await lead(), home, 'the brand and the tools stand where they stood on the home page');
+  await activate(page, '.shell-brand');
+  await page.until(visible('[data-page="list"]'), 'the brand goes home');
   await page.metrics(390, 844, true);
-  assert.equal(await page.eval('getComputedStyle(document.querySelector(".terminal-tool-entry > span")).display'), 'none');
   assert.equal(await page.eval('document.documentElement.scrollWidth'), 390);
   await capture(page, 'computers-portrait');
+  assert.deepEqual(page.errors, []);
 });
 
 test('landscape exposes the shared keyboard only for touch input', { timeout: 45000 }, async (t) => {
@@ -770,7 +768,8 @@ test('terminal tool offers Retry and Choose another terminal in each orientation
       assert.equal(await page.eval('controllerShell.expireOpening()'), true);
     }
     assert.equal(await page.clickText(opening + ' button', 'Choose another terminal', { exact: true }), true);
-    const chooser = portrait ? '[data-portrait-view="home"]' : '.shell-picker-menu:not([hidden])';
+    // Landscape: the sidebar's search finds another one.
+    const chooser = portrait ? '[data-portrait-view="home"]' : '.side-search input';
     await page.until(visible(chooser), 'terminal chooser');
   }
 });
@@ -784,13 +783,13 @@ test('installed mobile apps open the tool and computers in one window', { timeou
   }` });
   const list = '[data-page="list"]';
   const home = '.terminal-tool[data-portrait-view="home"]';
-  const toolHome = "location.search === '?terminals' && " + visible(home + ' .terminal-portrait-row');
+  const toolHome = visible(home + ' .terminal-portrait-row');
   const terminal = visible('[data-portrait-view="terminal"] .pane.focused .xterm');
   const backButton = '.terminal-portrait-home button[aria-label="My computers"]';
   const windowSetting = '[aria-label="Open each computer in its own window"]';
   const historyIndex = async () => (await page.send('Page.getNavigationHistory')).result.currentIndex;
   const back = () => page.eval('history.back()');
-  const openTool = async () => tap(page, await centre(page, '.terminal-tool-entry'));
+  const openTool = async () => tap(page, await centre(page, '.tool-switch [data-tool=terminal]'));
   const userAgents = [
     ['Android', 'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 Chrome/143.0 Mobile Safari/537.36', 'Linux armv8l'],
     ['iPad', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) AppleWebKit/605.1.15 Safari/605.1.15', 'MacIntel'],
@@ -856,9 +855,8 @@ test('installed mobile apps open the tool and computers in one window', { timeou
   await page.metrics(900, 550, true, 1);
   await loadControllerWindows();
   await openTool();
-  await page.until(toolHome, 'the same window keeps its portrait choice at a wider size');
-  await activate(page, '.terminal-portrait-controls [aria-label="Switch to landscape layout"]');
-  await page.until(visible('.group-sidebar-terminal'), 'landscape tool rows');
+  // A new page chooses its layout by its shape.
+  await page.until(visible('.group-sidebar-terminal'), 'landscape tool rows at a wider size');
   assert.equal(await page.clickText('.group-sidebar-terminal', 'Run tests'), true);
   await page.until(visible('.pane.focused .xterm'), 'saved terminal pane');
   const focused = await page.eval("document.querySelector('.tab[aria-selected=true]').textContent");
@@ -868,34 +866,21 @@ test('installed mobile apps open the tool and computers in one window', { timeou
   await openMenu();
   await page.until(visible(menu), 'landscape pane menu');
   await back();
-  await page.until("location.search === '?terminals' && !" + visible(menu), 'Back closes the landscape menu');
+  await page.until('!' + visible(menu), 'Back closes the landscape menu');
   assert.equal(await historyIndex(), toolIndex);
-  const computer = "location.search === '?computer=first' && " + visible('.session');
-  const restored = "location.search === '?terminals' && " + visible('.pane.focused .xterm');
-  const openDesktop = async () => {
-    await openMenu();
-    assert.equal(await page.clickText(menu + ' .menu-item', 'View desktop'), true);
-    await page.until(computer, 'computer on the same page');
-    assert.equal(await historyIndex(), toolIndex + 1);
-  };
-  await openDesktop();
-  await page.metrics(550, 900, true, 1);
-  await back();
-  await page.until(restored, 'Back restores landscape in a portrait-shaped window');
+  // Another tool is a switch in the same place, not a step to go back from.
+  const desktop = visible('.terminal-tool[data-tool=desktop]:not([hidden])');
+  await openMenu();
+  assert.equal(await page.clickText(menu + ' .menu-item', 'View desktop'), true);
+  await page.until(desktop, 'the desktop tool on the same page');
   assert.equal(await historyIndex(), toolIndex);
-  assert.equal(await page.eval("document.querySelector('.tab[aria-selected=true]').textContent"), focused);
-  await openDesktop();
   const opened = await page.eval('performance.timeOrigin');
   await page.send('Page.reload');
-  await page.until(`performance.timeOrigin > ${lit(opened)} && ${computer}`, 'computer after reload');
-  assert.equal(await historyIndex(), toolIndex + 1);
-  await page.eval("import('/js/state.js').then(({ currentSession }) => currentSession().leave())");
-  await page.until(restored, 'Disconnect returns to the tool');
-  assert.equal(await historyIndex(), toolIndex);
-  await openDesktop();
+  await page.until(`performance.timeOrigin > ${lit(opened)} && ${desktop}`, 'the desktop tool after reload');
+  await back();
+  await page.until(visible(list), 'Back leaves the workspace for My computers');
   await page.eval("import('/js/views/login.js').then(({ signOut }) => signOut())");
   await page.until(visible('.login'), 'sign-out shows the login form');
-  assert.equal(await page.eval('location.search'), '?computer=first');
   assert.deepEqual(page.errors, []);
 });
 
@@ -909,7 +894,6 @@ test('desktop installed apps still open separate windows', { timeout: 30000 }, a
     window.open = (url, name) => { openedUrls.push([new URL(url).search, name]); return { closed: false }; };
   }` });
   await loadControllerWindows();
-  await activate(page, '.terminal-tool-entry');
   await page.eval(`(async () => {
     const { setView, state } = await import('/js/state.js');
     const { openWindow } = await import('/js/windows.js');
@@ -917,20 +901,18 @@ test('desktop installed apps still open separate windows', { timeout: 30000 }, a
     document.querySelector('[aria-label="Open each computer in its own window"]').click();
     if (!openWindow(state.devices[0])) throw new Error('the window preference was ignored');
   })()`);
-  assert.deepEqual(await page.eval('openedUrls'), [['?terminals', 'deskway-terminals'], ['?computer=first', 'deskway-computer:first']]);
+  assert.deepEqual(await page.eval('openedUrls'), [['?computer=first', 'deskway-computer:first']]);
   assert.equal(await page.eval('location.search'), '');
 });
 
-test('the landscape computer picker explains the lock until the account arrives', { timeout: 30000 }, async (t) => {
+test('the sidebar explains the lock until the account arrives', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(900, 550, false);
   await loadTerminalTool();
   await page.until(visible('.pane.focused .xterm'), 'connected workspace');
   await page.eval("controllerShell.lock('first', null)");
-  await activate(page, '.shell-computer-picker');
-  const shows = (key) => `[...document.querySelectorAll('.shell-picker-computer .menu-hint')]
-    .some((el) => el.textContent === ${lit(WEB_TEXTS.en[key])})`;
-  await page.until(shows('detail.workspaceLocked'), 'lock reason in the picker');
+  const shows = (key) => `document.querySelector(${lit(sidebarComputer('first') + ' .side-state')}).textContent === ${lit(WEB_TEXTS.en[key])}`;
+  await page.until(shows('detail.workspaceLocked'), 'lock reason in the sidebar');
   await page.eval("controllerShell.lock('first')");
-  await page.until(shows('workspace.locked'), 'account available in the picker');
+  await page.until(shows('workspace.locked'), 'account available in the sidebar');
 });

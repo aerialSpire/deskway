@@ -1,5 +1,5 @@
 // A computer's page: its name with the way back and its ⋯, its status, and its picture (or its
-// displays, where they sit), followed by the available actions, vitals, AI control and activity.
+// displays, where they sit), followed by the available actions and vitals.
 import { $app } from '../page-roots.js';
 import { h } from '../dom.js';
 import { loading, notice as statusNotice } from '../ui/controls.js';
@@ -9,15 +9,14 @@ import { statusLine, staleNote, thumbFor, thumbPlaceholder, pageHead, hereTag, n
 import { computerUpdateNote } from '../ui/version-note.js';
 import { accountMenu } from './account.js';
 import { computerMenu } from './computer.js';
-import { press } from './takeover.js';
+import { openWorkspace } from '../workspace/open.js';
 import { workspaceActions } from './offer-message.js';
-import { auditSection } from './audit.js';
-import { aiControl } from './ai-control.js';
 import { chosenDisplay, rememberDisplay, orderedDisplays } from './session/displays.js';
 import { CAPS } from '../proto.js';
 import { vitalsBars } from './vitals.js';
 
 const previews = new WeakMap();
+const openDesktop = ({ id }) => openWorkspace({ type: 'open', tool: 'desktop', computer: id });
 
 export function renderDetail() {
   const d = device();
@@ -31,10 +30,7 @@ export function renderDetail() {
   const { notice, available, disabled } = workspaceActions(d, t);
   const needsUpdate = needsComputerUpdate(d);
   const showActions = !needsUpdate && available && d.caps?.includes(CAPS.WORKSPACE);
-  const open = (view) => () => {
-    const live = device() || d;
-    press(live, false, view);
-  };
+  const open = (tool) => () => openWorkspace({ type: 'open', tool, computer: d.id });
   const above = [
     ...pageHead(accountMenu(), d.name, { back: true, beside: hereTag(d), end: computerMenu(d).el, sub: statusLine(d) }),
     needsUpdate ? computerUpdateNote(d.name) : null,
@@ -48,8 +44,6 @@ export function renderDetail() {
         h('button', { class: 'btn', type: 'button', disabled, onclick: open('files') }, t('files.label')))
       : null,
     vitalsBars(d, { detail: true }),
-    aiControl(d),
-    auditSection(d),
   ].filter(Boolean);
   let page = preview.parentElement;
   if (page) {
@@ -85,7 +79,7 @@ function drawPreview(d, placeholder, clickable, displays, chosen) {
   if (!clickable) return h('div', { class: 'preview' }, thumbFor(d, placeholder));
   const hint = h('div', { class: 'preview-hint' });
   if (displays.length < 2) {
-    return h('button', { class: 'preview clickable', onclick: () => press(device() || d) }, hint, thumbFor(d, placeholder));
+    return h('button', { class: 'preview clickable', onclick: () => openDesktop(d) }, hint, thumbFor(d, placeholder));
   }
   return h('section', { class: 'preview' }, hint, displayLayout(d, displays, chosen));
 }
@@ -120,7 +114,7 @@ function displayLayout(d, list, chosen) {
       class: `display-tile ${x.id === chosen ? 'chosen' : ''}`,
       onclick: () => {
         rememberDisplay(d.id, x.id);
-        press(device() || d);
+        openDesktop(d);
       },
     },
     h('img', { alt: '', hidden: !thumb, src: thumb || undefined, 'data-screen-thumb': `${d.id}|${x.id}` }),

@@ -1,0 +1,146 @@
+// The desktop tool: one computer's desktop, or the screens of all of them.
+import { h, svg } from '../../dom.js';
+import { computerIcon, ICONS } from '../../ui/controls.js';
+import { currentLang, t } from '../../i18n.js';
+import { state, updateWatch } from '../../state.js';
+import { computerState } from '../../views/computer-status.js';
+import { noDesktop } from '../../views/common.js';
+import { offerMessage } from '../../views/offer-message.js';
+import { orderedDisplays, rememberDisplay } from '../../views/session/displays.js';
+import { toolNotice } from '../notice.js';
+import { RemoteDesktop } from './remote.js';
+
+export function desktopTool({ source, area, root, go, changed, problem: linkProblem }) {
+  const wall = h('div', { class: 'tool-page screen-wall' });
+  const slot = h('div', { class: 'tool-slot' });
+  area.append(wall, slot);
+  let shown, remote, said, asked, visible = false;
+
+  const device = (id) => state.devices.find((d) => d.id === id);
+
+  function drop() {
+    remote?.destroy();
+    remote = undefined;
+  }
+
+  // Why there is no picture, in its place. The link says the rest: connecting and the like stand in the bar.
+  function problem() {
+    const d = device(shown);
+    const trouble = linkProblem(shown);
+    if (trouble || !d) return trouble;
+    if (noDesktop(d)) return { title: t('thumb.noDesktop') };
+    // Its own picture in itself: asked once.
+    if (d.here && !remote && asked !== shown) return { title: t('here.confirmTitle'), text: t('here.confirmText'), actions: [{ label: t('here.confirmGo'), primary: true, run: () => { asked = shown; refresh(); } }] };
+    if (!said) return null;
+    const again = (force) => () => { said = undefined; void remote?.open({ force }); refresh(); };
+    switch (said.kind) {
+      case 'taken': return { title: t('session.takenTitle', { name: said.name }), actions: [{ label: t('session.takeBack'), primary: true, run: again(true) }] };
+      case 'ended': return { title: t('session.endedTitle'), text: t('session.endedText'), actions: [{ label: t('session.reconnect'), primary: true, run: again() }] };
+      case 'typing': return { title: t('terminal.in_use', { device: said.name ?? d.name }), text: t('terminal.typing'),
+        actions: [{ label: t('terminal.use_here'), primary: true, run: again(true) }] };
+      default: {
+        const { title, text } = offerMessage({ reason: said.reason }, { view: 'desktop', t }) ?? { title: t('session.cantConnect') };
+        return { title: title ?? text, text: title ? text : null, actions: [{ label: t('common.retry'), run: again() }] };
+      }
+    }
+  }
+
+  // Drawn again only when a computer or a screen changes: the pictures come in by themselves (views/list.js).
+  let drawn;
+  function drawWall() {
+    const computers = source.computers.map((host) => {
+      const d = device(host.id);
+      const off = !d.online ? computerState(host.status, host) : noDesktop(d) ? t('thumb.noDesktop') : '';
+      return { d, off, screens: off ? [] : orderedDisplays(d.displays) };
+    });
+    const key = JSON.stringify([currentLang(), computers.map(({ d, off, screens }) => [d.id, d.name, d.os, off, screens])]);
+    if (key === drawn) return;
+    drawn = key;
+    wall.replaceChildren(...computers.map(({ d, off, screens }) => h('section', { 'data-computer': d.id, 'data-off': off ? '' : null },
+      h('h3', { class: 'tool-page-heading' }, svg(computerIcon(d)), h('bdi', {}, d.name), off && h('small', {}, off)),
+      off ? null : h('div', { class: 'screens' }, screens.map((screen, i) => screenCard(d, screen, i, screens.length === 1))))));
+  }
+
+  function openScreen(id, screen) {
+    if (remote?.device.id === id) remote.displays.choose(screen);
+    else {
+      rememberDisplay(id, screen);
+      go({ type: 'computer', computer: id });
+    }
+  }
+
+  function screenCard(d, screen, index, only) {
+    const src = state.screenThumbs[`${d.id}|${screen.id}`] ?? (only || screen.primary ? state.thumbs[d.id] : undefined);
+    const name = t('display.name', { i: index + 1 });
+    return h('div', { class: 'card' },
+      h('div', { class: 'thumb' }, h('div', { class: 'thumb-inner' },
+        h('img', { alt: '', src: src ?? null, hidden: !src, 'data-screen-thumb': `${d.id}|${screen.id}` }))),
+      h('div', { class: 'card-body' }, h('div', { class: 'card-head' }, h('div', { class: 'card-name' },
+        h('button', { class: 'card-open', type: 'button', 'aria-label': `${d.name}, ${name}`, onclick: () => openScreen(d.id, screen.id) }, name), h('small', { class: 'screen-size' }, `${screen.w}×${screen.h}`)))));
+  }
+
+  function refresh() {
+    if (!visible) return;
+    wall.hidden = !!shown;
+    slot.hidden = !shown;
+    if (!shown) { drawWall(); return; }
+    const link = source.link(shown);
+    if (remote && remote.link !== link) drop();
+    const trouble = problem();
+    if (!trouble && link && !remote) {
+      remote = new RemoteDesktop({ link, root, area: slot, use: (id) => source.use(id), changed,
+        notice: (next) => { said = next ?? undefined; refresh(); changed(); } });
+      remote.show();
+      changed();
+    }
+    if (remote) remote.el.hidden = !!trouble;
+    slot.querySelector('.tool-notice')?.remove();
+    if (trouble) slot.append(toolNotice(trouble));
+  }
+
+  function watch(on) {
+    if (state.screensShown === on) return;
+    state.screensShown = on;
+    updateWatch();
+  }
+
+  return {
+    show(computer) {
+      visible = true;
+      if (computer !== shown) {
+        drop();
+        said = undefined;
+        shown = computer;
+      }
+      watch(!computer);
+      refresh();
+      remote?.show();
+    },
+    hide() {
+      visible = false;
+      watch(false);
+      remote?.hide();
+    },
+    refresh,
+    middle: () => (remote && !problem() ? [remote.toolbar.middle] : []),
+    actions: () => (remote && !problem() ? remote.toolbar.actions.filter(Boolean) : []),
+    more: () => (remote && !problem() ? remote.toolbar.more : []),
+    get remote() { return remote; },
+    layout: () => remote?.layout(),
+    slot: {
+      state(computer) {
+        const d = device(computer.id);
+        return d?.online && noDesktop(d) ? { text: t('thumb.noDesktop'), key: 'no-desktop', node: () => t('thumb.noDesktop') } : undefined;
+      },
+      // One display is the computer itself; several are named under it.
+      items(computer) {
+        const d = device(computer.id), screens = d?.online && !noDesktop(d) ? orderedDisplays(d.displays) : [];
+        if (screens.length < 2) return [];
+        const current = shown === computer.id && remote?.displays.choices().find((choice) => choice.current)?.id;
+        return screens.map((screen, i) => ({ id: String(screen.id), name: t('display.name', { i: i + 1 }), icon: ICONS.screen, current: screen.id === current,
+          press: () => openScreen(computer.id, screen.id) }));
+      },
+    },
+    destroy: drop,
+  };
+}

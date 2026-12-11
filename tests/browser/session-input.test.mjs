@@ -8,7 +8,7 @@ const leaveAlt = '\x1b[?1049l';
 const onscreenKey = (code) => `.keypad .kb-row [data-code="${code}"]`;
 
 test('Remote terminal keyboard and gestures', { timeout: 90000 }, async (t) => {
-  const { page, load, write, cell, exists, output, buffer, scrollRows, press, key, searchKey, mouseClick, tapElement, tapSearch, hold, run } = await sessionTerminal(t);
+  const { page, load, write, cell, exists, output, buffer, scrollRows, press, key, searchKey, mouseClick, tapElement, hold, run } = await sessionTerminal(t);
   const portrait = { width: 390, height: 844, type: 'portraitPrimary', angle: 0 };
   const landscape = { width: 844, height: 390, type: 'landscapePrimary', angle: 90 };
   const rowHeight = () => page.eval("document.querySelector('.xterm-screen').getBoundingClientRect().height / fixture.term.rows");
@@ -309,8 +309,7 @@ test('Remote terminal keyboard and gestures', { timeout: 90000 }, async (t) => {
     await hold(await cell(3, 0), overlay);
     for (const tool of [overlay, search]) {
       if (tool === search) {
-        await page.eval('fixture.openPanel()');
-        await tapSearch();
+        await page.eval('fixture.openSearch()');
       }
       await tapElement(onscreenKey('KeyA'));
       assert.ok(await page.eval(exists(tool)));
@@ -340,26 +339,6 @@ test('Remote terminal keyboard and gestures', { timeout: 90000 }, async (t) => {
   });
 
   assert.deepEqual(page.errors, []);
-});
-
-test('Disconnect takes the session keyboard and returns it to the terminal', async (t) => {
-  const { page, load } = await launch(t);
-  await load();
-  await assertTypingFocus(page, '.stage');
-  assert.equal(await page.eval('getComputedStyle(document.activeElement).outlineStyle'), 'none');
-  await page.eval('fixture.showDisconnect(); window.beforeDialog = document.activeElement; true;');
-  await click(page, await centre(page, '.toolbar .tool.end'));
-  await assertTypingFocus(page, '#dialog-root .dialog');
-  const { press } = keyboardOf(page);
-  await press('KeyA', true);
-  await press('KeyA', false);
-  assert.deepEqual(await page.eval('[fixture.sent, fixture.control]'), [[], []]);
-  await click(page, await centre(page, '#dialog-root .dialog-actions button:first-child'));
-  await assertTypingFocus(page, '.stage');
-  assert.equal(await page.eval('document.activeElement === beforeDialog'), true);
-  await press('KeyA', true);
-  await press('KeyA', false);
-  assert.equal(await page.eval('fixture.sent.join("")'), 'a');
 });
 
 test('the text being composed keeps its room on both sides however long it gets', { timeout: 30000 }, async (t) => {
@@ -409,8 +388,6 @@ test('the terminal and desktop share the keyboard bar, shortcuts, and placement'
         (button) => [button.textContent, button.ariaLabel, button.hidden, button.disabled])`));
       await page.eval("fixture.toggleInputPanel('keyboard')");
       assert.ok(await page.eval("!!document.querySelector('.keypad.collapsed')"));
-      await page.eval("fixture.show('files')");
-      assert.ok(await page.eval("!document.querySelector('.kb-bar')"));
     }
     assert.deepEqual(states[0], states[1]);
   }
@@ -487,40 +464,6 @@ test('desktop restores the picture on one visual viewport event even if Compose 
     assert.ok(after.height > during.height);
     if (input.startsWith('.compose-box')) await assertTypingFocus(page, input);
   }
-});
-
-test('a long toolbar panel scrolls to its last item above the portrait keypad', async (t) => {
-  const { page, load } = await launch(t);
-  await page.metrics(390, 844, true);
-  await load();
-  const layout = await page.eval(`(() => {
-    fixture.openKeyboard();
-    fixture.openPanel();
-    const panels = document.querySelector('.panels');
-    panels.style.setProperty('--toolbar-h', '48px');
-    const section = panels.querySelector('.session-section');
-    const filler = document.createElement('div');
-    filler.style.height = '1000px';
-    const last = document.createElement('button');
-    last.textContent = 'Last item';
-    section.append(filler, last);
-    section.scrollTop = section.scrollHeight;
-    const pad = document.querySelector('.keypad');
-    return {
-      keyboardTop: pad.getBoundingClientRect().top,
-      publishedTop: parseFloat(document.querySelector('.session').style.getPropertyValue('--keyboard-top')),
-      panelBottom: panels.getBoundingClientRect().bottom,
-      lastBottom: last.getBoundingClientRect().bottom,
-      maxHeight: parseFloat(getComputedStyle(panels).maxHeight),
-      height: panels.clientHeight,
-      scroll: section.scrollTop,
-    };
-  })()`);
-  assert.equal(layout.publishedTop, layout.keyboardTop);
-  assert.ok(layout.panelBottom < layout.keyboardTop);
-  assert.equal(layout.height, layout.maxHeight);
-  assert.ok(layout.scroll > 0);
-  assert.ok(layout.lastBottom <= layout.panelBottom);
 });
 
 test('the system input keyboard remembers its mode and sends the quick keys', { timeout: 30000 }, async (t) => {
@@ -650,87 +593,28 @@ test('compose keeps its draft and uses terminal paste in both orientations', { t
   await assertTypingFocus(page, stageTyping);
 });
 
-test('terminal input reports slow acknowledgements and Compose keeps an unconfirmed draft', { timeout: 30000 }, async (t) => {
+test('Compose waits for its own paste to arrive and keeps what a lost channel did not confirm', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
-  const terminal = 'fixture.launchSession.workspace.terminal';
-  const status = '[data-terminal-sending]';
   const compose = '.compose-box';
   const draft = `document.querySelector(${lit(compose + ' textarea')})`;
   const send = compose + ' .primary';
-  const click = (selector) => page.eval(`document.querySelector(${lit(selector)}).click()`);
-  const message = (frame) => page.eval(`fixture.launchTerminalMessage(${lit(frame)})`);
-  const ack = (bytes) => message({ t: 'ack', bytes });
-  const visible = `!!document.querySelector(${lit(status + ':not([hidden])')})`;
-  const input = (text) => page.eval(`${terminal}.emulator.input(${lit(text)})`);
-  const opened = async () => {
-    await message({ t: 'opened', id: 7, number: 7 });
-    await page.until(terminal + '.controlsReady', 'terminal attached');
-  };
-  const start = async () => {
-    await load();
-    await page.eval(`fixture.launchFromDetail(${lit([{ id: 7 }])})`);
-    const choose = '.view-panel .view-row button';
-    await page.until(`!!document.querySelector(${lit(choose)})`, 'chooser');
-    await click(choose);
-    await page.until("fixture.launchFrames.some(({ message }) => message.t === 'open' && message.id === 7)", 'opening terminal');
-    await opened();
-  };
-
-  await t.test('fast ACKs stay quiet and slow ACKs show until the final byte and minimum display', async () => {
-    await start();
-    await page.eval(`const badge = document.querySelector(${lit(status)}); window.sendingChanges = [];
-      new MutationObserver(() => sendingChanges.push(!badge.hidden)).observe(badge, { attributes: true, attributeFilter: ['hidden'] });
-      ${terminal}.emulator.input(${lit('fast')}); fixture.launchTerminalMessage(${lit({ t: 'ack', bytes: 4 })})`);
-    // Cross the acknowledgement warning delay while the fast request should stay silent.
-    await new Promise((resolve) => setTimeout(resolve, 550));
-    assert.deepEqual(await page.eval('sendingChanges'), []);
-
-    await page.eval(`window.slowInputAt = Date.now(); ${terminal}.emulator.input(${lit('slow')})`);
-    assert.equal(await page.eval(visible), false);
-    await page.until(visible, 'slow input status');
-    assert.equal(await page.eval(`document.querySelector(${lit(status)}).textContent`), tText('terminal.sending'));
-    const appeared = await page.eval(terminal + '.stream.inputShownAt');
-    assert.ok(appeared - await page.eval('slowInputAt') >= 500);
-    await ack(2);
-    assert.equal(await page.eval(visible), true);
-    await ack(2);
-    assert.equal(await page.eval(visible), true);
-    await page.until(`!(${visible})`, 'acknowledgements caught up');
-    assert.ok(await page.eval('Date.now()') - appeared >= 300);
-    assert.deepEqual(await page.eval('sendingChanges'), [true, false]);
-
-    await input('view change');
-    await page.until(visible, 'terminal status before switching views');
-    await page.eval("fixture.launchSession.showView('desktop')");
-    assert.equal(await page.eval(visible), false);
-  });
-
-  await t.test('Compose waits for its own paste ACK and preserves the draft across a channel failure', async () => {
-    await start();
-    await page.eval('fixture.launchSession.osk.toggle(true)');
-    await click('.kb-bar .kb-action');
-    await page.send('Input.insertText', { text: 'echo draft' });
-    await input('prior');
-    await click(send);
-    assert.deepEqual(await page.eval('fixture.launchInput.flat()'), [...Buffer.from('priorecho draft\r')]);
-    await ack(5);
-    assert.equal(await page.eval(draft + '.value'), 'echo draft');
-    assert.equal(await page.eval(`document.querySelector(${lit(send)}).disabled`), true);
-    await page.until(`document.querySelector(${lit(send)}).textContent === ${q('terminal.sending')}`, 'Compose sending label');
-    await ack(2);
-    assert.equal(await page.eval(draft + '.value'), 'echo draft');
-    await page.eval("fixture.launchChannels.get('terminal').close()");
-    assert.equal(await page.eval(visible), false);
-    await page.eval("fixture.launchSession.showView('terminal', 7)");
-    await page.until("fixture.launchFrames.filter(({ message }) => message.t === 'open' && message.id === 7).length === 2", 'reopened terminal');
-    await opened();
-    // The two bytes the computer confirmed are not typed again.
-    assert.equal(await page.eval(draft + '.value'), 'ho draft');
-    await click(send);
-    await ack(8);
-    assert.equal(await page.eval(draft + '.value'), 'ho draft');
-    await ack(1);
-    await page.until(draft + ".value === ''", 'Compose cleared after the full paste and Enter');
-  });
+  const press = (selector) => page.eval(`document.querySelector(${lit(selector)}).click()`);
+  const ack = (bytes) => page.eval(`fixture.receive(${lit({ t: 'ack', bytes })})`);
+  await load();
+  await page.eval('fixture.holdAcks = true; fixture.openKeyboard()');
+  await press('.kb-bar .kb-action');
+  await page.send('Input.insertText', { text: 'echo draft' });
+  await page.eval(`fixture.term.input(${lit('prior')})`);
+  await press(send);
+  assert.equal(await page.eval("fixture.sent.join('')"), 'priorecho draft\r');
+  await ack(5);
+  assert.equal(await page.eval(draft + '.value'), 'echo draft');
+  assert.equal(await page.eval(`document.querySelector(${lit(send)}).disabled`), true);
+  await page.until(`document.querySelector(${lit(send)}).textContent === ${q('terminal.sending')}`, 'Compose says it is sending');
+  await ack(2);
+  assert.equal(await page.eval(draft + '.value'), 'echo draft');
+  await page.eval('fixture.loseTerminal()');
+  // The two bytes the computer confirmed are not typed again.
+  await page.until(draft + ".value === 'ho draft'", 'the rest of the draft is kept');
   assert.deepEqual(page.errors, []);
 });

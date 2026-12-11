@@ -1,10 +1,11 @@
 // The desktop's sound track, the browser's preference and its playback controls.
-import { h } from '../../dom.js';
+import { h, svg } from '../../dom.js';
+import { ICONS } from '../../ui/controls.js';
 import { store } from '../../env.js';
 import { t } from '../../i18n.js';
 import { CAPS, Control } from '../../proto.js';
 import { Progress } from '../../ui/progress.js';
-import { toolButton } from '../../ui/tool-button.js';
+import { nameTool, toolButton } from '../../ui/tool-button.js';
 
 export class Sound {
   constructor(s) {
@@ -16,9 +17,7 @@ export class Sound {
     this.attempt = 0;
     this.el = h('audio', { hidden: true });
     this.progress = new Progress(s.stack);
-    this.dot = h('span', { class: 'dot', 'aria-hidden': 'true' });
-    this.button = toolButton({ class: 'tool-clip', hidden: true, onclick: () => this.press() },
-      h('span', { class: 'tool-clip-label' }, t('tb.sound'), this.dot));
+    this.button = toolButton({ icon: ICONS.sound, hidden: true, onclick: () => this.press() });
     this.draw();
   }
 
@@ -87,9 +86,11 @@ export class Sound {
   }
 
   draw() {
-    this.dot.className = this.state ? 'dot ' + this.state : 'dot';
     this.button.setAttribute('aria-pressed', String(this.on));
-    this.button.setAttribute('aria-label', t(!this.on ? 'tb.soundOff' : this.state === 'warn' ? 'tb.soundPaused' : 'tb.soundOn'));
+    const paused = this.on && this.state === 'warn';
+    this.button.replaceChildren(svg(this.on ? ICONS.sound : ICONS.soundOff), paused ? h('span', { class: 'dot warn', 'aria-hidden': 'true' }) : '');
+    const label = t(!this.on ? 'tb.soundOff' : paused ? 'tb.soundPaused' : 'tb.soundOn');
+    nameTool(this.button, label);
   }
 
   stop() {

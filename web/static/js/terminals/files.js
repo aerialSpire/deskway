@@ -27,6 +27,7 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
   root.append(stack);
   const note = new Progress(stack);
   const views = new Map();
+  let placed;
   let active, startX, startWidth, openRequest, releaseFiles, paused;
   const fit = (w) => Math.max(240, Math.min(480, root.clientWidth / 2, w ?? 340));
   const setWidth = (w) => panel.style.setProperty('--shell-files-width', fit(w) + 'px');
@@ -63,12 +64,13 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
     let files;
     const transfers = fileTransferView(stack, { connected, update: () => files.update(), uploaded: (path) => files.uploaded(path),
       reopen: () => sync(entry), uploadManager: () => files.manager?.ready ? files.manager : undefined });
-    files = new FilesView({ device: link.device, transfers, connected, hasCap: (cap) => link.channel?.caps?.has(cap) });
+    files = new FilesView({ device: link.device, transfers, connected, hasCap: (cap) => link.channel?.caps?.has(cap),
+      onControls: () => changed() });
     const entry = { link, files, transfers };
     entry.offers = new TerminalOffers({ blocked: () => !connected(), files: () => files, device: link.device, stack, note: notify,
       here: () => link.device.here, numberFor: (wire) => link.channel.rows?.find(({ id }) => id === wire)?.number,
       openFiles: (path, options) => { const result = files.open(path, options); show(entry); return result; },
-      visible: () => active === entry });
+      visible: () => active === entry || placed === entry });
     views.set(link, entry);
     sync(entry);
     return entry;
@@ -114,11 +116,20 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
 
   function remove(entry) {
     if (active === entry) hide();
+    if (placed === entry) put(entry, null);
     entry.offers.clear();
     if (entry.link.channel?.filesClient?.uploads === entry.transfers) entry.link.channel.filesClient = undefined;
     entry.transfers.destroy();
     entry.files.destroy();
     views.delete(entry.link);
+  }
+
+  // The files tool shows the view of a computer in its own place; the panel beside a terminal gives it up.
+  function put(entry, place) {
+    if (active === entry) hide();
+    placed = place ? entry : undefined;
+    if (place) place.prepend(entry.files.el);
+    entry.files.show(!!place);
   }
 
   async function ready(entry) {
@@ -146,6 +157,8 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
       }
     },
     resume() { paused = false; },
+    put,
+    async showFolder(entry, path) { if (await ready(entry)) await entry.files.open(path); },
     // Beside terminals it is a card in their colours, alone on the page it follows the theme.
     layoutChanged,
     access: (computer) => { const link = source.link(computer); return link && view(link); },

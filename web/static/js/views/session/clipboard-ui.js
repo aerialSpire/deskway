@@ -4,19 +4,19 @@
 //
 // Public surface: button, progress (the note), update(), buildPanel(), noteSoon(), drawNote(),
 // destroy().
-import { h, openFilePicker } from '../../dom.js';
+import { h, openFilePicker, svg } from '../../dom.js';
 import { t, fmtSize, filesText } from '../../i18n.js';
 import { CAPS } from '../../proto.js';
 import { Progress, SHOW_AFTER, percent } from '../../ui/progress.js';
-import { toolButton } from '../../ui/tool-button.js';
+import { ICONS } from '../../ui/controls.js';
+import { nameTool, toolButton } from '../../ui/tool-button.js';
 
 export class ClipboardUi {
   constructor(clip, s) {
     this.clip = clip;
     this.s = s;
     this.progress = new Progress(s.stack, 'clip-note');
-    this.dot = h('span', { class: 'dot', 'aria-hidden': 'true' });
-    this.button = toolButton({ class: 'tool-clip', 'aria-pressed': 'false', onclick: () => s.toolbar.togglePanel('clip') });
+    this.button = toolButton({ icon: ICONS.clipboard, 'aria-pressed': 'false', onclick: () => s.toolbar.togglePanel('clip') });
   }
 
   // ---- the toolbar button and the panel ----
@@ -31,10 +31,9 @@ export class ClipboardUi {
     const { news, mode } = this.clip;
     const shared = mode === 'shared';
     const badge = news ? h('span', { class: 'tool-badge' }, String(news)) : null;
-    // One short word and a dot for the state, so it never wraps on a narrow toolbar.
-    this.dot.classList.toggle('ok', shared);
-    this.button.replaceChildren(h('span', { class: 'tool-clip-label' }, t('clip.name'), mode === 'here' ? null : this.dot, badge));
-    this.button.setAttribute('aria-label', t(mode === 'here' ? 'clip.name' : shared ? (news ? 'tb.clipLabelOnNew' : 'tb.clipLabelOn') : 'tb.clipLabelOff'));
+    this.button.replaceChildren(svg(ICONS.clipboard), badge ?? '');
+    this.button.toggleAttribute('data-on', shared);
+    nameTool(this.button, t(mode === 'here' ? 'clip.name' : shared ? (news ? 'tb.clipLabelOnNew' : 'tb.clipLabelOn') : 'tb.clipLabelOff'), t('clip.name'));
   }
 
   // What the computer copied, in a few words.

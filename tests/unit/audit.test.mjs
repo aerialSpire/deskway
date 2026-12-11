@@ -1,9 +1,9 @@
-// What the AI activity on a computer's page asks the computer for (web/static/js/views/audit-query.js).
+// What the AI tool's record asks computers for (web/static/js/workspace/ai/record-query.js), and how their answers become one list (record-pages.js).
 //
 //   node --test tests/unit/audit.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PER_PAGE, auditQuery } from '../../web/static/js/views/audit-query.js';
+import { PER_PAGE, auditQuery } from '../../web/static/js/workspace/ai/record-query.js';
 
 const DAY = 86400;
 

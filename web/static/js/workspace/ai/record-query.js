@@ -1,4 +1,4 @@
-// What the AI activity on a computer's page asks for (views/audit.js), from what the person
+// What the AI tool's record asks a computer for (record.js), from what the person
 // chose: a time range, an AI client, a tool, failures only, and the page. Kept apart from the
 // view so it is plain to test.
 //

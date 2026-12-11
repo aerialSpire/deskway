@@ -5,11 +5,12 @@
 //
 // Public surface: direct, modeBtn (touch screens only), down(e), move(e), up(e, cancelled),
 // reset(), stopInertia(), toggleMode(), syncMode().
-import { h } from '../../dom.js';
+import { h, svg } from '../../dom.js';
+import { ICONS } from '../../ui/controls.js';
 import { store, buzz, HAS_TOUCH } from '../../env.js';
 import { t } from '../../i18n.js';
 import { Control } from '../../proto.js';
-import { toolButton } from '../../ui/tool-button.js';
+import { nameTool, toolButton } from '../../ui/tool-button.js';
 
 const ZOOM_MAX = 6;
 
@@ -18,7 +19,7 @@ export class Touch {
     this.s = s;
     this.touches = new Map();
     this.direct = store.get('deskway.touch') === 'direct';
-    this.modeBtn = HAS_TOUCH ? toolButton({ 'aria-label': t('tb.modeLabel'), onclick: () => this.toggleMode() }) : null;
+    this.modeBtn = HAS_TOUCH ? toolButton({ icon: ICONS.trackpad, onclick: () => this.toggleMode() }) : null;
   }
 
   toggleMode() {
@@ -29,8 +30,8 @@ export class Touch {
 
   syncMode() {
     if (!this.modeBtn) return;
-    this.modeBtn.textContent = this.direct ? t('tb.direct') : t('tb.trackpad');
-    this.modeBtn.title = this.direct ? t('tb.directTip') : t('tb.trackpadTip');
+    this.modeBtn.replaceChildren(svg(this.direct ? ICONS.touchDirect : ICONS.trackpad));
+    nameTool(this.modeBtn, t('tb.modeLabel'), t(this.direct ? 'tb.direct' : 'tb.trackpad'));
     this.s.pointer.draw();
   }
 

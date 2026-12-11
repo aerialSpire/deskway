@@ -1,6 +1,6 @@
 // Each computer in a window of its own, when this device chose so (My devices: Each computer in its
 // own window; off unless turned on). A computer's window is this page opened with ?computer=<id>: it
-// shows that computer and takes it over as it opens (takeover.js). Pressing a computer
+// opens the workspace on that computer alone (workspace/open.js). Opening a computer's desktop
 // elsewhere brings its window to the front when it is open, else opens it. The windows of this
 // browser find each other over a BroadcastChannel: each computer's window says it is there, and
 // answers when asked to come to the front.
@@ -15,15 +15,6 @@ const query = new URLSearchParams(location.search);
 export const ownComputer = query.get('computer');
 export const ownTerminals = query.has('terminals');
 const ownWindow = ownComputer ? 'computer:' + ownComputer : ownTerminals ? 'terminals' : null;
-
-// Only a launch from this tab has a Deskway page to return to. Keep the mark across reloads.
-const launchKey = 'deskway.window-launch';
-const destination = tabStore.get(launchKey);
-if (destination !== null) {
-  tabStore.remove(launchKey);
-  if (destination === location.href) history.replaceState({ ...history.state, sameWindow: true }, '');
-}
-export const sameWindowEntry = () => history.state?.sameWindow === true;
 
 const channel = 'BroadcastChannel' in window ? new BroadcastChannel('deskway.windows') : null;
 // Windows this page opened, by computer: brought to the front directly.
@@ -73,21 +64,9 @@ export function openComputerWindow(d, { view = 'desktop', target, refused } = {}
   return present({ id: 'computer:' + d.id, name: d.name, url, view, target, refused });
 }
 
-export function openTerminalWindow() {
-  const url = pageUrl();
-  url.search = '?terminals';
-  present({ id: 'terminals', name: t('terminal.label'), url, refused: () => openHere(url) });
-}
-
 export const pageUrl = () => new URL(location.pathname, location.origin);
 
-function openHere(url) {
-  tabStore.set(launchKey, url.href);
-  location.assign(url);
-}
-
 function present({ id, name, url, view, target, refused }) {
-  if (singleWindowApp()) { openHere(url); return true; }
   const front = () => channel?.postMessage({ t: 'front', id, view, target });
   const launch = () => {
     const openedWindow = window.open(url.href, 'deskway-' + id);
