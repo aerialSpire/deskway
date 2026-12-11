@@ -572,7 +572,7 @@ test('the shared transfer and clipboard stack ends above the keyboard', { timeou
     const { toolbar, device } = fixture.launchSession;
     toolbar.isFull = true;
     toolbar.applyFull();
-    toolbar.showAi({ ...device, ai: { name: 'Fixture AI' } });
+    toolbar.showAi({ ...device, ai: { sessions: [{ name: 'Fixture AI', since: 1 }] } });
   })()`);
   assert.equal(await page.eval("fixture.launchSession.toolbar.el.classList.contains('shown')"), false);
   assert.equal(await page.eval(belowToolbar), true, 'the Files stack stays below the added AI row');

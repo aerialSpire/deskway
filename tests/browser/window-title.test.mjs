@@ -4,6 +4,7 @@ import { LANGS, lit, WEB_TEXTS } from '../e2e/harness.mjs';
 import { activate, capture, emulateTitleBar, insets, launch } from './harness.mjs';
 
 const widths = [1280, 760, 420];
+const ai = ['Claude', 'Codex', 'Cursor', 'Assistant'].map((name, i) => ({ name, since: i + 1 }));
 const waitForLayout = (page) => page.eval('document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))))');
 const selectOverlay = (page, enabled) => page.eval(`testOverlay.matches = ${lit(enabled)}; testOverlay.dispatchEvent(new Event('change'))`);
 
@@ -47,7 +48,7 @@ async function openSession(page) {
   await page.eval(`(() => {
     const s = fixture.launchSession;
     s.toolbar.route('direct', true, 12);
-    s.toolbar.showAi({ ...s.device, ai: { name: 'Claude' } });
+    s.toolbar.showAi({ ...s.device, ai: { sessions: ${lit(ai)} } });
     s.desktop.sound.button.hidden = false;
     const badge = document.createElement('span');
     badge.className = 'tool-badge';
@@ -126,7 +127,47 @@ for (const lang of LANGS) {
     await waitForLayout(page);
     await rowsFit(page, '.topbar .title-row');
     await capture(page, `window-title-approval-${lang}`);
+    const words = (key, values) => WEB_TEXTS[lang][key].replace(/\{(\w+)\}/g, (_, k) => values[k]);
+    const names = [
+      '', ai[0].name, words('ai.names.two', { name: ai[0].name, other: ai[1].name }),
+      words('ai.names.more', { name: ai[0].name, n: 3 }),
+    ];
+    for (const [i, count] of [0, 1, 2, 4].entries()) {
+      const sessions = ai.slice(0, count);
+      const device = { id: 'desk', name: 'Studio workstation', online: true, ai: { sessions } };
+      await page.eval(`fixture.showDevices(${lit([device])})`);
+      const [text, title] = await page.eval(`(() => {
+        const presence = document.querySelector('.card .presence');
+        return [presence.textContent, presence.title];
+      })()`);
+      assert.equal(title, sessions.map(({ name }) => name).join('\n'));
+      assert.equal(text, count
+        ? WEB_TEXTS[lang]['status.online'] + ' · ' + words(count === 1 ? 'status.aiUsing' : 'status.aiUsingMany', { name: names[i] })
+        : WEB_TEXTS[lang]['status.online']);
+    }
     await openSession(page);
+    const update = (sessions) => page.eval(`(() => {
+      const { toolbar, device } = fixture.launchSession;
+      const notes = [];
+      const original = toolbar.s.note;
+      toolbar.s.note = (text) => notes.push(text);
+      try {
+        toolbar.showAi({ ...device, ai: { sessions: ${lit(sessions)} } });
+      } finally {
+        toolbar.s.note = original;
+      }
+      return { notes, hidden: toolbar.aiLine.hidden, title: toolbar.aiText.title, text: toolbar.aiText.textContent };
+    })()`);
+    for (const [i, count] of [0, 1, 2, 4].entries()) {
+      const sessions = ai.slice(0, count);
+      const got = await update(sessions);
+      assert.equal(got.hidden, count === 0);
+      assert.equal(got.text, count ? words(count === 1 ? 'tb.aiAlso' : 'tb.aiAlsoMany', { name: names[i] }) : '');
+      assert.equal(got.title, sessions.map(({ name }) => name).join('\n'));
+      const previous = [4, 0, 1, 2][i];
+      assert.deepEqual(got.notes, (count < previous ? ai.slice(count, previous) : ai.slice(previous, count))
+        .map(({ name }) => words(count < previous ? 'tb.aiStopped' : 'tb.aiStarted', { name })));
+    }
     assert.equal(await page.eval('fixture.launchSession.root.dataset.layout'), 'landscape');
     for (const layout of ['landscape', 'portrait']) {
       if (layout === 'portrait') await activate(page, '[data-layout-switch]');
