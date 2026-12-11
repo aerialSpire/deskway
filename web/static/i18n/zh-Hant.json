@@ -687,6 +687,7 @@
   "pad.scrollHint": "（上下滑）",
   "pad.scrollLabel": "上下滑動來捲動",
   "clip.name": "剪貼簿",
+  "clip.here": "你正在使用這台電腦，瀏覽器和受控桌面使用同一個剪貼簿。",
   "clip.share": "與這台電腦共用剪貼簿",
   "clip.shareText": "一端複製的文字可在另一端貼上；圖片和檔案在此取用，貼上時才傳輸。",
   "clip.fromRemote": "從遠端取",

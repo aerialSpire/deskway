@@ -6,6 +6,7 @@ import { spinner } from '../../ui/controls.js';
 import { singleWindowApp, store } from '../../env.js';
 import { t } from '../../i18n.js';
 import { CAPS, Control } from '../../proto.js';
+import { observeDevices, state } from '../../state.js';
 import { dialog } from '../page-dialogs.js';
 import { Connection, supportsUnified } from '../../session/connection.js';
 import { connectionDeps } from '../../session/connection-deps.js';
@@ -73,6 +74,7 @@ export class Session {
     this.keyboard.bind();
     this.bindPage();
     this.desktop?.bind();
+    if (this.clip) this.unobserveDevices = observeDevices(() => this.clip.updateSharing());
     this.workspace?.bind();
     if (!this.stage.hidden) this.stage.focus();
     this.toolbar.show();
@@ -178,6 +180,8 @@ export class Session {
 
   // ---- for the session's parts ----
 
+  get here() { return !!state.devices.find(({ id }) => id === this.device.id)?.here; }
+
   get connected() { return this.connection?.state === 'active' && this.channelOpen; }
 
   get channelOpen() { return this.inputChannel?.readyState === 'open'; }
@@ -206,6 +210,7 @@ export class Session {
     const el = noteCard(passive ? 'passive' : '', text);
     this.stack.append(el);
     setTimeout(() => el.remove(), ms);
+    return el;
   }
 
   // ---- what the connection says ----
@@ -462,6 +467,7 @@ export class Session {
       return;
     }
     this.closed = true;
+    this.unobserveDevices?.();
     clearTimeout(this.firstContentTimer);
     this.connectionStats.stop();
     clearTimeout(this.flashTimer);

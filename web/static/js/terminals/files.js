@@ -66,6 +66,7 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
     files = new FilesView({ device: link.device, transfers, connected, hasCap: (cap) => link.channel?.caps?.has(cap) });
     const entry = { link, files, transfers };
     entry.offers = new TerminalOffers({ blocked: () => !connected(), files: () => files, device: link.device, stack, note: notify,
+      here: () => link.device.here,
       openFiles: (path, options) => { const result = files.open(path, options); show(entry); return result; },
       visible: () => active === entry });
     views.set(link, entry);

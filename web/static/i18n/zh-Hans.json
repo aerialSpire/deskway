@@ -687,6 +687,7 @@
   "pad.scrollHint": "（上下滑）",
   "pad.scrollLabel": "上下滑动来滚动",
   "clip.name": "剪贴板",
+  "clip.here": "你正在使用这台电脑，浏览器和受控桌面用的是同一个剪贴板。",
   "clip.share": "与这台电脑共享剪贴板",
   "clip.shareText": "一端复制的文字可在另一端粘贴；图片和文件在此领取，粘贴时才传输。",
   "clip.fromRemote": "从远程取",

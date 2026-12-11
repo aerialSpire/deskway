@@ -687,6 +687,7 @@
   "pad.scrollHint": "↕",
   "pad.scrollLabel": "Drag up or down to scroll",
   "clip.name": "Clipboard",
+  "clip.here": "This is the computer you’re using, so both sides use the same clipboard.",
   "clip.share": "Share the clipboard with this computer",
   "clip.shareText": "Text copied on one side can be pasted on the other. Images and files wait here and transfer only when pasted.",
   "clip.fromRemote": "From the remote computer",

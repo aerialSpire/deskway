@@ -295,7 +295,6 @@ export function mountTerminals({ account, observe, deps }) {
       text.textContent = t('terminal.computerAway', { name: link.device.name });
       return locked || away;
     },
-    // A program on another computer asks before it writes to this device's clipboard.
     programCopy: ({ terminal }, text) => files.clipboardOffer(terminal.link, terminal.number, text),
     paneTree: portrait.paneTree,
     chooseTerminal(pane) {

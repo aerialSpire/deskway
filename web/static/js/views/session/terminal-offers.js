@@ -1,13 +1,13 @@
 import { fileErrorText } from '../file-error.js';
 import { shownError } from '../../ui/dialogs.js';
 import { validate } from '../../proto.js';
-import { h } from '../../dom.js';
+import { copyText, h } from '../../dom.js';
 import { fmtSize, t } from '../../i18n.js';
 import { Progress } from '../../ui/progress.js';
 
 export class TerminalOffers {
-  constructor({ blocked, files, openFiles, visible, device, stack, note }) {
-    Object.assign(this, { blocked, files, openFiles, visible, device, stack, note });
+  constructor({ blocked, files, openFiles, visible, device, here, stack, note }) {
+    Object.assign(this, { blocked, files, openFiles, visible, device, here, stack, note });
     this.fileOffers = new Set();
     this.scope = new AbortController();
     this.clipboardNote = new Progress(stack, 'clip-note');
@@ -61,20 +61,24 @@ export class TerminalOffers {
     }
   }
 
-  terminalClipboard(id, text) {
+  async terminalClipboard(id, text) {
     if (this.blocked()) return;
     const { signal } = this.scope;
     const close = () => this.clipboardNote.remove();
+    const offer = this.clipboardOffer = Symbol();
+    if (this.here()) {
+      close();
+      if (await copyText(text) || signal.aborted || this.blocked() || this.clipboardOffer !== offer) return;
+    }
     const preview = Array.from(text.slice(0, 240)).slice(0, 120).join('');
     const detail = preview + (preview.length < text.length ? '…' : '');
     this.clipboardNote.draw({ label: t('terminal.clipboardOffer', { id }), detail, wrap: true,
       actions: [{ text: t('common.copy'), accent: true, run: async () => {
         if (signal.aborted || this.blocked()) return;
-        try {
-          const card = this.clipboardNote.el.firstChild;
-          await navigator.clipboard.writeText(text);
+        const card = this.clipboardNote.el.firstChild;
+        if (await copyText(text)) {
           if (this.clipboardNote.el?.firstChild === card) close();
-        } catch { if (!signal.aborted) this.note(t('clip.denied')); }
+        } else if (!signal.aborted) this.note(t('clip.denied'));
       } }], close: { label: t('common.close'), run: close } });
   }
 

@@ -28,12 +28,13 @@ export class ClipboardUi {
   }
 
   syncButton() {
-    const { news, share } = this.clip;
+    const { news, mode } = this.clip;
+    const shared = mode === 'shared';
     const badge = news ? h('span', { class: 'tool-badge' }, String(news)) : null;
     // One short word and a dot for the state, so it never wraps on a narrow toolbar.
-    this.dot.classList.toggle('ok', share);
-    this.button.replaceChildren(h('span', { class: 'tool-clip-label' }, t('clip.name'), this.dot, badge));
-    this.button.setAttribute('aria-label', t(share ? (news ? 'tb.clipLabelOnNew' : 'tb.clipLabelOn') : 'tb.clipLabelOff'));
+    this.dot.classList.toggle('ok', shared);
+    this.button.replaceChildren(h('span', { class: 'tool-clip-label' }, t('clip.name'), mode === 'here' ? null : this.dot, badge));
+    this.button.setAttribute('aria-label', t(mode === 'here' ? 'clip.name' : shared ? (news ? 'tb.clipLabelOnNew' : 'tb.clipLabelOn') : 'tb.clipLabelOff'));
   }
 
   // What the computer copied, in a few words.
@@ -50,7 +51,7 @@ export class ClipboardUi {
     return picker;
   }
 
-  buildPanel() {
+  sharingControls() {
     const clip = this.clip;
     const rc = clip.remote;
     const sw = h('button', { class: 'switch', role: 'switch', 'aria-checked': String(!!clip.share), 'aria-label': t('clip.share'), onclick: () => clip.toggleShare() }, h('span'));
@@ -64,16 +65,19 @@ export class ClipboardUi {
         h('span', { class: 'clip-desc' }, this.describe(rc)),
         rc.files && !rc.files.length ? null : h('button', { class: 'btn compact', onclick: () => clip.take() }, t('clip.take')));
     }
+    return [h('div', { class: 'clip-share' },
+        h('div', {}, h('div', { class: 'clip-title' }, t('clip.share')),
+          h('div', { class: 'clip-quiet' }, t('clip.shareText'))),
+        sw),
+      h('div', { class: 'clip-section' }, h('div', { class: 'clip-label' }, t('clip.fromRemote')), from)];
+  }
+
+  buildPanel() {
     const picker = this.filePicker();
-    // Only what the computer says it can do: the shared clipboard, sending files.
     const shared = this.s.hasCap(CAPS.DESK);
     const files = this.s.hasCap(CAPS.INPUT);
     return h('div', { class: 'panel clip' },
-      shared ? h('div', { class: 'clip-share' },
-        h('div', {}, h('div', { class: 'clip-title' }, t('clip.share')),
-          h('div', { class: 'clip-quiet' }, t('clip.shareText'))),
-        sw) : null,
-      shared ? h('div', { class: 'clip-section' }, h('div', { class: 'clip-label' }, t('clip.fromRemote')), from) : null,
+      shared ? this.clip.mode === 'here' ? h('p', { class: 'clip-quiet' }, t('clip.here')) : this.sharingControls() : null,
       files ? h('div', { class: 'clip-section' }, h('div', { class: 'clip-label' }, t('clip.toRemote')),
         h('p', { class: 'clip-quiet' }, t('clip.filesHint')),
         h('div', { class: 'clip-actions' },
@@ -106,7 +110,7 @@ export class ClipboardUi {
 
   drawNote() {
     const clip = this.clip;
-    if (!clip.share) { this.progress.remove(); return; }
+    if (clip.mode !== 'shared') { this.progress.remove(); return; }
     const job = clip.serving || clip.fetching.values().next().value;
     if (!job || performance.now() - job.started < SHOW_AFTER) {
       this.drawOffer(this.s.hasCap(CAPS.INPUT) ? clip.offer : null);
