@@ -870,7 +870,6 @@ dialog.dialog::backdrop { background: var(--scrim); }
   position: absolute; z-index: 8; top: env(safe-area-inset-top); left: 50%; width: 64px; height: var(--s4); transform: translateX(-50%);
   padding: 0; border: 0; border-radius: 0 0 var(--r-box) var(--r-box); background: var(--dark-key-down); cursor: pointer;
 }
-.toolbar-tab > svg { display: block; width: var(--s4); height: var(--s4); margin: auto; }
 /* The bar or its tab: never both. */
 .shown + .toolbar-tab { visibility: hidden; }
 :where(:root:not([data-touch])) .toolbar-tab:hover { background: var(--dark-quiet); }

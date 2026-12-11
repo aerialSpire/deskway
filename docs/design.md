@@ -67,8 +67,8 @@ Both emulators disable ligatures. Local CJK fonts keep the 140 MB CJK variant ou
 ## Deskway mark
 
 `host/src/icon.rs` draws a phone 170 units wide and 300 tall with 32-unit corners. A round
-lens with a 150-unit radius sits on the phone's right edge. Title bars, setup, the floating
-toolbar tab and the launch cover use the bare mark with three flat colours in both appearances.
+lens with a 150-unit radius sits on the phone's right edge. Title bars and setup
+use the bare mark with three flat colours in both appearances. The launch cover shows the controller tile.
 
 Aurora is the controller tile and README logo. Night is the dark host tile for Windows and
 macOS. Both use flat fills at the smallest sizes, heavier rims at intermediate sizes and

@@ -59,7 +59,7 @@ html[data-own-launch] #own-launch {
   padding: var(--s4); background: var(--screen); color: var(--dark-ink);
 }
 .own-launch-message { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 100%; justify-items: center; gap: var(--s2); text-align: center; }
-.own-launch-message > svg { width: var(--s12); height: var(--s12); margin-bottom: var(--s2); }
+.own-launch-message img { width: var(--s12); height: var(--s12); margin-bottom: var(--s2); }
 .own-launch-name {
   max-width: 100%; min-height: 1lh; font-size: var(--fs-subtitle); font-weight: 600;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -618,8 +618,10 @@ body:has(.topbar.window-caption) { background: var(--frame); }
    input method composes shows in it, as a dark note. */
 .text-box { position: absolute; left: 0; top: 0; z-index: 6; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; overflow: hidden; white-space: pre; pointer-events: none; font-size: var(--fs-subtitle); }
 .text-box.composing {
-  width: 16em; height: auto; padding: var(--s1) var(--s2); opacity: 1;
-  border-radius: var(--r-box); background: var(--dark); color: var(--dark-ink); box-shadow: var(--shadow-float); outline: none;
+  /* Long text scrolls across its padding but not across a border, so the room around it is one. */
+  width: calc(16em + 2 * var(--s4)); height: auto; opacity: 1;
+  border: solid transparent; border-width: calc(var(--s1) * 3 / 2) var(--s4);
+  border-radius: var(--r-capsule); background: var(--dark); color: var(--dark-ink); box-shadow: var(--shadow-float); outline: none;
 }
 
 /* Notes sit below the toolbar or its tab and end above the keyboard. */
@@ -666,8 +668,7 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .toolbar.shown { transform: translate(-50%, 0); visibility: visible; transition: transform .18s ease; }
 /* An AI client controlling the computer too: the tab grows to say who, in the accent, always in sight. */
 .toolbar-tab.ai { width: auto; max-width: 70vw; height: auto; min-height: var(--s4); padding: var(--s1) var(--s3); background: var(--accent-on-dark); color: var(--dark-ink); font-size: var(--fs-caption); line-height: var(--lh-title); }
-.toolbar-tab.ai > svg { display: none; }
-.toolbar-tab.ai .tab-ai { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toolbar-tab .tab-ai { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 :where(:root:not([data-touch])) .toolbar-tab.ai:hover { background: var(--accent-on-dark); filter: brightness(1.08); }
 .session[data-window-title] { background: var(--frame); }
 .session[data-window-title] > :is(.stage, .files-surface) { margin: 0 1px 1px; border-radius: var(--r-box); width: auto; }

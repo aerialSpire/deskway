@@ -372,11 +372,18 @@ fn glass(mark: &mut Layer, theme: &Theme, weight: f32) {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum TileStyle { Rounded, FullBleed, Menu }
+enum TileStyle {
+    Rounded,
+    /// The system rounds the corners itself.
+    FullBleed,
+    /// Android may crop to a centred circle with a radius of 40 % of the side: the mark stays inside.
+    Maskable,
+    Menu,
+}
 
 fn tile(view: View, theme: &Theme, style: TileStyle) -> Layer {
     let size = 512.0 / view.step;
-    let full = style == TileStyle::FullBleed;
+    let full = matches!(style, TileStyle::FullBleed | TileStyle::Maskable);
     let small = size <= 24.0 || style == TileStyle::Menu;
     let mid = size <= 48.0;
     let weight = if mid { 1.7 } else { 1.0 };
@@ -385,7 +392,7 @@ fn tile(view: View, theme: &Theme, style: TileStyle) -> Layer {
     field.blurred(60., 1., |l| lights(l, theme.lights));
     if !full { field.clip(|p| TILE.distance(p)); }
 
-    let scale = if full { 0.9 } else if small { 1.36 } else if mid { 1.3 } else { 1.22 };
+    let scale = if style == TileStyle::Maskable { 0.9 } else if small { 1.36 } else if mid { 1.3 } else { 1.22 };
     let mut mark = Layer::new(view.zoom(scale));
     if small {
         let [phone, lens, overlap] = theme.flat.map(|color| Pixel::color(color, 1.).0);
@@ -569,7 +576,7 @@ mod tests {
         for (name, size, layer) in [
             ("web/static/icons/icon-192.png", 192, tile(View::new(192), &AURORA, TileStyle::Rounded)),
             ("web/static/icons/icon-512.png", 512, tile(View::new(512), &AURORA, TileStyle::Rounded)),
-            ("web/static/icons/maskable-512.png", 512, tile(View::new(512), &AURORA, TileStyle::FullBleed)),
+            ("web/static/icons/maskable-512.png", 512, tile(View::new(512), &AURORA, TileStyle::Maskable)),
             ("web/static/icons/apple-touch-icon.png", 180, tile(View::new(180), &AURORA, TileStyle::FullBleed)),
             ("web/static/icons/terminal-192.png", 192, terminal_tile(View::new(192), &AURORA)),
             ("docs/images/logo.png", 256, tile(View::new(256), &AURORA, TileStyle::Rounded)),
