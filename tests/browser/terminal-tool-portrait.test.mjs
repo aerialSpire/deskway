@@ -245,6 +245,26 @@ test('portrait shows a taken terminal, takes it, and ends it after confirmation'
   await page.until('controllerShell.events.some(([, event]) => event.t === "end-terminal" && event.id === 1)', 'end reaches the host');
 });
 
+test('taking a terminal shows how opening goes before the computer answers', { timeout: 60000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  for (const portrait of [true, false]) {
+    await page.metrics(portrait ? 390 : 1100, portrait ? 844 : 700, portrait, 1);
+    await loadTerminalTool('en', { portrait, example: 'timeout' });
+    const row = portrait ? '.terminal-portrait-row .list-row' : '.group-sidebar-terminal';
+    await page.until(visible(row), 'terminal rows');
+    await page.eval('controllerShell.take("first", 1)');
+    await page.clickText(row, 'Build');
+    const taken = '.pane.focused .pane-taken';
+    await page.until(visible(taken + ' button'), 'taken overlay');
+    await activate(page, taken + ' button');
+    await activate(page, '#confirm-action');
+    const state = () => page.eval(`[document.querySelector(${lit(taken)}).hidden, !!document.querySelector('.pane.focused .terminal-opening .spinner')]`);
+    assert.deepEqual(await state(), [true, true], 'the confirmation leads straight to the opening notice');
+    await page.eval('controllerShell.list("first")');
+    assert.deepEqual(await state(), [true, true], 'an older list does not bring the question back');
+  }
+});
+
 test('portrait has no horizontal overflow at 360 px in all three languages', { timeout: 60000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   for (const lang of LANGS) {

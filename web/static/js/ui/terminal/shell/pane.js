@@ -211,7 +211,17 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     return pane;
   }
 
+  // Someone else's terminal is covered until this pane starts to take it: from then on the pane shows how
+  // opening goes. The list that names the new holder follows later.
+  function showHolder(pane) {
+    const phase = pane.terminal.openingPhase;
+    const held = !!pane.heldElsewhere && (!phase || phase === 'failed');
+    pane.screen.inert = held || !!pane.blocked;
+    pane.overlay.hidden = !held || !!pane.blocked;
+  }
+
   function updateNotices(pane) {
+    showHolder(pane);
     if (pane.opening) {
       pane.screen.classList.toggle('replaying', !!pane.terminal.openingPhase);
       if (!pane.opening.show(pane.terminal)) pane.opening.hide();
@@ -249,11 +259,11 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
 
   function update(pane, row, visible) {
     pane.el.dataset.paneId = pane.id;
-    const blocked = env.updatePane?.(pane, row);
-    const taken = !!busy(row);
-    const regained = pane.screen.inert && !taken && !blocked;
-    pane.screen.inert = taken || !!blocked;
-    pane.overlay.hidden = !taken || !!blocked;
+    const unavailable = pane.heldElsewhere || pane.blocked;
+    pane.blocked = env.updatePane?.(pane, row);
+    pane.heldElsewhere = busy(row);
+    const regained = unavailable && !pane.heldElsewhere && !pane.blocked;
+    showHolder(pane);
     pane.who.textContent = row ? t('terminal.window_using', { device: row.name, id: row.number }) : '';
     pane.button.textContent = t('terminal.window_take');
     if (pane.touch) {
