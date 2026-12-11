@@ -402,9 +402,9 @@ control hellos, a row may also include `shell`, the display name assigned to tha
 
 Each row has a `group` ID. An entire revision carries the ordered definitions
 `{id, name, kind, color?, directory?}`, including empty custom groups. Custom groups appear first,
-then workspace groups by name. A workspace group takes its name from its launch folder.
-The controller receives workspace IDs and names. Only local pane status includes the launch
-folder paths for workspace groups. Group definitions, notifications and plugin states stay off
+then workspace groups by name. A workspace group takes its name from the folder it represents.
+The controller receives workspace IDs and names. Only local pane status includes the folder paths
+for workspace groups. Group definitions, notifications and plugin states stay off
 signaling. A row can include `notice{text, at}` and `status{state, plugin}`. The latter is present
 for the `working`, `waiting` and `done` states of a [terminal status rule](terminal-status-rules.md).
 The controller and Shell use `last_output` with their own saved timestamps to mark unseen output.
@@ -429,15 +429,17 @@ When **New group…** is chosen from a terminal's **Move to group** submenu, the
 client sends the terminal ID with `create` so the host creates the group and assigns the terminal
 in the same operation.
 
-For a terminal assignment, `id` is a custom group or the terminal's default launch-folder group.
+For a terminal assignment, `id` is a custom group or the terminal's current folder group.
 Assigning within the same group reorders the terminal. The
 optional `before` names a different live terminal in the destination. Omitting it appends to that
 group. An invalid anchor or another folder group is refused. `unassign` returns a terminal from a
-custom group to its launch-folder group. A folder assignment moves terminals from that launch
-folder to a custom group and takes no position.
+custom group to its current folder group and overrides that folder's rule until the terminal
+changes folders. A folder assignment routes terminals in that folder to a custom group and takes
+no position. An explicit custom assignment follows the terminal across folder changes.
 
 The host saves group order with its group settings and publishes the same member order in the
-authenticated terminal list and local pane status. Newly opened terminals follow saved members.
+authenticated terminal list and local pane status. Newly opened and newly arriving terminals follow
+existing members in the destination group.
 Positions refer to live PTYs and are removed when those terminals end. The lightweight signaling
 status keeps its departure order for returning to a recent terminal.
 
@@ -573,8 +575,8 @@ without displacing the current holder.
 An `open{new:true, group}` or local `bind{id:null, group}` asks the host to start a shell in that
 group. A workspace group starts in its folder. A custom group starts in its saved folder if set,
 otherwise it uses the last used directory. The list reports the current group in `group` and the
-folder where the PTY was launched in `workspace_group`, as group IDs. The launch-folder ID is
-fixed for the terminal’s lifetime.
+current folder group in `workspace_group`. The registry initializes the folder from the PTY's
+actual starting directory and updates it from valid local directory reports in the PTY output.
 A local `focus` clears the notification and bell on its bound pane.
 
 The local terminal window uses the same messages and byte credit over a persistent TerminalPane link per

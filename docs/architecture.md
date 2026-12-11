@@ -69,9 +69,12 @@ either orientation. Browser Back dismisses one overlay or page at a time through
 
 `session/terminal-stream.js` opens a terminal over either workspace connection when its pane
 or page first appears. The terminal lists render from the computer's snapshots, including
-activity and output time. The registry records each terminal's launch folder and assigns its
-group before publishing the first snapshot. A launch that falls back to the user’s home folder
-uses that folder’s group. The live working directory can change independently. The stream requests 80 KiB of history, requests the retained history
+activity and output time. The registry starts each terminal's workspace at the actual launch
+folder. Valid local directory reports from the PTY update the normalized workspace and its folder
+rule. An explicit custom group follows the terminal, and an exception to a folder rule ends when
+the terminal changes folders. A terminal that changes groups joins after existing members. The
+registry publishes the change through the same terminal presentation as a group edit and saves
+only changes to saved positions. The stream requests 80 KiB of history, requests the retained history
 when asked, and reopens the same shell after readmission. A shown landscape pane keeps its
 attachment until closed. Returning from a portrait terminal page puts that terminal back.
 Workspace control requests time out after 30 seconds. Shell settings show a failure when a
