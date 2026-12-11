@@ -386,7 +386,7 @@ test('the portrait switcher orders terminals by selection and opens a terminal i
   await page.metrics(390, 280, true);
   await page.until(`(() => {
     const list = document.querySelector(${lit(menu)});
-    return list.scrollHeight > list.clientHeight;
+    return list.scrollHeight > list.clientHeight && list.getBoundingClientRect().bottom <= innerHeight;
   })()`, 'switcher scrolls in the reduced viewport');
   const footerTop = `document.querySelector(${lit(menu + ' .terminal-portrait-switch-footer')}).getBoundingClientRect().top`;
   const position = await page.eval(footerTop);

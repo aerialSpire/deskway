@@ -172,10 +172,12 @@ impl Role for Browser {
         }
     }
 
+    #[cfg(desktop_host)]
     fn terminal_url_result(&mut self, cx: &mut Cx, seq: u32, ok: bool) {
         if let Some(workspace) = &mut self.workspace { workspace.terminal_url_result(cx, seq, ok); }
     }
 
+    #[cfg(desktop_host)]
     fn workspace_unlock_result(&mut self, result: Control) {
         if let Some(workspace) = &mut self.workspace { workspace.workspace_unlock_result(result); }
     }
