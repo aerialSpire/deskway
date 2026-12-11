@@ -37,7 +37,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
 
 ## Versions and capabilities
 
-- **Protocol 15, in lockstep.** The server requires the current version on both signaling
+- **Protocol 16, in lockstep.** The server requires the current version on both signaling
   sockets, the host requires it during session negotiation, and the web client comes from the
   server. No peer carries code for another protocol version: no fallback, no compatibility
   field, no migration. A change an older peer cannot follow raises the protocol version, and
@@ -173,7 +173,7 @@ host                       server (restarted)                 browser
   |<------- restart{S, epoch, sdp} -------|<-- restart{S, ...} ----|  (only if ICE needs it)
 ```
 
-- A host's `status` names the desk session in `holder`, the AI session in `ai_session`, and
+- A host's `status` names the desk session in `holder`, AI sessions in `ai_sessions`, and
   data-only browser sessions in `workspaces`. Each holder gives the session ID, device credential,
   device name, account and establishment state. The host sends status after each connect and
   when its status changes. The server keeps the session records (`internal/server/sessions.go`).
@@ -686,7 +686,7 @@ Clipboard reads and requests in replay history are ignored.
 ## AI sessions
 
 An AI client's `deskway` connects the same way a browser does (challenge, signed offer with
-`auth.k = "dk"`, signed answer, epochs and restarts), with the differences listed below. The
+`auth.k = "ai-v3"`, signed answer, epochs and restarts), with the differences listed below. The
 design is described in [architecture.md](architecture.md), "AI control".
 
 - **Channels.** There is no media track and no bandwidth estimation. `control` carries `hello`
@@ -696,25 +696,24 @@ design is described in [architecture.md](architecture.md), "AI control".
   channels are opened by the AI side during the session. Each carries one TCP connection to that
   loopback port of the computer and is accepted only for a port that this session's `tunnel`
   call allowed.
-- **Admission on the AI seat.** The same AI device always replaces its own session, whether or
-  not that session was established. Any other AI device gets `bye{busy}`, and an offer with
-  media or with `force` is refused as `forbidden`. A person's session on the desk seat is not
-  affected. AI offers use the current grant and a fresh nonce.
-- **Reasons.** `ai_off` means AI is not allowed on this computer or has been stopped at the
-  computer (`computer_info` and the device list say which). `idle` means no tool call was
-  awaiting its reply and no `tools/call`, tool reply or tunnel traffic had passed for
-  10 minutes. The proxy connects again on the next call.
-- **Status.** The host's `status` names the AI holder in `ai_session` and its state in
-  `ai_state` (`off | on | stopped`). The device list uses `controller` for the desk seat
-  and `ai` (`AiView`: the
-  state, whether administrator rights are allowed, and the client using it) and `tools`, the
-  computer's tool names from its hello.
-- **MCP.** The computer answers `tools/list`, `tools/call` and `ping`. The proxy itself answers
-  `initialize` and the tool list for the MCP client, from `proto/tools.json`. Tool errors carry
-  a code the AI client can act on (for example `ai_off`, `busy`, `secure_desktop`,
-  `no_user_session`, `view_only`, `invalid_args`, `unsupported`, `too_large`, `elevation_off`),
-  together with what happened and what to do next (`mcp::gate::ToolError`). When a link
-  ends, the error for a sent, unanswered call says that the call may have taken effect.
+- **Admission.** A host admits eight AI sessions, including sessions still connecting. The
+  same device replaces its own session even at capacity. A ninth AI device gets `bye{full}`.
+  Offers with media or `force` get `forbidden`. AI offers use the current grant and a fresh nonce.
+- **Reasons.** `ai_off` means AI is disabled or was stopped at the computer. `idle` means no
+  call was awaiting its reply and no tool call, reply or tunnel traffic passed for 10 minutes.
+  The proxy connects again on the next call.
+- **Status.** The host sends `ai_sessions` (a list of holders) and `ai_state`
+  (`off | on | stopped`). The server validates each holder and ignores a status over the cap.
+  In the device list, `controller` describes the desk and `ai.sessions` gives each AI device's
+  `name` and `since` in Unix seconds. `tools` holds the tool names from the computer's hello.
+- **MCP.** The computer answers `tools/list`, `tools/call` and `ping`. The client process
+  answers `initialize` and reads the tool list from `proto/tools.json`. The proxy stamps each
+  forwarded `tools/call` with a top-level `caller` (32 hex characters). It sends a
+  `caller/left` notification with that ID when the caller leaves. The ID is internal to the
+  link. A call with a missing or invalid ID gets JSON-RPC error −32600. Tool errors include
+  a code such as `ai_off`, `full`, `screen_changed`, `secure_desktop`, `no_user_session`,
+  `view_only`, `invalid_args`, `unsupported`, `too_large` or `elevation_off`, with what
+  happened and what to do next. An unanswered call sent before a disconnect may have taken effect.
 - **Sign-in.** A new client signs in with `POST /api/login/ai {user}`, which works only while the
   account accepts AI sign-ins (`POST /api/ai/window`). An approved client sends `{ts, sig}` over
   `deskway-ai-login-v1` instead. `GET /api/ai/clients` lists the programs the server distributes,

@@ -174,8 +174,10 @@ In the terminal tool and in Deskway Shell, drag a terminal onto a group or betwe
 ### AI control
 
 - Local AI clients connect through `deskway mcp` without an account password. Enter the 16-character code shown by the AI client to approve it in the browser. Remote apps use the server’s HTTPS endpoint when [remote MCP](self-hosting.md#remote-mcp) is enabled.
-- AI control is off for every computer until you turn it on. Desktop hosts show when an AI
-  client is in control. A person and an AI client can use the same desktop in separate sessions. If the AI encounters a dialog that needs your confirmation, open the desktop and handle it so the AI can continue. End the AI session from the browser or at the computer without ending your own. Each host logs AI tool calls and their results.
+- AI control is off until you turn it on for a computer. Up to eight AI devices can use the
+  computer alongside you. The browser and desktop host show their names. In the host panel
+  you can disconnect one client or stop all AI control. Each host logs AI tool calls and their
+  results.
 - The tools cover the screen, mouse and keyboard, commands and programs, files, the clipboard,
   windows and apps, the accessibility tree, and port tunnels. See [AI clients](ai-clients.md).
 

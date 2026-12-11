@@ -16,7 +16,9 @@ AI 用戶端使用 P-256 簽章證明身分。電腦會檢查對應授權和本�
 
 在安裝版 Windows 主機上，無人登入時會使用 `no_user_session`，已登入的使用者面板未連線時則使用 `panel_unavailable`。切換 Windows 使用者時，所有遠端工作階段都會以 `user_changed` 結束。`panel_unavailable` 僅用於 `bye` 和 `end`。舊版瀏覽器會顯示一般連線提示。
 
-只有資料通道的瀏覽器請求會建立工作區工作階段。電腦最多接受八個，第九個會收到 `full`。相同登入和頁面識別碼可取代原有工作階段，帶有 `force` 的請求會收到 `forbidden`。`status` 的 `holder`、`ai_session` 和 `workspaces` 分別列出桌面、AI 及工作區工作階段。伺服器為清單中的工作階段恢復路由，並結束清單中已移除的工作階段。裝置清單的 `controller` 只顯示桌面工作階段。
+只有資料通道的瀏覽器請求會建立工作區工作階段。電腦最多接受八個，第九個會收到 `full`。相同登入和頁面識別碼可取代原有工作階段，帶有 `force` 的請求會收到 `forbidden`。`status` 的 `holder`、`ai_sessions` 和 `workspaces` 分別列出桌面、AI 及工作區工作階段。伺服器為清單中的工作階段恢復路由，並結束清單中已移除的工作階段。裝置清單的 `controller` 只顯示桌面工作階段，`ai.sessions` 列出各 AI 裝置的 `name` 和工作階段開始時間 `since`。
+
+第九個 AI 裝置會收到 `full`。已連線的裝置可取代自己的工作階段。代理為轉送的 `tools/call` 附上內部欄位 `caller`（32 個十六進位字元），並在呼叫端離開時送出 `caller/left` 通知。缺少有效識別碼的呼叫會收到 JSON-RPC 錯誤 −32600。如果其他呼叫端在 `screenshot`、`ui_tree` 或 `windows` 開始之後操作過畫面，滑鼠和鍵盤工具會傳回 `screen_changed`。請重新截圖再決定下一步。指定視窗、介面元素或應用程式的操作仍可執行。
 
 整合與工作區工作階段共用 `workspace-access`、`workspace-unlock` 和 `workspace-unlock-result`。系統密碼驗證成功後，主機會在這次鎖定期間為目前的電腦使用者記住已驗證的瀏覽器登入。該登入的其他頁面和重新連線會收到工作區可用的狀態。主機只在記憶體中保留驗證結果。實際驗證密碼時才會寫入稽核紀錄。瀏覽器可用 `terminal-rename{id, name}` 重新命名清單中的終端機，也可用 `terminal-seen{id}` 清除目前連線所持有終端機的通知。
 

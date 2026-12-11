@@ -42,6 +42,12 @@ requires denying the request and signing in again.
 Installing or reinstalling a local AI client requires trusting the server that supplies the
 program. After installation, only a deliberate reinstall can replace that program.
 
+An admitted AI device can share the computer with up to seven other AI devices. Removing a
+client or losing its grant ends that device's session. The panel can also disconnect a single
+session. Disabling AI or pressing Stop ends all AI sessions on that computer. Caller IDs on
+the proxy link identify windows for screen and input coordination. Authorization remains
+bound to the device's session.
+
 When someone stops AI control on the computer, the host creates and saves a fresh resume nonce.
 Every signed enable must include that nonce until the next Stop replaces it. If saving
 fails, the host keeps AI stopped in memory, warns in the panel and retries on a status change.

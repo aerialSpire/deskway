@@ -121,7 +121,7 @@ recent folds per list, including groups absent from the current snapshot.
 |---|---|
 | Windows | `DeskwayNet` (network service, low privilege): signaling, sessions, WebRTC, AI clients' tool calls. `Deskway` agent (SYSTEM, in the console session): the `Platform` implementation. User worker (`deskway-host worker`, as the person signed in at the console, started by the `Deskway` service): the ordinary workspace (browser Terminal and Files, AI programs, files, clipboard text, apps and windows). Admin worker (`worker --admin`, the same with the person's elevated token, only while administrator rights are allowed). Panel/tray started by the `Deskway` service as the user signed in at the console. |
 | macOS | One process: everything, `Platform` and the workspace implemented in-process. |
-| Linux | One host process, run as an ordinary user under systemd or in the foreground. It handles signaling, browser workspace sessions and the AI seat with its in-process workspace for commands, files and tunnels. |
+| Linux | One host process, run as an ordinary user under systemd or in the foreground. It handles signaling, browser workspace sessions and AI sessions with its in-process workspace for commands, files and tunnels. |
 | AI client's machine | `deskway` (cli/): `login`, `mcp` for MCP over stdio, `gateway` for MCP over HTTP, and a proxy that holds the profile's sign-in and a link to each computer in use. Clients share the profile's proxy by default. A supervised gateway can own its proxy in-process. |
 
 Each platform has exactly one process model. The network service uses `platform::Remote` to send
@@ -221,10 +221,10 @@ session/
                    osc.rs: VT boundaries, colour queries, palette and text attributes;
                    replay.rs: bounded recent output; local.rs: the bounded local stream runner
   ai.rs            the AI role, an AI client's deskway: control and ai channels (MCP in
-                   frames, wire::mcp), no media. Decides when the AI seat is idle
+                   frames, wire::mcp), no media. Decides when the AI session is idle
 mcp/               an AI session's MCP requests, answered off the session thread: mod.rs
                    (JSON-RPC, Facts: what the AI side knows of this computer, kept by the
-                   host), gate.rs (the one checkpoint: Granted, the rules, the audit records)
+                   host), screen.rs (AI actions and what each caller has seen), gate.rs (the one checkpoint: Granted, the rules, the audit records)
 tools/             the tools of proto/tools.json: mod.rs registers base, work and desktop tools
 workspace/         commands and files as the workspace user: mod.rs (Op, Workspace and errors),
                    local.rs (in this process), procs.rs (programs and retained output), files.rs
@@ -241,9 +241,9 @@ input/             injector, key state, lock/modifier sync, key maps (full USB H
 clipboard/         shared clipboard state machine (pure logic), format model, PNG (image.rs)
 transfer/          file transfer (ids, offers, chunks) on the file channel
 power.rs           keep-awake policy
-signal.rs          server connection and host status. signal/seats.rs owns the two exclusive
-                   seats, each a signal/registry.rs. signal/workspaces.rs admits data-only
-                   browser sessions by login and page.
+signal.rs          server connection and host status. signal/registry.rs owns the desk seat.
+                   signal/workspaces.rs provides the bounded registries for AI devices and
+                   data-only browser pages.
 vitals.rs          startup hardware and a short-lived worker for requested CPU, RAM and disk samples
 wake.rs            channel senders that wake the receiving thread's poller
 service/           Windows services, agent, IPC; the machine-wide folder; worker.rs, the user
@@ -287,7 +287,7 @@ Verified picture offers use the desk seat. A computer can also admit up to eight
 browser sessions, counting those still connecting. A page can replace its own session by
 proving the same login and page handle. A picture offer to a Linux host receives `no_desktop`.
 A data-only browser offer to a host without terminal support receives `no_terminal`.
-The AI seat uses the same device proofs and signed AI switch on all hosts.
+AI sessions use the same device proofs and signed AI switch on all hosts.
 
 The workspace role runs one file manager request and one transfer per session at a time, with at
 most two filesystem workers across the host. Before calling the workspace a worker checks the
@@ -406,12 +406,11 @@ Keep-awake is not a `Platform` call. `power.rs` is called by the process that kn
 for it (for the setting, the always-running part; for a session, `Local`), and each of these
 holds its own native request.
 
-Only the session that holds the computer can act on it. Every call that is an action of a
-session (input and its release, capture and its pacing, clipboard, files, `video_stop`) carries
-the session's id, and `Local` carries it out only for the session that most recently started
-video. This single check, made in `Local` where the calls arrive in order, prevents late actions
-of an ended or replaced session from reaching its successor. Calls that concern the whole
-computer (`video_start`, previews, locking, start-up, language) carry no session id.
+Every session action carries its session ID. `Local` checks which session holds the desk and
+which AI sessions are admitted. The desk holder may send capture, input, audio, clipboard and
+file calls. AI sessions may send input calls only. The check prevents late actions by an ended
+session from reaching its successor. Calls about the whole computer, such as previews and
+language, have no session ID.
 
 There are two implementations:
 
@@ -529,8 +528,9 @@ every MCP client using that state directory shares as one AI device. The proxy h
 sign-in, the signaling socket and one link for each computer in use (`link.rs`). It listens on
 127.0.0.1, at the port recorded in `proxy.json` together with an access token (a file only this
 user can read). Both transports number their proxy requests on a persistent connection.
-The gateway keeps its connection open across HTTP requests and the computer's idle rule
-releases unused seats. Calls can overlap on either transport. When the last proxy client
+The proxy adds an opaque caller ID to every forwarded call and tells the host when a caller
+leaves. Each stdio connection has its own identity. The gateway uses stateless HTTP, so
+requests through the same profile share one HTTP caller. Calls can overlap on either transport. When the last proxy client
 disconnects, the proxy releases every computer at once, and after 10 minutes with no client
 and no call it exits. A newly started MCP process replaces a proxy that speaks a different
 protocol version.
@@ -553,35 +553,40 @@ An AI session has no media. The `control` channel carries hello and end, and the
 carries MCP JSON-RPC messages of at most 1 MiB each, sent in 64 KB fragments (`wire::mcp`, queued
 by `peer::outbox`). A `tunnel:<port>` channel carries one TCP connection to a loopback port of
 the computer that this session's `tunnel` call allowed (`peer::pipe`, `tools/tunnel.rs`).
-`session/ai.rs` keeps the seat while any tool call is awaiting its reply. It ends the session
+`session/ai.rs` keeps the session open while any tool call is awaiting its reply. It ends the session
 with `idle` after 10 minutes without a tool call, tool reply or tunnel traffic. The proxy
 reconnects on the next call. If a link ends before a sent call is answered, its error says the
 call may have taken effect.
 
-### Two seats side by side
+### The desk seat and AI sessions
 
-A computer has a desk seat (for a person's browser) and an AI seat (`signal/seats.rs`), each a
-`Registry`. The two seats do not exclude each other. On the AI seat, the same AI device always
-replaces its own session, any other AI device gets `busy`, and `force` and offers with media are
-refused. The status reports `holder`, `ai_session` and the list of `workspaces`. In the device list, `controller`
-describes only the desk seat and `Device.ai` the AI seat, so an AI client never triggers the
-takeover question. The page's toolbar says "{name} is also controlling this computer".
-**Disconnect** in the panel ends that one session. Auto-lock follows the desk seat.
-Stop ends the AI seat. The host creates a fresh resume nonce on Stop and requires it in the MAC of every
-signed enable until the next Stop generates a new one. The host panel warns if saving the Stop
-fails, and the host retries on status changes.
+A computer admits up to eight AI devices alongside its desk seat and workspace sessions.
+Connecting sessions count toward the limit. A device can replace its own session at capacity.
+A ninth device receives `full`. Offers with media or `force` are refused.
 
-`platform::Local` decides which session's calls it obeys. The desk holder may make every `held`
-call; the AI holder may make only input calls. Video, clipboard and file calls are never
-available to the AI.
+The status reports `holder`, `ai_sessions` and `workspaces`. The device list shows AI session
+names and start times in `ai.sessions` alongside the desk `controller`. The panel can disconnect
+individual AI sessions. Local Stop ends them all and issues a fresh resume nonce. Every signed
+enable includes the current nonce. The panel reports a failed Stop save and retries it when
+status changes. Auto-lock follows the desk seat and the AI keep-awake policy stays active
+while at least one AI session is admitted.
 
-### Input apart per session
+### Shared desktop input
 
-Input state is kept per hand (`input::Hand`: `Person`, `Ai`): each hand has its own held keys
-and buttons and its own display that its moves refer to. A key held by both hands is released
-only when both let go of it, and `sync` comes only from the person's browser. The AI's input is
-dropped at the point of injection when the input desktop is a secure one (the lock screen,
-UAC); the gate's earlier `secure_desktop` answer is only a hint.
+The person and AI use separate hands (`input::Hand`). The AI callers share one hand and
+`mcp::screen` serializes AI pointer and keyboard calls through the platform's input confirmation.
+The platform accepts input only from admitted sessions and releases an interrupted action when
+its session leaves. The person's input bypasses the MCP lock. A key held by both hands is
+released when both let go. `sync` comes from the person's browser. The platform drops AI input
+at injection on a secure desktop such as the lock screen or UAC.
+
+An MCP caller has its own screenshot and a position in the host's action counter. A successful
+`screenshot`, `ui_tree` or `windows` marks the moment before its read began. Before its first
+look a caller counts from its first tool call. If another caller has acted since that point,
+the next pointer or keyboard action returns `screen_changed` without sending input. Named-target
+actions (`window_act`, `ui_act`, `app_open`, `app_quit`) can proceed regardless of the caller's
+last look and count for everyone else. The host drops a caller's view when its proxy connection
+or AI session ends.
 
 ### MCP and tools
 
@@ -660,7 +665,7 @@ is append-only and is kept with the computer's enrollment (on Windows in the ser
 the person cannot write to). It is rotated to `audit.old.jsonl` once it exceeds 4 MB. It is read
 back by `audit_read` and by the account's browsers.
 
-A local Stop creates a random resume nonce and closes the AI seat. A browser receives the nonce
+A local Stop creates a random resume nonce and closes all AI sessions. A browser receives the nonce
 through the switch plan and includes it in the MAC of each enable. The computer retains the nonce
 across switch changes and acknowledges stale enable requests without applying them.
 If it cannot save the Stop, the panel reports the failure and the host retries on a status change.

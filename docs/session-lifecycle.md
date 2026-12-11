@@ -19,9 +19,9 @@ it, and every case below has a test (see "Cases").
 4. There is no ghost control: a session that no longer exists stops being shown as controlling
    within 30 s.
 5. Reconnecting takes one tap and asks the right question. Nobody is ever taken over silently.
-6. The desk and AI seats each hold at most one session. A computer admits up to eight independent
-   workspace sessions beside them. Desk takeover requires confirmation. A workspace page can
-   replace its own connection, and each terminal is taken independently of its session.
+6. A computer admits one desk session, up to eight AI sessions and up to eight workspace
+   sessions. Desk takeover requires confirmation. AI devices and workspace pages can replace
+   their own sessions. Each terminal is taken independently of its session.
 7. Held keys and buttons are released on both sides on every transition out of `active`.
 
 ## Owners
@@ -30,7 +30,7 @@ it, and every case below has a test (see "Cases").
 |---|---|---|
 | Browser | `Connection` (`web/static/js/session/connection.js`) | the peer connection, negotiation, the state and its deadlines, re-attaching, the end |
 | Server | `Sessions` (`internal/server/sessions.go`) | the session records: which browser each belongs to, which of its sockets carries it now, routing |
-| Host | `peer::state::Machine` (per session, the same on every end) and `signal::Host` with its seat registries and `Workspaces` | the peer connection, its state, deadlines and end, and admission to the computer |
+| Host | `peer::state::Machine` (per session, the same on every end) and `signal::Host` with its desk and slot registries | the peer connection, its state, deadlines and end, and admission to the computer |
 
 Everything else (video, input, clipboard, files, the toolbar, the pages) reads the state from its
 owner and asks the owner when it wants the session ended. Nothing else ends, restarts or times
@@ -416,25 +416,24 @@ are written `tests/e2e/area.test.mjs::"check"`.
 | D1 | Two pages of one browser | the second asks as A5; confirmed, the first sees "This device started a remote session in another window" | e2e `takeover.test.mjs::"D1 confirmed: the first tab sees…"`; `signal::tests::a_takeover_ends_the_holder_and_the_status_waits_for_its_goodbye` (`same`) |
 | D2 | Two devices of one account | A6 | as A6 |
 
-### AI sessions (the AI seat)
+### AI sessions
 
-An AI client's `deskway` takes the AI seat, alongside whoever holds the desk seat. It never asks
-a question, never takes over and is never taken over
-([architecture.md](architecture.md), "Two seats side by side"). It is told about each of these
-situations through a tool error that says what to do next (`cli/src/link.rs::refusal`).
+An AI client's `deskway` can connect alongside other AI devices and the desk holder. It receives
+a tool error when admission is refused or its connection ends (`cli/src/link.rs::refusal`).
+See [The desk seat and AI sessions](architecture.md#the-desk-seat-and-ai-sessions).
 
-A local Stop ends the AI session and records a fresh resume nonce. An enable signed before
+A local Stop ends all AI sessions and records a fresh resume nonce. An enable signed before
 the Stop cannot restart AI control. A signed switch-off still applies and retains the nonce.
 Every later enable must authenticate the current nonce. The host reports a failed
 Stop save in its panel and retries when its status changes.
 
 | # | Situation | Behaviour | Test |
 |---|---|---|---|
-| E1 | AI never allowed here, or stopped at the computer | `ai_off`; nothing starts | `signal::tests::an_ai_client_takes_the_ai_seat_only_while_ai_is_on_and_beside_the_person`; e2e `ai.test.mjs::"before it is turned on, a call is refused as ai_off"` |
-| E2 | Another AI client holds the AI seat | `busy`, naming it; never taken over (an offer with media or `force` is `forbidden`) | `signal::tests::an_ai_client_takes_the_ai_seat_only_while_ai_is_on_and_beside_the_person` |
-| E3 | No call awaiting a reply, and no tool call, reply or tunnel traffic for 10 minutes | the seat is given up (`idle`). The next call connects again without asking anyone | `session::ai::tests::an_ai_session_with_no_tool_call_for_its_idle_time_gives_the_seat_up`, `session::ai::tests::the_seat_waits_for_all_tool_replies_and_counts_tunnel_bytes` |
-| E4 | Stop at the computer, the switch turned off, the AI client removed | the AI seat ends (`ai_off` for local Stop, `ended` for switch-off or removal) and the person's session continues | `signal::tests::stop_switch_off_and_removal_end_the_ai_seat_and_only_it`; e2e `ai.test.mjs::"turned off, the next call is refused as ai_off"` |
-| E5 | A person holds the desk seat | the AI client takes the AI seat beside them; each one's input is its own hand, and the AI's never stops the picture or touches the shared clipboard | `signal::tests::an_ai_client_takes_the_ai_seat_only_while_ai_is_on_and_beside_the_person`; `platform::local::tests::the_ai_clients_session_makes_input_and_nothing_else`; `input::tests::the_persons_sync_leaves_the_ai_clients_modifier_down` |
-| E6 | The same AI client again (its `deskway` started again) | it takes its own place, even established | `signal::tests::an_ai_client_takes_the_ai_seat_only_while_ai_is_on_and_beside_the_person`; `signal::registry::tests::on_the_ai_seat_the_same_device_always_takes_its_place_and_no_other_does` |
+| E1 | AI never allowed here, or stopped at the computer | `ai_off`; nothing starts | `signal::tests::ai_admission_requires_permission_and_shares_the_computer_up_to_the_limit`; e2e `ai.test.mjs::"before it is turned on, a call is refused as ai_off"` |
+| E2 | Eight other AI devices have sessions | `full`. Offers with media or `force` get `forbidden` | `signal::tests::ai_admission_requires_permission_and_shares_the_computer_up_to_the_limit` |
+| E3 | No call awaiting a reply, and no tool call, reply or tunnel traffic for 10 minutes | that session ends with `idle`. The next call connects again | `session::ai::tests::an_ai_session_ends_after_its_idle_time`, `session::ai::tests::idle_waits_for_all_tool_replies_and_counts_tunnel_bytes` |
+| E4 | Stop at the computer, the switch turned off, the AI client removed | all AI sessions end on Stop (`ai_off`) or switch-off (`ended`). Removal ends only the affected session (`ended`) | `signal::tests::stop_switch_off_removal_and_disconnect_end_the_affected_ai_sessions`; e2e `ai.test.mjs::"turned off, the next call is refused as ai_off"` |
+| E5 | A person holds the desk seat | AI clients share the desktop with the person. The person's input bypasses the AI lock | `signal::tests::ai_admission_requires_permission_and_shares_the_computer_up_to_the_limit`; `platform::local::tests::the_ai_clients_session_makes_input_and_nothing_else`; `input::tests::the_persons_sync_leaves_the_ai_clients_modifier_down` |
+| E6 | The same AI client again (its `deskway` started again) | it takes its own place, even established | `signal::tests::ai_admission_requires_permission_and_shares_the_computer_up_to_the_limit` |
 | E7 | A lock screen, UAC or another secure desktop | the AI's input is dropped where it is injected; `act` tools say `secure_desktop` first | `input::tests::an_ai_clients_input_never_lands_on_a_secure_desktop`; `mcp::gate::tests::the_gate_lets_a_call_through_only_when_every_rule_holds` |
 | E8 | The link ends with calls waiting | every one is answered with why and what to do | `cli::link::tests::every_way_a_link_ends_is_told_to_the_ai_client_with_what_to_do` |

@@ -16,7 +16,9 @@ AI 客户端以 P-256 签名证明其身份。电脑检查对应的授权和本�
 
 在安装版 Windows 主机上，没有用户登录时使用 `no_user_session`，已登录用户的面板未连接时使用 `panel_unavailable`。切换 Windows 用户时，所有远程会话都以 `user_changed` 结束。`panel_unavailable` 仅用于 `bye` 和 `end`。
 
-仅使用数据通道的浏览器请求建立工作区会话。电脑最多接受八个，第九个会收到 `full`。同一登录和页面标识可替换原会话，带 `force` 的请求会收到 `forbidden`。`status` 的 `holder`、`ai_session` 和 `workspaces` 分别标识桌面会话、AI 会话和工作区会话。服务器为报告中的会话恢复路由，并结束报告中不再出现的会话。设备列表的 `controller` 只显示桌面会话。
+仅使用数据通道的浏览器请求建立工作区会话。电脑最多接受八个，第九个会收到 `full`。同一登录和页面标识可替换原会话，带 `force` 的请求会收到 `forbidden`。`status` 的 `holder`、`ai_sessions` 和 `workspaces` 分别标识桌面会话、AI 会话和工作区会话。服务器为报告中的会话恢复路由，并结束报告中不再出现的会话。设备列表的 `controller` 只显示桌面会话，`ai.sessions` 列出每个 AI 设备的 `name` 和会话开始时间 `since`。
+
+第九个 AI 设备会收到 `full`。已有会话的设备可替换自己的会话。代理为转发的 `tools/call` 附上内部字段 `caller`（32 个十六进制字符），并在调用方离开时发送 `caller/left` 通知。缺少有效标识的调用会收到 JSON-RPC 错误 −32600。如果另一个调用方在 `screenshot`、`ui_tree` 或 `windows` 开始之后操作了屏幕，鼠标和键盘工具就会返回 `screen_changed`。请重新截图再决定下一步。按指定视窗、界面元素或应用操作的工具仍可执行。
 
 统一和工作区会话均使用 `workspace-access`、`workspace-unlock` 和 `workspace-unlock-result`。系统密码验证成功后，主机为本次锁屏及当前电脑用户记住已验证的浏览器登录。该登录的其他页面和重连会收到可用的工作区状态。主机只在内存中保存验证结果。实际验证密码时才写入审计记录。浏览器可用 `terminal-rename{id, name}` 为可列出的终端改名，或用 `terminal-seen{id}` 清除自己连接的终端的提醒。
 
