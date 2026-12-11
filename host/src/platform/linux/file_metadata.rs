@@ -2,12 +2,20 @@
 
 pub use crate::platform::unix::file_metadata::*;
 
-use std::ffi::{CString, OsStr, OsString};
+use std::ffi::{CStr, CString, OsStr, OsString};
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
+
+/// The file system of the mount holding `path`, from the kernel's mount table, and the kind of volume it makes.
+pub fn volume_type(path: &CStr) -> (Option<String>, wire::file_manager::VolumeKind) {
+    let system = std::fs::read_to_string("/proc/self/mountinfo").ok()
+        .and_then(|table| crate::platform::volume::mount_system(&table, path.to_bytes()));
+    let kind = system.as_deref().map_or(wire::file_manager::VolumeKind::Local, crate::platform::volume::kind_of);
+    (system, kind)
+}
 
 pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     let from = CString::new(from.as_os_str().as_encoded_bytes())?;

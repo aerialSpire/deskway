@@ -208,7 +208,10 @@
       "fields": {
         "label": {"type": "string", "optional": false},
         "free": {"type": "integer", "optional": true},
-        "total": {"type": "integer", "optional": true}
+        "total": {"type": "integer", "optional": true},
+        "name": {"type": "string", "optional": true, "since": 17, "meaning": "The volume's own label, such as Data; absent when it has none or did not answer in time."},
+        "system": {"type": "string", "optional": true, "since": 17, "meaning": "The file system, such as NTFS or apfs."},
+        "kind": {"type": "string", "optional": true, "since": 17, "enum": ["local", "removable", "network", "optical"], "meaning": "Where the volume is: a fixed disk, removable media, a network share or an optical drive."}
       }
     },
     "FilePlace": {
@@ -246,6 +249,7 @@
         "kind": {"type": "string", "optional": false, "meaning": "Entry type without following links.", "enum": ["folder", "file", "link", "special"]},
         "size": {"type": "integer", "optional": false, "meaning": "Size in bytes."},
         "modified": {"type": "integer", "optional": true, "meaning": "Modification time in Unix seconds."},
+        "created": {"type": "integer", "optional": true, "since": 17, "meaning": "Creation time in Unix seconds, where the file system keeps one."},
         "attributes": {"type": "array", "optional": true, "items": "string", "meaning": "File attributes as labels: read_only, hidden and system."},
         "mode": {"type": "integer", "optional": true, "meaning": "The permission and special mode bits."},
         "owner": {"type": "string", "optional": true, "meaning": "Owner name, or numeric user ID if unresolved."},

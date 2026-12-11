@@ -37,6 +37,13 @@ let nextSession = 0;
 const peers = [];
 const encoder = new TextEncoder();
 const directory = { path: [btoa('projects'), btoa('deskway')], stamp: 'directory' };
+// The drives each computer reports, as the host names them: one nearly full, one without a label of its own.
+const GB = 2 ** 30;
+const drives = {
+  windows: [{ kind: 'drive', path: [btoa('C:')], volume: { label: 'C:', name: 'System', system: 'NTFS', kind: 'local', free: 20 * GB, total: 476 * GB } },
+    { kind: 'drive', path: [btoa('D:')], volume: { label: 'D:', system: 'exFAT', kind: 'removable', free: 30 * GB, total: 32 * GB } }],
+  linux: [{ kind: 'drive', path: [btoa('/')], volume: { label: '/', system: 'ext4', kind: 'local', free: 182 * GB, total: 476 * GB } }],
+};
 const entry = (name, kind, size) => ({ entry: { name: btoa(name), kind, size, modified: 1796870000, mode: 0o644, owner: 'deploy' }, stamp: name });
 const files = [entry('components', 'folder', 0), entry('hooks', 'folder', 0), entry('README.md', 'file', 13), entry('checkout-sheet.tsx', 'file', 8602), entry('payment-intent.ts', 'file', 1740)];
 
@@ -166,7 +173,7 @@ class Peer extends FakePeer {
         }
         if (label === CHANNEL.FILE_MANAGER) {
           const { r, t } = message;
-          if (t === 'places') channel.message({ t: 'places', r, items: [{ kind: 'home', path: [btoa('projects')] }] });
+          if (t === 'places') channel.message({ t: 'places', r, items: [{ kind: 'home', path: [btoa('projects')] }, ...drives[host.device.os] ?? []] });
           if (t === 'resolve-terminal-path') channel.message({ t: 'resolved-terminal-path', r, path: '/projects/deskway', kind: 'folder', size: 0, dir: directory });
           if (t === 'list') channel.message({ t: 'listing', r, dir: message.folders_only ? { path: message.path, stamp: 'place' } : directory, rows: files, count: files.length, roots: false });
         }

@@ -87,12 +87,14 @@ export function agoText(unix, { seen = true, language = lang, now } = {}) {
 }
 
 // A size in bytes, KB, MB, GB or TB.
+// Sizes as file managers say them: whole kilobytes, then three significant digits (9.53 MB, 20.0 GB, 476 GB).
 export function fmtSize(n) {
   if (n < 1024) return t('size.bytes', { size: numberText(Math.max(0, Math.round(n))) });
   const units = ['KB', 'MB', 'GB', 'TB'];
   let i = 0;
-  for (n /= 1024; n >= 1024 && i < units.length - 1; i++) n /= 1024;
-  return i ? `${n.toFixed(1)} ${units[i]}` : `${Math.round(n)} KB`;
+  for (n /= 1024; n >= 999.5 && i < units.length - 1; i++) n /= 1024;
+  const digits = i === 0 || n >= 99.95 ? 0 : n >= 9.995 ? 1 : 2;
+  return `${n.toLocaleString(LOCALES[lang], { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${units[i]}`;
 }
 
 export const numberText = (n) => n.toLocaleString(LOCALES[lang]);

@@ -23,6 +23,7 @@ pub(crate) use features::DeskParams;
 pub use features::{WorkspaceSession, DesktopFeatures, Features, WorkspaceState};
 pub(crate) mod pty;
 pub(crate) mod shells;
+pub(crate) mod volume;
 pub use pty::Pty;
 
 #[cfg(all(test, desktop_host))]

@@ -33,6 +33,8 @@ const CONTENT_LIMIT: usize = 12;
 const EDIT_TTL: Duration = Duration::from_secs(3600);
 const TEXT_LIMIT: u64 = 1024 * 1024;
 const PDF_LIMIT: u64 = 32 * 1024 * 1024;
+/// How long the places wait for a drive: a slow or dead network drive is left out instead of holding up the list.
+const DRIVE_TIME: Duration = Duration::from_millis(1500);
 
 pub(crate) struct Manager {
     key: [u8; 32],
@@ -662,6 +664,7 @@ impl Manager {
                         kind: FileKind::Folder,
                         size: 0,
                         modified: None,
+                        created: None,
                         mode: None,
                         owner: None,
                         attributes: None,
@@ -843,18 +846,28 @@ impl Manager {
     }
 
     fn places(&self, allowed: &dyn Fn() -> bool) -> Result<Vec<FilePlace>, Error> {
+        let places = native::places();
+        // Each drive is opened and measured on a thread of its own, all at once.
+        let mut drives = answered_in_time(places.iter().enumerate().filter(|(_, (kind, _))| *kind == PlaceKind::Drive).map(|(index, (_, path))| {
+            let path = path.clone();
+            (index, move || -> io::Result<_> {
+                let resolved = path.canonicalize()?;
+                let file = native::pin_directory(&resolved)?;
+                let volume = native::volume_info(&resolved).ok();
+                Ok((resolved, file, volume))
+            })
+        }), DRIVE_TIME);
         let mut items = Vec::new();
-        for (kind, path) in native::places() {
+        for (index, (kind, path)) in places.into_iter().enumerate() {
             check(allowed)?;
-            if let Ok(dir) = self.open_dir(&path) {
-                let volume = (kind == PlaceKind::Drive)
-                    .then(|| native::volume_info(&dir.path).ok())
-                    .flatten();
-                items.push(FilePlace {
-                    kind,
-                    path: dir.wire.path,
-                    volume,
-                });
+            let opened = if kind == PlaceKind::Drive {
+                drives.remove(&index).and_then(Result::ok)
+                    .and_then(|(resolved, file, volume)| Some((self.checked_dir(resolved, file).ok()?, volume)))
+            } else {
+                self.open_dir(&path).ok().map(|dir| (dir, None))
+            };
+            if let Some((dir, volume)) = opened {
+                items.push(FilePlace { kind, path: dir.wire.path, volume });
             }
         }
         Ok(items)
@@ -1248,9 +1261,53 @@ impl Search {
     }
 }
 
+/// Runs each job on a thread of its own and keeps the answers that come within `limit`, by key. A job still
+/// running then is left to finish alone.
+fn answered_in_time<K, T, F>(jobs: impl IntoIterator<Item = (K, F)>, limit: Duration) -> HashMap<K, T>
+where K: Eq + std::hash::Hash + Send + 'static, T: Send + 'static, F: FnOnce() -> T + Send + 'static {
+    let (sender, answers) = std::sync::mpsc::channel();
+    for (key, job) in jobs {
+        let sender = sender.clone();
+        std::thread::spawn(move || { let _ = sender.send((key, job())); });
+    }
+    drop(sender);
+    let deadline = Instant::now() + limit;
+    let mut answered = HashMap::new();
+    while let Ok((key, answer)) = answers.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+        answered.insert(key, answer);
+    }
+    answered
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_drive_that_does_not_answer_in_time_is_left_out() {
+        let started = Instant::now();
+        let answered = answered_in_time([
+            (1, Box::new(|| "fast") as Box<dyn FnOnce() -> &'static str + Send>),
+            (2, Box::new(|| { std::thread::sleep(Duration::from_secs(5)); "dead network drive" })),
+        ], Duration::from_millis(300));
+        assert_eq!(answered, HashMap::from([(1, "fast")]));
+        assert!(started.elapsed() < Duration::from_secs(2), "the list waits no longer than its limit");
+    }
+
+    #[test]
+    fn places_name_each_drive_with_its_kind_and_file_system_and_entries_their_creation() {
+        let mut fixture = Fixture::new();
+        let Reply::Places { items, .. } = fixture.manager.call(Request::Places { r: 1 }, &|| true) else { panic!("places") };
+        let drives: Vec<_> = items.iter().filter(|place| place.kind == PlaceKind::Drive).collect();
+        assert!(!drives.is_empty(), "{items:?}");
+        let volumes: Vec<_> = drives.iter().filter_map(|drive| drive.volume.as_ref()).collect();
+        assert!(volumes.iter().all(|volume| volume.kind.is_some()), "{volumes:?}");
+        assert!(volumes.iter().any(|volume| volume.total.is_some_and(|total| total > 0) && volume.system.is_some()), "{volumes:?}");
+        fs::write(fixture.path.join("made.txt"), b"x").unwrap();
+        let entry = describe(&fixture.path, OsStr::new("made.txt"), &mut native::Owners::default()).unwrap();
+        // Linux keeps a birth time only where the file system and kernel give one through statx.
+        if cfg!(any(windows, target_os = "macos")) { assert!(entry.created.is_some_and(|created| created > 0)); }
+    }
 
     #[test]
     fn resolving_a_terminal_path_returns_a_stamped_file_or_directory() {

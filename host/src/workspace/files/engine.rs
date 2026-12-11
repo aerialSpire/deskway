@@ -54,9 +54,18 @@ pub(super) fn describe(path: &Path, name: &OsStr, owners: &mut native::Owners) -
         (None, None)
     };
     Ok(FileEntry {
-        name: encode(name), kind, size: meta.len(), modified: Some(native::modified(&meta)),
+        name: encode(name), kind, size: meta.len(), modified: Some(native::modified(&meta)), created: created(&meta),
         mode: native::mode(&meta), owner: native::owner_for(&meta, owners), attributes: native::attributes(&meta),
         target, opens,
+    })
+}
+
+/// When the file was made, in Unix seconds, where the file system keeps it (std reads statx on Linux).
+fn created(meta: &fs::Metadata) -> Option<i64> {
+    let time = meta.created().ok()?;
+    Some(match time.duration_since(std::time::UNIX_EPOCH) {
+        Ok(after) => after.as_secs() as i64,
+        Err(before) => -(before.duration().as_secs() as i64),
     })
 }
 

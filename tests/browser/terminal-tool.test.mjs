@@ -941,3 +941,29 @@ test('files dropped on a place in the Files sidebar go into it and the open fold
   assert.equal(await page.eval(`(${home}).hasAttribute('data-drop-over')`), false);
   assert.equal(await page.eval('document.querySelector("[data-tool-area=files] .files-list").textContent.includes("README.md")'), true, 'the open folder stays');
 });
+
+test('Files lists every computer\'s drives with their kind, file system and space, sorted by a column', { timeout: 60000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await loadTerminalTool();
+  await page.until(visible('.pane .xterm'), 'terminal');
+  await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: 'files' }))`);
+  const rows = `[...document.querySelectorAll('.drives-table .drive-row')].map((row) => [...row.children].map((cell) => cell.textContent.trim()))`;
+  assert.equal(await pressSidebar(page, 'All computers'), true);
+  await page.until(`${rows}.length === 3`, 'the drives of both computers');
+  // Every computer in the list's order; one that is offline says so and lists nothing.
+  assert.deepEqual(await page.eval(`[...document.querySelectorAll('.drives-table section')].map((section) => [section.dataset.computer, section.hasAttribute('data-off'), section.querySelectorAll('.drive-row').length])`),
+    [['first', false, 2], ['second', false, 1], ['offline', true, 0]]);
+  // By name: its own label and letter, or its kind when it has no label; sizes as the platform says them.
+  const [removable, system, root] = await page.eval(rows);
+  assert.deepEqual(system.slice(0, 6), ['System (C:)', 'Local disk', 'NTFS', '20.0 GB', '476 GB', '96%']);
+  assert.deepEqual(removable.slice(0, 3), ['Removable disk (D:)', 'Removable disk', 'exFAT']);
+  assert.deepEqual(root.slice(0, 3), ['/', 'Local disk', 'ext4']);
+  assert.equal(await page.eval(`document.querySelectorAll('.drives-table .drive-used.warn, .drives-table .drive-used.high').length`), 1, 'a nearly full drive is marked');
+  // Free space, least first, inside each computer.
+  assert.equal(await page.clickText('.drives-table .column-sort', 'Free'), true);
+  await page.until(`${rows}[0][0] === 'System (C:)'`, 'sorted by free space');
+  // A drive opens its computer's folders there.
+  await page.eval(`document.querySelector('.drives-table .drive-name').click()`);
+  await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'files' && !!document.querySelector('[data-tool-area=files] .files-list')`, 'the drive opened');
+});

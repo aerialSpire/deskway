@@ -107,8 +107,9 @@ test('sizes scale from bytes to terabytes in the chosen language', async (test) 
   }));
   const { fmtSize, setLanguage } = await import('../../web/static/js/i18n.js');
   assert.equal(await setLanguage('zh-Hant'), true);
-  for (const [n, text] of [[0, '0 位元組'], [1023, '1,023 位元組'], [1024, '1 KB'], [5 * 1024 ** 2, '5.0 MB'],
-    [536870912000, '500.0 GB'], [3 * 1024 ** 4, '3.0 TB']]) {
+  // Whole kilobytes, then three significant digits, as file managers show them.
+  for (const [n, text] of [[0, '0 位元組'], [1023, '1,023 位元組'], [1024, '1 KB'], [999 * 1024, '999 KB'], [1000 * 1024, '0.98 MB'],
+    [5 * 1024 ** 2, '5.00 MB'], [20 * 1024 ** 3, '20.0 GB'], [476 * 1024 ** 3, '476 GB'], [536870912000, '500 GB'], [3 * 1024 ** 4, '3.00 TB']]) {
     assert.equal(fmtSize(n), text, String(n));
   }
 });

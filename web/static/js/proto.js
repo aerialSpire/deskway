@@ -44,7 +44,7 @@ export const TYPES = Object.freeze({
   FileRef: { dir: 'FileDir', entry: 's', stamp: 's' },
   FileRow: { entry: 'FileEntry', stamp: 's', preview: 's:image|text|pdf|video|audio?', open_default: 'b?' },
   FileSort: { by: 's:name|size|modified', direction: 's:asc|desc' },
-  FileVolume: { label: 's', free: 'i?', total: 'i?' },
+  FileVolume: { label: 's', free: 'i?', total: 'i?', name: 's?', system: 's?', kind: 's:local|removable|network|optical?' },
   FilePlace: { kind: 's:home|desktop|downloads|documents|drive', path: '[s]', volume: 'FileVolume?' },
   SearchHit: { dir: 'FileDir', row: 'FileRow' },
   FileHint: { entry: 'FileRef', trash: 'b', open_default: 'b' },
@@ -66,7 +66,7 @@ export const TYPES = Object.freeze({
   AuditQuery: { since: 'i?', until: 'i?', tool: 's?', client: 's?', failed: 'b?', offset: 'i?', limit: 'i' },
   AuditCall: { at: 'i', client: 's', device: 's', session: 's', tool: 's', args: 's', result: 's', detail: 's', ms: 'i?' },
   AuditPage: { calls: '[AuditCall]', total: 'i', clients: '[s]', tools: '[s]' },
-  FileEntry: { name: 's', kind: 's:folder|file|link|special', size: 'i', modified: 'i?', mode: 'i?', owner: 's?', attributes: '[s]?', target: 's?', opens: 'b?' },
+  FileEntry: { name: 's', kind: 's:folder|file|link|special', size: 'i', modified: 'i?', created: 'i?', mode: 'i?', owner: 's?', attributes: '[s]?', target: 's?', opens: 'b?' },
   // here identifies the last holder at the computer, attached says whether it still holds the terminal.
   TerminalStatus: { id: 'i', number: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?' },
   TerminalPresentation: { id: 'i', number: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', program: 's?', cwd: 's?', custom_name: 's?', last_output: 'i?', bell: 'b?', shell: 's?', closable: 'b?', group: 's', workspace_group: 's', status: 'TerminalProgress?', notice: 'TerminalNotice?' },

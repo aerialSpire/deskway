@@ -35,8 +35,10 @@ Notable changes to Deskway are recorded here. The format follows
 - Desktop shows the screens of all computers or one computer with its displays as tabs; its
   controls are icons that fold into ⋯, and portrait puts the pointer mode, clipboard and keyboard
   in a strip below the picture.
-- Files lists the drives of all computers with their free space, and folders in columns that can be
-  sorted, resized and chosen.
+- Files lists the drives of all computers with their name, kind, file system and free space, and
+  folders in columns that can be sorted, resized and chosen, including when a file was created. A
+  network drive that does not answer within a moment and a half is left out instead of holding up
+  the list. Files and folders dropped on a place in the sidebar are uploaded there.
 - AI lists programs to handle and at work, connected AI clients with **View desktop** and **Stop**,
   the record of AI calls across computers by time, and the permissions. It replaces the AI section
   of a computer's page and the portrait terminals' Activity page.
