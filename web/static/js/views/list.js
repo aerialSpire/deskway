@@ -1,13 +1,18 @@
 // Home: the account's computers, with their previews and vitals.
 import { $app } from '../page-roots.js';
 import { h, svg } from '../dom.js';
-import { loading, emptyState, ICONS } from '../ui/controls.js';
+import { iconButton, loading, emptyState, ICONS } from '../ui/controls.js';
 import { holdToOpen } from '../ui/hold-menu.js';
 import { openTerminalWindow } from '../windows.js';
-import { t } from '../i18n.js';
+import { agoText, t } from '../i18n.js';
 import { state, navigate } from '../state.js';
-import { statusLine, staleNote, thumbFor, thumbPlaceholder, pageHead, hereTag, needsComputerUpdate } from './common.js';
-import { computerUpdateNote } from '../ui/version-note.js';
+import { allAiNames } from '../ui/ai-names.js';
+import { aiSessions, aiUsing, bindComputerStatus, holderText, staleNote, thumbFor, thumbPlaceholder, pageHead, hereTag } from './common.js';
+import { computerState, latency, statusFor, statusMark } from './computer-status.js';
+import { press } from './takeover.js';
+import { pageComputers } from '../terminals/computers.js';
+import { terminalStatus } from '../ui/terminal/terminal-groups.js';
+import { iconOf, terminalAppIcon, terminalTitle } from '../ui/terminal/shell/card.js';
 import { accountMenu } from './account.js';
 import { computerMenu } from './computer.js';
 import { vitalsBars } from './vitals.js';
@@ -27,25 +32,63 @@ export function renderList() {
     h('h1', { class: 'visually-hidden', tabindex: '-1', 'data-keyboard-focus': '' }, t('nav.myComputers')), stale, count, body));
 }
 
-// A computer: anywhere on its card opens it (its name is the button, stretched over the card);
-// its ⋯ sits at the end of the name's row, and holding the card opens the same menu.
+// A computer's card has one size and every line its place, whatever the computer is doing: text that does not fit
+// ends in an ellipsis, and what is special about it is one line on the picture. The picture opens the desktop, the
+// icons their tool, anywhere else its details (the name is that button, stretched over the card).
 function card(d) {
   const menu = computerMenu(d);
   const placeholder = thumbPlaceholder(d);
-  const open = h('button', { class: 'card-open', onclick: () => navigate('detail', d.id) }, d.name);
-  const el = h('div', { class: 'card' },
-    h('div', { class: placeholder === 'thumb.none' ? 'thumb offline' : 'thumb' }, thumbFor(d, placeholder)),
+  const open = (view, target) => press(d, false, view, target);
+  const tool = (icon, label, view) => iconButton(icon, { size: 'compact', class: 'card-tool', title: t(label),
+    'aria-label': `${t(label)}: ${d.name}`, disabled: !d.online, onclick: () => open(view) });
+  const picture = h('div', { class: placeholder ? 'thumb offline' : 'thumb' }, thumbFor(d, placeholder), placeholder ? null : pictureLine(d),
+    d.online && !placeholder ? h('button', { class: 'card-picture', type: 'button', 'aria-label': `${t('terminal.desktop')}: ${d.name}`,
+      title: allAiNames(aiSessions(d)) || null,
+      onclick: () => open('desktop') }) : null, alertIcon(d, open));
+  const name = h('button', { class: 'card-open', onclick: () => navigate('detail', d.id) }, d.name);
+  const el = h('div', { class: 'card' }, picture,
     h('div', { class: 'card-body' },
       h('div', { class: 'card-head' },
         h('div', { class: 'card-name' },
-          open,
-          hereTag(d)),
-        menu.el),
-      statusLine(d, (status) => open.setAttribute('aria-label', t('list.card', { name: d.name, status }))),
-      needsComputerUpdate(d) ? computerUpdateNote(d.name) : null,
+          name, hereTag(d)),
+        tool(ICONS.terminal, 'terminal.label', 'terminal'), tool(ICONS.folder, 'files.label', 'files'), menu.el),
+      cardStatus(d, (status) => name.setAttribute('aria-label', t('list.card', { name: d.name, status }))),
       vitalsBars(d)));
   holdToOpen(el, menu);
   return el;
+}
+
+// What it needs or who is at it, over the picture's lower edge. Without a picture its words stand in the picture's place.
+function pictureLine(d) {
+  const status = statusFor(pageComputers, d);
+  const text = ['locked', 'blocked'].includes(status.state) ? computerState(status, d) : holderText(d) || aiUsing(d);
+  return text ? h('div', { class: 'thumb-line' }, h('span', {}, text)) : null;
+}
+
+// The program of a terminal that is to be handled, with the badge it has in every list.
+function alertIcon(d, open) {
+  const row = pageComputers?.rows.find((row) => row.computer === d.id && !row.away && terminalStatus(row) === 'waiting');
+  if (!row) return null;
+  const icon = terminalAppIcon();
+  const { program, tone } = iconOf(row);
+  icon.update(program, tone);
+  return h('button', { class: 'thumb-alert', type: 'button', title: terminalTitle(row), 'aria-label': `${terminalTitle(row)}: ${d.name}`,
+    onclick: () => open('terminal', row.wire) }, icon.el);
+}
+
+function cardStatus(d, onLabel) {
+  const line = h('div', { class: 'computer-status' });
+  return bindComputerStatus(line, d, (status, { text, dot }) => {
+    const roundTrip = latency(status);
+    const since = !d.online && d.last_seen ? h('span', {}, ` ${agoText(d.last_seen)}`) : null;
+    const word = t(d.online ? 'status.online' : 'status.offline');
+    line.replaceChildren(h('div', { class: 'status' },
+      statusMark(status, d) ?? h('span', { class: `dot ${dot}`, 'aria-hidden': 'true' }),
+      h('span', { class: 'presence' }, roundTrip || since ? h('span', { class: 'presence-word' }, `${word} ·`) : word, since),
+      roundTrip,
+      d.app ? h('span', { class: 'ver' }, `v${d.app}`) : null));
+    onLabel(text);
+  });
 }
 
 // A thumbnail from the server: into the list's cards and the detail page's display tiles.

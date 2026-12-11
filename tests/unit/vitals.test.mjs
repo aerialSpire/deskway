@@ -54,14 +54,14 @@ test('status shows app version and measured latency, with four signal levels', (
   assert.equal(latency({ state: 'ready', stale: true }).textContent, '');
 });
 
-test('gauges stay hidden without vitals support or while waiting for an online sample', () => {
+test('details leave gauges out without vitals support or while waiting for an online sample', () => {
   for (const input of [
     { online: false },
     { online: true, version: 7, caps: ['input'] },
     { online: false, version: 7, caps: ['input'] },
     { online: true, version: 7, caps: ['vitals'] },
   ]) {
-    assert.equal(vitalsBars(input), null);
+    assert.deepEqual(vitalsBars(input).children.map((gauge) => gauge.children[1].children[0].textContent), ['—', '—', '—'], 'a card keeps its gauges');
     assert.equal(vitalsBars(input, { detail: true }), null);
   }
 });
@@ -102,7 +102,7 @@ test('list shows CPU, memory and the system disk with usage thresholds', () => {
   const linux = { ...device, os: 'linux', vitals: { ...device.vitals, disks: [disk('/home', 5, 10), disk('/', 2, 10, true)] } };
   assert.equal(vitalsBars(linux).children[2].textContent, 'Disk20%');
   const unmarked = { ...linux, vitals: { ...linux.vitals, disks: [disk('/', 2, 10)] } };
-  assert.equal(vitalsBars(unmarked).children.length, 2);
+  assert.equal(vitalsBars(unmarked).children[2].children[1].children[0].textContent, '—');
 });
 
 test('detail includes the CPU model, topology and capacities for every disk', () => {

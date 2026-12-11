@@ -151,13 +151,11 @@ for (const lang of LANGS) {
       const device = { id: 'desk', name: shortName, online: true, ai: { sessions } };
       await page.eval(`fixture.showDevices(${lit([device])})`);
       const [text, title] = await page.eval(`(() => {
-        const presence = document.querySelector('.card .presence');
-        return [presence.textContent, presence.title];
+        return [document.querySelector('.card .thumb-line')?.textContent ?? '', document.querySelector('.card .card-picture').title];
       })()`);
       assert.equal(title, sessions.map(({ name }) => name).join('\n'));
       assert.equal(text, count
-        ? WEB_TEXTS[lang]['status.online'] + ' · ' + words(count === 1 ? 'status.aiUsing' : 'status.aiUsingMany', { name: names[i] })
-        : WEB_TEXTS[lang]['status.online']);
+        ? words(count === 1 ? 'status.aiUsing' : 'status.aiUsingMany', { name: names[i] }) : '');
     }
     await openSession(page, lang === 'en' ? shortName : longName);
     const update = (sessions) => page.eval(`(() => {

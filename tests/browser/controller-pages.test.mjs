@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { click, keyboardOf } from '../browser-input.mjs';
-import { centre, HOST_TEXTS, lit, q, tap, words } from '../e2e/harness.mjs';
+import { centre, HOST_TEXTS, LANGS, lit, q, tap, words } from '../e2e/harness.mjs';
 import { launch, assertTypingFocus } from './harness.mjs';
 import { CAPS, PROTOCOL_VERSION } from '../../web/static/js/proto.js';
 
@@ -200,10 +200,9 @@ test('a needed update replaces card thumbnails and detail display tiles', { time
   assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('.card .thumb-inner'), thumb =>
     [thumb.textContent, thumb.querySelector('img')?.hidden ?? null])`), [
     ['', false], [words('thumb.none'), null], [words('thumb.noDesktop'), null], [words('thumb.loading'), true],
-    ['', null], ['', null], ['', null],
+    ...Array(3).fill([words('update.required'), null]),
   ]);
   const noTakeover = "!document.querySelector('.preview-hint, .preview.clickable, button.preview, .preview button')";
-  assert.equal(await page.eval("document.querySelectorAll('.card .version-note').length"), 3);
 
   await page.eval(`showDetail('update', ${lit({ displays: screens, version: PROTOCOL_VERSION })})`);
   assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('.preview .display-tile img'), img => img.hidden)`), [false, true]);
@@ -239,15 +238,15 @@ test('computer cards keep status on one line and replace stale latency when offl
       const frame = card.getBoundingClientRect();
       const rect = row.getBoundingClientRect();
       const line = parseFloat(getComputedStyle(row).lineHeight);
-      const parts = [...row.querySelectorAll('.presence, .ver')];
+      const parts = [...row.querySelectorAll('.presence, .ver')], holder = card.querySelector('.thumb-line > span');
       return {
         fits: rect.left >= frame.left && rect.right <= frame.right && rect.height <= line + 1 &&
           row.scrollWidth === row.clientWidth && parts.every((el) => el.getBoundingClientRect().height <= line + 1),
-        clips: parts.every((el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis'),
+        clips: !!holder && holder.scrollWidth > holder.clientWidth && getComputedStyle(holder).textOverflow === 'ellipsis',
       };
     })`);
     assert.ok(rows.every(({ fits }) => fits), `${width}px: status fits on one line`);
-    assert.equal(rows.at(-1).clips, true, 'long holder and version are clipped');
+    assert.equal(rows.at(3).clips, true, 'a long holder ends in an ellipsis on the picture');
   }
 
   const status = () => page.eval(`(() => {
@@ -262,4 +261,32 @@ test('computer cards keep status on one line and replace stale latency when offl
   await showDevices([{ ...devices[0], online: false, last_seen: Math.floor(Date.now() / 1000) - 185 }, ...devices.slice(1)]);
   assert.deepEqual(await status(), { presence: words('status.offlineSince', { ago: words('time.minutes.other', { n: 3 }) }),
     version: 'v0.2.1', latency: null, sameLine: true });
+});
+
+test('a computer card keeps its size and every line its place whatever the computer is doing', { timeout: 60000 }, async (t) => {
+  const { page, load } = await launch(t);
+  const usage = { used: 3, total: 10 };
+  const base = { ...devices[0], caps: [CAPS.DESK, CAPS.VITALS], vitals: { cpu: 99, memory: usage, disks: [{ name: 'C:', system: true, ...usage }] } };
+  const long = 'An extraordinarily long name '.repeat(8);
+  const states = [{}, { name: long }, { vitals: undefined }, { vitals: { ...base.vitals, disks: [] } }, { app: undefined }, { caps: [] },
+    { online: false, last_seen: 1 }, { online: false, version: undefined, app: undefined, caps: undefined, vitals: undefined },
+    { controller: { name: long, connecting: false } }, { version: PROTOCOL_VERSION - 1 }, { key_status: 'sign_in_again' },
+    { ai: { sessions: [{ name: long, since: 1 }] } }].map((state, i) => ({ ...base, id: 'card-' + i, ...state }));
+  for (const lang of LANGS) for (const [width, height, touch] of [[1280, 900, false], [900, 700, false], [390, 844, true]]) {
+    if (width === 1280) await load({ lang });
+    await page.metrics(width, height, touch);
+    await page.eval(`fixture.showDevices(${lit(states)})`);
+    const shapes = await page.eval(`[...document.querySelectorAll('.card')].map((card) => {
+      const top = card.getBoundingClientRect().top;
+      return JSON.stringify([card, ...card.querySelectorAll('.card-name, .status, .ver, .vitals')].map((el) => {
+        const box = el.getBoundingClientRect();
+        return [el.className, Math.round(box.top - top), Math.round(box.height)];
+      }).filter(([name]) => name !== 'ver'));
+    })`);
+    assert.equal(new Set(shapes).size, 1, `${lang} at ${width}: ${[...new Set(shapes)].join(' | ')}`);
+    assert.equal(await page.eval(`[...document.querySelectorAll('.card .ver')].every((el) => Math.abs(
+      el.closest('.status').getBoundingClientRect().right - el.getBoundingClientRect().right) < 1)`), true, 'the version stands at the right edge');
+    assert.equal(await page.eval('document.documentElement.scrollWidth <= innerWidth'), true);
+  }
+  assert.deepEqual(page.errors, []);
 });

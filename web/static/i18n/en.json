@@ -39,6 +39,7 @@
   "vitals.threads.other": "{n} threads",
   "vitals.capacity": "{used} used of {total}",
   "status.idle": "Not connected",
+  "status.signInNeeded": "Sign-in needed",
   "status.latencyStale": "Latency is out of date",
   "vitals.latency": "Round trip from this device to the computer",
   "vitals.ms": "{rtt} ms",

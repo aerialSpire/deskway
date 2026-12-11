@@ -1,14 +1,14 @@
 import { h } from '../dom.js';
 import { agoText, t } from '../i18n.js';
 import { spinner } from '../ui/controls.js';
-import { computerUpdateText } from '../ui/version-note.js';
 import { busy, workspaceStatus } from '../session/workspace-state.js';
 import { offerMessage } from './offer-message.js';
 
-export const computerState = ({ state, reason, account }, { name, last_seen } = {}) => {
+export const computerState = ({ state, reason, account }, { last_seen } = {}) => {
   if (state === 'offline' && last_seen) return t('status.offlineSince', { ago: agoText(last_seen) });
   if (state === 'blocked') {
-    if (reason === 'old') return computerUpdateText(name);
+    const short = { old: 'update.required', auth: 'status.signInNeeded' }[reason];
+    if (short) return t(short);
     const notice = offerMessage({ reason }, { view: 'terminal', t });
     return notice?.text ?? notice?.title ?? t('session.cantConnect');
   }

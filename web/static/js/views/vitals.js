@@ -4,8 +4,11 @@ import { t } from '../i18n.js';
 import { CAPS } from '../proto.js';
 import { tipText } from '../ui/tip.js';
 
-function gauge(label, usage, sub, key, unavailable) {
-  if (!unavailable && !Number.isFinite(usage)) return null;
+// A card keeps its three gauges and shows a dash for what is not known; the details leave it out.
+function gauge(label, usage, sub, key, unavailable, { detail }) {
+  const unknown = !Number.isFinite(usage);
+  if (detail && !unavailable && unknown) return null;
+  unavailable ||= unknown;
   const percent = unavailable ? null : Math.round(usage);
   const level = unavailable ? ' unavailable' : usage >= 95 ? ' high' : usage >= 80 ? ' warn' : '';
   return h('div', { class: `gauge${level}` },
@@ -50,16 +53,16 @@ export function vitalsBars(d, { detail = false } = {}) {
   const unavailable = !d.online;
   // Capabilities are only sent for the live connection; a computer that never connected has none.
   const supportsVitals = d.caps?.includes(CAPS.VITALS) ?? !!d.version;
-  if (unavailable ? !supportsVitals : !d.vitals) return null;
+  if (detail && (unavailable ? !supportsVitals : !d.vitals)) return null;
   const { cpu, memory = { total: d.machine?.memory }, disks = [] } = d.vitals ?? {};
   const shownDisks = detail && disks.length ? disks : [disks.find((disk) => disk.system === true)];
   const key = `vitals:${d.id}`;
   const gauges = [
-    gauge(t('vitals.cpu'), cpu, detail ? cpuModel(d.machine) : '', `${key}:cpu`, unavailable),
-    gauge(t('vitals.memory'), usedPercent(memory), detail ? capacity(memory, unavailable) : '', `${key}:memory`, unavailable),
+    gauge(t('vitals.cpu'), cpu, detail ? cpuModel(d.machine) : '', `${key}:cpu`, unavailable, { detail }),
+    gauge(t('vitals.memory'), usedPercent(memory), detail ? capacity(memory, unavailable) : '', `${key}:memory`, unavailable, { detail }),
     ...shownDisks.map((disk) => gauge(
       detail && disk ? t('vitals.diskName', { name: disk.name }) : t('vitals.disk'),
-      usedPercent(disk), detail ? capacity(disk, unavailable) : '', `${key}:disk:${disk?.name ?? ''}`, unavailable)),
+      usedPercent(disk), detail ? capacity(disk, unavailable) : '', `${key}:disk:${disk?.name ?? ''}`, unavailable, { detail })),
   ].filter(Boolean);
   if (!gauges.length) return null;
   const bars = h('div', { class: detail ? 'vitals large' : 'vitals', style: detail ? `--gauge-count: ${gauges.length}` : null }, gauges);

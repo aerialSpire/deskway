@@ -39,6 +39,7 @@
   "vitals.threads.other": "{n} 執行緒",
   "vitals.capacity": "已用 {used}，共 {total}",
   "status.idle": "未連線",
+  "status.signInNeeded": "需要重新登入",
   "status.latencyStale": "延遲資料已過期",
   "vitals.latency": "這部裝置到電腦的往返時間",
   "vitals.ms": "{rtt} ms",

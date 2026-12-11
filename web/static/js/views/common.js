@@ -22,12 +22,14 @@ import { pageComputers } from '../terminals/computers.js';
 
 export const needsComputerUpdate = (d) => d.version && d.version < PROTOCOL_VERSION;
 
+// Online is what matters about a computer; whether this page holds a link to it shows by the latency.
+const isOnline = ({ state }) => state === 'ready' || state === 'idle';
+
 export const statusOf = (d, status = statusFor(pageComputers, d)) => {
-  // Online is what matters here; whether this page holds a link shows by its latency.
-  const online = status.state === 'ready' || status.state === 'idle';
+  const online = isOnline(status);
   const warn = ['failed', 'locked', 'blocked'].includes(status.state);
   const ai = aiUsing(d);
-  const holder = d.controller && holderText(d.controller);
+  const holder = holderText(d);
   const text = [online ? t('status.online') : computerState(status, d), holder, ai].filter(Boolean).join(' · ');
   return { text, dot: warn ? 'warn' : online ? (ai || holder ? 'accent' : 'ok') : '' };
 };
@@ -51,7 +53,7 @@ export const aiUsing = (d) => {
 
 // Who holds a computer, from the device list's `controller`: a device of the account, by its
 // name; still connecting or in control.
-const holderText = (c) => t(c.connecting ? 'status.connecting' : 'status.controlledBy', { name: c.name });
+export const holderText = ({ controller: c }) => c && t(c.connecting ? 'status.connecting' : 'status.controlledBy', { name: c.name });
 
 const statusUpdates = new WeakMap();
 
@@ -279,7 +281,7 @@ export function thumbPlaceholder(d) {
 export function thumbFor(d, placeholder = thumbPlaceholder(d)) {
   const inner = h('div', { class: 'thumb-inner' });
   if (placeholder) {
-    if (placeholder !== 'update') inner.append(t(placeholder));
+    inner.append(t(placeholder === 'update' ? 'update.required' : placeholder));
     return inner;
   }
   const src = state.thumbs[d.id];

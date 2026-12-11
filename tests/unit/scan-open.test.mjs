@@ -40,6 +40,7 @@ globalThis.IntersectionObserver = globalThis.ResizeObserver = globalThis.Mutatio
 };
 globalThis.location = new URL('https://desk.example:18492/page?filter=online#details');
 
+globalThis.history = { state: null };
 const { setLanguage } = await import('../../web/static/js/i18n.js');
 const { state } = await import('../../web/static/js/state.js');
 const { showLogin } = await import('../../web/static/js/views/login.js');

@@ -39,6 +39,7 @@
   "vitals.threads.other": "{n} 线程",
   "vitals.capacity": "已用 {used}，共 {total}",
   "status.idle": "未连接",
+  "status.signInNeeded": "需要重新登录",
   "status.latencyStale": "延迟数据已过期",
   "vitals.latency": "此设备到电脑的往返时间",
   "vitals.ms": "{rtt} ms",
