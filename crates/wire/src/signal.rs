@@ -22,8 +22,7 @@ wire_enum! {
             "displays" displays: Vec<Display>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "holder" holder: Option<Holder>,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            "ai_session" ai: Option<Holder>,
+            "ai_sessions" ai_sessions: Vec<Holder>,
             #[serde(default, skip_serializing_if = "Vec::is_empty")]
             "workspaces" workspaces: Vec<Holder>,
             #[serde(skip_serializing_if = "Option::is_none")]

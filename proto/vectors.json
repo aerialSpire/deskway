@@ -1,6 +1,9 @@
 {
   "workspace_sessions": {
-    "status": {"type":"status","displays":[],"workspaces":[
+    "status": {"type":"status","displays":[],"ai_sessions":[
+      {"session":"a1","cred":"claude","name":"Claude","user":"owner","established":true,"since":11},
+      {"session":"a2","cred":"cursor","name":"Cursor","user":"owner","established":false,"since":12}
+    ],"workspaces":[
       {"session":"w1","cred":"phone","name":"Phone","user":"owner","established":true},
       {"session":"w2","cred":"phone","name":"Phone","user":"owner","established":false}
     ]},

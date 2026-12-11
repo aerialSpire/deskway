@@ -9,7 +9,8 @@
   "constants": {
     "clipboard_inline_bytes": { "value": 49152, "meaning": "clipboard text and HTML up to this many bytes travel inline in cb and cbdata; larger data goes on the file channel" },
     "latency_bars_ms": { "value": [30, 80, 150], "meaning": "signaling round trips below each bound show 4, 3 and 2 of 4 bars; slower ones show 1" },
-    "max_workspaces": { "value": 8, "meaning": "data-only browser sessions a host admits at once, connecting ones included; the server ignores a status naming more" }
+    "max_workspaces": { "value": 8, "meaning": "data-only browser sessions a host admits at once, connecting ones included; the server ignores a status naming more" },
+    "max_ai_sessions": { "value": 8, "meaning": "AI device sessions a host admits at once, connecting ones included; the server ignores a status naming more" }
   },
   "capabilities": [
     { "name": "input", "who": "host", "meaning": "The host takes input and files. Absent: view-only host; the browser hides input controls and sends no input." },
@@ -109,13 +110,18 @@
       }
     },
     "AiView": {
-      "meaning": "AI clients on a computer, as its account sees it (docs/architecture.md, \"AI control\"): the switch, and the AI client using it now.",
+      "meaning": "AI clients on a computer, as its account sees it (docs/architecture.md, \"AI control\"): the switch and the AI sessions using it.",
       "fields": {
         "state": { "type": "string", "enum": ["off", "on", "stopped"], "optional": false, "meaning": "off: not allowed; on: allowed; stopped: allowed, but stopped at the computer until a newer switch" },
         "admin": { "type": "boolean", "optional": false, "meaning": "with administrator rights" },
         "ts": { "type": "integer", "optional": false, "meaning": "the latest switch's time: a new switch is signed later than it" },
-        "name": { "type": "string", "optional": true, "meaning": "the AI client using the computer now, its device name; absent: none" },
-        "since": { "type": "integer", "optional": true, "meaning": "unix seconds: since when it uses it" }
+        "sessions": { "type": "array", "items": "AiSession", "optional": false, "meaning": "AI devices using the computer" }
+      }
+    },
+    "AiSession": {
+      "fields": {
+        "name": { "type": "string", "optional": false, "meaning": "the AI device name" },
+        "since": { "type": "integer", "optional": false, "meaning": "when the session was admitted, in unix seconds" }
       }
     },
     "AuditQuery": {
@@ -608,7 +614,7 @@
           "fields": {
             "displays": { "type": "array", "items": "Display", "optional": false, "meaning": "attached displays" },
             "holder": { "type": "Holder", "optional": true, "meaning": "the session holding the computer, established or still connecting; absent: nobody" },
-            "ai_session": { "type": "Holder", "optional": true, "status": "current", "since": 4, "meaning": "the AI client's session on the AI seat, beside the holder; absent: none" },
+            "ai_sessions": { "type": "array", "items": "Holder", "optional": false, "status": "new", "since": 16, "meaning": "AI sessions admitted alongside the desk holder" },
             "workspaces": { "type": "array", "items": "Holder", "optional": true, "status": "current", "since": 14, "meaning": "the admitted data-only browser sessions, at most max_workspaces; absent: none" },
             "ai_state": { "type": "string", "enum": ["off", "on", "stopped"], "optional": true, "status": "current", "since": 4, "meaning": "what AI clients may do here now; absent: a host before version 4" },
             "ai_resume": { "type": "string", "optional": true, "status": "current", "since": 7, "meaning": "base64url nonce of the newest local AI Stop; an enable counts only when signed with it" },

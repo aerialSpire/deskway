@@ -36,8 +36,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 /* The sign-in's fields start below its line, as the web's do below its title. */
 #login .fields { margin-top: var(--s5); }
 :where(#running) > .btn { margin-top: var(--s3); }
-:where(#workspace-sessions) { display: grid; gap: var(--s3); margin-top: var(--s3); }
-#workspace-sessions > .status-row { margin-top: 0; }
+:where(#workspace-sessions, #ai-sessions) { display: grid; gap: var(--s3); margin-top: var(--s3); }
+:is(#workspace-sessions, #ai-sessions) > .status-row { margin-top: 0; }
 .local-alternative { margin-top: var(--s5); padding-top: var(--s4); border-top: 1px solid var(--line); }
 .local-alternative .note { margin-top: var(--s2); line-height: var(--lh-body); }
 #local-stop-options { margin-top: var(--s4); }
@@ -124,7 +124,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
       </div>
       <button class="btn primary block" id="end" type="button" hidden></button>
       <div id="workspace-sessions" hidden></div>
-      <div class="status-row" id="ai-row" hidden><span class="dot accent" id="ai-dot" aria-hidden="true"></span><span class="text" id="ai-line"></span><button class="btn compact" id="stop-ai" type="button"></button></div>
+      <div class="status-row" id="ai-row" hidden><span class="dot accent" id="ai-dot" aria-hidden="true"></span><span class="text" id="ai-line"></span><button class="btn compact" id="stop-ai" type="button" data-i18n="panel.stop_ai"></button></div>
+      <div id="ai-sessions" hidden></div>
       <p class="note" id="ai-stop-warning" role="status" hidden></p>
       <button class="btn primary block" id="start-service" type="button" hidden data-i18n="panel.start_service"></button>
       <div class="status-row" id="terminal-row" hidden>
@@ -238,6 +239,7 @@ import { confirmation } from './js/ui/native-confirmation.js';
 import { dialogKeys } from './js/ui/confirmation.js';
 import { h, svg } from './js/dom.js';
 import { ICONS } from './js/ui/controls.js';
+import { aiNames, allAiNames } from './js/ui/ai-names.js';
 import { keyedViews, setText, syncChildren } from './js/ui/dom-update.js';
 import { passwordField } from './js/ui/password-field.js';
 import { placeTip } from './js/ui/tip.js';
@@ -608,16 +610,18 @@ window.render = (s) => {
   $('end').hidden = !s.controller;
   $('end').textContent = s.controller ? t('panel.disconnect_name', { name: s.controller }) : '';
   renderWorkspaceSessions(s.workspaces);
-  // AI clients here: who controls this computer now (and Disconnect), or that they may (and Stop
-  // AI control), or that they were stopped.
-  const ai = s.ai_client ? t('panel.ai_using', { name: s.ai_client }) : s.ai_state === 'on' ? t('panel.ai_on') : s.ai_state === 'stopped' ? t('panel.ai_stopped') : '';
+  const sessions = s.ai_sessions ?? [];
+  const name = aiNames(sessions, t);
+  const ai = name ? t(sessions.length === 1 ? 'panel.ai_using' : 'panel.ai_using_many', { name })
+    : s.ai_state === 'on' ? t('panel.ai_on') : s.ai_state === 'stopped' ? t('panel.ai_stopped') : '';
   $('ai-row').hidden = !ai || s.remote_access === false;
   $('ai-line').textContent = ai;
+  $('ai-line').title = allAiNames(sessions);
+  renderAiSessions(s.remote_access === false ? [] : sessions);
   $('ai-stop-warning').hidden = !s.ai_stop_save_failed;
   $('ai-stop-warning').textContent = s.ai_stop_save_failed ? t('panel.ai_stop_save_failed') : '';
-  $('ai-dot').hidden = !s.ai_client;
+  $('ai-dot').hidden = !name;
   $('stop-ai').hidden = s.ai_state !== 'on';
-  $('stop-ai').textContent = s.ai_client ? t('overlay.disconnect') : t('panel.stop_ai');
   $('terminal-row').hidden = s.terminal_count == null;
   $('terminal-count').hidden = !s.terminal_count;
   $('terminal-count').textContent = s.terminal_count ? t('panel.terminals_running', { n: s.terminal_count }) : '';
@@ -697,28 +701,30 @@ $('login').addEventListener('submit', (e) => {
   $('password').value = '';
 });
 $('end').addEventListener('click', () => send({ cmd: 'disconnect' }));
-// Each browser using terminals and files here, beside whoever controls the desktop.
-const workspaceRows = keyedViews((id) => {
-  const text = h('span', { class: 'text' });
-  const disconnect = h('button', { class: 'btn compact', type: 'button',
-    onclick: () => send({ cmd: 'disconnect-workspace', id }) });
-  return { text, disconnect, row: h('div', { class: 'status-row' },
-    h('span', { class: 'dot accent', 'aria-hidden': 'true' }), text, disconnect) };
-});
-
-function renderWorkspaceSessions(sessions) {
-  const list = $('workspace-sessions');
-  list.hidden = !sessions.length;
-  const rows = workspaceRows(sessions.map(({ id }) => id));
-  syncChildren(list, sessions.map(({ id, name }) => {
-    const { row, text, disconnect } = rows.get(id);
-    setText(text, t('panel.workspace_using', { name }));
-    setText(disconnect, t('overlay.disconnect'));
-    disconnect.setAttribute('aria-label', t('panel.disconnect_name', { name }));
-    return row;
-  }));
+function sessionRows(list, cmd, label) {
+  const views = keyedViews((id) => {
+    const text = h('span', { class: 'text' });
+    const disconnect = h('button', { class: 'btn compact', type: 'button', onclick: () => send({ cmd, id }) });
+    return { text, disconnect, row: h('div', { class: 'status-row' },
+      h('span', { class: 'dot accent', 'aria-hidden': 'true' }), text, disconnect) };
+  });
+  return (sessions = []) => {
+    list.hidden = !sessions.length;
+    const rows = views(sessions.map(({ id }) => id));
+    syncChildren(list, sessions.map(({ id, name }) => {
+      const { row, text, disconnect } = rows.get(id);
+      setText(text, label(name));
+      text.title = name;
+      setText(disconnect, t('overlay.disconnect'));
+      disconnect.setAttribute('aria-label', t('panel.disconnect_name', { name }));
+      return row;
+    }));
+  };
 }
-$('allow-remote').onclick = () => send({ cmd: 'allow-remote' });
+
+const renderWorkspaceSessions = sessionRows($('workspace-sessions'), 'disconnect-workspace', (name) => t('panel.workspace_using', { name }));
+const renderAiSessions = sessionRows($('ai-sessions'), 'disconnect-ai', (name) => name);
+
 $('stop-ai').addEventListener('click', () => send({ cmd: 'stop-ai' }));
 $('sound').addEventListener('click', () => send({ cmd: 'sound', on: $('sound').getAttribute('aria-checked') !== 'true' }));
 $('lock').addEventListener('click', () => send({ cmd: 'lock', on: $('lock').getAttribute('aria-checked') !== 'true' }));

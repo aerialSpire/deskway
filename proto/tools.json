@@ -64,7 +64,7 @@
       "annotations": {"title": "Take screenshot", "readOnlyHint": true},
       "screen": "read",
       "needs_user": false,
-      "description": "A picture of one display of the computer (JPEG). The positions the pointer tools take are in this picture's pixels, so take one before pointing, and again after the screen changes.",
+      "description": "A picture of one display of the computer (JPEG). The positions the pointer tools take are in this picture's pixels, so take one before pointing, and again after the screen changes. Other AI clients may be working on the same computer.",
       "input": {
         "type": "object",
         "properties": {
@@ -118,7 +118,7 @@
       "annotations": {"title": "Click", "destructiveHint": true},
       "screen": "act",
       "needs_user": false,
-      "description": "Clicks at a place of the latest screenshot.",
+      "description": "Clicks at a place of the latest screenshot. On screen_changed, take a new screenshot and decide again.",
       "input": {
         "type": "object",
         "properties": {
@@ -156,7 +156,7 @@
       "annotations": {"title": "Move pointer", "destructiveHint": true},
       "screen": "act",
       "needs_user": false,
-      "description": "Moves the pointer to a place of the latest screenshot, without clicking (to show a tooltip or a menu).",
+      "description": "Moves the pointer to a place of the latest screenshot, without clicking (to show a tooltip or a menu). On screen_changed, take a new screenshot and decide again.",
       "input": {
         "type": "object",
         "properties": {
@@ -181,7 +181,7 @@
       "annotations": {"title": "Drag pointer", "destructiveHint": true},
       "screen": "act",
       "needs_user": false,
-      "description": "Presses at one place of the latest screenshot, moves to another and lets go there.",
+      "description": "Presses at one place of the latest screenshot, moves to another and lets go there. On screen_changed, take a new screenshot and decide again.",
       "input": {
         "type": "object",
         "properties": {
@@ -225,7 +225,7 @@
       "annotations": {"title": "Scroll", "destructiveHint": true},
       "screen": "act",
       "needs_user": false,
-      "description": "Scrolls with the wheel over a place of the latest screenshot.",
+      "description": "Scrolls with the wheel over a place of the latest screenshot. On screen_changed, take a new screenshot and decide again.",
       "input": {
         "type": "object",
         "properties": {
@@ -258,7 +258,7 @@
       "annotations": {"title": "Press keys", "destructiveHint": true},
       "screen": "act",
       "needs_user": false,
-      "description": "Presses a key or a combination, such as Enter, Escape, Tab, ctrl+c, ctrl+shift+t, alt+f4, cmd+space or win+r.",
+      "description": "Presses a key or a combination, such as Enter, Escape, Tab, ctrl+c, ctrl+shift+t, alt+f4, cmd+space or win+r. On screen_changed, take a new screenshot and decide again.",
       "input": {
         "type": "object",
         "properties": {
@@ -278,7 +278,7 @@
       "annotations": {"title": "Type text", "destructiveHint": true},
       "screen": "act",
       "needs_user": false,
-      "description": "Types text where the focus is, as it is, whatever the computer's keyboard layout.",
+      "description": "Types text where the focus is, as it is, whatever the computer's keyboard layout. On screen_changed, take a new screenshot and decide again.",
       "input": {
         "type": "object",
         "properties": {
@@ -298,7 +298,7 @@
       "annotations": {"title": "Run command", "destructiveHint": true},
       "screen": "none",
       "needs_user": true,
-      "description": "Runs a command as the workspace user (the host user on Linux) and waits up to wait_ms. Windows uses the first pwsh.exe on PATH, then %ProgramFiles%\\PowerShell\\7\\pwsh.exe, then Windows PowerShell from the Windows system folder. Ordinary commands on macOS and Linux use $SHELL -lc, defaulting to /bin/zsh and /bin/sh respectively. Directories the person's interactive shell adds to PATH are appended (a login profile that resets PATH, as Debian's does, drops them). Use proc_read with id and next to read on. Waiting in proc_read with wait_ms keeps the seat. After 10 minutes without a tool call, tool reply or tunnel traffic, the unused seat is given up and programs keep running. Each program keeps its last 1 MiB of output. Past 64 records per table, the oldest ended programs drop off. Restarting Deskway on the computer clears all records and output.",
+      "description": "Runs a command as the workspace user (the host user on Linux) and waits up to wait_ms. Windows uses the first pwsh.exe on PATH, then %ProgramFiles%\\PowerShell\\7\\pwsh.exe, then Windows PowerShell from the Windows system folder. Ordinary commands on macOS and Linux use $SHELL -lc, defaulting to /bin/zsh and /bin/sh respectively. Directories the person's interactive shell adds to PATH are appended (a login profile that resets PATH, as Debian's does, drops them). Use proc_read with id and next to read on. Waiting in proc_read with wait_ms keeps the AI session open. After 10 minutes without a tool call, tool reply or tunnel traffic, the unused AI session ends and programs keep running. Each program keeps its last 1 MiB of output. Past 64 records per table, the oldest ended programs drop off. Restarting Deskway on the computer clears all records and output.",
       "input": {
         "type": "object",
         "properties": {
@@ -454,7 +454,7 @@
       "annotations": {"title": "List folder", "readOnlyHint": true},
       "screen": "none",
       "needs_user": true,
-      "description": "The entries of a folder: name, kind (file, folder, link), size and modified time (Unix seconds); at most 2000.",
+      "description": "The entries of a folder: name, kind (file, folder, link), size and modified time (Unix seconds); at most 2000. Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
         "properties": {
@@ -474,7 +474,7 @@
       "annotations": {"title": "Get file information", "readOnlyHint": true},
       "screen": "none",
       "needs_user": true,
-      "description": "One file or folder: kind, size and modified time.",
+      "description": "One file or folder: kind, size and modified time. Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
         "properties": {
@@ -494,7 +494,7 @@
       "annotations": {"title": "Read file", "readOnlyHint": true},
       "screen": "none",
       "needs_user": true,
-      "description": "Part of a file: at most length bytes from offset (default and most 256 KiB). UTF-8 comes back as text, anything else as base64; more and next say how to read on.",
+      "description": "Part of a file: at most length bytes from offset (default and most 256 KiB). UTF-8 comes back as text, anything else as base64; more and next say how to read on. Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
         "properties": {
@@ -522,7 +522,7 @@
       "annotations": {"title": "Write file", "destructiveHint": true},
       "screen": "none",
       "needs_user": true,
-      "description": "Writes a file, creating it and its folders if needed: text, or bytes as base64. It replaces the file, or appends to it.",
+      "description": "Writes a file, creating it and its folders if needed: text, or bytes as base64. It replaces the file, or appends to it. Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
         "properties": {
@@ -554,7 +554,7 @@
       "annotations": {"title": "Hash file", "readOnlyHint": true},
       "screen": "none",
       "needs_user": true,
-      "description": "A file's SHA-256 and size: to tell whether two copies are the same, or whether it changed.",
+      "description": "A file's SHA-256 and size: to tell whether two copies are the same, or whether it changed. Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
         "properties": {
@@ -574,7 +574,7 @@
       "annotations": {"title": "Move file or folder", "destructiveHint": true},
       "screen": "none",
       "needs_user": true,
-      "description": "Moves or renames a file or folder. An existing file at the new path is replaced.",
+      "description": "Moves or renames a file or folder. An existing file at the new path is replaced. Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
         "properties": {
@@ -599,7 +599,7 @@
       "annotations": {"title": "Delete file or folder", "destructiveHint": true},
       "screen": "none",
       "needs_user": true,
-      "description": "Deletes a file, or a folder: an empty one, or with everything in it when recursive.",
+      "description": "Deletes a file, or a folder: an empty one, or with everything in it when recursive. Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
         "properties": {
@@ -623,7 +623,7 @@
       "annotations": {"title": "Read clipboard", "readOnlyHint": true},
       "screen": "none",
       "needs_user": true,
-      "description": "The text on the computer's clipboard (null when it holds no text).",
+      "description": "The text on the computer's clipboard (null when it holds no text). Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
         "properties": {},
@@ -635,7 +635,7 @@
       "annotations": {"title": "Write clipboard", "destructiveHint": true},
       "screen": "none",
       "needs_user": true,
-      "description": "Puts text on the computer's clipboard.",
+      "description": "Puts text on the computer's clipboard. Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
         "properties": {
@@ -676,7 +676,7 @@
       "annotations": {"title": "List windows", "readOnlyHint": true},
       "screen": "none",
       "needs_user": true,
-      "description": "The windows open on the person's screen: id, title, app (its program's file name), pid, position and size in screen coordinates (not a screenshot's pixels), and whether minimized, maximized or focused.",
+      "description": "The windows open on the person's screen: id, title, app (its program's file name), pid, position and size in screen coordinates (not a screenshot's pixels), and whether minimized, maximized or focused. Other AI clients may be working on the same computer.",
       "input": {
         "type": "object",
         "properties": {},
@@ -688,7 +688,7 @@
       "annotations": {"title": "Control window", "destructiveHint": true},
       "screen": "act",
       "needs_user": true,
-      "description": "Does one thing to a window windows listed: focus (brings it to the front), minimize, maximize, restore, close (as its close button would: it may ask about unsaved work), or move (its top left corner to x, y in screen coordinates, and its size to w, h when given).",
+      "description": "Does one thing to a window windows listed: focus (brings it to the front), minimize, maximize, restore, close (as its close button would: it may ask about unsaved work), or move (its top left corner to x, y in screen coordinates, and its size to w, h when given). This action can change what other AI clients see.",
       "input": {
         "type": "object",
         "properties": {
@@ -749,7 +749,7 @@
       "annotations": {"title": "Open app or file", "destructiveHint": true},
       "screen": "act",
       "needs_user": true,
-      "description": "Opens an app by its app_list name, a file or folder (with the app the person opens it with), or a web address, as the person would. Its window may take a moment: wait_for, then screenshot.",
+      "description": "Opens an app by its app_list name, a file or folder (with the app the person opens it with), or a web address, as the person would. Its window may take a moment: wait_for, then screenshot. This action can change what other AI clients see.",
       "input": {
         "type": "object",
         "properties": {
@@ -776,7 +776,7 @@
       "annotations": {"title": "Quit app", "destructiveHint": true},
       "screen": "act",
       "needs_user": true,
-      "description": "Quits an app as the person would (closing its windows: it may ask about unsaved work), or ends it outright with force. Name it by its program (the app field of windows, e.g. notepad) or pass one program's pid. Waits up to 5 seconds and says what still runs.",
+      "description": "Quits an app as the person would (closing its windows: it may ask about unsaved work), or ends it outright with force. Name it by its program (the app field of windows, e.g. notepad) or pass one program's pid. Waits up to 5 seconds and says what still runs. This action can change what other AI clients see.",
       "input": {
         "type": "object",
         "properties": {
@@ -801,7 +801,7 @@
       "annotations": {"title": "Read accessibility tree", "readOnlyHint": true},
       "screen": "read",
       "needs_user": true,
-      "description": "A window's controls as its app describes them to accessibility tools: each element's id, role (button, edit, list_item...), name, value, position and size in screen coordinates, and its children. Cheaper and surer than reading a screenshot for apps that describe themselves; some (games, some web content) describe little. truncated says when elements were left out: ask for less depth, or a larger max_nodes.",
+      "description": "A window's controls as its app describes them to accessibility tools: each element's id, role (button, edit, list_item...), name, value, position and size in screen coordinates, and its children. Cheaper and surer than reading a screenshot for apps that describe themselves; some (games, some web content) describe little. truncated says when elements were left out: ask for less depth, or a larger max_nodes. Other AI clients may be working on the same computer.",
       "input": {
         "type": "object",
         "properties": {
@@ -829,7 +829,7 @@
       "annotations": {"title": "Operate a control", "destructiveHint": true},
       "screen": "act",
       "needs_user": true,
-      "description": "Acts on one element ui_tree listed, by what it is rather than where it shows: invoke (what clicking it does: a button, a link, a menu item), toggle, expand, collapse, select (an item of a list, a tab), focus, or set_value (the text of a box). An element that does not take the action says so; then click it instead.",
+      "description": "Acts on one element ui_tree listed, by what it is rather than where it shows: invoke (what clicking it does: a button, a link, a menu item), toggle, expand, collapse, select (an item of a list, a tab), focus, or set_value (the text of a box). An element that does not take the action says so; then click it instead. This action can change what other AI clients see.",
       "input": {
         "type": "object",
         "properties": {
@@ -875,7 +875,7 @@
         "title": "List computers",
         "readOnlyHint": true
       },
-      "description": "The computers of the account: name, id, system, whether online, and whether AI may control each (off, on, or stopped at the computer), which AI client uses it now, whether it is the computer you yourself run on (this_computer: its screen shows your own windows, and its input reaches them), and the tools it does not have (missing_tools, based on the tools the computer reports; calling one says unsupported).",
+      "description": "The computers of the account: name, id, system, whether online, and whether AI may control each (off, on, or stopped at the computer), the AI sessions using it (in_use_by, with their names and start times), whether it is the computer you yourself run on (this_computer: its screen shows your own windows, and its input reaches them), and the tools it does not have (missing_tools, based on the tools the computer reports; calling one says unsupported).",
       "input": {
         "type": "object",
         "properties": {},
@@ -902,7 +902,7 @@
         "destructiveHint": true
       },
       "local_only": true,
-      "description": "Copies a file from the machine you run on to the computer (replacing one there), checked by SHA-256 at both ends.",
+      "description": "Copies a file from the machine you run on to the computer (replacing one there), checked by SHA-256 at both ends. Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
         "properties": {
@@ -929,7 +929,7 @@
         "destructiveHint": true
       },
       "local_only": true,
-      "description": "Copies a file from the computer to the machine you run on (replacing one here), checked by SHA-256 at both ends.",
+      "description": "Copies a file from the computer to the machine you run on (replacing one here), checked by SHA-256 at both ends. Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
         "properties": {

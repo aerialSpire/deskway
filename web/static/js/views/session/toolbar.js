@@ -2,7 +2,8 @@
 import { $dialogs } from '../../page-roots.js';
 import { h, svg } from '../../dom.js';
 import { computerIcon, ICONS } from '../../ui/controls.js';
-import { aiUsing } from '../common.js';
+import { aiNames, allAiNames } from '../../ui/ai-names.js';
+import { aiSessions, aiUsing } from '../common.js';
 import { currentLang, t } from '../../i18n.js';
 import { FloatingBar } from '../../ui/floating-bar.js';
 import { toolButton } from '../../ui/tool-button.js';
@@ -60,35 +61,41 @@ export class Toolbar {
       pinned: () => this.s.content.filesVisible || !this.inputStatus.hidden, onShow: () => this.fit() });
     this.tab = this.bar.tab;
     // Who works here now, to say when that changes.
-    this.aiName = '';
+    this.aiSessions = [];
   }
 
   get visible() {
     return this.docked || this.bar.visible || this.s.root?.classList.contains('files-session');
   }
 
-  // The device list changed: whether an AI client is using this computer now.
+  // The device list changed: show who is using this computer.
   showAi(device) {
     const text = aiUsing(device);
-    const name = (device && device.ai && device.ai.name) || '';
-    this.aiText.textContent = name ? t('tb.aiAlso', { name }) : '';
-    this.aiText.title = this.aiText.textContent;
+    const sessions = aiSessions(device);
+    const name = aiNames(sessions, t);
+    const title = allAiNames(sessions);
+    this.aiText.textContent = name ? t(sessions.length === 1 ? 'tb.aiAlso' : 'tb.aiAlsoMany', { name }) : '';
+    this.aiText.title = title;
     this.aiLine.hidden = !name;
     this.aiCaption.hidden = !name;
     setText(this.aiCaptionName, name ? t('tb.aiName', { name }) : '');
-    this.aiCaption.title = text;
+    this.aiCaption.title = title;
     if (this.visible) this.fit();
     this.tabMark.textContent = text;
-    this.tabMark.title = text;
+    this.tabMark.title = title;
     this.tabMark.hidden = !text;
     this.tab.classList.toggle('ai', !!text);
     this.tab.setAttribute('aria-label', text ? `${t('tb.showToolbar')} · ${text}` : t('tb.showToolbar'));
-    // Its coming and going is said once, over the picture: the bar may be away.
-    if (name !== this.aiName) {
-      if (name) this.s.note(t('tb.aiStarted', { name }), 5000);
-      else this.s.note(t('tb.aiStopped', { name: this.aiName }), 5000);
-      this.aiName = name;
+    const remaining = this.aiSessions.slice();
+    const started = [];
+    for (const session of sessions) {
+      const index = remaining.findIndex(({ name, since }) => name === session.name && since === session.since);
+      if (index < 0) started.push(session);
+      else remaining.splice(index, 1);
     }
+    for (const { name } of remaining) this.s.note(t('tb.aiStopped', { name }), 5000);
+    for (const { name } of started) this.s.note(t('tb.aiStarted', { name }), 5000);
+    this.aiSessions = sessions;
   }
 
   bind() {

@@ -13,6 +13,7 @@ import { scanOpenDialog } from './scan-open.js';
 import { LANGS, currentLang, setLanguage, t, agoText } from '../i18n.js';
 import { CAPS, PROTOCOL_VERSION } from '../proto.js';
 import { state, backTo, render } from '../state.js';
+import { aiNames, allAiNames } from '../ui/ai-names.js';
 import { latency } from './vitals.js';
 
 const needsComputerUpdate = (d) => d.version && d.version < PROTOCOL_VERSION;
@@ -43,8 +44,12 @@ export const noDesktop = (d) => d.online && Array.isArray(d.caps) && !d.caps.inc
 // Deskway says none). Known while it is offline too: the server keeps what it last said.
 export const aiSupported = (d) => Array.isArray(d.tools) && d.tools.length > 0;
 
-// The AI client using a computer now, in words; '' when none.
-export const aiUsing = (d) => (d && d.ai && d.ai.name ? t('status.aiUsing', { name: d.ai.name }) : '');
+export const aiSessions = (d) => d?.ai?.sessions ?? [];
+export const aiUsing = (d) => {
+  const sessions = aiSessions(d);
+  const name = aiNames(sessions, t);
+  return name ? t(sessions.length === 1 ? 'status.aiUsing' : 'status.aiUsingMany', { name }) : '';
+};
 
 // Who holds a computer, from the device list's `controller`: a device of the account, by its
 // name; still connecting or in control.
@@ -56,7 +61,7 @@ export const statusLine = (d) => {
   return h('div', { class: 'computer-status' },
     h('div', { class: 'status' },
       h('span', { class: `dot ${dot}`, 'aria-hidden': 'true' }),
-      h('span', { class: 'presence' }, roundTrip ? `${text} ·` : text),
+      h('span', { class: 'presence', title: d.online ? allAiNames(aiSessions(d)) : '' }, roundTrip ? `${text} ·` : text),
       roundTrip,
       d.app ? h('span', { class: 'ver' }, `v${d.app}`) : null));
 };

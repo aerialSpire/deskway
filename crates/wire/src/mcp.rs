@@ -12,6 +12,12 @@ pub const FRAGMENT: usize = 64 * 1024;
 pub const MAX_MESSAGE: usize = 1024 * 1024;
 
 /// The frames of one message, in order.
+pub const CALLER_LEFT: &str = "caller/left";
+
+pub fn valid_caller(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 pub fn frames(message: &str) -> Vec<Vec<u8>> {
     let bytes = message.as_bytes();
     let parts: Vec<&[u8]> = if bytes.is_empty() { vec![bytes] } else { bytes.chunks(FRAGMENT).collect() };

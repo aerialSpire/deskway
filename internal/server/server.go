@@ -86,10 +86,10 @@ type conn struct {
 	relayRTTs  map[string]int
 	// Hosts: the session holding its desk seat and its AI seat, and what AI clients may do there,
 	// from its latest status; nil: nobody.
-	holder   *proto.Holder
-	aiHolder *proto.Holder
-	aiState  string
-	aiResume string
+	holder     *proto.Holder
+	aiSessions []proto.Holder
+	aiState    string
+	aiResume   string
 	// Why the browser workspace is unavailable, and the running terminals, from the latest status.
 	workspaceAccess string
 	terminals       []proto.TerminalStatus

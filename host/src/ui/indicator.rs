@@ -25,8 +25,7 @@ pub struct Indicator {
     pub ready: bool,
     /// The person controlling this computer (their device's name).
     pub name: Option<String>,
-    /// The AI client using it (its device's name), beside or without a person.
-    pub ai: Option<String>,
+    pub ai: Vec<wire::types::Holder>,
     pub display: Option<DisplayInfo>,
     pub note: Option<(String, Option<String>)>,
     /// The transfer note's own window, where it has one.
@@ -75,12 +74,12 @@ impl Indicator {
         };
         let border = Border::new()?;
         border.exclude_from_capture(&window);
-        Ok(Indicator { window, view, border, ready: false, name: None, ai: None, display: None, note: None, note_window, note_ready: false, height: 28.0, note_size: None })
+        Ok(Indicator { window, view, border, ready: false, name: None, ai: Vec::new(), display: None, note: None, note_window, note_ready: false, height: 28.0, note_size: None })
     }
 
     /// Someone or something controls this computer: the strip shows.
     fn shown(&self) -> bool {
-        self.name.is_some() || self.ai.is_some()
+        self.name.is_some() || !self.ai.is_empty()
     }
 
     pub fn sync(&mut self) {

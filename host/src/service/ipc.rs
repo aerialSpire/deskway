@@ -728,7 +728,7 @@ mod tests {
             Call::ClipboardAnnounce { session: "s1".into(), gen: 3, formats: vec![crate::clipboard::Format { size: Some(5), ..crate::clipboard::Format::of(FormatKind::Text) }] },
             Call::ClipboardProvide { session: "s1".into(), gen: 3, format: FormatKind::Text, id: "p1".into(), text: Some("hi".into()), html: None },
             Call::ClipboardRead { session: "s1".into(), gen: 3, format: FormatKind::Files, id: "g1".into(), i: Some(1) },
-            Call::AiSession { session: Some("a1".into()) },
+            Call::AiSessions { sessions: vec!["a1".into(), "a2".into()] },
             Call::Snapshot { id: "q1".into(), display: Some(d.id.clone()), max: 1280 },
             Call::InputDone { session: "s1".into(), id: "q3".into() },
             Call::SyncServerRoot {},
@@ -748,7 +748,7 @@ mod tests {
                 Call::MouseMoveBy { .. } => 19, Call::Char { .. } => 20, Call::SyncKeys { .. } => 21,
                 Call::ViewConstraints { .. } => 22, Call::ClipboardShare { .. } => 23,
                 Call::ClipboardAnnounce { .. } => 24, Call::ClipboardProvide { .. } => 25, Call::ClipboardRead { .. } => 26,
-                Call::NetworkBehind { .. } => 27, Call::AiSession { .. } => 28, Call::Snapshot { .. } => 29,
+                Call::NetworkBehind { .. } => 27, Call::AiSessions { .. } => 28, Call::Snapshot { .. } => 29,
                 Call::InputDone { .. } => 30, Call::SyncServerRoot {} => 31, Call::Audio { .. } => 32,
                 Call::DeskClaim { .. } => 33, Call::VideoPause { .. } => 34,
             })

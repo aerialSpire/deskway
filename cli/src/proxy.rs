@@ -1,6 +1,6 @@
 //! The local proxy (docs/architecture.md, "The local proxy"): one per profile, started by the
 //! first `deskway mcp` or `deskway gateway`, so clients using it are the same AI
-//! device on the same AI seat. It holds the signaling socket, knows the account's computers, and
+//! device on the same AI session. It holds the signaling socket, knows the account's computers, and
 //! keeps one link per computer in use (`link`), made on the first call and given up when the
 //! computer ends it (idle, stopped) or on `release`.
 //!
@@ -19,7 +19,7 @@ use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender, TryRecvError};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{bail, Context, Result};
@@ -32,7 +32,7 @@ use wire::client::Client;
 use wire::types::Reason;
 
 use crate::keys::DeviceKey;
-use crate::link::{self, LinkEvent};
+use crate::link::{self, LinkEvent, McpRequest};
 use crate::store::{Account, ProxyPlace};
 
 const IDLE: Duration = Duration::from_secs(10 * 60);
@@ -43,6 +43,7 @@ const REINSTALL: &str = "The server was upgraded and this deskway is too old, so
 enum Request {
     Computers(Sender<Value>),
     Call { computer: String, request: Value, reply: Sender<Value> },
+    CallerLeft(String),
     Release { computer: String, reply: Sender<Value> },
     /// A tunnel to a port the computer allowed, on this machine's port `local`.
     Tunnel { computer: String, port: u16, local: u16, reply: Sender<Value> },
@@ -51,12 +52,16 @@ enum Request {
 }
 
 impl Request {
-    fn from_message(m: &Value, reply: Sender<Value>) -> Option<Self> {
+    fn from_message(m: &Value, caller: &str, reply: Sender<Value>) -> Option<Self> {
         let computer = || m["computer"].as_str().unwrap_or_default().to_string();
         Some(match m["op"].as_str()? {
             "computers" => Self::Computers(reply),
             "release" => Self::Release { computer: computer(), reply },
-            "call" => Self::Call { computer: computer(), request: m["request"].clone(), reply },
+            "call" => {
+                let mut request = m["request"].clone();
+                request.as_object_mut()?.insert("caller".into(), json!(caller));
+                Self::Call { computer: computer(), request, reply }
+            }
             "tunnel" => Self::Tunnel { computer: computer(), port: m["port"].as_u64().unwrap_or_default() as u16, local: m["local_port"].as_u64().unwrap_or_default() as u16, reply },
             "quit" => Self::Quit(reply),
             _ => return None,
@@ -80,7 +85,7 @@ fn computers(list: &Value) -> Value {
             .into_iter()
             .flatten()
             .map(|d| {
-                let mut c = json!({ "id": d["id"], "name": d["name"], "os": d["os"], "online": d["online"], "ai": d["ai"]["state"].as_str().unwrap_or("off"), "in_use_by": d["ai"]["name"], "this_computer": d["here"].as_bool().unwrap_or(false) });
+                let mut c = json!({ "id": d["id"], "name": d["name"], "os": d["os"], "online": d["online"], "ai": d["ai"]["state"].as_str().unwrap_or("off"), "in_use_by": d["ai"]["sessions"].as_array().map(Vec::as_slice).unwrap_or_default(), "this_computer": d["here"].as_bool().unwrap_or(false) });
                 let missing: Vec<&str> = wire::tools::all().iter().map(|t| t.spec.name.as_str()).filter(|t| !carries(d, t)).collect();
                 if !missing.is_empty() {
                     c["missing_tools"] = json!(missing);
@@ -174,6 +179,11 @@ impl Hub {
             Request::Computers(reply) => {
                 let _ = reply.send(computers(&self.list));
             }
+            Request::CallerLeft(caller) => {
+                for (_, tx) in self.links.values() {
+                    let _ = tx.send(LinkEvent::Mcp(McpRequest::CallerLeft(caller.clone())));
+                }
+            }
             Request::Quit(_) => unreachable!("quitting is the connection's to do"),
             Request::Release { computer, reply } => {
                 let id = resolve(&self.list, &computer).ok().and_then(|d| d["id"].as_str()).map(str::to_string);
@@ -217,7 +227,7 @@ impl Hub {
                     self.open(&id, d["name"].as_str().unwrap_or(&id));
                 }
                 if let Some((_, tx)) = self.links.get(&id) {
-                    let _ = tx.send(LinkEvent::Call { request, reply, deadline });
+                    let _ = tx.send(LinkEvent::Mcp(McpRequest::Call { request, reply, deadline }));
                 }
             }
         }
@@ -248,13 +258,46 @@ impl Hub {
     }
 }
 
+struct Caller {
+    id: String,
+    requests: Sender<PendingRequest>,
+}
+
+impl Caller {
+    fn new(requests: Sender<PendingRequest>) -> Arc<Self> {
+        Arc::new(Self { id: wire::crypto::hex(&wire::crypto::random::<16>()), requests })
+    }
+}
+
+impl Drop for Caller {
+    fn drop(&mut self) {
+        let _ = self.requests.send((Request::CallerLeft(self.id.clone()), None));
+    }
+}
+
+#[derive(Default)]
+struct HttpCaller(Mutex<Weak<Caller>>);
+
+impl HttpCaller {
+    fn connect(&self, requests: &Sender<PendingRequest>) -> Arc<Caller> {
+        let mut shared = self.0.lock().unwrap();
+        if let Some(caller) = shared.upgrade() {
+            return caller;
+        }
+        let caller = Caller::new(requests.clone());
+        *shared = Arc::downgrade(&caller);
+        caller
+    }
+}
+
 /// Serves one client: its token first, then its requests, each answered before its deadline.
-fn client(stream: TcpStream, token: String, requests: Sender<PendingRequest>, clients: Arc<AtomicUsize>) {
+fn client(stream: TcpStream, token: String, requests: Sender<PendingRequest>, clients: Arc<AtomicUsize>, http: Arc<HttpCaller>) {
     clients.fetch_add(1, Ordering::SeqCst);
     let writer = Arc::new(Mutex::new(stream.try_clone().expect("clone a socket")));
     let mut lines = BufReader::new(stream).lines();
-    let authed = lines.next().and_then(Result::ok).and_then(|l| serde_json::from_str::<Value>(&l).ok()).is_some_and(|v| v["token"] == token.as_str());
-    if authed {
+    let hello = lines.next().and_then(Result::ok).and_then(|l| serde_json::from_str::<Value>(&l).ok());
+    if let Some(hello) = hello.filter(|v| v["token"] == token.as_str()) {
+        let caller = if hello["http"] == true { http.connect(&requests) } else { Caller::new(requests.clone()) };
         for line in lines.map_while(Result::ok) {
             let Ok(m) = serde_json::from_str::<Value>(&line) else { continue };
             let deadline = match m.get("deadline") {
@@ -268,7 +311,7 @@ fn client(stream: TcpStream, token: String, requests: Sender<PendingRequest>, cl
                 None => None,
             };
             let (reply, answer) = channel();
-            let Some(r) = Request::from_message(&m, reply) else { continue };
+            let Some(r) = Request::from_message(&m, &caller.id, reply) else { continue };
             if requests.send((r, deadline)).is_err() {
                 break;
             }
@@ -310,17 +353,18 @@ pub fn run() -> Result<()> {
     let (req_tx, req_rx) = channel::<PendingRequest>();
     let clients = Arc::new(AtomicUsize::new(0));
     let c = clients.clone();
+    let http = Arc::new(HttpCaller::default());
     std::thread::spawn(move || {
         for s in listener.incoming().flatten() {
-            let (token, tx, c) = (token.clone(), req_tx.clone(), c.clone());
-            std::thread::spawn(move || client(s, token, tx, c));
+            let (token, tx, c, http) = (token.clone(), req_tx.clone(), c.clone(), http.clone());
+            std::thread::spawn(move || client(s, token, tx, c, http));
         }
     });
     run_profile(account, key, req_rx, &clients)
 }
 
 pub struct Owned {
-    requests: Sender<PendingRequest>,
+    caller: Arc<Caller>,
     done: Receiver<Result<()>>,
     profile: PathBuf,
     account: Account,
@@ -337,7 +381,7 @@ impl Owned {
         std::thread::Builder::new().spawn(move || {
             let _ = finished.send(run_profile(account, key, receive, &AtomicUsize::new(1)));
         })?;
-        Ok(Self { requests, done, profile: profile_dir, account: sign_in, next_check: Instant::now() })
+        Ok(Self { caller: Caller::new(requests), done, profile: profile_dir, account: sign_in, next_check: Instant::now() })
     }
 
     pub fn check(&mut self) -> Result<()> {
@@ -358,18 +402,18 @@ impl Owned {
     }
 
     pub fn requests(&self) -> impl Fn(Value, Instant) -> Result<Value> + Clone + Send + 'static {
-        let requests = self.requests.clone();
+        let caller = self.caller.clone();
         move |m, until| {
             let (reply, answer) = channel();
-            let request = Request::from_message(&m, reply).context("unknown proxy operation")?;
-            requests.send((request, Some(until))).ok().context("the proxy stopped")?;
+            let request = Request::from_message(&m, &caller.id, reply).context("unknown proxy operation")?;
+            caller.requests.send((request, Some(until))).ok().context("the proxy stopped")?;
             answer.recv_timeout(until.saturating_duration_since(Instant::now())).context("waiting for the proxy")
         }
     }
 
     pub fn stop(self) -> Result<()> {
         // Let active links send their goodbyes. A blocked signaling connection cannot delay exit.
-        let _ = self.requests.send((Request::Quit(channel().0), None));
+        let _ = self.caller.requests.send((Request::Quit(channel().0), None));
         self.done.recv_timeout(Duration::from_secs(2)).unwrap_or(Ok(()))
     }
 }
@@ -448,6 +492,7 @@ fn answer_incompatible_requests(requests: &Receiver<PendingRequest>, last_call: 
             Request::Call { request, reply, .. } => {
                 let _ = reply.send(crate::mcp::reply(&request["id"], result.clone()));
             }
+            Request::CallerLeft(_) => {}
             Request::Computers(reply) | Request::Release { reply, .. } | Request::Tunnel { reply, .. } => {
                 let _ = reply.send(result.clone());
             }
@@ -520,7 +565,7 @@ mod tests {
         let call = json!({"id": 1, "method": "tools/call", "params": {"name": "computers"}});
         let response = crate::stdio::handle(&call, |m| {
             let (reply, answer) = channel();
-            requests.send((Request::from_message(&m, reply).unwrap(), None)).unwrap();
+            requests.send((Request::from_message(&m, "test", reply).unwrap(), None)).unwrap();
             Ok(answer.recv_timeout(Duration::from_secs(5))?)
         }).unwrap();
         assert_eq!(response["result"]["isError"], true);
@@ -585,16 +630,42 @@ mod tests {
     }
 
     #[test]
+    fn the_proxy_stamps_calls_and_releases_each_caller() {
+        let (tx, rx) = channel();
+        let http = HttpCaller::default();
+        let local = Caller::new(tx.clone());
+        let gateway = http.connect(&tx);
+        let second_gateway = http.connect(&tx);
+        assert_eq!(gateway.id, second_gateway.id);
+        assert_ne!(gateway.id, local.id);
+        for caller in [&local, &gateway] {
+            let m = json!({"op":"call", "computer":"desk", "request":{"id":1,"caller":"from_mcp"}});
+            let Some(Request::Call { request, .. }) = Request::from_message(&m, &caller.id, channel().0) else { panic!("expected a call") };
+            assert_eq!(request["caller"], caller.id);
+            assert!(wire::mcp::valid_caller(&caller.id));
+        }
+        drop(second_gateway);
+        assert!(rx.try_recv().is_err());
+        for caller in [local, gateway] {
+            let id = caller.id.clone();
+            drop(caller);
+            assert!(matches!(rx.try_recv(), Ok((Request::CallerLeft(left), None)) if left == id));
+        }
+    }
+
+    #[test]
     fn the_computers_list_says_what_ai_may_do_on_each() {
         let all: Vec<&str> = wire::tools::all().iter().map(|t| t.spec.name.as_str()).collect();
         let older: Vec<&str> = all.iter().copied().filter(|t| *t != "ui_tree").collect();
         let list = json!([
-            { "id": "H1", "name": "Desk", "os": "windows", "online": true, "here": true, "tools": all, "ai": { "state": "on", "name": "Claude", "admin": false, "ts": 1 } },
+            { "id": "H1", "name": "Desk", "os": "windows", "online": true, "here": true, "tools": all, "ai": { "state": "on", "sessions": [{"name":"Claude","since":1},{"name":"Cursor","since":2}], "admin": false, "ts": 1 } },
             { "id": "H2", "name": "Mac", "os": "macos", "online": false },
             { "id": "H3", "name": "Old", "os": "windows", "online": true, "tools": older },
         ]);
         let c = computers(&list);
-        assert_eq!((c[0]["ai"].as_str(), c[0]["in_use_by"].as_str(), c[0]["this_computer"].as_bool()), (Some("on"), Some("Claude"), Some(true)));
+        assert_eq!((c[0]["ai"].as_str(), c[0]["this_computer"].as_bool()), (Some("on"), Some(true)));
+        assert_eq!(c[0]["in_use_by"], list[0]["ai"]["sessions"]);
+        assert_eq!(c[1]["in_use_by"], json!([]));
         assert_eq!((c[1]["ai"].as_str(), c[1]["this_computer"].as_bool()), (Some("off"), Some(false)));
         assert!(c[0].get("missing_tools").is_none() && c[1].get("missing_tools").is_none(), "all there, or not said");
         assert_eq!(c[2]["missing_tools"], json!(["ui_tree"]));

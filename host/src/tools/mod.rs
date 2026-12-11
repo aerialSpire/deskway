@@ -4,6 +4,7 @@
 //! runs only with the gate's leave, and is only translation between its arguments and the
 //! computer (`Platform`, `Workspace`).
 
+use std::ops::Deref;
 use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
@@ -24,7 +25,7 @@ mod desktop;
 mod screen;
 mod work;
 
-/// The latest screenshot of a session: what its pixels are of.
+/// The latest screenshot of a caller: what its pixels are of.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shot {
     pub display: DisplayInfo,
@@ -33,7 +34,7 @@ pub struct Shot {
 }
 
 /// What one AI session's tools work with.
-pub struct Ctx {
+pub struct Session {
     pub facts: SharedFacts,
     pub platform: Option<Arc<dyn Platform>>,
     pub client: Arc<ClientIdentity>,
@@ -41,7 +42,6 @@ pub struct Ctx {
     pub session: String,
     /// Answers the platform gives under an id (screenshots).
     pub replies: Arc<Replies>,
-    pub shot: Mutex<Option<Shot>>,
     /// The person's workspace, when someone is signed in (the computer's, kept by the host:
     /// its programs outlive sessions).
     pub workspace: Option<Arc<dyn crate::workspace::Workspace>>,
@@ -54,7 +54,7 @@ pub struct Ctx {
     pub audit: Arc<crate::audit::Audit>,
 }
 
-impl Ctx {
+impl Session {
     pub(super) fn user_workspace(&self) -> Result<&dyn crate::workspace::Workspace, ToolError> {
         let (message, next) = crate::workspace::NO_USER_SESSION;
         self.workspace.as_deref().ok_or_else(|| ToolError::new("no_user_session", message, next))
@@ -66,6 +66,17 @@ impl Ctx {
         f.user_session = self.workspace.as_ref().is_some_and(|w| w.available());
         f
     }
+}
+
+/// The caller's view and the session it uses to run a tool.
+pub struct Ctx<'a> {
+    pub host: &'a Session,
+    pub shot: &'a Mutex<Option<Shot>>,
+}
+
+impl Deref for Ctx<'_> {
+    type Target = Session;
+    fn deref(&self) -> &Session { self.host }
 }
 
 /// What a tool gives back: data, or an image with what it shows.

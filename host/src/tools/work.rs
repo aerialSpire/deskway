@@ -106,7 +106,8 @@ mod tests {
         ];
         for (name, args, with_admin, without) in cases {
             for (admin, want) in [(true, with_admin), (false, without)] {
-                let ctx = test_ctx(admin);
+                let host = test_session(admin);
+                let ctx = Ctx { host: &host, shot: &Default::default() };
                 let g = crate::mcp::gate::Granted::for_test(name);
                 let call = features.tool(name).unwrap();
                 let Ok(Output::Data(v)) = call(&g, &args, &ctx) else { panic!("{name}") };
@@ -114,7 +115,9 @@ mod tests {
             }
         }
         let g = crate::mcp::gate::Granted::for_test("proc_list");
-        let Ok(Output::Data(v)) = work(&g, &json!({}), &test_ctx(true)) else { panic!() };
+        let host = test_session(true);
+        let ctx = Ctx { host: &host, shot: &Default::default() };
+        let Ok(Output::Data(v)) = work(&g, &json!({}), &ctx) else { panic!() };
         let list = v.as_array().unwrap();
         let expected = [(3, true, "Before rename", json!(10)), (admin_id, false, "Claude", Value::Null)];
         assert_eq!(list.len(), expected.len());
@@ -128,7 +131,7 @@ mod tests {
         }
     }
 
-    fn test_ctx(admin: bool) -> Ctx {
+    fn test_session(admin: bool) -> crate::tools::Session {
         struct Still;
         impl crate::platform::Forward for Still {
             fn forward(&self, _: crate::platform::Call) {}
@@ -143,13 +146,12 @@ mod tests {
             "running": false, "exit_code": 7, "output_bytes": 0,
             "starter": { "device": "c2", "name": "Claude" }
         }]);
-        Ctx {
+        crate::tools::Session {
             facts: Default::default(),
             platform: Some(std::sync::Arc::new(Still)),
             client: std::sync::Arc::new(ClientIdentity { device: "c1".into(), name: "Claude".into() }),
             session: "s1".into(),
             replies: Default::default(),
-            shot: Default::default(),
             workspace: Some(std::sync::Arc::new(Named("user", user_programs))),
             tunnels: Default::default(),
             audit: std::sync::Arc::new(crate::audit::Audit::new(None)),
@@ -161,7 +163,7 @@ mod tests {
     /// name, with the defaults filled in.
     #[test]
     fn each_workspace_tool_is_the_request_of_its_name() {
-        let starter = test_ctx(false).client;
+        let starter = test_session(false).client;
         check_requests(work, request::<Op>);
         check_requests(start, |name, args| start_request(name, args, &starter));
         assert_eq!(start_request("run", json!({ "command": "dir" }), &starter).unwrap(),

@@ -1,4 +1,6 @@
 {
+  "ai.names.two": "{name} and {other}",
+  "ai.names.more": "{name} and {n} more",
   "appearance.dark": "Dark",
   "appearance.label": "Appearance",
   "appearance.light": "Light",
