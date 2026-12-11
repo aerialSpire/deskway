@@ -542,7 +542,8 @@ export class FilesView {
       const revealed = this.revealEntry;
       const sameEntry = (row) => row.entry.name === revealed?.entry.name;
       const rows = cursor && revealed ? result.rows.filter((row) => !sameEntry(row)) : result.rows;
-      if (!cursor && revealed && !rows.some(sameEntry)) rows.unshift(revealed);
+      // A row it was given is shown even when the page does not have it; a name alone only picks it out.
+      if (!cursor && revealed?.stamp && !rows.some(sameEntry)) rows.unshift(revealed);
       const rendered = rows.map((row) => this.row(row.entry, row, result.dir));
       this.rows.append(...rendered);
       if (!cursor && revealed) {

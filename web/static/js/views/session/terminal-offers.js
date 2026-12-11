@@ -46,6 +46,12 @@ export class TerminalOffers {
         close();
         void this.useTerminalPath('preview', wire, paths[0]);
       } });
+      // Where it is on the computer, in Files over the terminals.
+      actions.push({ text: t('terminal.pathReveal'), run: () => {
+        if (!this.fileOffers.has(card)) return;
+        close();
+        void this.useTerminalPath('reveal', wire, paths[0]);
+      } });
       card.draw({ label, detail, wrap: true, actions, close: { label: t('common.close'), run: close } });
     };
     draw(false);

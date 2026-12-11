@@ -1,6 +1,10 @@
 // Names and metadata from file manager listings, independent of the page.
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
+// A name as the file manager carries it: its UTF-8 bytes, base64url without padding.
+export const encodeName = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text)))
+  .replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+
 export function decodeName(key) {
   const bytes = Uint8Array.from(atob(key.replaceAll('-', '+').replaceAll('_', '/')), (ch) => ch.charCodeAt(0));
   try {

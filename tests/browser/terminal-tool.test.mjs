@@ -1102,3 +1102,33 @@ test('Files opens a terminal in a folder and puts a path into the terminal in si
   await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'terminal' && controllerShell.events.some(([id, m]) => id === 'first' && m.t === 'open' && m.new && m.dir === 'C:\\\\projects\\\\deskway')`, 'a new terminal in the folder');
   assert.deepEqual(page.errors, []);
 });
+
+test('a file a program sends can be shown in Files, in the layer over the terminals', { timeout: 60000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await loadTerminalTool();
+  await page.until(visible('.pane .xterm'), 'terminal');
+  await page.eval(`controllerShell.sendOffer('first', ['/projects/deskway/README.md'])`);
+  await page.until(visible('.terminal-send-note'), 'the offer');
+  assert.equal(await page.clickText('.terminal-send-note button', 'Show in Files', { exact: true }), true);
+  await page.until(`document.querySelector('.workspace-layer:not([hidden])')?.dataset.kind === 'files' && document.querySelector('.workspace-layer .files-list')?.textContent.includes('README.md')`, 'Files at the file');
+  assert.equal(await page.eval(`controllerShell.events.some(([id, m]) => id === 'first' && m.t === 'resolve-terminal-path' && m.text === '/projects/deskway/README.md')`), true);
+  assert.equal(await page.eval(`document.querySelector('.terminal-tool').dataset.tool`), 'terminal');
+  assert.deepEqual(page.errors, []);
+});
+
+test('a finished upload card offers Show in Files where it can be shown', { timeout: 30000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await loadTerminalTool();
+  const cards = await page.eval(`(async () => {
+    const { TransferList } = await import('/js/views/session/transfer-list.js');
+    const shown = [];
+    const job = { phase: 'ended', size: 5, request: { direction: 'upload', name: 'notes.txt', path: ['cHJvamVjdHM'] } };
+    const card = (reveal) => new TransferList(null, { dismiss() {} }, reveal).card(job);
+    const offered = card((path, name) => shown.push([path, name]));
+    offered.actions[0].run();
+    return { offered: offered.actions.map(({ text }) => text), without: card().actions.length, shown,
+      download: card(() => {}).actions.length && new TransferList(null, { dismiss() {} }, () => {}).card({ ...job, request: { ...job.request, direction: 'download' } }).actions.length };
+  })()`);
+  assert.deepEqual(cards, { offered: ['Show in Files'], without: 0, shown: [[['cHJvamVjdHM'], 'notes.txt']], download: 0 });
+});

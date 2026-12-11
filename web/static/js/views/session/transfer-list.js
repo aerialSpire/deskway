@@ -16,12 +16,14 @@ const errors = {
 export function fileTransferView(stack, options) {
   const transfers = new FileTransfers({ ...options, downloadTarget: (name, imageSize) =>
     chooseDownload(name, globalThis, { shareSize: HAS_TOUCH ? imageSize : undefined }) });
-  transfers.presentation = new TransferList(stack, transfers);
+  transfers.presentation = new TransferList(stack, transfers, options.reveal);
   return transfers;
 }
 
+// `reveal(path, name)`, where given, shows a finished upload in Files.
 export class TransferList {
-  constructor(stack, transfers) {
+  constructor(stack, transfers, reveal) {
+    this.reveal = reveal;
     if (stack) {
       this.el = h('div', { class: 'transfer-list' });
       keepEvents(this.el, ['pointerdown', 'pointermove', 'touchstart', 'contextmenu', 'wheel']);
@@ -94,7 +96,11 @@ export class TransferList {
         return { label: name, detail: t('files.transfer.readyToSave', { size: fmtSize(job.size) }),
           tone: 'ok', wrap: !!job.photos, actions, close: dismiss };
       }
-      if (!job.problem) return { label: name, detail: t('files.transfer.verified', { size: fmtSize(job.size) }), tone: 'ok', close: dismiss };
+      if (!job.problem) {
+        const shown = direction === 'upload' && this.reveal && job.request.path
+          ? [{ text: t('terminal.pathReveal'), run: () => this.reveal(job.request.path, job.request.name) }] : [];
+        return { label: name, detail: t('files.transfer.verified', { size: fmtSize(job.size) }), tone: 'ok', actions: shown, close: dismiss };
+      }
       const cancelled = job.problem === 'cancelled';
       const key = errors[job.problem] ? 'files.transfer.' + errors[job.problem]
         : job.problem === 'protocol' ? 'files.error.io' : 'files.error.' + job.problem;

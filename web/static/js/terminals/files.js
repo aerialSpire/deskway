@@ -7,7 +7,7 @@ import { ICONS } from '../ui/controls.js';
 import { t } from '../i18n.js';
 import { fileTransferView } from '../views/session/transfer-list.js';
 import { FilesView } from '../views/session/files-view.js';
-import { displayName, pathText } from '../views/session/file-listing.js';
+import { displayName, encodeName, pathText } from '../views/session/file-listing.js';
 import { Progress } from '../ui/progress.js';
 import { TerminalOffers } from '../views/session/terminal-offers.js';
 
@@ -30,6 +30,7 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
     // The view speaks as it is made, before its entry is complete.
     let files, entry;
     const transfers = fileTransferView(stack, { connected, update: () => files.update(), uploaded: (path) => files.uploaded(path),
+      reveal: (path, name) => { show(entry); void files.open(path, { reveal: { entry: { name: encodeName(name) } } }); },
       reopen: () => sync(entry), uploadManager: () => files.manager?.ready ? files.manager : undefined });
     files = new FilesView({ device: link.device, transfers, connected, hasCap: (cap) => link.channel?.caps?.has(cap),
       showDesktop: () => showDesktop(link.device.id),
