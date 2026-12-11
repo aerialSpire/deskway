@@ -36,28 +36,46 @@ export function shellView({ bar, afterTabs, afterSettings, settingsRows, setting
   </div>
   <div class="dialog-content settings-columns">
     <div id="settings-fields" class="thin-scrollbar">
-      <div class="setting-row dense"><span id="history-label" class="tip-text" data-i18n="terminal.scrollback"></span></div>
-      <div class="setting-row dense"><span id="font-label" class="tip-text" data-i18n="terminal.font"></span></div>
-      <div class="setting-row dense"><span id="title-mode-label" class="tip-text" data-i18n="terminal.title_mode"></span></div>
-      <div class="settings-text-size">
-        <div class="setting-row dense"><span id="text-size-label" class="tip-text" data-i18n="terminal.text_size"></span></div>
-        <pre id="sample">$ git status  0Oo1lI</pre>
-      </div>
-      <label id="confirm-close-row" class="setting-row dense">
-        <span id="confirm-close-label" class="tip-text" data-i18n="terminal.confirm_close"></span>
-        <button id="confirm-terminal-close" class="switch" type="button" role="switch" aria-labelledby="confirm-close-label" data-keyboard-focus><span></span></button>
-      </label>
-      <div class="setting-row dense"><span id="sidebar-mode-label" class="tip-text" data-i18n="terminal.sidebar_view"></span></div>
-      <label class="setting-row dense">
-        <span id="sidebar-single-line-label" class="tip-text" data-i18n="terminal.sidebar_single_line"></span>
-        <button id="sidebar-single-line" class="switch" type="button" role="switch" aria-labelledby="sidebar-single-line-label" data-keyboard-focus><span></span></button>
-      </label>
-      <label class="setting-row dense">
-        <span id="sidebar-collapse-label" class="tip-text" data-i18n="terminal.collapse_groups"></span>
-        <button id="sidebar-collapse" class="switch" type="button" role="switch" aria-labelledby="sidebar-collapse-label" data-keyboard-focus><span></span></button>
-      </label>
+      <section>
+        <h3 data-i18n="terminal.settings_appearance"></h3>
+        <div id="settings-appearance" class="list"></div>
+      </section>
+      <section>
+        <h3 data-i18n="terminal.settings_shell"></h3>
+        <div id="settings-shell" class="list">
+          <label id="confirm-close-row" class="setting-row dense">
+            <span id="confirm-close-label" class="tip-text" data-i18n="terminal.confirm_close"></span>
+            <button id="confirm-terminal-close" class="switch" type="button" role="switch" aria-labelledby="confirm-close-label" data-keyboard-focus><span></span></button>
+          </label>
+        </div>
+      </section>
+      <section>
+        <h3 data-i18n="terminal.settings_text"></h3>
+        <div class="list">
+          <div class="setting-row dense"><span id="history-label" class="tip-text" data-i18n="terminal.scrollback"></span></div>
+          <div class="setting-row dense"><span id="font-label" class="tip-text" data-i18n="terminal.font"></span></div>
+          <div class="setting-row dense"><span id="title-mode-label" class="tip-text" data-i18n="terminal.title_mode"></span></div>
+          <div class="settings-text-size">
+            <div class="setting-row dense"><span id="text-size-label" class="tip-text" data-i18n="terminal.text_size"></span></div>
+            <pre id="sample">$ git status  0Oo1lI</pre>
+          </div>
+        </div>
+      </section>
+      <section>
+        <h3 data-i18n="terminal.settings_sidebar"></h3>
+        <div class="list">
+          <div class="setting-row dense"><span id="sidebar-mode-label" class="tip-text" data-i18n="terminal.sidebar_view"></span></div>
+          <label class="setting-row dense">
+            <span id="sidebar-single-line-label" class="tip-text" data-i18n="terminal.sidebar_single_line"></span>
+            <button id="sidebar-single-line" class="switch" type="button" role="switch" aria-labelledby="sidebar-single-line-label" data-keyboard-focus><span></span></button>
+          </label>
+          <label class="setting-row dense">
+            <span id="sidebar-collapse-label" class="tip-text" data-i18n="terminal.collapse_groups"></span>
+            <button id="sidebar-collapse" class="switch" type="button" role="switch" aria-labelledby="sidebar-collapse-label" data-keyboard-focus><span></span></button>
+          </label>
+        </div>
+      </section>
     </div>
-    <span class="settings-column-divider" aria-hidden="true"></span>
     <div id="shortcuts" class="thin-scrollbar" role="group" data-i18n-attr="aria-label=terminal.shortcuts"></div>
   </div>
   <form method="dialog" class="dialog-actions">
@@ -117,7 +135,10 @@ export function shellView({ bar, afterTabs, afterSettings, settingsRows, setting
   const mount = (before, ...elements) => before ? before.before(...elements) : bar.append(...elements);
   mount(afterTabs, get('tab-rail'), add, get('tab-picker'));
   mount(afterSettings, get('gear'));
-  if (settingsRows) get('settings-fields').prepend(...settingsRows);
+  if (settingsRows) {
+    get('settings-appearance').append(...settingsRows.appearance);
+    get('settings-shell').prepend(settingsRows.shell);
+  }
   const warnings = get('settings').querySelector('.dialog-status');
   if (settingsWarnings?.before) warnings.prepend(settingsWarnings.before);
   if (settingsWarnings?.after) warnings.append(settingsWarnings.after);

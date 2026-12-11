@@ -32,6 +32,15 @@ test("a computer's sidebar heading starts a terminal there, after its password w
   await hover(page, heading('first') + ' bdi');
   assert.equal(await shown('first'), '1');
   await capture(page, 'computer-heading');
+  const group = `document.querySelector('#group-sidebar [data-group] .group-sidebar-toggle')`;
+  const fold = () => page.eval(`(() => { const toggle = ${group}; toggle.click(); return [toggle.ariaExpanded, toggle.getBoundingClientRect().height > 0]; })()`);
+  assert.deepEqual([await fold(), await fold()], [['false', true], ['true', true]], 'a folded group keeps its heading');
+  assert.equal(await page.eval(`(() => {
+    const look = (el) => { const { color, fontSize } = getComputedStyle(el); return [color, fontSize]; };
+    const size = (el) => el.querySelector('svg').getBoundingClientRect().width;
+    const picker = document.querySelector('.shell-computer-picker'), name = document.querySelector('.shell-computer-heading');
+    return JSON.stringify([look(picker), size(picker)]) === JSON.stringify([look(name), size(name)]);
+  })()`), true, 'a computer looks the same in the picker and the sidebar');
   let [count, starts] = [await tabs(), await opened('first')];
   await page.eval(`document.querySelector(${lit(add('first'))}).click()`);
   await page.until(`document.querySelectorAll('.tab').length === ${count + 1}`, 'a tab on the first computer');
@@ -88,7 +97,7 @@ test('host and controller Shell components have the same effective styles in bot
       const style = getComputedStyle(el);
       result[key] = Object.fromEntries(${lit(properties)}.map((prop) => [prop, style[prop]]));
       const seen = new Map();
-      const children = [...el.children].flatMap((child) => child.matches('.shell-choices') ? [...child.children] : [child]);
+      const children = [...el.children].flatMap((child) => child.matches('.list-rows') ? [...child.children] : [child]);
       for (const child of children) {
         const label = signature(child);
         const count = (seen.get(label) ?? 0) + 1;
@@ -132,7 +141,8 @@ test('host and controller Shell components have the same effective styles in bot
   // The frame has different insets, and capsule tabs use a different track and tab label.
   // The pane shell tag is dimmer when a computer tag precedes it.
   const allowed = [
-    { element: /\/section\[next_waiting\]:\d+$/, props: ['height'], reason: 'the controller includes Find terminal' },
+    { element: /\/section\[next_waiting\]:\d+(?:\/div\.list:1(?:\/\.setting-row\[next_waiting\]:1)?)?$/, props: ['height', 'borderTopColor'], reason: 'the controller lists Find terminal first' },
+    { element: /#settings-fields[^/]*\/section:[12](?:\/div#settings-(?:appearance|shell)\.list:1)?$/, props: ['height'], reason: 'layout is a controller setting, confirming a close a host one' },
     { element: /\/\.shell-brand:\d+\b/, props: ['fontSize', 'lineHeight', 'letterSpacing'], reason: 'native caption text size' },
     { element: /^\.hbar.*(?:\.shell-brand|\.tab|#add|#gear)/, props: ['alignItems', 'backgroundColor', 'borderTopColor', 'borderTopLeftRadius',
       'borderTopStyle', 'borderTopWidth', 'boxShadow', 'color', 'display', 'gap', 'height', 'marginBottom', 'marginLeft',
@@ -517,6 +527,10 @@ test('the computer choice fits at 360 px in all languages and accepts a touch an
     if (!allHeld) await page.until(visible('.pane.focused .xterm'), 'focused terminal');
     await activate(page, allHeld ? '.shell-empty' : '#add');
     await page.until(visible(dialog), 'computer choice opens');
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(dialog + ' .list-icon')})].map((tile) => {
+      const [outer, inner] = [tile, tile.firstElementChild].map((el) => el.getBoundingClientRect());
+      return outer.top + outer.height / 2 === inner.top + inner.height / 2;
+    })`), [true, true], 'each picture sits in the middle of its tile');
     await page.metrics(360, 760, true);
     await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });
     assert.equal(await page.eval('document.querySelector(".terminal-tool").dataset.layout'), 'landscape');
@@ -557,10 +571,7 @@ test('terminal title bars and picker fit in tabs and narrow app windows', { time
     assert.equal(await page.eval('document.documentElement.scrollWidth'), width, mode);
     const centres = await titleTextCentres(page, ['.shell-brand', '.shell-computer-picker .tip-text', '.tab-title']);
     assert.ok(Math.max(...centres) - Math.min(...centres) <= 1, `${mode} text centres ${centres}`);
-    assert.equal(await page.eval(`(() => {
-      const css = getComputedStyle(document.querySelector('.shell-computer-picker'));
-      return css.fontSize === css.getPropertyValue('--fs-item').trim();
-    })()`), true);
+    if (overlay) assert.ok(centres.every((y) => Math.abs(y - 20) <= 1), `the middle of the 40 px bar ${centres}`);
     const [computer, shell] = await page.eval(`['.pane-computer', '.pane-shell'].map((selector) => {
       const el = document.querySelector(selector);
       const { fontSize, backgroundColor } = getComputedStyle(el);
@@ -573,6 +584,7 @@ test('terminal title bars and picker fit in tabs and narrow app windows', { time
     }
     await capture(page, ['layout', mode, lang, dark ? 'dark' : 'light', width].join('-'));
     await activate(page, '.shell-computer-picker');
+    assert.equal(await page.eval('getComputedStyle(document.querySelector(".shell-picker-menu .sidebar-app-icon")).overflow'), 'visible', 'the state badge is whole');
     assert.equal(await page.eval('document.querySelector(".shell-picker-menu input").getAttribute("placeholder")'), WEB_TEXTS[lang]['terminal.filterComputers']);
     assert.equal(await page.eval('document.documentElement.scrollWidth'), width);
     assert.deepEqual(page.errors, []);
@@ -622,7 +634,7 @@ test('installed portrait headers drag within the Windows and Mac title bar areas
           return box.left >= ${lit(x)} && box.right <= ${lit(width - right)};
         }), [...head.querySelectorAll('button')].every(el => region(el) === 'no-drag')];
       })()`);
-      assert.deepEqual(result, ['drag', height, true, true], selector);
+      assert.deepEqual(result, ['drag', 40, true, true], selector);
     }
     await checkHeader(home);
     await activate(page, '.terminal-portrait-controls button[aria-label="Activity"]');
@@ -634,7 +646,7 @@ test('installed portrait headers drag within the Windows and Mac title bar areas
     await checkHeader(terminal);
     await activate(page, '.terminal-portrait-identity');
     await checkHeader('.terminal-portrait-overview > header');
-    await activate(page, '.terminal-portrait-overview .terminal-portrait-back');
+    await activate(page, '.terminal-portrait-overview .title-back');
     await activate(page, terminal + ' [aria-label="Terminal actions"]');
     assert.equal(await page.clickText(terminal + ' .menu-item', 'View files'), true);
     await checkHeader('.shell-files > header');
@@ -646,7 +658,7 @@ test('installed portrait headers drag within the Windows and Mac title bar areas
       const strip = getComputedStyle(tool, '::before');
       return [strip.getPropertyValue('app-region'), parseFloat(strip.left), parseFloat(strip.width),
         parseFloat(strip.height), tool.querySelector('.toolbar-tab').getBoundingClientRect().top];
-    })()`), ['drag', x, width - x - right, height, height]);
+    })()`), ['drag', x, width - x - right, 40, 40]);
     await activate(page, '.terminal-tool > .toolbar-tab');
     await checkHeader(terminal);
     assert.deepEqual(page.errors, []);

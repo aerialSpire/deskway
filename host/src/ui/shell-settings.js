@@ -23,7 +23,7 @@ export function nativeShellSettings({ source, send, mac }) {
   window.setHostAppearance = setAppearance;
 
   return {
-    rows: [theme.el, shell.el], warning: shell.status,
+    rows: { appearance: [theme.el], shell: shell.el }, warning: shell.status,
     initializeAppearance(mode) {
       setAppearance(mode);
       syncFrameTheme(document.documentElement.dataset.theme === 'dark');

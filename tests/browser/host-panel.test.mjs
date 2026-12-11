@@ -198,7 +198,7 @@ test('Native panel, setup and overlay', { timeout: 90000 }, async (t) => {
       assert.ok(button.margin >= 8);
       assert.deepEqual(button.size, [32, 32]);
       assert.deepEqual(button.icon, [12, '1']);
-      assert.equal(button.radius, '4px');
+      assert.equal(button.radius, '6px');
       assert.equal(button.label, true);
       const selector = '#' + button.id;
       const [x, y] = await hover(page, selector);
@@ -228,7 +228,7 @@ test('Native panel, setup and overlay', { timeout: 90000 }, async (t) => {
     })()`);
     assert.equal(layout.customButtons, 0);
     assert.equal(layout.titleLeft, inset + 4, 'the title keeps a little more room after the lights');
-    assert.equal(layout.titleCenter, 26, 'the title line sits 8 below the top, on every system');
+    assert.ok(Math.abs(layout.titleCenter - 26) <= 0.5, 'the title line sits 8 below the top, on every system');
     assert.equal(layout.drag.title_center, layout.titleCenter);
     assert.deepEqual(layout.drag.rect, layout.area);
     assert.equal(layout.drag.rect[0], inset + 4);

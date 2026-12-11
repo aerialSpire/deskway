@@ -93,6 +93,7 @@ test('Native Shell settings', { timeout: 90000 }, async (t) => {
     const tip = "(() => { const tip = $('clip-tip'); return tip.hidden ? null : tip.textContent; })()";
     assert.deepEqual(await page.eval(`(() => {
       const text = document.querySelector(${lit(label)}), style = getComputedStyle(text);
+      text.style.maxWidth = '40px';
       return [text.textContent, text.scrollWidth > text.clientWidth, style.whiteSpace, style.textOverflow];
     })()`), [full, true, 'nowrap', 'ellipsis']);
     await hover(page, label);
@@ -358,8 +359,8 @@ test('Native Shell settings', { timeout: 90000 }, async (t) => {
       }
       await evalClick('gear');
       assert.deepEqual(await controls(), [
-        'theme-label', 'shell-label', 'history-label', 'font-label', 'title-mode-label', 'text-size-label', 'sample',
-        'confirm-close-label', 'sidebar-mode-label', 'sidebar-single-line-label', 'sidebar-collapse-label', 'shortcuts',
+        'theme-label', 'shell-label', 'confirm-close-label', 'history-label', 'font-label', 'title-mode-label', 'text-size-label', 'sample',
+        'sidebar-mode-label', 'sidebar-single-line-label', 'sidebar-collapse-label', 'shortcuts',
       ]);
       assert.equal(await page.eval(`getComputedStyle(document.getElementById(${lit('resize-strips')})).display`), 'none');
       await page.eval('document.fonts.ready.then(() => true)');

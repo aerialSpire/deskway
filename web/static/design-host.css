@@ -18,6 +18,7 @@
 
 /* ---- Inline confirm: a danger callout (design.css) in place, with its actions ---- */
 .confirm { margin: var(--s1) 0 var(--s2); }
+.list > .confirm { margin: 0; border-radius: 0; border-inline: 0; border-bottom: 0; }
 .confirm .actions { margin-top: var(--s3); display: flex; justify-content: flex-end; gap: var(--s2); flex-wrap: wrap; }
 
 :where(.host-panel, .host-setup, .host-overlay) :where(summary, [role="button"], [role="tab"]) { cursor: pointer; }
@@ -43,7 +44,7 @@
 .host-panel .dn span { font-size: var(--fs-caption); color: var(--quiet); }
 .host-panel .found { margin-top: var(--s4); }
 .host-panel .found h2 { color: var(--quiet); font-size: var(--fs-caption); font-weight: 400; }
-.host-panel .found-box { --found-row: var(--h-list); margin-top: var(--s2); height: calc(var(--found-row) + 2px); overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-box); }
+.host-panel .found-box { --found-row: var(--h-list); margin-top: var(--s2); height: calc(var(--found-row) + 2px); overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-card); }
 .host-panel .found-box.many { height: auto; max-height: calc(2.5 * var(--found-row) + 2px); overflow-y: auto; }
 .host-panel .found-state { height: 100%; display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s2) 0 var(--s3); color: var(--quiet); font-size: var(--fs-caption); }
 .host-panel .found-state span:last-of-type { flex: 1; }

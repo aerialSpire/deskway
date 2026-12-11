@@ -843,6 +843,7 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
     assert.equal((await saved()).titleMode, 'program');
 
     await evalClick('gear');
+    await page.eval(`document.querySelector(${lit(button('title-mode'))}).scrollIntoView({ block: 'center' })`);
     await mouseClick(button('title-mode'));
     assert.equal(await choose('title-mode', 'Current folder'), true);
     assert.equal((await saved()).titleMode, 'cwd');

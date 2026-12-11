@@ -348,6 +348,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     let drawn;
     const icon = h('span', { class: 'shell-computer-icon' });
     const name = h('bdi'), note = h('small');
+    const text = h('span', { class: 'shell-computer-text' }, name);
     const add = iconButton(svg(ICONS.newTerminal), { size: 'compact', 'data-keyboard-focus': true, onclick: () => open({ computer }) });
     const tools = h('div', { class: 'group-sidebar-heading-actions' }, add);
     const el = h('div', { class: 'shell-computer-heading', 'data-computer-heading': computer }, icon);
@@ -358,7 +359,8 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
       setAttr(el, 'title', heading.name);
       for (const label of ['aria-label', 'title']) setAttr(add, label, t('terminal.groupNewTerminal'));
       setAttr(add, 'disabled', heading.canStart ? null : '');
-      syncChildren(el, [icon, expanded && name, expanded && heading.note && note, expanded && tools]);
+      syncChildren(text, [name, heading.note && note]);
+      syncChildren(el, [icon, expanded && text, expanded && tools]);
     } };
   }
 

@@ -13,13 +13,13 @@ export function terminalSettings({ source, layout, selectLayout }) {
     arrangement.label();
     arrangement.choose(['landscape', 'portrait'].map((id) => [id, t('terminal.layout.' + id)]), layout());
   }
-  const computers = h('div', { class: 'shell-choices' });
+  const computers = h('div', { class: 'list-rows' });
   const warnings = h('div');
   let nextId = 0;
   const views = keyedViews(() => {
     const view = {};
     view.row = shellChoiceRow({ id: 'shell-choice-' + ++nextId,
-      label: () => t('terminal.computerShell', { name: view.name }),
+      label: () => view.name,
       control: (request) => source.control({ ...request, computer: view.id }),
     });
     return view;
@@ -40,6 +40,6 @@ export function terminalSettings({ source, layout, selectLayout }) {
       if (document.getElementById('settings').open && channel.caps.has(CAPS.SHELLS)) view.row.read(force);
     }
   }
-  return { rows: [theme.el, arrangement.el, computers], warnings, layoutChanged, render: () => update(), sourceChanged: () => update(),
+  return { rows: { appearance: [theme.el, arrangement.el], shell: computers }, warnings, layoutChanged, render: () => update(), sourceChanged: () => update(),
     opened: () => update(true), restore: () => appearance.set('system') };
 }

@@ -174,7 +174,7 @@ export function shellSettings({ env, prefs, sidebar, preview, hitRegions, applyP
       return h('div', { class: 'setting-row dense' }, h('span', { class: 'tip-text' }, actionName(action)), button);
     };
     list.replaceChildren(...groups.map(([group, actions]) =>
-      h('section', {}, h('h3', {}, t(group)), ...actions.map(row))));
+      h('section', {}, h('h3', {}, t(group)), h('div', { class: 'list' }, actions.map(row)))));
     list.scrollTop = offset;
     if (active) list.querySelector(`[data-shortcut-action="${active}"]`)?.focus({ preventScroll: true });
   }

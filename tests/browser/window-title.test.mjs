@@ -24,7 +24,10 @@ async function rowsFit(page, selector, { left = 0, right = 232, height = 32 } = 
       return {
         overlap: rects.some((box, j) => j > 0 && rects[j-1].right > box.left + 0.5),
         system: i === 0 && (first.left < ${lit(left)} || last.right > innerWidth - ${lit(right)} ||
-          controls.some(el => Math.abs(el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2 - ${lit(height / 2)}) > 1)),
+          // Before the space to drag, the middle of the 40 px bar. After it, the middle of the system's buttons.
+          controls.some(el => { const box = el.getBoundingClientRect();
+            const middle = box.left < drag.getBoundingClientRect().left ? ${lit(Math.max(40, height) / 2)} : ${lit(height / 2)};
+            return Math.abs(box.top + box.height / 2 - middle) > 1; })),
         drag: region(drag) === 'drag' && drag.getBoundingClientRect().width >= 40,
         controls: controls.every(el => region(el) === 'no-drag'),
         boxes: items.map(el => [el.className, el.getBoundingClientRect().left, el.getBoundingClientRect().right,

@@ -5,9 +5,9 @@ import { t } from '../../i18n.js';
 import { iconOf, terminalIconStack, terminalNumber, terminalTitle as titleOf } from '../../ui/terminal/shell/card.js';
 import { groupSections } from '../../ui/terminal/terminal-groups.js';
 import { FloatingBar } from '../../ui/floating-bar.js';
-import { pageBar } from '../../ui/page-bar.js';
+import { barBack, pageBar } from '../../ui/page-bar.js';
 import { closeDropdown, dropdown, menuSeparator } from '../../ui/menu.js';
-import { backButton, button, programIcon } from '../../ui/terminal/portrait/controls.js';
+import { button, programIcon } from '../../ui/terminal/portrait/controls.js';
 import { portraitHome } from './home.js';
 import { backStep } from './model.js';
 import { bufferPicture, portraitOverview } from '../../ui/terminal/portrait/overview.js';
@@ -40,7 +40,8 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
     ...rowActions.view(row, item),
     item(t('terminal.search'), () => { bar.hide(); focused.touch.openSearch(); }, { disabled: !focused?.touch?.canSearch }),
     focused?.touch?.fontStepper(), item(t('terminal.rename_pane'), () => rename(row), { disabled: !row || row.away }),
-    menuSeparator(), item(t('terminal.putBack'), returnHome, { disabled: !focused }),
+    menuSeparator(), item(layoutSwitch.title, () => layoutSwitch.click()),
+    item(t('terminal.putBack'), returnHome, { disabled: !focused }),
     rowActions.end(row, item),
   ], menuOptions);
   const icons = terminalIconStack({ max: 4 });
@@ -56,7 +57,7 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
         leading: svg(ICONS.plus), disabled: !row || computerOf(row)?.state.state !== 'ready',
       })),
   ], { ...menuOptions, className: menuOptions.className + ' terminal-portrait-switch-menu' });
-  const header = pageBar({ class: 'terminal-portrait-title', leading: backButton(back), title: identity, trailing: [switcher.el, menu.el] });
+  const header = pageBar({ class: 'terminal-portrait-title', leading: barBack(back), title: identity, trailing: [switcher.el, menu.el] });
   const bar = new FloatingBar({ el: header, panelOpen: () => !!hasMenu() });
   for (const dropdown of [menu, switcher]) dropdown.el.querySelector('[role="menu"]').addEventListener('beforetoggle', (event) => {
     if (event.newState === 'closed') bar.hideSoon(1500);

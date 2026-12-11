@@ -18,17 +18,17 @@ export function choiceDialog(root, { id, cancelLabel, signal }) {
   const views = keyedViews((id) => {
     const name = h('span', { class: 'name' });
     const sub = h('span');
-    const glyph = h('span');
     let artwork;
-    const el = listRow({ name, sub, icon: glyph, end: null, dense: true,
+    const el = listRow({ name, sub, icon: h('span'), end: null, dense: true,
       attrs: { 'data-keyboard-focus': true },
       onclick: () => { answer = id; surface.close(); } });
+    const glyph = el.querySelector('.list-icon');
     return { el, update(row) {
       setText(name, row.name);
       name.title = row.name;
       setText(sub, row.sub);
       el.querySelector('.list-sub').hidden = !row.sub;
-      el.querySelector('.list-icon').hidden = !row.icon;
+      glyph.hidden = !row.icon;
       if (artwork !== row.icon) {
         artwork = row.icon;
         glyph.replaceChildren(...(artwork ? [svg(artwork)] : []));

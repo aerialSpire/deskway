@@ -2,10 +2,10 @@ import { h, svg } from '../../../dom.js';
 import { computerIcon, ICONS } from '../../controls.js';
 import { t } from '../../../i18n.js';
 import { groupSections } from '../terminal-groups.js';
-import { pageBar } from '../../page-bar.js';
+import { barBack, pageBar } from '../../page-bar.js';
 import { dropdown } from '../../menu.js';
 import { terminalTitle } from '../shell/card.js';
-import { backButton, button, programIcon } from './controls.js';
+import { button, programIcon } from './controls.js';
 
 export function bufferPicture(term) {
   const buffer = term?.buffer.active;
@@ -15,7 +15,7 @@ export function bufferPicture(term) {
 }
 
 export function portraitOverview({ source, pictures, select, back }) {
-  const header = pageBar({ leading: backButton(back, true), title: t('terminal.portrait.overview') });
+  const header = pageBar({ leading: barBack(back, { icon: ICONS.close }), title: t('terminal.portrait.overview') });
   const tiles = h('div', { class: 'terminal-portrait-tiles thin-scrollbar' });
   const groupName = h('bdi', { class: 'tip-text' });
   const pages = h('div', { class: 'terminal-portrait-pages' });

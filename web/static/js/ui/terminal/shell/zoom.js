@@ -64,7 +64,7 @@ function revealZoomedPane(view, start) {
   // The new layout and PTY sizes are already in place. Reveal that view without resizing it again.
   const edge = insets.map((inset) => Math.max(0, inset) + 'px').join(' ');
   // Script keyframes take resolved values: not every engine substitutes var() in them.
-  const round = getComputedStyle(view).getPropertyValue('--r-pane').trim();
+  const round = getComputedStyle(view).getPropertyValue('--r-card').trim();
   return [view.animate([{ clipPath: `inset(${edge} round ${round})` }, { clipPath: `inset(-8px round ${round})` }],
     { duration: 180, easing: 'ease-out' })];
 }
