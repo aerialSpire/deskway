@@ -75,6 +75,7 @@
   "detail.takeOverLabel": "Take control of {name}",
   "detail.offline": "This computer is offline. Its screen shows here once it’s back.",
   "detail.stale": "Lost the connection to the server; reconnecting.",
+  "workspace.ai": "AI",
   "workspace.keepConnected": "Keep connected",
   "workspace.connectWhenUsed": "Connect when used",
   "workspace.locked": "Computer locked",

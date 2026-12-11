@@ -1,0 +1,39 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { firstPlace, movePlace, placeAt, restorePlace, scopeOf } from '../../web/static/js/workspace/place.js';
+
+const walk = (...moves) => moves.reduce(movePlace, firstPlace());
+
+test('tool and computer are chosen apart', () => {
+  for (const [name, moves, tool, scope] of [
+    ['a fresh start shows every terminal', [], 'terminal', null],
+    ['the desktop without a computer shows all of them', [{ type: 'tool', tool: 'desktop' }], 'desktop', null],
+    ['the focused terminal names the computer for the desktop', [{ type: 'focus', computer: 'a' }, { type: 'tool', tool: 'desktop' }], 'desktop', 'a'],
+    ['focus leaves the terminals of all computers in place', [{ type: 'focus', computer: 'a' }], 'terminal', null],
+    ['a chosen computer stays across tools', [{ type: 'computer', computer: 'a' }, { type: 'tool', tool: 'files' }], 'files', 'a'],
+    ['another computer keeps the tool', [{ type: 'tool', tool: 'files' }, { type: 'computer', computer: 'a' }, { type: 'computer', computer: 'b' }], 'files', 'b'],
+    ['all computers is a choice of its tool', [{ type: 'tool', tool: 'desktop' }, { type: 'computer', computer: 'a' }, { type: 'all' }, { type: 'tool', tool: 'files' }], 'files', 'a'],
+    ['and it is there again on return', [{ type: 'tool', tool: 'desktop' }, { type: 'computer', computer: 'a' }, { type: 'all' }, { type: 'tool', tool: 'files' }, { type: 'tool', tool: 'desktop' }], 'desktop', null],
+    ['AI shows all until a computer is chosen in it', [{ type: 'computer', computer: 'a' }, { type: 'tool', tool: 'ai' }], 'ai', null],
+    ['opening names tool and computer', [{ type: 'open', tool: 'desktop', computer: 'b', at: 'left' }], 'desktop', 'b'],
+    ['opening a terminal does not narrow the list', [{ type: 'open', tool: 'terminal', computer: 'b', at: 7 }], 'terminal', null],
+  ]) {
+    const place = walk(...moves);
+    assert.deepEqual([place.tool, scopeOf(place)], [tool, scope], name);
+  }
+});
+
+test('each tool remembers its place on each computer', () => {
+  const place = walk({ type: 'open', tool: 'files', computer: 'a', at: 'x' }, { type: 'at', tool: 'files', computer: 'b', at: 'y' },
+    { type: 'at', tool: 'desktop', computer: 'a', at: 'left' });
+  assert.deepEqual([placeAt(place, 'files', 'a'), placeAt(place, 'files', 'b'), placeAt(place, 'desktop', 'a'), placeAt(place, 'desktop', 'b')], ['x', 'y', 'left', undefined]);
+  const left = movePlace(place, { type: 'computers', ids: ['b'] });
+  assert.deepEqual([left.computer, left.at], [null, { files: { b: 'y' }, desktop: {} }]);
+  assert.equal(movePlace(left, { type: 'computers', ids: ['b', 'c'] }), left, 'nothing to forget changes nothing');
+});
+
+test('a saved place is restored, anything else starts fresh', () => {
+  const place = walk({ type: 'open', tool: 'files', computer: 'a', at: 'x' });
+  assert.deepEqual(restorePlace(JSON.parse(JSON.stringify(place))), place);
+  for (const saved of [undefined, null, 'x', {}, { ...place, tool: 'settings' }, { ...place, computer: 3 }]) assert.deepEqual(restorePlace(saved), firstPlace());
+});

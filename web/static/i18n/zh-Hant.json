@@ -75,6 +75,7 @@
   "detail.takeOverLabel": "接管 {name}",
   "detail.offline": "電腦離線，上線後會自動顯示畫面",
   "detail.stale": "與伺服器的連線中斷，正在重新連線。",
+  "workspace.ai": "AI",
   "workspace.keepConnected": "保持連線",
   "workspace.connectWhenUsed": "使用時連線",
   "workspace.locked": "電腦已鎖定",

@@ -188,6 +188,22 @@ html:has(.shell-view) { color-scheme: light; }
   font-weight: 400; letter-spacing: .01em; line-height: var(--lh-tight);
   white-space: nowrap;
 }
+button.shell-brand { padding: 0; border: 0; background: none; color: inherit; font-family: inherit; }
+/* Home and the four tools: the same place in every bar. */
+.workspace-lead { display: flex; align-items: center; gap: calc(var(--s2) + var(--s1) / 2); flex: none; }
+.tool-switch {
+  display: flex; align-items: center; gap: calc(var(--s1) / 2); height: calc(var(--h-compact) - var(--s1) / 2); padding: calc(var(--s1) / 2);
+  border-radius: var(--r-capsule); background: color-mix(in srgb, var(--ink) 7%, var(--frame));
+}
+.tool-switch > button {
+  position: relative; display: grid; place-items: center; width: calc(var(--h-compact) - 5px); height: 100%; padding: 0;
+  border: 1px solid transparent; border-radius: var(--r-capsule); background: none; color: var(--quiet);
+  transition-property: var(--motion-control-properties); transition-duration: var(--motion-leave);
+}
+.tool-switch > button > svg { width: calc(var(--s4) - 1px); height: calc(var(--s4) - 1px); }
+:where(:root:not([data-touch])) .tool-switch > button:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.tool-switch > button[aria-pressed="true"] { border-color: var(--line-strong); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-card); }
+.tool-switch .dot { position: absolute; inset-block-start: calc(var(--s1) / 2); inset-inline-end: calc(var(--s1) / 2); width: 5px; height: 5px; }
 .shell-brand > img { flex: none; width: calc(var(--h-inline-icon) + var(--s1)); height: calc(var(--h-inline-icon) + var(--s1)); }
 .shell-drag-space { flex: 1; min-width: var(--s2); align-self: stretch; }
 .hbar:has(.tab) > #add {
