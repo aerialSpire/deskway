@@ -13,9 +13,8 @@ import { portraitHome } from './home.js';
 import { backStep } from './model.js';
 import { bufferPicture, portraitOverview } from '../../ui/terminal/portrait/overview.js';
 
-export function portraitPages({ root, source, files, getWorkspace, input, folded, save, close, rowActions, rename, signal }) {
+export function portraitPages({ root, source, files, getWorkspace, input, isPortrait, layoutSwitch, folded, save, close, rowActions, rename, signal }) {
   let page = 'home';
-  let portrait = false;
   let focused, row;
   let fromActivity = false;
   const pictures = new Map();
@@ -23,7 +22,7 @@ export function portraitPages({ root, source, files, getWorkspace, input, folded
   const computerOf = (row) => source.computers.find(({ id }) => id === row?.computer);
   const hasMenu = () => root.querySelector('.menu:not([hidden])');
   const settings = () => getWorkspace().showSettings();
-  const home = portraitHome({ source, folded, save, back, settings, select, start, rowActions, rename,
+  const home = portraitHome({ source, folded, save, back, settings, layoutSwitch, select, start, rowActions, rename,
     activityChanged: (on) => { page = on ? 'activity' : 'home'; refresh(); } });
   const overview = portraitOverview({ source, back, select, pictures: (id) => {
     const pane = getWorkspace().openPanes().find((pane) => pane.id === id);
@@ -93,6 +92,7 @@ export function portraitPages({ root, source, files, getWorkspace, input, folded
       const known = new Set(source.rows.map(({ id }) => id));
       for (const id of pictures.keys()) if (!known.has(id)) pictures.delete(id);
     }
+    const portrait = isPortrait();
     const view = portrait ? page : '';
     if (view) root.dataset.portraitView = view;
     else delete root.dataset.portraitView;
@@ -113,7 +113,7 @@ export function portraitPages({ root, source, files, getWorkspace, input, folded
       if (entered) bar.show();
     }
     const active = !files.openPanel && (!portrait || terminal);
-    input.focus(focused, { portrait, active });
+    input.focus(focused, { active });
   }
 
   function select(next) {
@@ -127,7 +127,7 @@ export function portraitPages({ root, source, files, getWorkspace, input, folded
   }
 
   function opening() {
-    if (!portrait) return;
+    if (!isPortrait()) return;
     if (page === 'home' || page === 'activity') fromActivity = page === 'activity';
     page = 'terminal';
   }
@@ -144,6 +144,7 @@ export function portraitPages({ root, source, files, getWorkspace, input, folded
   function back() {
     if (root.querySelector('dialog[open]')) { root.querySelector('dialog[open]').close(); return true; }
     if (dialogOpen()) { closeDialogs(); return true; }
+    const portrait = isPortrait();
     const local = focused?.touch;
     const menu = hasMenu() || (portrait && local?.interaction?.menu);
     switch (backStep({ menu, keyboard: input.keyboardOpen, files: files.openPanel,
@@ -162,7 +163,7 @@ export function portraitPages({ root, source, files, getWorkspace, input, folded
 
   header.hidden = bar.tab.hidden = tray.hidden = true;
   return { back, refresh, choose, opening,
-    paneTree: (tree, focus) => !portrait ? tree : page === 'terminal' ? focus : undefined,
+    paneTree: (tree, focus) => !isPortrait() ? tree : page === 'terminal' ? focus : undefined,
     focus(selection) {
       const previous = focused;
       ({ pane: focused, row } = selection);
@@ -173,14 +174,12 @@ export function portraitPages({ root, source, files, getWorkspace, input, folded
       }
       refresh();
     },
-    orient(next) {
-      if (next === portrait) return;
-      portrait = next;
-      files.fullPage(portrait);
-      if (next && focused && page === 'home') page = 'terminal';
+    layoutChanged() {
+      if (isPortrait() && focused) {
+        fromActivity = page === 'activity';
+        page = 'terminal';
+      }
       closeDropdown();
-      refresh();
-      getWorkspace().render();
     },
     remember(pane) {
       const picture = bufferPicture(pane.term);

@@ -18,7 +18,7 @@ import { backButton, button } from '../../ui/terminal/portrait/controls.js';
 const menuOptions = { floating: 'top-layer', className: 'menu-scroll terminal-portrait-menu', keyboard: true };
 const stateLabel = (state) => t('terminal.groupStatus.' + state);
 
-export function portraitHome({ source, folded, save, back, settings, select, start, rowActions, rename, activityChanged }) {
+export function portraitHome({ source, folded, save, back, settings, layoutSwitch, select, start, rowActions, rename, activityChanged }) {
   const scroll = h('div', { class: 'terminal-portrait-scroll thin-scrollbar' });
   const search = h('input', { type: 'search', class: 'input', 'aria-label': t('terminal.portrait.search'),
     placeholder: t('terminal.portrait.search'), hidden: true, oninput: () => refresh() });
@@ -49,7 +49,7 @@ export function portraitHome({ source, folded, save, back, settings, select, sta
   }, { class: 'capsule', 'aria-pressed': 'false' });
   const el = h('section', { class: 'terminal-portrait-home', hidden: true }, head, search, scroll,
     h('footer', { class: 'terminal-portrait-controls' },
-      h('div', { class: 'terminal-portrait-pill' }, button(ICONS.settings, t('terminal.settings'), settings, { class: 'capsule' })),
+      h('div', { class: 'terminal-portrait-pill' }, layoutSwitch, button(ICONS.settings, t('terminal.settings'), settings, { class: 'capsule' })),
       h('div', { class: 'terminal-portrait-pill' }, searchButton, filter.el),
       h('div', { class: 'terminal-portrait-pill' }, activityButton)));
 

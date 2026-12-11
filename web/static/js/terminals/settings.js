@@ -2,12 +2,17 @@ import { browserAppearance } from '../appearance.js';
 import { h } from '../dom.js';
 import { t } from '../i18n.js';
 import { CAPS } from '../proto.js';
-import { shellChoiceRow, themeRow } from '../ui/terminal/shell/settings-view.js';
+import { pickerRow, shellChoiceRow, themeRow } from '../ui/terminal/shell/settings-view.js';
 import { keyedViews, syncChildren } from '../ui/dom-update.js';
 
-export function terminalSettings(source) {
+export function terminalSettings({ source, layout, selectLayout }) {
   const appearance = browserAppearance();
   const theme = themeRow(appearance, (mode) => { appearance.set(mode); theme.render(); });
+  const arrangement = pickerRow('layout-label', () => t('terminal.layout.label'), selectLayout);
+  function layoutChanged() {
+    arrangement.label();
+    arrangement.choose(['landscape', 'portrait'].map((id) => [id, t('terminal.layout.' + id)]), layout());
+  }
   const computers = h('div', { class: 'shell-choices' });
   const warnings = h('div');
   let nextId = 0;
@@ -22,6 +27,7 @@ export function terminalSettings(source) {
 
   function update(force = false) {
     theme.render();
+    layoutChanged();
     const reachable = source.computers.map(({ id, name }) => ({ id, name, channel: source.link(id)?.channel }))
       .filter(({ channel }) => channel?.allowed);
     const shown = views(reachable.map(({ channel }) => channel));
@@ -34,6 +40,6 @@ export function terminalSettings(source) {
       if (document.getElementById('settings').open && channel.caps.has(CAPS.SHELLS)) view.row.read(force);
     }
   }
-  return { rows: [theme.el, computers], warnings, render: () => update(), sourceChanged: () => update(),
+  return { rows: [theme.el, arrangement.el, computers], warnings, layoutChanged, render: () => update(), sourceChanged: () => update(),
     opened: () => update(true), restore: () => appearance.set('system') };
 }

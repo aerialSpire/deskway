@@ -78,6 +78,10 @@ The computer's status explains a refusal. When a computer is locked and the acco
 available, enter its sign-in password to use Terminal and Files while the desktop stays locked.
 On macOS, a screen saver restricts access when the system starts requiring a password.
 
+The tool chooses a landscape or portrait layout when the window opens. The choice stays with
+that window when you resize it, rotate it or reload. Use the button beside Settings or the
+**Layout** setting to switch while keeping your open terminals.
+
 In landscape, use the picker to scope the sidebar or find a terminal. The open
 tabs stay visible when you switch computers. In portrait, browse computers and their groups on the
 home page. Search by title, folder or computer, filter by computer or state, or open **Activity**
@@ -93,11 +97,11 @@ Claude Code and Codex show their icons while running, including when idle.
 Tap a terminal to open it. Tap its title to see the computer's terminals by group, with a preview
 for each one opened in this window. If the title hides, tap the grey tab to bring it back. Back
 dismisses the current menu, keyboard or Files view before returning to the list and putting the
-terminal back. Turning the window keeps the open connection. In landscape, tapping a pane brings
+terminal back. In landscape, tapping a pane brings
 the keyboard control and touch gestures to that pane.
 
 Closing a pane or tab puts the terminal back and leaves its programs running. Closing or reloading
-the tool also leaves them running. This browser remembers your layout for the account. To stop the
+the tool also leaves them running. This browser remembers your tabs and panes for the account. To stop the
 programs, choose **End terminal** from the pane or sidebar menu and confirm.
 
 **View files** opens the terminal's current folder in the right panel in landscape and

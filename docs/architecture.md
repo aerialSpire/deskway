@@ -56,8 +56,11 @@ The browser terminal tool opens from the computer list at `?terminals`. On an in
 or iOS app, the tool and the desktop it opens use the same window. The tool checkpoints its
 layout on departure, and browser history returns to it from the computer or to the list from
 the tool. The other browsers open a separate tab or window.
-The page owns its workspace links, saved layout, preferences and group folding. The landscape
-workspace and portrait pages share those links and the same live panes. Each terminal ID
+The page owns its workspace links, saved panes, preferences and group folding. `terminals/page.js`
+chooses the landscape or portrait layout from the window's shape when the tool first opens.
+The title bar or portrait home button and the Layout setting change that choice. It stays in
+the same window through resizing, reload and a trip to a computer. The landscape workspace and
+portrait pages share the links, live panes and input. Each terminal ID
 includes the computer and registry run. A group ID includes the computer and outlives the run. A lost connection keeps its pane and last rendered
 screen until the link returns. Putting a terminal back releases its attachment. The portrait
 overview reads open panes' emulator buffers and caches pictures of put-back panes while their

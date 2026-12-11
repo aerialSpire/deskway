@@ -2,7 +2,7 @@ import { $app } from '../page-roots.js';
 import { byId as $, copyText, h, svg, visibleArea } from '../dom.js';
 import { computerIcon, ICONS, spinner } from '../ui/controls.js';
 import { choiceDialog } from '../ui/choice-dialog.js';
-import { CONTROLLER_MAC, singleWindowApp, standalone, store, windowControlsOverlay } from '../env.js';
+import { CONTROLLER_MAC, orientation, singleWindowApp, standalone, store, tabStore, windowControlsOverlay } from '../env.js';
 import { gotIt, nameDialog } from '../views/page-dialogs.js';
 import { t } from '../i18n.js';
 import { observeDevices, ownWindowHistory, setView, state } from '../state.js';
@@ -29,6 +29,8 @@ import { portraitPages } from './portrait/page.js';
 
 let mounted;
 const guard = 'terminal-tool';
+const layoutKey = 'deskway.terminals.layout';
+const layoutIcons = { landscape: ICONS.layoutLandscape, portrait: ICONS.layoutPortrait };
 const reserved = /^(?:Ctrl\+(?:Tab|Digit[0-9]|Equal|Minus|Shift\+(?:Tab|Key[BCTW]|PageUp|PageDown))|Meta\+(?:Digit[0-9]|Key[DTW]|Equal|Minus|Comma|Shift\+(?:BracketLeft|BracketRight|KeyD))|Alt\+(?:ArrowLeft|ArrowRight|F4|Meta\+KeyW))$/;
 
 function closeTool() {
@@ -87,6 +89,12 @@ export function mountTerminals({ account, observe, deps }) {
     source.retain(ids);
   }
   const root = h('div', { class: 'terminal-tool', 'data-terminal-tool': '' });
+  // A window opened with an opener can inherit its session storage. Only a returning tool uses it.
+  const savedLayout = (sameWindowEntry() || history.state?.deskway === guard) && tabStore.get(layoutKey);
+  root.dataset.layout = savedLayout === 'portrait' || savedLayout === 'landscape' ? savedLayout : orientation();
+  const toolLayout = () => root.dataset.layout;
+  const isPortrait = () => toolLayout() === 'portrait';
+  tabStore.set(layoutKey, toolLayout());
   if (CONTROLLER_MAC) root.dataset.mac = '';
   $app.replaceChildren(root);
   const brand = h('div', { class: 'shell-brand' }, svg(ICONS.mark), 'Deskway');
@@ -95,15 +103,29 @@ export function mountTerminals({ account, observe, deps }) {
     h('span', { class: 'glow' }), h('span', { class: 'line' }));
   const titleBar = h('header', { class: 'hbar' }, brand, dragSpace, captionLine);
   root.append(titleBar);
-  const settings = terminalSettings(source);
+  const flip = () => selectLayout(isPortrait() ? 'landscape' : 'portrait');
+  const landscapeSwitch = h('button', { class: 'btn icon compact', type: 'button', 'data-layout-switch': '', onclick: flip });
+  const portraitSwitch = h('button', { class: 'btn text icon plain capsule', type: 'button', 'data-layout-switch': '', onclick: flip });
+  function labelSwitches() {
+    const next = isPortrait() ? 'landscape' : 'portrait';
+    const label = t('terminal.layout.switch.' + next);
+    for (const button of [landscapeSwitch, portraitSwitch]) {
+      button.replaceChildren(svg(layoutIcons[next]));
+      button.setAttribute('aria-label', label);
+      button.title = label;
+    }
+  }
+  labelSwitches();
+  const settings = terminalSettings({ source, layout: toolLayout, selectLayout });
   shellView({ bar: titleBar, afterTabs: dragSpace, afterSettings: captionLine,
     settingsRows: settings.rows, settingsWarnings: { before: settings.warnings }, root });
+  $('gear').before(landscapeSwitch);
   const getComputer = (id) => source.computers.find((computer) => computer.id === id);
-  const files = terminalFiles({ source, root, signal, computer: getComputer, width: () => filesWidth, saveWidth: (width) => { filesWidth = width; save(); },
+  const files = terminalFiles({ source, root, signal, isPortrait, computer: getComputer, width: () => filesWidth, saveWidth: (width) => { filesWidth = width; save(); },
     changed: () => portrait.refresh() });
-  const input = terminalInput({ root, source, files, workspace: () => workspace, signal });
+  const input = terminalInput({ root, source, files, orientation: toolLayout, workspace: () => workspace, signal });
   const portrait = portraitPages({ root, source, files, getWorkspace: () => workspace,
-    input, folded, save, close: closeTool, rowActions: { view: viewItems, end: endItem }, rename, signal });
+    input, isPortrait, layoutSwitch: portraitSwitch, folded, save, close: closeTool, rowActions: { view: viewItems, end: endItem }, rename, signal });
   input.button.classList.add('terminal-tool-keyboard');
   titleBar.append(input.button);
   const emptyAccess = new WorkspaceAccessCard({ id: 'terminal-tool', unlock: (password) => source.link(selection).unlock(password) });
@@ -210,7 +232,7 @@ export function mountTerminals({ account, observe, deps }) {
     shortcutWorks: (binding) => standalone() || !reserved.test(binding ?? ''),
     acceptShortcut: (target) => !target.closest?.('input, textarea:not(.xterm-helper-textarea), [contenteditable="true"]'),
     releaseOnClose: true, adoptTerminals: false, chooseComputer,
-    initialLayout: (rows) => source.listed && firstLayout(input.orientation === 'portrait' ? [] : rows),
+    initialLayout: (rows) => source.listed && firstLayout(isPortrait() ? [] : rows),
     focusChanged({ row, pane }) {
       portrait.focus({ row, pane });
       focus = row;
@@ -277,7 +299,7 @@ export function mountTerminals({ account, observe, deps }) {
     programCopy: ({ terminal }, text) => files.clipboardOffer(terminal.link, terminal.number, text),
     paneTree: portrait.paneTree,
     chooseTerminal(pane) {
-      if (input.orientation === 'portrait') portrait.choose(pane);
+      if (isPortrait()) portrait.choose(pane);
       else {
         workspace.release(pane);
         picker.el.querySelector('button').click();
@@ -305,17 +327,27 @@ export function mountTerminals({ account, observe, deps }) {
     align();
   }
 
-  let viewportWidth;
+  function selectLayout(next) {
+    if (next === toolLayout()) return;
+    const fromSwitch = document.activeElement?.matches('[data-layout-switch]');
+    root.dataset.layout = next;
+    tabStore.set(layoutKey, next);
+    labelSwitches();
+    settings.layoutChanged();
+    files.layoutChanged();
+    portrait.layoutChanged();
+    workspace.render();
+    if (fromSwitch) {
+      const button = isPortrait() ? portraitSwitch : landscapeSwitch;
+      if (button.getClientRects().length) button.focus({ preventScroll: true });
+      else $('pane-area').focus({ preventScroll: true });
+    }
+  }
+
   function viewport() {
     const { h, y } = visibleArea();
     root.style.setProperty('--tool-visible-height', `${h}px`);
     root.style.setProperty('--tool-visible-top', `${y}px`);
-    const width = document.documentElement.clientWidth;
-    // A text field can shorten the visual viewport without rotating the window.
-    if (width !== viewportWidth || !document.activeElement?.matches('input, textarea')) {
-      portrait.orient(input.orientation === 'portrait');
-      viewportWidth = width;
-    }
     input.layout();
   }
   workspace.initialize();

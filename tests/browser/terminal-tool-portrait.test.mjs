@@ -21,7 +21,7 @@ test('portrait home retries a computer whose workspace slots were full', { timeo
   assert.equal(await page.eval(visible(retry)), false);
 });
 
-test('portrait terminal pages keep the same attachment through Back layers and rotation', { timeout: 90000 }, async (t) => {
+test('portrait pages keep their layout on rotation and preserve the live terminal when switching layouts', { timeout: 90000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   const view = (name) => '[data-portrait-view="' + name + '"]';
   const openRow = (name) => page.clickText('.terminal-portrait-row .list-row', name);
@@ -35,9 +35,9 @@ test('portrait terminal pages keep the same attachment through Back layers and r
   assert.equal(await page.eval('controllerShell.terminalChannels'), 0);
   await page.eval('controllerShell.theme("light")');
   await page.until('document.documentElement.dataset.theme === "light"', 'light appearance');
-  await capture(page, 'portrait-home-light');
+  await capture(page, 'layout-portrait-light');
   await page.eval('controllerShell.theme("dark")');
-  await capture(page, 'portrait-home-dark');
+  await capture(page, 'layout-portrait-dark');
   await page.eval('controllerShell.theme("light")');
 
   await activate(page, '.terminal-portrait-controls button[aria-label="Activity"]');
@@ -118,9 +118,9 @@ test('portrait terminal pages keep the same attachment through Back layers and r
   const opens = 'controllerShell.events.filter(([, event]) => event.t === "open").length';
   const opened = await page.eval(opens);
   await page.metrics(844, 390, true, 1);
-  await page.until(visible('.terminal-tool:not([data-portrait-view]) .pane.focused .xterm'), 'landscape workspace');
+  await page.until(visible(view('terminal') + ' .pane.focused .xterm'), 'wide window keeps portrait');
   await page.metrics(390, 844, true, 1);
-  await page.until(visible(view('terminal') + ' .pane.focused .xterm'), 'portrait again');
+  await page.until(visible(view('terminal') + ' .pane.focused .xterm'), 'narrow window keeps portrait');
   assert.equal(await page.eval('controllerShell.admissions'), admissions);
   assert.equal(await page.eval(opens), opened);
   await page.eval('history.back()');
@@ -128,14 +128,55 @@ test('portrait terminal pages keep the same attachment through Back layers and r
   assert.equal(await page.eval('controllerShell.events.some(([, event]) => event.t === "close")'), true);
 
   await page.metrics(844, 390, true, 1);
-  await page.until(visible('.terminal-tool:not([data-portrait-view])'), 'landscape workspace');
+  assert.equal(await page.eval(visible(view('home'))), true);
+  const switchButton = '.terminal-portrait-controls [aria-label="Switch to landscape layout"]';
+  assert.equal(await page.eval(`document.querySelector(${lit(switchButton)}).nextElementSibling.ariaLabel`), 'Settings');
+  await activate(page, switchButton);
+  await page.until(visible('[data-layout="landscape"]'), 'home switch opens landscape');
   await activate(page, '.shell-computer-picker');
   assert.equal(await page.clickText('.shell-picker-menu .menu-item', 'Build'), true);
   await page.until(visible('.pane.focused .emulator:not(.unrendered) .xterm'), 'terminal opened in landscape');
   const reopened = await page.eval(opens);
+  await page.eval('window.liveTerminal = document.querySelector(".pane.focused .xterm")');
   await page.metrics(390, 844, true, 1);
-  await page.until(visible(view('terminal') + ' .pane.focused .xterm'), 'open landscape terminal remains visible in portrait');
+  assert.equal(await page.eval(visible('[data-layout="landscape"] .pane.focused .xterm')), true);
+  await page.eval('document.dispatchEvent(new PointerEvent("pointermove", { pointerType: "touch" }))');
+  await activate(page, '.terminal-tool-keyboard');
+  await activate(page, '.keypad .kb-action[aria-label="Compose"]');
+  const draft = 'keep this draft';
+  await page.eval(`(() => {
+    const input = document.querySelector('.compose-box textarea');
+    input.value = ${lit(draft)};
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await activate(page, '#gear');
+  await page.until(visible('#settings[open] #layout-label'), 'Layout setting');
+  assert.equal(await page.eval('document.querySelector("#layout-label-value").textContent'), 'Landscape');
+  await capture(page, 'layout-settings');
+  await activate(page, '#layout-label + .dropdown > button');
+  assert.equal(await page.clickText('#layout-label + .dropdown .menu-item', 'Portrait'), true);
+  await page.until(visible(view('terminal') + ' .pane.focused .xterm'), 'settings switch opens the focused terminal in portrait');
+  assert.equal(await page.eval('document.querySelector("#layout-label-value").textContent'), 'Portrait');
+  assert.equal(await page.eval('document.querySelector(".pane.focused .xterm") === window.liveTerminal'), true);
+  assert.equal(await page.eval('document.querySelector(".compose-box:not([hidden]) textarea").value'), draft);
+  assert.equal(await page.eval('controllerShell.admissions'), admissions);
   assert.equal(await page.eval(opens), reopened);
+
+  await activate(page, '#layout-label + .dropdown > button');
+  assert.equal(await page.clickText('#layout-label + .dropdown .menu-item', 'Landscape'), true);
+  await page.eval('document.querySelector("#settings").close()');
+  const titleSwitch = '.hbar [aria-label="Switch to portrait layout"]';
+  assert.equal(await page.eval(`document.querySelector(${lit(titleSwitch)}).nextElementSibling.id`), 'gear');
+  await activate(page, titleSwitch);
+  assert.equal(await page.eval('document.querySelector(".pane.focused .xterm") === window.liveTerminal'), true);
+  assert.equal(await page.eval(opens), reopened);
+
+  await page.metrics(844, 390, true, 1);
+  const beforeReload = await page.eval('performance.timeOrigin');
+  await page.send('Page.reload');
+  await page.until(`performance.timeOrigin > ${lit(beforeReload)} && ${visible('[data-layout="portrait"]')}`, 'reload keeps portrait in a wide window');
+  await loadTerminalTool('en', { portrait: true });
+  assert.equal(await page.eval(visible('[data-layout="landscape"]')), true, 'a fresh entry chooses by shape even with stored state');
 });
 
 test('portrait forgets cached pictures when their terminal, computer or run is gone', { timeout: 60000 }, async (t) => {

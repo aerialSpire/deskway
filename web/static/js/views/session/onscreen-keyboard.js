@@ -37,9 +37,9 @@ const QUICK_MODIFIERS = [['Win', 'MetaLeft'], ['Alt', 'AltLeft'], ['Ctrl', 'Cont
 const IME_SWITCH_MS = 800;
 
 export class OnscreenKeyboard extends PortraitPanel {
-  constructor({ stage, stack, root, deviceId, mac, keyboard, content, blocked, ready, layout, note, transfers, placeSurface }) {
+  constructor({ stage, stack, root, deviceId, mac, keyboard, content, blocked, ready, layout, note, transfers, placeSurface, layoutOrientation }) {
     super();
-    Object.assign(this, { stage, root, deviceId, mac, keyboard, content, blocked, ready, placeSurface, relayout: layout });
+    Object.assign(this, { stage, root, deviceId, mac, keyboard, content, blocked, ready, placeSurface, layoutOrientation, relayout: layout });
     this.keypad = null;
     this.expanded = false;
     this.mods = new Map();
@@ -127,6 +127,7 @@ export class OnscreenKeyboard extends PortraitPanel {
   }
 
   orientation() {
+    if (this.layoutOrientation) return this.layoutOrientation();
     const before = this.composeStart ?? this.imeStart ?? this.pendingIme?.start;
     if (!before) return viewportOrientation();
     const { w, scale } = visibleArea();

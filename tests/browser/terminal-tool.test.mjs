@@ -9,8 +9,9 @@ async function emulateTitleBar(page, { overlay, mac = false }) {
   const { result: { identifier } } = await page.send('Page.addScriptToEvaluateOnNewDocument', {
     source: 'const originalMedia = window.matchMedia.bind(window); window.matchMedia = (query) => ' +
       'query === "(display-mode: window-controls-overlay)" ? Object.assign(new EventTarget(), { matches: ' +
-      lit(overlay) + ' }) : originalMedia(query);' + (mac ? 'Object.defineProperties(navigator, {' +
-        'userAgentData: { value: undefined }, platform: { value: "MacIntel" }, maxTouchPoints: { value: 0 } });' : ''),
+      lit(overlay) + ' }) : originalMedia(query); Object.defineProperties(navigator, {' +
+      'userAgentData: { value: undefined }, platform: { value: ' + lit(mac ? 'MacIntel' : 'Win32') +
+      ' }, maxTouchPoints: { value: 0 } });',
   });
   return () => page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
 }
@@ -20,6 +21,19 @@ async function insets(page, { x = 0, right, height }) {
     'root.style.setProperty("--overlay-x", ' + lit(x + 'px') + '); ' +
     'root.style.setProperty("--overlay-height", ' + lit(height + 'px') + '); ' +
     'root.style.setProperty("--overlay-width", "calc(100vw - " + ' + lit((x + right) + 'px') + ' + ")");');
+}
+
+async function titleTextCentres(page, selectors) {
+  await page.eval('document.fonts.ready.then(() => true)');
+  return page.eval(`${lit(selectors)}.map(selector => {
+    const walker = document.createTreeWalker(document.querySelector(selector), NodeFilter.SHOW_TEXT);
+    let text;
+    while ((text = walker.nextNode()) && !text.data.trim()) {}
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const { top, height } = range.getBoundingClientRect();
+    return top + height / 2;
+  })`);
 }
 
 test('host and controller Shell components have the same effective styles in both themes', { timeout: 120000 }, async (t) => {
@@ -38,9 +52,11 @@ test('host and controller Shell components have the same effective styles in bot
   const properties = ['fontSize', 'fontWeight', 'fontFamily', 'lineHeight', 'color', 'backgroundColor',
     'borderTopColor', 'paddingLeft', 'paddingRight', 'height', 'gap', 'display', 'alignItems'];
   const collect = `(() => {
+    const sharedId = (id) => id.replace(/^shell-choice-\\d+-label/, 'shell-label').replace(/^group-sidebar-group-.+/, 'group-sidebar-group');
     const signature = (el) => {
       if (el.matches('.shell-brand')) return '.shell-brand';
-      const id = el.id.replace(/^shell-choice-\\d+-label/, 'shell-label').replace(/^group-sidebar-group-.+/, 'group-sidebar-group');
+      if (el.matches('.setting-row') && el.firstElementChild?.id) return '.setting-row[' + sharedId(el.firstElementChild.id) + ']';
+      const id = sharedId(el.id);
       return el.localName + (id && !/\\d/.test(id) ? '#' + id : '') +
         [...el.classList].filter((cls) => !/^(entering|arriving)$/.test(cls)).sort().map((cls) => '.' + cls).join('') +
         (el.dataset.paneAction ? '[' + el.dataset.paneAction + ']' : '');
@@ -84,6 +100,7 @@ test('host and controller Shell components have the same effective styles in bot
       terminalControlReply(id, ${lit(JSON.stringify({ t: 'shell-settings', shells, current: shells[0] }))});
     }`);
     await surface('#settings[open]');
+    assert.equal(await page.eval('!!document.querySelector("[data-layout-switch], #layout-label")'), !host);
     await page.until('document.querySelector(' + lit('[id$="-label-value"][id^="shell"]') +
       ')?.textContent === "PowerShell"', 'same shell choice');
     await settle();
@@ -381,7 +398,7 @@ test('the computer choice fits at 360 px in all languages and accepts a touch an
     await page.until(visible(dialog), 'computer choice opens');
     await page.metrics(360, 760, true);
     await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });
-    await page.until(visible('[data-portrait-view]'), 'portrait orientation');
+    assert.equal(await page.eval('document.querySelector(".terminal-tool").dataset.layout'), 'landscape');
     assert.equal(await page.eval(`document.querySelector(${lit(dialog + ' p')}).textContent`), WEB_TEXTS[lang]['terminal.chooseComputer']);
     const row = dialog + ' .list-row:first-child';
     const sizes = await page.eval(`(() => {
@@ -394,7 +411,7 @@ test('the computer choice fits at 360 px in all languages and accepts a touch an
     assert.ok(sizes[1] >= 44);
     await tap(page, await centre(page, row));
     await page.until('controllerShell.events.some(([pc, m]) => pc === "first" && m.t === "open" && m.new)', 'tapped computer opens a terminal');
-    assert.equal(await page.eval(visible('[data-portrait-view="terminal"]')), true);
+    assert.equal(await page.eval(visible('[data-layout="landscape"] .pane.focused')), true);
     assert.equal(await page.eval(visible(dialog)), false);
     assert.deepEqual(page.errors, []);
   }
@@ -417,11 +434,17 @@ test('terminal title bars and picker fit in tabs and narrow app windows', { time
     await page.until(visible('.pane .xterm'), 'terminal ready');
     assert.equal(await page.eval('document.querySelector(".terminal-tool").dataset.tabStyle'), overlay ? 'window' : 'capsule', mode);
     assert.equal(await page.eval('document.documentElement.scrollWidth'), width, mode);
+    const centres = await titleTextCentres(page, ['.shell-brand', '.shell-computer-picker .tip-text', '.tab-title']);
+    assert.ok(Math.max(...centres) - Math.min(...centres) <= 1, `${mode} text centres ${centres}`);
+    assert.equal(await page.eval(`(() => {
+      const css = getComputedStyle(document.querySelector('.shell-computer-picker'));
+      return css.fontSize === css.getPropertyValue('--fs-item').trim();
+    })()`), true);
     if (overlay) {
       assert.ok(await page.eval('document.querySelector("#gear").getBoundingClientRect().right <= ' + lit(width - 232)));
       assert.equal(await page.eval('document.querySelector(".hbar").offsetHeight'), 40);
     }
-    await capture(page, [mode, lang, dark ? 'dark' : 'light', width].join('-'));
+    await capture(page, ['layout', mode, lang, dark ? 'dark' : 'light', width].join('-'));
     await activate(page, '.shell-computer-picker');
     assert.equal(await page.eval('document.querySelector(".shell-picker-menu input").getAttribute("placeholder")'), WEB_TEXTS[lang]['terminal.filterComputers']);
     assert.equal(await page.eval('document.documentElement.scrollWidth'), width);
@@ -433,17 +456,73 @@ test('macOS overlay aligns the terminal controls with the titlebar area', { time
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
   for (const dark of [false, true]) {
-    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
+    await page.send('Emulation.setEmulatedMedia', { features: [
+      { name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }, { name: 'prefers-reduced-motion', value: 'reduce' },
+    ] });
     const clear = await emulateTitleBar(page, { overlay: true, mac: true });
     await loadTerminalTool();
     await clear();
     await insets(page, { x: 82, right: 78, height: 38 });
     await page.until(visible('.pane .xterm'), 'terminal ready');
-    assert.deepEqual(await page.eval('[".shell-computer-picker", "#gear"].map(s => {' +
-      ' const r = document.querySelector(s).getBoundingClientRect(); return (r.top + r.bottom) / 2; })'), [19, 19]);
+    const centres = [...await titleTextCentres(page, ['.shell-computer-picker .tip-text', '.tab-title']), 19];
+    assert.ok(Math.max(...centres) - Math.min(...centres) <= 1, `macOS overlay text centres ${centres}`);
     assert.equal(await page.eval('getComputedStyle(document.querySelector(".shell-caption-line")).display'), 'none');
     assert.equal(await page.eval('getComputedStyle(document.querySelector(".shell-brand")).display'), 'none');
-    await capture(page, 'mac-overlay-' + (dark ? 'dark' : 'light'));
+    await capture(page, 'layout-mac-overlay-' + (dark ? 'dark' : 'light'));
+  }
+});
+
+test('installed portrait headers drag within the Windows and Mac title bar areas', { timeout: 60000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  const width = 590;
+  for (const mac of [false, true]) {
+    const x = mac ? 82 : 0, right = mac ? 0 : 144, height = mac ? 38 : 32;
+    await page.metrics(width, 800);
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    const clear = await emulateTitleBar(page, { overlay: true, mac });
+    await loadTerminalTool();
+    await clear();
+    await insets(page, { x, right, height });
+    const home = '.terminal-portrait-home > header';
+    const terminal = '.terminal-portrait-title';
+    async function checkHeader(selector) {
+      const result = await page.eval(`(() => {
+        const head = document.querySelector(${lit(selector)});
+        const region = el => getComputedStyle(el).getPropertyValue('app-region');
+        const children = [...head.children].filter(el => el.getClientRects().length);
+        return [region(head), head.getBoundingClientRect().bottom, children.every(el => {
+          const box = el.getBoundingClientRect();
+          return box.left >= ${lit(x)} && box.right <= ${lit(width - right)};
+        }), [...head.querySelectorAll('button')].every(el => region(el) === 'no-drag')];
+      })()`);
+      assert.deepEqual(result, ['drag', height, true, true], selector);
+    }
+    await checkHeader(home);
+    await activate(page, '.terminal-portrait-controls button[aria-label="Activity"]');
+    await checkHeader(home);
+    await activate(page, '.terminal-portrait-controls button[aria-label="Activity"]');
+    await page.until(visible('.terminal-portrait-row .list-row'), 'portrait home rows');
+    assert.equal(await page.clickText('.terminal-portrait-row .list-row', 'Build'), true);
+    await page.until(visible(terminal + '.shown'), 'terminal title');
+    await checkHeader(terminal);
+    await activate(page, '.terminal-portrait-identity');
+    await checkHeader('.terminal-portrait-overview > header');
+    await activate(page, '.terminal-portrait-overview .terminal-portrait-back');
+    await activate(page, terminal + ' [aria-haspopup="menu"]');
+    assert.equal(await page.clickText(terminal + ' .menu-item', 'View files'), true);
+    await checkHeader('.shell-files > header');
+    await activate(page, '.shell-files > header button');
+    await activate(page, '.terminal-tool > .toolbar-tab');
+    await page.until(`!document.querySelector(${lit(terminal)}).classList.contains('shown')`, 'terminal title hidden');
+    assert.deepEqual(await page.eval(`(() => {
+      const tool = document.querySelector('.terminal-tool');
+      const strip = getComputedStyle(tool, '::before');
+      return [strip.getPropertyValue('app-region'), parseFloat(strip.left), parseFloat(strip.width),
+        parseFloat(strip.height), tool.querySelector('.toolbar-tab').getBoundingClientRect().top];
+    })()`), ['drag', x, width - x - right, height, height]);
+    await activate(page, '.terminal-tool > .toolbar-tab');
+    await checkHeader(terminal);
+    assert.deepEqual(page.errors, []);
   }
 });
 
@@ -625,6 +704,8 @@ test('installed mobile apps open the tool and computers in one window', { timeou
   await page.metrics(900, 550, true, 1);
   await loadControllerWindows();
   await openTool();
+  await page.until(toolHome, 'the same window keeps its portrait choice at a wider size');
+  await activate(page, '.terminal-portrait-controls [aria-label="Switch to landscape layout"]');
   await page.until(visible('.group-sidebar-terminal'), 'landscape tool rows');
   assert.equal(await page.clickText('.group-sidebar-terminal', 'Run tests'), true);
   await page.until(visible('.pane.focused .xterm'), 'saved terminal pane');
@@ -646,8 +727,9 @@ test('installed mobile apps open the tool and computers in one window', { timeou
     assert.equal(await historyIndex(), toolIndex + 1);
   };
   await openDesktop();
+  await page.metrics(550, 900, true, 1);
   await back();
-  await page.until(restored, 'Back restores the tool layout');
+  await page.until(restored, 'Back restores landscape in a portrait-shaped window');
   assert.equal(await historyIndex(), toolIndex);
   assert.equal(await page.eval("document.querySelector('.tab[aria-selected=true]').textContent"), focused);
   await openDesktop();

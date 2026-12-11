@@ -29,7 +29,7 @@ function settingsPicker({ id: label, parentElement }, choose) {
   };
 }
 
-function pickerRow(id, label, choose) {
+export function pickerRow(id, label, choose) {
   const text = h('span', { id, class: 'tip-text' });
   const el = h('div', { class: 'setting-row dense' }, text);
   return { el, choose: settingsPicker(text, choose), label: () => { text.textContent = label(); } };
