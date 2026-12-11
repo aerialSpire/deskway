@@ -70,8 +70,12 @@ either orientation. Browser Back dismisses one overlay or page at a time through
 `session/terminal-stream.js` opens a terminal over either workspace connection when its pane
 or page first appears. The terminal lists render from the computer's snapshots, including
 activity and output time. The registry starts each terminal's workspace at the actual launch
-folder. Valid local directory reports from the PTY update the normalized workspace and its folder
-rule. An explicit custom group follows the terminal, and an exception to a folder rule ends when
+folder. The workspace supplies both the displayed folder and the folder group. On Windows it
+follows valid local directory reports from the PTY. On macOS and Linux the registry samples the
+local shell process's working directory once a second, including while the shell is quiet. Launch
+folders use the physical path on those platforms so aliases such as `/tmp` and `/private/tmp`
+agree with the sampler. An unreadable sample keeps the last folder. An explicit custom group
+follows the terminal, and an exception to a folder rule ends when
 the terminal changes folders. A terminal that changes groups joins after existing members. The
 registry publishes the change through the same terminal presentation as a group edit and saves
 only changes to saved positions. The stream requests 80 KiB of history, requests the retained history

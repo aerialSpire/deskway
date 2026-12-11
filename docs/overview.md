@@ -123,7 +123,7 @@ the computer that session is connected to and lets you switch between Desktop, T
 
 #### Terminal groups
 
-By default, each terminal follows the current folder reported by its shell. It starts in the group for its starting folder and stays there until the shell reports a change. Terminals you move to a custom group stay in that group. Custom groups appear first, followed by folder groups in name order. Use **New group…** to create a custom group. Its menu can rename it, change its colour and set a **Starting folder…**. The manual order is stored on the computer and shared by the terminal tool, the session panel and Deskway Shell.
+By default, each terminal starts in the group for its starting folder and follows the local shell's working folder as it changes. Terminals you move to a custom group stay in that group. Custom groups appear first, followed by folder groups in name order. Use **New group…** to create a custom group. Its menu can rename it, change its colour and set a **Starting folder…**. The manual order is stored on the computer and shared by the terminal tool, the session panel and Deskway Shell.
 
 In the terminal tool and in Deskway Shell, drag a terminal onto a group or between its rows to place it. Folder groups accept only terminals currently in that folder. **Move folder to group** routes terminals in that folder to a custom group. **Remove from custom group** puts a terminal in its current folder group until it changes folders. Group headers show working and total counts. Terminal rows mark **Working** with a ring, and can show **Done**, **Waiting** for attention or **Unseen output**. See [Terminal status rules](terminal-status-rules.md) for custom rules.
 

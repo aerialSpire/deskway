@@ -582,7 +582,8 @@ An `open{new:true, group}` or local `bind{id:null, group}` asks the host to star
 group. A workspace group starts in its folder. A custom group starts in its saved folder if set,
 otherwise it uses the last used directory. The list reports the current group in `group` and the
 current folder group in `workspace_group`. The registry initializes the folder from the PTY's
-actual starting directory and updates it from valid local directory reports in the PTY output.
+actual starting directory. Valid local PTY directory reports update it on Windows. On macOS and
+Linux it follows the working directory sampled from the local shell process.
 A local `focus` clears the notification and bell on its bound pane.
 
 The local terminal window uses the same messages and byte credit over a persistent TerminalPane link per
