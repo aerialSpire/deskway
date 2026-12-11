@@ -16,6 +16,7 @@ export class TerminalView extends TouchTerminal {
       searchable: () => this.controlsReady,
       context: () => this.attachment.attached ? this.selection : undefined,
       imageAccess: () => this.keeps, files: () => s.workspace, os: () => s.device.os,
+      program: () => this.attachment.row?.program,
       canUsePaths: () => this.attachment.attached && s.workspace?.canBrowse,
       usePath: (action, path) => s.workspace.terminalFiles.useTerminalPath(action, this.selection, path),
       programCopy: { live: () => this.attachment.running,

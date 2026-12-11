@@ -217,6 +217,7 @@ export function mountTerminals({ account, observe, deps }) {
   const paneLayers = new WeakMap();
   const workspace = shellWorkspace({ source, env: {
     chrome, root, settings, fonts: [], mac: CONTROLLER_MAC, webgl: true,
+    terminalOS: (pane) => pane.terminal.link?.device.os,
     restore: () => layoutState, save: (value) => { layoutState = value; save(); },
     copy: async (text) => { if (!await copyText(text)) note('clip.denied'); },
     paste: async (_terminal, insert) => {

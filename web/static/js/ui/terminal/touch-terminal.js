@@ -459,7 +459,8 @@ export class TouchTerminal {
     } else if (CONTROLLER_MAC && meta && !shift && !ctrl && !alt && /^[a]$/i.test(key.key)) {
       this.emulator.selectAll();
     } else {
-      const input = terminalKey({ ...key, applicationCursor: this.emulator.modes.applicationCursorKeysMode });
+      const input = terminalKey({ ...key, applicationCursor: this.emulator.modes.applicationCursorKeysMode,
+        mac: CONTROLLER_MAC, os: this.options.os(), program: this.options.program?.() });
       if (input) this.emulator.input(input);
     }
   }

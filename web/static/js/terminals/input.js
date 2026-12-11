@@ -96,6 +96,7 @@ export function terminalInput({ root, source, files, orientation, workspace, sig
       const view = new TouchTerminal({
         root, stage, screen, el: screen.parentElement, fit, terminal, shown,
         osk: () => osk, keyboard: () => keyboard, os: () => link.device.os,
+        program: () => row()?.program,
         visible: () => active && target() === view && touch(),
         blocked: () => !view.revealed || !terminal.running || screen.inert,
         searchable: () => terminal.running && view.revealed && !screen.inert,

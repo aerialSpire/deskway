@@ -34,6 +34,7 @@ const text = {
 const copy = (text) => send({ cmd: 'copy', text });
 const env = {
   chrome, text, settings,
+  terminalOS: () => env.mac ? 'macos' : 'windows',
   restore: () => saved?.version === 1 ? saved : undefined,
   save: (state) => send({ cmd: 'save', state }),
   copy,

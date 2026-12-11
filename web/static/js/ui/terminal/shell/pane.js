@@ -3,6 +3,7 @@ import { h, svg } from '../../../dom.js';
 import { ICONS } from '../../controls.js';
 import { t } from '../../../i18n.js';
 import { terminalFont } from '../terminal-font.js';
+import { terminalKeyOverride } from '../terminal-keys.js';
 import { TerminalOpening } from '../terminal-opening.js';
 import { installTerminalLinks } from '../terminal-interaction.js';
 import { holdToOpen } from '../../hold-menu.js';
@@ -101,6 +102,18 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     sample.style.fontFamily = term.options.fontFamily;
     paintTerminalGutters(term);
     Object.assign(pane, { term, fit: fitter, terminalLinks: undefined });
+    term.attachCustomKeyEventHandler((event) => {
+      if (event.type !== 'keydown' || event.isComposing || event.keyCode === 229 || term.textarea.inert) return true;
+      const input = terminalKeyOverride({
+        key: event.key, shift: event.shiftKey, ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey,
+        applicationCursor: term.modes.applicationCursorKeysMode,
+        mac: env.mac, os: env.terminalOS(pane), program: rowOf(pane.id)?.program,
+      });
+      if (input === undefined) return true;
+      event.preventDefault();
+      term.input(input);
+      return false;
+    });
     if (pane.touch) env.paneMounted(pane, () => localTerminalLinks(pane.screen, term, env));
     else pane.terminalLinks = localTerminalLinks(pane.screen, term, env);
     term.onSelectionChange(() => { if (menuPane === pane) contextMenu.refresh(); });
