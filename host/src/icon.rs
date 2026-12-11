@@ -383,7 +383,7 @@ enum TileStyle {
 
 fn tile(view: View, theme: &Theme, style: TileStyle) -> Layer {
     let size = 512.0 / view.step;
-    let full = matches!(style, TileStyle::FullBleed | TileStyle::Maskable);
+    let full = style == TileStyle::FullBleed || style == TileStyle::Maskable;
     let small = size <= 24.0 || style == TileStyle::Menu;
     let mid = size <= 48.0;
     let weight = if mid { 1.7 } else { 1.0 };
