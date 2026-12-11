@@ -55,10 +55,10 @@ function links(term, y, activate, hoverHandlers) {
 
 export function installTerminalLinks(term, activate) {
   const previous = term.options.linkHandler;
-  let hovered = false;
+  let hovered = null;
   const hoverHandlers = {
-    hover: (_event, value) => { hovered = terminalUrl(value) !== null; },
-    leave: () => { hovered = false; },
+    hover: (_event, value) => { hovered = terminalUrl(value); },
+    leave: () => { hovered = null; },
   };
   const handler = {
     ...hoverHandlers,
@@ -70,7 +70,9 @@ export function installTerminalLinks(term, activate) {
   term.options.linkHandler = handler;
   const provider = term.registerLinkProvider({ provideLinks: (line, done) => done(links(term, line, activate, hoverHandlers)) });
   return {
-    get hasHoveredLink() { return hovered; },
+    get hasHoveredLink() { return !!hovered; },
+    // The link under the pointer, for a menu of what to do with it.
+    get hoveredLink() { return hovered; },
     dispose() {
       provider.dispose();
       if (term.options.linkHandler === handler) term.options.linkHandler = previous;
@@ -79,8 +81,9 @@ export function installTerminalLinks(term, activate) {
 }
 
 export class TerminalInteraction {
-  constructor({ el, screen, term, font, setFont, openSelection, canUsePaths, usePath, canOpenUrl, openUrl }) {
-    Object.assign(this, { el, term, font, setFont, openSelection, canUsePaths, usePath, canOpenUrl, openUrl });
+  // `linkChoices(url)`: where a web link can open, the usual place first ([{ label, run }]).
+  constructor({ el, screen, term, font, setFont, openSelection, canUsePaths, usePath, linkChoices }) {
+    Object.assign(this, { el, term, font, setFont, openSelection, canUsePaths, usePath, linkChoices });
     this.points = new Map();
     this.listeners = new AbortController();
     this.bottom = h('button', {
@@ -277,19 +280,18 @@ export class TerminalInteraction {
     this.openSelection();
   }
 
+  // A tap opens a web link in its usual place; holding it shows the places and Copy.
   link(event, url, value) {
     if (Date.now() < (this.noLinkUntil ?? 0) || this.drag?.active || this.pinch) return;
     event.preventDefault();
     this.closeMenu();
-    const open = this.canOpenUrl() ? h('button', {
-      type: 'button', class: 'menu-item', role: 'menuitem',
-      onclick: () => { this.closeMenu(); this.openUrl(url); },
-    }, t('terminal.openLink')) : null;
-    const copy = h('button', {
-      type: 'button', class: 'menu-item', role: 'menuitem',
-      onclick: () => { this.closeMenu(); copyText(value); },
-    }, t('terminal.copyLink'));
-    this.showMenu(event, url.href, [open, copy]);
+    const choices = this.linkChoices?.(url) ?? [];
+    if (event.type !== 'pointerdown' && choices.length) {
+      choices[0].run();
+      return;
+    }
+    const item = (label, run) => h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: () => { this.closeMenu(); run(); } }, label);
+    this.showMenu(event, url.href, [...choices.map(({ label, run }) => item(label, run)), item(t('terminal.copyLink'), () => copyText(value))]);
   }
 
   openPathMenu(event, selection) {

@@ -600,6 +600,8 @@
   "files.error.in_use": "This partial file belongs to an upload that can still continue.",
   "files.error.io": "The computer couldn’t complete this file operation.",
   "terminal.copyOutputLimit": "Copy mode closed because there was too much output.",
+  "terminal.openOnComputer": "Open in the browser on {name}",
+  "terminal.openHere": "Open on this device",
   "terminal.openLinkFailed": "Couldn’t open the link on the computer.",
   "terminal.desktop": "Desktop",
   "terminal.switchView": "Switch view",

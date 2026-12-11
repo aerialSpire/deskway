@@ -323,7 +323,8 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
     // The lists change about once a second: the result under the keyboard stays chosen.
     if (key === 'ArrowDown') await page.eval("controllerShell.online('second', true)");
   }
-  await page.until('document.querySelectorAll(".tab").length === 2', 'second computer terminal');
+  // Opening it connects to the second computer first: allow for a loaded machine.
+  await page.until('document.querySelectorAll(".tab").length === 2', 'second computer terminal', 20000);
   assert.deepEqual(await page.eval('[...document.querySelectorAll(".tab")].map((tab) => JSON.parse(tab.dataset.tabId).filter((_, i) => i !== 1))'),
     [['first', 1], ['second', 1]]);
   await page.until(visible('.pane .xterm'), 'second emulator');
@@ -1028,5 +1029,54 @@ test('the layer moves, resizes, fills, keeps its size and closes, and Go to take
   await page.eval(`document.querySelector('${layer} .layer-go').click()`);
   await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'files' && document.querySelector('[data-tool-area=files] .files-list')?.textContent.includes('README.md')`, 'Files at the same folder');
   assert.equal(await page.eval(`document.querySelector('${layer}').hidden`), true);
+  assert.deepEqual(page.errors, []);
+});
+
+test('a terminal link opens where it belongs, or asks; on the computer its desktop follows', { timeout: 60000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await loadTerminalTool();
+  const result = await page.eval(`(async () => {
+    const { terminalLinks } = await import('/js/terminals/links.js');
+    const sent = [], shown = [], opened = [], listeners = new Set();
+    window.open = (url) => { opened.push(url); };
+    const link = { device: { id: 'pc', name: 'Workstation' }, on: (event, fn) => { listeners.add(fn); return () => listeners.delete(fn); },
+      channel: { caps: new Set(['desk']), send(message) {
+        sent.push(message);
+        queueMicrotask(() => { for (const fn of listeners) fn({ event: 'open-terminal-url-result', value: { seq: message.seq, ok: true } }); });
+        return true;
+      } } };
+    const links = terminalLinks({ root: document.body, source: { link: () => link }, showDesktop: (id) => shown.push(id), note: () => {} });
+    const row = { computer: 'pc', wire: 7 };
+    links.open(new URL('http://localhost:3000/'), { row });
+    await new Promise((resolve) => setTimeout(resolve));
+    links.open(new URL('https://example.com/docs'), { row });
+    links.open(new URL('https://example.com/docs'), { row, ask: true, at: { x: 200, y: 200 } });
+    const items = [...document.querySelectorAll('.menu:not([hidden]) .menu-item')].map((item) => item.textContent);
+    return { sent: sent.map(({ t, id, url }) => [t, id, url]), shown, opened, items };
+  })()`);
+  assert.deepEqual(result, {
+    sent: [['open-terminal-url', 7, 'http://localhost:3000/']], shown: ['pc'], opened: ['https://example.com/docs'],
+    items: ['Open on this device', 'Open in the browser on Workstation', 'Copy link'],
+  });
+});
+
+test('Open on computer shows the computer\'s desktop in the layer, and Go to takes it to the desktop tool', { timeout: 60000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await loadTerminalTool();
+  await page.until(visible('.pane .xterm'), 'terminal');
+  await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first' }))`);
+  const readme = `[...document.querySelectorAll('[data-tool-area=files] .files-row')].find((row) => row.textContent.includes('README.md'))`;
+  await page.until(`!!(${readme})`, 'the folder');
+  await page.eval(`(${readme}).querySelector('button[aria-label^="Actions"], .more')?.click()`);
+  await page.until(visible('.menu:not([hidden]) .menu-item'), 'the file menu');
+  assert.equal(await page.clickText('.menu:not([hidden]) .menu-item', 'Open on computer', { exact: true }), true);
+  await page.until(`document.querySelector('.workspace-layer:not([hidden])')?.dataset.kind === 'desktop' && !!document.querySelector('.workspace-layer .session')`, 'the desktop in the layer');
+  assert.deepEqual(await page.eval('[...document.querySelectorAll(".workspace-layer .layer-title > *")].map((part) => part.textContent)'), ['Workstation', 'Desktop']);
+  assert.equal(await page.eval(`controllerShell.events.some(([id, m]) => id === 'first' && m.t === 'open_default')`), true);
+  assert.equal(await page.eval(`document.querySelector('.terminal-tool').dataset.tool`), 'files', 'Files stays under it');
+  await page.eval(`document.querySelector('.workspace-layer .layer-go').click()`);
+  await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'desktop' && document.querySelector('.workspace-layer').hidden && !!document.querySelector('[data-tool-area=desktop] .session:not([hidden])')`, 'the desktop tool');
   assert.deepEqual(page.errors, []);
 });

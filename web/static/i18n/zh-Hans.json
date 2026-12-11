@@ -600,6 +600,8 @@
   "files.error.in_use": "此临时文件属于仍可继续的上传。",
   "files.error.io": "计算机无法完成此文件操作。",
   "terminal.copyOutputLimit": "输出太多，已退出复制模式",
+  "terminal.openOnComputer": "在 {name} 的浏览器中打开",
+  "terminal.openHere": "在本设备上打开",
   "terminal.openLinkFailed": "未能在电脑上打开链接。",
   "terminal.desktop": "桌面",
   "terminal.switchView": "切换视图",

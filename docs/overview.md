@@ -164,7 +164,11 @@ In the browser's terminals and in Deskway Shell, drag a terminal onto a group or
 
 #### Files and clipboard from a terminal
 
-- Select a path in the output and open its context menu, or touch and hold a path. Choose **Preview**, **Download**, **Show in Files** or **Copy**. File actions depend on the resolved item. Web links have their own **Copy link** and, where supported, **Open on the computer** actions.
+- Select a path in the output and open its context menu, or touch and hold a path. Choose **Preview**, **Download**, **Show in Files** or **Copy**. File actions depend on the resolved item. Preview and Show in Files open in the layer.
+- A web link opens with a press where it belongs: an address only the computer reaches (localhost, its private
+  network) in the computer's browser, with its desktop then shown in the layer, and other addresses on this device.
+  With a modifier key, the right button or a long touch, choose **Open in the browser on** the computer, **Open on
+  this device** or **Copy link**. **Open on computer** in Files also shows the desktop in the layer.
 - `deskway-send` is available in Deskway-managed terminals on Windows, macOS and Linux. Pass one or more file paths to it. The browser shows the filenames and **Save**, with **Preview** for a single supported file.
 - An OSC 52 write from a terminal on the computer you’re using goes straight to its clipboard. If the browser refuses the write, or the terminal is on another computer, **Terminal {id} requests to write to the clipboard** shows a text preview. Choose **Copy** to write it to the browser device’s clipboard, or close the card. In the local Deskway Shell window, the text goes straight to the clipboard.
 

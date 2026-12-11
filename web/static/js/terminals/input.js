@@ -5,7 +5,7 @@ import { TouchTerminal } from '../ui/terminal/touch-terminal.js';
 import { TerminalNotices } from '../ui/terminal/terminal-notices.js';
 import { TerminalSearch } from '../ui/terminal/terminal-search.js';
 
-export function terminalInput({ root, source, files, orientation, workspace, signal }) {
+export function terminalInput({ root, source, files, links, orientation, workspace, signal }) {
   const stage = $('pane-area');
   stage.tabIndex = -1;
   stage.dataset.typingTarget = '';
@@ -106,7 +106,7 @@ export function terminalInput({ root, source, files, orientation, workspace, sig
         imageAccess: () => true, files: () => files.access(link.device.id),
         canUsePaths: () => terminal.attached && link.channel?.allowed && !!row(),
         usePath: (action, path) => files.usePath(row(), action, path),
-        canOpenUrl: () => true, openUrl: (url) => window.open(url.href, '_blank', 'noopener,noreferrer'),
+        linkChoices: (url) => links.choices(url, row()),
         note: files.notify, saveFont: (size) => workspace().setSize(size),
         scrolled: () => view.notices.updateEarlier(), wrote: () => view.notices.updateEarlier(),
       });

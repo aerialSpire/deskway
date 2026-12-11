@@ -103,7 +103,6 @@
   "terminal.next_tab": "下一個分頁",
   "terminal.next_waiting": "下一個等待中的終端機",
   "terminal.numbered": "#{id}",
-  "terminal.openLink": "在電腦上開啟",
   "terminal.openConnect": "連線至主機",
   "terminal.openAwaitChannel": "等待終端機通道建立。",
   "terminal.openPrepare": "正在準備終端機",

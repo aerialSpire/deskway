@@ -38,8 +38,9 @@ function savedSort(fallback = { by: 'name', direction: 'asc' }) {
 }
 
 export class FilesView {
-  constructor({ device, transfers, connected, hasCap, onContent = () => {}, onControls = () => {}, onPath = () => {} }) {
-    Object.assign(this, { device, transfers, connected, hasCap, onContent, onControls, onPath });
+  // `showDesktop` shows the computer's desktop once a file was opened there.
+  constructor({ device, transfers, connected, hasCap, onContent = () => {}, onControls = () => {}, onPath = () => {}, showDesktop }) {
+    Object.assign(this, { device, transfers, connected, hasCap, onContent, onControls, onPath, showDesktop });
     this.selected = new Map();
     this.actions = new FileActions(this);
     this.editor = new FileEditor(this);
@@ -680,9 +681,12 @@ export class FilesView {
     return !!row?.ref && row.open_default === true;
   }
 
+  // Opened on the computer by its own program, then shown on its desktop.
   async openDefault(ref) {
-    try { await this.manager.request('open_default', { entry: ref }); }
-    catch (error) { this.showNotice(fileErrorText(error)); }
+    try {
+      await this.manager.request('open_default', { entry: ref });
+      this.showDesktop?.();
+    } catch (error) { this.showNotice(fileErrorText(error)); }
   }
 
   nameDialog(path, entry, ref) {

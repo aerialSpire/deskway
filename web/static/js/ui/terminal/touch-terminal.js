@@ -100,8 +100,7 @@ export class TouchTerminal {
   }
 
   get canUsePaths() { return !!this.options.canUsePaths?.(); }
-  get canOpenUrl() { return !!this.options.canOpenUrl?.(); }
-  openUrl(url) { this.options.openUrl?.(url); }
+  linkChoices(url) { return this.options.linkChoices?.(url) ?? []; }
 
   bind() {
     this.listeners = new AbortController();
@@ -396,7 +395,7 @@ export class TouchTerminal {
     if (on) this.interaction = new TerminalInteraction({ el: this.el, screen: this.screen, term: this.emulator,
       font: () => this.font, setFont: (size) => this.setFont(size), openSelection: () => this.openSelection(),
       canUsePaths: () => this.canUsePaths, usePath: (action, path) => this.usePath(action, path),
-      canOpenUrl: () => this.canOpenUrl, openUrl: (url) => this.openUrl(url) });
+      linkChoices: (url) => this.linkChoices(url) });
     else {
       this.interaction.destroy();
       this.interaction = null;

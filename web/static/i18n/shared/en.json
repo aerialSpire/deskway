@@ -103,7 +103,6 @@
   "terminal.next_tab": "Next tab",
   "terminal.next_waiting": "Next waiting terminal",
   "terminal.numbered": "#{id}",
-  "terminal.openLink": "Open on the computer",
   "terminal.openConnect": "Connecting to the host",
   "terminal.openAwaitChannel": "Waiting for the terminal channel.",
   "terminal.openPrepare": "Preparing terminal",

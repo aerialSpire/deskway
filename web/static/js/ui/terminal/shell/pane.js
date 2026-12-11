@@ -49,8 +49,16 @@ function localTerminalLinks(screen, term, env) {
     if (!press || event.button !== 0 || event.detail !== 1) return;
     press = null;
     event.preventDefault();
-    env.openLink(url);
+    env.openLink(url, event);
   });
+  // Where the page can ask what to do with a link, the right button asks.
+  if (env.askLink) screen.addEventListener('contextmenu', (event) => {
+    const url = provider.hoveredLink;
+    if (!url) return;
+    event.preventDefault();
+    event.stopPropagation();
+    env.askLink(url, event);
+  }, options);
   function forwardPress() {
     const down = press?.down;
     press = null;

@@ -17,8 +17,11 @@ const PERSON_INPUT = new Set([Control.KEY, Control.CHAR, Control.TEXT, Control.B
 
 export class RemoteDesktop {
   // `notice({ kind, name })` says why there is no picture ('taken', 'ended', 'refused', 'typing') or null when there is one.
-  constructor({ link, root, area, use, changed, notice, moveOut }) {
-    Object.assign(this, { link, device: link.device, root, area, use, notice, shown: false, closed: false });
+  // `layered`: shown in the workspace's layer, it never takes the whole screen by itself.
+  constructor({ link, root, area, use, changed, notice, moveOut, layered = false }) {
+    Object.assign(this, { link, device: link.device, root, area, use, notice, layered, shown: false, closed: false });
+    // The mouse buttons held down on the computer, as sent.
+    this.buttonsDown = new Set();
     this.stack = h('div', { class: 'stack' });
     this.desktopStage = h('div', { class: 'desktop-surface' });
     this.stage = h('div', { class: 'stage', tabindex: '0', 'data-typing-target': true, 'aria-label': t('session.screen') }, this.desktopStage, this.stack);
@@ -92,7 +95,7 @@ export class RemoteDesktop {
     this.keyboard.needSync();
     this.stage.focus({ preventScroll: true });
     // Taking over goes full screen when this device asked for it, with the press that allows it.
-    if (store.get('deskway.autofull') === '1' && navigator.userActivation?.isActive && !this.toolbar.isFull) void this.toolbar.toggleFullscreen();
+    if (!this.layered && store.get('deskway.autofull') === '1' && navigator.userActivation?.isActive && !this.toolbar.isFull) void this.toolbar.toggleFullscreen();
   }
 
   hide() {
@@ -170,6 +173,7 @@ export class RemoteDesktop {
     if (!connection || connection.ended || !this.channelOpen || this.desktop.canSend(message) === false) return false;
     const before = this.inputChannel.bufferedAmount;
     this.inputChannel.send(JSON.stringify(message));
+    if (message.t === Control.BUTTON) this.buttonsDown[message.d ? 'add' : 'delete'](message.b);
     if (PERSON_INPUT.has(message.t)) this.link.noteDesktopInput(before);
     return true;
   }
@@ -178,11 +182,16 @@ export class RemoteDesktop {
     if (!this.blocked && this.moveChannel?.readyState === 'open') this.moveChannel.send(json);
   }
 
-  // Lets go of every key held, on the screen and on the physical keyboard.
+  // Lets go of every key held, on the screen and on the physical keyboard, and of the mouse buttons.
   releaseAll() {
     this.osk.release();
     this.keyboard.release();
+    for (const b of this.buttonsDown) this.send({ t: Control.BUTTON, b, d: false, x: this.pointer.cursor.x, y: this.pointer.cursor.y });
+    this.buttonsDown.clear();
   }
+
+  // A key or a mouse button held on the computer: a press elsewhere does not take the desktop away then.
+  get holds() { return this.buttonsDown.size > 0 || this.keyboard.pressed.size > 0; }
 
   note(text, ms = 3000, { passive = false } = {}) {
     const el = noteCard(passive ? 'passive' : '', text);

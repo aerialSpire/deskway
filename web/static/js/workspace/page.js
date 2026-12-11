@@ -7,7 +7,6 @@ import { nameDialog } from '../views/page-dialogs.js';
 import { t } from '../i18n.js';
 import { backTo, navigate, ownWindowHistory, registerPage, setView, state, terminalToolGuard } from '../state.js';
 import { WorkspaceAccessCard } from '../ui/terminal/workspace-access.js';
-import { terminalUrl } from '../ui/terminal/terminal-interaction.js';
 import { foldedIds } from '../ui/terminal/terminal-groups.js';
 import { terminalPath, terminalPathActions } from '../ui/terminal/terminal-path.js';
 import { shellWorkspace } from '../ui/terminal/shell/workspace.js';
@@ -25,6 +24,8 @@ import { workspaceSidebar } from './sidebar.js';
 import { toolMenu } from './tool-menu.js';
 import { portraitBar } from './portrait-bar.js';
 import { workspaceLayer } from './layer.js';
+import { desktopPlace } from './desktop/place.js';
+import { terminalLinks } from '../terminals/links.js';
 import { connectionStatus } from './connection.js';
 import { movePlace, placeAt, restorePlace, scopeOf, TOOLS } from './place.js';
 import { desktopTool } from './desktop/tool.js';
@@ -129,9 +130,12 @@ function workspacePage({ account, source, move }) {
   $('gear').before(landscapeSwitch);
   const getComputer = (id) => source.computers.find((computer) => computer.id === id);
   const layer = workspaceLayer({ root, signal });
-  const files = terminalFiles({ source, root, signal, layer, go: (next) => go(next), computer: getComputer,
+  const files = terminalFiles({ source, root, signal, layer, go: (next) => go(next), computer: getComputer, showDesktop: (id) => desktopInLayer(id),
     changed: () => { portrait.refresh(); tools[place.tool]?.refresh(); } });
-  const input = terminalInput({ root, source, files, orientation: toolLayout, workspace: () => workspace, signal });
+  const links = terminalLinks({ root, source, showDesktop: (computer) => desktopInLayer(computer), note: (text) => files.notify(text) });
+  // The terminal a press in a pane was in.
+  const paneRow = (event) => source.rows.find(({ id }) => id === event?.target?.closest?.('.pane')?.dataset.paneId);
+  const input = terminalInput({ root, source, files, links, orientation: toolLayout, workspace: () => workspace, signal });
   // Portrait: the four tools behind one button, on the terminals' home and in the other tools' bar.
   const terminalTools = toolMenu({ select: (tool) => go({ type: 'tool', tool }) });
   const portraitTop = portraitBar({ back: () => { if (!toolBack()) leaveForHome(); }, select: (tool) => go({ type: 'tool', tool }) });
@@ -271,7 +275,9 @@ function workspacePage({ account, source, move }) {
     paste: async (_terminal, insert) => {
       try { insert(await navigator.clipboard.readText()); } catch { note('clip.denied'); }
     },
-    openLink: (url) => { if (terminalUrl(url.href)) window.open(url.href, '_blank', 'noopener,noreferrer'); },
+    // A plain press opens a link where it belongs; a modifier or the right button asks.
+    openLink: (url, event) => links.open(url, { row: paneRow(event), ask: event?.ctrlKey || event?.metaKey || event?.altKey || event?.shiftKey, at: event && { x: event.clientX, y: event.clientY } }),
+    askLink: (url, event) => links.open(url, { row: paneRow(event), ask: true, at: { x: event.clientX, y: event.clientY } }),
     shortcutWorks: (binding) => standalone() || !reserved.test(binding ?? ''),
     acceptShortcut: (target) => input.shortcutTarget(target)
       || !target.closest?.('input, textarea:not(.xterm-helper-textarea), [contenteditable="true"]'),
@@ -363,10 +369,21 @@ function workspacePage({ account, source, move }) {
   const openTerminal = (row) => { go({ type: 'open', tool: 'terminal', computer: row.computer }); workspace.selectTerminal(row); };
   const openDesktop = (computer) => go({ type: 'open', tool: 'desktop', computer });
   const problem = (id) => linkProblem(getComputer(id), state.devices.find((d) => d.id === id), () => source.link(id).retry());
+  // A computer's desktop in the layer: the desktop tool lends its desk, and takes it again when it is shown.
+  function desktopInLayer(computer) {
+    if (place.tool === 'desktop' && selection() === computer) return;
+    tools.desktop.lend(computer);
+    const content = h('div', { class: 'layer-desktop' });
+    const lent = desktopPlace({ source, root, slot: content, changed: () => lent.remote?.layout(), linkProblem: problem, layered: true });
+    layer.open({ kind: 'desktop', icon: ICONS.screen, name: getComputer(computer)?.name ?? '', place: toolName('desktop'), content,
+      goTo: () => go({ type: 'open', tool: 'desktop', computer }), holds: () => !!lent.remote?.holds,
+      resized: () => lent.remote?.layout(), closed: () => lent.destroy() });
+    lent.show(computer);
+  }
   const tools = {
     desktop: desktopTool({ source, area: areas.desktop, root, go, changed: () => drawBar(), problem, isPortrait,
       connectionText: (id) => { const host = getComputer(id); return host && (host.status.state === 'ready' ? [host.status.route && t(`route.${host.status.route}`), latencyText(host.status)].filter(Boolean).join(' ') : computerState(host.status, host)); } }),
-    ai: aiTool({ source, area: areas.ai, go, openTerminal, openDesktop }),
+    ai: aiTool({ source, area: areas.ai, go, openTerminal, openDesktop: desktopInLayer }),
     files: filesTool({ source, area: areas.files, files, go, problem, isPortrait, computerName: (id) => getComputer(id)?.name ?? '', changed: () => { drawBar(); workspace.refresh(); } }),
   };
 

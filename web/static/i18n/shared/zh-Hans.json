@@ -103,7 +103,6 @@
   "terminal.next_tab": "下一个标签页",
   "terminal.next_waiting": "下一个等待中的终端",
   "terminal.numbered": "#{id}",
-  "terminal.openLink": "在电脑上打开",
   "terminal.openConnect": "连接主机",
   "terminal.openAwaitChannel": "正在等待终端通道建立。",
   "terminal.openPrepare": "正在准备终端",
