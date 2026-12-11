@@ -1072,7 +1072,7 @@ test('the host sidebar cycles group and status views and keeps the compact contr
   assert.ok(paletteAndLayout.paneShadow.startsWith(paletteAndLayout.itemShadow));
   assert.equal(paletteAndLayout.paneHeadingFill, paletteAndLayout.paneFill);
   assert.equal(paletteAndLayout.paneHeadingLine, '0px');
-  assert.deepEqual(paletteAndLayout.paneTypography, ['12px', '500', '0px 1px']);
+  assert.deepEqual(paletteAndLayout.paneTypography, ['12px', '500', 'none']);
   assert.equal(paletteAndLayout.paneIcon, parseFloat(paletteAndLayout.paneTypography[0]) + 2);
   assert.equal(paletteAndLayout.radii[0], '10px');
   assert.equal(new Set(paletteAndLayout.radii).size, 1);

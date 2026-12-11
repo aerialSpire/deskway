@@ -25,7 +25,7 @@ or shadow is written as a literal anywhere else.
 | Colour, lines | `--line` dividers, `--line-strong` control borders, `--hover` hover fill, `--press` pressed fill, `--scrim` behind dialogs |
 | Colour, meaning | `--accent` (+ `--accent-soft` fill, `--accent-line` border), `--ok` (+ `--ok-soft`), `--warn` (+ `--warn-soft`), `--danger` (+ `--danger-soft`, `--danger-line`), `--on-accent` text on filled colours, `--switch-off` |
 | Colour, over the remote picture | `--dark` panels, `--dark-solid` the keyboard, `--dark-ink`, `--dark-quiet`, `--dark-key`, `--dark-key-quiet`, `--dark-key-down`, `--dark-hover`, `--dark-press` |
-| Type | `--fs-caption` 12, `--fs-small` 13, `--fs-body` 14, `--fs-subtitle` 16, `--fs-title` 20, `--fs-display` 28. `--lh-body` 1.6, `--lh-tight` 1.4, `--lh-title` 1.25. Weights 300 (light titles and display type), `--w-text` 350 (body and secondary text), and 400 (headings, emphasis and buttons). Items of the dense lists (a terminal in the sidebar, a pane heading, a file) share one definition: `--fs-item` 12 for the name, `--fs-item-detail` 11 for what is known about it, 14 and 12 where the main pointer is a finger, and `--fs-tag` 10 for numbers and tags. `--fs-mini` 11 only where readings must fit and cannot wrap: the gauges on a computer card in a portrait window, and the session toolbar's buttons when its row is tight. Text the person sizes (terminal text, 8 to 32) is content, not interface. |
+| Type | `--fs-caption` 12, `--fs-small` 13, `--fs-body` 14, `--fs-subtitle` 16, `--fs-title` 20, `--fs-display` 28. `--lh-body` 1.6, `--lh-tight` 1.42, `--lh-title` 1.25. Weights 300 (light titles and display type), `--w-text` 350 (body and secondary text), and 400 (headings, emphasis and buttons). Items of the dense lists (a terminal in the sidebar, a pane heading, a file) share one definition: `--fs-item` 12 for the name, `--fs-item-detail` 11 for what is known about it, 14 and 12 where the main pointer is a finger, and `--fs-tag` 10 for numbers and tags. `--fs-mini` 11 only where readings must fit and cannot wrap: the gauges on a computer card in a portrait window, and the session toolbar's buttons when its row is tight. Text the person sizes (terminal text, 8 to 32) is content, not interface. |
 | Spacing | `--s1` 4, `--s2` 8, `--s3` 12, `--s4` 16, `--s5` 20, `--s6` 24, `--s8` 32, `--s12` 48 |
 | Radius | `--r-inline-icon` 3 (inline icon buttons), `--r-control` 4 (buttons, inputs, switches, tags), `--r-box` 6 (cards, dialogs, menus, notices, panels); `--r-capsule` for floating terminal controls, circles use `50%` |
 | Height | `--h-inline-icon` 18 (inline icon buttons), `--h-mini` 24 (buttons in note cards and the control strip), `--h-compact` 32 (in-row actions, the toolbar with a mouse), `--h-row` 40 (menu items), `--h-control` 44 (actions, inputs and dense rows, touch-sized), `--h-list` 64 (rows on pages), `--h-session-note` 28 (the session's note cards) |
@@ -269,7 +269,8 @@ follows the sidebar order across computers and wraps at the end.
 
 With the window controls overlay on, controller pages and remote sessions have a window-wide
 title bar on `--frame`, above one rounded content view. The browser supplies the insets for
-system controls on either side. Buttons and menus remain interactive and the rest of the bar
+system controls on either side. The bar is 40 px high and the system draws its buttons in the 32 px at the top. The name and
+what follows it take the middle of the bar; our buttons beside the system's keep to the system's middle. Buttons and menus remain interactive and the rest of the bar
 drags the window, including at least 40 px of empty space in each row. The terminal tool keeps
 its Shell bar and joined tabs. Outside macOS, both bars draw the same 2 px line with a short glow
 below the system buttons. In portrait it sits between the first row and the tools.
@@ -328,7 +329,12 @@ gestures, with larger targets on tabs and dividers.
 A full page has one kind of bar (`ui/page-bar.js`, `.page-bar`): a button and a title in either order, 56 px high, with more
 controls at its end. Home, activity, the terminal, the overview and files use it. Icons in it and in lists are `.btn.icon.plain`:
 they answer with their colour, the whole size is the target and no block is drawn behind them. A floating bar and its tab are
-never shown together.
+never shown together. The way back or × stands at the start, on the left edge of what is listed
+below, 8 px before the title, on a computer's page and in every portrait page alike (`titleBack()`).
+
+Sizes follow the pointer in use, never the kind of device or its screen. Where the main pointer is a finger, portrait uses
+44 px controls and a 56 px bar. With a mouse or trackpad it uses the compact ones: 32 px controls, a 40 px bar, smaller titles
+and a lower keyboard bar.
 
 In portrait, computer headings and their foldable groups sit above cards of terminal rows. The
 floating controls open Settings, Search, Filter and Activity. A dot marks waiting activity.

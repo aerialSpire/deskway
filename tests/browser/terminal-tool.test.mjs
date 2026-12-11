@@ -517,6 +517,10 @@ test('the computer choice fits at 360 px in all languages and accepts a touch an
     if (!allHeld) await page.until(visible('.pane.focused .xterm'), 'focused terminal');
     await activate(page, allHeld ? '.shell-empty' : '#add');
     await page.until(visible(dialog), 'computer choice opens');
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(dialog + ' .list-icon')})].map((tile) => {
+      const [outer, inner] = [tile, tile.firstElementChild].map((el) => el.getBoundingClientRect());
+      return outer.top + outer.height / 2 === inner.top + inner.height / 2;
+    })`), [true, true], 'each picture sits in the middle of its tile');
     await page.metrics(360, 760, true);
     await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });
     assert.equal(await page.eval('document.querySelector(".terminal-tool").dataset.layout'), 'landscape');
@@ -557,6 +561,7 @@ test('terminal title bars and picker fit in tabs and narrow app windows', { time
     assert.equal(await page.eval('document.documentElement.scrollWidth'), width, mode);
     const centres = await titleTextCentres(page, ['.shell-brand', '.shell-computer-picker .tip-text', '.tab-title']);
     assert.ok(Math.max(...centres) - Math.min(...centres) <= 1, `${mode} text centres ${centres}`);
+    if (overlay) assert.ok(centres.every((y) => Math.abs(y - 20) <= 1), `the middle of the 40 px bar ${centres}`);
     assert.equal(await page.eval(`(() => {
       const css = getComputedStyle(document.querySelector('.shell-computer-picker'));
       return css.fontSize === css.getPropertyValue('--fs-item').trim();
@@ -622,7 +627,7 @@ test('installed portrait headers drag within the Windows and Mac title bar areas
           return box.left >= ${lit(x)} && box.right <= ${lit(width - right)};
         }), [...head.querySelectorAll('button')].every(el => region(el) === 'no-drag')];
       })()`);
-      assert.deepEqual(result, ['drag', height, true, true], selector);
+      assert.deepEqual(result, ['drag', 40, true, true], selector);
     }
     await checkHeader(home);
     await activate(page, '.terminal-portrait-controls button[aria-label="Activity"]');
@@ -634,7 +639,7 @@ test('installed portrait headers drag within the Windows and Mac title bar areas
     await checkHeader(terminal);
     await activate(page, '.terminal-portrait-identity');
     await checkHeader('.terminal-portrait-overview > header');
-    await activate(page, '.terminal-portrait-overview .terminal-portrait-back');
+    await activate(page, '.terminal-portrait-overview .title-back');
     await activate(page, terminal + ' [aria-label="Terminal actions"]');
     assert.equal(await page.clickText(terminal + ' .menu-item', 'View files'), true);
     await checkHeader('.shell-files > header');
@@ -646,7 +651,7 @@ test('installed portrait headers drag within the Windows and Mac title bar areas
       const strip = getComputedStyle(tool, '::before');
       return [strip.getPropertyValue('app-region'), parseFloat(strip.left), parseFloat(strip.width),
         parseFloat(strip.height), tool.querySelector('.toolbar-tab').getBoundingClientRect().top];
-    })()`), ['drag', x, width - x - right, height, height]);
+    })()`), ['drag', x, width - x - right, 40, 40]);
     await activate(page, '.terminal-tool > .toolbar-tab');
     await checkHeader(terminal);
     assert.deepEqual(page.errors, []);

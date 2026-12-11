@@ -592,7 +592,6 @@ html:has(.shell-view) { color-scheme: light; }
 }
 .pane-label .sidebar-badge { inset-inline-end: -1px; inset-block-end: -1px; width: var(--s2); height: var(--s2); }
 .pane-label .sidebar-badge :is(svg, .terminal-progress) { width: var(--s1); height: var(--s1); }
-.pane-label > :is(.pane-identity, .pane-group) { translate: 0 1px; }
 .pane-identity { display: flex; align-items: center; min-width: 0; }
 .pane-identity:has(.editing) { flex: 1; }
 .pane-title { min-width: 0; font-weight: 500; }
@@ -733,8 +732,8 @@ html:has(.shell-view) { color-scheme: light; }
 .terminal-tool .hbar > .shell-brand + .dropdown { min-width: 0; max-width: min(180px, 45%); }
 .shell-computer-picker { --btn-fs: var(--fs-item); gap: var(--s2); max-width: 100%; }
 .shell-computer-picker > .tip-text { min-width: 0; }
-.shell-computer-picker > svg { width: .75em; height: .75em; }
-.shell-picker-icon > svg { width: 1.25em; height: 1.25em; }
+.shell-computer-picker > svg { width: 10px; height: 10px; }
+.shell-picker-icon > svg { width: var(--s4); height: var(--s4); }
 .shell-computer-picker svg, .shell-computer-heading svg { flex: none; }
 .shell-picker-icon { position: relative; display: flex; }
 .shell-picker-icon > .dot { position: absolute; inset: -1px -1px auto auto; }
@@ -806,25 +805,29 @@ html:has(.shell-view) { color-scheme: light; }
 .terminal-tool .hbar > :is(.shell-brand, .shell-brand + .dropdown, #tab-picker, #add) {
   align-self: center; margin-block-end: 0;
 }
+/* The system draws its buttons in the strip at the top. What stands away from them takes the middle of the whole bar,
+   the buttons beside them keep to theirs. */
+.terminal-tool[data-tab-style="window"] .hbar > :is(.shell-brand, .shell-brand + .dropdown, #tab-picker, #add) { margin-block-start: var(--caption-tail); }
 [data-tab-style="window"][data-mac] .shell-brand { display: none; }
 [data-tab-style="window"][data-mac] .shell-brand + .dropdown { margin-inline-start: 0; }
 [data-tab-style="window"][data-mac] .shell-brand + .dropdown::before { display: none; }
-/* Tab feet meet the workspace. Their contents share the centre of the window controls. */
+/* Tab feet meet the workspace. */
 .terminal-tool[data-tab-style="window"] .hbar {
   --current-tab-height: calc(var(--caption-height) + var(--caption-tail));
 }
 .terminal-tool[data-tab-style="window"] .tab-rail { align-self: start; height: var(--current-tab-height); }
-.terminal-tool[data-tab-style="window"] .tab { --tab-close-inset: calc((var(--caption-height) - var(--h-inline-icon)) / 2 - 1px); padding-block-end: var(--caption-tail); }
 .terminal-tool[data-tab-style="window"] .tab-display > .tab-title { translate: none; }
+.terminal-tool[data-tab-style="window"] .tab { --tab-close-inset: calc((var(--current-tab-height) - var(--h-inline-icon)) / 2 - 1px); }
+/* Everything that is itself a raised capsule shares the selected tab's fill. */
+:is([data-tab-style="capsule"], .terminal-portrait-switch) { --shell-tab-capsule: var(--surface); }
+:root[data-theme="dark"] :is([data-tab-style="capsule"], .terminal-portrait-switch) { --shell-tab-capsule: color-mix(in srgb, var(--ink) 15%, var(--frame)); }
 [data-tab-style="capsule"] {
   --shell-gutter: var(--frame);
   --r-shell-track: calc((var(--h-compact) + var(--s1)) / 2);
   --shell-tab-track: color-mix(in srgb, var(--ink) 5%, var(--frame));
-  --shell-tab-capsule: var(--surface);
 }
 :root[data-theme="dark"] [data-tab-style="capsule"] {
   --shell-tab-track: color-mix(in srgb, var(--ink) 6%, var(--frame));
-  --shell-tab-capsule: color-mix(in srgb, var(--ink) 15%, var(--frame));
 }
 [data-tab-style="capsule"] .hbar { height: calc(var(--h-row) + var(--s2)); padding-block: var(--s2) var(--s1); }
 [data-tab-style="capsule"] .tab-rail {
@@ -936,7 +939,6 @@ html:has(.shell-view) { color-scheme: light; }
   display: flex; flex-direction: column; min-height: 0; background: var(--ground);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
-.terminal-portrait-back > svg { width: var(--s3); height: var(--s4); }
 
 .terminal-portrait-menu .menu-item { min-height: var(--h-control); overflow-wrap: anywhere; }
 .terminal-portrait-menu > .stepper { padding: var(--s1) var(--s3); justify-content: space-between; }

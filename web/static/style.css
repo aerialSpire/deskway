@@ -146,6 +146,8 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .topbar.window-caption .topbar-end > * { flex: none; }
 .topbar.window-caption .terminal-tool-entry { order: -1; }
 .topbar.window-caption .title-row > :is(.brand, .caption-divider, .caption-back, .caption-page-name, .caption-action-slot) { order: -2; }
+/* As in the terminal tool: the name and what follows it take the middle of the bar, the buttons at its end the system's. */
+.window-caption > .title-row > :has(~ .caption-space), .topbar.window-caption .terminal-tool-entry { margin-block-start: var(--caption-tail); }
 .topbar .caption-divider:not(:has(~ :is(.caption-back, .caption-page-name:not([data-folded])))) { display: none; }
 .topbar.window-caption .brand { font-size: var(--fs-small); }
 .topbar.window-caption .caption-back { max-inline-size: min(24vw, 15em); }
@@ -916,7 +918,7 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .terminal-tool[data-portrait-view="terminal"]:not(:has(> .terminal-portrait-title.shown, .shell-files:not([hidden])))::before {
   content: var(--caption-strip, none); position: absolute; z-index: 10;
   inset: var(--overlay-y) auto auto var(--overlay-x);
-  width: var(--overlay-width); height: var(--overlay-height);
+  width: var(--overlay-width); height: calc(var(--caption-height) + var(--caption-tail));
   -webkit-app-region: drag; app-region: drag;
 }
 
@@ -949,6 +951,16 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 :root[data-touch] .terminal-tool[data-layout="landscape"] .split { --terminal-card-gap: var(--s5); }
 :root[data-touch] .terminal-tool[data-layout="landscape"][data-tab-style="capsule"] .tab { min-height: var(--h-control); }
 :root[data-touch] .terminal-tool .toolbar-tab::after { content: ""; position: absolute; inset: 0 calc(-1 * var(--s2)) auto; height: var(--h-control); }
+
+/* A finger needs the full sizes. A narrow window used with a mouse takes the compact ones. */
+@media (pointer: fine) {
+  .terminal-tool[data-layout="portrait"] { --h-control: var(--h-compact); }
+  .terminal-tool[data-layout="portrait"] .page-bar { min-height: calc(var(--h-control) + var(--s2)); }
+  .terminal-tool[data-layout="portrait"] .page-bar-title { font-size: var(--fs-subtitle); font-weight: 400; }
+  .terminal-tool[data-layout="portrait"] .terminal-portrait-overview-footer { padding-block: var(--s1); }
+  .terminal-tool[data-layout="portrait"] .keypad.collapsed { padding-block: var(--s1) calc(var(--s1) + env(safe-area-inset-bottom)); }
+  .terminal-tool[data-layout="portrait"] .keypad.collapsed .kb-bar { height: var(--h-mini); --btn-h: var(--h-mini); }
+}
 
 .terminal-portrait-home > .input { margin: var(--s1) var(--s3); min-width: 0; }
 .terminal-portrait-scroll {
@@ -1034,9 +1046,17 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .terminal-portrait-title > .dropdown { flex: none; }
 /* The capsule fits its circles; the button around it is the target. */
 .terminal-portrait-switch { --btn-pad: var(--s1); }
-.terminal-portrait-switch .tab-icons { padding: calc(var(--s1) / 2); border: 1px solid var(--line-strong); border-radius: var(--r-capsule); background: var(--surface); }
+.terminal-portrait-switch .tab-icons {
+  padding: calc(var(--s1) / 2); border: 1px solid var(--line-strong); border-radius: var(--r-capsule);
+  background: var(--shell-tab-capsule); box-shadow: var(--shadow-tab-capsule);
+}
 .terminal-portrait-switch[aria-expanded="true"] .tab-icons { border-color: var(--accent); }
-.terminal-portrait-switch .tab-icons > .tab-icon-tile { border-radius: 50%; }
+/* Each circle has a lit edge and casts a shadow on the one behind it. */
+.terminal-portrait-switch .tab-icons > .tab-icon-tile {
+  border-radius: 50%; border-color: color-mix(in srgb, var(--ink) 30%, var(--frame));
+  background: linear-gradient(color-mix(in srgb, var(--shell-tab-capsule) 88%, var(--ink)), color-mix(in srgb, var(--shell-tab-capsule) 86%, var(--shell-black)));
+  box-shadow: var(--shadow-stacked);
+}
 .terminal-portrait-switch-menu > .menu-item > span:not(.sidebar-app-icon) { flex: 1; min-width: 0; }
 .terminal-portrait-switch-footer { position: sticky; bottom: 0; z-index: 1; display: flow-root; background: var(--surface); }
 .terminal-portrait-switch-footer > .menu-item { display: flex; align-items: center; gap: var(--s3); }
@@ -1046,6 +1066,7 @@ body:has(.topbar.window-caption) { background: var(--frame); }
   position: absolute; z-index: 20; inset: 0; margin: 0; border: 0; border-radius: 0; --shell-card-base-fill: var(--surface); --shadow-shell-card: none;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
+.terminal-tool[data-layout="portrait"] .shell-files > .page-bar:has(> .title-back) { --page-bar-start: var(--s2); }
 .terminal-tool[data-layout="portrait"] .shell-files-divider { display: none; }
 .terminal-tool[data-layout="portrait"] #settings .settings-columns { display: block; overflow: auto; }
 .terminal-tool[data-layout="portrait"] #settings .settings-columns > .thin-scrollbar { max-height: none; overflow: visible; }
@@ -1061,10 +1082,11 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 }
 .terminal-tool[data-layout="portrait"][data-tab-style="window"] .page-bar {
   --h-control: var(--h-compact);
-  min-height: var(--overlay-height); margin-block-start: var(--overlay-y);
-  padding-left: calc(var(--overlay-x) + var(--s1));
+  min-height: calc(var(--caption-height) + var(--caption-tail)); margin-block-start: var(--overlay-y);
+  padding-left: calc(var(--overlay-x) + var(--page-bar-start, var(--s1)));
   padding-right: calc(var(--caption-end) + var(--s1));
 }
+.terminal-tool[data-layout="portrait"][data-tab-style="window"] .page-bar-title { font-size: var(--fs-body); }
 .terminal-tool[data-layout="portrait"][data-tab-style="window"] .shell-files { border: 0; }
 .terminal-tool[data-tab-style="window"] .terminal-portrait-identity {
   flex: 0 1 auto; font-size: var(--fs-small); line-height: var(--lh-title);
@@ -1075,8 +1097,8 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 @media (max-width: 400px) {
   .terminal-tool[data-tab-style="window"] .terminal-portrait-identity > .sidebar-app-icon { display: none; }
 }
-.terminal-tool[data-layout="portrait"][data-tab-style="window"] > .toolbar-tab { top: var(--caption-bottom); }
-.terminal-tool[data-portrait-view="terminal"][data-tab-style="window"] #panes { margin-block-start: var(--caption-bottom); }
+.terminal-tool[data-layout="portrait"][data-tab-style="window"] > .toolbar-tab { top: var(--caption-size); }
+.terminal-tool[data-portrait-view="terminal"][data-tab-style="window"] #panes { margin-block-start: var(--caption-size); }
 .terminal-tool[data-portrait-view="terminal"][data-tab-style="window"]:has(> .terminal-portrait-title.shown) .pane-terminal-notes {
   --stack-top: var(--s2);
 }
