@@ -474,7 +474,7 @@ impl Role for Desk {
                 self.platform.keyframe(&self.id);
             }
             Event::KeyframeRequest(_) => self.platform.keyframe(&self.id),
-            Event::PeerStats(stats) => self.feed_rate(cx, rate::Input::Link { loss: stats.egress_loss_fraction, rtt: stats.rtt, sent: stats.peer_bytes_tx }),
+            Event::PeerStats(stats) => self.feed_rate(cx, rate::Input::Link { loss: stats.egress_loss_fraction, rtt: stats.rtt }),
             Event::EgressBitrateEstimate(BweKind::Twcc { estimate, .. }) => {
                 let estimate = estimate.as_u64().min(u64::from(u32::MAX)) as u32;
                 self.feed_rate(cx, rate::Input::Estimate(estimate));

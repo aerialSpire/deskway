@@ -811,8 +811,11 @@ The source of truth is the viewer's constraints.
 - Send rate (`session/desk/rate.rs` and `rate/`): the desk role passes str0m's estimate and one-second peer
   statistics, the ceiling, sound and queue readings to one controller. Standard uses the
   estimate as given. Steady restores half of the highest estimate held while healthy if the
-  estimate falls below it, with longer waits after a harmful reset. Loss uses packet loss and
-  queue growth to change the rate and resets str0m's pacer when it strays. A switch starts at
+  estimate falls below it, with longer waits after a harmful reset. Steady and Loss use the
+  second-lowest of the last eight round trips and the lowest such floor seen. Loss treats
+  a floor more than 150 ms above that baseline as congestion and increases the rate only
+  while the floor is within Steady's healthy limit and the send queue is not growing.
+  Loss resets str0m's pacer when it strays. A switch starts at
   the current trusted rate. Video may spend four fifths of that rate less sound, never less
   than half of those four fifths, up to the ceiling. Reductions
   apply at once, rises only past a tenth. Probing aims at the ceiling plus sound. Real time takes

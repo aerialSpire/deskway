@@ -1,12 +1,14 @@
-use super::{Decision, Input, Sample, Strategy};
+use super::{Decision, Input, Sample, Strategy, round_trip::RoundTripFloor};
 use std::time::{Duration, Instant};
 
 const FALL_AFTER: Duration = Duration::from_secs(2);
 const RISE_AFTER: Duration = Duration::from_secs(5);
 const RESET_GAP: Duration = Duration::from_secs(1);
+const QUEUE_SLACK: Duration = Duration::from_millis(150);
 
 #[derive(Default)]
 pub(super) struct Loss {
+    round_trip: RoundTripFloor,
     held_since: Option<Instant>,
     queue: usize,
     last_queue: usize,
@@ -24,12 +26,14 @@ impl Strategy for Loss {
                 if held { self.held_since.get_or_insert(now); }
                 else { self.held_since = None; }
             }
-            Input::Link { loss, .. } => {
+            Input::Link { loss, rtt } => {
+                let round_trip = self.round_trip.observe(rtt);
                 let growing = self.queue > self.last_queue;
                 self.last_queue = self.queue;
-                let congested = self.held_since.is_some_and(|at| now.duration_since(at) > RESET_GAP);
-                let direction = if congested || loss.is_some_and(|loss| loss > 0.10) { Some(false) }
-                    else if !growing && loss.is_some_and(|loss| loss < 0.02) { Some(true) }
+                let held = self.held_since.is_some_and(|at| now.duration_since(at) > RESET_GAP);
+                let queued = round_trip.as_ref().is_some_and(|sample| sample.exceeds_baseline(QUEUE_SLACK));
+                let direction = if held || queued || loss.is_some_and(|loss| loss > 0.10) { Some(false) }
+                    else if !growing && round_trip.is_some_and(|sample| sample.healthy()) && loss.is_some_and(|loss| loss < 0.02) { Some(true) }
                     else { None };
                 if direction != self.streak.map(|(rise, _)| rise) {
                     self.streak = direction.map(|rise| (rise, now));
@@ -67,7 +71,7 @@ mod tests {
         let mut rate = Rate::default();
         let now = Instant::now();
         let sec = Duration::from_secs;
-        let link = |loss| Input::Link { loss: Some(loss), rtt: None, sent: 0 };
+        let link = |loss| Input::Link { loss: Some(loss), rtt: Some(Duration::from_millis(40)) };
         rate.handle(Input::Ceiling(2_000_000), now);
         rate.handle(Input::Strategy(RateStrategy::Loss), now);
         assert_eq!(rate.trusted, 2_000_000);
@@ -86,5 +90,30 @@ mod tests {
             rate.handle(link(0.01), now + sec(t));
         }
         assert_eq!(rate.trusted, 1_225_000);
+    }
+
+    #[test]
+    fn sustained_round_trip_growth_counts_as_loss_but_jitter_does_not() {
+        let mut rate = Rate::default();
+        let now = Instant::now();
+        rate.handle(Input::Ceiling(2_000_000), now);
+        rate.handle(Input::Strategy(RateStrategy::Loss), now);
+        let link = |rate: &mut Rate, t, loss, rtt| {
+            rate.handle(Input::Link { loss: Some(loss), rtt: Some(Duration::from_millis(rtt)) }, now + Duration::from_secs(t));
+        };
+
+        for t in 0..=12 { link(&mut rate, t, 0.0, if t % 2 == 0 { 40 } else { 250 }); }
+        assert_eq!(rate.trusted, 2_000_000);
+
+        for t in 13..=15 { link(&mut rate, t, 0.11, 40); }
+        assert_eq!(rate.trusted, 1_400_000);
+        for t in 16..=23 { link(&mut rate, t, 0.05, 130); }
+        for t in 24..=30 { link(&mut rate, t, 0.0, 130); }
+        assert_eq!(rate.trusted, 1_400_000, "above the healthy limit, below congestion");
+
+        for t in 31..=39 {
+            link(&mut rate, t, 0.0, 191);
+            assert_eq!(rate.trusted, if t < 39 { 1_400_000 } else { 980_000 });
+        }
     }
 }

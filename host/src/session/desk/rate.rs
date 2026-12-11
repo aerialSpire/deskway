@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 pub use wire::control::RateStrategy;
 
 mod loss;
+mod round_trip;
 mod standard;
 mod steady;
 
@@ -65,7 +66,7 @@ pub enum Input {
     /// str0m's TWCC estimate, in bits per second.
     Estimate(u32),
     Strategy(RateStrategy),
-    Link { loss: Option<f32>, rtt: Option<Duration>, sent: u64 },
+    Link { loss: Option<f32>, rtt: Option<Duration> },
     /// The person asked to measure again.
     Reprobe,
     /// The most the encoded size can use (`EncodedSize.max_bitrate`).
