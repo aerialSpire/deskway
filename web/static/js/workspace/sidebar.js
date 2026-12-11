@@ -1,8 +1,9 @@
 // What the sidebar shows in every tool: all computers, each computer with its state, and under it what the current tool has
 // there. The frame around it (width, folding, the terminals and their groups) is the terminal workspace's own sidebar.
 //
-// A tool gives a slot: items(computer) → [{ id, name, icon, press, current, label?, state?, action?, menu? }] and
-// action(computer) → { icon, label, run }. One action at most on a row; everything else is in its menu.
+// A tool gives a slot: items(computer) → [{ id, name, icon, press, current, label?, state?, action?, menu?, drop? }] and
+// action(computer) → { icon, label, run }. One action at most on a row; everything else is in its menu. A row with
+// drop(dropped) takes files dragged onto it (session/folder-upload.js reads them).
 import { h, svg } from '../dom.js';
 import { agoText, t } from '../i18n.js';
 import { computerIcon, iconButton, ICONS } from '../ui/controls.js';
@@ -12,6 +13,7 @@ import { iconOf, terminalAppIcon, terminalNumber, terminalTitle } from '../ui/te
 import { busy } from '../session/workspace-state.js';
 import { computerState, latency, latencyText, statusSpinner } from '../views/computer-status.js';
 import { findTargets } from './find.js';
+import { carriesFiles, dropped } from '../session/folder-upload.js';
 
 // The state at the end of a computer's row: one thing at a time, and the same words everywhere.
 export function rowState(computer) {
@@ -31,6 +33,20 @@ function sideRow(id) {
   const act = iconButton(ICONS.forward, { size: 'compact', class: 'side-action', 'data-keyboard-focus': true, onclick: () => row.action.run() });
   const actions = h('div', { class: 'side-actions' }, act);
   const el = h('div', { class: 'side-row' }, press, end, actions);
+  const over = (on) => setAttr(el, 'data-drop-over', on ? '' : null);
+  el.addEventListener('dragover', (e) => {
+    if (!row?.drop || !carriesFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    over(true);
+  });
+  el.addEventListener('dragleave', (e) => { if (!el.contains(e.relatedTarget)) over(false); });
+  el.addEventListener('drop', (e) => {
+    over(false);
+    if (!row?.drop || !carriesFiles(e)) return;
+    e.preventDefault();
+    row.drop(dropped(e.dataTransfer));
+  });
   const menu = rowMenu(el, `side:${id}`, (item, submenu) => row.menu?.(item, submenu) ?? [], { into: actions, hold: true });
   return { el, press, update(next, { expanded }) {
     row = next;

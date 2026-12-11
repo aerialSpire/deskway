@@ -1084,6 +1084,8 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
   border: 1px solid transparent; border-radius: var(--r-card);
 }
 .side-row:not([data-item]) { margin-block-start: var(--s2); }
+/* Files dragged over a place that takes them. */
+.side-row[data-drop-over] { border-color: var(--accent-line); background: var(--accent-soft); }
 #group-sidebar-list > .side-row:first-child { margin-block-start: 0; }
 /* The whole row takes the press, and shows the focus. */
 .side-press {

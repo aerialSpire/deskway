@@ -20,7 +20,7 @@ import { FilePreview } from './file-preview.js';
 import { FileActions } from './file-actions.js';
 import { FileEditor } from './file-editor.js';
 import { sendToComputer } from './file-relay.js';
-import { droppedTree, folderTargets, pickedTree } from '../../session/folder-upload.js';
+import { carriesFiles, dropped, droppedTree, folderTargets, pickedTree } from '../../session/folder-upload.js';
 import { entryIcon } from './folder-picker.js';
 import { rememberFolder } from './recent-folders.js';
 import { placeName } from '../../workspace/files/places.js';
@@ -382,21 +382,27 @@ export class FilesView {
   get canUpload() { return this.ready && this.listed && !this.roots && this.transfers.ready; }
 
   bindDrop() {
-    const files = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
     this.el.addEventListener('dragover', (e) => {
-      if (!files(e)) return;
+      if (!carriesFiles(e)) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = this.canUpload ? 'copy' : 'none';
     });
     this.el.addEventListener('drop', (e) => {
-      if (!files(e)) return;
+      if (!carriesFiles(e)) return;
       e.preventDefault();
       if (!this.canUpload) return;
-      const roots = [...e.dataTransfer.items].filter((item) => item.kind === 'file')
-        .map((item) => item.webkitGetAsEntry?.()).filter(Boolean);
-      const files = [...e.dataTransfer.files];
+      const { roots, files } = dropped(e.dataTransfer);
       this.uploadFolder(this.dir, () => droppedTree(roots, files));
     });
+  }
+
+  get canUploadElsewhere() { return this.ready && this.transfers.ready; }
+
+  // Files dropped on another folder, like a place in the sidebar: they go there and the open folder stays.
+  async uploadInto(path, { roots, files }) {
+    if (!this.canUploadElsewhere) return;
+    const { dir } = await this.manager.request('list', { path, sort: this.sort, hidden: false, folders_only: true }, 'listing');
+    if (dir) await this.uploadFolder(dir, () => droppedTree(roots, files));
   }
 
   uploaded(path) { return this.refreshFolder(path); }

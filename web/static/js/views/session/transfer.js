@@ -15,6 +15,7 @@ import { Progress, SHOW_AFTER, percent } from '../../ui/progress.js';
 import { whyText } from './transfer-text.js';
 import { pasteKey } from './text-box.js';
 import { asPng } from '../../session/image-preparation.js';
+import { carriesFiles } from '../../session/folder-upload.js';
 
 const XFER = { IMAGE_MAX: 20 << 20, FILE_MAX: 25 << 20, TOTAL_MAX: 50 << 20, FILES_MAX: 10, AHEAD: 1 << 20 };
 
@@ -34,9 +35,8 @@ export class Transfers {
   // Files dragged onto the screen go to the remote computer.
   bindDrop() {
     const stage = (this.s.desktopStage ?? this.s.stage);
-    const draggingFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
     stage.addEventListener('dragover', (e) => {
-      if (!draggingFiles(e)) return;
+      if (!carriesFiles(e)) return;
       e.preventDefault();
       const ready = this.s.connected && this.s.hasCap(CAPS.INPUT);
       e.dataTransfer.dropEffect = ready ? 'copy' : 'none';
@@ -45,7 +45,7 @@ export class Transfers {
     stage.addEventListener('dragleave', (e) => { if (e.target === stage || !stage.contains(e.relatedTarget)) stage.classList.remove('dropping'); });
     stage.addEventListener('drop', (e) => {
       stage.classList.remove('dropping');
-      if (!draggingFiles(e)) return;
+      if (!carriesFiles(e)) return;
       // A drop the computer cannot accept should still never navigate the controller away.
       e.preventDefault();
       this.send(e.dataTransfer.files, { images: false });

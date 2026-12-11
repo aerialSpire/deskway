@@ -72,7 +72,8 @@ icons with the button at its foot; Desktop starts folded.
   into ⋯. In portrait, the pointer mode, clipboard and keyboard sit in a strip below the picture. Deskway asks
   before showing the computer you're using.
 - **Files** lists the drives of all computers with their free space, or one computer's folders. Press a column
-  heading to sort, drag its edge to resize, and choose columns from ⋯.
+  heading to sort, drag its edge to resize, and choose columns from ⋯. Drop files or folders on a place in the
+  sidebar to upload them there; the open folder stays.
 - **AI** lists programs to handle and programs at work, AI clients controlling a computer with **View desktop**
   and **Stop**, the record of AI calls by time, and each computer's permissions.
 

@@ -119,8 +119,10 @@ export function filesTool({ source, area, files, go, problem, changed, isPortrai
         if (computer.status.state !== 'ready') return [];
         const places = placesOf(computer.id);
         const current = shown === computer.id && placeOf(places, entry?.files.path);
+        const view = access(computer.id)?.files;
         return places.map((place) => ({ id: JSON.stringify(place.path), name: placeName(place), icon: placeIcon(place), current: place === current,
-          press: () => go({ type: 'open', tool: 'files', computer: computer.id, at: place.path }) }));
+          press: () => go({ type: 'open', tool: 'files', computer: computer.id, at: place.path }),
+          drop: view?.canUploadElsewhere ? (files) => void view.uploadInto(place.path, files) : undefined }));
       },
     },
     destroy: leave,

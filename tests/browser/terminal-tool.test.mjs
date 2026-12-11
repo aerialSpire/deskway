@@ -920,3 +920,24 @@ test('the sidebar explains the lock until the account arrives', { timeout: 30000
   await page.eval("controllerShell.lock('first')");
   await page.until(shows('workspace.locked'), 'account available in the sidebar');
 });
+
+test('files dropped on a place in the Files sidebar go into it and the open folder stays', { timeout: 60000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await loadTerminalTool();
+  await page.until(visible('.pane .xterm'), 'terminal');
+  await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first' }))`);
+  await page.until('document.querySelector("[data-tool-area=files] .files-list")?.textContent.includes("README.md")', 'the folder');
+  const home = `[...document.querySelectorAll('#group-sidebar .side-row[data-item]')].find((row) => row.textContent.includes('Home'))`;
+  await page.until(`!!(${home})`, 'Home under the computer');
+  const dropOn = (type) => `(${home}).dispatchEvent(Object.assign(new DragEvent(${lit(type)}, { bubbles: true, cancelable: true, dataTransfer: window.dropped })))`;
+  await page.eval(`window.dropped = new DataTransfer(); window.dropped.items.add(new File(['notes'], 'notes.txt')); true`);
+  assert.equal(await page.eval(dropOn('dragover')), false, 'the place takes the files');
+  assert.equal(await page.eval(`(${home}).hasAttribute('data-drop-over')`), true, 'and shows it');
+  await page.eval(dropOn('drop'));
+  await page.until(`controllerShell.events.some(([id, m]) => id === 'first' && m.t === 'list' && m.folders_only && m.path?.[0] === btoa('projects') && m.path.length === 1)`, 'the place looked up');
+  await page.until(`controllerShell.events.some(([id, m]) => id === 'first' && m.t === 'upload' && m.path?.[0] === btoa('projects') && m.path.length === 1)`, 'the upload into the place');
+  await page.until(`[...document.querySelectorAll('.transfer-list')].some((list) => list.textContent.includes('notes.txt'))`, 'the upload shown');
+  assert.equal(await page.eval(`(${home}).hasAttribute('data-drop-over')`), false);
+  assert.equal(await page.eval('document.querySelector("[data-tool-area=files] .files-list").textContent.includes("README.md")'), true, 'the open folder stays');
+});

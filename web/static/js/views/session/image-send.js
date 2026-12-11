@@ -3,6 +3,7 @@ import { ICONS } from '../../ui/controls.js';
 import { t } from '../../i18n.js';
 import { fileTransferView } from './transfer-list.js';
 import { MAX_EDGE, preparePng, resizeImage } from '../../session/image-preparation.js';
+import { carriesFiles } from '../../session/folder-upload.js';
 
 const LIMIT = 20 * 1024 * 1024;
 const EXTENSION = /\.(png|jpe?g|gif|webp)$/i;
@@ -31,7 +32,7 @@ export class ImageSend {
     const { stage } = this;
     const isFileDrop = (e) => {
       const surface = this.target?.imageDropSurface;
-      return this.landscape && e.dataTransfer?.types.includes('Files')
+      return this.landscape && carriesFiles(e)
         && (compose.contains(e.target) || surface?.contains(e.target));
     };
     stage.addEventListener('dragover', (e) => {

@@ -166,9 +166,9 @@ class Peer extends FakePeer {
         }
         if (label === CHANNEL.FILE_MANAGER) {
           const { r, t } = message;
-          if (t === 'places') channel.message({ t: 'places', r, items: [] });
+          if (t === 'places') channel.message({ t: 'places', r, items: [{ kind: 'home', path: [btoa('projects')] }] });
           if (t === 'resolve-terminal-path') channel.message({ t: 'resolved-terminal-path', r, path: '/projects/deskway', kind: 'folder', size: 0, dir: directory });
-          if (t === 'list') channel.message({ t: 'listing', r, dir: directory, rows: files, count: files.length, roots: false });
+          if (t === 'list') channel.message({ t: 'listing', r, dir: message.folders_only ? { path: message.path, stamp: 'place' } : directory, rows: files, count: files.length, roots: false });
         }
       });
     };
