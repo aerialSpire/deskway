@@ -389,14 +389,16 @@ test('the host uses grouped shortcuts and keeps the split layout when zooming a 
     const clip = await page.eval(`(() => {
       const list = $('group-sidebar-scroll');
       const bottom = list.getBoundingClientRect().bottom;
-      for (const icon of list.querySelectorAll('.sidebar-app-icon > svg')) {
+      for (const icon of list.querySelectorAll('.sidebar-app-icon > img[src$="/terminal.svg"]')) {
         const { left, top, width, height } = icon.getBoundingClientRect();
         const y = Math.floor(top + height / 2);
         if (y > bottom - 75 && y < bottom - 3) return { x: Math.floor(left + width * .15), y, width: 1, height: 1, scale: 1 };
       }
     })()`);
     assert.ok(clip, 'a visible terminal icon intersects the bottom scroll hint');
-    assert.equal(await screenshotPixel(page, clip), 'rgb(33, 39, 46)', 'the scroll hint leaves the terminal icon visible');
+    const rgb = await screenshotPixel(page, clip);
+    assert.match(rgb, /^rgb\(\d+, \d+, \d+\)$/);
+    assert.ok(rgb.match(/\d+/g).every((channel) => Number(channel) < 64), 'the scroll hint leaves the dark terminal tile visible');
   };
 
   for (const isMac of [false, true]) {
@@ -476,7 +478,7 @@ test('the host uses grouped shortcuts and keeps the split layout when zooming a 
     await keys('KeyB', isMac ? { metaKey: true } : { ctrlKey: true, shiftKey: true });
     await page.until(`$('group-sidebar').offsetWidth === ${COMPACT_RAIL}`, 'collapsed sidebar at rest');
     assert.equal(await page.eval("$('group-sidebar-list').querySelectorAll('section').length"), 1);
-    assert.equal(await page.eval("document.querySelectorAll('#group-sidebar .sidebar-app-icon > :is(img, .sidebar-app-mark)').length"), 2);
+    assert.equal(await page.eval(`document.querySelectorAll('#group-sidebar .sidebar-app-icon > :is(img[src$="/claude-code.svg"], .sidebar-app-mark)').length`), 2);
     assert.equal(await page.eval(`(() => {
       const chip = document.querySelector('#group-sidebar .group-sidebar-chip');
       const tab = document.querySelector('#tabs .tab-icons');

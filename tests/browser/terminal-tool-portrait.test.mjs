@@ -294,7 +294,9 @@ test('the portrait switcher orders terminals by selection and opens a terminal i
   const button = '.terminal-portrait-switch';
   const menu = '.terminal-portrait-switch-menu';
   const iconNames = `[...document.querySelectorAll(${lit(button + ' .tab-icon-tile')})].map((icon) =>
-    icon.querySelector('img') ? 'claude' : icon.querySelector('.sidebar-app-mark') ? 'codex' : 'shell')`;
+    icon.querySelector('img[src$="/claude-code.svg"]') ? 'claude' :
+      icon.querySelector('.sidebar-app-mark') ? 'codex' :
+      icon.querySelector('img[src$="/terminal.svg"]') ? 'shell' : null)`;
   const checked = `document.querySelector(${lit(menu + ' [aria-checked=true] bdi')})?.textContent`;
   const names = () => page.eval(`[...document.querySelectorAll(${lit(menu + ' [role=menuitemradio]')})]
     .map((item) => [item.querySelector('bdi').textContent, item.querySelector('.menu-hint').textContent,

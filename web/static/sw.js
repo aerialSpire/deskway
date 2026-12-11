@@ -15,6 +15,8 @@ const SHELL_DEPENDENCIES = {
   '/js/views/login.js': ['/js/own-launch.js'],
   '/js/views/takeover.js': ['/js/own-launch.js'],
   '/js/views/vitals.js': ['/js/ui/tip.js'],
+  '/manifest.json': ['/icons/terminal-192.png'],
+  '/js/ui/terminal/shell/card.js': ['/js/ui/terminal/shell/terminal-icons/terminal.svg'],
   '/i18n/en.json': ['/i18n/shared/en.json'],
   '/i18n/zh-Hans.json': ['/i18n/shared/zh-Hans.json'],
   '/i18n/zh-Hant.json': ['/i18n/shared/zh-Hant.json'],

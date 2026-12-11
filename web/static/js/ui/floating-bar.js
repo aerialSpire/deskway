@@ -1,12 +1,13 @@
-import { h } from '../dom.js';
+import { h, svg } from '../dom.js';
 import { t } from '../i18n.js';
+import { ICONS } from './controls.js';
 
 // A bar over the content, with a tab that brings it back after it slides away.
 export class FloatingBar {
   constructor({ el, mark, panelOpen = () => false, pinned = () => false, onShow = () => {} }) {
     Object.assign(this, { el, panelOpen, pinned, onShow });
     this.tab = h('button', { class: 'toolbar-tab', type: 'button', 'aria-label': t('tb.showToolbar'),
-      onclick: () => this.show() }, mark);
+      onclick: () => this.show() }, svg(ICONS.mark), mark);
     this.listeners = new AbortController();
     const options = { signal: this.listeners.signal };
     this.tab.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') this.show(); }, options);

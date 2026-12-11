@@ -2,7 +2,7 @@
 // the API, the offline page, a new version said on the pages but never in a session, the account
 // menu's way to install (the browser's prompt, or Safari's steps), and the Home Screen app's
 // first sign-in and account menu.
-import { sleep, signIn, t, q } from './harness.mjs';
+import { lit, sleep, signIn, t, q } from './harness.mjs';
 import { PROTOCOL_VERSION } from '../../web/static/js/proto.js';
 
 export const area = {
@@ -16,8 +16,13 @@ export const area = {
     const manifest = (await p.send('Page.getAppManifest')).result;
     const m = JSON.parse(manifest.data || '{}');
     h.check('the manifest reads without errors: standalone, scoped, with any and maskable icons', !manifest.errors?.length && m.display === 'standalone' && m.icons?.some((i) => i.purpose === 'maskable') && m.icons?.some((i) => i.sizes === '512x512' && i.purpose === 'any'), JSON.stringify({ errors: manifest.errors, display: m.display, icons: m.icons }));
-    const icons = await p.eval(`Promise.all(['icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'].map((u) => fetch(u).then((r) => r.status + ' ' + r.headers.get('content-type'))))`);
+    const iconPaths = ['icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/terminal-192.png'];
+    const icons = await p.eval(`Promise.all(${lit(iconPaths)}.map((u) => fetch(u).then((r) => r.status + ' ' + r.headers.get('content-type'))))`);
     h.check('every icon is served as a PNG', icons.every((x) => x === '200 image/png'), JSON.stringify(icons));
+    const [shortcut] = m.shortcuts ?? [];
+    h.check('the manifest offers one Terminal shortcut with its own icon', m.shortcuts?.length === 1 &&
+      shortcut.name === 'Terminal' && shortcut.url === './?terminals' && shortcut.icons?.[0]?.src === 'icons/terminal-192.png',
+      JSON.stringify(m.shortcuts));
     const type = await p.eval(`(async () => ({
       inter: (await document.fonts.load('350 14px Inter', 'Deskway 123')).length,
       body: getComputedStyle(document.body).fontWeight,
@@ -92,11 +97,17 @@ export const area = {
     // The Home Screen app has its own login and omits installation actions.
     const a = await h.contextPage();
     await a.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true });` });
-    await a.send('Page.navigate', { url: h.opts.url });
+    await a.send('Page.navigate', { url: new URL(shortcut.url, h.opts.url).href });
     await a.until(`!!document.querySelector('form.login')`, 'Home Screen app: sign in');
     h.check('the Home Screen app says on its sign-in page that it signs in apart from Safari', await a.eval(`(() => { const n = document.querySelector('form.login .callout'); return !!n && n.textContent.includes('Safari'); })()`));
     await a.shot('pwa-home-app-login-phone', 390, 844);
     await signIn(a, h.opts);
+    await a.until(`!!document.querySelector('[data-terminal-tool]')`, 'the shortcut opens Terminal after sign-in');
+    const favicon = `document.querySelector('link[rel="icon"]').getAttribute('href')`;
+    h.check('Terminal uses its own favicon', await a.eval(`${favicon} === 'icons/terminal-192.png'`));
+    await a.eval(`import('/js/terminals/page.js').then(({ closeTerminals }) => closeTerminals())`);
+    h.check('closing Terminal restores the app favicon', await a.eval(`${favicon} === 'icons/icon-192.png'`));
+    await a.send('Page.navigate', { url: h.opts.url });
     await a.until(`!!document.querySelector('.card')`, 'Home Screen app signed in');
     await a.eval(`document.querySelector('.name-btn').click()`);
     const standaloneItems = await a.eval(`[...document.querySelectorAll('.menu-item')].map((item) => item.textContent)`);

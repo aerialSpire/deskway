@@ -20,7 +20,7 @@ You need:
    **`DeskwayHost-macos-universal.dmg`** from its **Assets** list. (The `deskway-macos-arm64` and
    `deskway-macos-x64` files there are the AI client programs, not the host.)
 2. Open the DMG and drag **Deskway.app** into **Applications**.
-3. Open Deskway from Applications. The Host app icon is a white tile with a three-colour D.
+3. Open Deskway from Applications. Look for the dark tile with the glass phone and lens.
 
 The release app is ad-hoc signed, not notarized by Apple. If macOS says it can't verify the app,
 open **System Settings → Privacy & Security**, find the message about Deskway near the bottom, and

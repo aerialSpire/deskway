@@ -32,7 +32,7 @@ To build it yourself instead, see [Building from source](#building-from-source).
 3. The installer installs and starts the system service, then shows **Installation complete**.
    Click **Done**.
 
-Deskway Host now starts with Windows. Look for the white tile with the three-colour D in the
+Deskway Host starts with Windows. Look for the dark tile with the glass phone and lens in the
 notification area (system tray).
 
 If the panel disconnects, all remote sessions end. The Deskway agent tries up to three times to

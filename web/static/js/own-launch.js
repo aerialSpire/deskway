@@ -1,7 +1,8 @@
 // The cover shown while a computer's own window opens its session.
 import { $app, $dialogs } from './page-roots.js';
-import { h } from './dom.js';
+import { h, svg } from './dom.js';
 import { t } from './i18n.js';
+import { ICONS } from './ui/controls.js';
 
 const LAUNCH_MESSAGE_DELAY_MS = 300;
 const LAUNCH_MESSAGE_MIN_MS = 500;
@@ -45,7 +46,7 @@ export function startOwnLaunch(texts) {
     showTimer = setTimeout(() => {
       nameLine = h('bdi', { class: 'own-launch-name' }, name);
       const message = h('div', { class: 'own-launch-message', role: 'status' },
-        h('img', { src: 'icons/icon-192.png', alt: '' }), nameLine,
+        svg(ICONS.mark), nameLine,
         h('span', { class: 'own-launch-status' }, `${t('route.connecting')}…`));
       cover.append(message);
       shownAt = performance.now();

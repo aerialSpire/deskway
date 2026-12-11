@@ -246,7 +246,7 @@ test('host icon chips show terminal details on hover and keyboard focus without 
   assert.equal(await compactWidth(), COMPACT_RAIL);
   assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('.group-sidebar-chip'), (chip) => {
     const bounds = chip.getBoundingClientRect(), rail = $('group-sidebar').getBoundingClientRect();
-    return [Number(chip.dataset.groupTerminal), chip.textContent.trim(), chip.querySelector('.sidebar-app-icon > svg').getBoundingClientRect().width,
+    return [Number(chip.dataset.groupTerminal), chip.textContent.trim(), chip.querySelector('.sidebar-app-icon > img').getBoundingClientRect().width,
       [bounds.width, bounds.height], bounds.left - rail.left, rail.right - bounds.right];
   })`), [7, 42, 128].map((id) => [id, '', 18, [24, 24], 6.5, 6.5]));
   assert.deepEqual(page.errors, []);
@@ -1297,7 +1297,7 @@ test('the Shell follows system appearance and keeps the add-group action outside
       group: bg('section[data-group] .group-sidebar-heading'), item: bg('.group-sidebar-row'), add: bg('#group-create'),
       itemBorder: getComputedStyle(document.querySelector('.group-sidebar-row')).borderTopColor,
       preview: bg('#tab-preview'), footer: ink('#group-toggle'), title: ink('#brand'),
-      badgeOutline: document.querySelector('#brand svg rect').getAttribute('stroke'),
+      mark: [...document.querySelectorAll('#brand svg [fill]')].map((part) => part.getAttribute('fill')),
     };
     preview.hidePopover();
     return result;
@@ -1338,7 +1338,8 @@ test('the Shell follows system appearance and keeps the add-group action outside
   assert.equal(dark.paneShadow, light.paneShadow);
   assert.notEqual(dark.footer, light.footer);
   assert.notEqual(dark.title, light.title);
-  assert.equal(dark.badgeOutline, light.badgeOutline);
+  assert.deepEqual(light.mark, ['#3F7FFA', '#93BCFF', '#1C48C8']);
+  assert.deepEqual(dark.mark, light.mark);
 
   await page.eval("$('gear').click()");
   assert.deepEqual(await page.eval(`(() => {

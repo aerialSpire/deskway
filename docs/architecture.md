@@ -52,7 +52,8 @@ colours come from `design.css`. The host checks its reply defaults against the s
 The tool, the local Shell and the remote Terminal share `--terminal-screen` for their emulator
 and the space around it.
 
-The browser terminal tool opens from the computer list at `?terminals`. On an installed Android
+The browser terminal tool opens at `?terminals` from the computer list or the installed app's
+Terminal shortcut. On an installed Android
 or iOS app, the tool and the desktop it opens use the same window. The tool checkpoints its
 layout on departure, and browser history returns to it from the computer or to the list from
 the tool. The other browsers open a separate tab or window.
@@ -170,7 +171,7 @@ server/            the Host and CLI's server address, pinned root bootstrap and 
 ```
 main.rs            command line only
 product.rs         the program's name as people see it (Deskway Host), also for build.rs
-icon.rs            the shared Deskway D mark and tray badges. build.rs
+icon.rs            the shared Deskway phone-and-lens tiles and tray badges. build.rs
                    makes the Windows .ico, the mac-icon example draws the macOS iconset, and
                    the icon test writes and checks the browser and README PNGs
 config.rs          the host's config (host.json) and its local server root (host-ca.pem);

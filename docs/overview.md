@@ -37,8 +37,9 @@ being verified, so it can try them as soon as that answer is applied.
   to 24 fps. The desktop toolbar switches between the same modes as **Sharp** and **Smooth**.
 - Open **Appearance** beside the language button to choose **Follow system**, **Light**, or
   **Dark**. The choice is saved in this browser and applies to all its Deskway windows.
-- The web app can be installed on a desktop or home screen in supported browsers. Its icon is a
-  blue tile with a white D. The Deskway Host app icon is a white tile with a three-colour D.
+- The web app can be installed on a desktop or home screen in supported browsers. Look for a
+  glass phone and lens on the colourful Aurora tile. The Deskway Host uses the dark Night tile.
+  On supported systems, the installed app's Terminal shortcut opens the terminal tool.
 - To hear the computer in the browser, enable **Send sound when controlled** in Deskway Host on Windows or macOS and use **Sound** in the desktop toolbar. The same button mutes playback. Choose **Play** if the browser pauses the sound. The control requires a negotiated audio track. Sound stops when leaving the desktop view. Linux hosts provide terminal and file access without desktop sound.
 - Open **Connection details** from **Direct** or **Relay** in the toolbar. **Path** shows the route, and **Sending** reports whether the picture is waiting for the network. On a direct connection with a relay available, **Use the relay** reconnects through the relay for this session. **Choose the path automatically** restores automatic selection. **Measure bandwidth again** restarts the host’s bandwidth estimate where available while viewing the desktop.
 - **Clipboard** offers **Share the clipboard with this computer**. With sharing enabled, text and HTML can pass between devices. Pictures, files and text that needs a browser gesture can be fetched with **Get it here**. When the clipboard card offers **Paste**, select it to paste the local clipboard at the remote cursor. **Send files or images** puts a single picture on the remote clipboard. Other files also go to `Downloads/Deskway`.

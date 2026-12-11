@@ -355,6 +355,9 @@ export function mountTerminals({ account, observe, deps }) {
     source.stop();
   }, { signal });
   document.title = t('terminal.label') + ' · Deskway';
+  const favicon = document.querySelector('link[rel="icon"]');
+  const originalIcon = favicon.getAttribute('href');
+  favicon.href = 'icons/terminal-192.png';
 
   return { signal, destroy() {
     lifetime.abort();
@@ -367,5 +370,6 @@ export function mountTerminals({ account, observe, deps }) {
     root.remove();
     document.body.classList.remove('shell-view');
     document.title = 'Deskway';
+    favicon.href = originalIcon;
   } };
 }

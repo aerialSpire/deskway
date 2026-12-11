@@ -66,21 +66,23 @@ Both emulators disable ligatures. Local CJK fonts keep the 140 MB CJK variant ou
 
 ## Deskway mark
 
-`host/src/icon.rs` draws the shared D formed by a screen and a circle. The README uses the
-three-colour mark on a transparent background. The macOS menu bar uses a monochrome template
-with one opacity per region.
+`host/src/icon.rs` draws a phone 170 units wide and 300 tall with 32-unit corners. A round
+lens with a 150-unit radius sits on the phone's right edge. Title bars, setup, the floating
+toolbar tab and the launch cover use the bare mark with three flat colours in both appearances.
 
-The controller favicon and standard PWA icons use the white mark on a rounded blue gradient
-tile, with full-bleed variants for Android's centre crop and iOS's own corner rounding.
-The Windows app and tray icons and the macOS app icon use the three-colour mark on a rounded
-white tile with a thin neutral outline.
+Aurora is the controller tile and README logo. Night is the dark host tile for Windows and
+macOS. Both use flat fills at the smallest sizes, heavier rims at intermediate sizes and
+frosted glass at larger sizes. The Android maskable icon fills its background and keeps the
+mark inside the safe zone. The iOS Home Screen icon fills its background up to the system's
+rounded corners. The macOS app tile sits inside the system icon grid.
 
-The tray and menu bar use the plain mark in normal use, including while the local service runs.
-A transparent cut-out separates the badge from the mark. Windows uses the notification area's
-small icon size at its DPI, with blue while a person or AI client controls the computer and
-amber after five seconds of an unreachable server or failed local service. The macOS template
-uses a solid dot for control and a ring for attention. The tooltip names the current state,
-and macOS also shows it in the menu.
+A prompt badge identifies the host's terminal window and the controller's Terminal favicon
+and installed shortcut. The Windows tray menu shows a small Night tile for Deskway and a
+prompt tile for Terminal. In the notification area, a cut-out separates the state badge from
+the Night tile. The badge is blue while a person or AI client controls the computer and amber
+after five seconds of an unreachable server or failed local service. The macOS menu bar uses a
+monochrome template with solid shapes separated by gaps, a dot for control and a ring for
+attention. The tooltip names the current state, and macOS also shows it in the menu.
 
 ## Components
 
