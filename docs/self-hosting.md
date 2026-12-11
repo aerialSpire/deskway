@@ -482,6 +482,9 @@ Running Deskway directly on port 443 is recommended. If another web server alrea
 Deskway can run behind it, with the following limitations:
 
 - The proxy must pass WebSocket upgrades and set `X-Forwarded-Proto: https`.
+- Keep the origin's `Cache-Control`, `ETag` and `Vary: Accept-Encoding` headers on web assets.
+  `/v/<version>/` files are immutable. The entry page, manifest, service worker and
+  `/client-build.json` can change on deployment and must be revalidated.
 - Deskway sees every request as coming from the proxy. AI client approval prompts show the proxy's address
   instead of the device's, and the limit on failed password attempts applies to everyone
   together, so repeated wrong passwords from one person can lock others out for a while.

@@ -6,6 +6,8 @@ Notable changes to Deskway are recorded here. The format follows
 
 ## [Unreleased]
 
+- The browser downloads compressed client files in parallel, opens the saved version offline,
+  and stages updates before offering **Update now**.
 - Choose a connection method per computer in Connection details, with the best received
   bitrate for each method tried in the session.
 - Desktop and browser terminal sessions can recover stalled input over the existing connection.

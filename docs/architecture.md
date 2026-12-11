@@ -1027,8 +1027,18 @@ static and dynamic imports among web modules.
 `design.css` supplies tokens and generic controls, `shell.css` supplies the terminal interface,
 and `style.css` and `design-host.css` supply browser and host page rules. The Host embeds its
 assets from explicit lists in `host/src/ui/mod.rs` and `host/src/ui/terminal.rs`. The server embeds
-`web/static`. The browser uses the service worker in `sw.js` and the test surface in
-`js/test-api.js`.
+`web/static`. At startup `webclient.go` hashes the files, prepares their gzip representations
+and follows the page's imports, styles and asset URLs to build the download list. `client.js`
+downloads the first screen and its language in parallel and shows progress by encoded size.
+It downloads the terminal renderer, fonts and remaining views after the first screen.
+
+`sw.js` serves versioned assets from Cache Storage and opens the active version's document, including
+offline. A version becomes active after both groups are complete. Each open page keeps its
+version until it reloads or closes. The worker retires superseded versions after their last page
+leaves. Opening the app and receiving a different build in the signaling hello both check for
+an update. The client stages it before offering **Update now**. A required protocol update
+shows download progress and reloads automatically when the current session or input permits it.
+The page restores its place from browser history. The browser's test surface is `js/test-api.js`.
 
 `main.js` starts the controller, registers pages and routes signaling. `state.js` owns the device
 list, the active view and session, and browser history. `windows.js` uses same-window navigation in installed mobile apps and reuses the controller's
