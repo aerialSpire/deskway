@@ -25,8 +25,10 @@ function cacheFiles(prepared) {
     imageNamePrefix = prefix;
     imageSequence = 0;
   }
-  return prepared.map(({ blob, ext }) =>
-    new File([blob], `${prefix}-${++imageSequence}.${ext}`, { type: blob.type }));
+  // Pictures are named by the time; any other file keeps its name after it.
+  return prepared.map(({ blob, ext, file }) => file
+    ? new File([file], `${prefix}-${++imageSequence}-${file.name}`, { type: file.type })
+    : new File([blob], `${prefix}-${++imageSequence}.${ext}`, { type: blob.type }));
 }
 
 // The terminal supplies send(bytes) and resize({ rows, cols }). The surrounding view owns
@@ -88,6 +90,8 @@ export class TouchTerminal {
   }
   get imagesSupported() { return this.options.imageAccess(); }
   get imageDropSurface() { return this.el; }
+  // Any file goes to the computer, and its path into the terminal.
+  get sendsFiles() { return true; }
   get imagesReady() {
     if (!this.imagesSupported || !this.terminalVisible || this.options.blocked()) return false;
     const access = this.options.files();
@@ -281,12 +285,12 @@ export class TouchTerminal {
       if (signal.aborted) return;
       if (problem) {
         if (problem === 'cancelled') cancel();
-        else if (end(t('terminal.imageUploadFailed'), 'bad')) stop();
+        else if (end(t('terminal.filesUploadFailed'), 'bad')) stop();
         return;
       }
-      const detail = t('terminal.imageUploadProgress', { done: ++done, total: images.length });
+      const detail = t('terminal.filesUploadProgress', { done: ++done, total: images.length });
       if (done < images.length) { task.update(detail); return; }
-      if (!end(t('terminal.imageSent'), 'ok') || this.options.context() !== context || !this.terminalVisible) return;
+      if (!end(t('terminal.filesSent'), 'ok') || this.options.context() !== context || !this.terminalVisible) return;
       const { compose } = this.options.osk();
       if (compose.opened) compose.insert(paths);
       else this.paste(paths);

@@ -197,6 +197,7 @@ export class OnscreenKeyboard extends PortraitPanel {
     if (!this.keypad) return;
     this.composeKey.disabled = this.compose.context === undefined;
     this.imageKey.hidden = !this.images.supported;
+    this.images.name(this.imageKey);
     this.imageKey.disabled = !this.images.ready;
   }
 

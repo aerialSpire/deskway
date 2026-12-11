@@ -380,12 +380,13 @@ test('the terminal and desktop share the keyboard bar, shortcuts, and placement'
       assert.equal(bar.bottom, h);
       assert.ok(bar.surfaceBottom <= bar.top, view);
       assert.equal(bar.switchVisible, false);
-      assert.deepEqual(bar.actions, ['Compose', 'Images']);
+      // The same bar; its second action is named for what the view takes.
+      assert.deepEqual(bar.actions, ['Compose', view === 'terminal' ? 'Send files' : 'Images']);
 
       await page.eval("fixture.toggleInputPanel('keyboard')");
       assert.ok(await page.eval("!!document.querySelector('.keypad:not(.collapsed) .kb-row')"));
       states.push(await page.eval(`[...document.querySelectorAll('.kb-bar button, .kb-quick button, .kb-row button')].map(
-        (button) => [button.textContent, button.ariaLabel, button.hidden, button.disabled])`));
+        (button) => [button.textContent, button.matches('.kb-action:has(svg)') && button.ariaLabel !== 'Compose' ? 'send' : button.ariaLabel, button.hidden, button.disabled])`));
       await page.eval("fixture.toggleInputPanel('keyboard')");
       assert.ok(await page.eval("!!document.querySelector('.keypad.collapsed')"));
     }

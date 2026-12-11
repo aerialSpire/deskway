@@ -359,13 +359,16 @@ test('terminal image batches paste only after every upload, with compose taking 
   assert.equal(await page.eval('fixture.imageBatches.length'), 0);
   await event('drop', [png, ['capture.jpeg', 'image/jpeg'], ['other.txt', 'text/plain']]);
   await page.until('fixture.imageBatches.length === 1', 'image transfer queued');
-  assert.equal(await page.eval(`document.querySelector('.stack').textContent.includes(${q('kb.imageFormats')})`), true);
+  // A terminal takes any file: pictures are named by the time, any other file keeps its name after it.
+  assert.equal(await page.eval(`document.querySelector('.stack').textContent.includes(${q('kb.imageFormats')})`), false);
   const names = await page.eval('fixture.imageBatches[0].names');
-  assert.deepEqual(names, ['20260102-030405-1.png', '20260102-030405-2.jpeg']);
+  assert.deepEqual(names, ['20260102-030405-1.png', '20260102-030405-2.jpeg', '20260102-030405-3-other.txt']);
   assert.deepEqual(await page.eval('fixture.imageBatches[0].items.map(({ path, stamp }) => [path, stamp])'),
-    [[['fixture-cache'], 'cache'], [['fixture-cache'], 'cache']]);
-  await page.eval('fixture.finishImage()');
-  assert.equal(await output(), 'clipboard text');
+    [[['fixture-cache'], 'cache'], [['fixture-cache'], 'cache'], [['fixture-cache'], 'cache']]);
+  for (const finished of [1, 2]) {
+    await page.eval('fixture.finishImage()');
+    assert.equal(await output(), 'clipboard text', `after ${finished} of 3`);
+  }
   await page.eval('fixture.finishImage()');
   const absolute = (name) => `"C:\\Profile Name\\Cache\\images\\${name}"`;
   assert.equal(await output(), 'clipboard text' + names.map(absolute).join(' '));
@@ -373,7 +376,7 @@ test('terminal image batches paste only after every upload, with compose taking 
   await click(page, await centre(page, '.kb-bar .kb-action'));
   await event('paste', [png]);
   await page.until('fixture.imageBatches.length === 2', 'clipboard image queued');
-  assert.deepEqual(await page.eval('fixture.imageBatches[1].names'), ['20260102-030405-3.png']);
+  assert.deepEqual(await page.eval('fixture.imageBatches[1].names'), ['20260102-030405-4.png']);
   await page.eval('fixture.finishImage()');
   assert.equal(await page.eval(`document.querySelector('.compose-box textarea').value`),
     absolute(await page.eval('fixture.imageBatches[1].names[0]')));
@@ -384,7 +387,7 @@ test('terminal image batches paste only after every upload, with compose taking 
   await event('drop', [png], '', '.compose-box textarea');
   await page.until('fixture.imageBatches.length === 3', 'compose drop queued');
   await page.eval('fixture.finishImage()');
-  assert.equal(await draft(), beforeDrop + absolute('20260102-030405-4.png'));
+  assert.equal(await draft(), beforeDrop + absolute('20260102-030405-5.png'));
 
   await page.eval('window.imageTime += 1000');
   await event('drop', [png]);
@@ -422,11 +425,11 @@ test('the four native pickers suppress only their own clipboard return', { timeo
   const preparation = () => page.eval(`document.querySelector('.transfer-list .x-detail')?.textContent ?? null`);
   await page.eval(`fixture.prepareClipboard(); fixture.prepareImages(); fixture.openKeyboard();
     window.imagePicker = document.querySelector('.stage input[type=file][accept^=".png"]');
-    window.imageButton = [...document.querySelectorAll('.kb-action')].find((button) => button.getAttribute('aria-label') === ${q('terminal.images')});
+    window.imageButton = [...document.querySelectorAll('.kb-action')].find((button) => button.getAttribute('aria-label') === ${q('kb.sendFiles')});
     imagePicker.click = () => {};
     imageButton.click(); ${returned}`);
   assert.equal(await offer(), false);
-  assert.equal(await preparation(), tText('terminal.imagePreparing'));
+  assert.equal(await preparation(), tText('terminal.filesPreparing'));
   await page.eval(returned);
   assert.equal(await offer(), true);
   await page.eval(`imagePicker.dispatchEvent(new Event('cancel')); fixture.clipboard.dismissOffer()`);
@@ -492,11 +495,11 @@ test('selected images show preparation, resize before upload, then show upload p
     ];
     window.imagePicker = document.querySelector('.stage input[type=file][accept^=".png"]');
     imagePicker.click = () => {};
-    [...document.querySelectorAll('.kb-action')].find((button) => button.getAttribute('aria-label') === ${q('terminal.images')}).click();
+    [...document.querySelectorAll('.kb-action')].find((button) => button.getAttribute('aria-label') === ${q('kb.sendFiles')}).click();
     fixture.visibility('hidden'); fixture.visibility('visible');
     window.preparationCard = document.querySelector('.transfer-list .note-card');
   })()`);
-  assert.equal(await page.eval(`document.querySelector(${lit(detail)}).textContent`), tText('terminal.imagePreparing'));
+  assert.equal(await page.eval(`document.querySelector(${lit(detail)}).textContent`), tText('terminal.filesPreparing'));
   await page.eval(`const decode = createImageBitmap;
     window.createImageBitmap = (...args) => new Promise((resolve) => {
       window.resumeImageResize = () => { window.createImageBitmap = decode; resolve(decode(...args)); };
@@ -506,7 +509,7 @@ test('selected images show preparation, resize before upload, then show upload p
     imagePicker.files = files.files;
     imagePicker.dispatchEvent(new Event('change'))`);
   assert.ok(await page.eval(`preparationCard === document.querySelector('.transfer-list .note-card') && !fixture.imageBatches.length`));
-  assert.equal(await page.eval(`document.querySelector(${lit(detail)}).textContent`), tText('terminal.imagePreparing'));
+  assert.equal(await page.eval(`document.querySelector(${lit(detail)}).textContent`), tText('terminal.filesPreparing'));
   await page.eval('resumeImageResize()');
   await page.until('fixture.imageBatches.length === 1', 'resized images queued');
   assert.deepEqual(await page.eval(`Promise.all(fixture.imageBatches[0].items.map(async ({ file }, index) => {
@@ -527,7 +530,7 @@ test('selected images show preparation, resize before upload, then show upload p
   assert.equal(await page.eval(`document.querySelector('.transfer-list .x-pct').textContent`), '50%');
   assert.match(await page.eval(`document.querySelector(${lit(detail)}).textContent`), /\/s$/);
   await page.eval('for (let i = 0; i < imageInputs.length; i++) fixture.finishImage()');
-  assert.equal(await page.eval(`document.querySelector('.transfer-list .note-card.ok .x-detail').textContent`), tText('terminal.imageSent'));
+  assert.equal(await page.eval(`document.querySelector('.transfer-list .note-card.ok .x-detail').textContent`), tText('terminal.filesSent'));
   await page.eval(`document.querySelector('.transfer-list .note-card .btn').click()`);
   assert.equal(await page.eval(`document.querySelectorAll('.transfer-list .note-card').length`), 0);
 });

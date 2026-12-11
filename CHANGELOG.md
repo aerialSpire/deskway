@@ -44,6 +44,7 @@ Notable changes to Deskway are recorded here. The format follows
   of a computer's page and the portrait terminals' Activity page.
 - Files opens a terminal in a folder and types a path into the terminal in sight on that computer.
 - A finished upload and a file a program sends offer **Show in Files**, which opens it in the layer.
+- Any file pasted, dropped or picked into a terminal is uploaded and its path typed, not only pictures.
 - A web link in a terminal opens where it belongs: an address only the computer reaches in its browser, with its
   desktop then in the layer, the rest on this device; a modifier, the right button or a long touch asks. Open on
   computer in Files and View desktop on an AI client show the desktop in the layer too.

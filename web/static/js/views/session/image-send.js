@@ -5,6 +5,8 @@ import { fileTransferView } from './transfer-list.js';
 import { MAX_EDGE, preparePng, resizeImage } from '../../session/image-preparation.js';
 import { carriesFiles } from '../../session/folder-upload.js';
 
+// Pictures pasted, dropped or picked: a desktop puts them on the computer's clipboard; a terminal that `sendsFiles` takes
+// any file, uploads it to the computer and types its path, preparing the pictures among them first.
 const LIMIT = 20 * 1024 * 1024;
 const EXTENSION = /\.(png|jpe?g|gif|webp)$/i;
 const MIME = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
@@ -52,6 +54,13 @@ export class ImageSend {
   get supported() { return !!this.target?.imagesSupported; }
   get ready() { return !!this.target?.imagesReady; }
 
+  // Named for what the shown target takes: files for a terminal, pictures for a desktop.
+  name(button) {
+    const label = t(this.target?.sendsFiles ? 'kb.sendFiles' : 'terminal.images');
+    button.setAttribute('aria-label', label);
+    button.title = label;
+  }
+
   button() {
     return h('button', { class: 'btn on-dark icon compact kb-action', type: 'button', hidden: !this.supported,
       'aria-label': t('terminal.images'), title: t('terminal.images'),
@@ -59,6 +68,7 @@ export class ImageSend {
         if (!this.ready) return;
         this.pick?.preparation?.finish();
         const pick = this.pick = { target: this.target };
+        this.picker.accept = this.target?.sendsFiles ? '' : '.png,.jpg,.jpeg,.gif,.webp';
         openFilePicker(this.picker, () => {
           if (this.pick === pick && !pick.cancelled && pick.target === this.target && this.ready) pick.preparation = this.prepare();
         });
@@ -68,7 +78,7 @@ export class ImageSend {
 
   fromClipboard(data) {
     if (!this.landscape) return false;
-    const files = [...(data?.files ?? [])].filter((file) => Object.hasOwn(MIME, file.type));
+    const files = [...(data?.files ?? [])].filter((file) => Object.hasOwn(MIME, file.type) || this.target?.sendsFiles);
     if (!files.length) return false;
     this.send(files, true);
     return true;
@@ -87,7 +97,8 @@ export class ImageSend {
       const detail = this.pick?.preparation === preparation ? null : t('files.transfer.cancelled');
       if (finish(detail)) controller.abort();
     };
-    const task = transfers.operation(t('terminal.images'), cancel, t('terminal.imagePreparing'));
+    const files = this.target?.sendsFiles;
+    const task = transfers.operation(t(files ? 'kb.sendFiles' : 'terminal.images'), cancel, t(files ? 'terminal.filesPreparing' : 'terminal.imagePreparing'));
     const preparation = { task, finish, cancel, signal: controller.signal, target: this.target };
     this.batches.add(preparation);
     return preparation;
@@ -96,11 +107,13 @@ export class ImageSend {
   async send(files, clipboard = false, preparation) {
     if (preparation && !this.batches.has(preparation)) return;
     const candidates = [];
+    const anyFile = !!this.target?.sendsFiles;
     let other = false;
     for (const file of files) {
       const ext = (clipboard ? MIME[file.type] : EXTENSION.exec(file.name)?.[1])?.toLowerCase();
-      if (!ext) other = true;
-      else candidates.push({ file, ext });
+      if (ext) candidates.push({ file, ext });
+      else if (anyFile) candidates.push({ file });
+      else other = true;
     }
     if (other) this.note(t('kb.imageFormats'));
     if (!candidates.length || !this.ready) {
@@ -115,6 +128,11 @@ export class ImageSend {
       const images = [];
       let large = false;
       for (const { file, ext } of candidates) {
+        // Any other file goes as it is.
+        if (!ext) {
+          images.push({ file });
+          continue;
+        }
         const type = `image/${ext === 'jpg' ? 'jpeg' : ext}`;
         const blob = target.imageFormat === 'image/png' ? await preparePng(file, MAX_EDGE) : await resizeImage(file, type);
         if (signal.aborted) return;
@@ -127,7 +145,7 @@ export class ImageSend {
       if (this.target !== target || !target.imagesReady) throw new Error();
       await target.sendImages(images, preparation);
     } catch {
-      finish(t('terminal.imageUploadFailed'), 'bad');
+      finish(t(target.sendsFiles ? 'terminal.filesUploadFailed' : 'terminal.imageUploadFailed'), 'bad');
     }
   }
 
