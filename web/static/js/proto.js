@@ -69,7 +69,7 @@ export const TYPES = Object.freeze({
   FileEntry: { name: 's', kind: 's:folder|file|link|special', size: 'i', modified: 'i?', mode: 'i?', owner: 's?', attributes: '[s]?', target: 's?', opens: 'b?' },
   // here identifies the last holder at the computer, attached says whether it still holds the terminal.
   TerminalStatus: { id: 'i', number: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?' },
-  TerminalPresentation: { id: 'i', number: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', program: 's?', cwd: 's?', custom_name: 's?', last_output: 'i?', bell: 'b?', shell: 's?', closable: 'b?', holder_rev: 'i?', group: 's', workspace_group: 's', status: 'TerminalProgress?', notice: 'TerminalNotice?' },
+  TerminalPresentation: { id: 'i', number: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', program: 's?', cwd: 's?', custom_name: 's?', last_output: 'i?', bell: 'b?', shell: 's?', closable: 'b?', group: 's', workspace_group: 's', status: 'TerminalProgress?', notice: 'TerminalNotice?' },
   TerminalGroupOp: { discriminator: 'kind', variants: {
     create: [{ name: 's', color: 's:blue|teal|green|amber|rose|violet', directory: 's?', terminal: 'i?' }],
     update: [{ id: 's', name: 's?', color: 's:blue|teal|green|amber|rose|violet?', directory: 's?' }],
@@ -268,7 +268,7 @@ export const CHANNELS = Object.freeze({
   terminal: {
     discriminator: 't',
     messages: Object.freeze({
-      open: msg(B2H, { rows: 'i', cols: 'i', id: 'i?', new: 'b?', take: 'b?', holder_rev: 'i?', group: 's?', replay_limit: 'i?' }),
+      open: msg(B2H + ',panel->host', { rows: 'i', cols: 'i', id: 'i?', new: 'b?', take: 'b?', force: 'b?', holder_rev: 'i?', group: 's?', replay_limit: 'i?' }),
       opened: msg(H2B, { id: 'i?', number: 'i', replay: 'i?', encoding: 's:gzip?', truncated: 'b?', holder_rev: 'i?' }),
       resize: msg(B2H, { rows: 'i', cols: 'i' }),
       ack: msg(`${B2H},${H2B}`, { bytes: 'i' }),
@@ -278,7 +278,7 @@ export const CHANNELS = Object.freeze({
       closed: msg(H2B),
       detached: msg(H2B, { reason: 's:taken' }),
       exit: msg(H2B, { code: 'i' }),
-      error: msg(H2B, { why: 's:open|start|close|io|protocol' }),
+      error: msg(H2B, { why: 's:open|typing|start|close|io|protocol', holder: 's?' }),
     }),
   },
 });
@@ -309,7 +309,7 @@ export const Move = Object.freeze({ TO: 'm', BY: 'mr', CURSOR_POS: 'cp' });
 export const FileMsg = Object.freeze({ PUT: 'put', READY: 'ready', DONE: 'done', META: 'meta', FIN: 'fin', CANCEL: 'cancel', ERR: 'err' });
 export const FILE_MANAGER_MAX_BYTES = 64 * 1024;
 export const PaneMsg = Object.freeze({
-  BIND: 'bind', BOUND: 'bound', ATTACH_READY: 'attach-ready', SEND_UNAVAILABLE: 'send-unavailable', TAKE: 'take-pane', RENAME: 'rename',
+  BIND: 'bind', BOUND: 'bound', ATTACH_READY: 'attach-ready', SEND_UNAVAILABLE: 'send-unavailable', RENAME: 'rename',
   FOCUS: 'focus',
 });
 export const TerminalMsg = Object.freeze({

@@ -666,25 +666,31 @@ impl StatusStream {
         let id = cx.control()?;
         let mut channel = cx.rtc.channel(id)?;
         let now = Instant::now();
-        if self.pending.is_empty() && self.next.is_none_or(|next| now >= next) {
-            let mut snapshot = lease.presentation()?;
-            if !shells {
-                for row in &mut snapshot.terminals { row.shell = None; }
-            }
-            if self.last.as_ref() != Some(&snapshot) {
-                self.revision += 1;
-                self.pending = status_batches(self.revision, &snapshot)?;
-                self.last = Some(snapshot);
-            }
-            self.next = Some(now + Duration::from_secs(1));
-        }
+        let queued = !self.pending.is_empty();
+        if !queued { self.collect(lease, shells, now)?; }
         while let Some(frame) = self.pending.front() {
             if channel.buffered_amount() > wire::DATA_CHUNK || !channel.write(false, frame).ok()? {
                 return Some(now + Duration::from_millis(50));
             }
             self.pending.pop_front();
         }
-        self.next
+        if queued { Some(now) } else { self.next }
+    }
+
+    fn collect(&mut self, lease: &Lease, shells: bool, now: Instant) -> Option<()> {
+        let throttled = self.next.is_some_and(|next| now < next);
+        let unchanged_holder = self.last.as_ref().filter(|_| throttled).map(|last| last.holder_version);
+        let Some(mut snapshot) = lease.presentation(unchanged_holder) else { return Some(()) };
+        if !shells {
+            for row in &mut snapshot.terminals { row.shell = None; }
+        }
+        if self.last.as_ref() != Some(&snapshot) {
+            self.revision += 1;
+            self.pending = status_batches(self.revision, &snapshot)?;
+            self.last = Some(snapshot);
+        }
+        self.next = Some(now + Duration::from_secs(1));
+        Some(())
     }
 }
 
@@ -753,6 +759,35 @@ mod tests {
     use crate::session::terminal::registry::Registry;
     use crate::wake::Waker;
     use str0m::channel::ChannelConfig;
+
+    #[test]
+    fn a_change_of_holder_bypasses_the_presentation_rate_limit() {
+        let (updates, _) = Waker::default().channel();
+        let registry = Registry::new(|_, _| Ok(terminal::registry::fake_pty()), updates);
+        let first = admitted(&registry, "first");
+        let second = admitted(&registry, "second");
+        let now = Instant::now();
+        let mut status = StatusStream::default();
+        status.collect(&first.lease, true, now).unwrap();
+        assert_eq!(status.revision, 1);
+        let mut terminal = Terminal::new(first.lease.clone(), || {});
+        terminal.message(true, false, br#"{"t":"open","new":true,"rows":24,"cols":80}"#.to_vec());
+        let id = terminal.id().unwrap();
+        status.collect(&first.lease, true, now).unwrap();
+        assert_eq!(status.revision, 2);
+        first.lease.rename(id, "Shell");
+        status.collect(&first.lease, true, now).unwrap();
+        assert_eq!(status.revision, 2);
+        status.collect(&first.lease, true, now + Duration::from_secs(1)).unwrap();
+        assert_eq!(status.revision, 3);
+        let mut other = Terminal::new(second.lease, || {});
+        other.message(true, false, serde_json::to_vec(&serde_json::json!({
+            "t": "open", "id": id, "take": true, "rows": 24, "cols": 80
+        })).unwrap());
+        status.collect(&first.lease, true, now + Duration::from_secs(1)).unwrap();
+        assert_eq!(status.revision, 4);
+        assert_eq!(status.last.unwrap().terminals[0].closable, Some(false));
+    }
 
     fn admitted(registry: &Registry, id: &str) -> Data {
         let lease = registry.admit(id.into(), "browser".into(), id.into());
@@ -851,12 +886,10 @@ mod tests {
         }
         assert_eq!(registry.status().iter().filter(|kept| kept.attached).count(), 4);
         let target = sessions[0].terminals[&channels[0][0]].id().unwrap();
-        let revision = sessions[1].lease.presentation().unwrap().terminals.into_iter()
-            .find(|terminal| terminal.status.id == target).unwrap().holder_rev.unwrap();
         let take = channels[1][2];
         assert!(sessions[1].open_terminal(take));
         open(&mut sessions[1], take, serde_json::to_vec(&wire::terminal::Terminal::Open {
-            rows: 24, cols: 80, id: Some(target), take: Some(true), holder_rev: Some(revision),
+            rows: 24, cols: 80, id: Some(target), take: Some(true), force: None, holder_rev: None,
             new: None, group: None, replay_limit: None,
         }).unwrap());
         assert_eq!(sessions[1].terminals[&take].id(), Some(target));
@@ -886,7 +919,7 @@ mod tests {
             let channel = rtc_with_test_cert().sdp_api().add_channel(wire::terminal::CHANNEL.into());
             assert!(data.open_terminal(channel));
             if attached {
-                let open = Msg::Open { id: Some(target), rows: 24, cols: 80, new: None, take: None, holder_rev: None, group: None, replay_limit: None };
+                let open = Msg::Open { id: Some(target), rows: 24, cols: 80, new: None, take: None, force: None, holder_rev: None, group: None, replay_limit: None };
                 data.terminals.get_mut(&channel).unwrap().message(true, false, serde_json::to_vec(&open).unwrap());
                 data.terminals.get_mut(&channel).unwrap().pump(&mut port).unwrap();
                 assert!(matches!(serde_json::from_slice::<Msg>(&port.writes[0].1).unwrap(),
@@ -899,7 +932,7 @@ mod tests {
                 let Control::EndTerminal { id } = request else { unreachable!() };
                 let reply = data.end_terminal_reply(active, id).unwrap();
                 assert_eq!(serde_json::to_value(reply).unwrap(), json!({"t": "end-terminal-result", "id": id, "ok": ok}));
-                assert_eq!(data.lease.presentation().unwrap().terminals.is_empty(), ok);
+                assert_eq!(data.lease.presentation(None).unwrap().terminals.is_empty(), ok);
             }
             assert_eq!(data.terminals.get_mut(&channel).unwrap().pump(&mut port).unwrap(), attached);
             if attached {
@@ -1014,7 +1047,7 @@ mod tests {
                 }
                 if let Some(channel) = terminal.filter(|_| greeted && !opened) {
                     opened = true;
-                    let open = Msg::Open { id: Some(id), rows: 24, cols: 80, new: None, take: None, holder_rev: None, group: None, replay_limit: None };
+                    let open = Msg::Open { id: Some(id), rows: 24, cols: 80, new: None, take: None, force: None, holder_rev: None, group: None, replay_limit: None };
                     assert!(rtc.channel(channel).unwrap().write(false, &serde_json::to_vec(&open).unwrap()).unwrap());
                 }
                 result.is_some()

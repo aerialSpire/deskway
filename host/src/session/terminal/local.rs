@@ -241,20 +241,14 @@ pub(crate) fn connect(lease: Lease) -> io::Result<Connection> {
                             continue;
                         }
                     }
-                    (Some(bound), Some(PaneRequest::TakePane { id, holder_rev, rows, cols }))
-                        if bound == id && rows > 0 && cols > 0 => {
-                        if terminal.stream.is_none() {
-                            terminal.open(rows, cols, Selection::Pane { id, revision: Some(holder_rev) }, None);
-                        }
-                    }
                     (Some(bound), Some(PaneRequest::Rename { name })) => lease.rename(bound, &name),
                     (Some(bound), Some(PaneRequest::Focus)) => lease.seen(bound),
                     (Some(bound), None) => {
                         let open = (!frame.binary).then(|| serde_json::from_slice::<Msg>(&frame.bytes).ok()).flatten();
-                        if let Some(Msg::Open { id: Some(id), rows, cols, new: None, take: None, holder_rev: None, group: None, replay_limit: None }) = open {
-                            if id != bound || !announced || rows == 0 || cols == 0 { break; }
+                        if let Some(Msg::Open { id: Some(id), new: None, take, holder_rev: None, group: None, replay_limit: None, .. }) = open {
+                            if id != bound || (take != Some(true) && !announced) { break; }
                             if terminal.stream.is_none() {
-                                terminal.open(rows, cols, Selection::Pane { id, revision: None }, None);
+                                terminal.message(true, false, frame.bytes);
                             }
                         } else if matches!(open, Some(Msg::Open { .. })) {
                             break;
@@ -312,11 +306,10 @@ pub(crate) fn connect(lease: Lease) -> io::Result<Connection> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use super::super::registry::{fake_pty, Registry, Release};
+    use super::super::registry::{fake_pty, Registry};
     use crate::wake::Waker;
     use std::time::Duration;
     use wire::terminal::{DetachReason, Terminal as Msg};
-    use wire::types::Reason;
 
     #[test]
     fn local_control_rejects_other_messages_and_reports_denied_shell_changes() {
@@ -335,7 +328,7 @@ mod tests {
     }
 
     #[test]
-    fn a_stale_take_keeps_the_announced_automatic_open() {
+    fn the_bound_pane_can_choose_a_terminal_after_a_typing_refusal() {
         let (updates, _) = Waker::default().channel();
         let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
         let desk = registry.admit("session".into(), "Browser".into(), "device".into());
@@ -343,7 +336,7 @@ mod tests {
         let id = attachment.key.terminal;
         let local = registry.local_handle();
         let user = local.user().unwrap();
-        let holder_rev = local.status(user).unwrap().1[0].holder_rev;
+        desk.record_input(&attachment.key, Instant::now());
         let pane = connect(local.lease(user).unwrap()).unwrap();
         let send = |message: serde_json::Value| {
             pane.send(Frame { binary: false, bytes: serde_json::to_vec(&message).unwrap() }).unwrap();
@@ -362,11 +355,10 @@ mod tests {
 
         send(serde_json::json!({"t": "bind", "id": id, "rows": 24, "cols": 80}));
         assert_eq!(receive(), serde_json::json!({"t": "bound", "id": id, "number": 1}));
-        desk.detach(&attachment.key, Release::Explicit(Reason::Left));
-        assert_eq!(receive(), serde_json::json!({"t": "attach-ready", "id": id}));
-
-        send(serde_json::json!({"t": "take-pane", "id": id, "holder_rev": holder_rev, "rows": 24, "cols": 80}));
-        send(serde_json::json!({"t": "open", "id": id, "rows": 24, "cols": 80}));
+        send(serde_json::json!({"t": "open", "id": id, "take": true, "rows": 24, "cols": 80}));
+        assert_eq!(receive(), serde_json::json!({"t": "error", "why": "typing", "holder": "Browser"}));
+        assert!(attachment.key.revoked().is_none());
+        send(serde_json::json!({"t": "open", "id": id, "take": true, "force": true, "rows": 24, "cols": 80}));
         let opened = receive();
         assert_eq!(opened["t"], "opened");
         assert_eq!(opened["id"], id);

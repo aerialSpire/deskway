@@ -12,7 +12,7 @@ use wire::terminal::{DetachReason, ReplayEncoding, Terminal as Msg, TerminalErro
 use crate::i18n::t;
 use wire::control::Control;
 use wire::types::Reason;
-use registry::{AttachmentId, Closed, Lease, Release, Selection, Shell};
+use registry::{AttachError, AttachmentId, Closed, Lease, OpenMode, Release, Selection, Shell};
 use replay::History;
 
 pub mod registry;
@@ -227,17 +227,13 @@ fn retry(e: &io::Error) -> bool {
     matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted)
 }
 
-fn selection(id: Option<u64>, new: Option<bool>, take: Option<bool>, holder_rev: Option<u64>) -> Option<Selection> {
-    if let Some(revision) = holder_rev {
-        return match (id, new, take) {
-            (Some(id), None, Some(true)) => Some(Selection::Take { id, revision }),
-            _ => None,
-        };
-    }
-    match (id, new, take) {
-        (Some(id), None, None) => Some(Selection::Id { id, take: false }),
-        (Some(id), None, Some(take)) => Some(Selection::Id { id, take }),
-        (None, Some(true), None) => Some(Selection::New),
+fn selection(id: Option<u64>, new: Option<bool>, intent: (Option<bool>, Option<bool>, Option<u64>)) -> Option<Selection> {
+    match (id, new, intent) {
+        (Some(id), None, (None | Some(false), None, None)) => Some(Selection::Id { id, mode: OpenMode::Return }),
+        (Some(id), None, (Some(true), None | Some(false), None)) => Some(Selection::Id { id, mode: OpenMode::Choose }),
+        (Some(id), None, (Some(true), Some(true), None)) => Some(Selection::Id { id, mode: OpenMode::Force }),
+        (Some(id), None, (Some(true), None, Some(revision))) => Some(Selection::Id { id, mode: OpenMode::Earlier(revision) }),
+        (None, Some(true), (None, None, None)) => Some(Selection::New),
         _ => None,
     }
 }
@@ -282,7 +278,7 @@ impl Terminal {
             let reply = if reason == Reason::Taken {
                 Msg::Detached { reason: DetachReason::Taken }
             } else {
-                Msg::Error { why: TerminalError::Io }
+                Msg::Error { why: TerminalError::Io, holder: None }
             };
             self.finish(Some(reply));
         }
@@ -292,20 +288,16 @@ impl Terminal {
     fn error(&mut self, why: TerminalError) {
         self.detach(Release::Protocol);
         if !self.check_revocation() {
-            self.finish(Some(Msg::Error { why }));
+            self.finish(Some(Msg::Error { why, holder: None }));
         }
     }
 
     fn refuse_open(&mut self) {
         eprintln!("terminal open refused: terminal ended or is held by another device");
-        self.finish(Some(Msg::Error { why: TerminalError::Open }));
+        self.finish(Some(Msg::Error { why: TerminalError::Open, holder: None }));
     }
 
     fn open(&mut self, rows: u16, cols: u16, target: Selection, replay_limit: Option<usize>) {
-        #[cfg(desktop_host)]
-        let pane_take = matches!(target, Selection::Pane { revision: Some(_), .. });
-        #[cfg(not(desktop_host))]
-        let pane_take = false;
         let result = self.lease.attach(target, rows, cols, self.notify.clone(), self.replay_gzip, replay_limit);
         match result {
             Ok(Some(registry::Attachment { key, number, replay })) => {
@@ -320,11 +312,9 @@ impl Terminal {
                 self.attachment = Some(key);
                 self.stream = Some(Stream::new(rows, cols, replay));
             }
-            // The holder may already have released the shell. Leave the pane waiting for
-            // attach-ready, or for the automatic open it has already queued.
-            Ok(None) if pane_take => {}
             Ok(None) => self.refuse_open(),
-            Err(e) => {
+            Err(AttachError::Typing(holder)) => self.finish(Some(Msg::Error { why: TerminalError::Typing, holder: Some(holder) })),
+            Err(AttachError::Start(e)) => {
                 eprintln!("terminal start failed: {e:#}");
                 self.error(TerminalError::Start);
             }
@@ -340,18 +330,21 @@ impl Terminal {
             return;
         }
         if binary {
-            if let Some(stream) = &mut self.stream {
+            if let (Some(stream), Some(key)) = (&mut self.stream, &self.attachment) {
+                let typed = !bytes.is_empty();
                 if !stream.input.receive(bytes) {
                     self.error(TerminalError::Protocol);
+                } else if typed {
+                    self.lease.record_input(key, Instant::now());
                 }
             }
             return;
         }
         match serde_json::from_slice(&bytes) {
-            Ok(Msg::Open { rows, cols, id, new, take, holder_rev, group, replay_limit })
+            Ok(Msg::Open { rows, cols, id, new, take, force, holder_rev, group, replay_limit })
                 if active && rows > 0 && cols > 0 && self.stream.is_none()
                     && replay_limit.is_none_or(|limit| (1..=REPLAY_HISTORY).contains(&limit)) => {
-                let target = selection(id, new, take, holder_rev).and_then(|target| match group {
+                let target = selection(id, new, (take, force, holder_rev)).and_then(|target| match group {
                     Some(group) if target == Selection::New => Some(Selection::Group(group)),
                     Some(_) => None,
                     None => Some(target),
@@ -391,7 +384,7 @@ impl Terminal {
                 Some(Ok(false)) => {} // The stream will drain the shell's output and send exit.
                 Some(Err(e)) => {
                     eprintln!("terminal close failed: {e:#}");
-                    self.reply = Some(Msg::Error { why: TerminalError::Close });
+                    self.reply = Some(Msg::Error { why: TerminalError::Close, holder: None });
                 }
                 None => self.error(TerminalError::Protocol),
             },
@@ -456,7 +449,7 @@ impl Terminal {
         };
         eprintln!("{}: {error:#}", t("terminal.io"));
         self.detach(self.loss_cause(Instant::now()));
-        self.finish(Some(Msg::Error { why: TerminalError::Io }));
+        self.finish(Some(Msg::Error { why: TerminalError::Io, holder: None }));
     }
 
     #[cfg(desktop_host)]
@@ -513,33 +506,35 @@ mod tests {
         let (updates, _) = crate::wake::Waker::default().channel();
         let registry = registry::Registry::new(|_, _| Err(std::io::Error::other("test PTY start failure")), updates);
         let desk = registry.admit("session".into(), "Browser".into(), "device".into());
-        for (target, expected) in [(Selection::Id { id: 99, take: false }, TerminalError::Open),
+        for (target, expected) in [(Selection::Id { id: 99, mode: OpenMode::Return }, TerminalError::Open),
             (Selection::New, TerminalError::Start)] {
             let mut terminal = Terminal::new(desk.clone(), || {});
             terminal.open(24, 80, target, None);
-            assert!(matches!(terminal.reply, Some(Msg::Error { why }) if why == expected));
+            assert!(matches!(terminal.reply, Some(Msg::Error { why, holder: None }) if why == expected));
         }
     }
 
     #[test]
     fn open_selections_accept_only_consistent_fields() {
-        let returning = |take| Some(Selection::Id { id: 7, take });
+        let returning = |mode| Some(Selection::Id { id: 7, mode });
         for (id, new, take, expected) in [
             (None, None, None, None),
-            (Some(7), None, None, returning(false)),
+            (Some(7), None, None, returning(OpenMode::Return)),
             (None, Some(true), None, Some(Selection::New)),
             (None, Some(false), None, None),
             (Some(7), Some(true), None, None),
             (Some(7), Some(false), None, None),
-            (Some(7), None, Some(true), returning(true)),
-            (Some(7), None, Some(false), returning(false)),
+            (Some(7), None, Some(true), returning(OpenMode::Choose)),
+            (Some(7), None, Some(false), returning(OpenMode::Return)),
             (None, None, Some(true), None),
             (Some(7), Some(true), Some(true), None),
         ] {
-            assert_eq!(selection(id, new, take, None), expected);
+            assert_eq!(selection(id, new, (take, None, None)), expected);
         }
-        assert_eq!(selection(Some(7), None, Some(true), Some(3)),
-            Some(Selection::Take { id: 7, revision: 3 }));
+        assert_eq!(selection(Some(7), None, (Some(true), None, Some(3))), returning(OpenMode::Earlier(3)));
+        assert_eq!(selection(Some(7), None, (Some(true), Some(true), None)), returning(OpenMode::Force));
+        assert_eq!(selection(Some(7), None, (None, Some(true), None)), None);
+        assert_eq!(selection(Some(7), None, (Some(true), Some(true), Some(3))), None);
     }
 
     #[test]

@@ -92,7 +92,7 @@ pub struct Status {
     pub prevent_sleep: bool,
     /// Available only to the panel of the terminal workspace user.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub terminals: Option<Vec<crate::session::terminal::registry::LocalStatus>>,
+    pub terminals: Option<Vec<wire::types::TerminalPresentation>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub terminal_groups: Option<Vec<wire::types::TerminalGroup>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1294,7 +1294,10 @@ impl Host {
             }
             #[cfg(desktop_host)]
             SessionUpdate::WorkspaceUnlocked => self.wake_workspaces(),
-            SessionUpdate::TerminalChanged => self.status_changed(),
+            SessionUpdate::TerminalChanged => {
+                self.wake_workspaces();
+                self.status_changed();
+            }
             SessionUpdate::TerminalPresentation => self.report(),
         }
     }

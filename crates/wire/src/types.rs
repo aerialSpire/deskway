@@ -182,8 +182,6 @@ pub struct TerminalPresentation {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub closable: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub holder_rev: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub last_output: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bell: Option<bool>,
