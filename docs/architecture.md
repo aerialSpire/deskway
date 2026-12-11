@@ -56,8 +56,8 @@ The browser terminal tool opens from the computer list at `?terminals`. On an in
 or iOS app, the tool and the desktop it opens use the same window. The tool checkpoints its
 layout on departure, and browser history returns to it from the computer or to the list from
 the tool. The other browsers open a separate tab or window.
-The page owns its workspace links, saved panes, preferences and group folding. `terminals/page.js`
-chooses the landscape or portrait layout from the window's shape when the tool first opens.
+The page owns its workspace links, saved panes, preferences and group folding. The shared
+`ui/window-title.js` chooses the landscape or portrait layout from the window’s shape when the tool first opens.
 The title bar or portrait home button and the Layout setting change that choice. It stays in
 the same window through resizing, reload and a trip to a computer. The landscape workspace and
 portrait pages share the links, live panes and input. Each terminal ID
@@ -1010,7 +1010,18 @@ assets from explicit lists in `host/src/ui/mod.rs` and `host/src/ui/terminal.rs`
 
 `main.js` starts the controller, registers pages and routes signaling. `state.js` owns the device
 list, the active view and session, and browser history. `windows.js` uses same-window navigation in installed mobile apps and reuses the controller's
-separate terminal and computer windows through a BroadcastChannel. `page-head.js` sets the initial theme
+separate terminal and computer windows through a BroadcastChannel.
+
+With the window controls overlay active, `style.css` supplies caption insets and drag rules.
+`ui/window-title.js` supplies the caption line and measured folding to the page and remote title bars. The terminal
+tool shares its caption rules and layout owner. The layout owner retains the window’s choice
+through reload. A window opened from it chooses from its own shape. `views/common.js` fits page
+controls and adds folded actions to the account menu. `views/session/toolbar.js` places the same
+buttons and panels in the installed bar and the floating toolbar, including during live overlay
+changes and full screen. The video observes the reduced stage below the installed bar. Floating
+controls and input placement use the viewport’s real orientation.
+
+`page-head.js` sets the initial theme
 and window markers before paint. `own-launch.js` covers a computer window while admission runs.
 The controller stores its appearance preference in the browser. The Host supplies its own preference.
 

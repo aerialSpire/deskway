@@ -2,26 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { keyboardOf } from '../browser-input.mjs';
 import { centre, LANGS, lit, tap, WEB_TEXTS } from '../e2e/harness.mjs';
-import { launch, overlay, capture, activate, visible } from './harness.mjs';
-
-async function emulateTitleBar(page, { overlay, mac = false }) {
-  // CDP has no override for display-mode or the titlebar-area environment variables.
-  const { result: { identifier } } = await page.send('Page.addScriptToEvaluateOnNewDocument', {
-    source: 'const originalMedia = window.matchMedia.bind(window); window.matchMedia = (query) => ' +
-      'query === "(display-mode: window-controls-overlay)" ? Object.assign(new EventTarget(), { matches: ' +
-      lit(overlay) + ' }) : originalMedia(query); Object.defineProperties(navigator, {' +
-      'userAgentData: { value: undefined }, platform: { value: ' + lit(mac ? 'MacIntel' : 'Win32') +
-      ' }, maxTouchPoints: { value: 0 } });',
-  });
-  return () => page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
-}
-
-async function insets(page, { x = 0, right, height }) {
-  await page.eval('const root = document.documentElement; ' +
-    'root.style.setProperty("--overlay-x", ' + lit(x + 'px') + '); ' +
-    'root.style.setProperty("--overlay-height", ' + lit(height + 'px') + '); ' +
-    'root.style.setProperty("--overlay-width", "calc(100vw - " + ' + lit((x + right) + 'px') + ' + ")");');
-}
+import { launch, overlay, capture, activate, visible, emulateTitleBar, insets } from './harness.mjs';
 
 async function titleTextCentres(page, selectors) {
   await page.eval('document.fonts.ready.then(() => true)');

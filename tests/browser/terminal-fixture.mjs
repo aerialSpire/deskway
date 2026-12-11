@@ -524,9 +524,9 @@ window.fixture = {
   showDisconnect() {
     device.name = 'Fixture';
     s.confirmLeave = Session.prototype.confirmLeave;
-    const toolbar = new Toolbar(s, [], []);
-    toolbar.el.classList.add('shown');
+    const toolbar = new Toolbar(s);
     root.append(toolbar.el);
+    toolbar.show();
   },
   showFiles(id = 'fixture') {
     device.id = id;

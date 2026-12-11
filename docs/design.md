@@ -124,7 +124,7 @@ strip's document with a transfer flag.
 | Note card | `.note-card` is every note over the remote picture, one under another at the top right: `noteCard()` makes a standing note (connecting, locked, a key hint, the terminal's state), `Progress` one that comes and goes (a transfer, the clipboard), filling it with its progress. Tones `.ok`, `.bad`, `.warn`; buttons from `noteButton()` and `closeButton()` (`ui/progress.js`). | Browser | `design.css` |
 | Empty | `emptyState()` in `ui/controls.js` draws a dashed box where the list would start, with an optional title. | All | `design.css` |
 | Menu | `dropdown()` in `menu.js` shares the menu and its dismissal behavior. Menus fit their contents and follow their triggers. Browser menu items are in the tab order. Host menus opt into Arrow, Home and End navigation and focus the item reached by keyboard. Escape closes the menu and restores focus. A terminal link or path menu uses the same `.menu` and `.menu-item` at the pressed point. | Browser, panel, setup, terminal | `design.css`, `design-host.css`, `style.css` |
-| Session toolbar | `toolButton()` (`ui/tool-button.js`) makes every button of the bar, a `.btn.text.compact.tool`; the bar gives them their height (32, or 44 where fingers point). In a landscape window everything is one row; when it does not fit the words go to `--fs-caption` (`.small`), and when even that does not fit the bar stacks as in a portrait window (`.stacked`): name, connection, picture and Disconnect first, the buttons stretched in rows beneath. Disconnect is the bar's one primary button. | Browser | `style.css` |
+| Session toolbar | `toolButton()` in `ui/tool-button.js` makes the session controls. The same buttons dock in the installed title bar, or float over the desktop in a tab or in full screen. Landscape uses one row and portrait uses two. The floating toolbar follows the window's shape. The bar measures its contents and moves controls into ⋯ as space runs out. Menu entries show the state of the buttons they open. | Browser | `style.css` |
 | Status | `.status` with a `.dot` (`.ok`, `.warn`, `.accent` while someone controls the computer, or neither for off). On computers, the installed host version uses the right edge of the same line. The latency indicator fills four bars below 30 ms, three below 80 ms, two below 150 ms, and one in warning colour from 150 ms. | Browser, panel | `design.css` |
 | Usage gauge | `.gauge` puts the label and percentage above a thin bar. It uses accent below 80%, warning from 80%, and danger from 95%. | Browser | `style.css` |
 | Tag | `.tag` (`.accent`, `.ok`, or plain). | Browser, panel, control strip | `design.css` |
@@ -258,12 +258,27 @@ When more than one computer can take an unscoped action, the native dialog lists
 dense rows. It marks and focuses the suggested computer, scrolls long lists within the dialog,
 and keeps Cancel visible below the rows. Arrow keys move between rows and Enter chooses the focused row.
 
-Installed windows with the window controls overlay use the 40 px Shell bar and joined tabs. The
-browser's title-bar area supplies the space for system controls. On macOS the picker and settings
-centre within the system title bar. The other overlay windows show the Deskway mark and draw the
-animated line below the system buttons. The line pauses while the window is unfocused and becomes
-static with reduced motion. The list and session toolbars also leave room for the controls and a
-window drag area.
+With the window controls overlay on, controller pages and remote sessions have a window-wide
+title bar on `--frame`, above one rounded content view. The browser supplies the insets for
+system controls on either side. Buttons and menus remain interactive and the rest of the bar
+drags the window, including at least 40 px of empty space in each row. The terminal tool keeps
+its Shell bar and joined tabs. Outside macOS, both bars draw the same line below the system buttons.
+It pauses while the window is unfocused and becomes static with reduced motion.
+
+My computers puts the Deskway mark, page name and Terminal at the start and QR, Appearance,
+Language and the account at the end. Other signed-in pages show the parent link and page name
+beside the mark. The heading remains available to assistive technology. As space runs out,
+Language, Appearance and QR move into the account menu in that order. Then the page name,
+account name, Deskway wordmark and Terminal label give way. The account's person icon also
+appears in a regular tab when its name has no room.
+
+The remote title shows the computer and any AI client beside it. The landscape layout has one row.
+Portrait puts the session controls in a second row. The layout switch just before Full screen
+changes the window's saved choice. The toolbar folds latency first, then picture mode, Sound,
+Screen, touch and pointer actions, Keyboard, Clipboard and Full screen. After the AI tag and
+connection are shortened, Disconnect, the view picker and the layout switch can move into ⋯.
+The computer name takes an ellipsis when it needs to. A folded Clipboard still marks new content
+on ⋯. The remote picture and the panels begin below the bar.
 
 Ordinary tabs and app windows without the overlay use capsule tabs. A tab shows the focused
 terminal's title and folder. Its close button shows on the current tab and on hover. All four
@@ -303,7 +318,7 @@ terminal switcher sits above the keyboard bar and is hidden while the keyboard i
 covers the page and Settings scrolls in one column. All controls respect the safe areas and
 the space left by the system keyboard.
 
-The globe on every browser top bar opens the language menu. Its accessible name includes the
+The globe on a browser top bar opens the language menu. In a narrow installed window, find Language in the account menu. Its accessible name includes the
 current language, and the menu lists each language in its own name. Panel and setup pass the host language catalog through `host/src/ui/lang.js` to the shared menu.
 They show the current language beside the globe when space allows.
 
