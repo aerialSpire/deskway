@@ -85,7 +85,7 @@
   "terminal.groupStatus.working": "Working",
   "terminal.groupUnassign": "Remove from custom group",
   "terminal.groupView": "Display mode: Groups",
-  "terminal.groupWorkspaceDrop": "Only terminals started in this folder can be moved here.",
+  "terminal.groupWorkspaceDrop": "Only terminals currently in this folder can be moved here.",
   "terminal.here": "In use at this computer",
   "terminal.installed_font": "{font} (installed)",
   "terminal.label": "Terminal",

@@ -9,7 +9,7 @@ import { showDialog } from '../../confirmation.js';
 import { dragDivider } from '../../split-divider.js';
 import { sidebarDrop } from './drag.js';
 import { inlineRename } from './title.js';
-import { keyedViews, setAttr, setText, syncChildren } from '../../dom-update.js';
+import { keyedViews, setAttr, setText, syncChildLists } from '../../dom-update.js';
 import { groupActions, groupCounts, groupHeader, groupHeaderName, groupSections, groupToggle, terminalStatus, terminalStatuses, toggleFold } from '../terminal-groups.js';
 
 const DEFAULT_WIDTH = 240;
@@ -241,6 +241,8 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
         if (!visible) { anchored.close(); point.close(); }
         if (actions) actions.hidden = !visible;
       },
+      refresh() { anchored.refresh(); point.refresh(); },
+      keepOpenIn(root, live) { anchored.keepOpenIn(root, live); point.keepOpenIn(root, live); },
     };
   }
 
@@ -293,16 +295,22 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     const view = cards.item(id, { onSelect: select, onPointerDown: (event) => drag(event, id) });
     const menu = withMenu(view.el, 'sidebar-row:' + id, (item, submenu, separator) => {
       const row = view.row.sourceRow;
-      const items = sidebarActions(row.computer).row(view.row, cards.namedGroup(view.row.group))(item, submenu, separator);
+      const items = sidebarActions(row.computer).row(view.row, view.group)(item, submenu, separator);
       return [...items, ...extraItems?.(row, item) ?? []];
     });
     return Object.assign(view, { menu });
   }
 
-  function updateRow(view, row, state) {
+  function updateRow(view, row, state, folded) {
+    const previous = view.group;
     view.update(row, state);
+    view.group = cards.namedGroup(row.group);
     view.menu.setVisible(state.expanded || !!extraItems);
     if (state.expanded || extraItems) view.menu.setName(row.heading);
+    if (previous && previous.id !== row.group) {
+      if (folded) view.menu.keepOpenIn(sidebar, () => source.rows?.some(({ id }) => id === row.id));
+      if (previous.kind === 'custom' || view.group?.kind === 'custom') view.menu.refresh();
+    }
     if (!state.expanded || state.singleLine) tipRows.set(String(row.id), view);
   }
 
@@ -398,8 +406,9 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     groupNodes = groupViews(buckets.flatMap(({ sections }) => sections.map(({ group }) => group.id)));
     return buckets.flatMap(({ heading, sections }) => [heading, ...sections.map((section) => {
         const view = groupNodes.get(section.group.id);
-        updateGroup(view, section, expanded, !foldedGroups.includes(section.group.id));
-        showRows(view.members, section.rows);
+        const folded = foldedGroups.includes(section.group.id);
+        updateGroup(view, section, expanded, !folded);
+        showRows(view.members, section.rows, expanded && folded);
         return view.el;
       })].filter(Boolean));
   }
@@ -490,14 +499,15 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     });
     const nodes = rowViews(presented.flatMap(({ rows }) => rows.map(({ id }) => id)));
     const state = { expanded, selected: focusedId(), singleLine: expanded && prefs.groupSidebarSingleLine };
-    const showRows = (parent, members) => syncChildren(parent, members.map((row) => {
+    const lists = [];
+    const showRows = (parent, members, folded) => lists.push([parent, members.map((row) => {
       const view = nodes.get(row.id);
-      updateRow(view, row, state);
+      updateRow(view, row, state, folded);
       return view.el;
-    }));
+    })]);
     const sections = activity ? arrangeStatuses(presented, expanded, prefs.collapsedStatuses, showRows)
       : arrangeGroups(presented, expanded, prefs.foldedGroups, showRows);
-    syncChildren(sidebarList, sections);
+    syncChildLists([[sidebarList, sections], ...lists]);
     updateRowTip();
     updateScrollEdges();
   }

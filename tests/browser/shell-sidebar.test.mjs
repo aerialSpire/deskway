@@ -49,9 +49,9 @@ test('terminal status ticks keep keyed rows, group headers, and animations', { t
   const section = '[data-group="custom:keyed"]';
   for (const host of [true, false]) await t.test(host ? 'host' : 'controller', async () => {
     let rev = 0;
-    const sendRows = (terminals) => host
-      ? page.eval(`setTerminalStatus(${lit(terminals)}, false, 'epoch', ${lit(groups)})`)
-      : page.eval(`fixture.hostMessage(${lit({ t: 'terminal-list', rev: ++rev, more: false, groups, terminals })})`);
+    const sendRows = (terminals, definitions = groups) => host
+      ? page.eval(`setTerminalStatus(${lit(terminals)}, false, 'epoch', ${lit(definitions)})`)
+      : page.eval(`fixture.hostMessage(${lit({ t: 'terminal-list', rev: ++rev, more: false, groups: definitions, terminals })})`);
     if (host) {
       await loadHost('terminal', 'en', 1180, 720);
       await page.eval('initShell({ minWidth: 640 })');
@@ -117,6 +117,31 @@ test('terminal status ticks keep keyed rows, group headers, and animations', { t
       const [first, second] = document.querySelectorAll('${row}');
       return [first === keyed.members[0], second !== keyed.members[1], keyed.members[1].isConnected];
     })()`), [true, true, false]);
+    const folder = { id: 'ws:project', name: 'Project', kind: 'workspace' };
+    const from = `[data-group="${homeGroup.id}"]`;
+    const item = host ? '.group-sidebar-row' : '.view-row';
+    await sendRows([rows[1], { ...rows[0], group: homeGroup.id }]);
+    await page.eval(`(() => {
+      const row = document.querySelector(${lit(from + ' ' + item)});
+      row.querySelector('.dropdown > button').click();
+      const menu = row.querySelector('.menu:popover-open');
+      menu.firstElementChild.focus();
+      window.moving = { row, menu, focus: document.activeElement };
+    })()`);
+    await sendRows([rows[1], { ...rows[0], group: folder.id }], [group, folder]);
+    assert.deepEqual(await page.eval(`[
+      !document.querySelector(${lit(from)}),
+      document.querySelector(${lit(`[data-group="${folder.id}"] ${item}`)}) === moving.row,
+      moving.menu.matches(':popover-open'), document.activeElement === moving.focus,
+    ]`), [true, true, true, true]);
+    await sendRows([rows[1], { ...rows[0], group: folder.id }], [group, folder, homeGroup]);
+    const fold = `${from} .terminal-group-toggle`;
+    await page.eval(`document.querySelector(${lit(fold)}).click()`);
+    await sendRows([rows[1], { ...rows[0], group: homeGroup.id }], groups);
+    assert.deepEqual(await page.eval(`[
+      document.querySelector(${lit(fold)}).ariaExpanded,
+      moving.menu.matches(':popover-open'), document.activeElement === moving.focus,
+    ]`), ['false', true, true]);
     assert.deepEqual(page.errors, []);
   });
 });
@@ -489,7 +514,7 @@ test('host terminal drags show and send positional group drops from both sources
           return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth];
         })()`);
         const bounds = await rect(selector);
-        const at = [bounds.left + bounds.width / 2, Math.ceil(bounds.top + bounds.height * fraction)];
+        let at = [bounds.left + bounds.width / 2, Math.ceil(bounds.top + bounds.height * fraction)];
         await events('mousePressed', await centre(page, source));
         await events('mouseMoved', at);
         const geometry = await page.eval(`(() => {
@@ -566,14 +591,16 @@ test('host terminal drags show and send positional group drops from both sources
           if (id === destination.id) assert.ok(geometry.group.height > bounds.height + 100, name);
         }
         if (surface === 'sidebar' && name === 'header') {
-          const tick = rows.map((item) => ({ ...item, title: item.id === 1 ? 'Updated' : item.title }));
+          const tick = rows.map((item) => item.id === 1 ? { ...item, title: 'Updated', group: own.id, workspace_group: own.id } : item);
           assert.equal(await page.eval(`(() => {
             const source = document.querySelector(${lit(button(1))});
             setTerminalStatus(${lit(tick)}, false, 'epoch', ${lit(groups)});
             return document.querySelector(${lit(button(1))}) === source &&
-              document.querySelector(${lit(group(id))}).dataset.groupDrop === 'allowed' &&
+              document.body.classList.contains('pane-dragging') &&
               source.textContent.includes('Updated');
           })()`), true);
+          at = await centre(page, selector);
+          await events('mouseMoved', at);
         }
         await saveDropShot(page, `p16-${chrome}-${surface}-${name}`, width, height, geometry);
         await events('mouseReleased', at);

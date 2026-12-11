@@ -1,6 +1,7 @@
 // Browser and host menus share their items and dismissal.
 import { h, svg, visibleArea } from '../dom.js';
 import { ICONS } from './controls.js';
+import { moveChild } from './dom-update.js';
 
 export const menuSeparator = () => h('div', { class: 'menu-sep' });
 
@@ -129,7 +130,7 @@ export function dropdown(key, button, items, {
     return group;
   }
 
-  const outside = (event) => { if (!wrap.contains(event.target)) close(); };
+  const outside = (event) => { if (!wrap.contains(event.target) && !menu.contains(event.target)) close(); };
   function placeRoot(event) {
     if (event?.target === menu) return;
     if (!placeable()) { close(); return; }
@@ -139,7 +140,7 @@ export function dropdown(key, button, items, {
       menu.style.top = `${Math.max(0, Math.min(point.y, innerHeight - menu.offsetHeight))}px`;
       return;
     }
-    const anchor = button.getBoundingClientRect();
+    const anchor = pinned?.anchor ?? button.getBoundingClientRect();
     if (minAnchorWidth) menu.style.setProperty('--menu-anchor-width', `${anchor.width}px`);
     if (!floating) {
       // A menu in the left column of a narrow grid can be wider than its right-aligned anchor.
@@ -172,13 +173,26 @@ export function dropdown(key, button, items, {
     placeBranch();
   }
 
-  const placeable = () => wrap.isConnected && (!button || (!button.disabled && button.getClientRects().length));
-  let point, resize, redraw;
+  const placeable = () => pinned ? menu.isConnected && pinned.live() :
+    wrap.isConnected && (!button || (!button.disabled && button.getClientRects().length));
+  let point, resize, redraw, pinned;
+
+  // Keep an open popover at its last anchor when its row moves into a folded group.
+  function keepOpenIn(root, live) {
+    if (menu.hidden || !topLayer || pinned) return;
+    pinned = { parent: menu.parentElement, anchor: button?.getBoundingClientRect(), live };
+    moveChild(root, menu);
+  }
+
   function close() {
     if (menu.hidden) return;
     closeBranch();
     if (topLayer && menu.matches(':popover-open')) menu.hidePopover();
     menu.hidden = true;
+    if (pinned) {
+      pinned.parent.append(menu);
+      pinned = undefined;
+    }
     button?.setAttribute('aria-expanded', 'false');
     document.removeEventListener('pointerdown', outside, true);
     window.removeEventListener('resize', place);
@@ -257,7 +271,7 @@ export function dropdown(key, button, items, {
       open(null, previous.branch());
     });
   }
-  return { el: wrap, open, close, refresh };
+  return { el: wrap, open, close, refresh, keepOpenIn };
 }
 
 export function languageChoices(item, codes, current, nameOf, pick) {

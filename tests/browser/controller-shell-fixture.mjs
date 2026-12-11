@@ -39,9 +39,9 @@ const directory = { path: [btoa('projects'), btoa('deskway')], stamp: 'directory
 const entry = (name, kind, size) => ({ entry: { name: btoa(name), kind, size, modified: 1796870000, mode: 0o644, owner: 'deploy' }, stamp: name });
 const files = [entry('components', 'folder', 0), entry('hooks', 'folder', 0), entry('README.md', 'file', 13), entry('checkout-sheet.tsx', 'file', 8602), entry('payment-intent.ts', 'file', 1740)];
 
-function publish(host, { epoch = 'fixture-host-run', omit } = {}) {
+function publish(host, { epoch = 'fixture-host-run', omit, groups = host.groups, rows = host.rows } = {}) {
   host.control.message({ t: Control.TERMINAL_LIST, rev: ++host.rev, epoch, more: false,
-    groups: host.groups, terminals: host.rows.filter(({ id }) => id !== omit)
+    groups, terminals: rows.filter(({ id }) => id !== omit)
       .map((row) => ({ workspace_group: folder.id, ...row })) });
 }
 

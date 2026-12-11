@@ -766,6 +766,7 @@ html[data-own-launch] #own-launch {
 .session:not([data-view="desktop"]) .mousepad,
 .session:not([data-view="desktop"]) .tool-picture { display: none; }
 .terminal-group-list { display: grid; gap: var(--s3); }
+.terminal-row-menus { display: contents; }
 .terminal-group-header { cursor: pointer; }
 .terminal-group-list .view-row { padding-inline-start: calc(var(--s3) + var(--terminal-disclosure-start)); }
 .terminal-group-list .view-row .sidebar-app-icon { --row-fill: var(--surface); }

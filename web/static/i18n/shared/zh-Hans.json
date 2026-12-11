@@ -85,7 +85,7 @@
   "terminal.groupStatus.working": "运行中",
   "terminal.groupUnassign": "移出自定义组",
   "terminal.groupView": "显示方式：按分组",
-  "terminal.groupWorkspaceDrop": "只能拖入从这个文件夹启动的终端。",
+  "terminal.groupWorkspaceDrop": "只能拖入当前位于此文件夹的终端。",
   "terminal.here": "正在这台电脑上使用",
   "terminal.installed_font": "{font}（已安装）",
   "terminal.label": "终端",

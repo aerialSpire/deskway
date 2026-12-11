@@ -85,7 +85,7 @@
   "terminal.groupStatus.working": "執行中",
   "terminal.groupUnassign": "移出自訂群組",
   "terminal.groupView": "顯示方式：按群組",
-  "terminal.groupWorkspaceDrop": "只有從這個資料夾啟動的終端機才能拖到這裡。",
+  "terminal.groupWorkspaceDrop": "只有目前位於此資料夾的終端機才能拖到這裡。",
   "terminal.here": "正在這台電腦上使用",
   "terminal.installed_font": "{font}（已安裝）",
   "terminal.label": "終端機",

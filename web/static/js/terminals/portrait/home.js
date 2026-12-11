@@ -2,7 +2,7 @@ import { h, svg } from '../../dom.js';
 import { singleWindowApp } from '../../env.js';
 import { computerIcon, emptyState, ICONS, listRow, spinner } from '../../ui/controls.js';
 import { agoText, t } from '../../i18n.js';
-import { keyedViews, setAttr, setText, syncChildren } from '../../ui/dom-update.js';
+import { keyedViews, setAttr, setText, syncChildLists } from '../../ui/dom-update.js';
 import { pageBar } from '../../ui/page-bar.js';
 import { noteButton } from '../../ui/progress.js';
 import { iconOf, terminalAppIcon, terminalTitle } from '../../ui/terminal/shell/card.js';
@@ -86,8 +86,9 @@ export function portraitHome({ source, folded, save, back, settings, layoutSwitc
     }, menuOptions);
     const el = h('div', { class: 'terminal-portrait-row' }, open, tag, menu.el);
     holdToOpen(el, menu, { touchOnly: true, allows: () => !more.disabled });
-    return { el, update(next, nextGroup) {
+    return { el, update(next, nextGroup, folded) {
       const before = JSON.stringify([row, group]);
+      if (group && nextGroup.id !== group.id && folded) menu.keepOpenIn(scroll.parentElement, () => shownRows.has(row.id));
       [row, group] = [next, nextGroup];
       const state = terminalStatus(row);
       const note = activity ? row.notice?.text : row.attached && !row.here ? t('terminal.attached', { name: row.name }) : undefined;
@@ -128,7 +129,7 @@ export function portraitHome({ source, folded, save, back, settings, layoutSwitc
       add.hidden = activity;
       add.disabled = host.state.state !== 'ready';
       list.hidden = closed || !members.length;
-      syncChildren(list, members.map((row) => { const view = shownRows.get(row.id); view.update(row, group); return view.el; }));
+      return [list, members.map((row) => { const view = shownRows.get(row.id); view.update(row, group, closed); return view.el; })];
     } };
   }
 
@@ -160,11 +161,13 @@ export function portraitHome({ source, folded, save, back, settings, layoutSwitc
       waiting.hidden = state !== 'connecting' && state !== 'reconnecting';
       setAttr(el, 'data-state', state);
       card.show(state === 'locked' ? link.channel.access : null, state === 'locked');
-      syncChildren(el, [title, state === 'locked' && card.el, ...groups.map(({ group, rows }) => {
+      const lists = [];
+      const headings = groups.map(({ group, rows }) => {
         const view = shownSections.get(id + '/' + group.id);
-        view.update(host, group, rows);
+        lists.push(view.update(host, group, rows));
         return view.el;
-      }), empty && !activity && state === 'ready' && fresh]);
+      });
+      return [[el, [title, state === 'locked' && card.el, ...headings, empty && !activity && state === 'ready' && fresh]], ...lists];
     } };
   }
 
@@ -177,8 +180,13 @@ export function portraitHome({ source, folded, save, back, settings, layoutSwitc
     shownRows = rows(hosts.flatMap(({ sections }) => sections.flatMap(({ rows }) => rows.map(({ id }) => id))));
     shownSections = sections(hosts.flatMap(({ host, sections }) => sections.map(({ group }) => host.id + '/' + group.id)));
     const shownComputers = computers(hosts.map(({ host }) => host.id));
-    syncChildren(scroll, hosts.length ? hosts.map((entry) => { const view = shownComputers.get(entry.host.id); view.update(entry); return view.el; })
-      : [source.loaded ? nothing : loading]);
+    const lists = [];
+    const headings = hosts.map((entry) => {
+      const view = shownComputers.get(entry.host.id);
+      lists.push(...view.update(entry));
+      return view.el;
+    });
+    syncChildLists([[scroll, headings.length ? headings : [source.loaded ? nothing : loading]], ...lists]);
     filter.refresh();
     filterButton.toggleAttribute('data-filtered', !!(computer || status));
     setAttr(activityButton, 'aria-pressed', activity);

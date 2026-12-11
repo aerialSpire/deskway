@@ -352,6 +352,7 @@ export function shellWorkspace({ source, env }) {
     preview.refresh();
     showFocus();
     sidebar.render();
+    drag.reposition();
     tabs.overflow({ reveal: revealTab });
     for (const id of visible) paneView.fit(panes.get(id));
     if (untaken?.terminal.attached && (!env.canFocus || env.canFocus()) && !untaken.nameField && !document.querySelector('dialog[open]')) untaken.term.focus();

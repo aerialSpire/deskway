@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LANGS, lit, WEB_TEXTS } from '../e2e/harness.mjs';
-import { launch, capture, activate, visible } from './harness.mjs';
+import { launch, capture, activate, clickSteady, visible } from './harness.mjs';
 
 test('portrait home retries a computer whose workspace slots were full', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
@@ -305,21 +305,28 @@ test('portrait keeps group folding and shows terminal and computer states', { ti
   await page.clickText('.terminal-portrait-menu .menu-item', 'All states', { exact: true });
 
   await page.eval(`(() => {
-    const row = document.querySelector(${lit(rows)});
+    const row = [...document.querySelectorAll(${lit(rows)})].find((row) => row.ariaLabel === 'Check logs');
     const center = row.getBoundingClientRect();
     row.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', pointerId: 3,
       clientX: center.left + center.width / 2, clientY: center.top + center.height / 2 }));
   })()`);
   await page.until(visible('.terminal-portrait-row .menu:not([hidden])'), 'held press opens row menu');
   await page.eval('document.dispatchEvent(new PointerEvent("pointerup", { pointerId: 3 }))');
+  const group = { id: 'ws:logs', name: 'Logs folder', kind: 'workspace' };
+  const moved = { id: 1, title: 'Check logs', name: '', since: 30, group: group.id, workspace_group: group.id, cwd: '/work/logs', attached: false };
+  await page.eval(`window.moving = document.querySelector('.terminal-portrait-row:has(.menu:popover-open)');
+    controllerShell.list('second', ${lit({ groups: [group], rows: [moved] })});`);
+  await page.until("moving.closest('section')?.querySelector('.terminal-portrait-group').textContent.includes('Logs folder')", 'row moved to its reported folder');
+  assert.equal(await page.eval("!!moving.querySelector('.menu:popover-open')"), true);
   await capture(page, 'portrait-row-menu');
   await page.eval('history.back()');
   await page.until('!document.querySelector(".terminal-portrait-row .menu:not([hidden])")', 'row menu closes');
+  await page.eval('controllerShell.list("second")');
 
   await page.eval('controllerShell.lock("first")');
   await page.until(visible('.terminal-portrait-computer[data-state=locked] input[type=password]'), 'locked computer');
   await capture(page, 'portrait-computer-states');
-  await page.clickText(rows, 'Check logs');
+  await clickSteady(page, `document.querySelector(${lit(rows + '[aria-label="Check logs"]')})`);
   await page.until(visible('.pane.focused .xterm'), 'open on the second computer');
   await page.eval('controllerShell.online("second", false); controllerShell.theme("dark");');
   await page.until(visible('.pane.focused[data-away] .shell-away:not([hidden])'), 'lost connection keeps the last screen');
