@@ -233,40 +233,8 @@ export class Page {
 export const ALL_CAPS = JSON.parse(readFileSync(new URL('../../proto/messages.json', import.meta.url), 'utf8')).capabilities.filter((c) => c.who === 'host').map((c) => c.name);
 const startScript = (lang) => `try { localStorage.setItem('deskway.test', '1'); localStorage.setItem('deskway.test.caps', ${JSON.stringify(JSON.stringify(ALL_CAPS))}); ${lang ? `localStorage.setItem('deskway.lang', ${JSON.stringify(lang)});` : ''} } catch {}`;
 
-// The toolbar's layout, in the session open on the page: everything inside the window, nothing
-// overlapping or cut off; how many rows; whether the buttons share their row evenly.
-// The toolbar's buttons are words on one line, never wrapped; a narrow window's row of them
-// wraps when the controls need more room (style.css, Toolbar).
-export const toolbarLayout = `(() => {
-  const bar = s.el.toolbar, main = bar.querySelector('.tool-main'), group = bar.querySelector('.tool-group');
-  const items = [...main.children, ...group.children].filter((e) => e.offsetParent && e.getBoundingClientRect().width > 0 && !e.classList.contains('tool-sep') && !e.classList.contains('tool-group'));
-  const r = items.map((e) => e.getBoundingClientRect());
-  const t = bar.getBoundingClientRect();
-  const inside = t.left >= 0 && t.right <= innerWidth && t.top >= 0;
-  const overlap = r.some((a, i) => r.some((b, j) => j > i && a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5));
-  const cut = items.filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1);
-  const fits = !cut.length;
-  const rows = new Set(r.map((x) => Math.round(x.top + x.height / 2))).size;
-  // Each button's words on one line.
-  const tools = [...group.children].filter((e) => e.offsetParent);
-  const oneLine = tools.every((e) => { const g = document.createRange(); g.selectNodeContents(e); const m = [...g.getClientRects()].filter((x) => x.width > 0).map((x) => x.top + x.height / 2); return Math.max(...m) - Math.min(...m) < 8; });
-  const grouped = getComputedStyle(group).display !== 'contents';
-  const bounds = group.getBoundingClientRect();
-  const allVisible = !grouped || (group.scrollWidth <= group.clientWidth + 1
-    && tools.every((e) => {
-      const x = e.getBoundingClientRect();
-      return x.left >= bounds.left - 0.5 && x.right <= bounds.right + 0.5
-        && x.top >= bounds.top - 0.5 && x.bottom <= bounds.bottom + 0.5;
-    }));
-  // An AI client controlling too: said in a line of its own, under everything else, inside the bar.
-  const a = bar.querySelector('.tool-ai'), ar = a.getBoundingClientRect();
-  const aiLine = a.hidden || (ar.top >= Math.max(...r.map((x) => x.bottom)) - 0.5 && ar.left >= t.left - 0.5 && ar.right <= t.right + 0.5);
-  // The computer's name and how it is connected are readable, not squeezed away or hidden.
-  const shown = (e) => { const r = e.getBoundingClientRect(); return r.width >= 12 && getComputedStyle(e).clipPath === 'none' && e.scrollWidth <= e.clientWidth + 1; };
-  const named = shown(bar.querySelector('.tool-name')) && shown(s.el.route);
-  return { inside, overlap, fits, rows, oneLine, allVisible, aiLine, named, cut: cut.map((e) => e.textContent.trim() + ' ' + e.scrollWidth + 'x' + e.scrollHeight + ' in ' + e.clientWidth + 'x' + e.clientHeight) };
-})()`;
-export const toolbarFits = (l, narrow) => l.inside && !l.overlap && l.fits && l.named && l.oneLine && l.allVisible && l.aiLine && (narrow ? l.rows >= 2 : l.rows === 1);
+// Presses a desktop tool in the workspace's bar by the name in its tip (an icon has no words).
+export const pressTool = (p, label) => p.eval(`(() => { const b = document.querySelector('.terminal-tool .tool-actions button[aria-label=${JSON.stringify(JSON.stringify(label)).slice(1, -1)}]'); b?.click(); return !!b; })()`);
 
 // The browser sees a mouse, whatever this machine has (a touch screen makes hover rules vanish);
 // touch emulation turns it into a touch screen where a test wants one. Blink's pointer types:

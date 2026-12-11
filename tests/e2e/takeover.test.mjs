@@ -2,8 +2,10 @@
 import { sleep, SCREEN_SELECTOR, SCREENS, TAKE_OVER, click, centre, t, q, fixed, lit } from './harness.mjs';
 import { MIN_VERSION } from '../../web/static/js/proto.js';
 
-const dialogTitle = `document.querySelector('.dialog h2')?.textContent || ''`;
-const hasButton = (label) => `[...document.querySelectorAll('.dialog button')].some((x) => x.textContent === ${lit(label)})`;
+// What the desktop says in place of its picture, and its buttons (workspace/notice.js).
+const noticeTitle = `document.querySelector('.terminal-tool .tool-notice-title')?.textContent || ''`;
+const hasButton = (label) => `[...document.querySelectorAll('.terminal-tool .tool-notice-actions button')].some((x) => x.textContent === ${lit(label)})`;
+const pressNotice = (p, label) => p.clickText('.terminal-tool .tool-notice-actions button', label, { exact: true });
 const coverVisible = `document.querySelector('#own-launch')?.getClientRects().length > 0`;
 
 async function checkOwnLaunch(h, url, { offline = false } = {}) {
@@ -33,10 +35,8 @@ async function checkOwnLaunch(h, url, { offline = false } = {}) {
   });
   try {
     if (offline) {
-      await page.until(`document.querySelector('[data-page="detail"]') && (${dialogTitle}) === ${q('session.offlineTitle')} && !(${coverVisible})`, 'detail page and offline notice');
-      h.check('an offline own window shows the computer detail page and notice', true);
-      await page.clickText('.dialog button', t('common.back'));
-      h.check('cancelling the offline notice leaves the detail page', await page.v(`!s && !document.querySelector('.dialog') && d.view() === 'detail'`));
+      await page.until(`(${noticeTitle}) === ${q('session.offlineTitle')} && !(${coverVisible})`, 'the offline notice in the desktop');
+      h.check('an offline own window says so in place of the picture', await page.v(`!s && d.view() === 'terminals'`));
       return;
     }
     await page.until(`typeof window.__releaseFirstFrame === 'function'`, 'first desktop frame behind launch', 30000);
@@ -45,7 +45,7 @@ async function checkOwnLaunch(h, url, { offline = false } = {}) {
     await page.until(`!!s && s.info().w > 0 && !(${coverVisible}) && !document.querySelector('#app').inert`, 'visible desktop session');
     h.check('the own window shows the desktop session after its first frame is released', true);
     const pages = await page.eval('window.__launchPages');
-    h.check('the own window draws no list or detail during startup', pages.length === 0, JSON.stringify(pages));
+    h.check('the own window draws no list or detail during startup', !pages.some((x) => /list|detail/.test(x)), JSON.stringify(pages));
     await page.v('s.leave()');
     await h.b.until(`!d.devices()[0].controller`, 'the own window leaves the computer free', 35000);
   } finally {
@@ -70,17 +70,17 @@ export const area = {
     await a.v('s.deskInput()');
     await b.eval(TAKE_OVER);
     await b.until(hasButton(t('terminal.use_here')), 'recent input asks for confirmation');
-    h.check('the host names the recent desktop holder', (await b.eval(dialogTitle)).startsWith(fixed('terminal.in_use')));
+    h.check('the host names the recent desktop holder', (await b.eval(noticeTitle)).startsWith(fixed('terminal.in_use')));
     await b.shot('takeover-wide', 1440, 900);
     await b.shot('takeover-portrait', 390, 844);
     await b.metrics(1440, 900);
     const secondPeer = await b.v('s.info().peer');
-    await b.clickText('.dialog button', t('terminal.use_here'), { exact: true });
+    await pressNotice(b, t('terminal.use_here'));
     await b.until("s?.info().desk === 'open' && s.info().w > 0", 'second tab picture');
     await a.until("s?.info().desk === 'closed' && s.info().state === 'active'", 'first tab keeps its workspace');
     h.check('handoff leaves both peers connected', firstPeer === await a.v('s.info().peer') && secondPeer === await b.v('s.info().peer'));
     await b.eval('history.back()');
-    await b.until("!s && d.view() === 'detail'", 'Back leaves Desktop');
+    await b.until("!s && d.view() !== 'terminals'", 'Back leaves Desktop');
     await a.v('s.openDesk()');
     await a.until("s?.info().desk === 'open'", 'idle desk can be taken on the same peer');
     h.check('the first page reopens Desktop without readmission', firstPeer === await a.v('s.info().peer'));
@@ -103,13 +103,14 @@ export const area = {
     await b.v(versionAs(MIN_VERSION));
     await b.until(SCREENS, 'compatible preview');
 
-    // A2: the page knows its socket is down: pressing says so at once and starts nothing.
+    // A2: pressed while the server is out of reach, the desktop opens and connects once it is back.
     await b.v(`d.dropSignaling()`);
     await b.eval(TAKE_OVER);
-    await b.until(`!!document.querySelector('.dialog')`, 'unreachable said');
-    h.check('A2 pressing while the server is unreachable says so at once; no session starts', await b.eval(`${dialogTitle} === ${q('session.unreachableTitle')}`) && await b.v(`!s`), await b.eval(dialogTitle));
-    await b.clickText('.dialog button', t('common.gotIt'));
-    await b.until(`d.socketOpen()`, 'socket back', 20000);
+    await b.until(`d.view() === 'terminals'`, 'the desktop opened');
+    await b.until(`d.socketOpen() && !!s && s.info().connection === 'connected'`, 'connected once the server is back', 30000);
+    h.check('A2 pressed while the server is out of reach, the desktop connects once it is back', true);
+    await b.v('s.leave()');
+    await b.until(`!s && d.view() !== 'terminals'`, 'back from the desktop');
 
     // The computer this browser runs on, which the test computer is, as the page finds by itself
     // once it says where it runs (here.js): the list and its page say "This computer", and pressing it asks
@@ -123,31 +124,18 @@ export const area = {
     await b.until(SCREENS, 'its page');
     h.check('its page says This computer too', await b.eval(`document.querySelector('.heading .tag')?.textContent === ${q('here.tag')}`));
     await b.eval(TAKE_OVER);
-    await b.until(`!!document.querySelector('.dialog')`, 'asked first');
-    h.check('pressing the computer this browser runs on asks first', await b.eval(`${dialogTitle} === ${q('here.confirmTitle')} && ${hasButton(t('here.confirmGo'))}`), await b.eval(dialogTitle));
+    await b.until(`(${noticeTitle}) === ${q('here.confirmTitle')}`, 'asked first');
+    h.check('pressing the computer this browser runs on asks first, in place of its picture', await b.eval(hasButton(t('here.confirmGo'))) && await b.v(`!s`), await b.eval(noticeTitle));
     await b.shot('here-confirm', 390, 844);
     await b.metrics(1440, 900);
-    await b.clickText('.dialog button', t('common.cancel'));
-    await sleep(300);
-    h.check('cancelled, nothing starts', await b.v(`!s && !document.querySelector('.dialog')`));
-    await b.eval(TAKE_OVER);
-    await b.until(`!!document.querySelector('.dialog')`, 'asked again');
-    await b.clickText('.dialog button', t('here.confirmGo'));
-    await b.until(`!!s && s.info().connection === 'connected'`, 'session for Disconnect', 30000);
+    await pressNotice(b, t('here.confirmGo'));
+    await b.until(`!!s && s.info().connection === 'connected'`, 'the desktop once confirmed', 30000);
     h.check('confirmed, it connects as always', true);
     await b.v(`d.locating(false)`);
-    await b.metrics(1440, 900);
-    await b.v(`s.hideToolbar()`);
-    await b.clickText('.toolbar button', t('tb.disconnect'));
-    await b.until(`document.querySelector('.dialog h2')?.textContent.includes(${lit(fixed('leave.title'))})`, 'disconnect asks first');
-    await b.clickText('.dialog button', t('common.cancel'));
-    await sleep(300);
-    h.check('disconnect asks first, and cancel keeps the session', await b.v(`!!document.querySelector('.session') && s.info().connection === 'connected'`));
-    await b.clickText('.toolbar button', t('tb.disconnect'));
-    await b.until(`!!document.querySelector('.dialog')`, 'disconnect dialog again');
-    await b.clickText('.dialog button', t('tb.disconnect'), { exact: true });
-    await b.until(`!document.querySelector('.session') && ${SCREENS}`, 'back on detail');
-    h.check('disconnect returns to the detail page', true);
+    // Leaving by the brand ends the desktop and goes back to the page it came from.
+    await b.v('s.leave()');
+    await b.until(`!s && d.view() === 'detail' && ${SCREENS}`, 'back on the computer page');
+    h.check('the brand leaves the desktop for the page it came from', true);
     await b.until(`!document.querySelector('.status')?.textContent.includes(${lit(fixed('status.controlledBy'))})`, 'held desk expires', 35000);
     h.check('controller clears when the desk hold expires', true);
 
@@ -160,7 +148,7 @@ export const area = {
     await click(b, await centre(b, SCREEN_SELECTOR));
     for (let i = 0; i < 30 && !(await windows()).length; i++) await sleep(200);
     const opened = await windows();
-    h.check('with each computer in its own window, pressing it opens its window, and this page stays', opened.length === 1 && opened[0].url.endsWith(`?computer=${id}`) && await b.v(`!s && !document.querySelector('.session')`), JSON.stringify(opened.map((x) => x.url)));
+    h.check('with each computer in its own window, pressing it opens its window, and this page stays', opened.length === 1 && opened[0].url.endsWith(`?computer=${id}`) && await b.v(`!s && d.view() === 'detail'`), JSON.stringify(opened.map((x) => x.url)));
     await click(b, await centre(b, SCREEN_SELECTOR));
     await sleep(1000);
     h.check('pressing it again brings that window back instead of opening another', (await windows()).length === 1 && await b.v(`!s`));

@@ -100,6 +100,7 @@ function sessionHandle(s) {
       get displayBtn() { return s.displays.button; },
       get kbdBtn() { return s.osk.button; },
       get clipBtn() { return s.clip.ui.button; },
+      get soundBtn() { return s.desktop.sound.button; },
       get modeBtn() { return s.touch.modeBtn; },
       get pictureBtn() { return s.video.pictureBtn; },
       get padBtn() { return s.mousePad.button; },
@@ -127,8 +128,8 @@ function sessionHandle(s) {
     // The connection: an ICE restart on the same peer connection, as after a network blip.
     restartIce: () => s.connection.restart(),
     // What a person does.
-    // Leaving the desktop: the workspace goes back to the page it came from.
-    leave: () => history.back(),
+    // Leaving the desktop as a person does: the brand goes back to My computers.
+    leave: () => document.querySelector('.terminal-tool .shell-brand')?.click(),
     openDesk: () => s.open(),
     deskInput: () => s.send({ t: Control.KEY, c: 'ShiftLeft', d: false }),
     chooseDisplay: (id) => s.displays.choose(id),
@@ -253,6 +254,8 @@ export function installTestApi() {
     // The computer's desktop in the workspace, as pressing its picture opens it.
     open: (deviceId) => openWorkspace({ type: 'open', tool: 'desktop', computer: byId(deviceId).id }),
     press: (deviceId) => openWorkspace({ type: 'open', tool: 'desktop', computer: byId(deviceId).id }),
+    // The AI tool on one computer: its permissions and its record.
+    showAi: (deviceId) => openWorkspace({ type: 'open', tool: 'ai', computer: deviceId }),
     // A signaling message, as if the server had sent it.
     serverSays: (m) => socket.onMessage(m),
     // Whether this page says where it runs (here.js).

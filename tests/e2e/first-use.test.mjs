@@ -60,16 +60,17 @@ async function openComputer(h, p, computer, id, offers, host) {
   h.check(`${computer}’s first offer is admitted`, first?.admitted || reply?.type === 'answer', reply?.type === 'bye' && !first?.admitted ? reply.reason : '');
   h.check(`${computer} connects on the first offer`, reply?.type === 'answer' && up, up ? '' : host.log.trim());
   if (up) {
-    await clickLabel(p, '.toolbar button', t('tb.disconnect'));
-    await p.until(`${title} === ${q('leave.title', { name: computer })}`, 'the disconnect confirmation');
-    await clickLabel(p, '.dialog button', t('tb.disconnect'));
-    await p.until(`!document.querySelector('.session')`, 'the session to close');
+    // The brand leaves the desktop for My computers, and the desktop gives its seat back.
+    await p.eval(`document.querySelector('.terminal-tool .shell-brand').click()`);
+    await p.until(`!document.querySelector('.terminal-tool:not([hidden]) .session:not([hidden])')`, 'the desktop to close');
   } else {
     await clickLabel(p, '.dialog button', t('common.back'));
   }
 }
 
 async function turnOnAI(h, p, id, computer) {
+  // The computer's permissions are in the AI tool.
+  await p.v(`d.showAi(${lit(id)})`);
   const ai = `document.querySelector('[data-ai=${lit(id)}]')`;
   await p.until(`${ai}?.getAttribute('aria-checked') === 'false'`, 'the new computer’s AI switch to be off');
   await p.eval(`${ai}.click()`);

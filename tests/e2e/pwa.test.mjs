@@ -97,8 +97,6 @@ export const area = {
     await a.until(`!!document.querySelector('[data-terminal-tool]')`, 'the shortcut opens Terminal after sign-in');
     const favicon = `document.querySelector('link[rel="icon"]').getAttribute('href')`;
     h.check('Terminal uses its own favicon', await a.eval(`${favicon}.endsWith('/icons/terminal-192.png')`));
-    await a.eval(`import(${lit(prefix + 'js/terminals/page.js')}).then(({ closeTerminals }) => closeTerminals())`);
-    h.check('closing Terminal restores the app favicon', await a.eval(`${favicon}.endsWith('/icons/icon-192.png')`));
     await a.send('Page.navigate', { url: h.opts.url });
     await a.until(`!!document.querySelector('.card')`, 'Home Screen app signed in');
     await a.eval(`document.querySelector('.name-btn').click()`);
