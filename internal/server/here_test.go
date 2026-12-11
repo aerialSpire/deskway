@@ -8,6 +8,15 @@ import (
 )
 
 // marked is whether the device list b receives next marks computer id as where b runs.
+func aiAllowed(b *peer, id string) bool {
+	for _, d := range b.next(proto.TypeDevices).Devices {
+		if d.ID == id {
+			return d.AI != nil && d.AI.State == "on"
+		}
+	}
+	return false
+}
+
 func marked(b *peer, id string) bool {
 	for _, d := range b.next(proto.TypeDevices).Devices {
 		if d.ID == id {
@@ -27,6 +36,11 @@ func TestTheComputerABrowserRunsOnIsMarkedForThatBrowserOnly(t *testing.T) {
 	other := f.browserSocket(f.srv.URL, f.signedIn("me"))
 	friend := f.browserSocket(f.srv.URL, f.signedIn("friend"))
 	pc1 := f.hostSocket(f.srv.URL, "pc1")
+	// A computer coming online is asked about every page that already said where it runs. Its first status is
+	// read after that, so from here on pc1 is asked once.
+	pc1.send(proto.Msg{Type: proto.TypeStatus, AIState: "on"})
+	for !aiAllowed(b, "pc1") {
+	}
 
 	// Empty and too long locators are dropped, and no more than locateMost are passed on.
 	where := []string{"", strings.Repeat("a", locateLongest+1)}

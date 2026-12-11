@@ -1,4 +1,4 @@
-import { dialogKeys, showDialog } from './confirmation.js';
+import { dialogClose, dialogKeys, showDialog } from './confirmation.js';
 import { closeDropdown } from './menu.js';
 
 // The owner of the state decides when an answer closes the dialog.
@@ -7,6 +7,7 @@ export function confirmation(dialog, no, yes, answer) {
   yes.addEventListener('click', () => answer(true));
   const decline = () => no.click();
   dialogKeys(dialog, { enter: decline, escape: decline });
+  dialogClose(dialog, decline);
   return (open) => {
     if (open && !dialog.open) {
       closeDropdown();

@@ -236,7 +236,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 import { hostLanguage } from './lang.js';
 import { appearanceOptions, followAppearance } from './js/appearance.js';
 import { confirmation } from './js/ui/native-confirmation.js';
-import { dialogKeys } from './js/ui/confirmation.js';
+import { dialogClose, dialogKeys } from './js/ui/confirmation.js';
 import { h, svg } from './js/dom.js';
 import { ICONS } from './js/ui/controls.js';
 import { aiNames, allAiNames } from './js/ui/ai-names.js';
@@ -658,6 +658,7 @@ document.addEventListener('mousedown', (e) => {
 });
 const cancelLocal = () => $('local-cancel').click();
 dialogKeys($('local-dialog'), { enter: cancelLocal, escape: cancelLocal });
+dialogClose($('local-dialog'), cancelLocal);
 $('find-again').addEventListener('click', () => send({ cmd: 'find-local-servers' }));
 $('local-signed-out').onclick = () => localDialog('start');
 $('local-start').onclick = () => localDialog('start');

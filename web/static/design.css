@@ -709,6 +709,13 @@ dialog.dialog::backdrop { background: var(--scrim); }
   /* Align the 12px icon with the content edge while keeping its compact hit target. */
   margin-inline-end: calc((var(--s3) - var(--h-compact)) / 2);
 }
+/* × on the title's line, its icon on the content's edge. */
+.overlay > .dialog { position: relative; }
+.dialog > .dialog-close {
+  position: absolute; inset-block-start: calc(var(--s5) + (var(--fs-subtitle) * var(--lh-tight) - var(--h-compact)) / 2);
+  inset-inline-end: calc(var(--s5) - (var(--h-compact) - var(--s3)) / 2);
+}
+.dialog:has(> .dialog-close) h2 { padding-inline-end: var(--h-compact); }
 .dialog p { margin-top: var(--s2); color: var(--quiet); }
 .dialog .fields { margin-top: var(--s4); gap: var(--s3); }
 /* A dialog makes room for an error only when there is one: it grows to say it. */
@@ -753,8 +760,8 @@ dialog.dialog::backdrop { background: var(--scrim); }
 }
 :is(.btn, .menu-item):active { --control-motion: var(--motion-press); }
 @media (pointer: coarse) {
-  .dialog-actions > .btn.compact { position: relative; }
-  .dialog-actions > .btn.compact::after { content: ""; position: absolute; inset: calc((var(--h-compact) - var(--h-control)) / 2 - 1px) 0; }
+  .dialog-actions > .btn.compact, .dialog-head > .dialog-close { position: relative; }
+  :is(.dialog-actions > .btn.compact, .dialog-close)::after { content: ""; position: absolute; inset: calc((var(--h-compact) - var(--h-control)) / 2 - 1px) 0; }
 }
 .dialog-status { flex: 1; min-width: 0; }
 .dialog .dialog-status .note { margin-block-start: 0; }

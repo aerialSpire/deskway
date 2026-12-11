@@ -3,7 +3,7 @@
 import { h } from '../dom.js';
 import { reducedMotion } from '../env.js';
 import { t } from '../i18n.js';
-import { dialogKeys } from './confirmation.js';
+import { dialogClose, dialogKeys } from './confirmation.js';
 import { isTextField, isTypingPlace } from './focus.js';
 
 // An error whose message is meant for the person, as opposed to one from the browser.
@@ -86,8 +86,9 @@ export function createDialogs(root, errorText) {
     return overlay;
   }
 
-  // `text` is a string or an element; each action is { label, primary, danger, disabled, run }.
-  function dialog(title, text, actions) {
+  // `text` is a string or an element; each action is { label, primary, danger, disabled, run }. The first one is
+  // the answer that changes nothing, and × gives it. `mustAnswer`: no such answer exists.
+  function dialog(title, text, actions, { mustAnswer = !actions.length } = {}) {
     const buttons = actions.filter(Boolean).map((a) => h('button', {
       class: ['btn compact', a.primary && 'primary', a.danger && 'danger'].filter(Boolean).join(' '),
       disabled: a.disabled,
@@ -97,6 +98,7 @@ export function createDialogs(root, errorText) {
       h('h2', {}, title),
       typeof text === 'string' ? h('p', {}, text) : text,
       buttons.length ? h('div', { class: 'dialog-actions' }, buttons) : null);
+    if (!mustAnswer) dialogClose(surface, () => buttons[0].click());
     dialogKeys(surface, { enter: null, escape: null });
     return openDialog(surface);
   }
@@ -110,6 +112,7 @@ export function createDialogs(root, errorText) {
   // `submit` returns { title, text } to show when done, a function that opens the dialog that
   // follows, or nothing to just close. onClose runs on dismissal, success, and replacement.
   function formDialog(title, intro, fields, submitLabel, submit, { onClose } = {}) {
+    const cancel = () => { closeDialogs(); afterClose(); };
     const error = h('div', { class: 'error', role: 'alert' });
     const go = h('button', { class: 'btn primary compact', type: 'submit' }, submitLabel);
     const form = h('form', {
@@ -137,8 +140,9 @@ export function createDialogs(root, errorText) {
     h('div', { class: 'fields' }, fields),
     error,
     h('div', { class: 'dialog-actions' },
-      h('button', { class: 'btn compact', type: 'button', onclick: () => { closeDialogs(); afterClose(); } }, t('common.cancel')),
+      h('button', { class: 'btn compact', type: 'button', onclick: cancel }, t('common.cancel')),
       go));
+    dialogClose(form, cancel);
     return openDialog(form, onClose);
   }
 

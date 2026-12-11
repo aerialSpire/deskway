@@ -5,7 +5,7 @@ import { t } from '../../../i18n.js';
 import { closeDropdown, dropdown } from '../../menu.js';
 import { holdToOpen } from '../../hold-menu.js';
 import { placeTip } from '../../tip.js';
-import { showDialog } from '../../confirmation.js';
+import { dialogClose, showDialog } from '../../confirmation.js';
 import { dragDivider } from '../../split-divider.js';
 import { sidebarDrop } from './drag.js';
 import { inlineRename } from './title.js';
@@ -132,6 +132,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
 
   nameField.oninput = () => { confirmName.disabled = !nameField.value.trim(); };
   $('group-name-cancel').onclick = () => nameDialog.close();
+  dialogClose(nameDialog, () => nameDialog.close());
   nameDialog.addEventListener('close', () => hitRegions());
 
   function editDirectory(group, run) {
@@ -149,6 +150,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
   }
 
   $('group-directory-cancel').onclick = () => directoryDialog.close();
+  dialogClose(directoryDialog, () => directoryDialog.close());
   directoryDialog.addEventListener('close', () => hitRegions());
 
   async function editGroup(operation, computer) {

@@ -613,7 +613,7 @@ test('the terminal picker confirms and closes only terminals offered by the host
   [['Close #1', true], ['Close #2', true], ['Close #6', true]]);
 
   await press(close(2));
-  assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(`${dialog} h2, ${dialog} p, ${dialog} button`)})]
+  assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(`${dialog} h2, ${dialog} p, ${dialog} .dialog-actions button`)})]
     .map((el) => el.textContent)`), ['Close #2?', 'The programs running in it will end.', 'Cancel', 'Close']);
   await page.until("getComputedStyle(document.querySelector('#dialog-root .overlay')).opacity === '1'", 'dialog ordered in');
   assert.deepEqual(await page.eval(`(() => {

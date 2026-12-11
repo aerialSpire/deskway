@@ -1,7 +1,7 @@
 import { byId as $, h, svg } from '../../../dom.js';
 import { ICONS } from '../../controls.js';
 import { appearanceOptions } from '../../../appearance.js';
-import { dialogKeys, showDialog } from '../../confirmation.js';
+import { dialogClose, dialogKeys, showDialog } from '../../confirmation.js';
 import { currentLang as lang, t } from '../../../i18n.js';
 import { SCROLLBACK_VALUES } from '../terminal-scrollback.js';
 import { MIN_TEXT_SIZE, MAX_TEXT_SIZE } from '../terminal-text-size.js';
@@ -111,6 +111,7 @@ export function shellSettings({ env, prefs, sidebar, preview, hitRegions, applyP
   const shippedName = 'Maple Mono';
   const closeSettings = () => settings.close();
   dialogKeys(settings, { enter: closeSettings, escape: closeSettings });
+  dialogClose(settings.querySelector('.dialog-head'), closeSettings);
 
   const historyPicker = settingsPicker($('history-label'), (lines) => { prefs().scrollback = lines; applyPreferences(); });
   const fontPicker = settingsPicker($('font-label'), (font) => { prefs().family = font; applyPreferences(); });

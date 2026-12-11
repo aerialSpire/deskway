@@ -273,11 +273,14 @@ test('the same terminal summaries appear in the tab strip and overflow hover car
   const summaries = () => page.eval(`Array.from($('tab-preview').querySelectorAll('[role=listitem]'), item =>
     ['.terminal-row-label', '.terminal-row-status-text', '.terminal-row-title', '.tag']
       .map(selector => item.querySelector(selector).textContent))`);
-  // Sample before the preview's deliberate hover delay has elapsed.
-  const pause = (ms) => page.eval(`new Promise(done => setTimeout(done, ${ms}))`);
+  // The page times the wait itself: a busy machine cannot make it look shorter or longer.
+  await page.eval(`window.previewWait = new Promise((done) => {
+    let from;
+    document.querySelector(${lit(tab)}).addEventListener('pointerover', () => { from = performance.now(); }, { once: true });
+    $('tab-preview').addEventListener('beforetoggle', () => done(performance.now() - from), { once: true });
+  }); true`);
   await hover(page, tab + ' .tab-title');
-  await pause(800);
-  assert.equal(await page.eval(visible), false, 'passing over a tab shows nothing');
+  assert.ok(await page.eval('previewWait') >= 1150, 'passing over a tab shows nothing');
   await page.until(visible, 'resting on a tab opens the summary');
   await hover(page, '#tabs [data-tab-id="3"] .tab-title');
   assert.deepEqual([await page.eval(visible), (await summaries())[0][0]], [true, 'Task 3'], 'the next tab takes over at once');

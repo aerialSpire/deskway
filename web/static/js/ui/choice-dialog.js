@@ -1,5 +1,5 @@
 import { h, svg } from '../dom.js';
-import { showDialog } from './confirmation.js';
+import { dialogClose, showDialog } from './confirmation.js';
 import { listRow } from './controls.js';
 import { keyedViews, setText, syncChildren } from './dom-update.js';
 import { closeDropdown } from './menu.js';
@@ -12,6 +12,7 @@ export function choiceDialog(root, { id, cancelLabel, signal }) {
     onclick: () => surface.close() }, cancelLabel);
   const surface = h('dialog', { id, class: 'dialog choice-dialog', 'aria-labelledby': title.id },
     h('header', {}, title, detail), list, h('footer', { class: 'dialog-actions' }, cancel));
+  dialogClose(surface, () => surface.close());
   root.append(surface);
   let readRows, resolve, answer;
   const views = keyedViews((id) => {

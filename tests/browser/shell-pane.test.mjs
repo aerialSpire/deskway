@@ -804,7 +804,7 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
     await mouseClick(button('title-mode'));
     assert.equal(await choose('title-mode', 'Current folder'), true);
     assert.equal((await saved()).titleMode, 'cwd');
-    await evalClick('settings-close');
+    await page.eval(`document.querySelector('#settings .dialog-close').click()`);
     assert.equal(await shownTitle(), '~\\repo');
 
     await edit();

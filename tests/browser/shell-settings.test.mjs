@@ -252,7 +252,7 @@ test('Native Shell settings', { timeout: 90000 }, async (t) => {
     await loadSettings('en', 640, 480);
     const close = () => page.eval(`new Promise((resolve) => {
       document.getElementById(${lit('settings')}).addEventListener(${lit('close')}, () => resolve(true), { once: true });
-      document.getElementById(${lit('settings-close')}).click();
+      document.querySelector(${lit('#settings .dialog-close')}).click();
     })`);
     await evalClick('gear');
     const read = await controlId();
@@ -366,7 +366,7 @@ test('Native Shell settings', { timeout: 90000 }, async (t) => {
         const dialog = document.querySelector('#settings');
         const rect = dialog.getBoundingClientRect();
         const list = document.querySelector('#shortcuts');
-        const close = document.querySelector('#settings-close').getBoundingClientRect();
+        const close = document.querySelector('#settings .dialog-close').getBoundingClientRect();
         return {
           width: rect.width, margins: [rect.left, rect.top, innerWidth - rect.right, innerHeight - rect.bottom],
           overflow: [dialog.scrollWidth - dialog.clientWidth, list.scrollWidth - list.clientWidth],
