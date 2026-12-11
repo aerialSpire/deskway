@@ -43,6 +43,8 @@ being verified, so it can try them as soon as that answer is applied.
 - Open **Connection details** from **Direct** or **Relay** in the toolbar. **Path** shows the route, and **Sending** reports whether the picture is waiting for the network. On a direct connection with a relay available, **Use the relay** reconnects through the relay for this session. **Choose the path automatically** restores automatic selection. **Measure bandwidth again** restarts the host’s bandwidth estimate where available while viewing the desktop.
 - **Clipboard** offers **Share the clipboard with this computer**. With sharing enabled, text and HTML can pass between devices. Pictures, files and text that needs a browser gesture can be fetched with **Get it here**. When the clipboard card offers **Paste**, select it to paste the local clipboard at the remote cursor. **Send files or images** puts a single picture on the remote clipboard. Other files also go to `Downloads/Deskway`.
 
+  When you control the computer you’re using, the browser and desktop use the same clipboard. Paste with the usual keyboard shortcut. The panel explains this and still offers **Send files or images**.
+
   ![The Clipboard panel, with a file to retrieve and a button to send files](images/clipboard-en.png)
 
 ### Session panel
@@ -59,7 +61,7 @@ In a session, use the button that names the current view or terminal to open the
 **Keyboard** opens the same on-screen keyboard in Desktop and Terminal. The quick row has modifier keys, **Esc**, **Tab**, **Shift+Tab**, **Ctrl+C**, a directional joystick and **Enter**. **Hide keyboard** collapses it to the bar. **Expand keyboard** opens the keys again. **Input method** uses the device’s own input method.
 
 - **Compose** edits text before sending. In Terminal, **Paste only** pastes the draft and **Send** pastes it and presses Enter. In Desktop, **Insert** sends the text without an Enter keystroke.
-- **Images** in Terminal uploads images to the computer’s image cache and pastes their paths. In Desktop, it pastes through the remote clipboard when clipboard sharing is available.
+- **Images** in Terminal uploads images to the computer’s image cache and pastes their paths. In Desktop, it pastes through the computer’s clipboard when you’re using that computer or clipboard sharing is enabled.
   If **Compose** is open in Terminal, the paths are inserted into the draft.
 - Terminal input awaiting acknowledgement from the computer shows **Sending…**. The Compose draft stays in the box until the paste is acknowledged.
 
@@ -129,7 +131,7 @@ In the terminal tool and in Deskway Shell, drag a terminal onto a group or betwe
 
 - Select a path in the output and open its context menu, or touch and hold a path. Choose **Preview**, **Download**, **Show in Files** or **Copy**. File actions depend on the resolved item. Web links have their own **Copy link** and, where supported, **Open on the computer** actions.
 - `deskway-send` is available in Deskway-managed terminals on Windows, macOS and Linux. Pass one or more file paths to it. The browser shows the filenames and **Save**, with **Preview** for a single supported file.
-- An OSC 52 clipboard write from terminal output shows **Terminal {id} requests to write to the clipboard** with a text preview. Choose **Copy** to approve writing to the browser device’s clipboard, or close the card. In the Deskway Shell window on the computer itself the text goes to its clipboard at once.
+- An OSC 52 write from a terminal on the computer you’re using goes straight to its clipboard. If the browser refuses the write, or the terminal is on another computer, **Terminal {id} requests to write to the clipboard** shows a text preview. Choose **Copy** to write it to the browser device’s clipboard, or close the card. In the local Deskway Shell window, the text goes straight to the clipboard.
 
 ### Files
 

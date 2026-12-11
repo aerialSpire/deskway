@@ -92,6 +92,10 @@ uses the native xterm controls and the Shell's context menu. The host Shell uses
 bridge and full replay. `ui/floating-bar.js` owns the reveal tab and the delay shared by
 the desktop toolbar and the portrait terminal title.
 
+The session and terminal tool use `terminal-offers.js` for live OSC 52 writes. If the device
+list marks the terminal's computer as `here`, it tries the browser clipboard immediately.
+If the write is refused or the terminal runs on another computer, it shows a Copy card.
+
 A unified peer composes the desktop and workspace handlers under one desk seat. The session
 retains the desk lease when capture is paused. A data-only browser takes a workspace slot.
 Both modes share workspace access, terminal channels, file jobs and content streams. The browser keeps the Files
@@ -720,7 +724,11 @@ size, and their full paths as text).
   picture sent through the picker goes only to the remote clipboard as PNG. The finished card
   offers **Paste** when the computer accepts input.
 - Sharing on or off is a setting of the computer, shown and changeable both in its panel and in
-  the session.
+  sessions from other devices. When the device list marks the session's computer as `here`,
+  the browser stops syncing and clears its clipboard offers. Both sides use the same system
+  clipboard, and the host setting stays as it is. The usual paste keys still go to the desktop.
+  **Images** puts a selected PNG on the computer's clipboard through the file channel and
+  sends the paste shortcut when the upload is acknowledged.
 
 The state machine (`Sync`), `RenderWait`, the format model and the `Native` trait live in
 `host/src/clipboard/`. Windows uses an owner window and a format listener in

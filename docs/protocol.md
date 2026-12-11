@@ -255,6 +255,10 @@ Get it here (host owns): browser -> cbreq{gen:7, format:"image"|"files", id, i?}
   channel's `cancel` for bytes already in transit); the host then gives the OS no data.
 - `clipshare{on}`: the host sends the setting when the channel opens and whenever it changes,
   including changes made in its panel. The browser requests a change with the same message.
+- If the device list marks the session's computer `here`, the browser leaves `clipshare` alone
+  and ignores clipboard announcements and requests. Desktop **Images** places a selected PNG
+  on the host's clipboard with a file-channel `put` of kind `image` without `gen`, then sends
+  the paste keys after `done`.
 - Paste keys are ordinary keys.
 
 ## Video, input, files
@@ -673,7 +677,9 @@ card offers Save to Photos alongside Save. Without a controller,
 the host drops the offer and shows a short notice in the bound local pane when available.
 
 The controller also recognizes live `OSC 52;c;<base64 UTF-8>` writes terminated by BEL or ST.
-A card previews the requested text. The controller writes it to the clipboard on a Copy tap.
+If the device list marks the terminal's computer `here`, the controller tries to write the
+text to its clipboard immediately. A refused write or a write from another computer shows a
+preview card. The controller writes the text to its clipboard on a Copy tap.
 Clipboard reads and requests in replay history are ignored.
 
 ## AI sessions
