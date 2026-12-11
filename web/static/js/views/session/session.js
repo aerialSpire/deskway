@@ -54,8 +54,9 @@ export class Session {
     this.content = view === 'desktop' ? this.desktop : this.workspace;
     this.keyboard = this.createKeyboard(this.content.keyboardSink());
     const buttons = this.desktop?.buttons ?? this.workspace.buttons;
-    for (const button of buttons) if (button && button !== this.osk.button) button.classList.add('desktop-tool');
-    this.toolbar = new Toolbar(this, buttons, this.desktop?.picture ?? [], this.workspace?.navigation);
+    for (const [name, button] of Object.entries(buttons)) if (button && name !== 'keyboard') button.classList.add('desktop-tool');
+    this.desktop?.picture.classList.add('desktop-tool');
+    this.toolbar = new Toolbar(this, { buttons, picture: this.desktop?.picture, view: this.workspace?.viewButton });
     const details = new ConnectionDetails(() => this.toolbar.closePanel(this.toolbar.routeButton), {
       relay: (on) => this.connection?.useRelay(on),
       reprobe: () => this.send({ t: Control.REPROBE }),
@@ -63,7 +64,7 @@ export class Session {
     this.toolbar.addPanel('connection', this.toolbar.routeButton, () => details.el);
     this.connectionStats = new ConnectionStats(() => this.content.statsMode, (sample) => {
       const { relayOnly, canRelay } = this.connection;
-      this.toolbar.route(sample.path.route, details.update({ ...sample, relayOnly, canRelay, reprobe: this.hasCap(CAPS.REPROBE) }));
+      this.toolbar.route(sample.path.route, details.update({ ...sample, relayOnly, canRelay, reprobe: this.hasCap(CAPS.REPROBE) }), sample.current.rtt);
     });
     this.toolbar.showAi(this.device);
     this.root = h('div', { class: 'session', 'data-view': view }, this.toolbar.el, this.toolbar.tab, this.stage,

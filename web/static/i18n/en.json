@@ -343,6 +343,8 @@
   "tb.clipLabelOnNew": "Clipboard, shared, something new to get from the remote computer",
   "tb.clipLabelOff": "Clipboard, not shared",
   "tb.full": "Full screen",
+  "tb.more": "More tools",
+  "tb.aiName": ": {name}",
   "tb.aiStarted": "{name} started controlling this computer",
   "tb.aiStopped": "{name} stopped controlling this computer",
   "tb.aiAlso": "{name} is also controlling this computer",

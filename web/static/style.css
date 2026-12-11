@@ -3,7 +3,7 @@
    is the standard.
    Only layout and the client's own pieces live here, every value a token. */
 
-.topbar { min-height: var(--h-control); display: flex; align-items: center; justify-content: space-between; gap: var(--s4); }
+.topbar > .title-row { min-height: var(--h-control); display: flex; align-items: center; justify-content: space-between; gap: var(--s4); }
 .brand { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--fs-subtitle); font-weight: 400; letter-spacing: .01em; }
 .brand > svg { flex: none; width: 1.2em; height: 1.125em; }
 
@@ -22,7 +22,7 @@
 .gauge.high .g-value { color: var(--danger); }
 .gauge.unavailable .g-value { color: var(--quiet); }
 .gauge.unavailable .g-track { background: var(--line); }
-.g-status, .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.g-status, .visually-hidden, .page:has(.window-caption) .heading h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .code {
   margin-top: var(--s3); font: 400 var(--fs-display)/var(--lh-title) var(--font-mono);
@@ -35,6 +35,12 @@
 
 .bar-btn > .bar-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name-btn > svg { flex: none; }
+.bar-person { display: none; }
+.bar-person > svg { display: block; width: var(--h-inline-icon); height: var(--h-inline-icon); }
+.name-btn[data-icon-only] > .bar-person { display: block; }
+.name-btn[data-icon-only] > :is(.bar-name, svg) { display: none; }
+/* Keep the account visible when its display name is clipped to nothing. */
+.topbar:not(.window-caption) .name-btn { min-inline-size: var(--h-compact); }
 
 html, body { height: 100%; }
 /* A page that scrolls keeps the same width as one that does not: the top bar never moves. */
@@ -60,8 +66,99 @@ html[data-own-launch] #own-launch {
 }
 .own-launch-status { color: var(--dark-quiet); font-size: var(--fs-small); }
 
+/* The installed window's caption area is bounded by the browser's system controls. */
+:root {
+  --caption-end: calc(100% - var(--overlay-x) - var(--overlay-width));
+  --caption-bottom: calc(var(--overlay-y) + var(--overlay-height));
+  --caption-height: max(var(--h-compact), var(--overlay-height));
+  --caption-tail: max(0px, calc(var(--h-compact) + 2 * var(--s1) - var(--caption-height)));
+  --caption-size: calc(var(--overlay-y) + var(--caption-height) + var(--caption-tail));
+}
+.window-caption.window-caption {
+  height: var(--caption-size);
+  padding: var(--overlay-y) max(var(--s2), calc(var(--caption-end) + var(--s2)))
+    var(--caption-tail) calc(var(--overlay-x) + var(--s3));
+}
+:is(.caption-drag, .terminal-tool[data-layout="portrait"][data-tab-style="window"] .page-bar) { -webkit-app-region: drag; app-region: drag; }
+:is(.caption-drag, .terminal-tool[data-layout="portrait"][data-tab-style="window"] .page-bar) :is(button, input, .dropdown, .tab-rail, [role="menu"]) {
+  -webkit-app-region: no-drag; app-region: no-drag;
+}
+.caption-space, .shell-caption-line { display: none; }
+[data-folded] { display: none !important; }
+.caption-drag .caption-space { display: block; flex: 1 0 40px; align-self: stretch; }
+/* The spectrum of the pane dividers flows along the view's top edge, below the system buttons. Its light
+   rises and ends before the strip the browser draws. Only transforms move, so it costs no repaint. */
+.window-caption:not([data-mac], [data-mac] *) > .shell-caption-line {
+  --caption-period: 420px;
+  position: absolute; display: block; pointer-events: none; inset-inline-end: 0;
+  inset-block: var(--caption-bottom) 1px;
+  width: min(100%, calc(var(--caption-end) + 300px));
+  mask: linear-gradient(to right, transparent, color-mix(in srgb, var(--shell-black) 8%, transparent) 12%, color-mix(in srgb, var(--shell-black) 45%, transparent) 32%, var(--shell-black) 56%, var(--shell-black) 84%, color-mix(in srgb, var(--shell-black) 40%, transparent) 94%, transparent);
+}
+.shell-caption-line > span { position: absolute; inset: 0; overflow: hidden; }
+.shell-caption-line > span::before {
+  content: ""; position: absolute; inset-block: 0; inset-inline-start: calc(-1 * var(--caption-period));
+  width: calc(100% + var(--caption-period));
+  background: repeating-linear-gradient(90deg, var(--shell-spectrum-rose) 0,
+    var(--shell-spectrum-amber) calc(var(--caption-period) * .2),
+    var(--shell-spectrum-mint) calc(var(--caption-period) * .4),
+    var(--shell-spectrum-sky) calc(var(--caption-period) * .6),
+    var(--shell-spectrum-violet) calc(var(--caption-period) * .8), var(--shell-spectrum-rose) var(--caption-period));
+  animation: shell-caption-flow 24s linear infinite paused; will-change: transform;
+}
+.shell-caption-line > .line { inset-block-start: auto; height: 2px; opacity: .85; }
+.shell-caption-line > .glow {
+  opacity: .78;
+  mask: linear-gradient(to top, var(--shell-black) 10%, color-mix(in srgb, var(--shell-black) 66%, transparent) 30%, color-mix(in srgb, var(--shell-black) 34%, transparent) 52%, color-mix(in srgb, var(--shell-black) 12%, transparent) 76%, transparent);
+}
+:root[data-theme="dark"] .shell-caption-line > .line { opacity: .7; }
+:root[data-theme="dark"] .shell-caption-line > .glow { opacity: .62; }
+[data-window-focused] .shell-caption-line > span::before { animation-play-state: running; }
+@keyframes shell-caption-flow { to { transform: translateX(var(--caption-period)); } }
+@media (prefers-reduced-motion: reduce) {
+  .shell-caption-line > span::before { animation: none; }
+}
+
+/* The caption stays above one scrolling view. */
+html:has(.topbar.window-caption) { scrollbar-gutter: auto; overflow: hidden; background: var(--frame); }
+body:has(.topbar.window-caption) { background: var(--frame); }
+#app:has(.topbar.window-caption) { position: fixed; inset: var(--caption-size) 1px 1px; }
+.page:has(.window-caption) {
+  height: 100%; max-width: none; padding-block-start: var(--s4);
+  padding-inline: max(var(--page-gutter), calc((100% - var(--page-width)) / 2 + var(--page-gutter)));
+  overflow: auto; scrollbar-gutter: stable; border-radius: var(--r-box); background: var(--ground);
+}
+.topbar.window-caption {
+  position: fixed; z-index: 23; inset: 0 0 auto;
+  background: var(--frame);
+}
+.window-caption > .title-row { height: 100%; min-height: 0; }
+.caption-drag .title-row, .title-row.caption-drag {
+  display: flex; align-items: center; gap: var(--s1); justify-content: flex-start; white-space: nowrap;
+  --btn-h: var(--h-compact); --btn-pad: var(--s2); --btn-fs: var(--fs-caption);
+}
+.caption-drag .title-row > *, .title-row.caption-drag > * { flex: none; }
+.caption-drag .title-row > .caption-space, .title-row.caption-drag > .caption-space { flex: 1 0 40px; }
+.topbar:not(.window-caption) :is(.caption-back, .caption-page-name) { display: none; }
+.topbar.window-caption .topbar-end { display: contents; }
+.topbar.window-caption .topbar-end > * { flex: none; }
+.topbar.window-caption .terminal-tool-entry { order: -1; }
+.topbar.window-caption .title-row > :is(.brand, .caption-back, .caption-page-name) { order: -2; }
+.topbar.window-caption .brand { font-size: var(--fs-body); margin-inline-end: var(--s1); }
+.topbar.window-caption .caption-back { max-inline-size: min(24vw, 15em); }
+.topbar.window-caption .caption-back[data-short-name] { flex: 0 1 auto; min-width: 0; }
+.caption-back > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.caption-back > svg { width: var(--s2); height: var(--s3); flex: none; }
+.caption-page-name { max-inline-size: 16em; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-small); padding-inline: var(--s2); }
+.topbar.window-caption .name-btn .bar-name { max-inline-size: 14em; }
+.page:has(.window-caption) .page-head { position: static; padding-block: 0; border: 0; box-shadow: none; }
+.page:has(.window-caption) .heading { margin: 0; }
+.page:has(.window-caption) .heading:not(:has(.heading-end, .heading-row > :nth-child(2))) { height: 0; }
+.page:has(.window-caption) h1 .title-back { visibility: hidden; }
+
 /* ---- Pages: a top bar, the title, the content, top aligned ---- */
-.page { --page-gutter: var(--s8); max-width: 1280px; margin: 0 auto; padding: var(--s6) var(--page-gutter) var(--s12); }
+#app { --page-width: 1280px; }
+.page { --page-gutter: var(--s8); max-width: var(--page-width); margin: 0 auto; padding: var(--s6) var(--page-gutter) var(--s12); }
 .page-head {
   position: sticky; top: 0; z-index: 22; background: var(--ground);
   margin-inline: calc(-1 * var(--page-gutter)); padding-inline: var(--page-gutter);
@@ -364,7 +461,7 @@ html[data-own-launch] #own-launch {
 .terminal-stage { touch-action: pan-y; background: var(--terminal-screen); }
 .terminal-surface { position: absolute; inset: 0; display: flex; flex-direction: column; margin: var(--s2); overflow: hidden; font-size: var(--fs-body); }
 
-.session.files-session > .toolbar {
+.session.files-session:not([data-window-title]) > .toolbar {
   position: relative; top: auto; left: auto; align-self: center; margin-top: var(--s2);
   visibility: visible; transform: none;
 }
@@ -560,12 +657,28 @@ html[data-own-launch] #own-launch {
 .toolbar-tab.ai { width: auto; max-width: 70vw; height: auto; min-height: var(--s4); padding: var(--s1) var(--s3); background: var(--accent-on-dark); color: var(--dark-ink); font-size: var(--fs-caption); line-height: var(--lh-title); }
 .toolbar-tab .tab-ai { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 :where(:root:not([data-touch])) .toolbar-tab.ai:hover { background: var(--accent-on-dark); filter: brightness(1.08); }
-/* All in one row, never wrapped: the computer's name gives way first. */
+.session[data-window-title] { background: var(--frame); }
+.session[data-window-title] > :is(.stage, .files-surface) { margin: 0 1px 1px; border-radius: var(--r-box); width: auto; }
+.session[data-window-title] .toolbar {
+  position: relative; top: auto; left: auto; transform: none; transition: none; visibility: visible;
+  width: auto; max-width: none; padding: 0; border: 0; border-radius: 0; background: var(--frame); box-shadow: none;
+}
+.session[data-window-title] .tool-second { padding-inline: var(--s3) var(--s2); min-height: calc(var(--h-compact) + 2 * var(--s1)); }
+.session[data-window-title] .tool.end { --btn-face: var(--frame); }
+.session:not([data-window-title]) :is(.tool-name > svg, .tool-latency) { display: none; }
+.session[data-window-title] .stage .stack { --stack-top: var(--s1); --stack-origin: var(--toolbar-bottom); }
+.session[data-window-title] .toolbar-tab { display: none; }
+.tool-sending { position: absolute; inset-block-start: calc(100% + var(--s1)); inset-inline-start: var(--s2); }
+.tool-more { position: relative; }
+.tool-more > .dot { position: absolute; inset: var(--s1) var(--s1) auto auto; }
+.tool-marks { display: inline-flex; align-items: center; gap: var(--s1); margin-inline-start: auto; }
+.tool-ai-caption { white-space: nowrap; }
+.tool-ai-caption > span:last-child { margin-inline-start: calc(-1 * var(--s1)); }
+.tool-latency { font-variant-numeric: tabular-nums; }
+.tool[data-dot-only] { min-width: var(--s5); --btn-pad: var(--s1); }
+
+/* Rows stay on one line while the toolbar measures which controls fit. */
 .tool-main { display: flex; align-items: center; gap: var(--s1); min-width: 0; }
-.tool-group, .tool-picture { display: contents; }
-.tool-status { display: flex; align-items: center; gap: var(--s1); white-space: nowrap; }
-/* The row does not fit (toolbar.js fit): the buttons' words in the small size. */
-.toolbar.small .tool-group { --btn-pad: var(--s2); --btn-fs: var(--fs-mini); }
 /* Who else controls the computer, along the bar's bottom. */
 .tool-ai {
   display: flex; align-items: center; justify-content: center; gap: var(--s2); min-width: 0; margin: var(--s1) calc(-1 * var(--s1)) calc(-1 * var(--s1));
@@ -574,10 +687,11 @@ html[data-own-launch] #own-launch {
 .tool-ai[hidden] { display: none; }
 .tool-ai > .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tool { min-width: var(--btn-h); white-space: nowrap; }
-.tool-sep { flex: none; width: 1px; height: calc(var(--btn-h) - var(--s3)); margin: 0 var(--s1); background: var(--line-strong); }
-.tool-name { flex: 0 1 auto; height: var(--btn-h); display: inline-flex; align-items: center; min-width: 0; padding: 0 var(--s2); font-size: var(--fs-small); font-weight: 400; white-space: nowrap; }
+.tool-name { flex: none; height: var(--btn-h); display: inline-flex; align-items: center; gap: var(--s1); padding-inline: var(--s1); font-size: var(--fs-small); font-weight: 400; white-space: nowrap; }
+.tool-name > svg { flex: none; width: var(--s4); height: var(--s4); }
+.tool-main > .tool-name[data-short-name] { flex: 0 1 auto; min-width: 0; }
 .tool-name-text { min-width: 0; max-width: 16em; overflow: hidden; text-overflow: ellipsis; }
-.tool-main > :not(.tool-name), .tool-group > .tool { flex: none; }
+.tool-main > :not(.tool-name, .caption-space) { flex: none; }
 .tool-count { margin-left: var(--s1); font-size: var(--fs-caption); opacity: .7; font-variant-numeric: tabular-nums; }
 /* The clipboard's state dot in line after its word */
 .tool-clip-label { display: inline-flex; align-items: center; gap: var(--s1); white-space: nowrap; }
@@ -585,18 +699,8 @@ html[data-own-launch] #own-launch {
   display: inline-block; vertical-align: middle; margin-left: var(--s1); min-width: var(--s4); height: var(--s4); padding: 0 var(--s1);
   border-radius: var(--r-box); background: var(--accent); color: var(--on-accent); font-size: var(--fs-caption); line-height: var(--lh-tight); text-align: center;
 }
-/* Stacked (toolbar.js fit: a portrait window, or a row that does not fit even in the small size):
-   who and how first, with Disconnect; the buttons wrap beneath them, stretched to fill each row. */
-.toolbar.stacked { width: calc(100vw - var(--s3)); }
-.toolbar.stacked .tool-main { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; grid-template-areas: "name status picture end" "tools tools tools tools"; row-gap: var(--s1); column-gap: var(--s2); }
-.toolbar.stacked .tool-main > .tool-name { grid-area: name; }
-.toolbar.stacked .tool-name-text { max-width: none; }
-.toolbar.stacked .tool-main > .tool-status { grid-area: status; }
-.toolbar.stacked .tool-main > .tool-picture { grid-area: picture; display: flex; gap: var(--s1); }
-.toolbar.stacked .tool-main > .tool.end { grid-area: end; }
-.toolbar.stacked .tool-main > .tool-sep { display: none; }
-.toolbar.stacked .tool-group { grid-area: tools; display: flex; flex-wrap: wrap; gap: var(--s1); --btn-pad: calc(var(--s1) * 1.5); --btn-fs: var(--fs-mini); }
-.toolbar.stacked .tool-group > .tool { flex: 1 0 auto; }
+.session:not([data-window-title]) .toolbar.stacked { width: calc(100vw - var(--s3)); }
+.session:not([data-window-title]) .tool-second { margin-block-start: var(--s1); --btn-pad: var(--s2); --btn-fs: var(--fs-mini); }
 
 /* Floating panels share the toolbar measurement with the session stack. */
 .panels {
@@ -763,8 +867,7 @@ html[data-own-launch] #own-launch {
 
 .desktop-surface { position: absolute; inset: 0; }
 .session:not([data-view="desktop"]) .desktop-tool,
-.session:not([data-view="desktop"]) .mousepad,
-.session:not([data-view="desktop"]) .tool-picture { display: none; }
+.session:not([data-view="desktop"]) .mousepad { display: none; }
 .terminal-group-list { display: grid; gap: var(--s3); }
 .terminal-row-menus { display: contents; }
 .terminal-group-header { cursor: pointer; }
@@ -782,24 +885,9 @@ html[data-own-launch] #own-launch {
 .terminal-tools .stepper { margin-inline-start: auto; }
 .terminal-tool-entry { gap: var(--s2); white-space: nowrap; }
 .terminal-tool-entry .chrome-icon { width: var(--h-inline-icon); height: var(--h-inline-icon); }
-@media (orientation: portrait) { .terminal-tool-entry > span { display: none; } }
+@media (orientation: portrait) { .topbar:not(.window-caption) .terminal-tool-entry > span { display: none; } }
 
-@media (display-mode: window-controls-overlay) {
-  .topbar {
-    padding-inline-start: max(0px, calc(var(--overlay-x) - (100vw - 100%) / 2));
-    padding-inline-end: max(0px, calc(100vw - var(--overlay-x) - var(--overlay-width) - (100vw - 100%) / 2));
-    -webkit-app-region: drag; app-region: drag;
-  }
-  .topbar-end { -webkit-app-region: no-drag; app-region: no-drag; }
-  .session { --caption-strip: ""; }
-  .session > :is(.toolbar, .toolbar-tab) {
-    top: calc(var(--overlay-height) + var(--overlay-y));
-    -webkit-app-region: no-drag; app-region: no-drag;
-  }
-  .session.files-session > .toolbar { top: auto; margin-block-start: var(--overlay-height); }
-}
-
-:is(.session, .terminal-tool[data-portrait-view="terminal"]:not(:has(> .terminal-portrait-title.shown, .shell-files:not([hidden]))))::before {
+.terminal-tool[data-portrait-view="terminal"]:not(:has(> .terminal-portrait-title.shown, .shell-files:not([hidden])))::before {
   content: var(--caption-strip, none); position: absolute; z-index: 10;
   inset: var(--overlay-y) auto auto var(--overlay-x);
   width: var(--overlay-width); height: var(--overlay-height);
@@ -943,17 +1031,12 @@ html[data-own-launch] #own-launch {
 
 .terminal-tool[data-layout="portrait"][data-tab-style="window"] {
   --caption-strip: "";
-  --caption-bottom: calc(var(--overlay-y) + var(--overlay-height));
 }
 .terminal-tool[data-layout="portrait"][data-tab-style="window"] .page-bar {
   --h-control: var(--h-compact);
   min-height: var(--overlay-height); margin-block-start: var(--overlay-y);
   padding-left: calc(var(--overlay-x) + var(--s1));
-  padding-right: calc(100% - var(--overlay-x) - var(--overlay-width) + var(--s1));
-  -webkit-app-region: drag; app-region: drag;
-}
-.terminal-tool[data-layout="portrait"][data-tab-style="window"] .page-bar :is(button, input, .dropdown, [role="menu"]) {
-  -webkit-app-region: no-drag; app-region: no-drag;
+  padding-right: calc(var(--caption-end) + var(--s1));
 }
 .terminal-tool[data-layout="portrait"][data-tab-style="window"] .shell-files { border: 0; }
 .terminal-tool[data-tab-style="window"] .terminal-portrait-identity {

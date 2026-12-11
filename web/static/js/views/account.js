@@ -21,10 +21,12 @@ import { settingRow } from '../ui/controls.js';
 // The name in the top bar opens the account's places: its page, its devices, and for the admin
 // Members and Relays.
 export function accountMenu() {
-  const button = h('button', { class: 'btn text bar-btn name-btn' },
-    h('span', { class: 'bar-name' }, state.me.display), svg(ICONS.chevron));
-  return dropdown('account', button, (item) => {
+  const button = h('button', { class: 'btn text bar-btn name-btn', 'aria-label': state.me.display },
+    h('span', { class: 'bar-person' }, svg(ICONS.person)), h('span', { class: 'bar-name' }, state.me.display), svg(ICONS.chevron));
+  let extras = () => [];
+  const menu = dropdown('account', button, (item, submenu) => {
     const install = installItem(item);
+    const controls = extras(item, submenu);
     return [
       h('div', { class: 'menu-head' }, state.me.display, h('span', {}, t('account.signsInAs', { name: state.me.user }))),
       item(t('account.title'), () => navigate('account')),
@@ -34,12 +36,14 @@ export function accountMenu() {
       state.me.admin && h('div', { class: 'menu-label' }, t('menu.admin')),
       state.me.admin && item(t('members.title'), () => navigate('members')),
       state.me.admin && !state.me.local_mode && item(t('relays.title'), () => navigate('relays')),
+      controls.length ? menuSeparator() : null, ...controls,
       install && menuSeparator(), install,
       menuSeparator(),
       item(t('menu.licenses'), () => window.open('/legal/THIRD-PARTY-NOTICES.txt', '_blank', 'noopener')),
       item(t('menu.signOut'), () => signOut()),
     ];
-  }).el;
+  });
+  return { ...menu, button, setExtras(build) { extras = build; } };
 }
 
 // Installing Deskway, decided by what the browser offers, never by which device it is

@@ -36,8 +36,9 @@ export class Desktop {
     s.stack.append(this.lockNote);
     (s.desktopStage ?? s.stage).prepend(s.video.el, this.sound.el, s.pointer.img, s.video.note);
     (s.desktopStage ?? s.stage).setAttribute('data-drop', t('session.drop'));
-    this.buttons = [s.displays.button, s.touch.modeBtn, s.mousePad.button, s.osk.button, s.pointer.lockBtn, s.clip.ui.button, this.sound.button];
-    this.picture = [s.video.pictureButton()];
+    this.buttons = { screen: s.displays.button, touch: s.touch.modeBtn, mouse: s.mousePad.button,
+      keyboard: s.osk.button, pointer: s.pointer.lockBtn, clipboard: s.clip.ui.button, sound: this.sound.button };
+    this.picture = s.video.pictureButton();
     this.waiting = 'session.waitingPicture';
   }
 

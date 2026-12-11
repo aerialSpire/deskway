@@ -51,7 +51,6 @@ export class DataView {
       class: 'picker', 'data-session-view': '', 'aria-expanded': 'false',
       onclick: () => s.toolbar.togglePanel('views'),
     }, this.viewText, svg(ICONS.chevron));
-    this.navigation = [this.viewButton];
   }
 
   get terminalFiles() {

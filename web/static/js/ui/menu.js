@@ -27,19 +27,19 @@ export function dropdown(key, button, items, {
   const menu = h('div', { class: classes.filter(Boolean).join(' '),
     role: 'menu', hidden: true, popover: topLayer ? 'manual' : null });
   const wrap = button ? h('div', { class: 'dropdown' }, button, menu) : menu;
-  const entry = (label, run, { danger = false, disabled = false, checked = null, lang = null, hint, leading } = {}) => h('button', {
+  const entry = (label, run, { danger = false, disabled = false, checked = null, pressed = null, lang = null, hint, leading } = {}) => h('button', {
     class: danger ? 'menu-item danger' : 'menu-item',
     type: 'button',
-    role: checked === null ? 'menuitem' : 'menuitemradio',
+    role: pressed !== null ? 'menuitemcheckbox' : checked === null ? 'menuitem' : 'menuitemradio',
     'data-keyboard-focus': keyboard,
-    'aria-checked': checked === null ? null : String(checked),
+    'aria-checked': (pressed ?? checked) === null ? null : String(pressed ?? checked),
     lang,
     disabled,
     onclick: () => {
       close();
       run();
     },
-  }, leading, h('span', {}, label), checked ? svg(ICONS.check) : null, hint);
+  }, leading, h('span', {}, label), (pressed ?? checked) ? svg(ICONS.check) : null, hint);
 
   let branch, restoreTrigger;
   function placeBranch() {

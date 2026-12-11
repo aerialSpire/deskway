@@ -32,7 +32,7 @@ export class TerminalView extends TouchTerminal {
       },
     });
     this.s = s;
-    this.buttons = [s.osk.button];
+    this.buttons = { keyboard: s.osk.button };
     this.attachment = new TerminalStream({
       workspace: () => s.control, connected: () => s.connected,
       wanted: () => !s.workspace?.choosingTerminal && (s.currentView === 'terminal'

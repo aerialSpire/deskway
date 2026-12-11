@@ -2,7 +2,7 @@ import { $app } from '../page-roots.js';
 import { byId as $, copyText, h, svg, visibleArea } from '../dom.js';
 import { computerIcon, ICONS, spinner } from '../ui/controls.js';
 import { choiceDialog } from '../ui/choice-dialog.js';
-import { CONTROLLER_MAC, orientation, singleWindowApp, standalone, store, tabStore, windowControlsOverlay } from '../env.js';
+import { CONTROLLER_MAC, singleWindowApp, standalone, store, windowControlsOverlay } from '../env.js';
 import { gotIt, nameDialog } from '../views/page-dialogs.js';
 import { t } from '../i18n.js';
 import { observeDevices, ownWindowHistory, setView, state } from '../state.js';
@@ -18,6 +18,7 @@ import { endTerminalQuestion, shellView, takeQuestion } from '../ui/terminal/she
 import { alignTabs } from '../ui/terminal/shell/tabs.js';
 import { terminalNumber, terminalTitle } from '../ui/terminal/shell/card.js';
 import { menuSeparator } from '../ui/menu.js';
+import { captionLine, followCaptionFocus, labelLayoutSwitch, windowLayout } from '../ui/window-title.js';
 import { noDesktop } from '../views/common.js';
 import { Computers } from './computers.js';
 import { firstLayout, sidebarScope, terminalTargets } from './layout.js';
@@ -29,8 +30,6 @@ import { portraitPages } from './portrait/page.js';
 
 let mounted;
 const guard = 'terminal-tool';
-const layoutKey = 'deskway.terminals.layout';
-const layoutIcons = { landscape: ICONS.layoutLandscape, portrait: ICONS.layoutPortrait };
 const reserved = /^(?:Ctrl\+(?:Tab|Digit[0-9]|Equal|Minus|Shift\+(?:Tab|Key[BCTW]|PageUp|PageDown))|Meta\+(?:Digit[0-9]|Key[DTW]|Equal|Minus|Comma|Shift\+(?:BracketLeft|BracketRight|KeyD))|Alt\+(?:ArrowLeft|ArrowRight|F4|Meta\+KeyW))$/;
 
 function closeTool() {
@@ -89,35 +88,27 @@ export function mountTerminals({ account, observe, deps }) {
     source.retain(ids);
   }
   const root = h('div', { class: 'terminal-tool', 'data-terminal-tool': '' });
-  // A window opened with an opener can inherit its session storage. Only a returning tool uses it.
-  const savedLayout = (sameWindowEntry() || history.state?.deskway === guard) && tabStore.get(layoutKey);
-  root.dataset.layout = savedLayout === 'portrait' || savedLayout === 'landscape' ? savedLayout : orientation();
-  const toolLayout = () => root.dataset.layout;
+  const layout = windowLayout(root, 'deskway.terminals.layout', {
+    returning: sameWindowEntry() || history.state?.deskway === guard,
+    change: layoutChanged,
+  });
+  const toolLayout = layout.get;
   const isPortrait = () => toolLayout() === 'portrait';
-  tabStore.set(layoutKey, toolLayout());
-  if (CONTROLLER_MAC) root.dataset.mac = '';
+  followCaptionFocus(root, signal);
   $app.replaceChildren(root);
   const brand = h('div', { class: 'shell-brand' }, svg(ICONS.mark), 'Deskway');
   const dragSpace = h('span', { class: 'shell-drag-space', 'aria-hidden': 'true' });
-  const captionLine = h('span', { class: 'shell-caption-line', 'aria-hidden': 'true' },
-    h('span', { class: 'glow' }), h('span', { class: 'line' }));
-  const titleBar = h('header', { class: 'hbar' }, brand, dragSpace, captionLine);
+  const caption = captionLine();
+  const titleBar = h('header', { class: 'hbar' }, brand, dragSpace, caption);
   root.append(titleBar);
-  const flip = () => selectLayout(isPortrait() ? 'landscape' : 'portrait');
-  const landscapeSwitch = h('button', { class: 'btn icon compact', type: 'button', 'data-layout-switch': '', onclick: flip });
-  const portraitSwitch = h('button', { class: 'btn text icon plain capsule', type: 'button', 'data-layout-switch': '', onclick: flip });
+  const landscapeSwitch = h('button', { class: 'btn icon compact', type: 'button', 'data-layout-switch': '', onclick: layout.flip });
+  const portraitSwitch = h('button', { class: 'btn text icon plain capsule', type: 'button', 'data-layout-switch': '', onclick: layout.flip });
   function labelSwitches() {
-    const next = isPortrait() ? 'landscape' : 'portrait';
-    const label = t('terminal.layout.switch.' + next);
-    for (const button of [landscapeSwitch, portraitSwitch]) {
-      button.replaceChildren(svg(layoutIcons[next]));
-      button.setAttribute('aria-label', label);
-      button.title = label;
-    }
+    for (const button of [landscapeSwitch, portraitSwitch]) labelLayoutSwitch(button, toolLayout());
   }
   labelSwitches();
-  const settings = terminalSettings({ source, layout: toolLayout, selectLayout });
-  shellView({ bar: titleBar, afterTabs: dragSpace, afterSettings: captionLine,
+  const settings = terminalSettings({ source, layout: toolLayout, selectLayout: layout.select });
+  shellView({ bar: titleBar, afterTabs: dragSpace, afterSettings: caption,
     settingsRows: settings.rows, settingsWarnings: { before: settings.warnings }, root });
   $('gear').before(landscapeSwitch);
   const getComputer = (id) => source.computers.find((computer) => computer.id === id);
@@ -172,12 +163,10 @@ export function mountTerminals({ account, observe, deps }) {
   const sidebar = $('group-sidebar');
   const align = () => alignTabs(rail, sidebar, windowControlsOverlay.matches);
   const chrome = { close: closeTool, hitRegions: align };
-  const focusStyle = () => root.toggleAttribute('data-window-focused', document.hasFocus());
-  focusStyle();
-  window.addEventListener('focus', focusStyle, { signal });
-  window.addEventListener('blur', focusStyle, { signal });
   const titleStyle = () => {
     root.dataset.tabStyle = windowControlsOverlay.matches ? 'window' : 'capsule';
+    titleBar.classList.toggle('window-caption', windowControlsOverlay.matches);
+    titleBar.classList.toggle('caption-drag', windowControlsOverlay.matches);
     align();
   };
   titleStyle();
@@ -326,11 +315,8 @@ export function mountTerminals({ account, observe, deps }) {
     align();
   }
 
-  function selectLayout(next) {
-    if (next === toolLayout()) return;
+  function layoutChanged() {
     const fromSwitch = document.activeElement?.matches('[data-layout-switch]');
-    root.dataset.layout = next;
-    tabStore.set(layoutKey, next);
     labelSwitches();
     settings.layoutChanged();
     files.layoutChanged();

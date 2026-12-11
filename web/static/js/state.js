@@ -47,6 +47,7 @@ export function registerPage(name, draw, leave) { pages[name] = { draw, leave };
 const pageEntry = (view, id) => ({ deskway: 'page', view, id, user: state.me?.user,
   ...(history.state?.sameWindow && { sameWindow: true }) });
 const isPageEntry = (entry) => entry?.deskway === 'page';
+const scrollPageToTop = () => (document.querySelector('#app > .page:has(.topbar.window-caption)') ?? window).scrollTo(0, 0);
 
 function replacePage(view, id, back) {
   const entry = pageEntry(view, id);
@@ -61,14 +62,14 @@ export function navigate(view, id = null) {
     history.pushState({ ...pageEntry(view, id), back: true }, '');
   }
   setView(view, id);
-  window.scrollTo(0, 0);
+  scrollPageToTop();
 }
 
 export function backTo(view, id = null) {
   if (isPageEntry(history.state) && history.state.back) history.back();
   else {
     setView(view, id);
-    window.scrollTo(0, 0);
+    scrollPageToTop();
   }
 }
 

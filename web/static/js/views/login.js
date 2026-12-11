@@ -141,7 +141,7 @@ export function showLogin(message) {
     const again = $app.querySelector('.login input');
     if (again) again.value = typed;
   };
-  $app.replaceChildren(h('div', { class: 'page single' }, topbar(null, { redraw }), pageHeading(t('login.title')), form));
+  $app.replaceChildren(h('div', { class: 'page single' }, topbar(null, { redraw, title: t('login.title') }), pageHeading(t('login.title')), form));
   finishOwnLaunch(() => user.focus());
   return error;
 }
@@ -149,7 +149,7 @@ export function showLogin(message) {
 export function showUnreachable(expected) {
   setView('unreachable');
   const redraw = () => $app.replaceChildren(h('div', { class: 'page single' },
-    topbar(null, { redraw }), pageHeading(t('unreach.title')),
+    topbar(null, { redraw, title: t('unreach.title') }), pageHeading(t('unreach.title')),
     h('p', { class: 'lead' }, t('unreach.text')),
     h('div', { class: 'actions-row' }, h('button', { class: 'btn primary', onclick: () => location.reload() }, t('common.retry')))));
   redraw();

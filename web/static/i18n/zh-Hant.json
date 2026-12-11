@@ -343,6 +343,8 @@
   "tb.clipLabelOnNew": "剪貼簿，共用中，遠端有新內容可取",
   "tb.clipLabelOff": "剪貼簿，未共用",
   "tb.full": "全螢幕",
+  "tb.more": "更多工具",
+  "tb.aiName": "：{name}",
   "tb.aiStarted": "{name} 開始控制這台電腦",
   "tb.aiStopped": "{name} 已停止控制這台電腦",
   "tb.aiAlso": "{name} 也在控制這台電腦",

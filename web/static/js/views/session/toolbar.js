@@ -1,27 +1,19 @@
-// The session's toolbar: it floats above the screen and stays out of the way (a small tab at
-// the top brings it down), shows how the connection goes, opens the panels under it, and
-// switches full screen.
-//
-// Each button fits its label on one line. A wide window keeps everything in one row, making
-// the buttons smaller when needed. A narrow one puts the buttons beneath the connection and
-// lets them wrap into further rows. An AI client using the computer appears along the bottom.
-//
-// `picture`: the controls of the picture itself (Sharp / Smooth), by the connection status
-// rather than among the input buttons: in a narrow window those fill their own row.
-//
-// Public surface: el, tab, panels, panelKind, isFull,
-// setRemoteAvailable(ready), addPanel(kind, button, build), togglePanel(kind), closePanel(focus), refreshPanel(kind), placePanels(),
-// show(), hide(), hideSoon(ms), fit(), route(kind, hasDetails), toggleFullscreen(), showAi(device), bind(), destroy().
+// One set of session controls, docked beneath the system caption or floating over the picture.
 import { $dialogs } from '../../page-roots.js';
 import { h, svg } from '../../dom.js';
-import { ICONS } from '../../ui/controls.js';
+import { computerIcon, ICONS } from '../../ui/controls.js';
 import { aiUsing } from '../common.js';
-import { t } from '../../i18n.js';
+import { currentLang, t } from '../../i18n.js';
 import { FloatingBar } from '../../ui/floating-bar.js';
 import { toolButton } from '../../ui/tool-button.js';
 
+import { orientation, windowControlsOverlay } from '../../env.js';
+import { dropdown } from '../../ui/menu.js';
+import { setText, syncChildLists } from '../../ui/dom-update.js';
+import { dragSpace, fitRow, fold, followCaptionFocus, labelLayoutSwitch, watchRows, windowLayout, windowTitle } from '../../ui/window-title.js';
+
 export class Toolbar {
-  constructor(s, buttons, picture, navigation = []) {
+  constructor(s, { buttons = {}, picture, view } = {}) {
     this.s = s;
     this.panelKind = null;
     this.isFull = false;
@@ -29,32 +21,39 @@ export class Toolbar {
     this.openPanelHooks = {};
     this.buttons = {};
     this.routeText = h('span', {}, t('route.connecting'));
+    this.latency = h('span', { class: 'tool-latency', hidden: true });
     this.routeDot = h('span', { class: 'dot', 'aria-hidden': 'true' });
-    // An SVG has no hidden property: the attribute hides it (design.css [hidden]).
     this.routeArrow = svg(ICONS.chevron);
     this.routeArrow.setAttribute('hidden', '');
     this.routeButton = toolButton({
-      class: 'picker', disabled: true, 'aria-expanded': 'false',
+      class: 'picker', disabled: true, 'aria-expanded': 'false', 'aria-label': t('route.connecting'),
       'aria-controls': 'connection-details', onclick: () => this.togglePanel('connection'),
-    }, this.routeDot, this.routeText, this.routeArrow);
-    this.inputStatus = h('span', { class: 'tag', role: 'status', 'data-terminal-sending': true, hidden: true }, t('terminal.sending'));
+    }, this.routeDot, this.routeText, this.latency, this.routeArrow);
+    this.inputStatus = h('span', { class: 'tag tool-sending', role: 'status', 'data-terminal-sending': true, hidden: true }, t('terminal.sending'));
     this.panels = h('div', { class: 'panels' });
     this.fullBtn = toolButton({ 'aria-pressed': 'false', onclick: () => this.toggleFullscreen() }, t('tb.full'));
-    this.nameText = h('span', { class: 'tool-name-text', title: s.device.name }, s.device.name);
-    // The buttons as one group: in line on a wide window, a row of their own on a narrow one.
-    this.remoteButtons = buttons.filter(Boolean);
-    const group = h('div', { class: 'tool-group' }, ...navigation, ...this.remoteButtons, this.fullBtn);
-    this.main = h('div', { class: 'tool-main' },
-      h('div', { class: 'tool-name' }, this.nameText),
-      h('div', { class: 'tool-status' }, this.routeButton, this.inputStatus),
-      picture.length ? h('div', { class: 'tool-picture' }, ...picture) : null,
-      group,
-      h('span', { class: 'tool-sep', 'aria-hidden': 'true' }),
-      h('button', { class: 'btn primary compact tool end', type: 'button', onclick: () => s.confirmLeave() }, t('tb.disconnect')));
-    // An AI client controlling the computer too: who, along the bar's bottom.
+    this.layoutSwitch = toolButton({ class: 'icon', 'data-layout-switch': '', onclick: () => this.layout.flip() });
+    this.end = h('button', { class: 'btn primary compact tool end', type: 'button', onclick: () => s.confirmLeave() }, t('tb.disconnect'));
+    this.name = h('div', { class: 'tool-name' }, svg(computerIcon(s.device)),
+      h('span', { class: 'tool-name-text', title: s.device.name }, s.device.name));
     this.aiText = h('span', { class: 'text' });
+    this.aiCaptionName = h('span');
+    this.aiCaption = h('span', { class: 'tag accent tool-ai-caption', hidden: true }, h('span', { class: 'dot accent', 'aria-hidden': 'true' }),
+      'AI', this.aiCaptionName);
     this.aiLine = h('div', { class: 'tool-ai', role: 'status', hidden: true }, h('span', { class: 'dot accent', 'aria-hidden': 'true' }), this.aiText);
-    this.el = h('div', { class: 'toolbar' }, this.main, this.aiLine);
+    this.remoteButtons = Object.values(buttons).filter(Boolean);
+    this.tools = { ...buttons, picture, view, full: this.fullBtn, layout: this.layoutSwitch, end: this.end };
+    this.drag = dragSpace();
+    this.toolsDrag = dragSpace();
+    this.main = h('div', { class: 'title-row tool-main' });
+    this.second = h('div', { class: 'title-row tool-main tool-second', hidden: true });
+    this.caption = windowTitle(this.main);
+    this.moreMark = h('span', { class: 'dot accent', hidden: true, 'aria-hidden': 'true' });
+    this.moreButton = toolButton({ class: 'icon tool-more', 'aria-label': t('tb.more'), 'data-keyboard-focus': '' }, svg(ICONS.more), this.moreMark);
+    this.overflow = dropdown('session-tools', this.moreButton, (item) => this.overflowItems(item),
+      { floating: 'top-layer', keyboard: true });
+    this.overflow.el.hidden = true;
+    this.el = h('div', { class: 'toolbar' }, this.caption, this.second, this.aiLine, this.inputStatus);
     // The tab that brings the bar down is always in sight: it says who controls it too.
     this.tabMark = h('span', { class: 'tab-ai', hidden: true });
     this.bar = new FloatingBar({ el: this.el, mark: this.tabMark, panelOpen: () => !!this.panelKind,
@@ -65,7 +64,7 @@ export class Toolbar {
   }
 
   get visible() {
-    return this.bar.visible || this.s.root?.classList.contains('files-session');
+    return this.docked || this.bar.visible || this.s.root?.classList.contains('files-session');
   }
 
   // The device list changed: whether an AI client is using this computer now.
@@ -75,6 +74,9 @@ export class Toolbar {
     this.aiText.textContent = name ? t('tb.aiAlso', { name }) : '';
     this.aiText.title = this.aiText.textContent;
     this.aiLine.hidden = !name;
+    this.aiCaption.hidden = !name;
+    setText(this.aiCaptionName, name ? t('tb.aiName', { name }) : '');
+    this.aiCaption.title = text;
     if (this.visible) this.fit();
     this.tabMark.textContent = text;
     this.tabMark.title = text;
@@ -91,8 +93,24 @@ export class Toolbar {
 
   bind() {
     const stage = this.s.stage;
-    this.onResize = () => this.fit();
-    addEventListener('resize', this.onResize);
+    const signal = (this.lifetime = new AbortController()).signal;
+    this.layout = windowLayout(this.s.root, 'deskway.session.layout', {
+      returning: performance.getEntriesByType('navigation')[0]?.type === 'reload',
+      change: () => { labelLayoutSwitch(this.layoutSwitch, this.layout.get()); this.fit(); },
+    });
+    labelLayoutSwitch(this.layoutSwitch, this.layout.get());
+    followCaptionFocus(this.el, signal);
+    this.dock();
+    const shape = matchMedia('(orientation: portrait)');
+    shape.addEventListener('change', () => this.fit(), { signal });
+    windowControlsOverlay.addEventListener('change', () => this.dock(), { signal });
+    watchRows([this.main, this.second], () => this.fit(), signal);
+    const changes = new MutationObserver(() => this.fit());
+    for (const button of Object.values(this.tools).filter(Boolean)) {
+      changes.observe(button, { childList: true, subtree: true, characterData: true, attributes: true,
+        attributeFilter: ['hidden', 'class', 'disabled', 'aria-label', 'aria-pressed', 'aria-expanded'] });
+    }
+    signal.addEventListener('abort', () => changes.disconnect(), { once: true });
     stage.addEventListener('pointerdown', () => {
       if (this.bar.visible) this.hide();
       // A floating panel closes when the screen is used.
@@ -102,7 +120,7 @@ export class Toolbar {
       if (e.key !== 'Escape' || this.panelKind !== 'connection') return;
       e.preventDefault();
       e.stopPropagation();
-      this.closePanel();
+      this.closePanel(this.routeButton);
     };
     this.s.root.addEventListener('keydown', this.onKey, true);
     this.onFullscreenChange = () => this.syncFullscreen();
@@ -142,6 +160,7 @@ export class Toolbar {
     this.panelExpanded(this.panelKind, false);
     this.panels.replaceChildren();
     this.panelKind = null;
+    if (focus?.hasAttribute('data-folded')) focus = this.moreButton;
     focus?.focus({ preventScroll: true });
   }
 
@@ -159,24 +178,122 @@ export class Toolbar {
 
   // Panels and notices share the toolbar's bottom at its shown position.
   placePanels() {
-    this.s.root.style.setProperty('--toolbar-bottom', `${this.el.offsetTop + this.el.offsetHeight}px`);
+    this.s.root?.style.setProperty('--toolbar-bottom', `${this.el.offsetTop + this.el.offsetHeight}px`);
   }
 
-  show() { this.bar.show(); }
-  hide() { this.bar.hide(); }
-  hideSoon(ms) { this.bar.hideSoon(ms); }
+  show() { this.docked ? this.fit() : this.bar.show(); }
+  hide() { if (!this.docked) this.bar.hide(); }
+  hideSoon(ms) { if (!this.docked) this.bar.hideSoon(ms); }
 
-  // A portrait window stacks the bar: who and how first, the buttons wrapped beneath. A landscape
-  // one keeps a single row, its buttons' words small when the row does not fit with the
-  // computer's name given a few words, and stacks only when even that does not fit.
+  dock() {
+    const wasDocked = this.docked;
+    this.docked = windowControlsOverlay.matches && !this.isFull;
+    this.s.root.toggleAttribute('data-window-title', this.docked);
+    this.caption.classList.toggle('window-caption', this.docked);
+    this.caption.classList.toggle('caption-drag', this.docked);
+    this.second.classList.toggle('caption-drag', this.docked);
+    this.aiLine.toggleAttribute('data-folded', this.docked);
+    for (const button of [this.routeButton, ...Object.values(this.tools)]) {
+      button?.toggleAttribute('data-keyboard-focus', this.docked);
+    }
+    this.end.classList.toggle('primary', !this.docked);
+    const focused = document.activeElement === this.tab && this.docked;
+    this.tab.hidden = this.docked;
+    if (focused) this.s.stage.focus({ preventScroll: true });
+    this.fit();
+    if (!this.docked && ((wasDocked && !this.isFull) || this.panelKind || !this.inputStatus.hidden || this.el.contains(document.activeElement))) this.show();
+    this.s.layout?.();
+  }
+
+  overflowItems(item) {
+    return this.folded.map((name) => {
+      const button = this.tools[name];
+      const copy = button.cloneNode(true);
+      const marks = [...copy.querySelectorAll('.dot, .tool-badge, .tool-count')];
+      for (const mark of marks) mark.remove();
+      const label = name === 'layout' ? button.getAttribute('aria-label') : copy.textContent.trim();
+      const state = button.getAttribute('aria-pressed') ?? button.getAttribute('aria-expanded');
+      const entry = item(label, () => {
+        this.moreButton.focus({ preventScroll: true });
+        const previous = this.panelKind;
+        button.click();
+        if (this.panelKind && this.panelKind !== previous && document.activeElement === this.moreButton) {
+          const focus = this.panels.querySelector('button:not(:disabled), input:not(:disabled)');
+          focus?.focus({ preventScroll: true });
+        }
+      }, { disabled: button.disabled, pressed: state === null ? null : state === 'true',
+        danger: name === 'end', hint: marks.length ? h('span', { class: 'menu-hint tool-marks' }, marks) : null });
+      entry.dataset.toolAction = name;
+      return entry;
+    });
+  }
+
   fit() {
-    const tight = () => this.main.scrollWidth > this.main.clientWidth + 1
-      || (this.nameText.scrollWidth > this.nameText.clientWidth && this.nameText.clientWidth < 6 * parseFloat(getComputedStyle(this.nameText).fontSize));
-    this.el.classList.remove('small', 'stacked');
-    if (matchMedia('(orientation: portrait)').matches) this.el.classList.add('stacked');
-    else if (tight()) {
-      this.el.classList.add('small');
-      if (tight()) this.el.classList.replace('small', 'stacked');
+    const layout = this.docked ? this.layout.get() : (this.isFull && this.fullLayout) || orientation();
+    const portrait = layout === 'portrait';
+    fold(this.aiCaption, !this.docked);
+    const focused = document.activeElement;
+    const { tools, moreButton, overflow } = this;
+    const rowTools = [this.routeButton, tools.view, portrait ? this.toolsDrag : this.drag,
+      tools.picture, tools.screen, tools.touch, tools.mouse, tools.keyboard, tools.pointer,
+      tools.clipboard, tools.sound, overflow.el, tools.layout, tools.full, tools.end];
+    tools.layout.toggleAttribute('hidden', !this.docked);
+    this.second.toggleAttribute('hidden', !portrait);
+    this.el.classList.toggle('stacked', portrait);
+    syncChildLists([
+      [this.main, [this.name, this.aiCaption, ...(portrait ? [this.drag] : rowTools)]],
+      [this.second, portrait ? rowTools : []],
+    ]);
+    const row = portrait ? this.second : this.main;
+    let folded = [];
+    const compactRoute = (hide) => {
+      fold(this.routeText, hide);
+      fold(this.routeArrow, hide);
+      this.routeButton.toggleAttribute('data-dot-only', hide);
+    };
+    const steps = ['picture', 'sound', 'screen', 'touch', 'mouse', 'pointer', 'keyboard', 'clipboard', 'full',
+      'ai', 'route', 'end', 'view', 'layout'];
+    const hideTool = (name, hide) => {
+      const tool = tools[name];
+      fold(tool, false);
+      if (hide && tool?.getClientRects().length) {
+        fold(tool, true);
+        folded.push(name);
+        overflow.el.hidden = false;
+      }
+    };
+    const clipBadge = () => tools.clipboard?.querySelector('.tool-badge');
+    const foldSteps = [
+      (hide) => {
+        if (!hide) { folded = []; overflow.el.hidden = true; }
+        fold(this.latency, hide);
+      },
+      ...steps.filter((name) => !portrait || name !== 'ai').map((name) =>
+        name === 'ai' ? (hide) => fold(this.aiCaptionName, hide)
+          : name === 'route' ? compactRoute : (hide) => hideTool(name, hide)),
+      (hide) => this.name.toggleAttribute('data-short-name', hide),
+    ];
+    if (portrait) fitRow(this.main, [(hide) => fold(this.aiCaptionName, hide), (hide) => this.name.toggleAttribute('data-short-name', hide)]);
+    fitRow(row, portrait ? foldSteps.slice(0, -1) : foldSteps);
+    this.folded = folded;
+    this.moreMark.hidden = !folded.includes('clipboard') || !clipBadge();
+    const entries = folded.map((name) => [name, tools[name].innerHTML, tools[name].disabled,
+      tools[name].getAttribute('aria-label'), tools[name].getAttribute('aria-pressed'), tools[name].getAttribute('aria-expanded')]);
+    const signature = JSON.stringify(entries);
+    if (signature !== this.overflowState) {
+      this.overflowState = signature;
+      overflow.refresh();
+    }
+    const foldedFocus = Object.values(tools).includes(focused) && focused.hasAttribute('data-folded');
+    if (foldedFocus || (focused === moreButton && !overflow.el.hidden && document.activeElement !== focused)) {
+      moreButton.focus({ preventScroll: true });
+    } else if (focused?.dataset.toolAction && document.activeElement !== focused) {
+      const action = focused.dataset.toolAction;
+      const entry = !overflow.el.hidden && overflow.el.querySelector(`.menu:not([hidden]) [data-tool-action="${action}"]`);
+      const target = entry || (folded.includes(action) ? moreButton : tools[action]);
+      (target?.getClientRects().length ? target : this.s.stage).focus({ preventScroll: true });
+    } else if (focused === tools.layout && tools.layout.hidden) {
+      this.s.stage.focus({ preventScroll: true });
     }
     this.placePanels();
   }
@@ -191,9 +308,16 @@ export class Toolbar {
     }
   }
 
-  route(kind, hasDetails = false) {
+  route(kind, hasDetails = false, rtt) {
+    const latency = rtt != null ? `· ${rtt.toLocaleString(currentLang(), { maximumFractionDigits: 0 })} ms` : '';
+    this.latency.toggleAttribute('hidden', !latency);
+    const changed = this.latency.textContent !== latency;
+    setText(this.latency, latency);
     const label = t(`route.${kind}`);
-    if (this.routeText.textContent === label && this.routeButton.disabled === !hasDetails) return;
+    if (this.routeText.textContent === label && this.routeButton.disabled === !hasDetails) {
+      if (changed && this.visible) this.fit();
+      return;
+    }
     if (!hasDetails && this.panelKind === 'connection') this.closePanel(this.s.stage);
     this.routeText.textContent = label;
     this.routeDot.className = kind === 'connecting' ? 'dot' : kind === 'reconnecting' ? 'dot warn' : 'dot ok';
@@ -211,6 +335,7 @@ export class Toolbar {
       if (!this.s.closed) this.applyFull();
       return;
     }
+    this.fullLayout = this.docked ? this.layout.get() : null;
     this.isFull = true;
     // Browsers without element full screen, like Safari on iPhone, still get the toolbar out of the way.
     if (root.requestFullscreen) {
@@ -241,15 +366,16 @@ export class Toolbar {
     this.fullBtn.setAttribute('aria-pressed', this.isFull ? 'true' : 'false');
     if (this.panelKind === 'connection') this.closePanel();
     if (this.inputStatus.hidden) this.bar.hide({ force: true });
-    if (this.visible) this.fit();
-    if (!this.isFull && navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
     this.s.stage.focus();
+    this.dock();
+    if (!this.isFull && navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
   }
 
   destroy() {
     const root = this.s.root;
     this.bar.destroy();
-    removeEventListener('resize', this.onResize);
+    this.lifetime?.abort();
+    this.overflow.close();
     root.removeEventListener('keydown', this.onKey, true);
     document.removeEventListener('fullscreenchange', this.onFullscreenChange);
     // The detail page replaces this root and may immediately open a dialog.

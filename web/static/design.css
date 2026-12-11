@@ -367,7 +367,7 @@ button { cursor: pointer; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--s2);
   min-height: var(--btn-h, var(--h-control)); padding: 0 var(--btn-pad, var(--s4)); border: 1px solid var(--line-strong); border-radius: var(--r-control);
-  background: var(--surface); color: var(--ink); font-weight: 400; line-height: var(--lh-tight); text-align: center; text-decoration: none;
+  background: var(--btn-face, var(--surface)); color: var(--ink); font-weight: 400; line-height: var(--lh-tight); text-align: center; text-decoration: none;
 }
 .btn.primary { border-color: transparent; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-button); }
 .btn.text { border-color: transparent; background: transparent; color: var(--btn-text, var(--quiet)); font-weight: var(--w-text); }
@@ -773,7 +773,7 @@ dialog.dialog::backdrop { background: var(--scrim); }
   padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-menu);
 }
 .menu.point-menu, .menu.terminal-group-menu[popover], .menu.submenu { position: fixed; inset: auto; margin: 0; overflow: auto; }
-.menu-item[role="menuitemradio"] > svg { flex: none; }
+.menu-item:is([role="menuitemradio"], [role="menuitemcheckbox"]) > svg { flex: none; }
 .menu-item {
   display: block; width: 100%; min-height: var(--h-row); padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-control);
   background: transparent; color: inherit; text-align: left; line-height: var(--lh-tight);
@@ -786,7 +786,7 @@ dialog.dialog::backdrop { background: var(--scrim); }
 .menu-item.danger { color: var(--danger); }
 :where(:root:not([data-touch])) .menu-item.danger:enabled:hover { background: var(--danger-soft); }
 /* A checked choice in a menu (the language): its words, then the mark in the accent. */
-.menu-item[role="menuitemradio"] { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.menu-item:is([role="menuitemradio"], [role="menuitemcheckbox"]) { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .menu-item[aria-checked="true"] { font-weight: 400; }
 .menu-item[aria-checked="true"] svg { color: var(--accent); }
 .menu-item.submenu-trigger { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
