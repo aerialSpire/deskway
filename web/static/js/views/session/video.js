@@ -41,6 +41,15 @@ export class Video {
     this.el.play().catch(() => {});
   }
 
+  // The picture as it is now, as a PNG, or null while there is none.
+  async snapshot() {
+    const { videoWidth: width, videoHeight: height } = this.el;
+    if (!width || !height) return null;
+    const canvas = h('canvas', { width, height });
+    canvas.getContext('2d').drawImage(this.el, 0, 0);
+    return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  }
+
   hold() {
     if (this.s.connected || !this.held.hidden || !this.el.videoWidth || !this.el.videoHeight) return;
     this.held.width = this.el.videoWidth;

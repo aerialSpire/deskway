@@ -11,11 +11,11 @@ import { toolName } from '../lead.js';
 import { desktopPlace } from './place.js';
 import { canOpenWindows, openWindow } from '../../windows.js';
 
-export function desktopTool({ source, area, root, go, changed, problem: linkProblem, isPortrait, connectionText }) {
+export function desktopTool({ source, area, root, go, changed, problem: linkProblem, isPortrait, connectionText, shot }) {
   const wall = h('div', { class: 'tool-page screen-wall' });
   const slot = h('div', { class: 'tool-slot' });
   area.append(wall, slot);
-  const place = desktopPlace({ source, root, slot, changed, linkProblem });
+  const place = desktopPlace({ source, root, slot, changed, linkProblem, shot });
   let shown, visible = false;
   const device = (id) => state.devices.find((d) => d.id === id);
   const live = () => (place.remote && !place.problem() ? place.remote : undefined);
@@ -97,7 +97,10 @@ export function desktopTool({ source, area, root, go, changed, problem: linkProb
     portrait: () => shown ? { title: device(shown)?.name ?? '', sub: [toolName('desktop'), connectionText(shown)].filter(Boolean).join(' · '),
       menu: live() ? (item) => live().toolbar.portraitItems(item) : null }
       : { title: toolName('desktop'), sub: t('terminal.allComputers') },
-    more: () => (live() ? live().toolbar.more : []),
+    more: () => {
+      live()?.toolbar.nameShot();
+      return live() ? live().toolbar.more.filter((button) => !button.hidden) : [];
+    },
     get remote() { return place.remote; },
     layout: () => place.remote?.layout(),
     // The layer shows this computer's desktop: the tool's own gives its desk up first, and takes it again when shown.

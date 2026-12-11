@@ -10,12 +10,15 @@ import { aiNames, allAiNames } from '../../ui/ai-names.js';
 
 export class DesktopBar {
   // `root` is what goes full screen; `changed` asks the workspace to lay the bar out again.
-  // `moveOut`, where windows can be opened, moves the desktop to a window of its own.
-  constructor({ root, stage, changed, moveOut }) {
+  // `moveOut`, where windows can be opened, moves the desktop to a window of its own. `shot()` → { label, run } or
+  // nothing: a screenshot sent to the terminal in sight.
+  constructor({ root, stage, changed, moveOut, shot }) {
     Object.assign(this, { root, stage, changed, docked: true, isFull: false, panelKind: null, builders: {}, buttons: {} });
     this.panels = h('div', { class: 'panels' });
     this.full = toolButton({ icon: ICONS.fullScreen, label: t('tb.full'), 'aria-pressed': 'false', onclick: () => this.toggleFullscreen() });
     this.window = moveOut && toolButton({ icon: ICONS.ownWindow, label: t('tb.ownWindow'), onclick: moveOut });
+    this.shot = shot;
+    this.shotButton = shot && toolButton({ icon: ICONS.picture, label: t('tb.screenshot'), onclick: () => this.shot()?.run() });
     this.tabsEl = h('div', { class: 'display-tabs', role: 'tablist' });
     this.aiName = h('span');
     this.ai = h('span', { class: 'tag accent desktop-ai', hidden: true }, h('span', { class: 'dot accent', 'aria-hidden': 'true' }), this.aiName);
@@ -34,9 +37,17 @@ export class DesktopBar {
     this.input = [buttons.touch, buttons.mouse].filter(Boolean);
     this.hands = [buttons.clipboard, buttons.keyboard];
     this.actions = [picture, ...this.input, buttons.keyboard, buttons.clipboard, buttons.sound, this.full, this.window].filter(Boolean);
-    this.more = [buttons.pointer].filter(Boolean);
+    this.more = [buttons.pointer, this.shotButton].filter(Boolean);
     // Portrait: how the hand works the picture at the bottom, the rest under ⋯.
     this.strip = h('div', { class: 'desktop-strip' });
+  }
+
+  // Named for the terminal it goes to, when ⋯ opens; hidden while there is none.
+  nameShot() {
+    if (!this.shotButton) return;
+    const target = this.shot();
+    this.shotButton.hidden = !target;
+    if (target) nameTool(this.shotButton, target.label);
   }
 
   // The controls the bar shows now: in portrait the strip holds the ones for the hand.
@@ -51,6 +62,7 @@ export class DesktopBar {
 
   // What portrait keeps under ⋯: the displays, then the other actions.
   portraitItems(item) {
+    this.nameShot();
     const displays = this.displays.choices();
     return [
       ...(displays.length > 1 ? displays.map(({ id, name, size, current }) => item(name, () => this.displays.choose(id),

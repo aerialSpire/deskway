@@ -376,16 +376,34 @@ function workspacePage({ account, source, move }) {
     workspace.startTerminal(computer, { dir });
   }
 
-  // The terminal a path from Files goes into: the one in sight on that computer, typed as the shell takes it.
-  function pathTarget(computer) {
+  // The terminal in sight on a computer: the focused pane there, or the first one running.
+  function terminalInSight(computer) {
     const panes = workspace.openPanes().filter((pane) => pane.terminal?.link?.device.id === computer && pane.terminal.running);
     const pane = panes.find((candidate) => candidate.el.classList.contains('focused')) ?? panes[0];
     const row = pane && source.rows.find(({ id }) => id === pane.id);
-    if (!row) return;
-    const name = terminalTitle(row);
-    return { label: t('files.insertPath', { terminal: name }), run: (path) => {
-      pane.term.paste(typedPath(path));
-      files.notify(t('files.pathInserted', { terminal: name }));
+    return row && { pane, row, name: terminalTitle(row) };
+  }
+
+  // The terminal a path from Files goes into, typed as the shell takes it.
+  function pathTarget(computer) {
+    const sight = terminalInSight(computer);
+    return sight && { label: t('files.insertPath', { terminal: sight.name }), run: (path) => {
+      sight.pane.term.paste(typedPath(path));
+      files.notify(t('files.pathInserted', { terminal: sight.name }));
+    } };
+  }
+
+  // The desktop's screenshot, for the terminal in sight: the picture as it is, then that terminal, which takes it as a
+  // sent file. A terminal never shows in the layer: its panes belong to the terminals' layout.
+  function screenshotFor(computer) {
+    const sight = terminalInSight(computer);
+    return sight && { label: t('tb.screenshotTo', { terminal: sight.name }), run: async () => {
+      const picture = await tools.desktop.remote?.video.snapshot();
+      if (!picture) return;
+      go({ type: 'open', tool: 'terminal', computer });
+      workspace.selectTerminal(sight.row);
+      for (let frame = 0; frame < 120 && !input.filesReady; frame++) await new Promise(requestAnimationFrame);
+      if (input.filesReady) input.sendFiles([new File([picture], 'screenshot.png', { type: 'image/png' })]);
     } };
   }
 
@@ -401,7 +419,7 @@ function workspacePage({ account, source, move }) {
     lent.show(computer);
   }
   const tools = {
-    desktop: desktopTool({ source, area: areas.desktop, root, go, changed: () => drawBar(), problem, isPortrait,
+    desktop: desktopTool({ source, area: areas.desktop, root, go, changed: () => drawBar(), problem, isPortrait, shot: screenshotFor,
       connectionText: (id) => { const host = getComputer(id); return host && (host.status.state === 'ready' ? [host.status.route && t(`route.${host.status.route}`), latencyText(host.status)].filter(Boolean).join(' ') : computerState(host.status, host)); } }),
     ai: aiTool({ source, area: areas.ai, go, openTerminal, openDesktop: desktopInLayer }),
     files: filesTool({ source, area: areas.files, files, go, problem, isPortrait, computerName: (id) => getComputer(id)?.name ?? '', changed: () => { drawBar(); workspace.refresh(); } }),

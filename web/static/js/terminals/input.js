@@ -64,6 +64,12 @@ export function terminalInput({ root, source, files, links, orientation, workspa
     osk.refreshActions();
     layout();
   }
+  // Worked with the mouse, files pasted into a terminal go to it as with the keyboard bar's Send files.
+  stage.addEventListener('paste', (event) => {
+    if (touch() || !event.clipboardData?.files?.length || !osk.images.fromClipboard(event.clipboardData)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, { capture: true, signal });
   const observer = new MutationObserver(updateMode);
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-touch'] });
   signal.addEventListener('abort', () => { observer.disconnect(); keyboard.destroy(); }, { once: true });
@@ -74,6 +80,9 @@ export function terminalInput({ root, source, files, links, orientation, workspa
     shortcutTarget: (target) => target === keyboard.box || target === osk.typer,
     get keyboardOpen() { return osk.expanded || osk.compose.opened; },
     closeKeyboard() { if (osk.compose.opened) osk.compose.close(true); else osk.toggle(false); },
+    // Files for the terminal in focus, as if picked: uploaded, then their paths typed.
+    get filesReady() { return !!target()?.imagesReady; },
+    sendFiles(files) { void osk.images.send(files); },
     focus(next, options) {
       const changed = pane !== next;
       if (changed) {
@@ -100,6 +109,7 @@ export function terminalInput({ root, source, files, links, orientation, workspa
         osk: () => osk, keyboard: () => keyboard, os: () => link.device.os,
         program: () => row()?.program,
         visible: () => active && target() === view && touch(),
+        takesFiles: () => active && target() === view && !screen.inert,
         blocked: () => !view.revealed || !terminal.canType || screen.inert,
         searchable: () => view.revealed && !screen.inert,
         context: () => terminal.canType ? pane.id : undefined,

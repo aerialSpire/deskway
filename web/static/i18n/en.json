@@ -906,6 +906,8 @@
   "windows.blocked": "The browser blocked the new window, so the desktop stays here.",
   "layer.goTo": "Go to {tool}",
   "tb.ownWindow": "Open in its own window",
+  "tb.screenshot": "Send a screenshot to a terminal",
+  "tb.screenshotTo": "Send a screenshot to {terminal}",
   "prefs.title": "Preferences",
   "prefs.lead": "These settings apply to this browser only.",
   "terminal.groupNameInvalid": "Enter a group name of 1–40 characters.",

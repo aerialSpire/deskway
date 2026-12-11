@@ -8,28 +8,10 @@ import { MODIFIERS, eventModifiers, isModifier, modsOfCodes } from '../../key-mo
 import { terminalKey, terminalNativeKey } from './terminal-keys.js';
 import { TerminalInteraction } from './terminal-interaction.js';
 import { TerminalSelection } from './terminal-selection.js';
-import { typedPath } from './terminal-path.js';
+import { sendFilesTo } from './send-files.js';
 
 const encoder = new TextEncoder();
-let imageNamePrefix;
-let imageSequence = 0;
 const COPY_OUTPUT_LIMIT = 16 * 1024 * 1024;
-
-// Keep cache names distinct across batches in the same second.
-function cacheFiles(prepared) {
-  const now = new Date();
-  const two = (n) => String(n).padStart(2, '0');
-  const prefix = `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}`
-    + `-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`;
-  if (prefix !== imageNamePrefix) {
-    imageNamePrefix = prefix;
-    imageSequence = 0;
-  }
-  // Pictures are named by the time; any other file keeps its name after it.
-  return prepared.map(({ blob, ext, file }) => file
-    ? new File([file], `${prefix}-${++imageSequence}-${file.name}`, { type: file.type })
-    : new File([blob], `${prefix}-${++imageSequence}.${ext}`, { type: blob.type }));
-}
 
 // The terminal supplies send(bytes) and resize({ rows, cols }). The surrounding view owns
 // the attachment, availability and file access.
@@ -92,8 +74,10 @@ export class TouchTerminal {
   get imageDropSurface() { return this.el; }
   // Any file goes to the computer, and its path into the terminal.
   get sendsFiles() { return true; }
+  // It takes files while it is the terminal in use and in sight, worked by touch or with the mouse.
+  get takesFiles() { return !this.el.hidden && !!(this.options.takesFiles ?? this.options.visible)(); }
   get imagesReady() {
-    if (!this.imagesSupported || !this.terminalVisible || this.options.blocked()) return false;
+    if (!this.imagesSupported || !this.takesFiles || this.options.blocked()) return false;
     const access = this.options.files();
     return access?.files?.manager?.ready && access.transfers?.ready;
   }
@@ -265,38 +249,14 @@ export class TouchTerminal {
     return this.options.terminal.inputReceipt(() => this.paste(text, enter));
   }
 
-  async sendImages(prepared, { cancel, finish, task, signal }) {
+  sendImages(prepared, preparation) {
     const context = this.options.context();
-    const { files, transfers } = this.options.files();
-    const { manager } = files;
-    const { dir, absolute } = await manager.request('image_cache', {}, 'image_cache_dir');
-    if (signal.aborted) return;
-    if (!this.imagesReady || files.manager !== manager || this.options.context() !== context) throw new Error();
-    const images = cacheFiles(prepared);
-    const separator = this.options.os() === 'windows' ? '\\' : '/';
-    const paths = images.map(({ name }) => typedPath(absolute + separator + name)).join(' ');
-    const stop = () => transfers.cancelBatch(batch);
-    const end = (detail, tone) => {
-      signal.removeEventListener('abort', stop);
-      return finish(detail, tone);
-    };
-    let done = 0;
-    const batch = { complete: (problem) => {
-      if (signal.aborted) return;
-      if (problem) {
-        if (problem === 'cancelled') cancel();
-        else if (end(t('terminal.filesUploadFailed'), 'bad')) stop();
-        return;
-      }
-      const detail = t('terminal.filesUploadProgress', { done: ++done, total: images.length });
-      if (done < images.length) { task.update(detail); return; }
-      if (!end(t('terminal.filesSent'), 'ok') || this.options.context() !== context || !this.terminalVisible) return;
+    const current = () => this.imagesReady && this.options.context() === context;
+    return sendFilesTo({ access: this.options.files(), os: this.options.os(), current, paste: (paths) => {
       const { compose } = this.options.osk();
       if (compose.opened) compose.insert(paths);
-      else this.paste(paths);
-    } };
-    signal.addEventListener('abort', stop, { once: true });
-    transfers.uploadTree(images.map((file) => ({ file, path: dir.path, stamp: dir.stamp })), batch);
+      else this.emulator.paste(paths);
+    } }, prepared, preparation);
   }
 
   paste(text, enter = false) {

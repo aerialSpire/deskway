@@ -85,6 +85,7 @@ export class ImageSend {
   }
 
   prepare() {
+    const { target } = this;
     const transfers = this.transfers() ?? (this.operations ??= fileTransferView(this.stack, {}));
     const controller = new AbortController();
     const finish = (detail, tone) => {
@@ -97,9 +98,9 @@ export class ImageSend {
       const detail = this.pick?.preparation === preparation ? null : t('files.transfer.cancelled');
       if (finish(detail)) controller.abort();
     };
-    const files = this.target?.sendsFiles;
+    const files = target?.sendsFiles;
     const task = transfers.operation(t(files ? 'kb.sendFiles' : 'terminal.images'), cancel, t(files ? 'terminal.filesPreparing' : 'terminal.imagePreparing'));
-    const preparation = { task, finish, cancel, signal: controller.signal, target: this.target };
+    const preparation = { task, finish, cancel, signal: controller.signal, target };
     this.batches.add(preparation);
     return preparation;
   }

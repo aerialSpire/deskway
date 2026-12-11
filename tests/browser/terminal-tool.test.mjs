@@ -1132,3 +1132,18 @@ test('a finished upload card offers Show in Files where it can be shown', { time
   })()`);
   assert.deepEqual(cards, { offered: ['Show in Files'], without: 0, shown: [[['cHJvamVjdHM'], 'notes.txt']], download: 0 });
 });
+
+test('the desktop sends a screenshot to the terminal in sight on that computer', { timeout: 60000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await loadTerminalTool();
+  await page.until(visible('.pane .xterm'), 'terminal');
+  await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'desktop', computer: 'first' }))`);
+  await page.until(`import('/js/state.js').then(({ liveDesktop }) => !!liveDesktop())`, 'the desktop');
+  await page.eval(`import('/js/state.js').then(({ liveDesktop }) => { liveDesktop().video.snapshot = async () => new Blob(['picture'], { type: 'image/png' }); })`);
+  await page.eval(`document.querySelector('.terminal-tool .tool-more button, .terminal-tool .tool-more').click()`);
+  await page.until(visible('.menu:not([hidden]) .menu-item'), 'the ⋯ menu');
+  assert.equal(await page.clickText('.menu:not([hidden]) .menu-item', 'Send a screenshot to Build', { exact: true }), true);
+  await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'terminal'`, 'the terminal');
+  await page.until(`[...document.querySelectorAll('.transfer-list')].some((list) => list.textContent.includes('Send files'))`, 'the picture on its way');
+});

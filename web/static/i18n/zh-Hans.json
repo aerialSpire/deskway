@@ -906,6 +906,8 @@
   "windows.blocked": "浏览器拦截了新窗口，桌面仍在这里。",
   "layer.goTo": "转到「{tool}」",
   "tb.ownWindow": "在独立窗口中打开",
+  "tb.screenshot": "将截图发送到终端",
+  "tb.screenshotTo": "将截图发送到「{terminal}」",
   "prefs.title": "偏好设置",
   "prefs.lead": "仅对当前浏览器生效。",
   "terminal.groupNameInvalid": "组名须为 1 至 40 个字符。",

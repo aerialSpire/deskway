@@ -18,14 +18,14 @@ const PERSON_INPUT = new Set([Control.KEY, Control.CHAR, Control.TEXT, Control.B
 export class RemoteDesktop {
   // `notice({ kind, name })` says why there is no picture ('taken', 'ended', 'refused', 'typing') or null when there is one.
   // `layered`: shown in the workspace's layer, it never takes the whole screen by itself.
-  constructor({ link, root, area, use, changed, notice, moveOut, layered = false }) {
+  constructor({ link, root, area, use, changed, notice, moveOut, shot, layered = false }) {
     Object.assign(this, { link, device: link.device, root, area, use, notice, layered, shown: false, closed: false });
     // The mouse buttons held down on the computer, as sent.
     this.buttonsDown = new Set();
     this.stack = h('div', { class: 'stack' });
     this.desktopStage = h('div', { class: 'desktop-surface' });
     this.stage = h('div', { class: 'stage', tabindex: '0', 'data-typing-target': true, 'aria-label': t('session.screen') }, this.desktopStage, this.stack);
-    this.toolbar = new DesktopBar({ root, stage: this.stage, changed, moveOut });
+    this.toolbar = new DesktopBar({ root, stage: this.stage, changed, moveOut, shot });
     this.osk = new OnscreenKeyboard({ stage: this.stage, stack: this.stack, root: () => this.el, deviceId: this.device.id,
       mac: () => this.device.os === 'macos', keyboard: () => this.keyboard, content: () => this.desktop, blocked: () => this.blocked,
       ready: () => this.ready, layout: () => this.layout(), note: (text) => this.note(text), transfers: () => undefined });

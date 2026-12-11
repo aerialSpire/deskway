@@ -906,6 +906,8 @@
   "windows.blocked": "瀏覽器封鎖了新視窗，桌面仍留在這裡。",
   "layer.goTo": "前往「{tool}」",
   "tb.ownWindow": "在獨立視窗中開啟",
+  "tb.screenshot": "將螢幕截圖傳送到終端機",
+  "tb.screenshotTo": "將螢幕截圖傳送到「{terminal}」",
   "prefs.title": "偏好設定",
   "prefs.lead": "僅套用於目前的瀏覽器。",
   "terminal.groupNameInvalid": "群組名稱須為 1 到 40 個字元。",
