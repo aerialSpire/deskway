@@ -3,7 +3,9 @@
 Official releases publish **Corresponding source** and **License notices** next to the
 downloads. SHA256SUMS covers both files. The source archive contains the released commit
 with its Rust version stamped, the build and installation scripts, the locked Go and Rust
-dependency sources, and the upstream archives for the JavaScript bundles. In the source archive,
+dependency sources, and the upstream archives for the JavaScript bundles. In-tree Rust patches
+remain under `third_party/` with their licenses and are included in the Rust crate notices.
+In the source archive,
 VENDORED-RUST-NOTICES.txt covers the crates outside the release build, and
 THIRD-PARTY-NOTICES.txt covers the release crates. RELEASE-BUILD.txt
 records the commit, tag and toolchain versions. The platforms still need their normal SDKs,
