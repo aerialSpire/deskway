@@ -6,6 +6,7 @@ import { activate, capture, emulateTitleBar, insets, launch } from './harness.mj
 const widths = [1280, 760, 420];
 const ai = ['Claude', 'Codex', 'Cursor', 'Assistant'].map((name, i) => ({ name, since: i + 1 }));
 const shortName = 'DESK_WEST';
+const TEXTS = WEB_TEXTS.en;
 const longName = 'DESK_WEST_Studio_Workstation01';
 const waitForLayout = (page) => page.eval('document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))))');
 const selectOverlay = (page, enabled) => page.eval(`testOverlay.matches = ${lit(enabled)}; testOverlay.dispatchEvent(new Event('change'))`);
@@ -287,4 +288,48 @@ test('connection method panel fits both orientations and presents each language'
       await page.eval("localStorage.removeItem('deskway.method.' + fixture.launchSession.device.id)");
     }
   }
+});
+
+test('the desktop moves to a window of its own, leaves a placeholder, and comes back', { timeout: 60000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await page.metrics(1280, 800);
+  await load({ touch: false });
+  // Windows this page opens, and the other windows' side of the channel they speak on.
+  await page.eval(`(() => {
+    window.openedWindows = [];
+    window.open = (url, name) => {
+      if (window.blockWindows) return null;
+      const opened = { url, name, closed: false, focused: 0, focus() { this.focused++; }, close() { this.closed = true; } };
+      openedWindows.push(opened);
+      return opened;
+    };
+    window.otherWindows = new BroadcastChannel('deskway.windows');
+    otherWindows.onmessage = ({ data }) => (window.windowMessages ??= []).push(data);
+  })()`);
+  await openDesktop(page);
+  const id = await page.eval('fixture.launchSession.device.id');
+  const button = `document.querySelector('.terminal-tool .tool-actions button[aria-label=${lit(JSON.stringify(TEXTS['tb.ownWindow']).slice(1, -1))}]')`;
+  const placeholder = `document.querySelector('.terminal-tool .tool-notice-title')?.textContent === ${lit(TEXTS['windows.elsewhere'])}`;
+  await page.eval(`${button}.click()`);
+  await page.until(placeholder, 'the placeholder');
+  assert.deepEqual(await page.eval('openedWindows.map(({ url, name }) => [new URL(url).searchParams.get("computer"), name])'), [[id, `deskway-computer:${id}`]]);
+  assert.equal(await page.eval('fixture.launchSession'), null, 'the desk is given up here');
+  // Go to it: the same window comes forward.
+  await page.clickText('.terminal-tool .tool-notice-actions button', TEXTS['windows.goTo'], { exact: true });
+  assert.equal(await page.eval('openedWindows.length === 1 && openedWindows[0].focused'), 1);
+  // Move it back: the window closes, and once it says so the desktop is here again.
+  await page.clickText('.terminal-tool .tool-notice-actions button', TEXTS['windows.moveBack'], { exact: true });
+  assert.equal(await page.eval('openedWindows[0].closed'), true);
+  await page.eval(`otherWindows.postMessage({ t: 'closed', id: ${lit('computer:' + id)} })`);
+  await page.until('fixture.launchSession?.connected && fixture.launchSession.live', 'the desktop back here');
+  // A window another tab opened says it is there: the placeholder stands in at once.
+  await page.eval(`otherWindows.postMessage({ t: 'open', id: ${lit('computer:' + id)} })`);
+  await page.until(placeholder, 'the placeholder for a window opened elsewhere');
+  await page.eval(`otherWindows.postMessage({ t: 'closed', id: ${lit('computer:' + id)} })`);
+  await page.until('fixture.launchSession?.live', 'the desktop back once it closed');
+  // A blocked pop-up keeps the desktop here and says so.
+  await page.eval(`(window.blockWindows = true, ${button}.click())`);
+  await page.until(`[...document.querySelectorAll('.note-card')].some((card) => card.textContent.includes(${lit(TEXTS['windows.blocked'])}))`, 'the blocked note');
+  assert.equal(await page.eval(`!!fixture.launchSession?.live && !(${placeholder})`), true);
+  assert.deepEqual(page.errors, []);
 });

@@ -70,7 +70,9 @@ icons with the button at its foot; Desktop starts folded.
 - **Desktop** shows the screens of all computers, or one computer's picture with its displays as tabs. Picture,
   keyboard, clipboard, sound and full screen are icons whose names appear on hover; those without room move
   into ⋯. In portrait, the pointer mode, clipboard and keyboard sit in a strip below the picture. Deskway asks
-  before showing the computer you're using.
+  before showing the computer you're using. **Open in its own window** moves a desktop to a window of its own;
+  its place in the workspace offers **Go to it** and **Move it back**. With **Open each computer in its own window**
+  turned on, a desktop always opens in its window. If the browser blocks the window, the desktop stays put.
 - **Files** lists the drives of all computers with their kind, file system and free space, or one computer's
   folders. A network drive that does not answer at once is left out. Press a column
   heading to sort, drag its edge to resize, and choose columns from ⋯. Drop files or folders on a place in the

@@ -10,10 +10,12 @@ import { aiNames, allAiNames } from '../../ui/ai-names.js';
 
 export class DesktopBar {
   // `root` is what goes full screen; `changed` asks the workspace to lay the bar out again.
-  constructor({ root, stage, changed }) {
+  // `moveOut`, where windows can be opened, moves the desktop to a window of its own.
+  constructor({ root, stage, changed, moveOut }) {
     Object.assign(this, { root, stage, changed, docked: true, isFull: false, panelKind: null, builders: {}, buttons: {} });
     this.panels = h('div', { class: 'panels' });
     this.full = toolButton({ icon: ICONS.fullScreen, label: t('tb.full'), 'aria-pressed': 'false', onclick: () => this.toggleFullscreen() });
+    this.window = moveOut && toolButton({ icon: ICONS.ownWindow, label: t('tb.ownWindow'), onclick: moveOut });
     this.tabsEl = h('div', { class: 'display-tabs', role: 'tablist' });
     this.aiName = h('span');
     this.ai = h('span', { class: 'tag accent desktop-ai', hidden: true }, h('span', { class: 'dot accent', 'aria-hidden': 'true' }), this.aiName);
@@ -31,7 +33,7 @@ export class DesktopBar {
     this.remote = [picture, ...Object.values(buttons)].filter(Boolean);
     this.input = [buttons.touch, buttons.mouse].filter(Boolean);
     this.hands = [buttons.clipboard, buttons.keyboard];
-    this.actions = [picture, ...this.input, buttons.keyboard, buttons.clipboard, buttons.sound, this.full];
+    this.actions = [picture, ...this.input, buttons.keyboard, buttons.clipboard, buttons.sound, this.full, this.window].filter(Boolean);
     this.more = [buttons.pointer].filter(Boolean);
     // Portrait: how the hand works the picture at the bottom, the rest under ⋯.
     this.strip = h('div', { class: 'desktop-strip' });

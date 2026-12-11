@@ -17,12 +17,12 @@ const PERSON_INPUT = new Set([Control.KEY, Control.CHAR, Control.TEXT, Control.B
 
 export class RemoteDesktop {
   // `notice({ kind, name })` says why there is no picture ('taken', 'ended', 'refused', 'typing') or null when there is one.
-  constructor({ link, root, area, use, changed, notice }) {
+  constructor({ link, root, area, use, changed, notice, moveOut }) {
     Object.assign(this, { link, device: link.device, root, area, use, notice, shown: false, closed: false });
     this.stack = h('div', { class: 'stack' });
     this.desktopStage = h('div', { class: 'desktop-surface' });
     this.stage = h('div', { class: 'stage', tabindex: '0', 'data-typing-target': true, 'aria-label': t('session.screen') }, this.desktopStage, this.stack);
-    this.toolbar = new DesktopBar({ root, stage: this.stage, changed });
+    this.toolbar = new DesktopBar({ root, stage: this.stage, changed, moveOut });
     this.osk = new OnscreenKeyboard({ stage: this.stage, stack: this.stack, root: () => this.el, deviceId: this.device.id,
       mac: () => this.device.os === 'macos', keyboard: () => this.keyboard, content: () => this.desktop, blocked: () => this.blocked,
       ready: () => this.ready, layout: () => this.layout(), note: (text) => this.note(text), transfers: () => undefined });

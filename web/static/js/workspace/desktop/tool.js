@@ -10,18 +10,31 @@ import { orderedDisplays, rememberDisplay } from '../../views/session/displays.j
 import { toolNotice } from '../notice.js';
 import { toolName } from '../lead.js';
 import { RemoteDesktop } from './remote.js';
+import { canOpenWindows, closeComputerWindow, onWindows, openComputerWindow, openWindow, windowOpen } from '../../windows.js';
 
 export function desktopTool({ source, area, root, go, changed, problem: linkProblem, isPortrait, connectionText }) {
   const wall = h('div', { class: 'tool-page screen-wall' });
   const slot = h('div', { class: 'tool-slot' });
   area.append(wall, slot);
-  let shown, remote, said, asked, visible = false;
+  let shown, remote, said, asked, blocked, visible = false;
 
   const device = (id) => state.devices.find((d) => d.id === id);
+  // The computer's desktop is in a window of its own: this place stands in for it.
+  const elsewhere = (id) => canOpenWindows() && windowOpen(id);
+  const unwatch = onWindows(() => { if (visible) refresh(); changed(); });
 
   function drop() {
     remote?.destroy();
     remote = undefined;
+  }
+
+  // The bar's button: the desktop moves to its window, and gives the desk up here at once.
+  function moveOut() {
+    const d = device(shown);
+    if (!d || !openComputerWindow(d, { refused: () => remote?.note(t('windows.blocked'), 5000) })) return;
+    drop();
+    refresh();
+    changed();
   }
 
   // Why there is no picture, in its place. The link says the rest: connecting and the like stand in the bar.
@@ -30,6 +43,9 @@ export function desktopTool({ source, area, root, go, changed, problem: linkProb
     const trouble = linkProblem(shown);
     if (trouble || !d) return trouble;
     if (noDesktop(d)) return { title: t('thumb.noDesktop') };
+    if (elsewhere(shown)) return { title: t('windows.elsewhere'), actions: [
+      { label: t('windows.goTo'), primary: true, run: () => openComputerWindow(d) },
+      { label: t('windows.moveBack'), run: () => closeComputerWindow(shown) }] };
     // Its own picture in itself: asked once.
     if (d.here && !remote && asked !== shown) return { title: t('here.confirmTitle'), text: t('here.confirmText'), actions: [{ label: t('here.confirmGo'), primary: true, run: () => { asked = shown; refresh(); } }] };
     if (!said) return null;
@@ -86,14 +102,18 @@ export function desktopTool({ source, area, root, go, changed, problem: linkProb
     slot.hidden = !shown;
     if (!shown) { drawWall(); return; }
     const link = source.link(shown);
-    if (remote && remote.link !== link) drop();
+    if (remote && (remote.link !== link || elsewhere(shown))) drop();
     const trouble = problem();
     if (!trouble && link && !remote) {
       remote = new RemoteDesktop({ link, root, area: slot, use: (id) => source.use(id), changed,
+        moveOut: canOpenWindows() ? moveOut : undefined,
         notice: (next) => { said = next ?? undefined; refresh(); changed(); } });
       remote.show();
       changed();
+      // Each computer in its own window, and the browser would not open it: it stays here, and says why.
+      if (blocked === shown) remote.note(t('windows.blocked'), 5000);
     }
+    blocked = undefined;
     if (remote) remote.el.hidden = !!trouble;
     slot.querySelector('.tool-notice')?.remove();
     if (trouble) slot.append(toolNotice(trouble));
@@ -112,6 +132,9 @@ export function desktopTool({ source, area, root, go, changed, problem: linkProb
         drop();
         said = undefined;
         shown = computer;
+        // Chosen by a press with "each computer in its own window": the desktop opens there.
+        const d = computer && navigator.userActivation?.isActive && canOpenWindows() ? device(computer) : undefined;
+        if (d) openWindow(d, 'desktop', undefined, () => { blocked = computer; });
       }
       watch(!computer);
       refresh();
@@ -145,6 +168,9 @@ export function desktopTool({ source, area, root, go, changed, problem: linkProb
           press: () => openScreen(computer.id, screen.id) }));
       },
     },
-    destroy: drop,
+    destroy() {
+      unwatch();
+      drop();
+    },
   };
 }

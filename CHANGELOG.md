@@ -42,6 +42,8 @@ Notable changes to Deskway are recorded here. The format follows
 - AI lists programs to handle and at work, connected AI clients with **View desktop** and **Stop**,
   the record of AI calls across computers by time, and the permissions. It replaces the AI section
   of a computer's page and the portrait terminals' Activity page.
+- A desktop moves to a window of its own from its bar; the workspace keeps its place with **Go to it** and
+  **Move it back**.
 - Every computer card has one size, and list rows keep one height whatever their content.
 
 ## [0.2.0] - 2026-12-06
