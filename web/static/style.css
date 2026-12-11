@@ -1031,7 +1031,7 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .terminal-portrait-identity small > svg { width: var(--s3); height: var(--s3); margin-inline-end: var(--s1); vertical-align: middle; }
 .terminal-portrait-title > .dropdown { flex: none; }
 /* The capsule fits its circles; the button around it is the target. */
-.terminal-portrait-switch { --tab-icon-step: 5px; --btn-pad: var(--s1); }
+.terminal-portrait-switch { --btn-pad: var(--s1); }
 .terminal-portrait-switch .tab-icons { padding: calc(var(--s1) / 2); border: 1px solid var(--line-strong); border-radius: var(--r-capsule); background: var(--surface); }
 .terminal-portrait-switch[aria-expanded="true"] .tab-icons { border-color: var(--accent); }
 .terminal-portrait-switch .tab-icons > .tab-icon-tile { border-radius: 50%; }

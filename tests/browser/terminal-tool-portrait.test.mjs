@@ -395,8 +395,8 @@ test('the portrait switcher fits the browser and installed title bars at 360 px'
     })()`);
     assert.equal(geometry.label, WEB_TEXTS[lang]['terminal.portrait.switchTerminal'], context);
     assert.equal(geometry.height, installed ? 32 : 44, context);
-    assert.deepEqual(geometry.size, [45, 30], context);
-    assert.deepEqual(geometry.steps, [5, 5, 5], context);
+    assert.deepEqual(geometry.size, [54, 30], context);
+    assert.deepEqual(geometry.steps, [8, 8, 8], context);
     assert.equal(geometry.capsule && geometry.circles && geometry.inside && geometry.readable && geometry.nextToActions, true,
       `${context} ${JSON.stringify(geometry)}`);
     assert.deepEqual(page.errors, []);

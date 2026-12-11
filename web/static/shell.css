@@ -240,7 +240,7 @@ html:has(.shell-view) { color-scheme: light; }
 .tab-icons > :nth-child(3) { z-index: 1; }
 .tab-icons > .tab-icon-tile:not(:first-child) {
   --tab-stack-fill: color-mix(in srgb, var(--frame) 72%, var(--depth-edge));
-  margin-inline-start: calc(var(--tab-icon-step, var(--s2)) - var(--h-mini));
+  margin-inline-start: calc(var(--s2) - var(--h-mini));
   background: var(--tab-stack-fill);
 }
 /* Each tile further back in the stack is a step deeper. */
