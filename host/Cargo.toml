@@ -45,6 +45,7 @@ png = "0.17"
 libc = "0.2"
 
 [dev-dependencies]
+flume = { version = "0.12", default-features = false }
 deskway-wire = { path = "../crates/wire", features = ["contract"] }
 deskway-peer = { path = "../crates/peer", features = ["test-loopback"] }
 bincode = "1.3.3"

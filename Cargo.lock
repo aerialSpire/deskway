@@ -615,6 +615,7 @@ dependencies = [
  "dispatch2",
  "embed-resource",
  "flate2",
+ "flume",
  "getrandom 0.2.17",
  "hmac",
  "jpeg-encoder",

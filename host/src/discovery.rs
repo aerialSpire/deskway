@@ -187,12 +187,11 @@ mod tests {
 
     #[test]
     fn a_stopped_subscription_is_reported_to_the_worker() {
-        let daemon = ServiceDaemon::new_with_port(0).unwrap();
-        let events = daemon.browse(SERVICE).unwrap();
-        daemon.stop_browse(SERVICE).unwrap();
+        // The library's own channel type: no daemon, so no interface is listed and nothing is sent.
+        let (sender, events) = flume::bounded(1);
+        sender.send(ServiceEvent::SearchStopped(SERVICE.into())).unwrap();
         let (_stop, stopped) = mpsc::channel();
         let result = receive(&events, &stopped, &mut |_| {});
-        let _ = daemon.shutdown().unwrap().recv();
         assert!(result.is_err());
     }
 }
