@@ -29,9 +29,34 @@ export class DesktopBar {
   use({ displays, buttons, picture }) {
     this.displays = displays;
     this.remote = [picture, ...Object.values(buttons)].filter(Boolean);
-    this.actions = [picture, buttons.keyboard, buttons.clipboard, buttons.sound, this.full];
-    this.more = [buttons.pointer].filter(Boolean);
     this.input = [buttons.touch, buttons.mouse].filter(Boolean);
+    this.hands = [buttons.clipboard, buttons.keyboard];
+    this.actions = [picture, ...this.input, buttons.keyboard, buttons.clipboard, buttons.sound, this.full];
+    this.more = [buttons.pointer].filter(Boolean);
+    // Portrait: how the hand works the picture at the bottom, the rest under ⋯.
+    this.strip = h('div', { class: 'desktop-strip' });
+  }
+
+  // The controls the bar shows now: in portrait the strip holds the ones for the hand.
+  placed(portrait) {
+    if (portrait) {
+      this.strip.replaceChildren(h('div', {}, ...this.input), h('div', {}, ...this.hands));
+      return [];
+    }
+    this.strip.replaceChildren();
+    return this.actions;
+  }
+
+  // What portrait keeps under ⋯: the displays, then the other actions.
+  portraitItems(item) {
+    const displays = this.displays.choices();
+    return [
+      ...(displays.length > 1 ? displays.map(({ id, name, size, current }) => item(name, () => this.displays.choose(id),
+        { checked: current, hint: h('small', { class: 'menu-hint' }, size) })) : []),
+      ...[...this.actions, ...this.more].filter((button) => button && !this.strip.contains(button) && !button.hidden)
+        .map((button) => item(button.getAttribute('aria-label'), () => button.click(), { disabled: button.disabled,
+          pressed: button.hasAttribute('aria-pressed') ? button.getAttribute('aria-pressed') === 'true' : null })),
+    ];
   }
 
   setRemoteAvailable(ready) {

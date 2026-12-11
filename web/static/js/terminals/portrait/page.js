@@ -15,17 +15,16 @@ import { portraitOverview } from '../../ui/terminal/portrait/overview.js';
 
 const RECENT_TERMINALS = 4;
 
-export function portraitPages({ root, source, files, getWorkspace, input, isPortrait, layoutSwitch, folded, save, close, rowActions, rename, signal }) {
+export function portraitPages({ root, source, files, getWorkspace, input, isPortrait, layoutSwitch, folded, save, close, rowActions, rename, tools, signal }) {
   let page = 'home';
   let focused, row, recent = [];
-  let fromActivity = false;
   let trimScheduled = false;
   const groupOf = (row) => source.groups.find(({ id }) => id === row?.group);
   const computerOf = (row) => source.computers.find(({ id }) => id === row?.computer);
   const hasMenu = () => root.querySelector('.menu:not([hidden])');
   const settings = () => getWorkspace().showSettings();
   const home = portraitHome({ source, folded, save, back, settings, layoutSwitch, select, start, rowActions, rename,
-    activityChanged: (on) => { page = on ? 'activity' : 'home'; refresh(); } });
+    tools });
   const overview = portraitOverview({ source, back, select, pictures: (id) => getWorkspace().picture(id) });
   const identity = h('button', { class: 'btn text terminal-portrait-identity', type: 'button', 'data-keyboard-focus': true,
     'aria-label': t('terminal.portrait.overview'), onclick: () => {
@@ -123,12 +122,11 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
 
   function opening() {
     if (!isPortrait()) return;
-    if (page === 'home' || page === 'activity') fromActivity = page === 'activity';
     page = 'terminal';
   }
 
   function returnHome() {
-    page = fromActivity ? 'activity' : 'home';
+    page = 'home';
     getWorkspace().render();
     refresh();
   }
@@ -165,7 +163,6 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
       case 'overview': page = 'terminal'; getWorkspace().render(); refresh(); break;
       case 'terminal': returnHome(); break;
       case 'search': home.closeSearch(); break;
-      case 'activity': page = 'home'; refresh(); break;
       case 'computers': close(); return false;
     }
     return true;
@@ -186,13 +183,12 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
       const previous = focused;
       ({ pane: focused, row } = selection);
       if (row && row.id !== recent[0]) recent = [row.id, ...recent.filter((id) => id !== row.id)];
-      if (previous && !focused && (page === 'overview' || page === 'terminal')) page = fromActivity ? 'activity' : 'home';
+      if (previous && !focused && (page === 'overview' || page === 'terminal')) page = 'home';
       if (isPortrait()) trim();
       refresh();
     },
     layoutChanged() {
       if (isPortrait() && focused) {
-        fromActivity = page === 'activity';
         page = 'terminal';
       }
       closeDropdown();

@@ -284,7 +284,7 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .audit-filters > :is(.input, .dropdown) { width: auto; flex: 0 1 auto; }
 .audit-filter { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--h-control); font-size: var(--fs-small); color: var(--quiet); }
 .audit-list { display: flex; flex-direction: column; }
-.audit-line { width: 100%; display: grid; grid-template-columns: 10em 9em 9em 8em minmax(0, 1fr) 12em 5em; gap: var(--s3); align-items: center; padding: var(--s2) var(--s4); border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--fs-small); text-align: left; cursor: pointer; }
+.audit-line { width: 100%; display: grid; grid-template-columns: 10em 9em 9em 8em minmax(0, 1fr) 12em 5em; gap: var(--s3); align-items: center; padding: var(--s2) var(--s4); border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--fs-small); text-align: left; }
 
 .audit[data-one] .audit-line { grid-template-columns: 10em 9em 8em minmax(0, 1fr) 12em 5em; }
 .audit[data-one] .col-computer { display: none; }
@@ -359,13 +359,13 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .preview .thumb-inner { aspect-ratio: 16 / 10; height: auto; width: min(100%, calc(var(--preview-h) * 1.6)); margin: 0 auto; }
 .preview img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .preview.offline .thumb-inner { background: transparent; color: var(--quiet); font-size: var(--fs-body); }
-.preview.clickable { display: block; width: 100%; cursor: pointer; text-align: inherit; }
+.preview.clickable { display: block; width: 100%; text-align: inherit; }
 :where(:root:not([data-touch])) .preview.clickable:hover { border-color: var(--edge-lit); box-shadow: var(--shadow-lit); }
 .preview-hint { margin-bottom: var(--s3); color: var(--quiet); font-size: var(--fs-small); }
 .display-map { position: relative; width: 100%; margin: 0 auto; }
 .display-tile {
   position: absolute; padding: 0; overflow: hidden; border: 3px solid transparent; border-radius: var(--r-box);
-  background: var(--screen); background-clip: padding-box; color: var(--dark-ink); cursor: pointer;
+  background: var(--screen); background-clip: padding-box; color: var(--dark-ink);
 }
 .display-tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 :where(:root:not([data-touch])) .display-tile:hover { border-color: var(--accent-line); }
@@ -431,7 +431,7 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .ai-state { flex: none; display: inline-flex; align-items: center; color: var(--quiet); font-size: var(--fs-small); white-space: nowrap; --btn-text: var(--accent); }
 .ai-state.ok { color: var(--ok); }
 .ai-manual { margin-top: var(--s5); }
-.ai-manual summary { color: var(--accent); cursor: pointer; }
+.ai-manual summary { color: var(--accent); }
 .ai-manual h3 { margin-top: var(--s4); color: var(--quiet); font-size: var(--fs-small); font-weight: 400; }
 @media (orientation: portrait) {
   .ai-steps { padding: 0 var(--s3); }
@@ -625,7 +625,8 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 }
 .transfer-list.expanded > div { max-height: 35dvh; overflow-y: auto; }
 .transfer-list .note-card .x-name { flex: 1 1 12ch; }
-.transfer-list .x-detail { min-width: 0; white-space: normal; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+/* Each transfer is one card of one height: its lines end in … rather than wrap. */
+.transfer-list .note-card > .text :is(.x-name, .x-detail) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 .tool-more { position: relative; }
 .tool-more > .dot { position: absolute; inset: var(--s1) var(--s1) auto auto; }
@@ -686,9 +687,10 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .connection-actions { padding-top: var(--s2); }
 .connection-methods { border: 0; margin: var(--s2) 0 0; padding: 0; min-inline-size: 0; }
 .connection-methods legend { margin-bottom: var(--s1); }
-.connection-methods .list-row { cursor: pointer; }
-.connection-methods .list-row:has(input:disabled) { cursor: default; }
 .connection-methods input { accent-color: var(--accent); margin: 0; }
+/* A page's list keeps every row at one height: the line under a name ends in … when it is long (the relay check's lines
+   are each a line of their own). */
+.page .list > .list-row .list-sub:not(:has(> .line)) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .connection-methods .list-row .list-sub { white-space: normal; }
 .method-reason:not([hidden]) { display: block; }
 
@@ -1164,3 +1166,47 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
 .ai-control > h4 { display: flex; align-items: center; gap: var(--s2); margin: var(--s3) 0 var(--s2); font-size: var(--fs-small); font-weight: 400; }
 .ai-control svg { flex: none; width: var(--s4); height: var(--s4); }
 .ai-permissions > .list:last-child { margin-block-start: var(--s4); }
+
+/* ---- Portrait: one bar for a tool, the desktop's strip for the hand ---- */
+.workspace-portrait-bar { display: none; }
+.terminal-tool[data-layout="portrait"]:not([data-tool="terminal"]) > .workspace-portrait-bar { order: -1; display: flex; flex: none; padding-block-start: env(safe-area-inset-top); }
+.terminal-tool[data-layout="portrait"]:not([data-tool="terminal"]) > :is(.terminal-portrait-home, .terminal-portrait-overview, .terminal-portrait-title, .toolbar-tab) { display: none !important; }
+.terminal-tool[data-layout="portrait"]:not([data-tool="terminal"]) { display: flex; flex-direction: column; }
+.workspace-portrait-title { display: grid; min-width: 0; line-height: var(--lh-tight); }
+.workspace-portrait-title > small { color: var(--quiet); font-size: var(--fs-caption); font-weight: 400; }
+.tool-menu { gap: var(--s1); position: relative; }
+.tool-menu-icon { display: flex; }
+.tool-menu-icon > svg { width: var(--s4); height: var(--s4); }
+.tool-menu > .dot { position: absolute; inset-block-start: calc(var(--s1) / 2); inset-inline-start: calc(var(--s4) + var(--s1)); width: 6px; height: 6px; }
+.tool-menu > svg:last-child { width: 8px; height: 8px; }
+/* A tool's icon, then its name; the check or the dot at the end. */
+.tool-menu-list .menu-item { justify-content: flex-start; gap: var(--s2); }
+.tool-menu-list .menu-item > span:not(.dot) { flex: 1; text-align: start; }
+.tool-menu-list .menu-item > svg:first-child { flex: none; width: var(--s4); height: var(--s4); }
+.desktop-strip { display: none; }
+.terminal-tool[data-layout="portrait"] .desktop-strip:not(:empty) {
+  position: relative; z-index: 2; display: flex; justify-content: space-between; flex: none;
+  padding: var(--s1) var(--s3) calc(var(--s1) + env(safe-area-inset-bottom)); background: var(--frame);
+}
+.desktop-strip > div { display: flex; gap: var(--s1); }
+.terminal-tool[data-layout="portrait"] .tool-area .session { display: flex; flex-direction: column; }
+.terminal-tool[data-layout="portrait"] .tool-area .session > .stage { position: relative; flex: 1; min-height: 0; }
+.terminal-tool[data-layout="portrait"] .tool-page { padding: var(--s3); }
+.terminal-tool[data-layout="portrait"] .screens { grid-template-columns: minmax(0, 1fr); }
+/* Narrow drive tables say a drive in two lines: its name and bar, then its space. */
+@container drives (max-width: 560px) {
+  .drives-table > .table-head, .drive-row > .cell:not([data-column="used"]) { display: none; }
+  .drive-row { grid-template-columns: minmax(0, 1fr); row-gap: var(--s1); padding-block: var(--s2); }
+  .drive-row > [data-column="used"] > span:last-child { display: none; }
+  .drive-row > .files-meta { display: block; }
+}
+.drives-table { container: drives / inline-size; }
+
+/* ---- Pointers, one rule set for the client (the Host's windows keep design.css's own) ----
+   The hand on everything a press acts on, whole label rows included; the arrow on the rest and on what is disabled;
+   the text cursor where text is typed. Resize, move and not-allowed belong to the dividers, carried things and drops
+   that set them; the remote shape stands on the live desktop (session/pointer.js). */
+:where(a[href], summary, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"],
+  [role="switch"], input:is([type="checkbox"], [type="radio"]), select, label:has(input:is([type="checkbox"], [type="radio"]), .switch)) { cursor: pointer; }
+:where(:is(input, select, [role="switch"]):disabled, label:has(:is(input, [role="switch"]):disabled)) { cursor: default; }
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea) { cursor: text; }

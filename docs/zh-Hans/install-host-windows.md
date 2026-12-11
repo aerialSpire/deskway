@@ -56,7 +56,7 @@
 
 登录 Windows 后，在电脑详情页选择「终端」或「文件」。普通 AI 命令优先使用 `PATH` 上的第一个 `pwsh.exe`，其次是 `%ProgramFiles%\PowerShell\7\pwsh.exe`，最后使用 Windows 系统文件夹里的 Windows PowerShell。文件视图从用户配置文件夹打开，根目录列出各驱动器。你可以按 Windows 账户的权限浏览、上传、替换和下载文件。
 
-在电脑详情页选择「终端」，可打开已有 shell 或启动一个。在会话中，通过[会话面板](overview.md#session-panel)选择终端或切换视图。[终端](overview.md#terminal)一节介绍 shell 选择和起始目录。
+在电脑详情页选择「终端」，可打开已有 shell 或启动一个。[侧栏](overview.md#workspace)列出这台电脑的终端，顶部的四个图标可切换到桌面、文件和 AI。[终端](overview.md#terminal)一节介绍 shell 选择和起始目录。
 
 Windows 锁屏后，可在「终端」或「文件」输入当前登录账户的密码。屏幕仍保持锁定。电脑解锁前，本设备使用同一个 Deskway 登录重连，无需再次验证。如需处理安全提示或解除锁屏，请前往桌面。保留的终端在锁屏期间仍会运行。退出或切换 Windows 用户会结束其终端。中断的上传可在原页面继续。设为仅查看的电脑只提供桌面查看。
 

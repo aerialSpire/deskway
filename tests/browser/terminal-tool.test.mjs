@@ -320,6 +320,8 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
   for (const [key, windowsVirtualKeyCode] of [['ArrowDown', 40], ['Enter', 13]]) {
     await kb.press(key, true, { key, windowsVirtualKeyCode });
     await kb.press(key, false, { key, windowsVirtualKeyCode });
+    // The lists change about once a second: the result under the keyboard stays chosen.
+    if (key === 'ArrowDown') await page.eval("controllerShell.online('second', true)");
   }
   await page.until('document.querySelectorAll(".tab").length === 2', 'second computer terminal');
   assert.deepEqual(await page.eval('[...document.querySelectorAll(".tab")].map((tab) => JSON.parse(tab.dataset.tabId).filter((_, i) => i !== 1))'),
@@ -628,9 +630,11 @@ test('installed portrait headers drag within the Windows and Mac title bar areas
       assert.deepEqual(result, ['drag', 40, true, true], selector);
     }
     await checkHeader(home);
-    await activate(page, '.terminal-portrait-controls button[aria-label="Activity"]');
-    await checkHeader(home);
-    await activate(page, '.terminal-portrait-controls button[aria-label="Activity"]');
+    // Another tool's bar in portrait is a title bar too.
+    await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: 'files' }))`);
+    await page.until(visible('.workspace-portrait-bar'), 'the files bar');
+    await checkHeader('.workspace-portrait-bar');
+    await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: 'terminal' }))`);
     await page.until(visible('.terminal-portrait-row .list-row'), 'portrait home rows');
     assert.equal(await page.clickText('.terminal-portrait-row .list-row', 'Build'), true);
     await page.until(visible(terminal + '.shown'), 'terminal title');

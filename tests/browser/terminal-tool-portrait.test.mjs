@@ -47,7 +47,7 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   await page.metrics(390, 844, true, 1);
   await loadTerminalTool('en', { portrait: true });
   await page.until(visible(view('home') + ' .terminal-portrait-row'), 'portrait home');
-  await page.until('!document.querySelector(".terminal-portrait-controls .dot").hidden', 'activity dot');
+  await page.until('!document.querySelector(".terminal-portrait-home .tool-menu > .dot").hidden', 'the AI tool says a program waits');
   const groupedRows = 'Array.from(document.querySelectorAll(".terminal-portrait-row")).every(row => row.closest("section")?.querySelector(".terminal-portrait-group"))';
   await page.until(groupedRows, 'every home row belongs to a folder or custom group');
   assert.equal(await page.eval('document.querySelectorAll(".xterm").length'), 0);
@@ -59,15 +59,11 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   await capture(page, 'layout-portrait-dark');
   await page.eval('controllerShell.theme("light")');
 
-  await activate(page, '.terminal-portrait-controls button[aria-label="Activity"]');
-  await page.until(visible(view('activity')), 'activity');
-  await page.until('document.querySelector(".terminal-portrait-scroll").textContent.includes("Confirm the test database")', 'latest activity notice');
-  assert.equal(await page.eval(groupedRows), true);
-  await capture(page, 'portrait-activity-light');
-  await page.eval('controllerShell.theme("dark")');
-  await capture(page, 'portrait-activity-dark');
-  await page.eval('controllerShell.theme("light")');
-  await activate(page, '.terminal-portrait-controls button[aria-label="Activity"]');
+  // The four tools are behind one button; AI says when a program waits to be handled.
+  await activate(page, '.terminal-portrait-home .tool-menu');
+  await page.until("document.querySelectorAll('.menu:not([hidden]) .menu-item').length === 4", 'the four tools');
+  assert.equal(await page.eval("!!document.querySelector('.menu:not([hidden]) .menu-item:last-child .dot.warn')"), true);
+  await activate(page, '.terminal-portrait-home .tool-menu');
   await openRow('Build');
   await page.until(visible(view('terminal') + ' .pane.focused .xterm'), 'open terminal');
   await page.until('!document.querySelector(".keypad").inert', 'keyboard ready');

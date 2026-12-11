@@ -7,8 +7,11 @@ import { computerState } from '../../views/computer-status.js';
 import { usageBar, usageLevel } from '../../views/vitals.js';
 import { toolNotice } from '../notice.js';
 import { listedPlaces, placeIcon, placeName, placeOf, usedPercent } from './places.js';
+import { toolName } from '../lead.js';
+import { state } from '../../state.js';
+import { displayName, pathText } from '../../views/session/file-listing.js';
 
-export function filesTool({ source, area, files, go, problem, changed, isPortrait }) {
+export function filesTool({ source, area, files, go, problem, changed, isPortrait, computerName }) {
   const table = h('div', { class: 'tool-page drives-table', role: 'table', 'aria-label': t('files.label') });
   const slot = h('div', { class: 'tool-slot' });
   area.append(table, slot);
@@ -86,7 +89,7 @@ export function filesTool({ source, area, files, go, problem, changed, isPortrai
     if (entry && entry !== next) leave();
     if (next && !entry) {
       entry = next;
-      entry.files.dock(!isPortrait());
+      entry.files.dock(true);
       files.put(entry, slot);
     }
     slot.querySelector('.tool-notice')?.remove();
@@ -100,6 +103,17 @@ export function filesTool({ source, area, files, go, problem, changed, isPortrai
     middle: () => (entry && !isPortrait() ? [entry.files.breadcrumbs] : []),
     actions: () => (entry && !isPortrait() ? entry.files.tools : []),
     get path() { return entry?.files.path; },
+    // Portrait: the folder's name, where it is, and the view's actions under ⋯.
+    portrait: () => {
+      if (!shown) return { title: toolName('files'), sub: t('terminal.allComputers') };
+      const path = entry?.files.path ?? [];
+      const os = state.devices.find(({ id }) => id === shown)?.os;
+      return { title: path.length ? displayName(path.at(-1)) : toolName('files'),
+        sub: [computerName(shown), path.length ? pathText(path, os) : ''].filter(Boolean).join(' · '),
+        menu: entry ? (item) => entry.files.tools.flatMap((tool) => tool.matches('.dropdown') ? [tool.querySelector('button')] : [tool])
+          .filter((button) => button && !button.hidden && button.getAttribute('aria-label'))
+          .map((button) => item(button.getAttribute('aria-label'), () => button.click(), { disabled: button.disabled })) : null };
+    },
     slot: {
       items(computer) {
         if (computer.status.state !== 'ready') return [];

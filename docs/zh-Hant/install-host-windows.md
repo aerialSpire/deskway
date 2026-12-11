@@ -56,7 +56,7 @@
 
 登入 Windows 後，在電腦詳細資訊頁面選擇「終端機」或「檔案」。一般 AI 指令優先使用 `PATH` 上的第一個 `pwsh.exe`，其次是 `%ProgramFiles%\PowerShell\7\pwsh.exe`，最後使用 Windows 系統資料夾裡的 Windows PowerShell。檔案瀏覽畫面從使用者設定資料夾開啟，根目錄列出各驅動器。你可以按 Windows 帳號的權限瀏覽、上傳、替換和下載檔案。
 
-在電腦詳細資訊頁面選取「終端機」，可開啟現有的 Shell 或啟動一個。連線中可從[工作階段面板](overview.md#session-panel)選取終端機或切換檢視。[終端機](overview.md#terminal)一節說明 Shell 選擇及起始資料夾。
+在電腦詳細資訊頁面選取「終端機」，可開啟現有的 Shell 或啟動一個。[側邊欄](overview.md#workspace)會列出這台電腦的終端機，頂端的四個圖示可切換到桌面、檔案和 AI。[終端機](overview.md#terminal)一節說明 Shell 選擇及起始資料夾。
 
 Windows 鎖定後，可在「終端機」或「檔案」輸入目前登入帳戶的密碼。螢幕會保持鎖定。電腦解除鎖定前，這部裝置以同一個 Deskway 登入重新連線，無須再次驗證。若要處理安全提示或解除鎖定，請前往桌面。保留的終端機在鎖定期間會繼續執行。登出或切換 Windows 使用者會結束其終端機。中斷的上傳可在原頁面繼續。設為僅查看的電腦只提供桌面查看。
 

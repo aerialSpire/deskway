@@ -108,7 +108,7 @@ func TestWebClientGraph(t *testing.T) {
 			t.Errorf("%s should only be in the first group", asset)
 		}
 	}
-	for _, asset := range []string{"js/terminals/page.js", "vendor/xterm.mjs", "vendor/xterm.css", "vendor/addon-webgl.mjs", "fonts/MapleMonoNL-Regular.ttf.woff2"} {
+	for _, asset := range []string{"js/workspace/page.js", "vendor/xterm.mjs", "vendor/xterm.css", "vendor/addon-webgl.mjs", "fonts/MapleMonoNL-Regular.ttf.woff2"} {
 		if graph.Later[asset] == 0 || graph.First[asset] != 0 {
 			t.Errorf("%s should only be in the second group", asset)
 		}

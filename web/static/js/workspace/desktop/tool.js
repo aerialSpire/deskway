@@ -8,9 +8,10 @@ import { noDesktop } from '../../views/common.js';
 import { offerMessage } from '../../views/offer-message.js';
 import { orderedDisplays, rememberDisplay } from '../../views/session/displays.js';
 import { toolNotice } from '../notice.js';
+import { toolName } from '../lead.js';
 import { RemoteDesktop } from './remote.js';
 
-export function desktopTool({ source, area, root, go, changed, problem: linkProblem }) {
+export function desktopTool({ source, area, root, go, changed, problem: linkProblem, isPortrait, connectionText }) {
   const wall = h('div', { class: 'tool-page screen-wall' });
   const slot = h('div', { class: 'tool-slot' });
   area.append(wall, slot);
@@ -123,7 +124,10 @@ export function desktopTool({ source, area, root, go, changed, problem: linkProb
     },
     refresh,
     middle: () => (remote && !problem() ? [remote.toolbar.middle] : []),
-    actions: () => (remote && !problem() ? remote.toolbar.actions.filter(Boolean) : []),
+    actions: () => (remote && !problem() ? remote.toolbar.placed(isPortrait()).filter(Boolean) : []),
+    portrait: () => shown ? { title: device(shown)?.name ?? '', sub: [toolName('desktop'), connectionText(shown)].filter(Boolean).join(' · '),
+      menu: remote && !problem() ? (item) => remote.toolbar.portraitItems(item) : null }
+      : { title: toolName('desktop'), sub: t('terminal.allComputers') },
     more: () => (remote && !problem() ? remote.toolbar.more : []),
     get remote() { return remote; },
     layout: () => remote?.layout(),

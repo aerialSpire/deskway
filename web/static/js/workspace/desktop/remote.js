@@ -31,7 +31,7 @@ export class RemoteDesktop {
       hardware: () => this.osk.noteHardwareKeyboard(), blocked: () => this.blocked, releaseAll: () => this.releaseAll(),
       full: () => this.toolbar.isFull, enabled: () => this.shown });
     this.toolbar.use({ displays: this.displays, buttons: this.desktop.buttons, picture: this.desktop.picture });
-    this.el = h('section', { class: 'session', 'data-view': 'desktop', 'aria-label': t('terminal.desktop') }, this.stage, this.toolbar.panels);
+    this.el = h('section', { class: 'session', 'data-view': 'desktop', 'aria-label': t('terminal.desktop') }, this.stage, this.toolbar.strip, this.toolbar.panels);
     area.append(this.el);
     this.keyboard.bind();
     this.desktop.bind();

@@ -36,8 +36,8 @@ holds output scrollback while its renderer is alive.
 The Shell window embeds the package in `web/static/js/ui/terminal/shell/` and its `shell.css`.
 `workspace.js` owns tab and pane selection, focus, and confirmation. It composes the tab strip,
 pane renderers, sidebar, drag previews, and settings. `layout.js` operates on opaque tab and
-pane IDs and uses the source's terminal order. `card.js` also supplies the terminal row in
-the browser's session panel. `js/ui/terminal/terminal-groups.js` supplies group headings and actions.
+pane IDs and uses the source's terminal order. `card.js` also supplies the terminal rows of the
+browser workspace's sidebar and search. `js/ui/terminal/terminal-groups.js` supplies group headings and actions.
 
 `host/src/ui/terminal.js` starts the package with one source for this computer. `shell-bridge.js`
 translates source operations to native messages. It binds all panes and schedules replay for the
@@ -46,18 +46,25 @@ selecting a waiting pane starts its replay immediately. User-created shells, ret
 takeovers start immediately. The window supplies caption controls, saved state, clipboard access,
 links, appearance, and installed fonts. The Shell and browser use the same translation function and merge the
 shared texts with their own catalogs. The shared terminal emulator supplies the font, palette, Unicode support,
-fitting and IME anchor for the Shell workspace and the remote session's Terminal.
+fitting and IME anchor for the Shell workspace and the browser's terminals.
 Interactive PTYs advertise `COLORTERM=truecolor`. The initial foreground, background and cursor
 colours come from `design.css`. The host checks its reply defaults against the same tokens.
-The tool, the local Shell and the remote Terminal share `--terminal-screen` for their emulator
+The browser's terminals and the local Shell share `--terminal-screen` for their emulator
 and the space around it.
 
-The browser terminal tool opens at `?terminals` from the computer list or the installed app's
-Terminal shortcut. On an installed Android
-or iOS app, the tool and the desktop it opens use the same window. The tool checkpoints its
-layout on departure, and browser history returns to it from the computer or to the list from
-the tool. The other browsers open a separate tab or window.
-The terminal tool owns its saved panes and group folding. The page-wide computer registry owns workspace links. The shared
+The browser workspace (`js/workspace/`) opens in the page of **My computers**: `open.js` loads it with the
+rest of the client, and `page.js` mounts the four tools in one root that stays in the document, hidden,
+while another page shows. `place.js` is the pure state of where the person is: the tool, one computer or
+all of them, and what each tool last showed on each computer; every move goes through it and is kept per
+account. `sidebar.js` draws each computer's row and state and the search; the terminals' own sidebar
+(`ui/terminal/shell/sidebar.js`) gives it the frame through optional entries the Shell does not use. A tool
+module gives its middle and actions for the bar, its sidebar items and its portrait title: `desktop/`
+(the remote desktop on the computer's workspace link, its bar and the wall of screens), `files/` (the
+folder view and the drives table on `ui/columns.js`) and `ai/` (programs, AI clients, the record merged
+by `record-pages.js`, and the permissions). The installed app's Terminal shortcut opens the workspace at
+`?terminals` in a window of its own, and `?computer=<id>` opens one computer's desktop. Browser history
+holds one guard entry: Back closes what is open, then leaves for the page before.
+The workspace owns its saved panes and group folding. The page-wide computer registry owns workspace links. The shared
 `ui/window-title.js` chooses the landscape or portrait layout from the window’s shape when the tool first opens.
 The title bar or portrait home button and the Layout setting change that choice. It stays in
 the same window through resizing, reload and a trip to a computer. The landscape workspace and
@@ -101,10 +108,10 @@ Both browser surfaces use it and `ui/terminal/terminal-notices.js` for opening, 
 loading earlier output. The remote session wraps them with session controls. The tool wraps them with Shell
 tabs and panes in landscape and its own title and menu in portrait. Mouse input in a Shell pane
 uses the native xterm controls and the Shell's context menu. The host Shell uses the native
-bridge and full replay. `ui/floating-bar.js` owns the reveal tab and the delay shared by
-the desktop toolbar and the portrait terminal title.
+bridge and full replay. `ui/floating-bar.js` owns the reveal tab and the delay of the portrait
+terminal title.
 
-The session and terminal tool use `terminal-offers.js` for live OSC 52 writes. If the device
+The browser's terminals use `terminal-offers.js` for live OSC 52 writes. If the device
 list marks the terminal's computer as `here`, it tries the browser clipboard immediately.
 If the write is refused or the terminal runs on another computer, it shows a Copy card.
 
@@ -282,7 +289,7 @@ tunnels, and a desktop adds desktop tools. Desktop hosts supply a `Platform` and
 according to the live hello's `desk` capability. Linux, macOS and Windows offer `workspace`
 (terminals and files) through the ordinary user's workspace; view-only hosts omit it. With
 `desk` and `workspace`, terminals can be handed between the browser and the computer. The host status reports why a browser workspace is
-unavailable. The terminal tool uses the session view's refusal messages. A signaling refusal
+unavailable. The workspace says the refusal in the tool's place (`workspace/notice.js`). A signaling refusal
 logs the session ID and reason.
 
 The Windows user worker owns the file manager's indexes, search state and open content.
@@ -1044,17 +1051,16 @@ list, the active view and session, and browser history. `windows.js` uses same-w
 separate terminal and computer windows through a BroadcastChannel.
 
 With the window controls overlay active, `style.css` supplies caption insets and drag rules.
-`ui/window-title.js` supplies the caption line and measured folding to the page and remote title bars. The terminal
-tool shares its caption rules and layout owner. The layout owner retains the window’s choice
+`ui/window-title.js` supplies the caption line and measured folding to the page and workspace title bars. The
+workspace shares its caption rules and layout owner. The layout owner retains the window’s choice
 through reload. A window opened from it chooses from its own shape. `views/common.js` fits page
 controls, adds folded actions to the account menu and moves heading controls between the caption
-and the status line. `views/session/toolbar.js` places the same
-buttons and panels in the installed bar and the floating toolbar, including during live overlay
-changes and full screen. The video observes the reduced stage below the installed bar. Floating
+and the status line. The workspace's bar folds a tool's actions into ⋯ with the same measured folding
+(`workspace/page.js`); the desktop's panels open under it (`workspace/desktop/bar.js`). Floating
 controls and input placement use the viewport’s real orientation.
 
 `page-head.js` sets the initial theme
-and window markers before paint. `own-launch.js` covers a computer window while admission runs.
+and window markers before paint. `own-launch.js` covers a computer's own window until its workspace is mounted.
 The controller stores its appearance preference in the browser. The Host supplies its own preference.
 
 `controller-login.js` and `login-keys.js` own browser sign-in and per-login keys. `host-key.js`
@@ -1062,12 +1068,11 @@ derives computer keys and authenticates computer messages with the transcripts i
 `here.js` matches this browser to a computer by mDNS. `ai-grants.js` signs grants and withdrawals.
 `relay-check.js` probes a relay from the browser.
 
-The shared session views assemble a desktop, terminal, and file browser over one authenticated
-connection. Files keep their listing and selection in `files-view.js`, jobs in `file-actions.js`,
+The workspace's tools share one authenticated connection per computer. Files keep their listing and selection in `files-view.js`, jobs in `file-actions.js`,
 previews and drafts in `file-preview.js` and `file-editor.js`, and transfer presentation in
-`transfer-list.js`. The terminal tool owns computer selection, preferences, layout restoration and
-its portrait page stack in `js/terminals/`. It supplies the ready computers to `ui/choice-dialog.js`
-when the destination is ambiguous and checks the answer against current readiness. The session and tool share terminal input, rendering,
+`transfer-list.js`. The terminals keep their preferences, layout restoration and portrait page stack
+in `js/terminals/`. It supplies the ready computers to `ui/choice-dialog.js`
+when the destination is ambiguous and checks the answer against current readiness. The terminals and the Shell share terminal input, rendering,
 and terminal cards through the interface library.
 
 On the technical side, `connections.js` routes signaling and socket updates by connection.

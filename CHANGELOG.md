@@ -28,6 +28,19 @@ Notable changes to Deskway are recorded here. The format follows
   prompts for confirmation. Displaced panes keep their last screen and offer **Continue here**.
 - Portrait keeps the four most recently used terminals attached. Reopening a terminal in either
   layout shows its last screen while output loads.
+- Terminal, Desktop, Files and AI open in one workspace in the page of **My computers**, beside
+  four icons that stand in the same place on every page. The sidebar lists every computer with one
+  state and, under it, what the tool has there, and finds computers, terminals and recent folders.
+  The session page, its toolbar and panel, and the separate terminal window are gone.
+- Desktop shows the screens of all computers or one computer with its displays as tabs; its
+  controls are icons that fold into ⋯, and portrait puts the pointer mode, clipboard and keyboard
+  in a strip below the picture.
+- Files lists the drives of all computers with their free space, and folders in columns that can be
+  sorted, resized and chosen.
+- AI lists programs to handle and at work, connected AI clients with **View desktop** and **Stop**,
+  the record of AI calls across computers by time, and the permissions. It replaces the AI section
+  of a computer's page and the portrait terminals' Activity page.
+- Every computer card has one size, and list rows keep one height whatever their content.
 
 ## [0.2.0] - 2026-12-06
 

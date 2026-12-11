@@ -113,7 +113,8 @@ export function aiRecord({ devices }) {
     earlier.hidden = !all.older.length;
     list.hidden = !all.calls.length;
     none.hidden = !list.hidden;
-    none.lastElementChild.textContent = t(waiting ? 'audit.loading' : shown.length ? 'audit.none' : 'audit.offline');
+    // Computers that are online but keep no record have nothing to show; only all of them offline is said so.
+    none.lastElementChild.textContent = t(waiting ? 'audit.loading' : devices().some(({ online }) => online) ? 'audit.none' : 'audit.offline');
     filters.hidden = !shown.length;
     list.replaceChildren(...all.calls.map(row));
   }

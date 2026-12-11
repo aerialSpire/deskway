@@ -38,40 +38,46 @@ being verified, so it can try them as soon as that answer is applied.
   still be controlled if macOS provides a display to capture. See the [Windows](install-host-windows.md)
   and [macOS](install-host-macos.md) guides.
 - In **Preferences**, under **Picture**, **Sharper** keeps text crisp and **Smoother** runs at up
-  to 24 fps. The desktop toolbar switches between the same modes as **Sharp** and **Smooth**.
+  to 24 fps. The picture icon in the desktop's bar switches between the same modes.
 - Open **Appearance** beside the language button to choose **Follow system**, **Light**, or
   **Dark**. The choice is saved in this browser and applies to all its Deskway windows.
 - The web app can be installed on a desktop or home screen in supported browsers. Look for a
   glass phone and lens on the colourful Aurora tile. The Deskway Host uses the dark Night tile.
-  On supported systems, the installed app's Terminal shortcut opens the terminal tool.
-- To hear the computer in the browser, enable **Send sound when controlled** in Deskway Host on Windows or macOS and use **Sound** in the desktop toolbar. The same button mutes playback. Choose **Play** if the browser pauses the sound. The control requires a negotiated audio track. Sound stops when leaving the desktop view. Linux hosts provide terminal and file access without desktop sound.
-- Open **Connection details** from **Direct** or **Relay** in the toolbar. **Path** shows the route, and **Sending** reports whether the picture is waiting for the network. **Connection method** changes how this computer connects or adjusts its sending rate, and shows the best received rate reached with each tried method. The browser remembers the choice for this computer. **Measure speed again** restarts the host’s bandwidth estimate when available in the desktop view.
+  On supported systems, the installed app's Terminal shortcut opens the terminals in a window of their own.
+- To hear the computer in the browser, enable **Send sound when controlled** in Deskway Host on Windows or macOS and use **Sound** in the desktop's bar. The same button mutes playback. Choose **Play** if the browser pauses the sound. The control requires a negotiated audio track. Sound stops when leaving the desktop view. Linux hosts provide terminal and file access without desktop sound.
+- Open **Connection details** from the connection status in the bar. **Path** shows the route, and **Sending** reports whether the picture is waiting for the network. **Connection method** changes how this computer connects or adjusts its sending rate, and shows the best received rate reached with each tried method. The browser remembers the choice for this computer. **Measure speed again** restarts the host’s bandwidth estimate when available in the desktop view.
 - **Clipboard** offers **Share the clipboard with this computer**. With sharing enabled, text and HTML can pass between devices. Pictures, files and text that needs a browser gesture can be fetched with **Get it here**. When the clipboard card offers **Paste**, select it to paste the local clipboard at the remote cursor. **Send files or images** puts a single picture on the remote clipboard. Other files also go to `Downloads/Deskway`.
 
   When you control the computer you’re using, the browser and desktop use the same clipboard. Paste with the usual keyboard shortcut. The panel explains this and still offers **Send files or images**.
 
   ![The Clipboard panel, with a file to retrieve and a button to send files](images/clipboard-en.png)
 
-With the window controls overlay enabled in the installed desktop app, **My computers** puts
-**Terminal** in the title bar and keeps account actions at the other end. Open the account menu
-for Language, Appearance or QR when the window is narrow. On a computer’s detail page, its ⋯
-is beside the name or at the end of the status line. A remote window puts its computer name,
-connection and session tools in the title bar. Use ⋯ for tools that don’t fit.
+### The workspace
 
-A remote window chooses one row in landscape or two in portrait when it opens. Use the button
-beside **Full screen** to switch. Resizing and reloading keep your choice. In a regular tab, on a
-phone, or in full screen, the toolbar floats and follows the shape of the viewport. In portrait,
-look for the connection, Sharp or Smooth, and Disconnect on the first row, with view and input
-controls below.
+**My computers** shows each computer as a card. Press its picture for its desktop, or its Terminal or Files
+icon. The four icons beside the Deskway mark open **Terminal**, **Desktop**, **Files** and **AI**. They stand in
+the same place on every page, and the mark returns to **My computers**. In portrait, one button opens the four.
 
-### Session panel
+The sidebar lists every computer in the order of **My computers**, each with one state: its latency,
+**Connecting**, **Not connected**, when it was last online, or what it needs (**Locked**, **Sign in again**,
+**Update needed**, **Retry**). Under a computer the tool lists what it has there: terminals and their groups,
+displays, places and drives, or programs and AI clients. **All computers** shows them together. A chosen
+computer stays chosen when you change tools. Point at a row, or tap ⋯ on a touch screen, for its actions: open
+it with another tool, **Keep connected** or **Connect when used**, details, rename. Press **Command+P** on macOS
+or **Ctrl+Shift+P** on Windows and Linux to find a computer, terminal or recent folder. Fold the sidebar to
+icons with the button at its foot; Desktop starts folded.
 
-In a session, use the button that names the current view or terminal to open the panel. **Desktop**, **Terminal** and **Files** show their sections. Choosing an item switches the view. The available tabs depend on the computer and session.
+- **Desktop** shows the screens of all computers, or one computer's picture with its displays as tabs. Picture,
+  keyboard, clipboard, sound and full screen are icons whose names appear on hover; those without room move
+  into ⋯. In portrait, the pointer mode, clipboard and keyboard sit in a strip below the picture. Deskway asks
+  before showing the computer you're using.
+- **Files** lists the drives of all computers with their free space, or one computer's folders. Press a column
+  heading to sort, drag its edge to resize, and choose columns from ⋯.
+- **AI** lists programs to handle and programs at work, AI clients controlling a computer with **View desktop**
+  and **Stop**, the record of AI calls by time, and each computer's permissions.
 
-- With several displays, the computer page shows a preview of each. During the session, select
-  a display in **Desktop** to switch to it. Desktop capture pauses in the other views.
-- **Terminal** lists running shells. Choose one or select **New terminal**. Leaving a shell keeps it running. On Windows and macOS, the same shells are available in Deskway Shell on the computer.
-- **Files** lists the **Last used** folder and the current terminal’s directory when available, followed by common locations and **Enter path…**. See [Files](#files) for folder suggestions.
+In the installed desktop app the four icons and the account menu stand in the title bar. In a narrow window,
+Language, Appearance, QR and then the four tools move into the account menu.
 
 ### On-screen keyboard
 
@@ -82,16 +88,14 @@ In a session, use the button that names the current view or terminal to open the
   If **Compose** is open in Terminal, the paths are inserted into the draft.
 - Terminal input awaiting acknowledgement from the computer shows **Sending…**. The Compose draft stays in the box until the paste is acknowledged.
 
-### Terminal tool
+### Terminals
 
-The tool connects to online computers to show their terminal lists and activity. It opens an
-individual terminal when you show its tab or page. Opening and loading earlier output work the
-same way in the tool and the remote session.
+The terminals connect to online computers to show their terminal lists and activity. A terminal
+opens when you show its tab or page.
 
-Choose **Terminal** on **My computers** to use terminals from several computers. An installed
-app on Android, iPhone or iPad opens the tool in the current window. From the portrait home
-page, tap **My computers** or use Back to return to the list. Other browsers open a separate
-tab or app window.
+The terminals open in the same page as **My computers**. From the portrait home page, tap
+**My computers** or use Back to return to the list. The installed app's Terminal shortcut opens
+them in a window of their own.
 
 The computer's status explains a refusal. When a computer is locked and the account is
 available, enter its sign-in password to use Terminal and Files while the desktop stays locked.
@@ -103,10 +107,10 @@ The tool chooses a landscape or portrait layout when the window opens. The choic
 that window when you resize it, rotate it or reload. Use the button beside Settings or the
 **Layout** setting to switch while keeping your open terminals.
 
-In landscape, use the picker to scope the sidebar or find a terminal. The open
-tabs stay visible when you switch computers. In portrait, browse computers and their groups on the
-home page. Search by title, folder or computer, filter by computer or state, or open **Activity**
-to see terminals that are waiting, working or done and read their latest notices.
+In landscape, the sidebar scopes and finds terminals; with the sidebar folded, the picker beside
+the four icons does the same. The open tabs stay visible when you switch computers. In portrait,
+browse computers and their groups on the home page, search by title, folder or computer, or filter
+by computer or state. Programs to handle and their latest notices are in **AI**.
 Press **Command+P** on macOS or **Ctrl+Shift+P** on Windows and Linux to open the search.
 Press **Command+J** or **Alt+Shift+J**, respectively, to go to the next waiting terminal across computers.
 Settings lists the shortcuts for scrolling to the top or bottom and selecting terminal text.
@@ -132,10 +136,7 @@ the tool also leaves them running. This browser remembers your tabs and panes fo
 programs, choose **End terminal** from the pane or sidebar menu and confirm.
 
 **View files** opens the terminal's current folder in the right panel in landscape and
-full-screen in portrait. **View desktop** opens the computer's remote session in the current
-window on an installed mobile app, where Back returns to the tool and restores the layout.
-Other browsers open the desktop in another window. The remote session's **Terminal** section shows the terminals of
-the computer that session is connected to and lets you switch between Desktop, Terminal and Files.
+full-screen in portrait. **View desktop** switches to the computer's desktop in the same page.
 
 ### Terminal
 
@@ -144,16 +145,16 @@ Use **Shift+Enter** to insert a newline in Claude Code and Codex. With terminal 
 **Shift+Command+G** on macOS, or **F3** and **Shift+F3** on Windows and Linux, move to the next
 or previous match even with focus in the terminal.
 
-- In the **Terminal** section of the session panel, **New terminals use** chooses the shell when more than one is available. It opens upward in portrait. New terminals normally start in the last working directory the host recorded, with the home folder as fallback. Starting a terminal in a group can use that group’s folder.
+- In the terminals' **Settings**, **New terminals use** chooses each computer's shell when more than one is available. New terminals normally start in the last working directory the host recorded, with the home folder as fallback. Starting a terminal in a group can use that group’s folder.
 - **Search** in the **Terminal** section is available for the normal buffer. It is hidden while a full-screen program uses the alternate screen. On touchscreens, swipe with one finger to scroll or pinch to resize text. Touch and hold ordinary output to enter copy mode, select text, then choose **Copy** or **Done**.
 - Set **Scrollback lines** in **Preferences**. At the top of the normal buffer, **Load earlier output** is available when the host has earlier output and the buffer still has room.
 - Opening a terminal shows progress while the channel connects, history arrives and output renders. An existing terminal is retried once automatically if opening times out. **Couldn’t open Terminal {id}** offers **Retry** and **Choose another terminal**. If a new terminal request times out, the chooser opens so the list can be checked before starting another shell.
 
 #### Terminal groups
 
-By default, each terminal starts in the group for its starting folder and follows the local shell's working folder as it changes. Terminals you move to a custom group stay in that group. Custom groups appear first, followed by folder groups in name order. Use **New group…** to create a custom group. Its menu can rename it, change its colour and set a **Starting folder…**. The manual order is stored on the computer and shared by the terminal tool, the session panel and Deskway Shell.
+By default, each terminal starts in the group for its starting folder and follows the local shell's working folder as it changes. Terminals you move to a custom group stay in that group. Custom groups appear first, followed by folder groups in name order. Use **New group…** to create a custom group. Its menu can rename it, change its colour and set a **Starting folder…**. The manual order is stored on the computer and shared by the browser's terminals and Deskway Shell.
 
-In the terminal tool and in Deskway Shell, drag a terminal onto a group or between its rows to place it. Folder groups accept only terminals currently in that folder. **Move folder to group** routes terminals in that folder to a custom group. **Remove from custom group** puts a terminal in its current folder group until it changes folders. Group headers show working and total counts. Terminal rows mark **Working** with a ring, and can show **Done**, **Waiting** for attention or **Unseen output**. See [Terminal status rules](terminal-status-rules.md) for custom rules.
+In the browser's terminals and in Deskway Shell, drag a terminal onto a group or between its rows to place it. Folder groups accept only terminals currently in that folder. **Move folder to group** routes terminals in that folder to a custom group. **Remove from custom group** puts a terminal in its current folder group until it changes folders. Group headers show working and total counts. Terminal rows mark **Working** with a ring, and can show **Done**, **Waiting** for attention or **Unseen output**. See [Terminal status rules](terminal-status-rules.md) for custom rules.
 
 #### Files and clipboard from a terminal
 
@@ -163,7 +164,7 @@ In the terminal tool and in Deskway Shell, drag a terminal onto a group or betwe
 
 ### Files
 
-- Use **Places** to open common folders and drives. In the session panel or the Files location menu, select **Enter path…** and type an absolute folder path. Folder suggestions appear as the path is typed. Select a suggestion to complete the field, then choose **Open**. Sort by name, size or modification time. Use the folder menu to show hidden items. **Search** matches names in the current folder and its subfolders.
+- Use **Places** to open common folders and drives. In the Files location menu, select **Enter path…** and type an absolute folder path. Folder suggestions appear as the path is typed. Select a suggestion to complete the field, then choose **Open**. Sort by name, size or modification time. Use the folder menu to show hidden items. **Search** matches names in the current folder and its subfolders.
 - **Upload folder** creates the folder structure. Dropping a folder also keeps empty folders
   when the browser supplies them. Selecting a folder in a file picker can omit empty subfolders.
 - Preview supported images, UTF-8 text, and audio or video with seeking. PDFs of up to 32 MiB

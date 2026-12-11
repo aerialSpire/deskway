@@ -13,6 +13,7 @@ import { aiSessions } from '../../views/common.js';
 import { gotIt } from '../../views/page-dialogs.js';
 import { atWork, programs, toHandle } from './attention.js';
 import { aiRecord } from './record.js';
+import { toolName } from '../lead.js';
 
 const timeText = (at) => new Intl.DateTimeFormat(currentLang(), { hour: '2-digit', minute: '2-digit' }).format(at * 1000);
 
@@ -82,6 +83,7 @@ export function aiTool({ source, area, go, openTerminal, openDesktop }) {
       drawPermissions();
       record.refresh();
     },
+    portrait: () => ({ title: toolName('ai'), sub: shown ? nameOf(shown) : t('terminal.allComputers') }),
     middle: () => [],
     actions: () => [],
     slot: {

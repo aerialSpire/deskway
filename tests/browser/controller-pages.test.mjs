@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { click, keyboardOf } from '../browser-input.mjs';
 import { centre, HOST_TEXTS, LANGS, lit, q, tap, words } from '../e2e/harness.mjs';
-import { launch, assertTypingFocus } from './harness.mjs';
+import { launch, assertTypingFocus, visible } from './harness.mjs';
 import { CAPS, PROTOCOL_VERSION } from '../../web/static/js/proto.js';
 
 const devices = [
@@ -291,4 +291,88 @@ test('a computer card keeps its size and every line its place whatever the compu
     assert.equal(await page.eval('document.documentElement.scrollWidth <= innerWidth'), true);
   }
   assert.deepEqual(page.errors, []);
+});
+
+// docs/design.md, Pointers: the hand on what a press acts on, the arrow on what is disabled, the text cursor in fields.
+const pointerFaults = `(() => {
+  const faults = [];
+  const shown = (el) => el.getClientRects().length && el.getBoundingClientRect().width > 0;
+  const name = (el) => el.id ? '#' + el.id : el.tagName.toLowerCase() + '.' + [...el.classList].slice(0, 2).join('.');
+  const press = 'button, a[href], summary, [role=button], [role=tab], [role=menuitem], [role=menuitemradio], [role=menuitemcheckbox], [role=switch], input[type=checkbox], input[type=radio], label:has(input[type=checkbox], input[type=radio], .switch)';
+  for (const el of document.querySelectorAll(press)) {
+    if (!shown(el) || el.closest('.xterm, .terminal-emulator')) continue;
+    const disabled = el.disabled || !!el.querySelector?.(':scope > input:disabled');
+    const want = disabled ? 'default' : 'pointer';
+    const got = getComputedStyle(el).cursor;
+    if (got !== want) faults.push(name(el) + ' ' + got);
+  }
+  for (const el of document.querySelectorAll('input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=hidden]), textarea')) {
+    if (shown(el) && !el.closest('.xterm') && getComputedStyle(el).cursor !== 'text') faults.push(name(el) + ' ' + getComputedStyle(el).cursor);
+  }
+  return faults;
+})()`;
+
+test('every control shows the pointer of what it does', { timeout: 60000 }, async (t) => {
+  const { page, load, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await load({ touch: false });
+  const scan = async (where) => assert.deepEqual(await page.eval(pointerFaults), [], where);
+  await page.eval(`fixture.showDevices(${lit(devices)})`);
+  await scan('home');
+  await page.eval(`(async () => { const { state } = await import('/js/state.js'); state.deviceId = ${lit(devices[0].id)}; (await import('/js/views/detail.js')).renderDetail(); })()`);
+  await scan('a computer');
+  await page.eval(`import('/js/views/preferences.js').then(({ renderPreferences }) => renderPreferences())`);
+  await scan('preferences');
+  await loadTerminalTool('en');
+  await page.until(visible('.pane .xterm'), 'terminals');
+  await scan('terminals');
+  await page.eval("document.querySelector('#gear').click()");
+  await page.until(visible('#settings[open]'), 'settings');
+  await scan('settings');
+  await page.eval("document.querySelector('#settings').close()");
+  for (const tool of ['files', 'ai', 'desktop']) {
+    await page.eval(`document.querySelector('.tool-switch [data-tool=${tool}]').click()`);
+    if (tool === 'files') {
+      await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'computer', computer: 'first' }))`);
+      await page.until(visible('.files-row .files-check'), 'a folder with its boxes');
+    }
+    await scan(tool);
+  }
+});
+
+// docs/design.md, Fixed size: a list's rows keep one height whatever their names, states and missing data.
+test('device, member and relay rows keep one height', { timeout: 60000 }, async (t) => {
+  const { page, load } = await launch(t);
+  const long = 'A very long name that nobody would ever want to read to its end in a list of things ';
+  for (const [width, height] of [[1280, 800], [390, 844]]) {
+    await page.metrics(width, height, width < 500, 1);
+    await load();
+    const now = Math.floor(Date.now() / 1000);
+    await page.eval(`(async () => {
+      const { state, setDevices } = await import('/js/state.js');
+      state.me = { display: 'Lin', user: 'lin', admin: true };
+      const base = { id: 'a', name: 'Workstation', online: true, os: 'windows', caps: ['desk', 'workspace'], version: ${lit(PROTOCOL_VERSION)} };
+      setDevices([base, { ...base, id: 'b', name: ${lit(long)}, ai: { state: 'on', sessions: [] } },
+        { ...base, id: 'c', online: false, last_seen: ${lit(now)} - 9000 }, { ...base, id: 'd', controller: { name: ${lit(long)} } }]);
+      const replies = {
+        '/api/devices': [{ id: 1, label: 'Phone', current: true, last_seen: ${lit(now)} }, { id: 2, label: ${lit(long)}, last_seen: 1 }, { id: 3, label: 'Old', last_seen: 0 }],
+        '/api/members': [{ id: 1, name: 'lin', display: 'Lin', created: ${lit(now)}, computers: 2 },
+          { id: 2, name: ${lit('x'.repeat(40))}, display: ${lit(long)}, created: ${lit(now)}, last_active: ${lit(now)}, computers: 12, link_expiry: ${lit(now)} + 86400, link_kind: 'invite' },
+          { id: 3, name: 'n', display: 'N', created: ${lit(now)}, needs_setup: true, computers: 0 }],
+        '/api/relays': [{ id: 1, name: 'Tokyo', public_ip: '203.0.113.5', port: 443, online: true }, { id: 2, name: ${lit(long)}, public_ip: '2001:db8::1', port: 3478, online: false }],
+      };
+      const real = window.fetch;
+      window.fetch = (url, options) => replies[new URL(url, location.href).pathname]
+        ? Promise.resolve(Response.json(replies[new URL(url, location.href).pathname])) : real(url, options);
+    })()`);
+    for (const [view, render] of [['devices', 'renderDevices'], ['members', 'renderMembers'], ['relays', 'renderRelays']]) {
+      await page.eval(`(async () => { const { state } = await import('/js/state.js'); state.view = ${lit(view)};
+        await (await import('/js/views/${view}.js'))[${lit(render)}](); })()`);
+      await page.until(`document.querySelectorAll('[data-page=${view}] .list > .list-row').length > 1`, view);
+      // The first row of a list has no line above it.
+      const heights = await page.eval(`[...document.querySelectorAll('[data-page=${view}] .list')].flatMap((list) =>
+        [...list.children].filter((row) => row.matches('.list-row')).map((row, i) => Math.round(row.getBoundingClientRect().height) + (i ? 0 : 1)))`);
+      assert.equal(new Set(heights).size, 1, `${view} at ${width}: ${heights}`);
+    }
+  }
 });

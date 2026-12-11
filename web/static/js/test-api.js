@@ -5,8 +5,8 @@
 // as if from the computer) live here and nowhere else.
 import { store } from './env.js';
 import { socket } from './net.js';
-import { state, setView, currentSession } from './state.js';
-import { openSession, press } from './views/takeover.js';
+import { state, setView, liveDesktop } from './state.js';
+import { openWorkspace } from './workspace/open.js';
 import { WorkspaceChannel } from './session/workspace-channel.js';
 import { Control } from './proto.js';
 import { locating } from './here.js';
@@ -30,7 +30,7 @@ function sessionHandle(s) {
       const p = s.pointer;
       return {
         device: s.device.id,
-        id: s.id,
+        id: c.id,
         peer: c.id,
         desk: s.link.deskState,
         state: c.state,
@@ -67,7 +67,7 @@ function sessionHandle(s) {
     // Connection and video numbers from the peer connection.
     async stats() {
       const c = s.connection ?? {};
-      const out = { state: c.pc && c.pc.connectionState, w: v.videoWidth, h: v.videoHeight, input: s.inputChannel && s.inputChannel.readyState, route: s.toolbar.routeText.textContent };
+      const out = { state: c.pc && c.pc.connectionState, w: v.videoWidth, h: v.videoHeight, input: s.inputChannel && s.inputChannel.readyState, route: document.querySelector('.connection-status')?.textContent ?? '' };
       const t = v.srcObject && v.srcObject.getVideoTracks()[0];
       Object.assign(out, { paused: v.paused, ready: v.readyState, muted: t && t.muted, track: t && t.readyState, hidden: document.hidden });
       if (!c.pc) return out;
@@ -90,13 +90,13 @@ function sessionHandle(s) {
     el: {
       get stage() { return s.stage; },
       get video() { return v; },
-      get toolbar() { return s.toolbar.el; },
+      get toolbar() { return document.querySelector('.terminal-tool .hbar'); },
       get panels() { return s.toolbar.panels; },
-      get route() { return s.toolbar.routeText; },
-      get routeDot() { return s.toolbar.routeDot; },
+      get route() { return document.querySelector('.connection-status'); },
+      get routeDot() { return document.querySelector('.connection-status > .dot'); },
       get cursor() { return s.pointer.img; },
       get stack() { return s.stack; },
-      get lockNote() { return s.content.lockNote; },
+      get lockNote() { return s.desktop.lockNote; },
       get displayBtn() { return s.displays.button; },
       get kbdBtn() { return s.osk.button; },
       get clipBtn() { return s.clip.ui.button; },
@@ -127,16 +127,14 @@ function sessionHandle(s) {
     // The connection: an ICE restart on the same peer connection, as after a network blip.
     restartIce: () => s.connection.restart(),
     // What a person does.
-    leave: () => s.leave(),
-    openDesk: () => s.openDesk(),
+    // Leaving the desktop: the workspace goes back to the page it came from.
+    leave: () => history.back(),
+    openDesk: () => s.open(),
     deskInput: () => s.send({ t: Control.KEY, c: 'ShiftLeft', d: false }),
-    confirmLeave: () => s.confirmLeave(),
     chooseDisplay: (id) => s.displays.choose(id),
     togglePanel: (kind) => s.toolbar.togglePanel(kind),
     keyboard: (open, { auto = false } = {}) => (auto ? s.osk.openByItself() : s.osk.toggle(open)),
     mousePad: (on) => s.mousePad.toggle(on),
-    showToolbar: (hold = false) => { s.toolbar.show(); s.toolbar.bar.hover = hold; },
-    hideToolbar: () => { s.toolbar.bar.hover = false; s.toolbar.hide(); },
     fullscreen: () => s.toolbar.toggleFullscreen(),
     focus: () => s.stage.focus(),
     // Picture in picture as the browser starts it when the page goes to the background.
@@ -157,7 +155,7 @@ function sessionHandle(s) {
     videoRect: () => s.video.rect(),
     toNorm: (x, y) => s.pointer.toNorm({ clientX: x, clientY: y }),
     // Whether closing the tab now would ask first.
-    leavePageAsks() { let asked = false; s.onLeavePage({ preventDefault: () => { asked = true; } }); return asked; },
+    leavePageAsks() { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; },
 
     // Test doubles.
     // Input is kept here instead of sent (the view still goes: it is not input).
@@ -199,7 +197,7 @@ function sessionHandle(s) {
     // A message on the input channel, as if from the computer.
     fromHost: (m) => s.onHostMessage(JSON.stringify(m)),
     // As if the computer's control hello had not arrived yet.
-    forgetHello: () => { s.caps = null; },
+    forgetHello: () => { s.link.channel.caps = null; },
     // As if the page had connected again as a new session after losing its connection.
     readmitted: () => s.desktop.reconnect(),
     // A message (text or bytes) on the file channel, as if from the computer.
@@ -252,9 +250,9 @@ export function installTestApi() {
     me: () => copy(state.me),
     socketOpen: () => socket.isOpen(),
     show: (view, deviceId) => setView(view, deviceId),
-    open: (deviceId) => openSession(byId(deviceId)),
-    // Pressing the computer's picture, as a person does.
-    press: (deviceId) => press(byId(deviceId)),
+    // The computer's desktop in the workspace, as pressing its picture opens it.
+    open: (deviceId) => openWorkspace({ type: 'open', tool: 'desktop', computer: byId(deviceId).id }),
+    press: (deviceId) => openWorkspace({ type: 'open', tool: 'desktop', computer: byId(deviceId).id }),
     // A signaling message, as if the server had sent it.
     serverSays: (m) => socket.onMessage(m),
     // Whether this page says where it runs (here.js).
@@ -268,7 +266,7 @@ export function installTestApi() {
     // The socket as a sleeping phone may leave it: still open, but nothing it is sent arrives.
     deafenSignaling: () => { if (socket.ws) socket.ws.onmessage = null; },
     session() {
-      const s = currentSession();
+      const s = liveDesktop();
       if (!s) return null;
       if (!handles.has(s)) handles.set(s, sessionHandle(s));
       return handles.get(s);

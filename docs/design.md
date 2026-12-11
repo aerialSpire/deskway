@@ -5,7 +5,7 @@ host's panel, setup window, terminal window and in-session bar (`host/src/ui`).
 
 - `web/static/design.css` contains the tokens, fonts and components used by both clients.
 - `web/static/shell.css` styles terminal panes, tabs, groups, settings and the terminal interface.
-- `web/static/style.css` styles the browser pages, including the remote desktop and the terminal tool's page layout.
+- `web/static/style.css` styles the browser pages and the workspace: its bar, sidebar rows and the four tools.
 - `web/static/design-host.css` styles host pages, including Shell's native caption and resize strips.
   The host embeds the shared design first through `designed()`.
 
@@ -132,8 +132,8 @@ strip's document with a transfer flag.
 | Note card | `.note-card` is every note over the remote picture, one under another at the top right: `noteCard()` makes a standing note (connecting, locked, a key hint, the terminal's state), `Progress` one that comes and goes (a transfer, the clipboard), filling it with its progress. Tones `.ok`, `.bad`, `.warn`; buttons from `noteButton()` and `closeButton()` (`ui/progress.js`). | Browser | `design.css` |
 | Empty | `emptyState()` in `ui/controls.js` draws a dashed box where the list would start, with an optional title. | All | `design.css` |
 | Menu | `dropdown()` in `menu.js` shares the menu and its dismissal behavior. Menus fit their contents and follow their triggers. Browser menu items are in the tab order. Host menus opt into Arrow, Home and End navigation and focus the item reached by keyboard. Escape closes the menu and restores focus. A terminal link or path menu uses the same `.menu` and `.menu-item` at the pressed point. | Browser, panel, setup, terminal | `design.css`, `design-host.css`, `style.css` |
-| Session toolbar | `toolButton()` in `ui/tool-button.js` makes the session controls. The same buttons dock in the installed title bar, or float over the desktop in a tab or in full screen. Landscape uses one row and portrait uses two. The floating toolbar follows the window's shape. The bar measures its contents and moves controls into ⋯ as space runs out. Menu entries show the state of the buttons they open. | Browser | `style.css` |
-| Status | `.status` reads the computer's workspace link. The toolbar shows Connecting or Reconnecting with a spinner. A busy sidebar heading uses an accessible spinner and tooltip. The installed host version sits at the right edge of the computer's status line. The latency indicator fills four bars below 30 ms, three below 80 ms, two below 150 ms, and one in warning colour from 150 ms. Stale latency uses quiet bars without a number. | Browser | `design.css` |
+| Workspace bar | `workspaceLead()` in `workspace/lead.js` is the brand and the four tools, at one place on **My computers** and in every tool. A tool gives the bar its middle and its actions; actions are `toolButton()` icons from `ui/tool-button.js` with their names in the shared tip, and fold into ⋯ from the last one. Portrait uses `portraitBar()` and `toolMenu()`. | Browser | `style.css` |
+| Status | `.status` reads the computer's workspace link. The workspace bar's connection status shows Connecting or Reconnecting with a spinner. A busy sidebar heading uses an accessible spinner and tooltip. The installed host version sits at the right edge of the computer's status line. The latency indicator fills four bars below 30 ms, three below 80 ms, two below 150 ms, and one in warning colour from 150 ms. Stale latency uses quiet bars without a number. | Browser | `design.css` |
 | Usage gauge | `.gauge` puts the label and percentage above a thin bar. It uses accent below 80%, warning from 80%, and danger from 95%. | Browser | `style.css` |
 | Tag | `.tag` (`.accent`, `.ok`, or plain). | Browser, panel, control strip | `design.css` |
 | Spinner, loading | `.spinner` is the spinner. `.loading` is a spinner together with a description of what is being waited for. | Browser, panel, setup | `design.css` |
@@ -365,7 +365,6 @@ their page ground so cards stand out. The browser chrome's theme color follows t
 Controls on the terminal and remote picture use fixed colors such as `--accent-on-dark` and
 `--ink-on-light` for the on-screen keyboard's active and locked keys.
 
-The session panel’s **Desktop**, **Terminal** and **Files** tabs stay above the scrolling section.
 The shared on-screen keyboard provides **Compose** and **Images** in its bar. The shell picker
 uses upward placement in portrait. The shared dropdown clamps it to the visible area.
 
@@ -373,14 +372,35 @@ uses upward placement in portrait. The shared dropdown clamps it to the visible 
 The same placeholder selects among update, offline, no desktop and loading states. The status line
 shows time since last seen when that value is available for an offline computer.
 
-Page and compact icon buttons use `iconButton()` in `dom.js`. The browser terminal list and
+Page and compact icon buttons use `iconButton()` in `dom.js`. The workspace's sidebar rows and
 the host sidebar use the compact form for add, menu and close actions.
 
 ## Words
 
-Every element that holds text must accept text of any length: nothing that holds words has a
-fixed height, wrapping is allowed, and every view is checked in Simplified Chinese, Traditional
-Chinese and English.
+Every element that holds text must accept text of any length, and every view is checked in Simplified
+Chinese, Traditional Chinese and English. Rows and cards keep one size (Rows and cards, below); dialogs,
+notes and explanations wrap.
+
+### Rows and cards
+
+- A card or a row of a list has one size and every line in it one place, whatever the state and
+  however long or missing its text. Long text ends in …; a line never comes and goes with the state.
+  Only the content area of a page may grow. `tests/browser/controller-pages.test.mjs` measures the computer
+  cards and the device, member and relay rows.
+- Icons come before words: a control that can be an icon is one, with its name in the shared tip. A state
+  is said in words once on a screen; elsewhere it is a dot, a badge or an icon. A program waiting to be
+  handled has the existing name (**To handle**) and badge; no words like "waiting for you".
+- Pointing at a sidebar row shows its actions in the place of its state, without a box around the icon;
+  nothing beside it moves. On a touch screen ⋯ stays.
+
+### Pointers
+
+The hand on everything a press acts on: buttons, tabs, menu items, rows, cards, links, switches,
+checkboxes and the whole label row around them. The arrow on the rest and on anything disabled. The text
+cursor in fields, terminal output and text to select. Resize arrows on dividers, column edges and window
+edges; move on what can be carried; not-allowed over a forbidden drop; the remote shape only on a live
+desktop. The client's rules stand in one place at the end of `style.css`; the Host's windows keep the ones in
+`design.css`. `controller-pages.test.mjs` scans the pages and tools for faults.
 
 A title in a bar or a section heading stays on one line. A name too long
 to fit ends in …, while a count after it (· 12) is always shown in full. Titles should be written

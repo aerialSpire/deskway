@@ -6,7 +6,7 @@
 import { h, svg } from '../dom.js';
 import { agoText, t } from '../i18n.js';
 import { computerIcon, iconButton, ICONS } from '../ui/controls.js';
-import { keyedViews, setAttr, setText } from '../ui/dom-update.js';
+import { keyedViews, setAttr, setText, syncChildren } from '../ui/dom-update.js';
 import { rowMenu } from '../ui/terminal/shell/sidebar.js';
 import { iconOf, terminalAppIcon, terminalNumber, terminalTitle } from '../ui/terminal/shell/card.js';
 import { busy } from '../session/workspace-state.js';
@@ -114,6 +114,12 @@ function sidebarSearch({ source, pressComputer, selectTerminal, openFolder, rece
   const field = h('input', { type: 'search', class: 'input', autocomplete: 'off', spellcheck: 'false' });
   const el = h('div', { class: 'side-search' }, svg(ICONS.search), field);
   const rows = keyedViews(sideRow), appIcons = keyedViews(() => terminalAppIcon());
+  // Each kind of result keeps its section: a row under the keyboard stays in place while the lists update.
+  const sectionViews = keyedViews((id) => {
+    const title = h('h3', { class: 'side-results-title' });
+    return { title, el: h('section', { 'data-results': id }, title) };
+  });
+  const nothing = h('p', { class: 'side-none', role: 'status' });
   const list = h('div', { class: 'side-results' });
   const presses = () => [...list.querySelectorAll('.side-press')];
 
@@ -168,12 +174,18 @@ function sidebarSearch({ source, pressComputer, selectTerminal, openFolder, rece
           icon: ICONS.folder, state: at(computer), press: chosen(() => openFolder(computer, path)) }))],
       ].filter(([, , items]) => items.length);
       const views = rows(sections.flatMap(([, , items]) => items.map(({ id }) => id)));
-      list.replaceChildren(...sections.map(([id, title, items]) => h('section', { 'data-results': id }, h('h3', { class: 'side-results-title' }, t(title)),
-        items.map((row) => {
+      const shown = sectionViews(sections.map(([id]) => id));
+      syncChildren(list, sections.length ? sections.map(([id, title, items]) => {
+        const section = shown.get(id);
+        setText(section.title, t(title));
+        syncChildren(section.el, [section.title, ...items.map((row) => {
           const view = views.get(row.id);
           view.update(row, { expanded: true });
           return view.el;
-        }))), ...(sections.length ? [] : [h('p', { class: 'side-none', role: 'status' }, t('workspace.nothingFound'))]));
+        })]);
+        return section.el;
+      }) : [nothing]);
+      setText(nothing, t('workspace.nothingFound'));
       return [list];
     },
   };

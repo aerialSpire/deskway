@@ -15,13 +15,15 @@ import { endTerminalQuestion, shellView } from '../ui/terminal/shell/view.js';
 import { alignTabs } from '../ui/terminal/shell/tabs.js';
 import { terminalNumber, terminalTitle } from '../ui/terminal/shell/card.js';
 import { setAttr } from '../ui/dom-update.js';
-import { dropdown, menuSeparator } from '../ui/menu.js';
+import { closeDropdown, dropdown, menuSeparator } from '../ui/menu.js';
 import { captionLine, fitRow, fold, followCaptionFocus, labelLayoutSwitch, windowLayout } from '../ui/window-title.js';
 import { noDesktop } from '../views/common.js';
 import { aiTool } from './ai/tool.js';
 import { toHandle } from './ai/attention.js';
 import { toolIcon, toolName, workspaceLead } from './lead.js';
 import { workspaceSidebar } from './sidebar.js';
+import { toolMenu } from './tool-menu.js';
+import { portraitBar } from './portrait-bar.js';
 import { connectionStatus } from './connection.js';
 import { movePlace, placeAt, restorePlace, scopeOf, TOOLS } from './place.js';
 import { desktopTool } from './desktop/tool.js';
@@ -32,6 +34,7 @@ import { pageComputers } from '../terminals/computers.js';
 import { firstLayout, latestTerminal, sidebarScope, terminalTargets } from '../terminals/layout.js';
 import { computerPicker, computerTag, labelComputerTag } from '../terminals/picker.js';
 import { computerItems } from '../views/computer.js';
+import { computerState, latencyText } from '../views/computer-status.js';
 import { terminalFiles } from '../terminals/files.js';
 import { terminalSettings } from '../terminals/settings.js';
 import { terminalInput } from '../terminals/input.js';
@@ -128,7 +131,11 @@ function workspacePage({ account, source, move }) {
   const files = terminalFiles({ source, root, signal, isPortrait, computer: getComputer, width: () => filesWidth, saveWidth: (width) => { filesWidth = width; save(); },
     changed: () => { portrait.refresh(); tools[place.tool]?.refresh(); } });
   const input = terminalInput({ root, source, files, orientation: toolLayout, workspace: () => workspace, signal });
-  const portrait = portraitPages({ root, source, files, getWorkspace: () => workspace,
+  // Portrait: the four tools behind one button, on the terminals' home and in the other tools' bar.
+  const terminalTools = toolMenu({ select: (tool) => go({ type: 'tool', tool }) });
+  const portraitTop = portraitBar({ back: () => { if (!toolBack()) leaveForHome(); }, select: (tool) => go({ type: 'tool', tool }) });
+  root.append(portraitTop.el);
+  const portrait = portraitPages({ root, source, files, getWorkspace: () => workspace, tools: terminalTools,
     input, isPortrait, layoutSwitch: portraitSwitch, folded, save, close: leaveForHome, rowActions: { view: viewItems, end: endItem }, rename, signal });
   input.button.classList.add('terminal-tool-keyboard');
   const toolMiddle = h('div', { class: 'tool-middle' }), toolActions = h('div', { class: 'tool-actions' });
@@ -356,9 +363,10 @@ function workspacePage({ account, source, move }) {
   const openDesktop = (computer) => go({ type: 'open', tool: 'desktop', computer });
   const problem = (id) => linkProblem(getComputer(id), state.devices.find((d) => d.id === id), () => source.link(id).retry());
   const tools = {
-    desktop: desktopTool({ source, area: areas.desktop, root, go, changed: () => drawBar(), problem }),
+    desktop: desktopTool({ source, area: areas.desktop, root, go, changed: () => drawBar(), problem, isPortrait,
+      connectionText: (id) => { const host = getComputer(id); return host && (host.status.state === 'ready' ? [host.status.route && t(`route.${host.status.route}`), latencyText(host.status)].filter(Boolean).join(' ') : computerState(host.status, host)); } }),
     ai: aiTool({ source, area: areas.ai, go, openTerminal, openDesktop }),
-    files: filesTool({ source, area: areas.files, files, go, problem, isPortrait, changed: () => { drawBar(); workspace.refresh(); } }),
+    files: filesTool({ source, area: areas.files, files, go, problem, isPortrait, computerName: (id) => getComputer(id)?.name ?? '', changed: () => { drawBar(); workspace.refresh(); } }),
   };
 
   // Every move goes through here: the place changes, is kept, and the page follows it.
@@ -388,6 +396,15 @@ function workspacePage({ account, source, move }) {
     const rows = source.rows.filter((row) => row.computer === computer && !row.away);
     const row = rows.find(({ wire }) => wire === at) ?? latestTerminal(rows) ?? rows[0];
     if (row) workspace.selectTerminal(row);
+  }
+
+  // Back in a tool other than the terminals, in portrait: an open menu closes, one computer gives way to all of them.
+  function toolBack() {
+    if (!isPortrait() || place.tool === 'terminal') return false;
+    if (root.querySelector('.menu:not([hidden])')) { closeDropdown(); return true; }
+    if (selection() === null) return false;
+    go({ type: 'all' });
+    return true;
   }
 
   function apply(before) {
@@ -434,7 +451,10 @@ function workspacePage({ account, source, move }) {
     tools[place.tool]?.refresh();
     showWanted();
     setAttr(moreButton, 'aria-label', t('tb.more'));
-    lead.update({ tool: place.tool, waiting: toHandle(source.rows).length > 0 });
+    const waiting = toHandle(source.rows).length > 0;
+    lead.update({ tool: place.tool, waiting });
+    for (const menu of [terminalTools, portraitTop.tools]) menu.update({ tool: place.tool, waiting });
+    if (isPortrait() && tools[place.tool]) portraitTop.update(tools[place.tool].portrait());
     connection.update(getComputer(selection() ?? (place.tool === 'terminal' ? focus?.computer : undefined)));
     choice.refresh();
     align();
@@ -446,6 +466,9 @@ function workspacePage({ account, source, move }) {
     settings.layoutChanged();
     files.layoutChanged();
     portrait.layoutChanged();
+    tools[place.tool]?.refresh();
+    drawBar();
+    refresh();
     workspace.render();
     if (fromSwitch) {
       const button = isPortrait() ? portraitSwitch : landscapeSwitch;
@@ -469,7 +492,8 @@ function workspacePage({ account, source, move }) {
   navigator.virtualKeyboard?.addEventListener('geometrychange', viewport, { signal });
   // Back goes through the workspace's own steps first; past them it is the page before.
   let leaving = false;
-  const pushGuard = ownWindowHistory(terminalToolGuard, () => !leaving && state.view === 'terminals' && portrait.back(), signal);
+  const pushGuard = ownWindowHistory(terminalToolGuard, () => !leaving && state.view === 'terminals'
+    && (place.tool === 'terminal' || !isPortrait() ? portrait.back() : toolBack()), signal);
   function leaveForHome() {
     leaving = true;
     const above = history.state?.deskway === terminalToolGuard ? 2 : 1;

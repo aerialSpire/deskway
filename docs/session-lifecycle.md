@@ -188,8 +188,8 @@ When status marks a departure at the computer, the panel describes it in the bro
 shows one opening card while the channel connects, the host answers, history arrives and the
 emulator draws. Each opening phase has a separate deadline. An existing terminal open that times
 out is retried once with a fresh channel. A second timeout offers **Retry** or **Choose another terminal**.
-A new-terminal timeout opens the chooser so a blind retry cannot start another shell. The remote
-session and terminal tool share this opening flow. The tool connects to each online computer for
+A new-terminal timeout opens the chooser so a blind retry cannot start another shell. The browser's
+terminals use this opening flow. They connect to each online computer for
 its terminal list and attaches to a terminal only when its tab or page is shown. The controller
 requests up to 80 KiB of recent output on open. When more history is available and the terminal
 buffer is below the configured scrollback limit, scroll to the top and choose
@@ -200,7 +200,7 @@ after an end restores the selected terminal when it is still running and reopens
 
 Deskway Shell keeps one attachment per pane and each pane stays bound to its shell. Tabs can
 contain several panes. The resizable sidebar lists the terminal groups and shows numbered chips when collapsed.
-Its groups start open. Deskway Shell, the terminal tool sidebar, portrait home, and the session panel
+Its groups start open. Deskway Shell, the workspace's sidebar and portrait home
 each remember which groups you fold. The host stores terminal order and applies it across these views.
 A pane heading or sidebar row can move a shell into a group at an insertion point or split an
 existing pane. The left and right thirds split horizontally. In the middle column, the top and
@@ -264,9 +264,9 @@ computer: the mark is a hint, never a rule. This is a separate module (`peer::he
 - **What shows.** The server marks that computer as `here` only in the device list of the socket
   that sent the locators; other pages of the account are not marked, and a new `locate` clears
   any earlier mark. The page shows **This computer** next to the computer's name in the list and
-  on the computer's page. Pressing its picture first asks **This is the computer you are using**,
-  with **Control anyway** and **Cancel**. **Retry** and **Reconnect** after a session ends do
-  not ask again. The AI client's `computers` lists the computer with `this_computer: true`.
+  on the computer's page. Opening its desktop first asks **This is the computer you are using** in the
+  desktop's place, once while the desktop tool shows that computer; a desktop already shown is
+  not interrupted when the mark arrives. The AI client's `computers` lists the computer with `this_computer: true`.
 - **Tests.** The e2e browser runs on the computer it is testing, so its page reports where it
   runs only when a test asks for it (`d.locating(true)`). All other areas therefore connect
   without the question.
@@ -277,8 +277,8 @@ The reasons on the wire form a single list in `proto/messages.json`, used by bot
 control channel's `end`: `left`, `taken`, `ended`, `failed`, `gone`, `offline`, `auth`,
 `sync_pending`, `forbidden`, `permissions`, `no_desktop`, `no_terminal`, `locked`,
 `no_user_session`, `user_changed`, `view_only`, `denied`, `full`, `ai_off`, `idle`, `remote_off`.
-The browser handles them in `views/takeover.js`, with connection end messages in
-`views/offer-message.js`. The page also has its own reasons, which never travel on the wire:
+The workspace says them in the tool's place (`workspace/notice.js` and the desktop tool), with
+connection end messages in `views/offer-message.js`. The page also has its own reasons, which never travel on the wire:
 missing sign-in keys, an unreachable server, an older Host, and failed answer verification
 (`forged`).
 
@@ -348,8 +348,10 @@ does not float a video, going to the background behaves as it would without this
 
 ## History (the back gesture)
 
-The desktop view pushes a history entry. Back leaves that view, pauses its desktop, and
-returns to the originating detail page or terminal tool. The browser keeps the computer link
+The workspace keeps one history entry above the page it opened from. Back closes an open menu or
+keyboard; in portrait, a tool showing one computer then shows all of them; past that it returns to
+the page before. Changing tools adds no entry, and leaving the desktop pauses its picture and
+gives back the seat. The browser keeps the computer link
 in the page registry. **Keep connected** links start at sign-in and recover in parallel when
 the page comes forward. **Connect when used** links close two minutes after their last use.
 Signing out ends every link.
