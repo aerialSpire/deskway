@@ -545,7 +545,8 @@ export function shellWorkspace({ source, env }) {
     }
     if (!prefs || event.target.closest?.('.editing input, #group-directory') || event.defaultPrevented) return;
     if (settings.record(event) || modalOpen() || drag.current?.active || tabs.drag.current?.active) return;
-    if (search.escape(event) || search.el.contains(event.target) || env.acceptShortcut?.(event.target) === false) return;
+    if (search.escape(event) || search.navigate(event, env.mac) || search.el.contains(event.target)
+        || env.acceptShortcut?.(event.target) === false) return;
     const action = shortcutFor(event, prefs.bindings, { mac: env.mac, works: env.shortcutWorks });
     if (action) {
       event.preventDefault();

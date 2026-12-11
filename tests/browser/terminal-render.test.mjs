@@ -871,6 +871,11 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     assert.ok(await page.eval(match) < newer);
     await mouseClick(`${search} button[type=submit]`);
     assert.equal(await page.eval(match), newer);
+    await page.eval(`document.querySelector('${search} input').focus()`);
+    await press('ShiftLeft', true);
+    await key('Enter');
+    await press('ShiftLeft', false);
+    assert.ok(await page.eval(match) < newer);
     await write(enterAlt);
     await page.until(`!${exists(search)}`, 'entering alternate screen closes search');
 
@@ -910,23 +915,21 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     }
   });
 
-  await t.test('Ctrl+Shift+F and Cmd+F open search and plain Ctrl+F goes to the computer', async () => {
+  await t.test('find shortcuts open and navigate search while terminal input passes through otherwise', async () => {
     for (const [shortcut, modifiers, mac] of [
       ['Ctrl+Shift+F', ['ControlLeft', 'ShiftLeft'], false],
       ['Cmd+F', ['MetaLeft'], true],
     ]) {
-      const profile = mac && (await page.send('Page.addScriptToEvaluateOnNewDocument', {
+      const { result: { identifier } } = await page.send('Page.addScriptToEvaluateOnNewDocument', {
         source: `Object.defineProperties(navigator, {
-          userAgentData: { value: { platform: 'macOS' } },
-          platform: { value: 'MacIntel' },
+          userAgentData: { value: undefined },
+          platform: { value: ${lit(mac ? 'MacIntel' : 'Win32')} },
           maxTouchPoints: { value: 0 },
         });`,
-      })).result.identifier;
+      });
       await load();
-      if (profile) {
-        await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: profile });
-        assert.equal(await page.eval("import('/js/env.js').then((env) => env.CONTROLLER_MAC)"), true);
-      }
+      await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+      await write('needle old\r\nneedle new');
       await press('ControlLeft', true);
       await key('KeyF');
       await press('ControlLeft', false);
@@ -935,9 +938,27 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
       await key('KeyF', { key: mac ? 'f' : 'F' });
       for (const modifier of [...modifiers].reverse()) await press(modifier, false);
       await page.until(exists(search), `${shortcut} opens search`);
+      await page.send('Input.insertText', { text: 'needle' });
+      const match = 'fixture.term.getSelectionPosition()?.start.y';
+      await page.until(`${match} !== undefined`, 'search match selected');
+      const newer = await page.eval(match);
+      await page.eval("document.querySelector('.stage').focus()");
+      const find = async (previous) => {
+        if (mac) await press('MetaLeft', true);
+        if (previous) await press('ShiftLeft', true);
+        await key(mac ? 'KeyG' : 'F3');
+        if (previous) await press('ShiftLeft', false);
+        if (mac) await press('MetaLeft', false);
+      };
+      await find(true);
+      assert.ok(await page.eval(match) < newer);
+      await find(false);
+      assert.equal(await page.eval(match), newer);
       await key('Escape');
       await page.until(`!${exists(search)} && document.activeElement.matches('.stage, .text-box')`, 'Esc restores terminal focus');
       assert.equal(await output(), '\x06');
+      await find(false);
+      assert.equal(await output(), mac ? '\x06' : '\x06\x1bOR');
     }
   });
 

@@ -318,6 +318,7 @@ export class TouchTerminal {
   localKey(e) {
     if (!this.terminalVisible || e.isComposing || this.options.osk().compose.el.contains(e.target)
         || (e.target !== this.options.osk().typer && !this.options.stage.contains(e.target))) return;
+    if (this.search?.navigate(e, CONTROLLER_MAC)) return;
     const search = e.code === 'KeyF' && !e.altKey
       && ((e.ctrlKey && e.shiftKey && !e.metaKey) || (CONTROLLER_MAC && e.metaKey && !e.ctrlKey && !e.shiftKey));
     if (e.key === 'Escape' && !(e.repeat && this.physicalEscape)) this.physicalEscape = this.toolKey(e.key);
