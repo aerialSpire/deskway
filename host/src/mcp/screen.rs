@@ -28,7 +28,9 @@ struct Action {
 
 pub(super) struct Caller {
     id: String,
+    /// When it last looked at the screen in any way, and when at a picture, which positions are pixels of.
     seen: AtomicU64,
+    pictured: AtomicU64,
     pub shot: Mutex<Option<Shot>>,
 }
 
@@ -44,20 +46,22 @@ impl Screen {
     }
 
     pub(super) fn caller(&self, id: &str) -> Caller {
-        Caller { id: id.into(), seen: AtomicU64::new(self.moment()), shot: Mutex::default() }
+        Caller { id: id.into(), seen: AtomicU64::new(self.moment()), pictured: AtomicU64::new(self.moment()), shot: Mutex::default() }
     }
 
     pub(super) fn call(
         &self, name: &str, ctx: &Ctx, caller: &Caller, active: &AtomicBool,
         run: impl FnOnce() -> Result<Output, ToolError>,
     ) -> Result<Output, ToolError> {
-        let input = matches!(name, "click" | "move" | "drag" | "scroll" | "key" | "type");
+        let pointer = matches!(name, "click" | "move" | "drag" | "scroll");
+        let input = pointer || matches!(name, "key" | "type");
         let targeted = matches!(name, "window_act" | "ui_act" | "app_open" | "app_quit");
         if !input && !targeted {
             let before = self.moment();
             let result = run();
             if result.is_ok() && matches!(name, "screenshot" | "windows" | "ui_tree") {
                 caller.seen.fetch_max(before, Ordering::Release);
+                if name == "screenshot" { caller.pictured.fetch_max(before, Ordering::Release); }
             }
             return result;
         }
@@ -67,7 +71,8 @@ impl Screen {
             return Err(ToolError::new("ended", "the AI session ended", "Reconnect and look at the screen again."));
         }
         if input {
-            let seen = caller.seen.load(Ordering::Acquire);
+            let looked = if pointer { &caller.pictured } else { &caller.seen };
+            let seen = looked.load(Ordering::Acquire);
             let other = actions.last.iter().chain(&actions.previous).find(|a| !a.is_by(ctx, caller));
             if let Some(other) = other.filter(|a| a.number > seen) {
                 let name = if other.client.device == ctx.client.device {
@@ -168,6 +173,8 @@ mod tests {
             (1, "click", json!({"x":20, "y":30}), Some("another window of Claude")),
             (2, "key", json!({"keys":"Escape"}), Some("Claude")),
             (1, "windows", json!({}), None),
+            (1, "click", json!({"x":20, "y":30}), Some("another window of Claude")),
+            (1, "screenshot", json!({"display":"right"}), None),
             (1, "click", json!({"x":20, "y":30}), None),
             (0, "click", json!({"x":20, "y":30}), Some("another window of Claude")),
             (2, "ui_tree", json!({}), None),

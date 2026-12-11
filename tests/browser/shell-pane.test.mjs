@@ -559,7 +559,7 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
     for (const [name, prepare, targets] of [
       ['panel', () => mountPanel({ enrolled: false, online: false }), [['#close', false], ['#user', true], ['#password', true]]],
       ['setup', () => page.eval(`render(${lit(setup)})`), [['#go', false]]],
-      ['overlay', () => page.eval("setState({ person: 'Alex' })"), [['#bar', false]]],
+      ['overlay', () => page.eval("setState({ person: 'Alex', ai: [] })"), [['#bar', false]]],
     ]) {
       await loadHost(name, 'en', 500, 550);
       await prepare();

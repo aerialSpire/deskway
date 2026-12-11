@@ -310,7 +310,8 @@ and `copy_from` with a Linux host.
 `computers` reports the AI devices using each computer in `in_use_by`. Files and the clipboard
 are shared. Each caller has its own latest screenshot. If another caller acts after your last
 `screenshot`, `ui_tree` or `windows` call began, pointer and keyboard tools return
-`screen_changed`. Take a new screenshot and decide again. `window_act`, `ui_act`, `app_open`
+`screen_changed`. Take a new screenshot and decide again. Pointer tools always need a newer
+`screenshot`, because their positions are its pixels. `window_act`, `ui_act`, `app_open`
 and `app_quit` can still act on their named targets.
 
 `proc_list` shows only retained programs started by AI clients. Each record has `started_by`

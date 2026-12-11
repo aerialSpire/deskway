@@ -531,12 +531,12 @@ test('the terminal view has a gray frame and only joins the left corner to the f
           sidebarGray: getComputedStyle($('group-sidebar')).backgroundColor === gray,
           frameWidth: [innerWidth - bounds.right, innerHeight - bounds.bottom],
           cardInsets: [pane.left - bounds.left, bounds.right - pane.right,
-            pane.top - title.getBoundingClientRect().bottom, bounds.bottom - pane.bottom],
+            pane.top - bounds.top, bounds.bottom - pane.bottom],
           tabFill: getComputedStyle(tab).backgroundColor, viewShadow: getComputedStyle(area, '::after').boxShadow };
       })()`);
       assert.ok(frame.frameWidth[0] > 0 && frame.frameWidth[0] === frame.frameWidth[1]);
       const [left, right, top, bottom] = frame.cardInsets;
-      // The view keeps the same visible inset around its cards on every side.
+      // The view keeps the same visible inset around its cards on every side. It paints over the title bar's last pixel.
       assert.ok([right, top, bottom].every((inset) => Math.abs(inset - left) < .03), frame.cardInsets.join(', '));
       assert.ok(frame.sidebarGray);
       assert.ok(frame.overlap > 0);

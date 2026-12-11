@@ -1,6 +1,6 @@
 {
-  "ai.names.two": "{name}和{other}",
-  "ai.names.more": "{name}及另外 {n} 個 AI",
+  "ai.names.two": "{name} 和 {other}",
+  "ai.names.more": "{name} 及另外 {n} 個 AI",
   "appearance.dark": "夜晚",
   "appearance.label": "主題模式",
   "appearance.light": "白天",

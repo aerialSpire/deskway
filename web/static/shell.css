@@ -550,12 +550,10 @@ html:has(.shell-view) { color-scheme: light; }
 .pane-group > .dot:not([data-color]) { background: currentColor; }
 .pane-group[hidden] { display: none; }
 #panes:has(.pane) {
-  /* The same visible inset on every side, as between two panes; the top also covers the overlap
-     at the tab seam. */
-  --pane-padding-top: calc(var(--terminal-card-gap) + var(--workspace-top-overlap));
-  padding: var(--pane-padding-top) var(--terminal-card-gap) var(--terminal-card-gap);
+  /* The same visible inset on every side, as between two panes. */
+  padding: var(--terminal-card-gap);
   /* Fade the cast light before it reaches the seam between the selected tab and its view. */
-  mask-image: linear-gradient(to bottom, transparent var(--s1), var(--shell-black) var(--pane-padding-top));
+  mask-image: linear-gradient(to bottom, transparent var(--s1), var(--shell-black) var(--terminal-card-gap));
 }
 /* A little of the split guide's color appears behind the entering panes. */
 #panes > .arriving { animation: panes-in var(--pane-switch-time) ease-out; }
@@ -765,13 +763,13 @@ html:has(.shell-view) { color-scheme: light; }
 .shell-computer-heading > svg, .terminal-portrait-computer-icon { margin-inline-start: -2px; }
 .sidebar-compact .shell-computer-heading { justify-content: center; padding: 0; }
 .sidebar-compact .shell-computer-heading > svg { margin-inline-start: 0; }
-/* A pane's computer, then its shell: two small tags, the computer the brighter one. */
+/* A pane's computer, then its shell: two tags alike, the computer's text the brighter one. */
 .pane-computer {
   display: inline-flex; align-items: center; gap: calc(var(--s1) / 2); max-width: 30%; margin-inline-start: auto;
-  color: var(--dark-ink); background: var(--dark-hover);
+  color: var(--dark-ink); background: var(--dark-key-quiet);
 }
 .pane-computer + .pane-shell { margin-inline-start: 0; background: var(--dark-key-quiet); }
-.pane-computer > svg { flex: none; width: var(--fs-mini); height: var(--fs-mini); }
+.pane-computer > svg { flex: none; width: calc(var(--fs-tag) - 1px); height: calc(var(--fs-tag) - 1px); }
 .pane-computer > bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @container shell-pane (max-width: 480px) {
   .pane-label:has(.pane-computer) .pane-group { display: none; }
@@ -793,7 +791,7 @@ html:has(.shell-view) { color-scheme: light; }
 .shell-files:not([data-surface]) .pane-computer { color: var(--ink); background: var(--hover); }
 .shell-files {
   position: relative; display: flex; flex-direction: column; flex: 0 0 var(--shell-files-width); min-width: 0;
-  margin: calc(var(--terminal-card-gap) + var(--workspace-top-overlap)) var(--terminal-card-gap) var(--terminal-card-gap) 0;
+  margin: var(--terminal-card-gap) var(--terminal-card-gap) var(--terminal-card-gap) 0;
   color: var(--ink);
 }
 #pane-area:has(> .shell-files:not([hidden])) { --side-card-width: calc(var(--shell-files-width) + var(--terminal-card-gap)); }
@@ -854,7 +852,7 @@ html:has(.shell-view) { color-scheme: light; }
 [data-tab-style="capsule"] .terminal-workspace { --workspace-top-overlap: 0px; border: 0; }
 [data-tab-style="capsule"] #pane-area { overflow: visible; border-radius: 0; }
 [data-tab-style="capsule"] #pane-area::after { display: none; }
-[data-tab-style="capsule"] #panes:has(.pane) { padding: var(--terminal-card-gap); mask-image: none; }
+[data-tab-style="capsule"] #panes:has(.pane) { mask-image: none; }
 
 @container terminal-title (max-width: 480px) {
   .terminal-tool .shell-brand, .terminal-tool .shell-brand + .dropdown::before { display: none; }

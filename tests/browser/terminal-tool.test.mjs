@@ -421,6 +421,12 @@ test('terminal title bars and picker fit in tabs and narrow app windows', { time
       const css = getComputedStyle(document.querySelector('.shell-computer-picker'));
       return css.fontSize === css.getPropertyValue('--fs-item').trim();
     })()`), true);
+    const [computer, shell] = await page.eval(`['.pane-computer', '.pane-shell'].map((selector) => {
+      const el = document.querySelector(selector);
+      const { fontSize, backgroundColor } = getComputedStyle(el);
+      return [el.offsetHeight, fontSize, backgroundColor];
+    })`);
+    assert.deepEqual(computer, shell, 'the computer and shell tags share one box');
     if (overlay) {
       assert.ok(await page.eval('document.querySelector("#gear").getBoundingClientRect().right <= ' + lit(width - 232)));
       assert.equal(await page.eval('document.querySelector(".hbar").offsetHeight'), 40);

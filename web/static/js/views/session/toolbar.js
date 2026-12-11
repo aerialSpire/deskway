@@ -64,8 +64,8 @@ export class Toolbar {
     this.bar = new FloatingBar({ el: this.el, mark: this.tabMark, panelOpen: () => !!this.panelKind,
       pinned: () => this.s.content.filesVisible || !this.inputStatus.hidden, onShow: () => this.fit() });
     this.tab = this.bar.tab;
-    // Who works here now, to say when that changes.
-    this.aiSessions = [];
+    // Who works here now, to say when that changes. The bar itself names those already here at the start.
+    this.aiSessions = null;
   }
 
   get visible() {
@@ -90,7 +90,7 @@ export class Toolbar {
     this.tabMark.hidden = !text;
     this.tab.classList.toggle('ai', !!text);
     this.tab.setAttribute('aria-label', text ? `${t('tb.showToolbar')} · ${text}` : t('tb.showToolbar'));
-    const remaining = this.aiSessions.slice();
+    const remaining = (this.aiSessions ?? sessions).slice();
     const started = [];
     for (const session of sessions) {
       const index = remaining.findIndex(({ name, since }) => name === session.name && since === session.since);

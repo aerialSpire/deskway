@@ -583,7 +583,8 @@ at injection on a secure desktop such as the lock screen or UAC.
 An MCP caller has its own screenshot and a position in the host's action counter. A successful
 `screenshot`, `ui_tree` or `windows` marks the moment before its read began. Before its first
 look a caller counts from its first tool call. If another caller has acted since that point,
-the next pointer or keyboard action returns `screen_changed` without sending input. Named-target
+the next pointer or keyboard action returns `screen_changed` without sending input. Positions are
+pixels of a screenshot, so pointer actions accept only a newer `screenshot`. Named-target
 actions (`window_act`, `ui_act`, `app_open`, `app_quit`) can proceed regardless of the caller's
 last look and count for everyone else. The host drops a caller's view when its proxy connection
 or AI session ends.
