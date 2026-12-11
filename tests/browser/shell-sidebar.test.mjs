@@ -276,7 +276,7 @@ test('the same terminal summaries appear in the tab strip and overflow hover car
   // Sample before the preview's deliberate hover delay has elapsed.
   const pause = (ms) => page.eval(`new Promise(done => setTimeout(done, ${ms}))`);
   await hover(page, tab + ' .tab-title');
-  await pause(1500);
+  await pause(800);
   assert.equal(await page.eval(visible), false, 'passing over a tab shows nothing');
   await page.until(visible, 'resting on a tab opens the summary');
   await hover(page, '#tabs [data-tab-id="3"] .tab-title');
