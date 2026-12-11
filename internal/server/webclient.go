@@ -244,6 +244,11 @@ func (c *webClient) assetGraph(index []byte) clientGraph {
 	var deferred []string
 	var visit func(string, map[string]int)
 	visit = func(name string, group map[string]int) {
+		// The browser fetches the app's PNG icons itself when it installs the app or draws its tab.
+		// Together they outweigh the client.
+		if path.Ext(name) == ".png" {
+			return
+		}
 		if _, ok := graph.First[name]; ok {
 			return
 		}
@@ -274,12 +279,6 @@ func (c *webClient) assetGraph(index []byte) clientGraph {
 				}
 			}
 			follow(cssURL, body, func(dep string) { visit(dep, group) })
-		case ".json":
-			if name == "manifest.json" {
-				for _, match := range versionedManifestIcon.FindAllSubmatch(body, -1) {
-					deferred = append(deferred, string(match[1]))
-				}
-			}
 		}
 	}
 
@@ -309,7 +308,4 @@ func (c *webClient) assetGraph(index []byte) clientGraph {
 	return graph
 }
 
-var (
-	versionedHTMLAsset    = regexp.MustCompile(`(?:href|src)="/v/[0-9a-f]{12}/([^"]+)"`)
-	versionedManifestIcon = regexp.MustCompile(`"src"\s*:\s*"/v/[0-9a-f]{12}/([^"]+)"`)
-)
+var versionedHTMLAsset = regexp.MustCompile(`(?:href|src)="/v/[0-9a-f]{12}/([^"]+)"`)
