@@ -30,7 +30,7 @@ import { portraitPages } from './portrait/page.js';
 
 let mounted;
 const guard = 'terminal-tool';
-const reserved = /^(?:Ctrl\+(?:Tab|Digit[0-9]|Equal|Minus|Shift\+(?:Tab|Key[BCTW]|PageUp|PageDown))|Meta\+(?:Digit[0-9]|Key[DTW]|Equal|Minus|Comma|Shift\+(?:BracketLeft|BracketRight|KeyD))|Alt\+(?:ArrowLeft|ArrowRight|F4|Meta\+KeyW))$/;
+const reserved = /^(?:Ctrl\+(?:Tab|Digit[0-9]|Equal|Minus|Shift\+(?:Tab|Key[BCTW]|PageUp|PageDown))|Meta\+(?:Digit[0-9]|Key[DTW]|Equal|Minus|Comma)|Shift\+Meta\+(?:BracketLeft|BracketRight|Key[DW])|Alt\+(?:ArrowLeft|ArrowRight|F4|Meta\+KeyW))$/;
 
 function closeTool() {
   // The tool's button still has the guard above its launch entry. Browser Back already popped it.

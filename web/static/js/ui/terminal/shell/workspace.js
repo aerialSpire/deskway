@@ -23,7 +23,7 @@ import { terminalDrag } from './drag.js';
 import { emptyLayout, isSplit, leaves, paneTab, reduceLayout } from './layout.js';
 import { paneLayout } from './pane-layout.js';
 import { searchLabels, terminalPanes } from './pane.js';
-import { defaults, preferences, shortcutFor } from './settings.js';
+import { defaults, preferences, savedPreferences, shortcutFor } from './settings.js';
 import { actionName, shellSettings, shortcutLabels } from './settings-view.js';
 import { terminalSidebar } from './sidebar.js';
 import { terminalTabs } from './tabs.js';
@@ -100,7 +100,7 @@ export function shellWorkspace({ source, env }) {
   function save() {
     const savedLayout = layout.tabs.flatMap(({ tree }) => leaves(tree)).filter((id) => panes.get(id)?.provisional)
       .reduce((result, id) => reduceLayout(result, { type: 'replace-pane', id, replacement: null }), layout);
-    env.save({ version: 1, prefs, epoch, layout: savedLayout, lastShown });
+    env.save({ version: 1, prefs: savedPreferences(prefs, env.mac), epoch, layout: savedLayout, lastShown });
     shownOutputDirty = false;
   }
 
@@ -546,8 +546,8 @@ export function shellWorkspace({ source, env }) {
     if (!prefs || event.target.closest?.('.editing input, #group-directory') || event.defaultPrevented) return;
     if (settings.record(event) || modalOpen() || drag.current?.active || tabs.drag.current?.active) return;
     if (search.escape(event) || search.el.contains(event.target) || env.acceptShortcut?.(event.target) === false) return;
-    const action = shortcutFor(event, prefs.bindings);
-    if (action && (!env.shortcutWorks || env.shortcutWorks(prefs.bindings[action]))) {
+    const action = shortcutFor(event, prefs.bindings, { mac: env.mac, works: env.shortcutWorks });
+    if (action) {
       event.preventDefault();
       event.stopPropagation();
       if (!event.repeat || /^(focus_|resize_|larger$|smaller$)/.test(action)) shortcutActions[action](focused());

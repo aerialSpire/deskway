@@ -74,7 +74,7 @@ test('Native Shell settings', { timeout: 90000 }, async (t) => {
       await press('ShiftLeft', true);
       await key('Tab');
       await press('ShiftLeft', false);
-      assert.equal((await saved()).bindings.right, 'Shift+Tab');
+      assert.deepEqual((await saved()).shortcuts, { right: 'Shift+Tab' });
       await watchSettingsClose();
       await key(dismiss);
       assert.equal(await page.eval("document.getElementById('settings').open"), false);
