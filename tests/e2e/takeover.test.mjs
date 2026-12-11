@@ -158,7 +158,7 @@ export const area = {
       ${versionAs(MIN_VERSION - 1)};
       const preview = document.querySelector('.preview');
       preview?.click();
-      return preview?.querySelector('.thumb-inner')?.textContent === ${q('update.computerTitle')} &&
+      return !!preview && !!document.querySelector('.page > .version-note') &&
         !document.querySelector('${SCREEN_SELECTOR}, .preview img, .preview-hint, .dialog') && !d.session();
     })()`);
     h.check('A3 the update placeholder leaves the session closed when pressed', blocked);

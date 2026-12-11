@@ -4,9 +4,10 @@ import { connections } from './session/connections.js';
 import { singleWindowApp, store } from './env.js';
 import { ownComputer } from './windows.js';
 import { browserAppearance } from './appearance.js';
-import { pickLanguage, setLanguage } from './i18n.js';
+import { pickLanguage, setLanguage, t } from './i18n.js';
+import { checkClientUpdate, finishClient, showClientUpdates } from './client.js';
 import { onUnauthorized, socket } from './net.js';
-import { state, device, endCurrentSession, setDevices, registerPage, restorePage, render, renderFromServer, updateWatch, currentSession, followsServer } from './state.js';
+import { state, device, endCurrentSession, setDevices, registerPage, restorePage, render, renderFromServer, updateWatch, currentSession, followsServer, rememberUpdatePlace } from './state.js';
 import { onDialogClosed } from './views/page-dialogs.js';
 import { start, signOut, checkSession, showLogin, showUnreachable } from './views/login.js';
 import { currentRoots } from './controller-login.js';
@@ -26,10 +27,11 @@ import { startPwa } from './pwa.js';
 import { locate } from './here.js';
 import { onAudit } from './views/audit.js';
 import { installAppFeel } from './ui/app-feel.js';
-import { installFocusRule } from './ui/focus.js';
+import { installFocusRule, isTypingPlace } from './ui/focus.js';
 import { installClipTips } from './ui/tip.js';
-import { PROTOCOL_VERSION, Signal } from './proto.js';
+import { Signal } from './proto.js';
 import { finishOwnLaunch, startOwnLaunch } from './own-launch.js';
+import { versionNote } from './ui/version-note.js';
 
 const setupLink = captureSetupLink();
 browserAppearance();
@@ -38,6 +40,40 @@ installFocusRule();
 // In the browser only the texts made by tipText show their full text.
 installClipTips('.tip-text');
 startPwa(() => { if (!currentSession() && state.view !== 'login') render(); });
+const note = document.getElementById('client-note');
+let readyAction, retryAction, composing = false, lastInput = -Infinity;
+const presentClientNote = () => {
+  const retry = !readyAction && retryAction;
+  note.hidden = !readyAction && !retry;
+  note.replaceChildren(...(note.hidden ? [] : [versionNote(t(retry ? 'boot.downloadFailed' : 'update.ready'), {
+    action: retry || readyAction, label: t(retry ? 'common.retry' : 'update.now'), warning: Boolean(retry),
+  })]));
+};
+showClientUpdates({
+  canUpdate: () => !currentSession() && !composing && performance.now() - lastInput > 1500,
+  beforeReload() {
+    rememberUpdatePlace();
+    if (state.view === 'setup') setupLink?.restoreLink();
+  },
+  ready(action) {
+    if (readyAction === action) return;
+    readyAction = action;
+    presentClientNote();
+  },
+  downloadFailed(failed, retry = () => finishClient().catch(() => {})) {
+    retryAction = failed ? retry : null;
+    presentClientNote();
+  },
+});
+new MutationObserver(presentClientNote).observe(document.documentElement, { attributeFilter: ['lang'] });
+for (const type of ['keydown', 'beforeinput', 'compositionstart', 'compositionend']) {
+  document.addEventListener(type, (event) => {
+    if (type === 'compositionend') composing = false;
+    if (!isTypingPlace(event.target) && !event.target.isContentEditable) return;
+    lastInput = performance.now();
+    if (type === 'compositionstart') composing = true;
+  }, true);
+}
 registerPage('list', renderList);
 registerPage('detail', renderDetail);
 registerPage('devices', renderDevices);
@@ -80,13 +116,7 @@ socket.onMessage = (m) => {
       signOut('pw.signedOut');
       break;
     case Signal.HELLO:
-      // A server newer than this page (another protocol, or another build after a deploy): the
-      // pages say so, and reloading takes the new one. Never in the middle of a session.
-      if (m.build && !state.build) state.build = m.build;
-      if (m.version > PROTOCOL_VERSION || (m.build && m.build !== state.build)) {
-        state.updateReady = true;
-        if (!currentSession()) render();
-      }
+      checkClientUpdate(m);
       break;
     case Signal.DEVICES: {
       const previous = state.view === 'detail' && device();
@@ -140,11 +170,12 @@ window.addEventListener('pagehide', (e) => {
 window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 
 // The e2e tests' surface, loaded only when they ask for it (test-api.js).
-if (store.get('deskway.test') === '1') (await import('./test-api.js')).installTestApi();
+const testEntry = './test-api.js';
+if (store.get('deskway.test') === '1') (await import(testEntry)).installTestApi();
 // The texts first, so the first screen is already in the right language.
 const texts = setLanguage(pickLanguage());
 startOwnLaunch(texts);
-texts.then(() => {
+export const firstScreen = texts.then(() => {
   if (!setupLink) return start();
   finishOwnLaunch();
   return showSetup(setupLink, start, showLogin);

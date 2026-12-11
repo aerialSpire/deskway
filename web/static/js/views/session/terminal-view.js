@@ -1,5 +1,6 @@
 import { terminalKeyboardSink } from './keyboard.js';
 import { store } from '../../env.js';
+import { finishClient } from '../../client.js';
 import { t } from '../../i18n.js';
 import { CAPS, Control } from '../../proto.js';
 import { TerminalStream } from '../../session/terminal-stream.js';
@@ -14,6 +15,7 @@ export class TerminalView extends TouchTerminal {
     super({
       get root() { return s.root; },
       stage: s.stage, osk: () => s.osk, keyboard: () => s.keyboard,
+      ready: finishClient,
       visible: () => !s.stage.hidden, shown, blocked: () => s.blocked,
       searchable: () => this.controlsReady,
       context: () => this.attachment.attached ? this.selection : undefined,

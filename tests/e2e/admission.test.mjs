@@ -1,4 +1,4 @@
-import { SCREENS, TAKE_OVER, lit, q, signIn, t } from './harness.mjs';
+import { SCREENS, TAKE_OVER, clientModule, lit, q, signIn, t } from './harness.mjs';
 
 async function connect(h, page) {
   await page.send('Page.bringToFront');
@@ -79,8 +79,8 @@ export const area = {
       // Hold the roots in the signing-in page while a new tab sees its cookie.
       const provisional = await a.eval(`(async () => {
         const user = ${lit(h.opts.user)};
-        const { passwordKeys } = await import('/js/host-key.js');
-        const { serverIdentity, withLoginLock } = await import('/js/controller-login.js');
+        const { passwordKeys } = await import(${clientModule('host-key.js')});
+        const { serverIdentity, withLoginLock } = await import(${clientModule('controller-login.js')});
         const params = await fetch('/api/login/salt?' + new URLSearchParams({ user })).then(r => r.json());
         const keys = await passwordKeys(${lit(h.opts.password)}, params.salt, serverIdentity(params));
         const ready = Promise.withResolvers(), release = Promise.withResolvers();
@@ -90,7 +90,7 @@ export const area = {
           const binding = await response.json();
           ready.resolve(binding.login_id);
           await release.promise;
-          await (await import('/js/login-keys.js')).loginKeys().save(binding, keys);
+          await (await import(${clientModule('login-keys.js')})).loginKeys().save(binding, keys);
         });
         window.finishKeySave = () => { release.resolve(); return saving; };
         return ready.promise;
@@ -102,15 +102,15 @@ export const area = {
         await a.eval('window.finishKeySave()');
         await waiting.until("!!document.querySelector('.card-open')", 'tab can resume once the matching keys have been saved');
         const previous = await a.eval(`(async () => {
-          const { signInWithPassword } = await import('/js/controller-login.js');
+          const { signInWithPassword } = await import(${clientModule('controller-login.js')});
           window.completedLogin = (await signInWithPassword(${lit(h.opts.user)}, ${lit(h.opts.password)})).binding;
           return window.completedLogin.login_id;
         })()`);
         const replacement = await waiting.eval(`(async () => {
-          const { signInWithPassword } = await import('/js/controller-login.js');
+          const { signInWithPassword } = await import(${clientModule('controller-login.js')});
           return (await signInWithPassword(${lit(h.opts.user)}, ${lit(h.opts.password)})).binding.login_id;
         })()`);
-        await a.eval("(async () => (await import('/js/views/login.js')).start(window.completedLogin))()");
+        await a.eval(`(async () => (await import(${clientModule('views/login.js')})).start(window.completedLogin))()`);
         await a.until("!!document.querySelector('form.login')", 'the displaced page returns to sign-in');
         h.check('startup cannot bind to a different completed login', previous !== replacement && await a.eval(
           `fetch('/api/me').then(r => r.json()).then(me => me.login_id === ${lit(replacement)})`));

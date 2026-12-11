@@ -2,7 +2,6 @@ import { h } from '../../dom.js';
 import { CONTROLLER_MAC, store } from '../../env.js';
 import { t } from '../../i18n.js';
 import { SCROLLBACK_KEY, scrollback } from './terminal-scrollback.js';
-import { TerminalSearch } from './terminal-search.js';
 import { DEFAULT_TEXT_SIZE, MAX_TEXT_SIZE, MIN_TEXT_SIZE, textSize } from './terminal-text-size.js';
 import { stepper } from '../stepper.js';
 import { MODIFIERS, eventModifiers, isModifier, modsOfCodes } from '../../key-modifiers.js';
@@ -170,7 +169,7 @@ export class TouchTerminal {
     this.closeSelection();
     this.interaction?.cancel();
     this.options.beforeSearch?.();
-    this.search ??= new TerminalSearch({ search: t('terminal.search'), previous: t('terminal.previous'),
+    this.search ??= new this.renderer.TerminalSearch({ search: t('terminal.search'), previous: t('terminal.previous'),
       next: t('terminal.next'), close: t('common.close') }, () => this.options.stage.focus({ preventScroll: true }));
     this.search.open(this.emulator, this.el);
   }
@@ -332,13 +331,12 @@ export class TouchTerminal {
   }
 
   async load() {
-    const style = h('link', { rel: 'stylesheet', href: new URL('../../../vendor/xterm.css', import.meta.url) });
-    this.style = style;
-    const styled = new Promise((resolve, reject) => { style.onload = resolve; style.onerror = reject; });
-    document.head.append(style);
     try {
-      const [renderer] = await Promise.all([import('./terminal-emulator.js').then(async (module) =>
-        ({ ...module, ...await module.terminalRenderer(true) })), styled]);
+      await this.options.ready?.();
+      if (this.destroyed) return;
+      const { prepareTerminal } = await import('./touch-terminal-renderer.js');
+      if (this.destroyed) return;
+      const renderer = await prepareTerminal((style) => { this.style = style; });
       if (this.destroyed) return;
       this.renderer = renderer;
       this.mountEmulator(renderer.shippedFont);

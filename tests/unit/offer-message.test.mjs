@@ -35,7 +35,6 @@ for (const [reason, details, desktop, terminal, files = terminal, context = {}] 
   ['view_only', {}, { title: 'audit.code.view_only' }, { title: 'audit.code.view_only' }],
   ['permissions', {}, permissions, permissions],
   ['remote_off', {}, { ...ended, text: 'session.remoteOff' }, { ...ended, text: 'session.remoteOff' }],
-  ['old', {}, { title: 'update.computerTitle', text: 'update.computerText' }, { title: 'update.computerTitle', text: 'update.computerText' }],
   ['full', {}, { title: 'session.cantConnect', text: 'workspace.full' }, { title: 'session.cantConnect', text: 'workspace.full' }],
 ]) {
   for (const [view, expected] of [['desktop', desktop], ['terminal', terminal], ['files', files]]) {

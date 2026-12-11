@@ -14,7 +14,8 @@ import { socket } from '../net.js';
 import { state, setView, navigate, currentSession, setCurrentSession, endCurrentSession, device } from '../state.js';
 import { Session } from './session/session.js';
 import { dialog, dialogOpen, gotIt } from '../views/page-dialogs.js';
-import { noDesktop } from './common.js';
+import { needsComputerUpdate, noDesktop } from './common.js';
+import { computerUpdateNote } from '../ui/version-note.js';
 import { offerMessage, takeoverMessage, workspaceNotice } from './offer-message.js';
 import { CAPS } from '../proto.js';
 import { supportsUnified } from '../session/connection.js';
@@ -43,6 +44,7 @@ export function press(d, again = false, view = 'desktop', target) {
 }
 
 function offered(d, view) {
+  if (needsComputerUpdate(d)) { show(d, { reason: 'old' }, view); return false; }
   if (view !== 'desktop') {
     if (!supportsUnified(d) && d.workspace_access !== 'locked' && workspaceNotice(d.workspace_access, t)) {
       show(d, { reason: d.workspace_access }, view);
@@ -181,6 +183,10 @@ function showOfferMessage(d, view, { action, title, text, go }, target) {
 
 function show(d, end, view, target) {
   const { reason } = end;
+  if (reason === 'old') {
+    gotIt(t('update.required'), computerUpdateNote(d.name));
+    return;
+  }
   const message = offerMessage(end, { view, headless: noDesktop(d), t, time: () => timeText(new Date()) });
   if (message) { showOfferMessage(d, view, message, target); return; }
   switch (reason) {

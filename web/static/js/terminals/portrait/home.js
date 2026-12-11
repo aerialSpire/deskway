@@ -152,7 +152,7 @@ export function portraitHome({ source, folded, save, back, settings, layoutSwitc
       const state = host.state.state;
       let text = '';
       if (state === 'offline' && host.last_seen) text = t('status.offlineSince', { ago: agoText(host.last_seen) });
-      else if (state !== 'ready') text = computerState(host.state);
+      else if (state !== 'ready') text = computerState(host.state, host.name);
       else if (empty) text = t('terminal.portrait.none');
       const glyph = computerIcon(host);
       if (kind !== glyph) { icon.replaceChildren(svg(glyph)); kind = glyph; }

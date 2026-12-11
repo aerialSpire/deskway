@@ -8,7 +8,11 @@ export function iconButton(icon, { size = 'page', class: extra = '', ...attrs } 
 
 // The app's tile beside its name: icons/mark-controller.svg here, icons/mark-host.svg in the host's windows. They are
 // host/src/icon.rs's tiles as vectors, drawn for small sizes.
-export const appMark = (app, attrs) => h('img', { src: `icons/mark-${app}.svg`, alt: '', draggable: 'false', ...attrs });
+const marks = {
+  controller: new URL('../../icons/mark-controller.svg', import.meta.url),
+  host: new URL('../../icons/mark-host.svg', import.meta.url),
+};
+export const appMark = (app, attrs) => h('img', { src: marks[app], alt: '', draggable: 'false', ...attrs });
 
 export const copyableCode = (text) => h('code', { class: 'copyable-code' }, text);
 

@@ -1,6 +1,8 @@
 // Pieces every page shows (docs/design.md, Page structure): the top bar, the title, the way back,
 // a notice line, a computer's status and thumbnail, the language switcher, and a setting's row.
 import { isTypingPlace } from '../ui/focus.js';
+import { computerUpdateText } from '../ui/version-note.js';
+import { finishClient } from '../client.js';
 import { appearanceOptions, browserAppearance } from '../appearance.js';
 import { moveChild } from '../ui/dom-update.js';
 import { pageHeading } from '../ui/page-bar.js';
@@ -17,11 +19,11 @@ import { state, backTo, render } from '../state.js';
 import { aiNames, allAiNames } from '../ui/ai-names.js';
 import { latency } from './vitals.js';
 
-const needsComputerUpdate = (d) => d.version && d.version < PROTOCOL_VERSION;
+export const needsComputerUpdate = (d) => d.version && d.version < PROTOCOL_VERSION;
 
 export const statusOf = (d) => {
   const { text, dot } = presenceOf(d);
-  return { text: needsComputerUpdate(d) ? `${text} · ${t('update.computerTitle')}` : text, dot };
+  return { text: needsComputerUpdate(d) ? `${text} · ${computerUpdateText(d.name)}` : text, dot };
 };
 
 const presenceOf = (d) => {
@@ -247,16 +249,11 @@ export function translatedError() {
   return { el, say, translate };
 }
 
-// A newer Deskway is on the server: reloading takes it.
-export const updateNote = () => (state.updateReady ? notice([
-  h('span', { class: 'dot accent', 'aria-hidden': 'true' }), h('span', { class: 'text' }, t('update.ready')),
-  h('button', { class: 'btn compact', onclick: () => location.reload() }, t('update.reload'))]) : null);
-
 // A line of state on a page that is still being brought up to date.
 export const staleNote = (key) => notice([spinner(), h('span', { class: 'text' }, t(key))]);
 
 export function thumbPlaceholder(d) {
-  if (needsComputerUpdate(d)) return 'update.computerTitle';
+  if (needsComputerUpdate(d)) return 'update';
   if (!d.online) return 'thumb.none';
   if (noDesktop(d)) return 'thumb.noDesktop';
   return null;
@@ -265,7 +262,7 @@ export function thumbPlaceholder(d) {
 export function thumbFor(d, placeholder = thumbPlaceholder(d)) {
   const inner = h('div', { class: 'thumb-inner' });
   if (placeholder) {
-    inner.append(t(placeholder));
+    if (placeholder !== 'update') inner.append(t(placeholder));
     return inner;
   }
   const src = state.thumbs[d.id];
@@ -292,6 +289,7 @@ function languagePicker(redraw) {
     svg(ICONS.globe));
   const items = (item) => languageChoices(item, LANGS, now, (code) => t(`lang.${code}`), async (code) => {
     const view = state.view;
+    await finishClient().catch(() => {});
     if (!await setLanguage(code, { save: true })) return;
     if (state.view === view) redraw();
     else render();

@@ -196,25 +196,23 @@ test('a needed update replaces card thumbnails and detail display tiles', { time
       renderDetail();
     };
   })()`);
-  const updateText = words('update.computerTitle');
+  const updateText = words('update.computer', { name: update.name });
   assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('.card .thumb-inner'), thumb =>
     [thumb.textContent, thumb.querySelector('img')?.hidden ?? null])`), [
     ['', false], [words('thumb.none'), null], [words('thumb.noDesktop'), null], [words('thumb.loading'), true],
-    [updateText, null], [updateText, null], [updateText, null],
+    ['', null], ['', null], ['', null],
   ]);
-  const noOverlay = "!document.querySelector('.computer-update')";
   const noTakeover = "!document.querySelector('.preview-hint, .preview.clickable, button.preview, .preview button')";
-  assert.equal(await page.eval(noOverlay), true);
+  assert.equal(await page.eval("document.querySelectorAll('.card .version-note').length"), 3);
 
   await page.eval(`showDetail('update', ${lit({ displays: screens, version: PROTOCOL_VERSION })})`);
   assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('.preview .display-tile img'), img => img.hidden)`), [false, true]);
   assert.equal(await page.eval("document.querySelector('.display-wait').textContent"), words('thumb.loading'));
   for (const fields of [{ version: update.version }, { online: false }, { online: true, caps: [] }]) {
     await page.eval(`showDetail('update', ${lit(fields)})`);
-    assert.equal(await page.eval("document.querySelector('.preview .thumb-inner').textContent"), updateText);
+    assert.equal(await page.eval("document.querySelector('.page > .version-note .text').textContent"), updateText);
     assert.equal(await page.eval("!document.querySelector('.preview img')"), true);
     assert.equal(await page.eval(noTakeover), true);
-    assert.equal(await page.eval(noOverlay), true);
   }
   await page.eval(`showDetail('update', ${lit({ version: PROTOCOL_VERSION })})`);
   assert.equal(await page.eval("document.querySelector('.page > .notice').textContent"), words('session.noDesktop'));

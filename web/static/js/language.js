@@ -10,3 +10,10 @@ export function browserLanguage() {
   }
   return 'en';
 }
+export const LANGS = ['en', 'zh-Hans', 'zh-Hant'];
+
+export function pickLanguage() {
+  let saved;
+  try { saved = localStorage.getItem('deskway.lang'); } catch { /* Storage can be blocked. */ }
+  return LANGS.includes(saved) ? saved : browserLanguage();
+}

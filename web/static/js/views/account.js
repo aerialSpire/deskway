@@ -15,7 +15,7 @@ import { computerKey, passwordCharacters, passwordKeys, rekeyUpdate, validPasswo
 import { passwordField } from '../ui/password-field.js';
 import { currentRoots, serverIdentity } from '../controller-login.js';
 import { dropdown, menuSeparator } from '../ui/menu.js';
-import { pageHead, updateNote } from './common.js';
+import { pageHead } from './common.js';
 import { settingRow } from '../ui/controls.js';
 
 // The name in the top bar opens the account's places: its page, its devices, and for the admin
@@ -68,7 +68,6 @@ export function renderAccount() {
   const row = (label, value, change) => settingRow(label, value, h('button', { class: 'btn compact', onclick: change }, t('common.change')));
   $app.replaceChildren(h('div', { class: 'page', 'data-page': 'account' },
     pageHead(accountMenu(), t('account.title'), { back: true }),
-    updateNote(),
     h('div', { class: 'list' },
       row(t('account.display'), state.me.display, showChangeDisplay),
       row(t('account.name'), state.me.user, showChangeName),

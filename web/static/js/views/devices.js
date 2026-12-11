@@ -9,7 +9,7 @@ import { api, signedOut } from '../net.js';
 import { withdrawAI } from '../ai-grants.js';
 import { state, navigate } from '../state.js';
 import { dialog, gotIt, nameDialog } from '../views/page-dialogs.js';
-import { statusOf, pageHead, updateNote } from './common.js';
+import { statusOf, pageHead } from './common.js';
 import { addAiClientRow } from './ai-client.js';
 import { dropdown } from '../ui/menu.js';
 import { accountMenu } from './account.js';
@@ -27,7 +27,7 @@ export async function renderDevices() {
   const showing = !!$app.querySelector('.page[data-page="devices"]');
   const page = (...body) => {
     const y = scrollY;
-    $app.replaceChildren(h('div', { class: 'page', 'data-page': 'devices' }, pageHead(accountMenu(), t('devices.title'), { back: true }), updateNote(), ...body));
+    $app.replaceChildren(h('div', { class: 'page', 'data-page': 'devices' }, pageHead(accountMenu(), t('devices.title'), { back: true }), ...body));
     if (showing) scrollTo(0, y);
   };
   if (!showing) { shown = ''; page(loading(t('common.loading'))); }
@@ -44,7 +44,7 @@ export async function renderDevices() {
   }
   // A newer call is under way, or the person has left the page.
   if (mine !== seq || state.view !== 'devices') return;
-  const now = JSON.stringify([rows, state.devices.map((d) => [d.id, d.name, d.os, statusOf(d), d.ai?.state]), currentLang(), state.me.display, state.updateReady]);
+  const now = JSON.stringify([rows, state.devices.map((d) => [d.id, d.name, d.os, statusOf(d), d.ai?.state]), currentLang(), state.me.display]);
   if (now === shown && $app.querySelector('.page[data-page="devices"]')) return;
   shown = now;
   // A device: its name alone on the first line (… when long), then its tags and its state, which

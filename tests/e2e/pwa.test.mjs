@@ -1,9 +1,5 @@
-// The client as an app: installable (manifest, icons, the offline shell), the shell never keeping
-// the API, the offline page, a new version said on the pages but never in a session, the account
-// menu's way to install (the browser's prompt, or Safari's steps), and the Home Screen app's
-// first sign-in and account menu.
+// Installability, the kept client and the browser installation menus.
 import { lit, sleep, signIn, t, q } from './harness.mjs';
-import { PROTOCOL_VERSION } from '../../web/static/js/proto.js';
 
 export const area = {
   name: 'pwa',
@@ -21,7 +17,7 @@ export const area = {
     h.check('every icon is served as a PNG', icons.every((x) => x === '200 image/png'), JSON.stringify(icons));
     const [shortcut] = m.shortcuts ?? [];
     h.check('the manifest offers one Terminal shortcut with its own icon', m.shortcuts?.length === 1 &&
-      shortcut.name === 'Terminal' && shortcut.url === './?terminals' && shortcut.icons?.[0]?.src === 'icons/terminal-192.png',
+      shortcut.name === 'Terminal' && shortcut.url === '/?terminals' && shortcut.icons?.[0]?.src?.endsWith('/icons/terminal-192.png'),
       JSON.stringify(m.shortcuts));
     const type = await p.eval(`(async () => ({
       inter: (await document.fonts.load('350 14px Inter', 'Deskway 123')).length,
@@ -37,28 +33,24 @@ export const area = {
     await p.until(`navigator.serviceWorker && navigator.serviceWorker.controller !== undefined && (navigator.serviceWorker.ready, true)`, 'service worker API');
     const sw = await p.eval(`navigator.serviceWorker.ready.then((r) => !!r.active && r.active.scriptURL.endsWith('/sw.js'))`);
     h.check('the shell is kept by a service worker', sw);
+    const firstVisit = await p.eval('performance.timeOrigin');
+    const prefix = await p.eval(`document.querySelector('script[src$="/js/client.js"]').src.split('js/client.js')[0]`);
+    const keptVersion = 'deskway-client-' + new URL(prefix).pathname.split('/')[2];
+    await p.until(`caches.open(${lit(keptVersion)}).then(c => c.match('/.deskway/active')).then(Boolean)`, 'the complete version is active');
     await p.eval(`location.reload()`);
+    await p.until(`performance.timeOrigin !== ${firstVisit}`, 'the document reloaded');
     await p.until(`!!document.querySelector('.card')`, 'my computers, reloaded under the worker');
     await p.eval(`document.fonts.ready.then(() => true)`);
     const errors = (await p.send('Page.getInstallabilityErrors')).result?.installabilityErrors || [];
     h.check('Chrome finds nothing in the way of installing it', !errors.length, JSON.stringify(errors));
-    const kept = await p.eval(`caches.open('deskway-shell').then((c) => c.keys()).then((ks) => ks.map((k) => new URL(k.url).pathname))`);
-    h.check('the shell keeps styles and Inter, and excludes the API', kept.includes('/style.css') && kept.includes('/fonts/InterVariable-latin.woff2') && !kept.some((x) => x.startsWith('/api/') || x.startsWith('/ws/')), JSON.stringify(kept));
-    h.check('the shell keeps the QR, own window and tip dependencies',
-      ['/vendor/qrcode.mjs', '/js/page-head.js', '/js/appearance.js', '/js/own-launch.js', '/js/ui/tip.js'].every((path) => kept.includes(path)), JSON.stringify(kept));
-
-    // A new version: a notice with "Reload" on the pages; never during a session.
-    const newer = `d.serverSays({ type: 'hello', version: ${PROTOCOL_VERSION}, caps: [], build: 'newer-build' })`;
-    await h.sessionOn(p);
-    await p.v(newer);
-    await sleep(300);
-    h.check('a new version during a session changes nothing there', await p.v(`!!s && s.info().connection === 'connected'`) && await p.eval(`!document.querySelector('.page .notice .btn')`));
-    await p.v(`s.leave()`);
-    await p.until(`!s`, 'session over');
-    await p.v(`d.show('list')`);
-    await p.until(`!!document.querySelector('.card')`, 'back on my computers');
-    h.check('back on the pages, the new version is said, with Reload', await p.eval(`(() => { const n = document.querySelector('.page > .notice'); return !!n && n.textContent.includes(${q('update.ready')}) && !!n.querySelector('.btn'); })()`));
-    await p.shot('pwa-update-phone', 390, 844);
+    const kept = await p.eval(`caches.open(${lit(keptVersion)}).then(c => c.keys()).then(keys => keys.map(key => new URL(key.url).pathname))`);
+    h.check('the worker keeps a complete client, including the terminal renderer and fonts', [
+      '/style.css', '/fonts/InterVariable-latin.woff2', '/vendor/xterm.mjs', '/vendor/qrcode.mjs', '/index.html',
+    ].every((path) => kept.some((key) => key.endsWith(path))) && kept.includes('/.deskway/complete') &&
+      !kept.some((path) => path.startsWith('/api/') || path.startsWith('/ws/')), keptVersion);
+    const transfers = await p.eval(`performance.getEntriesByType('resource').filter(r =>
+      new URL(r.name).pathname.startsWith('/v/') && r.transferSize > 0).map(r => r.name)`);
+    h.check('reopening downloads no versioned asset', transfers.length === 0, transfers.join(', '));
 
     // The browser's install prompt, from the account menu.
     await p.eval(`(() => { const e = new Event('beforeinstallprompt'); e.prompt = async () => { window.__prompted = true; }; dispatchEvent(e); })()`);
@@ -104,9 +96,9 @@ export const area = {
     await signIn(a, h.opts);
     await a.until(`!!document.querySelector('[data-terminal-tool]')`, 'the shortcut opens Terminal after sign-in');
     const favicon = `document.querySelector('link[rel="icon"]').getAttribute('href')`;
-    h.check('Terminal uses its own favicon', await a.eval(`${favicon} === 'icons/terminal-192.png'`));
-    await a.eval(`import('/js/terminals/page.js').then(({ closeTerminals }) => closeTerminals())`);
-    h.check('closing Terminal restores the app favicon', await a.eval(`${favicon} === 'icons/icon-192.png'`));
+    h.check('Terminal uses its own favicon', await a.eval(`${favicon}.endsWith('/icons/terminal-192.png')`));
+    await a.eval(`import(${lit(prefix + 'js/terminals/page.js')}).then(({ closeTerminals }) => closeTerminals())`);
+    h.check('closing Terminal restores the app favicon', await a.eval(`${favicon}.endsWith('/icons/icon-192.png')`));
     await a.send('Page.navigate', { url: h.opts.url });
     await a.until(`!!document.querySelector('.card')`, 'Home Screen app signed in');
     await a.eval(`document.querySelector('.name-btn').click()`);

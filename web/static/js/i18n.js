@@ -1,9 +1,9 @@
 // Language and texts (docs/i18n.md). Fetch the web and shared texts in the chosen language
 // and English. The choice is kept in this browser only.
 import { store } from './env.js';
-import { browserLanguage } from './language.js';
+import { LANGS } from './language.js';
 
-export const LANGS = ['en', 'zh-Hans', 'zh-Hant'];
+export { LANGS, pickLanguage } from './language.js';
 // For dates and times; Traditional Chinese follows Taiwan.
 const LOCALES = { en: 'en', 'zh-Hans': 'zh-CN', 'zh-Hant': 'zh-TW' };
 let lang = 'en';
@@ -15,16 +15,10 @@ let latestRequest = 0;
 
 export const currentLang = () => lang;
 
-// A saved choice, else the browser's preferred language.
-export function pickLanguage() {
-  const saved = store.get('deskway.lang');
-  return LANGS.includes(saved) ? saved : browserLanguage();
-}
-
 async function loadCatalog(l) {
   if (!catalogs[l]) {
     const [web, shared] = await Promise.all([`i18n/${l}.json`, `i18n/shared/${l}.json`].map(async (path) => {
-      const res = await fetch(path);
+      const res = await fetch(new URL('../' + path, import.meta.url));
       if (!res.ok) throw new Error(String(res.status));
       return res.json();
     }));

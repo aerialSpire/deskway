@@ -6,7 +6,8 @@ import { holdToOpen } from '../ui/hold-menu.js';
 import { openTerminalWindow } from '../windows.js';
 import { t } from '../i18n.js';
 import { state, navigate } from '../state.js';
-import { statusOf, statusLine, staleNote, thumbFor, thumbPlaceholder, pageHead, updateNote, hereTag } from './common.js';
+import { statusOf, statusLine, staleNote, thumbFor, thumbPlaceholder, pageHead, hereTag, needsComputerUpdate } from './common.js';
+import { computerUpdateNote } from '../ui/version-note.js';
 import { accountMenu } from './account.js';
 import { computerMenu } from './computer.js';
 import { vitalsBars } from './vitals.js';
@@ -23,7 +24,7 @@ export function renderList() {
   $app.replaceChildren(h('div', { class: 'page', 'data-page': 'list' },
     pageHead(accountMenu(), null, { first: h('button', { class: 'btn text terminal-tool-entry', type: 'button',
       'aria-label': t('terminal.label'), onclick: openTerminalWindow }, svg(ICONS.terminal), h('span', {}, t('terminal.label'))) }),
-    h('h1', { class: 'visually-hidden', tabindex: '-1', 'data-keyboard-focus': '' }, t('nav.myComputers')), updateNote(), stale, count, body));
+    h('h1', { class: 'visually-hidden', tabindex: '-1', 'data-keyboard-focus': '' }, t('nav.myComputers')), stale, count, body));
 }
 
 // A computer: anywhere on its card opens it (its name is the button, stretched over the card);
@@ -40,6 +41,7 @@ function card(d) {
           hereTag(d)),
         menu.el),
       statusLine(d),
+      needsComputerUpdate(d) ? computerUpdateNote(d.name) : null,
       vitalsBars(d)));
   holdToOpen(el, menu);
   return el;

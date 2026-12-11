@@ -14,8 +14,8 @@ globalThis.document = {
   }),
 };
 globalThis.matchMedia = () => ({ matches: false });
-globalThis.fetch = async (path) => ({
-  ok: true, json: () => JSON.parse(readFileSync(new URL(`../../web/static/${path}`, import.meta.url), 'utf8')),
+globalThis.fetch = async (url) => ({
+  ok: true, json: () => JSON.parse(readFileSync(url, 'utf8')),
 });
 const { setLanguage } = await import('../../web/static/js/i18n.js');
 const { statusLine, thumbFor } = await import('../../web/static/js/views/common.js');
@@ -51,7 +51,7 @@ test('status shows app version and measured latency, with four signal levels', (
     [legacy, ['', 'Online']],
     [device, ['', 'Online', 'v0.1.3']],
   ]) assert.deepEqual(statusLine(computer).children[0].children.map((node) => node.textContent), expected);
-  assert.equal(thumbFor(legacy).textContent, 'This computer needs an update');
+  assert.equal(thumbFor(legacy).textContent, '');
 });
 
 test('gauges stay hidden without vitals support or while waiting for an online sample', () => {

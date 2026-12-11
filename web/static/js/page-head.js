@@ -1,5 +1,5 @@
 // Set the appearance and mark a computer's window before the first paint.
-(() => {
+export function preparePage() {
   const root = document.documentElement;
   let saved;
   try { saved = localStorage.getItem('deskway.appearance'); } catch { /* Storage can be blocked. */ }
@@ -11,4 +11,5 @@
   const updateBar = () => { bar.content = getComputedStyle(root).getPropertyValue('--ground').trim(); };
   updateBar();
   new MutationObserver(updateBar).observe(root, { attributeFilter: ['data-theme'] });
-})();
+  return updateBar;
+}

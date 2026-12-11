@@ -210,7 +210,6 @@ export const area = {
     try {
       server = await freshServer(serverExe, h.opts.url, state);
       const page = await h.newPage();
-      await page.eval('navigator.serviceWorker.register("/sw.js").then(() => true)');
       await page.until('!!navigator.serviceWorker.controller', 'an initial controlled page');
       await page.eval('localStorage.setItem("deskway.autofull", "0")');
       await redeemSetup(page, await issueAdminLink(serverExe, state, h.opts.url), { user, password });

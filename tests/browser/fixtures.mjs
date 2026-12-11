@@ -37,8 +37,13 @@ export async function serveFixtures() {
     if (url.pathname === '/controller-shell.html' || url.pathname === '/controller-windows.html') {
       const page = await readFile(join(staticRoot, 'index.html'), 'utf8');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page
+        .replace(/<template id="client-head">([\s\S]*?)<\/template>/, '$1')
+        .replace('<script type="module" src="js/client.js" id="client-entry"></script>', '')
+        .replace('<link rel="preload" href="<!--build-path-->" as="fetch" crossorigin="anonymous">', '')
+        .replace('<!--app-mark-->', '/icons/mark-controller.svg')
         .replace('</head>', '<link rel="stylesheet" href="/vendor/xterm.css"></head>')
-        .replace('src="js/main.js"', 'src="/controller-shell-fixture.mjs"'));
+        .replace('</body>', '<script type="module">import { preparePage } from "/js/page-head.js"; preparePage();</script>' +
+          '<script type="module" src="/controller-shell-fixture.mjs"></script></body>'));
       return;
     }
     const name = url.pathname.match(/^\/host\/src\/ui\/(\w+)\.html$/)?.[1];

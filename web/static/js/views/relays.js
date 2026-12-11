@@ -6,7 +6,7 @@ import { api, signedOut } from '../net.js';
 import { probeRelay } from '../relay-check.js';
 import { state, setView } from '../state.js';
 import { dialog, gotIt, nameDialog } from '../views/page-dialogs.js';
-import { pageHead, updateNote, statusOf } from './common.js';
+import { pageHead, statusOf } from './common.js';
 import { dropdown, menuSeparator } from '../ui/menu.js';
 import { accountMenu } from './account.js';
 
@@ -28,7 +28,7 @@ export async function renderRelays() {
     }
   } }, t('relays.check'));
   const page = (...body) => $app.replaceChildren(h('div', { class: 'page', 'data-page': 'relays' },
-    pageHead(accountMenu(), t('relays.title'), { back: true }), updateNote(),
+    pageHead(accountMenu(), t('relays.title'), { back: true }),
     h('p', { class: 'lead' }, t('relays.lead')),
     h('div', { class: 'actions-row' },
       h('button', { class: 'btn primary', onclick: addRelay }, t('relays.add')),

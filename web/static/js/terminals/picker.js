@@ -5,11 +5,13 @@ import { iconOf, terminalAppIcon, terminalNumber, terminalTitle } from '../ui/te
 import { terminalStatus } from '../ui/terminal/terminal-groups.js';
 import { dropdown } from '../ui/menu.js';
 import { offerMessage } from '../views/offer-message.js';
+import { computerUpdateNote, computerUpdateText } from '../ui/version-note.js';
 
-export function computerState({ state, reason }) {
-  if (state === 'update' || state === 'unavailable') {
-    const message = offerMessage({ reason: state === 'update' ? 'old' : reason }, { view: 'terminal', t });
-    return (state === 'update' ? message?.title : message?.text ?? message?.title) ?? t('terminal.computerUnavailable');
+export function computerState({ state, reason }, name) {
+  if (state === 'update' || reason === 'old') return computerUpdateText(name);
+  if (state === 'unavailable') {
+    const message = offerMessage({ reason }, { view: 'terminal', t });
+    return (message?.text ?? message?.title) ?? t('terminal.computerUnavailable');
   }
   return t({
     connecting: 'common.loading', reconnecting: 'session.reconnecting', locked: 'workspace.locked',
@@ -48,7 +50,8 @@ export function computerPicker({ source, scope, focused, choose, select, canOpen
         if (!own.length && !matches(computer.name)) return [];
         const header = item(computer.name, () => choose(computer.id), {
           leading: svg(computerIcon(computer)), checked: current === computer.id,
-          hint: computer.state.state === 'ready' ? null : h('small', { class: 'menu-hint' }, computerState(computer.state)),
+          hint: computer.state.state === 'ready' ? null : computer.state.state === 'update' ? computerUpdateNote(computer.name)
+            : h('small', { class: 'menu-hint' }, computerState(computer.state, computer.name)),
         });
         header.classList.add('shell-picker-computer');
         const terminals = own.map(({ row, title }) => {

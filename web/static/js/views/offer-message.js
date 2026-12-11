@@ -62,7 +62,6 @@ export function offerMessage({ reason, by, same, controller, established, cause,
     case 'no_terminal': return { title: t('terminal.unavailable') };
     case 'permissions': return { title: t('session.permissionsTitle'), text: t('session.permissionsText') };
     case 'full': return { title: t('session.cantConnect'), text: t('workspace.full') };
-    case 'old': return { title: t('update.computerTitle'), text: t('update.computerText') };
     case 'unreachable': return { title: t('session.unreachableTitle'), text: t('session.unreachableText') };
     case 'nokey': return { title: t('session.cantConnect'), text: t('session.signInAgain') };
     case 'no_desktop': return { title: t('session.noDesktop') };

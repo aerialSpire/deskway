@@ -211,7 +211,7 @@ export function mountTerminals({ account, observe, deps }) {
 
   const computerHeading = (computer) => ({
     name: computer.name, icon: computerIcon(computer),
-    note: computer.state.state === 'ready' ? '' : computerState(computer.state),
+    note: computer.state.state === 'ready' ? '' : computerState(computer.state, computer.name),
     canStart: terminalTargets({ computer: computer.id, computers: source.computers }).length > 0,
   });
   const paneLayers = new WeakMap();
@@ -355,7 +355,7 @@ export function mountTerminals({ account, observe, deps }) {
   document.title = t('terminal.label') + ' · Deskway';
   const favicon = document.querySelector('link[rel="icon"]');
   const originalIcon = favicon.getAttribute('href');
-  favicon.href = 'icons/terminal-192.png';
+  favicon.href = new URL('../../icons/terminal-192.png', import.meta.url);
 
   return { signal, destroy() {
     lifetime.abort();

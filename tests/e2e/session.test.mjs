@@ -341,7 +341,7 @@ export const area = {
     h.check('a pointer position before the hello ends nothing', await a.v(`!!s && s.info().state === 'active'`));
     await a.v(`s.fromHost({ t: 'hello', version: ${MIN_VERSION - 1}, caps: [] })`);
     await a.until(`!!document.querySelector('.dialog')`, 'update notice');
-    h.check('a hello older than this page ends the session: the update notice', await a.eval(`document.querySelector('.dialog h2')?.textContent === ${q('update.computerTitle')}`) && await a.v(`!s`));
+    h.check('a hello older than this page ends the session: the update notice', await a.eval(`document.querySelector('.dialog h2')?.textContent === ${q('update.required')} && !!document.querySelector('.dialog .version-note')`) && await a.v(`!s`));
     // The notice closed: the areas after this one use the page.
     await a.eval(`document.querySelector('.dialog button')?.click()`);
     await a.until(`!document.querySelector('.dialog')`, 'update notice closed');

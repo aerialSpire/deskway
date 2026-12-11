@@ -53,7 +53,7 @@ body { background: var(--ground); }
 /* A computer's window paints this background while its session is getting ready. */
 html[data-own-launch]:not([data-own-revealing]),
 html[data-own-launch]:not([data-own-revealing]) body { background: var(--screen); }
-html[data-own-launch] .page-loading, #own-launch { display: none; }
+#own-launch { display: none; }
 html[data-own-launch] #own-launch {
   position: fixed; inset: 0; z-index: 41; display: grid; place-items: center;
   padding: var(--s4); background: var(--screen); color: var(--dark-ink);
@@ -195,6 +195,9 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .consent dd { min-width: 0; overflow-wrap: anywhere; }
 .consent > .error:empty { display: none; }
 .page > .notice { margin-top: var(--s3); }
+#client-note { position: fixed; z-index: 10; inset-inline: var(--s4); bottom: max(var(--s4), env(safe-area-inset-bottom));
+  width: fit-content; margin-inline: auto; }
+.version-note > .text { overflow-wrap: anywhere; }
 .actions-row { margin-top: var(--s5); display: flex; gap: var(--s2); flex-wrap: wrap; }
 
 /* Pages that are one form (sign in, AI approval, choosing passwords, the server
@@ -343,7 +346,6 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 }
 /* Loading (design.css .loading): shown until the first real answer, so nothing claims "none"
    or "failed" early. */
-.page-loading { min-height: 60vh; justify-content: center; }
 /* A page still loading shows it in the middle of the space under its header. */
 .page > .loading { flex: 1; justify-content: center; }
 .page:has(> .loading) { min-height: 100dvh; display: flex; flex-direction: column; }

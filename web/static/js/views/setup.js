@@ -16,6 +16,9 @@ export function captureSetupLink(derive = passwordKeys, save = saveLogin) {
   let submitting = false;
   let setup;
   return {
+    restoreLink() {
+      if (code) history.replaceState(history.state, '', location.pathname + location.search + '#' + new URLSearchParams({ c: code }));
+    },
     async details() {
       if (!code) return new Response(null, { status: 410 });
       const digest = hexOf(await sha256(code));

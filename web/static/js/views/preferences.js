@@ -7,7 +7,7 @@ import { numberText, t } from '../i18n.js';
 import { PICTURES, picture, setPicture } from '../picture.js';
 import { SCROLLBACK_KEY, SCROLLBACK_VALUES, scrollback } from '../ui/terminal/terminal-scrollback.js';
 import { accountMenu } from './account.js';
-import { pageHead, updateNote } from './common.js';
+import { pageHead } from './common.js';
 import { settingRow } from '../ui/controls.js';
 import { dropdown } from '../ui/menu.js';
 
@@ -41,7 +41,7 @@ export function renderPreferences() {
   }, { checked: lines === history })), { minAnchorWidth: true }).el;
 
   $app.replaceChildren(h('div', { class: 'page', 'data-page': 'preferences' },
-    pageHead(accountMenu(), t('prefs.title'), { back: true }), updateNote(),
+    pageHead(accountMenu(), t('prefs.title'), { back: true }),
     h('p', { class: 'lead' }, t('prefs.lead')),
     h('div', { class: 'list' },
       settingRow(t('devices.picture'), t(`picture.${chosen}Sub`), pictureMenu),

@@ -45,7 +45,7 @@ export function startOwnLaunch(texts) {
     showTimer = setTimeout(() => {
       nameLine = h('bdi', { class: 'own-launch-name' }, name);
       const message = h('div', { class: 'own-launch-message', role: 'status' },
-        h('img', { src: 'icons/icon-192.png', alt: '' }), nameLine,
+        h('img', { src: new URL('../icons/icon-192.png', import.meta.url), alt: '' }), nameLine,
         h('span', { class: 'own-launch-status' }, `${t('route.connecting')}…`));
       cover.append(message);
       shownAt = performance.now();

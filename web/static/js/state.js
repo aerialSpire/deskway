@@ -18,9 +18,6 @@ export const state = {
   devicesLoaded: false,
   // The signaling socket dropped and has not come back for a moment: what is shown may be stale.
   socketDown: false,
-  // The server's build when this page loaded, and whether a newer one is there.
-  build: null,
-  updateReady: false,
   // A computer's AI activity is open: closed again on every change of view, so entering a
   // computer's page asks it for nothing until the person opens the record (views/audit.js).
   auditOpen: false,
@@ -47,6 +44,17 @@ export function registerPage(name, draw, leave) { pages[name] = { draw, leave };
 const pageEntry = (view, id) => ({ deskway: 'page', view, id, user: state.me?.user,
   ...(history.state?.sameWindow && { sameWindow: true }) });
 const isPageEntry = (entry) => entry?.deskway === 'page';
+export function rememberUpdatePlace() {
+  if (isPageEntry(history.state)) history.replaceState({ ...history.state, updated: true }, '');
+}
+
+export function restoreUpdatePlace() {
+  const entry = history.state;
+  if (!isPageEntry(entry) || !entry.updated || entry.user !== state.me?.user || !pages[entry.view]) return false;
+  setView(entry.view, entry.id);
+  replacePage(entry.view, entry.id, entry.back);
+  return true;
+}
 const scrollPageToTop = () => (document.querySelector('#app > .page:has(.topbar.window-caption)') ?? window).scrollTo(0, 0);
 
 function replacePage(view, id, back) {

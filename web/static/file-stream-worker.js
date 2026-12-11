@@ -1,6 +1,6 @@
 /* global self */
 // One page supplies bytes on demand. The worker has neither a host connection nor credentials.
-const FILE_PREFIX = '/__deskway_file/';
+export const FILE_PREFIX = '/__deskway_file/';
 const FILE_ROUTE = FILE_PREFIX + 'v1/';
 const FILE_TOKENS = new Map();
 const FILE_IDLE = 30_000;
@@ -120,7 +120,7 @@ function fileStream(entry, range, signal) {
   return stream;
 }
 
-function fileResponse(event, url) {
+export function fileResponse(event, url) {
   const headers = new Headers({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
   const token = url.pathname.startsWith(FILE_ROUTE) ? url.pathname.slice(FILE_ROUTE.length) : '';
   const entry = FILE_TOKENS.get(token);

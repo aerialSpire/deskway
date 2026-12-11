@@ -9,7 +9,8 @@ import { bindLogin, currentRoots, LoginKeySaveError, revokeLogin, signInWithPass
 import { loginKeys, sameLogin } from '../login-keys.js';
 import { passwordCharacters } from '../host-key.js';
 import { passwordField } from '../ui/password-field.js';
-import { state, setDevices, setView, currentSession, endCurrentSession } from '../state.js';
+import { state, setDevices, setView, currentSession, endCurrentSession, restoreUpdatePlace } from '../state.js';
+import { finishClient } from '../client.js';
 import { closeDialogs } from '../views/page-dialogs.js';
 import { ownComputer, ownTerminals } from '../windows.js';
 import { finishOwnLaunch, ownLaunchActive } from '../own-launch.js';
@@ -73,12 +74,13 @@ export async function start(expected) {
   // The first device report takes over in an own window. Detail is drawn if that falls back.
   if (ownTerminals) {
     const opening = pageLogin;
+    await finishClient();
     const page = await import('../terminals/page.js');
     if (pageLogin !== opening) return;
     closeTerminals = page.closeTerminals;
     await page.showTerminals();
   } else if (ownComputer) setView(ownLaunchActive() ? 'launch' : 'detail', ownComputer);
-  else setView('list');
+  else if (!restoreUpdatePlace()) setView('list');
 }
 
 // The sign-in page, over anything that was open (a session, a dialog). Returns its error line,

@@ -85,7 +85,7 @@ test('the latest language wins when an earlier catalog fetch finishes last', asy
   let finishFetch;
   const pending = new Promise((resolve) => { finishFetch = resolve; });
   test.mock.method(globalThis, 'fetch', async (url) =>
-    url.endsWith('/en.json') ? response('English') : pending);
+    url.pathname.endsWith('/en.json') ? response('English') : pending);
   const { currentLang, setLanguage, t } = await import('../../web/static/js/i18n.js');
   await setLanguage('en');
 
@@ -103,7 +103,7 @@ test('sizes scale from bytes to terabytes in the chosen language', async (test) 
   globalThis.matchMedia = () => ({ matches: false });
   globalThis.document = { documentElement: {} };
   test.mock.method(globalThis, 'fetch', async (url) => ({
-    ok: true, json: async () => JSON.parse(readFileSync(join(web, url), 'utf8')),
+    ok: true, json: async () => JSON.parse(readFileSync(url, 'utf8')),
   }));
   const { fmtSize, setLanguage } = await import('../../web/static/js/i18n.js');
   assert.equal(await setLanguage('zh-Hant'), true);

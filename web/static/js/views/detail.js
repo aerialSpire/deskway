@@ -5,7 +5,8 @@ import { h } from '../dom.js';
 import { loading, notice as statusNotice } from '../ui/controls.js';
 import { currentLang, t } from '../i18n.js';
 import { state, device, setView } from '../state.js';
-import { statusLine, staleNote, thumbFor, thumbPlaceholder, pageHead, updateNote, hereTag } from './common.js';
+import { statusLine, staleNote, thumbFor, thumbPlaceholder, pageHead, hereTag, needsComputerUpdate } from './common.js';
+import { computerUpdateNote } from '../ui/version-note.js';
 import { accountMenu } from './account.js';
 import { computerMenu } from './computer.js';
 import { press } from './takeover.js';
@@ -28,14 +29,15 @@ export function renderDetail() {
   const cached = previewFor(d, previews.get($app.firstElementChild));
   const preview = cached.node;
   const { notice, available, disabled } = workspaceActions(d, t);
-  const showActions = available && d.caps?.includes(CAPS.WORKSPACE);
+  const needsUpdate = needsComputerUpdate(d);
+  const showActions = !needsUpdate && available && d.caps?.includes(CAPS.WORKSPACE);
   const open = (view) => () => {
     const live = device() || d;
     press(live, false, view);
   };
   const above = [
     ...pageHead(accountMenu(), d.name, { back: true, beside: hereTag(d), end: computerMenu(d).el, sub: statusLine(d) }),
-    updateNote(),
+    needsUpdate ? computerUpdateNote(d.name) : null,
     state.socketDown ? staleNote('detail.stale') : null,
   ].filter(Boolean);
   const below = [
