@@ -49,6 +49,8 @@ pub use local::Local;
 mod unix;
 #[cfg(unix)]
 pub use unix::without_echo;
+#[cfg(unix)]
+pub(crate) use unix::terminal_hostname;
 
 #[cfg(any(target_os = "macos", test))]
 mod lock_wait;

@@ -9,6 +9,14 @@ use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
+pub(crate) fn terminal_hostname() -> Option<String> {
+    let mut name = [0; 256];
+    // OSC 7 reports the network hostname, which can differ from the name shown in Settings.
+    if unsafe { libc::gethostname(name.as_mut_ptr().cast(), name.len()) } != 0 { return None; }
+    let name = std::ffi::CStr::from_bytes_until_nul(&name).ok()?.to_str().ok()?;
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
 /// Hold this file open for as long as the host owns its state directory.
 #[cfg(target_os = "macos")]
 pub(super) fn lock_host() -> anyhow::Result<File> {

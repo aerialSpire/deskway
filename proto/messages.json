@@ -281,7 +281,7 @@
         "program": { "type": "string", "optional": true, "meaning": "matching terminal status rule ID, including while idle, authenticated control and local status only" },
         "cwd": { "type": "string", "optional": true, "meaning": "Terminal working directory, authenticated control and local status only" },
         "custom_name": { "type": "string", "optional": true, "meaning": "locally assigned pane name, authenticated control and local status only" },
-        "workspace_group": { "type": "string", "optional": false, "meaning": "ID of the default launch-folder group" },
+        "workspace_group": { "type": "string", "optional": false, "meaning": "ID of the terminal's current folder group" },
         "group": { "type": "string", "optional": false, "meaning": "ID of this terminal's one group in the same revision" },
         "status": { "type": "TerminalProgress", "optional": true, "meaning": "Present when a plugin reports working, waiting or done. The rule-file value idle omits this field." },
         "notice": { "type": "TerminalNotice", "optional": true },
@@ -318,7 +318,7 @@
         "name": { "type": "string", "optional": false },
         "kind": { "type": "string", "enum": ["custom", "workspace"], "optional": false },
         "color": { "type": "string", "enum": ["blue", "teal", "green", "amber", "rose", "violet"], "optional": true },
-        "directory": { "type": "string", "optional": true, "meaning": "Custom start directory. Launch folders of workspace groups are available only on the local pane status." }
+        "directory": { "type": "string", "optional": true, "meaning": "Custom start directory. Workspace group folder paths are available only on the local pane status." }
       }
     },
     "TerminalNotice": {

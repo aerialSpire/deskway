@@ -507,7 +507,7 @@ impl OutputScanner {
     pub(super) fn finish(&mut self) -> Vec<u8> { std::mem::take(&mut self.tail) }
 }
 
-pub(super) fn file_directory(uri: &str) -> Option<(&str, String)> {
+fn file_directory(uri: &str) -> Option<(&str, String)> {
     let (host, path) = uri.strip_prefix("file://")?.split_once('/')?;
     let mut decoded = vec![b'/'];
     let mut bytes = path.bytes();
@@ -520,22 +520,21 @@ pub(super) fn file_directory(uri: &str) -> Option<(&str, String)> {
             decoded.push(byte);
         }
     }
-    let mut path = String::from_utf8(decoded).ok()?;
+    let path = String::from_utf8(decoded).ok()?;
     if path.chars().any(char::is_control) { return None; }
-    if matches!(path.as_bytes(), [b'/', drive, b':', ..] if drive.is_ascii_alphabetic()) {
-        path.remove(0);
-    }
     Some((host, path))
 }
 
-#[cfg(any(windows, test))]
 pub(crate) fn drive_directory(path: &str) -> bool {
     matches!(path.as_bytes(), [drive, b':', b'\\' | b'/', ..] if drive.is_ascii_alphabetic())
         && !path.chars().any(char::is_control)
 }
 
-#[cfg(any(windows, test))]
 pub(crate) fn reported_directory(osc: &str, computer: Option<&str>) -> Option<String> {
+    directory_report(osc, computer, cfg!(windows))
+}
+
+fn directory_report(osc: &str, computer: Option<&str>, windows: bool) -> Option<String> {
     let path = if let Some(path) = osc.strip_prefix("9;9;") {
         path.to_owned()
     } else {
@@ -547,9 +546,9 @@ pub(crate) fn reported_directory(osc: &str, computer: Option<&str>) -> Option<St
         {
             return None;
         }
-        path
+        if windows { path.strip_prefix('/')?.to_owned() } else { return Some(path); }
     };
-    drive_directory(&path).then_some(path)
+    (windows && drive_directory(&path)).then_some(path)
 }
 
 #[cfg(test)]
@@ -618,10 +617,18 @@ mod tests {
                 let mut scanner = Scanner::<true>::default();
                 let mut directory = None;
                 for part in [&bytes[..split], &bytes[split..]] {
-                    scanner.scan(part, |signal| if let Signal::Osc(osc) = signal { directory = reported_directory(osc, Some("host")); });
+                    scanner.scan(part, |signal| if let Signal::Osc(osc) = signal { directory = directory_report(osc, Some("host"), true); });
                 }
                 assert_eq!(directory.as_deref(), expected, "{:?}", String::from_utf8_lossy(bytes));
             }
         }
+        for (osc, expected) in [
+            ("7;file://host/Work/a%20b", Some("/Work/a b")),
+            ("7;file://localhost/Work", Some("/Work")),
+            ("7;file:///Work", Some("/Work")),
+            ("7;file://ssh-server/Work", None),
+            ("7;file://host/Work/%00", None),
+            ("9;9;/Work", None),
+        ] { assert_eq!(directory_report(osc, Some("host"), false).as_deref(), expected, "{osc}"); }
     }
 }

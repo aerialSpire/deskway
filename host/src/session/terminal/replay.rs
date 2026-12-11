@@ -8,7 +8,7 @@ use wire::terminal::REPLAY_HISTORY as LIMIT;
 
 use wire::types::TerminalNotice;
 
-use super::osc::{Scanner, Signal, file_directory};
+use super::osc::{Scanner, Signal};
 
 pub(super) fn gzip(parts: [&[u8]; 3]) -> io::Result<Vec<u8>> {
     use io::Write;
@@ -116,10 +116,6 @@ impl Presentation {
                             let end = text.floor_char_boundary(TITLE_LIMIT.min(text.len()));
                             self.title = (end > 0).then(|| text[..end].to_owned());
                         }
-                        "7" if cfg!(not(windows)) => {
-                            if let Some((_, path)) = file_directory(text) { self.cwd = Some(path); }
-                            continue;
-                        }
                         "9" if !matches!(text.split(';').next(), Some("9" | "4")) => {
                             if let Some(notice) = notice(text, wall) {
                                 new_notice = true;
@@ -207,28 +203,16 @@ mod tests {
     fn presentation_scans_a_live_stream_across_output_boundaries() {
         let mut presentation = Presentation::default();
         let mut scanner = OutputScanner::default();
-        for part in [b"\x1b]2;task".as_slice(), b" title\x1b", b"\\", b"\x1b]7;file:///Work/a%20b\x07"] {
+        for part in [b"\x1b]2;task".as_slice(), b" title\x1b", b"\\"] {
             present(&mut scanner, &mut presentation, part, 10, |_| {});
         }
         assert_eq!(presentation.title.as_deref(), Some("task title"));
-        assert_eq!(presentation.cwd.as_deref(), cfg!(not(windows)).then_some("/Work/a b"));
         assert!(!presentation.bell);
         present(&mut scanner, &mut presentation, b"\x07", 11, |_| {});
         assert!(presentation.bell);
         assert_eq!(presentation.last_output, Some(11));
         present(&mut scanner, &mut presentation, b"\x1b]2;invalid\x00title\x07", 12, |_| {});
         assert_eq!(presentation.title.as_deref(), Some("task title"));
-
-        for (report, cwd) in [
-            ("7;file://remote name/C:relative", "C:relative"),
-            ("7;file:///Work/a b#c", "/Work/a b#c"),
-            ("7;file:///Work/old framing\x1b \\", "/Work/old framing"),
-            ("7;file:///Work/%0A", "/Work/old framing"),
-            (r"9;9;C:\Work", "/Work/old framing"),
-        ].into_iter().filter(|_| cfg!(not(windows))) {
-            present(&mut scanner, &mut presentation, format!("\x1b]{report}\x07").as_bytes(), 13, |_| {});
-            assert_eq!(presentation.cwd.as_deref(), Some(cwd), "{report}");
-        }
     }
 
     #[test]

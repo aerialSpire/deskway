@@ -295,6 +295,21 @@ impl Shared {
         state.groups = groups;
     }
 
+    fn sync_workspaces(&self, state: &mut State) -> bool {
+        let mut moved = false;
+        for kept in state.terminals.values_mut() {
+            moved |= kept.sync_workspace(&state.groups, &mut state.last_join);
+        }
+        if moved { self.refresh_group_order(state); }
+        moved
+    }
+
+    fn publish_presentation(&self, state: &mut State, now: Instant) {
+        state.presentation_at = Some(now);
+        state.presentation_pending = false;
+        let _ = self.updates.send(SessionUpdate::TerminalPresentation);
+    }
+
     fn changed(&self) {
         let _ = self.updates.send(SessionUpdate::TerminalChanged);
         self.notify();
@@ -326,6 +341,7 @@ impl Shared {
                 let count = state.terminals.len();
                 let now = Instant::now();
                 let (more, deadline, changed) = state.drain_left(now);
+                let moved = more && self.sync_workspaces(&mut state);
                 let mut writing = false;
                 for kept in state.terminals.values_mut() {
                     if matches!(kept.place, Place::Attached { .. }) {
@@ -339,13 +355,11 @@ impl Shared {
                 }
                 state.presentation_pending |= more;
                 let presentation = state.presentation_pending.then(|| {
-                    state.presentation_at.map_or(now, |last| last + PRESENTATION_INTERVAL)
+                    if moved { now } else { state.presentation_at.map_or(now, |last| last + PRESENTATION_INTERVAL) }
                 });
                 let presentation_deadline = match presentation {
                     Some(at) if at <= now => {
-                        state.presentation_at = Some(now);
-                        state.presentation_pending = false;
-                        let _ = self.updates.send(SessionUpdate::TerminalPresentation);
+                        self.publish_presentation(&mut state, now);
                         None
                     }
                     at => at,
@@ -717,7 +731,7 @@ impl Lease {
         if let Change::Terminal(id, _) = &change {
             let target = &members[id];
             let ordered = groups.ordered(members.iter().filter_map(|(&id, group)| {
-                (group == target).then_some((id, group.as_str()))
+                (group == target).then(|| (id, state.terminals[&id].joined, group.as_str()))
             }));
             if !groups.position(target.clone(), *id, before, ordered) { return false; }
         }
@@ -732,7 +746,7 @@ impl Lease {
             }
             Change::Terminal(id, assignment) => state.terminals.get_mut(&id).unwrap().assignment = assignment,
         }
-        let _ = self.shared.updates.send(SessionUpdate::TerminalPresentation);
+        self.shared.publish_presentation(&mut state, Instant::now());
         true
     }
 
@@ -833,6 +847,7 @@ impl Lease {
             shell.pty.set_workspace_unlock(self.unlocked());
             Attachment { key, replay: returned.then(|| Replay::new(&shell.replay, gzip, replay_limit)) }
         }));
+        self.shared.sync_workspaces(&mut state);
         if matches!(info, Ok(Some(_))) || before != state.terminals.len() {
             self.shared.changed();
         }
@@ -845,13 +860,16 @@ impl Lease {
         let shell = state.attached(key)?;
         let output_serial = shell.presentation.serial;
         let (result, closed) = f(shell);
-        if output_serial != shell.presentation.serial {
-            state.presentation_pending = true;
-            self.shared.notify();
-        }
+        let reported = shell.reported_directory.is_some();
+        let output = output_serial != shell.presentation.serial;
         if let Some(why) = closed {
             state.close(key.terminal, why);
             self.shared.changed();
+        } else if reported && self.shared.sync_workspaces(&mut state) {
+            self.shared.publish_presentation(&mut state, Instant::now());
+        } else if output {
+            state.presentation_pending = true;
+            self.shared.notify();
         }
         Some(result)
     }
@@ -932,6 +950,7 @@ struct State {
     terminals: BTreeMap<u64, Kept>,
     groups: GroupSettings,
     last_id: u64,
+    last_join: u64,
     #[cfg(any(desktop_host, test))]
     last_pane: u64,
     stopping: bool,
@@ -990,6 +1009,7 @@ impl TerminalSample {
 struct Kept {
     shell: Shell,
     assignment: Assignment,
+    joined: u64,
     custom_name: Option<String>,
     place: Place,
     since: u64,
@@ -1052,7 +1072,7 @@ impl State {
 
     fn ordered_terminals(&self) -> impl Iterator<Item = (u64, &Kept)> {
         self.groups.ordered(self.terminals.iter().map(|(&id, kept)| {
-            (id, self.groups.group(&kept.assignment, &kept.shell.workspace))
+            (id, kept.joined, self.groups.group(&kept.assignment, &kept.shell.workspace))
         })).into_iter().map(|id| (id, &self.terminals[&id]))
     }
 
@@ -1131,8 +1151,9 @@ impl State {
             None => {
                 let (shell, assignment) = open()?;
                 self.last_id += 1;
+                self.last_join += 1;
                 self.terminals.insert(self.last_id, Kept {
-                    shell, assignment,
+                    shell, assignment, joined: self.last_join,
                     custom_name: None, place: Place::Left(Left { at: now, wall: unix_seconds(wall), reserved_until: None, reserved_session: None }),
                     since: unix_seconds(wall), last: identity.clone(), holder_rev: 0, pane: None, send_unavailable: false,
                 });
@@ -1305,6 +1326,26 @@ impl State {
 }
 
 impl Kept {
+    fn sync_workspace(&mut self, groups: &GroupSettings, last_join: &mut u64) -> bool {
+        let Some(directory) = self.shell.reported_directory.take() else { return false };
+        let workspace = Workspace::new(directory.into());
+        let changed = workspace.id != self.shell.workspace.id;
+        if changed {
+            let previous = groups.group(&self.assignment, &self.shell.workspace).to_owned();
+            self.shell.workspace = workspace;
+            if matches!(self.assignment, Assignment::Except(_)) { self.assignment = Assignment::Inherit; }
+            if groups.group(&self.assignment, &self.shell.workspace) != previous {
+                *last_join += 1;
+                self.joined = *last_join;
+            }
+        }
+        let cwd = self.shell.workspace.root.to_string_lossy();
+        if self.shell.presentation.cwd.as_deref() != Some(&cwd) {
+            self.shell.presentation.cwd = Some(cwd.into_owned());
+        }
+        changed
+    }
+
     fn status(&self, id: u64) -> TerminalStatus {
         TerminalStatus {
             id, since: self.since, attached: self.available().is_none(),
@@ -1429,6 +1470,7 @@ pub(super) struct Shell {
     status: StatusTracker,
     pub(super) offers: PendingOffers,
     workspace: Workspace,
+    reported_directory: Option<String>,
     output_at: Option<Instant>,
 }
 
@@ -1440,12 +1482,19 @@ impl Shell {
         let writable = wake.clone();
         let ready = Arc::new(AtomicBool::new(false));
         let (output_ready, write_ready) = (ready.clone(), ready.clone());
+        #[cfg(unix)]
+        let computer = crate::platform::terminal_hostname();
         pty.listen(PtyEvents {
             output: Box::new(move |event| {
                 let event = match event {
                     PtyEvent::Bytes(bytes, cwd) => {
                         let mut reply = String::new();
                         let output = scanner.scan(&bytes, &mut reply);
+                        #[cfg(unix)]
+                        let cwd = cwd.or_else(|| output.signals.iter().rev().find_map(|(_, signal)| match signal {
+                            super::osc::Signal::Osc(osc) => super::osc::reported_directory(osc, computer.as_deref()),
+                            _ => None,
+                        }));
                         if !reply.is_empty() {
                             // A program that asks without reading its input must not stop its own output.
                             let _ = send_reply.try_send(reply.into_bytes());
@@ -1465,11 +1514,11 @@ impl Shell {
                 let _ = writable.try_send(());
             }),
         })?;
-        let mut presentation = Presentation::default();
-        presentation.cwd = Some(directory.to_string_lossy().into_owned());
+        let workspace = Workspace::new(directory);
+        let presentation = Presentation { cwd: Some(workspace.root.to_string_lossy().into_owned()), ..Presentation::default() };
         Ok(Self { events, replies, reply: Vec::new(), reply_offset: 0, typed: 0, ready, pending: None, offset: 0, pty, replay: History::default(),
             presentation, status: StatusTracker::new(rules), offers: PendingOffers::new(token),
-            workspace: Workspace::new(directory), output_at: None })
+            workspace, reported_directory: None, output_at: None })
     }
 
     fn cwd(&self) -> Option<&String> {
@@ -1544,7 +1593,7 @@ impl Shell {
             if end == data.len() {
                 match event {
                     OutputEvent::Bytes(_, cwd) => {
-                        if cwd.is_some() { self.presentation.cwd.clone_from(cwd); }
+                        if cwd.is_some() { self.reported_directory = cwd.take(); }
                         self.pending = None;
                         self.offset = 0;
                         self.pty.consumed();
@@ -1706,38 +1755,90 @@ mod tests {
     }
 
     #[test]
-    fn first_snapshot_uses_the_pty_launch_directory_and_cd_keeps_the_group() {
-        let (updates, _) = Waker::default().channel();
-        let directory = std::env::current_dir().unwrap();
-        let home = std::env::home_dir().unwrap();
-        let launches = Mutex::new([directory.clone(), home.clone()].into_iter());
+    fn folder_groups_follow_local_directory_reports_in_both_presentations() {
+        let (updates, published) = Waker::default().channel();
+        let path = |name: &str| PathBuf::from(if cfg!(windows) { format!("C:/Work/{name}") } else { format!("/Work/{name}") });
+        let initial = Workspace::new(path("initial"));
+        let destination = Workspace::new(path("destination"));
+        let launches = Mutex::new([initial.root.clone(), destination.root.clone()].into_iter());
+        let opened = Arc::new(Mutex::new(Vec::new()));
+        let processes = opened.clone();
         let mut ptys = BrowserPtys::testing(|_, _| unreachable!());
         ptys.open = Arc::new(move |PtyRequest { start, .. }| {
-            assert!(start.is_none());
-            Ok(OpenedPty { pty: fake_pty(), directory: launches.lock().unwrap().next().unwrap() })
+            let directory = start.map(PathBuf::from).unwrap_or_else(|| launches.lock().unwrap().next().unwrap());
+            let process = Arc::new(Mutex::new(Process::default()));
+            processes.lock().unwrap().push(process.clone());
+            Ok(OpenedPty { pty: Box::new(FakePty(process, None)), directory })
         });
         let registry = Registry::guarded(Arc::new(move |_, _| Some(ptys.clone())), None, Arc::new(|| WorkspaceState::READY),
             WorkspaceState::READY, false, updates);
         let lease = registry.admit("live".into(), "Browser".into(), "new".into());
-        let live = directory.join("live");
-        for launched in [directory, home] {
-            let key = lease.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap().key;
-            let expected = Workspace::new(launched.clone()).id;
-            let expect = |cwd: &Path| {
-                let snapshot = lease.presentation().unwrap();
-                let row = snapshot.terminals.iter().find(|row| row.status.id == key.terminal).unwrap();
-                assert_eq!(row.group, expected);
-                assert_eq!(row.cwd.as_deref().map(Path::new), Some(cwd));
-                assert!(snapshot.groups.iter().any(|group| group.id == row.group));
-            };
-            expect(&launched);
-            let (revision, terminal) = {
-                let state = registry.shared.state.lock().unwrap();
-                (state.workspace_revision, TerminalSample::new(key.terminal, &state.terminals[&key.terminal]))
-            };
-            registry.shared.apply_samples(revision, vec![SampleResult { terminal, programs: None, cwd: Some(live.to_string_lossy().into_owned()) }]);
-            expect(&live);
-        }
+        let local = registry.local_handle();
+        let user = local.user().unwrap();
+        let start = |selection| lease.attach(selection, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap().key;
+        let first = start(Selection::New);
+        let second = start(Selection::New);
+        let expect = |workspace: &Workspace, group: &str, ids: &[u64]| {
+            let snapshot = lease.presentation().unwrap();
+            let row = snapshot.terminals.iter().find(|row| row.status.id == first.terminal).unwrap();
+            assert_eq!(row.workspace_group, workspace.id);
+            assert_eq!(row.group, group);
+            assert!(snapshot.groups.iter().any(|group| group.id == workspace.id));
+            assert_eq!(snapshot.terminals.iter().filter_map(|row| (row.group == group).then_some(row.status.id)).collect::<Vec<_>>(), ids);
+            assert_eq!(local.status(user).unwrap().1.into_iter().filter_map(|row|
+                (row.terminal.group == group).then_some(row.terminal.status.id)).collect::<Vec<_>>(), ids);
+        };
+        let report = |cwd: &str| {
+            let (bytes, path) = if cfg!(windows) { (b"prompt".to_vec(), Some(cwd.into())) }
+                else { (format!("\x1b]7;file://{cwd}\x07").into_bytes(), None) };
+            opened.lock().unwrap()[0].lock().unwrap().emit(PtyEvent::Bytes(bytes, path));
+            lease.with_shell(&first, |shell| (shell.output(usize::MAX, |_| Ok(true)).unwrap(), None)).unwrap();
+        };
+        let saved = || serde_json::to_value(&registry.shared.state.lock().unwrap().groups).unwrap();
+        expect(&initial, &initial.id, &[first.terminal]);
+        assert_eq!(saved()["order"], serde_json::json!({}));
+        assert!(lease.edit_group(TerminalGroupOp::Assign {
+            id: initial.id.clone(), member: GroupMember::Terminal { terminal: first.terminal, before: None },
+        }));
+        assert_eq!(saved()["order"][&initial.id], serde_json::json!([first.terminal]));
+        published.try_iter().for_each(drop);
+        let alias = if cfg!(windows) { "c:/Work/destination/" } else { "/Work//destination/" };
+        report(alias);
+        assert!(matches!(published.try_recv(), Ok(SessionUpdate::TerminalPresentation)));
+        assert!(published.try_recv().is_err());
+        expect(&destination, &destination.id, &[second.terminal, first.terminal]);
+        assert!(!lease.presentation().unwrap().groups.iter().any(|group| group.id == initial.id));
+        assert_eq!(saved()["order"], serde_json::json!({}));
+        let joins = registry.shared.state.lock().unwrap().last_join;
+        report(destination.root.to_str().unwrap());
+        assert_eq!(registry.shared.state.lock().unwrap().last_join, joins);
+        let third = start(Selection::Group(destination.id.clone()));
+        expect(&destination, &destination.id, &[second.terminal, first.terminal, third.terminal]);
+        assert_eq!(saved()["order"], serde_json::json!({}));
+
+        assert!(lease.edit_group(TerminalGroupOp::Create {
+            name: "Build".into(), color: wire::types::GroupColor::Blue, directory: None, terminal: Some(second.terminal),
+        }));
+        let custom = lease.presentation().unwrap().groups[0].id.clone();
+        assert!(lease.edit_group(TerminalGroupOp::Assign {
+            id: custom.clone(), member: GroupMember::Workspace { workspace: destination.id.clone() },
+        }));
+        expect(&destination, &custom, &[second.terminal, first.terminal]);
+        assert!(lease.edit_group(TerminalGroupOp::Unassign { terminal: first.terminal }));
+        report(alias);
+        expect(&destination, &destination.id, &[third.terminal, first.terminal]);
+        report(initial.root.to_str().unwrap());
+        expect(&initial, &initial.id, &[first.terminal]);
+        report(alias);
+        expect(&destination, &custom, &[second.terminal, first.terminal]);
+        assert!(lease.edit_group(TerminalGroupOp::Create {
+            name: "Review".into(), color: wire::types::GroupColor::Teal, directory: None, terminal: Some(first.terminal),
+        }));
+        let review = lease.presentation().unwrap().groups[1].id.clone();
+        let saved_position = saved();
+        report(initial.root.to_str().unwrap());
+        expect(&initial, &review, &[first.terminal]);
+        assert_eq!(saved(), saved_position);
     }
 
     #[test]
