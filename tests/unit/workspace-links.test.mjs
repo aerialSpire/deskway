@@ -376,6 +376,37 @@ test('hidden links stop local sampling and live samples expire after receive cou
   assert.equal(calls.length, 5);
 });
 
+test('input that stalls on a live path measures the speed again, then looks for another path', async (t) => {
+  const { deps, timers, open } = fakeEnvironment();
+  for (const desktop of [false, true]) {
+    const link = new WorkspaceLink({ device: pc('stall'), deps });
+    t.after(() => link.stop());
+    link.setKept(true);
+    const input = await open(link.connection);
+    const peer = link.connection.pc;
+    peer.set('connected');
+    await settle();
+    if (desktop) {
+      link.openDesk({ view: {} });
+      input.message({ t: Control.DESK_OPENED });
+    }
+    link.channel.watchTerminalInput({ running: true, inputQueued: 5, inputAcknowledged: 1 });
+    const offers = peer.offers;
+    for (let second = 1; second <= 10; second++) {
+      // The path answers its checks all the while.
+      peer.report = new Map([
+        ['t', { type: 'transport', id: 't', selectedCandidatePairId: 'p', packetsReceived: second }],
+        ['p', { type: 'candidate-pair', id: 'p', currentRoundTripTime: 0.02, responsesReceived: second }],
+      ]);
+      timers.advance(TIMING.sample);
+      await settle();
+    }
+    assert.equal(link.status.state, 'ready', 'the working path carries on');
+    assert.equal(input.sent.some((message) => message.t === Control.REPROBE), desktop, 'only a desktop has a speed to measure');
+    assert.ok(peer.offers > offers, 'another path is looked for');
+  }
+});
+
 test('terminal input resumes on the same peer and goes to the draft on readmission', async (t) => {
   const env = fakeEnvironment();
   const link = new WorkspaceLink({ device: pc('input'), deps: env.deps });

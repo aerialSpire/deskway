@@ -149,10 +149,9 @@ export class Computers {
 
   update(devices) {
     this.loaded = true;
-    this.devices = devices;
     this.updating = true;
     const previous = this.entries;
-    const entries = this.entries = new Map();
+    const entries = new Map();
     for (const device of devices) {
       let entry = previous.get(device.id);
       const retained = this.retained.get(device.id);
@@ -170,8 +169,11 @@ export class Computers {
         entry = { link, terminals: [...(retained?.values() ?? [])], groups: [], streams: new Set() };
       }
       entries.set(device.id, entry);
-      entry.link.updateDevice(device);
     }
+    // A link tells its streams at once, and they read the list: it is whole before any of them hears.
+    this.devices = devices;
+    this.entries = entries;
+    for (const device of devices) entries.get(device.id).link.updateDevice(device);
     for (const [id, entry] of previous) if (!entries.has(id)) this.remove(entry);
     this.applyPreferences();
     this.retained.clear();

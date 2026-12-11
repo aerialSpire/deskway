@@ -1,7 +1,7 @@
 import { h, svg } from '../../dom.js';
 import { singleWindowApp } from '../../env.js';
 import { computerIcon, emptyState, ICONS, listRow, spinner } from '../../ui/controls.js';
-import { t } from '../../i18n.js';
+import { agoText, t } from '../../i18n.js';
 import { keyedViews, setAttr, setText, syncChildLists } from '../../ui/dom-update.js';
 import { barBack, pageBar } from '../../ui/page-bar.js';
 import { noteButton } from '../../ui/progress.js';
@@ -150,7 +150,7 @@ export function portraitHome({ source, folded, save, back, settings, layoutSwitc
     let kind;
     return { el, update({ host, sections: groups, empty }) {
       const state = host.status.state;
-      const text = state === 'ready' && empty ? t('terminal.portrait.none') : computerState(host.status, host);
+      const text = state !== 'ready' ? computerState(host.status, host) : empty ? t('terminal.portrait.none') : '';
       const glyph = computerIcon(host);
       if (kind !== glyph) { icon.replaceChildren(svg(glyph)); kind = glyph; }
       setText(name, host.name);

@@ -257,7 +257,7 @@ test('computer cards keep status on one line and replace stale latency when offl
     return { presence: presence.textContent, version: version.textContent, latency: row.querySelector('.lat')?.textContent ?? null,
       sameLine: presence.getBoundingClientRect().top === version.getBoundingClientRect().top };
   })()`);
-  assert.deepEqual(await status(), { presence: words('status.idle'), version: 'v0.2.1',
+  assert.deepEqual(await status(), { presence: words('status.online'), version: 'v0.2.1',
     latency: null, sameLine: true });
   await showDevices([{ ...devices[0], online: false, last_seen: Math.floor(Date.now() / 1000) - 185 }, ...devices.slice(1)]);
   assert.deepEqual(await status(), { presence: words('status.offlineSince', { ago: words('time.minutes.other', { n: 3 }) }),

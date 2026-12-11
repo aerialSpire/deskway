@@ -159,7 +159,8 @@ export class ConnectionStats {
     if (watch !== this.watch) return;
     const now = this.timers.now();
     const sample = watch.history.update(report, now, this.getMode(), this.sending);
-    this.publish(sample, { now, started, received: watch.history.received, transport: watch.history.transport });
+    this.publish(sample, { now, started, received: watch.history.received, transport: watch.history.transport,
+      estimate: this.sending?.estimate, unmet: sample.sending === 'congested' });
     if (watch === this.watch) {
       const check = watch.check;
       watch.check = undefined;

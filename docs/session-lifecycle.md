@@ -20,7 +20,7 @@ it, and every case below has a test (see "Cases").
 
 | Side | Owner | Owns |
 |---|---|---|
-| Browser | `Computers` and `WorkspaceLink` | one peer and one published status per computer, desktop state, retention, connection method and path sampling |
+| Browser | `Computers` and `WorkspaceLink` | one peer and one published status per computer, desktop state, retention, connection method, stall watch and path sampling |
 | Browser | `Connection` (`web/static/js/session/connection.js`) | the peer connection, negotiation, the state and its deadlines, re-attaching, the end |
 | Server | `Sessions` (`internal/server/sessions.go`) | the session records: which browser each belongs to, which of its sockets carries it now, routing |
 | Host | `peer::state::Machine` (per session, the same on every end) and `signal::Host` with its desk and slot registries | the peer connection, its state, deadlines and end, and admission to the computer |
@@ -90,6 +90,13 @@ pause input and transfers immediately while the status waits out a short interru
 | Path sampling | On visible pages, each active peer reads local WebRTC counters every second. Latency is the median of the last 10 s, published at most once every 2 s. A signal bar changes after two published readings cross its bound. |
 | Stale latency | No received packet or STUN answer for 4 s, or for 2 s while input is awaiting acknowledgement. The old value is hidden. Idle browsers check the path about every 2.5 s. |
 | Network change or wake | Coming online, a browser network-change event, returning to the foreground, or a timer running more than 10 s late checks all running links together. Waiting retries start immediately with fresh backoff. An active link gets 1 s to receive traffic before restarting ICE. |
+
+Once a second on a visible page, the stall watch checks for input with no progress for 3 s.
+For a desktop it also checks whether both received bitrate and the host estimate stay below
+a tenth of the session's best received bitrate for 10 s while encoding is held. The desktop
+asks the host to measure again first. If the stall persists for another 5 s, the browser
+restarts ICE and waits 30 s before acting on the same stall again. A link without an open desktop observes
+the same delays and goes straight to ICE. Progress clears the stall.
 
 During recovery, Terminal keeps its last screen available for scrolling, searching and copying.
 Queued input can continue on the same peer. If that peer is replaced, unacknowledged printable

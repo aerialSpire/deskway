@@ -363,8 +363,7 @@ test('terminal opening deadlines recover an existing terminal and leave timed-ou
 
   await t.test('session recovery and leaving the view cancel an open deadline', async () => {
     await start();
-    await page.eval(`fixture.launchSession.connection.state = 'recovering';
-      fixture.launchSession.onState(${lit({ state: 'recovering', cause: 'network' })});`);
+    await page.eval(`fixture.launchSession.connection.setState('recovering')`);
     assert.equal(await expiry(), false);
     assert.equal((await openings()).length, 1);
     await start();

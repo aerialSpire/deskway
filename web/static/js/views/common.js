@@ -23,12 +23,13 @@ import { pageComputers } from '../terminals/computers.js';
 export const needsComputerUpdate = (d) => d.version && d.version < PROTOCOL_VERSION;
 
 export const statusOf = (d, status = statusFor(pageComputers, d)) => {
-  const ready = status.state === 'ready';
+  // Online is what matters here; whether this page holds a link shows by its latency.
+  const online = status.state === 'ready' || status.state === 'idle';
   const warn = ['failed', 'locked', 'blocked'].includes(status.state);
   const ai = aiUsing(d);
   const holder = d.controller && holderText(d.controller);
-  const text = [computerState(status, d), holder, ai].filter(Boolean).join(' · ');
-  return { text, dot: warn ? 'warn' : ready ? (ai || holder ? 'accent' : 'ok') : '' };
+  const text = [online ? t('status.online') : computerState(status, d), holder, ai].filter(Boolean).join(' · ');
+  return { text, dot: warn ? 'warn' : online ? (ai || holder ? 'accent' : 'ok') : '' };
 };
 
 // This computer: the computer this browser runs on (here.js); null for any other.

@@ -507,7 +507,7 @@ test('portrait keeps group folding and shows terminal and computer states', { ti
   await page.until('document.querySelector(' + lit(list) + ').textContent.includes("Run tests")', 'computer groups');
   const find = (title) => page.eval('[...document.querySelectorAll(' + lit(rows) + ')].some(e => e.getClientRects().length && e.getAttribute("aria-label") === ' + lit(title) + ')');
   assert.equal(await page.eval('document.querySelectorAll(".terminal-portrait-computer[data-state=offline]").length'), 1);
-  assert.equal(await page.eval('document.querySelectorAll(".terminal-portrait-computer[data-state=update]").length'), 1);
+  assert.equal(await page.eval('document.querySelectorAll(".terminal-portrait-computer[data-state=blocked]").length'), 1);
   assert.equal(await page.eval('document.querySelectorAll(".terminal-portrait-new").length'), 1);
   const disclosure = '.terminal-portrait-disclosure';
   assert.equal(await page.eval(visible(disclosure + '[aria-expanded=true]')), true);

@@ -22,11 +22,13 @@ for (const theme of ['light', 'dark']) {
     await page.eval(`fixture.launchTerminalMessage(${lit({ t: 'opened', id: 1, number: 1 })});
       fixture.launchTerminalOutput(${lit('Previous terminal output\r\n')});`);
     await page.until(`${view}.workspace.terminal.revealed`, 'terminal output revealed');
-    await lost();
     const terminal = `${view}.workspace.terminal`;
+    await page.until(`${terminal}.emulator.buffer.active.getLine(0).translateToString(true).startsWith('Previous')`, 'output drawn');
+    await lost();
     assert.equal(await page.eval(`${terminal}.canSearch && ${terminal}.canType`), true);
-    await page.eval(`${terminal}.emulator.select(0, 0, 8); ${terminal}.emulator.input('queued')`);
-    assert.deepEqual(await page.eval(`[${terminal}.emulator.getSelection(), fixture.launchInput.length]`), ['Previous', 0]);
+    assert.equal(await page.eval(`${terminal}.emulator.select(0, 0, 8); ${terminal}.emulator.getSelection()`), 'Previous');
+    await page.eval(`${terminal}.emulator.input('queued')`);
+    assert.equal(await page.eval('fixture.launchInput.length'), 0);
     await recover();
     assert.equal(await page.eval('new TextDecoder().decode(Uint8Array.from(fixture.launchInput.at(-1)))'), 'queued');
 
@@ -57,7 +59,7 @@ for (const theme of ['light', 'dark']) {
         ? { t: 'listing', dir, rows: [{ entry: { name: btoa('notes.txt'), kind: 'file', size: 4 }, stamp: 'notes' }],
             count: 1, roots: false } : undefined });`);
     await page.until("fixture.launchChannels.has('file-manager')", 'file manager available');
-    await page.eval('fixture.openPanelFileManager()');
+    await page.eval(`fixture.openPanelFileManager(); ${view}.showView('files')`);
     await page.until("document.querySelector('.files-row')?.textContent.includes('notes.txt')", 'files listed');
     await lost();
     assert.equal(await page.eval(`document.querySelector('.files-row').textContent.includes('notes.txt') &&

@@ -3,6 +3,7 @@ import { Connection } from './connection.js';
 import { standardMethod } from './connection-methods.js';
 import { ConnectionStats } from './connection-stats.js';
 import { WorkspaceChannel } from './workspace-channel.js';
+import { StallWatch } from './stall-watch.js';
 import { busy, pathHealth, pathProgress, retryable, retryDelay, sameStatus, TIMING, workspaceStatus } from './workspace-state.js';
 
 export const supportsWorkspace = (device) => !!device.caps?.includes(CAPS.WORKSPACE);
@@ -134,7 +135,10 @@ export class WorkspaceLink {
   syncTransport() {
     const active = this.active;
     if (active && !this.hidden) this.stats.start(this.connection.pc);
-    else this.stats.stop();
+    else {
+      this.stats.stop();
+      this.stall?.clear();
+    }
     if (active !== this.transportActive) {
       this.transportActive = active;
       if (!active) this.probe = undefined;
@@ -165,6 +169,8 @@ export class WorkspaceLink {
   connect() {
     if (this.endReason || !this.device.online || !supportsLink(this.device) || this.readStatus().state === 'blocked') return;
     this.progress = this.health = undefined;
+    this.stall = new StallWatch();
+    this.desktopInputBuffered = this.desktopProgress = 0;
     const connection = this.connection = new Connection({ id: this.deps.randomId(), device: this.device,
       page: this.page, deps: this.deps });
     this.sentStrategy = standardMethod.rate;
@@ -281,7 +287,33 @@ export class WorkspaceLink {
         && this.channel.send({ t: Control.RATE_STRATEGY, strategy })) this.sentStrategy = strategy;
   }
 
-  sample(sample, { now, started, transport, received }) {
+  noteDesktopInput(before) {
+    this.desktopInputProgress(before);
+    this.desktopInputBuffered = this.connection.channels.input.bufferedAmount;
+  }
+
+  desktopInputProgress(buffered) {
+    if (this.desktopInputBuffered > buffered) this.desktopProgress += this.desktopInputBuffered - buffered;
+    this.desktopInputBuffered = Math.min(this.desktopInputBuffered, buffered || 0);
+  }
+
+  watchStall({ now, received, estimate, unmet }) {
+    const desktop = this.deskState === 'open' && !!this.deskWanted;
+    const { connection } = this;
+    const input = connection.channels?.input;
+    const inputs = [];
+    this.desktopInputProgress(input?.bufferedAmount);
+    if (desktop && this.desktopInputBuffered > 0) inputs.push({ id: input, progress: this.desktopProgress });
+    for (const terminal of this.terminalInputs) {
+      if (terminal.running && terminal.inputQueued > terminal.inputAcknowledged) inputs.push({ id: terminal, progress: terminal.inputAcknowledged });
+    }
+    const action = this.stall.update({ now, desktop, inputs, received, estimate, unmet });
+    if (action === 'reprobe') this.channel.send({ t: Control.REPROBE });
+    // The working path carries on while another is looked for.
+    if (action === 'restart') void connection.restart().catch(() => connection.end('failed'));
+  }
+
+  sample(sample, { now, started, transport, received, estimate, unmet }) {
     const progress = this.progress = pathProgress(this.progress, transport, now);
     const pendingSince = Math.min(...[...this.terminalInputs].map((terminal) => terminal.inputPendingSince ?? Infinity));
     this.health = pathHealth(this.health, { route: transport.pair ? sample.path.route : undefined, rtt: sample.current.rtt,
@@ -293,6 +325,7 @@ export class WorkspaceLink {
         return;
       }
     }
+    this.watchStall({ now, received, estimate, unmet });
     this.publish();
     this.emit('stats', { sample, received });
   }

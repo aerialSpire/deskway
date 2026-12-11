@@ -627,7 +627,7 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
       && ${screen}.getBoundingClientRect().left < ${surface}.getBoundingClientRect().right`;
     await page.until(exists('.session[data-laid-out] .keypad'), 'session layout and on-screen keyboard');
     await page.eval("window.openingNotice = document.querySelector('.terminal-opening')");
-    assert.ok(await page.eval(`!${notice}.hidden && ${keyboard}.inert && ${screen}.clientHeight > 0
+    assert.ok(await page.eval(`${notice}.isConnected && ${keyboard}.inert && ${screen}.clientHeight > 0
       && ${surface}.getBoundingClientRect().bottom <= ${keyboard}.getBoundingClientRect().top`));
     assert.equal(await page.eval(`${notice}.querySelector('.terminal-opening-body > span').textContent`), tText('terminal.openConnect'));
     await page.eval('fixture.openChannel()');
@@ -636,7 +636,7 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     assert.deepEqual(await page.eval(`[...document.querySelectorAll('.terminal-opening progress')].map(bar => [bar.value, bar.max])`),
       [[0, first.length + last.length]]);
     const watchLastWrite = `fixture.afterWrite(() => {
-      window.replayWaiting = !(${visible}) && !${notice}.hidden && ${keyboard}?.inert;
+      window.replayWaiting = !(${visible}) && ${notice}.isConnected && ${keyboard}?.inert;
       const render = fixture.term.onRender(() => {
         window.firstRender = (${visible}) && [0, 1]
           .map((row) => ${buffer}.getLine(row).translateToString(true)).join(' ');
@@ -646,15 +646,15 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     if (result === 'error') {
       const status = `document.querySelector(${lit('.terminal-status')})`;
       assert.ok(await page.eval(`${watchLastWrite} fixture.receive(${lit(first)}); fixture.receive(${lit({ t: 'error', why: 'io' })});
-        !(${visible}) && !${notice}.hidden && ${status}.hidden`));
-      await page.until(`(${visible}) && ${notice}.hidden && !${status}.hidden`, 'partial replay and error revealed');
+        !(${visible}) && ${notice}.isConnected && ${status}.hidden`));
+      await page.until(`(${visible}) && !${notice}.isConnected && !${status}.hidden`, 'partial replay and error revealed');
       assert.match(await page.eval('firstRender'), /earlier replay line/);
       assert.ok(await page.eval(`${status}.textContent === ${q('terminal.error.io')}`));
       return;
     }
     await page.eval(`fixture.receive(${lit(first)}); fixture.openPanel()`);
     await page.until(`fixture.frames.some((frame) => frame.t === ${lit('ack')} && frame.bytes === ${lit(first.length)})`, 'first replay frame written');
-    assert.ok(await page.eval(`!(${visible}) && !${notice}.hidden && ${keyboard}.inert`));
+    assert.ok(await page.eval(`!(${visible}) && ${notice}.isConnected && ${keyboard}.inert`));
     assert.equal(await page.eval(`${notice}.querySelector('progress').value`), first.length);
     if (rotate) await page.until(`!${notice}.querySelector('small').hidden`, 'history wait explanation', 7000);
     assert.equal(await page.eval(`!!(${searchButton})`), false);
@@ -670,7 +670,7 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
 
     assert.equal(await page.eval(`${watchLastWrite} fixture.receive(${lit(last)});
       ${notice}.querySelector('.terminal-opening-body > span').textContent`), tText('terminal.openDraw'));
-    await page.until(`(${visible}) && ${notice}.hidden && !${keyboard}.inert && window.firstRender`, 'completed replay revealed');
+    await page.until(`(${visible}) && !${notice}.isConnected && !${keyboard}.inert && window.firstRender`, 'completed replay revealed');
     assert.equal(await page.eval('replayWaiting'), true);
     assert.match(await page.eval('firstRender'), /last replay line/);
     assert.equal(await page.eval(`${searchButton}.disabled`), false);
@@ -682,8 +682,8 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
       fixture.afterWrite(fixture.terminate);
       fixture.receive(${lit('last')})`);
     await page.until('fixture.revealed', 'replay revealed');
-    assert.ok(await page.eval(`!document.querySelector(${lit('.stack > .note-card:first-child')}).hidden &&
-      document.querySelector(${lit('.stack > .note-card:first-child')}).textContent === ${q('terminal.closing')}`));
+    assert.ok(await page.eval(`!document.querySelector(${lit('.stack > .terminal-status')}).hidden &&
+      document.querySelector(${lit('.stack > .terminal-status')}).textContent === ${q('terminal.closing')}`));
   });
 
   await t.test('a replayed colour question sends no input', async () => {

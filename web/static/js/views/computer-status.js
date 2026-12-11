@@ -5,7 +5,7 @@ import { computerUpdateText } from '../ui/version-note.js';
 import { busy, workspaceStatus } from '../session/workspace-state.js';
 import { offerMessage } from './offer-message.js';
 
-export const computerState = ({ state, reason }, { name, last_seen } = {}) => {
+export const computerState = ({ state, reason, account }, { name, last_seen } = {}) => {
   if (state === 'offline' && last_seen) return t('status.offlineSince', { ago: agoText(last_seen) });
   if (state === 'blocked') {
     if (reason === 'old') return computerUpdateText(name);
@@ -14,7 +14,7 @@ export const computerState = ({ state, reason }, { name, last_seen } = {}) => {
   }
   return t({
     idle: 'status.idle', connecting: 'route.connecting', ready: 'route.connected',
-    reconnecting: 'route.reconnecting', offline: 'status.offline', locked: 'workspace.locked', failed: 'common.retry',
+    reconnecting: 'route.reconnecting', offline: 'status.offline', locked: account ? 'workspace.locked' : 'detail.workspaceLocked', failed: 'common.retry',
   }[state]);
 };
 

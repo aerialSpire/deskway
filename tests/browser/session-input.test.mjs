@@ -685,7 +685,7 @@ test('terminal input reports slow acknowledgements and Compose keeps an unconfir
     await new Promise((resolve) => setTimeout(resolve, 550));
     assert.deepEqual(await page.eval('sendingChanges'), []);
 
-    await page.eval(`window.slowInputAt = performance.now(); ${terminal}.emulator.input(${lit('slow')})`);
+    await page.eval(`window.slowInputAt = Date.now(); ${terminal}.emulator.input(${lit('slow')})`);
     assert.equal(await page.eval(visible), false);
     await page.until(visible, 'slow input status');
     assert.equal(await page.eval(`document.querySelector(${lit(status)}).textContent`), tText('terminal.sending'));
@@ -696,7 +696,7 @@ test('terminal input reports slow acknowledgements and Compose keeps an unconfir
     await ack(2);
     assert.equal(await page.eval(visible), true);
     await page.until(`!(${visible})`, 'acknowledgements caught up');
-    assert.ok(await page.eval('performance.now()') - appeared >= 300);
+    assert.ok(await page.eval('Date.now()') - appeared >= 300);
     assert.deepEqual(await page.eval('sendingChanges'), [true, false]);
 
     await input('view change');
@@ -724,10 +724,11 @@ test('terminal input reports slow acknowledgements and Compose keeps an unconfir
     await page.eval("fixture.launchSession.showView('terminal', 7)");
     await page.until("fixture.launchFrames.filter(({ message }) => message.t === 'open' && message.id === 7).length === 2", 'reopened terminal');
     await opened();
-    assert.equal(await page.eval(draft + '.value'), 'echo draft');
+    // The two bytes the computer confirmed are not typed again.
+    assert.equal(await page.eval(draft + '.value'), 'ho draft');
     await click(send);
-    await ack(10);
-    assert.equal(await page.eval(draft + '.value'), 'echo draft');
+    await ack(8);
+    assert.equal(await page.eval(draft + '.value'), 'ho draft');
     await ack(1);
     await page.until(draft + ".value === ''", 'Compose cleared after the full paste and Enter');
   });

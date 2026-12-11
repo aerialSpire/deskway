@@ -13,6 +13,10 @@ export const TIMING = Object.freeze({
   wakeProbe: 1_000,    // Give the current path one sample to prove it still works.
   sleep: 10_000,       // A timer this late is a reason to check all paths.
   unused: 120_000,     // Keep an on-demand link briefly after its last use.
+  stallInput: 3_000,   // Input nobody acknowledged although the path still answers checks.
+  stallRate: 10_000,   // A sending estimate that collapsed and stays there while more is wanted.
+  stallProbe: 5_000,   // What measuring the speed again gets before the path is changed.
+  stallPause: 30_000,  // Do not change paths again and again on a line that is simply slow.
 });
 
 const blocked = new Set(['auth', 'nokey', 'old', 'forged', 'forbidden', 'permissions', 'no_user_session',

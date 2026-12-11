@@ -53,7 +53,7 @@ async function openSession(page, name = shortName) {
   await page.until("fixture.launchSession?.connected && fixture.launchSession.link.deskState === 'open'", 'connected desktop');
   await page.eval(`(() => {
     const s = fixture.launchSession;
-    s.toolbar.route('direct', true, 12);
+    s.toolbar.route({ state: 'ready', route: 'direct', rtt: 12, bars: 4 });
     s.toolbar.showAi({ ...s.device, ai: { sessions: ${lit(ai)} } });
     s.desktop.sound.button.hidden = false;
     const badge = document.createElement('span');

@@ -20,6 +20,8 @@ import { terminalDisconnectActions } from '../../ui/terminal/terminal-ui.js';
 import { noteCard } from '../../ui/progress.js';
 import { TIMING } from '../../session/workspace-state.js';
 
+const PERSON_INPUT = new Set([Control.KEY, Control.CHAR, Control.TEXT, Control.BUTTON, Control.WHEEL]);
+
 export class Session {
   constructor(device, { view = 'desktop', target, onFirstContent, onEnd = () => {} } = {}) {
     this.device = device;
@@ -187,7 +189,9 @@ export class Session {
   send(e) {
     const connection = this.connection;
     if (!connection || connection.ended || !this.channelOpen || this.content.canSend?.(e) === false) return false;
+    const before = this.inputChannel.bufferedAmount;
     this.inputChannel.send(JSON.stringify(e));
+    if (PERSON_INPUT.has(e.t)) this.link.noteDesktopInput(before);
     return true;
   }
 
