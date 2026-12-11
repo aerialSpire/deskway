@@ -5,7 +5,7 @@ import { choiceDialog } from '../ui/choice-dialog.js';
 import { CONTROLLER_MAC, singleWindowApp, standalone, store, windowControlsOverlay } from '../env.js';
 import { gotIt, nameDialog } from '../views/page-dialogs.js';
 import { t } from '../i18n.js';
-import { ownWindowHistory, registerPage, setView, state } from '../state.js';
+import { ownWindowHistory, registerPage, setView, state, terminalToolGuard } from '../state.js';
 import { openComputerWindow, pageUrl, sameWindowEntry } from '../windows.js';
 import { WorkspaceAccessCard } from '../ui/terminal/workspace-access.js';
 import { terminalUrl } from '../ui/terminal/terminal-interaction.js';
@@ -30,12 +30,11 @@ import { portraitPages } from './portrait/page.js';
 
 let mounted;
 registerPage('terminals', () => mounted?.attach(), () => mounted?.pauseFiles());
-const guard = 'terminal-tool';
 const reserved = /^(?:Ctrl\+(?:Tab|Digit[0-9]|Equal|Minus|Shift\+(?:Tab|Key[ABCTW]|PageUp|PageDown))|Meta\+(?:Digit[0-9]|Key[DTW]|Equal|Minus|Comma)|Shift\+Meta\+(?:BracketLeft|BracketRight|Key[DW])|Alt\+(?:ArrowLeft|ArrowRight|F4|Meta\+KeyW))$/;
 
 function closeTool() {
   // The tool's button still has the guard above its launch entry. Browser Back already popped it.
-  if (sameWindowEntry()) history.go(history.state?.deskway === guard ? -2 : -1);
+  if (sameWindowEntry()) history.go(history.state?.deskway === terminalToolGuard ? -2 : -1);
   else if (!singleWindowApp() && window.opener) window.close();
   else location.replace(pageUrl());
 }
@@ -89,7 +88,7 @@ function mountTerminals({ account, source }) {
   }
   const root = h('div', { class: 'terminal-tool', 'data-terminal-tool': '' });
   const layout = windowLayout(root, 'deskway.terminals.layout', {
-    returning: sameWindowEntry() || history.state?.deskway === guard,
+    returning: sameWindowEntry() || history.state?.deskway === terminalToolGuard,
     change: layoutChanged,
   });
   const toolLayout = layout.get;
@@ -346,7 +345,7 @@ function mountTerminals({ account, source }) {
   window.visualViewport?.addEventListener('resize', viewport, { signal });
   window.visualViewport?.addEventListener('scroll', viewport, { signal });
   navigator.virtualKeyboard?.addEventListener('geometrychange', viewport, { signal });
-  ownWindowHistory(guard, portrait.back, signal);
+  ownWindowHistory(terminalToolGuard, portrait.back, signal);
   const unobserve = source.onChange(refresh);
   const unoffer = source.onOffer((link, message) => files.fileOffer(link, message));
   if (selection) releaseSelection = source.use(selection);

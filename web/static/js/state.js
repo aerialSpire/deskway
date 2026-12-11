@@ -44,6 +44,7 @@ export function registerPage(name, draw, leave) { pages[name] = { draw, leave };
 const pageEntry = (view, id) => ({ deskway: 'page', view, id, user: state.me?.user,
   ...(history.state?.sameWindow && { sameWindow: true }) });
 const isPageEntry = (entry) => entry?.deskway === 'page';
+export const terminalToolGuard = 'terminal-tool';
 export function rememberUpdatePlace() {
   if (isPageEntry(history.state)) history.replaceState({ ...history.state, updated: true }, '');
 }
@@ -120,6 +121,8 @@ export function updateWatch() {
 function prepareHistory(view, deviceId) {
   const entry = history.state;
   if ((view === 'session' && state.view === 'terminals') || (view === 'terminals' && state.view === 'session')) return;
+  // The terminal tool uses its guard to restore the layout when the document reloads.
+  if (view === 'terminals' && entry?.deskway === terminalToolGuard && entry.user === state.me?.user) return;
   if (entry?.deskway === 'session' && entry.back && state.view === 'session') return;
   // takeover.js pushes the session entry above its computer, including in an own window.
   const page = view === 'session' ? 'detail' : view;
