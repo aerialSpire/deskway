@@ -112,12 +112,12 @@ func TestTerminalStatusIsVisibleToTheComputersAccount(t *testing.T) {
 	}{
 		{"none", nil, nil},
 		{"named by the account's device key, invalid ones dropped", []proto.TerminalStatus{
-			{Since: 123, Name: "Phone", Cred: "phone", ID: 1, Left: 700},
-			{Since: 456, Name: "Browser", ID: 2, Attached: true},
-			{Name: "Browser", ID: 3},
+			{Since: 123, Name: "Phone", Cred: "phone", ID: 1, Number: 2, Left: 700},
+			{Since: 456, Name: "Browser", ID: 2, Number: 1, Attached: true},
+			{Name: "Browser", ID: 3, Number: 3},
 		}, []proto.TerminalStatus{
-			{Since: 123, Name: "Renamed phone", ID: 1, Left: 700},
-			{Since: 456, Name: "Browser", ID: 2, Attached: true},
+			{Since: 123, Name: "Renamed phone", ID: 1, Number: 2, Left: 700},
+			{Since: 456, Name: "Browser", ID: 2, Number: 1, Attached: true},
 		}},
 	} {
 		t.Run(tc.label, func(t *testing.T) {
@@ -149,13 +149,13 @@ func TestTerminalHereNeedsAHostThatHandsTerminalsOver(t *testing.T) {
 		f.s.hosts[host.deviceID] = host
 		f.s.mu.Unlock()
 		f.s.onStatus(host, proto.Msg{Terminals: []proto.TerminalStatus{
-			{Since: 123, Name: "This computer", ID: 7, Attached: true, Here: true},
-			{Since: 123, Name: "This computer", ID: 8, Left: 456, Here: true},
+			{Since: 123, Name: "This computer", ID: 7, Number: 1, Attached: true, Here: true},
+			{Since: 123, Name: "This computer", ID: 8, Number: 2, Left: 456, Here: true},
 		}})
 		got := f.s.deviceList(&conn{user: f.id("me")})[0].Terminals
 		want := []proto.TerminalStatus{
-			{Since: 123, Name: "This computer", ID: 7, Attached: true, Here: takeover},
-			{Since: 123, Name: "This computer", ID: 8, Left: 456, Here: takeover},
+			{Since: 123, Name: "This computer", ID: 7, Number: 1, Attached: true, Here: takeover},
+			{Since: 123, Name: "This computer", ID: 8, Number: 2, Left: 456, Here: takeover},
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("takeover %t: %+v", takeover, got)

@@ -308,10 +308,10 @@ impl Terminal {
         let pane_take = false;
         let result = self.lease.attach(target, rows, cols, self.notify.clone(), self.replay_gzip, replay_limit);
         match result {
-            Ok(Some(registry::Attachment { key, replay })) => {
+            Ok(Some(registry::Attachment { key, number, replay })) => {
                 let truncated = replay.as_ref().is_some_and(|replay| replay.offset > 0);
                 self.reply = Some(Msg::Opened {
-                    id: Some(key.terminal),
+                    id: Some(key.terminal), number,
                     replay: replay.as_ref().map(|replay| replay.len),
                     encoding: replay.as_ref().and_then(|replay| replay.encoding),
                     truncated: truncated.then_some(true),

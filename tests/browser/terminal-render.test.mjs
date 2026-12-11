@@ -139,7 +139,7 @@ test('terminal backgrounds match the screen token even when mounted off-document
     for (const [index, link] of links.entries()) {
       await page.until(`bridge.some(({ cmd, id, binary, data }) => cmd === 'send' && id === ${lit(link)}
         && !binary && JSON.parse(data).t === 'open')`, 'terminal replay requested');
-      await reply(link, { t: 'opened', id: rows[index].id, replay: 0 });
+      await reply(link, { t: 'opened', id: rows[index].id, number: rows[index].id, replay: 0 });
     }
     assert.equal(await page.eval("document.querySelector('.tab[aria-selected=true] .tab-title').textContent"), '#1');
     await page.eval('window.hostTerminal = hostTerminals.find(term => term.element.isConnected)');
@@ -256,12 +256,12 @@ test('both terminals wait for the shipped faces and can open with system fonts',
         assert.equal(await page.eval("performance.getEntriesByType('resource').some(({ name }) => name.includes('/fonts/MapleMonoNL-'))"), false);
         const link = await page.eval(`setTerminalStatus([], false, 'epoch'); bridge.findLast(({ cmd }) => cmd === 'connect').id`);
         await Promise.all([page.eval(`terminalConnected(${link})`), gate(surface, outcome)]);
-        await message(link, { t: 'bound', id: 1, shell: 'PowerShell' });
+        await message(link, { t: 'bound', id: 1, number: 1, shell: 'PowerShell' });
         const frames = () => page.eval("bridge.filter(({ cmd }) => cmd === 'send').map(({ data }) => JSON.parse(data))");
         const [bind] = await frames();
         assert.equal(bind.t, 'bind');
         assert.deepEqual((await frames()).filter(({ t }) => t === 'resize'), []);
-        await message(link, { t: 'opened', id: 1 });
+        await message(link, { t: 'opened', id: 1, number: 1 });
         await writeHost(link);
         const sizes = (await frames()).filter(({ t }) => t === 'resize');
         assert.equal(sizes.length, 1);
@@ -556,7 +556,7 @@ test('a bounded replay loads earlier output and restores the top line', { timeou
   const tail = output(151, 100) + '\r\nlog'.repeat(900);
   const full = output(1, 150) + '\r\n' + tail;
   const receive = (frame) => page.eval(`fixture.launchTerminalMessage(${lit(frame)})`);
-  const replay = (text, truncated) => receive({ t: 'opened', id: 7, replay: Buffer.byteLength(text),
+  const replay = (text, truncated) => receive({ t: 'opened', id: 7, number: 7, replay: Buffer.byteLength(text),
     ...(truncated ? { truncated: true, holder_rev: 3 } : {}) });
   const write = (text) => page.eval(`fixture.launchTerminalOutput(${lit(text)})`);
   const openFrames = "fixture.launchFrames.filter(({ message }) => message.t === 'open')";
@@ -632,7 +632,7 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     assert.equal(await page.eval(`${notice}.querySelector('.terminal-opening-body > span').textContent`), tText('terminal.openConnect'));
     await page.eval('fixture.openChannel()');
     assert.equal(await page.eval(`${notice}.querySelector('.terminal-opening-body > span').textContent`), tText('terminal.openRequest'));
-    await page.eval(`fixture.receive(${lit({ t: 'opened', id: 1, replay: first.length + last.length })})`);
+    await page.eval(`fixture.receive(${lit({ t: 'opened', id: 1, number: 1, replay: first.length + last.length })})`);
     assert.deepEqual(await page.eval(`[...document.querySelectorAll('.terminal-opening progress')].map(bar => [bar.value, bar.max])`),
       [[0, first.length + last.length]]);
     const watchLastWrite = `fixture.afterWrite(() => {
@@ -678,7 +678,7 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
 
   await t.test('reveal preserves a closing notice set after the final replay write', async () => {
     await load({ attach: true });
-    await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', replay: 4 })});
+    await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', number: 1, replay: 4 })});
       fixture.afterWrite(fixture.terminate);
       fixture.receive(${lit('last')})`);
     await page.until('fixture.revealed', 'replay revealed');
@@ -689,7 +689,7 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
   await t.test('a replayed colour question sends no input', async () => {
     await load({ attach: true });
     const replay = '\x1b]11;#203040\x07\x1bc\x1b[38;2;24;48;72m\x1b]11;?\x1b\\paint';
-    await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', replay: replay.length })});
+    await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', number: 1, replay: replay.length })});
       fixture.receive(${lit(replay)})`);
     await page.until('fixture.revealed', 'colour replay revealed');
     assert.equal(await page.eval(`${buffer}.getLine(0).getCell(0).getFgColor()`), 0x183048);
@@ -703,7 +703,7 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     await load({ attach: true });
     const line = 'compressed replay';
     const compressed = gzipSync(line);
-    const opened = { t: 'opened', replay: compressed.length, encoding: 'gzip' };
+    const opened = { t: 'opened', number: 1, replay: compressed.length, encoding: 'gzip' };
     await page.eval(`fixture.hello(true, true); fixture.openChannel(); fixture.receive(${lit(opened)})`);
     assert.deepEqual(await page.eval('fixture.control[0].caps'), ['shells', 'replay-gzip']);
     const split = compressed.length - 8;
@@ -893,7 +893,7 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
         else ${session}.toolbar.togglePanel('views');`;
       await page.eval("document.querySelector('.view-panel .list .view-row button').click()");
       await page.until("fixture.launchFrames.some(({ message }) => message.t === 'open' && message.id === 1)", 'terminal opening');
-      await page.eval("fixture.launchTerminalMessage({ t: 'opened', id: 1, replay: 0 }); fixture.launchTerminalOutput('Searchable output')");
+      await page.eval("fixture.launchTerminalMessage({ t: 'opened', id: 1, number: 1, replay: 0 }); fixture.launchTerminalOutput('Searchable output')");
       await page.until(terminal + '.revealed', 'terminal output revealed');
       await page.eval(open);
       await page.until(search, 'visible terminal has Search');
@@ -968,7 +968,7 @@ test('the host terminal thumb appears only with scrollback and keeps xterm scrol
   await loadShell({ width: 800, height: 600, shell: { saved: { version: 1, epoch: 'epoch', layout } }, rows });
   const link = await page.eval("bridge.find((message) => message.cmd === 'connect').id");
   await page.eval(`terminalConnected(${lit(link)})`);
-  for (const frame of [{ t: 'bound', id: 1 }, { t: 'attach-ready', id: 1 }, { t: 'opened', id: 1, replay: 0 }]) {
+  for (const frame of [{ t: 'bound', id: 1, number: 1 }, { t: 'attach-ready', id: 1 }, { t: 'opened', id: 1, number: 1, replay: 0 }]) {
     await page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify(frame))})`);
   }
   const write = (data) => page.eval(`terminalMessage(${lit(link)}, true, btoa(${lit(data)}))`);
@@ -1003,7 +1003,7 @@ test('Native Shell replay', { timeout: 90000 }, async (t) => {
     await page.eval(`setTerminalStatus([], false, 1)`);
     const link = await openLink();
     await connected(link);
-    await page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify({ t: 'opened', id: 1, replay: 32, encoding: 'gzip' }))})`);
+    await page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify({ t: 'opened', id: 1, number: 1, replay: 32, encoding: 'gzip' }))})`);
     assert.equal(await page.eval("document.querySelector('.terminal-pane-notice')?.firstChild.textContent"), 'Could not open the terminal');
     assert.deepEqual(await page.eval("[$('status').hidden, $('status').textContent]"), [true, '']);
     assert.ok(await page.eval(`bridge.some((m) => m.cmd === ${lit('disconnect')} && m.id === ${lit(link)})`));

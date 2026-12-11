@@ -24,8 +24,8 @@ test('directory truncation fits the measured width and keeps the end of the path
 
 test('the panel describes the running terminals and disables Return for the current one', () => {
   const d = { terminals: [
-    { id: 2, since: 12, attached: false, left: 123, name: 'Phone' },
-    { id: 4, since: 34, attached: true, name: 'Browser' },
+    { id: 8, number: 2, since: 12, attached: false, left: 123, name: 'Phone' },
+    { id: 4, number: 4, since: 34, attached: true, name: 'Browser' },
   ] };
   const t = (key, args) => args ? [key, args] : key;
   const ago = (since) => `since ${since}`;
@@ -48,7 +48,7 @@ test('the panel describes the running terminals and disables Return for the curr
   const { rows, newTerminal } = terminalActions([], { t, ago, open });
   assert.deepEqual(rows, []);
   newTerminal.run();
-  assert.deepEqual(calls, [2, 4, null, 2, null, null]);
+  assert.deepEqual(calls, [8, 4, null, 8, null, null]);
 });
 
 test('disconnect offers cancel, destructive close, and primary leave in that order', () => {
@@ -65,14 +65,14 @@ test('disconnect offers cancel, destructive close, and primary leave in that ord
 
 test('a terminal here offers takeover only with the live capability', () => {
   const t = (key, args) => args ? [key, args] : key;
-  const device = { terminals: [{ id: 7, name: 'This computer', attached: true, here: true }] };
+  const device = { terminals: [{ id: 7, number: 2, name: 'This computer', attached: true, here: true }] };
   for (const takeover of [false, true]) {
     const calls = [];
     const { rows: [row] } = terminalActions(device.terminals, { t, open: (...args) => calls.push(args), takeover });
     assert.deepEqual(row.status, takeover ? 'terminal.here' : ['terminal.attached', { name: 'This computer' }]);
     assert.equal(row.label, takeover ? 'terminal.takeOver' : 'terminal.return');
     row.run();
-    assert.deepEqual(calls, [takeover ? [7, true] : [7]]);
+    assert.deepEqual(calls, [takeover ? [7, { take: true, number: 2 }] : [7]]);
   }
   assert.deepEqual(terminalTakenNotice(t, 7), ['terminal.takenHere', { id: 7 }]);
 });
@@ -80,7 +80,7 @@ test('a terminal here offers takeover only with the live capability', () => {
 test('a terminal left at this computer uses the browser wording when marked here', () => {
   const t = (key, args) => args ? [key, args] : key;
   const ago = (since) => `since ${since}`;
-  const terminal = { id: 7, name: 'This computer', attached: false, left: 123 };
+  const terminal = { id: 7, number: 2, name: 'This computer', attached: false, left: 123 };
   for (const [status, text] of [
     [terminal, ['terminal.detached', { name: 'This computer', ago: 'since 123' }]],
     [{ ...terminal, here: true }, ['terminal.detachedHere', { name: 'This computer', ago: 'since 123' }]],
@@ -113,7 +113,7 @@ test('terminal status gives attention, working and done priority over unseen out
     const actual = terminalProgress(row, t, lastShown);
     assert.deepEqual({ tone: actual.tone, alert: actual.alert }, { tone, alert }, JSON.stringify(row));
   }
-  const device = { terminals: [{ id: 1, attached: true, last_output: 100, shell: 'Git Bash', title: '/repo' }] };
+  const device = { terminals: [{ id: 1, number: 1, attached: true, last_output: 100, shell: 'Git Bash', title: '/repo' }] };
   const { rows: [shown] } = terminalActions(device.terminals, { t: (key, params) => params ? [key, params] : key,
     ago: String, open: () => {}, lastShown: { 1: 100 } });
   assert.equal(shown.tone, '');

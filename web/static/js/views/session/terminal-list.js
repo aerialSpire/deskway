@@ -68,7 +68,7 @@ export class TerminalList {
       h('div', { class: 'terminal-create' }, newButton,
         h('button', { class: 'btn compact', type: 'button', onclick: () => this.s.leave() }, t('tb.disconnect'))),
     ] };
-    const actions = this.terminalGroupActions((group) => choose(null, false, group));
+    const actions = this.terminalGroupActions((group) => choose(null, { group }));
     const sections = groupSections(this.groups, rows);
     const nodes = this.rowViews(rows.map(({ id }) => id));
     const lists = [];
@@ -80,7 +80,7 @@ export class TerminalList {
     const headings = sections.map((section) => this.terminalSection(groups.get(section.group.id), section, actions, members));
     syncChildLists([[this.groupList, [...headings, this.rowMenus]], ...lists]);
     return { empty, items: [
-      this.takenId === undefined ? null : notice(terminalTakenNotice(t, this.takenId)),
+      this.takenNumber === undefined ? null : notice(terminalTakenNotice(t, this.takenNumber)),
       this.groupList,
       this.s.hasCap(CAPS.WORKSPACE)
         ? h('div', { class: 'terminal-create' }, newButton, this.s.connected ? h('button', { class: 'btn compact', type: 'button',
@@ -92,8 +92,7 @@ export class TerminalList {
     const content = terminalRow();
     const icon = terminalAppIcon();
     const open = h('button', { class: 'btn compact', type: 'button', onclick: () => view.row.run() });
-    const end = iconButton(ICONS.close, { size: 'compact', 'aria-label': t('terminal.closeLabel', { id }),
-      onclick: () => this.confirmEndTerminal(id) });
+    const end = iconButton(ICONS.close, { size: 'compact', onclick: () => this.confirmEndTerminal(view.row) });
     const menu = this.groupMenu('terminal-row:' + id, (...args) => view.actions.row(view.row, view.group)(...args));
     const el = h('div', { class: 'list-row dense view-row' }, icon.el, content.el, open);
     const buttons = h('div', { class: 'terminal-actions' });
@@ -103,7 +102,7 @@ export class TerminalList {
   }
 
   terminalRow(view, row, group, actions, expanded) {
-    const { id, closable, heading, label, disabled } = row;
+    const { id, number, closable, heading, label, disabled } = row;
     const previous = view.group;
     Object.assign(view, { row, group, actions });
     view.icon.update(row.program, row.tone);
@@ -111,7 +110,7 @@ export class TerminalList {
     setText(view.open, label);
     setAttr(view.open, 'aria-label', label + ' · ' + heading);
     setAttr(view.open, 'disabled', disabled ? '' : null);
-    setAttr(view.end, 'aria-label', t('terminal.closeLabel', { id }));
+    setAttr(view.end, 'aria-label', t('terminal.closeLabel', { id: number }));
     setAttr(view.end, 'disabled', this.endingTerminals?.has(id) ? '' : null);
     view.menu.setName(heading);
     syncChildren(view.buttons, [this.s.connected && view.menu.el,
@@ -216,9 +215,9 @@ export class TerminalList {
     });
   }
 
-  confirmEndTerminal(id) {
+  confirmEndTerminal({ id, number }) {
     const connection = this.s.connection;
-    dialog(t('terminal.closeTitle', { id }), t('terminal.closeDetail'), [
+    dialog(t('terminal.closeTitle', { id: number }), t('terminal.closeDetail'), [
       { label: t('common.cancel') },
       { label: t('common.close'), danger: true, run: () => {
         if (this.s.closed || !this.s.connected || this.s.connection !== connection) return;
@@ -228,7 +227,7 @@ export class TerminalList {
         this.refreshPanel();
         void this.s.control.request(Control.END_TERMINAL, { id }).then((reply) => {
           if (reply?.ok || this.s.closed || this.s.connection !== connection || !pending.delete(id)) return;
-          this.s.note(t('terminal.closeFailed', { id }));
+          this.s.note(t('terminal.closeFailed', { id: number }));
           this.refreshPanel();
         });
       } },

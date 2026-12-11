@@ -2,7 +2,7 @@ import { Control, PaneMsg, TerminalMsg, validate } from './js/proto.js';
 import { TerminalChannel, terminalEvent } from './js/session/terminal-channel.js';
 import { busy } from './js/ui/terminal/shell/card.js';
 
-const rowFromHost = (row) => ({ ...row, id: String(row.id), number: row.id });
+const rowFromHost = (row) => ({ ...row, id: String(row.id), wire: row.id });
 const wireId = (id) => id == null ? id : Number(id);
 
 export function shellBridge({ send, onStatus }) {
@@ -22,7 +22,7 @@ export function shellBridge({ send, onStatus }) {
       loading.find((terminal) => terminal.attachReady)?.attach();
     });
   }
-  const held = (id) => busy(rows?.find((row) => row.number === id));
+  const held = (wire) => busy(rows?.find((row) => row.wire === wire));
 
   function connect(terminal) {
     const id = ++serial;
@@ -102,12 +102,12 @@ export function shellBridge({ send, onStatus }) {
 
 class BridgeTerminal {
   constructor(bridge, { id, group, size, shown }) {
-    Object.assign(this, bridge, { id: wireId(id), group, size, shown });
+    Object.assign(this, bridge, { wire: wireId(id), group, size, shown });
     this.reconnect();
   }
 
   on(events) { this.events = events; }
-  get target() { return this.id; }
+  get target() { return this.wire; }
   get attached() { return this.channel?.attached; }
   get running() { return this.channel?.running; }
   get replaying() { return this.channel?.phase === 'opening' || (this.attached && !this.channel.drawn); }
@@ -116,7 +116,7 @@ class BridgeTerminal {
     if (this.attachReady) return 'preparing';
     if (this.channel?.phase === 'done') return;
     if (!this.channel || this.channel.phase === 'ready') {
-      if (this.held(this.id)) return;
+      if (this.held(this.wire)) return;
       return this.channel?.openingPhase ?? 'preparing';
     }
     return this.channel.openingPhase;
@@ -173,8 +173,8 @@ class BridgeTerminal {
     if (!current()) return;
     link.readyState = 'open';
     this.resetStream();
-    const bind = { t: PaneMsg.BIND, id: this.id, ...dimensions, ...(this.id === null && { group: this.group }) };
-    if (this.id === null) this.channel.start(bind);
+    const bind = { t: PaneMsg.BIND, id: this.wire, ...dimensions, ...(this.wire === null && { group: this.group }) };
+    if (this.wire === null) this.channel.start(bind);
     else this.channel.send(bind);
   }
 
@@ -183,7 +183,7 @@ class BridgeTerminal {
     this.channel?.dispose();
     const { rows, cols } = this.size();
     this.resetStream();
-    this.channel.size(rows, cols, this.id);
+    this.channel.size(rows, cols, this.wire);
   }
 
   take(holderRev) {
@@ -192,7 +192,7 @@ class BridgeTerminal {
     this.channel?.dispose();
     const size = this.size();
     this.resetStream();
-    this.channel.start({ t: PaneMsg.TAKE, id: this.id, holder_rev: holderRev, ...size });
+    this.channel.start({ t: PaneMsg.TAKE, id: this.wire, holder_rev: holderRev, ...size });
   }
 
   retry() {
@@ -209,8 +209,8 @@ class BridgeTerminal {
       const event = JSON.parse(data);
       if (event.t === PaneMsg.BOUND) {
         this.bound = true;
-        this.id = event.id;
-        this.events.bound({ id: String(event.id), number: event.id, shell: event.shell });
+        this.wire = event.id;
+        this.events.bound({ id: String(this.wire), number: event.number, shell: event.shell });
         return;
       }
       if (event.t === PaneMsg.ATTACH_READY) {

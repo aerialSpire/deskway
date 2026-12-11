@@ -143,6 +143,7 @@ wire_struct! {
     /// A browser terminal and its last attachment.
     pub struct TerminalStatus {
         "id" id: u64,
+        "number" number: u64,
         "since" since: u64,
         "attached" attached: bool,
         "name" name: String,

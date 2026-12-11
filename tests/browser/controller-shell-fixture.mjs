@@ -14,10 +14,10 @@ const wire = ({ id, name, os = 'windows', online = true }) =>
   ({ id, name, os, online, version: PROTOCOL_VERSION, caps: [CAPS.WORKSPACE, CAPS.DESK] });
 const folder = { id: 'ws:home', name: 'Home', kind: 'workspace' };
 const row = (id, title, shell, since, group = folder.id) => ({
-  id, title, shell, since, group, workspace_group: folder.id, cwd: '/projects/deskway', name: '', attached: false, closable: true, holder_rev: 1,
+  id, number: id, title, shell, since, group, workspace_group: folder.id, cwd: '/projects/deskway', name: '', attached: false, closable: true, holder_rev: 1,
 });
 const parity = window.shellParity;
-const hosts = parity ? [{ device: wire({ id: 'first', name: 'Workstation' }), rows: parity.rows, groups: parity.groups }] : [
+const hosts = parity ? [{ device: wire({ id: 'first', name: 'Workstation' }), rows: parity.rows.map((row) => ({ number: row.id, ...row })), groups: parity.groups }] : [
   { device: wire({ id: 'first', name: 'Workstation' }), rows: [row(1, 'Build', 'PowerShell', 40, 'deskway'), row(2, 'Run tests', 'PowerShell', 20, 'deskway')],
     groups: [{ id: 'deskway', name: 'Deskway', kind: 'custom', color: 'blue' }, folder] },
   { device: wire({ id: 'second', name: 'build-box', os: 'linux' }), rows: [row(1, 'Check logs', 'bash', 30)], groups: [folder] },
@@ -62,22 +62,29 @@ class Peer extends FakePeer {
         if (label === CHANNEL.TERMINAL && message.t === 'open') {
           if (query.get('example') === 'timeout') return;
           const id = message.id ?? Math.max(...host.rows.map((row) => row.id), 0) + 1;
-          if (message.new) host.rows.push(row(id, 'New shell', host.device.os === 'linux' ? 'bash' : 'PowerShell', 100, message.group));
+          if (message.new) {
+            const used = new Set(host.rows.map(({ number }) => number));
+            let number = 1;
+            while (used.has(number)) number++;
+            host.rows.push({ ...row(id, 'New shell', host.device.os === 'linux' ? 'bash' : 'PowerShell', 100, message.group), number });
+          }
+          const opened = host.rows.find((row) => row.id === id);
+          const number = opened?.number;
           if (message.take) Object.assign(host.rows.find((row) => row.id === id), { attached: true, closable: true });
           if (query.get('example') === 'history') {
             const history = Array.from({ length: 1250 }, (_, line) =>
               String(line).padStart(4, '0') + ' ' + 'x'.repeat(73) + '\r\n').join('');
             const full = encoder.encode(history);
             const replay = message.replay_limit ? full.slice(-message.replay_limit) : full;
-            channel.message({ t: 'opened', id, replay: replay.length,
+            channel.message({ t: 'opened', id, number, replay: replay.length,
               ...(replay.length < full.length ? { truncated: true, holder_rev: 3 } : {}) });
             for (let at = 0; at < replay.length; at += TERMINAL_FRAME) {
               channel.message(replay.slice(at, at + TERMINAL_FRAME).buffer);
             }
             return;
           }
-          channel.message({ t: 'opened', id });
-          const title = host.rows.find((row) => row.id === id)?.title;
+          channel.message({ t: 'opened', id, number });
+          const title = opened?.title;
           const output = query.has('portrait') ? '  deskway workspace\r\n  /projects/deskway\r\n\r\n$ ' + title
             + '\r\nStarting workspace…\r\nReady.\r\n\r\n$ ' : '$ ' + title;
           channel.message(encoder.encode(output + '\r\n').buffer);

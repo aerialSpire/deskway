@@ -26,7 +26,7 @@
   "terminal": [
     { "t": "open", "rows": 24, "cols": 80, "id": 7 },
     { "t": "open", "rows": 24, "cols": 80, "id": 7, "replay_limit": 81920 },
-    { "t": "opened", "id": 7, "replay": 12345, "encoding": "gzip", "truncated": true }
+    { "t": "opened", "id": 7, "number": 2, "replay": 12345, "encoding": "gzip", "truncated": true }
   ],
   "control": [
     { "t": "audio", "on": true },
@@ -47,10 +47,10 @@
         "groups": [{ "id": "custom:example", "name": "Release", "kind": "custom", "color": "teal" },
           { "id": "ws:example", "name": "release", "kind": "workspace" }],
         "terminals": [{
-          "id": 2, "since": 1, "attached": true, "name": "Controller", "group": "custom:example", "workspace_group": "ws:example",
+          "id": 2, "number": 1, "since": 1, "attached": true, "name": "Controller", "group": "custom:example", "workspace_group": "ws:example",
           "program": "build", "status": { "state": "waiting", "plugin": "Builder" }, "notice": { "text": "Approve build", "at": 2 }
         }, {
-          "id": 3, "since": 1, "attached": false, "name": "Controller", "group": "ws:example", "workspace_group": "ws:example",
+          "id": 3, "number": 2, "since": 1, "attached": false, "name": "Controller", "group": "ws:example", "workspace_group": "ws:example",
           "program": "claude-code"
         }]
       }

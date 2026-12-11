@@ -183,7 +183,7 @@ fn signaling_host_matches_the_definition() {
         "type": "status",
         "displays": [],
         "ai_sessions": [],
-        "terminals": [{ "id": 2, "since": 123, "attached": false, "name": "This computer", "left": 456, "here": true }],
+        "terminals": [{ "id": 2, "number": 1, "since": 123, "attached": false, "name": "This computer", "left": 456, "here": true }],
     }));
 }
 

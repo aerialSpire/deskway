@@ -30,7 +30,7 @@ test('OSC 52 writes directly on this computer and offers Copy when needed', { ti
     } } });
     fixture.launchFromDetail([]);`);
   await page.until("fixture.launchFrames.some(({ message }) => message.t === 'open')", 'terminal opening');
-  await page.eval(`fixture.launchTerminalMessage(${lit({ t: 'opened', id: 1 })})`);
+  await page.eval(`fixture.launchTerminalMessage(${lit({ t: 'opened', id: 1, number: 1 })})`);
   await page.until('fixture.launchSession.workspace.terminal.controlsReady', 'terminal attached');
   const card = "document.querySelector('.clip-note')";
   const offer = () => page.until(`(${card})?.querySelector('.x-detail').textContent === ${lit(text)}`, 'clipboard offer');

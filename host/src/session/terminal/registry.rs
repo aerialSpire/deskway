@@ -846,10 +846,11 @@ impl Lease {
     }
 
     #[cfg(desktop_host)]
-    pub(super) fn shell_name(&self, id: u64) -> Option<String> {
+    pub(super) fn pane_bound(&self, id: u64) -> Option<wire::terminal::PaneEvent> {
         let state = self.shared.state.lock().unwrap();
         if !self.admitted(&state) { return None; }
-        state.terminals.get(&id)?.shell.pty.shell_choice().map(|shell| shell.name.clone())
+        let kept = state.terminals.get(&id)?;
+        Some(wire::terminal::PaneEvent::Bound { id, number: kept.number, shell: kept.shell.pty.shell_choice().map(|shell| shell.name.clone()) })
     }
 
     pub(super) fn attach(&self, target: Selection, rows: u16, cols: u16, notify: Notify, gzip: bool, replay_limit: Option<usize>) -> io::Result<Option<Attachment>> {
@@ -876,10 +877,10 @@ impl Lease {
             let opened = (ptys.open)(PtyRequest { preferred, start: start.map(PathBuf::into_os_string), rows, cols, unlocked, token })?;
             let shell = Shell::new(opened, self.shared.wake.clone(), self.shared.rules.clone(), token)?;
             Ok((shell, assignment))
-        }).map(|attached| attached.map(|(key, shell, returned)| {
+        }).map(|attached| attached.map(|(key, kept, returned)| {
             #[cfg(desktop_host)]
-            shell.pty.set_workspace_unlock(unlocked);
-            Attachment { key, replay: returned.then(|| Replay::new(&shell.replay, gzip, replay_limit)) }
+            kept.shell.pty.set_workspace_unlock(unlocked);
+            Attachment { key, number: kept.number, replay: returned.then(|| Replay::new(&kept.shell.replay, gzip, replay_limit)) }
         }));
         self.shared.sync_workspaces(&mut state);
         if matches!(info, Ok(Some(_))) || before != state.terminals.len() {
@@ -1025,6 +1026,7 @@ impl AttachmentId {
 
 pub(super) struct Attachment {
     pub(super) key: AttachmentId,
+    pub(super) number: u64,
     pub(super) replay: Option<Replay>,
 }
 
@@ -1058,6 +1060,7 @@ impl TerminalSample {
 }
 
 struct Kept {
+    number: u64,
     shell: Shell,
     assignment: Assignment,
     joined: u64,
@@ -1154,7 +1157,7 @@ impl State {
         &mut self, holder: &Holder, identity: &Attacher, selection: Selection,
         (now, wall): (Instant, SystemTime), notify: Notify,
         open: impl FnOnce() -> io::Result<(Shell, Assignment)>,
-    ) -> io::Result<Option<(AttachmentId, &mut Shell, bool)>> {
+    ) -> io::Result<Option<(AttachmentId, &mut Kept, bool)>> {
         if self.stopping || matches!(holder, Holder::Browser(session) if !self.browsers.contains_key(session)) {
             return Ok(None);
         }
@@ -1201,10 +1204,12 @@ impl State {
             Some(id) => id,
             None => {
                 let (shell, assignment) = open()?;
+                let used: BTreeSet<_> = self.terminals.values().map(|kept| kept.number).collect();
+                let number = (1..).find(|number| !used.contains(number)).unwrap();
                 self.last_id += 1;
                 self.last_join += 1;
                 self.terminals.insert(self.last_id, Kept {
-                    shell, assignment, joined: self.last_join,
+                    number, shell, assignment, joined: self.last_join,
                     custom_name: None, place: Place::Left(Left { at: now, wall: unix_seconds(wall), reserved_until: None, reserved_session: None }),
                     since: unix_seconds(wall), last: identity.clone(), holder_rev: 0, pane: None, send_unavailable: false,
                 });
@@ -1225,7 +1230,7 @@ impl State {
         kept.shell.pty.set_attached(true);
         let event = if target.is_some() { "terminal.returned" } else { "terminal.opened" };
         eprintln!("{}", tf(event, &[("name", identity.name_for_log())]));
-        Ok(Some((key, &mut kept.shell, target.is_some())))
+        Ok(Some((key, kept, target.is_some())))
     }
 
     fn prepare_return(&mut self, id: u64) -> bool {
@@ -1395,7 +1400,7 @@ impl Kept {
 
     fn status(&self, id: u64) -> TerminalStatus {
         TerminalStatus {
-            id, since: self.since, attached: self.available().is_none(),
+            id, number: self.number, since: self.since, attached: self.available().is_none(),
             name: self.last.name().into(), cred: self.last.cred(), left: self.available().map(|left| left.wall),
             here: matches!(self.last, Attacher::Here).then_some(true),
         }
@@ -2080,6 +2085,23 @@ mod tests {
     }
 
     #[test]
+    fn display_numbers_reuse_the_smallest_free_slots_without_reusing_ids() {
+        let now = Instant::now();
+        let (mut state, _) = opened(now);
+        for _ in 2..=8 { open_fake(&mut state, now); }
+        assert_eq!(state.status().iter().map(|row| (row.id, row.number)).collect::<Vec<_>>(),
+            (1..=8).map(|id| (id, id)).collect::<Vec<_>>());
+        for id in 1..=3 { state.close(id, Closed::Person); }
+        for number in 1..=3 {
+            let (id, _) = open_fake(&mut state, now);
+            assert_eq!(id, number + 8);
+            assert_eq!(state.terminals[&id].status(id).number, number);
+            assert!(state.terminate_terminal(number).is_none());
+            assert!(state.terminals.contains_key(&id));
+        }
+    }
+
+    #[test]
     fn color_queries_reach_the_pty_with_no_attachment_or_output_credit() {
         let now = Instant::now();
         let (mut state, process) = opened(now);
@@ -2466,7 +2488,7 @@ mod tests {
             assert!(!binary);
             serde_json::from_slice(bytes).unwrap()
         }).collect();
-        assert_eq!(messages, [serde_json::json!({"t":"opened","id":1}), serde_json::json!({"t":"detached","reason":"taken"})]);
+        assert_eq!(messages, [serde_json::json!({"t":"opened","id":1,"number":1}), serde_json::json!({"t":"detached","reason":"taken"})]);
     }
 
     #[test]
@@ -2580,7 +2602,7 @@ mod tests {
             terminal.open(24, 80, Selection::New, None);
             let mut port = FakePort::default();
             assert!(!terminal.pump(&mut port).unwrap());
-            assert_eq!(port.writes, [(false, br#"{"t":"opened","id":1}"#.to_vec())]);
+            assert_eq!(port.writes, [(false, br#"{"t":"opened","id":1,"number":1}"#.to_vec())]);
             port.writes.clear();
 
             process.lock().unwrap().emit(event);
@@ -2642,7 +2664,7 @@ mod tests {
                 let old = key(&state, "one");
                 state.detach(1, Release::Explicit(Reason::Left), now, wall, None);
                 assert!(state.status().contains(&TerminalStatus {
-                    id: 1, since: 100, name: "Phone".into(), cred: Some("cred1".into()), attached: false, left: Some(123), here: None,
+                    id: 1, number: 1, since: 100, name: "Phone".into(), cred: Some("cred1".into()), attached: false, left: Some(123), here: None,
                 }));
                 assert!(state.terminate(&old).is_none());
                 let (_, other) = open_fake(&mut state, now + Duration::from_secs(1));
@@ -2814,7 +2836,7 @@ mod tests {
                 bytes.iter().copied()
             }).collect();
             assert_eq!(serde_json::from_slice::<Msg>(header).unwrap(), Msg::Opened {
-                id: Some(id), replay: Some(replay.len()), encoding,
+                id: Some(id), number: 1, replay: Some(replay.len()), encoding,
                 truncated: replay_limit.filter(|&limit| limit < history.len()).map(|_| true),
                 holder_rev: replay_limit.filter(|&limit| limit < history.len()).map(|_| 3),
             });
@@ -2860,10 +2882,11 @@ mod tests {
         register(&mut state, "two");
         assert!(state.attach(&desk("two"), &device("Laptop", "cred2"), Selection::Id { id: 99, take: false }, (now, UNIX_EPOCH), Arc::new(|| {}), || panic!("unexpected shell"))
             .unwrap().is_none());
-        let (key, shell, returned) = state.attach(&desk("two"), &device("Laptop", "cred2"), Selection::Id { id: 1, take: false }, (now, UNIX_EPOCH), Arc::new(|| {}), || panic!("unexpected shell"))
+        let (key, kept, returned) = state.attach(&desk("two"), &device("Laptop", "cred2"), Selection::Id { id: 1, take: false }, (now, UNIX_EPOCH), Arc::new(|| {}), || panic!("unexpected shell"))
             .unwrap().unwrap();
         assert_eq!(key.terminal, 1);
         assert!(returned);
+        let shell = &mut kept.shell;
         let mut stream = Stream::new(25, 90, Some(Replay::new(&shell.replay, false, None)));
         let mut sent = Vec::new();
         let mut pump = |stream: &mut Stream, shell: &mut Shell| {

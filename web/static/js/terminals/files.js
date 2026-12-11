@@ -144,7 +144,7 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
       void ready(entry).then(async (connected) => {
         if (!connected || active !== entry || openRequest !== request) return;
         try {
-          const resolved = await entry.offers.resolveTerminalPath(row.number, '.');
+          const resolved = await entry.offers.resolveTerminalPath(row.wire, '.');
           if (active === entry && openRequest === request) await entry.files.open(resolved.dir.path);
         } catch (error) { if (active === entry && openRequest === request) entry.files.showNotice(fileErrorText(error)); }
       });
@@ -154,11 +154,11 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
       const { signal } = entry.offers.scope;
       if (await ready(entry) && !signal.aborted) entry.offers.terminalSendOffer(message);
     },
-    clipboardOffer(link, number, text) { view(link).offers.terminalClipboard(number, text); },
+    clipboardOffer(link, wire, text) { view(link).offers.terminalClipboard(wire, text); },
     async usePath(row, action, path) {
       const entry = view(source.link(row.computer));
       const { signal } = entry.offers.scope;
-      if (await ready(entry) && !signal.aborted) await entry.offers.useTerminalPath(action, row.number, path);
+      if (await ready(entry) && !signal.aborted) await entry.offers.useTerminalPath(action, row.wire, path);
     },
     destroy() { for (const entry of views.values()) remove(entry); },
   };

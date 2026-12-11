@@ -68,8 +68,8 @@ export const TYPES = Object.freeze({
   AuditPage: { calls: '[AuditCall]', total: 'i', clients: '[s]', tools: '[s]' },
   FileEntry: { name: 's', kind: 's:folder|file|link|special', size: 'i', modified: 'i?', mode: 'i?', owner: 's?', attributes: '[s]?', target: 's?', opens: 'b?' },
   // here identifies the last holder at the computer, attached says whether it still holds the terminal.
-  TerminalStatus: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?' },
-  TerminalPresentation: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', program: 's?', cwd: 's?', custom_name: 's?', last_output: 'i?', bell: 'b?', shell: 's?', closable: 'b?', holder_rev: 'i?', group: 's', workspace_group: 's', status: 'TerminalProgress?', notice: 'TerminalNotice?' },
+  TerminalStatus: { id: 'i', number: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?' },
+  TerminalPresentation: { id: 'i', number: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', program: 's?', cwd: 's?', custom_name: 's?', last_output: 'i?', bell: 'b?', shell: 's?', closable: 'b?', holder_rev: 'i?', group: 's', workspace_group: 's', status: 'TerminalProgress?', notice: 'TerminalNotice?' },
   TerminalGroupOp: { discriminator: 'kind', variants: {
     create: [{ name: 's', color: 's:blue|teal|green|amber|rose|violet', directory: 's?', terminal: 'i?' }],
     update: [{ id: 's', name: 's?', color: 's:blue|teal|green|amber|rose|violet?', directory: 's?' }],
@@ -268,7 +268,7 @@ export const CHANNELS = Object.freeze({
     discriminator: 't',
     messages: Object.freeze({
       open: msg(B2H, { rows: 'i', cols: 'i', id: 'i?', new: 'b?', take: 'b?', holder_rev: 'i?', group: 's?', replay_limit: 'i?' }),
-      opened: msg(H2B, { id: 'i?', replay: 'i?', encoding: 's:gzip?', truncated: 'b?', holder_rev: 'i?' }),
+      opened: msg(H2B, { id: 'i?', number: 'i', replay: 'i?', encoding: 's:gzip?', truncated: 'b?', holder_rev: 'i?' }),
       resize: msg(B2H, { rows: 'i', cols: 'i' }),
       ack: msg(`${B2H},${H2B}`, { bytes: 'i' }),
       close: msg(B2H),

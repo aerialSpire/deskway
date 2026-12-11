@@ -284,7 +284,7 @@ export function mountTerminals({ account, observe, deps }) {
       text.textContent = t('terminal.computerAway', { name: link.device.name });
       return locked || away;
     },
-    programCopy: ({ terminal }, text) => files.clipboardOffer(terminal.link, terminal.number, text),
+    programCopy: ({ terminal }, text) => files.clipboardOffer(terminal.link, terminal.wire, text),
     paneTree: portrait.paneTree,
     chooseTerminal(pane) {
       if (isPortrait()) portrait.choose(pane);

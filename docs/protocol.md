@@ -400,7 +400,8 @@ When the host advertises `reprobe`, the browser may send `reprobe{}` to start th
 estimate afresh. The host accepts a request at most once every 10 seconds.
 
 The host sends authenticated `terminal-list{epoch, rev, more, terminals, groups}` frames below 16 KiB. The epoch
-identifies the run of the host's terminal registry. Terminal IDs start over with a new one. A browser applies a revision when
+identifies the run of the host's terminal registry. Terminal IDs start over with a new epoch. The display number is the smallest positive number
+free when the terminal starts and stays with it until it ends. A browser applies a revision when
 its final batch arrives. Rows may include a shell title, last output time in Unix seconds and
 a bell flag. Shell titles and directories stay within authenticated control and the local
 pane status. Signaling carries only the attachment status fields of each terminal. With `shells` in both live
@@ -568,7 +569,7 @@ sending `close` detaches the browser. An ICE restart on the same connection pres
 attachment and credit.
 
 The host waits for the browser's control hello before sending its own. `opened` always
-carries the terminal's `id`.
+carries the terminal's `id` and display `number`.
 
 A browser admitted to a `workspace` can send `open{id, take: true}` to take a shell from another
 browser. Handing a terminal between a browser and a pane at the computer also needs `desk`.
@@ -630,7 +631,7 @@ The host omits each answered query from live output and replay. The emulator app
 changes from OSC 4, 10, 11 and 12 and the corresponding resets from OSC 104, 110, 111 and 112.
 RIS restores the initial palette in the host and emulator.
 
-Host `status` carries `terminals`. Each entry has `id`,
+Host `status` carries `terminals`. Each entry has `id`, `number`,
 `since` (creation time in Unix seconds), `attached`, `name` and the verified `cred` when
 available. `here: true` means the window at the computer was the last holder. `attached`
 tells whether it still holds the terminal. For that holder, `name` is `This computer` in

@@ -45,7 +45,7 @@ test('Remote terminal keyboard and gestures', { timeout: 90000 }, async (t) => {
     for (const replay of [false, true]) {
     await load({ attach: true });
     assert.ok(await page.eval(exists('.keypad:not(.collapsed)')));
-    if (replay) await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', replay: 4 })})`);
+    if (replay) await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', number: 1, replay: 4 })})`);
     await key('KeyA');
     assert.equal(await output(), '');
     assert.ok(await page.eval(exists('.keypad.collapsed')));
@@ -61,7 +61,7 @@ test('Remote terminal keyboard and gestures', { timeout: 90000 }, async (t) => {
 
   await t.test('input panels keep their choices across views and terminal exit', async () => {
     await load({ attach: true });
-    await page.eval(`fixture.openChannel(); fixture.receive({ t: 'opened', id: 1 }); fixture.showDesktop()`);
+    await page.eval(`fixture.openChannel(); fixture.receive({ t: 'opened', id: 1, number: 1 }); fixture.showDesktop()`);
     const panels = () => page.eval(`[${exists('.keypad:not(.collapsed)')}, ${exists('.mousepad')}]`);
     const show = (view) => page.eval(`fixture.show(${lit(view)})`);
     assert.deepEqual(await panels(), [true, true]);
@@ -216,7 +216,7 @@ test('Remote terminal keyboard and gestures', { timeout: 90000 }, async (t) => {
     await page.metrics(390, 844, true);
     await load({ attach: true });
     await page.eval(`Storage.prototype.setItem = () => { throw new DOMException('Storage blocked', 'SecurityError'); };
-      fixture.openChannel(); fixture.receive({ t: 'opened', id: 1 });`);
+      fixture.openChannel(); fixture.receive({ t: 'opened', id: 1, number: 1 });`);
     await page.until('fixture.revealed', 'terminal revealed');
     assert.ok(await page.eval(exists('.keypad:not(.collapsed)')));
     await key('KeyA');
@@ -543,7 +543,7 @@ test('the system input keyboard remembers its mode and sends the quick keys', { 
   assert.ok(await page.eval(`document.querySelector('.keypad.ime') && document.activeElement.matches('.typer')`));
 
   await load({ attach: true, os: 'macos' });
-  await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', id: 1 })})`);
+  await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', id: 1, number: 1 })})`);
   await page.until('fixture.revealed', 'terminal revealed');
   assert.equal(await page.eval(`document.querySelector('.keypad').classList.contains('ime')`), true);
   await assertTypingFocus(page, stageTyping);
@@ -648,7 +648,7 @@ test('terminal input reports slow acknowledgements and Compose keeps an unconfir
   const visible = `!!document.querySelector(${lit(status + ':not([hidden])')})`;
   const input = (text) => page.eval(`${terminal}.emulator.input(${lit(text)})`);
   const opened = async () => {
-    await message({ t: 'opened', id: 7 });
+    await message({ t: 'opened', id: 7, number: 7 });
     await page.until(terminal + '.controlsReady', 'terminal attached');
   };
   const start = async () => {

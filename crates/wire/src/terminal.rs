@@ -54,6 +54,7 @@ wire_enum! {
         "opened" => Opened {
             #[serde(skip_serializing_if = "Option::is_none")]
             "id" id: Option<u64>,
+            "number" number: u64,
             #[serde(skip_serializing_if = "Option::is_none")]
             "replay" replay: Option<usize>,
             #[serde(skip_serializing_if = "Option::is_none")]
@@ -89,7 +90,7 @@ pub enum PaneRequest {
 #[derive(Debug, serde::Serialize)]
 #[serde(tag = "t", rename_all = "kebab-case")]
 pub enum PaneEvent {
-    Bound { id: u64, #[serde(skip_serializing_if = "Option::is_none")] shell: Option<String> },
+    Bound { id: u64, number: u64, #[serde(skip_serializing_if = "Option::is_none")] shell: Option<String> },
     AttachReady { id: u64 },
     SendUnavailable {},
 }

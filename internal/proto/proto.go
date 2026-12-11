@@ -194,6 +194,7 @@ type TerminalStatus struct {
 	Name     string `json:"name"`
 	Cred     string `json:"cred,omitempty"` // host status only
 	ID       uint64 `json:"id"`
+	Number   uint64 `json:"number"`
 	Attached bool   `json:"attached"`
 	Left     int64  `json:"left,omitempty"`
 	Here     bool   `json:"here,omitempty"` // the last holder was the computer

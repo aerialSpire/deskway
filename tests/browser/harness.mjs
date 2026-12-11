@@ -125,8 +125,8 @@ export async function launch(t, { webgl = false } = {}) {
         const folders = new Set(groups?.filter(({ kind }) => kind === 'workspace').map(({ id }) => id));
         const folder = folders.values().next().value ?? home.id;
         folders.add(home.id);
-        const rows = list?.map(({ group = home.id, workspace_group = group, ...row }) =>
-          ({ ...row, group, workspace_group: folders.has(workspace_group) ? workspace_group : folder }));
+        const rows = list?.map(({ id, number = id, group = home.id, workspace_group = group, ...row }) =>
+          ({ ...row, id, number, group, workspace_group: folders.has(workspace_group) ? workspace_group : folder }));
         const definitions = rows?.some((row) => row.group === home.id || row.workspace_group === home.id) && !groups?.some(({ id }) => id === home.id)
           ? [...(groups ?? []), home] : groups;
         publish(rows, locked, epoch, definitions);
@@ -376,7 +376,7 @@ export async function hostWindow(t) {
   const connected = (link) => page.eval(`terminalConnected(${lit(link)})`);
   const bindTerminal = async (link, id) => {
     await connected(link);
-    for (const message of [{ t: 'bound', id, shell: 'Git Bash' }, { t: 'attach-ready', id }, { t: 'opened', id, replay: 0 }]) {
+    for (const message of [{ t: 'bound', id, number: id, shell: 'Git Bash' }, { t: 'attach-ready', id }, { t: 'opened', id, number: id, replay: 0 }]) {
       await page.eval(`terminalMessage(${lit(link)}, false, ${lit(lit(message))})`);
     }
     return link;

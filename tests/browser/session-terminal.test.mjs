@@ -47,7 +47,7 @@ test('a refused return explains the terminal holder and offers a direct takeover
     const request = await page.eval("fixture.frames.find(({ t, take }) => t === 'open' && take)");
     assert.deepEqual([request.id, request.holder_rev], [id, 3]);
     assert.equal(await page.eval("!!document.querySelector('dialog[open]')"), false);
-    await page.eval(`fixture.receive(${lit({ t: 'opened', id })})`);
+    await page.eval(`fixture.receive(${lit({ t: 'opened', id, number: id })})`);
     assert.equal(await page.eval(`${notice}.hidden`), true);
   }
 });
@@ -86,7 +86,7 @@ test('the session panel browses sections and opens the selected item', { timeout
       await wait(picker + ' .list .view-row button');
       await click(picker + ' .list .view-row button');
       await page.until(`fixture.launchFrames.some(({ message }) => message.t === 'open' && message.id === 1)`, 'terminal opening');
-      await page.eval(`fixture.launchTerminalMessage(${lit({ t: 'opened', id: 1, replay: 0 })})`);
+      await page.eval(`fixture.launchTerminalMessage(${lit({ t: 'opened', id: 1, number: 1, replay: 0 })})`);
       await page.until('fixture.launchSession.workspace.terminal.controlsReady', 'terminal attached');
     }
   };
@@ -154,7 +154,7 @@ test('the session panel browses sections and opens the selected item', { timeout
       await click('.session-section .view-row button');
       await opened('terminal');
       await page.until(`fixture.launchFrames.some(({ message }) => message.t === 'open' && message.id === 1)`, 'chosen terminal');
-      await page.eval("fixture.launchTerminalMessage({ t: 'opened', id: 1 }); fixture.launchTerminalOutput('ready')");
+      await page.eval("fixture.launchTerminalMessage({ t: 'opened', id: 1, number: 1 }); fixture.launchTerminalOutput('ready')");
       await page.until('fixture.launchSession.workspace.terminal.controlsReady', 'selected terminal attached');
       await click('[data-session-view]');
       assert.equal(await count(`.session-section button[aria-label^="${tText('terminal.current')} · "]:disabled`), 1);
@@ -256,7 +256,7 @@ test('terminal opening deadlines recover an existing terminal and leave timed-ou
   const title = () => page.eval(`document.querySelector(${lit(notice + ' .terminal-opening-body > span')})?.textContent`);
   const message = (frame) => page.eval(`fixture.launchTerminalMessage(${lit(frame)})`);
   const attach = async (id) => {
-    await message({ t: 'opened', id });
+    await message({ t: 'opened', id, number: id });
     await waitFor(terminal + '.controlsReady', 'terminal rendered');
   };
   const start = async ({ connecting = false, rows = [{ id: 7 }] } = {}) => {
@@ -279,7 +279,7 @@ test('terminal opening deadlines recover an existing terminal and leave timed-ou
     assert.equal(await title(), tText('terminal.openRetrying'));
     assert.equal(await page.eval('abandonedChannel.readyState'), 'closed');
     assert.deepEqual((await openings()).map(({ id, take }) => [id, take]), [[7, undefined], [7, undefined]]);
-    await page.eval(`lateOpen({ data: ${lit(lit({ t: 'opened', id: 99 }))} })`);
+    await page.eval(`lateOpen({ data: ${lit(lit({ t: 'opened', id: 99, number: 99 }))} })`);
     assert.equal(await page.eval(terminal + '.stream.phase'), 'opening');
     await attach(7);
     assert.equal(await expiry(), false);
@@ -364,7 +364,7 @@ test('list switching shows progress immediately and rows stay in their folder se
   const button = '[data-session-view]';
   const open = (id) => `fixture.launchFrames.some(({ message }) => message.t === 'open' && message.id === ${lit(id)})`;
   const receive = (message) => page.eval(`fixture.launchTerminalMessage(${lit(message)})`);
-  const received = (id) => receive({ t: 'opened', id, replay: 0 });
+  const received = (id) => receive({ t: 'opened', id, number: id, replay: 0 });
   await page.eval(`fixture.launchFromDetail(${lit([{ id: 2 }, { id: 7 }])})`);
   await page.until(`document.querySelectorAll(${lit(row)}).length === 2`, 'initial terminal chooser');
   await page.eval(`document.querySelector(${lit(row + ' > button')}).click()`);
@@ -597,7 +597,7 @@ test('the terminal picker confirms and closes only terminals offered by the host
   const dialog = '#dialog-root [role="dialog"]';
   const rows = [
     { id: 1, attached: true, closable: true },
-    { id: 2, attached: false, left: 2, closable: true },
+    { id: 9, number: 2, attached: false, left: 2, closable: true },
     { id: 3, attached: true, closable: false },
     { id: 4, attached: true, here: true, closable: false },
     { id: 5, attached: true, closable: false },
@@ -630,22 +630,22 @@ test('the terminal picker confirms and closes only terminals offered by the host
     await press(`${dialog} button.danger`);
   };
   await confirm(2);
-  assert.deepEqual(await page.eval('fixture.control'), [{ t: 'end-terminal', id: 2 }]);
-  await message({ t: 'end-terminal-result', id: 2, ok: false });
+  assert.deepEqual(await page.eval('fixture.control'), [{ t: 'end-terminal', id: 9 }]);
+  await message({ t: 'end-terminal-result', id: 9, ok: false });
   assert.equal(await page.eval(`document.querySelector(${lit(close(2))}).disabled`), false);
   assert.equal(await page.eval("document.querySelector('.stack').textContent.includes('Could not close #2.')"), true);
 
   await confirm(2);
-  await message({ t: 'end-terminal-result', id: 2, ok: true });
+  await message({ t: 'end-terminal-result', id: 9, ok: true });
   assert.equal(await page.eval(`!!document.querySelector(${lit(close(2))})`), true);
-  await list(2, rows.filter(({ id }) => id !== 2));
+  await list(2, rows.filter(({ id }) => id !== 9));
   assert.equal(await page.eval("[...document.querySelectorAll('.view-row .text')].some((row) => row.textContent.startsWith('#2'))"), false);
   assert.equal(await page.eval('fixture.endReason'), null);
 
   await confirm(1);
   await message({ t: 'end-terminal-result', id: 1, ok: true });
   await page.eval(`fixture.receive(${lit({ t: 'closed' })})`);
-  await list(3, rows.filter(({ id }) => id > 2));
+  await list(3, rows.filter(({ id }) => id !== 1 && id !== 9));
   assert.equal(await page.eval("document.querySelector('[data-session-target=terminal]').getAttribute('aria-selected')"), 'true');
   assert.equal(await page.eval("document.querySelectorAll('.view-panel .view-row').length"), 4);
   assert.equal(await page.eval("!!document.querySelector('.view-panel button[aria-label=\"Close #1\"]')"), false);
@@ -675,7 +675,7 @@ test('closing the last terminal keeps the unified session in the empty chooser',
   await page.until("!!document.querySelector('.view-panel .view-row button')", 'initial chooser');
   await press('.view-panel .view-row button');
   await page.until(sentOpen('message.id === 1'), 'terminal 1 opening');
-  await terminal({ t: 'opened', id: 1 });
+  await terminal({ t: 'opened', id: 1, number: 1 });
   await host(terminalList(1, rows));
   await press('[data-session-view]');
   await press('.view-panel .view-row button[aria-label="Close #1"]');
@@ -688,7 +688,7 @@ test('closing the last terminal keeps the unified session in the empty chooser',
 
   await press(actions + ':first-child');
   await page.until(sentOpen('message.new'), 'new terminal opened from the chooser');
-  await terminal({ t: 'opened', id: 2 });
+  await terminal({ t: 'opened', id: 2, number: 2 });
   await host(terminalList(3, [{ ...rows[0], id: 2 }]));
   await terminal({ t: 'closed' }); // The controller did not request this close.
   await empty();
@@ -918,7 +918,7 @@ test('the controller clears unseen output after the terminal is shown', { timeou
   await page.until(`!!document.querySelector(${lit(picker + ' .view-row img[src$="/claude-code.svg"]')})`, 'idle program icon');
   await page.eval(`document.querySelector(${lit(button)}).click()`);
   await page.until("fixture.launchFrames.some(({ message }) => message.t === 'open' && message.id === 7)", 'terminal 7 opening');
-  await page.eval(`fixture.launchTerminalMessage(${lit({ t: 'opened', id: 7, replay: 0 })})`);
+  await page.eval(`fixture.launchTerminalMessage(${lit({ t: 'opened', id: 7, number: 7, replay: 0 })})`);
   await page.until('fixture.launchSession.workspace.terminal.controlsReady', 'terminal 7 visible');
   const lastShown = () => page.eval("JSON.parse(localStorage.getItem('deskway.terminalLastShown.fixture'))[7]");
   assert.equal(await lastShown(), output);

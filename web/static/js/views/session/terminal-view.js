@@ -62,11 +62,11 @@ export class TerminalView extends TouchTerminal {
           this.revealOutput(this.attachment, anchor);
         },
         drain: (done) => this.drainOutput(done),
-        taken: (id) => {
+        taken: (number) => {
           this.useTouch(false);
           this.emulator?.dispose();
           this.emulator = this.fitter = null;
-          taken?.(id);
+          taken?.(number);
         },
         ended: (id) => {
           this.closeTerminalTools();
@@ -106,7 +106,7 @@ export class TerminalView extends TouchTerminal {
   keyboardSink() { return terminalKeyboardSink(this); }
 
   get stream() { return this.attachment.channel; }
-  get selection() { return this.attachment.selection; }
+  get selection() { return this.attachment.wire; }
   get switching() { return this.attachment.switching; }
   get status() { return this.notices.status; }
   get controlsReady() { return this.revealed && this.attachment.running; }

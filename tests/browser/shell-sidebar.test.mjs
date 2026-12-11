@@ -897,7 +897,7 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   const seen = () => page.eval(`document.querySelector(${lit(progress)}).dataset.tone`);
   assert.equal(await seen(), 'accent');
   await page.eval(`terminalConnected(${lit(secondLink)})`);
-  for (const frame of [{ t: 'bound', id: 2 }, { t: 'attach-ready', id: 2 }, { t: 'opened', id: 2, replay: 5 }]) {
+  for (const frame of [{ t: 'bound', id: 2, number: 2 }, { t: 'attach-ready', id: 2 }, { t: 'opened', id: 2, number: 2, replay: 5 }]) {
     await page.eval(`terminalMessage(${lit(secondLink)}, false, ${lit(lit(frame))})`);
   }
   assert.equal(await seen(), 'accent');

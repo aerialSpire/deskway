@@ -20,9 +20,9 @@ test('host pane shows replay progress and keeps focus through the last draw', { 
     const link = await page.eval(source);
     const reply = (frame) => page.eval(`terminalMessage(${lit(link)}, false, ${lit(lit(frame))})`);
     await page.eval(`terminalConnected(${lit(link)})`);
-    await reply({ t: 'bound', id: 1, shell: 'PowerShell' });
+    await reply({ t: 'bound', id: 1, number: 1, shell: 'PowerShell' });
     await reply({ t: 'attach-ready', id: 1 });
-    await reply({ t: 'opened', id: 1, replay: 128 * 1024 });
+    await reply({ t: 'opened', id: 1, number: 1, replay: 128 * 1024 });
     await click(page, await centre(page, emulator));
     await assertTypingFocus(page, hostTerminalTyping);
     const bytes = Buffer.from('Build output\r\n'.repeat(4096).slice(0, 3 * TERMINAL_FRAME));
@@ -70,14 +70,14 @@ test('a new host terminal finishes before its delayed opening card is visible', 
   assert.deepEqual(await page.eval(`(async () => {
     const { id } = bridge.find(({ cmd }) => cmd === 'connect');
     await terminalConnected(id);
-    terminalMessage(id, false, ${lit(lit({ t: 'bound', id: 1 }))});
+    terminalMessage(id, false, ${lit(lit({ t: 'bound', id: 1, number: 1 }))});
     const card = document.querySelector('.terminal-opening');
     const animation = card?.getAnimations().find(({ animationName }) => animationName === 'terminal-opening-in');
     animation?.pause();
     if (animation) animation.currentTime = 0;
     const opacity = card && getComputedStyle(card).opacity;
     const { delay, duration } = animation?.effect.getTiming() ?? {};
-    terminalMessage(id, false, ${lit(lit({ t: 'opened', id: 1, replay: 0 }))});
+    terminalMessage(id, false, ${lit(lit({ t: 'opened', id: 1, number: 1, replay: 0 }))});
     return [opacity, delay > 0, duration, !!document.querySelector('.terminal-opening')];
   })()`), ['0', true, 0, false]);
   assert.deepEqual(page.errors, []);
@@ -248,11 +248,11 @@ test('host pane errors stay in the pane and support retry and close', { timeout:
   assert.notEqual(retried, startFailed);
   await connected(retried);
   assert.equal((await lastRequest(retried)).id, null);
-  await message(retried, { t: 'bound', id: 2 });
+  await message(retried, { t: 'bound', id: 2, number: 2 });
   assert.equal(await text(), lang['terminal.start_failed']);
   assert.equal(await heading(), lang['terminal.numbered'].replace('{id}', '2'));
   assert.deepEqual(await savedTrees(), ['1', '2']);
-  await message(retried, { t: 'opened', id: 2, replay: 0 });
+  await message(retried, { t: 'opened', id: 2, number: 2, replay: 0 });
   assert.equal(await page.eval('!!document.querySelector(' + lit(notice) + ')'), false);
   await page.eval('setTerminalStatus(' + lit([...rows, { id: 2, attached: true, here: true, group: homeGroup.id }]) +
     ", false, 'epoch', " + lit(groups) + ')');
@@ -271,7 +271,7 @@ test('host pane errors stay in the pane and support retry and close', { timeout:
   link = retried;
   await message(link, { t: 'attach-ready' });
   assert.equal((await lastRequest(link)).id, 2);
-  await message(link, { t: 'opened', id: 2, replay: 0 });
+  await message(link, { t: 'opened', id: 2, number: 2, replay: 0 });
   assert.equal(await page.eval('!!document.querySelector(' + lit(notice) + ')'), false);
   await failClose(link);
   await click(close);
@@ -298,8 +298,8 @@ test('a host pane waits for its last write before handling a dropped link', { ti
   await connect(id);
   assert.equal((await bind(id)).id, null);
   assert.equal((await bind(id)).group, group.id);
-  await reply(id, { t: 'bound', id: 7 });
-  await reply(id, { t: 'opened', id: 7 });
+  await reply(id, { t: 'bound', id: 7, number: 7 });
+  await reply(id, { t: 'opened', id: 7, number: 7 });
   await page.eval(`(async () => {
     const { Terminal } = await import('./vendor/xterm.mjs');
     const write = Terminal.prototype.write;
@@ -323,9 +323,9 @@ test('a host pane waits for its last write before handling a dropped link', { ti
   const request = await bind(retried);
   assert.equal(request.id, 7);
   assert.equal(Object.hasOwn(request, 'group'), false);
-  await reply(retried, { t: 'bound', id: 7 });
+  await reply(retried, { t: 'bound', id: 7, number: 7 });
   await reply(retried, { t: 'attach-ready' });
-  await reply(retried, { t: 'opened', id: 7 });
+  await reply(retried, { t: 'opened', id: 7, number: 7 });
   assert.equal(await page.eval(`!!document.querySelector(${lit(notice)})`), false);
   assert.deepEqual(page.errors, []);
 });
@@ -592,10 +592,10 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
     const bound = async (id) => {
       const link = await openLink();
       await connected(link);
-      await say(link, { t: 'bound', id });
+      await say(link, { t: 'bound', id, number: id });
       await status(...Array.from({ length: id }, (_, i) => i + 1));
       await say(link, { t: 'attach-ready', id });
-      await say(link, { t: 'opened', id, replay: 0 });
+      await say(link, { t: 'opened', id, number: id, replay: 0 });
       return link;
     };
     const menuItem = (index) => terminalMenu + ' > button:nth-of-type(' + index + ')';
@@ -751,9 +751,9 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
     const link = await openLink();
     await connected(link);
     const say = (frame) => page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify(frame))})`);
-    await say({ t: 'bound', id: 1, shell: 'Git Bash' });
+    await say({ t: 'bound', id: 1, number: 1, shell: 'Git Bash' });
     await say({ t: 'attach-ready', id: 1 });
-    await say({ t: 'opened', id: 1 });
+    await say({ t: 'opened', id: 1, number: 1 });
     await observeContextMenu();
 
     const title = '.pane-title';
@@ -1100,10 +1100,10 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
     await evalClick('add');
     const first = await openLink();
     await page.eval(`terminalConnected(${lit(first)})`);
-    await say(first, { t: 'bound', id: 1, shell: 'Git Bash' });
+    await say(first, { t: 'bound', id: 1, number: 1, shell: 'Git Bash' });
     await status(1);
     await say(first, { t: 'attach-ready', id: 1 });
-    await say(first, { t: 'opened', id: 1, replay: 0 });
+    await say(first, { t: 'opened', id: 1, number: 1, replay: 0 });
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#panes .pane-label')})].map((label) =>
       [label.hidden, label.querySelector('.pane-number').textContent, label.querySelector(${lit('.btn.inline')}).hidden])`), [[false, '#1', false]]);
     await tabsSettled();
@@ -1154,10 +1154,10 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
     const second = await openLink();
     assert.notEqual(second, first);
     await connected(second);
-    await say(second, { t: 'bound', id: 2 });
+    await say(second, { t: 'bound', id: 2, number: 2 });
     await status(1, 2);
     await say(second, { t: 'attach-ready', id: 2 });
-    await say(second, { t: 'opened', id: 2 });
+    await say(second, { t: 'opened', id: 2, number: 2 });
     const focused = () => page.eval(`document.querySelector('.pane.focused .pane-label .pane-number').textContent`);
     assert.equal(await focused(), '#2');
     await page.metrics(520, 480, false);

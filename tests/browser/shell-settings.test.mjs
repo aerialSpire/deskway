@@ -45,7 +45,7 @@ test('Native Shell settings', { timeout: 90000 }, async (t) => {
   const { page, loadSettings, evalClick, controls, mouseClick, press, key, button, menu, shown, watchSettingsClose, shownValue, saved, openLink, controlRequests, controlId, shells, snapshot, reply, connected, choose, rows, status } = await hostWindow(t);
   const bindTerminal = async (link, id) => {
     await connected(link);
-    for (const message of [{ t: 'bound', id, shell: 'Git Bash' }, { t: 'attach-ready', id }, { t: 'opened', id, replay: 0 }]) {
+    for (const message of [{ t: 'bound', id, number: id, shell: 'Git Bash' }, { t: 'attach-ready', id }, { t: 'opened', id, number: id, replay: 0 }]) {
       await page.eval(`terminalMessage(${lit(link)}, false, ${lit(lit(message))})`);
     }
     return link;

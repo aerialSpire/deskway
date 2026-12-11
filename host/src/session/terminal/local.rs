@@ -237,7 +237,7 @@ pub(crate) fn connect(lease: Lease) -> io::Result<Connection> {
                             bound = terminal.attachment.as_ref().map(|key| key.terminal);
                         }
                         if let Some(id) = bound {
-                            event = Some(PaneEvent::Bound { id, shell: lease.shell_name(id) });
+                            event = lease.pane_bound(id);
                             continue;
                         }
                     }
@@ -370,6 +370,7 @@ mod tests {
         let opened = receive();
         assert_eq!(opened["t"], "opened");
         assert_eq!(opened["id"], id);
+        assert_eq!(opened["number"], 1);
         assert!(!pane.closed());
     }
 
