@@ -52,7 +52,7 @@ export function labelLayoutSwitch(button, layout) {
   button.title = label;
 }
 
-export const fold = (el, folded) => el?.toggleAttribute('data-folded', folded);
+export const fold = (el, folded) => el?.toggleAttribute('data-no-room', folded);
 
 // The row includes its own minimum drag space and is constrained by the available caption area.
 // Measure real controls in order, with the same fonts and state the person sees.

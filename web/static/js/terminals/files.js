@@ -3,7 +3,7 @@ import { byId, h, svg } from '../dom.js';
 import { ICONS } from '../ui/controls.js';
 import { t } from '../i18n.js';
 import { dragDivider } from '../ui/split-divider.js';
-import { pageBar } from '../ui/page-bar.js';
+import { barBack, pageBar } from '../ui/page-bar.js';
 import { computerTag, labelComputerTag } from './picker.js';
 import { fileTransferView } from '../views/session/transfer-list.js';
 import { FilesView } from '../views/session/files-view.js';
@@ -19,8 +19,8 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
     divider, content);
   const cardHead = h('header', { class: 'pane-label' },
     h('span', { class: 'sidebar-app-icon', 'aria-hidden': 'true' }, svg(ICONS.folder)),
-    h('span', { class: 'pane-identity' }, h('span', { class: 'pane-title' }, t('files.label'))));
-  const pageHead = pageBar({ title: t('files.label') });
+    h('span', { class: 'pane-identity' }, h('span', { class: 'pane-title' }, t('files.label'))), close);
+  const pageHead = pageBar({ leading: barBack(hide, { label: t('common.close'), icon: ICONS.close }), title: t('files.label') });
   layoutChanged();
   byId('pane-area').append(panel);
   const stack = h('div', { class: 'stack shell-notes' });
@@ -46,10 +46,10 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
     const on = isPortrait();
     if (on) delete panel.dataset.surface;
     else panel.dataset.surface = 'dark';
-    close.className = on ? 'btn text icon plain' : 'btn on-dark icon inline';
     (on ? cardHead : pageHead).remove();
     const head = on ? pageHead : cardHead;
-    head.append(tag, close);
+    if (on) head.append(tag);
+    else close.before(tag);
     content.before(head);
   }
 

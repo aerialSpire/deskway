@@ -364,6 +364,24 @@ test('the portrait switcher orders terminals by selection and opens a terminal i
   assert.deepEqual(page.errors, []);
 });
 
+test('portrait takes compact sizes with a mouse and full ones with a finger, and leads back to landscape', { timeout: 60000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  const sizes = () => page.eval(`['.terminal-portrait-home .page-bar', '.terminal-portrait-group', '.terminal-portrait-controls .btn']
+    .map((selector) => document.querySelector(selector).offsetHeight)`);
+  for (const [finger, expected] of [[true, [56, 44, 44]], [false, [40, 32, 32]]]) {
+    await page.metrics(560, 900, finger);
+    await loadTerminalTool('en', { portrait: finger });
+    await page.until(visible('.terminal-portrait-row'), 'portrait home');
+    assert.deepEqual(await sizes(), expected);
+  }
+  assert.equal(await page.clickText('.terminal-portrait-row .list-row', 'Build'), true);
+  await page.until(visible('.terminal-portrait-title.shown'), 'terminal title');
+  await activate(page, '.terminal-portrait-title [aria-label="Terminal actions"]');
+  assert.equal(await page.clickText('.terminal-portrait-title .menu-item', 'Switch to landscape layout'), true);
+  await page.until("document.querySelector('.terminal-tool').dataset.layout === 'landscape'", 'landscape again');
+  assert.deepEqual(page.errors, []);
+});
+
 test('the portrait switcher fits the browser and installed title bars at 360 px', { timeout: 90000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   for (const lang of LANGS) for (const installed of [false, true]) {

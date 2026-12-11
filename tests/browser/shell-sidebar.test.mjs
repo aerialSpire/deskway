@@ -1072,7 +1072,7 @@ test('the host sidebar cycles group and status views and keeps the compact contr
   assert.ok(paletteAndLayout.paneShadow.startsWith(paletteAndLayout.itemShadow));
   assert.equal(paletteAndLayout.paneHeadingFill, paletteAndLayout.paneFill);
   assert.equal(paletteAndLayout.paneHeadingLine, '0px');
-  assert.deepEqual(paletteAndLayout.paneTypography, ['12px', '500', '0px 1px']);
+  assert.deepEqual(paletteAndLayout.paneTypography, ['12px', '500', 'none']);
   assert.equal(paletteAndLayout.paneIcon, parseFloat(paletteAndLayout.paneTypography[0]) + 2);
   assert.equal(paletteAndLayout.radii[0], '10px');
   assert.equal(new Set(paletteAndLayout.radii).size, 1);
@@ -1345,20 +1345,16 @@ test('the Shell follows system appearance and keeps the add-group action outside
     const form = $('settings-fields');
     const closeRow = $('confirm-close-row');
     const size = $('sample').parentElement;
-    const separator = document.querySelector('.settings-column-divider');
+    const groups = [...form.querySelectorAll('.list')];
     const picker = $('sidebar-mode-label').parentElement;
     const density = $('sidebar-single-line').parentElement;
     const collapse = $('sidebar-collapse').parentElement;
-    return [themeRow === form.firstElementChild, themeRow.nextElementSibling.contains($('shell-label')),
-      $('theme-label-value').textContent, size.contains($('text-size-label')), size.nextElementSibling === closeRow,
-      getComputedStyle($('text-size-label').parentElement).borderBottomWidth, getComputedStyle(size).borderBottomWidth,
-      getComputedStyle(closeRow).borderBottomWidth, picker.nextElementSibling === density && density.nextElementSibling === collapse
-        && collapse === form.lastElementChild, getComputedStyle(form).overflowY,
-      getComputedStyle(form).overflowX, form.scrollWidth <= form.clientWidth,
-      separator.getBoundingClientRect().left - form.getBoundingClientRect().right,
-      getComputedStyle(separator).borderInlineStartWidth,
+    return [groups[0].contains(themeRow), $('shell-label').parentElement.nextElementSibling === closeRow && groups[1].contains(closeRow),
+      $('theme-label-value').textContent, size.contains($('text-size-label')) && size === groups[2].lastElementChild,
+      picker.nextElementSibling === density && density.nextElementSibling === collapse && collapse === groups[3].lastElementChild,
+      getComputedStyle(form).overflowY, form.scrollWidth <= form.clientWidth,
       $('confirm-terminal-close').matches('.switch[role="switch"][aria-checked="true"]')];
-  })()`), [true, true, 'Follow system', true, true, '0px', '1px', '1px', true, 'auto', 'hidden', true, 4, '1px', true]);
+  })()`), [true, true, 'Follow system', true, true, 'auto', true, true]);
   await page.eval(`$('theme-label-value').closest('button').click();
     [...$('theme-label').parentElement.querySelectorAll('.menu-item')].find(button => button.textContent === 'Light').click();`);
   assert.deepEqual(await page.eval("bridge.findLast(({ cmd }) => cmd === 'appearance')"), { cmd: 'appearance', mode: 'light' });

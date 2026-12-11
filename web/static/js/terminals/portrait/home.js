@@ -3,7 +3,7 @@ import { singleWindowApp } from '../../env.js';
 import { computerIcon, emptyState, ICONS, listRow, spinner } from '../../ui/controls.js';
 import { agoText, t } from '../../i18n.js';
 import { keyedViews, setAttr, setText, syncChildLists } from '../../ui/dom-update.js';
-import { pageBar } from '../../ui/page-bar.js';
+import { barBack, pageBar } from '../../ui/page-bar.js';
 import { noteButton } from '../../ui/progress.js';
 import { iconOf, terminalAppIcon, terminalTitle } from '../../ui/terminal/shell/card.js';
 import { groupActions, terminalStatus, toggleFold } from '../../ui/terminal/terminal-groups.js';
@@ -13,7 +13,7 @@ import { dropdown, menuSeparator } from '../../ui/menu.js';
 import { holdToOpen } from '../../ui/hold-menu.js';
 import { computerState } from '../picker.js';
 import { portraitSections } from './model.js';
-import { backButton, button } from '../../ui/terminal/portrait/controls.js';
+import { button } from '../../ui/terminal/portrait/controls.js';
 
 const menuOptions = { floating: 'top-layer', className: 'menu-scroll terminal-portrait-menu', keyboard: true };
 const stateLabel = (state) => t('terminal.groupStatus.' + state);
@@ -22,7 +22,7 @@ export function portraitHome({ source, folded, save, back, settings, layoutSwitc
   const scroll = h('div', { class: 'terminal-portrait-scroll thin-scrollbar' });
   const search = h('input', { type: 'search', class: 'input', 'aria-label': t('terminal.portrait.search'),
     placeholder: t('terminal.portrait.search'), hidden: true, oninput: () => refresh() });
-  const leading = backButton(back);
+  const leading = barBack(back);
   const head = pageBar({ leading, title: t('terminal.label') });
   const filterButton = button(ICONS.filter, t('terminal.portrait.filter'), undefined, { class: 'capsule' });
   const activityButton = button(ICONS.activity, t('terminal.portrait.activity'), () => activityChanged(!activity), { class: 'capsule' });
