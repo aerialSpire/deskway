@@ -162,8 +162,9 @@ fn run_host(
     // person's workspace is the user worker's.
     // As the service, the admin worker too, while it runs (`worker::Kind::Admin`); by hand, this
     // process is all there is, and its own rights decide (`platform::start_program`).
+    use crate::platform::workspace::ConsoleVerifier;
     type Workspace = Arc<dyn crate::workspace::Workspace>;
-    let (workspace, admin, browser, terminal_user, panel_presence): (Workspace, Option<Workspace>, _, PanelUser, _) = if dev {
+    let (workspace, admin, (browser, workspace_verifier), terminal_user, panel_presence): (Workspace, Option<Workspace>, _, PanelUser, _) = if dev {
         let lock = std::env::var_os("DESKWAY_TEST_WORKSPACE_LOCK").map(std::path::PathBuf::from);
         if lock.is_none() {
             crate::platform::workspace::sweep_user_files();
@@ -172,7 +173,9 @@ fn run_host(
         let browser = crate::platform::workspace::browser(lock, powershell_init);
         let state = browser.state.clone();
         let own = ipc::WorkspaceIdentity::own()?;
-        (Arc::new(crate::workspace::Local::default()), None, browser,
+        let (local_state, local_identity) = (state.clone(), own.clone());
+        let verifier = ConsoleVerifier::new(move || (local_state(), Some(local_identity.clone())));
+        (Arc::new(crate::workspace::Local::default()), None, (browser, verifier),
             Box::new(move |panel| own.matches(panel).then(|| state().user).flatten()), None)
     } else {
         use super::worker::Kind;
@@ -183,13 +186,15 @@ fn run_host(
         serve_worker(admin.clone(), Kind::Admin)?;
         let browser = user.browser();
         let terminals = user.clone();
+        let worker = user.clone();
+        let verifier = ConsoleVerifier::new(move || worker.snapshot());
         let (state, identity) = user.snapshot();
         let presence = signal::PanelPresence {
             identity,
             panels,
             console_session: || unsafe { windows::Win32::System::RemoteDesktop::WTSGetActiveConsoleSessionId() },
         };
-        (user, Some(admin), browser, Box::new(move |panel| terminals.terminal_user(panel)), Some((state, presence)))
+        (user, Some(admin), (browser, verifier), Box::new(move |panel| terminals.terminal_user(panel)), Some((state, presence)))
     };
     let _watch = if dev {
         Some(crate::platform::workspace::WorkspaceWatch::start(browser.state.clone(), move |state| {
@@ -202,7 +207,7 @@ fn run_host(
     let desktop = Some(signal::DesktopParams { features: crate::platform::DESKTOP, platform, events: platform_events, can_host: Box::new(|| true) });
     let local_terminals = LocalSlot::default();
     *PANELS.terminals.lock().unwrap() = Some(PanelTerminals { local: local_terminals.clone(), user: terminal_user });
-    let params = signal::Params { cfg, view_only, desktop, browser: Some(browser), notify: Box::new(|st| PANELS.status(st)), local_terminals, settings, workspace, admin, panel_presence };
+    let params = signal::Params { cfg, view_only, desktop, browser: Some(browser), notify: Box::new(|st| PANELS.status(st)), local_terminals, settings, workspace, admin, panel_presence, workspace_verifier };
     if !STOPPING.load(Ordering::Acquire) {
         if let Err(error) = signal::run(params, control_rx) {
             eprintln!("host stopped: {error:#}");

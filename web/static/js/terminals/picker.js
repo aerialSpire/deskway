@@ -4,11 +4,18 @@ import { t } from '../i18n.js';
 import { iconOf, terminalAppIcon, terminalNumber, terminalTitle } from '../ui/terminal/shell/card.js';
 import { terminalStatus } from '../ui/terminal/terminal-groups.js';
 import { dropdown } from '../ui/menu.js';
+import { offerMessage } from '../views/offer-message.js';
 
-export const computerState = ({ state }) => t({
-  connecting: 'common.loading', reconnecting: 'session.reconnecting', locked: 'workspace.locked',
-  offline: 'status.offline', unavailable: 'terminal.computerUnavailable',
-}[state] ?? 'status.online');
+export function computerState({ state, reason }) {
+  if (state === 'update' || state === 'unavailable') {
+    const message = offerMessage({ reason: state === 'update' ? 'old' : reason }, { view: 'terminal', t });
+    return (state === 'update' ? message?.title : message?.text ?? message?.title) ?? t('terminal.computerUnavailable');
+  }
+  return t({
+    connecting: 'common.loading', reconnecting: 'session.reconnecting', locked: 'workspace.locked',
+    offline: 'status.offline',
+  }[state] ?? 'status.online');
+}
 
 export const computerTag = () => h('span', { class: 'tag terminal-shell-tag pane-computer' });
 export function labelComputerTag(tag, computer) {
@@ -18,7 +25,7 @@ export function labelComputerTag(tag, computer) {
   tag.replaceChildren(svg(computerIcon(computer)), h('bdi', {}, name));
 }
 
-export function computerPicker({ source, scope, focused, choose, select, target, start, lastShown }) {
+export function computerPicker({ source, scope, focused, choose, select, canOpen, start, lastShown }) {
   const name = h('span', { class: 'tip-text' });
   const glyph = h('span', { class: 'shell-picker-icon' });
   const dot = h('span', { class: 'dot warn', 'aria-hidden': 'true', hidden: true });
@@ -33,7 +40,6 @@ export function computerPicker({ source, scope, focused, choose, select, target,
     const current = scope();
     const all = t('terminal.allComputers');
     const rows = source.rows;
-    const destination = computers.find(({ id }) => id === target());
     return [filter, matches(all) ? item(all, () => choose(null), { leading: svg(computerIcon()), checked: current == null }) : null,
       ...computers.flatMap((computer) => {
         const own = rows.filter((row) => row.computer === computer.id).map((row) => ({
@@ -57,9 +63,8 @@ export function computerPicker({ source, scope, focused, choose, select, target,
         });
         return [header, ...terminals];
       }),
-      separator(), item(t('terminal.window_new'), () => start(destination.id), {
-        leading: svg(ICONS.plusThin), disabled: !destination,
-        hint: destination && h('small', { class: 'menu-hint' }, destination.name),
+      separator(), item(t('terminal.window_new'), start, {
+        leading: svg(ICONS.plusThin), disabled: !canOpen(),
       }),
     ];
   }, { floating: 'top-layer', keyboard: true, compact: true, align: 'start', className: 'menu-scroll shell-picker-menu' });
@@ -93,7 +98,7 @@ export function computerPicker({ source, scope, focused, choose, select, target,
     menu.open();
   });
 
-  return { el: menu.el, refresh() {
+  return { el: menu.el, open: menu.open, refresh() {
     const computer = source.computers.find(({ id }) => id === scope());
     const icon = computerIcon(computer);
     if (lastIcon !== icon) { glyph.replaceChildren(svg(icon), dot); lastIcon = icon; }

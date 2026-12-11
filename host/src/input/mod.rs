@@ -306,9 +306,8 @@ pub fn labels(mut translate: impl FnMut(&Key, &Mods) -> Option<Typed>) -> (Label
 
 // ---- the injector ----
 
-/// Whose input it is: the person's session on the desk seat, or the AI client's on the AI seat
-/// (docs/architecture.md, "Input apart per session"). Both reach the computer; each keeps
-/// what it holds and the display its moves refer to.
+/// Who sends the input. The AI callers share one hand because the MCP layer serializes
+/// their actions. Each hand keeps its held keys and buttons and its display.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Hand {
     Person,

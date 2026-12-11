@@ -45,7 +45,7 @@ test('Native Shell settings', { timeout: 90000 }, async (t) => {
   const { page, loadSettings, evalClick, controls, mouseClick, press, key, button, menu, shown, watchSettingsClose, shownValue, saved, openLink, controlRequests, controlId, shells, snapshot, reply, connected, choose, rows, status } = await hostWindow(t);
   const bindTerminal = async (link, id) => {
     await connected(link);
-    for (const message of [{ t: 'bound', id, shell: 'Git Bash' }, { t: 'attach-ready', id }, { t: 'opened', id, replay: 0 }]) {
+    for (const message of [{ t: 'bound', id, number: id, shell: 'Git Bash' }, { t: 'attach-ready', id }, { t: 'opened', id, number: id, replay: 0 }]) {
       await page.eval(`terminalMessage(${lit(link)}, false, ${lit(lit(message))})`);
     }
     return link;
@@ -62,6 +62,7 @@ test('Native Shell settings', { timeout: 90000 }, async (t) => {
     for (const dismiss of ['Enter', 'Escape']) {
       await mouseClick('#gear');
       await assertTypingFocus(page, '#settings');
+      assert.equal(await page.eval("!!document.querySelector('[data-shortcut-action=find_terminal]')"), false);
       await page.eval("document.querySelector('#shortcuts [data-shortcut-action=right]').scrollIntoView({ block: 'nearest' })");
       await mouseClick('#shortcuts [data-shortcut-action=right]');
       await assertTypingFocus(page, '#settings');
@@ -74,7 +75,7 @@ test('Native Shell settings', { timeout: 90000 }, async (t) => {
       await press('ShiftLeft', true);
       await key('Tab');
       await press('ShiftLeft', false);
-      assert.equal((await saved()).bindings.right, 'Shift+Tab');
+      assert.deepEqual((await saved()).shortcuts, { right: 'Shift+Tab' });
       await watchSettingsClose();
       await key(dismiss);
       assert.equal(await page.eval("document.getElementById('settings').open"), false);
@@ -252,7 +253,7 @@ test('Native Shell settings', { timeout: 90000 }, async (t) => {
     await loadSettings('en', 640, 480);
     const close = () => page.eval(`new Promise((resolve) => {
       document.getElementById(${lit('settings')}).addEventListener(${lit('close')}, () => resolve(true), { once: true });
-      document.getElementById(${lit('settings-close')}).click();
+      document.querySelector(${lit('#settings .dialog-close')}).click();
     })`);
     await evalClick('gear');
     const read = await controlId();
@@ -366,7 +367,7 @@ test('Native Shell settings', { timeout: 90000 }, async (t) => {
         const dialog = document.querySelector('#settings');
         const rect = dialog.getBoundingClientRect();
         const list = document.querySelector('#shortcuts');
-        const close = document.querySelector('#settings-close').getBoundingClientRect();
+        const close = document.querySelector('#settings .dialog-close').getBoundingClientRect();
         return {
           width: rect.width, margins: [rect.left, rect.top, innerWidth - rect.right, innerHeight - rect.bottom],
           overflow: [dialog.scrollWidth - dialog.clientWidth, list.scrollWidth - list.clientWidth],
@@ -382,6 +383,15 @@ test('Native Shell settings', { timeout: 90000 }, async (t) => {
           }),
         };
       })()`);
+      const numbered = await page.eval(`[...document.querySelectorAll('#shortcuts [data-shortcut-action^="terminal_"]')]
+        .map((button) => [button.dataset.shortcutAction, button.ariaLabel, button.textContent])`);
+      const texts = HOST_TEXTS[lang];
+      assert.deepEqual(numbered.map(([action]) => action), [...Array.from({ length: 8 }, (_, i) => 'terminal_' + (i + 1)), 'terminal_last']);
+      assert.deepEqual(numbered.map(([, label], i) => label),
+        [...Array.from({ length: 8 }, (_, i) => texts['terminal.terminal_number'].replace('{number}', String(i + 1))),
+          texts['terminal.terminal_last']]);
+      assert.deepEqual(numbered.map(([, , chord], i) => chord),
+        Array.from({ length: 9 }, (_, i) => 'Ctrl+Shift+' + (i + 1)));
       assert.equal(geometry.width, Math.min(810, width - 32), lang);
       assert.ok(geometry.margins.every((margin) => margin >= 7), `${lang} ${width} × ${height}: ${geometry.margins}`);
       assert.deepEqual(geometry.overflow, [0, 0], lang);

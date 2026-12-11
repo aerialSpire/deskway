@@ -282,7 +282,7 @@ func (s *Store) DevicesFor(user string) []proto.Device {
 		if d.Owner == user {
 			dev := proto.Device{ID: id, Name: d.Name, OS: d.OS, LastSeen: d.LastSeen, Tools: d.Tools, Version: d.Version, App: d.App, KeyStatus: d.KeyStatus}
 			if d.SwitchCounter > 0 {
-				dev.AI = &proto.AiView{State: proto.AIOff, Admin: d.SwitchAdmin, TS: int64(d.SwitchCounter)}
+				dev.AI = &proto.AiView{State: proto.AIOff, Admin: d.SwitchAdmin, TS: int64(d.SwitchCounter), Sessions: []proto.AiSession{}}
 				if d.SwitchAllow {
 					dev.AI.State = proto.AIOn
 				}

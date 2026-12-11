@@ -5,9 +5,7 @@
 <!--design-->
 <!--page-->
 <style>
-/* The bar shown on this computer while it is controlled: a row for each who controls it, each
-   with its Disconnect; rows 32 high, so its buttons are smaller than the standard controls; everything
-   else is design.css. */
+/* Rows are 32px high, so their buttons are smaller than the standard controls. */
 html, body { background: var(--surface); overflow: hidden; }
 body { font-size: var(--fs-caption); font-weight: 400; line-height: var(--lh-tight); }
 .bar { width: max-content; max-width: 560px; display: flex; flex-direction: column; white-space: nowrap; }
@@ -38,11 +36,13 @@ body { font-size: var(--fs-caption); font-weight: 400; line-height: var(--lh-tig
     <button class="btn icon mini warning" type="button" aria-controls="tip" aria-expanded="false" data-i18n-attr="aria-label=overlay.warning"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3 2 21h20L12 3zM12 9v5m0 3v1"/></svg></button>
     <span class="tag accent">AI</span>
     <span id="ai"></span>
-    <button id="stop-ai" class="btn primary mini" type="button" data-i18n="overlay.disconnect"></button>
+    <button id="stop-ai" class="btn primary mini" type="button" data-i18n="panel.stop_ai"></button>
   </div>
   <div id="tip" hidden><span data-i18n="overlay.tip_before"></span><button id="disable-remote" class="btn text mini" type="button"></button><span data-i18n="overlay.tip_after"></span></div>
 </div>
 <script type="module">
+import { aiNames, allAiNames } from "./js/ui/ai-names.js";
+
 const noteOnly = window.deskwayTransfer === true;
 if (noteOnly) {
   document.body.classList.add('note-only');
@@ -90,16 +90,16 @@ if (!noteOnly) {
     }
   });
 }
-// Who controls this computer: a person, an AI client, or both, a row each with its Disconnect.
 let shown = null;
 window.setState = (s) => {
   shown = s;
   $('person').hidden = !s.person;
   $('text').textContent = s.person ? t('overlay.controlling', { name: s.person }) : '';
   $('text').title = $('text').textContent;
-  $('ai-row').hidden = !s.ai;
-  $('ai').textContent = s.ai ? t('overlay.ai', { name: s.ai }) : '';
-  $('ai').title = $('ai').textContent;
+  const name = aiNames(s.ai, t);
+  $('ai-row').hidden = !name;
+  $('ai').textContent = name ? t(s.ai.length === 1 ? 'overlay.ai' : 'overlay.ai_many', { name }) : '';
+  $('ai').title = allAiNames(s.ai);
   fit();
 };
 window.hideTip = () => showTip(false);

@@ -4,7 +4,8 @@ import { t } from '../i18n.js';
 import { signedOut } from '../net.js';
 import { AiSignInRequired, setAi } from '../ai-grants.js';
 import { dialog, gotIt } from '../views/page-dialogs.js';
-import { aiSupported, aiUsing } from './common.js';
+import { aiSessions, aiSupported, aiUsing } from './common.js';
+import { allAiNames } from '../ui/ai-names.js';
 import { settingRow } from '../ui/controls.js';
 import { addAiClientRow } from './ai-client.js';
 
@@ -13,7 +14,7 @@ export function aiControl(d) {
   const using = aiUsing(d);
   return h('section', { class: 'vitals-card ai-control', 'aria-label': title },
     h('div', { class: 'ai-head' }, h('h2', {}, title),
-      using ? h('span', { class: 'ai-now' }, h('span', { class: 'dot accent', 'aria-hidden': 'true' }), using) : null),
+      using ? h('span', { class: 'ai-now', title: allAiNames(aiSessions(d)) }, h('span', { class: 'dot accent', 'aria-hidden': 'true' }), using) : null),
     aiSupported(d) ? aiSettings(d) : note(t('devices.aiOld')),
     addAiClientRow('aiControl.addSub', 'ai-entry'));
 }

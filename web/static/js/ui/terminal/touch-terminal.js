@@ -318,6 +318,7 @@ export class TouchTerminal {
   localKey(e) {
     if (!this.terminalVisible || e.isComposing || this.options.osk().compose.el.contains(e.target)
         || (e.target !== this.options.osk().typer && !this.options.stage.contains(e.target))) return;
+    if (this.search?.navigate(e, CONTROLLER_MAC)) return;
     const search = e.code === 'KeyF' && !e.altKey
       && ((e.ctrlKey && e.shiftKey && !e.metaKey) || (CONTROLLER_MAC && e.metaKey && !e.ctrlKey && !e.shiftKey));
     if (e.key === 'Escape' && !(e.repeat && this.physicalEscape)) this.physicalEscape = this.toolKey(e.key);
@@ -453,13 +454,12 @@ export class TouchTerminal {
   }
 
   typeKey(key) {
-    const { code, shift, ctrl, alt, meta } = key;
+    const { code, shift } = key;
     if (shift && (code === 'PageUp' || code === 'PageDown')) {
       this.emulator.scrollLines((this.emulator.rows - 1) * (code === 'PageUp' ? -1 : 1));
-    } else if (CONTROLLER_MAC && meta && !shift && !ctrl && !alt && /^[a]$/i.test(key.key)) {
-      this.emulator.selectAll();
     } else {
-      const input = terminalKey({ ...key, applicationCursor: this.emulator.modes.applicationCursorKeysMode });
+      const input = terminalKey({ ...key, applicationCursor: this.emulator.modes.applicationCursorKeysMode,
+        mac: CONTROLLER_MAC, os: this.options.os(), program: this.options.program?.() });
       if (input) this.emulator.input(input);
     }
   }

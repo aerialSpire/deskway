@@ -1,5 +1,6 @@
 import { byId as $ } from './js/dom.js';
 import { t } from './js/i18n.js';
+import { appMark } from './js/ui/controls.js';
 import { endTerminalQuestion, shellView, takeQuestion } from './js/ui/terminal/shell/view.js';
 import { shellWorkspace } from './js/ui/terminal/shell/workspace.js';
 import { shellBridge } from './shell-bridge.js';
@@ -8,6 +9,7 @@ import { nativeShellSettings } from './shell-settings.js';
 
 const titleBar = document.querySelector('.hbar');
 const windowButtons = titleBar.querySelector('.window-buttons');
+$('brand').prepend(appMark('host'));
 let workspace, saved;
 const source = shellBridge({ send, onStatus: () => $('shell-loading')?.remove() });
 const settings = nativeShellSettings({ source, send, mac: () => document.body.classList.contains('mac') });
@@ -34,6 +36,7 @@ const text = {
 const copy = (text) => send({ cmd: 'copy', text });
 const env = {
   chrome, text, settings,
+  terminalOS: () => env.mac ? 'macos' : 'windows',
   restore: () => saved?.version === 1 ? saved : undefined,
   save: (state) => send({ cmd: 'save', state }),
   copy,

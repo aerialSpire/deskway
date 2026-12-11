@@ -13,6 +13,11 @@ export class TerminalSearch {
     this.el.addEventListener('submit', (e) => { e.preventDefault(); this.find(true); });
     keepEvents(this.el, ['keydown', 'keyup']);
     this.input.addEventListener('input', () => this.find(false, true));
+    this.input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || !e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+      e.preventDefault();
+      this.find(false);
+    });
   }
 
   labels({ search, previous, next, close }) {
@@ -59,6 +64,15 @@ export class TerminalSearch {
     if (match.start.y < viewportY || match.end.y >= viewportY + this.term.rows) {
       this.term.scrollToLine(Math.min(match.start.y, match.end.y - this.term.rows + 1));
     }
+  }
+
+  navigate(event, mac) {
+    if (!this.term || event.isComposing || event.altKey || event.ctrlKey) return false;
+    if (!(mac ? event.metaKey && event.code === 'KeyG' : !event.metaKey && event.code === 'F3')) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    this.find(!event.shiftKey);
+    return true;
   }
 
   escape(event) {

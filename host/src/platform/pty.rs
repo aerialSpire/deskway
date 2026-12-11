@@ -59,6 +59,7 @@ impl PtyEvents {
 
 /// A live PTY with nonblocking input and cleanup on drop.
 pub trait Pty: Write + Send {
+    fn write_reply(&mut self, bytes: &[u8]) -> io::Result<usize> { self.write(bytes) }
     fn shell_choice(&self) -> Option<&wire::types::ShellChoice> { None }
     fn directory_use(&self) -> Option<Arc<super::shells::DirectoryUse>> { None }
     fn program_source(&self) -> Option<ProgramSource> { Some(ProgramSource::Empty) }

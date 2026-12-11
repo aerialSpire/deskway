@@ -44,8 +44,10 @@ export function observeDevices(notify) {
 // `draw()` draws the page into the app root; `leave()` releases resources owned by it.
 export function registerPage(name, draw, leave) { pages[name] = { draw, leave }; }
 
-const pageEntry = (view, id) => ({ deskway: 'page', view, id, user: state.me?.user });
+const pageEntry = (view, id) => ({ deskway: 'page', view, id, user: state.me?.user,
+  ...(history.state?.sameWindow && { sameWindow: true }) });
 const isPageEntry = (entry) => entry?.deskway === 'page';
+const scrollPageToTop = () => (document.querySelector('#app > .page:has(.topbar.window-caption)') ?? window).scrollTo(0, 0);
 
 function replacePage(view, id, back) {
   const entry = pageEntry(view, id);
@@ -60,14 +62,14 @@ export function navigate(view, id = null) {
     history.pushState({ ...pageEntry(view, id), back: true }, '');
   }
   setView(view, id);
-  window.scrollTo(0, 0);
+  scrollPageToTop();
 }
 
 export function backTo(view, id = null) {
   if (isPageEntry(history.state) && history.state.back) history.back();
   else {
     setView(view, id);
-    window.scrollTo(0, 0);
+    scrollPageToTop();
   }
 }
 
@@ -89,7 +91,7 @@ export function restorePage({ state: entry }) {
 // An own window advances through its overlays before leaving the page. One history entry
 // catches the browser's Back gesture, including when a transient overlay has already closed.
 export function ownWindowHistory(name, back, signal) {
-  const guard = { deskway: name, user: state.me?.user };
+  const guard = { ...history.state, deskway: name, user: state.me?.user };
   const push = () => history.pushState(guard, '');
   if (history.state?.deskway !== name) push();
   window.addEventListener('popstate', ({ state: entry }) => {
@@ -109,7 +111,7 @@ export function updateWatch() {
 
 function prepareHistory(view, deviceId) {
   const entry = history.state;
-  if (entry?.deskway === 'session' && state.view === 'session') return;
+  if (entry?.deskway === 'session' && entry.back && state.view === 'session') return;
   // takeover.js pushes the session entry above its computer, including in an own window.
   const page = view === 'session' ? 'detail' : view;
   const onPage = !!pages[state.view];

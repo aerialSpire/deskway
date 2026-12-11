@@ -63,15 +63,15 @@ enum RequestEvent {
 struct LinkWorkspace {
     current: WorkspaceState,
     sign_in: Option<u64>,
-    allowed: Arc<AtomicBool>,
+    current_token: Arc<AtomicBool>,
 }
 
 impl LinkWorkspace {
     fn update(&mut self, next: WorkspaceState) {
         if self.current != next {
             // Old data sessions retain this token, including packets already queued at a relay.
-            self.allowed.store(false, Ordering::Release);
-            self.allowed = Arc::new(AtomicBool::new(next.refusal(false).is_none()));
+            self.current_token.store(false, Ordering::Release);
+            self.current_token = Arc::new(AtomicBool::new(true));
             self.current = next;
         }
     }
@@ -82,7 +82,7 @@ impl Link {
         Self {
             pipe, identity, next: AtomicU64::new(0), waiting: Mutex::new(Some(HashMap::new())),
             sending: Mutex::default(),
-            state: Mutex::new(LinkWorkspace { current: WorkspaceState::NO_USER, sign_in: None, allowed: Arc::new(AtomicBool::new(false)) }),
+            state: Mutex::new(LinkWorkspace { current: WorkspaceState::NO_USER, sign_in: None, current_token: Arc::new(AtomicBool::new(true)) }),
             terminals: Mutex::default(),
         }
     }

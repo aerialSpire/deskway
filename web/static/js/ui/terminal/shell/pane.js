@@ -3,6 +3,7 @@ import { h, svg } from '../../../dom.js';
 import { ICONS } from '../../controls.js';
 import { t } from '../../../i18n.js';
 import { terminalFont } from '../terminal-font.js';
+import { terminalKeyOverride } from '../terminal-keys.js';
 import { TerminalOpening } from '../terminal-opening.js';
 import { installTerminalLinks } from '../terminal-interaction.js';
 import { holdToOpen } from '../../hold-menu.js';
@@ -101,6 +102,18 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     sample.style.fontFamily = term.options.fontFamily;
     paintTerminalGutters(term);
     Object.assign(pane, { term, fit: fitter, terminalLinks: undefined });
+    term.attachCustomKeyEventHandler((event) => {
+      if (event.type !== 'keydown' || event.isComposing || event.keyCode === 229 || term.textarea.inert) return true;
+      const input = terminalKeyOverride({
+        key: event.key, shift: event.shiftKey, ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey,
+        applicationCursor: term.modes.applicationCursorKeysMode,
+        mac: env.mac, os: env.terminalOS(pane), program: rowOf(pane.id)?.program,
+      });
+      if (input === undefined) return true;
+      event.preventDefault();
+      term.input(input);
+      return false;
+    });
     if (pane.touch) env.paneMounted(pane, () => localTerminalLinks(pane.screen, term, env));
     else pane.terminalLinks = localTerminalLinks(pane.screen, term, env);
     term.onSelectionChange(() => { if (menuPane === pane) contextMenu.refresh(); });
@@ -211,7 +224,17 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     return pane;
   }
 
+  // Someone else's terminal is covered until this pane starts to take it: from then on the pane shows how
+  // opening goes. The list that names the new holder follows later.
+  function showHolder(pane) {
+    const phase = pane.terminal.openingPhase;
+    const held = !!pane.heldElsewhere && (!phase || phase === 'failed');
+    pane.screen.inert = held || !!pane.blocked;
+    pane.overlay.hidden = !held || !!pane.blocked;
+  }
+
   function updateNotices(pane) {
+    showHolder(pane);
     if (pane.opening) {
       pane.screen.classList.toggle('replaying', !!pane.terminal.openingPhase);
       if (!pane.opening.show(pane.terminal)) pane.opening.hide();
@@ -249,11 +272,11 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
 
   function update(pane, row, visible) {
     pane.el.dataset.paneId = pane.id;
-    const blocked = env.updatePane?.(pane, row);
-    const taken = !!busy(row);
-    const regained = pane.screen.inert && !taken && !blocked;
-    pane.screen.inert = taken || !!blocked;
-    pane.overlay.hidden = !taken || !!blocked;
+    const unavailable = pane.heldElsewhere || pane.blocked;
+    pane.blocked = env.updatePane?.(pane, row);
+    pane.heldElsewhere = busy(row);
+    const regained = unavailable && !pane.heldElsewhere && !pane.blocked;
+    showHolder(pane);
     pane.who.textContent = row ? t('terminal.window_using', { device: row.name, id: row.number }) : '';
     pane.button.textContent = t('terminal.window_take');
     if (pane.touch) {
@@ -430,6 +453,9 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     paste(pane) {
       if (pane?.terminal.running) env.paste(pane.terminal, (text) => pane.term.paste(text));
     },
-    showSearch(pane, area) { if (pane?.term && !pane.screen.inert) search.open(pane.term, area); },
+    showSearch(pane, area) {
+      if (pane?.touch?.terminalVisible) pane.touch.openSearch();
+      else if (pane?.term && !pane.screen.inert) search.open(pane.term, area);
+    },
   };
 }

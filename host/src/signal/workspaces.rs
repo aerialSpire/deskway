@@ -1,7 +1,6 @@
-//! Admission of data-only browser sessions. A connecting session uses one slot.
+//! Admission of sessions that share a fixed number of slots. A connecting session uses one slot.
 
 use wire::types::Holder;
-use wire::MAX_WORKSPACES;
 
 use super::registry::{Current, Entry};
 
@@ -12,17 +11,17 @@ pub(super) enum Admit<'a> {
     Full,
 }
 
-pub(super) struct Workspaces<T>(Vec<Current<T>>);
+pub(super) struct Slots<T, const MAX: usize>(Vec<Current<T>>);
 
-impl<T> Default for Workspaces<T> {
+impl<T, const MAX: usize> Default for Slots<T, MAX> {
     fn default() -> Self { Self(Vec::new()) }
 }
 
-impl<T> Workspaces<T> {
+impl<T, const MAX: usize> Slots<T, MAX> {
     pub fn admit(&self, login: &str, page: &str) -> Admit<'_> {
         if let Some(entry) = self.entries().find(|entry| entry.controller == login && entry.page == page) {
             Admit::Replace(&entry.id)
-        } else if self.0.len() >= MAX_WORKSPACES {
+        } else if self.0.len() >= MAX {
             Admit::Full
         } else {
             Admit::Start
@@ -65,7 +64,8 @@ mod tests {
 
     #[test]
     fn admission_is_per_login_and_page_and_counts_connecting_sessions() {
-        let mut sessions = Workspaces::default();
+        use wire::MAX_WORKSPACES;
+        let mut sessions = Slots::<_, MAX_WORKSPACES>::default();
         for n in 0..MAX_WORKSPACES {
             let id = n.to_string();
             assert_eq!(sessions.admit("phone", &id), Admit::Start);

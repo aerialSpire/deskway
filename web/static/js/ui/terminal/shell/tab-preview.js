@@ -3,7 +3,7 @@ import { placeTip } from '../../tip.js';
 import { keyedViews, setText, syncChildren } from '../../dom-update.js';
 
 // Tabs are passed over on the way to other things, so only a rest on one asks for its preview.
-const TAB_REST_MS = 2000;
+const TAB_REST_MS = 1200;
 const LIST_REST_MS = 280;
 const anchorSelector = '#tabs > [data-tab-id], #tab-picker [data-preview-tab]';
 

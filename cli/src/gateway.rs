@@ -442,7 +442,7 @@ fn run_with(
         drop(server);
         result.and(proxy.stop())
     } else {
-        let proxy = Proxy::connect()?;
+        let proxy = Proxy::connect(true)?;
         let server = bind()?;
         listen(server.server(), endpoint, config, stopped, || Ok(()), move |m, until| proxy.ask_until(m, Some(until)))
     }

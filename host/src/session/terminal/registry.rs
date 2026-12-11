@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,7 +23,7 @@ use crate::platform::pty::{PtyEvent, PtyEvents, OUTPUT_FRAMES};
 use crate::platform::WorkspaceState;
 use crate::workspace::BrowserState;
 use crate::session::SessionUpdate;
-use super::{replay::{History, Presentation}, Notify, Replay};
+use super::{osc::{OutputScanner, ScannedOutput}, replay::{History, Presentation}, Notify, Replay};
 use super::groups::{Assignment, Change, GroupSettings, Workspace};
 use super::status_rules::{Rules, StatusTracker};
 use crate::terminal_send::{PendingOffers, Token};
@@ -115,13 +115,12 @@ impl Registry {
     pub fn admit_browser(&self, admission: BrowserAdmission) -> Lease {
         let BrowserAdmission { id, name, cred, page, user } = admission;
         let mut state = self.shared.state.lock().unwrap();
-        let identity = Attacher::Device { name, cred: Some(cred).filter(|cred| !cred.is_empty()) };
-        let permit = Arc::new(BrowserPermit {
-            user: user.map_or_else(Default::default, OnceLock::from),
-            unlocked: Default::default(),
-        });
-        state.browsers.insert(id.clone(), Admitted { page, lost_at: None, permit: permit.clone() });
-        Lease { shared: self.shared.clone(), holder: Holder::Browser(id), identity, user: None, permit: Some(permit) }
+        let cred = Some(cred).filter(|cred| !cred.is_empty());
+        let unlock = cred.clone().map_or_else(|| UnlockKey::Session(id.clone()), UnlockKey::Login);
+        let identity = Attacher::Device { name, cred };
+        let user = Arc::new(user.map_or_else(Default::default, OnceLock::from));
+        state.browsers.insert(id.clone(), Admitted { page, lost_at: None, user: user.clone(), unlock });
+        Lease { shared: self.shared.clone(), holder: Holder::Browser(id), identity, user }
     }
 
     pub fn path_changed(&self, id: &str, lost_at: Option<Instant>) {
@@ -151,17 +150,22 @@ impl Registry {
     }
 
     pub fn browser_user(&self, id: &str) -> Option<u64> {
-        self.shared.state.lock().unwrap().browsers.get(id)?.permit.user.get().copied()
+        self.shared.state.lock().unwrap().browsers.get(id)?.user.get().copied()
     }
 
     pub fn workspace_changed(&self, next: WorkspaceState) {
         let mut state = self.shared.state.lock().unwrap();
-        for browser in state.browsers.values() {
-            let permit = &browser.permit;
-            if let Some(user) = next.user { let _ = permit.user.set(user); }
-            if permit.user.get().copied() != next.user {
-                permit.unlocked.store(false, std::sync::atomic::Ordering::Release);
+        if state.workspace != Some(next) {
+            state.workspace = Some(next);
+            state.workspace_revision += 1;
+            #[cfg(desktop_host)]
+            if !state.unlocked.is_empty() {
+                for kept in state.terminals.values_mut() { kept.shell.pty.set_workspace_unlock(false); }
             }
+            state.unlocked.clear();
+        }
+        if let Some(user) = next.user {
+            for browser in state.browsers.values() { let _ = browser.user.set(user); }
         }
         let owner = state.owner;
         if next.user.is_some() { state.owner = next.user; }
@@ -171,15 +175,11 @@ impl Registry {
         } else {
             next.refusal(self.shared.view_only)
         };
-        if state.workspace != Some(next) {
-            state.workspace = Some(next);
-            state.workspace_revision += 1;
-        }
         if let Some(reason) = reason {
             let refused: Vec<_> = state.terminals.iter().filter_map(|(&id, kept)| {
                 let Place::Attached { holder, .. } = &kept.place else { return None };
                 let unlocked = match holder {
-                    Holder::Browser(session) => state.browsers.get(session).is_some_and(|browser| browser.permit.unlocked()),
+                    Holder::Browser(session) => state.browsers.get(session).is_some_and(|browser| state.unlocked.contains(&browser.unlock)),
                     #[cfg(any(desktop_host, test))]
                     Holder::Pane(_) => false,
                 };
@@ -194,6 +194,13 @@ impl Registry {
 
     pub fn end(&self, id: &str, why: Release) {
         self.shared.end_browser(id, why);
+    }
+
+    // Removed admissions can no longer complete a password check.
+    pub fn retain_unlocks(&self, trusted: impl Fn(&str) -> bool) {
+        self.shared.state.lock().unwrap().unlocked.retain(|key| {
+            match key { UnlockKey::Login(login) => trusted(login), UnlockKey::Session(_) => true }
+        });
     }
 
     #[cfg(any(desktop_host, test))]
@@ -253,6 +260,7 @@ impl Shared {
         if state.stopping { return None; }
         let targets = state.terminals.iter().filter_map(|(&id, kept)| {
             let programs = kept.shell.samples_programs(now).then(|| kept.shell.pty.program_source()).flatten();
+            // A quiet shell can change directory without producing output.
             let directory = kept.shell.pty.directory_use();
             if programs.is_none() && directory.is_none() { return None; }
             Some(SampleTarget { terminal: TerminalSample::new(id, kept), programs, directory })
@@ -264,17 +272,21 @@ impl Shared {
         let mut state = self.state.lock().unwrap();
         if state.workspace_revision != revision || state.stopping { return; }
         let mut changed = false;
+        let mut moved = false;
+        let State { terminals, groups, last_join, .. } = &mut *state;
         for result in results {
-            let Some(kept) = result.terminal.current(&mut state) else { continue };
+            let Some(kept) = result.terminal.current(terminals) else { continue };
             if let Some(cwd) = result.cwd {
-                changed |= kept.shell.cwd() != Some(&cwd);
-                kept.shell.presentation.cwd = Some(cwd);
+                moved |= kept.sync_workspace(cwd, groups, last_join);
             }
             if let Some(programs) = result.programs {
                 changed |= kept.shell.status.update_programs(&programs, &kept.shell.presentation);
             }
         }
-        if changed {
+        if moved {
+            self.refresh_group_order(&mut state);
+            self.publish_presentation(&mut state, Instant::now());
+        } else if changed {
             state.presentation_pending = true;
             let _ = self.wake.try_send(());
         }
@@ -293,6 +305,23 @@ impl Shared {
         let mut groups = state.groups.clone();
         self.save_groups(&state.groups, &mut groups, &state.group_members(&state.groups, None));
         state.groups = groups;
+    }
+
+    fn sync_workspaces(&self, state: &mut State) -> bool {
+        let mut moved = false;
+        for kept in state.terminals.values_mut() {
+            if let Some(directory) = kept.shell.reported_directory.take() {
+                moved |= kept.sync_workspace(directory.into(), &state.groups, &mut state.last_join);
+            }
+        }
+        if moved { self.refresh_group_order(state); }
+        moved
+    }
+
+    fn publish_presentation(&self, state: &mut State, now: Instant) {
+        state.presentation_at = Some(now);
+        state.presentation_pending = false;
+        let _ = self.updates.send(SessionUpdate::TerminalPresentation);
     }
 
     fn changed(&self) {
@@ -326,6 +355,13 @@ impl Shared {
                 let count = state.terminals.len();
                 let now = Instant::now();
                 let (more, deadline, changed) = state.drain_left(now);
+                let moved = more && self.sync_workspaces(&mut state);
+                let mut writing = false;
+                for kept in state.terminals.values_mut() {
+                    if matches!(kept.place, Place::Attached { .. }) {
+                        writing |= kept.shell.write_replies().unwrap_or(false);
+                    }
+                }
                 let live = (state.last_id, state.terminals.len());
                 if live != cohort {
                     self.refresh_group_order(&mut state);
@@ -333,13 +369,11 @@ impl Shared {
                 }
                 state.presentation_pending |= more;
                 let presentation = state.presentation_pending.then(|| {
-                    state.presentation_at.map_or(now, |last| last + PRESENTATION_INTERVAL)
+                    if moved { now } else { state.presentation_at.map_or(now, |last| last + PRESENTATION_INTERVAL) }
                 });
                 let presentation_deadline = match presentation {
                     Some(at) if at <= now => {
-                        state.presentation_at = Some(now);
-                        state.presentation_pending = false;
-                        let _ = self.updates.send(SessionUpdate::TerminalPresentation);
+                        self.publish_presentation(&mut state, now);
                         None
                     }
                     at => at,
@@ -352,7 +386,7 @@ impl Shared {
                         }
                     }
                 }
-                (more, deadline.into_iter().chain(presentation_deadline).min())
+                (more || writing, deadline.into_iter().chain(presentation_deadline).min())
             };
             if more {
                 thread::yield_now();
@@ -387,7 +421,7 @@ impl LocalTerminals {
         }
         state.last_pane += 1;
         Some(Lease {
-            shared: self.0.clone(), holder: Holder::Pane(state.last_pane), identity: Attacher::Here, user: Some(user), permit: None,
+            shared: self.0.clone(), holder: Holder::Pane(state.last_pane), identity: Attacher::Here, user: Arc::new(OnceLock::from(user)),
         })
     }
 
@@ -395,8 +429,7 @@ impl LocalTerminals {
         let state = self.0.state.lock().unwrap();
         if let Some(reason) = self.0.refusal(&state, user) { return Err(reason); }
         let rows = state.ordered_terminals().map(|(id, kept)| {
-            LocalStatus { terminal: kept.present(kept.status(id), None, &state.groups), holder_rev: kept.holder_rev,
-                program: kept.shell.status.program().map(str::to_owned) }
+            LocalStatus { terminal: kept.present(kept.status(id), None, &state.groups), holder_rev: kept.holder_rev }
         }).collect();
         Ok((self.0.epoch.clone(), rows, state.group_definitions(true)))
     }
@@ -407,8 +440,6 @@ pub struct LocalStatus {
     #[serde(flatten)]
     pub terminal: TerminalPresentation,
     pub holder_rev: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub program: Option<String>,
 }
 
 #[derive(PartialEq)]
@@ -504,48 +535,71 @@ pub struct Lease {
     shared: Arc<Shared>,
     holder: Holder,
     identity: Attacher,
-    user: Option<u64>,
-    permit: Option<Arc<BrowserPermit>>,
-}
-
-struct BrowserPermit {
-    user: std::sync::OnceLock<u64>,
-    unlocked: std::sync::atomic::AtomicBool,
-}
-
-impl BrowserPermit {
-    fn unlocked(&self) -> bool {
-        self.unlocked.load(std::sync::atomic::Ordering::Acquire)
-    }
+    user: Arc<OnceLock<u64>>,
 }
 
 impl Lease {
     pub(in crate::session) fn user(&self) -> Option<u64> {
-        self.user.or_else(|| self.permit.as_ref()?.user.get().copied())
+        self.user.get().copied()
     }
 
     pub(in crate::session) fn unlocked(&self) -> bool {
-        self.permit.as_ref().is_some_and(|permit| permit.unlocked())
+        self.unlocked_in(&self.shared.state.lock().unwrap())
+    }
+
+    fn browser<'a>(&self, state: &'a State) -> Option<&'a Admitted> {
+        match &self.holder {
+            Holder::Browser(id) => state.browsers.get(id).filter(|browser| Arc::ptr_eq(&browser.user, &self.user)),
+            #[cfg(any(desktop_host, test))]
+            Holder::Pane(_) => None,
+        }
+    }
+
+    fn unlocked_in(&self, state: &State) -> bool {
+        self.browser(state).is_some_and(|browser| state.unlocked.contains(&browser.unlock))
     }
 
     pub(in crate::session) fn workspace_access(&self) -> Option<Reason> {
         let state = self.shared.state.lock().unwrap();
         let reported = state.workspace.unwrap_or(WorkspaceState { user: None, locked: false });
-        reported.refusal_with_unlock(self.shared.view_only, self.unlocked())
+        reported.refusal_with_unlock(self.shared.view_only, self.unlocked_in(&state))
             .or_else(|| (reported.user != self.user()).then_some(Reason::NoUserSession))
     }
 
     #[cfg(desktop_host)]
-    pub(in crate::session) fn unlock(&self, user: u64) -> bool {
+    pub(crate) fn unlock_check(&self) -> Option<UnlockCheck> {
         let state = self.shared.state.lock().unwrap();
-        if self.user() != Some(user) || self.refusal(&state) != Some(Reason::Locked) { return false; }
-        let Some(permit) = &self.permit else { return false; };
-        permit.unlocked.store(true, std::sync::atomic::Ordering::Release);
+        self.locked_user(&state).map(|(user, _)| UnlockCheck { user, revision: state.workspace_revision })
+    }
+
+    #[cfg(desktop_host)]
+    fn locked_user<'a>(&self, state: &'a State) -> Option<(u64, &'a UnlockKey)> {
+        let user = self.user()?;
+        let key = &self.browser(state)?.unlock;
+        let workspace = WorkspaceState { user: Some(user), locked: true };
+        (!state.stopping && state.workspace == Some(workspace) && !self.shared.view_only
+            && !state.unlocked.contains(key) && (self.shared.access)() == workspace).then_some((user, key))
+    }
+
+    #[cfg(desktop_host)]
+    pub(crate) fn checking_unlock(&self, check: UnlockCheck) -> bool {
+        let state = self.shared.state.lock().unwrap();
+        state.workspace_revision == check.revision && self.locked_user(&state).is_some_and(|(user, _)| user == check.user)
+    }
+
+    #[cfg(desktop_host)]
+    pub(crate) fn grant_unlock(&self, check: UnlockCheck) -> bool {
+        let mut state = self.shared.state.lock().unwrap();
+        if state.workspace_revision != check.revision { return false; }
+        let Some((_, key)) = self.locked_user(&state).filter(|(user, _)| *user == check.user) else { return false; };
+        let key = key.clone();
+        state.unlocked.insert(key);
+        let _ = self.shared.updates.send(SessionUpdate::WorkspaceUnlocked);
         true
     }
 
     pub(in crate::session) fn registered(&self) -> bool {
-        self.shared.state.lock().unwrap().browsers.contains_key(self.id())
+        self.browser(&self.shared.state.lock().unwrap()).is_some()
     }
 
     pub(in crate::session) fn id(&self) -> &str {
@@ -575,11 +629,11 @@ impl Lease {
     // Only desktop hosts have holders other than browser sessions.
     #[cfg_attr(not(desktop_host), allow(irrefutable_let_patterns))]
     fn refusal(&self, state: &State) -> Option<Reason> {
-        if let Holder::Browser(id) = &self.holder {
-            if !state.browsers.contains_key(id) { return Some(Reason::Taken); }
+        if let Holder::Browser(_) = &self.holder {
+            if self.browser(state).is_none() { return Some(Reason::Taken); }
         }
         let reported = state.workspace.unwrap_or(WorkspaceState { user: None, locked: false });
-        let unlocked = self.unlocked();
+        let unlocked = self.unlocked_in(state);
         reported.refusal_with_unlock(self.shared.view_only, unlocked).or_else(|| {
             if reported.user != self.user() { return Some(Reason::UserChanged); }
             self.user().and_then(|user| self.shared.live_refusal(user, unlocked))
@@ -652,13 +706,9 @@ impl Lease {
     }
 
     pub(in crate::session) fn terminal_cwd(&self, id: u64) -> Option<PathBuf> {
-        let mut state = self.shared.state.lock().unwrap();
+        let state = self.shared.state.lock().unwrap();
         if !self.admitted(&state) { return None; }
-        state.terminals.get_mut(&id)?.shell.cwd().map(PathBuf::from)
-    }
-
-    pub(super) fn accessible(&self) -> bool {
-        self.user().is_some_and(|user| self.shared.live_refusal(user, self.unlocked()).is_none())
+        Some(state.terminals.get(&id)?.shell.workspace.root.clone())
     }
 
     /// The Windows pipe checks the host's reported workspace as well as its live state before forwarding output.
@@ -714,7 +764,7 @@ impl Lease {
         if let Change::Terminal(id, _) = &change {
             let target = &members[id];
             let ordered = groups.ordered(members.iter().filter_map(|(&id, group)| {
-                (group == target).then_some((id, group.as_str()))
+                (group == target).then(|| (id, state.terminals[&id].joined, group.as_str()))
             }));
             if !groups.position(target.clone(), *id, before, ordered) { return false; }
         }
@@ -729,7 +779,7 @@ impl Lease {
             }
             Change::Terminal(id, assignment) => state.terminals.get_mut(&id).unwrap().assignment = assignment,
         }
-        let _ = self.shared.updates.send(SessionUpdate::TerminalPresentation);
+        self.shared.publish_presentation(&mut state, Instant::now());
         true
     }
 
@@ -796,10 +846,11 @@ impl Lease {
     }
 
     #[cfg(desktop_host)]
-    pub(super) fn shell_name(&self, id: u64) -> Option<String> {
+    pub(super) fn pane_bound(&self, id: u64) -> Option<wire::terminal::PaneEvent> {
         let state = self.shared.state.lock().unwrap();
         if !self.admitted(&state) { return None; }
-        state.terminals.get(&id)?.shell.pty.shell_choice().map(|shell| shell.name.clone())
+        let kept = state.terminals.get(&id)?;
+        Some(wire::terminal::PaneEvent::Bound { id, number: kept.number, shell: kept.shell.pty.shell_choice().map(|shell| shell.name.clone()) })
     }
 
     pub(super) fn attach(&self, target: Selection, rows: u16, cols: u16, notify: Notify, gzip: bool, replay_limit: Option<usize>) -> io::Result<Option<Attachment>> {
@@ -814,41 +865,48 @@ impl Lease {
         } else {
             (None, Assignment::Inherit)
         };
+        let unlocked = self.unlocked_in(&state);
         let info = state.attach(&self.holder, &self.identity, target, (Instant::now(), SystemTime::now()), notify, || {
-            let ptys = (self.shared.ptys)(self.user().ok_or(io::ErrorKind::PermissionDenied)?, self.unlocked()).ok_or(io::ErrorKind::PermissionDenied)?;
+            let ptys = (self.shared.ptys)(self.user().ok_or(io::ErrorKind::PermissionDenied)?, unlocked).ok_or(io::ErrorKind::PermissionDenied)?;
             let preferred = self.shared.settings.as_ref().and_then(|settings| {
                 settings.interactive_shell()
                     .inspect_err(|error| eprintln!("read interactive shell preference: {error:#}"))
                     .ok().flatten()
             });
             let token = wire::crypto::random();
-            let opened = (ptys.open)(PtyRequest { preferred, start: start.map(PathBuf::into_os_string), rows, cols, unlocked: self.unlocked(), token })?;
+            let opened = (ptys.open)(PtyRequest { preferred, start: start.map(PathBuf::into_os_string), rows, cols, unlocked, token })?;
             let shell = Shell::new(opened, self.shared.wake.clone(), self.shared.rules.clone(), token)?;
             Ok((shell, assignment))
-        }).map(|attached| attached.map(|(key, shell, returned)| {
+        }).map(|attached| attached.map(|(key, kept, returned)| {
             #[cfg(desktop_host)]
-            shell.pty.set_workspace_unlock(self.unlocked());
-            Attachment { key, replay: returned.then(|| Replay::new(&shell.replay, gzip, replay_limit)) }
+            kept.shell.pty.set_workspace_unlock(unlocked);
+            Attachment { key, number: kept.number, replay: returned.then(|| Replay::new(&kept.shell.replay, gzip, replay_limit)) }
         }));
+        self.shared.sync_workspaces(&mut state);
         if matches!(info, Ok(Some(_))) || before != state.terminals.len() {
             self.shared.changed();
         }
         info
     }
 
-    pub(super) fn with_shell<T>(&self, key: &AttachmentId, f: impl FnOnce(&mut Shell) -> (T, Option<Closed>)) -> Option<T> {
+    pub(super) fn with_shell<T>(&self, key: &AttachmentId, f: impl FnOnce(&mut Shell, &dyn Fn() -> bool) -> (T, Option<Closed>)) -> Option<T> {
         let mut state = self.shared.state.lock().unwrap();
         if !self.admitted(&state) { return None; }
+        let unlocked = self.unlocked_in(&state);
+        let accessible = || self.user().is_some_and(|user| self.shared.live_refusal(user, unlocked).is_none());
         let shell = state.attached(key)?;
         let output_serial = shell.presentation.serial;
-        let (result, closed) = f(shell);
-        if output_serial != shell.presentation.serial {
-            state.presentation_pending = true;
-            self.shared.notify();
-        }
+        let (result, closed) = f(shell, &accessible);
+        let reported = shell.reported_directory.is_some();
+        let output = output_serial != shell.presentation.serial;
         if let Some(why) = closed {
             state.close(key.terminal, why);
             self.shared.changed();
+        } else if reported && self.shared.sync_workspaces(&mut state) {
+            self.shared.publish_presentation(&mut state, Instant::now());
+        } else if output {
+            state.presentation_pending = true;
+            self.shared.notify();
         }
         Some(result)
     }
@@ -891,7 +949,10 @@ impl Lease {
             return None;
         }
         #[cfg(desktop_host)]
-        state.terminals.get_mut(&id)?.shell.pty.set_workspace_unlock(self.unlocked());
+        {
+            let unlocked = self.unlocked_in(&state);
+            state.terminals.get_mut(&id)?.shell.pty.set_workspace_unlock(unlocked);
+        }
         let result = state.terminate_terminal(id);
         #[cfg(desktop_host)]
         if let Some(kept) = state.terminals.get_mut(&id).filter(|kept| matches!(kept.place, Place::Left(_))) {
@@ -910,11 +971,22 @@ pub struct BrowserAdmission {
     pub user: Option<u64>,
 }
 
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum UnlockKey { Login(String), Session(String) }
+
+#[cfg(desktop_host)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct UnlockCheck {
+    pub(crate) user: u64,
+    revision: u64,
+}
+
 /// An admitted browser session, as the terminals know it.
 struct Admitted {
     page: String,
     lost_at: Option<Instant>,
-    permit: Arc<BrowserPermit>,
+    user: Arc<OnceLock<u64>>,
+    unlock: UnlockKey,
 }
 
 #[derive(Default)]
@@ -925,10 +997,12 @@ struct State {
     /// person ends them.
     owner: Option<u64>,
     workspace_revision: u64,
+    unlocked: BTreeSet<UnlockKey>,
     browsers: BTreeMap<String, Admitted>,
     terminals: BTreeMap<u64, Kept>,
     groups: GroupSettings,
     last_id: u64,
+    last_join: u64,
     #[cfg(any(desktop_host, test))]
     last_pane: u64,
     stopping: bool,
@@ -952,6 +1026,7 @@ impl AttachmentId {
 
 pub(super) struct Attachment {
     pub(super) key: AttachmentId,
+    pub(super) number: u64,
     pub(super) replay: Option<Replay>,
 }
 
@@ -967,26 +1042,28 @@ pub(super) enum Selection {
 
 struct TerminalSample {
     id: u64,
-    cwd: Option<String>,
+    workspace: String,
     // Each shell has its own ready flag through all its attachment changes.
     identity: Arc<AtomicBool>,
 }
 
 impl TerminalSample {
     fn new(id: u64, kept: &Kept) -> Self {
-        Self { id, cwd: kept.shell.cwd().cloned(), identity: kept.shell.ready.clone() }
+        Self { id, workspace: kept.shell.workspace.id.clone(), identity: kept.shell.ready.clone() }
     }
 
-    fn current<'a>(&self, state: &'a mut State) -> Option<&'a mut Kept> {
-        state.terminals.get_mut(&self.id).filter(|kept| {
-            Arc::ptr_eq(&self.identity, &kept.shell.ready) && kept.shell.cwd() == self.cwd.as_ref()
+    fn current<'a>(&self, terminals: &'a mut BTreeMap<u64, Kept>) -> Option<&'a mut Kept> {
+        terminals.get_mut(&self.id).filter(|kept| {
+            Arc::ptr_eq(&self.identity, &kept.shell.ready) && kept.shell.workspace.id == self.workspace
         })
     }
 }
 
 struct Kept {
+    number: u64,
     shell: Shell,
     assignment: Assignment,
+    joined: u64,
     custom_name: Option<String>,
     place: Place,
     since: u64,
@@ -1049,7 +1126,7 @@ impl State {
 
     fn ordered_terminals(&self) -> impl Iterator<Item = (u64, &Kept)> {
         self.groups.ordered(self.terminals.iter().map(|(&id, kept)| {
-            (id, self.groups.group(&kept.assignment, &kept.shell.workspace))
+            (id, kept.joined, self.groups.group(&kept.assignment, &kept.shell.workspace))
         })).into_iter().map(|id| (id, &self.terminals[&id]))
     }
 
@@ -1080,7 +1157,7 @@ impl State {
         &mut self, holder: &Holder, identity: &Attacher, selection: Selection,
         (now, wall): (Instant, SystemTime), notify: Notify,
         open: impl FnOnce() -> io::Result<(Shell, Assignment)>,
-    ) -> io::Result<Option<(AttachmentId, &mut Shell, bool)>> {
+    ) -> io::Result<Option<(AttachmentId, &mut Kept, bool)>> {
         if self.stopping || matches!(holder, Holder::Browser(session) if !self.browsers.contains_key(session)) {
             return Ok(None);
         }
@@ -1127,9 +1204,12 @@ impl State {
             Some(id) => id,
             None => {
                 let (shell, assignment) = open()?;
+                let used: BTreeSet<_> = self.terminals.values().map(|kept| kept.number).collect();
+                let number = (1..).find(|number| !used.contains(number)).unwrap();
                 self.last_id += 1;
+                self.last_join += 1;
                 self.terminals.insert(self.last_id, Kept {
-                    shell, assignment,
+                    number, shell, assignment, joined: self.last_join,
                     custom_name: None, place: Place::Left(Left { at: now, wall: unix_seconds(wall), reserved_until: None, reserved_session: None }),
                     since: unix_seconds(wall), last: identity.clone(), holder_rev: 0, pane: None, send_unavailable: false,
                 });
@@ -1150,7 +1230,7 @@ impl State {
         kept.shell.pty.set_attached(true);
         let event = if target.is_some() { "terminal.returned" } else { "terminal.opened" };
         eprintln!("{}", tf(event, &[("name", identity.name_for_log())]));
-        Ok(Some((key, &mut kept.shell, target.is_some())))
+        Ok(Some((key, kept, target.is_some())))
     }
 
     fn prepare_return(&mut self, id: u64) -> bool {
@@ -1176,7 +1256,9 @@ impl State {
 
     fn end_browser(&mut self, session: &str, why: Release, now: Instant, wall: SystemTime) -> bool {
         let Some(browser) = self.browsers.remove(session) else { return false };
-        browser.permit.unlocked.store(false, Ordering::Release);
+        if matches!(browser.unlock, UnlockKey::Session(_)) {
+            self.unlocked.remove(&browser.unlock);
+        }
         let why = match (why, browser.lost_at) {
             (Release::Lost(at), Some(first)) => Release::Lost(at.min(first)),
             (why, _) => why,
@@ -1222,6 +1304,7 @@ impl State {
         };
         #[cfg(desktop_host)]
         kept.shell.pty.set_workspace_unlock(false);
+        kept.shell.typed = 0;
         kept.shell.pty.set_attached(false);
         eprintln!("{}", tf("terminal.left", &[("name", kept.last.name_for_log()), ("reason", why.reason().as_str().into())]));
         kept.place = Place::Left(Left { at: now, wall: unix_seconds(wall), reserved_until, reserved_session });
@@ -1278,6 +1361,7 @@ impl State {
 
     fn stop(&mut self) {
         self.stopping = true;
+        self.unlocked.clear();
         self.close_all(Closed::Stop);
     }
 
@@ -1301,9 +1385,22 @@ impl State {
 }
 
 impl Kept {
+    fn sync_workspace(&mut self, directory: PathBuf, groups: &GroupSettings, last_join: &mut u64) -> bool {
+        let workspace = Workspace::new(directory);
+        if workspace.id == self.shell.workspace.id { return false; }
+        let previous = groups.group(&self.assignment, &self.shell.workspace).to_owned();
+        self.shell.workspace = workspace;
+        if matches!(self.assignment, Assignment::Except(_)) { self.assignment = Assignment::Inherit; }
+        if groups.group(&self.assignment, &self.shell.workspace) != previous {
+            *last_join += 1;
+            self.joined = *last_join;
+        }
+        true
+    }
+
     fn status(&self, id: u64) -> TerminalStatus {
         TerminalStatus {
-            id, since: self.since, attached: self.available().is_none(),
+            id, number: self.number, since: self.since, attached: self.available().is_none(),
             name: self.last.name().into(), cred: self.last.cred(), left: self.available().map(|left| left.wall),
             here: matches!(self.last, Attacher::Here).then_some(true),
         }
@@ -1319,13 +1416,13 @@ impl Kept {
 
     fn present(&self, mut status: TerminalStatus, closable: Option<bool>, groups: &GroupSettings) -> TerminalPresentation {
         status.cred = None;
+        let cwd = self.shell.workspace.root.to_string_lossy();
         TerminalPresentation {
             group: groups.group(&self.assignment, &self.shell.workspace).into(),
             workspace_group: self.shell.workspace.id.clone(),
             shell: self.shell.pty.shell_choice().map(|shell| shell.name.clone()),
-            cwd: self.shell.cwd()
-                .filter(|cwd| serde_json::to_vec(cwd).is_ok_and(|bytes| bytes.len() <= wire::terminal::CWD_MAX))
-                .cloned(),
+            program: self.shell.status.program().map(str::to_owned),
+            cwd: serde_json::to_vec(&cwd).is_ok_and(|bytes| bytes.len() <= wire::terminal::CWD_MAX).then(|| cwd.into_owned()),
             status,
             title: self.shell.presentation.title.clone(),
             custom_name: self.custom_name.clone(),
@@ -1364,13 +1461,15 @@ impl Kept {
     }
 
     fn drain(&mut self) -> Result<bool, Closed> {
-        let output = self.shell.output(usize::MAX, |_| Ok(true));
+        let output = self.shell.write_replies().and_then(|wrote| {
+            self.shell.output(usize::MAX, |_| Ok(true)).map(|(bytes, exit)| (wrote || bytes > 0, exit))
+        });
         if self.shell.offers.clear() && self.pane.is_some() {
             self.send_unavailable = true;
             self.wake_pane();
         }
         match output {
-            Ok((bytes, None)) => Ok(bytes > 0),
+            Ok((progress, None)) => Ok(progress),
             Ok((_, Some(code))) => Err(Closed::Exit(code)),
             Err(_) => Err(Closed::Io),
         }
@@ -1401,11 +1500,20 @@ fn unix_seconds(wall: SystemTime) -> u64 {
     wall.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
 }
 
+enum OutputEvent {
+    Bytes(ScannedOutput, Option<String>),
+    End(Vec<u8>, Option<PtyEvent>),
+}
+
 pub(super) struct Shell {
     // Drop the receiver before the PTY so a reader blocked on the bounded queue can exit.
-    events: Receiver<PtyEvent>,
+    events: Receiver<OutputEvent>,
+    replies: Receiver<Vec<u8>>,
+    reply: Vec<u8>,
+    reply_offset: usize,
+    pub(super) typed: usize,
     ready: Arc<AtomicBool>,
-    pending: Option<PtyEvent>,
+    pending: Option<OutputEvent>,
     offset: usize,
     pub(super) pty: Box<dyn Pty>,
     pub(super) replay: History,
@@ -1413,17 +1521,33 @@ pub(super) struct Shell {
     status: StatusTracker,
     pub(super) offers: PendingOffers,
     workspace: Workspace,
+    reported_directory: Option<String>,
     output_at: Option<Instant>,
 }
 
 impl Shell {
     fn new(OpenedPty { mut pty, directory }: OpenedPty, wake: SyncSender<()>, rules: Arc<Rules>, token: Token) -> io::Result<Self> {
         let (sender, events) = mpsc::sync_channel(OUTPUT_FRAMES);
+        let (send_reply, replies) = mpsc::sync_channel(OUTPUT_FRAMES);
+        let mut scanner = OutputScanner::default();
         let writable = wake.clone();
         let ready = Arc::new(AtomicBool::new(false));
         let (output_ready, write_ready) = (ready.clone(), ready.clone());
         pty.listen(PtyEvents {
             output: Box::new(move |event| {
+                let event = match event {
+                    PtyEvent::Bytes(bytes, cwd) => {
+                        let mut reply = String::new();
+                        let output = scanner.scan(&bytes, &mut reply);
+                        if !reply.is_empty() {
+                            // A program that asks without reading its input must not stop its own output.
+                            let _ = send_reply.try_send(reply.into_bytes());
+                            let _ = wake.try_send(());
+                        }
+                        OutputEvent::Bytes(output, cwd)
+                    }
+                    end => OutputEvent::End(scanner.finish(), Some(end)),
+                };
                 if sender.send(event).is_err() { return false; }
                 output_ready.store(true, Ordering::Relaxed);
                 let _ = wake.try_send(());
@@ -1434,15 +1558,10 @@ impl Shell {
                 let _ = writable.try_send(());
             }),
         })?;
-        let mut presentation = Presentation::default();
-        presentation.cwd = Some(directory.to_string_lossy().into_owned());
-        Ok(Self { events, ready, pending: None, offset: 0, pty, replay: History::default(),
-            presentation, status: StatusTracker::new(rules), offers: PendingOffers::new(token),
-            workspace: Workspace::new(directory), output_at: None })
-    }
-
-    fn cwd(&self) -> Option<&String> {
-        self.presentation.cwd.as_ref()
+        let workspace = Workspace::new(directory);
+        Ok(Self { events, replies, reply: Vec::new(), reply_offset: 0, typed: 0, ready, pending: None, offset: 0, pty, replay: History::default(),
+            presentation: Presentation::default(), status: StatusTracker::new(rules), offers: PendingOffers::new(token),
+            workspace, reported_directory: None, output_at: None })
     }
 
     fn clear_alerts(&mut self) -> bool {
@@ -1455,44 +1574,80 @@ impl Shell {
         self.status.is_active() || self.output_at.is_some_and(|at| now.saturating_duration_since(at) < Duration::from_secs(10))
     }
 
-    pub(super) fn output(&mut self, capacity: usize, send: impl FnOnce(&[u8]) -> anyhow::Result<bool>) -> anyhow::Result<(usize, Option<i32>)> {
-        if self.pending.is_none() {
-            self.pending = match self.events.try_recv() {
-                Ok(event) => Some(event),
-                Err(TryRecvError::Empty) => None,
-                Err(TryRecvError::Disconnected) => return Err(io::Error::from(io::ErrorKind::BrokenPipe).into()),
-            };
+    pub(super) fn write_replies(&mut self) -> anyhow::Result<bool> {
+        if self.typed != 0 { return Ok(false); }
+        if self.reply.is_empty() {
+            let Ok(reply) = self.replies.try_recv() else { return Ok(false) };
+            self.reply = reply;
         }
-        match self.pending.as_ref() {
-            Some(PtyEvent::Bytes(data, cwd)) if capacity > 0 => {
-                let end = self.offset + capacity.min(data.len() - self.offset);
-                let bytes = &data[self.offset..end];
+        match self.pty.write_reply(&self.reply[self.reply_offset..]) {
+            Ok(n) => {
+                self.reply_offset += n;
+                if self.reply_offset == self.reply.len() {
+                    self.reply.clear();
+                    self.reply_offset = 0;
+                }
+                Ok(n != 0)
+            }
+            Err(e) if super::retry(&e) => Ok(false),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    pub(super) fn reply_pending(&self) -> bool { !self.reply.is_empty() }
+
+    pub(super) fn output(&mut self, capacity: usize, mut send: impl FnMut(&[u8]) -> anyhow::Result<bool>) -> anyhow::Result<(usize, Option<i32>)> {
+        loop {
+            if self.pending.is_none() {
+                self.pending = match self.events.try_recv() {
+                    Ok(event) => Some(event),
+                    Err(TryRecvError::Empty) => return Ok((0, None)),
+                    Err(TryRecvError::Disconnected) => return Err(io::Error::from(io::ErrorKind::BrokenPipe).into()),
+                };
+            }
+            let event = self.pending.as_mut().unwrap();
+            let (data, signals) = match event {
+                OutputEvent::Bytes(output, _) => (&output.bytes, Some(&mut output.signals)),
+                OutputEvent::End(tail, _) => (&*tail, None),
+            };
+            let end = self.offset + capacity.min(data.len() - self.offset);
+            let bytes = &data[self.offset..end];
+            if bytes.is_empty() && end < data.len() { return Ok((0, None)); }
+            if !bytes.is_empty() {
                 if !send(bytes)? { return Ok((0, None)); }
                 self.output_at = Some(Instant::now());
-                self.presentation.append(bytes, unix_seconds(SystemTime::now()),
+                let signals = signals.into_iter().flat_map(|signals| {
+                    std::iter::from_fn(move || {
+                        signals.front().is_some_and(|(at, _)| *at <= end).then(|| signals.pop_front().unwrap().1)
+                    })
+                });
+                self.presentation.append(signals, unix_seconds(SystemTime::now()),
                     |title, notice, bell, new_notice| self.status.observe(title, notice, bell, new_notice),
                     |raw| self.offers.observe(raw),
                 );
                 self.replay.append(bytes);
-                let sent = bytes.len();
-                self.offset = end;
-                if end == data.len() {
-                    if cwd.is_some() { self.presentation.cwd.clone_from(cwd); }
-                    self.pending = None;
-                    self.offset = 0;
-                    self.pty.consumed();
+            }
+            let sent = bytes.len();
+            self.offset = end;
+            if end == data.len() {
+                match event {
+                    OutputEvent::Bytes(_, cwd) => {
+                        if cwd.is_some() { self.reported_directory = cwd.take(); }
+                        self.pending = None;
+                        self.offset = 0;
+                        self.pty.consumed();
+                    }
+                    OutputEvent::End(_, event) if sent == 0 => {
+                        return match event.take().unwrap() {
+                            PtyEvent::Exit(code) => Ok((0, Some(code))),
+                            PtyEvent::Error(error) => Err(error.into()),
+                            PtyEvent::Bytes(..) => unreachable!(),
+                        };
+                    }
+                    OutputEvent::End(..) => {}
                 }
-                Ok((sent, None))
             }
-            Some(PtyEvent::Exit(_)) => {
-                let Some(PtyEvent::Exit(code)) = self.pending.take() else { unreachable!() };
-                Ok((0, Some(code)))
-            }
-            Some(PtyEvent::Error(_)) => {
-                let Some(PtyEvent::Error(error)) = self.pending.take() else { unreachable!() };
-                Err(error.into())
-            }
-            _ => Ok((0, None)),
+            if sent != 0 { return Ok((sent, None)); }
         }
     }
 }
@@ -1510,19 +1665,31 @@ mod tests {
         use super::super::status_rules::Rule;
 
         let mut rules = Rules::default();
-        rules.insert(Rule::parse(r#"{"version":1,"id":"builder","name":"Builder","detect":{"process":["builder"]},"states":[]}"#).unwrap());
-        let mut shell = Shell::new(OpenedPty { pty: fake_pty(), directory: std::env::current_dir().unwrap() }, mpsc::sync_channel(1).0, Arc::new(rules), [0; 16]).unwrap();
+        rules.insert(Rule::parse(r#"{"version":1,"id":"build","name":"Builder","detect":{"process":["builder"]},"states":[]}"#).unwrap());
+        // A registry's sampler would report the fake shell's programs at any moment.
+        let mut state = State::default();
+        register(&mut state, "one");
         let now = Instant::now();
+        let (id, _) = open_fake(&mut state, now);
+        let presented = |state: &State| {
+            let kept = &state.terminals[&id];
+            kept.present(kept.status(id), None, &state.groups)
+        };
+        let shell = &mut state.terminals.get_mut(&id).unwrap().shell;
+        shell.status = StatusTracker::new(Arc::new(rules));
         assert!(!shell.samples_programs(now));
         shell.output_at = Some(now);
         assert!(shell.samples_programs(now + Duration::from_secs(9)));
         assert!(!shell.samples_programs(now + Duration::from_secs(10)));
         assert!(shell.status.update_programs(&["builder.exe".into()], &shell.presentation));
-        assert_eq!(shell.status.program(), Some("builder"));
         assert!(shell.samples_programs(now + Duration::from_secs(60)));
+        let idle = presented(&state);
+        assert_eq!(idle.program.as_deref(), Some("build"));
+        assert!(idle.progress.is_none());
+        let shell = &mut state.terminals.get_mut(&id).unwrap().shell;
         assert!(shell.status.update_programs(&[], &shell.presentation));
-        assert_eq!(shell.status.program(), None);
         assert!(!shell.samples_programs(now + Duration::from_secs(60)));
+        assert!(presented(&state).program.is_none());
     }
 
     #[test]
@@ -1627,38 +1794,97 @@ mod tests {
     }
 
     #[test]
-    fn first_snapshot_uses_the_pty_launch_directory_and_cd_keeps_the_group() {
-        let (updates, _) = Waker::default().channel();
-        let directory = std::env::current_dir().unwrap();
-        let home = std::env::home_dir().unwrap();
-        let launches = Mutex::new([directory.clone(), home.clone()].into_iter());
+    fn folder_groups_follow_sampled_directories_in_both_presentations() {
+        let (updates, published) = Waker::default().channel();
+        let path = |name: &str| PathBuf::from(if cfg!(windows) { format!("C:/Work/{name}") } else { format!("/Work/{name}") });
+        let initial = Workspace::new(path("initial"));
+        let destination = Workspace::new(path("destination"));
+        let launches = Mutex::new([initial.root.clone(), destination.root.clone()].into_iter());
         let mut ptys = BrowserPtys::testing(|_, _| unreachable!());
         ptys.open = Arc::new(move |PtyRequest { start, .. }| {
-            assert!(start.is_none());
-            Ok(OpenedPty { pty: fake_pty(), directory: launches.lock().unwrap().next().unwrap() })
+            let directory = start.map(PathBuf::from).unwrap_or_else(|| launches.lock().unwrap().next().unwrap());
+            Ok(OpenedPty { pty: fake_pty(), directory })
         });
         let registry = Registry::guarded(Arc::new(move |_, _| Some(ptys.clone())), None, Arc::new(|| WorkspaceState::READY),
             WorkspaceState::READY, false, updates);
         let lease = registry.admit("live".into(), "Browser".into(), "new".into());
-        let live = directory.join("live");
-        for launched in [directory, home] {
-            let key = lease.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap().key;
-            let expected = Workspace::new(launched.clone()).id;
-            let expect = |cwd: &Path| {
-                let snapshot = lease.presentation().unwrap();
-                let row = snapshot.terminals.iter().find(|row| row.status.id == key.terminal).unwrap();
-                assert_eq!(row.group, expected);
-                assert_eq!(row.cwd.as_deref().map(Path::new), Some(cwd));
-                assert!(snapshot.groups.iter().any(|group| group.id == row.group));
-            };
-            expect(&launched);
+        let local = registry.local_handle();
+        let user = local.user().unwrap();
+        let start = |selection| lease.attach(selection, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap().key;
+        let first = start(Selection::New);
+        let second = start(Selection::New);
+        let expect = |workspace: &Workspace, group: &str, ids: &[u64]| {
+            let snapshot = lease.presentation().unwrap();
+            let row = snapshot.terminals.iter().find(|row| row.status.id == first.terminal).unwrap();
+            assert_eq!(row.workspace_group, workspace.id);
+            assert_eq!(row.group, group);
+            assert_eq!(row.cwd.as_deref().map(Path::new), Some(workspace.root.as_path()));
+            assert!(row.last_output.is_none());
+            assert!(snapshot.groups.iter().any(|group| group.id == workspace.id));
+            assert_eq!(snapshot.terminals.iter().filter_map(|row| (row.group == group).then_some(row.status.id)).collect::<Vec<_>>(), ids);
+            let rows = local.status(user).unwrap().1;
+            let local_row = &rows.iter().find(|row| row.terminal.status.id == first.terminal).unwrap().terminal;
+            assert_eq!(local_row.workspace_group, row.workspace_group);
+            assert_eq!(local_row.cwd, row.cwd);
+            assert_eq!(rows.into_iter().filter_map(|row|
+                (row.terminal.group == group).then_some(row.terminal.status.id)).collect::<Vec<_>>(), ids);
+        };
+        let sample = |cwd: Option<&Path>, changed| {
+            published.try_iter().for_each(drop);
             let (revision, terminal) = {
                 let state = registry.shared.state.lock().unwrap();
-                (state.workspace_revision, TerminalSample::new(key.terminal, &state.terminals[&key.terminal]))
+                let kept = &state.terminals[&first.terminal];
+                assert!(!kept.shell.samples_programs(Instant::now()));
+                (state.workspace_revision, TerminalSample::new(first.terminal, kept))
             };
-            registry.shared.apply_samples(revision, vec![SampleResult { terminal, programs: None, cwd: Some(live.to_string_lossy().into_owned()) }]);
-            expect(&live);
-        }
+            registry.shared.apply_samples(revision, vec![SampleResult { terminal, programs: None, cwd: cwd.map(Path::to_path_buf) }]);
+            if changed { assert!(matches!(published.try_recv(), Ok(SessionUpdate::TerminalPresentation))); }
+            assert!(published.try_recv().is_err());
+        };
+        let saved = || serde_json::to_value(&registry.shared.state.lock().unwrap().groups).unwrap();
+        expect(&initial, &initial.id, &[first.terminal]);
+        assert_eq!(saved()["order"], serde_json::json!({}));
+        assert!(lease.edit_group(TerminalGroupOp::Assign {
+            id: initial.id.clone(), member: GroupMember::Terminal { terminal: first.terminal, before: None },
+        }));
+        assert_eq!(saved()["order"][&initial.id], serde_json::json!([first.terminal]));
+        sample(Some(&destination.root), true);
+        expect(&destination, &destination.id, &[second.terminal, first.terminal]);
+        assert!(!lease.presentation().unwrap().groups.iter().any(|group| group.id == initial.id));
+        assert_eq!(saved()["order"], serde_json::json!({}));
+        let joins = registry.shared.state.lock().unwrap().last_join;
+        let alias = Path::new(if cfg!(windows) { "c:/Work/destination/" } else { "/Work//destination/" });
+        sample(Some(alias), false);
+        sample(None, false);
+        expect(&destination, &destination.id, &[second.terminal, first.terminal]);
+        assert_eq!(registry.shared.state.lock().unwrap().last_join, joins);
+        let third = start(Selection::Group(destination.id.clone()));
+        expect(&destination, &destination.id, &[second.terminal, first.terminal, third.terminal]);
+        assert_eq!(saved()["order"], serde_json::json!({}));
+
+        assert!(lease.edit_group(TerminalGroupOp::Create {
+            name: "Build".into(), color: wire::types::GroupColor::Blue, directory: None, terminal: Some(second.terminal),
+        }));
+        let custom = lease.presentation().unwrap().groups[0].id.clone();
+        assert!(lease.edit_group(TerminalGroupOp::Assign {
+            id: custom.clone(), member: GroupMember::Workspace { workspace: destination.id.clone() },
+        }));
+        expect(&destination, &custom, &[second.terminal, first.terminal]);
+        assert!(lease.edit_group(TerminalGroupOp::Unassign { terminal: first.terminal }));
+        sample(Some(alias), false);
+        expect(&destination, &destination.id, &[third.terminal, first.terminal]);
+        sample(Some(&initial.root), true);
+        expect(&initial, &initial.id, &[first.terminal]);
+        sample(Some(&destination.root), true);
+        expect(&destination, &custom, &[second.terminal, first.terminal]);
+        assert!(lease.edit_group(TerminalGroupOp::Create {
+            name: "Review".into(), color: wire::types::GroupColor::Teal, directory: None, terminal: Some(first.terminal),
+        }));
+        let review = lease.presentation().unwrap().groups[1].id.clone();
+        let saved_position = saved();
+        sample(Some(&initial.root), true);
+        expect(&initial, &review, &[first.terminal]);
+        assert_eq!(saved(), saved_position);
     }
 
     #[test]
@@ -1667,24 +1893,22 @@ mod tests {
         let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
         let lease = registry.admit("live".into(), "Browser".into(), "cred".into());
         let key = lease.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap().key;
-        let cwd = "/".to_owned() + &"\u{1}".repeat(3000);
-        lease.with_shell(&key, |shell| {
-            shell.presentation.cwd = Some(cwd.clone());
+        let cwd = PathBuf::from("/".to_owned() + &"\u{1}".repeat(3000));
+        lease.with_shell(&key, |shell, _| {
+            shell.workspace = Workspace::new(cwd.clone());
             ((), None)
         }).unwrap();
         let snapshot = lease.presentation().unwrap();
         assert_eq!(snapshot.terminals.len(), 1);
         assert_eq!(snapshot.terminals[0].cwd, None);
-        lease.with_shell(&key, |shell| {
-            assert_eq!(shell.cwd(), Some(&cwd));
-            ((), None)
-        }).unwrap();
+        assert_eq!(lease.terminal_cwd(key.terminal), Some(cwd));
     }
 
     #[derive(Default)]
     struct Process {
         events: Option<PtyEvents>,
         input: Vec<u8>,
+        write_limit: Option<usize>,
         redraw: Vec<(u16, u16)>,
         redraw_error: bool,
         terminate_error: bool,
@@ -1726,8 +1950,8 @@ mod tests {
         let pane = local.lease(user).unwrap();
         let other = local.lease(user).unwrap();
         assert!(pane.bind(key.terminal, Arc::new(|| {})));
-        desk.with_shell(&key, |shell| {
-            shell.presentation.append(b"\x1b]2;Program title\x07", 10, |_, _, _, _| {}, |_| {});
+        desk.with_shell(&key, |shell, _| {
+            shell.presentation.append([super::super::osc::Signal::Osc("2;Program title".into())], 10, |_, _, _, _| {}, |_| {});
             ((), None)
         }).unwrap();
 
@@ -1758,7 +1982,7 @@ mod tests {
 
     pub(in crate::session) fn seed_replay(lease: &Lease, history: &[u8]) -> u64 {
         let attachment = lease.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap();
-        lease.with_shell(&attachment.key, |shell| {
+        lease.with_shell(&attachment.key, |shell, _| {
             shell.replay.append(history);
             ((), None)
         }).unwrap();
@@ -1779,8 +2003,10 @@ mod tests {
 
     impl Write for FakePty {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-            self.0.lock().unwrap().input.extend_from_slice(buf);
-            Ok(buf.len())
+            let mut process = self.0.lock().unwrap();
+            let n = buf.len().min(process.write_limit.unwrap_or(usize::MAX));
+            process.input.extend_from_slice(&buf[..n]);
+            Ok(n)
         }
         fn flush(&mut self) -> io::Result<()> { Ok(()) }
     }
@@ -1846,7 +2072,7 @@ mod tests {
 
     fn register(state: &mut State, session: &str) {
         state.browsers.insert(session.into(), Admitted { page: String::new(), lost_at: None,
-            permit: Arc::new(BrowserPermit { user: OnceLock::from(0), unlocked: Default::default() }) });
+            user: Arc::new(OnceLock::from(0)), unlock: UnlockKey::Session(session.into()) });
     }
 
     fn open_fake(state: &mut State, now: Instant) -> (u64, Arc<Mutex<Process>>) {
@@ -1856,6 +2082,62 @@ mod tests {
             .unwrap().unwrap();
         assert!(!returned);
         (key.terminal, process)
+    }
+
+    #[test]
+    fn display_numbers_reuse_the_smallest_free_slots_without_reusing_ids() {
+        let now = Instant::now();
+        let (mut state, _) = opened(now);
+        for _ in 2..=8 { open_fake(&mut state, now); }
+        assert_eq!(state.status().iter().map(|row| (row.id, row.number)).collect::<Vec<_>>(),
+            (1..=8).map(|id| (id, id)).collect::<Vec<_>>());
+        for id in 1..=3 { state.close(id, Closed::Person); }
+        for number in 1..=3 {
+            let (id, _) = open_fake(&mut state, now);
+            assert_eq!(id, number + 8);
+            assert_eq!(state.terminals[&id].status(id).number, number);
+            assert!(state.terminate_terminal(number).is_none());
+            assert!(state.terminals.contains_key(&id));
+        }
+    }
+
+    #[test]
+    fn color_queries_reach_the_pty_with_no_attachment_or_output_credit() {
+        let now = Instant::now();
+        let (mut state, process) = opened(now);
+        let id = key(&state, "one").terminal;
+        let mut stream = Stream::new(24, 80, None);
+        stream.input.receive(b"typed".to_vec());
+        stream.input.receive(b"later".to_vec());
+        process.lock().unwrap().write_limit = Some(2);
+        stream.pump(shell(&mut state, "one"), HIGH, |binary, _| {
+            assert!(!binary);
+            Ok(true)
+        }).unwrap();
+        process.lock().unwrap().emit(PtyEvent::Bytes(b"first\x1b]10;?".to_vec(), None));
+        process.lock().unwrap().emit(PtyEvent::Bytes(b"\x07last".to_vec(), None));
+        for _ in 0..20 {
+            stream.pump(shell(&mut state, "one"), HIGH, |binary, _| {
+                assert!(!binary);
+                Ok(true)
+            }).unwrap();
+        }
+        assert_eq!(process.lock().unwrap().input, b"typed\x1b]10;rgb:ffff/ffff/ffff\x07later");
+        let mut sent = Vec::new();
+        while stream.pump(shell(&mut state, "one"), 0, |binary, bytes| {
+            if binary { sent.extend_from_slice(bytes); }
+            Ok(true)
+        }).unwrap().0 {}
+        assert_eq!(sent, b"firstlast");
+
+        state.detach(id, Release::Explicit(Reason::Left), now, UNIX_EPOCH, None);
+        process.lock().unwrap().write_limit = None;
+        process.lock().unwrap().emit(PtyEvent::Bytes(b"\x1b]11;?\x1b\\detached".to_vec(), None));
+        state.drain_left(now);
+        assert!(process.lock().unwrap().input.ends_with(b"\x1b]11;rgb:0e0e/1111/1616\x1b\\"));
+        let history = &state.terminals[&id].shell.replay;
+        let (prefix, offset) = history.start(usize::MAX);
+        assert_eq!(history.parts(&prefix, offset).concat(), b"firstlastdetached");
     }
 
     #[test]
@@ -2047,13 +2329,13 @@ mod tests {
                 assert_eq!(ready.recv_timeout(Duration::from_secs(2)), Ok(()));
                 assert_eq!(first.key.revoked(), Some(Reason::Taken));
                 assert_eq!(second.key.revoked(), None);
-                assert!(from.with_shell(&first.key, |_| ((), None)).is_none());
+                assert!(from.with_shell(&first.key, |_, _| ((), None)).is_none());
                 assert!(from.terminate(&first.key).is_none());
-                assert!(from.with_shell(&first.key, |_| ((), Some(Closed::Person))).is_none());
+                assert!(from.with_shell(&first.key, |_, _| ((), Some(Closed::Person))).is_none());
                 from.detach(&first.key, Release::Explicit(Reason::Left));
-                assert_eq!(to.with_shell(&result.key, |_| ((), None)), Some(()));
+                assert_eq!(to.with_shell(&result.key, |_, _| ((), None)), Some(()));
                 if exiting {
-                    assert_eq!(to.with_shell(&result.key, |shell| {
+                    assert_eq!(to.with_shell(&result.key, |shell, _| {
                         let output = shell.output(FRAME, |bytes| {
                             assert_eq!(bytes, b"last output");
                             Ok(true)
@@ -2067,8 +2349,8 @@ mod tests {
             } else {
                 assert_eq!(first.key.revoked(), None);
                 assert_eq!(second.key.revoked(), None);
-                assert_eq!(from.with_shell(&first.key, |_| ((), None)), Some(()));
-                assert_eq!(to.with_shell(&second.key, |_| ((), None)), Some(()));
+                assert_eq!(from.with_shell(&first.key, |_, _| ((), None)), Some(()));
+                assert_eq!(to.with_shell(&second.key, |_, _| ((), None)), Some(()));
             }
             assert!(desk.is_admitted());
         }
@@ -2076,39 +2358,72 @@ mod tests {
 
     #[cfg(desktop_host)]
     #[test]
-    fn a_locked_workspace_unlock_is_per_session_and_sign_in() {
-        let (updates, _) = crate::wake::Waker::default().channel();
+    fn a_locked_workspace_unlock_follows_the_login_and_current_lock() {
         let locked = WorkspaceState { user: Some(15), locked: true };
-        let native = Arc::new(Mutex::new(locked));
-        let access = native.clone();
-        let registry = Registry::test_guarded(
-            Arc::new(|_, _, _| Ok(fake_pty())), Arc::new(move || *access.lock().unwrap()),
-            locked, false, updates,
-        );
-        let admit = |id: &str| registry.admit_user(id.into(), "Phone".into(), "credential".into(), String::new(), locked.user.unwrap());
-        let first = admit("first");
-        let next = admit("next");
-        assert_eq!(first.workspace_access(), Some(Reason::Locked));
-        assert!(!first.unlock(16));
-        assert!(first.unlock(15));
-        assert!(first.is_admitted());
-        assert!(first.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().is_some());
-        assert!(registry.local_handle().lease(15).is_none());
+        let ready = WorkspaceState { locked: false, ..locked };
+        let changed_user = WorkspaceState { user: Some(16), ..locked };
+        for (name, reports, revoked, shared, refusal) in [
+            ("new session", &[][..], false, true, None),
+            ("repeated lock report", &[locked, locked][..], false, true, None),
+            ("unlock", &[ready][..], false, false, None),
+            ("unlock and relock", &[ready, locked][..], false, false, Some(Reason::Locked)),
+            ("no user", &[WorkspaceState::NO_USER][..], false, false, Some(Reason::NoUserSession)),
+            ("returning user", &[WorkspaceState::NO_USER, locked][..], false, false, Some(Reason::Locked)),
+            ("different user", &[changed_user][..], false, false, Some(Reason::Locked)),
+            ("revoked login", &[][..], true, false, Some(Reason::Locked)),
+        ] {
+            let (updates, _) = crate::wake::Waker::default().channel();
+            let native = Arc::new(Mutex::new(locked));
+            let access = native.clone();
+            let mut registry = Registry::test_guarded(
+                Arc::new(|_, _, _| Ok(fake_pty())), Arc::new(move || *access.lock().unwrap()), locked, false, updates,
+            );
+            let admit = |id: &str, login: &str| {
+                let user = native.lock().unwrap().user.unwrap();
+                registry.admit_user(id.into(), id.into(), login.into(), id.into(), user)
+            };
+            let first = admit("first", "phone");
+            let connected = admit("connected", "phone");
+            let other = admit("other device", "laptop");
+            let racing = admit("checking", "tablet");
+            let mut check = first.unlock_check().unwrap();
+            let late = racing.unlock_check().unwrap();
+            check.user += 1;
+            assert!(!first.grant_unlock(check), "{name}");
+            assert!(first.grant_unlock(first.unlock_check().unwrap()), "{name}");
+            assert!(first.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().is_some(), "{name}");
+            assert!(connected.is_admitted(), "{name}");
+            assert!(registry.local_handle().lease(15).is_none(), "{name}");
+            assert_eq!(other.workspace_access(), Some(Reason::Locked), "{name}");
+            assert!(other.grant_unlock(other.unlock_check().unwrap()), "{name}");
 
-        assert!(!next.is_admitted());
-        assert_eq!(next.workspace_access(), Some(Reason::Locked));
-        assert!(next.unlock(15));
-        let no_user = WorkspaceState { user: None, locked: false };
-        *native.lock().unwrap() = no_user;
-        registry.workspace_changed(no_user);
-        assert_eq!(next.workspace_access(), Some(Reason::NoUserSession));
-        assert!(!next.is_admitted());
+            let unbound = admit("no login", "");
+            assert!(unbound.grant_unlock(unbound.unlock_check().unwrap()), "{name}");
+            assert!(!admit("another session without a login", "").is_admitted(), "{name}");
+            registry.end("no login", Release::Lost(Instant::now()));
+            assert!(!admit("no login", "").is_admitted(), "{name}");
+            registry.end("first", Release::Lost(Instant::now()));
 
-        let changed = WorkspaceState { user: Some(16), locked: false };
-        *native.lock().unwrap() = changed;
-        registry.workspace_changed(changed);
-        assert!(!next.is_admitted());
-        assert!(!next.unlock(16));
+            for &next in reports {
+                *native.lock().unwrap() = next;
+                registry.workspace_changed(next);
+            }
+            if revoked {
+                registry.end("connected", Release::Explicit(Reason::Ended));
+                registry.retain_unlocks(|login| login != "phone");
+                assert!(other.is_admitted(), "{name}");
+            } else {
+                assert_eq!(connected.unlocked(), shared, "{name}");
+                assert_eq!(connected.is_admitted(), refusal.is_none(), "{name}");
+            }
+            assert_eq!(racing.grant_unlock(late), reports.iter().all(|&state| state == locked), "{name}");
+            let next = if refusal == Some(Reason::NoUserSession) { connected } else { admit("after", "phone") };
+            assert_eq!(next.workspace_access(), refusal, "{name}");
+            assert_eq!(next.unlocked(), shared, "{name}");
+            registry.stop();
+            assert!(!next.unlocked(), "{name}");
+            assert!(!racing.grant_unlock(late), "{name}");
+        }
     }
 
     #[cfg(windows)]
@@ -2147,10 +2462,10 @@ mod tests {
             let second = desk.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap();
             assert_ne!(first.key.terminal, second.key.terminal);
             registry.end("one", Release::Explicit(Reason::Taken));
-            assert!(desk.with_shell(&second.key, |_| ((), None)).is_none());
-            assert_eq!(here.with_shell(&first.key, |_| ((), None)), Some(()));
+            assert!(desk.with_shell(&second.key, |_, _| ((), None)).is_none());
+            assert_eq!(here.with_shell(&first.key, |_, _| ((), None)), Some(()));
             registry.workspace_changed(next);
-            assert!(here.with_shell(&first.key, |_| ((), None)).is_none());
+            assert!(here.with_shell(&first.key, |_, _| ((), None)).is_none());
             assert!(first.key.revoked().is_some());
             assert_eq!(registry.status().len(), remaining);
         }
@@ -2173,7 +2488,7 @@ mod tests {
             assert!(!binary);
             serde_json::from_slice(bytes).unwrap()
         }).collect();
-        assert_eq!(messages, [serde_json::json!({"t":"opened","id":1}), serde_json::json!({"t":"detached","reason":"taken"})]);
+        assert_eq!(messages, [serde_json::json!({"t":"opened","id":1,"number":1}), serde_json::json!({"t":"detached","reason":"taken"})]);
     }
 
     #[test]
@@ -2205,7 +2520,7 @@ mod tests {
             let attachment = new.attach(Selection::Id { id: 2, take: false }, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap();
             assert_eq!(attachment.key.terminal, 2);
             state.lock().unwrap().locked = true;
-            assert!(new.with_shell(&attachment.key, |_| ((), None)).is_none());
+            assert!(new.with_shell(&attachment.key, |_, _| ((), None)).is_none());
             registry.end("two", Release::Explicit(Reason::Locked));
             assert_eq!(registry.status()[0].name, "Laptop");
             assert!(processes.iter().all(|process| process.lock().unwrap().drops == 0));
@@ -2287,7 +2602,7 @@ mod tests {
             terminal.open(24, 80, Selection::New, None);
             let mut port = FakePort::default();
             assert!(!terminal.pump(&mut port).unwrap());
-            assert_eq!(port.writes, [(false, br#"{"t":"opened","id":1}"#.to_vec())]);
+            assert_eq!(port.writes, [(false, br#"{"t":"opened","id":1,"number":1}"#.to_vec())]);
             port.writes.clear();
 
             process.lock().unwrap().emit(event);
@@ -2349,7 +2664,7 @@ mod tests {
                 let old = key(&state, "one");
                 state.detach(1, Release::Explicit(Reason::Left), now, wall, None);
                 assert!(state.status().contains(&TerminalStatus {
-                    id: 1, since: 100, name: "Phone".into(), cred: Some("cred1".into()), attached: false, left: Some(123), here: None,
+                    id: 1, number: 1, since: 100, name: "Phone".into(), cred: Some("cred1".into()), attached: false, left: Some(123), here: None,
                 }));
                 assert!(state.terminate(&old).is_none());
                 let (_, other) = open_fake(&mut state, now + Duration::from_secs(1));
@@ -2505,7 +2820,7 @@ mod tests {
             }).unwrap());
             if wrapped {
                 let key = terminal.attachment.as_ref().unwrap();
-                terminal.lease.with_shell(key, |shell| {
+                terminal.lease.with_shell(key, |shell, _| {
                     assert!(!shell.replay.bytes.as_slices().1.is_empty());
                     ((), None)
                 }).unwrap();
@@ -2521,7 +2836,7 @@ mod tests {
                 bytes.iter().copied()
             }).collect();
             assert_eq!(serde_json::from_slice::<Msg>(header).unwrap(), Msg::Opened {
-                id: Some(id), replay: Some(replay.len()), encoding,
+                id: Some(id), number: 1, replay: Some(replay.len()), encoding,
                 truncated: replay_limit.filter(|&limit| limit < history.len()).map(|_| true),
                 holder_rev: replay_limit.filter(|&limit| limit < history.len()).map(|_| 3),
             });
@@ -2567,10 +2882,11 @@ mod tests {
         register(&mut state, "two");
         assert!(state.attach(&desk("two"), &device("Laptop", "cred2"), Selection::Id { id: 99, take: false }, (now, UNIX_EPOCH), Arc::new(|| {}), || panic!("unexpected shell"))
             .unwrap().is_none());
-        let (key, shell, returned) = state.attach(&desk("two"), &device("Laptop", "cred2"), Selection::Id { id: 1, take: false }, (now, UNIX_EPOCH), Arc::new(|| {}), || panic!("unexpected shell"))
+        let (key, kept, returned) = state.attach(&desk("two"), &device("Laptop", "cred2"), Selection::Id { id: 1, take: false }, (now, UNIX_EPOCH), Arc::new(|| {}), || panic!("unexpected shell"))
             .unwrap().unwrap();
         assert_eq!(key.terminal, 1);
         assert!(returned);
+        let shell = &mut kept.shell;
         let mut stream = Stream::new(25, 90, Some(Replay::new(&shell.replay, false, None)));
         let mut sent = Vec::new();
         let mut pump = |stream: &mut Stream, shell: &mut Shell| {

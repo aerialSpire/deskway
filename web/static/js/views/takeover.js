@@ -9,15 +9,16 @@
 //
 // Public surface: press(d, again), openSession(d, force), startOwnWindow().
 import { t, timeText } from '../i18n.js';
+import { singleWindowApp } from '../env.js';
 import { socket } from '../net.js';
 import { state, setView, navigate, currentSession, setCurrentSession, endCurrentSession, device } from '../state.js';
 import { Session } from './session/session.js';
 import { dialog, dialogOpen, gotIt } from '../views/page-dialogs.js';
-import { noDesktop, showNoDesktop } from './common.js';
+import { noDesktop } from './common.js';
 import { offerMessage, takeoverMessage, workspaceNotice } from './offer-message.js';
 import { CAPS } from '../proto.js';
 import { supportsUnified } from '../session/connection.js';
-import { ownComputer, openWindow, onWindowView } from '../windows.js';
+import { ownComputer, openWindow, onWindowView, sameWindowEntry } from '../windows.js';
 import { finishOwnLaunch, nameOwnLaunch, ownLaunchActive } from '../own-launch.js';
 
 // Pressing a computer's picture (and every Retry / reconnect after an end, `again`: chosen
@@ -52,7 +53,7 @@ function offered(d, view) {
     else show(d, { reason: 'no_terminal' }, view);
     return false;
   }
-  if (noDesktop(d)) { showNoDesktop(); return false; }
+  if (noDesktop(d)) { show(d, { reason: 'no_desktop' }, view); return false; }
   return true;
 }
 
@@ -63,8 +64,9 @@ export function openSession(d, force, view = 'desktop', target) {
   const live = state.devices.find((x) => x.id === d.id);
   if (!offered(live || d, view)) return;
   const launching = ownLaunchActive();
-  // An offer can replace a session still starting under the cover. It uses the same back entry.
-  const replacesLaunch = launching && state.view === 'session' && history.state?.deskway === 'session';
+  // The tool already has a browser entry below a same-window launch.
+  const sameWindowLaunch = sameWindowEntry() && ownComputer === d.id && !history.state?.back;
+  const replacesLaunch = sameWindowLaunch || launching && state.view === 'session' && history.state?.deskway === 'session';
   setView('session', d.id);
   const onFirstContent = launching ? () => finishOwnLaunch(() => {
     if (currentSession() === s && !s.stage.hidden && !dialogOpen()) s.stage.focus({ preventScroll: true });
@@ -72,7 +74,8 @@ export function openSession(d, force, view = 'desktop', target) {
   const s = new Session(live || d, { force, view, target, onFirstContent, onEnd: (end) => ended(s, end) });
   setCurrentSession(s);
   // The phone's back gesture (or the browser's back button) ends this session, like “Disconnect”.
-  const entry = { deskway: 'session', id: s.id, deviceId: d.id, user: state.me?.user, back: true };
+  const entry = { deskway: 'session', id: s.id, deviceId: d.id, user: state.me?.user, back: !sameWindowLaunch };
+  if (sameWindowEntry()) entry.sameWindow = true;
   if (replacesLaunch) history.replaceState(entry, '');
   else history.pushState(entry, '');
   shown = history.state;
@@ -94,7 +97,10 @@ function ended(s, end) {
   const launching = ownLaunchActive();
   // Ended by the person in the computer's own window: the window goes (only a window opened by
   // the page can be closed; another stays, on the computer's page).
-  if (end.reason === 'left' && s.device.id === ownComputer) window.close();
+  if (end.reason === 'left' && s.device.id === ownComputer) {
+    if (!singleWindowApp()) window.close();
+    else if (history.state?.id === s.id && history.state.back === false) { history.back(); return; }
+  }
   const backToDetail = () => {
     setView('detail', s.device.id);
     // Its history entry goes too, unless going back is what ended it.
@@ -180,13 +186,6 @@ function show(d, end, view, target) {
   switch (reason) {
     case 'left':
       break;
-    // Before anything starts.
-    case 'unreachable': gotIt(t('session.unreachableTitle'), t('session.unreachableText')); break;
-    case 'old': gotIt(t('update.computerTitle'), t('update.computerText')); break;
-    case 'nokey': gotIt(t('session.cantConnect'), t('session.signInAgain')); break;
-    case 'no_desktop': showNoDesktop(); break;
-    case 'forbidden': gotIt(t('session.forbiddenTitle'), t('session.forbiddenText')); break;
-    case 'forged': gotIt(t('session.impostorTitle'), t('session.forged')); break;
     default: gotIt(t('session.cantConnect'), t('common.tryAgain'));
   }
 }

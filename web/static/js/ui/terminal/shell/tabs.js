@@ -171,12 +171,12 @@ export function terminalTabs({ signal, root, displayTitle, numberOf = terminalNu
 
   function selectPosition(index) {
     const { tabs, selected } = layout();
-    const tab = tabs.at(index);
+    const tab = tabs[index];
     if (tab && tab.id !== selected) select(tab.id);
   }
 
   return {
-    render, overflow, updateCloseTab, preview: tabPreview, tabLabel, iconsOf, selectPosition, drag,
+    render, overflow, updateCloseTab, preview: tabPreview, tabLabel, iconsOf, drag,
     shift(offset) {
       const { tabs, selected } = layout();
       if (tabs.length) selectPosition((tabs.findIndex((tab) => tab.id === selected) + offset + tabs.length) % tabs.length);

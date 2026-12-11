@@ -1,12 +1,12 @@
 // Layout of the session at a phone's, a tablet's and a wide width (390, 768, 1440), in English,
 // the longest words: the toolbar and its panels, then, with something copied waiting, also the
 // clipboard panel, the keyboard bar, the ball menu, the transfer card and the disconnect question.
-import { sleep, toolbarLayout, toolbarFits, transferCard, endTransferCard, t, q } from './harness.mjs';
+import { sleep, toolbarLayout, toolbarFits, transferCard, endTransferCard, t, q, lit } from './harness.mjs';
 
 const SIZES = [[320, 640, true], [390, 844, true], [768, 1024, true], [900, 700, false], [1024, 768, false], [1440, 900, false]];
 // An AI client controlling the computer too: the bar says who along its bottom.
 const AI_NAME = 'Claude Code with a long device name';
-const AI_ON = `d.serverSays({ type: 'devices', devices: d.devices().map((x) => ({ ...x, ai: { state: 'on', admin: false, ts: 1, name: '${AI_NAME}' } })) })`;
+const AI_ON = `d.serverSays({ type: 'devices', devices: d.devices().map((x) => ({ ...x, ai: { state: 'on', admin: false, ts: 1, sessions: ${lit([{ name: AI_NAME, since: 1 }])} } })) })`;
 const AI_LINE = `(() => { const a = document.querySelector('.toolbar .tool-ai'), x = a.querySelector('.text'); return !a.hidden && x.title.includes('${AI_NAME}') && getComputedStyle(x).whiteSpace === 'nowrap'; })()`;
 
 export const area = {

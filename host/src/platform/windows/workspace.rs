@@ -4,14 +4,15 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use windows::core::{w, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{HLOCAL, HWND, LPARAM, LRESULT, LocalFree, WPARAM};
-use windows::Win32::Security::{LookupAccountNameW, PSID, SID_NAME_USE};
-use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
+use windows::Win32::Security::{EqualSid, LookupAccountNameW, LookupAccountSidW, PSID, SID_NAME_USE};
+use windows::Win32::Security::Authorization::ConvertStringSidToSidW;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::RemoteDesktop::*;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::platform::{Desk, WorkspaceState};
+use crate::service::ipc::{self, WorkspaceIdentity};
 use crate::workspace::{self, Browser, BrowserState};
 
 fn session_id() -> Option<u32> {
@@ -42,20 +43,19 @@ fn session_info(id: u32) -> Option<WTSINFOEX_LEVEL1_W> {
     }
 }
 
-fn session_text(id: u32, field: WTS_INFO_CLASS) -> Option<String> {
-    let mut buf = PWSTR::null();
-    let mut len = 0;
-    unsafe {
-        WTSQuerySessionInformationW(None, id, field, &mut buf, &mut len).ok()?;
-        let result = (!buf.is_null()).then(|| buf.to_string().ok()).flatten();
-        WTSFreeMemory(buf.0.cast());
-        result
-    }
+fn with_sid<T>(text: &str, read: impl FnOnce(PSID) -> Option<T>) -> Option<T> {
+    let mut sid = PSID::default();
+    unsafe { ConvertStringSidToSidW(&HSTRING::from(text), &mut sid) }.ok()?;
+    let value = read(sid);
+    let _ = unsafe { LocalFree(Some(HLOCAL(sid.0))) };
+    value
 }
 
-fn console_user(id: u32) -> Option<String> {
-    let name = HSTRING::from(format!("{}\\{}", session_text(id, WTSDomainName)?, session_text(id, WTSUserName)?));
-    unsafe {
+fn own_console_user(info: &WTSINFOEX_LEVEL1_W) -> bool {
+    let domain = String::from_utf16_lossy(info.DomainName.split(|&c| c == 0).next().unwrap_or_default());
+    let name = String::from_utf16_lossy(info.UserName.split(|&c| c == 0).next().unwrap_or_default());
+    let name = HSTRING::from(format!("{domain}\\{name}"));
+    ipc::own_sid().ok().and_then(|own| with_sid(&own, |own| unsafe {
         let mut sid_len = 0;
         let mut domain_len = 0;
         let mut use_kind = SID_NAME_USE::default();
@@ -66,32 +66,50 @@ fn console_user(id: u32) -> Option<String> {
         let sid = PSID(sid.as_mut_ptr().cast());
         LookupAccountNameW(PCWSTR::null(), &name, Some(sid), &mut sid_len,
             Some(PWSTR(domain.as_mut_ptr())), &mut domain_len, &mut use_kind).ok()?;
-        let mut text = PWSTR::null();
-        ConvertSidToStringSidW(sid, &mut text).ok()?;
-        let value = text.to_string().ok();
-        let _ = LocalFree(Some(HLOCAL(text.0.cast())));
-        value
-    }
+        Some(EqualSid(own, sid).is_ok())
+    })).unwrap_or(false)
 }
 
-pub(crate) struct ConsoleVerifier;
+fn account_name(identity: &WorkspaceIdentity) -> Option<(String, String)> {
+    with_sid(identity.sid(), |sid| unsafe {
+        let (mut name_len, mut domain_len) = (0, 0);
+        let mut use_kind = SID_NAME_USE::default();
+        let _ = LookupAccountSidW(PCWSTR::null(), sid, None, &mut name_len, None, &mut domain_len, &mut use_kind);
+        if name_len == 0 { return None; }
+        let mut name = vec![0u16; name_len as usize];
+        let mut domain = vec![0u16; domain_len as usize];
+        LookupAccountSidW(PCWSTR::null(), sid, Some(PWSTR(name.as_mut_ptr())), &mut name_len,
+            Some(PWSTR(domain.as_mut_ptr())), &mut domain_len, &mut use_kind).ok()?;
+        let name = String::from_utf16(&name[..name_len as usize]).ok()?;
+        let domain = String::from_utf16(&domain[..domain_len as usize]).ok()?;
+        (!name.trim().is_empty()).then_some((name, domain))
+    })
+}
 
-fn locked_account(user: u64) -> Option<(u32, String, String)> {
-    let id = unsafe { WTSGetActiveConsoleSessionId() };
-    let info = session_info(id)?;
-    if info.LogonTime as u64 != user || info.SessionFlags != WTS_SESSIONSTATE_LOCK as i32 {
-        return None;
+pub(crate) struct ConsoleVerifier {
+    snapshot: Box<dyn Fn() -> (WorkspaceState, Option<WorkspaceIdentity>) + Send + Sync>,
+}
+
+impl ConsoleVerifier {
+    pub(crate) fn new(snapshot: impl Fn() -> (WorkspaceState, Option<WorkspaceIdentity>) + Send + Sync + 'static) -> Self {
+        Self { snapshot: Box::new(snapshot) }
     }
-    let name = session_text(id, WTSUserName)?;
-    if name.trim().is_empty() { return None; }
-    let domain = session_text(id, WTSDomainName)?;
-    if domain.is_empty() { return None; }
-    Some((id, name, domain))
+
+    fn locked_identity(&self, user: u64) -> Option<WorkspaceIdentity> {
+        let (state, identity) = (self.snapshot)();
+        identity.filter(|_| state.locked && state.user == Some(user))
+    }
+
+    fn still_locked(&self, user: u64, identity: &WorkspaceIdentity) -> bool {
+        self.locked_identity(user).is_some_and(|current| current.matches(identity))
+    }
 }
 
 impl workspace::unlock::Verifier for ConsoleVerifier {
     fn account(&self, user: u64) -> Option<String> {
-        locked_account(user).map(|(_, name, _)| name)
+        let identity = self.locked_identity(user)?;
+        let (name, _) = account_name(&identity)?;
+        self.still_locked(user, &identity).then_some(name)
     }
 
     fn verify(&self, user: u64, password: &str) -> Option<workspace::unlock::Verification> {
@@ -100,9 +118,9 @@ impl workspace::unlock::Verifier for ConsoleVerifier {
         use workspace::unlock::Verification;
         use zeroize::Zeroizing;
 
-        let account = locked_account(user)?;
-        let (id, name, domain) = &account;
-        let sid = console_user(*id)?;
+        let identity = self.locked_identity(user)?;
+        let (name, domain) = account_name(&identity)?;
+        if !self.still_locked(user, &identity) { return None; }
         let password = Zeroizing::new(password.encode_utf16().chain([0]).collect::<Vec<_>>());
         let mut token = HANDLE::default();
         let result = unsafe {
@@ -110,16 +128,16 @@ impl workspace::unlock::Verifier for ConsoleVerifier {
                 LOGON32_LOGON_INTERACTIVE, LOGON32_PROVIDER_DEFAULT, &mut token)
         };
         drop(password);
-        Some(match result {
+        let outcome = match result {
             Ok(()) => {
-                let verified = crate::service::ipc::token_sid(token).is_ok_and(|actual| actual == sid);
+                let verified = ipc::token_sid(token).is_ok_and(|actual| actual == identity.sid());
                 let _ = unsafe { CloseHandle(token) };
-                if verified && locked_account(user).as_ref() == Some(&account) { Verification::Verified }
-                else { Verification::Unavailable }
+                if verified { Verification::Verified } else { Verification::Unavailable }
             }
             Err(error) if error.code() == ERROR_LOGON_FAILURE.to_hresult() => Verification::Wrong,
             Err(_) => Verification::Unavailable,
-        })
+        };
+        Some(if self.still_locked(user, &identity) { outcome } else { Verification::Unavailable })
     }
 }
 
@@ -140,7 +158,7 @@ fn console_state(check_desktop: bool) -> WorkspaceState {
     let info = session_info(id);
     if LOGON.get().is_none() {
         if let Some(info) = info.as_ref().filter(|info| info.UserName[0] != 0 && info.LogonTime > 0) {
-            if crate::service::ipc::own_sid().ok().is_some_and(|own| console_user(id).as_ref() == Some(&own)) {
+            if own_console_user(info) {
                 let _ = LOGON.set(info.LogonTime as u64);
             }
         }
@@ -329,6 +347,10 @@ impl WorkspaceWatch {
                 let mut next = state(in_use);
                 match session {
                     Some(WTS_SESSION_LOCK) => next.locked = true,
+                    // The desktop read may already see the next lock.
+                    Some(WTS_SESSION_UNLOCK) if next.locked && next.user.is_some() => {
+                        changed(WorkspaceState { locked: false, ..next });
+                    }
                     Some(WTS_SESSION_LOGOFF) => next = WorkspaceState::NO_USER,
                     Some(WTS_CONSOLE_DISCONNECT) if worker => next = WorkspaceState::NO_USER,
                     _ => {}
@@ -349,6 +371,28 @@ impl WorkspaceWatch {
             let _ = DestroyWindow(hwnd);
         })?;
         thread.recv().map(|thread| Self { thread, activity }).map_err(std::io::Error::other)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn console_account_requires_the_current_locked_sign_in() {
+    use workspace::unlock::Verifier;
+
+    let own = WorkspaceIdentity::own().unwrap();
+    let (name, domain) = account_name(&own).unwrap();
+    assert!(!name.contains('\0') && !domain.contains('\0'));
+    let locked = WorkspaceState { user: Some(10), locked: true };
+    let snapshot = Arc::new(Mutex::new((locked, Some(own.clone()))));
+    let read = snapshot.clone();
+    let verifier = ConsoleVerifier::new(move || read.lock().unwrap().clone());
+    assert_eq!(verifier.account(10), Some(name));
+    assert!(verifier.still_locked(10, &own));
+    assert!(verifier.account(11).is_none());
+    for next in [(locked, None), (WorkspaceState { locked: false, ..locked }, Some(own.clone())),
+        (WorkspaceState { user: Some(11), ..locked }, Some(own.clone())), (WorkspaceState::NO_USER, None)] {
+        *snapshot.lock().unwrap() = next;
+        assert!(!verifier.still_locked(10, &own));
     }
 }
 

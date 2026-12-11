@@ -33,6 +33,9 @@ type definition struct {
 		MaxWorkspaces struct {
 			Value int `json:"value"`
 		} `json:"max_workspaces"`
+		MaxAISessions struct {
+			Value int `json:"value"`
+		} `json:"max_ai_sessions"`
 	} `json:"constants"`
 	Types map[string]struct {
 		Fields map[string]field `json:"fields"`
@@ -182,6 +185,7 @@ func TestSharedTypesMatchDefinition(t *testing.T) {
 		"ICEServer":  proto.ICEServer{},
 		"View":       proto.View{},
 		"AiView":     proto.AiView{},
+		"AiSession":  proto.AiSession{},
 
 		"TerminalStatus": proto.TerminalStatus{},
 	} {
@@ -218,6 +222,9 @@ func TestVersionMatchesDefinition(t *testing.T) {
 	}
 	if proto.MinVersion != proto.Version {
 		t.Errorf("admission allows protocol %d as well as %d", proto.MinVersion, proto.Version)
+	}
+	if want := load(t).Constants.MaxAISessions.Value; proto.MaxAISessions != want {
+		t.Errorf("AI admission limit is %d, want %d", proto.MaxAISessions, want)
 	}
 	if want := load(t).Constants.MaxWorkspaces.Value; proto.MaxWorkspaces != want {
 		t.Errorf("workspace admission limit is %d, want %d", proto.MaxWorkspaces, want)

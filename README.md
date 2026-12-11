@@ -54,7 +54,7 @@ Works with Claude Code, Codex, ChatGPT and other MCP clients.
 
 ## Highlights
 
-- **Remote control for AI.** Connect an AI client through MCP. People and AI can use the same computer at the same time.
+- **Remote control for AI.** Connect AI clients through MCP. Up to eight AI devices can work on a computer alongside you.
 - **Remote work.** Open a desktop, terminal or files in a browser on a phone, tablet or computer.
 - **Cross-platform hosts.** Windows and macOS offer full desktop control. Linux offers terminal, files and AI tools. Signed-in browsers can connect to online hosts when remote access is enabled.
 - **Self-hosting and access control.** Accounts, the web app and the relay run on a self-hosted server. Computers and browsers sign in with the account password. AI access is granted per computer and AI activity is logged.

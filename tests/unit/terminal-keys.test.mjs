@@ -77,3 +77,40 @@ for (const [name, table] of Object.entries(cases)) {
     for (const [label, key, expected] of table) assert.equal(terminalKey(key), expected, label);
   });
 }
+
+test('Mac editing keys send the sequences used by the terminal system', () => {
+  const keys = [
+    [{ code: 'ArrowLeft', meta: true }, '\x01', '\x1b[H'],
+    [{ code: 'ArrowRight', meta: true }, '\x05', '\x1b[F'],
+    [{ code: 'ArrowLeft', alt: true }, '\x1bb', '\x1b[1;5D'],
+    [{ code: 'ArrowRight', alt: true }, '\x1bf', '\x1b[1;5C'],
+    [{ code: 'Backspace', meta: true }, '\x15', '\x1b[1;5H'],
+  ];
+  for (const [os, windows] of [['macos', false], ['linux', false], ['windows', true]]) {
+    for (const [key, unix, win] of keys) {
+      for (const hardware of [false, true]) {
+        const input = hardware ? { ...key, key: key.code } : key;
+        assert.equal(terminalKey({ ...input, mac: true, os }), windows ? win : unix);
+        for (const extra of ['shift', 'ctrl', key.alt ? 'meta' : 'alt']) {
+          const modified = { ...input, [extra]: true, os };
+          assert.equal(terminalKey({ ...modified, mac: true }), terminalKey(modified));
+        }
+      }
+    }
+  }
+  for (const [arrow, key] of [['ArrowLeft', 'Home'], ['ArrowRight', 'End']]) {
+    const applicationCursor = true;
+    assert.equal(terminalKey({ key: arrow, meta: true, mac: true, os: 'windows', applicationCursor }),
+      terminalKey({ key, applicationCursor }));
+  }
+});
+
+test('plain Shift+Enter inserts a newline in Claude Code and Codex', () => {
+  for (const [program, newline] of [['claude-code', true], ['codex', true], ['pwsh', false], [undefined, false]]) {
+    for (const input of [{ code: 'Enter' }, { key: 'Enter' }, { code: 'NumpadEnter', key: 'Enter' }]) {
+      assert.equal(terminalKey({ ...input, program, shift: true }), newline ? '\x1b\r' : '\r');
+      assert.equal(terminalKey({ ...input, program, alt: true }), '\x1b\r');
+      for (const extra of ['ctrl', 'meta']) assert.equal(terminalKey({ ...input, program, shift: true, [extra]: true }), '\r');
+    }
+  }
+});

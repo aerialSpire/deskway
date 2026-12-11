@@ -12,7 +12,7 @@ export const pageBar = ({ class: extra, title, leading, trailing = [] }) =>
 export const pageHeading = (title, { onBack, beside = null, end = null } = {}) =>
   h('div', { class: 'heading' },
     h('div', { class: 'heading-row' },
-      h('h1', {},
+      h('h1', { tabindex: '-1', 'data-keyboard-focus': '' },
         onBack ? h('button', { class: 'title-back', type: 'button', 'aria-label': t('nav.back'), onclick: onBack }, svg(ICONS.titleBack)) : null,
         h('span', { class: 'title-text' }, title)),
       beside,

@@ -10,7 +10,7 @@
 // - Copied on the computer (`cb` from the host): text goes onto this device's clipboard at
 //   once (when the page is in front, else when it is again, if still the latest). Text that
 //   needs a tap or a fetch waits for “Get it here”, like pictures and files.
-// Sharing is the computer's setting. Nothing is read or announced while it is off.
+// Sharing is the computer's setting. Sync runs only between different devices.
 // Clipboard-ui.js draws the offer and the progress of a paste.
 //
 // Public surface: share, gen, owner, remote, news, serving, fetching, pendingText, ui,
@@ -84,6 +84,8 @@ export class Clipboard {
     this.s = s;
     // As the computer has it: it says so when the session opens.
     this.share = false;
+    this.lastMode = this.mode;
+    this.revision = 0;
     this.offerOnCheck = false;
     // The host's latest generation, whose it is, and its formats.
     this.gen = 0;
@@ -113,16 +115,24 @@ export class Clipboard {
 
   // ---- the computer's setting ----
 
+  get mode() { return this.s.here ? 'here' : this.share ? 'shared' : 'off'; }
+
   setShare(on) {
-    const wasSharing = this.share;
     this.share = !!on;
-    if (!this.share) {
-      this.offerOnCheck = false;
+    this.updateSharing(true);
+  }
+
+  updateSharing(refresh = false) {
+    const mode = this.mode;
+    const changed = mode !== this.lastMode;
+    if (!changed && (!refresh || mode !== 'shared')) return;
+    this.lastMode = mode;
+    if (mode !== 'shared') {
       this.forget();
     } else {
       // This page's clipboard is announced as it is now, as RDP does when a session starts.
       this.lastSig = null;
-      if (!wasSharing) this.offerOnCheck = true;
+      if (changed) this.offerOnCheck = true;
       this.check();
     }
     this.ui.update();
@@ -130,11 +140,15 @@ export class Clipboard {
   }
 
   toggleShare() {
-    if (this.s.hasCap(CAPS.DESK)) this.s.send({ t: Control.CLIP_SHARE, on: !this.share });
+    if (this.mode !== 'here' && this.s.hasCap(CAPS.DESK)) this.s.send({ t: Control.CLIP_SHARE, on: !this.share });
   }
 
-  // Nothing of either side is kept: sharing went off, or the connection went.
+  // Drop both sides' offers and invalidate reads still in flight.
   forget() {
+    this.revision++;
+    this.offerOnCheck = false;
+    this.readDeniedNote?.remove();
+    this.readDeniedNote = null;
     this.endPickedImage(this.pickedImage, false, false);
     this.announcing = null;
     this.lastSig = null;
@@ -149,7 +163,7 @@ export class Clipboard {
     if (this.serving) {
       const { id } = this.serving;
       this.endServing();
-      this.s.transfer.cancelClip(id);
+      this.s.transfer.cancelJob(id);
     }
     for (const r of [...this.fetching.values()]) this.endFetch(r);
     this.ui.drawNote();
@@ -199,12 +213,14 @@ export class Clipboard {
       return;
     }
     this.checking = true;
+    const revision = this.revision;
+    const current = () => this.revision === revision && this.canShare();
     try {
       const local = await readLocal();
-      if (!this.canShare()) return;
+      if (!current()) return;
       if (!local) {
         const denied = await readDenied();
-        if (!this.canShare()) return;
+        if (!current()) return;
         if (denied) this.noteReadDenied();
         else if (inFront()) {
           this.tapOnly = true;
@@ -212,10 +228,11 @@ export class Clipboard {
         }
         return;
       }
-      this.deniedSaid = false;
+      this.readDeniedNote?.remove();
+      this.readDeniedNote = null;
       if (local.sig !== this.lastSig) await this.announce(local);
     } finally {
-      this.offerOnCheck = false;
+      if (revision === this.revision) this.offerOnCheck = false;
       this.endCheck();
     }
   }
@@ -229,16 +246,18 @@ export class Clipboard {
   }
 
   canShare() {
-    return this.share && this.s.connected && this.s.hasCap(CAPS.DESK);
+    return this.mode === 'shared' && this.s.connected && this.s.hasCap(CAPS.DESK);
   }
 
   canPasteImage() {
-    return this.canShare() && this.s.hasCap(CAPS.INPUT) && !this.s.blocked && this.s.transfer?.open();
+    return this.mode !== 'off' && this.s.connected && this.s.hasCap(CAPS.DESK) && this.s.hasCap(CAPS.INPUT)
+      && !this.s.blocked && this.s.transfer?.open();
   }
 
   // Publish the PNG and wait for the host app to read it.
   pasteImage(blob, signal) {
     if (signal.aborted || !this.canPasteImage() || this.announcing || this.serving || this.pickedImage) return false;
+    if (this.mode === 'here') return this.pasteHereImage(blob, signal);
     return new Promise((resolve) => {
       const abort = () => this.endPickedImage(picked, false);
       const picked = this.pickedImage = { resolve };
@@ -257,6 +276,18 @@ export class Clipboard {
     });
   }
 
+  async pasteHereImage(blob, signal) {
+    const result = await this.s.transfer.placeImage(blob, signal);
+    if (result !== true) return result;
+    if (signal.aborted || !this.canPasteImage()) return false;
+    this.sendPasteKey();
+    return true;
+  }
+
+  sendPasteKey() {
+    pasteKey({ sink: this.s.keyboard.sink, mac: this.s.device.os === 'macos' });
+  }
+
   endPickedImage(picked, result, resume = true) {
     if (!picked || this.pickedImage !== picked) return;
     this.pickedImage = null;
@@ -273,6 +304,7 @@ export class Clipboard {
 
   async announce(local, paste = null) {
     if (this.announcing) return;
+    const revision = this.revision;
     const { picked } = local;
     const image = local.formats.find((f) => f.kind === 'image');
     const preview = !paste && !picked && this.s.hasCap(CAPS.INPUT) && local.formats.length;
@@ -288,7 +320,7 @@ export class Clipboard {
       Object.assign(image, this.local.formats.find((f) => f.kind === 'image'));
     }
     if (preview) local.offer = { image, text: image ? undefined : maskPreview(await previewText(local.blobs)), thumbnail: local.thumbnail };
-    if (!this.canShare() || this.announcing) return;
+    if (this.revision !== revision || !this.canShare() || this.announcing) return;
     if (picked ? this.pickedImage !== picked || !this.canPasteImage() : this.pickedImage) return;
     if (paste ? this.offer !== paste || !this.s.hasCap(CAPS.INPUT) : !picked && local.sig === this.lastSig) return;
     const id = randomId();
@@ -313,7 +345,7 @@ export class Clipboard {
 
   async paste(offer) {
     if (this.offer !== offer || !this.canShare() || !this.s.hasCap(CAPS.INPUT) || this.serving) return;
-    if (!this.tapOnly) { pasteKey({ sink: this.s.keyboard.sink, mac: this.s.device.os === 'macos' }); return; }
+    if (!this.tapOnly) { this.sendPasteKey(); return; }
     if (this.checking || this.announcing) return;
     this.checking = true;
     try {
@@ -333,16 +365,15 @@ export class Clipboard {
   }
 
   noteReadDenied() {
-    if (this.deniedSaid) return;
-    this.deniedSaid = true;
-    this.s.note(t('clip.readDenied'), 8000);
+    this.readDeniedNote ??= this.s.note(t('clip.readDenied'), 8000);
   }
 
   // ---- messages from the computer ----
 
   onHostMessage(m) {
-    if (m.t === Control.CLIP_SHARE) this.setShare(m.on);
-    else if (m.t === Control.CLIPBOARD) this.onAnnounce(m);
+    if (m.t === Control.CLIP_SHARE) { this.setShare(m.on); return; }
+    if (this.mode === 'here') return;
+    if (m.t === Control.CLIPBOARD) this.onAnnounce(m);
     else if (m.t === Control.CLIPBOARD_REQUEST) this.serve(m);
     else if (m.t === Control.CLIPBOARD_DATA) this.onData(m);
     else if (m.t === Control.CLIPBOARD_ERROR) this.onError(m);
@@ -392,9 +423,9 @@ export class Clipboard {
         const { picked } = local;
         if (this.pickedImage === picked && this.canPasteImage()) {
           picked.armTimeout();
-          pasteKey({ sink: this.s.keyboard.sink, mac: this.s.device.os === 'macos' });
+          this.sendPasteKey();
         } else this.endPickedImage(picked, false);
-      } else if (paste && this.offer === paste && this.canShare() && this.s.hasCap(CAPS.INPUT)) pasteKey({ sink: this.s.keyboard.sink, mac: this.s.device.os === 'macos' });
+      } else if (paste && this.offer === paste && this.canShare() && this.s.hasCap(CAPS.INPUT)) this.sendPasteKey();
       else if (local.offer && this.s.hasCap(CAPS.INPUT)) {
         this.offer = local.offer;
         this.ui.drawNote();
@@ -411,9 +442,10 @@ export class Clipboard {
     if (!p || !inFront() || p.gen !== this.gen) return;
     try {
       await navigator.clipboard.writeText(p.text);
+      if (this.pendingText !== p) return;
       // Written here, so not announced back as a copy of this device.
       this.lastSig = `text:${p.text}`;
-      if (this.pendingText === p) this.pendingText = null;
+      this.pendingText = null;
     } catch {
       if (!inFront() || this.pendingText !== p) return;
       this.pendingText = null;
@@ -438,7 +470,7 @@ export class Clipboard {
     if (this.serving) {
       const { id } = this.serving;
       this.endServing();
-      this.s.transfer.cancelClip(id);
+      this.s.transfer.cancelJob(id);
     }
     const job = { id: m.id, gen: m.gen, format: m.format, offer: this.offer, picked: local.picked, started: performance.now(), done: 0, total: 0 };
     this.serving = job;
@@ -476,7 +508,7 @@ export class Clipboard {
     if (!job) return;
     this.s.send({ t: Control.CLIPBOARD_ERROR, gen: job.gen, id: job.id, why: 'cancelled' });
     this.endServing();
-    this.s.transfer.cancelClip(job.id);
+    this.s.transfer.cancelJob(job.id);
     this.endPickedImage(job.picked, false);
   }
 
@@ -566,9 +598,9 @@ export class Clipboard {
 
   // Start the write in the tap, with the data supplied by its promise when ready.
   async writeInTap(format, blob) {
+    const remote = this.remote;
     let sig;
     if (format === 'text') {
-      const remote = this.remote;
       blob = blob.then(async (data) => {
         sig = `text:${await data.text()}`;
         if (this.remote !== remote) throw new Error('cancelled');
@@ -581,15 +613,13 @@ export class Clipboard {
       await navigator.clipboard.write([new ClipboardItem({ [MIME[format]]: blob })]);
     } catch {
       const data = await received;
-      if (!data) return;
+      if (!data || this.remote !== remote) return;
       if (format === 'image') saveBlob(data, 'image.png');
       else if (this.canShare()) this.s.note(whyText(), 3000);
       return;
     }
-    if (format === 'text') {
-      if (!this.canShare()) return;
-      this.lastSig = sig;
-    }
+    if (this.remote !== remote) return;
+    if (format === 'text') this.lastSig = sig;
     this.s.note(t('clip.taken'), 2500);
   }
 

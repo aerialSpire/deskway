@@ -15,6 +15,7 @@ use tao::window::{Window, WindowBuilder};
 use tray_icon::menu::{ContextMenu, Menu};
 
 use crate::display::DisplayInfo;
+pub use crate::icon::tray_rgba;
 use crate::input::IndicatorPassthrough;
 
 /// The catalog key for a page window that cannot be made: WebView2 may be missing.
@@ -65,13 +66,9 @@ impl TrayMenuBitmaps {
         let glyph_size = TRAY_MENU_GLYPH_SIZE * scale;
         let center = menu_text_center(size, dpi);
         let menu = HMENU(self.menu.hpopupmenu() as _);
-        let glyphs = [TrayGlyph::Host, TrayGlyph::Terminal, TrayGlyph::Blank];
-        for (index, glyph) in glyphs.into_iter().enumerate() {
-            let pixels = crate::icon::draw(size, |x, y| {
-                let x = 0.5 + (x - 0.5) * size as f32 / glyph_size;
-                let y = 0.5 + (y * size as f32 - center) / glyph_size;
-                glyph.pixel(x, y)
-            });
+        let [host, terminal] = crate::icon::menu_rgba(size, glyph_size, center);
+        let blank = vec![0; (size * size * 4) as usize];
+        for (index, pixels) in [host, terminal, blank].into_iter().enumerate() {
             let bitmap = MenuBitmap::new(size, pixels)?;
             set_menu_bitmap(menu, self.positions[index], bitmap.0)?;
             // The old handle is no longer in use once SetMenuItemInfoW succeeds.
@@ -134,28 +131,6 @@ impl Drop for MenuBitmap {
     }
 }
 
-enum TrayGlyph {
-    Host,
-    Terminal,
-    Blank,
-}
-
-impl TrayGlyph {
-    fn pixel(&self, x: f32, y: f32) -> Option<([f32; 3], f32)> {
-        match self {
-            Self::Host => crate::icon::tray_menu_mark(x, y),
-            Self::Terminal => {
-                let dy = (y - 0.5).abs();
-                let chevron = dy <= 0.24 && (x - (0.46 - dy)).abs() <= 0.06;
-                let underscore = (0.50..=0.80).contains(&x) && (0.66..=0.74).contains(&y);
-                // Tao allows process dark mode. This neutral reads on both native backgrounds.
-                (chevron || underscore).then_some(([128.0; 3], 1.0))
-            }
-            Self::Blank => None,
-        }
-    }
-}
-
 fn menu_text_center(size: u32, dpi: u32) -> f32 {
     use windows::Win32::Graphics::Gdi::{
         CreateCompatibleDC, CreateFontIndirectW, DeleteDC, GetGlyphOutlineW, GetTextMetricsW,
@@ -195,7 +170,7 @@ pub fn configure_event_loop<T: 'static>(_event_loop: &mut EventLoop<T>) {}
 
 /// The app-window icon for its title, Alt+Tab and the taskbar.
 pub fn panel_window(builder: WindowBuilder) -> WindowBuilder {
-    let icon = |size: u32| tao::window::Icon::from_rgba(crate::icon::rgba(size, false), size, size).ok();
+    let icon = |size: u32| tao::window::Icon::from_rgba(crate::icon::host_rgba(size), size, size).ok();
     builder.with_window_icon(icon(32)).with_taskbar_icon(icon(64))
 }
 

@@ -6,6 +6,10 @@ export function iconButton(icon, { size = 'page', class: extra = '', ...attrs } 
     typeof icon === 'string' ? svg(icon) : icon);
 }
 
+// The app's tile beside its name: icons/mark-controller.svg here, icons/mark-host.svg in the host's windows. They are
+// host/src/icon.rs's tiles as vectors, drawn for small sizes.
+export const appMark = (app, attrs) => h('img', { src: `icons/mark-${app}.svg`, alt: '', draggable: 'false', ...attrs });
+
 export const copyableCode = (text) => h('code', { class: 'copyable-code' }, text);
 
 const thinIcon = (shape) => `<svg class="chrome-icon" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true">${shape}</svg>`;
@@ -40,6 +44,8 @@ export const ICONS = {
   moon: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true"><path d="M13.7 9.3A5.8 5.8 0 0 1 6.7 2.3a5.9 5.9 0 1 0 7 7Z"/></svg>',
   qr: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="2" y="2" width="4.5" height="4.5"/><rect x="9.5" y="2" width="4.5" height="4.5"/><rect x="2" y="9.5" width="4.5" height="4.5"/><path d="M9.5 9.5h2v2M14 9.5v1.5M9.5 14h1.5M12.5 12.5H14V14"/></svg>',
   chevron: '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg>',
+  layoutLandscape: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="1.5"/><path d="M6 3v10"/></svg>',
+  layoutPortrait: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true"><rect x="3" y="1.5" width="10" height="13" rx="1.5"/><path d="M3 10h10"/></svg>',
   close: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5L9.5 9.5 M9.5 2.5L2.5 9.5"/></svg>',
   phone: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="6" y="2.5" width="8" height="15" rx="1.6"/><path d="M9 15h2"/></svg>',
   laptop: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="4" y="4.5" width="12" height="8" rx="1"/><path d="M2.5 15.5h15"/></svg>',
@@ -49,8 +55,6 @@ export const ICONS = {
   screen: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="10" rx="1"/><path d="M10 13.5v3M7 16.5h6"/></svg>',
   // A row that opens a page.
   forward: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>',
-  // The Deskway mark: a screen and a circle (host/src/icon.rs draws the same shapes).
-  mark: '<svg viewBox="96 106 320 300" aria-hidden="true"><path d="M140 106H266V406H140A44 44 0 0 1 96 362V150A44 44 0 0 1 140 106Z" fill="#2563EB"/><path d="M266 106A150 150 0 0 1 266 406Z" fill="#8DB8FF"/><path d="M266 106A150 150 0 0 0 266 406Z" fill="#173BB0"/></svg>',
   // Entries of a folder, by kind.
   folder: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5.5a1 1 0 0 1 1-1h4l1.6 1.8h7.4a1 1 0 0 1 1 1v8.2a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1z"/></svg>',
   file: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5h6.5l3.5 3.5v11.5H5z"/><path d="M11.5 2.5V6H15"/></svg>',
@@ -73,7 +77,7 @@ export const emptyState = (text, { title } = {}) => h('div', { class: 'empty' },
   h('p', {}, text));
 
 // A row of a .list (design.css): its icon, its name, the line under it and its end. With
-// `onclick` the whole row is a button that opens something, and its end is the way forward.
+// `onclick` the whole row is a button, with a forward icon when no end is supplied. Use null for no icon.
 // `name` is a string (one line, … when long) or a node; `sub` and `end` are text, nodes or lists.
 export function listRow({ icon, name, sub, end, onclick, link = false, dense = false, className = '', attrs = {} }) {
   const button = !!onclick;
@@ -82,7 +86,7 @@ export function listRow({ icon, name, sub, end, onclick, link = false, dense = f
     h('span', { class: 'list-text' },
       h('span', { class: `list-name${link ? ' link' : ''}` }, typeof name === 'string' ? h('span', { class: 'name', title: name }, name) : name),
       sub === undefined || sub === null ? null : h('span', { class: 'list-sub' }, sub)),
-    button ? h('span', { class: 'list-end' }, svg(ICONS.forward)) : end ? h('span', { class: 'list-end' }, end) : null);
+    end !== null && (end || button) ? h('span', { class: 'list-end' }, end || svg(ICONS.forward)) : null);
 }
 
 // One setting: what it is, a line under it (text or an element), and its control at the end.

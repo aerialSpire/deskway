@@ -11,6 +11,14 @@ pub const FRAGMENT: usize = 64 * 1024;
 /// The longest message either end takes.
 pub const MAX_MESSAGE: usize = 1024 * 1024;
 
+/// The proxy's notification that one of its callers is gone.
+pub const CALLER_LEFT: &str = "caller/left";
+
+/// Whether `id` is a caller ID as the proxy makes them.
+pub fn valid_caller(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 /// The frames of one message, in order.
 pub fn frames(message: &str) -> Vec<Vec<u8>> {
     let bytes = message.as_bytes();

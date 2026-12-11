@@ -19,7 +19,7 @@ export function mountTerminal(screen, { family, shippedFont, size, scrollback, d
   const term = new Terminal({
     ...dimensions, allowProposedApi: true, scrollback, fontFamily: terminalFont(family, shippedFont), fontSize: size,
     ...(rightClickSelectsWord !== undefined && { rightClickSelectsWord }),
-    theme: { background: color('--screen'), foreground: color('--dark-ink'), cursor: color('--dark-ink'),
+    theme: { background: color('--terminal-screen'), foreground: color('--dark-ink'), cursor: color('--dark-ink'),
       selectionBackground: color('--dark-key-down'), ...(scrollbar && {
         scrollbarSliderBackground: color('--dark-key'), scrollbarSliderHoverBackground: color('--dark-key-down'),
         scrollbarSliderActiveBackground: color('--dark-quiet'),
@@ -29,6 +29,11 @@ export function mountTerminal(screen, { family, shippedFont, size, scrollback, d
   term.loadAddon(fitter);
   enableUnicode11(term);
   term.open(screen);
+  term.parser.registerEscHandler({ final: 'c' }, () => {
+    // xterm resets its buffers and attributes on RIS. The palette lives in its theme.
+    term.options.theme = { ...term.options.theme };
+    return false;
+  });
   if (WebglAddon) {
     let addon;
     try {

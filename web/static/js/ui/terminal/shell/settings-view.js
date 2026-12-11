@@ -1,7 +1,7 @@
 import { byId as $, h, svg } from '../../../dom.js';
 import { ICONS } from '../../controls.js';
 import { appearanceOptions } from '../../../appearance.js';
-import { dialogKeys, showDialog } from '../../confirmation.js';
+import { dialogClose, dialogKeys, showDialog } from '../../confirmation.js';
 import { currentLang as lang, t } from '../../../i18n.js';
 import { SCROLLBACK_VALUES } from '../terminal-scrollback.js';
 import { MIN_TEXT_SIZE, MAX_TEXT_SIZE } from '../terminal-text-size.js';
@@ -9,7 +9,7 @@ import { terminalFont } from '../terminal-font.js';
 import { setAttr } from '../../dom-update.js';
 import { closeDropdown, dropdown } from '../../menu.js';
 import { stepper } from '../../stepper.js';
-import { actions, chord, chordLabel, shellSelection, shortcutGroups } from './settings.js';
+import { chord, chordLabel, shellSelection, shortcutGroups } from './settings.js';
 
 function settingsPicker({ id: label, parentElement }, choose) {
   const value = h('span', { id: label + '-value' });
@@ -29,7 +29,7 @@ function settingsPicker({ id: label, parentElement }, choose) {
   };
 }
 
-function pickerRow(id, label, choose) {
+export function pickerRow(id, label, choose) {
   const text = h('span', { id, class: 'tip-text' });
   const el = h('div', { class: 'setting-row dense' }, text);
   return { el, choose: settingsPicker(text, choose), label: () => { text.textContent = label(); } };
@@ -84,8 +84,8 @@ export function shellChoiceRow({ id, label, control }) {
   };
 }
 
-export const actionName = (action) => /^tab_[1-8]$/.test(action)
-  ? t('terminal.tab_position', { position: action.at(-1) })
+export const actionName = (action) => /^terminal_[1-8]$/.test(action)
+  ? t('terminal.terminal_number', { number: action.at(-1) })
   : t(`terminal.${action}`);
 
 export function shortcutLabels(prefs, mac, works = () => true) {
@@ -103,14 +103,17 @@ export function shortcutLabels(prefs, mac, works = () => true) {
   };
 }
 
-export function shellSettings({ env, prefs, sidebar, preview, hitRegions, applyPreferences, save, restore,
+export function shellSettings({ env, prefs, sidebar, preview, hitRegions, applyPreferences, save, restore, supportsShortcut,
   setTitleMode, setSize, actionTitle, updateCloseTab, shippedFont }) {
   const settings = $('settings');
   const sample = $('sample');
   let recording;
+  const groups = shortcutGroups.map(([name, entries]) => [name, entries.map(([action]) => action).filter(supportsShortcut)]);
+  const actions = groups.flatMap(([, actions]) => actions);
   const shippedName = 'Maple Mono';
   const closeSettings = () => settings.close();
   dialogKeys(settings, { enter: closeSettings, escape: closeSettings });
+  dialogClose(settings.querySelector('.dialog-head'), closeSettings);
 
   const historyPicker = settingsPicker($('history-label'), (lines) => { prefs().scrollback = lines; applyPreferences(); });
   const fontPicker = settingsPicker($('font-label'), (font) => { prefs().family = font; applyPreferences(); });
@@ -170,8 +173,8 @@ export function shellSettings({ env, prefs, sidebar, preview, hitRegions, applyP
       };
       return h('div', { class: 'setting-row dense' }, h('span', { class: 'tip-text' }, actionName(action)), button);
     };
-    list.replaceChildren(...shortcutGroups.map(([group, entries]) =>
-      h('section', {}, h('h3', {}, t(group)), ...entries.map(([action]) => row(action)))));
+    list.replaceChildren(...groups.map(([group, actions]) =>
+      h('section', {}, h('h3', {}, t(group)), ...actions.map(row))));
     list.scrollTop = offset;
     if (active) list.querySelector(`[data-shortcut-action="${active}"]`)?.focus({ preventScroll: true });
   }

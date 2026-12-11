@@ -22,7 +22,7 @@ On Windows and macOS it can view the screen, use the mouse and keyboard, run com
 
 ## How is the AI kept under control?
 
-AI control is off on every computer until it is turned on. Each AI client needs approval in a signed-in browser. An AI session can be stopped at any time from the browser or at the computer, and each computer records the tools the AI called and their results.
+AI control is off on every computer until it is turned on. Each AI client needs approval in a signed-in browser. Up to eight AI devices can use a computer at once. The host panel can disconnect one AI session or stop all AI control. Each computer records the tools the AI clients call and their results.
 
 ## Do I need a domain or a public server?
 

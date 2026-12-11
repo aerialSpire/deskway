@@ -1,5 +1,4 @@
 //! Password verification and the host-wide attempt limit for locked workspaces.
-#![cfg_attr(not(desktop_host), allow(dead_code))]
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -60,33 +59,23 @@ pub(crate) struct Unlock {
     verifier: Box<dyn Verifier>,
 }
 
-#[cfg(not(desktop_host))]
-struct NoConsole;
-
-#[cfg(not(desktop_host))]
-impl Verifier for NoConsole {
-    fn account(&self, _: u64) -> Option<String> { None }
-    fn verify(&self, _: u64, _: &str) -> Option<Verification> { None }
-}
-
-impl Default for Unlock {
-    fn default() -> Self {
-        #[cfg(windows)]
-        let verifier = crate::platform::workspace::ConsoleVerifier;
-        #[cfg(target_os = "macos")]
-        let verifier = crate::platform::ConsoleVerifier;
-        #[cfg(not(desktop_host))]
-        let verifier = NoConsole;
-        Self::new(verifier)
-    }
-}
-
 impl Unlock {
-    fn new(verifier: impl Verifier + 'static) -> Self {
+    pub(crate) fn new(verifier: impl Verifier + 'static) -> Self {
         Self { limit: Mutex::default(), verifier: Box::new(verifier) }
     }
 
+    #[cfg(desktop_host)]
     pub fn account(&self, user: u64) -> Option<String> { self.verifier.account(user) }
+
+    #[cfg(all(desktop_host, test))]
+    pub(crate) fn testing(account: impl Fn(u64) -> Option<String> + Send + Sync + 'static) -> std::sync::Arc<Self> {
+        struct TestVerifier<A>(A);
+        impl<A: Fn(u64) -> Option<String> + Send + Sync> Verifier for TestVerifier<A> {
+            fn account(&self, user: u64) -> Option<String> { (self.0)(user) }
+            fn verify(&self, _: u64, _: &str) -> Option<Verification> { None }
+        }
+        std::sync::Arc::new(Self::new(TestVerifier(account)))
+    }
 
     // The flag identifies attempts that completed a native password verification call.
     pub fn attempt(&self, user: u64, password: &str, eligible: impl FnOnce() -> bool, grant: impl FnOnce() -> bool) -> (Control, bool) {

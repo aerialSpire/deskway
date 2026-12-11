@@ -203,6 +203,7 @@ export class TerminalChannel {
       }
       this.phase = 'running';
       this.id = m.id;
+      this.number = m.number;
       this.replayTotal = replay;
       this.replayLeft = replay;
       this.replayPending = replay > 0;

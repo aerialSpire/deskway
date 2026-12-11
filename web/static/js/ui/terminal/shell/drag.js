@@ -180,12 +180,13 @@ export function terminalDrag({ paneArea, sidebar, dragCard, layout, describe, se
     }
   }
 
-  $('group-sidebar-scroll').addEventListener('scroll', () => {
+  function reposition() {
     if (paneDrag?.point) updatePaneDrop(paneDrag);
-  });
+  }
+  $('group-sidebar-scroll').addEventListener('scroll', reposition);
   return {
     get current() { return paneDrag; },
-    startPane: startPaneDrag, startSidebar: startSidebarDrag, end: () => paneDrag?.pointer.stop(),
+    startPane: startPaneDrag, startSidebar: startSidebarDrag, end: () => paneDrag?.pointer.stop(), reposition,
   };
 }
 

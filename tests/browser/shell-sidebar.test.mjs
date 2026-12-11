@@ -49,9 +49,9 @@ test('terminal status ticks keep keyed rows, group headers, and animations', { t
   const section = '[data-group="custom:keyed"]';
   for (const host of [true, false]) await t.test(host ? 'host' : 'controller', async () => {
     let rev = 0;
-    const sendRows = (terminals) => host
-      ? page.eval(`setTerminalStatus(${lit(terminals)}, false, 'epoch', ${lit(groups)})`)
-      : page.eval(`fixture.hostMessage(${lit({ t: 'terminal-list', rev: ++rev, more: false, groups, terminals })})`);
+    const sendRows = (terminals, definitions = groups) => host
+      ? page.eval(`setTerminalStatus(${lit(terminals)}, false, 'epoch', ${lit(definitions)})`)
+      : page.eval(`fixture.hostMessage(${lit({ t: 'terminal-list', rev: ++rev, more: false, groups: definitions, terminals })})`);
     if (host) {
       await loadHost('terminal', 'en', 1180, 720);
       await page.eval('initShell({ minWidth: 640 })');
@@ -117,6 +117,31 @@ test('terminal status ticks keep keyed rows, group headers, and animations', { t
       const [first, second] = document.querySelectorAll('${row}');
       return [first === keyed.members[0], second !== keyed.members[1], keyed.members[1].isConnected];
     })()`), [true, true, false]);
+    const folder = { id: 'ws:project', name: 'Project', kind: 'workspace' };
+    const from = `[data-group="${homeGroup.id}"]`;
+    const item = host ? '.group-sidebar-row' : '.view-row';
+    await sendRows([rows[1], { ...rows[0], group: homeGroup.id }]);
+    await page.eval(`(() => {
+      const row = document.querySelector(${lit(from + ' ' + item)});
+      row.querySelector('.dropdown > button').click();
+      const menu = row.querySelector('.menu:popover-open');
+      menu.firstElementChild.focus();
+      window.moving = { row, menu, focus: document.activeElement };
+    })()`);
+    await sendRows([rows[1], { ...rows[0], group: folder.id }], [group, folder]);
+    assert.deepEqual(await page.eval(`[
+      !document.querySelector(${lit(from)}),
+      document.querySelector(${lit(`[data-group="${folder.id}"] ${item}`)}) === moving.row,
+      moving.menu.matches(':popover-open'), document.activeElement === moving.focus,
+    ]`), [true, true, true, true]);
+    await sendRows([rows[1], { ...rows[0], group: folder.id }], [group, folder, homeGroup]);
+    const fold = `${from} .terminal-group-toggle`;
+    await page.eval(`document.querySelector(${lit(fold)}).click()`);
+    await sendRows([rows[1], { ...rows[0], group: homeGroup.id }], groups);
+    assert.deepEqual(await page.eval(`[
+      document.querySelector(${lit(fold)}).ariaExpanded,
+      moving.menu.matches(':popover-open'), document.activeElement === moving.focus,
+    ]`), ['false', true, true]);
     assert.deepEqual(page.errors, []);
   });
 });
@@ -221,7 +246,7 @@ test('host icon chips show terminal details on hover and keyboard focus without 
   assert.equal(await compactWidth(), COMPACT_RAIL);
   assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('.group-sidebar-chip'), (chip) => {
     const bounds = chip.getBoundingClientRect(), rail = $('group-sidebar').getBoundingClientRect();
-    return [Number(chip.dataset.groupTerminal), chip.textContent.trim(), chip.querySelector('.sidebar-app-icon > svg').getBoundingClientRect().width,
+    return [Number(chip.dataset.groupTerminal), chip.textContent.trim(), chip.querySelector('.sidebar-app-icon > img').getBoundingClientRect().width,
       [bounds.width, bounds.height], bounds.left - rail.left, rail.right - bounds.right];
   })`), [7, 42, 128].map((id) => [id, '', 18, [24, 24], 6.5, 6.5]));
   assert.deepEqual(page.errors, []);
@@ -248,11 +273,14 @@ test('the same terminal summaries appear in the tab strip and overflow hover car
   const summaries = () => page.eval(`Array.from($('tab-preview').querySelectorAll('[role=listitem]'), item =>
     ['.terminal-row-label', '.terminal-row-status-text', '.terminal-row-title', '.tag']
       .map(selector => item.querySelector(selector).textContent))`);
-  // Sample before the preview's deliberate hover delay has elapsed.
-  const pause = (ms) => page.eval(`new Promise(done => setTimeout(done, ${ms}))`);
+  // The page times the wait itself: a busy machine cannot make it look shorter or longer.
+  await page.eval(`window.previewWait = new Promise((done) => {
+    let from;
+    document.querySelector(${lit(tab)}).addEventListener('pointerover', () => { from = performance.now(); }, { once: true });
+    $('tab-preview').addEventListener('beforetoggle', () => done(performance.now() - from), { once: true });
+  }); true`);
   await hover(page, tab + ' .tab-title');
-  await pause(1500);
-  assert.equal(await page.eval(visible), false, 'passing over a tab shows nothing');
+  assert.ok(await page.eval('previewWait') >= 1150, 'passing over a tab shows nothing');
   await page.until(visible, 'resting on a tab opens the summary');
   await hover(page, '#tabs [data-tab-id="3"] .tab-title');
   assert.deepEqual([await page.eval(visible), (await summaries())[0][0]], [true, 'Task 3'], 'the next tab takes over at once');
@@ -489,7 +517,7 @@ test('host terminal drags show and send positional group drops from both sources
           return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth];
         })()`);
         const bounds = await rect(selector);
-        const at = [bounds.left + bounds.width / 2, Math.ceil(bounds.top + bounds.height * fraction)];
+        let at = [bounds.left + bounds.width / 2, Math.ceil(bounds.top + bounds.height * fraction)];
         await events('mousePressed', await centre(page, source));
         await events('mouseMoved', at);
         const geometry = await page.eval(`(() => {
@@ -566,14 +594,16 @@ test('host terminal drags show and send positional group drops from both sources
           if (id === destination.id) assert.ok(geometry.group.height > bounds.height + 100, name);
         }
         if (surface === 'sidebar' && name === 'header') {
-          const tick = rows.map((item) => ({ ...item, title: item.id === 1 ? 'Updated' : item.title }));
+          const tick = rows.map((item) => item.id === 1 ? { ...item, title: 'Updated', group: own.id, workspace_group: own.id } : item);
           assert.equal(await page.eval(`(() => {
             const source = document.querySelector(${lit(button(1))});
             setTerminalStatus(${lit(tick)}, false, 'epoch', ${lit(groups)});
             return document.querySelector(${lit(button(1))}) === source &&
-              document.querySelector(${lit(group(id))}).dataset.groupDrop === 'allowed' &&
+              document.body.classList.contains('pane-dragging') &&
               source.textContent.includes('Updated');
           })()`), true);
+          at = await centre(page, selector);
+          await events('mouseMoved', at);
         }
         await saveDropShot(page, `p16-${chrome}-${surface}-${name}`, width, height, geometry);
         await events('mouseReleased', at);
@@ -867,7 +897,7 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   const seen = () => page.eval(`document.querySelector(${lit(progress)}).dataset.tone`);
   assert.equal(await seen(), 'accent');
   await page.eval(`terminalConnected(${lit(secondLink)})`);
-  for (const frame of [{ t: 'bound', id: 2 }, { t: 'attach-ready', id: 2 }, { t: 'opened', id: 2, replay: 5 }]) {
+  for (const frame of [{ t: 'bound', id: 2, number: 2 }, { t: 'attach-ready', id: 2 }, { t: 'opened', id: 2, number: 2, replay: 5 }]) {
     await page.eval(`terminalMessage(${lit(secondLink)}, false, ${lit(lit(frame))})`);
   }
   assert.equal(await seen(), 'accent');
@@ -965,12 +995,13 @@ test('the host sidebar cycles group and status views and keeps the compact contr
   const mount = (width, prefs = {}, appearance = 'system') => loadShell({ width, height: 530,
     shell: { saved: { version: 1, prefs }, minWidth: 640, appearance }, rows, groups });
   await mount(1200, { foldedGroups: [groups[0].id] }, 'dark');
+  await page.until("$('brand').querySelector('img').naturalWidth > 0", 'the app tile is drawn');
   // P11 checks where New group sits in the footer.
   assert.deepEqual(await page.eval(`(() => {
     const a = $('group-view-mode').getBoundingClientRect(), b = $('group-toggle').getBoundingClientRect();
     const bar = $('group-sidebar').getBoundingClientRect();
     const firstSection = $('group-sidebar-list').firstElementChild.getBoundingClientRect();
-    const brand = $('brand'), brandIcon = brand.querySelector('svg').getBoundingClientRect();
+    const brand = $('brand'), brandIcon = brand.querySelector('img').getBoundingClientRect();
     return [a.right <= b.left && a.top === b.top, $('group-create').childElementCount,
       firstSection.top - bar.top, Math.round(bar.bottom - b.bottom), getComputedStyle(brand).fontSize, brandIcon.width];
   })()`), [true, 1, 4, 5, '18px', 22], 'the buttons end where the terminal cards do');
@@ -1267,7 +1298,6 @@ test('the Shell follows system appearance and keeps the add-group action outside
       group: bg('section[data-group] .group-sidebar-heading'), item: bg('.group-sidebar-row'), add: bg('#group-create'),
       itemBorder: getComputedStyle(document.querySelector('.group-sidebar-row')).borderTopColor,
       preview: bg('#tab-preview'), footer: ink('#group-toggle'), title: ink('#brand'),
-      badgeOutline: document.querySelector('#brand svg rect').getAttribute('stroke'),
     };
     preview.hidePopover();
     return result;
@@ -1308,7 +1338,6 @@ test('the Shell follows system appearance and keeps the add-group action outside
   assert.equal(dark.paneShadow, light.paneShadow);
   assert.notEqual(dark.footer, light.footer);
   assert.notEqual(dark.title, light.title);
-  assert.equal(dark.badgeOutline, light.badgeOutline);
 
   await page.eval("$('gear').click()");
   assert.deepEqual(await page.eval(`(() => {
@@ -1413,7 +1442,6 @@ test('terminal status truncates a single text run from the end', { timeout: 3000
     const actual = await page.eval(`(() => {
       const row = document.querySelector(${lit(selector)});
       const status = row.querySelector('.terminal-row-status');
-      const mark = status.querySelector('.terminal-progress');
       const run = status.querySelector('.terminal-row-status-text');
       const style = getComputedStyle(run);
       const node = run.firstChild;
@@ -1427,11 +1455,10 @@ test('terminal status truncates a single text run from the end', { timeout: 3000
       ctx.font = style.fontSize + ' ' + style.fontFamily;
       const ellipsis = ctx.measureText('…').width;
       const spaces = Array.from(node.data.matchAll(/ /g), ({ index }) => width(index, index + 1));
-      const gap = mark ? mark.getBoundingClientRect().width + parseFloat(getComputedStyle(status).columnGap) : 0;
       const cuts = (${lit(host ? ['W', 'Wor'] : ['Build · Working', 'Buil'])}).map((prefix) => {
         const fit = width(0, prefix.length) + ellipsis;
         const next = width(0, prefix.length + 1) + ellipsis;
-        status.style.inlineSize = (gap + (fit + next) / 2) + 'px';
+        status.style.inlineSize = ((fit + next) / 2) + 'px';
         const box = run.getBoundingClientRect();
         return { fits: box.width >= fit && box.width < next, overflows: run.scrollWidth > run.clientWidth };
       });
@@ -1449,7 +1476,7 @@ test('terminal status truncates a single text run from the end', { timeout: 3000
     assert.match(actual.titles[0], /Review console/);
     assert.match(actual.titles[2], /Review queued changes/);
     assert.equal(actual.lineEnds, true);
-    assert.equal(actual.children, host ? 1 : 2);
+    assert.equal(actual.children, 1);
     assert.equal(actual.nodes, 1);
     assert.equal(actual.text, host ? 'Working' : 'Build · Working · Alex’s laptop is using it');
     assert.equal(actual.title, 'Build · Working · Alex’s laptop is using it');

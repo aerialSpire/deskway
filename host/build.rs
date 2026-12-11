@@ -5,6 +5,7 @@
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
+#[allow(dead_code)]
 mod icon {
     include!("src/icon.rs");
 }
@@ -17,7 +18,7 @@ mod product {
 fn ico_file(sizes: &[u32]) -> Vec<u8> {
     let mut images = Vec::new();
     for &s in sizes {
-        let px = icon::rgba(s, false);
+        let px = icon::host_rgba(s);
         let mut dib = Vec::new();
         // BITMAPINFOHEADER: the height counts the colour rows and the mask rows.
         dib.extend_from_slice(&40u32.to_le_bytes());

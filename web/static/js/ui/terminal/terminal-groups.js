@@ -76,7 +76,7 @@ export function terminalProgressMark(h, tone, slot = h('span', { class: 'termina
 }
 
 export function terminalRowDetails(row, t, ago, { lastShown, useHere = false } = {}) {
-  const { id, name, attached, here, left, custom_name, title, last_output, bell, shell, notice } = row;
+  const { number, name, attached, here, left, custom_name, title, last_output, bell, shell, notice } = row;
   const key = useHere ? 'terminal.here' : attached ? 'terminal.attached'
     : here ? 'terminal.detachedHere' : 'terminal.detached';
   const status = t(key, useHere ? undefined : attached ? { name } : { name, ago: ago(left) });
@@ -87,7 +87,7 @@ export function terminalRowDetails(row, t, ago, { lastShown, useHere = false } =
     progress.tone === 'accent' && t('terminal.groupStatus.unseen')].filter(Boolean).join(' · ') ||
     t('terminal.groupStatus.idle');
   const holder = attached ? (here ? t('terminal.here') : name ? status : t('terminal.groupInUse')) : left ? status : '';
-  return { ...progress, heading: t('terminal.numbered', { id }), status, state, holder,
+  return { ...progress, heading: number === undefined ? t('terminal.label') : t('terminal.numbered', { id: number }), status, state, holder,
     name: custom_name, title, shell, lastOutput, bell: bellText, notice: notice?.text };
 }
 

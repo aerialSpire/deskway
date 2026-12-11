@@ -327,7 +327,7 @@ mod tests {
                 caps: vec![wire::caps::AUDIO.into()],
             }];
             let workspace = crate::platform::WorkspaceSession {
-                lease, browser, page, unlock: Default::default(), audit: Arc::new(crate::audit::Audit::new(None)),
+                lease, browser, page, unlock: crate::workspace::unlock::Unlock::testing(|_| None), audit: Arc::new(crate::audit::Audit::new(None)),
             };
             role.workspace = Some(crate::session::data::Data::new(workspace, std::sync::mpsc::channel().0, greeting));
             role.video = Some(VideoState { seq: None, showing: false });

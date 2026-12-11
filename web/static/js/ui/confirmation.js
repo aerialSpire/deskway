@@ -1,3 +1,6 @@
+import { h, svg } from '../dom.js';
+import { t } from '../i18n.js';
+import { ICONS } from './controls.js';
 import { activeDialog, isTypingPlace } from './focus.js';
 
 export function showDialog(surface) {
@@ -5,6 +8,12 @@ export function showDialog(surface) {
   if (!isTypingPlace(document.activeElement) && document.activeElement !== surface) {
     surface.focus({ preventScroll: true });
   }
+}
+
+// The × at a dialog's top corner does what its cancelling button does. It comes last in the tab order.
+export function dialogClose(parent, close) {
+  parent.append(h('button', { type: 'button', class: 'btn text icon compact dialog-close', 'data-keyboard-focus': true,
+    'aria-label': t('common.close'), 'data-i18n-attr': 'aria-label=common.close', onclick: close }, svg(ICONS.close)));
 }
 
 const bindings = new WeakMap();

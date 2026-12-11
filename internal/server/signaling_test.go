@@ -409,7 +409,7 @@ func TestAttachAfterAServerRestart(t *testing.T) {
 
 	// The browser is back before the computer: its attaches wait for the computer's status.
 	b := f.browserSocket(srv2.URL, me)
-	for _, id := range []string{"S1", "W1", "W2"} {
+	for _, id := range []string{"S1", "W1", "W2", "A1", "A2"} {
 		b.send(proto.Msg{Type: proto.TypeAttach, Session: id, Device: "pc1"})
 	}
 	b.none(proto.TypeBye, "S1")
@@ -423,8 +423,10 @@ func TestAttachAfterAServerRestart(t *testing.T) {
 	status.Holder.Cred = login
 	status.Workspaces = []proto.Holder{*status.Holder, *status.Holder}
 	status.Workspaces[0].Session, status.Workspaces[1].Session = "W1", "W2"
+	status.AISessions = []proto.Holder{*status.Holder, *status.Holder, {Name: "invalid"}}
+	status.AISessions[0].Session, status.AISessions[1].Session = "A1", "A2"
 	h.send(status)
-	for _, id := range []string{"S1", "W1", "W2"} {
+	for _, id := range []string{"S1", "W1", "W2", "A1", "A2"} {
 		if a := b.next(proto.TypeAttached); a.Session != id || a.Host != "online" {
 			t.Fatalf("%+v", a)
 		}
@@ -440,17 +442,29 @@ func TestAttachAfterAServerRestart(t *testing.T) {
 	host := s2.hosts["pc1"]
 	s2.mu.Unlock()
 	s2.onStatus(host, oversized)
+	oversized = status
+	oversized.AISessions = make([]proto.Holder, proto.MaxAISessions+1)
+	s2.onStatus(host, oversized)
 	b.send(proto.Msg{Type: proto.TypeRestart, Session: "W1", Epoch: epoch(1), SDP: "r"})
 	if restart := h.next(proto.TypeRestart); restart.Session != "W1" {
 		t.Fatalf("%+v", restart)
 	}
 
 	status.Workspaces = status.Workspaces[1:]
+	status.AISessions = status.AISessions[1:]
 	h.send(status)
-	if bye := b.next(proto.TypeBye); bye.Session != "W1" || bye.Reason != "ended" {
-		t.Fatalf("%+v", bye)
+	ended := map[string]bool{}
+	for range 2 {
+		bye := b.next(proto.TypeBye)
+		if bye.Reason != "ended" {
+			t.Fatalf("%+v", bye)
+		}
+		ended[bye.Session] = true
 	}
-	for _, id := range []string{"S1", "W2"} {
+	if !ended["W1"] || !ended["A1"] {
+		t.Fatalf("ended %+v", ended)
+	}
+	for _, id := range []string{"S1", "W2", "A2"} {
 		b.send(proto.Msg{Type: proto.TypeRestart, Session: id, Epoch: epoch(1), SDP: "r"})
 		if restart := h.next(proto.TypeRestart); restart.Session != id {
 			t.Fatalf("%+v", restart)

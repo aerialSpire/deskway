@@ -54,7 +54,7 @@ export function showNextApproval() {
   } else {
     const d = dialog(t('approve.signingInTitle'), t('approve.signingInText', { label: a.label, ip: a.ip }), [
       { label: t('common.deny'), run: () => answerDevice(a, null, false) },
-    ]);
+    ], { mustAnswer: true });
     d.dataset.approval = a.id;
     d.dataset.nokey = '1';
   }

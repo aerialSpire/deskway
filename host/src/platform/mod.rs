@@ -35,7 +35,7 @@ pub const TEST_DESKTOP: DesktopFeatures = DesktopFeatures {
 };
 
 #[cfg(desktop_host)]
-pub const DESKTOP: DesktopFeatures = DesktopFeatures { caps: crate::session::desk::caps, spawn: crate::session::desk::spawn, ai_awake: crate::power::ai_session };
+pub const DESKTOP: DesktopFeatures = DesktopFeatures { caps: crate::session::desk::caps, spawn: crate::session::desk::spawn, ai_awake: crate::power::ai_active };
 
 #[cfg(desktop_host)]
 pub use crate::power::prevent_sleep;
@@ -247,7 +247,7 @@ platform! {
     /// One round of display previews, for the device list.
     fn thumbnails(on: bool) => Thumbnails, keep thumbnails;
     /// The AI client's session beside the person's (`None`: none): its input is carried out.
-    fn ai_session(session: Option<String>) => AiSession;
+    fn ai_sessions(sessions: Vec<String>) => AiSessions, keep ai_sessions;
     /// One still of a display (`None`: the primary), at most `max` wide, for an AI client:
     /// answered `Snapshot` or `SnapshotFailed` under `id`.
     fn snapshot(id: String, display: Option<String>, max: u32) => Snapshot;
@@ -288,6 +288,11 @@ impl Replies {
         let (tx, rx) = std::sync::mpsc::channel();
         self.0.lock().unwrap().insert(id.to_string(), tx);
         rx
+    }
+
+    #[cfg(desktop_host)]
+    pub fn forget(&self, id: &str) {
+        self.0.lock().unwrap().remove(id);
     }
 
     /// Hands `e` to whoever expects it; gives it back when it is no answer anyone waits for.

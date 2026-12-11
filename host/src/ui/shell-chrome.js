@@ -16,7 +16,6 @@ export function shellChrome({ titleBar, workspace, send }) {
   restoreIcon.setAttribute('hidden', '');
   maximize.append(restoreIcon);
   windowButtons.append(minimize, maximize, windowButton('window-close', 'close', 'terminal.close_window', () => workspace()?.close()));
-  document.querySelector('.dialog-head').append(windowButton('settings-close', 'close', 'common.close', () => $('settings').close()));
 
   // Moving the window takes the mouse until the button is up, so the page never sees a double
   // click there: a second press soon after the first maximizes or restores instead.

@@ -31,7 +31,7 @@ struct Custom {
 pub(super) enum Assignment {
     #[default]
     Inherit,
-    Except,
+    Except(String),
     Custom(String),
 }
 
@@ -75,7 +75,7 @@ impl GroupSettings {
         if let Assignment::Custom(id) = assignment {
             if self.custom(id).is_some() { return id; }
         }
-        if *assignment != Assignment::Except {
+        if !matches!(assignment, Assignment::Except(id) if id == &workspace.id) {
             if let Some(group) = self.workspaces.get(&workspace.id).filter(|group| self.custom(group).is_some()) {
                 return group;
             }
@@ -87,7 +87,7 @@ impl GroupSettings {
         if let Some(group) = self.custom(id) {
             Some((group.directory.as_deref().map(PathBuf::from), Assignment::Custom(id.to_owned())))
         } else {
-            workspace.map(|workspace| (Some(workspace.root.clone()), Assignment::Except))
+            workspace.map(|workspace| (Some(workspace.root.clone()), Assignment::Except(workspace.id.clone())))
         }
     }
 
@@ -141,26 +141,24 @@ impl GroupSettings {
         let assignment = if self.group(&Assignment::Inherit, workspace) == workspace.id {
             Assignment::Inherit
         } else {
-            Assignment::Except
+            Assignment::Except(workspace.id.clone())
         };
         Change::Terminal(terminal, assignment)
     }
 
-    /// Saved positions precede new members, whose IDs increase as the host starts terminals.
-    pub(super) fn ordered<'a>(&self, members: impl Iterator<Item = (u64, &'a str)>) -> Vec<u64> {
-        self.ordered_groups(members).into_values().flatten().collect()
-    }
-
-    fn ordered_groups<'a>(&self, members: impl Iterator<Item = (u64, &'a str)>) -> BTreeMap<&'a str, Vec<u64>> {
-        let mut groups = BTreeMap::<_, BTreeSet<_>>::new();
-        for (id, group) in members {
-            groups.entry(group).or_default().insert(id);
+    /// Saved positions precede the members that have joined in arrival order.
+    pub(super) fn ordered<'a>(&self, members: impl Iterator<Item = (u64, u64, &'a str)>) -> Vec<u64> {
+        let mut groups = BTreeMap::<_, BTreeMap<_, _>>::new();
+        for (id, joined, group) in members {
+            groups.entry(group).or_default().insert(id, joined);
         }
-        groups.into_iter().map(|(group, mut members)| {
+        groups.into_iter().flat_map(|(group, mut members)| {
             let mut ordered: Vec<_> = self.order.get(group).into_iter().flatten().copied()
-                .filter(|id| members.remove(id)).collect();
-            ordered.extend(members);
-            (group, ordered)
+                .filter(|id| members.remove(id).is_some()).collect();
+            let mut incoming: Vec<_> = members.into_iter().collect();
+            incoming.sort_unstable_by_key(|&(_, joined)| joined);
+            ordered.extend(incoming.into_iter().map(|(id, _)| id));
+            ordered
         }).collect()
     }
 
@@ -194,8 +192,11 @@ impl GroupSettings {
     }
 
     pub(super) fn reconcile_order(&mut self, members: &BTreeMap<u64, String>) {
-        self.order = self.ordered_groups(members.iter().map(|(&id, group)| (id, group.as_str())))
-            .into_iter().map(|(group, ids)| (group.to_owned(), ids)).collect();
+        self.order.retain(|group, ids| {
+            let mut seen = BTreeSet::new();
+            ids.retain(|id| members.get(id) == Some(group) && seen.insert(*id));
+            !ids.is_empty()
+        });
     }
 
     pub(super) fn definitions<'a>(&self, workspaces: impl Iterator<Item = &'a Workspace>, local: bool) -> Vec<TerminalGroup> {
@@ -280,6 +281,7 @@ mod tests {
         let (directory, assignment) = decoded.start(&b.id, Some(&b)).unwrap();
         assert_eq!(directory, Some(b.root.clone()));
         assert_eq!(decoded.group(&assignment, &b), b.id);
+        assert_eq!(decoded.group(&assignment, &a), "first");
         assert!(matches!(settings.delete("first".into()), Some(Change::Delete(_))));
         for assignment in [Assignment::Inherit, Assignment::Custom("first".into())] {
             assert_eq!(settings.group(&assignment, &a), a.id);
@@ -292,7 +294,7 @@ mod tests {
         let previous = vec![(3, "build".into()), (2, "build".into()), (1, "workspace".into())];
         let members = (1..=3).map(|id| (id, "build".to_owned())).collect();
         settings.append_moved(&previous, &members);
-        assert_eq!(settings.ordered((1..=3).map(|id| (id, "build"))), [3, 2, 1]);
+        assert_eq!(settings.ordered((1..=3).map(|id| (id, id, "build"))), [3, 2, 1]);
     }
 
     #[test]
@@ -305,7 +307,7 @@ mod tests {
         assert!(settings.position("custom:build".into(), 4, None, vec![4]));
         let encoded = serde_json::to_string(&settings).unwrap();
         let mut restored: GroupSettings = serde_json::from_str(&encoded).unwrap();
-        assert_eq!(restored.ordered(members.into_iter()), [4, 3, 1, 2]);
+        assert_eq!(restored.ordered(members.into_iter().map(|(id, group)| (id, id, group))), [4, 3, 1, 2]);
         assert!(!restored.position(folder.into(), 2, Some(4), vec![3, 1, 2]));
         assert_eq!(restored, settings);
 
@@ -313,9 +315,9 @@ mod tests {
         restored.order.get_mut(folder).unwrap().push(2);
         let live = [(1, "custom:build"), (2, folder), (4, "custom:build"), (5, folder), (6, "custom:build")];
         restored.reconcile_order(&live.into_iter().map(|(id, group)| (id, group.to_owned())).collect());
-        assert_eq!(restored.ordered(live.into_iter()), [1, 4, 6, 2, 5]);
-        assert_eq!(restored.order[folder], [2, 5]);
-        assert_eq!(restored.order["custom:build"], [1, 4, 6]);
+        assert_eq!(restored.ordered(live.into_iter().map(|(id, group)| (id, id, group))), [1, 4, 6, 2, 5]);
+        assert_eq!(restored.order[folder], [2]);
+        assert_eq!(restored.order["custom:build"], [1, 4]);
     }
 
     #[test]

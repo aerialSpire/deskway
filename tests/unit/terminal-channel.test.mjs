@@ -30,7 +30,7 @@ test('open and resize use the terminal channel', () => {
     assert.deepEqual(sent.shift(), { t: 'open', rows: 24, cols: 80, ...selection });
     terminal.input(Uint8Array.of(3));
     assert.equal(sent.length, 0);
-    receive({ t: 'opened', id });
+    receive({ t: 'opened', id, number: id });
     assert.equal(terminal.id, id);
     terminal.size(24, 80, target);
     terminal.size(31, 93, target);
@@ -41,13 +41,13 @@ test('open and resize use the terminal channel', () => {
 test('detachment reports after queued output', () => {
   const { terminal, sent, output, status, receive } = setup(7);
   assert.deepEqual(sent.shift(), { t: 'open', rows: 24, cols: 80, id: 7 });
-  receive({ t: 'opened', id: 7 });
+  receive({ t: 'opened', id: 7, number: 7 });
   terminal.size(31, 93, 7);
   assert.deepEqual(sent.shift(), { t: 'resize', rows: 31, cols: 93 });
   receive(new ArrayBuffer(3));
   receive({ t: 'detached', reason: 'taken' });
   assert.equal(terminal.attached, false);
-  assert.deepEqual(status, [{ t: 'opened', id: 7 }]);
+  assert.deepEqual(status, [{ t: 'opened', id: 7, number: 7 }]);
   output[0].done();
   assert.deepEqual(status.at(-1), { t: 'detached', reason: 'taken' });
   assert.deepEqual(sent.shift(), { t: 'ack', bytes: 3 });
@@ -56,7 +56,7 @@ test('detachment reports after queued output', () => {
 test('switching sends close and waits for the channel and outstanding emulator writes', () => {
   for (const channelClosesFirst of [false, true]) {
     const { terminal, channel, sent, output, status, receive } = setup(4);
-    receive({ t: 'opened', id: 4 });
+    receive({ t: 'opened', id: 4, number: 4 });
     receive(new ArrayBuffer(5));
     channel.close = () => { channel.readyState = 'closing'; };
     const closed = () => { channel.readyState = 'closed'; channel.onclose(); };
@@ -70,13 +70,13 @@ test('switching sends close and waits for the channel and outstanding emulator w
     assert.equal(left, 0);
     after();
     assert.equal(left, 1);
-    assert.deepEqual(status, [{ t: 'opened', id: 4 }]);
+    assert.deepEqual(status, [{ t: 'opened', id: 4, number: 4 }]);
   }
 });
 
 test('replay consumes ordinary output credit and enables input after the emulator catches up', () => {
   const { terminal, sent, output, status, receive } = setup();
-  const opened = { t: 'opened', replay: 5 };
+  const opened = { t: 'opened', number: 1, replay: 5 };
   receive(opened);
   assert.equal(terminal.attached, true);
   receive(new ArrayBuffer(3));
@@ -99,7 +99,7 @@ test('opening phase follows the channel from preparation through rendering', () 
   assert.equal(terminal.openingPhase, 'preparing');
   terminal.size(24, 80, 3);
   assert.equal(terminal.openingPhase, 'opening');
-  receive({ t: 'opened', id: 3, replay: 3 });
+  receive({ t: 'opened', id: 3, number: 3, replay: 3 });
   assert.equal(terminal.openingPhase, 'receiving');
   receive(new ArrayBuffer(3));
   assert.equal(terminal.openingPhase, 'drawing');
@@ -129,7 +129,7 @@ test('the host bridge replays shown panes first and loads background panes one a
   const frames = [], writes = [];
   const bridge = shellBridge({ send(frame) { frames.push(frame); } });
   bridge.onChange(() => {});
-  window.setTerminalStatus([{ id: 6, attached: true, here: false }], false, 'epoch');
+  window.setTerminalStatus([{ id: 6, number: 1, attached: true, here: false }], false, 'epoch');
   const shown = new Set([1, 6]);
   const panes = new Map();
   const size = () => ({ rows: 24, cols: 80 });
@@ -140,12 +140,12 @@ test('the host bridge replays shown panes first and loads background panes one a
     panes.set(id, { terminal, link: frames.at(-1).id });
   }
   const message = (id, frame) => window.terminalMessage(panes.get(id).link, false, JSON.stringify(frame));
-  const opened = (id, replay) => message(id, { t: 'opened', id, replay });
+  const opened = (id, replay) => message(id, { t: 'opened', id, number: id, replay });
   const replays = () => frames.filter(({ cmd }) => cmd === 'send').map(({ data }) => JSON.parse(data))
     .filter(({ t }) => t === 'open').map(({ id }) => id);
   const connect = async (id) => {
     await window.terminalConnected(panes.get(id).link);
-    message(id, { t: 'bound', id });
+    message(id, { t: 'bound', id, number: id });
     if (id !== 6) message(id, { t: 'attach-ready', id });
   };
   for (const id of panes.keys()) await connect(id);
@@ -193,7 +193,7 @@ test('gzip replay writes decoded frames in order and credits wire bytes', { time
   const compressed = gzipSync(replay);
   for (const cuts of [[1, 3, 9, compressed.length - 7], [11, 29, compressed.length - 1]]) {
     const { terminal, sent, output, status, receive, until } = setup(undefined, { gzip: true });
-    const opened = { t: 'opened', replay: compressed.length, encoding: 'gzip' };
+    const opened = { t: 'opened', number: 1, replay: compressed.length, encoding: 'gzip' };
     const frames = [...cuts, compressed.length].map((end, i) => compressed.subarray(cuts[i - 1] ?? 0, end));
     receive(opened);
     for (const frame of frames) receive(Uint8Array.from(frame).buffer);
@@ -238,7 +238,7 @@ test('gzip replay returns credit before the whole stream arrives', { timeout: 30
   const compressed = gzipSync(replay);
   assert.ok(compressed.length > TERMINAL_OUTPUT_WINDOW);
   const { sent, output, status, receive, until } = setup(undefined, { gzip: true });
-  receive({ t: 'opened', encoding: 'gzip', replay: compressed.length });
+  receive({ t: 'opened', number: 1, encoding: 'gzip', replay: compressed.length });
   const written = [];
   let offset = 0, acknowledged = 0, acks = 1;
   while (!status.length) {
@@ -266,7 +266,7 @@ test('the final gzip acknowledgement waits for all decoded writes', { timeout: 3
   const bytes = gzipSync(replay);
   const split = bytes.length - 8;
   const { sent, output, status, receive, until } = setup(undefined, { gzip: true });
-  receive({ t: 'opened', encoding: 'gzip', replay: bytes.length });
+  receive({ t: 'opened', number: 1, encoding: 'gzip', replay: bytes.length });
   receive(Uint8Array.from(bytes.subarray(0, split)).buffer);
   receive(Uint8Array.from(bytes.subarray(split)).buffer);
   let written = 0;
@@ -287,7 +287,7 @@ test('a replay is bounded on the wire and after gzip decoding', { timeout: 3000 
   const error = { t: 'error', why: 'protocol' };
   for (const encoding of [undefined, 'gzip']) {
     const { receive, status, output, channel } = setup(undefined, { gzip: true });
-    receive({ t: 'opened', encoding, replay: TERMINAL_REPLAY_MAX + 1 });
+    receive({ t: 'opened', number: 1, encoding, replay: TERMINAL_REPLAY_MAX + 1 });
     assert.deepEqual(status, [error]);
     assert.equal(channel.readyState, 'closed');
     assert.deepEqual(output, []);
@@ -295,7 +295,7 @@ test('a replay is bounded on the wire and after gzip decoding', { timeout: 3000 
   for (const size of [TERMINAL_REPLAY_MAX, TERMINAL_REPLAY_MAX + 1]) {
     const { receive, status, output, sent, until } = setup(undefined, { gzip: true });
     const bytes = gzipSync(Buffer.alloc(size, 65));
-    const opened = { t: 'opened', encoding: 'gzip', replay: bytes.length };
+    const opened = { t: 'opened', number: 1, encoding: 'gzip', replay: bytes.length };
     receive(opened);
     receive(Uint8Array.from(bytes).buffer);
     let written = 0;
@@ -317,7 +317,7 @@ test('bad gzip framing ends the attachment as a protocol error', { timeout: 3000
   const valid = gzipSync('hello');
   for (const bytes of [Uint8Array.of(1, 2, 3), valid.subarray(0, -1)]) {
     const { terminal, channel, sent, output, status, receive, until } = setup(undefined, { gzip: true });
-    receive({ t: 'opened', encoding: 'gzip', replay: bytes.length });
+    receive({ t: 'opened', number: 1, encoding: 'gzip', replay: bytes.length });
     receive(Uint8Array.from(bytes).buffer);
     while (!status.length) {
       await until(() => output.length || status.length);
@@ -335,7 +335,7 @@ test('interrupted gzip replay drains decoded output and keeps the host error', {
   const compressed = gzipSync(replay);
   const error = { t: 'error', why: 'io' };
   const { output, status, receive, until } = setup(undefined, { gzip: true });
-  receive({ t: 'opened', encoding: 'gzip', replay: compressed.length });
+  receive({ t: 'opened', number: 1, encoding: 'gzip', replay: compressed.length });
   receive(Uint8Array.from(compressed.subarray(0, -8)).buffer);
   receive(error);
   const written = [];
@@ -356,14 +356,14 @@ test('explicit close completes after confirmation or shell exit and pending outp
   for (const result of [{ t: 'closed' }, { t: 'exit', code: 17 }]) {
     const { terminal, sent, receive, output, status } = setup();
     assert.equal(terminal.terminate(), false);
-    receive({ t: 'opened' });
+    receive({ t: 'opened', number: 1 });
     receive(new ArrayBuffer(1));
     assert.equal(terminal.terminate(), true);
     assert.equal(terminal.terminate(), false);
     assert.equal(terminal.running, false);
     assert.deepEqual(sent.slice(1), [{ t: 'terminate' }]);
     receive(result);
-    assert.deepEqual(status, [{ t: 'opened' }]);
+    assert.deepEqual(status, [{ t: 'opened', number: 1 }]);
     output[0].done();
     assert.deepEqual(status.at(-1), { t: 'closed' });
   }
@@ -371,7 +371,7 @@ test('explicit close completes after confirmation or shell exit and pending outp
 
 test('a failed close shows an error and resumes input on the same attachment', () => {
   const { terminal, sent, receive, status } = setup();
-  receive({ t: 'opened' });
+  receive({ t: 'opened', number: 1 });
   assert.equal(terminal.terminate(), true);
   const error = { t: 'error', why: 'close' };
   receive(error);
@@ -385,7 +385,7 @@ test('a failed close shows an error and resumes input on the same attachment', (
 
 test('input waits for PTY credit and preserves order across a paste and a key', () => {
   const { terminal, channel, sent, receive } = setup();
-  receive({ t: 'opened' });
+  receive({ t: 'opened', number: 1 });
   sent.length = 0;
   const paste = Uint8Array.from({ length: 5 * TERMINAL_INPUT_WINDOW + 11 }, (_, i) => i % 251);
   const key = Uint8Array.of(4);
@@ -406,7 +406,7 @@ test('input waits for PTY credit and preserves order across a paste and a key', 
 
 test('a paste receipt follows its queued bytes until acknowledged or closed', async () => {
   const { terminal, channel, sent, receive } = setup();
-  receive({ t: 'opened' });
+  receive({ t: 'opened', number: 1 });
   terminal.input(new Uint8Array(TERMINAL_INPUT_WINDOW));
   const paste = Uint8Array.of(11, 12, 13);
   const key = Uint8Array.of(14);
@@ -431,12 +431,12 @@ test('a paste receipt follows its queued bytes until acknowledged or closed', as
 
 test('credit returns after processing and exit follows the last output', () => {
   const { terminal, sent, output, status, receive } = setup();
-  receive({ t: 'opened' });
+  receive({ t: 'opened', number: 1 });
   receive(Uint8Array.of(27, 255, 10).buffer);
   receive(Uint8Array.of(5).buffer);
   receive({ t: 'exit', code: -15 });
   assert.equal(terminal.running, false);
-  assert.deepEqual(status, [{ t: 'opened' }]);
+  assert.deepEqual(status, [{ t: 'opened', number: 1 }]);
   assert.deepEqual(sent.slice(1), []);
   assert.deepEqual(output[0].bytes, Uint8Array.of(27, 255, 10));
   output[0].done();
@@ -450,31 +450,31 @@ test('credit returns after processing and exit follows the last output', () => {
 test('terminal messages cannot overrun the output window or reverse message direction', () => {
   for (const invalid of [new ArrayBuffer(TERMINAL_FRAME + 1), { t: 'resize', rows: 24, cols: 80 }, { t: 'exit', code: '0' }]) {
     const { receive, status } = setup();
-    receive({ t: 'opened' });
+    receive({ t: 'opened', number: 1 });
     receive(invalid);
     assert.deepEqual(status.at(-1), { t: 'error', why: 'protocol' });
   }
   for (const bytes of [0, -1, 2, 1.5]) {
     const { terminal, receive, status } = setup();
-    receive({ t: 'opened' });
+    receive({ t: 'opened', number: 1 });
     terminal.input(Uint8Array.of(1));
     receive({ t: 'ack', bytes });
     assert.deepEqual(status.at(-1), { t: 'error', why: 'protocol' });
   }
   const { receive, status, output, channel } = setup();
-  receive({ t: 'opened' });
+  receive({ t: 'opened', number: 1 });
   for (let n = 0; n < TERMINAL_OUTPUT_WINDOW; n += TERMINAL_FRAME) receive(new ArrayBuffer(TERMINAL_FRAME));
   receive(new ArrayBuffer(1));
   assert.equal(channel.readyState, 'closed');
   assert.equal(output.length, TERMINAL_OUTPUT_WINDOW / TERMINAL_FRAME);
-  assert.deepEqual(status, [{ t: 'opened' }]);
+  assert.deepEqual(status, [{ t: 'opened', number: 1 }]);
   for (const chunk of output) chunk.done();
   assert.deepEqual(status.at(-1), { t: 'error', why: 'protocol' });
 });
 
 test('a negotiated release drains the receipt and the old renderer before switching', () => {
   const { terminal, channel, sent, output, receive } = setup(7, { release: true });
-  receive({ t: 'opened', id: 7 });
+  receive({ t: 'opened', id: 7, number: 7 });
   receive(new ArrayBuffer(4));
   let left = false;
   terminal.leave(() => { left = true; });

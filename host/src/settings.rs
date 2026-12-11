@@ -40,6 +40,7 @@ pub enum PanelRequest {
     /// End the desk session.
     Disconnect,
     DisconnectWorkspace(String),
+    DisconnectAi(String),
     /// Turn off remote access at this computer.
     DisableRemoteAccess,
     /// Stop AI control here, until a browser of the account allows it again.
@@ -152,6 +153,7 @@ impl Settings {
             }
             PanelRequest::Disconnect => Control::Disconnect,
             PanelRequest::DisconnectWorkspace(id) => Control::DisconnectWorkspace(id),
+            PanelRequest::DisconnectAi(id) => Control::DisconnectAi(id),
             PanelRequest::DisableRemoteAccess => return self.change(|c| c.remote_access = false),
             PanelRequest::StopAi => Control::StopAi,
             #[cfg(desktop_host)]

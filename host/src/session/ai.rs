@@ -1,7 +1,7 @@
-//! The AI role: an AI client's deskway command on the AI seat (docs/architecture.md, "AI control"). No
+//! The AI role: an AI client's deskway command (docs/architecture.md, "AI control"). No
 //! media: a "control" channel (`Control`: hello and end, as on the desk seat's control channel)
 //! and an "ai" channel with the client's MCP requests in frames (`wire::mcp`). The requests are
-//! answered off this thread (`crate::mcp`); `before_wait` alone decides when the seat is idle:
+//! answered off this thread (`crate::mcp`); `before_wait` alone decides when the session is idle:
 //! no tool call is open, and no call, reply or tunnel bytes have passed for `idle`. A
 //! channel named `tunnel:<port>` is a connection to that port of this computer's loopback, for
 //! a port the client's `tunnel` call allowed (`tools::tunnel`); its bytes count as use.
@@ -9,7 +9,6 @@
 use std::collections::HashSet;
 use std::net::TcpStream;
 use std::sync::mpsc::Sender;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -17,7 +16,6 @@ use str0m::channel::{ChannelData, ChannelId};
 use str0m::Event;
 
 use super::{Cx, Role, SessionEvent};
-use crate::platform::Platform;
 use crate::tools::tunnel::{self, Allowed};
 use peer::outbox::Outbox;
 use peer::pipe::{PipeEvent, Pipes};
@@ -26,7 +24,7 @@ use wire::control::Control;
 use wire::mcp::{frames, Joiner};
 use wire::types::Reason;
 
-/// How long an unused AI seat is kept. The client's deskway connects again on its next call.
+/// How long an idle AI session stays open. The client's deskway connects again on its next call.
 pub const IDLE: Duration = Duration::from_secs(10 * 60);
 
 struct Use {
@@ -68,12 +66,10 @@ impl Use {
 }
 
 pub struct Ai {
-    id: String,
-    platform: Option<Arc<dyn Platform>>,
     ai: Option<ChannelId>,
     joiner: Joiner,
     /// Where requests go to be answered (`crate::mcp::spawn`).
-    requests: Sender<String>,
+    requests: crate::mcp::Requests,
     usage: Use,
     idle: Duration,
     /// The ports the client may reach, and its connections to them.
@@ -86,8 +82,8 @@ pub struct Ai {
 }
 
 impl Ai {
-    pub fn new(session: String, platform: Option<Arc<dyn Platform>>, requests: Sender<String>, idle: Duration, allowed: Allowed, own: Sender<SessionEvent>) -> Ai {
-        Ai { id: session, platform, ai: None, joiner: Joiner::default(), requests, usage: Use::new(Instant::now()), idle, allowed, pipes: Pipes::default(), own, outbox: Outbox::default() }
+    pub fn new(requests: crate::mcp::Requests, idle: Duration, allowed: Allowed, own: Sender<SessionEvent>) -> Ai {
+        Ai { ai: None, joiner: Joiner::default(), requests, usage: Use::new(Instant::now()), idle, allowed, pipes: Pipes::default(), own, outbox: Outbox::default() }
     }
 
     /// A tunnel's channel: joined to a new connection to its port, if the client may reach it.
@@ -109,12 +105,7 @@ impl Drop for Ai {
 
 impl Role for Ai {
     fn releaser(&self) -> Box<dyn Fn() + Send> {
-        let (platform, id) = (self.platform.clone(), self.id.clone());
-        Box::new(move || {
-            if let Some(platform) = &platform {
-                platform.release_all(&id);
-            }
-        })
+        Box::new(|| {})
     }
 
     fn accepts(&self, sdp: &str) -> bool {
@@ -154,7 +145,7 @@ impl Role for Ai {
         match self.joiner.push(&d.data) {
             Ok(Some(text)) => {
                 self.usage.request(&text, Instant::now());
-                let _ = self.requests.send(text);
+                self.requests.send(text);
             }
             Ok(None) => {}
             Err(e) => cx.log(format_args!("ai channel: a message dropped ({e:?})")),
@@ -197,7 +188,7 @@ impl Role for Ai {
     fn before_wait(&mut self, cx: &mut Cx, _queued: usize) -> Option<Instant> {
         let due = self.usage.due(self.idle)?;
         if cx.active() && Instant::now() >= due {
-            cx.log(format_args!("AI seat unused for {} s: given up", self.idle.as_secs()));
+            cx.log(format_args!("AI session idle for {} s", self.idle.as_secs()));
             cx.signal(Signal::LocalEnd(End::plain(Reason::Idle)));
             return None;
         }
@@ -220,7 +211,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_seat_waits_for_all_tool_replies_and_counts_tunnel_bytes() {
+    fn idle_waits_for_all_tool_replies_and_counts_tunnel_bytes() {
         enum Event {
             Request(&'static str),
             Reply(Value),
@@ -253,16 +244,14 @@ mod tests {
         }
     }
 
-    /// (E3) An AI client that calls nothing for `idle` gives the seat up, told `idle`; one
-    /// within it keeps it.
+    /// A session that reaches its idle deadline ends with `idle`.
     #[test]
-    fn an_ai_session_with_no_tool_call_for_its_idle_time_gives_the_seat_up() {
+    fn an_ai_session_ends_after_its_idle_time() {
         if peer::net::local_ips().is_empty() {
             return; // only loopback here: no path to connect on
         }
         for (idle, want) in [(Duration::from_millis(300), Some("idle")), (Duration::from_secs(60), None)] {
-            let (requests, _heard) = std::sync::mpsc::channel();
-            let ai = Ai::new("s1".into(), None, requests, idle, Allowed::default(), std::sync::mpsc::channel().0);
+            let ai = Ai::new(crate::mcp::Requests::unused(), idle, Allowed::default(), std::sync::mpsc::channel().0);
             assert_eq!(super::super::tests::ended_by(ai, &["control", "ai"], Duration::from_secs(4)).as_deref(), want, "idle {idle:?}");
         }
     }

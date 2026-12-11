@@ -7,6 +7,8 @@
 //! - `tools/call`: one call, through the gate (`gate`) to its tool (`crate::tools`);
 //! - `ping`.
 
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, RwLock};
 
@@ -16,9 +18,12 @@ use serde_json::{json, Value};
 use crate::display::DisplayInfo;
 use crate::platform::{Desk, Features};
 use crate::session::SessionEvent;
-use crate::tools::{Ctx, Output};
+use crate::tools::{Ctx, Output, Session};
 
 pub mod gate;
+mod screen;
+pub use screen::Screen;
+use screen::Caller;
 
 use gate::{Gate, ToolError};
 
@@ -96,54 +101,100 @@ fn summary(o: &Output) -> String {
     }
 }
 
-/// Answers one message. `None` for a notification, or for a call answered later from its own
-/// thread (`spawn` sends that answer to `out`).
-fn handle(text: &str, features: Features, gate: &Arc<Gate>, ctx: &Arc<Ctx>, out: &Sender<SessionEvent>) -> Option<String> {
-    let Ok(m) = serde_json::from_str::<Value>(text) else { return Some(error(&Value::Null, PARSE_ERROR, "not JSON")) };
-    let id = m.get("id").cloned();
-    let method = m["method"].as_str();
-    let (Some(id), Some(method)) = (id, method) else {
-        // A notification (no id) needs no answer; anything else is not a request.
-        return m.get("id").map(|id| error(id, INVALID_REQUEST, "not a request"));
-    };
-    match method {
-        "ping" => Some(reply(&id, json!({}))),
-        "tools/list" => Some(reply(&id, json!({ "version": wire::tools::version(), "tools": features.tools().collect::<Vec<_>>() }))),
-        "tools/call" => {
-            let (name, args) = (m["params"]["name"].as_str().unwrap_or_default().to_string(), m["params"].get("arguments").cloned().unwrap_or(json!({})));
-            let (gate, ctx, out) = (gate.clone(), ctx.clone(), out.clone());
-            let spawned = std::thread::Builder::new().name("tool".into()).spawn(move || {
-                let facts = ctx.facts();
-                let call = features.tool(&name);
-                let result = gate.check(&name, &args, &facts, |_| call.is_some()).and_then(|g| {
-                    let r = call.expect("the gate lets only offered tools through")(&g, &args, &ctx);
-                    gate.done(&g, &r.as_ref().map(summary).map_err(Clone::clone));
-                    r
-                });
-                let _ = out.send(SessionEvent::Mcp(fitting(&id, &result)));
-            });
-            spawned.err().map(|_| error(&m["id"], -32000, "could not start the call"))
+struct Mcp {
+    features: Features,
+    gate: Gate,
+    session: Session,
+    screen: Arc<Screen>,
+    active: Arc<AtomicBool>,
+    out: Sender<SessionEvent>,
+}
+
+impl Mcp {
+    /// Calls answer from their worker thread, while notifications need no answer.
+    fn handle(self: &Arc<Self>, text: &str, callers: &mut HashMap<String, Arc<Caller>>) -> Option<String> {
+        let Ok(m) = serde_json::from_str::<Value>(text) else { return Some(error(&Value::Null, PARSE_ERROR, "not JSON")) };
+        let id = m.get("id").cloned();
+        let method = m["method"].as_str();
+        let caller = m["caller"].as_str().filter(|id| wire::mcp::valid_caller(id));
+        if method == Some(wire::mcp::CALLER_LEFT) && id.is_none() {
+            if let Some(id) = caller {
+                callers.remove(id);
+            }
+            return None;
         }
-        _ => Some(error(&id, NO_METHOD, "no such method")),
+        let (Some(id), Some(method)) = (id, method) else {
+            // A notification (no id) needs no answer; anything else is not a request.
+            return m.get("id").map(|id| error(id, INVALID_REQUEST, "not a request"));
+        };
+        match method {
+            "ping" => Some(reply(&id, json!({}))),
+            "tools/list" => Some(reply(&id, json!({ "version": wire::tools::version(), "tools": self.features.tools().collect::<Vec<_>>() }))),
+            "tools/call" => {
+                let (name, args) = (m["params"]["name"].as_str().unwrap_or_default().to_string(), m["params"].get("arguments").cloned().unwrap_or(json!({})));
+                let Some(caller) = caller else { return Some(error(&id, INVALID_REQUEST, "missing or invalid caller")) };
+                let caller = callers.entry(caller.into()).or_insert_with(|| Arc::new(self.screen.caller(caller))).clone();
+                let mcp = self.clone();
+                let spawned = std::thread::Builder::new().name("tool".into()).spawn(move || {
+                    let ctx = Ctx { host: &mcp.session, shot: &caller.shot };
+                    let facts = ctx.facts();
+                    let call = mcp.features.tool(&name);
+                    let result = mcp.gate.check(&name, &args, &facts, |_| call.is_some()).and_then(|g| {
+                        let r = mcp.screen.call(&name, &ctx, &caller, &mcp.active, || {
+                            call.expect("the gate lets only offered tools through")(&g, &args, &ctx)
+                        });
+                        mcp.gate.done(&g, &r.as_ref().map(summary).map_err(Clone::clone));
+                        r
+                    });
+                    let _ = mcp.out.send(SessionEvent::Mcp(fitting(&id, &result)));
+                });
+                spawned.err().map(|_| error(&m["id"], -32000, "could not start the call"))
+            }
+            _ => Some(error(&id, NO_METHOD, "no such method")),
+        }
     }
 }
 
-/// Serves an AI session's requests: each message given to the returned sender is answered
-/// through `out` (`SessionEvent::Mcp`), in its own time.
-pub fn spawn(features: Features, gate: Gate, ctx: Ctx, out: Sender<SessionEvent>) -> Sender<String> {
+pub struct Requests {
+    tx: Sender<String>,
+    active: Arc<AtomicBool>,
+}
+
+impl Requests {
+    #[cfg(test)]
+    pub fn unused() -> Self {
+        Self { tx: channel().0, active: Arc::new(AtomicBool::new(true)) }
+    }
+
+    pub fn send(&self, text: String) {
+        let _ = self.tx.send(text);
+    }
+}
+
+impl Drop for Requests {
+    fn drop(&mut self) {
+        self.active.store(false, Ordering::Release);
+    }
+}
+
+/// Serves requests independently of the session thread.
+pub fn spawn(features: Features, gate: Gate, session: Session, screen: Arc<Screen>, out: Sender<SessionEvent>) -> Requests {
     let (tx, rx) = channel::<String>();
-    let (gate, ctx) = (Arc::new(gate), Arc::new(ctx));
+    let active = Arc::new(AtomicBool::new(true));
+    let mcp = Arc::new(Mcp { features, gate, session, screen, active: active.clone(), out });
     std::thread::Builder::new()
         .name("mcp".into())
         .spawn(move || {
+            let mut callers = HashMap::new();
             for text in rx {
-                if let Some(answer) = handle(&text, features, &gate, &ctx, &out) {
-                    let _ = out.send(SessionEvent::Mcp(answer));
+                if !mcp.active.load(Ordering::Acquire) { break; }
+                if let Some(answer) = mcp.handle(&text, &mut callers) {
+                    let _ = mcp.out.send(SessionEvent::Mcp(answer));
                 }
             }
         })
         .expect("spawn mcp thread");
-    tx
+    Requests { tx, active }
 }
 
 #[cfg(test)]
@@ -153,13 +204,13 @@ mod tests {
     use crate::auth::ClientIdentity;
     use std::time::Duration;
 
-    fn server(features: Features) -> (Sender<String>, std::sync::mpsc::Receiver<SessionEvent>) {
+    fn server(features: Features) -> (Requests, std::sync::mpsc::Receiver<SessionEvent>) {
         let client = Arc::new(ClientIdentity { device: "c1".into(), name: "Claude".into() });
         let gate = Gate { audit: Arc::new(Audit::new(None)), client: client.clone(), session: "s1".into() };
         let facts = Facts { name: "Desk".into(), os: "windows".into(), ..Facts::default() };
-        let ctx = Ctx { facts: Arc::new(RwLock::new(facts)), platform: None, client, session: "s1".into(), replies: Arc::default(), shot: Default::default(), workspace: None, tunnels: Default::default(), admin: None, audit: Arc::new(Audit::new(None)) };
+        let ctx = Session { facts: Arc::new(RwLock::new(facts)), platform: None, client, session: "s1".into(), replies: Arc::default(), workspace: None, tunnels: Default::default(), admin: None, audit: Arc::new(Audit::new(None)) };
         let (out, rx) = channel();
-        (spawn(features, gate, ctx, out), rx)
+        (spawn(features, gate, ctx, Arc::default(), out), rx)
     }
 
     fn answer(rx: &std::sync::mpsc::Receiver<SessionEvent>) -> Value {
@@ -194,10 +245,10 @@ mod tests {
             (Features::default(), "unsupported"),
         ] {
             let (tx, rx) = server(features);
-            tx.send(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#.into()).unwrap();
+            tx.send(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#.into());
             let list = answer(&rx);
             assert_eq!(list["result"]["tools"].as_array().unwrap().contains(&json!("run")), error == "no_user_session");
-            tx.send(r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run","arguments":{"command":"test"}}}"#.into()).unwrap();
+            tx.send(r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","caller":"00000000000000000000000000000001","params":{"name":"run","arguments":{"command":"test"}}}"#.into());
             assert_eq!(answer(&rx)["result"]["structuredContent"]["error"], error);
         }
     }
@@ -206,21 +257,22 @@ mod tests {
     fn requests_are_answered_and_calls_go_through_the_gate() {
         let (tx, rx) = server(Features::default());
         // (request, what the answer holds)
-        let cases: [(&str, fn(&Value) -> bool); 6] = [
+        let cases: [(&str, fn(&Value) -> bool); 7] = [
             (r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#, |a| a["result"] == json!({})),
             (r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#, |a| a["result"]["tools"].as_array().is_some_and(|t| t.contains(&json!("computer_info")))),
-            (r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"computer_info","arguments":{}}}"#, |a| a["result"]["structuredContent"]["name"] == "Desk" && a["result"]["isError"] == false),
-            (r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"nothing"}}"#, |a| a["result"]["isError"] == true && a["result"]["structuredContent"]["error"] == "not_found"),
+            (r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","caller":"00000000000000000000000000000001","params":{"name":"computer_info","arguments":{}}}"#, |a| a["result"]["structuredContent"]["name"] == "Desk" && a["result"]["isError"] == false),
+            (r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","caller":"00000000000000000000000000000001","params":{"name":"nothing"}}"#, |a| a["result"]["isError"] == true && a["result"]["structuredContent"]["error"] == "not_found"),
+            (r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"computer_info"}}"#, |a| a["error"]["code"] == INVALID_REQUEST),
             (r#"{"jsonrpc":"2.0","id":5,"method":"resources/list"}"#, |a| a["error"]["code"] == NO_METHOD),
             (r#"not json"#, |a| a["error"]["code"] == PARSE_ERROR),
         ];
         for (req, ok) in cases {
-            tx.send(req.into()).unwrap();
+            tx.send(req.into());
             let a = answer(&rx);
             assert!(ok(&a), "{req} -> {a}");
         }
         // A notification gets no answer.
-        tx.send(r#"{"jsonrpc":"2.0","method":"notifications/cancelled"}"#.into()).unwrap();
+        tx.send(r#"{"jsonrpc":"2.0","method":"notifications/cancelled"}"#.into());
         assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
     }
 }

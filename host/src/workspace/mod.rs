@@ -258,6 +258,7 @@ pub(crate) fn local_browser(ptys: crate::platform::shells::BrowserPtys, state: A
 
 pub(crate) use files::manager::Manager as FileManager;
 
+#[cfg(any(desktop_host, test))]
 pub(crate) mod unlock;
 
 pub type BrowserState = dyn Fn() -> crate::platform::WorkspaceState + Send + Sync;

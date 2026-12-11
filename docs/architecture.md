@@ -47,11 +47,27 @@ takeovers start immediately. The window supplies caption controls, saved state, 
 links, appearance, and installed fonts. The Shell and browser use the same translation function and merge the
 shared texts with their own catalogs. The shared terminal emulator supplies the font, palette, Unicode support,
 fitting and IME anchor for the Shell workspace and the remote session's Terminal.
+Interactive PTYs advertise `COLORTERM=truecolor`. The initial foreground, background and cursor
+colours come from `design.css`. The host checks its reply defaults against the same tokens.
+The tool, the local Shell and the remote Terminal share `--terminal-screen` for their emulator
+and the space around it.
 
-The browser terminal tool opens from the computer list as a separate page at `?terminals`.
-The page owns its workspace links, saved layout, preferences and group folding. The landscape
-workspace and portrait pages share those links and the same live panes. Each terminal ID
-includes the computer and registry run. A group ID includes the computer and outlives the run. A lost connection keeps its pane and last rendered
+The browser terminal tool opens at `?terminals` from the computer list or the installed app's
+Terminal shortcut. On an installed Android
+or iOS app, the tool and the desktop it opens use the same window. The tool checkpoints its
+layout on departure, and browser history returns to it from the computer or to the list from
+the tool. The other browsers open a separate tab or window.
+The page owns its workspace links, saved panes, preferences and group folding. The shared
+`ui/window-title.js` chooses the landscape or portrait layout from the window’s shape when the tool first opens.
+The title bar or portrait home button and the Layout setting change that choice. It stays in
+the same window through resizing, reload and a trip to a computer. The landscape workspace and
+portrait pages share the links, live panes and input. Each terminal ID
+includes the computer and registry run. The registry gives each shell the smallest free
+positive display number at creation. Requests and saved panes use the wire ID. The Shell and
+controller tool use display numbers for keyboard selection through the sidebar's selection
+path. The portrait page owns recent selections for its title switcher. It lists terminals on
+the focused computer and uses home group order for terminals the window has yet to select.
+A group ID includes the computer and outlives the run. A lost connection keeps its pane and last rendered
 screen until the link returns. Putting a terminal back releases its attachment. The portrait
 overview reads open panes' emulator buffers and caches pictures of put-back panes while their
 terminal remains listed. The Files view uses the terminal's connection in
@@ -59,9 +75,16 @@ either orientation. Browser Back dismisses one overlay or page at a time through
 
 `session/terminal-stream.js` opens a terminal over either workspace connection when its pane
 or page first appears. The terminal lists render from the computer's snapshots, including
-activity and output time. The registry records each terminal's launch folder and assigns its
-group before publishing the first snapshot. A launch that falls back to the user’s home folder
-uses that folder’s group. The live working directory can change independently. The stream requests 80 KiB of history, requests the retained history
+activity and output time. The registry starts each terminal's workspace at the actual launch
+folder. The workspace supplies both the displayed folder and the folder group. On Windows it
+follows valid local directory reports from the PTY. On macOS and Linux the registry samples the
+local shell process's working directory once a second, including while the shell is quiet. Launch
+folders use the physical path on those platforms so aliases such as `/tmp` and `/private/tmp`
+agree with the sampler. An unreadable sample keeps the last folder. An explicit custom group
+follows the terminal, and an exception to a folder rule ends when
+the terminal changes folders. A terminal that changes groups joins after existing members. The
+registry publishes the change through the same terminal presentation as a group edit and saves
+only changes to saved positions. The stream requests 80 KiB of history, requests the retained history
 when asked, and reopens the same shell after readmission. A shown landscape pane keeps its
 attachment until closed. Returning from a portrait terminal page puts that terminal back.
 Workspace control requests time out after 30 seconds. Shell settings show a failure when a
@@ -79,6 +102,10 @@ uses the native xterm controls and the Shell's context menu. The host Shell uses
 bridge and full replay. `ui/floating-bar.js` owns the reveal tab and the delay shared by
 the desktop toolbar and the portrait terminal title.
 
+The session and terminal tool use `terminal-offers.js` for live OSC 52 writes. If the device
+list marks the terminal's computer as `here`, it tries the browser clipboard immediately.
+If the write is refused or the terminal runs on another computer, it shows a Copy card.
+
 A unified peer composes the desktop and workspace handlers under one desk seat. The session
 retains the desk lease when capture is paused. A data-only browser takes a workspace slot.
 Both modes share workspace access, terminal channels, file jobs and content streams. The browser keeps the Files
@@ -88,7 +115,8 @@ presentation is produced from the PTY output scanner and published to the local 
 authenticated control channel. The shell routes scanned signals to its status tracker and
 pending file offers. Signaling and server state carry each terminal's status fields only.
 The local Shell window receives the terminal registry's incarnation. The browser's terminal
-list carries a revision scoped to its control channel.
+list carries a revision scoped to its control channel. Both presentations carry the matched rule ID
+while its program runs, independently of the rule's progress.
 
 Each surface keeps its own list of folded groups. `terminal-groups.js` keeps the 256 most
 recent folds per list, including groups absent from the current snapshot.
@@ -99,7 +127,7 @@ recent folds per list, including groups absent from the current snapshot.
 |---|---|
 | Windows | `DeskwayNet` (network service, low privilege): signaling, sessions, WebRTC, AI clients' tool calls. `Deskway` agent (SYSTEM, in the console session): the `Platform` implementation. User worker (`deskway-host worker`, as the person signed in at the console, started by the `Deskway` service): the ordinary workspace (browser Terminal and Files, AI programs, files, clipboard text, apps and windows). Admin worker (`worker --admin`, the same with the person's elevated token, only while administrator rights are allowed). Panel/tray started by the `Deskway` service as the user signed in at the console. |
 | macOS | One process: everything, `Platform` and the workspace implemented in-process. |
-| Linux | One host process, run as an ordinary user under systemd or in the foreground. It handles signaling, browser workspace sessions and the AI seat with its in-process workspace for commands, files and tunnels. |
+| Linux | One host process, run as an ordinary user under systemd or in the foreground. It handles signaling, browser workspace sessions and AI sessions with its in-process workspace for commands, files and tunnels. |
 | AI client's machine | `deskway` (cli/): `login`, `mcp` for MCP over stdio, `gateway` for MCP over HTTP, and a proxy that holds the profile's sign-in and a link to each computer in use. Clients share the profile's proxy by default. A supervised gateway can own its proxy in-process. |
 
 Each platform has exactly one process model. The network service uses `platform::Remote` to send
@@ -143,7 +171,7 @@ server/            the Host and CLI's server address, pinned root bootstrap and 
 ```
 main.rs            command line only
 product.rs         the program's name as people see it (Deskway Host), also for build.rs
-icon.rs            the shared Deskway D mark and tray badges. build.rs
+icon.rs            the shared Deskway phone-and-lens tiles and tray badges. build.rs
                    makes the Windows .ico, the mac-icon example draws the macOS iconset, and
                    the icon test writes and checks the browser and README PNGs
 config.rs          the host's config (host.json) and its local server root (host-ca.pem);
@@ -196,12 +224,13 @@ session/
   terminal.rs      one PTY attachment's protocol, credit and resize over a transport port
   terminal/        registry.rs: PTYs, browser and local holders, attachment IDs, pane bindings and transport-loss grace;
                    sampler.rs: sampling of PTY processes and live working directories;
+                   osc.rs: VT boundaries, colour queries, palette and text attributes;
                    replay.rs: bounded recent output; local.rs: the bounded local stream runner
   ai.rs            the AI role, an AI client's deskway: control and ai channels (MCP in
-                   frames, wire::mcp), no media. Decides when the AI seat is idle
+                   frames, wire::mcp), no media. Decides when the AI session is idle
 mcp/               an AI session's MCP requests, answered off the session thread: mod.rs
                    (JSON-RPC, Facts: what the AI side knows of this computer, kept by the
-                   host), gate.rs (the one checkpoint: Granted, the rules, the audit records)
+                   host), screen.rs (AI actions and what each caller has seen), gate.rs (the one checkpoint: Granted, the rules, the audit records)
 tools/             the tools of proto/tools.json: mod.rs registers base, work and desktop tools
 workspace/         commands and files as the workspace user: mod.rs (Op, Workspace and errors),
                    local.rs (in this process), procs.rs (programs and retained output), files.rs
@@ -218,9 +247,9 @@ input/             injector, key state, lock/modifier sync, key maps (full USB H
 clipboard/         shared clipboard state machine (pure logic), format model, PNG (image.rs)
 transfer/          file transfer (ids, offers, chunks) on the file channel
 power.rs           keep-awake policy
-signal.rs          server connection and host status. signal/seats.rs owns the two exclusive
-                   seats, each a signal/registry.rs. signal/workspaces.rs admits data-only
-                   browser sessions by login and page.
+signal.rs          server connection and host status. signal/registry.rs owns the desk seat.
+                   signal/workspaces.rs provides the bounded registries for AI devices and
+                   data-only browser pages.
 vitals.rs          startup hardware and a short-lived worker for requested CPU, RAM and disk samples
 wake.rs            channel senders that wake the receiving thread's poller
 service/           Windows services, agent, IPC; the machine-wide folder; worker.rs, the user
@@ -250,7 +279,8 @@ according to the live hello's `desk` capability. Linux, macOS and Windows offer 
 (terminals and files) through the ordinary user's workspace; view-only hosts omit it. With
 `desk` and `workspace`, terminals can be handed between the browser and the computer and the
 browser can open one unified session. The host status reports why a browser workspace is
-unavailable.
+unavailable. The terminal tool uses the session view's refusal messages. A signaling refusal
+logs the session ID and reason.
 
 The Windows user worker owns the file manager's indexes, search state and open content.
 The network process dispatches bounded requests on the existing worker pipe under the browser
@@ -263,7 +293,7 @@ Verified picture offers use the desk seat. A computer can also admit up to eight
 browser sessions, counting those still connecting. A page can replace its own session by
 proving the same login and page handle. A picture offer to a Linux host receives `no_desktop`.
 A data-only browser offer to a host without terminal support receives `no_terminal`.
-The AI seat uses the same device proofs and signed AI switch on all hosts.
+AI sessions use the same device proofs and signed AI switch on all hosts.
 
 The workspace role runs one file manager request and one transfer per session at a time, with at
 most two filesystem workers across the host. Before calling the workspace a worker checks the
@@ -295,6 +325,10 @@ can open up to 32 terminal channels. Each PTY has one attachment at a time. Taki
 revokes the old attachment ID and wakes its driver. Each attachment uses
 a fresh stream with its own input queue and credit. The process that owns a PTY uses a
 blocking reader to deliver output followed by exit.
+The registry scans each read before handing it to the attachment. It removes answered colour
+queries from the bytes that reach the emulator and replay. Replies use the PTY input writer
+without using attachment credit, including while detached. Presentation events follow the
+corresponding output bytes. Replay uses the same VT scanner to recover state at its starting cut.
 Windows sends those events as notices over the workspace pipe with bounded frame credit. A local
 workspace uses a bounded channel. The same attachment driver serves the browser's data channel
 and a local stream, and their renderers share a credit and replay client. On Windows the
@@ -306,9 +340,13 @@ holder was the window at the computer. The registry drops a shell,
 its jobs and its replay when it closes,
 and drops all of them when the host stops or its workspace user changes. The signaling
 host processes queued workspace transitions before judging offers. A lock detaches local
-panes and pauses each browser session's workspace until it has an unlock permit for the
-signed-in user. The workspace checks the live console state before attached output, input
-and filesystem calls. Linux has no workspace lock.
+panes and pauses a browser's workspace until the terminal registry holds a verified unlock
+for its authenticated login. The registry keeps unlocks in memory for the current lock and
+workspace user, shares them across pages and connections of the login, and clears them on
+workspace transitions, loss of login authority, remote access off, or host stop. Duplicate
+lock reports keep the same workspace revision. A password check can complete only against
+the same revision, admitted session and live locked sign-in. The workspace checks the live
+console state before attached output, input and filesystem calls. Linux has no workspace lock.
 
 - Windows uses WTS session notifications for console lock and sign-in changes. The user worker
   checks for secure prompts when activity begins and every 100 ms while it is answering a
@@ -318,12 +356,20 @@ and filesystem calls. Linux has no workspace lock.
   A temporarily detached console has no active console session ID. The worker checks its own
   WTS logon identity and reports it locked during detachment. Logoff or a switch to another
   console session ends the old workspace, including its shell, replay and transfer record.
+  The network service resolves the account name and domain from the worker's authenticated
+  pipe identity with `LookupAccountSidW`. The foreground host uses its process identity and
+  local workspace state. The verifier checks the locked sign-in before and after `LogonUserW`
+  and checks the returned token's SID. The workspace sends the locked status immediately and
+  retries a missing account every 250 ms.
 - macOS reads `CGSessionCopyCurrentDictionary` when the workspace watch starts, on distributed
   lock and unlock notifications, on NSWorkspace session activation and deactivation, and at
-  workspace access.
-  `CGSSessionScreenIsLocked` reports the lock and `kCGSSessionOnConsoleKey` reports whether the app's
-  session is on the console. Switching away locks access to that app's workspace. Logging out
-  stops the app and its workspace. These checks are independent of capture.
+  workspace access. A marked lock requires a password at `CGSSessionScreenLockedTime`, or
+  immediately if the time is absent. A one-shot timer rechecks the screen at the deadline.
+  Wake and system clock changes recheck it and reschedule the timer. Invalid lock values
+  make access fail closed. Lock and unlock notifications preserve transitions even when the
+  screen has changed again. `kCGSSessionOnConsoleKey` reports whether the app's session is on
+  the console. Switching away leaves that app without a workspace user. Logging out stops the
+  app and its workspace. These checks are independent of capture.
 
 The Linux host keeps its state in `$XDG_STATE_HOME/deskway` or `~/.local/state/deskway`.
 Starting or enrolling the host takes the same exclusive `host.lock` for that state directory.
@@ -366,12 +412,11 @@ Keep-awake is not a `Platform` call. `power.rs` is called by the process that kn
 for it (for the setting, the always-running part; for a session, `Local`), and each of these
 holds its own native request.
 
-Only the session that holds the computer can act on it. Every call that is an action of a
-session (input and its release, capture and its pacing, clipboard, files, `video_stop`) carries
-the session's id, and `Local` carries it out only for the session that most recently started
-video. This single check, made in `Local` where the calls arrive in order, prevents late actions
-of an ended or replaced session from reaching its successor. Calls that concern the whole
-computer (`video_start`, previews, locking, start-up, language) carry no session id.
+Every session action carries its session ID. `Local` checks which session holds the desk and
+which AI sessions are admitted. The desk holder may send capture, input, audio, clipboard and
+file calls. AI sessions may send input calls only. The check prevents late actions by an ended
+session from reaching its successor. Calls about the whole computer, such as previews and
+language, have no session ID.
 
 There are two implementations:
 
@@ -489,8 +534,9 @@ every MCP client using that state directory shares as one AI device. The proxy h
 sign-in, the signaling socket and one link for each computer in use (`link.rs`). It listens on
 127.0.0.1, at the port recorded in `proxy.json` together with an access token (a file only this
 user can read). Both transports number their proxy requests on a persistent connection.
-The gateway keeps its connection open across HTTP requests and the computer's idle rule
-releases unused seats. Calls can overlap on either transport. When the last proxy client
+The proxy adds an opaque caller ID to every forwarded call and tells the host when a caller
+leaves. Each stdio connection has its own identity. The gateway uses stateless HTTP, so
+requests through the same profile share one HTTP caller. Calls can overlap on either transport. When the last proxy client
 disconnects, the proxy releases every computer at once, and after 10 minutes with no client
 and no call it exits. A newly started MCP process replaces a proxy that speaks a different
 protocol version.
@@ -513,35 +559,41 @@ An AI session has no media. The `control` channel carries hello and end, and the
 carries MCP JSON-RPC messages of at most 1 MiB each, sent in 64 KB fragments (`wire::mcp`, queued
 by `peer::outbox`). A `tunnel:<port>` channel carries one TCP connection to a loopback port of
 the computer that this session's `tunnel` call allowed (`peer::pipe`, `tools/tunnel.rs`).
-`session/ai.rs` keeps the seat while any tool call is awaiting its reply. It ends the session
+`session/ai.rs` keeps the session open while any tool call is awaiting its reply. It ends the session
 with `idle` after 10 minutes without a tool call, tool reply or tunnel traffic. The proxy
 reconnects on the next call. If a link ends before a sent call is answered, its error says the
 call may have taken effect.
 
-### Two seats side by side
+### The desk seat and AI sessions
 
-A computer has a desk seat (for a person's browser) and an AI seat (`signal/seats.rs`), each a
-`Registry`. The two seats do not exclude each other. On the AI seat, the same AI device always
-replaces its own session, any other AI device gets `busy`, and `force` and offers with media are
-refused. The status reports `holder`, `ai_session` and the list of `workspaces`. In the device list, `controller`
-describes only the desk seat and `Device.ai` the AI seat, so an AI client never triggers the
-takeover question. The page's toolbar says "{name} is also controlling this computer".
-**Disconnect** in the panel ends that one session. Auto-lock follows the desk seat.
-Stop ends the AI seat. The host creates a fresh resume nonce on Stop and requires it in the MAC of every
-signed enable until the next Stop generates a new one. The host panel warns if saving the Stop
-fails, and the host retries on status changes.
+A computer admits up to eight AI devices alongside its desk seat and workspace sessions.
+Connecting sessions count toward the limit. A device can replace its own session at capacity.
+A ninth device receives `full`. Offers with media or `force` are refused.
 
-`platform::Local` decides which session's calls it obeys. The desk holder may make every `held`
-call; the AI holder may make only input calls. Video, clipboard and file calls are never
-available to the AI.
+The status reports `holder`, `ai_sessions` and `workspaces`. The device list shows AI session
+names and start times in `ai.sessions` alongside the desk `controller`. The panel can disconnect
+individual AI sessions. Local Stop ends them all and issues a fresh resume nonce. Every signed
+enable includes the current nonce. The panel reports a failed Stop save and retries it when
+status changes. Auto-lock follows the desk seat and the AI keep-awake policy stays active
+while at least one AI session is admitted.
 
-### Input apart per session
+### Shared desktop input
 
-Input state is kept per hand (`input::Hand`: `Person`, `Ai`): each hand has its own held keys
-and buttons and its own display that its moves refer to. A key held by both hands is released
-only when both let go of it, and `sync` comes only from the person's browser. The AI's input is
-dropped at the point of injection when the input desktop is a secure one (the lock screen,
-UAC); the gate's earlier `secure_desktop` answer is only a hint.
+The person and AI use separate hands (`input::Hand`). The AI callers share one hand and
+`mcp::screen` serializes AI pointer and keyboard calls through the platform's input confirmation.
+The platform accepts input only from admitted sessions and releases an interrupted action when
+its session leaves. The person's input bypasses the MCP lock. A key held by both hands is
+released when both let go. `sync` comes from the person's browser. The platform drops AI input
+at injection on a secure desktop such as the lock screen or UAC.
+
+An MCP caller has its own screenshot and a position in the host's action counter. A successful
+`screenshot`, `ui_tree` or `windows` marks the moment before its read began. Before its first
+look a caller counts from its first tool call. If another caller has acted since that point,
+the next pointer or keyboard action returns `screen_changed` without sending input. Positions are
+pixels of a screenshot, so pointer actions accept only a newer `screenshot`. Named-target
+actions (`window_act`, `ui_act`, `app_open`, `app_quit`) can proceed regardless of the caller's
+last look and count for everyone else. The host drops a caller's view when its proxy connection
+or AI session ends.
 
 ### MCP and tools
 
@@ -620,7 +672,7 @@ is append-only and is kept with the computer's enrollment (on Windows in the ser
 the person cannot write to). It is rotated to `audit.old.jsonl` once it exceeds 4 MB. It is read
 back by `audit_read` and by the account's browsers.
 
-A local Stop creates a random resume nonce and closes the AI seat. A browser receives the nonce
+A local Stop creates a random resume nonce and closes all AI sessions. A browser receives the nonce
 through the switch plan and includes it in the MAC of each enable. The computer retains the nonce
 across switch changes and acknowledges stale enable requests without applying them.
 If it cannot save the Stop, the panel reports the failure and the host retries on a status change.
@@ -688,7 +740,11 @@ size, and their full paths as text).
   picture sent through the picker goes only to the remote clipboard as PNG. The finished card
   offers **Paste** when the computer accepts input.
 - Sharing on or off is a setting of the computer, shown and changeable both in its panel and in
-  the session.
+  sessions from other devices. When the device list marks the session's computer as `here`,
+  the browser stops syncing and clears its clipboard offers. Both sides use the same system
+  clipboard, and the host setting stays as it is. The usual paste keys still go to the desktop.
+  **Images** puts a selected PNG on the computer's clipboard through the file channel and
+  sends the paste shortcut when the upload is acknowledged.
 
 The state machine (`Sync`), `RenderWait`, the format model and the `Native` trait live in
 `host/src/clipboard/`. Windows uses an owner window and a format listener in
@@ -965,8 +1021,20 @@ assets from explicit lists in `host/src/ui/mod.rs` and `host/src/ui/terminal.rs`
 `js/test-api.js`.
 
 `main.js` starts the controller, registers pages and routes signaling. `state.js` owns the device
-list, the active view and session, and browser history. `windows.js` reuses the controller's
-terminal and computer windows through a BroadcastChannel. `page-head.js` sets the initial theme
+list, the active view and session, and browser history. `windows.js` uses same-window navigation in installed mobile apps and reuses the controller's
+separate terminal and computer windows through a BroadcastChannel.
+
+With the window controls overlay active, `style.css` supplies caption insets and drag rules.
+`ui/window-title.js` supplies the caption line and measured folding to the page and remote title bars. The terminal
+tool shares its caption rules and layout owner. The layout owner retains the window’s choice
+through reload. A window opened from it chooses from its own shape. `views/common.js` fits page
+controls, adds folded actions to the account menu and moves heading controls between the caption
+and the status line. `views/session/toolbar.js` places the same
+buttons and panels in the installed bar and the floating toolbar, including during live overlay
+changes and full screen. The video observes the reduced stage below the installed bar. Floating
+controls and input placement use the viewport’s real orientation.
+
+`page-head.js` sets the initial theme
 and window markers before paint. `own-launch.js` covers a computer window while admission runs.
 The controller stores its appearance preference in the browser. The Host supplies its own preference.
 
@@ -979,7 +1047,8 @@ The shared session views assemble a desktop, terminal, and file browser over one
 connection. Files keep their listing and selection in `files-view.js`, jobs in `file-actions.js`,
 previews and drafts in `file-preview.js` and `file-editor.js`, and transfer presentation in
 `transfer-list.js`. The terminal tool owns computer selection, preferences, layout restoration and
-its portrait page stack in `js/terminals/`. The session and tool share terminal input, rendering,
+its portrait page stack in `js/terminals/`. It supplies the ready computers to `ui/choice-dialog.js`
+when the destination is ambiguous and checks the answer against current readiness. The session and tool share terminal input, rendering,
 and terminal cards through the interface library.
 
 On the technical side, `connections.js` routes signaling and socket updates by connection.

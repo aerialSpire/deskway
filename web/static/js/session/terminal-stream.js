@@ -13,9 +13,9 @@ export class TerminalStream {
 
   on(events) { Object.assign(this.events, events); queueMicrotask(() => this.update()); }
 
-  get row() { return this.workspace()?.rows?.find(({ id }) => id === this.selection); }
-  get selection() { return this.switching ? this.target : this.channel?.id ?? this.target; }
-  get number() { return this.selection; }
+  get row() { return this.workspace()?.rows?.find(({ id }) => id === this.wire); }
+  get wire() { return this.switching ? this.target : this.channel?.id ?? this.target; }
+  get number() { return (this.switching ? undefined : this.channel?.number) ?? this.row?.number; }
   get attached() { return !this.switching && !!this.channel?.attached; }
   get running() { return this.connected() && !this.switching && !!this.channel?.running; }
   get openingPhase() {
@@ -58,10 +58,10 @@ export class TerminalStream {
     return true;
   }
   rename(name) {
-    if (this.selection != null && this.connected()) return this.workspace()?.send({ t: Control.TERMINAL_RENAME, id: this.selection, name });
+    if (this.wire != null && this.connected()) return this.workspace()?.send({ t: Control.TERMINAL_RENAME, id: this.wire, name });
   }
   seen() {
-    if (this.running) this.workspace()?.send({ t: Control.TERMINAL_SEEN, id: this.selection });
+    if (this.running) this.workspace()?.send({ t: Control.TERMINAL_SEEN, id: this.wire });
   }
 
   update() {
@@ -95,7 +95,7 @@ export class TerminalStream {
         if (row.attached && !row.closable && !this.takeover && this.returning !== 'pending') {
           if (!this.taken) {
             this.taken = true;
-            this.events.taken?.(row.id);
+            this.events.taken?.(row.number);
             this.changed();
           }
           return;
@@ -113,7 +113,7 @@ export class TerminalStream {
   }
 
   select(target, { take, holderRev, group, historyAnchor } = {}) {
-    if (this.attached && target === this.selection && !take && historyAnchor === undefined) return;
+    if (this.attached && target === this.wire && !take && historyAnchor === undefined) return;
     Object.assign(this, { target, takeover: take, holderRev, group, historyAnchor,
       failure: undefined, retried: false, refused: undefined, taken: false, ended: false, returning: undefined, waitingFor: undefined });
     if (this.channel) this.release();
@@ -122,15 +122,14 @@ export class TerminalStream {
   take(holderRev) {
     const row = this.row;
     if (!row?.attached || holderRev === undefined || row.holder_rev !== holderRev) return;
-    const number = this.selection;
-    this.select(number, { take: true, holderRev });
+    this.select(this.wire, { take: true, holderRev });
     this.update();
   }
 
   loadEarlier({ length, viewportY }) {
     if (!this.running || !this.channel.truncated || !Number.isSafeInteger(this.channel.holderRev)) return;
     // The explicit release advances this attachment's revision once.
-    this.select(this.selection, { take: true, holderRev: this.channel.holderRev + 1, historyAnchor: length - viewportY });
+    this.select(this.wire, { take: true, holderRev: this.channel.holderRev + 1, historyAnchor: length - viewportY });
     this.update();
   }
 
@@ -219,10 +218,11 @@ export class TerminalStream {
     if (event === 'attached') {
       this.opened = true;
       this.target = message.id;
-      this.bind(this.row ?? { id: message.id });
+      this.bind(this.row ?? { id: message.id, number: message.number });
       this.events.attached?.(this.historyAnchor);
     } else if (event === 'ended' || event === 'taken') {
-      const id = this.selection;
+      const id = this.wire;
+      const number = this.number;
       const then = this.afterTerminate;
       const channel = this.channel;
       const drained = () => {
@@ -233,7 +233,7 @@ export class TerminalStream {
           this.opened = false;
           this.taken = true;
           this.waitingFor = this.owner.snapshot;
-          this.events.taken?.(id);
+          this.events.taken?.(number);
           this.release({ abandon: true });
         }
       };
@@ -265,7 +265,7 @@ export class TerminalStream {
   }
 
   suspend() {
-    if (!this.switching) this.target = this.selection;
+    if (!this.switching) this.target = this.wire;
     this.takeover = this.holderRev = undefined;
     this.release();
   }
@@ -291,7 +291,7 @@ export class TerminalStream {
     // The data channel can close before its workspace reports the loss.
     const wasAttached = !this.switching && channel?.id != null;
     this.returning = wasAttached || this.returning === 'pending' ? 'pending' : undefined;
-    this.target = this.selection;
+    this.target = this.wire;
     if (this.holderRev !== undefined || channel?.phase === 'opening') this.takeover = false;
     if (channel?.phase === 'opening') this.group = undefined;
     if (this.listed && this.target == null && this.startSent) {

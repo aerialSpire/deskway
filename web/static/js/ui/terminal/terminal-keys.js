@@ -29,11 +29,28 @@ const TILDE_KEYS = {
   F5: 15, F6: 17, F7: 18, F8: 19, F9: 20, F10: 21, F11: 23, F12: 24,
 };
 const CONTROL_KEYS = { ' ': '\0', '3': ESC, '4': '\x1c', '5': '\x1d', '6': '\x1e', '7': '\x1f', '8': '\x7f', '?': '\x7f' };
+const MULTILINE_PROGRAMS = new Set(['claude-code', 'codex']);
+const MAC_EDITING = {
+  meta: { ArrowLeft: ['\x01', 'Home'], ArrowRight: ['\x05', 'End'], Backspace: ['\x15', 'Home', ';5'] },
+  alt: { ArrowLeft: [ESC + 'b', 'ArrowLeft', ';5'], ArrowRight: [ESC + 'f', 'ArrowRight', ';5'] },
+};
+const cursorSequence = (final, application, param) => ESC + (param ? '[1' + param : application ? 'O' : '[') + final;
+
+export function terminalKeyOverride({ key, shift, ctrl, alt, meta, applicationCursor, mac, os, program }) {
+  if (key === 'Enter' && shift && !ctrl && !alt && !meta && MULTILINE_PROGRAMS.has(program)) return ESC + '\r';
+  if (!mac || shift || ctrl || Boolean(alt) === Boolean(meta)) return;
+  const edits = MAC_EDITING[meta ? 'meta' : 'alt'];
+  if (!Object.hasOwn(edits, key)) return;
+  const [unix, windowsKey, param] = edits[key];
+  return os === 'windows' ? cursorSequence(CURSOR_KEYS[windowsKey], applicationCursor, param) : unix;
+}
 
 // Hardware and committed input supply a character with its case and layout already applied.
 // On-screen positions use the on-screen modifiers and Caps Lock to find their character.
-export function terminalKey({ code = '', key, shift = false, ctrl, alt, meta, caps = false, applicationCursor }) {
+export function terminalKey({ code = '', key, shift = false, ctrl, alt, meta, caps = false, applicationCursor, mac, os, program }) {
   key ??= usKey(code, shift, caps);
+  const override = terminalKeyOverride({ key, shift, ctrl, alt, meta, applicationCursor, mac, os, program });
+  if (override !== undefined) return override;
   const prefix = alt ? ESC : '';
   switch (key) {
     case 'Enter': return prefix + '\r';
@@ -49,8 +66,7 @@ export function terminalKey({ code = '', key, shift = false, ctrl, alt, meta, ca
   if (Object.hasOwn(CURSOR_KEYS, key) || Object.hasOwn(FUNCTION_KEYS, key)) {
     if (meta && key.startsWith('Arrow')) return '';
     const final = CURSOR_KEYS[key] || FUNCTION_KEYS[key];
-    if (modifier) return ESC + '[1' + param + final;
-    return ESC + (applicationCursor || FUNCTION_KEYS[key] ? 'O' : '[') + final;
+    return cursorSequence(final, applicationCursor || FUNCTION_KEYS[key], param);
   }
   if (Object.hasOwn(TILDE_KEYS, key)) {
     const page = key === 'PageUp' || key === 'PageDown';

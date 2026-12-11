@@ -55,10 +55,10 @@ export class Computers {
   retain(ids) {
     for (const id of ids) {
       const identity = terminalIdentity(id);
-      if (!identity || typeof identity.id !== 'number') continue;
-      const { computer, id: number } = identity;
+      if (identity?.wire === undefined) continue;
+      const { computer, wire } = identity;
       if (!this.retained.has(computer)) this.retained.set(computer, new Map());
-      this.retained.get(computer).set(id, { id, computer, number, attached: false, away: true });
+      this.retained.get(computer).set(id, { id, computer, wire, attached: false, away: true });
     }
   }
 
@@ -113,12 +113,12 @@ export class Computers {
   open({ id, group, computer, size, shown }) {
     const identity = terminalIdentity(id ?? group);
     const entry = this.entries.get(identity?.computer ?? computer);
-    if (!entry || (id != null && typeof identity?.id !== 'number') || (group != null && typeof identity?.id !== 'string')) return;
+    if (!entry || (id != null && identity?.wire === undefined) || (group != null && identity?.group === undefined)) return;
     const stream = new TerminalStream({ workspace: () => entry.link.channel,
       connected: () => entry.link.state.state === 'ready', wanted: () => true, watching: shown,
-      target: id == null ? null : identity.id, group: group == null ? undefined : identity.id,
+      target: id == null ? null : identity.wire, group: identity?.group,
       listed: true, epoch: identity?.epoch, timers: this.deps.timers,
-      identify: ({ id, shell }) => ({ id: terminalId(entry.link.device.id, stream.epoch, id), number: id, shell }),
+      identify: ({ id: wire, number, shell }) => ({ id: terminalId(entry.link.device.id, stream.epoch, wire), number, shell }),
       events: { prepare: size, close: () => entry.streams.delete(stream) } });
     stream.link = entry.link;
     entry.streams.add(stream);
@@ -133,7 +133,7 @@ export class Computers {
       if (!identity || (computer && identity.computer !== computer)) return false;
       computer = identity.computer;
       if (identity.epoch !== undefined && !this.channelFor(identity)) return false;
-      op[key] = identity.id;
+      op[key] = identity.wire ?? identity.group;
     }
     const link = this.entries.get(computer)?.link;
     const channel = link?.state.state === 'ready' ? link.channel : undefined;
@@ -145,19 +145,19 @@ export class Computers {
   }
 
   channelFor(identity) {
-    if (!identity || typeof identity.id !== 'number') return;
+    if (identity?.wire === undefined) return;
     const entry = this.entries.get(identity.computer);
     if (entry?.link.state.state === 'ready' && identity.epoch === entry.link.channel.snapshot?.epoch) return entry.link.channel;
   }
 
   async end(id) {
     const identity = terminalIdentity(id);
-    const reply = await this.channelFor(identity)?.request(Control.END_TERMINAL, { id: identity.id });
+    const reply = await this.channelFor(identity)?.request(Control.END_TERMINAL, { id: identity.wire });
     return reply?.ok === true;
   }
 
   rename(id, name) {
     const identity = terminalIdentity(id);
-    return this.channelFor(identity)?.send({ t: Control.TERMINAL_RENAME, id: identity.id, name }) ?? false;
+    return this.channelFor(identity)?.send({ t: Control.TERMINAL_RENAME, id: identity.wire, name }) ?? false;
   }
 }

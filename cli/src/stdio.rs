@@ -24,13 +24,13 @@ pub fn handle(m: &Value, ask: impl Fn(Value) -> Result<Value>) -> Option<Value> 
 
 /// One request answered as `deskway mcp` would answer it (`deskway call`, `deskway computers`).
 pub fn answer(request: &Value) -> Result<Value> {
-    let proxy = Proxy::connect()?;
+    let proxy = Proxy::connect(false)?;
     handle(request, |m| proxy.ask(m)).context("no answer")
 }
 
 /// Serves the AI client on stdin and stdout until it closes them, and every answer is out.
 pub fn run() -> Result<()> {
-    let proxy = Proxy::connect()?;
+    let proxy = Proxy::connect(false)?;
     let out = Arc::new(Mutex::new(std::io::stdout()));
     let mut answering = Vec::new();
     for line in std::io::stdin().lock().lines() {

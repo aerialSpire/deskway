@@ -5,7 +5,7 @@
 // [T] array of T, {T} map of T, a type name, s:x|y a string limited to those values; a
 // trailing ? marks an optional field.
 
-export const PROTOCOL_VERSION = 15;
+export const PROTOCOL_VERSION = 16;
 export const MIN_VERSION = PROTOCOL_VERSION;
 
 // Capabilities. One exists only while some peer of the current protocol may leave it out.
@@ -60,15 +60,16 @@ export const TYPES = Object.freeze({
   Usage: { used: 'i', total: 'i' },
   DiskUsage: { name: 's', used: 'i', total: 'i', system: 'b?' },
   Vitals: { cpu: 'n', memory: 'Usage', disks: '[DiskUsage]', rtt: 'i?' },
-  AiView: { state: 's:off|on|stopped', admin: 'b', ts: 'i', name: 's?', since: 'i?' },
+  AiView: { state: 's:off|on|stopped', admin: 'b', ts: 'i', sessions: '[AiSession]' },
+  AiSession: { name: 's', since: 'i' },
   Controller: { device: 'b', name: 's', connecting: 'b' },
   AuditQuery: { since: 'i?', until: 'i?', tool: 's?', client: 's?', failed: 'b?', offset: 'i?', limit: 'i' },
   AuditCall: { at: 'i', client: 's', device: 's', session: 's', tool: 's', args: 's', result: 's', detail: 's', ms: 'i?' },
   AuditPage: { calls: '[AuditCall]', total: 'i', clients: '[s]', tools: '[s]' },
   FileEntry: { name: 's', kind: 's:folder|file|link|special', size: 'i', modified: 'i?', mode: 'i?', owner: 's?', attributes: '[s]?', target: 's?', opens: 'b?' },
   // here identifies the last holder at the computer, attached says whether it still holds the terminal.
-  TerminalStatus: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?' },
-  TerminalPresentation: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', cwd: 's?', custom_name: 's?', last_output: 'i?', bell: 'b?', shell: 's?', closable: 'b?', holder_rev: 'i?', group: 's', workspace_group: 's', status: 'TerminalProgress?', notice: 'TerminalNotice?' },
+  TerminalStatus: { id: 'i', number: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?' },
+  TerminalPresentation: { id: 'i', number: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', program: 's?', cwd: 's?', custom_name: 's?', last_output: 'i?', bell: 'b?', shell: 's?', closable: 'b?', holder_rev: 'i?', group: 's', workspace_group: 's', status: 'TerminalProgress?', notice: 'TerminalNotice?' },
   TerminalGroupOp: { discriminator: 'kind', variants: {
     create: [{ name: 's', color: 's:blue|teal|green|amber|rose|violet', directory: 's?', terminal: 'i?' }],
     update: [{ id: 's', name: 's?', color: 's:blue|teal|green|amber|rose|violet?', directory: 's?' }],
@@ -267,7 +268,7 @@ export const CHANNELS = Object.freeze({
     discriminator: 't',
     messages: Object.freeze({
       open: msg(B2H, { rows: 'i', cols: 'i', id: 'i?', new: 'b?', take: 'b?', holder_rev: 'i?', group: 's?', replay_limit: 'i?' }),
-      opened: msg(H2B, { id: 'i?', replay: 'i?', encoding: 's:gzip?', truncated: 'b?', holder_rev: 'i?' }),
+      opened: msg(H2B, { id: 'i?', number: 'i', replay: 'i?', encoding: 's:gzip?', truncated: 'b?', holder_rev: 'i?' }),
       resize: msg(B2H, { rows: 'i', cols: 'i' }),
       ack: msg(`${B2H},${H2B}`, { bytes: 'i' }),
       close: msg(B2H),
@@ -320,7 +321,7 @@ export const CLIPBOARD_INLINE = 48 * 1024;
 export const LATENCY_BARS_MS = Object.freeze([30, 80, 150]);
 export const TERMINAL_FRAME = DATA_CHUNK;
 export const TERMINAL_REPLAY_HISTORY = 1024 * 1024;
-export const TERMINAL_REPLAY_MAX = TERMINAL_REPLAY_HISTORY + 1024;
+export const TERMINAL_REPLAY_MAX = TERMINAL_REPLAY_HISTORY + 4096;
 export const FileTransferMsg = Object.freeze({
   UPLOAD: 'upload', DOWNLOAD: 'download', READY: 'ready', START: 'start', ACK: 'ack', FINISH: 'finish',
   DONE: 'done', CANCEL: 'cancel', ERROR: 'error', RESUME: 'resume', CONFLICT: 'conflict', REPLACE: 'replace',

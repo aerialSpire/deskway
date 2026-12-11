@@ -30,10 +30,10 @@ const stage = root.querySelector('.stage');
 const stack = root.querySelector('.stack');
 const panels = root.querySelector('.panels');
 const caps = new Set([CAPS.WORKSPACE]);
-const device = { id: 'fixture', os: params.get('os') ?? 'windows', caps: [...caps], terminals: [{ id: 1, attached: true, name: 'Fixture' }] };
+const device = { id: 'fixture', os: params.get('os') ?? 'windows', caps: [...caps], terminals: [{ id: 1, number: 1, attached: true, name: 'Fixture' }] };
 const homeGroup = { id: 'ws:home', name: 'Home', kind: 'workspace' };
 const homeRows = (terminals) => terminals.map((row) => ({
-  since: 1, attached: false, name: '', ...row, group: homeGroup.id, workspace_group: homeGroup.id,
+  since: 1, attached: false, name: '', number: row.id, ...row, group: homeGroup.id, workspace_group: homeGroup.id,
 }));
 const sent = [];
 const sizes = [];
@@ -123,7 +123,7 @@ await terminal.loading;
 await document.fonts.ready;
 terminal.fit();
 stage.focus();
-if (!attach) receive({ t: 'opened', id: 1 });
+if (!attach) receive({ t: 'opened', id: 1, number: 1 });
 
 function openPanel() {
   if (s.toolbar.panelKind === 'views') s.toolbar.refreshPanel('views');
@@ -152,7 +152,7 @@ const hostText = (message) => {
   if (message.t !== Control.TERMINAL_LIST) return JSON.stringify(message);
   const workspace = message.groups.find(({ kind }) => kind === 'workspace')?.id ?? homeGroup.id;
   return JSON.stringify({ epoch: 'fixture', ...message,
-    terminals: message.terminals.map((row) => ({ workspace_group: workspace, ...row })),
+    terminals: message.terminals.map((row) => ({ workspace_group: workspace, number: row.id, ...row })),
   });
 };
 
@@ -264,8 +264,8 @@ window.fixture = {
       return true;
     };
   },
-  launchFromDetail(terminals, workspaceAccess, view = 'terminal', { displays, fileReply, terminalConnecting = false, unified = true } = {}) {
-    const live = { ...device, name: 'Fixture', online: true, terminals, workspace_access: workspaceAccess, displays,
+  launchFromDetail(terminals, workspaceAccess, view = 'terminal', { displays, fileReply, terminalConnecting = false, unified = true, name = 'Fixture' } = {}) {
+    const live = { ...device, name, online: true, terminals, workspace_access: workspaceAccess, displays,
       caps: unified ? [CAPS.DESK, CAPS.INPUT, CAPS.WORKSPACE] : [CAPS.WORKSPACE] };
     state.me = { display: "Fixture account", user: "fixture-user" };
     state.devices = [live];
@@ -339,7 +339,7 @@ window.fixture = {
     this.launchSession = currentSession();
     this.launchChannels = channels;
   },
-  preparePanel({ view = 'terminal', saved = true, twoDisplays = true, extra = 0, unified = true } = {}) {
+  preparePanel({ view = 'terminal', saved = true, twoDisplays = true, extra = 0, unified = true, name } = {}) {
     const drive = btoa('C:');
     const home = [drive, btoa('Users'), btoa('Fixture')];
     const paths = this.panelPaths = {
@@ -374,7 +374,7 @@ window.fixture = {
         case 'list': return { t: 'listing', dir: dir(message.path ?? home), rows: [], count: 0, roots: false };
       }
     };
-    this.launchFromDetail(terminals, undefined, view, { displays, fileReply, unified });
+    this.launchFromDetail(terminals, undefined, view, { displays, fileReply, unified, name });
   },
   openPanelFileManager() {
     const channel = this.launchChannels.get('file-manager');
@@ -414,7 +414,7 @@ window.fixture = {
     s.connection.pc.createDataChannel = () => createTerminalChannel('open');
     terminal.select(id);
     receive({ t: 'released' });
-    terminal.stream.channel.onmessage({ data: JSON.stringify({ t: 'opened', id }) });
+    terminal.stream.channel.onmessage({ data: JSON.stringify({ t: 'opened', id, number: id }) });
   },
   hello(browserGzip, hostGzip) {
     const negotiated = new WorkspaceChannel(s.connection);
@@ -524,9 +524,9 @@ window.fixture = {
   showDisconnect() {
     device.name = 'Fixture';
     s.confirmLeave = Session.prototype.confirmLeave;
-    const toolbar = new Toolbar(s, [], []);
-    toolbar.el.classList.add('shown');
+    const toolbar = new Toolbar(s);
     root.append(toolbar.el);
+    toolbar.show();
   },
   showFiles(id = 'fixture') {
     device.id = id;

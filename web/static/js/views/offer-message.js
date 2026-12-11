@@ -43,12 +43,12 @@ export function offerMessage({ reason, by, same, controller, established, cause,
       // A server bye after establishment means the restarted computer no longer names the session.
       if (via === 'bye' && established) return { action: 'reconnect', title: t('session.restartedTitle'), text: endedText('session.restartedText') };
       return { title: t('session.endedTitle'), text: endedText('session.endedText') };
-    case 'busy': return takeoverMessage(controller, t);
+    case 'busy': return takeoverMessage(controller ?? { name: t('session.someone') }, t);
     case 'taken':
       return {
         action: 'takeBack',
         title: same ? t('session.takenHereTitle') : t('session.takenTitle', { name: by || t('session.someone') }),
-        text: t(view === 'desktop' ? 'session.takenText' : 'session.dataTakenText', { time: time() }),
+        ...(time && { text: t(view === 'desktop' ? 'session.takenText' : 'session.dataTakenText', { time: time() }) }),
       };
     case 'sync_pending': return { action: 'retry', title: t('session.notConnected'), text: t('session.syncPending') };
     case 'auth':
@@ -61,5 +61,12 @@ export function offerMessage({ reason, by, same, controller, established, cause,
     case 'view_only': return { title: workspaceNotice(reason, t) };
     case 'no_terminal': return { title: t('terminal.unavailable') };
     case 'permissions': return { title: t('session.permissionsTitle'), text: t('session.permissionsText') };
+    case 'full': return { title: t('session.cantConnect'), text: t('workspace.full') };
+    case 'old': return { title: t('update.computerTitle'), text: t('update.computerText') };
+    case 'unreachable': return { title: t('session.unreachableTitle'), text: t('session.unreachableText') };
+    case 'nokey': return { title: t('session.cantConnect'), text: t('session.signInAgain') };
+    case 'no_desktop': return { title: t('session.noDesktop') };
+    case 'forbidden': return { title: t('session.forbiddenTitle'), text: t('session.forbiddenText') };
+    case 'forged': return { title: t('session.impostorTitle'), text: t('session.forged') };
   }
 }

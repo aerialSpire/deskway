@@ -96,6 +96,7 @@ pub const PANEL_HEIGHT: f64 = 680.0;
 pub const PANEL_ERROR: &str = "err.panel";
 /// AppKit colours the shared glyph for the current menu bar appearance.
 pub const TRAY_TEMPLATE: bool = true;
+pub use crate::icon::template_rgba as tray_rgba;
 /// A transfer note has a window of its own, which stays in the remote stream.
 pub const NOTE_WINDOW: bool = true;
 

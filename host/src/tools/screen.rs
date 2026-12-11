@@ -1,5 +1,5 @@
 //! `screenshot` and `wait_for`, and the pointer and keys in a screenshot's coordinates:
-//! `click`, `move`, `drag`, `scroll`, `key`, `type`. Positions are pixels of the latest screenshot this session took;
+//! `click`, `move`, `drag`, `scroll`, `key`, `type`. Positions are pixels of the latest screenshot this caller took;
 //! they become a display and a place on it (0..1 each way), which is what the computer's input
 //! takes (`Platform`, the AI client's hand: `platform::local`).
 
@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use crate::tools::{Ctx, Output, Shot};
 use crate::mcp::gate::{Granted, ToolError};
 
-impl Ctx {
+impl Ctx<'_> {
     fn platform(&self) -> &dyn crate::platform::Platform {
         self.platform.as_deref().expect("screen tools are installed with a desktop")
     }
@@ -35,10 +35,13 @@ fn display(ctx: &Ctx, args: &Value) -> Result<crate::display::DisplayInfo, ToolE
 fn capture(ctx: &Ctx, display: &crate::display::DisplayInfo, max: u64) -> Result<(Vec<u8>, u32, u32), ToolError> {
     let id = format!("{}-{}", ctx.session, wire::crypto::hex(&wire::crypto::random::<6>()));
     let answer = ctx.replies.expect(&id);
-    ctx.platform().snapshot(id, Some(display.id.clone()), max as u32);
+    ctx.platform().snapshot(id.clone(), Some(display.id.clone()), max as u32);
     match answer.recv_timeout(WAIT) {
         Ok(crate::platform::PlatformEvent::Snapshot { jpeg, w, h, .. }) => Ok((jpeg.0, w, h)),
-        _ => Err(ToolError::new("unavailable", "the screen could not be captured now", "Check computer_info: a secure prompt or no display may be showing; try again.")),
+        _ => {
+            ctx.replies.forget(&id);
+            Err(ToolError::new("unavailable", "the screen could not be captured now", "Check computer_info: a secure prompt or no display may be showing; try again."))
+        }
     }
 }
 
@@ -147,11 +150,13 @@ pub fn click(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> 
         ctx.platform().mouse_button(&ctx.session, b, true);
         ctx.platform().mouse_button(&ctx.session, b, false);
     }
+    carried_out(ctx)?;
     done("clicked")
 }
 
 pub fn pointer_move(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
     point(ctx, &args["x"], &args["y"])?;
+    carried_out(ctx)?;
     done("moved")
 }
 
@@ -168,6 +173,7 @@ pub fn drag(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
         std::thread::sleep(Duration::from_millis(15));
     }
     ctx.platform().mouse_button(&ctx.session, b, false);
+    carried_out(ctx)?;
     done("dragged")
 }
 
@@ -176,6 +182,7 @@ pub fn scroll(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError>
     // The computer's input takes a browser's wheel deltas: about 100 a notch.
     let (down, right) = (args["down"].as_i64().unwrap_or(0), args["right"].as_i64().unwrap_or(0));
     ctx.platform().wheel(&ctx.session, (right * 100) as f64, (down * 100) as f64);
+    carried_out(ctx)?;
     done("scrolled")
 }
 
@@ -229,11 +236,16 @@ fn presses(keys: &str) -> Result<Vec<(String, bool)>, String> {
 
 /// Waits until the input sent so far has been carried out on the computer: a call that says
 /// done is then done, and a screenshot right after shows it. At most a few seconds.
-fn carried_out(ctx: &Ctx) {
+fn carried_out(ctx: &Ctx) -> Result<(), ToolError> {
     let id = format!("{}-{}", ctx.session, wire::crypto::hex(&wire::crypto::random::<6>()));
     let answer = ctx.replies.expect(&id);
-    ctx.platform().input_done(&ctx.session, id);
-    let _ = answer.recv_timeout(Duration::from_secs(5));
+    ctx.platform().input_done(&ctx.session, id.clone());
+    if answer.recv_timeout(Duration::from_secs(5)).is_err() {
+        ctx.replies.forget(&id);
+        ctx.platform().release_all(&ctx.session);
+        return Err(ToolError::new("unavailable", "the computer did not confirm the input", "Take a new screenshot to check what happened."));
+    }
+    Ok(())
 }
 
 pub fn key(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
@@ -242,14 +254,14 @@ pub fn key(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
     for (code, down) in presses {
         ctx.platform().key(&ctx.session, code, down);
     }
-    carried_out(ctx);
+    carried_out(ctx)?;
     done("pressed")
 }
 
 pub fn type_text(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
     let text = args["text"].as_str().unwrap_or_default();
     ctx.platform().text(&ctx.session, text.to_string());
-    carried_out(ctx);
+    carried_out(ctx)?;
     done("typed")
 }
 

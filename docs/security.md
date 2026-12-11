@@ -17,10 +17,15 @@ The computer checks its local remote-access switch and enrollment status first. 
 On Windows, remote access also requires a connected panel belonging to the user signed in at the
 console. Sign in locally and open the Deskway panel to restore access. The network service
 identifies the panel by its Windows account and session. Sign-out or panel loss ends all remote
-sessions and withdraws new access, previews, vitals and remote audit reads. A locked computer
-can still admit a workspace connection. Password verification grants workspace access only
-to the authenticated browser session that requested it. Only LocalSystem can query panel presence on the
-UI pipe. Only administrators and SYSTEM can send the network service its custom controls.
+sessions and withdraws new access, previews, vitals and remote audit reads. Only LocalSystem can
+query panel presence on the UI pipe. Only administrators and SYSTEM can send the network service
+its custom controls.
+
+A locked Windows or macOS computer can still admit a workspace connection. Verification of the
+computer password grants Terminal and Files to the authenticated browser login for the current
+lock and signed-in workspace user, including on reconnect. The host keeps the verification only
+in memory. It expires on screen unlock, user change or sign-out, host stop, login revocation,
+Deskway account password change, or when remote access is turned off.
 
 ## Password change and recovery
 
@@ -36,6 +41,12 @@ requires denying the request and signing in again.
 
 Installing or reinstalling a local AI client requires trusting the server that supplies the
 program. After installation, only a deliberate reinstall can replace that program.
+
+An admitted AI device can share the computer with up to seven other AI devices. Removing a
+client or losing its grant ends that device's session. The panel can also disconnect a single
+session. Disabling AI or pressing Stop ends all AI sessions on that computer. Caller IDs on
+the proxy link identify windows for screen and input coordination. Authorization remains
+bound to the device's session.
 
 When someone stops AI control on the computer, the host creates and saves a fresh resume nonce.
 Every signed enable must include that nonce until the next Stop replaces it. If saving

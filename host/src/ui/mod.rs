@@ -85,6 +85,9 @@ type Asset = (&'static str, &'static [u8]);
 type Assets = fn(&str) -> Option<Asset>;
 
 fn component_asset(path: &str) -> Option<Asset> {
+    if path == "/icons/mark-host.svg" {
+        return Some(("image/svg+xml", include_bytes!("../../../web/static/icons/mark-host.svg")));
+    }
     let script = match path {
         "/lang.js" => include_str!("lang.js"),
         "/js/appearance.js" => include_str!("../../../web/static/js/appearance.js"),
@@ -101,6 +104,7 @@ fn component_asset(path: &str) -> Option<Asset> {
         "/js/ui/password-field.js" => include_str!("../../../web/static/js/ui/password-field.js"),
         "/js/ui/menu.js" => include_str!("../../../web/static/js/ui/menu.js"),
         "/js/ui/stepper.js" => include_str!("../../../web/static/js/ui/stepper.js"),
+        "/js/ui/ai-names.js" => include_str!("../../../web/static/js/ui/ai-names.js"),
         "/js/ui/tip.js" => include_str!("../../../web/static/js/ui/tip.js"),
         "/window-buttons.js" => include_str!("window-buttons.js"),
         "/js/ui/native-confirmation.js" => include_str!("../../../web/static/js/ui/native-confirmation.js"),
@@ -182,6 +186,7 @@ pub enum PageMessage {
     Close,
     Disconnect,
     DisconnectWorkspace { id: String },
+    DisconnectAi { id: String },
     /// The strip's confirmed request to turn off remote access.
     DisableRemote,
     /// Opens the panel's remote access confirmation for the current account.
@@ -220,6 +225,7 @@ impl PageMessage {
         Some(match self {
             PageMessage::Disconnect => PanelRequest::Disconnect,
             PageMessage::DisconnectWorkspace { id } => PanelRequest::DisconnectWorkspace(id.clone()),
+            PageMessage::DisconnectAi { id } => PanelRequest::DisconnectAi(id.clone()),
             PageMessage::DisableRemote => PanelRequest::DisableRemoteAccess,
             PageMessage::StopAi => PanelRequest::StopAi,
             PageMessage::Lock { on } => PanelRequest::AutoLock(*on),
@@ -288,7 +294,7 @@ fn panel_state(status: Option<&Status>, extras: Value) -> Value {
         "online": s.online, "controller": s.controller,
         "workspaces": s.workspaces.iter().map(|entry| json!({ "id": entry.session, "name": entry.name })).collect::<Vec<_>>(),
         "latency": s.rtt.map(|ms| json!({ "bars": latency_bars(ms), "text": latency_text(ms) })), "version": env!("CARGO_PKG_VERSION"),
-        "ai_client": s.ai_client, "ai_state": s.ai_state, "ai_stop_save_failed": s.ai_stop_save_failed,
+        "ai_sessions": s.ai_sessions.iter().map(|entry| json!({ "id": entry.session, "name": entry.name, "since": entry.since })).collect::<Vec<_>>(), "ai_state": s.ai_state, "ai_stop_save_failed": s.ai_stop_save_failed,
         "terminal_count": s.terminals.as_ref().map(Vec::len),
         "problem": s.problem, "prevent_sleep": s.prevent_sleep,
         "keep_awake_min_battery": crate::power::MIN_BATTERY_PERCENT,
@@ -696,11 +702,23 @@ impl TrayAttention {
 }
 
 fn tray_text(status: Option<&Status>, local: Option<&LocalState>, server_deadline: Option<Instant>, now: Instant) -> String {
-    if let Some(name) = status.and_then(|s| s.controller.as_ref()) {
-        return i18n::tf("status.controlled", &[("name", name.clone())]);
-    }
-    if let Some(name) = status.and_then(|s| s.ai_client.as_ref()) {
-        return i18n::tf("panel.ai_using", &[("name", name.clone())]);
+    if let Some(s) = status {
+        let person = s.controller.as_ref().map(|name| i18n::tf("status.controlled", &[("name", name.clone())]));
+        let ai = match s.ai_sessions.as_slice() {
+            [] => None,
+            [one] => Some(i18n::tf("panel.ai_using", &[("name", one.name.clone())])),
+            [one, two] => {
+                let name = i18n::tf("ai.names.two", &[("name", one.name.clone()), ("other", two.name.clone())]);
+                Some(i18n::tf("panel.ai_using_many", &[("name", name)]))
+            }
+            [one, rest @ ..] => {
+                let name = i18n::tf("ai.names.more", &[("name", one.name.clone()), ("n", rest.len().to_string())]);
+                Some(i18n::tf("panel.ai_using_many", &[("name", name)]))
+            }
+        };
+        if person.is_some() || ai.is_some() {
+            return person.into_iter().chain(ai).collect::<Vec<_>>().join(" · ");
+        }
     }
     let server_key = server_deadline.map(|deadline| if deadline <= now { "status.no_server" } else { "status.connecting" });
     let key = match local.map(|s| s.phase) {
@@ -727,7 +745,7 @@ fn tray_text(status: Option<&Status>, local: Option<&LocalState>, server_deadlin
 
 fn tray_icon(badge: Option<TrayBadge>) -> Result<Icon> {
     let size = native::tray_size();
-    let pixels = crate::icon::rgba_with_badge(size, native::TRAY_TEMPLATE, badge);
+    let pixels = native::tray_rgba(size, badge);
     Ok(Icon::from_rgba(pixels, size, size)?)
 }
 
@@ -851,10 +869,10 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
         #[cfg(windows)]
         let check_tray_dpi = matches!(event, Event::UserEvent(_) | Event::MainEventsCleared
             | Event::WindowEvent { event: WindowEvent::Focused(true) | WindowEvent::ScaleFactorChanged { .. }, .. });
-        // The indicator follows who controls this computer: a person, an AI client, or both.
+        // The indicator follows the controllers of this computer.
         let show_controller = |app: &App, indicator: &mut Option<Indicator>, target: &tao::event_loop::EventLoopWindowTarget<UiEvent>, ctx: &mut WebContext| {
             let s = app.status.clone().unwrap_or_default();
-            if indicator.is_none() && (s.controller.is_some() || s.ai_client.is_some()) {
+            if indicator.is_none() && (s.controller.is_some() || !s.ai_sessions.is_empty()) {
                 match Indicator::new(target, ctx, proxy.clone()) {
                     Ok(i) => *indicator = Some(i),
                     Err(e) => eprintln!("cannot show the on-screen indicator: {e}"),
@@ -862,7 +880,7 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
             }
             if let Some(i) = indicator {
                 i.name = s.controller;
-                i.ai = s.ai_client;
+                i.ai = s.ai_sessions;
                 i.display = s.display;
                 i.note = s.note;
                 i.sync();
@@ -1109,7 +1127,7 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
         let local_stopped = local.is_some_and(|s| s.own && s.phase == Phase::Off);
         let server_unreachable = !local_stopped && app.backend.enrolled()
             && status.is_some_and(|s| !s.online);
-        let controlled = status.is_some_and(|s| s.controller.is_some() || s.ai_client.is_some());
+        let controlled = status.is_some_and(|s| s.controller.is_some() || !s.ai_sessions.is_empty());
         let now = Instant::now();
         let (badge, next_wake) = attention.update(now, controlled, server_unreachable, local.is_some_and(|s| s.phase == Phase::Failed));
         tray_wake = next_wake;
@@ -1280,6 +1298,7 @@ mod tests {
             "/js/i18n.js", "/js/env.js", "/js/language.js", "/js/ui/password-field.js", "/js/ui/menu.js", "/js/ui/stepper.js", "/js/ui/tip.js"] {
             assert_eq!(page_asset(panel, None, path).headers()["Content-Type"], "text/javascript; charset=utf-8", "{path}");
         }
+        assert_eq!(page_asset(panel, None, "/icons/mark-host.svg").headers()["Content-Type"], "image/svg+xml");
         assert_eq!(page_asset(panel, None, "/missing.js").status(), 404);
     }
 

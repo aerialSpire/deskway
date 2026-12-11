@@ -14,6 +14,7 @@ const programIcons = new Map([
   ['claude-code', { src: new URL('./terminal-icons/claude-code.svg', import.meta.url).href }],
   ['codex', { src: new URL('./terminal-icons/codex.svg', import.meta.url).href, ink: true }],
 ]);
+const terminalIcon = { src: new URL('./terminal-icons/terminal.svg', import.meta.url).href };
 
 function programArt({ src, ink }) {
   if (!ink) return h('img', { src, alt: '' });
@@ -21,14 +22,6 @@ function programArt({ src, ink }) {
   art.style.setProperty('--mark', `url("${src}")`);
   return art;
 }
-// Artwork, like the program icons above: its colours do not follow the window's appearance.
-const defaultIcon = `<svg viewBox="0 0 28 28" fill="none" aria-hidden="true">
-  <rect x=".5" y=".5" width="27" height="27" rx="5.8" fill="#21272e" stroke="#181d23"/>
-  <path d="M1 5.95A4.95 4.95 0 0 1 5.95 1h16.1A4.95 4.95 0 0 1 27 5.95V8H1Z" fill="#343e49"/>
-  <path d="M6.2 4.65h2.6" stroke="#a1adb8" stroke-linecap="round"/>
-  <path d="m7.5 12 3.35 3.25L7.5 18.5" stroke="#f7f9fc" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M13.75 18.5h5.7" stroke="#a7c4ef" stroke-width="1.65" stroke-linecap="round"/>
-</svg>`;
 const badge = (paths) =>
   `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const badgeIcons = {
@@ -59,13 +52,13 @@ function elapsedOutput(unix, now) {
 // The program's icon with the terminal's state as a badge.
 export function terminalAppIcon() {
   const mark = h('span', { class: 'sidebar-badge' });
-  const el = h('span', { class: 'sidebar-app-icon', 'aria-hidden': 'true' }, svg(defaultIcon), mark);
-  let image;
+  let image = terminalIcon;
+  const el = h('span', { class: 'sidebar-app-icon', 'aria-hidden': 'true' }, programArt(image), mark);
   return { el, update(program, tone) {
-    const source = programIcons.get(program);
+    const source = programIcons.get(program) ?? terminalIcon;
     if (image !== source) {
       image = source;
-      el.firstElementChild.replaceWith(image ? programArt(image) : svg(defaultIcon));
+      el.firstElementChild.replaceWith(programArt(image));
     }
     if (mark.dataset.tone !== tone) {
       mark.dataset.tone = tone;
@@ -74,12 +67,12 @@ export function terminalAppIcon() {
   } };
 }
 
-// Up to three overlapping icons, for a tab or the panes a zoom hides. `entries` are { program, tone }.
-export function terminalIconStack() {
+// Overlapping program icons. `entries` are { program, tone }.
+export function terminalIconStack({ max = 3 } = {}) {
   const el = h('span', { class: 'tab-icons', 'aria-hidden': 'true' });
   const icons = [];
   return { el, update(entries) {
-    const shown = entries.slice(0, 3);
+    const shown = entries.slice(0, max);
     while (icons.length < shown.length) {
       const icon = terminalAppIcon();
       icon.el.classList.add('tab-icon-tile');
@@ -120,7 +113,6 @@ export function terminalRow({ summary = false } = {}) {
   const time = summary && h('small', { class: 'list-sub terminal-row-time' });
   const detail = summary && h('span', { class: 'terminal-row-detail' });
   const separator = !summary && h('span', { class: 'list-sub', 'aria-hidden': 'true' }, '·');
-  const mark = !summary && terminalProgressMark(h, '');
   return { el: parts.el, update(row, { statusLabel, timeLabel, singleLine, showShell = true,
     titleTarget = summary ? null : parts.el } = {}) {
     const fullStatus = parts.fill(row);
@@ -135,10 +127,9 @@ export function terminalRow({ summary = false } = {}) {
       syncChildren(detail, [row.title && parts.title, row.shell && parts.shell]);
       syncChildren(parts.el, [parts.heading, (description || timeLabel) && parts.status, detail]);
     } else {
-      terminalProgressMark(h, row.tone, mark);
       syncChildren(parts.heading, [parts.number, row.name && separator, row.name && parts.name,
         showShell && row.shell && parts.shell]);
-      syncChildren(parts.status, [mark, parts.statusText]);
+      syncChildren(parts.status, [parts.statusText]);
       syncChildren(parts.el, [parts.heading, parts.status, row.title && parts.title]);
     }
   } };

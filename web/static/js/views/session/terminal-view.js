@@ -16,10 +16,11 @@ export class TerminalView extends TouchTerminal {
       searchable: () => this.controlsReady,
       context: () => this.attachment.attached ? this.selection : undefined,
       imageAccess: () => this.keeps, files: () => s.workspace, os: () => s.device.os,
+      program: () => this.attachment.row?.program,
       canUsePaths: () => this.attachment.attached && s.workspace?.canBrowse,
       usePath: (action, path) => s.workspace.terminalFiles.useTerminalPath(action, this.selection, path),
       programCopy: { live: () => this.attachment.running,
-        copy: (text) => s.workspace?.terminalFiles.terminalClipboard(this.selection, text) },
+        copy: (text) => s.workspace?.terminalFiles.terminalClipboard(this.attachment.number, text) },
       note: (...args) => s.note(...args), saveFont: (size) => store.set('deskway.terminalTextSize', String(size)),
       beforeSearch: () => s.toolbar.hide(), closePanel: () => s.toolbar.closePanel(),
       mounted: () => this.setRevealPhase('pending'),
@@ -32,7 +33,7 @@ export class TerminalView extends TouchTerminal {
       },
     });
     this.s = s;
-    this.buttons = [s.osk.button];
+    this.buttons = { keyboard: s.osk.button };
     this.attachment = new TerminalStream({
       workspace: () => s.control, connected: () => s.connected,
       wanted: () => !s.workspace?.choosingTerminal && (s.currentView === 'terminal'
@@ -62,11 +63,11 @@ export class TerminalView extends TouchTerminal {
           this.revealOutput(this.attachment, anchor);
         },
         drain: (done) => this.drainOutput(done),
-        taken: (id) => {
+        taken: (number) => {
           this.useTouch(false);
           this.emulator?.dispose();
           this.emulator = this.fitter = null;
-          taken?.(id);
+          taken?.(number);
         },
         ended: (id) => {
           this.closeTerminalTools();
@@ -106,7 +107,7 @@ export class TerminalView extends TouchTerminal {
   keyboardSink() { return terminalKeyboardSink(this); }
 
   get stream() { return this.attachment.channel; }
-  get selection() { return this.attachment.selection; }
+  get selection() { return this.attachment.wire; }
   get switching() { return this.attachment.switching; }
   get status() { return this.notices.status; }
   get controlsReady() { return this.revealed && this.attachment.running; }
