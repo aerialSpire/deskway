@@ -7,7 +7,7 @@
 //
 // Public surface: ownComputer (the computer this window is for, or null), openWindow(d) (true:
 // handled here).
-import { store } from './env.js';
+import { singleWindowApp, store } from './env.js';
 import { gotIt } from './views/page-dialogs.js';
 import { t } from './i18n.js';
 
@@ -52,7 +52,7 @@ const separate = () => store.get('deskway.windows') === '1';
 
 // Pressing a computer uses its own window when the device chose that preference.
 export function openWindow(d, view, target) {
-  return separate() && openComputerWindow(d, { view, target });
+  return !singleWindowApp() && separate() && openComputerWindow(d, { view, target });
 }
 
 export function openComputerWindow(d, { view = 'desktop', target, refused } = {}) {
@@ -72,7 +72,16 @@ export function openTerminalWindow() {
 
 export const pageUrl = () => new URL(location.pathname, location.origin);
 
+export function backToPreviousPage(search) {
+  const from = pageUrl();
+  from.search = search;
+  if (document.referrer !== from.href || history.length < 2) return false;
+  history.back();
+  return true;
+}
+
 function present({ id, name, url, view, target, refused }) {
+  if (singleWindowApp()) { location.assign(url); return true; }
   const front = () => channel?.postMessage({ t: 'front', id, view, target });
   const launch = () => {
     const openedWindow = window.open(url.href, 'deskway-' + id);

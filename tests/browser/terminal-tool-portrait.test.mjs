@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LANGS, lit } from '../e2e/harness.mjs';
+import { LANGS, lit, WEB_TEXTS } from '../e2e/harness.mjs';
 import { launch, capture, activate, visible } from './harness.mjs';
 
 test('portrait home retries a computer whose workspace slots were full', { timeout: 30000 }, async (t) => {
@@ -9,6 +9,9 @@ test('portrait home retries a computer whose workspace slots were full', { timeo
   await loadTerminalTool('en', { portrait: true, example: 'full' });
   const retry = '.terminal-portrait-computer[data-state="unavailable"] button:not([hidden])';
   await page.until(visible(retry), 'computer offers retry after refusal');
+  const refused = '.terminal-portrait-computer[data-state="unavailable"] [role="status"]';
+  assert.equal(await page.eval(`document.querySelector(${lit(refused)}).textContent`), WEB_TEXTS.en['workspace.full']);
+  await capture(page, 'portrait-workspace-refusal');
   const attempts = await page.eval('controllerShell.admissions');
   await activate(page, retry);
   await page.until(`[...document.querySelectorAll('.terminal-portrait-computer[data-state="ready"]')].some((row) =>

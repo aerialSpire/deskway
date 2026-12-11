@@ -78,6 +78,7 @@
   "workspace.desktop": "Unlock from Desktop",
   "workspace.passwordNote": "Use the account password. PINs and fingerprints aren’t accepted here.",
   "workspace.no_user_session": "Nobody is signed in. Terminal and Files are available after sign-in.",
+  "workspace.full": "This computer already has the maximum number of Terminal and Files connections.",
   "workspace.view_only": "This computer only allows desktop viewing.",
   "workspace.wrong": "Incorrect password. Attempts left: {tries}.",
   "workspace.wait": "Too many attempts. Try again in {seconds} sec.",

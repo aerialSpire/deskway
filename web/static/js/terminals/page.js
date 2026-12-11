@@ -2,11 +2,11 @@ import { $app } from '../page-roots.js';
 import { byId as $, copyText, h, svg, visibleArea } from '../dom.js';
 import { computerIcon, ICONS, spinner } from '../ui/controls.js';
 import { choiceDialog } from '../ui/choice-dialog.js';
-import { CONTROLLER_MAC, standalone, store, windowControlsOverlay } from '../env.js';
+import { CONTROLLER_MAC, singleWindowApp, standalone, store, windowControlsOverlay } from '../env.js';
 import { gotIt, nameDialog } from '../views/page-dialogs.js';
 import { t } from '../i18n.js';
 import { observeDevices, ownWindowHistory, setView, state } from '../state.js';
-import { openComputerWindow, pageUrl } from '../windows.js';
+import { backToPreviousPage, openComputerWindow, pageUrl } from '../windows.js';
 import { connectionDeps } from '../session/connection-deps.js';
 import { WorkspaceAccessCard } from '../ui/terminal/workspace-access.js';
 import { terminalUrl } from '../ui/terminal/terminal-interaction.js';
@@ -31,7 +31,9 @@ let mounted;
 const reserved = /^(?:Ctrl\+(?:Tab|Digit[0-9]|Equal|Minus|Shift\+(?:Tab|Key[BCTW]|PageUp|PageDown))|Meta\+(?:Digit[0-9]|Key[DTW]|Equal|Minus|Comma|Shift\+(?:BracketLeft|BracketRight|KeyD))|Alt\+(?:ArrowLeft|ArrowRight|F4|Meta\+KeyW))$/;
 
 function closeTool() {
-  if (window.opener) window.close();
+  if (singleWindowApp()) {
+    if (!backToPreviousPage('')) location.replace(pageUrl());
+  } else if (window.opener) window.close();
   else location.replace(pageUrl());
 }
 
@@ -321,7 +323,7 @@ export function mountTerminals({ account, observe, deps }) {
   window.visualViewport?.addEventListener('resize', viewport, { signal });
   window.visualViewport?.addEventListener('scroll', viewport, { signal });
   navigator.virtualKeyboard?.addEventListener('geometrychange', viewport, { signal });
-  ownWindowHistory('terminal-tool', portrait.back, signal);
+  if (!singleWindowApp()) ownWindowHistory('terminal-tool', portrait.back, signal);
   source.onChange(refresh);
   source.start();
   windowControlsOverlay.addEventListener('change', () => { titleStyle(); workspace.relabel(); }, { signal });

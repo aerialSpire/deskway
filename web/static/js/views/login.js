@@ -1,7 +1,7 @@
 import { pageHeading } from '../ui/page-bar.js';
 import { $app } from '../page-roots.js';
 import { h } from '../dom.js';
-import { separateHomeScreenApp } from '../env.js';
+import { separateHomeScreenApp, singleWindowApp } from '../env.js';
 import { t, currentLang, setLanguage } from '../i18n.js';
 import { socket } from '../net.js';
 import { connections } from '../session/connections.js';
@@ -9,7 +9,7 @@ import { bindLogin, currentRoots, LoginKeySaveError, revokeLogin, signInWithPass
 import { loginKeys, sameLogin } from '../login-keys.js';
 import { passwordCharacters } from '../host-key.js';
 import { passwordField } from '../ui/password-field.js';
-import { state, setDevices, setView, currentSession } from '../state.js';
+import { state, setDevices, setView, currentSession, endCurrentSession } from '../state.js';
 import { closeDialogs } from '../views/page-dialogs.js';
 import { ownComputer, ownTerminals } from '../windows.js';
 import { finishOwnLaunch, ownLaunchActive } from '../own-launch.js';
@@ -87,7 +87,9 @@ export function showLogin(message) {
   clearInterval(bindingTimer);
   pageLogin = null;
   bindLogin(null);
-  currentSession()?.leave();
+  const session = currentSession();
+  if (session && ownComputer && singleWindowApp()) endCurrentSession(session);
+  session?.leave();
   closeTerminals?.();
   connections.endAll();
   state.me = null;

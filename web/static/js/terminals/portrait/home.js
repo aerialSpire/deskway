@@ -1,4 +1,5 @@
 import { h, svg } from '../../dom.js';
+import { singleWindowApp } from '../../env.js';
 import { computerIcon, emptyState, ICONS, listRow, spinner } from '../../ui/controls.js';
 import { agoText, t } from '../../i18n.js';
 import { keyedViews, setAttr, setText, syncChildren } from '../../ui/dom-update.js';
@@ -21,7 +22,8 @@ export function portraitHome({ source, folded, save, back, settings, select, sta
   const scroll = h('div', { class: 'terminal-portrait-scroll thin-scrollbar' });
   const search = h('input', { type: 'search', class: 'input', 'aria-label': t('terminal.portrait.search'),
     placeholder: t('terminal.portrait.search'), hidden: true, oninput: () => refresh() });
-  const head = pageBar({ leading: backButton(back), title: t('terminal.label') });
+  const leading = backButton(back);
+  const head = pageBar({ leading, title: t('terminal.label') });
   const filterButton = button(ICONS.filter, t('terminal.portrait.filter'), undefined, { class: 'capsule' });
   const activityButton = button(ICONS.activity, t('terminal.portrait.activity'), () => activityChanged(!activity), { class: 'capsule' });
   const alert = h('span', { class: 'dot warn', 'aria-hidden': 'true', hidden: true });
@@ -145,8 +147,7 @@ export function portraitHome({ source, folded, save, back, settings, select, sta
     return { el, update({ host, sections: groups, empty }) {
       const state = host.state.state;
       let text = '';
-      if (state === 'update') text = t('update.computerTitle');
-      else if (state === 'offline' && host.last_seen) text = t('status.offlineSince', { ago: agoText(host.last_seen) });
+      if (state === 'offline' && host.last_seen) text = t('status.offlineSince', { ago: agoText(host.last_seen) });
       else if (state !== 'ready') text = computerState(host.state);
       else if (empty) text = t('terminal.portrait.none');
       const glyph = computerIcon(host);
@@ -187,6 +188,9 @@ export function portraitHome({ source, folded, save, back, settings, select, sta
   return { el, refresh, closeSearch, get searching() { return !search.hidden; },
     show(next) {
       el.hidden = next !== 'home' && next !== 'activity';
+      const label = t(next === 'home' && singleWindowApp() ? 'nav.myComputers' : 'common.back');
+      setAttr(leading, 'aria-label', label);
+      setAttr(leading, 'title', label);
       const changed = activity !== (next === 'activity');
       activity = next === 'activity';
       if (!el.hidden) { refresh(); if (changed) scroll.scrollTop = 0; }

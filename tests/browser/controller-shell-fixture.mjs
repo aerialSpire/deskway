@@ -7,7 +7,7 @@ import { terminalId } from '/js/terminals/terminal-ids.js';
 import { connections } from '/js/session/connections.js';
 import { browserAppearance } from '/js/appearance.js';
 import { setLanguage } from '/js/i18n.js';
-import { setDevices, state } from '/js/state.js';
+import { observeDevices, registerPage, setDevices, setView, state } from '/js/state.js';
 import { mountTerminals } from '/js/terminals/page.js';
 
 const wire = ({ id, name, os = 'windows', online = true }) =>
@@ -183,7 +183,6 @@ installAppFeel();
 state.me = { user: 'fixture' };
 const update = () => setDevices(hosts.filter(({ absent }) => !absent).map(({ device }) => device));
 update();
-const { observeDevices } = await import('/js/state.js');
 const example = query.get('example');
 const account = parity ? 'shell-parity' : example ? `${example}-fixture` : query.has('portrait') ? 'portrait-fixture' : allHeld ? 'held-fixture' : 'fixture';
 if (example === 'restored') {
@@ -202,7 +201,26 @@ if (parity) {
       selected: id(parity.rows[0].id), waiting: [] },
   } }));
 }
-mountTerminals({ account, observe: observeDevices, deps });
+const navigating = location.pathname === '/controller-windows.html';
+const { ownComputer, ownTerminals } = await import('/js/windows.js');
+if (!navigating || ownTerminals) mountTerminals({ account, observe: observeDevices, deps });
+else if (ownComputer) {
+  const { socket } = await import('/js/net.js');
+  const { startOwnLaunch } = await import('/js/own-launch.js');
+  const { startOwnWindow } = await import('/js/views/takeover.js');
+  socket.isOpen = () => true;
+  socket.send = socket.sendNow = () => {};
+  startOwnLaunch(Promise.resolve());
+  setView('launch', ownComputer);
+  startOwnWindow();
+} else {
+  const { renderList } = await import('/js/views/list.js');
+  const { renderPreferences } = await import('/js/views/preferences.js');
+  registerPage('list', renderList);
+  registerPage('preferences', renderPreferences);
+  setView('list');
+}
+if (navigating) addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
 window.controllerShell = {
   events, keys,
   scrollToTop() { historyTerminal.scrollToTop(); },
@@ -243,7 +261,7 @@ window.controllerShell = {
     Object.assign(host.rows.find((row) => row.id === number), { name: 'Other window', attached: true, closable: false, holder_rev: 7 });
     publish(host);
   },
-  lock(id) {
-    hosts.find(({ device }) => device.id === id).control.message({ t: Control.WORKSPACE_ACCESS, reason: 'locked', account: 'Builder' });
+  lock(id, account = 'Builder') {
+    hosts.find(({ device }) => device.id === id).control.message({ t: Control.WORKSPACE_ACCESS, reason: 'locked', account: account ?? undefined });
   },
 };

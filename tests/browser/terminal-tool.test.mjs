@@ -543,3 +543,116 @@ test('terminal tool offers Retry and Choose another terminal in each orientation
     await page.until(visible(chooser), 'terminal chooser');
   }
 });
+
+test('installed mobile apps open the tool and computers in one window', { timeout: 90000 }, async (t) => {
+  const { page, loadControllerWindows } = await launch(t);
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+    const match = window.matchMedia.bind(window);
+    window.matchMedia = (query) => query === '(display-mode: standalone)' ? { matches: true } : match(query);
+    window.open = () => { throw new Error('opened a second window'); };
+  }` });
+  const list = '[data-page="list"]';
+  const home = '.terminal-tool[data-portrait-view="home"]';
+  const backButton = '.terminal-portrait-home button[aria-label="My computers"]';
+  const windowSetting = '[aria-label="Open each computer in its own window"]';
+  const historyIndex = async () => (await page.send('Page.getNavigationHistory')).result.currentIndex;
+  const back = () => page.eval('history.back()');
+  const openTool = async () => tap(page, await centre(page, '.terminal-tool-entry'));
+  const userAgents = [
+    ['Android', 'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 Chrome/143.0 Mobile Safari/537.36', 'Linux armv8l'],
+    ['iPad', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) AppleWebKit/605.1.15 Safari/605.1.15', 'MacIntel'],
+  ];
+  for (const [device, userAgent, platform] of userAgents) {
+    await t.test(device, async () => {
+      await page.send('Emulation.setUserAgentOverride', { userAgent, platform });
+      await page.metrics(390, 844, true, 1);
+      await loadControllerWindows();
+      await page.eval(`(async () => {
+        localStorage.setItem('deskway.windows', '1');
+        const { openWindow } = await import('/js/windows.js');
+        const { setView, state } = await import('/js/state.js');
+        if (openWindow(state.devices[0])) throw new Error('the window preference took effect');
+        setView('preferences');
+      })()`);
+      assert.equal(await page.eval(visible(windowSetting)), false);
+      await page.eval("import('/js/state.js').then(({ setView }) => setView('list'))");
+      const from = await historyIndex();
+      await openTool();
+      await page.until(visible(home + ' .terminal-portrait-row'), 'tool home');
+      assert.equal(await historyIndex(), from + 1);
+      assert.equal(await page.eval(`document.querySelector(${lit(backButton)}).getClientRects().length`), 1);
+
+      if (device === 'Android') {
+        await capture(page, 'portrait-my-computers-back');
+        await page.send('Page.reload');
+        await page.until(visible(home + ' .terminal-portrait-row'), 'tool home after reload');
+        assert.equal(await historyIndex(), from + 1);
+        await back();
+      } else await activate(page, backButton);
+      await page.until(visible(list), 'one Back returns to My computers');
+      assert.equal(await historyIndex(), from);
+    });
+  }
+
+  await page.send('Emulation.setUserAgentOverride', { userAgent: userAgents[0][1], platform: userAgents[0][2] });
+  await page.metrics(900, 550, true, 1);
+  await loadControllerWindows();
+  await openTool();
+  await page.until(visible('.group-sidebar-terminal'), 'landscape tool rows');
+  assert.equal(await page.clickText('.group-sidebar-terminal', 'Run tests'), true);
+  await page.until(visible('.pane.focused .xterm'), 'saved terminal pane');
+  const focused = await page.eval("document.querySelector('.tab[aria-selected=true]').textContent");
+  const toolIndex = await historyIndex();
+  const openDesktop = async () => {
+    await activate(page, '.pane.focused [data-pane-action=pane_more]');
+    assert.equal(await page.clickText('.menu:not([hidden]) .menu-item', 'View desktop'), true);
+    await page.until("location.search === '?computer=first' && !!document.querySelector('.session')", 'computer on the same page');
+  };
+  await openDesktop();
+  assert.equal(await historyIndex(), toolIndex + 1);
+  await back();
+  await page.until("location.search === '?terminals' && !!document.querySelector('.pane.focused .xterm')", 'Back restores the tool layout');
+  assert.equal(await historyIndex(), toolIndex);
+  assert.equal(await page.eval("document.querySelector('.tab[aria-selected=true]').textContent"), focused);
+  await openDesktop();
+  await page.eval("import('/js/views/login.js').then(({ signOut }) => signOut())");
+  await page.until(visible('.login'), 'sign-out shows the login form');
+  assert.equal(await page.eval('location.search'), '?computer=first');
+  assert.deepEqual(page.errors, []);
+});
+
+test('desktop installed apps still open separate windows', { timeout: 30000 }, async (t) => {
+  const { page, loadControllerWindows } = await launch(t);
+  await page.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/143.0', platform: 'Win32' });
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+    const match = window.matchMedia.bind(window);
+    window.matchMedia = (query) => query === '(display-mode: standalone)' ? { matches: true } : match(query);
+    window.openedUrls = [];
+    window.open = (url, name) => { openedUrls.push([new URL(url).search, name]); return { closed: false }; };
+  }` });
+  await loadControllerWindows();
+  await activate(page, '.terminal-tool-entry');
+  await page.eval(`(async () => {
+    const { setView, state } = await import('/js/state.js');
+    const { openWindow } = await import('/js/windows.js');
+    setView('preferences');
+    document.querySelector('[aria-label="Open each computer in its own window"]').click();
+    if (!openWindow(state.devices[0])) throw new Error('the window preference was ignored');
+  })()`);
+  assert.deepEqual(await page.eval('openedUrls'), [['?terminals', 'deskway-terminals'], ['?computer=first', 'deskway-computer:first']]);
+  assert.equal(await page.eval('location.search'), '');
+});
+
+test('the landscape computer picker explains the lock until the account arrives', { timeout: 30000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(900, 550, false);
+  await loadTerminalTool();
+  await page.until(visible('.pane.focused .xterm'), 'connected workspace');
+  await page.eval("controllerShell.lock('first', null)");
+  await activate(page, '.shell-computer-picker');
+  const shows = (key) => `[...document.querySelectorAll('.shell-picker-computer .menu-hint')]
+    .some((el) => el.textContent === ${lit(WEB_TEXTS.en[key])})`;
+  await page.until(shows('detail.workspaceLocked'), 'lock reason in the picker');
+  await page.eval("controllerShell.lock('first')");
+  await page.until(shows('workspace.locked'), 'account available in the picker');
+});

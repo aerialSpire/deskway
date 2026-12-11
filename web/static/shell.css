@@ -749,6 +749,7 @@ html:has(.shell-view) { color-scheme: light; }
 .shell-picker-menu .menu-item { justify-content: flex-start; gap: var(--s2); }
 .shell-picker-menu .menu-item > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shell-picker-menu .menu-item > :is(svg, .menu-hint):last-child { margin-inline-start: auto; }
+.shell-picker-menu .shell-picker-computer > .menu-hint { flex: 0 1 auto; max-width: 16em; white-space: normal; }
 .shell-picker-menu [data-away], .group-sidebar-row[data-away] { opacity: .6; }
 .shell-computer-heading {
   display: flex; align-items: center; gap: var(--s2); min-height: var(--h-compact);

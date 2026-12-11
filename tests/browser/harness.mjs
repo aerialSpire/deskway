@@ -115,6 +115,13 @@ export async function launch(t, { webgl = false } = {}) {
   };
   return {
     page, loadHost,
+    async loadControllerWindows() {
+      await page.send('Page.bringToFront');
+      const visit = new URL('controller-windows.html', url).href;
+      const { result } = await page.send('Page.navigate', { url: visit });
+      assert.equal(result.errorText, undefined, result.errorText);
+      await page.until(`location.href === ${lit(visit)} && !!document.querySelector('[data-page=list]')`, 'My computers', 30000);
+    },
     async loadComponents({ lang, theme, width, height, touch }) {
       const visit = new URL('components.html', url);
       visit.searchParams.set('lang', lang);

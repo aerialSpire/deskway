@@ -78,6 +78,7 @@
   "workspace.desktop": "前往桌面解鎖",
   "workspace.passwordNote": "請使用帳戶密碼，此處無法使用 PIN 碼或指紋。",
   "workspace.no_user_session": "這台電腦尚未有使用者登入，登入後即可使用。",
+  "workspace.full": "這台電腦的終端機和檔案連線數已達上限。",
   "workspace.view_only": "這台電腦僅允許查看桌面。",
   "workspace.wrong": "密碼有誤，還可嘗試 {tries} 次。",
   "workspace.wait": "嘗試次數過多，請在 {seconds} 秒後再試。",

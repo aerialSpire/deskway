@@ -851,6 +851,8 @@ html[data-own-launch] #own-launch {
 .terminal-portrait-computer-title small {
   display: flex; align-items: center; gap: var(--s1); color: var(--quiet); font-size: var(--fs-caption);
 }
+.terminal-portrait-computer[data-state="unavailable"] .terminal-portrait-computer-title { flex-wrap: wrap; }
+.terminal-portrait-computer[data-state="unavailable"] .terminal-portrait-computer-title small { order: 1; flex-basis: 100%; }
 .terminal-portrait-computer[data-state="offline"] .terminal-portrait-computer-title { color: var(--faint); }
 .terminal-portrait-computer-title .spinner { width: var(--s3); height: var(--s3); flex: none; }
 .terminal-portrait-group { color: var(--quiet); font-size: var(--fs-item); gap: 0; }

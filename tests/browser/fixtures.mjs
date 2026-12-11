@@ -33,7 +33,7 @@ export async function serveFixtures() {
   const hostDesign = await readFile(join(staticRoot, 'design-host.css'), 'utf8');
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
-    if (url.pathname === '/controller-shell.html') {
+    if (url.pathname === '/controller-shell.html' || url.pathname === '/controller-windows.html') {
       const page = await readFile(join(staticRoot, 'index.html'), 'utf8');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page
         .replace('</head>', '<link rel="stylesheet" href="/vendor/xterm.css"></head>')

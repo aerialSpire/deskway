@@ -2,7 +2,7 @@
 import { $app } from '../page-roots.js';
 import { h, svg } from '../dom.js';
 import { ICONS } from '../ui/controls.js';
-import { store } from '../env.js';
+import { singleWindowApp, store } from '../env.js';
 import { numberText, t } from '../i18n.js';
 import { PICTURES, picture, setPicture } from '../picture.js';
 import { SCROLLBACK_KEY, SCROLLBACK_VALUES, scrollback } from '../ui/terminal/terminal-scrollback.js';
@@ -48,5 +48,5 @@ export function renderPreferences() {
       settingRow(t('terminal.scrollback'), null, historyMenu),
       localSetting('sound', true),
       localSetting('autofull', true),
-      localSetting('windows', false))));
+      !singleWindowApp() && localSetting('windows', false))));
 }

@@ -34,6 +34,9 @@ for (const [reason, details, desktop, terminal, files = terminal, context = {}] 
   ['user_changed', {}, { ...ended, text: 'detail.workspaceUserChanged' }, { ...ended, text: 'detail.workspaceUserChanged' }],
   ['view_only', {}, { title: 'audit.code.view_only' }, { title: 'audit.code.view_only' }],
   ['permissions', {}, permissions, permissions],
+  ['remote_off', {}, { ...ended, text: 'session.remoteOff' }, { ...ended, text: 'session.remoteOff' }],
+  ['old', {}, { title: 'update.computerTitle', text: 'update.computerText' }, { title: 'update.computerTitle', text: 'update.computerText' }],
+  ['full', {}, { ...ended, text: 'workspace.full' }, { ...ended, text: 'workspace.full' }],
 ]) {
   for (const [view, expected] of [['desktop', desktop], ['terminal', terminal], ['files', files]]) {
     test(`${view} shows the message and action for ${reason}${details.via ? ' via ' + details.via : ''}`, () => {

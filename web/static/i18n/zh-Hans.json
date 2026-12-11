@@ -78,6 +78,7 @@
   "workspace.desktop": "去桌面解锁",
   "workspace.passwordNote": "需要账户密码，PIN 码和指纹不能用在这里。",
   "workspace.no_user_session": "电脑还没有用户登录，登录后可用。",
+  "workspace.full": "这台电脑的终端和文件连接数已达上限。",
   "workspace.view_only": "这台电脑只允许查看桌面。",
   "workspace.wrong": "密码不正确，还可尝试 {tries} 次。",
   "workspace.wait": "尝试次数过多，请在 {seconds} 秒后重试。",

@@ -4,11 +4,18 @@ import { t } from '../i18n.js';
 import { iconOf, terminalAppIcon, terminalNumber, terminalTitle } from '../ui/terminal/shell/card.js';
 import { terminalStatus } from '../ui/terminal/terminal-groups.js';
 import { dropdown } from '../ui/menu.js';
+import { offerMessage } from '../views/offer-message.js';
 
-export const computerState = ({ state }) => t({
-  connecting: 'common.loading', reconnecting: 'session.reconnecting', locked: 'workspace.locked',
-  offline: 'status.offline', unavailable: 'terminal.computerUnavailable',
-}[state] ?? 'status.online');
+export function computerState({ state, reason }) {
+  if (state === 'update' || state === 'unavailable') {
+    const message = offerMessage({ reason: state === 'update' ? 'old' : reason }, { view: 'terminal', t });
+    return (state === 'update' ? message?.title : message?.text ?? message?.title) ?? t('terminal.computerUnavailable');
+  }
+  return t({
+    connecting: 'common.loading', reconnecting: 'session.reconnecting', locked: 'workspace.locked',
+    offline: 'status.offline',
+  }[state] ?? 'status.online');
+}
 
 export const computerTag = () => h('span', { class: 'tag terminal-shell-tag pane-computer' });
 export function labelComputerTag(tag, computer) {

@@ -3,7 +3,7 @@
 import { $app } from '../../page-roots.js';
 import { h } from '../../dom.js';
 import { spinner } from '../../ui/controls.js';
-import { store } from '../../env.js';
+import { singleWindowApp, store } from '../../env.js';
 import { t } from '../../i18n.js';
 import { CAPS, Control } from '../../proto.js';
 import { dialog } from '../page-dialogs.js';
@@ -147,7 +147,13 @@ export class Session {
     navigator.virtualKeyboard?.addEventListener('geometrychange', this.onResize);
     // The browser takes Ctrl+W and the like before the page outside full screen: closing the
     // tab with a session open asks first.
-    this.onLeavePage = (e) => { if (!this.closed) { e.preventDefault(); e.returnValue = ''; } };
+    this.onLeavePage = (e) => {
+      // A computer opened in the app's window uses Back to return to the tool.
+      if (!this.closed && !(singleWindowApp() && history.state?.back === false)) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
     window.addEventListener('beforeunload', this.onLeavePage);
     this.onHidden = () => this.releaseAll();
     document.addEventListener('visibilitychange', this.onHidden);
