@@ -17,6 +17,7 @@ export function followCaptionFocus(root, signal) {
 }
 
 export const dragSpace = () => h('span', { class: 'caption-space', 'aria-hidden': 'true' });
+export const captionDivider = () => h('span', { class: 'caption-divider', 'aria-hidden': 'true' });
 
 export const windowTitle = (row, extra) => h('header', { class: extra }, row, captionLine());
 

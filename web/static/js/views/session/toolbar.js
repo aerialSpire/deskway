@@ -8,10 +8,10 @@ import { currentLang, t } from '../../i18n.js';
 import { FloatingBar } from '../../ui/floating-bar.js';
 import { toolButton } from '../../ui/tool-button.js';
 
-import { orientation, windowControlsOverlay } from '../../env.js';
+import { orientation, standalone, windowControlsOverlay } from '../../env.js';
 import { dropdown } from '../../ui/menu.js';
 import { setText, syncChildLists } from '../../ui/dom-update.js';
-import { dragSpace, fitRow, fold, followCaptionFocus, labelLayoutSwitch, watchRows, windowLayout, windowTitle } from '../../ui/window-title.js';
+import { captionDivider, dragSpace, fitRow, fold, followCaptionFocus, labelLayoutSwitch, watchRows, windowLayout, windowTitle } from '../../ui/window-title.js';
 
 export class Toolbar {
   constructor(s, { buttons = {}, picture, view } = {}) {
@@ -35,15 +35,19 @@ export class Toolbar {
     this.fullBtn = toolButton({ 'aria-pressed': 'false', onclick: () => this.toggleFullscreen() }, t('tb.full'));
     this.layoutSwitch = toolButton({ class: 'icon', 'data-layout-switch': '', onclick: () => this.layout.flip() });
     this.end = h('button', { class: 'btn primary compact tool end', type: 'button', onclick: () => s.confirmLeave() }, t('tb.disconnect'));
-    this.name = h('div', { class: 'tool-name' }, svg(computerIcon(s.device)),
-      h('span', { class: 'tool-name-text', title: s.device.name }, s.device.name));
+    const nameText = h('span', { class: 'tool-name-text', title: s.device.name }, s.device.name);
+    this.nameMeasure = h('span', { class: 'tool-name-measure', 'aria-hidden': 'true' });
+    this.name = h('div', { class: 'tool-name' }, svg(computerIcon(s.device)), nameText, this.nameMeasure);
+    const letters = [...new Intl.Segmenter().segment(s.device.name)].map(({ segment }) => segment);
+    this.namePrefix = (count) => letters.length <= count ? s.device.name : letters.slice(0, count).join('') + '…';
     this.aiText = h('span', { class: 'text' });
     this.aiCaptionName = h('span');
     this.aiCaption = h('span', { class: 'tag accent tool-ai-caption', hidden: true }, h('span', { class: 'dot accent', 'aria-hidden': 'true' }),
-      'AI', this.aiCaptionName);
+      this.aiCaptionName);
     this.aiLine = h('div', { class: 'tool-ai', role: 'status', hidden: true }, h('span', { class: 'dot accent', 'aria-hidden': 'true' }), this.aiText);
     this.remoteButtons = Object.values(buttons).filter(Boolean);
     this.tools = { ...buttons, picture, view, full: this.fullBtn, layout: this.layoutSwitch, end: this.end };
+    this.divider = captionDivider();
     this.drag = dragSpace();
     this.toolsDrag = dragSpace();
     this.main = h('div', { class: 'title-row tool-main' });
@@ -78,7 +82,7 @@ export class Toolbar {
     this.aiText.title = title;
     this.aiLine.hidden = !name;
     this.aiCaption.hidden = !name;
-    setText(this.aiCaptionName, name ? t('tb.aiName', { name }) : '');
+    this.aiCaptionLabel = name ? t('tb.aiName', { name }) : '';
     this.aiCaption.title = title;
     if (this.visible) this.fit();
     this.tabMark.textContent = text;
@@ -238,29 +242,42 @@ export class Toolbar {
   fit() {
     const layout = this.docked ? this.layout.get() : (this.isFull && this.fullLayout) || orientation();
     const portrait = layout === 'portrait';
+    const floatingPortrait = portrait && !this.docked;
     fold(this.aiCaption, !this.docked);
     const focused = document.activeElement;
     const { tools, moreButton, overflow } = this;
-    const rowTools = [this.routeButton, tools.view, portrait ? this.toolsDrag : this.drag,
-      tools.picture, tools.screen, tools.touch, tools.mouse, tools.keyboard, tools.pointer,
-      tools.clipboard, tools.sound, overflow.el, tools.layout, tools.full, tools.end];
+    const toolStrip = [tools.screen, tools.touch, tools.mouse, tools.keyboard, tools.pointer, tools.clipboard, tools.sound];
+    const rowTools = floatingPortrait ? [tools.view, ...toolStrip, tools.full, overflow.el]
+      : [this.routeButton, tools.view, portrait ? this.toolsDrag : this.drag,
+        tools.picture, ...toolStrip, overflow.el, tools.layout, tools.full, tools.end];
     tools.layout.toggleAttribute('hidden', !this.docked);
     this.second.toggleAttribute('hidden', !portrait);
     this.el.classList.toggle('stacked', portrait);
     syncChildLists([
-      [this.main, [this.name, this.aiCaption, ...(portrait ? [this.drag] : rowTools)]],
+      [this.main, [this.name, this.aiCaption, ...(floatingPortrait ? [this.drag, this.routeButton, tools.picture, tools.end]
+        : portrait ? [this.drag] : [this.divider, ...rowTools])]],
       [this.second, portrait ? rowTools : []],
     ]);
-    const row = portrait ? this.second : this.main;
-    let folded = [];
+    const folded = [];
+    overflow.el.hidden = true;
     const compactRoute = (hide) => {
       fold(this.routeText, hide);
       fold(this.routeArrow, hide);
       this.routeButton.toggleAttribute('data-dot-only', hide);
     };
-    const steps = ['picture', 'sound', 'screen', 'touch', 'mouse', 'pointer', 'keyboard', 'clipboard', 'full',
-      'ai', 'route', 'end', 'view', 'layout'];
-    const hideTool = (name, hide) => {
+    const latency = (hide) => fold(this.latency, hide);
+    const aiLabel = (hide) => setText(this.aiCaptionName, hide ? 'AI' : this.aiCaptionLabel);
+    const aiDot = (hide) => fold(this.aiCaptionName, hide);
+    const shortName = (count) => (short) => {
+      this.name.toggleAttribute('data-short-name', short);
+      if (short) {
+        setText(this.nameMeasure, this.namePrefix(count));
+        // The ellipsis needs a whole pixel of room at the glyph boundary.
+        const width = Math.ceil(this.nameMeasure.getBoundingClientRect().width) + 1;
+        this.name.style.setProperty('--tool-name-min', `${width}px`);
+      }
+    };
+    const hideTool = (name) => (hide) => {
       const tool = tools[name];
       fold(tool, false);
       if (hide && tool?.getClientRects().length) {
@@ -269,21 +286,23 @@ export class Toolbar {
         overflow.el.hidden = false;
       }
     };
-    const clipBadge = () => tools.clipboard?.querySelector('.tool-badge');
-    const foldSteps = [
-      (hide) => {
-        if (!hide) { folded = []; overflow.el.hidden = true; }
-        fold(this.latency, hide);
-      },
-      ...steps.filter((name) => !portrait || name !== 'ai').map((name) =>
-        name === 'ai' ? (hide) => fold(this.aiCaptionName, hide)
-          : name === 'route' ? compactRoute : (hide) => hideTool(name, hide)),
-      (hide) => this.name.toggleAttribute('data-short-name', hide),
-    ];
-    if (portrait) fitRow(this.main, [(hide) => fold(this.aiCaptionName, hide), (hide) => this.name.toggleAttribute('data-short-name', hide)]);
-    fitRow(row, portrait ? foldSteps.slice(0, -1) : foldSteps);
+    if (floatingPortrait) {
+      fitRow(this.main, [latency, compactRoute, shortName(6), hideTool('picture'), shortName(4)]);
+      const fullFirst = this.isFull || standalone();
+      const order = ['sound', 'screen', 'pointer', ...(fullFirst ? [] : ['full']), 'clipboard', 'mouse', 'touch', 'keyboard'];
+      fitRow(this.second, [...(fullFirst ? ['full'] : []), ...order].map(hideTool));
+    } else {
+      const leading = [latency, ...['picture', 'sound', 'screen', 'touch', 'mouse', 'pointer', 'keyboard', 'clipboard', 'full'].map(hideTool)];
+      const trailing = ['end', 'view', 'layout'].map(hideTool);
+      if (portrait) {
+        fitRow(this.main, [aiLabel, aiDot, shortName(4)]);
+        fitRow(this.second, [...leading, compactRoute, ...trailing]);
+      } else {
+        fitRow(this.main, [...leading, aiLabel, compactRoute, ...trailing, aiDot, shortName(4)]);
+      }
+    }
     this.folded = folded;
-    this.moreMark.hidden = !folded.includes('clipboard') || !clipBadge();
+    this.moreMark.hidden = !folded.includes('clipboard') || !tools.clipboard?.querySelector('.tool-badge');
     const entries = folded.map((name) => [name, tools[name].innerHTML, tools[name].disabled,
       tools[name].getAttribute('aria-label'), tools[name].getAttribute('aria-pressed'), tools[name].getAttribute('aria-expanded')]);
     const signature = JSON.stringify(entries);

@@ -2,8 +2,9 @@
 // a notice line, a computer's status and thumbnail, the language switcher, and a setting's row.
 import { isTypingPlace } from '../ui/focus.js';
 import { appearanceOptions, browserAppearance } from '../appearance.js';
+import { moveChild } from '../ui/dom-update.js';
 import { pageHeading } from '../ui/page-bar.js';
-import { dragSpace, fitRow, fold, followCaptionFocus, watchRows, windowTitle } from '../ui/window-title.js';
+import { captionDivider, dragSpace, fitRow, fold, followCaptionFocus, watchRows, windowTitle } from '../ui/window-title.js';
 import { $app } from '../page-roots.js';
 import { h, svg } from '../dom.js';
 import { windowControlsOverlay } from '../env.js';
@@ -67,7 +68,7 @@ export const statusLine = (d) => {
 };
 
 // The same controls stay mounted when the system caption is turned on or off.
-export function topbar(account, { redraw = render, signedIn = false, first, title, back } = {}) {
+export function topbar(account, { redraw = render, signedIn = false, first, title, back, actions } = {}) {
   const lifetime = new AbortController();
   const { signal } = lifetime;
   const active = document.activeElement;
@@ -89,8 +90,9 @@ export function topbar(account, { redraw = render, signedIn = false, first, titl
   }, svg(ICONS.qr));
   const appearance = signedIn ? appearancePicker() : null;
   const language = languagePicker(redraw);
-  const controls = [backButton, first, qr, appearance?.el, language.el, account?.el];
-  const row = h('div', { class: 'title-row' }, brand, backButton, name, dragSpace(),
+  const actionSlot = actions && h('div', { class: 'caption-action-slot' });
+  const controls = [backButton, first, qr, appearance?.el, language.el, account?.el, actions?.el];
+  const row = h('div', { class: 'title-row' }, brand, captionDivider(), backButton, name, actionSlot, dragSpace(),
     h('div', { class: 'topbar-end' }, first, qr, appearance?.el, language.el, account?.el));
   const el = windowTitle(row, 'topbar');
   const accountName = account?.button.querySelector('.bar-name');
@@ -117,6 +119,10 @@ export function topbar(account, { redraw = render, signedIn = false, first, titl
         (hide) => fold(appearance?.el, hide),
         (hide) => fold(qr, hide),
       ] : []),
+      ...(actions ? [(outside) => {
+        const slot = outside ? actions.fallback : actionSlot;
+        if (actions.el.parentElement !== slot) moveChild(slot, actions.el);
+      }] : []),
       (hide) => fold(name, hide),
       (hide) => account?.button.toggleAttribute('data-icon-only', hide),
       (hide) => fold(word, hide),
@@ -144,6 +150,7 @@ export function topbar(account, { redraw = render, signedIn = false, first, titl
     }
     if (installed) fit();
     else {
+      if (actions && actions.el.parentElement !== actions.home) moveChild(actions.home, actions.el);
       for (const node of [language.el, appearance?.el, qr, name, word, terminalWord]) fold(node, false);
       account?.button.removeAttribute('data-icon-only');
       account?.refresh();
@@ -186,13 +193,19 @@ let headStuck;
 let headSize;
 
 // The signed-in page head sticks as one unit. A status line under the title scrolls with the body.
-export function pageHead(menu, title, { redraw = render, sub = null, first = null, ...options } = {}) {
+export function pageHead(menu, title, { redraw = render, sub = null, first = null, back: parent, beside, end } = {}) {
   const mark = h('div', { 'aria-hidden': 'true' });
   const compact = headMark?.isConnected && headMark.getBoundingClientRect().top < 0;
-  const back = options.back === true ? ['list'] : options.back;
+  const back = parent === true ? ['list'] : parent;
+  const heading = title == null ? null : pageHeading(title, { onBack: back ? () => backTo(...back) : null, beside, end });
+  const headingRow = heading?.firstElementChild;
+  const companions = headingRow && [...headingRow.children].slice(1);
+  const actions = companions?.length ? {
+    el: h('div', { class: 'page-heading-actions' }, companions), home: headingRow, fallback: sub ?? headingRow,
+  } : null;
+  if (actions) headingRow.append(actions.el);
   const head = h('div', { class: compact ? 'page-head stuck' : 'page-head' },
-    topbar(menu, { redraw, signedIn: true, first, title: title ?? t('nav.myComputers'), back }),
-    title == null ? null : pageHeading(title, { ...options, onBack: back ? () => backTo(...back) : null }));
+    topbar(menu, { redraw, signedIn: true, first, title: title ?? t('nav.myComputers'), back, actions }), heading);
   headStuck ??= new IntersectionObserver((entries) => {
     for (const entry of entries) {
       entry.target.nextElementSibling?.classList.toggle('stuck', !entry.isIntersecting && entry.boundingClientRect.top < 0);

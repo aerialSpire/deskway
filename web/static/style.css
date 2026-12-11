@@ -83,15 +83,16 @@ html[data-own-launch] #own-launch {
 :is(.caption-drag, .terminal-tool[data-layout="portrait"][data-tab-style="window"] .page-bar) :is(button, input, .dropdown, .tab-rail, [role="menu"]) {
   -webkit-app-region: no-drag; app-region: no-drag;
 }
-.caption-space, .shell-caption-line { display: none; }
+.caption-space, .caption-divider, .shell-caption-line { display: none; }
 [data-folded] { display: none !important; }
 .caption-drag .caption-space { display: block; flex: 1 0 40px; align-self: stretch; }
+.caption-drag .caption-divider { display: block; width: 1px; height: var(--s4); margin-inline: var(--s1); background: var(--line); }
 /* The spectrum of the pane dividers flows along the view's top edge, below the system buttons. Its light
    rises and ends before the strip the browser draws. Only transforms move, so it costs no repaint. */
 .window-caption:not([data-mac], [data-mac] *) > .shell-caption-line {
   --caption-period: 420px;
   position: absolute; display: block; pointer-events: none; inset-inline-end: 0;
-  inset-block: var(--caption-bottom) 1px;
+  inset-block: max(var(--caption-bottom), calc(var(--caption-size) - 2 * var(--s1))) 1px;
   width: min(100%, calc(var(--caption-end) + 300px));
   mask: linear-gradient(to right, transparent, color-mix(in srgb, var(--shell-black) 8%, transparent) 12%, color-mix(in srgb, var(--shell-black) 45%, transparent) 32%, var(--shell-black) 56%, var(--shell-black) 84%, color-mix(in srgb, var(--shell-black) 40%, transparent) 94%, transparent);
 }
@@ -139,22 +140,32 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 }
 .caption-drag .title-row > *, .title-row.caption-drag > * { flex: none; }
 .caption-drag .title-row > .caption-space, .title-row.caption-drag > .caption-space { flex: 1 0 40px; }
+.topbar.window-caption .title-row .btn { font-size: var(--fs-caption); }
 .topbar:not(.window-caption) :is(.caption-back, .caption-page-name) { display: none; }
 .topbar.window-caption .topbar-end { display: contents; }
 .topbar.window-caption .topbar-end > * { flex: none; }
 .topbar.window-caption .terminal-tool-entry { order: -1; }
-.topbar.window-caption .title-row > :is(.brand, .caption-back, .caption-page-name) { order: -2; }
-.topbar.window-caption .brand { font-size: var(--fs-body); margin-inline-end: var(--s1); }
+.topbar.window-caption .title-row > :is(.brand, .caption-divider, .caption-back, .caption-page-name, .caption-action-slot) { order: -2; }
+.topbar .caption-divider:not(:has(~ :is(.caption-back, .caption-page-name:not([data-folded])))) { display: none; }
+.topbar.window-caption .brand { font-size: var(--fs-small); }
 .topbar.window-caption .caption-back { max-inline-size: min(24vw, 15em); }
 .topbar.window-caption .caption-back[data-short-name] { flex: 0 1 auto; min-width: 0; }
 .caption-back > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .caption-back > svg { width: var(--s2); height: var(--s3); flex: none; }
-.caption-page-name { max-inline-size: 16em; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-small); padding-inline: var(--s2); }
+.caption-page-name { overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-small); padding-inline: var(--s2); }
+.page[data-page="detail"] .caption-page-name { max-inline-size: 16em; }
 .topbar.window-caption .name-btn .bar-name { max-inline-size: 14em; }
 .page:has(.window-caption) .page-head { position: static; padding-block: 0; border: 0; box-shadow: none; }
 .page:has(.window-caption) .heading { margin: 0; }
-.page:has(.window-caption) .heading:not(:has(.heading-end, .heading-row > :nth-child(2))) { height: 0; }
+.page:has(.window-caption) .heading:not(:has(.heading-row > :nth-child(2))) { height: 0; }
+.page:has(.window-caption) .heading-row { align-items: center; }
 .page:has(.window-caption) h1 .title-back { visibility: hidden; }
+.caption-action-slot:empty { display: none; }
+.heading-row > .page-heading-actions { display: contents; }
+.page-heading-actions { display: flex; flex: none; align-items: center; gap: var(--s1); }
+.computer-status:has(> .page-heading-actions) { display: flex; align-items: center; gap: var(--s2); }
+.computer-status:has(> .page-heading-actions) > .status { min-width: 0; overflow-wrap: anywhere; }
+.computer-status > .page-heading-actions { margin-inline-start: auto; }
 
 /* ---- Pages: a top bar, the title, the content, top aligned ---- */
 #app { --page-width: 1280px; }
@@ -660,9 +671,11 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .session[data-window-title] { background: var(--frame); }
 .session[data-window-title] > :is(.stage, .files-surface) { margin: 0 1px 1px; border-radius: var(--r-box); width: auto; }
 .session[data-window-title] .toolbar {
+  --tool-name-icon-width: calc(var(--s4) + var(--s1));
   position: relative; top: auto; left: auto; transform: none; transition: none; visibility: visible;
   width: auto; max-width: none; padding: 0; border: 0; border-radius: 0; background: var(--frame); box-shadow: none;
 }
+.toolbar > .window-caption { position: relative; }
 .session[data-window-title] .tool-second { padding-inline: var(--s3) var(--s2); min-height: calc(var(--h-compact) + 2 * var(--s1)); }
 .session[data-window-title] .tool.end { --btn-face: var(--frame); }
 .session:not([data-window-title]) :is(.tool-name > svg, .tool-latency) { display: none; }
@@ -672,10 +685,11 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .tool-more { position: relative; }
 .tool-more > .dot { position: absolute; inset: var(--s1) var(--s1) auto auto; }
 .tool-marks { display: inline-flex; align-items: center; gap: var(--s1); margin-inline-start: auto; }
-.tool-ai-caption { white-space: nowrap; }
-.tool-ai-caption > span:last-child { margin-inline-start: calc(-1 * var(--s1)); }
+.tool-ai-caption { gap: var(--s1); }
+.tool-ai-caption:has(> [data-folded]) { padding-inline: 0; background: transparent; }
 .tool-latency { font-variant-numeric: tabular-nums; }
 .tool[data-dot-only] { min-width: var(--s5); --btn-pad: var(--s1); }
+.caption-divider:has(+ [data-dot-only]) { display: none; }
 
 /* Rows stay on one line while the toolbar measures which controls fit. */
 .tool-main { display: flex; align-items: center; gap: var(--s1); min-width: 0; }
@@ -689,7 +703,11 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .tool { min-width: var(--btn-h); white-space: nowrap; }
 .tool-name { flex: none; height: var(--btn-h); display: inline-flex; align-items: center; gap: var(--s1); padding-inline: var(--s1); font-size: var(--fs-small); font-weight: 400; white-space: nowrap; }
 .tool-name > svg { flex: none; width: var(--s4); height: var(--s4); }
-.tool-main > .tool-name[data-short-name] { flex: 0 1 auto; min-width: 0; }
+.tool-main > .tool-name[data-short-name] { flex: 0 1 auto; min-width: calc(var(--tool-name-min) + 2 * var(--s1) + var(--tool-name-icon-width, 0px)); }
+.tool-name[data-short-name] > .tool-name-text { min-width: var(--tool-name-min); }
+.tool-name-measure { position: absolute; visibility: hidden; }
+.window-caption .tool-main:has(.tool-name[data-short-name]) { gap: calc(var(--s1) / 2); }
+.window-caption .tool-main:has(.tool-name[data-short-name]) .tool-more { min-width: 0; width: var(--h-mini); }
 .tool-name-text { min-width: 0; max-width: 16em; overflow: hidden; text-overflow: ellipsis; }
 .tool-main > :not(.tool-name, .caption-space) { flex: none; }
 .tool-count { margin-left: var(--s1); font-size: var(--fs-caption); opacity: .7; font-variant-numeric: tabular-nums; }
@@ -700,7 +718,13 @@ body:has(.topbar.window-caption) { background: var(--frame); }
   border-radius: var(--r-box); background: var(--accent); color: var(--on-accent); font-size: var(--fs-caption); line-height: var(--lh-tight); text-align: center;
 }
 .session:not([data-window-title]) .toolbar.stacked { width: calc(100vw - var(--s3)); }
-.session:not([data-window-title]) .tool-second { margin-block-start: var(--s1); --btn-pad: var(--s2); --btn-fs: var(--fs-mini); }
+.session:not([data-window-title]) .tool-main > .caption-space { display: block; flex: 1 0 0; }
+.session:not([data-window-title]) .tool-second {
+  margin-block-start: var(--s1); gap: calc(var(--s1) / 2); --btn-pad: var(--s1); --btn-fs: var(--fs-mini);
+}
+.session:not([data-window-title]) .tool-second > .tool { flex: 1 0 auto; min-width: var(--h-compact); }
+.session:not([data-window-title]) .tool-second .tool { gap: var(--s1); }
+.session:not([data-window-title]) .tool-second .tool-more { width: var(--h-compact); min-width: 0; }
 
 /* Floating panels share the toolbar measurement with the session stack. */
 .panels {
