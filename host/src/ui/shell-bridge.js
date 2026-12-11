@@ -22,7 +22,7 @@ export function shellBridge({ send, onStatus }) {
       loading.find((terminal) => terminal.attachReady)?.attach();
     });
   }
-  const held = (wire) => busy(rows?.find((row) => row.wire === wire));
+  const rowOf = (wire) => rows?.find((row) => row.wire === wire);
 
   function connect(terminal) {
     const id = ++serial;
@@ -95,7 +95,7 @@ export function shellBridge({ send, onStatus }) {
     get epoch() { return epoch; },
     get locked() { return locked; },
     onChange(notify) { changed = notify; },
-    open(options) { return new BridgeTerminal({ connect, scheduleReplay, held }, options); },
+    open(options) { return new BridgeTerminal({ connect, scheduleReplay, rowOf }, options); },
     control,
   };
 }
@@ -107,7 +107,7 @@ class BridgeTerminal {
   }
 
   on(events) { this.events = events; }
-  get target() { return this.wire; }
+  get number() { return this.channel?.number ?? this.rowOf(this.wire)?.number; }
   get attached() { return this.channel?.attached; }
   get running() { return this.channel?.running; }
   get replaying() { return this.channel?.phase === 'opening' || (this.attached && !this.channel.drawn); }
@@ -116,7 +116,7 @@ class BridgeTerminal {
     if (this.attachReady) return 'preparing';
     if (this.channel?.phase === 'done') return;
     if (!this.channel || this.channel.phase === 'ready') {
-      if (this.held(this.wire)) return;
+      if (busy(this.rowOf(this.wire))) return;
       return this.channel?.openingPhase ?? 'preparing';
     }
     return this.channel.openingPhase;

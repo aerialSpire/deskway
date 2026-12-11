@@ -326,8 +326,11 @@ floating controls open Settings, Search, Filter and Activity. A dot marks waitin
 The terminal fills the page, and its title floats over the emulator. It slides away after the
 same delay as the session toolbar and leaves the shared grey reveal tab. The title opens a
 two-column overview with a page per group and a preview from each open terminal's buffer. The
-terminal switcher sits above the keyboard bar and is hidden while the keyboard is open. Files
-covers the page and Settings scrolls in one column. All controls respect the safe areas and
+title bar's switcher sits beside the terminal actions. Its outlined capsule stacks up to four
+round program icons. The current terminal sits first and carries the status badge. The menu
+lists terminals on this computer by recent selection, with the rest in home list order. It
+shows each display number and keeps New terminal at the bottom while the list scrolls.
+Files covers the page and Settings scrolls in one column. All controls respect the safe areas and
 the space left by the system keyboard.
 
 The globe on a browser top bar opens the language menu. In a narrow installed window, find Language in the account menu. Its accessible name includes the

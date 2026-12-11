@@ -74,12 +74,12 @@ export function terminalAppIcon() {
   } };
 }
 
-// Up to three overlapping icons, for a tab or the panes a zoom hides. `entries` are { program, tone }.
-export function terminalIconStack() {
+// Overlapping program icons. `entries` are { program, tone }.
+export function terminalIconStack({ max = 3 } = {}) {
   const el = h('span', { class: 'tab-icons', 'aria-hidden': 'true' });
   const icons = [];
   return { el, update(entries) {
-    const shown = entries.slice(0, 3);
+    const shown = entries.slice(0, max);
     while (icons.length < shown.length) {
       const icon = terminalAppIcon();
       icon.el.classList.add('tab-icon-tile');

@@ -19,7 +19,7 @@ export class TerminalView extends TouchTerminal {
       canUsePaths: () => this.attachment.attached && s.workspace?.canBrowse,
       usePath: (action, path) => s.workspace.terminalFiles.useTerminalPath(action, this.selection, path),
       programCopy: { live: () => this.attachment.running,
-        copy: (text) => s.workspace?.terminalFiles.terminalClipboard(this.selection, text) },
+        copy: (text) => s.workspace?.terminalFiles.terminalClipboard(this.attachment.number, text) },
       note: (...args) => s.note(...args), saveFont: (size) => store.set('deskway.terminalTextSize', String(size)),
       beforeSearch: () => s.toolbar.hide(), closePanel: () => s.toolbar.closePanel(),
       mounted: () => this.setRevealPhase('pending'),

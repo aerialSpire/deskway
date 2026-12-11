@@ -994,7 +994,7 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .terminal-portrait-computer > .workspace-access[hidden] { display: none; }
 .terminal-portrait-computer .workspace-access-body { max-height: none; overflow: visible; }
 
-.terminal-portrait-controls, .terminal-portrait-tray {
+.terminal-portrait-controls {
   /* The same margin at the sides and below; the home indicator only needs part of its inset. */
   position: absolute; z-index: 5; inset: auto max(var(--s4), env(safe-area-inset-right))
     max(var(--s4), env(safe-area-inset-bottom) - var(--s3)) max(var(--s4), env(safe-area-inset-left));
@@ -1029,15 +1029,17 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .terminal-portrait-identity :is(bdi, small) { display: block; }
 .terminal-portrait-identity small { color: var(--quiet); font-size: var(--fs-caption); }
 .terminal-portrait-identity small > svg { width: var(--s3); height: var(--s3); margin-inline-end: var(--s1); vertical-align: middle; }
-/* What a pane says about its connection stands above the tray. */
-.terminal-tool[data-portrait-view="terminal"]:not([data-keyboard-open]) .shell-away { padding-block-end: calc(var(--h-control) + 3 * var(--s2)); }
-.terminal-portrait-tray { justify-content: center; inset-block-end: calc(var(--tool-keyboard-room, 0px) + var(--s2)); }
-.terminal-portrait-tray .terminal-portrait-pill {
-  --btn-text: var(--dark-ink); background: var(--dark-solid); box-shadow: var(--shadow-terminal-pop);
+.terminal-portrait-title > .dropdown { flex: none; }
+.terminal-portrait-switch {
+  --tab-icon-step: calc(var(--h-mini) / 2 + 2px);
+  --btn-pad: calc((var(--h-control) - var(--h-mini)) / 2 - 1px);
+  max-inline-size: calc(var(--h-control) + 3 * var(--tab-icon-step));
 }
-.terminal-portrait-open-strip { min-width: 0; overflow: auto; scrollbar-width: none; }
-.terminal-portrait-open-strip .sidebar-app-icon { --row-fill: var(--dark-solid); }
-.terminal-tool[data-keyboard-open] .terminal-portrait-tray { display: none; }
+.terminal-portrait-switch .tab-icons > .tab-icon-tile { border-radius: 50%; }
+.terminal-portrait-switch-menu > .menu-item > span:not(.sidebar-app-icon) { flex: 1; min-width: 0; }
+.terminal-portrait-switch-footer { position: sticky; bottom: 0; z-index: 1; display: flow-root; background: var(--surface); }
+.terminal-portrait-switch-footer > .menu-item { display: flex; align-items: center; gap: var(--s3); }
+.terminal-portrait-switch-footer > .menu-item > svg { flex: none; width: var(--s4); height: var(--s4); }
 
 .terminal-tool[data-layout="portrait"] .shell-files {
   position: absolute; z-index: 20; inset: 0; margin: 0; border: 0; border-radius: 0; --shell-card-base-fill: var(--surface); --shadow-shell-card: none;
@@ -1068,7 +1070,10 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 }
 .terminal-tool[data-tab-style="window"] .terminal-portrait-identity small { font-size: var(--fs-mini); }
 .terminal-tool[data-tab-style="window"] .terminal-portrait-identity small > svg { vertical-align: top; }
-.terminal-tool[data-tab-style="window"] .terminal-portrait-title > .dropdown { margin-inline-start: auto; }
+.terminal-tool[data-tab-style="window"] .terminal-portrait-title > .dropdown:nth-child(3) { margin-inline-start: auto; }
+@media (max-width: 400px) {
+  .terminal-tool[data-tab-style="window"] .terminal-portrait-identity > .sidebar-app-icon { display: none; }
+}
 .terminal-tool[data-layout="portrait"][data-tab-style="window"] > .toolbar-tab { top: var(--caption-bottom); }
 .terminal-tool[data-portrait-view="terminal"][data-tab-style="window"] #panes { margin-block-start: var(--caption-bottom); }
 .terminal-tool[data-portrait-view="terminal"][data-tab-style="window"]:has(> .terminal-portrait-title.shown) .pane-terminal-notes {

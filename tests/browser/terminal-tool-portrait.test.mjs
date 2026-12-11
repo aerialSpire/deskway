@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LANGS, lit, WEB_TEXTS } from '../e2e/harness.mjs';
-import { launch, capture, activate, clickSteady, visible } from './harness.mjs';
+import { launch, capture, activate, clickSteady, visible, emulateTitleBar, insets } from './harness.mjs';
 
 test('portrait home retries a computer whose workspace slots were full', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
@@ -96,19 +96,19 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   await page.until('!document.querySelector(".terminal-tool").hasAttribute("data-keyboard-open")', 'Back hides keyboard');
 
   await activate(page, '.terminal-tool > .toolbar-tab');
-  await activate(page, '.terminal-portrait-title [aria-haspopup="menu"]');
+  await activate(page, '.terminal-portrait-title [aria-label="Terminal actions"]');
   await page.until(visible('.terminal-portrait-title .menu:not([hidden])'), 'terminal menu');
   await capture(page, 'portrait-terminal-menu');
   await page.eval('history.back()');
   await page.until('!document.querySelector(".terminal-portrait-title .menu:not([hidden])")', 'Back hides menu');
-  await activate(page, '.terminal-portrait-title [aria-haspopup="menu"]');
+  await activate(page, '.terminal-portrait-title [aria-label="Terminal actions"]');
   await page.clickText('.terminal-portrait-title .menu-item', 'View files');
   await page.until(visible('.shell-files:not([hidden]) .files-surface'), 'full-screen files');
   await capture(page, 'portrait-files');
   await page.eval('history.back()');
   await page.until('!document.querySelector(".shell-files:not([hidden])")', 'Back hides files');
   await activate(page, '.terminal-tool > .toolbar-tab');
-  await activate(page, '.terminal-portrait-title [aria-haspopup="menu"]');
+  await activate(page, '.terminal-portrait-title [aria-label="Terminal actions"]');
   await page.clickText('.terminal-portrait-title .menu-item', 'Search', { exact: true });
   assert.equal(await page.eval('document.activeElement.matches(".pane .terminal-search input")'), true);
   assert.equal(await page.eval('document.querySelector(".terminal-portrait-title").classList.contains("shown")'), false);
@@ -234,12 +234,12 @@ test('portrait shows a taken terminal, takes it, and ends it after confirmation'
   await page.until('controllerShell.events.some(([, event]) => event.t === "open" && event.take && event.holder_rev === 7)', 'take sends the holder revision');
   await page.until(visible('.pane.focused .xterm'), 'taken terminal opens');
   await activate(page, '.terminal-tool > .toolbar-tab');
-  await activate(page, '.terminal-portrait-title [aria-haspopup="menu"]');
+  await activate(page, '.terminal-portrait-title [aria-label="Terminal actions"]');
   await page.clickText('.terminal-portrait-title .menu-item', 'End terminal');
   assert.equal(await page.eval(visible('#confirm[open] #confirm-action.danger')), true);
   await activate(page, '#confirm-cancel');
   assert.equal(await page.eval('controllerShell.events.some(([, event]) => event.t === "end-terminal")'), false);
-  await activate(page, '.terminal-portrait-title [aria-haspopup="menu"]');
+  await activate(page, '.terminal-portrait-title [aria-label="Terminal actions"]');
   await page.clickText('.terminal-portrait-title .menu-item', 'End terminal');
   await page.clickText('#confirm-action', 'End terminal');
   await page.until('controllerShell.events.some(([, event]) => event.t === "end-terminal" && event.id === 1)', 'end reaches the host');
@@ -262,6 +262,122 @@ test('taking a terminal shows how opening goes before the computer answers', { t
     assert.deepEqual(await state(), [true, true], 'the confirmation leads straight to the opening notice');
     await page.eval('controllerShell.list("first")');
     assert.deepEqual(await state(), [true, true], 'an older list does not bring the question back');
+  }
+});
+
+test('the portrait switcher orders terminals by selection and opens a terminal in the current group', { timeout: 60000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  const title = '.terminal-portrait-title';
+  const button = '.terminal-portrait-switch';
+  const menu = '.terminal-portrait-switch-menu';
+  const iconNames = `[...document.querySelectorAll(${lit(button + ' .tab-icon-tile')})].map((icon) =>
+    icon.querySelector('img') ? 'claude' : icon.querySelector('.sidebar-app-mark') ? 'codex' : 'shell')`;
+  const checked = `document.querySelector(${lit(menu + ' [aria-checked=true] bdi')})?.textContent`;
+  const names = () => page.eval(`[...document.querySelectorAll(${lit(menu + ' [role=menuitemradio]')})]
+    .map((item) => [item.querySelector('bdi').textContent, item.querySelector('.menu-hint').textContent,
+      !!item.querySelector('.sidebar-badge')])`);
+  const ready = async (name) => {
+    await page.until(`document.querySelector('.terminal-portrait-identity bdi')?.textContent === ${lit(name)}`, name + ' in title');
+    if (!await page.eval(visible(title + '.shown'))) await activate(page, '.terminal-tool > .toolbar-tab');
+  };
+  const open = async (name, order, icons) => {
+    await ready(name);
+    assert.deepEqual(await page.eval(iconNames), icons);
+    assert.equal(await page.eval(`[...document.querySelectorAll(${lit(button + ' .sidebar-badge')})]
+      .filter((badge) => getComputedStyle(badge).display !== 'none').length`), 1);
+    await activate(page, button);
+    assert.deepEqual(await names(), order.map(([name, number]) => [name, '#' + number, true]));
+    assert.equal(await page.eval(checked), name);
+  };
+  await page.metrics(390, 844, true);
+  await loadTerminalTool('en', { portrait: true, example: 'switcher' });
+  await page.until("document.querySelectorAll('.terminal-portrait-row').length === 6", 'five terminals here and one elsewhere');
+  assert.equal(await page.clickText('.terminal-portrait-row .list-row', 'Build'), true);
+  const build = ['Build', 2], run = ['Run tests', 1], review = ['Review', 4], deploy = ['Deploy', 12], monitor = ['Monitor', 6];
+  await open('Build', [build, run, review, deploy, monitor], ['claude', 'codex', 'codex', 'shell']);
+  await page.eval(`new Promise((resolve) => setTimeout(resolve, 1650))`);
+  assert.equal(await page.eval(visible(title + '.shown')), true);
+  await page.eval('history.back()');
+  await page.until(`!document.querySelector(${lit(menu + ':not([hidden])')})`, 'Back closes the switcher');
+  assert.equal(await page.eval(visible('[data-portrait-view=terminal]')), true);
+
+  await activate(page, button);
+  assert.equal(await page.clickText(menu + ' .menu-item', 'Monitor'), true);
+  await open('Monitor', [monitor, build, run, review, deploy], ['claude', 'claude', 'codex', 'codex']);
+  assert.equal(await page.clickText(menu + ' .menu-item', 'Run tests'), true);
+  await open('Run tests', [run, monitor, build, review, deploy], ['codex', 'claude', 'claude', 'codex']);
+  assert.equal(await page.eval(`document.querySelector(${lit(menu + ' .terminal-portrait-switch-footer > :first-child')}).className`), 'menu-sep');
+  await page.metrics(390, 280, true);
+  await page.until(`(() => {
+    const list = document.querySelector(${lit(menu)});
+    return list.scrollHeight > list.clientHeight;
+  })()`, 'switcher scrolls in the reduced viewport');
+  const footerTop = `document.querySelector(${lit(menu + ' .terminal-portrait-switch-footer')}).getBoundingClientRect().top`;
+  const position = await page.eval(footerTop);
+  await page.eval(`document.querySelector(${lit(menu)}).scrollTop = 20`);
+  assert.ok(Math.abs(await page.eval(footerTop) - position) <= 1, 'footer stays visible while the list scrolls');
+  await page.metrics(390, 844, true);
+  assert.equal(await page.clickText(menu + ' .menu-item', 'New terminal'), true);
+  await ready('New shell');
+  const request = await page.eval("controllerShell.events.findLast(([, event]) => event.t === 'open' && event.new)");
+  assert.equal(request[0], 'first');
+  assert.equal(request[1].group, 'deskway');
+  await activate(page, button);
+  await page.eval(`controllerShell.online(${lit('first')}, false)`);
+  await page.until(visible(menu + ' .terminal-portrait-switch-footer button:disabled'), 'New terminal unavailable while offline');
+  await page.eval('history.back()');
+  await page.until(`!document.querySelector(${lit(menu + ':not([hidden])')})`, 'switcher closed');
+  await page.eval('history.back()');
+  await page.until(visible('[data-portrait-view=home]'), 'Back returns home');
+  assert.equal(await page.clickText('.terminal-portrait-row .list-row', 'Check logs'), true);
+  await ready('Check logs');
+  assert.deepEqual(await page.eval(iconNames), ['shell']);
+  assert.equal(await page.eval(`(() => {
+    const { width, height } = document.querySelector(${lit(button)}).getBoundingClientRect();
+    return width === height;
+  })()`), true, 'one terminal has a circular switcher');
+  assert.deepEqual(page.errors, []);
+});
+
+test('the portrait switcher fits the browser and installed title bars at 360 px', { timeout: 90000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  for (const lang of LANGS) for (const installed of [false, true]) {
+    const context = lang + (installed ? ' installed' : ' browser');
+    await page.metrics(360, 640, true);
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    const clear = await emulateTitleBar(page, { overlay: installed });
+    try { await loadTerminalTool(lang, { portrait: true, example: 'switcher' }); }
+    finally { await clear(); }
+    if (installed) await insets(page, { right: 144, height: 32 });
+    await page.until(visible('.terminal-portrait-row'), context + ' home');
+    assert.equal(await page.clickText('.terminal-portrait-row .list-row', 'Build'), true);
+    await page.until(visible('.terminal-portrait-title.shown .terminal-portrait-switch .tab-icon-tile:nth-child(4)'), context + ' stack');
+    await page.eval('document.fonts.ready.then(() => true)');
+    const geometry = await page.eval(`(() => {
+      const button = document.querySelector('.terminal-portrait-switch');
+      const title = document.querySelector('.terminal-portrait-identity bdi');
+      const actions = button.parentElement.nextElementSibling.querySelector('button');
+      const stack = [...button.querySelectorAll('.tab-icon-tile')];
+      const box = button.getBoundingClientRect();
+      const rects = stack.map((tile) => tile.getBoundingClientRect());
+      const art = stack.map((tile) => tile.firstElementChild.getBoundingClientRect());
+      const exposed = art.slice(1).map((rect, i) => (rect.right - Math.max(rect.left, rects[i].right)) / rect.width);
+      return { label: button.ariaLabel, height: box.height, width: box.width,
+        capsule: parseFloat(getComputedStyle(button).borderRadius) >= box.height / 2 && getComputedStyle(button).borderTopWidth === '1px',
+        circles: stack.every((tile) => getComputedStyle(tile).borderRadius === '50%'),
+        exposed, inside: box.left >= title.getBoundingClientRect().right && box.right <= actions.getBoundingClientRect().left
+          && actions.getBoundingClientRect().right <= innerWidth - ${lit(installed ? 144 : 0)},
+        readable: title.clientWidth >= title.scrollWidth && title.clientWidth > 0,
+        nextToActions: button.parentElement.nextElementSibling.contains(actions) };
+    })()`);
+    const height = installed ? 32 : 44;
+    assert.equal(geometry.label, WEB_TEXTS[lang]['terminal.portrait.switchTerminal'], context);
+    assert.equal(geometry.height, height, context);
+    assert.equal(geometry.width, height + 42, context);
+    assert.equal(geometry.capsule && geometry.circles && geometry.inside && geometry.readable && geometry.nextToActions, true,
+      `${context} ${JSON.stringify(geometry)}`);
+    assert.ok(geometry.exposed.every((fraction) => fraction >= .5), `${context} ${geometry.exposed}`);
+    assert.deepEqual(page.errors, []);
   }
 });
 
@@ -333,7 +449,7 @@ test('portrait keeps group folding and shows terminal and computer states', { ti
   await page.until(visible('.terminal-portrait-row .menu:not([hidden])'), 'held press opens row menu');
   await page.eval('document.dispatchEvent(new PointerEvent("pointerup", { pointerId: 3 }))');
   const group = { id: 'ws:logs', name: 'Logs folder', kind: 'workspace' };
-  const moved = { id: 1, title: 'Check logs', name: '', since: 30, group: group.id, workspace_group: group.id, cwd: '/work/logs', attached: false };
+  const moved = { id: 1, number: 1, title: 'Check logs', name: '', since: 30, group: group.id, workspace_group: group.id, cwd: '/work/logs', attached: false };
   await page.eval(`window.moving = document.querySelector('.terminal-portrait-row:has(.menu:popover-open)');
     controllerShell.list('second', ${lit({ groups: [group], rows: [moved] })});`);
   await page.until("moving.closest('section')?.querySelector('.terminal-portrait-group').textContent.includes('Logs folder')", 'row moved to its reported folder');

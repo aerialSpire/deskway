@@ -173,6 +173,7 @@ test('terminal switch progress clears at reveal only for the visible terminal', 
     const { s, terminal, connect, makeChannel } = setup('terminal');
     const first = connect();
     const next = makeChannel();
+    s.control.rows = [{ id: 9, number: 2 }];
     s.connection = { pc: { createDataChannel: () => next.channel } };
     first.receive({ t: 'opened', id: 7, number: 7 });
     terminal.select(9);

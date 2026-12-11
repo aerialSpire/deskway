@@ -175,6 +175,15 @@ test('number shortcuts select the matching terminal on the Shell and controller'
       finally { await clear(); }
       await page.until("document.querySelectorAll('#group-sidebar [data-group-terminal]').length === 6", 'both computers listed');
       assert.equal(await page.eval(number), undefined);
+      await activate(page, '.shell-computer-picker');
+      assert.equal(await page.clickText('.shell-picker-computer', 'build-box'), true);
+      await press(1, false);
+      await page.until("document.querySelector('.pane.focused .pane-computer')?.textContent === 'build-box'", 'picker computer used without focus');
+      await activate(page, '#tabs .tab-close');
+      await page.until(`${number} === undefined`, 'workspace has no focused terminal');
+      await activate(page, '.shell-computer-picker');
+      assert.equal(await page.clickText('.shell-computer-picker + .menu .menu-item', 'All computers'), true);
+      await page.eval('controllerShell.events.length = 0');
     }
     for (const [digit, expected] of steps) {
       await press(digit, surface === 'Shell');
@@ -546,7 +555,7 @@ test('installed portrait headers drag within the Windows and Mac title bar areas
     await activate(page, '.terminal-portrait-identity');
     await checkHeader('.terminal-portrait-overview > header');
     await activate(page, '.terminal-portrait-overview .terminal-portrait-back');
-    await activate(page, terminal + ' [aria-haspopup="menu"]');
+    await activate(page, terminal + ' [aria-label="Terminal actions"]');
     assert.equal(await page.clickText(terminal + ' .menu-item', 'View files'), true);
     await checkHeader('.shell-files > header');
     await activate(page, '.shell-files > header button');

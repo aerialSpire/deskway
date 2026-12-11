@@ -364,12 +364,12 @@ test('list switching shows progress immediately and rows stay in their folder se
   const button = '[data-session-view]';
   const open = (id) => `fixture.launchFrames.some(({ message }) => message.t === 'open' && message.id === ${lit(id)})`;
   const receive = (message) => page.eval(`fixture.launchTerminalMessage(${lit(message)})`);
-  const received = (id) => receive({ t: 'opened', id, number: id, replay: 0 });
-  await page.eval(`fixture.launchFromDetail(${lit([{ id: 2 }, { id: 7 }])})`);
+  const received = (id, number) => receive({ t: 'opened', id, number, replay: 0 });
+  await page.eval(`fixture.launchFromDetail(${lit([{ id: 2, number: 2 }, { id: 7, number: 3 }])})`);
   await page.until(`document.querySelectorAll(${lit(row)}).length === 2`, 'initial terminal chooser');
   await page.eval(`document.querySelector(${lit(row + ' > button')}).click()`);
   await page.until(open(2), 'terminal 2 opening');
-  await received(2);
+  await received(2, 2);
   await page.until('fixture.launchSession.workspace.terminal.controlsReady', 'terminal 2 rendered');
 
   await page.eval(`document.querySelector(${lit(button)}).click();
@@ -378,8 +378,8 @@ test('list switching shows progress immediately and rows stay in their folder se
   assert.equal(await page.eval(open(7)), false);
   await receive({ t: 'released' });
   await page.until(open(7), 'terminal 7 opening');
-  assert.equal(await page.eval("document.querySelector('.terminal-opening-body > span')?.textContent"), tText('terminal.openNumbered', { id: 7 }));
-  await received(7);
+  assert.equal(await page.eval("document.querySelector('.terminal-opening-body > span')?.textContent"), tText('terminal.openNumbered', { id: 3 }));
+  await received(7, 3);
   await page.until('fixture.launchSession.workspace.terminal.controlsReady', 'terminal 7 rendered');
 
   await page.eval("fixture.launchSession.showView('desktop')");

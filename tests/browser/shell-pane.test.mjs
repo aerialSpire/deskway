@@ -117,7 +117,7 @@ test('host terminal IME stays at the settled cursor during output and follows af
   })()`);
   await page.eval(`terminalConnected(${lit(link)})`);
   for (const type of ['bound', 'attach-ready', 'opened']) {
-    await page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify({ t: type, id: 1 }))})`);
+    await page.eval(`terminalMessage(${lit(link)}, false, ${lit(lit({ t: type, id: 1, ...(type !== 'attach-ready' && { number: 1 }) }))})`);
   }
   await page.until(`document.activeElement.matches(${lit(hostTerminalTyping)})`, 'focused host terminal');
   const positions = await page.eval(`(async () => {

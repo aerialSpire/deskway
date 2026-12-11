@@ -647,7 +647,7 @@ test('Native Shell tab layout', { timeout: 90000 }, async (t) => {
       await page.eval(how);
       const link = await openLink();
       await connected(link);
-      await page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify({ t: 'bound', id, number: id }))})`);
+      await page.eval(`terminalMessage(${lit(link)}, false, ${lit(lit({ t: 'bound', id, number: id }))})`);
     };
     const status = (...ids) => page.eval(`setTerminalStatus(${lit(ids.map((id) => ({ id, here: true, attached: true, since: 1, name: 'x' })))}, false, ${lit('epoch')})`);
     const cardLayout = () => page.eval(`(() => {

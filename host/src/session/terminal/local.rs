@@ -361,7 +361,7 @@ mod tests {
         };
 
         send(serde_json::json!({"t": "bind", "id": id, "rows": 24, "cols": 80}));
-        assert_eq!(receive(), serde_json::json!({"t": "bound", "id": id}));
+        assert_eq!(receive(), serde_json::json!({"t": "bound", "id": id, "number": 1}));
         desk.detach(&attachment.key, Release::Explicit(Reason::Left));
         assert_eq!(receive(), serde_json::json!({"t": "attach-ready", "id": id}));
 

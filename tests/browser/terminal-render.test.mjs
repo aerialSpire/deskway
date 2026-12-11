@@ -133,7 +133,7 @@ test('terminal backgrounds match the screen token even when mounted off-document
     for (const [index, link] of links.entries()) {
       await page.eval(`terminalConnected(${lit(link)})`);
       for (const type of ['bound', 'attach-ready']) {
-        await reply(link, { t: type, id: rows[index].id });
+        await reply(link, { t: type, id: rows[index].id, ...(type === 'bound' && { number: rows[index].id }) });
       }
     }
     for (const [index, link] of links.entries()) {
@@ -1003,7 +1003,7 @@ test('Native Shell replay', { timeout: 90000 }, async (t) => {
     await page.eval(`setTerminalStatus([], false, 1)`);
     const link = await openLink();
     await connected(link);
-    await page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify({ t: 'opened', id: 1, number: 1, replay: 32, encoding: 'gzip' }))})`);
+    await page.eval(`terminalMessage(${lit(link)}, false, ${lit(lit({ t: 'opened', id: 1, number: 1, replay: 32, encoding: 'gzip' }))})`);
     assert.equal(await page.eval("document.querySelector('.terminal-pane-notice')?.firstChild.textContent"), 'Could not open the terminal');
     assert.deepEqual(await page.eval("[$('status').hidden, $('status').textContent]"), [true, '']);
     assert.ok(await page.eval(`bridge.some((m) => m.cmd === ${lit('disconnect')} && m.id === ${lit(link)})`));

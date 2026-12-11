@@ -61,7 +61,12 @@ The page owns its workspace links, saved panes, preferences and group folding. T
 The title bar or portrait home button and the Layout setting change that choice. It stays in
 the same window through resizing, reload and a trip to a computer. The landscape workspace and
 portrait pages share the links, live panes and input. Each terminal ID
-includes the computer and registry run. A group ID includes the computer and outlives the run. A lost connection keeps its pane and last rendered
+includes the computer and registry run. The registry gives each shell the smallest free
+positive display number at creation. Requests and saved panes use the wire ID. The Shell and
+controller tool use display numbers for keyboard selection through the sidebar's selection
+path. The portrait page owns recent selections for its title switcher. It lists terminals on
+the focused computer and uses home group order for terminals the window has yet to select.
+A group ID includes the computer and outlives the run. A lost connection keeps its pane and last rendered
 screen until the link returns. Putting a terminal back releases its attachment. The portrait
 overview reads open panes' emulator buffers and caches pictures of put-back panes while their
 terminal remains listed. The Files view uses the terminal's connection in

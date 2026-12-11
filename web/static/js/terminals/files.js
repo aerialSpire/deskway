@@ -66,7 +66,7 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
     files = new FilesView({ device: link.device, transfers, connected, hasCap: (cap) => link.channel?.caps?.has(cap) });
     const entry = { link, files, transfers };
     entry.offers = new TerminalOffers({ blocked: () => !connected(), files: () => files, device: link.device, stack, note: notify,
-      here: () => link.device.here,
+      here: () => link.device.here, numberFor: (wire) => link.channel.rows?.find(({ id }) => id === wire)?.number,
       openFiles: (path, options) => { const result = files.open(path, options); show(entry); return result; },
       visible: () => active === entry });
     views.set(link, entry);
@@ -154,7 +154,7 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
       const { signal } = entry.offers.scope;
       if (await ready(entry) && !signal.aborted) entry.offers.terminalSendOffer(message);
     },
-    clipboardOffer(link, wire, text) { view(link).offers.terminalClipboard(wire, text); },
+    clipboardOffer(link, number, text) { view(link).offers.terminalClipboard(number, text); },
     async usePath(row, action, path) {
       const entry = view(source.link(row.computer));
       const { signal } = entry.offers.scope;

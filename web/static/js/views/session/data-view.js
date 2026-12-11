@@ -56,7 +56,9 @@ export class DataView {
   get terminalFiles() {
     return this.terminalOffers ??= new TerminalOffers({ blocked: () => this.s.closed || this.workspaceBlocked,
       files: () => this.files, openFiles: (path, options) => this.openFiles(path, options), visible: () => this.filesVisible,
-      device: this.s.device, here: () => this.s.here, stack: this.s.stack, note: (message) => this.s.note(message) });
+      device: this.s.device, here: () => this.s.here, stack: this.s.stack, note: (message) => this.s.note(message),
+      numberFor: (wire) => this.terminal.attachment.wire === wire ? this.terminal.attachment.number
+        : this.s.control?.rows?.find(({ id }) => id === wire)?.number });
   }
   get access() { return this.s.control?.access ?? null; }
   get workspaceBlocked() { return this.access === null || !!this.access?.reason; }

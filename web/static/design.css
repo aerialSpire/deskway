@@ -418,7 +418,6 @@ button { cursor: pointer; }
 /* In a floating capsule: round, and filled when chosen. A dot only shows which page is open. */
 .btn.capsule { border-radius: var(--r-capsule); }
 .btn.capsule[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
-.btn.on-dark.capsule[aria-pressed="true"] { background: var(--dark-key); }
 .btn.text.page-dot { background: transparent; }
 /* An icon that answers with its colour alone: its whole size stays the target, without a block behind it. */
 .btn.icon.plain:is(:enabled, :enabled:active, [aria-expanded="true"]) { background: transparent; }
