@@ -9,7 +9,8 @@ import { bindLogin, currentRoots, LoginKeySaveError, revokeLogin, signInWithPass
 import { loginKeys, sameLogin } from '../login-keys.js';
 import { passwordCharacters } from '../host-key.js';
 import { passwordField } from '../ui/password-field.js';
-import { state, setDevices, setView, currentSession, endCurrentSession, restoreUpdatePlace } from '../state.js';
+import { state, setDevices, setView, currentSession, endCurrentSession, restoreUpdatePlace, observeDevices } from '../state.js';
+import { startComputers, stopComputers } from '../terminals/computers.js';
 import { finishClient } from '../client.js';
 import { closeDialogs } from '../views/page-dialogs.js';
 import { ownComputer, ownTerminals } from '../windows.js';
@@ -69,6 +70,7 @@ export async function start(expected) {
   clearInterval(bindingTimer);
   bindingTimer = setInterval(currentRoots, 2000);
   state.devicesLoaded = false;
+  startComputers(account, observeDevices);
   socket.connect();
   if (mcpRequest(location)) { setView('mcp-approval'); finishOwnLaunch(); return; }
   // The first device report takes over in an own window. Detail is drawn if that falls back.
@@ -93,6 +95,7 @@ export function showLogin(message) {
   if (session && ownComputer && singleWindowApp()) endCurrentSession(session);
   session?.leave();
   closeTerminals?.();
+  stopComputers();
   connections.endAll();
   state.me = null;
   setDevices([]);

@@ -1,20 +1,8 @@
-import { supportsUnified } from '../session/connection.js';
-
-// What the desk seat's offer refusals and takeover show, independent of the dialog layer.
-export function takeoverMessage(c, t) {
-  if (c.device && c.connecting) return { action: 'replace' };
-  if (c.device) return { action: 'takeover', title: t('force.deviceTitle'), text: t('force.deviceText'), go: t('force.deviceGo') };
-  return {
-    action: 'takeover',
-    title: t(c.connecting ? 'force.accountConnecting' : 'force.account', { name: c.name }),
-    text: t('force.accountText'),
-    go: t('force.accountGo'),
-  };
-}
+import { CAPS } from '../proto.js';
 
 export function workspaceActions(d, t) {
   const notice = d.online ? workspaceNotice(d.workspace_access, t) : undefined;
-  if (supportsUnified(d)) return { available: !!d.online, disabled: false };
+  if (d.caps?.includes(CAPS.DESK)) return { available: !!d.online, disabled: false };
   const available = !!d.online && (!notice || d.workspace_access === 'locked');
   return { notice, available, disabled: Boolean(notice) && d.workspace_access !== 'locked' };
 }
@@ -27,7 +15,7 @@ export function workspaceNotice(reason, t) {
   }
 }
 
-export function offerMessage({ reason, by, same, controller, established, cause, via }, { view, headless, t, time }) {
+export function offerMessage({ reason, established, cause, via }, { view, t }) {
   const endedText = (desktop) => t(view === 'terminal' ? 'terminal.ended' : view === 'files' ? 'files.ended' : desktop);
   switch (reason) {
     case 'failed':
@@ -43,13 +31,6 @@ export function offerMessage({ reason, by, same, controller, established, cause,
       // A server bye after establishment means the restarted computer no longer names the session.
       if (via === 'bye' && established) return { action: 'reconnect', title: t('session.restartedTitle'), text: endedText('session.restartedText') };
       return { title: t('session.endedTitle'), text: endedText('session.endedText') };
-    case 'busy': return takeoverMessage(controller ?? { name: t('session.someone') }, t);
-    case 'taken':
-      return {
-        action: 'takeBack',
-        title: same ? t('session.takenHereTitle') : t('session.takenTitle', { name: by || t('session.someone') }),
-        ...(time && { text: t(view === 'desktop' ? 'session.takenText' : 'session.dataTakenText', { time: time() }) }),
-      };
     case 'sync_pending': return { action: 'retry', title: t('session.notConnected'), text: t('session.syncPending') };
     case 'auth':
       return { title: t('session.authTitle'), text: t('session.signInAgain') };

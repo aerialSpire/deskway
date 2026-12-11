@@ -8,7 +8,9 @@ import { WorkspaceChannel } from '../../web/static/js/session/workspace-channel.
 import { connections } from '../../web/static/js/session/connections.js';
 import { WorkspaceLink } from '../../web/static/js/session/workspace-link.js';
 import { endStates, workspaceState } from '../../web/static/js/session/workspace-state.js';
-import { Computers } from '../../web/static/js/terminals/computers.js';
+globalThis.matchMedia = () => ({ matches: false });
+globalThis.document = { getElementById: () => null, addEventListener() {}, removeEventListener() {} };
+const { Computers, keptComputers } = await import('../../web/static/js/terminals/computers.js');
 import { computerList, groupId, terminalId, terminalIdentity } from '../../web/static/js/terminals/terminal-ids.js';
 import { FakePeer, fakeTimers, settle } from './connection-fakes.mjs';
 
@@ -170,32 +172,67 @@ test('a missing workspace reply releases the request at its deadline', async (t)
   assert.deepEqual(await retry, { t: Control.SHELL_SETTINGS, shells: [] });
 });
 
-test('file relays open independent data links without readmission', async () => {
-  globalThis.matchMedia = () => ({ matches: false });
-  globalThis.document = { getElementById: () => null, addEventListener() {} };
+test('a destination file relay borrows its computer link', async () => {
   const { openDestination } = await import('../../web/static/js/views/session/file-relay.js');
   const env = fakeEnvironment();
   const device = pc('destination');
-  const ready = [];
-  const ended = [];
-  const open = () => openDestination({ device, deps: env.deps, transfersReady: (result) => ready.push(result),
+  const source = new Computers({ deps: env.deps, observeDevices: (report) => { report([device]); return () => {}; } });
+  source.start();
+  const link = source.link(device.id);
+  const ready = [], ended = [];
+  const stop = openDestination({ device, computers: source, transfersReady: (result) => ready.push(result),
     ended: (reason) => ended.push(reason) });
-  const first = open(), second = open();
-  assert.notEqual(first.page, second.page);
-  const input = await env.open(first.connection);
-  assert.equal(input.label, 'control');
-  assert.equal(env.sent.find(({ type }) => type === Signal.OFFER).mode, undefined);
-  const peer = first.connection.pc;
+  await env.open(link.connection);
+  const peer = link.connection.pc;
   peer.channels[CHANNEL.FILE_MANAGER].open();
   peer.channels[CHANNEL.FILE_TRANSFER].open();
   assert.equal(ready.length, 1);
-  first.connection.end('failed');
-  assert.equal(first.connection, undefined);
-  assert.deepEqual(ended, ['failed']);
-  await env.open(second.connection, { reason: 'locked', account: 'Alice' });
-  assert.deepEqual(ended, ['failed', 'locked']);
-  env.timers.advance(30000);
-  assert.equal(first.connection, undefined);
+  stop();
+  assert.equal(link.connection.pc, peer);
+  assert.equal(env.sent.filter(({ type }) => type === Signal.OFFER).length, 1);
+  assert.deepEqual(ended, []);
+  source.stop();
+});
+
+test('keep-connected defaults follow recent use and explicit choices', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+  const prefs = Object.fromEntries(ids.map((id, used) => [id, { used }]));
+  prefs.a.keep = true;
+  prefs.f.keep = false;
+  assert.deepEqual([...keptComputers(ids, prefs)], ['a', 'c', 'd', 'e', 'g']);
+});
+
+test('one browser peer carries desktop, terminals and files and remains after a desk handoff', async () => {
+  const env = fakeEnvironment();
+  const device = pc('combined');
+  const link = new WorkspaceLink({ device, deps: env.deps });
+  const release = link.use();
+  const connection = link.connection;
+  const input = await env.open(connection);
+  const terminal = link.channel.openTerminal();
+  const fileManager = link.channel.openFileManager();
+  const view = { w: 640, h: 400, maxW: 640, maxH: 400, fps: 30 };
+  link.openDesk({ view, display: 'secondary' });
+  assert.deepEqual(input.sent.at(-1), { t: Control.DESK_OPEN, view, display: 'secondary' });
+  input.message({ t: Control.DESK_OPENED });
+  assert.equal(link.deskState, 'open');
+  link.closeDesk();
+  assert.equal(input.sent.at(-1).t, Control.DESK_CLOSE);
+  input.message({ t: Control.DESK_CLOSED, reason: 'held' });
+  assert.equal(link.deskState, 'held');
+  link.openDesk({ view });
+  input.message({ t: Control.DESK_OPENED });
+  input.message({ t: Control.DESK_CLOSED, reason: 'taken', by: 'Phone' });
+  assert.equal(link.deskState, 'closed');
+  assert.equal(link.connection, connection);
+  assert.equal(connection.pc.channels[CHANNEL.TERMINAL], terminal);
+  assert.equal(connection.pc.channels[CHANNEL.FILE_MANAGER], fileManager);
+  assert.equal(env.sent.filter(({ type }) => type === Signal.OFFER).length, 1);
+  release();
+  env.timers.advance(119999);
+  assert.equal(link.connection, connection);
+  env.timers.advance(1);
+  assert.equal(link.connection, undefined);
 });
 
 test('aggregate maps computer rows, retains saved panes, and replaces each list on return', async () => {
@@ -392,14 +429,14 @@ test('gzip replay requires both workspace hellos', (t) => {
   }
 });
 
-test('unified and data links share replay, opening phases, retry, and readmission', async (t) => {
-  for (const mode of ['unified', 'data']) await t.test(mode, async () => {
+test('listed and unlisted terminal views share replay, opening phases, retry, and readmission', async (t) => {
+  for (const listed of [false, true]) await t.test(listed ? 'listed' : 'unlisted', async () => {
     const env = fakeEnvironment();
-    const device = pc(mode);
+    const device = pc(listed ? 'listed' : 'unlisted');
     let workspace, connection;
     const terminals = [];
     async function admit() {
-      connection = new Connection({ id: env.deps.randomId(), device, mode, deps: env.deps });
+      connection = new Connection({ id: env.deps.randomId(), device, deps: env.deps });
       workspace = new WorkspaceChannel(connection);
       connection.on('channels', ({ input }) => input.addEventListener('message', ({ data }) => workspace.receive(data)));
       void connection.start();
@@ -416,7 +453,7 @@ test('unified and data links share replay, opening phases, retry, and readmissio
     const phases = [];
     let anchor;
     const stream = new TerminalStream({ workspace: () => workspace, connected: () => connection.state === 'active',
-      wanted: () => true, listed: mode === 'data', target: 5, timers: env.timers,
+      wanted: () => true, listed, target: 5, timers: env.timers,
       events: {
         prepare: () => ({ rows: 24, cols: 80 }), output: (_, done) => done(),
         changed: () => phases.push(stream.openingPhase),

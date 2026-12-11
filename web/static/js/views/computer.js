@@ -7,12 +7,18 @@ import { api, signedOut } from '../net.js';
 import { state, setView, render } from '../state.js';
 import { dialog, gotIt, nameDialog } from '../views/page-dialogs.js';
 import { dropdown, menuSeparator } from '../ui/menu.js';
+import { pageComputers } from '../terminals/computers.js';
+import { supportsLink } from '../session/workspace-link.js';
 
 // Returns the ⋯ to place and `open`.
 export function computerMenu(d) {
   const button = iconButton(ICONS.more, { 'aria-label': t('computer.menu', { name: d.name }) });
   return dropdown(`computer:${d.id}`, button, (item) => [
     item(t('common.rename'), () => renameComputer(d)),
+    ...(pageComputers && supportsLink(d) ? [
+      item(t('workspace.keepConnected'), () => pageComputers.setKept(d.id, true), { checked: !!pageComputers.link(d.id)?.kept }),
+      item(t('workspace.connectWhenUsed'), () => pageComputers.setKept(d.id, false), { checked: !pageComputers.link(d.id)?.kept }),
+    ] : []),
     menuSeparator(),
     item(t('computer.removeFromAccount'), () => confirmRemoveComputer(d), { danger: true }),
   ]);

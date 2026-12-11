@@ -100,6 +100,8 @@ pub struct Net<E> {
     tx: Sender<E>,
     all: Arc<AtomicBool>,
     send_guard: Option<SendGuard>,
+    #[cfg(feature = "test-loopback")]
+    loopback: bool,
 }
 
 impl<E: From<NetEvent> + Send + 'static> Net<E> {
@@ -119,10 +121,23 @@ impl<E: From<NetEvent> + Send + 'static> Net<E> {
         for c in sockets.iter().flat_map(|b| b.candidates.iter().cloned()) {
             rtc.add_local_candidate(c);
         }
-        let net = Net { sockets, relays: Vec::new(), probes: Vec::new(), stun: None, stun_urls, turn, generation: 0, direct, forced_relay, tx, all, send_guard: None };
+        let net = Net { sockets, relays: Vec::new(), probes: Vec::new(), stun: None, stun_urls, turn, generation: 0, direct, forced_relay, tx, all, send_guard: None,
+            #[cfg(feature = "test-loopback")] loopback: false };
         net.resolve_stun()?;
         net.spawn_relays()?;
         Ok(net)
+    }
+
+    #[cfg(feature = "test-loopback")]
+    pub fn loopback(rtc: &mut Rtc, tx: Sender<E>) -> Result<Self> {
+        let all = Arc::new(AtomicBool::new(false));
+        let sockets = bind(&[Ipv4Addr::LOCALHOST.into()], &tx, &all)?;
+        anyhow::ensure!(!sockets.is_empty(), "could not bind the loopback test socket");
+        for candidate in sockets.iter().flat_map(|socket| &socket.candidates) {
+            rtc.add_local_candidate(candidate.clone());
+        }
+        Ok(Self { sockets, relays: Vec::new(), probes: Vec::new(), stun: None, stun_urls: Vec::new(), turn: Vec::new(),
+            generation: 0, direct: false, forced_relay: None, tx, all, send_guard: None, loopback: true })
     }
 
     /// Bytes waiting to leave this computer: what the relays still hold (sockets hold nothing).
@@ -132,6 +147,8 @@ impl<E: From<NetEvent> + Send + 'static> Net<E> {
 
     /// Sends what str0m wants sent, from the socket or relay it names.
     pub fn transmit(&self, t: &Transmit) {
+        #[cfg(feature = "test-loopback")]
+        if self.loopback && !t.destination.ip().is_loopback() { return; }
         if self.send_guard.as_ref().is_some_and(|allowed| !allowed()) {
             return;
         }
@@ -206,6 +223,8 @@ impl<E: From<NetEvent> + Send + 'static> Net<E> {
     /// lose their sockets and candidates; new ones are bound; STUN and the relays are asked
     /// again. Returns the new host candidates, to be trickled.
     pub fn rebind(&mut self, rtc: &mut Rtc, now: Instant, ice: Option<&[wire::types::IceServer]>) -> Result<Vec<Candidate>> {
+        #[cfg(feature = "test-loopback")]
+        if self.loopback { return Ok(self.sockets.iter().flat_map(|socket| socket.candidates.iter().cloned()).collect()); }
         self.generation += 1;
         if let Some(ice) = ice {
             let urls = stun::urls(ice);

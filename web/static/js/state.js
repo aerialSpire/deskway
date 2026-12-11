@@ -119,6 +119,7 @@ export function updateWatch() {
 
 function prepareHistory(view, deviceId) {
   const entry = history.state;
+  if ((view === 'session' && state.view === 'terminals') || (view === 'terminals' && state.view === 'session')) return;
   if (entry?.deskway === 'session' && entry.back && state.view === 'session') return;
   // takeover.js pushes the session entry above its computer, including in an own window.
   const page = view === 'session' ? 'detail' : view;

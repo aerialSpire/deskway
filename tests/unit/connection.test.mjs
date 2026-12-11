@@ -18,13 +18,12 @@ globalThis.document = {
 };
 
 const { store } = await import('../../web/static/js/env.js');
-const { Displays, chosenDisplay, rememberDisplay } = await import('../../web/static/js/views/session/displays.js');
 
 let ids = 0;
 // A connection to computer `pc1` and everything it talks to; `verdict` is what checking an
 // answer says. The server answers each ICE refresh request with the supplied list unless
 // `answersRefresh` is false.
-function setup({ force = false, verdict = 'ok', socketOpen = true, dataOnly = false, device = { id: 'pc1' }, answersRefresh = true, ice = [], method } = {}) {
+function setup({ verdict = 'ok', socketOpen = true, device = { id: 'pc1' }, answersRefresh = true, ice = [], method } = {}) {
   const socket = { open: socketOpen, sent: [], isOpen() { return this.open; }, send(m) {
     this.sent.push(m);
     if (answersRefresh && m.type === 'ice') queueMicrotask(() => c.onSignal({ type: 'ice', session: m.session, epoch: m.epoch, ice }));
@@ -36,15 +35,12 @@ function setup({ force = false, verdict = 'ok', socketOpen = true, dataOnly = fa
     id: `S${++ids}`,
     device,
     method: connectionMethod(method),
-    force,
-    mode: dataOnly ? "data" : "desktop",
     deps: {
       socket,
       timers,
       Peer: class extends FakePeer { constructor(config) { super(config); peer = this; } },
       sign: async ({ nonce, page }) => ({ k: 'host-mac', nonce, page, mac: 'm' }),
       verify: async () => env.verdict,
-      chosenDisplay,
       rememberMethod: (device, id) => env.remembered.push([device, id]),
       view: async () => ({ w: 1, h: 1, maxW: 1, maxH: 1, fps: 2 }),
     },
@@ -100,57 +96,14 @@ function trickle(env, candidate) {
   env.signal({ type: 'candidate', candidate: { candidate, sdpMLineIndex: 0 } });
 }
 
-test('the first desktop offer uses the remembered display when the host can start on it', async (t) => {
-  const saved = new Map();
-  t.mock.method(store, 'set', (key, value) => saved.set(key, value));
-  t.mock.method(store, 'get', (key) => saved.get(key) ?? null);
-  const list = [
-    { id: 'primary', x: 0, y: 0, w: 640, h: 400 },
-    { id: 'secondary', x: 640, y: 0, w: 640, h: 400 },
-  ];
-  const cases = [
-    { id: 'known', wanted: 'secondary', display: 'secondary' },
-    { id: 'missing', wanted: 'gone' },
-    { id: 'stale', wanted: 'secondary', deviceDisplays: [list[0]], switchTo: 'secondary' },
-    { id: 'none' },
-    { id: 'terminal', wanted: 'secondary', dataOnly: true },
-  ];
-  for (const { id, wanted, display, switchTo, dataOnly, deviceDisplays = list } of cases) {
-    const caps = [CAPS.DESK];
-    const device = { id, caps, displays: deviceDisplays };
-    // The detail page remembers the clicked display before opening the session.
-    if (wanted) rememberDisplay(id, wanted);
-    const env = await active({ device, dataOnly });
-    const [offer] = env.sent(Signal.OFFER);
-    assert.equal(Object.hasOwn(offer, 'display'), display !== undefined, id);
-    assert.equal(offer.display, display, id);
-    if (dataOnly) continue;
-    const input = env.peer.channels.input;
-    const session = {
-      device,
-      connection: env.c,
-      connected: true,
-      hasCap: (cap) => caps.includes(cap),
-      send: (message) => input.send(JSON.stringify(message)),
-      toolbar: { refreshPanel() {} },
-      pointer: {},
-      video: { setZoom() {}, zoomEnded() {} },
-    };
-    const displays = new Displays(session);
-    displays.restore();
-    displays.onDisplays({ list, cur: 'primary' });
-    displays.restore();
-    assert.deepEqual(input.sent, switchTo ? [{ t: Control.DISPLAY, v: switchTo }] : [], id);
-  }
-});
-
-test('the data-only offer negotiates the control channel and keeps it on ICE restart', async () => {
-  const env = await offered({ dataOnly: true });
+test('a browser offer always carries control, move, file and receiving media', async () => {
+  const env = await offered();
   const channels = env.c.channels;
-  assert.deepEqual(Object.keys(env.peer.channels), ['control']);
-  assert.equal(channels.input.label, 'control');
+  assert.deepEqual(Object.keys(env.peer.channels), ['control', 'move', 'file']);
+  assert.deepEqual(env.peer.transceivers.map(({ kind, direction }) => [kind, direction]), [['video', 'recvonly'], ['audio', 'recvonly']]);
+  const [offer] = env.sent(Signal.OFFER);
+  for (const field of ['mode', 'force', 'display', 'view']) assert.equal(Object.hasOwn(offer, field), false);
   channels.input.open();
-  assert.equal(env.c.state, 'active');
   env.peer.set('disconnected');
   await settle();
   assert.equal(env.sent('restart').length, 1);
@@ -306,18 +259,13 @@ const mixed = { urls: ['stun:example.test', 'turn:example.test?transport=udp', '
   'turns:example.test?transport=tcp'], username: 'u', credential: 'p' };
 const relayOffers = { ice: [mixed] };
 
-test('rate switches use control, while path switches restart the same connection', async () => {
+test('path switches restart the same connection', async () => {
   const env = await active(relayOffers);
   await env.c.useMethod('steady');
   await env.c.useMethod('loss');
   assert.equal(env.peer.restarts, 0);
-  assert.deepEqual(env.c.channels.input.sent, [
-    { t: Control.RATE_STRATEGY, strategy: 'steady' },
-    { t: Control.RATE_STRATEGY, strategy: 'loss' },
-  ]);
   await env.c.useMethod('relay-udp');
   assert.equal(env.c.method.id, 'relay-udp');
-  assert.equal(env.c.channels.input.sent.at(-1).strategy, 'standard');
   assert.deepEqual(env.peer.config, { iceTransportPolicy: 'relay', iceServers: [{ ...mixed, urls: [mixed.urls[1]] }] });
   await env.c.useMethod('relay-tls');
   assert.deepEqual(env.peer.config.iceServers, [{ ...mixed, urls: [mixed.urls[3]] }]);
@@ -325,7 +273,6 @@ test('rate switches use control, while path switches restart the same connection
   assert.deepEqual(env.peer.config, { iceTransportPolicy: 'all', iceServers: [mixed] });
   assert.equal(env.peer.restarts, 3);
   assert.equal(env.c.state, 'active');
-  assert.deepEqual(env.remembered.map(([, id]) => id), ['steady', 'loss', 'relay-udp', 'relay-tls', 'standard']);
 });
 
 test('a remembered method configures the first offer, with fallback if unavailable', async () => {
@@ -339,7 +286,7 @@ test('a remembered method configures the first offer, with fallback if unavailab
   assert.equal(fallback.peer.restarts, 0);
   assert.deepEqual(fallback.remembered, []);
   const steady = await active({ method: 'steady' });
-  assert.deepEqual(steady.c.channels.input.sent, [{ t: Control.RATE_STRATEGY, strategy: 'steady' }]);
+  assert.equal(steady.c.method.id, 'steady');
 });
 
 test('the first recovery restart keeps the method and subsequent ones use standard', async () => {
@@ -357,7 +304,6 @@ test('the first recovery restart keeps the method and subsequent ones use standa
     assert.equal(env.peer.config.iceTransportPolicy, 'all');
     assert.equal(env.peer.restarts, 2);
     assert.deepEqual(env.remembered, []);
-    if (method === 'loss') assert.equal(env.c.channels.input.sent.at(-1).strategy, 'standard');
   }
 });
 
@@ -394,7 +340,7 @@ test('B5 recover deadline: 30 s recovering ends failed, on the channel and throu
   assert.equal(env.events.ended.reason, 'failed');
   assert.equal(env.events.ended.established, true);
   assert.deepEqual(env.sent('bye').map((m) => m.reason), ['failed']);
-  assert.deepEqual(env.peer.channels.input.sent.map((m) => m.reason), ['failed']);
+  assert.deepEqual(env.peer.channels.control.sent.map((m) => m.reason), ['failed']);
 });
 
 test('B20 the signaling socket back: attach once the server answered for the session, else the challenge again', async () => {
@@ -474,7 +420,7 @@ test('B10 bye ended through the server ends an active session', async () => {
 test('B1 A13 ending here: through the server always, and on the channel while it is open', async () => {
   const live = await active();
   live.c.end('left');
-  assert.deepEqual(live.peer.channels.input.sent.map((m) => m.t + ':' + m.reason), ['end:left']);
+  assert.deepEqual(live.peer.channels.control.sent.map((m) => m.t + ':' + m.reason), ['end:left']);
   assert.deepEqual(live.sent('bye').map((m) => m.reason), ['left']);
   assert.equal(live.events.ended.reason, 'left');
   const early = await offered();
@@ -486,9 +432,9 @@ test('B1 A13 ending here: through the server always, and on the channel while it
 
 test('B13 D1 the computer ends it on the channel: taken, by whom, the same device or not', async () => {
   const env = await active();
-  env.peer.channels.input.message({ t: 'end', reason: 'taken', by: 'Phone', same: true });
+  env.peer.channels.control.message({ t: 'end', reason: 'taken', by: 'Phone', same: true });
   assert.deepEqual([env.events.ended.reason, env.events.ended.by, env.events.ended.same, env.events.ended.via], ['taken', 'Phone', true, 'end']);
-  assert.equal(env.peer.channels.input.sent.length, 0, 'nothing goes back');
+  assert.equal(env.peer.channels.control.sent.length, 0, 'nothing goes back');
 });
 
 test('B6 failed recovers: restarted, again once answered, and only the deadline ends it, told to the computer', async () => {
@@ -522,8 +468,8 @@ test('a failed peer connection never established ends the session, told through 
 
 test('the control channel closing ends the session, and the computer is told', async () => {
   const env = await active();
-  env.peer.channels.input.readyState = 'closed';
-  env.peer.channels.input.dispatchEvent(new Event('close'));
+  env.peer.channels.control.readyState = 'closed';
+  env.peer.channels.control.dispatchEvent(new Event('close'));
   assert.deepEqual([env.events.ended.reason, env.events.ended.via], ['failed', 'local']);
   assert.deepEqual(env.sent('bye').map((m) => m.reason), ['failed']);
 });

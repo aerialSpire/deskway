@@ -10,7 +10,7 @@ export class Sound {
   constructor(s) {
     this.s = s;
     this.on = store.get('deskway.sound') !== '0';
-    this.showing = s.mode !== 'unified' || s.currentView === 'desktop';
+    this.showing = s.currentView === 'desktop';
     this.available = false;
     this.state = '';
     this.attempt = 0;

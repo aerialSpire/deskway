@@ -248,8 +248,8 @@ export const area = {
       await page.eval('(() => { const Peer = window.RTCPeerConnection; window.deskwayTestPeers = []; window.RTCPeerConnection = class extends Peer { constructor(...args) { super(...args); window.deskwayTestPeers.push(this); } }; })()');
       await enterWorkspace(page, 'terminal.label');
       await page.until(`(${terminal}).includes('PS ')`, 'PowerShell prompt', 15000);
-      await page.until('s?.info().share === true', 'initial clipboard setting in the unified session');
-      h.check('the unified session receives the initial clipboard setting', true);
+      await page.until('s?.info().share === true', 'initial clipboard setting in the workspace session');
+      h.check('the workspace session receives the initial clipboard setting', true);
       await shell(page, "if ((Get-PSReadLineOption).HistorySavePath.StartsWith($env:APPDATA + '\\', [StringComparison]::OrdinalIgnoreCase)) { Write-Output ('history-' + 'isolated') }");
       await page.until(`(${terminal}).includes('history-isolated')`, 'isolated PowerShell history');
       await shell(page, "Write-Output ('deskway-' + 'ready')");
@@ -395,7 +395,7 @@ export const area = {
       const verified = async (path, expected) => waitFor(() => {
         try { return sha256(readFileSync(path)) === sha256(expected); } catch { return false; }
       }, 'verified ' + path);
-      const previewText = 'Preview on the unified session';
+      const previewText = 'Preview on the workspace session';
       writeFileSync(join(remote, 'switch.txt'), previewText);
       await clickLabel(page, '.files-bar button', t('files.refresh'));
       await rowMenu(page, 'switch.txt', 'files.preview');

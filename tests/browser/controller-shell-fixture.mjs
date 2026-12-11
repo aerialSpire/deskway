@@ -51,7 +51,10 @@ function publish(host, { epoch = 'fixture-host-run', omit, groups = host.groups,
     host.publishList = undefined;
     const snapshot = { epoch, groups, terminals };
     if (JSON.stringify(snapshot) !== JSON.stringify(host.published)) {
-      host.control.message({ t: Control.TERMINAL_LIST, rev: ++host.rev, more: false, ...snapshot });
+      const previous = host.published?.epoch === epoch ? host.published : undefined;
+      const order = terminals.map(({ id }) => id);
+      const removed = previous?.terminals.filter(({ id }) => !order.includes(id)).map(({ id }) => id);
+      host.control.message({ t: Control.TERMINAL_LIST, rev: ++host.rev, more: false, ...snapshot, removed, order });
       host.published = structuredClone(snapshot);
       host.holders = holders;
     }

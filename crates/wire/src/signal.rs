@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::types::{AiState, AnswerAuth, DiskUsage, Display, Holder, IceCandidate, IceServer, Machine, OfferAuth, Reason, TerminalStatus, Usage, View};
+use super::types::{AiState, AnswerAuth, DiskUsage, Display, Holder, IceCandidate, IceServer, Machine, OfferAuth, Reason, TerminalStatus, Usage};
 use super::wire_enum;
 
 wire_enum! {
@@ -79,15 +79,7 @@ wire_enum! {
             "session" session: String,
             "epoch" epoch: u32,
             "sdp" sdp: String,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            "mode" mode: Option<String>,
             "ice" ice: Vec<IceServer>,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            "view" view: Option<View>,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            "display" display: Option<String>,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            "force" force: Option<bool>,
             "user" user: String,
             "login_id" login: String,
             #[serde(skip_serializing_if = "Option::is_none")]
@@ -109,8 +101,7 @@ wire_enum! {
             "by" by: Option<String>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "same" same: Option<bool>,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            "holder" holder: Option<Holder>,
+
         },
     }
 }
@@ -118,6 +109,6 @@ wire_enum! {
 impl Signal {
     /// A plain `bye` with only its reason.
     pub fn bye(session: &str, reason: Reason) -> Signal {
-        Signal::Bye { session: session.to_string(), reason, by: None, same: None, holder: None }
+        Signal::Bye { session: session.to_string(), reason, by: None, same: None }
     }
 }

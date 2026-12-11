@@ -58,6 +58,24 @@ test('the computer Terminal action waits for a choice only when terminals exist'
   assert.equal(await page.eval("!!document.querySelector('.view-panel')"), false);
 });
 
+test('desktop handoff leaves the terminal and files on the original peer', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  await page.eval('fixture.launchFromDetail([])');
+  await page.until("fixture.launchFrames.some(({ message }) => message.t === 'open' && message.new)", 'terminal opening');
+  await page.eval(`fixture.launchTerminalMessage(${lit({ t: 'opened', id: 1, number: 1 })});
+    window.workspacePeer = fixture.launchSession.connection.pc;
+    window.workspaceTerminal = fixture.launchChannels.get('terminal');
+    window.workspaceFiles = fixture.launchChannels.get('file-manager');
+    fixture.launchSession.showView('desktop');`);
+  await page.until("fixture.launchSession.link.deskState === 'open'", 'desktop open on the peer');
+  await page.eval(`fixture.launchMessage(${lit({ t: 'desk-closed', reason: 'taken', by: 'Phone' })})`);
+  await page.until("fixture.launchSession.link.deskState === 'closed'", 'desk released');
+  assert.equal(await page.eval(`fixture.launchSession.connection.pc === workspacePeer &&
+    fixture.launchChannels.get('terminal') === workspaceTerminal &&
+    fixture.launchChannels.get('file-manager') === workspaceFiles && workspaceTerminal.readyState === 'open'`), true);
+});
+
 test('the desktop session chooses a held terminal and confirms only a typing reply', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   await load();
@@ -124,11 +142,7 @@ test('the session panel browses sections and opens the selected item', { timeout
       assert.equal(await count(row('display') + '[aria-current=true]'), 1);
       await click(row('display') + ':last-child');
       await opened('desktop');
-      const messages = await page.eval('fixture.launchFrames.map(({ message }) => message)');
-      const selected = messages.findIndex(({ t }) => t === 'display');
-      const video = messages.findIndex(({ t, show }) => t === 'desktop-video' && show);
-      assert.equal(messages[selected]?.v, 'secondary');
-      assert.ok(video > selected);
+      await page.until("fixture.launchFrames.some(({ message }) => message.t === 'desk-open' && message.display === 'secondary')", 'desk opens on the selected display');
       await page.eval(`fixture.launchMessage({ t: 'displays', list: fixture.panelDisplays, cur: 'secondary' })`);
       await click('.toolbar button[aria-label^="Switch display"]');
       assert.deepEqual(await texts('.display-btn .display-size'), ['1920×1080', '2560×1440']);
@@ -140,7 +154,7 @@ test('the session panel browses sections and opens the selected item', { timeout
       await click(row('display') + ':first-child');
       await opened('desktop');
       assert.deepEqual(await page.eval(`fixture.launchFrames.filter(({ message }) => message.t === 'display')
-        .map(({ message }) => message.v)`), ['secondary', 'primary']);
+        .map(({ message }) => message.v)`), ['primary']);
       await click('[data-session-view]');
       await page.eval("fixture.launchSession.caps.delete('workspace'); fixture.launchSession.workspace.updateControls()");
       assert.equal(await count(tab('files')), 0);
@@ -662,7 +676,7 @@ test('the terminal picker confirms and closes only terminals offered by the host
   assert.deepEqual(page.errors, []);
 });
 
-test('closing the last terminal keeps the unified session in the empty chooser', { timeout: 30000 }, async (t) => {
+test('closing the last terminal keeps the workspace in the empty chooser', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   const rows = [{ id: 1, since: 1, name: 'Browser', attached: true, closable: true }];
   const press = (selector) => page.eval(`document.querySelector(${lit(selector)}).click()`);
@@ -899,9 +913,9 @@ test('the controller applies grouped revisions and offers group actions', { time
   await page.eval('fixture.openPanel()');
   await message({ t: 'terminal-list', rev: 1, more: false, groups, terminals: rows });
   assert.equal(await expanded(), 'false');
-  await message({ t: 'terminal-list', rev: 2, more: false, groups: [workspace], terminals: [rows[1]] });
+  await message({ t: 'terminal-list', rev: 2, more: false, groups: [workspace], terminals: [], removed: [rows[0].id], order: [rows[1].id] });
   assert.equal(await page.eval(`!!document.querySelector(${lit(group)})`), false);
-  await message({ t: 'terminal-list', rev: 3, more: false, groups, terminals: rows });
+  await message({ t: 'terminal-list', rev: 3, more: false, groups, terminals: [rows[0]], order: rows.map(({ id }) => id) });
   assert.equal(await expanded(), 'false');
   await press(group + ' .terminal-group-header .btn[title]');
   await page.eval('fixture.openChannel()');

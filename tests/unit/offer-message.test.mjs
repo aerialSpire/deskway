@@ -3,11 +3,8 @@ import { test } from 'node:test';
 import { offerMessage, workspaceActions } from '../../web/static/js/views/offer-message.js';
 
 const t = (key) => key;
-const time = () => '12:00';
 const syncing = { action: 'retry', title: 'session.notConnected', text: 'session.syncPending' };
 const auth = { title: 'session.authTitle', text: 'session.signInAgain' };
-const busy = { action: 'takeover', title: 'force.account', go: 'force.accountGo' };
-const taken = { action: 'takeBack', title: 'session.takenTitle' };
 const unavailable = { title: 'terminal.unavailable' };
 const permissions = { title: 'session.permissionsTitle', text: 'session.permissionsText' };
 const failed = { action: 'reconnect', title: 'session.failedTitle' };
@@ -15,14 +12,10 @@ const offline = { action: 'reconnect', title: 'session.offlineTitle' };
 const ended = { title: 'session.endedTitle' };
 const restarted = { action: 'reconnect', title: 'session.restartedTitle' };
 
-const takeover = { ...busy, text: 'force.accountText' };
-const takenData = { ...taken, text: 'session.dataTakenText' };
 
 for (const [reason, details, desktop, terminal, files = terminal, context = {}] of [
   ['sync_pending', {}, syncing, syncing],
   ['auth', {}, auth, auth],
-  ['busy', { controller: { name: 'Phone' } }, takeover, takeover],
-  ['taken', { by: 'Phone' }, { ...taken, text: 'session.takenText' }, takenData],
   ['failed', { established: true }, { ...failed, text: 'session.failedText' }, { ...failed, text: 'terminal.ended' }, { ...failed, text: 'files.ended' }],
   ['gone', { established: true, cause: 'host' }, { ...offline, text: 'session.offlineText' }, { ...offline, text: 'terminal.ended' }, { ...offline, text: 'files.ended' }],
   ['ended', { established: true, via: 'end' }, { ...ended, text: 'session.endedText' }, { ...ended, text: 'terminal.ended' }, { ...ended, text: 'files.ended' }],
@@ -39,7 +32,7 @@ for (const [reason, details, desktop, terminal, files = terminal, context = {}] 
 ]) {
   for (const [view, expected] of [['desktop', desktop], ['terminal', terminal], ['files', files]]) {
     test(`${view} shows the message and action for ${reason}${details.via ? ' via ' + details.via : ''}`, () => {
-      assert.deepEqual(offerMessage({ reason, ...details }, { view, headless: view !== 'desktop', ...context, t, time }), expected);
+      assert.deepEqual(offerMessage({ reason, ...details }, { view, headless: view !== 'desktop', ...context, t }), expected);
     });
   }
 }

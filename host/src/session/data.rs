@@ -1,4 +1,4 @@
-//! The browser workspace role, shared by data-only and unified sessions. Opening a channel starts no host program.
+//! The browser workspace. Opening a channel starts no host program.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -6,9 +6,7 @@ use std::sync::{mpsc::Sender, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use peer::state::Signal;
-use str0m::change::SdpOffer;
 use str0m::channel::{Channel, ChannelData, ChannelId, Reliability};
-use str0m::media::{Direction, MediaKind};
 use str0m::Event;
 use wire::control::Control;
 use wire::types::Reason;
@@ -62,26 +60,6 @@ impl LiveWorkspace {
         let access = WorkspaceAccess { reason, user, account };
         (self.published.as_ref() != Some(&access)).then_some(access)
     }
-}
-
-/// A single enabled application media section, covered by the same proof as a picture offer.
-pub fn data_only(sdp: &str) -> bool {
-    SdpOffer::from_sdp_string(sdp).is_ok_and(|offer| {
-        matches!(&offer.media_lines[..], [media] if media.typ.is_channel() && !media.disabled)
-    })
-}
-
-/// A unified offer has a data channel, a picture, and optionally receive-only sound.
-pub fn unified_offer(sdp: &str) -> bool {
-    SdpOffer::from_sdp_string(sdp).is_ok_and(|offer| {
-        let lines = &offer.media_lines;
-        let channels = lines.iter().filter(|m| m.typ.is_channel()).count();
-        let video = lines.iter().filter(|m| m.typ == MediaKind::Video.into()).count();
-        let audio = lines.iter().filter(|m| m.typ == MediaKind::Audio.into() && m.direction() == Direction::RecvOnly).count();
-        channels == 1 && video == 1 && audio <= 1
-            && lines.len() == channels + video + audio
-            && lines.iter().all(|m| !m.disabled)
-    })
 }
 
 struct ChannelPort<'a>(Channel<'a>);
@@ -271,10 +249,6 @@ impl Data {
         if let Some(mut content) = self.content.take() { content.ended(Reason::Left); }
         if let Some(mut transfers) = self.transfers.take() { transfers.detach(); }
         self.browser = None;
-        if let Some(status) = &mut self.status {
-            status.pending.clear();
-            status.last = None;
-        }
     }
 
     #[cfg(desktop_host)]
@@ -500,10 +474,6 @@ impl Role for Data {
         Box::new(|| {})
     }
 
-    fn accepts(&self, sdp: &str) -> bool {
-        data_only(sdp)
-    }
-
     fn channel_open(&mut self, cx: &mut Cx, id: ChannelId, label: &str) -> bool {
         let reliable = cx.rtc.channel(id).is_some_and(|ch| {
             ch.config().is_some_and(|c| c.ordered && matches!(c.reliability, Reliability::Reliable))
@@ -642,7 +612,8 @@ impl Role for Data {
         let access = self.sync_workspace(cx);
         if !self.lease.is_admitted() { return access; }
         let shells = self.flush_shell_reply(cx);
-        let status = self.status.as_mut().and_then(|status| status.poll(cx, &self.lease, self.shells));
+        let status = self.live.published.as_ref().filter(|access| access.reason.is_none())
+            .and_then(|_| self.status.as_mut()).and_then(|status| status.poll(cx, &self.lease, self.shells));
         let terminals = self.terminals.iter_mut().flat_map(|(&id, terminal)| {
             Self::poll_terminal(cx, id, terminal).into_iter().chain(terminal.poll_send_offers(cx))
         }).min();
@@ -656,6 +627,7 @@ impl Role for Data {
 #[derive(Default)]
 struct StatusStream {
     last: Option<PresentationList>,
+    sent_at: HashMap<u64, Instant>,
     next: Option<Instant>,
     revision: u64,
     pending: VecDeque<Vec<u8>>,
@@ -684,49 +656,105 @@ impl StatusStream {
         if !shells {
             for row in &mut snapshot.terminals { row.shell = None; }
         }
-        if self.last.as_ref() != Some(&snapshot) {
-            self.revision += 1;
-            self.pending = status_batches(self.revision, &snapshot)?;
-            self.last = Some(snapshot);
+        let changes = status_changes(self.last.as_ref(), &mut snapshot, &self.sent_at, now);
+        if !changes.empty() {
+            let rev = self.revision + 1;
+            let changed: Vec<_> = changes.terminals.iter().map(|row| row.status.id).collect();
+            let removed = changes.removed.clone();
+            self.pending = status_batches(rev, &snapshot.epoch, changes)?;
+            self.revision = rev;
+            if let Some(removed) = removed { for id in removed { self.sent_at.remove(&id); } }
+            self.sent_at.extend(changed.into_iter().map(|id| (id, now)));
         }
+        self.last = Some(snapshot);
         self.next = Some(now + Duration::from_secs(1));
         Some(())
     }
 }
 
-fn status_batches(rev: u64, snapshot: &PresentationList) -> Option<VecDeque<Vec<u8>>> {
-    #[derive(Default)]
-    struct Batch<'a> {
-        groups: Vec<&'a wire::types::TerminalGroup>,
-        terminals: Vec<&'a wire::types::TerminalPresentation>,
+#[derive(Default)]
+struct StatusChanges {
+    terminals: Vec<wire::types::TerminalPresentation>,
+    removed: Option<Vec<u64>>,
+    order: Option<Vec<u64>>,
+    groups: Option<Vec<wire::types::TerminalGroup>>,
+}
+
+impl StatusChanges {
+    fn empty(&self) -> bool {
+        self.terminals.is_empty() && self.removed.is_none() && self.order.is_none() && self.groups.is_none()
     }
-    impl Batch<'_> {
-        fn frame(self, epoch: &str, rev: u64, more: bool) -> Option<Vec<u8>> {
-            // The wire type owns the arrays. Only the entries in this frame are cloned.
-            serde_json::to_vec(&Control::TerminalList { epoch: epoch.into(), rev, more,
-                terminals: self.terminals.into_iter().cloned().collect(),
-                groups: self.groups.into_iter().cloned().collect(),
-            }).ok()
+
+    fn frame(self, epoch: &str, rev: u64, more: bool) -> Option<Vec<u8>> {
+        serde_json::to_vec(&Control::TerminalList { epoch: epoch.into(), rev, more,
+            terminals: self.terminals, removed: self.removed, order: self.order, groups: self.groups,
+        }).ok()
+    }
+}
+
+fn status_changes(previous: Option<&PresentationList>, next: &mut PresentationList,
+    sent_at: &HashMap<u64, Instant>, now: Instant) -> StatusChanges {
+    let previous = previous.filter(|last| last.epoch == next.epoch);
+    let old: HashMap<_, _> = previous.into_iter().flat_map(|list| &list.terminals)
+        .map(|row| (row.status.id, row)).collect();
+    let order: Vec<_> = next.terminals.iter().map(|row| row.status.id).collect();
+    let present: std::collections::HashSet<_> = order.iter().copied().collect();
+    let removed: Vec<_> = previous.into_iter().flat_map(|list| &list.terminals)
+        .map(|row| row.status.id).filter(|id| !present.contains(id)).collect();
+    let mut changes = StatusChanges {
+        removed: (!removed.is_empty()).then_some(removed),
+        order: previous.is_none_or(|last| !last.terminals.iter().map(|row| row.status.id)
+            .eq(order.iter().copied())).then_some(order),
+        groups: previous.is_none_or(|last| last.groups != next.groups).then(|| next.groups.clone()),
+        ..StatusChanges::default()
+    };
+    for row in &mut next.terminals {
+        if let Some(&old) = old.get(&row.status.id) {
+            if sent_at.get(&row.status.id).is_some_and(|at| now.duration_since(*at) < Duration::from_secs(10)) {
+                let output = std::mem::replace(&mut row.last_output, old.last_output);
+                if row != old { row.last_output = output; }
+            }
+            if row == old { continue; }
         }
+        changes.terminals.push(row.clone());
     }
+    changes
+}
+
+fn status_batches(rev: u64, epoch: &str, changes: StatusChanges) -> Option<VecDeque<Vec<u8>>> {
     let mut frames = VecDeque::new();
-    let mut batch = Batch::default();
-    // The epoch, the revision, the array names and separators.
+    let mut batch = StatusChanges::default();
+    // The epoch, revision, and array names and separators.
     const ENVELOPE: usize = 192;
     let mut size = ENVELOPE;
-    for (group, row) in snapshot.groups.iter().map(|group| (Some(group), None))
-        .chain(snapshot.terminals.iter().map(|row| (None, Some(row)))) {
-        let cost = if let Some(group) = group { serde_json::to_vec(group) } else { serde_json::to_vec(row?) }.ok()?.len() + 1;
+    let mut reserve = |cost: usize, batch: &mut StatusChanges| {
         if cost + ENVELOPE >= wire::DATA_CHUNK { return None; }
         if size + cost >= wire::DATA_CHUNK {
-            frames.push_back(std::mem::take(&mut batch).frame(&snapshot.epoch, rev, true)?);
+            frames.push_back(std::mem::take(batch).frame(epoch, rev, true)?);
             size = ENVELOPE;
         }
         size += cost;
-        batch.groups.extend(group);
-        batch.terminals.extend(row);
+        Some(())
+    };
+    for row in changes.terminals {
+        reserve(serde_json::to_vec(&row).ok()?.len() + 1, &mut batch)?;
+        batch.terminals.push(row);
     }
-    frames.push_back(batch.frame(&snapshot.epoch, rev, false)?);
+    macro_rules! append {
+        ($field:ident) => {
+            if let Some(values) = changes.$field {
+                batch.$field.get_or_insert_with(Vec::new);
+                for value in values {
+                    reserve(serde_json::to_vec(&value).ok()?.len() + 1, &mut batch)?;
+                    batch.$field.get_or_insert_with(Vec::new).push(value);
+                }
+            }
+        };
+    }
+    append!(removed);
+    append!(order);
+    append!(groups);
+    frames.push_back(batch.frame(epoch, rev, false)?);
     Some(frames)
 }
 
@@ -759,6 +787,76 @@ mod tests {
     use crate::session::terminal::registry::Registry;
     use crate::wake::Waker;
     use str0m::channel::ChannelConfig;
+
+    fn presentation_row(id: u64) -> wire::types::TerminalPresentation {
+        serde_json::from_value(serde_json::json!({ "id": id, "number": id, "since": 1, "attached": false,
+            "name": "", "group": "home", "workspace_group": "home" })).unwrap()
+    }
+
+    #[test]
+    fn random_list_edits_reconstruct_the_full_list_across_frames() {
+        let mut seed = 41u64;
+        let mut random = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            seed >> 32
+        };
+        let mut previous = None;
+        let mut applied = HashMap::new();
+        let mut order = Vec::new();
+        let mut groups = Vec::new();
+        let mut split = false;
+        for rev in 1..=50 {
+            let mut terminals: Vec<_> = (1..=160).filter_map(|id| {
+                (random() % 7 != 0).then(|| {
+                    let mut row = presentation_row(id);
+                    row.title = Some(format!("{} {}", random() % 8, "x".repeat(600)));
+                    row
+                })
+            }).collect();
+            let len = terminals.len();
+            terminals.rotate_left(random() as usize % len);
+            let mut next = PresentationList { epoch: "run".into(), terminals, holder_version: 1,
+                groups: vec![wire::types::TerminalGroup { id: "home".into(), name: format!("Home {}", random() % 4),
+                    kind: wire::types::GroupKind::Workspace, color: None, directory: None }] };
+            let changes = status_changes(previous.as_ref(), &mut next, &HashMap::new(), Instant::now());
+            let frames = status_batches(rev, &next.epoch, changes).unwrap();
+            split |= frames.len() > 1;
+            let mut new_order = None;
+            let mut new_groups = None;
+            for (index, frame) in frames.iter().enumerate() {
+                assert!(frame.len() <= wire::DATA_CHUNK);
+                let Control::TerminalList { rev: revision, more, terminals, removed, order, groups, .. } = serde_json::from_slice(frame).unwrap() else { panic!("expected terminal list") };
+                assert_eq!(revision, rev);
+                assert_eq!(more, index + 1 < frames.len());
+                for id in removed.into_iter().flatten() { applied.remove(&id); }
+                applied.extend(terminals.into_iter().map(|row| (row.status.id, row)));
+                if let Some(order) = order { new_order.get_or_insert_with(Vec::new).extend(order); }
+                if let Some(groups) = groups { new_groups.get_or_insert_with(Vec::new).extend(groups); }
+            }
+            if let Some(next) = new_order { order = next; }
+            if let Some(next) = new_groups { groups = next; }
+            assert_eq!(order.iter().map(|id| &applied[id]).collect::<Vec<_>>(), next.terminals.iter().collect::<Vec<_>>());
+            assert_eq!(groups, next.groups);
+            assert_eq!(applied.len(), order.len());
+            previous = Some(next);
+        }
+        assert!(split);
+    }
+
+    #[test]
+    fn a_time_only_change_waits_ten_seconds() {
+        let mut next = PresentationList { epoch: "run".into(), terminals: vec![presentation_row(1)],
+            holder_version: 0, groups: Vec::new() };
+        let previous = PresentationList { epoch: next.epoch.clone(), terminals: next.terminals.clone(),
+            holder_version: 0, groups: Vec::new() };
+        let now = Instant::now();
+        let sent = HashMap::from([(1, now)]);
+        for seconds in [1, 9, 10] {
+            next.terminals[0].last_output = Some(123);
+            let delta = status_changes(Some(&previous), &mut next, &sent, now + Duration::from_secs(seconds));
+            assert_eq!(delta.empty(), seconds < 10);
+        }
+    }
 
     #[test]
     fn a_change_of_holder_bypasses_the_presentation_rate_limit() {
@@ -840,10 +938,7 @@ mod tests {
     }
 
     fn rtc_with_test_cert() -> str0m::Rtc {
-        let rcgen::CertifiedKey { cert, signing_key } = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
-        str0m::Rtc::builder().set_dtls_cert(str0m::config::DtlsCert {
-            certificate: cert.der().to_vec(), private_key: signing_key.serialize_der(),
-        }).build(Instant::now())
+        str0m::Rtc::builder().set_dtls_cert(crate::session::test_cert()).build(Instant::now())
     }
 
     #[test]

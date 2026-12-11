@@ -57,7 +57,7 @@ Terminal shortcut. On an installed Android
 or iOS app, the tool and the desktop it opens use the same window. The tool checkpoints its
 layout on departure, and browser history returns to it from the computer or to the list from
 the tool. The other browsers open a separate tab or window.
-The page owns its workspace links, saved panes, preferences and group folding. The shared
+The terminal tool owns its saved panes and group folding. The page-wide computer registry owns workspace links. The shared
 `ui/window-title.js` chooses the landscape or portrait layout from the window’s shape when the tool first opens.
 The title bar or portrait home button and the Layout setting change that choice. It stays in
 the same window through resizing, reload and a trip to a computer. The landscape workspace and
@@ -74,7 +74,7 @@ until the next output draws, and the portrait overview reads it through the work
 The Files view uses the terminal's connection in
 either orientation. Browser Back dismisses one overlay or page at a time through `state.js`.
 
-`session/terminal-stream.js` opens a terminal over either workspace connection when its pane
+`session/terminal-stream.js` opens a terminal over its computer's workspace link when its pane
 or page first appears. The terminal lists render from the computer's snapshots, including
 activity and output time. The registry starts each terminal's workspace at the actual launch
 folder. The workspace supplies both the displayed folder and the folder group. On Windows it
@@ -108,16 +108,17 @@ The session and terminal tool use `terminal-offers.js` for live OSC 52 writes. I
 list marks the terminal's computer as `here`, it tries the browser clipboard immediately.
 If the write is refused or the terminal runs on another computer, it shows a Copy card.
 
-A unified peer composes the desktop and workspace handlers under one desk seat. The session
-retains the desk lease when capture is paused. A data-only browser takes a workspace slot.
-Both modes share workspace access, terminal channels, file jobs and content streams. The browser keeps the Files
+Each browser peer takes one workspace slot. A desktop-capable host grants one desk lease
+after admission. The lease owns desktop capture, audio, input, clipboard, privacy, the
+indicator and keep-awake. Closing the desktop stops capture and reserves the seat for 30 seconds.
+The peer continues to serve its terminal and file channels during seat changes. The browser keeps the Files
 view and transfer strip mounted as it switches views. Capture updates carry the session and generation
 through the platform and Windows agent, so the desk role can discard stale updates. Shell
 presentation is produced from the PTY output scanner and published to the local pane and
 authenticated control channel. The shell routes scanned signals to its status tracker and
 pending file offers. Signaling and server state carry each terminal's status fields only.
 The local Shell window receives the terminal registry's incarnation. The browser's terminal
-list carries a revision scoped to its control channel. Both presentations carry the matched rule ID
+list starts with a full revision and sends changed rows, removals, order and groups as needed. Both presentations carry the matched rule ID
 while its program runs, independently of the rule's progress.
 
 Each surface keeps its own list of folded groups. `terminal-groups.js` keeps the 256 most
@@ -212,14 +213,15 @@ session/
                    restarts on the same connection, the state machine (peer::state) and its
                    deadlines, the greeting on the control channel, the end; trait Role for
                    what the session is for
-  desk.rs          the desk role, a person's browser: the picture, input, clipboard and files
-                   on the browser's channels (input, move, file)
+  browser.rs       the authenticated browser peer and its workspace and desktop dispatch
+  desk.rs          the optional desktop lease with capture, sound, input and clipboard on
+                   control, move and file
   desk/            channels.rs: those channels' messages, read once and routed; rate.rs and rate/:
                    the send rate (video budget, probing, encoding waits while the queue is
                    full, what the browser is told); media.rs: the picture's track (payload,
                    mid, keyframes); audio.rs: the sound track (payload, mid, sample clock)
                    and the capture decision
-  data.rs          shared workspace dispatch for data-only and unified desk sessions
+  data.rs          workspace dispatch for the browser peer
   file_manager.rs  bounded request dispatch for indexed listings and jobs
   file_transfer.rs admitted page's transfer record and shared download pump for regular and ranged reads
   credit.rs        byte credit shared by terminal and file transfers
@@ -251,7 +253,7 @@ transfer/          file transfer (ids, offers, chunks) on the file channel
 power.rs           keep-awake policy
 signal.rs          server connection and host status. signal/registry.rs owns the desk seat.
                    signal/workspaces.rs provides the bounded registries for AI devices and
-                   data-only browser pages.
+                   browser pages.
 vitals.rs          startup hardware and a short-lived worker for requested CPU, RAM and disk samples
 wake.rs            channel senders that wake the receiving thread's poller
 service/           Windows services, agent, IPC; the machine-wide folder; worker.rs, the user
@@ -279,8 +281,7 @@ tunnels, and a desktop adds desktop tools. Desktop hosts supply a `Platform` and
 `host/build.rs` sets `desktop_host` for Windows and macOS. The browser offers desktop control
 according to the live hello's `desk` capability. Linux, macOS and Windows offer `workspace`
 (terminals and files) through the ordinary user's workspace; view-only hosts omit it. With
-`desk` and `workspace`, terminals can be handed between the browser and the computer and the
-browser can open one unified session. The host status reports why a browser workspace is
+`desk` and `workspace`, terminals can be handed between the browser and the computer. The host status reports why a browser workspace is
 unavailable. The terminal tool uses the session view's refusal messages. A signaling refusal
 logs the session ID and reason.
 
@@ -291,11 +292,9 @@ verified file transfers to the existing service worker under `/__deskway_file/v1
 responses bypass the shell cache. Reusable media URLs are scoped to the page that registered
 them. Attachment and PDF navigation use one-shot tokens, and attachments hold the final chunk
 until verification. The service worker receives bytes from the page over a message port.
-Verified picture offers use the desk seat. A computer can also admit up to eight data-only
-browser sessions, counting those still connecting. A page can replace its own session by
-proving the same login and page handle. A picture offer to a Linux host receives `no_desktop`.
-A data-only browser offer to a host without terminal support receives `no_terminal`.
-AI sessions use the same device proofs and signed AI switch on all hosts.
+Every authenticated browser page uses one of 16 workspace slots. Connecting sessions count.
+A page can replace its own session by proving the same login and page handle. Linux accepts
+the browser SDP with inactive media. AI sessions use their own admission slots and proofs.
 
 The workspace role runs one file manager request and one transfer per session at a time, with at
 most two filesystem workers across the host. Before calling the workspace a worker checks the
@@ -572,7 +571,7 @@ call may have taken effect.
 
 A computer admits up to eight AI devices alongside its desk seat and workspace sessions.
 Connecting sessions count toward the limit. A device can replace its own session at capacity.
-A ninth device receives `full`. Offers with media or `force` are refused.
+A ninth device receives `full`. Offers with media are refused.
 
 The status reports `holder`, `ai_sessions` and `workspaces`. The device list shows AI session
 names and start times in `ai.sessions` alongside the desk `controller`. The panel can disconnect
@@ -964,7 +963,7 @@ A failed read or registration is treated as external power. Deskway logs a regis
 once per enable. Deskway reissues the request when external power returns because Windows can end
 it on battery on Modern Standby devices. The display may still turn off, and the OS handles lid close.
 
-A desk session keeps the system and display awake, and an AI session keeps the system awake.
+A desktop lease keeps the system and display awake, and an AI session keeps the system awake.
 The battery rule applies only to the setting and is table-tested in `power.rs`. Each process
 holds one native request using `PowerCreateRequest` on Windows or IOPM assertions on macOS.
 
@@ -1072,17 +1071,14 @@ when the destination is ambiguous and checks the answer against current readines
 and terminal cards through the interface library.
 
 On the technical side, `connections.js` routes signaling and socket updates by connection.
-`connection.js` owns the peer, negotiation, deadlines, connection method and restart.
-`connection-methods.js` defines each method's ICE path and rate strategy. The controller remembers
-the selected method per computer. Once a second `connection-stats.js` feeds the stall watch
-with input progress and, for the desktop, received bitrate and the host's sending state.
-The same watch handles data-mode workspace links. SCTP timers in the host use the patched
-`sctp-proto` default maximum retransmission interval of 3 s. `workspace-channel.js`
-owns the greeting, snapshots and control requests. `workspace-link.js` and `workspace-state.js`
-handle data-only admission and readmission. `terminal-stream.js` owns terminal opening and replay
-over either kind of connection. `file-manager.js`, `file-content.js`, and `file-transfers.js` own
-their request and transfer lifetimes. `virtual-file.js` publishes verified streams through the
-service worker.
+`connection.js` owns the peer, negotiation, deadlines and ICE restart.
+`WorkspaceLink` owns the browser's desktop state, remembered connection method and stall watch.
+`Computers` keeps one link per computer for the signed-in page. The default keeps the five most
+recently used computers connected. The other links open when used and close after two idle
+minutes. Kept links recover concurrently when the page returns to the foreground.
+`workspace-channel.js` applies each terminal-list revision after its last frame.
+Terminal and file channels use the same peer as the desktop. `virtual-file.js` publishes verified
+streams through the service worker.
 
 ## Tests
 

@@ -14,13 +14,13 @@ export const area = {
     await h.freeComputer(b);
     const controlled = () => b.v(`!!d.devices()[0]?.controller`);
     const freeAgain = async () => {
-      for (let i = 0; i < 50; i++) { if (!(await controlled())) return true; await sleep(200); }
+      for (let i = 0; i < 165; i++) { if (!(await controlled())) return true; await sleep(200); }
       return false;
     };
-    const startB = async (force = false) => {
+    const startB = async () => {
       await b.send('Page.bringToFront');
-      await b.v(`d.open(d.devices()[0].id, { force: ${force} })`);
-      await b.until(`!!s && s.info().state === 'active' && s.info().connection === 'connected' && !!s.info().caps`, 'session up', 30000);
+      await b.v(`d.open(d.devices()[0].id)`);
+      await b.until(`!!s && s.info().state === 'active' && s.info().connection === 'connected' && s.info().desk === 'open'`, 'session up', 30000);
       await b.until(`!!d.devices()[0]?.controller`, 'computer shows it is controlled');
     };
     // The page ended its session once, shows `title`, and does not start another for a while.
@@ -123,10 +123,11 @@ export const area = {
       const panel = h.panelPipe();
       await sleep(300);
       panel.send('Disconnect');
-      const endedOk = await endedOnce(b, t('session.endedTitle'), 'told the computer ended it');
+      await b.until("s?.info().desk === 'closed' && s.info().state === 'active'", 'the panel released the desktop');
+      const endedOk = await b.v("s.info().state === 'active'");
       panel.close();
       h.check(panelEnds, endedOk && await freeAgain());
-      await closeDialog(b);
+      await b.v("s.leave()");
     } else {
       h.skip(panelEnds, 'the panel is reached through the Windows service pipe');
     }
@@ -137,12 +138,12 @@ export const area = {
     await a.send('Page.bringToFront');
     await a.v(`d.show('list')`);
     await a.until(`d.devices().length > 0 && !!d.devices()[0].controller`, 'the other browser sees the controller');
-    await a.v(`d.open(d.devices()[0].id, { force: true })`);
-    await a.until(`!!s && s.info().state === 'active'`, 'the taker connected', 30000);
-    const takenOk = await endedOnce(b, t('session.takenHereTitle'), 'the first tab told the session moved');
-    h.check('after a server restart, a takeover from another tab of this device ends the first session once, says so, and it stays off', takenOk && await a.v(`!!s && s.info().state === 'active'`));
-    await closeDialog(b);
-    await a.v(`s.leave()`);
+    await a.v(`d.open(d.devices()[0].id)`);
+    await a.until("s?.info().desk === 'open'", 'the taker opened Desktop', 30000);
+    await b.until("s?.info().desk === 'closed' && s.info().state === 'active'", 'the first tab keeps its link');
+    h.check('a desktop handoff after a server restart preserves the earlier peer', true);
+    await b.v('s.leave()');
+    await a.v('s.leave()');
     await freeAgain();
   },
 };

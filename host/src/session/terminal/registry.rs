@@ -104,22 +104,22 @@ impl Registry {
 
     #[cfg(test)]
     pub fn admit(&self, id: String, name: String, cred: String) -> Lease {
-        self.admit_user(id, name, cred, String::new(), WorkspaceState::READY.user.unwrap())
+        self.admit_user(id, name, cred, WorkspaceState::READY.user.unwrap())
     }
 
     #[cfg(test)]
-    pub fn admit_user(&self, id: String, name: String, cred: String, page: String, user: u64) -> Lease {
-        self.admit_browser(BrowserAdmission { id, name, cred, page, user: Some(user) })
+    pub fn admit_user(&self, id: String, name: String, cred: String, user: u64) -> Lease {
+        self.admit_browser(BrowserAdmission { id, name, cred, user: Some(user) })
     }
 
     pub fn admit_browser(&self, admission: BrowserAdmission) -> Lease {
-        let BrowserAdmission { id, name, cred, page, user } = admission;
+        let BrowserAdmission { id, name, cred, user } = admission;
         let mut state = self.shared.state.lock().unwrap();
         let cred = Some(cred).filter(|cred| !cred.is_empty());
         let unlock = cred.clone().map_or_else(|| UnlockKey::Session(id.clone()), UnlockKey::Login);
         let identity = Attacher::Device { name, cred };
         let user = Arc::new(user.map_or_else(Default::default, OnceLock::from));
-        state.browsers.insert(id.clone(), Admitted { page, lost_at: None, user: user.clone(), unlock });
+        state.browsers.insert(id.clone(), Admitted { lost_at: None, user: user.clone(), unlock });
         Lease { shared: self.shared.clone(), holder: Holder::Browser(id), identity, user }
     }
 
@@ -130,23 +130,8 @@ impl Registry {
         }
     }
 
-    pub fn resuming(&self, id: &str, page: &str, now: Instant) -> bool {
-        let state = self.shared.state.lock().unwrap();
-        state.browsers.get(id).is_some_and(|browser| browser.page == page
-            && browser.lost_at.is_some_and(|at| now < at + RETURN_GRACE))
-    }
-
     pub fn contains(&self, id: &str) -> bool {
         self.shared.state.lock().unwrap().browsers.contains_key(id)
-    }
-
-    pub fn resuming_terminal(&self, session: &str, page: &str, cred: &str, id: u64) -> bool {
-        let state = self.shared.state.lock().unwrap();
-        state.browsers.get(session).is_some_and(|browser| browser.page == page)
-            && !page.is_empty() && !cred.is_empty() && state.terminals.get(&id).is_some_and(|kept| {
-                matches!(&kept.place, Place::Attached { holder: Holder::Browser(owner), .. } if owner == session)
-                    && matches!(&kept.last, Attacher::Device { cred: Some(owner), .. } if owner == cred)
-            })
     }
 
     pub fn browser_user(&self, id: &str) -> Option<u64> {
@@ -968,7 +953,6 @@ pub struct BrowserAdmission {
     pub id: String,
     pub name: String,
     pub cred: String,
-    pub page: String,
     pub user: Option<u64>,
 }
 
@@ -984,7 +968,6 @@ pub(crate) struct UnlockCheck {
 
 /// An admitted browser session, as the terminals know it.
 struct Admitted {
-    page: String,
     lost_at: Option<Instant>,
     user: Arc<OnceLock<u64>>,
     unlock: UnlockKey,
@@ -2090,7 +2073,7 @@ mod tests {
     }
 
     fn register(state: &mut State, session: &str) {
-        state.browsers.insert(session.into(), Admitted { page: String::new(), lost_at: None,
+        state.browsers.insert(session.into(), Admitted { lost_at: None,
             user: Arc::new(OnceLock::from(0)), unlock: UnlockKey::Session(session.into()) });
     }
 
@@ -2190,45 +2173,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_returning_page_replaces_only_its_exact_terminal_session() {
-        for (session, page, cred, id, allowed) in [
-            ("one", "page", "cred", 1, true),
-            ("other", "page", "cred", 1, false),
-            ("one", "page", "other", 1, false),
-            ("one", "other", "cred", 1, false),
-            ("one", "page", "cred", 2, false),
-        ] {
-            let (updates, _) = Waker::default().channel();
-            let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
-            let user = WorkspaceState::READY.user.unwrap();
-            let old = registry.admit_user("one".into(), "Phone".into(), "cred".into(), "page".into(), user);
-            let attach = |lease: &Lease, selection| lease.attach(selection, 24, 80, Arc::new(|| {}), false, None).unwrap();
-            let original = attach(&old, Selection::New).unwrap();
-            let local = registry.local_handle().lease(user).unwrap();
-            let pane = attach(&local, Selection::New).unwrap();
-            assert_eq!(pane.key.terminal, 2);
-
-            assert_eq!(registry.resuming_terminal(session, page, cred, id), allowed);
-            if allowed {
-                registry.end(session, Release::Lost(Instant::now()));
-                assert_eq!(original.key.revoked(), Some(Reason::Failed));
-                let stranger = registry.admit_user("stranger".into(), "Phone".into(), "other".into(), page.into(), user);
-                let reserved = &stranger.presentation(None).unwrap().terminals[0];
-                assert!(reserved.status.attached);
-                assert_eq!(reserved.closable, Some(false));
-                assert!(attach(&stranger, Selection::Id { id, mode: OpenMode::Return }).is_none());
-                let next = registry.admit_user("two".into(), "Phone".into(), cred.into(), page.into(), user);
-                let resumed = attach(&next, Selection::Id { id, mode: OpenMode::Return }).unwrap();
-                assert_eq!(resumed.key.terminal, original.key.terminal);
-                assert!(resumed.replay.is_some());
-            } else {
-                assert!(registry.contains("one"));
-                assert!(original.key.revoked().is_none());
-            }
-            assert!(pane.key.revoked().is_none());
-        }
-    }
 
     #[test]
     fn recent_input_guards_each_attachment_until_ten_seconds_or_force() {
@@ -2414,7 +2358,7 @@ mod tests {
             );
             let admit = |id: &str, login: &str| {
                 let user = native.lock().unwrap().user.unwrap();
-                registry.admit_user(id.into(), id.into(), login.into(), id.into(), user)
+                registry.admit_user(id.into(), id.into(), login.into(), user)
             };
             let first = admit("first", "phone");
             let connected = admit("connected", "phone");

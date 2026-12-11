@@ -59,7 +59,8 @@ export class Desktop {
   }
 
   get statsMode() { return this.s.video.statsMode; }
-  get blocked() { return !this.s.hasCap(CAPS.INPUT) || !!this.s.video.captureState; }
+  get controlsReady() { return this.s.link?.deskState === 'open'; }
+  get blocked() { return !this.controlsReady || !this.s.hasCap(CAPS.INPUT) || !!this.s.video.captureState; }
   get busy() { return this.s.transfer.busy(); }
 
   keyboardSink() {
@@ -74,7 +75,7 @@ export class Desktop {
 
   canSend(e) {
     const s = this.s;
-    return (!ACTIVE_ONLY.has(e.t) || s.connected)
+    return this.controlsReady && (!ACTIVE_ONLY.has(e.t) || s.connected)
       && (!BLOCKABLE.has(e.t) || !s.video.captureState)
       && (!INPUT.has(e.t) || s.hasCap(CAPS.INPUT));
   }
@@ -143,7 +144,6 @@ export class Desktop {
     s.transfer.syncInput();
     this.sound.sync();
     if (!first) return;
-    if (s.hasCap(CAPS.DESK)) s.send({ t: Control.LOCAL_CURSOR, on: true });
     s.keyboard.needSync();
     s.video.startView();
   }

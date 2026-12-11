@@ -34,7 +34,7 @@ export const CHANNEL = Object.freeze({
 
 const FORMAT = 's:text|html|image|files';
 // The one list of reasons a session ends or is refused for, on bye and on the control channel's end.
-export const REASONS = Object.freeze(['left', 'taken', 'ended', 'busy', 'failed', 'gone', 'offline', 'auth', 'sync_pending', 'forbidden', 'permissions', 'no_desktop', 'no_terminal', 'locked', 'no_user_session', 'panel_unavailable', 'user_changed', 'view_only', 'denied', 'full', 'ai_off', 'idle', 'remote_off']);
+export const REASONS = Object.freeze(['left', 'taken', 'ended', 'failed', 'gone', 'offline', 'auth', 'sync_pending', 'forbidden', 'permissions', 'no_desktop', 'no_terminal', 'locked', 'no_user_session', 'panel_unavailable', 'user_changed', 'view_only', 'denied', 'full', 'ai_off', 'idle', 'remote_off']);
 const REASON = `s:${REASONS.join('|')}`;
 const HOST = 's:online|away';
 const CBERR = 's:cancelled|gone|denied|big|unsupported|io';
@@ -112,14 +112,14 @@ export const CHANNELS = Object.freeze({
       thumb: msg(S2B, { device: 's', screen: 's?', data: 's' }),
       challenge: msg(B2S, { session: 's', device: 's' }),
       nonce: msg(S2B, { session: 's', nonce: 's', user: 's?', login_id: 's?', auth: 'a?' }),
-      offer: msg(B2S, { session: 's', device: 's', epoch: 'i', sdp: 's', mode: 's:unified?', view: 'View?', display: 's?', force: 'b?', auth: 'OfferAuth?' }),
+      offer: msg(B2S, { session: 's', device: 's', epoch: 'i', sdp: 's', auth: 'OfferAuth?' }),
       answer: msg(S2B, { session: 's', epoch: 'i', sdp: 's', auth: 'AnswerAuth' }),
       restart: msg(B2S, { session: 's', epoch: 'i', sdp: 's' }),
       candidate: msg(`${B2S},${S2B}`, { session: 's', candidate: 'IceCandidate' }),
       attach: msg(B2S, { session: 's', device: 's' }),
       attached: msg(S2B, { session: 's', host: HOST }),
       presence: msg(S2B, { session: 's', host: HOST }),
-      bye: msg(`${B2S},${S2B}`, { session: 's', reason: REASON, by: 's?', same: 'b?', controller: 'Controller?', host_ended: 'b?' }),
+      bye: msg(`${B2S},${S2B}`, { session: 's', reason: REASON, by: 's?', same: 'b?', host_ended: 'b?' }),
     }),
   },
   control: {
@@ -144,8 +144,11 @@ export const CHANNELS = Object.freeze({
       'workspace-access': msg(H2B, { reason: 's:locked|no_user_session|view_only?', account: 's?' }),
       'workspace-unlock': msg(B2H, { password: 's' }),
       'workspace-unlock-result': msg(H2B, { result: 's:ok|wrong|wait|unavailable', tries: 'i?', seconds: 'i?' }),
-      'desktop-video': msg(B2H, { seq: 'i', show: 'b' }),
-      'desktop-video-state': msg(H2B, { seq: 'i', state: 's:paused|starting|ready|no-display' }),
+      'desk-open': msg(B2H, { display: 's?', view: 'View', force: 'b?' }),
+      'desk-close': msg(B2H, {}),
+      'desk-opened': msg(H2B, {}),
+      'desk-closed': msg(H2B, { reason: 's:held|left|taken|ended', by: 's?' }),
+      'desk-refused': msg(H2B, { why: 's:active|no_desktop|permissions|no_user_session', holder: 'Holder?' }),
       'send-rate': msg(H2B, { state: 's:ok|congested', estimate: 'i' }),
       'rate-strategy': msg(B2H, { strategy: 's:standard|steady|loss' }),
       reprobe: msg(B2H),
@@ -155,7 +158,7 @@ export const CHANNELS = Object.freeze({
       'shell-settings': msg(H2B, { shells: '[ShellChoice]', current: 'ShellChoice?', directory: 's?' }),
       'set-shell': msg(B2H, { seq: 'i', id: 's' }),
       'set-shell-result': msg(H2B, { seq: 'i', ok: 'b' }),
-      'terminal-list': msg(H2B, { epoch: 's', rev: 'i', more: 'b', terminals: '[TerminalPresentation]', groups: '[TerminalGroup]' }),
+      'terminal-list': msg(H2B, { epoch: 's', rev: 'i', more: 'b', terminals: '[TerminalPresentation]', removed: '[i]?', order: '[i]?', groups: '[TerminalGroup]?' }),
       'terminal-group': msg(B2H, { seq: 'i', op: 'TerminalGroupOp' }),
       'terminal-group-result': msg(H2B, { seq: 'i', ok: 'b' }),
       'terminal-send-offer': msg(H2B, { id: 'i', paths: '[s]' }),
@@ -297,7 +300,7 @@ export const Control = Object.freeze({
   OPEN_TERMINAL_URL: 'open-terminal-url', OPEN_TERMINAL_URL_RESULT: 'open-terminal-url-result',
   SHELLS: 'shells', SHELL_SETTINGS: 'shell-settings', SET_SHELL: 'set-shell', SET_SHELL_RESULT: 'set-shell-result',
   WORKSPACE_ACCESS: 'workspace-access', WORKSPACE_UNLOCK: 'workspace-unlock', WORKSPACE_UNLOCK_RESULT: 'workspace-unlock-result',
-  TERMINAL_LIST: 'terminal-list', DESKTOP_VIDEO: 'desktop-video', DESKTOP_VIDEO_STATE: 'desktop-video-state', SEND_RATE: 'send-rate', RATE_STRATEGY: 'rate-strategy', REPROBE: 'reprobe',
+  TERMINAL_LIST: 'terminal-list', DESK_OPEN: 'desk-open', DESK_CLOSE: 'desk-close', DESK_OPENED: 'desk-opened', DESK_CLOSED: 'desk-closed', DESK_REFUSED: 'desk-refused', SEND_RATE: 'send-rate', RATE_STRATEGY: 'rate-strategy', REPROBE: 'reprobe',
   TERMINAL_GROUP: 'terminal-group', TERMINAL_GROUP_RESULT: 'terminal-group-result', TERMINAL_SEND_OFFER: 'terminal-send-offer',
   TERMINAL_RENAME: 'terminal-rename', TERMINAL_SEEN: 'terminal-seen',
   END_TERMINAL: 'end-terminal', END_TERMINAL_RESULT: 'end-terminal-result',

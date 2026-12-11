@@ -9,7 +9,7 @@
   "constants": {
     "clipboard_inline_bytes": { "value": 49152, "meaning": "clipboard text and HTML up to this many bytes travel inline in cb and cbdata; larger data goes on the file channel" },
     "latency_bars_ms": { "value": [30, 80, 150], "meaning": "signaling round trips below each bound show 4, 3 and 2 of 4 bars; slower ones show 1" },
-    "max_workspaces": { "value": 8, "meaning": "data-only browser sessions a host admits at once, connecting ones included; the server ignores a status naming more" },
+    "max_workspaces": { "value": 16, "meaning": "browser sessions a host admits at once, connecting ones included; the server ignores a status naming more" },
     "max_ai_sessions": { "value": 8, "meaning": "AI device sessions a host admits at once, connecting ones included; the server ignores a status naming more" }
   },
   "capabilities": [
@@ -522,10 +522,6 @@
             "device": { "type": "string", "optional": false, "meaning": "device id" },
             "epoch": { "type": "integer", "optional": false, "meaning": "the negotiation's number: 0 for the offer" },
             "sdp": { "type": "string", "optional": false, "meaning": "SDP offer" },
-            "mode": { "type": "string", "enum": ["unified"], "optional": true, "meaning": "One desktop and workspace connection, covered by the v4 proof." },
-            "view": { "type": "View", "optional": true, "meaning": "the viewer constraints now, so the host starts the picture at that size while the connection is set up (not signed: the view on the control channel confirms it); absent: an AI client's offer" },
-            "display": { "type": "string", "optional": true, "status": "current", "since": 4, "meaning": "id of the display to start on" },
-            "force": { "type": "boolean", "optional": true, "meaning": "take over a running session (signed)" },
             "auth": { "type": "OfferAuth", "optional": true, "meaning": "absent when this browser has no key; the host decides" }
           }
         },
@@ -586,10 +582,9 @@
           "fields": {
             "session": { "type": "string", "optional": false, "meaning": "session id" },
             "host_ended": { "type": "boolean", "optional": true, "meaning": "the computer explicitly ended this session" },
-            "reason": { "type": "string", "enum": ["left", "taken", "ended", "busy", "failed", "gone", "offline", "auth", "sync_pending", "forbidden", "permissions", "no_desktop", "no_terminal", "locked", "no_user_session", "panel_unavailable", "user_changed", "view_only", "denied", "full", "ai_off", "idle", "remote_off"], "optional": false, "meaning": "why: the one reason list, shared with the control channel's end" },
+            "reason": { "type": "string", "enum": ["left", "taken", "ended", "failed", "gone", "offline", "auth", "sync_pending", "forbidden", "permissions", "no_desktop", "no_terminal", "locked", "no_user_session", "panel_unavailable", "user_changed", "view_only", "denied", "full", "ai_off", "idle", "remote_off"], "optional": false, "meaning": "why: the one reason list, shared with the control channel's end" },
             "by": { "type": "string", "optional": true, "meaning": "taken: the taker's device name" },
-            "same": { "type": "boolean", "optional": true, "meaning": "taken: the taker is this same device (another page of this browser)" },
-            "controller": { "type": "Controller", "optional": true, "meaning": "busy: who holds the computer, as for the device list" }
+            "same": { "type": "boolean", "optional": true, "meaning": "taken: the taker is this same device (another page of this browser)" }
           }
         }
       ]
@@ -616,7 +611,7 @@
             "displays": { "type": "array", "items": "Display", "optional": false, "meaning": "attached displays" },
             "holder": { "type": "Holder", "optional": true, "meaning": "the session holding the computer, established or still connecting; absent: nobody" },
             "ai_sessions": { "type": "array", "items": "Holder", "optional": false, "status": "new", "since": 16, "meaning": "AI sessions admitted alongside the desk holder" },
-            "workspaces": { "type": "array", "items": "Holder", "optional": true, "status": "current", "since": 14, "meaning": "the admitted data-only browser sessions, at most max_workspaces; absent: none" },
+            "workspaces": { "type": "array", "items": "Holder", "optional": true, "status": "current", "since": 14, "meaning": "the admitted browser sessions, at most max_workspaces; absent: none" },
             "ai_state": { "type": "string", "enum": ["off", "on", "stopped"], "optional": true, "status": "current", "since": 4, "meaning": "what AI clients may do here now; absent: a host before version 4" },
             "ai_resume": { "type": "string", "optional": true, "status": "current", "since": 7, "meaning": "base64url nonce of the newest local AI Stop; an enable counts only when signed with it" },
             "workspace_access": { "type": "string", "enum": ["locked", "no_user_session", "view_only"], "optional": true, "status": "current", "since": 4, "meaning": "why Terminal and Files are unavailable" },
@@ -755,11 +750,7 @@
             "session": { "type": "string", "optional": false, "meaning": "session id" },
             "epoch": { "type": "integer", "optional": false, "meaning": "0: the offer" },
             "sdp": { "type": "string", "optional": false, "meaning": "SDP offer" },
-            "mode": { "type": "string", "enum": ["unified"], "optional": true, "meaning": "One desktop and workspace connection, covered by the v4 proof." },
             "ice": { "type": "array", "items": "ICEServer", "optional": false, "meaning": "the session's STUN and TURN servers, as the browser received them; an empty list: none" },
-            "view": { "type": "View", "optional": true, "meaning": "the browser's viewer constraints, as it sent them; absent: an AI client's offer" },
-            "display": { "type": "string", "optional": true, "status": "current", "since": 4, "meaning": "the initial display id, as the browser sent it; absent or unknown: the primary display" },
-            "force": { "type": "boolean", "optional": true, "meaning": "take over a running session" },
             "user": { "type": "string", "optional": false, "meaning": "the browser's account id (never its sign-in name), from its login" },
             "login_id": { "type": "string", "optional": false, "meaning": "authenticated login id" },
             "from": { "type": "string", "optional": true, "meaning": "label of the login" },
@@ -800,16 +791,15 @@
           "meaning": "An end or refusal through the server: before the control channel opened, while it cannot carry it (recovering).",
           "fields": {
             "session": { "type": "string", "optional": false, "meaning": "session id" },
-            "reason": { "type": "string", "enum": ["left", "taken", "ended", "busy", "failed", "gone", "offline", "auth", "sync_pending", "forbidden", "permissions", "no_desktop", "no_terminal", "locked", "no_user_session", "panel_unavailable", "user_changed", "view_only", "denied", "full", "ai_off", "idle", "remote_off"], "optional": false, "meaning": "why: the one reason list, shared with the control channel's end" },
+            "reason": { "type": "string", "enum": ["left", "taken", "ended", "failed", "gone", "offline", "auth", "sync_pending", "forbidden", "permissions", "no_desktop", "no_terminal", "locked", "no_user_session", "panel_unavailable", "user_changed", "view_only", "denied", "full", "ai_off", "idle", "remote_off"], "optional": false, "meaning": "why: the one reason list, shared with the control channel's end" },
             "by": { "type": "string", "optional": true, "meaning": "taken: the taker's device name" },
-            "same": { "type": "boolean", "optional": true, "meaning": "taken: the taker is the same device" },
-            "holder": { "type": "Holder", "optional": true, "meaning": "busy: the session holding the computer" }
+            "same": { "type": "boolean", "optional": true, "meaning": "taken: the taker is the same device" }
           }
         }
       ]
     },
     "control": {
-      "transport": "Reliable, ordered WebRTC data channel input for the picture or control for the data-only browser session; JSON text",
+      "transport": "Reliable, ordered WebRTC data channel control; JSON text",
       "discriminator": "t",
       "messages": [
         {
@@ -824,7 +814,7 @@
           "type": "end", "status": "current", "since": 1, "directions": ["browser->host", "host->browser"],
           "meaning": "Ends the session, both ways. A closed control channel ends it too.",
           "fields": {
-            "reason": { "type": "string", "enum": ["left", "taken", "ended", "busy", "failed", "gone", "offline", "auth", "sync_pending", "forbidden", "permissions", "no_desktop", "no_terminal", "locked", "no_user_session", "panel_unavailable", "user_changed", "view_only", "denied", "full", "ai_off", "idle", "remote_off"], "optional": false, "meaning": "why: the one reason list, shared with bye (left: the browser left; taken: another session took over; ended: ended at the computer; sync_pending: the computer is synchronizing its keys; failed: could not be established or recovered in time; ai_off: AI clients may not control this computer now, never allowed or stopped there; no_desktop: this host has no desktop; no_terminal: this host offers no terminal; idle: no AI tool call awaiting a reply and no tool call, reply or tunnel traffic for 10 minutes; remote_off: remote access is off at this computer)" },
+            "reason": { "type": "string", "enum": ["left", "taken", "ended", "failed", "gone", "offline", "auth", "sync_pending", "forbidden", "permissions", "no_desktop", "no_terminal", "locked", "no_user_session", "panel_unavailable", "user_changed", "view_only", "denied", "full", "ai_off", "idle", "remote_off"], "optional": false, "meaning": "why: the one reason list, shared with bye (left: the browser left; taken: another session took over; ended: ended at the computer; sync_pending: the computer is synchronizing its keys; failed: could not be established or recovered in time; ai_off: AI clients may not control this computer now, never allowed or stopped there; no_desktop: this host has no desktop; no_terminal: this host offers no terminal; idle: no AI tool call awaiting a reply and no tool call, reply or tunnel traffic for 10 minutes; remote_off: remote access is off at this computer)" },
             "by": { "type": "string", "optional": true, "meaning": "taken: the taker's device name" },
             "same": { "type": "boolean", "optional": true, "meaning": "taken: the taker is this same device (another page of this browser)" }
           }
@@ -936,7 +926,7 @@
         },
         {
           "type": "workspace-access", "since": 10, "directions": ["host->browser"],
-          "meaning": "The unified session's initial workspace access and any later change. An absent reason means ready.",
+          "meaning": "The browser session's initial workspace access and any later change. An absent reason means ready.",
           "fields": {
             "reason": {"type": "string", "enum": ["locked", "no_user_session", "view_only"], "optional": true},
             "account": {"type": "string", "optional": true, "meaning": "Console account eligible for password verification"}
@@ -944,7 +934,7 @@
         },
         {
           "type": "workspace-unlock", "since": 10, "directions": ["browser->host"],
-          "meaning": "Verify the current console account password on the authenticated unified control channel.",
+          "meaning": "Verify the current console account password on the authenticated control channel.",
           "fields": { "password": {"type": "string", "optional": false} }
         },
         {
@@ -957,14 +947,44 @@
           }
         },
         {
-          "type": "desktop-video", "status": "new", "since": 5, "directions": ["browser->host"],
-          "meaning": "Start or suspend desktop capture in a unified session.",
-          "fields": { "seq": { "type": "integer", "optional": false }, "show": { "type": "boolean", "optional": false } }
+          "type": "desk-open",
+          "status": "current",
+          "since": 17,
+          "directions": ["browser->host"],
+          "meaning": "Request the desktop seat and start or resume capture.",
+          "fields": {"display": {"type": "string", "optional": true}, "view": {"type": "View", "optional": false}, "force": {"type": "boolean", "optional": true}}
         },
         {
-          "type": "desktop-video-state", "status": "new", "since": 5, "directions": ["host->browser"],
-          "meaning": "Capture status for the corresponding request.",
-          "fields": { "seq": { "type": "integer", "optional": false }, "state": { "type": "string", "enum": ["paused", "starting", "ready", "no-display"], "optional": false } }
+          "type": "desk-close",
+          "status": "current",
+          "since": 17,
+          "directions": ["browser->host"],
+          "meaning": "Pause capture and retain the desktop seat for 30 seconds.",
+          "fields": {}
+        },
+        {
+          "type": "desk-opened",
+          "status": "current",
+          "since": 17,
+          "directions": ["host->browser"],
+          "meaning": "The desktop seat is granted. Capture reports readiness separately.",
+          "fields": {}
+        },
+        {
+          "type": "desk-closed",
+          "status": "current",
+          "since": 17,
+          "directions": ["host->browser"],
+          "meaning": "Capture stopped. The held reason reserves the seat until it expires.",
+          "fields": {"reason": {"type": "string", "optional": false, "enum": ["held", "left", "taken", "ended"]}, "by": {"type": "string", "optional": true}}
+        },
+        {
+          "type": "desk-refused",
+          "status": "current",
+          "since": 17,
+          "directions": ["host->browser"],
+          "meaning": "The desktop seat could not be granted. Active names the current holder.",
+          "fields": {"why": {"type": "string", "optional": false, "enum": ["active", "no_desktop", "permissions", "no_user_session"]}, "holder": {"type": "Holder", "optional": true}}
         },
         {
           "type": "send-rate", "status": "new", "since": 8, "directions": ["host->browser"],
@@ -1027,13 +1047,15 @@
         },
         {
           "type": "terminal-list", "status": "new", "since": 5, "directions": ["host->browser"],
-          "meaning": "An authenticated batch of one terminal status revision. Apply after its last batch.",
+          "meaning": "The first revision contains the full list. Later revisions contain added or changed rows, removed IDs, and replacement order or groups when changed. Concatenate each field across frames and apply when more is false.",
           "fields": {
             "epoch": { "type": "string", "optional": false },
             "rev": { "type": "integer", "optional": false },
             "more": { "type": "boolean", "optional": false },
             "terminals": { "type": "array", "items": "TerminalPresentation", "optional": false },
-            "groups": { "type": "array", "items": "TerminalGroup", "optional": false }
+            "removed": { "type": "array", "items": "integer", "optional": true },
+            "order": { "type": "array", "items": "integer", "optional": true },
+            "groups": { "type": "array", "items": "TerminalGroup", "optional": true }
           }
         },
         {

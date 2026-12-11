@@ -139,7 +139,7 @@ func New(store *Store, turn TURNConfig, stun []string, web fs.FS) *Server {
 		previews: map[string]map[string]preview{},
 		asked:    map[string]time.Time{},
 	}
-	s.sessions = newSessions(time.Now, s.hostOf, s.sessionICE, s.controllerFor)
+	s.sessions = newSessions(time.Now, s.hostOf, s.sessionICE)
 	go s.sessions.run()
 	return s
 }

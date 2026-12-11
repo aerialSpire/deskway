@@ -247,9 +247,6 @@ mod tests {
     /// A session that reaches its idle deadline ends with `idle`.
     #[test]
     fn an_ai_session_ends_after_its_idle_time() {
-        if peer::net::local_ips().is_empty() {
-            return; // only loopback here: no path to connect on
-        }
         for (idle, want) in [(Duration::from_millis(300), Some("idle")), (Duration::from_secs(60), None)] {
             let ai = Ai::new(crate::mcp::Requests::unused(), idle, Allowed::default(), std::sync::mpsc::channel().0);
             assert_eq!(super::super::tests::ended_by(ai, &["control", "ai"], Duration::from_secs(4)).as_deref(), want, "idle {idle:?}");

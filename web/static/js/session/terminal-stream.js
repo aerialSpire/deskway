@@ -162,7 +162,7 @@ export class TerminalStream {
       onInputPending: () => this.events.changed?.(),
       onDispose: () => unwatch?.(),
     });
-    const unwatch = workspace.connection?.watchTerminalInput?.(channel);
+    const unwatch = workspace.watchTerminalInput?.(channel);
     this.events.reset?.();
     data.onopen = () => { if (current()) this.update(); };
     this.changed();

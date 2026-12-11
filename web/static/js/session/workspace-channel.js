@@ -1,5 +1,6 @@
 import { CAPS, CHANNEL, Control, MIN_VERSION, PROTOCOL_VERSION, validate } from '../proto.js';
 import { supportsReplayGzip } from './terminal-channel.js';
+import { applyTerminalList } from './terminal-list.js';
 
 const REQUEST_TIMEOUT = 30_000;
 
@@ -22,8 +23,8 @@ export class WorkspaceChannel {
     connection.on('ended', () => this.cancelRequests());
   }
 
-  get rows() { return this.snapshot?.terminals; }
-  get groups() { return this.snapshot?.groups; }
+  get rows() { return this.allowed ? this.snapshot?.terminals : undefined; }
+  get groups() { return this.allowed ? this.snapshot?.groups : undefined; }
   get allowed() { return this.caps?.has(CAPS.WORKSPACE) && this.access && !this.access.reason; }
 
   send(message) {
@@ -71,10 +72,10 @@ export class WorkspaceChannel {
       const wasReady = this.allowed;
       this.access = { reason, account };
       if (wasReady && reason) {
-        this.snapshot = this.batch = undefined;
         this.cancelRequests();
       }
       this.notify('access', !!wasReady);
+      if (!wasReady && this.allowed && this.snapshot) this.notify('list', this.snapshot);
       return true;
     }
     if (t === Control.TERMINAL_LIST) {
@@ -88,13 +89,13 @@ export class WorkspaceChannel {
     return false;
   }
 
-  receiveList({ epoch, rev, more, terminals, groups }) {
-    if (rev <= (this.snapshot?.rev ?? 0) || rev < (this.batch?.rev ?? 0)) return;
-    if (rev !== this.batch?.rev) this.batch = { epoch, rev, terminals: [], groups: [] };
-    this.batch.terminals.push(...terminals);
-    this.batch.groups.push(...groups);
+  receiveList(frame) {
+    const { rev, more } = frame;
+    if (rev <= (this.snapshot?.rev ?? 0) || rev < (this.batch?.[0].rev ?? 0)) return;
+    if (rev !== this.batch?.[0].rev) this.batch = [];
+    this.batch.push(frame);
     if (more) return;
-    this.snapshot = this.batch;
+    this.snapshot = applyTerminalList(this.snapshot, this.batch);
     this.batch = undefined;
     this.notify('list', this.snapshot);
   }

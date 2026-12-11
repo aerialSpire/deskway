@@ -67,7 +67,7 @@ export class DataView {
   get keyboardSurface() { return this.keyboardInput?.el; }
   get canBrowse() { return this.s.caps ? this.s.hasCap(CAPS.WORKSPACE) : this.s.device.caps?.includes(CAPS.WORKSPACE); }
   get canShowDesktop() {
-    return this.s.mode === 'unified' && (this.s.caps ? this.s.hasCap(CAPS.DESK) : this.s.device.caps?.includes(CAPS.DESK));
+    return (this.s.caps ? this.s.hasCap(CAPS.DESK) : this.s.device.caps?.includes(CAPS.DESK));
   }
   get hasTerminal() { return this.terminal.attachment.opened || this.terminal.attachment.attached; }
   get keeps() { return this.terminal.keeps; }
@@ -86,8 +86,7 @@ export class DataView {
 
   show(view) {
     if (this.currentView === 'terminal' && view !== 'terminal') {
-      if (this.s.mode === 'unified') this.terminal.suspend();
-      else this.terminal.closeTerminalTools();
+      this.terminal.closeTerminalTools();
     }
     this.currentView = view;
     this.terminal.pauseOpening();
@@ -361,7 +360,7 @@ export class DataView {
     const label = this.currentView === 'desktop' ? t('terminal.desktop')
       : this.filesVisible ? t('files.label')
         : number === undefined ? t('terminal.label') : t('terminal.numbered', { id: number });
-    const hidden = !this.canBrowse && this.s.mode !== 'unified';
+    const hidden = !this.canBrowse;
     if (this.viewButton.hidden !== hidden || this.viewText.textContent !== label) {
       this.viewText.textContent = label;
       this.viewButton.hidden = hidden;
@@ -413,7 +412,9 @@ export class DataView {
 
   openTransfers() {
     if (!this.workspaceBlocked && this.s.connected && this.s.hasCap(CAPS.WORKSPACE) && !this.transfers.channel) {
-      this.transfers.attach(this.s.control.openTransfers());
+      const channel = this.s.control;
+      this.transfers.attach(channel.openTransfers());
+      channel.filesClient = { manager: this.files.manager, uploads: this.transfers };
     }
   }
 
@@ -442,6 +443,7 @@ export class DataView {
     this.accessCard?.destroy();
     this.transfers.destroy();
     this.terminalOffers?.clear();
+    if (this.files.workspace?.filesClient?.uploads === this.transfers) this.files.workspace.filesClient = undefined;
     this.files.destroy();
     this.terminal.destroy();
   }

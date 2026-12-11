@@ -49,7 +49,6 @@ export class Displays {
 
   // Restore the choice once the session can send it if the offer omitted the display.
   restore() {
-    if (this.s.connection.display) return;
     if (this.restored || !this.s.connected || !this.s.hasCap(CAPS.DESK) || !this.list.length) return;
     this.restored = true;
     const want = chosenDisplay(this.s.device.id);
@@ -57,8 +56,8 @@ export class Displays {
   }
 
   choose(id) {
-    if (!this.s.connected || !this.s.hasCap(CAPS.DESK)) return;
     rememberDisplay(this.s.device.id, id);
+    if (!this.s.connected || !this.s.hasCap(CAPS.DESK) || this.s.link?.deskState !== 'open') return;
     this.restored = true;
     if (id === this.current) return;
     this.s.send({ t: Control.DISPLAY, v: id });
@@ -69,7 +68,7 @@ export class Displays {
 
   choices() {
     const displays = orderedDisplays(this.current === null ? this.s.device.displays : this.list);
-    const current = this.current ?? (displays.find(({ id }) => id === (this.s.connection.display || chosenDisplay(this.s.device.id)))
+    const current = this.current ?? (displays.find(({ id }) => id === chosenDisplay(this.s.device.id))
       ?? displays.find(({ primary }) => primary) ?? displays[0])?.id;
     return displays.map(({ id, primary, w, h }, index) => ({
       id, primary, name: t('display.name', { i: index + 1 }), size: w + '×' + h, current: id === current, index,

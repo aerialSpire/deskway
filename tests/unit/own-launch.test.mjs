@@ -51,9 +51,9 @@ test('an open control channel reveals the own window after 30 s without a first 
     details: { updateMethods() {} },
     setWaiting(text) { this.waiting = text; },
     updateRemoteControls() {},
-    control: { hello() {} },
+    link: { channel: { hello() {} } },
   });
-  const connection = session.connection = new Connection({
+  const connection = session.link.connection = new Connection({
     id: 'own-window', device: { id: 'computer' }, deps: { timers: { clear() {} }, socket: {} },
   });
   connection.on('state', (status) => session.onState(status));

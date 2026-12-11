@@ -1,5 +1,5 @@
 export const endStates = Object.freeze({
-  left: 'unavailable', taken: 'unavailable', ended: 'unavailable', busy: 'unavailable',
+  left: 'unavailable', taken: 'unavailable', ended: 'unavailable',
   failed: 'reconnecting', gone: 'reconnecting', offline: 'offline', auth: 'unavailable',
   sync_pending: 'unavailable', forbidden: 'unavailable', permissions: 'unavailable',
   no_desktop: 'unavailable', no_terminal: 'unavailable', locked: 'unavailable',

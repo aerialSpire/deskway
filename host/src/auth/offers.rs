@@ -14,7 +14,6 @@ pub struct Verified {
     pub role: Role,
     pub since: Instant,
     pub page: String,
-    pub terminal_return: Option<(String, u64)>,
 }
 
 impl Verified {
@@ -36,9 +35,6 @@ pub struct Offer<'a> {
     pub session: &'a str,
     pub from: Option<&'a str>,
     pub sdp: &'a str,
-    /// "unified", "data" or "desktop": signed, so a relay cannot change what was asked for.
-    pub mode: &'static str,
-    pub takeover: bool,
 }
 
 /// Who sent the offer, if its proof holds for this account, computer, key epoch, session and
@@ -49,7 +45,7 @@ pub fn verify(
     pages: &mut HashMap<(String, String), Instant>,
     now: Instant,
 ) -> Result<(Verified, Option<AnswerMac>), Reason> {
-    let Offer { enrollment, authority, auth, user, login, session, from, sdp, mode, takeover } = *offer;
+    let Offer { enrollment, authority, auth, user, login, session, from, sdp } = *offer;
     if user != enrollment.account {
         return Err(Reason::Auth);
     }
@@ -59,28 +55,18 @@ pub fn verify(
     let grant = auth.grant.as_deref().unwrap_or_default();
     let context = OfferContext {
         account: &enrollment.account, host: &enrollment.host, epoch, login, session,
-        nonce: &auth.nonce, takeover, page, mode, ai, grant,
+        nonce: &auth.nonce, page, ai, grant,
     };
     match auth.k {
         AuthKind::HostMac => {
             let (continued, page_proof) = page.split_at_checked(1).unwrap_or_default();
-            let (id, terminal_return) = if let Some((id, previous)) = page_proof.split_once('/') {
-                let Some((previous, terminal)) = previous.split_once('/') else { return Err(Reason::Auth) };
-                let terminal = terminal.parse::<u64>().ok().filter(|&id| id > 0).ok_or(Reason::Auth)?;
-                if continued != "=" || previous.is_empty() || previous == session {
-                    return Err(Reason::Auth);
-                }
-                (id, Some((previous.to_owned(), terminal)))
-            } else {
-                (page_proof, None)
-            };
-            if !matches!(continued, "+" | "=") || wire::host_key::decode::<16>(id).is_none()
+            if !matches!(continued, "+" | "=") || wire::host_key::decode::<16>(page_proof).is_none()
                 || !authority.logins.contains(login)
                 || !enrollment.controller_offer(&context, sdp, auth.mac.as_deref().unwrap_or_default()) {
                 return Err(Reason::Auth);
             }
             pages.retain(|_, until| *until > now);
-            if continued == "=" && !pages.contains_key(&(login.to_string(), id.to_string())) {
+            if continued == "=" && !pages.contains_key(&(login.to_string(), page_proof.to_string())) {
                 return Err(Reason::Ended);
             }
             let enrollment = enrollment.clone();
@@ -89,7 +75,7 @@ pub fn verify(
             let answer: AnswerMac = Box::new(move |offer, answer| {
                 let context = OfferContext {
                     account: &enrollment.account, host: &enrollment.host, epoch, login: &login_owned,
-                    session: &session_owned, nonce: &nonce, takeover, page: &page_owned, mode, ai: "", grant: "",
+                    session: &session_owned, nonce: &nonce, page: &page_owned, ai: "", grant: "",
                 };
                 types::AnswerAuth {
                     sig: enrollment.controller_answer(&context, offer, answer).unwrap_or_default(),
@@ -98,7 +84,7 @@ pub fn verify(
             });
             let verified = Verified {
                 controller: login.into(), name: from.unwrap_or("Browser").into(),
-                role: Role::Browser, since: now, page: id.to_string(), terminal_return,
+                role: Role::Browser, since: now, page: page_proof.to_string(),
             };
             Ok((verified, Some(answer)))
         }
@@ -113,7 +99,7 @@ pub fn verify(
             }
             let verified = Verified {
                 controller: grant.into(), name: from.unwrap_or("AI").into(),
-                role: Role::Ai, since: now, page: String::new(), terminal_return: None,
+                role: Role::Ai, since: now, page: String::new(),
             };
             Ok((verified, None))
         }
@@ -135,11 +121,11 @@ mod tests {
     }
 
     /// A browser's offer auth, signed over what `signed` says, which may differ from the offer.
-    fn browser_auth(page: &str, signed: (&str, &str, &str)) -> OfferAuth {
-        let (login, mode, sdp) = signed;
+    fn browser_auth(page: &str, signed: (&str, &str)) -> OfferAuth {
+        let (login, sdp) = signed;
         let context = OfferContext {
             account: "account", host: "host", epoch: 1, login, session: "s1", nonce: "n1",
-            takeover: false, page, mode, ai: "", grant: "",
+            page, ai: "", grant: "",
         };
         OfferAuth {
             k: AuthKind::HostMac, nonce: "n1".into(), key_epoch: 1, page: Some(page.into()),
@@ -148,23 +134,22 @@ mod tests {
     }
 
     #[test]
-    fn an_offer_is_accepted_only_as_signed_for_this_account_login_mode_and_page() {
+    fn an_offer_is_accepted_only_as_signed_for_this_account_login_sdp_and_page() {
         let page_id = encode(&[1; 16]);
         let (new_page, continued) = (format!("+{page_id}"), format!("={page_id}"));
         let enrollment = enrollment();
         let authority = LiveAuthority { logins: BTreeSet::from(["phone".into()]), grants: BTreeSet::new() };
         let now = Instant::now();
-        let ai = OfferAuth { k: AuthKind::AiV3, ai_id: Some("claude".into()), grant: Some("g".into()), ..browser_auth(&new_page, ("phone", "desktop", "v=0")) };
+        let ai = OfferAuth { k: AuthKind::AiV3, ai_id: Some("claude".into()), grant: Some("g".into()), ..browser_auth(&new_page, ("phone", "v=0")) };
         for (name, auth, user, login, sdp, stored, want) in [
-            ("a new page", browser_auth(&new_page, ("phone", "desktop", "v=0")), "account", "phone", "v=0", None, Ok(())),
-            ("another account", browser_auth(&new_page, ("phone", "desktop", "v=0")), "other", "phone", "v=0", None, Err(Reason::Auth)),
-            ("a revoked login", browser_auth(&new_page, ("laptop", "desktop", "v=0")), "account", "laptop", "v=0", None, Err(Reason::Auth)),
-            ("a changed SDP", browser_auth(&new_page, ("phone", "desktop", "v=0")), "account", "phone", "v=1", None, Err(Reason::Auth)),
-            ("another mode", browser_auth(&new_page, ("phone", "data", "v=0")), "account", "phone", "v=0", None, Err(Reason::Auth)),
-            ("a malformed page", browser_auth("+short", ("phone", "desktop", "v=0")), "account", "phone", "v=0", None, Err(Reason::Auth)),
-            ("a page that continues", browser_auth(&continued, ("phone", "desktop", "v=0")), "account", "phone", "v=0", Some(now + Duration::from_secs(60)), Ok(())),
-            ("a page never seen", browser_auth(&continued, ("phone", "desktop", "v=0")), "account", "phone", "v=0", None, Err(Reason::Ended)),
-            ("a page that expired", browser_auth(&continued, ("phone", "desktop", "v=0")), "account", "phone", "v=0", Some(now), Err(Reason::Ended)),
+            ("a new page", browser_auth(&new_page, ("phone", "v=0")), "account", "phone", "v=0", None, Ok(())),
+            ("another account", browser_auth(&new_page, ("phone", "v=0")), "other", "phone", "v=0", None, Err(Reason::Auth)),
+            ("a revoked login", browser_auth(&new_page, ("laptop", "v=0")), "account", "laptop", "v=0", None, Err(Reason::Auth)),
+            ("a changed SDP", browser_auth(&new_page, ("phone", "v=0")), "account", "phone", "v=1", None, Err(Reason::Auth)),
+            ("a malformed page", browser_auth("+short", ("phone", "v=0")), "account", "phone", "v=0", None, Err(Reason::Auth)),
+            ("a page that continues", browser_auth(&continued, ("phone", "v=0")), "account", "phone", "v=0", Some(now + Duration::from_secs(60)), Ok(())),
+            ("a page never seen", browser_auth(&continued, ("phone", "v=0")), "account", "phone", "v=0", None, Err(Reason::Ended)),
+            ("a page that expired", browser_auth(&continued, ("phone", "v=0")), "account", "phone", "v=0", Some(now), Err(Reason::Ended)),
             ("AI while AI is off", ai.clone(), "account", "phone", "v=0", None, Err(Reason::AiOff)),
         ] {
             let mut pages = HashMap::new();
@@ -173,7 +158,7 @@ mod tests {
             }
             let offer = Offer {
                 enrollment: &enrollment, authority: &authority, auth: &auth, user, login, session: "s1",
-                from: Some("Phone"), sdp, mode: "desktop", takeover: false,
+                from: Some("Phone"), sdp,
             };
             match (verify(&offer, &mut pages, now), want) {
                 (Ok((verified, answer)), Ok(())) => {
@@ -189,25 +174,4 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_terminal_return_is_signed_and_preserves_the_page_handle() {
-        let page = encode(&[1; 16]);
-        let proof = format!("={page}/previous/7");
-        let auth = browser_auth(&proof, ("phone", "unified", "v=0"));
-        let now = Instant::now();
-        let enrollment = enrollment();
-        let authority = LiveAuthority { logins: BTreeSet::from(["phone".into()]), grants: BTreeSet::new() };
-        let mut pages = HashMap::from([(("phone".into(), page.clone()), now + Duration::from_secs(60))]);
-        let offer = Offer {
-            enrollment: &enrollment, authority: &authority, auth: &auth, user: "account", login: "phone",
-            session: "s1", from: None, sdp: "v=0", mode: "unified", takeover: false,
-        };
-        let (verified, _) = verify(&offer, &mut pages, now).unwrap();
-        assert_eq!(verified.page, page);
-        assert_eq!(verified.terminal_return, Some(("previous".into(), 7)));
-
-        let altered_auth = OfferAuth { page: Some(format!("={page}/different/7")), ..auth.clone() };
-        let altered = Offer { auth: &altered_auth, ..offer };
-        assert!(matches!(verify(&altered, &mut pages, now), Err(Reason::Auth)));
-    }
 }

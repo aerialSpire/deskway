@@ -5,7 +5,7 @@ import { sleep, click, tap, centre, t, q, fixed, lit } from './harness.mjs';
 
 // The open menu's items, or null when no menu is open.
 const OPEN_MENU = `(() => { const m = [...document.querySelectorAll('.page .menu')].find((x) => !x.hidden); return m ? [...m.querySelectorAll('.menu-item')].map((x) => x.textContent) : null; })()`;
-const COMPUTER_MENU = JSON.stringify([t('common.rename'), t('computer.removeFromAccount')]);
+const COMPUTER_MENU = JSON.stringify([t('common.rename'), t('workspace.keepConnected'), t('workspace.connectWhenUsed'), t('computer.removeFromAccount')]);
 const pick = (text) => `[...document.querySelectorAll('.page .menu:not([hidden]) .menu-item')].find((x) => x.textContent === ${JSON.stringify(text)}).click()`;
 
 // The title row of a computer's page: where the way back, the name, the ⋯ and the status are.
@@ -137,15 +137,6 @@ export const area = {
     await b.v(`d.serverSays({ type: 'devices', devices: d.devices().map((x) => ({ ...x, online: true })) })`);
     await b.until(`!!document.querySelector('.preview.clickable, .display-tile')`, 'its picture can be pressed again', 4000);
     h.check('a lift that never came holds the page at most a moment: back online, the picture can be pressed', true);
-    // Another device in control: pressing the picture says which, and asks.
-    await b.v(`d.serverSays({ type: 'devices', devices: d.devices().map((x) => ({ ...x, controller: { device: false, name: '小林的手机', connecting: false } })) })`);
-    await b.until(`!!document.querySelector('.preview.clickable, .display-tile')`, 'picture');
-    await b.eval(`document.querySelector('.preview.clickable, .display-tile').click()`);
-    await b.until(`!!document.querySelector('.dialog h2')`, 'asked first');
-    h.check('pressing the picture of a computer someone controls asks first, naming them', await b.eval(`document.querySelector('.dialog h2').textContent.includes('小林的手机') && [...document.querySelectorAll('.dialog button')].some((x) => x.textContent === ${q('force.accountGo')})`), await b.eval(`document.querySelector('.dialog')?.textContent`));
-    await b.clickText('.dialog button', t('common.cancel'));
-    await b.v(`d.serverSays({ type: 'devices', devices: d.devices().map((x) => ({ ...x, controller: undefined })) })`);
-
     // The ⋯ with a real click at its place on the page.
     const moreAt = await centre(b, '.heading .more');
     h.check('its ⋯ is not covered by anything', await b.eval(`!!document.elementFromPoint(${moreAt[0]}, ${moreAt[1]})?.closest('.heading .more')`), await b.eval(`document.elementFromPoint(${moreAt[0]}, ${moreAt[1]})?.outerHTML.slice(0, 120)`));

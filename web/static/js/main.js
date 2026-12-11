@@ -1,6 +1,7 @@
 // Startup: wires the pages, the server's messages and the page's own events together, then
 // loads the language and finds out who is signed in.
 import { connections } from './session/connections.js';
+import { stopComputers } from './terminals/computers.js';
 import { singleWindowApp, store } from './env.js';
 import { ownComputer } from './windows.js';
 import { browserAppearance } from './appearance.js';
@@ -164,6 +165,7 @@ window.addEventListener('pagehide', (e) => {
   // This traversal is already leaving the computer's page.
   if (session && ownComputer && singleWindowApp()) endCurrentSession(session);
   session?.leave();
+  stopComputers();
   connections.endAll();
   if (e.persisted) socket.close();
 });

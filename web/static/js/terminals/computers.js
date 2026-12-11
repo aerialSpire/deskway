@@ -1,31 +1,69 @@
 import { Control, PROTOCOL_VERSION } from '../proto.js';
-import { supportsWorkspace, WorkspaceLink } from '../session/workspace-link.js';
+import { supportsLink, WorkspaceLink } from '../session/workspace-link.js';
+import { connectionDeps } from '../session/connection-deps.js';
+import { store } from '../env.js';
 import { computerList, terminalId, terminalIdentity } from './terminal-ids.js';
 import { TerminalStream } from '../session/terminal-stream.js';
 
+export function keptComputers(ids, preferences) {
+  const recent = [...ids].sort((a, b) => (preferences[b]?.used ?? 0) - (preferences[a]?.used ?? 0)).slice(0, 5);
+  return new Set(ids.filter((id) => preferences[id]?.keep ?? recent.includes(id)));
+}
+
+export let pageComputers;
+
+export function startComputers(account, observeDevices) {
+  stopComputers();
+  pageComputers = new Computers({ account, observeDevices, deps: connectionDeps() });
+  pageComputers.start();
+}
+
+export function stopComputers() {
+  pageComputers?.stop();
+  pageComputers = undefined;
+}
+
 export class Computers {
-  constructor({ deps, observeDevices, onOffer }) {
-    Object.assign(this, { deps, observeDevices, onOffer });
+  constructor({ account, deps, observeDevices }) {
+    Object.assign(this, { deps, observeDevices });
+    this.preferenceKey = `deskway.connected.${account}`;
+    this.preferences = Object.create(null);
+    if (account) {
+      try { Object.assign(this.preferences, JSON.parse(store.get(this.preferenceKey))); } catch { /* Use defaults. */ }
+    }
+    this.listeners = new Set();
+    this.offers = new Set();
     this.entries = new Map();
     this.devices = [];
     this.retained = new Map();
   }
 
-  onChange(notify) { this.notify = notify; }
+  onChange(notify) { this.listeners.add(notify); return () => this.listeners.delete(notify); }
+  onOffer(notify) { this.offers.add(notify); return () => this.offers.delete(notify); }
+  notify() { for (const listener of this.listeners) listener(); }
 
   start() {
-    if (!this.unobserve) this.unobserve = this.observeDevices((devices) => this.update(devices));
+    if (this.unobserve) return;
+    this.unobserve = this.observeDevices((devices) => this.update(devices));
+    this.front = () => {
+      for (const { link } of this.entries.values()) {
+        if (document.hidden) link.stall?.clear();
+        else if (link.kept) link.retry();
+      }
+    };
+    globalThis.document?.addEventListener('visibilitychange', this.front);
   }
 
   stop() {
     this.unobserve?.();
     this.unobserve = undefined;
+    globalThis.document?.removeEventListener?.('visibilitychange', this.front);
     for (const entry of this.entries.values()) this.remove(entry);
     this.entries.clear();
     this.devices = [];
     this.loaded = false;
     this.retained.clear();
-    this.notify?.();
+    this.notify();
   }
 
   get rows() {
@@ -57,8 +95,14 @@ export class Computers {
       const identity = terminalIdentity(id);
       if (identity?.wire === undefined) continue;
       const { computer, wire } = identity;
+      const entry = this.entries.get(computer);
+      const row = { id, computer, wire, attached: false, away: true };
+      if (entry) {
+        if (!entry.link.channel?.snapshot && !entry.terminals.some((row) => row.id === id)) entry.terminals.push(row);
+        continue;
+      }
       if (!this.retained.has(computer)) this.retained.set(computer, new Map());
-      this.retained.get(computer).set(id, { id, computer, wire, attached: false, away: true });
+      this.retained.get(computer).set(id, row);
     }
   }
 
@@ -68,6 +112,28 @@ export class Computers {
   }
 
   link(id) { return this.entries.get(id)?.link; }
+
+  setKept(id, keep) {
+    this.savePreference(id, { keep });
+  }
+
+  savePreference(id, change) {
+    this.preferences[id] = { ...this.preferences[id], ...change };
+    store.set(this.preferenceKey, JSON.stringify(this.preferences));
+    this.applyPreferences();
+  }
+
+  applyPreferences() {
+    const kept = keptComputers([...this.entries.keys()], this.preferences);
+    for (const [id, { link }] of this.entries) link.setKept(kept.has(id));
+  }
+
+  use(id) {
+    const link = this.link(id);
+    if (!link) return;
+    this.savePreference(id, { used: Date.now() });
+    return link.use();
+  }
 
   update(devices) {
     this.loaded = true;
@@ -81,20 +147,20 @@ export class Computers {
       this.retained.delete(device.id);
       // Signaling announces the socket before the host's hello supplies its capabilities.
       const advertised = device.online && (device.version || device.caps);
-      if (!supportsWorkspace(device) && (advertised || (!entry && !retained))) continue;
+      if (!supportsLink(device) && (advertised || (!entry && !retained))) continue;
       if (!entry) {
         const link = new WorkspaceLink({ device, deps: this.deps, onChange: (link, list) => this.changed(link, list),
-          onOffer: (message) => this.onOffer?.(link, message) });
+          onOffer: (message) => { for (const offer of this.offers) offer(link, message); } });
         entry = { link, terminals: [...(retained?.values() ?? [])], groups: [], streams: new Set() };
       }
       entries.set(device.id, entry);
       entry.link.updateDevice(device);
-      entry.link.start();
     }
     for (const [id, entry] of previous) if (!entries.has(id)) this.remove(entry);
+    this.applyPreferences();
     this.retained.clear();
     this.updating = false;
-    this.notify?.();
+    this.notify();
   }
 
   changed(link, list) {
@@ -102,7 +168,7 @@ export class Computers {
     if (entry?.link !== link) return;
     if (list) Object.assign(entry, computerList(link.device.id, list));
     for (const stream of entry.streams) stream.update();
-    if (!this.updating) this.notify?.();
+    if (!this.updating) this.notify();
   }
 
   remove(entry) {
@@ -114,12 +180,13 @@ export class Computers {
     const identity = terminalIdentity(id ?? group);
     const entry = this.entries.get(identity?.computer ?? computer);
     if (!entry || (id != null && identity?.wire === undefined) || (group != null && identity?.group === undefined)) return;
+    const release = this.use(entry.link.device.id);
     const stream = new TerminalStream({ workspace: () => entry.link.channel,
       connected: () => entry.link.state.state === 'ready', wanted: () => true, watching: shown,
       target: id == null ? null : identity.wire, group: identity?.group,
       listed: true, epoch: identity?.epoch, timers: this.deps.timers,
       identify: ({ id: wire, number, shell }) => ({ id: terminalId(entry.link.device.id, stream.epoch, wire), number, shell }),
-      events: { prepare: size, close: () => entry.streams.delete(stream) } });
+      events: { prepare: size, close: () => { release(); entry.streams.delete(stream); } } });
     stream.link = entry.link;
     entry.streams.add(stream);
     return stream;

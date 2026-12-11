@@ -28,14 +28,12 @@
     "login": "login-id",
     "session": "session-id",
     "nonce": "host-nonce",
-    "takeover": true,
-    "page": "page-id",
-    "mode": "unified"
+    "page": "page-id"
   },
   "offer": "v=0\r\na=fingerprint:sha-256 11:22\r\n",
   "answer": "v=0\r\na=fingerprint:sha-256 33:44\r\n",
-  "offer_tag": "CuuQ7_E51Dqs1iBktVZ2hMZ_apcf1-JEB7bGeBgJZ9k",
-  "answer_tag": "L01NWzvGCH7UVrcLj4rNKS07ZLX1E41WyolIfZwybGQ",
+  "offer_tag": "1imjkwlKg7zjssgT3p7dMczvyFzC2DMttgTM6F5Aoww",
+  "answer_tag": "AymkgWcw20-8PL3hb_i_06lwxfI71E3pTwA8YNRLSw0",
   "rekey": {
     "kind": "rekey",
     "id": "EBESExQVFhcYGRobHB0eHw",

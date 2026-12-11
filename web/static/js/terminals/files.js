@@ -27,7 +27,7 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
   root.append(stack);
   const note = new Progress(stack);
   const views = new Map();
-  let active, startX, startWidth, openRequest;
+  let active, startX, startWidth, openRequest, releaseFiles, paused;
   const fit = (w) => Math.max(240, Math.min(480, root.clientWidth / 2, w ?? 340));
   const setWidth = (w) => panel.style.setProperty('--shell-files-width', fit(w) + 'px');
   setWidth(width());
@@ -75,6 +75,7 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
   }
 
   function sync(entry) {
+    if (paused) return;
     const { link, files, transfers } = entry;
     const managerReplaced = !!files.workspace && (files.workspace !== link.channel || !link.channel.allowed);
     if (managerReplaced) {
@@ -85,10 +86,15 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
     if (link.state.state !== 'ready') return;
     files.connect(link.channel);
     if (!transfers.channel) transfers.attach(link.channel.openTransfers());
+    link.channel.filesClient = { manager: files.manager, uploads: transfers };
   }
 
   function show(entry) {
-    if (active !== entry) active?.files.show(false);
+    if (active !== entry) {
+      active?.files.show(false);
+      releaseFiles?.();
+      releaseFiles = source.use(entry.link.device.id);
+    }
     active = entry;
     labelComputerTag(tag, computer(entry.link.device.id));
     if (content.firstElementChild !== entry.files.el) content.replaceChildren(entry.files.el);
@@ -99,7 +105,8 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
 
   function hide() {
     active?.files.show(false);
-    active = openRequest = undefined;
+    releaseFiles?.();
+    releaseFiles = active = openRequest = undefined;
     panel.hidden = true;
     changed();
   }
@@ -107,6 +114,7 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
   function remove(entry) {
     if (active === entry) hide();
     entry.offers.clear();
+    if (entry.link.channel?.filesClient?.uploads === entry.transfers) entry.link.channel.filesClient = undefined;
     entry.transfers.destroy();
     entry.files.destroy();
     views.delete(entry.link);
@@ -128,6 +136,15 @@ export function terminalFiles({ source, root, isPortrait, computer, width, saveW
 
   return {
     notify, hide, get openPanel() { return !panel.hidden; },
+    pause() {
+      paused = true;
+      for (const { link, files, transfers } of views.values()) {
+        if (link.channel?.filesClient?.uploads === transfers) link.channel.filesClient = undefined;
+        transfers.recover({ managerReplaced: true });
+        files.detach();
+      }
+    },
+    resume() { paused = false; },
     // Beside terminals it is a card in their colours, alone on the page it follows the theme.
     layoutChanged,
     access: (computer) => { const link = source.link(computer); return link && view(link); },

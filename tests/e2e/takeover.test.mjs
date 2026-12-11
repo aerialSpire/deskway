@@ -1,15 +1,9 @@
-// Who holds the computer and the one question pressing its picture asks (docs/session-lifecycle.md,
-// "Who controls"): `h.b` is the same device as `h.a` (another tab of the same browser), so it
-// asks the device question (A5, D1) and the first tab is told the session moved; taking back
-// (B13), back ending only its own session; the account question and the connecting wording
-// (A6, A8, D2, D3) from the device list's controller; pressing while the server is unreachable
-// (A2); the computer this browser runs on;
-// disconnecting; each computer in a window of its own.
-import { sleep, SCREEN_SELECTOR, SCREENS, TAKE_OVER, click, centre, t, q, fixed } from './harness.mjs';
+// The host grants and revokes the desktop independently of the workspace connection.
+import { sleep, SCREEN_SELECTOR, SCREENS, TAKE_OVER, click, centre, t, q, fixed, lit } from './harness.mjs';
 import { MIN_VERSION } from '../../web/static/js/proto.js';
 
 const dialogTitle = `document.querySelector('.dialog h2')?.textContent || ''`;
-const hasButton = (label) => `[...document.querySelectorAll('.dialog button')].some((x) => x.textContent === ${JSON.stringify(label)})`;
+const hasButton = (label) => `[...document.querySelectorAll('.dialog button')].some((x) => x.textContent === ${lit(label)})`;
 const coverVisible = `document.querySelector('#own-launch')?.getClientRects().length > 0`;
 
 async function checkOwnLaunch(h, url, { offline = false } = {}) {
@@ -53,7 +47,7 @@ async function checkOwnLaunch(h, url, { offline = false } = {}) {
     const pages = await page.eval('window.__launchPages');
     h.check('the own window draws no list or detail during startup', pages.length === 0, JSON.stringify(pages));
     await page.v('s.leave()');
-    await h.b.until(`!d.devices()[0].controller`, 'the own window leaves the computer free', 30000);
+    await h.b.until(`!d.devices()[0].controller`, 'the own window leaves the computer free', 35000);
   } finally {
     await h.closePage(page);
   }
@@ -67,86 +61,30 @@ export const area = {
     await h.sessionOn(a);
     const b = await h.secondPage();
     await b.v(`d.show('list')`);
-    await b.until(`document.querySelector('.card .status')?.textContent.includes(${JSON.stringify(fixed('status.controlledBy'))})`, 'card shows the controller');
+    await b.until(`document.querySelector('.card .status')?.textContent.includes(${lit(fixed('status.controlledBy'))})`, 'card shows the controller');
     h.check('another tab sees who is controlling', true, await b.eval(`document.querySelector('.card .status').textContent`));
     await b.eval(`document.querySelector('.card-open').click()`);
     await b.until(SCREENS, 'second detail page');
 
-    // A5 / D1: this device holds it (the other tab): the device question.
+    const firstPeer = await a.v('s.info().peer');
+    await a.v('s.deskInput()');
     await b.eval(TAKE_OVER);
-    await b.until(`!!document.querySelector('.dialog')`, 'takeover dialog');
-    h.check('A5 the same device holding it asks the device question', await b.eval(`${dialogTitle}.includes(${q('force.deviceTitle')}) && ${hasButton(t('force.deviceGo'))}`), await b.eval(dialogTitle));
+    await b.until(hasButton(t('terminal.use_here')), 'recent input asks for confirmation');
+    h.check('the host names the recent desktop holder', (await b.eval(dialogTitle)).startsWith(fixed('terminal.in_use')));
     await b.shot('takeover-wide', 1440, 900);
     await b.shot('takeover-portrait', 390, 844);
     await b.metrics(1440, 900);
-    await b.clickText('.dialog button', t('common.cancel'));
-    h.check('cancel keeps the first session', await a.v(`!!s && s.info().connection === 'connected'`));
-
-    // A stale computer list can miss the holder. Deliver the host's busy reply once the
-    // attempted connection has already moved the dialog layer into full screen.
-    await b.send('Page.bringToFront');
-    await b.send('Runtime.evaluate', { userGesture: true, expression: `(() => {
-      const d = window.__deskway;
-      d.interceptSignals((m) => {
-        if (m.type !== 'bye' || m.reason !== 'busy') return m;
-        window.__busyReply = m;
-        return { type: 'ignored' };
-      });
-      localStorage.setItem('deskway.autofull', '1');
-      d.serverSays({ type: 'devices', devices: d.devices().map((x) => ({ ...x, controller: undefined })) });
-      ${TAKE_OVER};
-    })()` });
-    await b.until(`window.__busyReply && document.fullscreenElement?.contains(document.getElementById('dialog-root'))`, 'full screen before the busy reply');
-    await b.v(`(d.interceptSignals(null), d.serverSays(window.__busyReply))`);
-    await b.eval(`localStorage.setItem('deskway.autofull', '0')`);
-    await b.until(`!document.fullscreenElement && ${hasButton(t('force.deviceGo'))}`, 'takeover dialog after the busy reply');
-    await b.clickText('.dialog button', t('force.deviceGo'));
-    await a.until(`${dialogTitle}.includes(${q('session.takenHereTitle')})`, 'first tab told the session moved');
-    h.check('D1 confirmed: the first tab sees this device started remote in another window', true, await a.eval(`document.querySelector('.dialog p').textContent`));
-    await a.shot('taken-over-wide', 1440, 900);
-    await a.metrics(1440, 900);
-    await b.until(`!!s && s.info().connection === 'connected' && s.info().w > 0`, 'second tab video after takeover');
-    // The taker keeps the picture: the old session's cleanup must not stop video it no longer owns.
-    const before = await b.v(`s.stats().then((x) => x.decoded)`);
-    await sleep(4000);
-    const later = await b.v(`s.stats().then((x) => x.decoded)`);
-    // The sharper picture sends at most 2 frames a second, and only as the screen changes: a few
-    // new ones show the video goes on.
-    h.check('the taker keeps receiving frames after the takeover', later >= before + 3, `${before} -> ${later} frames in 4 s`);
-    h.check('the tab taken over does not reconnect by itself', await a.v(`!s && document.querySelectorAll('.dialog').length === 1`) && await b.v(`!!s && s.info().state === 'active'`));
-
-    // B13: "Take back" takes it back at once; the other tab is told.
-    await a.send('Page.bringToFront');
-    await a.clickText('.dialog button', t('session.takeBack'));
-    await a.until(`!!s && s.info().state === 'active' && s.info().connection === 'connected'`, 'taken back', 30000);
-    await b.until(`!s && ${dialogTitle}.includes(${q('session.takenHereTitle')})`, 'the other tab told');
-    h.check('B13 Take back takes the computer back, the other tab is told', true);
-    // The history entry of the session that was taken left meanwhile: the new one stays.
-    await sleep(2000);
-    h.check('back after take-back keeps the new session', await a.v(`!!s && s.info().state === 'active'`));
-    // Going back ends exactly this session.
-    await a.eval(`history.back()`);
-    await a.until(`!s && d.view() === 'detail'`, 'back ends the session');
-    h.check('B1 going back ends the session', true);
-    await b.send('Page.bringToFront');
-    await b.clickText('.dialog button', t('common.back'));
-    await b.v(`d.show('detail', d.devices()[0].id)`);
-    await b.until(`d.devices()[0] && !d.devices()[0].controller`, 'the computer is free');
-
-    // A6, A8 / D2 / D3: the question for whoever holds it, from the device list's controller.
-    const asked = async (controller, label) => {
-      await b.v(`d.serverSays({ type: 'devices', devices: d.devices().map((x) => ({ ...x, controller: ${JSON.stringify(controller)} })) })`);
-      await b.until(SCREENS, 'picture');
-      await b.eval(TAKE_OVER);
-      await b.until(`!!document.querySelector('.dialog')`, label);
-      const got = { title: await b.eval(dialogTitle), buttons: await b.eval(`[...document.querySelectorAll('.dialog button')].map((x) => x.textContent)`) };
-      await b.clickText('.dialog button', t('common.cancel'));
-      return got;
-    };
-    let question = await asked({ device: false, name: '小林的手机', connecting: false }, 'account question');
-    h.check('A6 another device of this account: "your … is controlling", Take over', question.title === t('force.account', { name: '小林的手机' }) && question.buttons.includes(t('force.accountGo')), JSON.stringify(question));
-    question = await asked({ device: false, name: '小林的手机', connecting: true }, 'account question, connecting');
-    h.check('A8 still connecting says so', question.title === t('force.accountConnecting', { name: '小林的手机' }), JSON.stringify(question));
+    const secondPeer = await b.v('s.info().peer');
+    await b.clickText('.dialog button', t('terminal.use_here'), { exact: true });
+    await b.until("s?.info().desk === 'open' && s.info().w > 0", 'second tab picture');
+    await a.until("s?.info().desk === 'closed' && s.info().state === 'active'", 'first tab keeps its workspace');
+    h.check('handoff leaves both peers connected', firstPeer === await a.v('s.info().peer') && secondPeer === await b.v('s.info().peer'));
+    await b.eval('history.back()');
+    await b.until("!s && d.view() === 'detail'", 'Back leaves Desktop');
+    await a.v('s.openDesk()');
+    await a.until("s?.info().desk === 'open'", 'idle desk can be taken on the same peer');
+    h.check('the first page reopens Desktop without readmission', firstPeer === await a.v('s.info().peer'));
+    await a.v('s.leave()');
     const versionAs = (version) => `d.serverSays({ type: 'devices', devices: d.devices().map((x) => ({ ...x, controller: undefined, version: ${version} })) })`;
     await b.v(`d.show('list')`);
     await b.v(versionAs(MIN_VERSION - 1));
@@ -201,7 +139,7 @@ export const area = {
     await b.metrics(1440, 900);
     await b.v(`s.hideToolbar()`);
     await b.clickText('.toolbar button', t('tb.disconnect'));
-    await b.until(`document.querySelector('.dialog h2')?.textContent.includes(${JSON.stringify(fixed('leave.title'))})`, 'disconnect asks first');
+    await b.until(`document.querySelector('.dialog h2')?.textContent.includes(${lit(fixed('leave.title'))})`, 'disconnect asks first');
     await b.clickText('.dialog button', t('common.cancel'));
     await sleep(300);
     h.check('disconnect asks first, and cancel keeps the session', await b.v(`!!document.querySelector('.session') && s.info().connection === 'connected'`));
@@ -210,8 +148,8 @@ export const area = {
     await b.clickText('.dialog button', t('tb.disconnect'), { exact: true });
     await b.until(`!document.querySelector('.session') && ${SCREENS}`, 'back on detail');
     h.check('disconnect returns to the detail page', true);
-    await b.until(`!document.querySelector('.status')?.textContent.includes(${JSON.stringify(fixed('status.controlledBy'))})`, 'controller cleared');
-    h.check('controller clears after disconnect', true);
+    await b.until(`!document.querySelector('.status')?.textContent.includes(${lit(fixed('status.controlledBy'))})`, 'held desk expires', 35000);
+    h.check('controller clears when the desk hold expires', true);
 
     // "Each computer in its own window": a press (a real one: opening a window needs it) opens the
     // computer's own window and leaves this page as it is; pressing again brings that window
@@ -228,7 +166,7 @@ export const area = {
     h.check('pressing it again brings that window back instead of opening another', (await windows()).length === 1 && await b.v(`!s`));
     for (const w of await windows()) await fetch(`${h.devtools}/json/close/${w.id}`);
     await b.eval(`localStorage.removeItem('deskway.windows')`);
-    await b.until(`!d.devices()[0].controller`, 'the computer is free again', 30000);
+    await b.until(`!d.devices()[0].controller`, 'the computer is free again', 35000);
 
     const ownUrl = new URL(h.opts.url);
     ownUrl.searchParams.set('computer', id);

@@ -40,8 +40,7 @@ export class TerminalView extends TouchTerminal {
     this.buttons = { keyboard: s.osk.button };
     this.attachment = new TerminalStream({
       workspace: () => s.control, connected: () => s.connected,
-      wanted: () => !s.workspace?.choosingTerminal && (s.currentView === 'terminal'
-        || (s.mode !== 'unified' && (this.selection != null || this.attachment.opened))),
+      wanted: () => !s.workspace?.choosingTerminal && (s.currentView === 'terminal' || this.attachment.opened),
       watching: () => s.currentView === 'terminal' && shown() && !s.workspace?.workspaceBlocked,
       target,
       events: {
@@ -136,7 +135,7 @@ export class TerminalView extends TouchTerminal {
   pauseOpening() { this.attachment.changed(); }
 
   select(target, { chosen, group } = {}) {
-    if (this.stream && this.stream.phase !== 'ready' && this.s.mode !== 'unified' && !this.canSwitch) return;
+    if (this.stream && this.stream.phase !== 'ready' && !this.canSwitch) return;
     this.attachment.select(target, { chosen: chosen && this.s.takeover, group });
   }
 

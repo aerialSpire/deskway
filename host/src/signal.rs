@@ -24,7 +24,7 @@ use crate::config::Config;
 use crate::discovery::{Browse, Change};
 use crate::display::DisplayInfo;
 use crate::mcp::{Facts, SharedFacts};
-use crate::platform::{BrowserSession, Desk, DeskParams, DesktopFeatures, Features, Platform, PlatformEvent, Replies, WorkspaceState};
+use crate::platform::{Desk, DesktopFeatures, Features, Platform, PlatformEvent, Replies, WorkspaceState};
 use wire::control::Control as Message;
 use wire::signal::Signal as Wire;
 use wire::types::{self as types, Reason};
@@ -45,7 +45,8 @@ mod registry;
 mod seats;
 mod workspaces;
 
-use registry::{Admit, Entry, Nonces};
+use registry::{Entry, Nonces};
+pub(crate) use registry::DeskActivity;
 use seats::{Seat, Seats};
 use workspaces::{Admit as SlotAdmit, Slots};
 
@@ -349,6 +350,7 @@ struct Host {
     #[cfg(windows)]
     console_agent: Option<(u32, AgentReady)>,
     /// The session's browser asks to switch the shared clipboard.
+    #[cfg_attr(not(desktop_host), allow(dead_code))]
     share_tx: Wake<bool>,
     online: bool,
     rtt: Option<u64>,
@@ -680,13 +682,12 @@ impl Host {
     }
 
     fn entries(&self) -> impl Iterator<Item = (Option<Seat>, &Entry<Sender<SessionEvent>>)> {
-        self.sessions.desk.current().into_iter().map(|entry| (Some(Seat::Desk), entry))
-            .chain(self.sessions.ai.entries().map(|entry| (Some(Seat::Ai), entry)))
+        self.sessions.ai.entries().map(|entry| (Some(Seat::Ai), entry))
             .chain(self.workspaces.entries().map(|entry| (None, entry)))
     }
 
     fn entry(&self, id: &str) -> Option<&Entry<Sender<SessionEvent>>> {
-        self.sessions.find(id).map(|(_, entry)| entry).or_else(|| self.workspaces.get(id))
+        self.sessions.ai.get(id).or_else(|| self.workspaces.get(id))
     }
 
     /// Releases workspace access before asking a session to say goodbye.
@@ -705,7 +706,9 @@ impl Host {
             self.transfers.forget_session(id);
             self.pages.remove(&page);
         }
+        let lock = !matches!(end.reason, Reason::UserChanged | Reason::NoUserSession);
         let _ = handle.send(SessionEvent::End(end));
+        self.release_desk(id, None, lock);
     }
 
     fn retire_sessions(&mut self, reason: Reason, matches: impl Fn(&Self, Option<Seat>, &Entry<Sender<SessionEvent>>) -> bool) {
@@ -713,9 +716,8 @@ impl Host {
             .map(|(seat, entry)| (seat, entry.id.clone())).collect();
         for (seat, id) in ids {
             self.end_session(&id, End::plain(reason));
-            if let Some(seat) = seat {
-                let released_desk = self.release_seat(seat, &id);
-                if !matches!(reason, Reason::UserChanged | Reason::NoUserSession) { self.auto_lock_desk(released_desk); }
+            if seat == Some(Seat::Ai) {
+                self.release_ai(&id);
             } else {
                 self.workspaces.ended(&id);
             }
@@ -728,14 +730,8 @@ impl Host {
     }
 
     fn refuse(&self, session: &str, reason: Reason) {
-        self.send_refusal(Wire::bye(session, reason));
-    }
-
-    fn send_refusal(&self, refusal: Wire) {
-        if let Wire::Bye { session, reason, .. } = &refusal {
-            eprintln!("session refused: {} {session:?}", reason.as_str());
-        }
-        self.send(&refusal);
+        eprintln!("session refused: {} {session:?}", reason.as_str());
+        self.send(&Wire::bye(session, reason));
     }
 
     fn reconcile_authority(&mut self, authority: LiveAuthority) {
@@ -912,7 +908,7 @@ impl Host {
     }
 
     fn on_offer(&mut self, offer: Wire) {
-        let Wire::Offer { session, epoch, sdp, mode, ice, view, display, force, user, login, from, auth } = offer else { return };
+        let Wire::Offer { session, epoch, sdp, ice, user, login, from, auth } = offer else { return };
         if let Some(reason) = self.remote_refusal() {
             return self.refuse(&session, reason);
         }
@@ -929,140 +925,60 @@ impl Host {
         if let Some(reason) = self.admission_problem() {
             return self.refuse(&session, reason);
         }
-        let force = force.unwrap_or(false);
-        // The nonce issued for this session is used up by this offer, whatever its fate.
         let Some(auth) = auth else {
             self.nonces.discard(&session);
             return self.refuse(&session, Reason::Auth);
         };
-        let nonce = auth.nonce.clone();
-        let nonce_ok = self.nonces.take(&session, &nonce, Instant::now());
-        let data_only = session::data::data_only(&sdp);
-        if data_only && force { return self.refuse(&session, Reason::Forbidden); }
-        let unified = match mode.as_deref() {
-            None => false,
-            Some("unified") if !data_only => true,
-            _ => return self.refuse(&session, Reason::Forbidden),
-        };
-        let lacks_permissions = || self.desktop.as_ref().is_some_and(|d| !(d.can_host)());
-        if !data_only && lacks_permissions() {
-            return self.refuse(&session, Reason::Permissions);
-        }
-        let features = self.features();
-        let workspace_access = self.workspace_access();
-        let Some(enrollment) = self.cfg.enrollment.as_ref() else { return self.refuse(&session, Reason::Auth) };
-        if !nonce_ok {
+        if !self.nonces.take(&session, &auth.nonce, Instant::now()) {
             return self.refuse(&session, Reason::Auth);
         }
+        let Some(enrollment) = self.cfg.enrollment.as_ref() else { return self.refuse(&session, Reason::Auth) };
         let offer = crate::auth::offers::Offer {
             enrollment, authority: &self.authority, auth: &auth, user: &user, login: &login, session: &session,
-            from: from.as_deref(), sdp: &sdp, mode: if unified { "unified" } else if data_only { "data" } else { "desktop" },
-            takeover: force,
+            from: from.as_deref(), sdp: &sdp,
         };
         let (verified, answer_mac) = match crate::auth::offers::verify(&offer, &mut self.pages, Instant::now()) {
             Ok(checked) => checked,
             Err(reason) => return self.refuse(&session, reason),
         };
-        let seat = Seat::of(verified.role);
-        if unified && (seat != Seat::Desk || !features.unified() || !session::data::unified_offer(&sdp)) {
-            return self.refuse(&session, Reason::Forbidden);
-        }
-        if data_only && seat == Seat::Desk {
-            if let Some(reason) = workspace_access.filter(|reason| *reason != Reason::Locked) {
-                return self.refuse(&session, reason);
-            }
-        }
-        let browser = if seat == Seat::Desk {
-            match features.browser_session(data_only) {
-                Ok(mode) => Some(mode),
-                Err(reason) => return self.refuse(&session, reason),
-            }
+        let features = self.features();
+        let browser = verified.role == types::Role::Browser;
+        if browser {
+            if !session::browser::accepts(&sdp) { return self.refuse(&session, Reason::Forbidden); }
         } else {
-            None
-        };
-        if seat == Seat::Ai {
-            if data_only && lacks_permissions() {
+            if self.desktop.as_ref().is_some_and(|desktop| !(desktop.can_host)()) {
                 return self.refuse(&session, Reason::Permissions);
             }
-            // An AI client only while a browser of the account allows AI here, and not stopped;
-            // never taking over, and never with media.
             if self.ai_state() != types::AiState::On {
                 return self.refuse(&session, Reason::AiOff);
             }
-            if force || session::ai::has_media(&sdp) {
-                return self.refuse(&session, Reason::Forbidden);
-            }
+            if session::ai::has_media(&sdp) { return self.refuse(&session, Reason::Forbidden); }
         }
-        // The hub supplies the name associated with the authenticated login or AI grant.
         let name = verified.name.clone();
-        let workspace_session = matches!(browser, Some(BrowserSession::Data));
-        if workspace_session || seat == Seat::Ai {
-            let admission = if workspace_session { self.workspaces.admit(&verified.controller, &verified.page) }
-                else { self.sessions.ai.admit(&verified.controller, "") };
-            match admission {
-                SlotAdmit::Full => return self.refuse(&session, Reason::Full),
-                SlotAdmit::Replace(id) => {
-                    let id = id.to_owned();
-                    if workspace_session {
-                        self.end_session(&id, End::plain(Reason::Failed));
-                        self.workspaces.ended(&id);
-                    } else {
-                        self.end_session(&id, End { reason: Reason::Taken, by: Some(name.clone()), same: true });
-                        self.sessions.ai.ended(&id);
-                    }
-                    self.replaced.push(id);
+        let admission = if browser { self.workspaces.admit(&verified.controller, &verified.page) }
+            else { self.sessions.ai.admit(&verified.controller, "") };
+        match admission {
+            SlotAdmit::Full => return self.refuse(&session, Reason::Full),
+            SlotAdmit::Replace(id) => {
+                let id = id.to_owned();
+                if browser {
+                    self.end_session(&id, End::plain(Reason::Failed));
+                    self.workspaces.ended(&id);
+                } else {
+                    self.end_session(&id, End { reason: Reason::Taken, by: Some(name.clone()), same: true });
+                    self.sessions.ai.ended(&id);
                 }
-                SlotAdmit::Start => {}
+                self.replaced.push(id);
             }
-        } else {
-            let returning = unified && self.sessions.desk.current().is_some_and(|c| {
-                self.transfers.is_returning(&verified.controller, &verified.page, &c.id)
-                    || c.controller == verified.controller && self.terminal.as_ref().is_some_and(|registry| {
-                        registry.resuming(&c.id, &verified.page, Instant::now())
-                            || verified.terminal_return.as_ref().is_some_and(|(previous, id)| {
-                                previous == &c.id && registry.resuming_terminal(previous, &verified.page, &verified.controller, *id)
-                            })
-                    })
-            });
-            match self.sessions.desk.admit(&verified.controller, force || returning) {
-                Admit::Busy { holder } => {
-                    self.send_refusal(Wire::Bye { session, reason: Reason::Busy, by: None, same: None, holder: Some(holder) });
-                    return;
-                }
-                Admit::TakeOver | Admit::Replace => {
-                    if let Some((id, cred)) = self.sessions.desk.current().map(|c| (c.id.clone(), c.controller.clone())) {
-                        let same = !cred.is_empty() && cred == verified.controller;
-                        let end = if returning { End::plain(Reason::Failed) }
-                            else { End { reason: Reason::Taken, by: Some(name.clone()), same } };
-                        self.end_session(&id, end);
-                        self.replaced.push(id);
-                    }
-                }
-                Admit::Free => {}
-            }
+            SlotAdmit::Start => {}
         }
-        if seat == Seat::Desk {
+        let greeting = if browser {
             self.pages.insert((verified.controller.clone(), verified.page.clone()), verified.retain_until());
-        }
-        let greeting = match browser {
-            Some(mode) => {
-                let mut caps = match mode {
-                    BrowserSession::Desktop(_) => features.desk_caps(self.sound),
-                    BrowserSession::Data => {
-                        let mut caps = features.workspace_control_caps();
-                        if features.desktop.is_some() {
-                            caps.push(wire::caps::DESK.into());
-                            if !self.view_only { caps.push(wire::caps::INPUT.into()); }
-                        }
-                        caps
-                    }
-                };
-                if unified {
-                    caps.extend(features.workspace_control_caps());
-                }
-                vec![Message::Hello { version: wire::PROTOCOL_VERSION, caps }]
-            }
-            None => vec![session::ai::hello()],
+            let mut caps = features.desk_caps(self.sound);
+            caps.extend(features.workspace_control_caps());
+            vec![Message::Hello { version: wire::PROTOCOL_VERSION, caps }]
+        } else {
+            vec![session::ai::hello()]
         };
         let sign = if let Some(mac) = answer_mac {
             mac
@@ -1073,10 +989,10 @@ impl Host {
         };
         let ice = ice.as_slice();
         let params = session::Params { session: session.clone(), sdp: sdp.clone(), stun: peer::stun::urls(ice), turn: peer::turn::servers(ice), out: self.out_tx.clone(), updates: self.updates_tx.clone(), sign, greeting };
-        let workspace = (unified || workspace_session).then(|| {
+        let workspace = (browser && features.browser).then(|| {
             let lease = self.terminal.as_ref().expect("a workspace was admitted").admit_browser(BrowserAdmission {
                 id: session.clone(), name: name.clone(), cred: verified.controller.clone(),
-                page: verified.page.clone(), user: self.workspace_state.user,
+                user: self.workspace_state.user,
             });
             let page = self.transfers.admit(&verified.controller, &verified.page, &session, verified.retain_until());
             crate::platform::WorkspaceSession {
@@ -1087,32 +1003,17 @@ impl Host {
                 audit: self.audit.clone(),
             }
         });
-        let tx = match browser {
-            Some(BrowserSession::Desktop(features)) => {
-                let desktop = self.desktop.as_ref().expect("a desk seat was admitted");
-                let tx = (features.spawn)(params, DeskParams {
-                    session: session.clone(),
-                    offer: sdp,
-                    view,
-                    display,
-                    platform: desktop.platform.clone(),
-                    view_only: self.view_only,
-                    clip_share: self.clip_share,
-                    sound: self.sound,
-                    share: self.share_tx.clone(),
-                    workspace,
-                });
-                *desktop.router.desk.lock().unwrap() = Some(tx.clone());
-                self.note = None;
-                tx
-            }
-            Some(BrowserSession::Data) => {
-                let mut params = params;
-                let greeting = std::mem::take(&mut params.greeting);
-                let workspace = workspace.expect("data session has a workspace");
-                session::spawn(params, |own| session::data::Data::new(workspace, own, greeting))
-            }
-            None => {
+        let tx = if browser {
+            let mut params = params;
+            let greeting = std::mem::take(&mut params.greeting);
+            #[cfg(desktop_host)]
+            let desktop = self.desktop.as_ref().map(|desktop| crate::platform::DeskParams {
+                session: session.clone(), offer: sdp, platform: desktop.platform.clone(), view_only: self.view_only,
+                sound: self.sound, share: self.share_tx.clone(),
+            });
+            let id = session.clone();
+            session::spawn(params, |own| session::browser::Browser::new(id, workspace, own, greeting, #[cfg(desktop_host)] desktop))
+        } else {
                 let client = Arc::new(ClientIdentity { device: verified.controller.clone(), name: name.clone() });
                 let gate = crate::mcp::gate::Gate { audit: self.audit.clone(), client: client.clone(), session: session.clone() };
                 let tunnels = crate::tools::tunnel::Allowed::default();
@@ -1130,19 +1031,14 @@ impl Host {
                 };
                 let screen = self.screen.clone();
                 session::spawn(params, move |own| session::ai::Ai::new(crate::mcp::spawn(features, gate, ctx, screen, own.clone()), session::ai::IDLE, tunnels, own))
-            }
         };
         self.session_logins.insert(session.clone(), login);
-        let page = if seat == Seat::Ai { String::new() } else { verified.page };
-        let entry = Entry { id: session, name, user, controller: verified.controller, page, since: crate::auth::unix_now(), handle: tx };
-        if workspace_session {
+        let entry = Entry { id: session, name, user, controller: verified.controller, page: verified.page, since: crate::auth::unix_now(), handle: tx };
+        if browser {
             self.workspaces.start(entry);
         } else {
-            eprintln!("session started by {:?} ({seat:?})", entry.name);
-            match seat {
-                Seat::Desk => { self.sessions.desk.start(entry); }
-                Seat::Ai => self.sessions.ai.start(entry),
-            }
+            eprintln!("session started by {:?} (AI)", entry.name);
+            self.sessions.ai.start(entry);
         }
         self.status_changed();
     }
@@ -1280,7 +1176,7 @@ impl Host {
     fn on_update(&mut self, u: SessionUpdate) {
         match u {
             SessionUpdate::Established(id) => {
-                let established = self.sessions.desk.established(&id) || self.sessions.ai.established(&id)
+                let established = self.sessions.ai.established(&id)
                     || self.workspaces.established(&id);
                 if established {
                     self.status_changed();
@@ -1288,6 +1184,7 @@ impl Host {
             }
             SessionUpdate::Ended(id) => self.on_ended(&id),
             SessionUpdate::PathChanged(id, lost_at) => {
+                self.sessions.desk.path_changed(&id, lost_at.is_some());
                 if let Some(terminal) = &self.terminal {
                     terminal.path_changed(&id, lost_at);
                 }
@@ -1299,6 +1196,8 @@ impl Host {
                 self.status_changed();
             }
             SessionUpdate::TerminalPresentation => self.report(),
+            SessionUpdate::DeskOpen { id, view, display, force } => self.open_desk(&id, view, display, force),
+            SessionUpdate::DeskRelease(id) => self.release_desk(&id, Some((wire::control::DeskCloseReason::Left, None)), true),
         }
     }
 
@@ -1312,40 +1211,61 @@ impl Host {
             self.replaced.retain(|r| r != session);
             self.status_changed();
         }
-        if let Some((seat, _)) = self.sessions.find(session) {
-            let released_desk = self.release_seat(seat, session);
-            self.auto_lock_desk(released_desk);
-            self.status_changed();
-        } else if self.workspaces.ended(session) {
-            self.status_changed();
-        }
+        self.release_desk(session, None, true);
+        if self.release_ai(session) || self.workspaces.ended(session) { self.status_changed(); }
     }
 
-    /// Frees a seat and its desktop resources after its session has been asked to end.
-    fn release_seat(&mut self, seat: Seat, session: &str) -> bool {
-        if seat == Seat::Ai {
-            if self.sessions.ai.ended(session) {
-                if let Some(desk) = &self.desktop {
-                    desk.platform.ai_sessions(self.sessions.ai.entries().map(|e| e.id.clone()).collect());
-                }
+    fn release_ai(&mut self, id: &str) -> bool {
+        if !self.sessions.ai.ended(id) { return false; }
+        if let Some(desktop) = &self.desktop {
+            desktop.platform.ai_sessions(self.sessions.ai.entries().map(|entry| entry.id.clone()).collect());
+        }
+        true
+    }
+
+    fn open_desk(&mut self, id: &str, view: types::View, display: Option<String>, force: bool) {
+        use wire::control::{DeskCloseReason, DeskRefusal};
+        let Some(mut entry) = self.workspaces.get(id).cloned() else { return };
+        if self.remote_refusal().is_some() { return; }
+        let refusal = match &self.desktop {
+            None => Some(DeskRefusal::NoDesktop),
+            Some(desktop) if !(desktop.can_host)() => Some(DeskRefusal::Permissions),
+            _ => None,
+        };
+        let holder = self.sessions.desk.conflict(id, force, Instant::now());
+        if let Some(why) = refusal.or_else(|| holder.as_ref().map(|_| DeskRefusal::Active)) {
+            let _ = entry.handle.send(SessionEvent::DeskMessage(Message::DeskRefused { why, holder }));
+            return;
+        }
+        if self.sessions.desk.get(id).is_none() {
+            if let Some(old) = self.sessions.desk.current().map(|entry| entry.id.clone()) {
+                self.release_desk(&old, Some((DeskCloseReason::Taken, Some(entry.name.clone()))), false);
             }
-            return false;
-        }
-        let was_controller = self.sessions.desk.controller().is_some();
-        if !self.sessions.desk.ended(session) {
-            return false;
-        }
-        if let Some(desk) = &self.desktop {
-            *desk.router.desk.lock().unwrap() = None;
+            let desktop = self.desktop.as_ref().unwrap();
+            *desktop.router.desk.lock().unwrap() = Some(entry.handle.clone());
+            desktop.platform.desk_claim(id.into());
+            entry.since = crate::auth::unix_now();
             self.note = None;
         }
-        was_controller
+        let activity = self.sessions.desk.start(entry.clone());
+        let _ = entry.handle.send(SessionEvent::DeskGranted { view, display, clip_share: self.clip_share, activity });
+        self.status_changed();
     }
 
-    fn auto_lock_desk(&self, released_desk: bool) {
-        if released_desk && self.auto_lock && !self.quit && self.desktop.is_some() {
-            self.lock_session();
+    fn release_desk(&mut self, id: &str, message: Option<(wire::control::DeskCloseReason, Option<String>)>, lock: bool) {
+        let Some(entry) = self.sessions.desk.get(id).cloned() else { return };
+        self.sessions.desk.ended(id);
+        if let Some(desktop) = &self.desktop {
+            *desktop.router.desk.lock().unwrap() = None;
+            desktop.platform.video_stop(id);
         }
+        self.note = None;
+        self.display = None;
+        if let Some((reason, by)) = message {
+            let _ = entry.handle.send(SessionEvent::DeskMessage(Message::DeskClosed { reason, by }));
+        }
+        if lock && self.auto_lock && !self.quit && self.desktop.is_some() { self.lock_session(); }
+        self.status_changed();
     }
 
     /// Events from the platform for the host itself. Thumbnails go out on `ws` when connected.
@@ -1409,7 +1329,7 @@ impl Host {
             // The panel's Disconnect is the person's session.
             Control::Disconnect => {
                 if let Some(id) = self.sessions.desk.current().map(|entry| entry.id.clone()) {
-                    self.end_session(&id, End::plain(Reason::Ended));
+                    self.release_desk(&id, Some((wire::control::DeskCloseReason::Ended, None)), true);
                 }
             }
             Control::DisconnectAi(id) => {
@@ -1426,9 +1346,9 @@ impl Host {
             }
             Control::SetSound(on) => {
                 self.sound = on;
-                if let Some(desk) = &self.desktop {
-                    if let Some(tx) = desk.router.desk.lock().unwrap().as_ref() {
-                        let _ = tx.send(SessionEvent::Sound(on));
+                if self.desktop.is_some() {
+                    for entry in self.workspaces.entries() {
+                        let _ = entry.handle.send(SessionEvent::Sound(on));
                     }
                     self.hello_pending = true;
                 }
@@ -2228,7 +2148,7 @@ mod tests {
                 p.browser.as_mut().unwrap().state = Arc::new(move || locked);
             });
         let admit = |host: &Host, id: &str, cred: &str| host.terminal.as_ref().unwrap().admit_browser(BrowserAdmission {
-            id: id.into(), name: id.into(), cred: cred.into(), page: id.into(), user: locked.user,
+            id: id.into(), name: id.into(), cred: cred.into(), user: locked.user,
         });
         for (id, login) in [("phone", PHONE), ("laptop", "laptop")] {
             let lease = admit(&t.host, id, login);
@@ -2405,7 +2325,7 @@ mod tests {
 
         fn offer(&mut self) -> Value {
             let auth = json!({ "k": "host-mac", "nonce": "unissued", "key_epoch": 0 });
-            self.q.on_message(&mut self.host, &json!({ "type": "offer", "session": "s1", "epoch": 0, "sdp": "v=0", "ice": [], "view": { "w": 1, "h": 1, "maxW": 1, "maxH": 1, "fps": 30 }, "user": "u", "login_id": "phone", "auth": auth }).to_string());
+            self.q.on_message(&mut self.host, &json!({ "type": "offer", "session": "s1", "epoch": 0, "sdp": "v=0", "ice": [], "user": "u", "login_id": "phone", "auth": auth }).to_string());
             self.sent().pop().expect("an answer to the offer")
         }
 
@@ -2413,8 +2333,10 @@ mod tests {
         /// told.
         fn holding(&mut self, cred: &str) -> Receiver<SessionEvent> {
             let (tx, rx) = channel();
-            self.host.sessions.desk.start(Entry { id: "s1".into(), name: "Ann".into(), user: "u".into(), controller: cred.into(), since: 0, page: String::new(), handle: tx });
-            self.host.sessions.desk.established("s1");
+            let entry = Entry { id: "s1".into(), name: "Ann".into(), user: "u".into(), controller: cred.into(), since: 0, page: String::new(), handle: tx };
+            self.host.workspaces.start(entry.clone());
+            self.host.workspaces.established("s1");
+            self.host.sessions.desk.start(entry);
             rx
         }
 
@@ -2422,28 +2344,23 @@ mod tests {
             p256::ecdsa::SigningKey::from_slice(&[7; 32]).unwrap()
         }
 
-        fn signed_offer(&mut self, key: &p256::ecdsa::SigningKey, session: &str, force: bool) -> Vec<Value> {
-            self.offer_from(key, PHONE, session, force, "v=0")
+        fn signed_offer(&mut self, key: &p256::ecdsa::SigningKey, session: &str) -> Vec<Value> {
+            self.offer_from(key, PHONE, session, BROWSER_SDP)
         }
 
-        fn offer_from(&mut self, key: &p256::ecdsa::SigningKey, cred: &str, session: &str, force: bool, sdp: &str) -> Vec<Value> {
-            self.offer_from_mode(key, cred, session, force, sdp, false)
-        }
-
-        fn offer_from_mode(&mut self, key: &p256::ecdsa::SigningKey, cred: &str, session: &str, force: bool, sdp: &str, unified: bool) -> Vec<Value> {
+        fn offer_from(&mut self, key: &p256::ecdsa::SigningKey, cred: &str, session: &str, sdp: &str) -> Vec<Value> {
             use p256::ecdsa::signature::Signer;
             use wire::host_key::{encode, mac};
             self.host.on_message(&json!({ "type": "challenge", "session": session }).to_string());
             let reply = self.sent().into_iter().find(|m| m["type"] == "nonce").expect("a nonce");
             let nonce = reply["nonce"].as_str().unwrap();
-            let mode = if unified { "unified" } else if session::data::data_only(sdp) { "data" } else { "desktop" };
             let page = if cred == PHONE { format!("+{}", encode(&[1; 16])) } else { String::new() };
             let (ai, name) = match cred {
                 CLAUDE => (CLAUDE, "Claude"),
                 CURSOR => (CURSOR, "Cursor"),
                 _ => ("", "Phone"),
             };
-            let context = OfferContext { account: "u2", host: "H1", epoch: 1, login: cred, session, nonce, takeover: force, page: &page, mode, ai, grant: ai };
+            let context = OfferContext { account: "u2", host: "H1", epoch: 1, login: cred, session, nonce, page: &page, ai, grant: ai };
             let mut auth = json!({ "nonce": nonce, "key_epoch": 1, "page": page });
             if ai.is_empty() {
                 auth["k"] = json!("host-mac");
@@ -2455,7 +2372,7 @@ mod tests {
                 auth["grant"] = json!(ai);
                 auth["sig"] = json!(encode(&signed.to_bytes()));
             }
-            self.q.on_message(&mut self.host, &json!({ "type": "offer", "session": session, "epoch": 0, "sdp": sdp, "ice": [], "view": { "w": 1, "h": 1, "maxW": 1, "maxH": 1, "fps": 30 }, "user": "u2", "login_id": cred, "from": name, "force": force, "mode": unified.then_some(mode), "auth": auth }).to_string());
+            self.q.on_message(&mut self.host, &json!({ "type": "offer", "session": session, "epoch": 0, "sdp": sdp, "ice": [], "user": "u2", "login_id": cred, "from": name, "auth": auth }).to_string());
             self.sent()
         }
 
@@ -2516,7 +2433,11 @@ mod tests {
             let (tx, rx) = channel();
             let entry = Entry { id: id.into(), name: cred.into(), user: "u".into(), controller: cred.into(), since: 0, page: String::new(), handle: tx };
             match seat {
-                Seat::Desk => { self.host.sessions.desk.start(entry); self.host.sessions.desk.established(id); }
+                Seat::Desk => {
+                    self.host.workspaces.start(entry.clone());
+                    self.host.workspaces.established(id);
+                    self.host.sessions.desk.start(entry);
+                }
                 Seat::Ai => { self.host.sessions.ai.start(entry); self.host.sessions.ai.established(id); }
             }
             rx
@@ -2525,7 +2446,7 @@ mod tests {
         fn workspace_session(&mut self, id: &str, page: &str) -> Receiver<SessionEvent> {
             let (tx, rx) = channel();
             self.host.terminal.as_ref().unwrap().admit_browser(BrowserAdmission {
-                id: id.into(), name: "Phone".into(), cred: PHONE.into(), page: page.into(), user: self.host.workspace_state.user,
+                id: id.into(), name: "Phone".into(), cred: PHONE.into(), user: self.host.workspace_state.user,
             });
             self.host.workspaces.start(Entry { id: id.into(), name: "Phone".into(), user: "u2".into(),
                 controller: PHONE.into(), page: page.into(), since: 0, handle: tx });
@@ -2708,47 +2629,42 @@ mod tests {
 
     #[cfg(desktop_host)]
     #[test]
-    fn privacy_follows_the_established_human_session_and_the_saved_setting() {
+    fn privacy_follows_the_desk_and_saved_setting() {
         let mut t = Test::new("privacy-seat", true, true);
         let shown = t.shown.clone();
         let active = || shown.lock().unwrap().last().unwrap().privacy_active;
         t.host.settings.handle(PanelRequest::PrivacyMode(true)).unwrap();
         t.q.drain_local(&mut t.host, None);
         let _ai = t.seated(Seat::Ai, "ai", CLAUDE);
-        t.host.report();
-        assert!(!active(), "an AI client alone");
-
         let (tx, _person) = channel();
-        t.host.sessions.desk.start(Entry {
+        t.host.workspaces.start(Entry {
             id: "s1".into(), name: "Phone".into(), user: "u".into(), controller: PHONE.into(), since: 0, page: String::new(), handle: tx,
         });
-        t.host.report();
-        assert!(!active(), "a pending offer does not control the host");
         t.host.on_update(SessionUpdate::Established("s1".into()));
-        assert!(active(), "an established human session is covered before starting any desktop video");
-
+        assert!(!active(), "a connected workspace has no privacy cover");
+        t.host.open_desk("s1", desk_view(), None, false);
+        assert!(active());
         for on in [false, true] {
             t.host.settings.handle(PanelRequest::PrivacyMode(on)).unwrap();
             t.q.drain_local(&mut t.host, None);
             assert_eq!(active(), on);
         }
-        let _next = t.seated(Seat::Desk, "next", PHONE);
-        t.host.report();
-        assert!(active(), "the current human session is established");
-        t.host.on_ended("s1");
-        assert!(active(), "a late end for the replaced session does not remove the cover");
-        t.host.on_ended("next");
-        t.host.on_update(SessionUpdate::Established("s1".into()));
-        assert!(!active(), "only the AI session is left");
+        t.host.on_control(Control::Disconnect);
+        assert!(!active());
+        assert!(t.host.workspaces.get("s1").is_some());
     }
     const CURSOR: &str = "Q1VSU09S";
 
     const PHONE: &str = "UEhPTkU";
 
-    const TERMINAL_SDP: &str = concat!(
-        "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n",
+    const BROWSER_SDP: &str = concat!(
+        "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0 1 2\r\n",
         "m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\nc=IN IP4 0.0.0.0\r\na=mid:0\r\na=sctp-port:5000\r\n",
+        "m=video 9 UDP/TLS/RTP/SAVPF 96\r\nc=IN IP4 0.0.0.0\r\na=mid:1\r\na=recvonly\r\na=rtpmap:96 VP8/90000\r\n",
+        "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\nc=IN IP4 0.0.0.0\r\na=mid:2\r\na=recvonly\r\na=rtpmap:111 opus/48000/2\r\n",
     );
+
+    fn desk_view() -> types::View { types::View { w: 800, h: 600, max_w: 800, max_h: 600, fps: 30 } }
 
     fn ended(rx: &Receiver<SessionEvent>) -> Option<End> {
         match rx.try_recv() {
@@ -2771,37 +2687,30 @@ mod tests {
         assert_eq!(t.offer(), json!({ "type": "bye", "session": "s1", "reason": "auth" }), "no enrollment: nobody is let in");
         let mut t = Test::new("unsigned", true, true);
         assert_eq!(t.offer()["reason"], "auth", "no proof holds");
-        let mut t = Test::new("permissions", false, true);
-        assert_eq!(t.offer()["reason"], "permissions");
     }
 
     #[test]
-    fn hello_and_desk_admission_follow_the_feature_set() {
-        let desktop = crate::platform::TEST_DESKTOP;
-        for (case, features, refusal) in [
-            ("desktop", Features { desktop: Some(desktop), work: true, ..Features::default() }, None),
-            ("view-only", Features { desktop: Some(desktop), work: true, view_only: true, ..Features::default() }, None),
-            ("base", Features::default(), Some("no_desktop")),
-            ("headless", Features { work: true, ..Features::default() }, Some("no_desktop")),
+    fn browser_admission_and_desktop_permissions_are_independent() {
+        for (features, allowed, want) in [
+            (Features { desktop: Some(crate::platform::TEST_DESKTOP), ..Features::default() }, false, Some(wire::control::DeskRefusal::Permissions)),
+            (Features { desktop: Some(crate::platform::TEST_DESKTOP), view_only: true, ..Features::default() }, true, None),
+            (Features { browser: true, work: true, ..Features::default() }, true, Some(wire::control::DeskRefusal::NoDesktop)),
         ] {
-            let mut t = Test::with_features(case, true, true, features);
-            let Wire::Hello { caps, tools, .. } = t.host.hello() else { panic!("expected hello") };
-            let mut expected = if refusal.is_some() { Vec::new() } else { (desktop.caps)(features.view_only) };
-            if features.desktop.is_some() {
-                expected.push(wire::caps::AUDIO.into());
-            }
-            if t.host.machine.is_some() {
-                expected.push(wire::caps::VITALS.into());
-            }
-            assert_eq!(caps, expected);
-            assert_eq!(tools.unwrap(), features.tools().collect::<Vec<_>>());
+            let mut t = Test::with_features("browser-admission", allowed, true, features);
             let phone = t.controller_key();
-            let sent = t.signed_offer(&phone, "desk", false);
-            if let Some(reason) = refusal {
-                assert_eq!(sent, [json!({ "type": "bye", "session": "desk", "reason": reason })]);
+            t.signed_offer(&phone, "offered");
+            assert!(t.host.workspaces.get("offered").is_some());
+            assert!(t.host.sessions.desk.current().is_none());
+            let (tx, rx) = channel();
+            t.host.workspaces.start(Entry { id: "asked".into(), name: "Phone".into(), user: "u".into(), controller: PHONE.into(),
+                page: "another".into(), since: 0, handle: tx });
+            t.host.workspaces.established("asked");
+            t.host.open_desk("asked", desk_view(), None, false);
+            if let Some(want) = want {
+                assert!(matches!(rx.try_recv(), Ok(SessionEvent::DeskMessage(Message::DeskRefused { why, holder: None })) if why == want));
                 assert!(t.host.sessions.desk.current().is_none());
             } else {
-                assert_eq!(t.host.sessions.desk.current().unwrap().id, "desk");
+                assert!(matches!(rx.try_recv(), Ok(SessionEvent::DeskGranted { .. })));
             }
         }
     }
@@ -2826,17 +2735,12 @@ mod tests {
             let status = output.iter().rfind(|m| m["type"] == "status").unwrap();
             assert_eq!(status["workspace_access"].as_str(), wanted.map(|why| why.as_str()));
             let phone = t.controller_key();
-            let offer = t.offer_from(&phone, PHONE, "workspace", false, TERMINAL_SDP);
-            if let Some(wanted) = wanted.filter(|reason| *reason != Reason::Locked) {
-                assert_eq!(offer[0]["reason"], wanted.as_str());
-                assert!(t.host.workspaces.entries().next().is_none());
-            } else {
-                let reported = statuses(&offer);
-                assert_eq!(reported[0]["workspaces"][0]["session"], "workspace");
-                assert!(reported[0].get("holder").is_none());
-                assert!(t.host.terminal.as_ref().unwrap().contains("workspace"));
-                t.host.on_ended("workspace");
-            }
+            let offer = t.offer_from(&phone, PHONE, "workspace", BROWSER_SDP);
+            let reported = statuses(&offer);
+            assert_eq!(reported[0]["workspaces"][0]["session"], "workspace");
+            assert!(reported[0].get("holder").is_none());
+            assert!(t.host.terminal.as_ref().unwrap().contains("workspace"));
+            t.host.on_ended("workspace");
         }
     }
 
@@ -2860,32 +2764,6 @@ mod tests {
         assert!(ops.recv_timeout(Duration::from_millis(100)).is_err());
     }
 
-    #[test]
-    fn an_authenticated_unified_offer_keeps_the_desktop_across_workspace_refusals() {
-        let sdp = TERMINAL_SDP.replace("BUNDLE 0", "BUNDLE 0 1") +
-            "m=video 9 UDP/TLS/RTP/SAVPF 96\r\nc=IN IP4 0.0.0.0\r\na=mid:1\r\na=recvonly\r\na=rtpmap:96 VP8/90000\r\n";
-        assert!(session::data::unified_offer(&sdp));
-        for (native, view_only) in [
-            (WorkspaceState { user: Some(5), locked: true }, false),
-            (WorkspaceState::NO_USER, false),
-            (WorkspaceState::READY, true),
-        ] {
-            let mut t = Test::with_features("unified-workspace-refusal", true, true, Features {
-                desktop: Some(crate::platform::TEST_DESKTOP), browser: true, view_only, ..Features::default()
-            });
-            t.host.on_control(Control::WorkspaceChanged(native));
-            let phone = t.controller_key();
-            t.offer_from_mode(&phone, PHONE, "unified", false, &sdp, true);
-            assert!(t.host.terminal.as_ref().unwrap().contains("unified"));
-            assert_eq!(t.host.sessions.desk.current().unwrap().id, "unified");
-            t.host.on_control(Control::WorkspaceChanged(WorkspaceState::NO_USER));
-            assert_eq!(t.host.sessions.desk.current().unwrap().id, "unified");
-            if native.user.is_some() {
-                t.host.on_control(Control::WorkspaceChanged(WorkspaceState { user: Some(6), locked: false }));
-                assert!(t.host.sessions.desk.current().is_none());
-            }
-        }
-    }
 
     #[test]
     fn queued_workspace_revocations_apply_before_the_next_offer() {
@@ -2898,7 +2776,7 @@ mod tests {
             let other = t.workspace_session("other", "another");
             t.control.send(Control::WorkspaceChanged(revoked)).unwrap();
             t.control.send(Control::WorkspaceChanged(WorkspaceState::READY)).unwrap();
-            t.offer_from(&phone, PHONE, "next", false, TERMINAL_SDP);
+            t.offer_from(&phone, PHONE, "next", BROWSER_SDP);
             let why = if revoked.user.is_some() { Reason::UserChanged } else { Reason::NoUserSession };
             assert_eq!(reason(&old), Some(why));
             assert_eq!(reason(&other), Some(why));
@@ -2911,8 +2789,7 @@ mod tests {
     #[test]
     fn sound_capability_follows_the_desktop_switch() {
         let mut t = Test::new("sound-cap", false, false);
-        let (tx, rx) = channel();
-        *t.host.desktop.as_ref().unwrap().router.desk.lock().unwrap() = Some(tx);
+        let rx = t.holding(PHONE);
         let advertises_sound = |m: &Value| m["caps"].as_array().unwrap().iter().any(|c| c == wire::caps::AUDIO);
         assert!(advertises_sound(&serde_json::to_value(t.host.hello()).unwrap()));
         for on in [false, true] {
@@ -2928,42 +2805,6 @@ mod tests {
         assert!(!advertises_sound(&serde_json::to_value(headless.host.hello()).unwrap()));
     }
 
-    #[test]
-    fn workspace_offers_follow_capabilities_and_require_device_checks() {
-        assert!(session::data::data_only(TERMINAL_SDP));
-        for (case, features, cap) in [
-            ("terminal-desktop", Features { desktop: Some(crate::platform::TEST_DESKTOP), ..Features::default() }, false),
-            ("terminal-headless", Features { work: true, ..Features::default() }, false),
-            ("terminal-linux", Features { browser: true, work: true, ..Features::default() }, true),
-        ] {
-            let mut t = Test::with_features(case, true, true, features);
-            let Wire::Hello { caps, .. } = t.host.hello() else { panic!("expected hello") };
-            assert_eq!(caps.iter().any(|c| c == wire::caps::WORKSPACE), cap);
-            let phone = t.controller_key();
-            for (id, sdp) in [("unsigned-picture", "v=0"), ("unsigned-terminal", TERMINAL_SDP)] {
-                t.host.on_message(&json!({ "type": "offer", "session": id, "sdp": sdp }).to_string());
-                assert_eq!(t.sent()[0]["reason"], "auth");
-            }
-            if cap {
-                assert_eq!(t.signed_offer(&phone, "picture", false)[0]["reason"], "no_desktop");
-                let rx = t.seated(Seat::Desk, "desk", PHONE);
-                let forced = t.offer_from(&phone, PHONE, "force", true, TERMINAL_SDP);
-                assert_eq!(forced[0]["reason"], "forbidden");
-                let offer = t.offer_from(&phone, PHONE, "terminal", false, TERMINAL_SDP);
-                assert_eq!(statuses(&offer)[0]["workspaces"][0]["session"], "terminal");
-                assert!(rx.try_recv().is_err());
-                assert_eq!(t.host.sessions.desk.current().unwrap().id, "desk");
-                t.host.on_ended("terminal");
-            } else {
-                let offer = t.offer_from(&phone, PHONE, "terminal", false, TERMINAL_SDP);
-                assert_eq!(offer[0]["reason"], "no_terminal");
-            }
-            t.host.on_message(&json!({ "type": "offer", "session": "password", "sdp": TERMINAL_SDP }).to_string());
-            let sent = t.sent();
-            let reply = sent.iter().find(|m| m["type"] == "bye" && m["session"] == "password").unwrap();
-            assert_eq!(reply["reason"], "auth");
-        }
-    }
 
     #[test]
     fn readmission_replaces_only_the_workspace_with_that_login_and_page() {
@@ -2972,18 +2813,18 @@ mod tests {
         });
         let page = wire::host_key::encode(&[1; 16]);
         let old = t.workspace_session("old", &page);
-        let others: Vec<_> = (1..8).map(|i| t.workspace_session(&format!("other-{i}"), &format!("page-{i}"))).collect();
+        let others: Vec<_> = (1..wire::MAX_WORKSPACES).map(|i| t.workspace_session(&format!("other-{i}"), &format!("page-{i}"))).collect();
         let key = t.controller_key();
-        t.offer_from(&key, PHONE, "replacement", false, TERMINAL_SDP);
+        t.offer_from(&key, PHONE, "replacement", BROWSER_SDP);
         assert_eq!(reason(&old), Some(Reason::Failed));
         t.host.on_ended("old");
         assert!(t.host.workspaces.get("replacement").is_some());
-        assert_eq!(t.host.workspaces.entries().count(), 8);
+        assert_eq!(t.host.workspaces.entries().count(), wire::MAX_WORKSPACES);
         assert!(others.iter().all(|other| other.try_recv().is_err()));
         t.host.on_ended("replacement");
-        let _eighth = t.workspace_session("eighth", "eighth-page");
-        let refused = t.offer_from(&key, PHONE, "ninth", false, TERMINAL_SDP);
-        let reply = refused.iter().find(|m| m["type"] == "bye" && m["session"] == "ninth").unwrap();
+        let _sixteenth = t.workspace_session("sixteenth", "sixteenth-page");
+        let refused = t.offer_from(&key, PHONE, "seventeenth", BROWSER_SDP);
+        let reply = refused.iter().find(|m| m["type"] == "bye" && m["session"] == "seventeenth").unwrap();
         assert_eq!(reply["reason"], "full");
     }
 
@@ -2991,53 +2832,36 @@ mod tests {
     fn a_login_needs_the_computer_key_and_current_authority() {
         let mut t = Test::new("proof", true, true);
         let wrong = p256::ecdsa::SigningKey::from_slice(&[9; 32]).unwrap();
-        assert_eq!(t.signed_offer(&wrong, "wrong-key", false)[0]["reason"], "auth");
+        assert_eq!(t.signed_offer(&wrong, "wrong-key")[0]["reason"], "auth");
         let key = t.controller_key();
         t.host.authority.logins.clear();
-        assert_eq!(t.signed_offer(&key, "removed-login", false)[0]["reason"], "auth");
+        assert_eq!(t.signed_offer(&key, "removed-login")[0]["reason"], "auth");
     }
 
-    #[test]
-    fn a_busy_computer_names_its_holder() {
-        let mut t = Test::new("busy", true, true);
-        let key = t.controller_key();
-        let _rx = t.holding("c1");
-        let sent = t.signed_offer(&key, "s2", false);
-        let bye = sent.iter().find(|m| m["type"] == "bye").expect("refused");
-        assert_eq!(bye["reason"], "busy");
-        assert_eq!(bye["holder"], json!({ "session": "s1", "cred": "c1", "name": "Ann", "user": "u", "established": true, "since": 0 }));
-        assert_eq!(t.host.sessions.desk.current().unwrap().id, "s1", "the holder keeps the computer");
-    }
 
     #[test]
-    fn a_takeover_ends_the_holder_and_the_status_waits_for_its_goodbye() {
-        let mut t = Test::with_features("takeover", true, true, Features {
+    fn desktop_handoff_keeps_the_displaced_browser_and_workspace() {
+        let mut t = Test::with_features("desk-handoff", true, true, Features {
             desktop: Some(crate::platform::TEST_DESKTOP), browser: true, ..Features::default()
         });
-        let workspace = t.workspace_session("workspace", "page");
-        let key = t.controller_key();
-        let rx = t.holding("c1");
-        let sent = t.signed_offer(&key, "s2", true);
-        assert_eq!(ended(&rx), Some(End { reason: Reason::Taken, by: Some("Phone".into()), same: false }), "another device took it");
-        assert!(statuses(&sent).is_empty(), "no status while the replaced session is still saying why it ended");
-        assert_eq!(t.host.sessions.desk.current().unwrap().id, "s2");
-        t.host.on_update(SessionUpdate::Ended("s1".into()));
-        let sent = t.sent();
-        let status = statuses(&sent);
-        assert_eq!(status.len(), 1, "{sent:?}");
-        assert_eq!(status[0]["holder"]["session"], "s2");
-        assert_eq!(status[0]["holder"]["established"], false, "the new holder is named while connecting");
-        assert_eq!(status[0]["holder"]["cred"], PHONE);
-        assert_eq!(status[0]["workspaces"][0]["session"], "workspace");
-        assert!(workspace.try_recv().is_err());
-        assert!(t.host.terminal.as_ref().unwrap().contains("workspace"));
-
-        // The same device taking over from itself is told so.
-        let mut t = Test::new("takeover-same", true, true);
-        let key = t.controller_key();
-        let rx = t.holding(PHONE);
-        t.signed_offer(&key, "s2", true);
-        assert_eq!(ended(&rx), Some(End { reason: Reason::Taken, by: Some("Phone".into()), same: true }));
+        let first = t.workspace_session("first", "one");
+        let second = t.workspace_session("second", "two");
+        t.host.open_desk("unknown", desk_view(), None, true);
+        assert!(t.host.sessions.desk.current().is_none());
+        t.host.open_desk("first", desk_view(), None, false);
+        let Ok(SessionEvent::DeskGranted { activity, .. }) = first.try_recv() else { panic!("expected desk grant") };
+        activity.record(Instant::now());
+        t.host.open_desk("second", desk_view(), None, false);
+        assert!(matches!(second.try_recv(), Ok(SessionEvent::DeskMessage(Message::DeskRefused { why: wire::control::DeskRefusal::Active, holder: Some(holder) })) if holder.session == "first"));
+        t.host.open_desk("second", desk_view(), None, true);
+        assert!(matches!(first.try_recv(), Ok(SessionEvent::DeskMessage(Message::DeskClosed { reason: wire::control::DeskCloseReason::Taken, by: Some(by) })) if by == "Phone"));
+        assert!(matches!(second.try_recv(), Ok(SessionEvent::DeskGranted { .. })));
+        assert!(t.host.terminal.as_ref().unwrap().contains("first"));
+        assert_eq!(t.host.sessions.desk.current().unwrap().id, "second");
+        t.host.on_update(SessionUpdate::DeskRelease("second".into()));
+        assert!(matches!(second.try_recv(), Ok(SessionEvent::DeskMessage(Message::DeskClosed { reason: wire::control::DeskCloseReason::Left, .. }))));
+        assert!(t.host.terminal.as_ref().unwrap().contains("second"));
+        assert!(t.host.sessions.desk.current().is_none());
     }
 
     #[test]
@@ -3088,7 +2912,8 @@ mod tests {
         let mut t = Test::new("end", true, true);
         let rx = t.holding("c1");
         t.host.on_control(Control::Disconnect);
-        assert_eq!(reason(&rx), Some(Reason::Ended));
+        assert!(matches!(rx.try_recv(), Ok(SessionEvent::DeskMessage(Message::DeskClosed { reason: wire::control::DeskCloseReason::Ended, .. }))));
+        assert!(t.host.workspaces.get("s1").is_some());
         t.host.on_control(Control::Quit);
         assert_eq!(reason(&rx), Some(Reason::Ended));
         assert!(t.host.quit);
@@ -3264,8 +3089,9 @@ mod tests {
                 assert!(t.host.remote_enabled());
                 assert!(!t.host.nonces.take("old-offer", &old_nonce, now));
                 assert_eq!(t.offer()["reason"], "auth");
-                t.signed_offer(&t.controller_key(), "fresh", false);
-                assert_eq!(t.host.sessions.desk.current().unwrap().id, "fresh");
+                t.signed_offer(&t.controller_key(), "fresh");
+                assert!(t.host.workspaces.get("fresh").is_some());
+                assert!(t.host.sessions.desk.current().is_none());
             }
         }
 
@@ -3390,28 +3216,27 @@ mod tests {
         let bye = |sent: &[Value], session: &str| sent.iter().find(|m| m["type"] == "bye" && m["session"] == session).cloned();
         let reason = |sent: &[Value], session: &str| bye(sent, session).map(|m| m["reason"].as_str().unwrap().to_string());
         // E1: never allowed.
-        assert_eq!(reason(&t.offer_from(&claude, CLAUDE, "a1", false, "v=0"), "a1").as_deref(), Some("ai_off"));
+        assert_eq!(reason(&t.offer_from(&claude, CLAUDE, "a1", "v=0"), "a1").as_deref(), Some("ai_off"));
         t.switch(&phone, true, 10);
         // Never with media, never taking over.
-        assert_eq!(reason(&t.offer_from(&claude, CLAUDE, "a2", false, "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n"), "a2").as_deref(), Some("forbidden"));
-        assert_eq!(reason(&t.offer_from(&claude, CLAUDE, "a3", true, "v=0"), "a3").as_deref(), Some("forbidden"));
+        assert_eq!(reason(&t.offer_from(&claude, CLAUDE, "a2", "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n"), "a2").as_deref(), Some("forbidden"));
         // A desk holder does not use an AI slot.
         let _person = t.seated(Seat::Desk, "d1", PHONE);
-        let sent = t.offer_from(&claude, CLAUDE, "a4", false, "v=0");
+        let sent = t.offer_from(&claude, CLAUDE, "a4", "v=0");
         let status = statuses(&sent).pop().cloned().expect("a status");
         assert_eq!((status["holder"]["session"].as_str(), status["ai_sessions"][0]["session"].as_str(), status["ai_state"].as_str()), (Some("d1"), Some("a4"), Some("on")));
         let _other: Vec<_> = (1..wire::MAX_AI_SESSIONS).map(|n| t.seated(Seat::Ai, &format!("slot{n}"), &format!("device{n}"))).collect();
-        let sent = t.offer_from(&cursor, CURSOR, "ninth", false, "v=0");
+        let sent = t.offer_from(&cursor, CURSOR, "ninth", "v=0");
         assert_eq!(reason(&sent, "ninth").as_deref(), Some("full"));
         t.host.on_ended("slot1");
-        let sent = t.offer_from(&cursor, CURSOR, "a5", false, "v=0");
+        let sent = t.offer_from(&cursor, CURSOR, "a5", "v=0");
         assert!(reason(&sent, "a5").is_none(), "another device can join: {sent:?}");
         let status = statuses(&sent).pop().unwrap();
         assert_eq!(status["ai_sessions"].as_array().unwrap().len(), wire::MAX_AI_SESSIONS);
         assert_eq!(status["ai_sessions"][0]["session"], "a4");
         assert_eq!(status["ai_sessions"][wire::MAX_AI_SESSIONS-1]["session"], "a5");
         t.host.sessions.ai.established("a4");
-        let sent = t.offer_from(&claude, CLAUDE, "a6", false, "v=0");
+        let sent = t.offer_from(&claude, CLAUDE, "a6", "v=0");
         assert!(reason(&sent, "a6").is_none(), "the same device replaces itself at capacity: {sent:?}");
         assert!(t.host.sessions.ai.get("a4").is_none());
         assert!(t.host.sessions.ai.get("a6").is_some());
@@ -3424,11 +3249,11 @@ mod tests {
     fn a_host_without_a_desktop_still_requires_ai_authorization() {
         let mut t = Test::with_features("headless-ai", false, true, Features::default());
         let [phone, claude, _] = t.grant_ai();
-        let sent = t.offer_from(&claude, CLAUDE, "off", false, "v=0");
+        let sent = t.offer_from(&claude, CLAUDE, "off", "v=0");
         assert_eq!(sent[0]["reason"], "ai_off");
         t.switch(&phone, true, 10);
         let _ = t.sent();
-        let sent = t.offer_from(&claude, CLAUDE, "ai", false, "v=0");
+        let sent = t.offer_from(&claude, CLAUDE, "ai", "v=0");
         assert_eq!(statuses(&sent)[0]["ai_sessions"][0]["session"], "ai");
     }
 

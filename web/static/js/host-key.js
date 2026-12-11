@@ -81,13 +81,12 @@ const bit = (value) => value ? '1' : '0';
 async function admissionFields(context, offer) {
   return [
     context.account, context.host, String(context.epoch), context.login, context.session,
-    context.nonce, bit(context.takeover), context.page, context.mode,
-    context.ai || '', context.grant || '', await sha256(offer),
+    context.nonce, context.page, await sha256(offer),
   ];
 }
 
-export const offerTranscript = async (context, offer) => fields('offer-v3', ...await admissionFields(context, offer));
-export const answerTranscript = async (context, offer, answer) => fields('answer-v3', ...await admissionFields(context, offer), await sha256(answer));
+export const offerTranscript = async (context, offer) => fields('offer-v4', ...await admissionFields(context, offer));
+export const answerTranscript = async (context, offer, answer) => fields('answer-v4', ...await admissionFields(context, offer), await sha256(answer));
 
 function updateTranscript(account, host, update) {
   const prefix = [update.kind, account, host, String(update.epoch), update.id];

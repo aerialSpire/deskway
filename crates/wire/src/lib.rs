@@ -35,7 +35,7 @@ mod tests;
 pub const PROTOCOL_VERSION: u32 = 17;
 
 /// Number of data-only sessions a host can admit.
-pub const MAX_WORKSPACES: usize = 8;
+pub const MAX_WORKSPACES: usize = 16;
 /// AI device sessions a host can admit, including those still connecting.
 pub const MAX_AI_SESSIONS: usize = 8;
 

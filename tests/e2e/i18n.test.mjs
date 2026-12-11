@@ -320,7 +320,7 @@ export const area = {
       // A session. This computer's clipboard is stubbed; nothing of it is read.
       await L.until(`d.devices()[0] && !d.devices()[0].controller`, `${lang}: the computer is free`, 30000);
       await clipboardStub(L);
-      await L.v(`d.open(d.devices()[0].id, { force: true })`);
+      await L.v(`d.open(d.devices()[0].id)`);
       await L.until(`!!s && s.info().connection === 'connected' && s.info().w > 0 && s.el.routeDot.className === 'dot ok'`, `${lang}: session`);
       h.check(`${lang}: a remote session has no top bar or language switcher`, await L.eval(`!document.querySelector('.topbar, .lang-btn')`));
       const remoteCopy = { t: 'cb', gen: 1, owner: 'host', formats: [{ kind: 'files', items: [{ n: 'Q3 Report.PDF', s: 40000 }, { n: 'Notes.TXT', s: 10 }] }] };

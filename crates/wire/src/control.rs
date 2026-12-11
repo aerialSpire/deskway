@@ -1,6 +1,6 @@
-//! `control`: the reliable, ordered data channel ("input").
+//! `control`: the reliable, ordered data channel.
 
-use super::types::{Display, Format, FormatKind, Labels, Locks, Mods, ClipboardError, Reason, ShellChoice, TerminalGroup, TerminalGroupOp, TerminalPresentation};
+use super::types::{Display, Format, FormatKind, Holder, Labels, Locks, Mods, ClipboardError, Reason, ShellChoice, TerminalGroup, TerminalGroupOp, TerminalPresentation, View};
 use super::{wire_enum, wire_values};
 
 wire_values! {
@@ -8,9 +8,11 @@ wire_values! {
 }
 
 wire_values! {
-    pub enum DesktopVideoState {
-        "paused" => Paused, "starting" => Starting, "ready" => Ready, "no-display" => NoDisplay,
-    }
+    pub enum DeskCloseReason { "held" => Held, "left" => Left, "taken" => Taken, "ended" => Ended }
+}
+
+wire_values! {
+    pub enum DeskRefusal { "active" => Active, "no_desktop" => NoDesktop, "permissions" => Permissions, "no_user_session" => NoUserSession }
 }
 
 wire_values! {
@@ -90,8 +92,17 @@ wire_enum! {
             #[serde(skip_serializing_if = "Option::is_none")]
             "seconds" seconds: Option<u32>,
         },
-        "desktop-video" => DesktopVideo { "seq" seq: u32, "show" show: bool },
-        "desktop-video-state" => DesktopVideoState { "seq" seq: u32, "state" state: DesktopVideoState },
+        "desk-open" => DeskOpen {
+            #[serde(skip_serializing_if = "Option::is_none")] "display" display: Option<String>,
+            "view" view: View,
+            #[serde(skip_serializing_if = "Option::is_none")] "force" force: Option<bool>,
+        },
+        "desk-close" => DeskClose {},
+        "desk-opened" => DeskOpened {},
+        "desk-closed" => DeskClosed { "reason" reason: DeskCloseReason,
+            #[serde(skip_serializing_if = "Option::is_none")] "by" by: Option<String> },
+        "desk-refused" => DeskRefused { "why" why: DeskRefusal,
+            #[serde(skip_serializing_if = "Option::is_none")] "holder" holder: Option<Holder> },
         "send-rate" => SendRate { "state" state: SendState, "estimate" estimate: u32 },
         "rate-strategy" => RateStrategy { "strategy" strategy: RateStrategy },
         "reprobe" => Reprobe {},
@@ -107,7 +118,10 @@ wire_enum! {
         },
         "set-shell" => SetShell { "seq" seq: u32, "id" id: String },
         "set-shell-result" => SetShellResult { "seq" seq: u32, "ok" ok: bool },
-        "terminal-list" => TerminalList { "epoch" epoch: String, "rev" rev: u64, "more" more: bool, "terminals" terminals: Vec<TerminalPresentation>, "groups" groups: Vec<TerminalGroup> },
+        "terminal-list" => TerminalList { "epoch" epoch: String, "rev" rev: u64, "more" more: bool, "terminals" terminals: Vec<TerminalPresentation>,
+            #[serde(skip_serializing_if = "Option::is_none")] "removed" removed: Option<Vec<u64>>,
+            #[serde(skip_serializing_if = "Option::is_none")] "order" order: Option<Vec<u64>>,
+            #[serde(skip_serializing_if = "Option::is_none")] "groups" groups: Option<Vec<TerminalGroup>> },
         "terminal-group" => TerminalGroup { "seq" seq: u32, "op" op: TerminalGroupOp },
         "terminal-group-result" => TerminalGroupResult { "seq" seq: u32, "ok" ok: bool },
         "terminal-send-offer" => TerminalSendOffer { "id" id: u64, "paths" paths: Vec<String> },

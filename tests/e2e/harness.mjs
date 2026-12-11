@@ -757,7 +757,7 @@ export class Harness {
     if (await p.v(`!!s && s.info().connection === 'connected'`)) return;
     for (const o of this.pages.filter((x) => !x.gone && x !== p)) await o.v('s && s.leave()').catch(() => {});
     await p.until(`d.devices().length > 0`, 'computers listed');
-    await p.v(`d.open(d.devices()[0].id, { force: true })`);
+    await p.v(`d.open(d.devices()[0].id)`);
     await p.until(`!!s && s.info().connection === 'connected' && s.info().w > 0 && s.info().input === 'open'`, 'session up', 30000);
   }
 }

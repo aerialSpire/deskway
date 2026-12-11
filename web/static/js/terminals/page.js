@@ -5,9 +5,8 @@ import { choiceDialog } from '../ui/choice-dialog.js';
 import { CONTROLLER_MAC, singleWindowApp, standalone, store, windowControlsOverlay } from '../env.js';
 import { gotIt, nameDialog } from '../views/page-dialogs.js';
 import { t } from '../i18n.js';
-import { observeDevices, ownWindowHistory, setView, state } from '../state.js';
-import { openComputerWindow, pageUrl, sameWindowEntry } from '../windows.js';
-import { connectionDeps } from '../session/connection-deps.js';
+import { ownWindowHistory, registerPage, setView, state } from '../state.js';
+import { pageUrl, sameWindowEntry } from '../windows.js';
 import { WorkspaceAccessCard } from '../ui/terminal/workspace-access.js';
 import { terminalUrl } from '../ui/terminal/terminal-interaction.js';
 import { foldedIds } from '../ui/terminal/terminal-groups.js';
@@ -20,7 +19,8 @@ import { terminalNumber, terminalTitle } from '../ui/terminal/shell/card.js';
 import { menuSeparator } from '../ui/menu.js';
 import { captionLine, followCaptionFocus, labelLayoutSwitch, windowLayout } from '../ui/window-title.js';
 import { noDesktop } from '../views/common.js';
-import { Computers } from './computers.js';
+import { openSession } from '../views/takeover.js';
+import { Computers, pageComputers } from './computers.js';
 import { firstLayout, sidebarScope, terminalTargets } from './layout.js';
 import { computerPicker, computerState, computerTag, labelComputerTag } from './picker.js';
 import { terminalFiles } from './files.js';
@@ -29,6 +29,7 @@ import { terminalInput } from './input.js';
 import { portraitPages } from './portrait/page.js';
 
 let mounted;
+registerPage('terminals', () => mounted?.attach(), () => mounted?.pauseFiles());
 const guard = 'terminal-tool';
 const reserved = /^(?:Ctrl\+(?:Tab|Digit[0-9]|Equal|Minus|Shift\+(?:Tab|Key[ABCTW]|PageUp|PageDown))|Meta\+(?:Digit[0-9]|Key[DTW]|Equal|Minus|Comma)|Shift\+Meta\+(?:BracketLeft|BracketRight|Key[DW])|Alt\+(?:ArrowLeft|ArrowRight|F4|Meta\+KeyW))$/;
 
@@ -56,7 +57,7 @@ export async function showTerminals() {
   try {
     await ready;
     if (state.view === 'terminals' && state.me?.user === account) {
-      mounted = mountTerminals({ account, observe: observeDevices, deps: connectionDeps() });
+      mounted = mountTerminals({ account, source: pageComputers });
       mounted.signal.addEventListener('abort', () => stylesheet.remove(), { once: true });
     } else stylesheet.remove();
   } catch {
@@ -66,7 +67,7 @@ export async function showTerminals() {
   }
 }
 
-export function mountTerminals({ account, observe, deps }) {
+export function mountTerminals({ account, observe, deps, source = new Computers({ deps, observeDevices: observe }) }) {
   const lifetime = new AbortController();
   const { signal } = lifetime;
   const key = 'deskway.terminals.' + account;
@@ -77,7 +78,6 @@ export function mountTerminals({ account, observe, deps }) {
   let layoutState = saved?.workspace?.version === 1 ? saved.workspace : undefined;
   const folded = foldedIds(saved?.folded);
   const save = () => store.set(key, JSON.stringify({ workspace: layoutState, computer: selection, filesWidth, folded }));
-  const source = new Computers({ deps, observeDevices: observe, onOffer: (link, message) => files.fileOffer(link, message) });
   if (Array.isArray(layoutState?.layout?.tabs)) {
     const ids = [];
     function retain(tree) {
@@ -124,7 +124,7 @@ export function mountTerminals({ account, observe, deps }) {
   const choice = choiceDialog(root, { id: 'terminal-computer-dialog', cancelLabel: t('common.cancel'), signal });
   const targets = (request) => terminalTargets({ ...request, scope: selection, computers: source.computers });
   const canOpen = () => targets().length > 0;
-  let focus;
+  let focus, releaseSelection;
   function chooseComputer({ computer, group, pane = focus, creatingGroup = false, run }) {
     if (choice.open) return;
     const available = targets({ computer, group });
@@ -150,7 +150,8 @@ export function mountTerminals({ account, observe, deps }) {
     lastShown: (id) => layoutState?.lastShown?.[id],
     choose(id) {
       selection = id;
-      if (id && getComputer(id)?.state.state === 'unavailable') source.link(id)?.retry();
+      releaseSelection?.();
+      releaseSelection = id ? source.use(id) : undefined;
       save();
       refresh();
     },
@@ -178,7 +179,7 @@ export function mountTerminals({ account, observe, deps }) {
   const note = (key) => files.notify(t(key));
   function desktop(row) {
     const d = state.devices.find(({ id }) => id === row.computer);
-    if (d) openComputerWindow(d, { refused: () => gotIt(t('terminal.windowBlocked')) });
+    if (d?.online) openSession(d);
   }
 
   function rename(row) {
@@ -344,27 +345,37 @@ export function mountTerminals({ account, observe, deps }) {
   window.visualViewport?.addEventListener('scroll', viewport, { signal });
   navigator.virtualKeyboard?.addEventListener('geometrychange', viewport, { signal });
   ownWindowHistory(guard, portrait.back, signal);
-  source.onChange(refresh);
+  const unobserve = source.onChange(refresh);
+  const unoffer = source.onOffer((link, message) => files.fileOffer(link, message));
   source.start();
+  if (selection) releaseSelection = source.use(selection);
+  refresh();
   windowControlsOverlay.addEventListener('change', () => { titleStyle(); workspace.relabel(); }, { signal });
   window.addEventListener('pagehide', () => {
     workspace.checkpoint();
-    source.onChange(undefined);
-    source.stop();
+    if (source !== pageComputers) source.stop();
   }, { signal });
   document.title = t('terminal.label') + ' · Deskway';
   const favicon = document.querySelector('link[rel="icon"]');
   const originalIcon = favicon.getAttribute('href');
   favicon.href = new URL('../../icons/terminal-192.png', import.meta.url);
 
-  return { signal, destroy() {
+  return { signal, pauseFiles: files.pause, attach() {
+    if (root.parentElement === $app) return;
+    $app.replaceChildren(root);
+    files.resume();
+    viewport();
+    refresh();
+  }, destroy() {
     lifetime.abort();
     barSize.disconnect();
-    source.onChange(undefined);
+    unobserve();
+    unoffer();
+    releaseSelection?.();
     workspace.destroy();
     emptyAccess.destroy();
     files.destroy();
-    source.stop();
+    if (source !== pageComputers) source.stop();
     root.remove();
     document.body.classList.remove('shell-view');
     document.title = 'Deskway';

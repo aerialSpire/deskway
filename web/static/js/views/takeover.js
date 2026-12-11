@@ -1,14 +1,4 @@
-// Pressing a computer's picture and what a session's end says (docs/session-lifecycle.md):
-// the one question asked when someone holds the computer (from the device list's `controller`),
-// and the one mapping from every reason a session ends or does not start (the wire's, and this
-// page's own: `unreachable`, `nokey`, `forged`, `old`) to what is shown and what
-// can be done.
-//
-// A computer's own window (windows.js) takes it over as it opens, and closes when the person
-// ends the session there.
-//
-// Public surface: press(d, again), openSession(d, force), startOwnWindow().
-import { t, timeText } from '../i18n.js';
+import { t } from '../i18n.js';
 import { singleWindowApp } from '../env.js';
 import { socket } from '../net.js';
 import { state, setView, navigate, currentSession, setCurrentSession, endCurrentSession, device } from '../state.js';
@@ -16,9 +6,8 @@ import { Session } from './session/session.js';
 import { dialog, dialogOpen, gotIt } from '../views/page-dialogs.js';
 import { needsComputerUpdate, noDesktop } from './common.js';
 import { computerUpdateNote } from '../ui/version-note.js';
-import { offerMessage, takeoverMessage, workspaceNotice } from './offer-message.js';
+import { offerMessage, workspaceNotice } from './offer-message.js';
 import { CAPS } from '../proto.js';
-import { supportsUnified } from '../session/connection.js';
 import { ownComputer, openWindow, onWindowView, sameWindowEntry } from '../windows.js';
 import { finishOwnLaunch, nameOwnLaunch, ownLaunchActive } from '../own-launch.js';
 
@@ -38,15 +27,13 @@ export function press(d, again = false, view = 'desktop', target) {
     ]);
     return;
   }
-  // A report naming this device may describe another tab or a session that just ended.
-  if (view === 'desktop' && d.controller && !d.controller.device) showOfferMessage(d, view, takeoverMessage(d.controller, t));
-  else openSession(d, false, view, target);
+  openSession(d, view, target);
 }
 
 function offered(d, view) {
   if (needsComputerUpdate(d)) { show(d, { reason: 'old' }, view); return false; }
   if (view !== 'desktop') {
-    if (!supportsUnified(d) && d.workspace_access !== 'locked' && workspaceNotice(d.workspace_access, t)) {
+    if (!d.caps?.includes(CAPS.DESK) && d.workspace_access === 'no_user_session' && workspaceNotice(d.workspace_access, t)) {
       show(d, { reason: d.workspace_access }, view);
       return false;
     }
@@ -59,13 +46,14 @@ function offered(d, view) {
   return true;
 }
 
-export function openSession(d, force, view = 'desktop', target) {
+export function openSession(d, view = 'desktop', target) {
   // A delayed action may still run after a new connection has started on this page.
   if (currentSession()) return;
   // A delayed action uses the latest report from the online computer's current socket.
   const live = state.devices.find((x) => x.id === d.id);
   if (!offered(live || d, view)) return;
   const launching = ownLaunchActive();
+  const fromTerminals = state.view === 'terminals';
   // The tool already has a browser entry below a same-window launch.
   const sameWindowLaunch = sameWindowEntry() && ownComputer === d.id && !history.state?.back;
   const replacesLaunch = sameWindowLaunch || launching && state.view === 'session' && history.state?.deskway === 'session';
@@ -73,7 +61,7 @@ export function openSession(d, force, view = 'desktop', target) {
   const onFirstContent = launching ? () => finishOwnLaunch(() => {
     if (currentSession() === s && !s.stage.hidden && !dialogOpen()) s.stage.focus({ preventScroll: true });
   }) : null;
-  const s = new Session(live || d, { force, view, target, onFirstContent, onEnd: (end) => ended(s, end) });
+  const s = new Session(live || d, { view, target, onFirstContent, onEnd: (end) => ended(s, end, fromTerminals) });
   setCurrentSession(s);
   // The phone's back gesture (or the browser's back button) ends this session, like “Disconnect”.
   const entry = { deskway: 'session', id: s.id, deviceId: d.id, user: state.me?.user, back: !sameWindowLaunch };
@@ -94,8 +82,14 @@ window.addEventListener('popstate', () => {
 });
 
 // Back on the computer's page, saying why when it was not the person's own choice.
-function ended(s, end) {
+function ended(s, end, fromTerminals) {
   if (!endCurrentSession(s)) return;
+  if (fromTerminals) {
+    setView('terminals');
+    if (history.state?.id === s.id) history.back();
+    if (end.reason !== 'left') show(device() || s.device, end, s.currentView);
+    return;
+  }
   const launching = ownLaunchActive();
   // Ended by the person in the computer's own window: the window goes (only a window opened by
   // the page can be closed; another stays, on the computer's page).
@@ -148,7 +142,7 @@ export function startOwnWindow() {
   }
 }
 
-function showOfferMessage(d, view, { action, title, text, go }, target) {
+function showOfferMessage(d, view, { action, title, text }, target) {
   switch (action) {
     case 'reconnect':
     case 'retry':
@@ -163,19 +157,6 @@ function showOfferMessage(d, view, { action, title, text, go }, target) {
         { label: t('detail.hint'), primary: true, run: () => press(device() || d, true) },
       ]);
       break;
-    case 'replace': openSession(d, false, view, target); break;
-    case 'takeover':
-      dialog(title, text, [
-        { label: t('common.cancel') },
-        { label: go, primary: true, run: () => openSession(d, true, view, target) },
-      ]);
-      break;
-    case 'takeBack':
-      dialog(title, text, [
-        { label: t('session.backToList'), run: () => navigate('list') },
-        { label: t('session.takeBack'), primary: true, run: () => openSession(device() || d, true, view, target) },
-      ]);
-      break;
     case 'devices': gotIt(title, text, { also: { label: t('devices.title'), primary: true, run: () => navigate('devices') } }); break;
     default: gotIt(title, text);
   }
@@ -187,7 +168,7 @@ function show(d, end, view, target) {
     gotIt(t('update.required'), computerUpdateNote(d.name));
     return;
   }
-  const message = offerMessage(end, { view, headless: noDesktop(d), t, time: () => timeText(new Date()) });
+  const message = offerMessage(end, { view, t });
   if (message) { showOfferMessage(d, view, message, target); return; }
   switch (reason) {
     case 'left':

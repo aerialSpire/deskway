@@ -10,6 +10,7 @@ export class FakePeer {
   constructor(config) {
     this.config = config;
     this.channels = {};
+    this.transceivers = [];
     this.signalingState = 'stable';
     this.connectionState = 'new';
     this.offers = 0;
@@ -19,6 +20,11 @@ export class FakePeer {
     this.closed = false;
   }
   createDataChannel(label) { this.channels[label] = new FakeChannel(label); return this.channels[label]; }
+  addTransceiver(kind, options) {
+    const transceiver = { kind, ...options, receiver: {} };
+    this.transceivers.push(transceiver);
+    return transceiver;
+  }
   async createOffer() { this.offers += 1; return { type: 'offer', sdp: `sdp${this.offers}` }; }
   async setLocalDescription(o) { this.localDescription = o; this.signalingState = 'have-local-offer'; }
   async setRemoteDescription(a) {

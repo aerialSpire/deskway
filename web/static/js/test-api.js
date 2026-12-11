@@ -7,7 +7,7 @@ import { store } from './env.js';
 import { socket } from './net.js';
 import { state, setView, currentSession } from './state.js';
 import { openSession, press } from './views/takeover.js';
-import { Session } from './views/session/session.js';
+import { WorkspaceChannel } from './session/workspace-channel.js';
 import { Control } from './proto.js';
 import { locating } from './here.js';
 
@@ -17,7 +17,6 @@ const handles = new WeakMap();
 
 function sessionHandle(s) {
   const v = s.video?.el;
-  const c = s.connection;
   const real = { channel: null, send: null };
   const recording = [];
   const views = [];
@@ -27,10 +26,13 @@ function sessionHandle(s) {
   return {
     // What the session shows and holds now.
     info() {
+      const c = s.connection ?? {};
       const p = s.pointer;
       return {
         device: s.device.id,
         id: s.id,
+        peer: c.id,
+        desk: s.link.deskState,
         state: c.state,
         cause: c.cause,
         epoch: c.epoch,
@@ -64,6 +66,7 @@ function sessionHandle(s) {
     },
     // Connection and video numbers from the peer connection.
     async stats() {
+      const c = s.connection ?? {};
       const out = { state: c.pc && c.pc.connectionState, w: v.videoWidth, h: v.videoHeight, input: s.inputChannel && s.inputChannel.readyState, route: s.toolbar.routeText.textContent };
       const t = v.srcObject && v.srcObject.getVideoTracks()[0];
       Object.assign(out, { paused: v.paused, ready: v.readyState, muted: t && t.muted, track: t && t.readyState, hidden: document.hidden });
@@ -110,7 +113,7 @@ function sessionHandle(s) {
     },
     // Connection timeline: state changes of the peer connection from now on.
     startTrace() {
-      const pc = c.pc;
+      const pc = s.connection.pc;
       const t0 = performance.now();
       this.marks = [];
       const mark = (k, val) => this.marks.push(`${k}=${val}@${Math.round(performance.now() - t0)}`);
@@ -122,9 +125,11 @@ function sessionHandle(s) {
     trace() { return (this.marks || []).join(' '); },
 
     // The connection: an ICE restart on the same peer connection, as after a network blip.
-    restartIce: () => c.restart(),
+    restartIce: () => s.connection.restart(),
     // What a person does.
     leave: () => s.leave(),
+    openDesk: () => s.openDesk(),
+    deskInput: () => s.send({ t: Control.KEY, c: 'ShiftLeft', d: false }),
     confirmLeave: () => s.confirmLeave(),
     chooseDisplay: (id) => s.displays.choose(id),
     togglePanel: (kind) => s.toolbar.togglePanel(kind),
@@ -222,8 +227,8 @@ function sessionHandle(s) {
 // instead; the harness sets every cap so the input and file UIs are tested.
 let capsOverride = null;
 function overrideHelloCaps() {
-  const real = Session.prototype.onHostMessage;
-  Session.prototype.onHostMessage = function (data) {
+  const real = WorkspaceChannel.prototype.receive;
+  WorkspaceChannel.prototype.receive = function (data) {
     if (capsOverride && !this.caps) {
       try {
         const m = JSON.parse(data);
@@ -247,7 +252,7 @@ export function installTestApi() {
     me: () => copy(state.me),
     socketOpen: () => socket.isOpen(),
     show: (view, deviceId) => setView(view, deviceId),
-    open: (deviceId, { force = false } = {}) => openSession(byId(deviceId), force),
+    open: (deviceId) => openSession(byId(deviceId)),
     // Pressing the computer's picture, as a person does.
     press: (deviceId) => press(byId(deviceId)),
     // A signaling message, as if the server had sent it.

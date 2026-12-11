@@ -2,6 +2,8 @@ import { installAppFeel } from '/js/ui/app-feel.js';
 import { setLanguage } from '/js/i18n.js';
 import { CAPS, Control, PROTOCOL_VERSION } from '/js/proto.js';
 import { Connection } from '/js/session/connection.js';
+import { startComputers } from '/js/terminals/computers.js';
+import { observeDevices } from '/js/state.js';
 import { Clipboard } from '/js/views/session/clipboard.js';
 import { DataView } from '/js/views/session/data-view.js';
 import { Desktop } from '/js/views/session/desktop.js';
@@ -71,10 +73,10 @@ const s = {
   note: Session.prototype.note,
   layout: Session.prototype.layout,
   onHello: Session.prototype.onHello,
-  leave: Session.prototype.leave,
+  leave() { this.endReason = 'left'; },
   onWorkspace: Session.prototype.onWorkspace,
   connection: { pc: {}, state: 'active', on() {}, end(reason) { s.endReason = reason; },
-    channels: { input: { readyState: 'open', send: (text) => control.push(JSON.parse(text)) } } }, connectionStats: { start() {} },
+    channels: { input: { readyState: 'open', send: (text) => control.push(JSON.parse(text)) } } },
   releaseAll() { this.keyboard.release(); },
 };
 const connectWorkspace = () => new WorkspaceChannel(s.connection, { notify: (event, value) => s.onWorkspace(event, value) });
@@ -265,9 +267,9 @@ window.fixture = {
       return true;
     };
   },
-  launchFromDetail(terminals, workspaceAccess, view = 'terminal', { displays, fileReply, terminalConnecting = false, unified = true, name = 'Fixture' } = {}) {
+  launchFromDetail(terminals, workspaceAccess, view = 'terminal', { displays, fileReply, terminalConnecting = false, desktop = true, name = 'Fixture' } = {}) {
     const live = { ...device, name, online: true, terminals, workspace_access: workspaceAccess, displays,
-      caps: unified ? [CAPS.DESK, CAPS.INPUT, CAPS.WORKSPACE] : [CAPS.WORKSPACE] };
+      caps: desktop ? [CAPS.DESK, CAPS.INPUT, CAPS.WORKSPACE] : [CAPS.WORKSPACE] };
     state.me = { display: "Fixture account", user: "fixture-user" };
     state.devices = [live];
     state.devicesLoaded = true;
@@ -287,6 +289,9 @@ window.fixture = {
         }
         const message = JSON.parse(data);
         outgoing.push({ channel: this.label, message });
+        if (this.label === 'control' && message.t === Control.DESK_OPEN) {
+          queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ t: Control.DESK_OPENED }) })));
+        }
         if (this.label !== 'file-manager' || !fileReply) return;
         const reply = fileReply(message);
         if (reply) queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', {
@@ -299,50 +304,41 @@ window.fixture = {
         this.dispatchEvent(new Event('close'));
       }
     }
-    const pc = { createDataChannel(label) {
+    const pc = { close() {}, createDataChannel(label) {
       const ch = new FixtureChannel();
       ch.label = label;
       if (label === 'file-manager' && fileReply || label === 'terminal' && terminalConnecting) ch.readyState = 'connecting';
       channels.set(label, ch);
       return ch;
     } };
-    const original = Session.prototype.connect;
-    Session.prototype.connect = function () {
-      const channels = {
-        input: pc.createDataChannel('input'),
-        move: pc.createDataChannel('move'),
-        file: pc.createDataChannel('file'),
-      };
-      this.connection = new Connection({ id: this.id, device: live, mode: this.mode, deps: this.deps });
-      Object.assign(this.connection, { pc, channels, state: 'active', end(reason) {
-        this.state = 'ended';
-        this.endReason = reason;
-      } });
-      this.control = new WorkspaceChannel(this.connection, { workspace: !!this.workspace,
-        notify: (event, value) => {
-          if (event === 'access' && this.control.allowed && !this.control.snapshot) {
-            this.control.snapshot = { rev: 0, groups: terminals.length ? [homeGroup] : [], terminals: homeRows(terminals) };
-          }
-          this.onWorkspace(event, value);
-        } });
-      this.useChannels(channels);
+    const original = Connection.prototype.start;
+    Connection.prototype.start = async function () {
+      const input = pc.createDataChannel('control');
+      this.pc = pc;
+      this.channels = { input, move: pc.createDataChannel('move'), file: pc.createDataChannel('file') };
+      this.emit('channels', this.channels);
       queueMicrotask(() => {
-        this.onHostMessage(JSON.stringify({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: live.caps }));
-        this.onHostMessage(JSON.stringify({ t: Control.WORKSPACE_ACCESS, reason: workspaceAccess, account: workspaceAccess === 'locked' ? 'Local User' : undefined }));
+        this.setState('active');
+        const send = (message) => input.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }));
+        send({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: live.caps });
+        send({ t: Control.WORKSPACE_ACCESS, reason: workspaceAccess, account: workspaceAccess === 'locked' ? 'Local User' : undefined });
+        send({ t: Control.TERMINAL_LIST, epoch: 'fixture', rev: 1, more: false,
+          groups: terminals.length ? [homeGroup] : [], terminals: homeRows(terminals) });
       });
     };
     try {
+      startComputers(state.me.user, observeDevices);
       renderDetail();
       document.querySelector(view === 'desktop' ? '.preview.clickable, .display-tile' : '.computer-actions button').click();
     } finally {
-      Session.prototype.connect = original;
+      Connection.prototype.start = original;
     }
     this.launchFrames = outgoing;
     this.launchInput = terminalInput;
     this.launchSession = currentSession();
     this.launchChannels = channels;
   },
-  preparePanel({ view = 'terminal', saved = true, twoDisplays = true, extra = 0, unified = true, name } = {}) {
+  preparePanel({ view = 'terminal', saved = true, twoDisplays = true, extra = 0, desktop = true, name } = {}) {
     const drive = btoa('C:');
     const home = [drive, btoa('Users'), btoa('Fixture')];
     const paths = this.panelPaths = {
@@ -377,7 +373,7 @@ window.fixture = {
         case 'list': return { t: 'listing', dir: dir(message.path ?? home), rows: [], count: 0, roots: false };
       }
     };
-    this.launchFromDetail(terminals, undefined, view, { displays, fileReply, unified, name });
+    this.launchFromDetail(terminals, undefined, view, { displays, fileReply, desktop, name });
   },
   openPanelFileManager() {
     const channel = this.launchChannels.get('file-manager');
@@ -385,7 +381,7 @@ window.fixture = {
     channel.dispatchEvent(new Event('open'));
   },
   launchMessage(message) {
-    this.launchSession.onHostMessage(hostText(message));
+    this.launchSession.link.receive(hostText(message));
   },
   launchTerminalMessage(message) {
     this.launchChannels.get('terminal').onmessage({ data: JSON.stringify(message) });
@@ -559,7 +555,7 @@ window.fixture = {
   control,
   toggleShellPanel: () => s.toolbar.togglePanel('views'),
   shellsCap(on) { if (on) s.caps.add(CAPS.SHELLS); else s.caps.delete(CAPS.SHELLS); },
-  hostMessage(message) { Session.prototype.onHostMessage.call(s, hostText(message)); },
+  hostMessage(message) { s.control.receive(hostText(message)); },
   get endReason() { return s.endReason ?? null; },
   show,
   exit: () => receive({ t: 'exit', code: 0 }),

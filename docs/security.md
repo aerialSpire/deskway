@@ -10,7 +10,14 @@ Each computer stores its own key, derived from the account's host root and the a
 
 ## Session admission
 
-The computer checks its local remote-access switch and enrollment status first. In order, the browser's offer MAC covers `offer-v3`, account ID, computer ID, password epoch, login ID, session ID, single-use host nonce, takeover bit, page handle, mode, an empty AI client ID, an empty AI grant ID, and the offer SDP's SHA-256 digest. The computer's answer uses `answer-v3` with the same fields in order and appends the answer SDP's SHA-256 digest. Each side verifies the proof before trusting the peer. An ICE restart keeps the same DTLS identity. Media and input use WebRTC encryption.
+The computer checks its local remote-access switch and enrollment status first. The browser's
+`offer-v4` MAC covers the account, computer, password epoch, login, session, single-use host
+nonce, page handle and offer SDP digest. The computer's `answer-v4` adds its answer digest.
+Each side verifies the proof before trusting the peer. Desktop control can be granted only
+inside this authenticated session, after the browser requests it on the control channel.
+Turning remote access off, removing a device or changing the password ends all affected
+workspace and desktop access. An ICE restart retains the DTLS identity. WebRTC encrypts
+media and input.
 
 **My devices** can revoke an individual login. A reachable computer closes all desk and workspace sessions for that login and clears its staged transfers. An established session can continue during a signaling outage. On reconnect the computer checks enrollment status, applies revocations and synchronizes its queue before taking new sessions.
 
