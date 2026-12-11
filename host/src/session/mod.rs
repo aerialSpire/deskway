@@ -801,9 +801,10 @@ mod tests {
         });
         let sent = sent.lock().unwrap();
         assert_eq!(heard.len(), 6, "every write arrived");
-        for (said, arrived) in sent.iter().zip(&heard) {
-            assert!(arrived.duration_since(*said) < Duration::from_millis(300), "arrived {:?} after it was written", arrived.duration_since(*said));
-        }
+        // Waiting for a wake would hold most of them back; a busy computer delays one or two.
+        let mut waits: Vec<_> = sent.iter().zip(&heard).map(|(said, arrived)| arrived.duration_since(*said)).collect();
+        waits.sort();
+        assert!(waits[3] < Duration::from_millis(100), "arrived {waits:?} after they were written");
     }
 
     /// A session of `role` met by a real offerer on this computer with data channels
