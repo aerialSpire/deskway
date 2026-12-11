@@ -117,7 +117,6 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
   }
 
   function select(next) {
-    opening();
     getWorkspace().selectTerminal(next, { takeIfHeld: false });
     refresh();
   }

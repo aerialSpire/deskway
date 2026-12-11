@@ -183,6 +183,17 @@ if (query.has('portrait')) {
   hosts.push({ device: { ...old, version: PROTOCOL_VERSION - 1, caps: [] }, rows: [], groups: [] });
   hosts[2].device.last_seen = Math.floor(Date.now() / 1000) - 3600;
 }
+if (query.get('example') === 'switcher') {
+  const { rows } = hosts[0];
+  Object.assign(rows[0], { id: 21, number: 2 });
+  Object.assign(rows[1], { id: 22, number: 1 });
+  rows.push(
+    { ...row(23, 'Deploy', 'PowerShell', 9), number: 12 },
+    { ...row(24, 'Review', 'PowerShell', 8, 'deskway'), number: 4, program: 'codex' },
+    { ...row(25, 'Monitor', 'PowerShell', 7), number: 6, program: 'claude-code' },
+  );
+  hosts[1].rows[0].id = 31;
+}
 if (allHeld) for (const { rows } of hosts) for (const row of rows) Object.assign(row, { attached: true, closable: false });
 await setLanguage(query.get('lang'));
 browserAppearance();
@@ -192,6 +203,9 @@ const update = () => setDevices(hosts.filter(({ absent }) => !absent).map(({ dev
 update();
 const example = query.get('example');
 const account = parity ? 'shell-parity' : example ? `${example}-fixture` : query.has('portrait') ? 'portrait-fixture' : allHeld ? 'held-fixture' : 'fixture';
+if (example === 'switcher' && !query.has('portrait') && !localStorage.getItem('deskway.terminals.' + account)) {
+  localStorage.setItem('deskway.terminals.' + account, JSON.stringify({ workspace: { version: 1, epoch: null, layout: emptyLayout() } }));
+}
 if (example === 'restored') {
   const host = hosts[0];
   for (let id = 3; id <= 10; id++) host.rows.push(row(id, `Shell ${id}`, 'PowerShell', id, 'deskway'));

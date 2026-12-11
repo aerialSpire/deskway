@@ -113,7 +113,7 @@ test('host and controller Shell components have the same effective styles in bot
       const terminal = await page.eval(`JSON.parse(bridge.findLast((m) =>
         m.cmd === 'send' && m.id === ${lit(link)} && !m.binary).data).id`);
       for (const type of ['bound', 'attach-ready', 'opened']) {
-        await page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify({ t: type, id: terminal }))})`);
+        await page.eval(`terminalMessage(${lit(link)}, false, ${lit(lit({ t: type, id: terminal, ...(type !== 'attach-ready' && { number: terminal }) }))})`);
       }
     }
     const host = await sample(true);
@@ -148,6 +148,57 @@ test('host and controller Shell components have the same effective styles in bot
     }
   }
   assert.deepEqual([...new Set(differences)], []);
+});
+
+test('number shortcuts select the matching terminal on the Shell and controller', { timeout: 60000 }, async (t) => {
+  const { page, loadShell, loadTerminalTool } = await launch(t);
+  const press = (digit, mac) => page.eval(`document.dispatchEvent(new KeyboardEvent('keydown', ${lit({
+    bubbles: true, cancelable: true, code: 'Digit' + digit, key: String(digit),
+    ctrlKey: !mac, shiftKey: !mac, metaKey: mac,
+  })}))`);
+  const number = "document.querySelector('.pane.focused .pane-number')?.textContent";
+  const steps = [[2, '#2'], [1, '#1'], [9, '#12'], [3, '#12'], [1, '#1']];
+  for (const surface of ['Shell', 'controller']) await t.test(surface, async () => {
+    if (surface === 'Shell') {
+      const rows = [{ id: 21, number: 2 }, { id: 22, number: 1 }, { id: 23, number: 12 }]
+        .map((row) => ({ ...row, attached: true, here: true, group: 'ws:home' }));
+      const layout = { selected: '21', waiting: [], tabs: [
+        { id: '21', focus: '21', tree: { direction: 'right', ratio: .5, first: '21', second: '22' } },
+        { id: '23', focus: '23', tree: '23' },
+      ] };
+      await loadShell({ width: 1200, height: 800, rows,
+        shell: { mac: true, saved: { version: 1, epoch: 'epoch', layout } } });
+    } else {
+      await page.metrics(1200, 800);
+      const clear = await emulateTitleBar(page, { overlay: false });
+      try { await loadTerminalTool('en', { example: 'switcher' }); }
+      finally { await clear(); }
+      await page.until("document.querySelectorAll('#group-sidebar [data-group-terminal]').length === 6", 'both computers listed');
+      assert.equal(await page.eval(number), undefined);
+    }
+    for (const [digit, expected] of steps) {
+      await press(digit, surface === 'Shell');
+      await page.until(`${number} === ${lit(expected)}`, `shortcut ${digit} selects ${expected}`);
+    }
+    if (surface === 'Shell') {
+      assert.equal(await page.eval("document.querySelector('#tabs [aria-selected=true]').dataset.tabId"), '21');
+    } else {
+      const openIds = "controllerShell.events.filter(([, event]) => event.t === 'open').map(([host, event]) => [host, event.id])";
+      await page.until(`${openIds}.length === 3`, 'three controller terminals opened');
+      assert.deepEqual(await page.eval(openIds), [['first', 21], ['first', 22], ['first', 23]]);
+      await activate(page, '.shell-computer-picker');
+      assert.equal(await page.clickText('.shell-picker-computer', 'build-box'), true);
+      await press(2, false);
+      await page.until(`${number} === '#2'`, 'focused computer takes priority over picker');
+      await activate(page, '.shell-computer-picker');
+      assert.equal(await page.clickText('.shell-picker-terminal', 'Check logs'), true);
+      await page.until("document.querySelector('.pane.focused .pane-computer')?.textContent === 'build-box'", 'other computer focused');
+      await press(9, false);
+      assert.equal(await page.eval(number), '#1');
+      assert.equal(await page.eval("document.querySelector('.pane.focused .pane-computer').textContent"), 'build-box');
+    }
+    assert.deepEqual(page.errors, []);
+  });
 });
 
 test('terminal tool scopes its sidebar, preserves disconnected panes, opens Files, and releases on close', { timeout: 90000 }, async (t) => {

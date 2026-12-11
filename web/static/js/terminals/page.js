@@ -220,7 +220,7 @@ export function mountTerminals({ account, observe, deps }) {
     openLink: (url) => { if (terminalUrl(url.href)) window.open(url.href, '_blank', 'noopener,noreferrer'); },
     shortcutWorks: (binding) => standalone() || !reserved.test(binding ?? ''),
     acceptShortcut: (target) => !target.closest?.('input, textarea:not(.xterm-helper-textarea), [contenteditable="true"]'),
-    releaseOnClose: true, adoptTerminals: false, chooseComputer,
+    releaseOnClose: true, adoptTerminals: false, chooseComputer, beforeSelectTerminal: portrait.opening,
     initialLayout: (rows) => source.listed && firstLayout(isPortrait() ? [] : rows),
     focusChanged({ row, pane }) {
       portrait.focus({ row, pane });
@@ -242,6 +242,7 @@ export function mountTerminals({ account, observe, deps }) {
       return (name ? name + ' ' : '') + terminalNumber(row);
     },
     sidebar: {
+      selectedComputer: () => selection,
       canCreate: canOpen,
       chooseComputer: (run) => chooseComputer({ creatingGroup: true, run }),
       partitions: (rows, groups) => sidebarScope(selection, source.computers, rows, groups).map((partition) => ({

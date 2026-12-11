@@ -463,7 +463,7 @@ test('the host uses grouped shortcuts and keeps the split layout when zooming a 
     assert.equal(await focusedId(), 2);
     await shown();
     await click(page, await centre(page, zoomButton));
-    await keys('Digit2', isMac ? { metaKey: true } : { ctrlKey: true, shiftKey: true });
+    await keys('Digit3', isMac ? { metaKey: true } : { ctrlKey: true, shiftKey: true });
     assert.deepEqual(await rendered(), [3]);
     assert.deepEqual(await page.eval(`(() => {
       document.querySelector('#tabs [data-tab-id="1"]').click();
@@ -472,7 +472,7 @@ test('the host uses grouped shortcuts and keeps the split layout when zooming a 
       return [surface.animationName, surface.backgroundImage === guide.backgroundImage, surface.pointerEvents];
     })()`), ['pane-switch-light', true, 'none']);
     assert.deepEqual(await rendered(), [1, 2]);
-    await keys('Digit2', isMac ? { metaKey: true } : { ctrlKey: true, shiftKey: true });
+    await keys('Digit3', isMac ? { metaKey: true } : { ctrlKey: true, shiftKey: true });
     await keys('KeyB', isMac ? { metaKey: true } : { ctrlKey: true, shiftKey: true });
     await page.until(`$('group-sidebar').offsetWidth === ${COMPACT_RAIL}`, 'collapsed sidebar at rest');
     assert.equal(await page.eval("$('group-sidebar-list').querySelectorAll('section').length"), 1);

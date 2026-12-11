@@ -382,6 +382,15 @@ test('Native Shell settings', { timeout: 90000 }, async (t) => {
           }),
         };
       })()`);
+      const numbered = await page.eval(`[...document.querySelectorAll('#shortcuts [data-shortcut-action^="terminal_"]')]
+        .map((button) => [button.dataset.shortcutAction, button.ariaLabel, button.textContent])`);
+      const texts = HOST_TEXTS[lang];
+      assert.deepEqual(numbered.map(([action]) => action), [...Array.from({ length: 8 }, (_, i) => 'terminal_' + (i + 1)), 'terminal_last']);
+      assert.deepEqual(numbered.map(([, label], i) => label),
+        [...Array.from({ length: 8 }, (_, i) => texts['terminal.terminal_number'].replace('{number}', String(i + 1))),
+          texts['terminal.terminal_last']]);
+      assert.deepEqual(numbered.map(([, , chord], i) => chord),
+        Array.from({ length: 9 }, (_, i) => 'Ctrl+Shift+' + (i + 1)));
       assert.equal(geometry.width, Math.min(810, width - 32), lang);
       assert.ok(geometry.margins.every((margin) => margin >= 7), `${lang} ${width} × ${height}: ${geometry.margins}`);
       assert.deepEqual(geometry.overflow, [0, 0], lang);

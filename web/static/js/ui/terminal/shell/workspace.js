@@ -282,6 +282,7 @@ export function shellWorkspace({ source, env }) {
   }
 
   function selectGroupTerminal(row, { takeIfHeld = true } = {}) {
+    env.beforeSelectTerminal?.();
     dismissed.delete(row.id);
     closeDropdown();
     search.close();
@@ -507,11 +508,20 @@ export function shellWorkspace({ source, env }) {
     if (tab && zoom.pane === undefined && deck.resize(tab, direction)) focused()?.term?.focus();
   }
 
+  function selectNumber(number) {
+    if (!source.rows) return;
+    const computer = status(focused()?.id)?.computer ?? env.sidebar?.selectedComputer() ?? sidebar.firstComputer();
+    const rows = source.rows.filter((row) => row.computer === computer && row.number !== undefined);
+    const row = number === undefined ? rows.reduce((last, row) => !last || row.number > last.number ? row : last, undefined)
+      : rows.find((row) => row.number === number);
+    if (row) selectGroupTerminal(row);
+  }
+
   const shortcutActions = {
     new_tab: () => open(), previous_tab: () => tabs.shift(-1), next_tab: () => tabs.shift(1),
     move_tab_left: () => moveSelectedTab(-1), move_tab_right: () => moveSelectedTab(1),
-    ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => ['tab_' + (i + 1), () => tabs.selectPosition(i)])),
-    tab_last: () => tabs.selectPosition(-1), right: (pane) => open({ direction: 'right', pane }), down: (pane) => open({ direction: 'down', pane }),
+    ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => ['terminal_' + (i + 1), () => selectNumber(i + 1)])),
+    terminal_last: () => selectNumber(), right: (pane) => open({ direction: 'right', pane }), down: (pane) => open({ direction: 'down', pane }),
     ...Object.fromEntries(['left', 'right', 'up', 'down'].flatMap((direction) => [
       ['focus_' + direction, () => focusDirection(direction)], ['resize_' + direction, () => resizeDirection(direction)],
     ])),

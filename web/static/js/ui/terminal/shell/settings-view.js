@@ -84,8 +84,8 @@ export function shellChoiceRow({ id, label, control }) {
   };
 }
 
-export const actionName = (action) => /^tab_[1-8]$/.test(action)
-  ? t('terminal.tab_position', { position: action.at(-1) })
+export const actionName = (action) => /^terminal_[1-8]$/.test(action)
+  ? t('terminal.terminal_number', { number: action.at(-1) })
   : t(`terminal.${action}`);
 
 export function shortcutLabels(prefs, mac, works = () => true) {

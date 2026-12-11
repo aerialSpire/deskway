@@ -454,6 +454,8 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     save();
   }
 
+  const partitions = () => scope?.partitions(source.rows, source.groups) ?? [{ id: '', rows: source.rows, groups: source.groups }];
+
   function renderSidebar() {
     const prefs = preferences();
     const wasVisible = !sidebar.hidden;
@@ -492,9 +494,9 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     setAttr(create, 'title', createLabel);
     $('group-warning').hidden = !groupFailed;
     setText($('group-warning'), groupFailed ? t('terminal.groupFailed') : '');
-    const partitions = scope?.partitions(source.rows, source.groups) ?? [{ id: '', rows: source.rows, groups: source.groups }];
-    const headings = computerViews(partitions.filter(({ heading }) => heading).map(({ id }) => id));
-    const presented = partitions.map((partition) => {
+    const parts = partitions();
+    const headings = computerViews(parts.filter(({ heading }) => heading).map(({ id }) => id));
+    const presented = parts.map((partition) => {
       const heading = headings.get(partition.id)?.el;
       if (heading) partition.heading(heading, expanded);
       return { ...partition, heading, rows: cards.describe(partition.rows.filter(({ group }) => group !== undefined)) };
@@ -535,6 +537,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     get expandable() { return canExpand(); },
     setMinimumPaneWidth(width = 0) { minimumPaneWidth = width; },
     render: renderSidebar,
+    firstComputer: () => scope && partitions().find(({ rows }) => rows.some(({ group }) => group !== undefined))?.id,
     setView,
     toggle: toggleSidebar,
     dropTarget: drop.target,
