@@ -1661,30 +1661,30 @@ mod tests {
 
         let mut rules = Rules::default();
         rules.insert(Rule::parse(r#"{"version":1,"id":"build","name":"Builder","detect":{"process":["builder"]},"states":[]}"#).unwrap());
-        let (updates, _) = Waker::default().channel();
-        let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
-        let desk = registry.admit("session".into(), "Phone".into(), "phone".into());
-        let key = desk.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap().key;
+        // A registry's sampler would report the fake shell's programs at any moment.
+        let mut state = State::default();
+        register(&mut state, "one");
         let now = Instant::now();
-        desk.with_shell(&key, |shell, _| {
-            shell.status = StatusTracker::new(Arc::new(rules));
-            assert!(!shell.samples_programs(now));
-            shell.output_at = Some(now);
-            assert!(shell.samples_programs(now + Duration::from_secs(9)));
-            assert!(!shell.samples_programs(now + Duration::from_secs(10)));
-            assert!(shell.status.update_programs(&["builder.exe".into()], &shell.presentation));
-            assert!(shell.samples_programs(now + Duration::from_secs(60)));
-            ((), None)
-        }).unwrap();
-        let idle = desk.presentation().unwrap().terminals.remove(0);
+        let (id, _) = open_fake(&mut state, now);
+        let presented = |state: &State| {
+            let kept = &state.terminals[&id];
+            kept.present(kept.status(id), None, &state.groups)
+        };
+        let shell = &mut state.terminals.get_mut(&id).unwrap().shell;
+        shell.status = StatusTracker::new(Arc::new(rules));
+        assert!(!shell.samples_programs(now));
+        shell.output_at = Some(now);
+        assert!(shell.samples_programs(now + Duration::from_secs(9)));
+        assert!(!shell.samples_programs(now + Duration::from_secs(10)));
+        assert!(shell.status.update_programs(&["builder.exe".into()], &shell.presentation));
+        assert!(shell.samples_programs(now + Duration::from_secs(60)));
+        let idle = presented(&state);
         assert_eq!(idle.program.as_deref(), Some("build"));
         assert!(idle.progress.is_none());
-        desk.with_shell(&key, |shell, _| {
-            assert!(shell.status.update_programs(&[], &shell.presentation));
-            assert!(!shell.samples_programs(now + Duration::from_secs(60)));
-            ((), None)
-        }).unwrap();
-        assert!(desk.presentation().unwrap().terminals[0].program.is_none());
+        let shell = &mut state.terminals.get_mut(&id).unwrap().shell;
+        assert!(shell.status.update_programs(&[], &shell.presentation));
+        assert!(!shell.samples_programs(now + Duration::from_secs(60)));
+        assert!(presented(&state).program.is_none());
     }
 
     #[test]
