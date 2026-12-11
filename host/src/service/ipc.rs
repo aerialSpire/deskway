@@ -101,6 +101,8 @@ impl WorkspaceIdentity {
         self.session
     }
 
+    pub(crate) fn sid(&self) -> &str { &self.sid }
+
     pub fn matches(&self, client: &WorkspaceIdentity) -> bool {
         // Either token of the same Windows account in the same session can use the ordinary worker.
         self == client

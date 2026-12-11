@@ -294,6 +294,8 @@ pub struct Params {
     pub browser: Option<crate::workspace::Browser>,
     #[cfg(windows)]
     pub panel_presence: Option<(WorkspaceState, PanelPresence)>,
+    #[cfg(windows)]
+    pub(crate) workspace_verifier: crate::platform::workspace::ConsoleVerifier,
     pub notify: Notifier,
     #[cfg(desktop_host)]
     pub local_terminals: LocalSlot,
@@ -729,8 +731,15 @@ impl Host {
         let _ = self.out_tx.send(serde_json::to_string(m).expect("signal serializes"));
     }
 
-    fn bye(&self, session: &str, reason: Reason) {
-        self.send(&Wire::bye(session, reason));
+    fn refuse(&self, session: &str, reason: Reason) {
+        self.send_refusal(Wire::bye(session, reason));
+    }
+
+    fn send_refusal(&self, refusal: Wire) {
+        if let Wire::Bye { session, reason, .. } = &refusal {
+            eprintln!("session refused: {} {session:?}", reason.as_str());
+        }
+        self.send(&refusal);
     }
 
     fn reconcile_authority(&mut self, authority: LiveAuthority) {
@@ -894,10 +903,10 @@ impl Host {
             return;
         }
         if let Some(reason) = self.remote_refusal() {
-            return self.bye(session, reason);
+            return self.refuse(session, reason);
         }
         if let Some(reason) = self.admission_problem() {
-            return self.bye(session, reason);
+            return self.refuse(session, reason);
         }
         let nonce = self.nonces.issue(session, Instant::now());
         self.send(&Wire::Nonce { session: session.to_string(), nonce });
@@ -906,46 +915,45 @@ impl Host {
     fn on_offer(&mut self, offer: Wire) {
         let Wire::Offer { session, epoch, sdp, mode, ice, view, display, force, user, login, from, auth } = offer else { return };
         if let Some(reason) = self.remote_refusal() {
-            return self.bye(&session, reason);
+            return self.refuse(&session, reason);
         }
         // The offer of a session holding a seat, again (its answer may not have arrived): the
         // session answers that epoch again. Only the end that started it can send on its id
         // (the server routes by session), and nothing new is admitted.
         if let Some(cur) = self.entry(&session) {
             if self.session_logins.get(&session).is_some_and(|held| *held != login) {
-                return self.bye(&session, Reason::Auth);
+                return self.refuse(&session, Reason::Auth);
             }
             let _ = cur.handle.send(SessionEvent::Negotiate { sdp, epoch, ice: None });
             return;
         }
         if let Some(reason) = self.admission_problem() {
-            return self.bye(&session, reason);
+            return self.refuse(&session, reason);
         }
         let force = force.unwrap_or(false);
         // The nonce issued for this session is used up by this offer, whatever its fate.
         let Some(auth) = auth else {
             self.nonces.discard(&session);
-            return self.bye(&session, Reason::Auth);
+            return self.refuse(&session, Reason::Auth);
         };
         let nonce = auth.nonce.clone();
         let nonce_ok = self.nonces.take(&session, &nonce, Instant::now());
         let data_only = session::data::data_only(&sdp);
-        if data_only && force { return self.bye(&session, Reason::Forbidden); }
+        if data_only && force { return self.refuse(&session, Reason::Forbidden); }
         let unified = match mode.as_deref() {
             None => false,
             Some("unified") if !data_only => true,
-            _ => return self.bye(&session, Reason::Forbidden),
+            _ => return self.refuse(&session, Reason::Forbidden),
         };
         let lacks_permissions = || self.desktop.as_ref().is_some_and(|d| !(d.can_host)());
         if !data_only && lacks_permissions() {
-            eprintln!("session refused: this computer cannot host one now");
-            return self.bye(&session, Reason::Permissions);
+            return self.refuse(&session, Reason::Permissions);
         }
         let features = self.features();
         let workspace_access = self.workspace_access();
-        let Some(enrollment) = self.cfg.enrollment.as_ref() else { return self.bye(&session, Reason::Auth) };
+        let Some(enrollment) = self.cfg.enrollment.as_ref() else { return self.refuse(&session, Reason::Auth) };
         if !nonce_ok {
-            return self.bye(&session, Reason::Auth);
+            return self.refuse(&session, Reason::Auth);
         }
         let offer = crate::auth::offers::Offer {
             enrollment, authority: &self.authority, auth: &auth, user: &user, login: &login, session: &session,
@@ -954,36 +962,36 @@ impl Host {
         };
         let (verified, answer_mac) = match crate::auth::offers::verify(&offer, &mut self.pages, Instant::now()) {
             Ok(checked) => checked,
-            Err(reason) => return self.bye(&session, reason),
+            Err(reason) => return self.refuse(&session, reason),
         };
         let seat = Seat::of(verified.role);
         if unified && (seat != Seat::Desk || !features.unified() || !session::data::unified_offer(&sdp)) {
-            return self.bye(&session, Reason::Forbidden);
+            return self.refuse(&session, Reason::Forbidden);
         }
         if data_only && seat == Seat::Desk {
             if let Some(reason) = workspace_access.filter(|reason| *reason != Reason::Locked) {
-                return self.bye(&session, reason);
+                return self.refuse(&session, reason);
             }
         }
         let browser = if seat == Seat::Desk {
             match features.browser_session(data_only) {
                 Ok(mode) => Some(mode),
-                Err(reason) => return self.bye(&session, reason),
+                Err(reason) => return self.refuse(&session, reason),
             }
         } else {
             None
         };
         if seat == Seat::Ai {
             if data_only && lacks_permissions() {
-                return self.bye(&session, Reason::Permissions);
+                return self.refuse(&session, Reason::Permissions);
             }
             // An AI client only while a browser of the account allows AI here, and not stopped;
             // never taking over, and never with media.
             if self.ai_state() != types::AiState::On {
-                return self.bye(&session, Reason::AiOff);
+                return self.refuse(&session, Reason::AiOff);
             }
             if force || session::ai::has_media(&sdp) {
-                return self.bye(&session, Reason::Forbidden);
+                return self.refuse(&session, Reason::Forbidden);
             }
         }
         // The hub supplies the name associated with the authenticated login or AI grant.
@@ -991,7 +999,7 @@ impl Host {
         let workspace_session = matches!(browser, Some(BrowserSession::Data));
         if workspace_session {
             let replaced = match self.workspaces.admit(&verified.controller, &verified.page) {
-                workspaces::Admit::Full => return self.bye(&session, Reason::Full),
+                workspaces::Admit::Full => return self.refuse(&session, Reason::Full),
                 workspaces::Admit::Replace(id) => Some(id.to_owned()),
                 workspaces::Admit::Start => None,
             };
@@ -1012,7 +1020,7 @@ impl Host {
             });
             match self.sessions.of(seat).admit(&verified.controller, force || returning) {
                 Admit::Busy { holder } => {
-                    self.send(&Wire::Bye { session, reason: Reason::Busy, by: None, same: None, holder: Some(holder) });
+                    self.send_refusal(Wire::Bye { session, reason: Reason::Busy, by: None, same: None, holder: Some(holder) });
                     return;
                 }
                 Admit::TakeOver | Admit::Replace => {
@@ -1055,7 +1063,7 @@ impl Host {
         } else if let Some(transport) = &self.transport {
             transport.answer_signer(&self.cfg.id, &session)
         } else {
-            return self.bye(&session, Reason::Auth);
+            return self.refuse(&session, Reason::Auth);
         };
         let ice = ice.as_slice();
         let params = session::Params { session: session.clone(), sdp: sdp.clone(), stun: peer::stun::urls(ice), turn: peer::turn::servers(ice), out: self.out_tx.clone(), updates: self.updates_tx.clone(), sign, greeting };
@@ -1173,13 +1181,13 @@ impl Host {
                 Ok(offer @ Wire::Offer { .. }) => self.on_offer(offer),
                 _ => {
                     self.nonces.discard(&session);
-                    self.bye(&session, Reason::Auth);
+                    self.refuse(&session, Reason::Auth);
                 }
             },
             "restart" => {
                 let Ok(Wire::Restart { login, epoch, sdp, ice, .. }) = serde_json::from_value::<Wire>(m) else { return false };
                 if self.session_logins.get(&session).is_some_and(|held| *held != login) {
-                    self.bye(&session, Reason::Auth);
+                    self.refuse(&session, Reason::Auth);
                     return false;
                 }
                 if let Some(cur) = self.entry(&session) {
@@ -1853,6 +1861,8 @@ impl Host {
         let Params { cfg, view_only, desktop, browser, notify, settings, workspace, admin,
             #[cfg(windows)]
             panel_presence,
+            #[cfg(windows)]
+            workspace_verifier,
             #[cfg(desktop_host)]
             local_terminals,
         } = p;
@@ -1874,6 +1884,8 @@ impl Host {
             .map_or_else(|| (initial_workspace(), None), |(state, presence)| (state, Some(presence)));
         #[cfg(windows)]
         let console = panel_presence.as_ref().map_or(u32::MAX, |p| (p.console_session)());
+        #[cfg(target_os = "macos")]
+        let workspace_verifier = crate::platform::ConsoleVerifier;
         let terminal = browser.as_ref().map(|b| {
             Terminals::guarded(b.ptys.clone(), Some(settings.clone()), b.state.clone(), workspace_state, view_only, updates_tx.clone())
         });
@@ -1903,7 +1915,7 @@ impl Host {
             hello_pending: false,
             workspace_state,
             #[cfg(desktop_host)]
-            workspace_unlock: Default::default(),
+            workspace_unlock: Arc::new(crate::workspace::unlock::Unlock::new(workspace_verifier)),
             browser,
             transfers: Default::default(),
             previews_pending: false,
@@ -2294,6 +2306,8 @@ mod tests {
             }), notify: Box::new(move |s| to.lock().unwrap().push(s)),
                 #[cfg(windows)]
                 panel_presence: None,
+                #[cfg(windows)]
+                workspace_verifier: crate::platform::workspace::ConsoleVerifier::new(|| (WorkspaceState::READY, None)),
                 #[cfg(desktop_host)]
                 local_terminals: LocalSlot::default(),
                 settings: Arc::new(settings), workspace, admin: None };

@@ -22,6 +22,15 @@ use crate::workspace::BrowserUser;
 use wire::control::{Password, UnlockResult};
 use wire::control::WorkspaceRefusal;
 
+const WORKSPACE_RETRY: Duration = Duration::from_millis(250);
+
+#[derive(PartialEq, Eq)]
+struct WorkspaceAccess {
+    reason: Option<Reason>,
+    user: Option<u64>,
+    account: Option<String>,
+}
+
 struct LiveWorkspace {
     browser: crate::workspace::Browser,
     page: Arc<Mutex<Page>>,
@@ -29,11 +38,30 @@ struct LiveWorkspace {
     unlock: Arc<crate::workspace::unlock::Unlock>,
     #[cfg(desktop_host)]
     audit: Arc<crate::audit::Audit>,
-    published: Option<(Option<Reason>, Option<u64>)>,
+    published: Option<WorkspaceAccess>,
+    account_retry: Option<Instant>,
     #[cfg(desktop_host)]
     unlocking: bool,
     #[cfg(desktop_host)]
     unlock_reply: Option<Control>,
+}
+
+impl LiveWorkspace {
+    fn access(&mut self, reason: Option<Reason>, user: Option<u64>, now: Instant) -> Option<WorkspaceAccess> {
+        let locked = reason == Some(Reason::Locked);
+        if let Some(previous) = self.published.as_ref().filter(|state| state.reason == reason && state.user == user) {
+            if !locked || previous.account.is_some() || self.account_retry.is_some_and(|when| when > now) {
+                return None;
+            }
+        }
+        #[cfg(desktop_host)]
+        let account = user.filter(|_| locked).and_then(|user| self.unlock.account(user));
+        #[cfg(not(desktop_host))]
+        let account = None;
+        self.account_retry = (locked && account.is_none()).then_some(now + WORKSPACE_RETRY);
+        let access = WorkspaceAccess { reason, user, account };
+        (self.published.as_ref() != Some(&access)).then_some(access)
+    }
 }
 
 /// A single enabled application media section, covered by the same proof as a picture offer.
@@ -100,7 +128,7 @@ impl Data {
             if [wire::caps::DESK, wire::caps::INPUT].into_iter().all(|cap| caps.iter().any(|value| value == cap))));
         Self {
             lease: workspace.lease,
-            live: LiveWorkspace { browser: workspace.browser, page: workspace.page, published: None,
+            live: LiveWorkspace { browser: workspace.browser, page: workspace.page, published: None, account_retry: None,
                 #[cfg(desktop_host)]
                 unlock: workspace.unlock,
                 #[cfg(desktop_host)]
@@ -210,27 +238,21 @@ impl Data {
                 self.bind_files(browser, page);
             } else {
                 reason = Some(Reason::NoUserSession);
-                retry = Some(Instant::now() + Duration::from_millis(250));
+                retry = Some(Instant::now() + WORKSPACE_RETRY);
             }
         }
         let live = &mut self.live;
-        if live.published == Some((reason, user)) { return retry; }
-        #[cfg(desktop_host)]
-        let account = if reason == Some(Reason::Locked) {
-            user.and_then(|user| live.unlock.account(user))
-        } else {
-            None
-        };
-        #[cfg(not(desktop_host))]
-        let account = None;
+        let access = live.access(reason, user, Instant::now());
+        let retry = retry.or(live.account_retry);
+        let Some(access) = access else { return retry; };
         let reason_value = match reason {
             None => None,
             Some(Reason::Locked) => Some(WorkspaceRefusal::Locked),
             Some(Reason::ViewOnly) => Some(WorkspaceRefusal::ViewOnly),
             Some(_) => Some(WorkspaceRefusal::NoUserSession),
         };
-        if Self::send_workspace(cx, &Control::WorkspaceAccess { reason: reason_value, account }) {
-            live.published = Some((reason, user));
+        if Self::send_workspace(cx, &Control::WorkspaceAccess { reason: reason_value, account: access.account.clone() }) {
+            live.published = Some(access);
             retry
         } else {
             Some(Instant::now() + Duration::from_millis(50))
@@ -239,6 +261,7 @@ impl Data {
 
     fn pause_workspace(&mut self, cx: &mut Cx) {
         self.live.published = None;
+        self.live.account_retry = None;
         let channels = [self.manager.as_ref().and_then(|manager| manager.channel),
             self.transfers.as_ref().and_then(Transfers::channel), self.content.as_ref().and_then(Transfers::channel)];
         for id in channels.into_iter().flatten() { cx.rtc.direct_api().close_data_channel(id); }
@@ -745,13 +768,43 @@ mod tests {
         );
         let workspace = crate::platform::WorkspaceSession { lease, browser, page,
             #[cfg(desktop_host)]
-            unlock: Default::default(),
+            unlock: crate::workspace::unlock::Unlock::testing(|_| None),
             #[cfg(desktop_host)]
             audit: Arc::new(crate::audit::Audit::new(None)),
         };
         let mut data = Data::new(workspace, std::sync::mpsc::channel().0, Vec::new());
         data.greeting = None;
         data
+    }
+
+    #[cfg(desktop_host)]
+    #[test]
+    fn missing_locked_account_retries_and_is_published_when_known() {
+        let (updates, _) = Waker::default().channel();
+        let registry = Registry::new(|_, _| Ok(terminal::registry::fake_pty()), updates);
+        let mut data = admitted(&registry, "session");
+        let live = &mut data.live;
+        let lookups = Arc::new(AtomicUsize::new(0));
+        let calls = lookups.clone();
+        live.unlock = crate::workspace::unlock::Unlock::testing(move |user|
+            (calls.fetch_add(1, Ordering::Relaxed) == 1).then(|| format!("User {user}")));
+
+        let now = Instant::now();
+        let reason = Some(Reason::Locked);
+        let user = Some(42);
+        let first = live.access(reason, user, now).unwrap();
+        assert_eq!(first.account, None);
+        live.published = Some(first);
+        assert_eq!(live.account_retry, Some(now + WORKSPACE_RETRY));
+        assert!(live.access(reason, user, now).is_none());
+        assert_eq!(lookups.load(Ordering::Relaxed), 1);
+
+        let access = live.access(reason, user, now + WORKSPACE_RETRY).unwrap();
+        assert_eq!(access.account.as_deref(), Some("User 42"));
+        live.published = Some(access);
+        assert_eq!(live.account_retry, None);
+        assert!(live.access(reason, user, now + 2 * WORKSPACE_RETRY).is_none());
+        assert_eq!(lookups.load(Ordering::Relaxed), 2);
     }
 
     fn rtc_with_test_cert() -> str0m::Rtc {
