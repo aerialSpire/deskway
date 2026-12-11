@@ -3268,6 +3268,8 @@ mod tests {
         // time (these offers carry no usable SDP), so its bye can arrive with a later offer's answer.
         let bye = |sent: &[Value], session: &str| sent.iter().find(|m| m["type"] == "bye" && m["session"] == session).cloned();
         let reason = |sent: &[Value], session: &str| bye(sent, session).map(|m| m["reason"].as_str().unwrap().to_string());
+        // Refused at admission; an admitted session's own end ("failed", it has no usable SDP) is not a refusal.
+        let refused = |sent: &[Value], session: &str| reason(sent, session).filter(|why| why != "failed");
         // E1: never allowed.
         assert_eq!(reason(&t.offer_from(&claude, CLAUDE, "a1", "v=0"), "a1").as_deref(), Some("ai_off"));
         t.switch(&phone, true, 10);
@@ -3283,14 +3285,14 @@ mod tests {
         assert_eq!(reason(&sent, "ninth").as_deref(), Some("full"));
         t.host.on_ended("slot1");
         let sent = t.offer_from(&cursor, CURSOR, "a5", "v=0");
-        assert!(reason(&sent, "a5").is_none(), "another device can join: {sent:?}");
+        assert!(refused(&sent, "a5").is_none(), "another device can join: {sent:?}");
         let status = statuses(&sent).pop().unwrap();
         assert_eq!(status["ai_sessions"].as_array().unwrap().len(), wire::MAX_AI_SESSIONS);
         assert_eq!(status["ai_sessions"][0]["session"], "a4");
         assert_eq!(status["ai_sessions"][wire::MAX_AI_SESSIONS-1]["session"], "a5");
         t.host.sessions.ai.established("a4");
         let sent = t.offer_from(&claude, CLAUDE, "a6", "v=0");
-        assert!(reason(&sent, "a6").is_none(), "the same device replaces itself at capacity: {sent:?}");
+        assert!(refused(&sent, "a6").is_none(), "the same device replaces itself at capacity: {sent:?}");
         assert!(t.host.sessions.ai.get("a4").is_none());
         assert!(t.host.sessions.ai.get("a6").is_some());
         assert!(t.host.sessions.ai.get("a5").is_some());
