@@ -35,6 +35,9 @@ export function connectionStatus({ link, signal }) {
     unbind = () => { for (const stop of off) stop(); };
     methods();
     panel.append(details.el);
+    // Under the workspace's bar, whatever its height: the title bar's style, or the portrait bar.
+    const ground = panel.offsetParent, bars = ground ? [...ground.querySelectorAll(':scope > header')].map((bar) => bar.getBoundingClientRect()).filter(({ height }) => height) : [];
+    panel.style.setProperty('--panels-above', bars.length ? `${Math.round(Math.max(...bars.map(({ bottom }) => bottom)) - ground.getBoundingClientRect().top)}px` : null);
     button.setAttribute('aria-expanded', 'true');
   }
 

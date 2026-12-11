@@ -638,9 +638,9 @@ body:has(.topbar.window-caption) { background: var(--frame); }
   border-radius: var(--r-box); background: var(--accent); color: var(--on-accent); font-size: var(--fs-caption); line-height: var(--lh-tight); text-align: center;
 }
 
-/* Floating panels share the toolbar measurement with the session stack. */
+/* Floating panels: under the top of what they float over, and above the on-screen keyboard. */
 .panels {
-  --panels-top: calc(var(--toolbar-bottom, 0px) + var(--s1));
+  --panels-top: calc(var(--panels-above, 0px) + var(--s1));
   position: absolute; z-index: 9; top: var(--panels-top); inset-inline: 0; margin-inline: auto;
   width: min(440px, calc(100vw - var(--s4))); max-height: max(0px, calc(var(--keyboard-top, 100%) - var(--panels-top) - var(--s2))); overflow-y: auto;
 }
@@ -1074,7 +1074,7 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
 @container terminal-title (max-width: 400px) {
   .terminal-tool .hbar > #tab-picker { display: none; }
 }
-.connection-panel { --panels-top: calc(var(--h-compact) + 2 * var(--s1) + var(--s1)); inset-inline: auto var(--s2); }
+.connection-panel { inset-inline: auto var(--s2); }
 .tool-link-status { display: inline-flex; align-items: center; gap: var(--s2); }
 .tool-link-status:empty { display: none; }
 
@@ -1167,6 +1167,8 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
 .row-actions { display: flex; gap: var(--s2); }
 .ai-control > h4 { display: flex; align-items: center; gap: var(--s2); margin: var(--s3) 0 var(--s2); font-size: var(--fs-small); font-weight: 400; }
 .ai-control svg { flex: none; width: var(--s4); height: var(--s4); }
+.ai-control > h4 > :is(bdi, .tag) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-control > h4 > .tag { display: block; flex: 0 1 auto; align-content: center; }
 .ai-permissions > .list:last-child { margin-block-start: var(--s4); }
 
 /* ---- Portrait: one bar for a tool, the desktop's strip for the hand ---- */

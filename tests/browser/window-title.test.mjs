@@ -203,6 +203,8 @@ test('the overlay and full screen keep the workspace bar and its connection deta
   const s = 'fixture.launchSession';
   await activate(page, '.connection-status');
   await page.until(`document.querySelector('#connection-details')?.getClientRects().length > 0`, 'connection details');
+  const under = `document.querySelector('#connection-details').parentElement.getBoundingClientRect().top >= document.querySelector('.terminal-tool .hbar').getBoundingClientRect().bottom`;
+  assert.equal(await page.eval(under), true, 'the details open under the bar');
   for (const overlay of [false, true]) {
     await selectOverlay(page, overlay);
     assert.equal(await page.eval(`!!document.querySelector('#connection-details')`), true, 'the details stay open');
@@ -268,7 +270,8 @@ test('connection method panel fits both orientations and presents each language'
           }),
           heading: list.querySelector('legend').textContent,
           best: list.querySelector('.list-end').textContent,
-          fits: box.left >= -1 && box.right <= innerWidth + 1 && box.top >= -1 && box.bottom <= innerHeight + 1 && list.scrollWidth <= list.clientWidth,
+          fits: box.left >= -1 && box.right <= innerWidth + 1 && box.top >= -1 && box.bottom <= innerHeight + 1 && list.scrollWidth <= list.clientWidth
+            && [...document.querySelectorAll('.terminal-tool > header')].every((bar) => box.top >= bar.getBoundingClientRect().bottom),
           measure: !panel.querySelector('.connection-actions').hidden,
         };
       })()`);

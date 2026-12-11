@@ -9,7 +9,9 @@ import { computerIcon, settingRow } from '../ui/controls.js';
 
 export function aiControl(d) {
   return h('section', { class: 'ai-control', 'aria-label': d.name, 'data-computer': d.id },
-    h('h4', {}, svg(computerIcon(d)), h('bdi', {}, d.name)),
+    // Stopped at the computer: said beside its name, so the card keeps its size.
+    h('h4', {}, svg(computerIcon(d)), h('bdi', {}, d.name),
+      d.ai?.state === 'stopped' && aiSupported(d) ? h('span', { class: 'tag warn' }, t('devices.aiStopped')) : null),
     h('div', { class: 'list' }, aiSupported(d) ? aiSettings(d) : note(t('devices.aiOld'))));
 }
 
@@ -17,7 +19,8 @@ export function aiControl(d) {
 const note = (text) => h('div', { class: 'setting-row dense' }, h('p', { class: 'sub' }, text));
 
 // Both permissions use one signed switch. Turning AI on after a local Stop signs
-// the computer's resume nonce. Administrator rights are offered only while AI is allowed.
+// the computer's resume nonce. Administrator rights can be turned on only while AI is allowed; the row stays, so
+// the card keeps its size whatever the state.
 function aiSettings(d) {
   const on = d.ai?.state === 'on';
   const admin = on && !!d.ai.admin;
@@ -30,8 +33,8 @@ function aiSettings(d) {
       }
     }
   };
-  const toggle = (label, sub, checked, data, ask, turn) => {
-    const button = h('button', { class: 'switch', type: 'button', role: 'switch', 'aria-checked': String(checked), 'aria-label': `${label}: ${d.name}`, ...data }, h('span'));
+  const toggle = (label, sub, checked, data, ask, turn, disabled = false) => {
+    const button = h('button', { class: 'switch', type: 'button', role: 'switch', 'aria-checked': String(checked), 'aria-label': `${label}: ${d.name}`, disabled, ...data }, h('span'));
     button.addEventListener('click', () => {
       if (checked) { turn(false); return; }
       dialog(ask.title, ask.text, [{ label: t('common.cancel') }, { label: t('devices.allow'), primary: true, run: () => turn(true) }]);
@@ -40,8 +43,7 @@ function aiSettings(d) {
   };
   const ai = toggle(t('devices.allowAI'), t('devices.allowAISub'), on, { 'data-ai': d.id },
     { title: t('devices.aiOnTitle', { name: d.name }), text: t('devices.aiOnText') }, (yes) => set(yes, false));
-  const rights = on ? toggle(t('devices.allowAdmin'), t('devices.allowAdminSub'), admin, { 'data-ai-admin': d.id },
-    { title: t('devices.adminOnTitle', { name: d.name }), text: t('devices.adminOnText') }, (yes) => set(true, yes)) : null;
-  const stopped = d.ai?.state === 'stopped' ? note(t('devices.aiStopped')) : null;
-  return [ai, rights, stopped];
+  const rights = toggle(t('devices.allowAdmin'), t('devices.allowAdminSub'), admin, { 'data-ai-admin': d.id },
+    { title: t('devices.adminOnTitle', { name: d.name }), text: t('devices.adminOnText') }, (yes) => set(true, yes), !on);
+  return [ai, rights];
 }

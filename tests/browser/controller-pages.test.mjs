@@ -374,5 +374,20 @@ test('device, member and relay rows keep one height', { timeout: 60000 }, async 
         [...list.children].filter((row) => row.matches('.list-row')).map((row, i) => Math.round(row.getBoundingClientRect().height) + (i ? 0 : 1)))`);
       assert.equal(new Set(heights).size, 1, `${view} at ${width}: ${heights}`);
     }
+    // A computer's AI permissions: off, on with administrator rights, or stopped at the computer.
+    const cards = await page.eval(`(async () => {
+      const { aiControl } = await import('/js/views/ai-control.js');
+      const base = { name: 'Workstation', online: true, os: 'windows', caps: ['desk', 'workspace'], tools: ['run'], version: ${lit(PROTOCOL_VERSION)} };
+      const box = document.createElement('div');
+      box.style.width = 'min(560px, 100%)';
+      box.append(...[{ id: 'p' }, { id: 'q', name: ${lit(long)}, ai: { state: 'on', admin: true } }, { id: 'r', ai: { state: 'stopped' } }]
+        .map((d) => aiControl({ ...base, ...d })));
+      document.body.append(box);
+      if (box.querySelectorAll('[data-ai-admin]').length !== 3) return 'no permissions drawn';
+      const heights = [...box.children].map((card) => Math.round(card.getBoundingClientRect().height));
+      box.remove();
+      return heights;
+    })()`);
+    assert.equal(new Set(cards).size, 1, `AI permissions at ${width}: ${cards}`);
   }
 });

@@ -217,7 +217,7 @@ export const area = {
     let res = await tool('run', elevatedRun);
     h.check('elevated is refused until administrator rights are allowed', res.error === 'elevation_off', res.text.slice(0, 160));
     const adm = `document.querySelector('[data-ai-admin=${lit(h.hostId)}]')`;
-    await a.until(`!!${adm}`, 'the administrator rights switch, once AI is allowed');
+    await a.until(`!!${adm} && !${adm}.disabled`, 'the administrator rights switch, usable once AI is allowed');
     await a.eval(`${adm}.click()`);
     await a.until(`document.querySelector('.dialog h2')?.textContent.includes(${lit(fixed('devices.adminOnTitle'))})`, 'asked first');
     await a.shot('web-admin-confirm', 1440, 900);
