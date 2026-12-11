@@ -20,7 +20,7 @@ or shadow is written as a literal anywhere else.
 
 | Group | Tokens |
 |---|---|
-| Colour, page | `--ground` page, `--surface` cards and dialogs, `--frame` behind pictures, `--screen` an empty picture |
+| Colour, page | `--ground` page, `--surface` cards and dialogs, `--frame` behind pictures, `--screen` an empty picture, `--terminal-screen` terminal panes and emulator |
 | Colour, text | `--ink` text, `--quiet` secondary text, `--faint` disabled and offline |
 | Colour, lines | `--line` dividers, `--line-strong` control borders, `--hover` hover fill, `--press` pressed fill, `--scrim` behind dialogs |
 | Colour, meaning | `--accent` (+ `--accent-soft` fill, `--accent-line` border), `--ok` (+ `--ok-soft`), `--warn` (+ `--warn-soft`), `--danger` (+ `--danger-soft`, `--danger-line`), `--on-accent` text on filled colours, `--switch-off` |

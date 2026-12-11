@@ -113,7 +113,7 @@
   --surface: #FFFFFF;
   --frame: #E7E9EC;
   --screen: #1E2226;
-  --shell-screen: #0E1116;
+  --terminal-screen: #0E1116;
   --shell-black: #131619;
   --shell-gutter: var(--shell-black);
   --shell-group-surface: #F4F5F7;

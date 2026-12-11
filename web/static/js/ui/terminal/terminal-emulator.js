@@ -19,7 +19,7 @@ export function mountTerminal(screen, { family, shippedFont, size, scrollback, d
   const term = new Terminal({
     ...dimensions, allowProposedApi: true, scrollback, fontFamily: terminalFont(family, shippedFont), fontSize: size,
     ...(rightClickSelectsWord !== undefined && { rightClickSelectsWord }),
-    theme: { background: color('--screen'), foreground: color('--dark-ink'), cursor: color('--dark-ink'),
+    theme: { background: color('--terminal-screen'), foreground: color('--dark-ink'), cursor: color('--dark-ink'),
       selectionBackground: color('--dark-key-down'), ...(scrollbar && {
         scrollbarSliderBackground: color('--dark-key'), scrollbarSliderHoverBackground: color('--dark-key-down'),
         scrollbarSliderActiveBackground: color('--dark-quiet'),

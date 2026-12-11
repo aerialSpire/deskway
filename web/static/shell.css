@@ -55,7 +55,6 @@
 /* ---- Terminal pane chrome ---- */
 .shell-view {
   --fs-shell-brand: var(--fs-body);
-  --screen: var(--shell-screen);
   --shadow-menu: var(--shadow-terminal-pop);
   --shadow-shell-card-state: none;
   --r-pane: calc(var(--r-box) + var(--r-control));
@@ -99,12 +98,12 @@
 }
 .shell-view .pane-label {
   display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) var(--s2);
-  font-size: var(--fs-item); background: var(--screen);
+  font-size: var(--fs-item); background: var(--terminal-screen);
 }
 .shell-view :is(.pane, .shell-files) {
   --shell-card-stroke: var(--dark-key-quiet);
   --shell-card-shadow-ink: var(--shell-black);
-  --shell-card-base-fill: var(--screen);
+  --shell-card-base-fill: var(--terminal-screen);
 }
 .shell-view .pane {
   position: relative; color: var(--dark-ink);
@@ -127,7 +126,7 @@
 .shell-view .pane-body { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 .shell-view .pane-taken {
   position: absolute; inset: 0; z-index: 10; display: grid; place-items: center;
-  background: color-mix(in srgb, var(--screen) 76%, transparent); backdrop-filter: blur(5px);
+  background: color-mix(in srgb, var(--terminal-screen) 76%, transparent); backdrop-filter: blur(5px);
 }
 .shell-view .pane-taken > div { padding: var(--s4); text-align: center; }
 .shell-view .pane-taken p { margin: 0 0 var(--s3); font-size: var(--fs-title); overflow-wrap: anywhere; }
@@ -590,7 +589,7 @@ html:has(.shell-view) { color-scheme: light; }
 :is(.pane-label, .group-sidebar-header, .group-sidebar-row) { cursor: pointer; }
 .pane-label { min-height: var(--pane-heading-height); touch-action: none; }
 .pane-label .sidebar-app-icon {
-  width: calc(1em + var(--s1) / 2); height: calc(1em + var(--s1) / 2); --row-fill: var(--screen);
+  width: calc(1em + var(--s1) / 2); height: calc(1em + var(--s1) / 2); --row-fill: var(--terminal-screen);
 }
 .pane-label .sidebar-badge { inset-inline-end: -1px; inset-block-end: -1px; width: var(--s2); height: var(--s2); }
 .pane-label .sidebar-badge :is(svg, .terminal-progress) { width: var(--s1); height: var(--s1); }
@@ -714,7 +713,7 @@ html:has(.shell-view) { color-scheme: light; }
 #shortcuts h3 { margin: var(--s1) 0; font-size: var(--fs-caption); color: var(--quiet); }
 #shortcuts .setting-row { gap: var(--s2); min-height: var(--h-compact); border-top: 1px solid var(--line); }
 #shortcuts .btn { padding-inline: var(--s2); white-space: nowrap; font-size: var(--fs-caption); }
-#sample { display: flex; align-items: center; margin: 0; padding: 0 var(--s3); background: var(--screen); color: var(--dark-ink); overflow: hidden; }
+#sample { display: flex; align-items: center; margin: 0; padding: 0 var(--s3); background: var(--terminal-screen); color: var(--dark-ink); overflow: hidden; }
 .settings-text-size { padding-block-end: var(--s2); border-block-end: 1px solid var(--line); }
 #settings-fields > .setting-row:not(:last-child) { border-block-end: 1px solid var(--line); }
 .terminal-pane-notice {
@@ -779,14 +778,14 @@ html:has(.shell-view) { color-scheme: light; }
 .shell-empty { margin: auto; }
 .shell-away {
   position: absolute; inset: 0; display: flex; align-items: end; justify-content: center;
-  padding: var(--s3) var(--s3) calc(var(--s6) + var(--s1)); background: color-mix(in srgb, var(--screen) 62%, transparent);
+  padding: var(--s3) var(--s3) calc(var(--s6) + var(--s1)); background: color-mix(in srgb, var(--terminal-screen) 62%, transparent);
 }
 .shell-away[hidden], .shell-files[hidden] { display: none; }
 .shell-away-note { width: auto; max-width: 100%; }
-:is(#pane-area, .pane-body) > .workspace-access { padding: var(--s3); z-index: 3; background: var(--screen); }
+:is(#pane-area, .pane-body) > .workspace-access { padding: var(--s3); z-index: 3; background: var(--terminal-screen); }
 
 /* The files beside the terminals are one more card among them, with the same heading. */
-.shell-files[data-surface] { --surface: var(--screen); }
+.shell-files[data-surface] { --surface: var(--terminal-screen); }
 .shell-files:not([data-surface]) .pane-computer { color: var(--ink); background: var(--hover); }
 .shell-files {
   position: relative; display: flex; flex-direction: column; flex: 0 0 var(--shell-files-width); min-width: 0;
@@ -976,7 +975,7 @@ html:has(.shell-view) { color-scheme: light; }
 .terminal-portrait-tile { display: flex; flex-direction: column; align-items: stretch; min-width: 0; padding: 0; }
 .terminal-portrait-picture {
   position: relative; display: grid; place-items: center; aspect-ratio: 3 / 4; overflow: hidden;
-  border: 1px solid var(--line-strong); border-radius: var(--r-box); background: var(--shell-screen); color: var(--dark-quiet);
+  border: 1px solid var(--line-strong); border-radius: var(--r-box); background: var(--terminal-screen); color: var(--dark-quiet);
 }
 .terminal-portrait-tile[aria-current="true"] .terminal-portrait-picture { outline: 2px solid var(--accent); outline-offset: 2px; }
 .terminal-portrait-picture > pre {

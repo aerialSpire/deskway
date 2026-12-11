@@ -1973,7 +1973,7 @@ mod tests {
         process.lock().unwrap().write_limit = None;
         process.lock().unwrap().emit(PtyEvent::Bytes(b"\x1b]11;?\x1b\\detached".to_vec(), None));
         state.drain_left(now);
-        assert!(process.lock().unwrap().input.ends_with(b"\x1b]11;rgb:1e1e/2222/2626\x1b\\"));
+        assert!(process.lock().unwrap().input.ends_with(b"\x1b]11;rgb:0e0e/1111/1616\x1b\\"));
         let history = &state.terminals[&id].shell.replay;
         let (prefix, offset) = history.start(usize::MAX);
         assert_eq!(history.parts(&prefix, offset).concat(), b"firstlastdetached");

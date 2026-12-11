@@ -334,9 +334,9 @@ impl Scanner<false> {
 }
 
 type Rgb = [u8; 3];
-const SCREEN: Rgb = [0x1e, 0x22, 0x26];
+const TERMINAL_SCREEN: Rgb = [0x0e, 0x11, 0x16];
 const DARK_INK: Rgb = [0xff, 0xff, 0xff];
-const DEFAULT_COLORS: [Rgb; 3] = [DARK_INK, SCREEN, DARK_INK];
+const DEFAULT_COLORS: [Rgb; 3] = [DARK_INK, TERMINAL_SCREEN, DARK_INK];
 
 #[derive(Clone, Default)]
 struct Palette {
@@ -559,7 +559,7 @@ mod tests {
     #[test]
     fn default_query_colors_match_the_emulator_theme() {
         let css = include_str!("../../../../web/static/design.css");
-        for (token, [r, g, b]) in [("--screen", SCREEN), ("--dark-ink", DARK_INK)] {
+        for (token, [r, g, b]) in [("--terminal-screen", TERMINAL_SCREEN), ("--dark-ink", DARK_INK)] {
             let (name, value) = css.lines().filter_map(|line| line.trim().split_once(':'))
                 .find(|(name, _)| *name == token).unwrap();
             assert_eq!(value.trim().to_ascii_lowercase(), format!("#{r:02x}{g:02x}{b:02x};"), "{name}");
@@ -570,13 +570,13 @@ mod tests {
     fn color_queries_are_answered_and_removed_at_every_split() {
         for (input, visible, reply) in [
             ("a\x1b]10;?\x07b", "ab", "\x1b]10;rgb:ffff/ffff/ffff\x07"),
-            ("\x1b]11;?\x1b\\", "", "\x1b]11;rgb:1e1e/2222/2626\x1b\\"),
+            ("\x1b]11;?\x1b\\", "", "\x1b]11;rgb:0e0e/1111/1616\x1b\\"),
             ("\u{009d}12;?\u{009c}", "", "\x1b]12;rgb:ffff/ffff/ffff\u{009c}"),
-            ("\x1b]10;?;?\x07\x1b]12;?\x07", "", "\x1b]10;rgb:ffff/ffff/ffff\x07\x1b]11;rgb:1e1e/2222/2626\x07\x1b]12;rgb:ffff/ffff/ffff\x07"),
+            ("\x1b]10;?;?\x07\x1b]12;?\x07", "", "\x1b]10;rgb:ffff/ffff/ffff\x07\x1b]11;rgb:0e0e/1111/1616\x07\x1b]12;rgb:ffff/ffff/ffff\x07"),
             ("\x1b]10;#102030;?;rgb:f/8/0\x07\x1b]10;?;?;?\x1b\\", "\x1b]10;#102030;;rgb:f/8/0\x07",
-                "\x1b]11;rgb:1e1e/2222/2626\x07\x1b]10;rgb:1010/2020/3030\x1b\\\x1b]11;rgb:1e1e/2222/2626\x1b\\\x1b]12;rgb:ffff/8888/0000\x1b\\"),
+                "\x1b]11;rgb:0e0e/1111/1616\x07\x1b]10;rgb:1010/2020/3030\x1b\\\x1b]11;rgb:0e0e/1111/1616\x1b\\\x1b]12;rgb:ffff/8888/0000\x1b\\"),
             ("\x1b]11;#123\x07\x1b]11;?\x07\x1b]111\x07\x1b]11;?\x07", "\x1b]11;#123\x07\x1b]111\x07",
-                "\x1b]11;rgb:1010/2020/3030\x07\x1b]11;rgb:1e1e/2222/2626\x07"),
+                "\x1b]11;rgb:1010/2020/3030\x07\x1b]11;rgb:0e0e/1111/1616\x07"),
             ("é\x1b]4;1;?\x07\x1b[6n\x1b[c\x1b]2;11;?\x07\x1b]10;?\x18\x1b]11;?",
              "é\x1b]4;1;?\x07\x1b[6n\x1b[c\x1b]2;11;?\x07\x1b]10;?\x18\x1b]11;?", ""),
         ] {

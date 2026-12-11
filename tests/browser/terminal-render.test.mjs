@@ -80,7 +80,7 @@ async function assertScreenBackground(page, paneSelector) {
   const { pane, clip, token } = await page.eval(`(() => {
     const pane = document.querySelector(${lit(paneSelector)});
     const probe = document.createElement('span');
-    probe.style.backgroundColor = 'var(--screen)';
+    probe.style.backgroundColor = 'var(--terminal-screen)';
     pane.append(probe);
     const token = getComputedStyle(probe).backgroundColor;
     probe.remove();
@@ -91,20 +91,27 @@ async function assertScreenBackground(page, paneSelector) {
       token,
     };
   })()`);
-  assert.notEqual(token, 'rgba(0, 0, 0, 0)', '--screen resolves to a colour');
-  assert.equal(pane, token, 'pane background equals --screen');
-  assert.equal(await screenshotPixel(page, clip), token, 'emulator background equals pane background and --screen');
+  assert.equal(token, 'rgb(14, 17, 22)', '--terminal-screen resolves to the terminal background');
+  assert.equal(pane, token, 'pane background equals --terminal-screen');
+  assert.equal(await screenshotPixel(page, clip), token, 'emulator background equals pane background and --terminal-screen');
 }
 
 test('terminal backgrounds match the screen token even when mounted off-document', { timeout: 30000 }, async (t) => {
-  const { page, load, loadSettings } = await launch(t);
+  const { page, load, loadSettings, loadTerminalTool } = await launch(t);
 
-  await t.test('browser terminal remounted before its surface is attached', async () => {
+  await t.test('remote session terminal remounted before its surface is attached', async () => {
     await load();
     await assertScreenBackground(page, '.stage');
     await page.eval('fixture.remountDetached()');
     await page.until('fixture.revealed', 'detached emulator has painted');
     await assertScreenBackground(page, '.stage');
+  });
+
+  await t.test('terminal tool uses the same background', async () => {
+    await page.metrics(800, 500, false);
+    await loadTerminalTool();
+    await page.until("!!document.querySelector('.pane .xterm')", 'tool emulator mounted');
+    await assertScreenBackground(page, '.pane');
   });
 
   await t.test('host terminal mounted in a background tab', async () => {
@@ -689,7 +696,7 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     assert.equal(await output(), '');
     await page.eval(`fixture.receive(${lit('\x1b]11;?\x07')})`);
     await page.until('fixture.sent.length > 0', 'emulator reports the reset background in live output');
-    assert.equal(await output(), '\x1b]11;rgb:1e1e/2222/2626\x1b\\');
+    assert.equal(await output(), '\x1b]11;rgb:0e0e/1111/1616\x1b\\');
   });
 
   await t.test('gzip replay renders before reveal and acknowledges compressed chunks', async () => {
