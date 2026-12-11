@@ -1165,3 +1165,29 @@ test('files dropped on a desktop go to the computer\'s Downloads through the Fil
   await page.until(`controllerShell.events.some(([id, m]) => id === 'first' && m.t === 'upload' && m.name.endsWith('large.bin') && JSON.stringify(m.path) === ${lit(JSON.stringify(downloads))} && m.size === 30 << 20)`, 'the upload to Downloads');
   assert.equal(await page.eval(`document.querySelector('.terminal-tool').dataset.tool`), 'desktop');
 });
+
+test('paths the computer finds in a terminal become links to their preview or folder', { timeout: 30000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await loadTerminalTool();
+  const result = await page.eval(`(async () => {
+    const { installPathLinks } = await import('/js/terminals/path-links.js');
+    // A terminal of one line: "see ./build/app.log and ~/missing.txt or plain words".
+    const line = 'see ./build/app.log and ~/missing.txt or plain words';
+    const cell = (ch) => ({ getWidth: () => 1, getChars: () => ch });
+    const term = { buffer: { active: { length: 1, getLine: (row) => row === 0 ? { length: line.length, isWrapped: false, getCell: (col) => cell(line[col]) } : undefined } },
+      registerLinkProvider(provider) { this.provider = provider; return { dispose() {} }; } };
+    const asked = [], opened = [];
+    installPathLinks(term, {
+      resolve: async (text) => { asked.push(text); return text.includes('missing') ? null : { kind: 'file', row: { preview: 'text' } }; },
+      open: (text, item) => opened.push([text, item.kind]),
+    });
+    const provide = () => new Promise((resolve) => term.provider.provideLinks(1, resolve));
+    const links = await provide();
+    links[0].activate({ button: 0 });
+    links[0].activate({ button: 2 });
+    await provide();
+    return { links: links.map(({ text, range }) => [text, range.start.x, range.end.x]), asked, opened };
+  })()`);
+  // Only what the computer found is a link, looked up once while it is remembered.
+  assert.deepEqual(result, { links: [['./build/app.log', 5, 19]], asked: ['./build/app.log', '~/missing.txt'], opened: [['./build/app.log', 'file']] });
+});

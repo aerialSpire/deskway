@@ -169,10 +169,15 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
       if (await ready(entry) && !signal.aborted) entry.offers.terminalSendOffer(message);
     },
     clipboardOffer(link, number, text) { view(link).offers.terminalClipboard(number, text); },
-    async usePath(row, action, path) {
+    async usePath(row, action, path, resolved) {
       const entry = view(source.link(row.computer));
       const { signal } = entry.offers.scope;
-      if (await ready(entry) && !signal.aborted) await entry.offers.useTerminalPath(action, row.wire, path);
+      if (await ready(entry) && !signal.aborted) await entry.offers.useTerminalPath(action, row.wire, path, resolved);
+    },
+    // What a path in a terminal's output is on its computer, or nothing.
+    async resolvePath(row, text) {
+      const entry = view(source.link(row.computer));
+      return await ready(entry) ? entry.offers.resolveTerminalPath(row.wire, text) : null;
     },
     destroy() { for (const entry of views.values()) remove(entry); },
   };

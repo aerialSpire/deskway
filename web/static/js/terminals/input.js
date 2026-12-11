@@ -2,6 +2,7 @@ import { byId as $, h } from '../dom.js';
 import { Keyboard, terminalKeyboardSink } from '../views/session/keyboard.js';
 import { OnscreenKeyboard } from '../views/session/onscreen-keyboard.js';
 import { TouchTerminal } from '../ui/terminal/touch-terminal.js';
+import { installPathLinks } from './path-links.js';
 import { TerminalNotices } from '../ui/terminal/terminal-notices.js';
 import { TerminalSearch } from '../ui/terminal/terminal-search.js';
 
@@ -134,10 +135,16 @@ export function terminalInput({ root, source, files, links, orientation, workspa
       const entry = mounted.get(pane);
       entry.localLinks?.dispose();
       const { view } = entry;
-      let mouse;
+      let mouse, paths;
+      const row = () => source.rows.find(({ id }) => id === pane.id);
+      // With the mouse, the paths the computer finds are links too: a file's preview, a folder, in the layer.
+      const pathLinks = () => installPathLinks(pane.term, {
+        resolve: (text) => (row() && pane.terminal.attached ? files.resolvePath(row(), text) : Promise.resolve(null)),
+        open: (text, item) => files.usePath(row(), item.kind === 'file' && item.row?.preview ? 'preview' : 'reveal', text, item),
+      });
       entry.localLinks = {
-        install() { mouse ??= mouseLinks(); },
-        dispose() { mouse?.dispose(); mouse = undefined; },
+        install() { mouse ??= mouseLinks(); paths ??= pathLinks(); },
+        dispose() { mouse?.dispose(); paths?.dispose(); mouse = paths = undefined; },
       };
       if (!touch()) entry.localLinks.install();
       view.useTouch(false);

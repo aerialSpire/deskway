@@ -167,6 +167,7 @@ In the browser's terminals and in Deskway Shell, drag a terminal onto a group or
 
 #### Files and clipboard from a terminal
 
+- With the mouse, a path the computer finds in the output is underlined when you point at it: press it to see the file's preview or the folder in the layer.
 - Select a path in the output and open its context menu, or touch and hold a path. Choose **Preview**, **Download**, **Show in Files** or **Copy**. File actions depend on the resolved item. Preview and Show in Files open in the layer.
 - A web link opens with a press where it belongs: an address only the computer reaches (localhost, its private
   network) in the computer's browser, with its desktop then shown in the layer, and other addresses on this device.

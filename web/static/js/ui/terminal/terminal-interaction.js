@@ -16,7 +16,8 @@ export function terminalUrl(value) {
   return null;
 }
 
-function logicalLine(term, y) {
+// A line as written, across its wrapped rows, with where each character stands on the screen.
+export function logicalLine(term, y) {
   const buffer = term.buffer.active;
   let first = y - 1;
   // Include a wrapped logical line through the approved URL bound.

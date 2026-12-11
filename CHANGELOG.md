@@ -42,6 +42,8 @@ Notable changes to Deskway are recorded here. The format follows
 - AI lists programs to handle and at work, connected AI clients with **View desktop** and **Stop**,
   the record of AI calls across computers by time, and the permissions. It replaces the AI section
   of a computer's page and the portrait terminals' Activity page.
+- Paths a computer finds in a terminal's output become links with the mouse, to the file's preview or the folder
+  in the layer.
 - Files opens a terminal in a folder and types a path into the terminal in sight on that computer.
 - A finished upload and a file a program sends offer **Show in Files**, which opens it in the layer.
 - Any file pasted, dropped or picked into a terminal is uploaded and its path typed, not only pictures, also when
