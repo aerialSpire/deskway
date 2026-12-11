@@ -1,6 +1,6 @@
 import { Terminal } from '/vendor/xterm.mjs';
 import { installAppFeel } from '/js/ui/app-feel.js';
-import { FakePeer } from './connection-fakes.mjs';
+import { deskReply, FakePeer, terminalListChange } from './connection-fakes.mjs';
 import { CAPS, CHANNEL, Control, PROTOCOL_VERSION, Signal, TERMINAL_FRAME } from '/js/proto.js';
 import { emptyLayout, reduceLayout } from '/js/ui/terminal/shell/layout.js';
 import { terminalId } from '/js/terminals/terminal-ids.js';
@@ -8,7 +8,8 @@ import { connections } from '/js/session/connections.js';
 import { browserAppearance } from '/js/appearance.js';
 import { setLanguage } from '/js/i18n.js';
 import { observeDevices, registerPage, setDevices, setView, state } from '/js/state.js';
-import { mountTerminals } from '/js/terminals/page.js';
+import { startComputers } from '/js/terminals/computers.js';
+import { showTerminals } from '/js/terminals/page.js';
 
 const wire = ({ id, name, os = 'windows', online = true }) =>
   ({ id, name, os, online, version: PROTOCOL_VERSION, caps: [CAPS.WORKSPACE, CAPS.DESK] });
@@ -51,10 +52,8 @@ function publish(host, { epoch = 'fixture-host-run', omit, groups = host.groups,
     host.publishList = undefined;
     const snapshot = { epoch, groups, terminals };
     if (JSON.stringify(snapshot) !== JSON.stringify(host.published)) {
-      const previous = host.published?.epoch === epoch ? host.published : undefined;
-      const order = terminals.map(({ id }) => id);
-      const removed = previous?.terminals.filter(({ id }) => !order.includes(id)).map(({ id }) => id);
-      host.control.message({ t: Control.TERMINAL_LIST, rev: ++host.rev, more: false, ...snapshot, removed, order });
+      const changes = terminalListChange(host.published, snapshot);
+      host.control.message({ t: Control.TERMINAL_LIST, epoch, rev: ++host.rev, more: false, ...changes });
       host.published = structuredClone(snapshot);
       host.holders = holders;
     }
@@ -98,6 +97,8 @@ class Peer extends FakePeer {
           return;
         }
         if (channel.readyState === 'closed') return;
+        const desk = label === 'control' && deskReply(message);
+        if (desk) channel.message(desk);
         if (label === CHANNEL.TERMINAL && message.t === 'open') {
           if (query.get('example') === 'timeout') return;
           const id = message.id ?? Math.max(...host.rows.map((row) => row.id), 0) + 1;
@@ -210,7 +211,7 @@ const deps = {
           return;
         }
         control.open();
-        control.message({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: [CAPS.WORKSPACE, CAPS.SHELLS] });
+        control.message({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: [...host.device.caps, CAPS.SHELLS] });
         control.message({ t: Control.WORKSPACE_ACCESS });
         publish(host);
       });
@@ -255,7 +256,6 @@ for (const host of hosts) {
 await setLanguage(query.get('lang'));
 browserAppearance();
 installAppFeel();
-state.me = { user: 'fixture' };
 const update = () => setDevices(hosts.filter(({ absent }) => !absent).map(({ device }) => device));
 update();
 const example = query.get('example');
@@ -281,7 +281,9 @@ if (parity) {
 }
 const navigating = location.pathname === '/controller-windows.html';
 const { ownComputer, ownTerminals } = await import('/js/windows.js');
-if (!navigating || ownTerminals) mountTerminals({ account, observe: observeDevices, deps });
+state.me = { user: account };
+startComputers({ account, observeDevices, deps });
+if (!navigating || ownTerminals) await showTerminals();
 else if (ownComputer) {
   const { socket } = await import('/js/net.js');
   const { startOwnLaunch } = await import('/js/own-launch.js');

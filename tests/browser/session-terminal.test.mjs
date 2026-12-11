@@ -492,7 +492,7 @@ test('desktop-first workspace access changes on the same connection', { timeout:
   });
   assert.deepEqual(await submit(), ['', 'password']);
   assert.deepEqual(await page.eval("fixture.launchFrames.at(-1)"), {
-    channel: 'input', message: { t: 'workspace-unlock', password: 'fixture' },
+    channel: 'control', message: { t: 'workspace-unlock', password: 'fixture' },
   });
   await result('wrong', { tries: 3 });
   assert.match(await read(), /Attempts left: 3/);
@@ -715,7 +715,7 @@ test('closing the last terminal keeps the workspace in the empty chooser', { tim
   await terminal({ t: 'closed' }); // The controller did not request this close.
   await empty();
   await press(actions + ':last-child');
-  assert.equal(await page.eval('fixture.launchSession.connection.endReason'), 'left');
+  assert.equal(await page.eval('fixture.launchSession.closed && !fixture.launchSession.connection.ended'), true);
   assert.deepEqual(page.errors, []);
   for (const reply of [{ t: 'closed' }, { t: 'exit', code: 0 }]) {
     await load();

@@ -102,12 +102,13 @@ type ICEServer struct {
 
 // Device is a computer as shown to the account that owns it.
 type Device struct {
-	KeyStatus string `json:"key_status,omitempty"`
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	OS        string `json:"os"`
-	Online    bool   `json:"online"`
-	LastSeen  int64  `json:"last_seen,omitempty"`
+	KeyStatus  string      `json:"key_status,omitempty"`
+	ID         string      `json:"id"`
+	Name       string      `json:"name"`
+	OS         string      `json:"os"`
+	Online     bool        `json:"online"`
+	LastSeen   int64       `json:"last_seen,omitempty"`
+	Controller *Controller `json:"controller,omitempty"` // who holds the desk seat; absent: nobody
 	// Displays attached to the computer while it is online: id, x, y, w, h, primary.
 	Displays json.RawMessage `json:"displays,omitempty"`
 	// The terminal that is running without a browser attached, while online.
@@ -242,7 +243,7 @@ type Msg struct {
 	Same       bool            `json:"same,omitempty"`        // taken: the taker is the same device
 	Holder     *Holder         `json:"holder,omitempty"`      // status
 	AISessions []Holder        `json:"ai_sessions,omitempty"` // status: AI sessions admitted alongside the desk holder
-	Workspaces []Holder        `json:"workspaces,omitempty"`  // status: data-only browser sessions
+	Workspaces []Holder        `json:"workspaces,omitempty"`  // status: browser sessions
 	AIState    string          `json:"ai_state,omitempty"`    // status: off, on or stopped
 	AIResume   string          `json:"ai_resume,omitempty"`   // status: nonce from the computer's local AI Stop
 	Host       string          `json:"host,omitempty"`        // attached, presence: online or away

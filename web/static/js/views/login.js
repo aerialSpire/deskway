@@ -70,7 +70,7 @@ export async function start(expected) {
   clearInterval(bindingTimer);
   bindingTimer = setInterval(currentRoots, 2000);
   state.devicesLoaded = false;
-  startComputers(account, observeDevices);
+  startComputers({ account, observeDevices });
   socket.connect();
   if (mcpRequest(location)) { setView('mcp-approval'); finishOwnLaunch(); return; }
   // The first device report takes over in an own window. Detail is drawn if that falls back.

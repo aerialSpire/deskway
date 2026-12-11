@@ -50,7 +50,7 @@ async function rowsFit(page, selector, { left = 0, right = 232, height = 32 } = 
 
 async function openSession(page, name = shortName) {
   await page.eval(`fixture.preparePanel({ view: 'desktop', name: ${lit(name)} })`);
-  await page.until("fixture.launchSession?.connected && fixture.launchSession?.caps?.has('workspace')", 'connected desktop');
+  await page.until("fixture.launchSession?.connected && fixture.launchSession.link.deskState === 'open'", 'connected desktop');
   await page.eval(`(() => {
     const s = fixture.launchSession;
     s.toolbar.route('direct', true, 12);
@@ -396,9 +396,9 @@ test('connection method panel fits both orientations and presents each language'
       await page.eval(`(() => {
         const s = fixture.launchSession;
         localStorage.removeItem('deskway.method.' + s.device.id);
-        s.connectionStats.stop();
+        s.link.stats.stop();
         s.connection.iceServers = [{ urls: 'turn:relay.example.test?transport=udp' }];
-        s.connectionStats.publish({ path: { route: 'direct' }, current: { bitrate: 2_000_000, rtt: 12 },
+        s.link.stats.publish({ path: { route: 'direct' }, current: { bitrate: 2_000_000, rtt: 12 },
           previous: {}, mode: 'smooth' }, { now: 1000, received: 2_000_000 });
         s.caps.add('reprobe');
         s.details.update({ path: { route: 'direct' }, current: { bitrate: 2_000_000 }, previous: {}, reprobe: true });

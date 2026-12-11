@@ -95,9 +95,11 @@ export class WorkspaceChannel {
     if (rev !== this.batch?.[0].rev) this.batch = [];
     this.batch.push(frame);
     if (more) return;
-    this.snapshot = applyTerminalList(this.snapshot, this.batch);
+    const snapshot = applyTerminalList(this.snapshot, this.batch);
     this.batch = undefined;
-    this.notify('list', this.snapshot);
+    if (!snapshot) return;
+    this.snapshot = snapshot;
+    this.notify('list', snapshot);
   }
 
   request(t, fields) {

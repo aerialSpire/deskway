@@ -203,12 +203,14 @@ mod tests {
             assert!(ready(self), "the link did not reach the expected state");
         }
 
-        fn grant_desk(&mut self, control: ChannelId) {
+        fn grant_desk(&mut self, control: ChannelId) -> crate::signal::DeskActivity {
             let view = wire::types::View { w: 800, h: 600, max_w: 800, max_h: 600, fps: 30 };
             send_message(&mut self.browser, Some(control), &Control::DeskOpen { view: view.clone(), display: None, force: None });
             for _ in 0..20 { self.tick(); }
+            let activity = crate::signal::DeskActivity::default();
             self.session.role.desk_granted(&mut Cx { rtc: &mut self.host, peer: &mut self.session.peer },
-                view, None, false, crate::signal::DeskActivity::default());
+                view, None, false, activity.clone());
+            activity
         }
 
         fn packet(&mut self, generation: u32, packet: &[u8], pts: u64) {
@@ -408,15 +410,19 @@ mod tests {
     fn holding_the_desk_stops_capture_and_resume_rejects_old_frames() {
         let (mut link, capture, control) = connect();
         assert!(capture.0.lock().unwrap().is_empty());
-        link.grant_desk(control);
+        let activity = link.grant_desk(control);
         send_message(&mut link.browser, Some(control), &Control::Audio { on: true });
         link.until(|_| capture.0.lock().unwrap().len() == 2);
         let packet = opus_packet();
         link.packet(1, &packet, 0);
         link.until(|link| link.audio_frames == 1);
 
+        let input = Instant::now();
+        activity.record(input);
+        assert!(activity.recent(input));
         send_message(&mut link.browser, Some(control), &Control::DeskClose {});
         link.until(|_| capture.0.lock().unwrap().len() == 5);
+        assert!(!activity.recent(input), "the next device can take the held seat without asking");
         assert!(matches!(&capture.0.lock().unwrap()[2..], [
             Call::ReleaseAll { .. }, Call::Audio { on: false, .. }, Call::VideoPause { .. },
         ]));

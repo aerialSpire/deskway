@@ -232,6 +232,7 @@ impl Desk {
     fn hold(&mut self, cx: &mut Cx, now: Instant) -> bool {
         if self.held_until.is_some() { return false; }
         self.held_until = Some(now + DESK_HOLD);
+        self.activity.clear();
         self.platform.release_all(&self.id);
         self.update_sound(cx);
         self.platform.video_pause(&self.id);

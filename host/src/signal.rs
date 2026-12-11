@@ -706,16 +706,17 @@ impl Host {
             self.transfers.forget_session(id);
             self.pages.remove(&page);
         }
-        let lock = !matches!(end.reason, Reason::UserChanged | Reason::NoUserSession);
         let _ = handle.send(SessionEvent::End(end));
-        self.release_desk(id, None, lock);
     }
 
     fn retire_sessions(&mut self, reason: Reason, matches: impl Fn(&Self, Option<Seat>, &Entry<Sender<SessionEvent>>) -> bool) {
         let ids: Vec<_> = self.entries().filter(|(seat, entry)| matches(self, *seat, entry))
             .map(|(seat, entry)| (seat, entry.id.clone())).collect();
+        let lock = !matches!(reason, Reason::UserChanged | Reason::NoUserSession);
+        let mut desk = false;
         for (seat, id) in ids {
             self.end_session(&id, End::plain(reason));
+            desk |= self.release_desk(&id, None, lock);
             if seat == Some(Seat::Ai) {
                 self.release_ai(&id);
             } else {
@@ -723,6 +724,7 @@ impl Host {
             }
             self.replaced.push(id);
         }
+        if desk { self.status_changed(); }
     }
 
     fn send(&self, m: &Wire) {
@@ -964,6 +966,7 @@ impl Host {
                 if browser {
                     self.end_session(&id, End::plain(Reason::Failed));
                     self.workspaces.ended(&id);
+                    self.release_desk(&id, None, false);
                 } else {
                     self.end_session(&id, End { reason: Reason::Taken, by: Some(name.clone()), same: true });
                     self.sessions.ai.ended(&id);
@@ -1197,7 +1200,9 @@ impl Host {
             }
             SessionUpdate::TerminalPresentation => self.report(),
             SessionUpdate::DeskOpen { id, view, display, force } => self.open_desk(&id, view, display, force),
-            SessionUpdate::DeskRelease(id) => self.release_desk(&id, Some((wire::control::DeskCloseReason::Left, None)), true),
+            SessionUpdate::DeskRelease(id) => {
+                if self.release_desk(&id, Some((wire::control::DeskCloseReason::Left, None)), true) { self.status_changed(); }
+            }
         }
     }
 
@@ -1207,12 +1212,10 @@ impl Host {
             terminal.end(session, TerminalRelease::Lost(Instant::now()));
         }
         // The replaced session has said goodbye: the status may name its successor now.
-        if self.replaced.iter().any(|r| r == session) {
-            self.replaced.retain(|r| r != session);
-            self.status_changed();
-        }
-        self.release_desk(session, None, true);
-        if self.release_ai(session) || self.workspaces.ended(session) { self.status_changed(); }
+        let pending = self.replaced.len();
+        self.replaced.retain(|r| r != session);
+        let desk = self.release_desk(session, None, true);
+        if self.release_ai(session) || self.workspaces.ended(session) || desk || self.replaced.len() != pending { self.status_changed(); }
     }
 
     fn release_ai(&mut self, id: &str) -> bool {
@@ -1252,8 +1255,8 @@ impl Host {
         self.status_changed();
     }
 
-    fn release_desk(&mut self, id: &str, message: Option<(wire::control::DeskCloseReason, Option<String>)>, lock: bool) {
-        let Some(entry) = self.sessions.desk.get(id).cloned() else { return };
+    fn release_desk(&mut self, id: &str, message: Option<(wire::control::DeskCloseReason, Option<String>)>, lock: bool) -> bool {
+        let Some(entry) = self.sessions.desk.get(id).cloned() else { return false };
         self.sessions.desk.ended(id);
         if let Some(desktop) = &self.desktop {
             *desktop.router.desk.lock().unwrap() = None;
@@ -1265,7 +1268,7 @@ impl Host {
             let _ = entry.handle.send(SessionEvent::DeskMessage(Message::DeskClosed { reason, by }));
         }
         if lock && self.auto_lock && !self.quit && self.desktop.is_some() { self.lock_session(); }
-        self.status_changed();
+        true
     }
 
     /// Events from the platform for the host itself. Thumbnails go out on `ws` when connected.
@@ -1330,13 +1333,17 @@ impl Host {
             Control::Disconnect => {
                 if let Some(id) = self.sessions.desk.current().map(|entry| entry.id.clone()) {
                     self.release_desk(&id, Some((wire::control::DeskCloseReason::Ended, None)), true);
+                    self.status_changed();
                 }
             }
             Control::DisconnectAi(id) => {
                 if self.sessions.ai.get(&id).is_some() { self.end_session(&id, End::plain(Reason::Ended)); }
             }
             Control::DisconnectWorkspace(id) => {
-                if self.workspaces.get(&id).is_some() { self.end_session(&id, End::plain(Reason::Ended)); }
+                if self.workspaces.get(&id).is_some() {
+                    self.end_session(&id, End::plain(Reason::Ended));
+                    if self.release_desk(&id, None, true) { self.status_changed(); }
+                }
             }
             Control::SetAutoLock(on) => {
                 self.auto_lock = on;
@@ -2862,6 +2869,53 @@ mod tests {
         assert!(matches!(second.try_recv(), Ok(SessionEvent::DeskMessage(Message::DeskClosed { reason: wire::control::DeskCloseReason::Left, .. }))));
         assert!(t.host.terminal.as_ref().unwrap().contains("second"));
         assert!(t.host.sessions.desk.current().is_none());
+    }
+
+    #[test]
+    fn only_ends_that_give_up_control_lock_the_computer() {
+        type EndDesk = fn(&mut Test);
+        let cases: [(&str, EndDesk, bool); 8] = [
+            ("page replaced", |t| {
+                let key = t.controller_key();
+                t.signed_offer(&key, "replacement");
+                assert!(t.host.workspaces.get("replacement").is_some());
+                t.host.on_ended("desk");
+            }, false),
+            ("taken by another device", |t| {
+                let (handle, _other) = channel();
+                t.host.workspaces.start(Entry { id: "other".into(), name: "Laptop".into(), user: "u2".into(),
+                    controller: "laptop".into(), page: "other-page".into(), since: 0, handle });
+                t.host.workspaces.established("other");
+                t.host.open_desk("other", desk_view(), None, true);
+                assert_eq!(t.host.sessions.desk.current().unwrap().id, "other");
+                assert!(t.shown.lock().unwrap().iter().all(|status| status.controller.is_some()));
+            }, false),
+            ("left after the hold", |t| t.host.on_update(SessionUpdate::DeskRelease("desk".into())), true),
+            ("person at the computer", |t| t.host.on_control(Control::Disconnect), true),
+            ("remote access off", |t| t.host.on_control(Control::SetRemoteAccess(false)), true),
+            ("device removed", |t| t.host.reconcile_authority(LiveAuthority::default()), true),
+            ("path lost for good", |t| {
+                t.host.on_update(SessionUpdate::PathChanged("desk".into(), Some(Instant::now())));
+                t.host.on_update(SessionUpdate::Ended("desk".into()));
+            }, true),
+            ("user changed", |t| t.host.on_control(Control::WorkspaceChanged(WorkspaceState { user: Some(2), locked: false })), false),
+        ];
+        for (index, (what, end, lock)) in cases.into_iter().enumerate() {
+            let mut t = Test::with_features(&format!("desk-lock-{index}"), true, true, Features {
+                desktop: Some(crate::platform::TEST_DESKTOP), browser: true, ..Features::default()
+            });
+            let page = wire::host_key::encode(&[1; 16]);
+            let _desk = t.workspace_session("desk", &page);
+            t.host.auto_lock = true;
+            let ops = t.workspace_ops();
+            t.host.open_desk("desk", desk_view(), None, false);
+            t.shown.lock().unwrap().clear();
+            end(&mut t);
+            assert!(t.host.sessions.desk.get("desk").is_none(), "{what}");
+            let locked = std::iter::from_fn(|| ops.recv_timeout(Duration::from_millis(100)).ok())
+                .filter(|op| *op == Op::LockScreen).count();
+            assert_eq!(locked, usize::from(lock), "{what}");
+        }
     }
 
     #[test]

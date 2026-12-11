@@ -24,6 +24,7 @@ import { socket } from '/js/net.js';
 import { renderList } from '/js/views/list.js';
 import { renderDetail } from '/js/views/detail.js';
 import { renderPreferences } from '/js/views/preferences.js';
+import { deskReply, terminalListChange } from './connection-fakes.mjs';
 
 const params = new URLSearchParams(location.search);
 await setLanguage(params.get('lang') ?? 'en');
@@ -49,6 +50,7 @@ const attach = params.has('attach');
 // the actual view, emulator and keyboard, with the same elements and styles as the session.
 const s = {
   root, stage, stack, device, connected: true,
+  link: { deskState: 'closed' },
   get caps() { return this.control.caps; }, currentView: 'terminal',
   notice: stack.firstElementChild, waiting: null,
   get blocked() { return this.content.blocked; },
@@ -142,6 +144,7 @@ function show(view, target, take, group) {
     s.osk.resetActions();
   }
   s.currentView = root.dataset.view = view;
+  s.link.deskState = view === 'desktop' ? 'open' : 'closed';
   s.content = view === 'desktop' ? s.desktop : data;
   s.keyboard.sink = s.content.keyboardSink();
   if (s.desktopStage) s.desktopStage.hidden = view !== 'desktop';
@@ -150,13 +153,15 @@ function show(view, target, take, group) {
 }
 s.showView = show;
 
-// The host names its run in every list. Tests give only what they are about.
-const hostText = (message) => {
+// Tests publish lists as snapshots unless they supply the wire fields for a revision.
+const hostText = (message, { snapshot, offset = 0 }) => {
   if (message.t !== Control.TERMINAL_LIST) return JSON.stringify(message);
-  const workspace = message.groups.find(({ kind }) => kind === 'workspace')?.id ?? homeGroup.id;
-  return JSON.stringify({ epoch: 'fixture', ...message,
-    terminals: message.terminals.map((row) => ({ workspace_group: workspace, number: row.id, ...row })),
-  });
+  const { t, epoch = 'fixture', rev, more, groups, removed, order } = message;
+  const workspace = groups?.find(({ kind }) => kind === 'workspace')?.id ?? homeGroup.id;
+  const terminals = message.terminals.map((row) => ({ workspace_group: workspace, number: row.id, ...row }));
+  const changes = more || removed || order ? { terminals, groups, removed, order }
+    : terminalListChange(snapshot, { epoch, terminals, groups });
+  return JSON.stringify({ t, epoch, rev: rev + offset, more, ...changes });
 };
 
 window.fixture = {
@@ -279,6 +284,8 @@ window.fixture = {
     const outgoing = [];
     const terminalInput = [];
     const channels = new Map();
+    const initialList = this.launchInitialList = { t: Control.TERMINAL_LIST, epoch: 'fixture', rev: 1, more: false,
+      groups: terminals.length ? [homeGroup] : [], terminals: homeRows(terminals), order: terminals.map(({ id }) => id) };
     class FixtureChannel extends EventTarget {
       readyState = 'open';
       bufferedAmount = 0;
@@ -289,9 +296,8 @@ window.fixture = {
         }
         const message = JSON.parse(data);
         outgoing.push({ channel: this.label, message });
-        if (this.label === 'control' && message.t === Control.DESK_OPEN) {
-          queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ t: Control.DESK_OPENED }) })));
-        }
+        const desk = this.label === 'control' && deskReply(message);
+        if (desk) queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(desk) })));
         if (this.label !== 'file-manager' || !fileReply) return;
         const reply = fileReply(message);
         if (reply) queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', {
@@ -322,12 +328,11 @@ window.fixture = {
         const send = (message) => input.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }));
         send({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: live.caps });
         send({ t: Control.WORKSPACE_ACCESS, reason: workspaceAccess, account: workspaceAccess === 'locked' ? 'Local User' : undefined });
-        send({ t: Control.TERMINAL_LIST, epoch: 'fixture', rev: 1, more: false,
-          groups: terminals.length ? [homeGroup] : [], terminals: homeRows(terminals) });
+        if (!workspaceAccess) send(initialList);
       });
     };
     try {
-      startComputers(state.me.user, observeDevices);
+      startComputers({ account: state.me.user, observeDevices });
       renderDetail();
       document.querySelector(view === 'desktop' ? '.preview.clickable, .display-tile' : '.computer-actions button').click();
     } finally {
@@ -381,7 +386,11 @@ window.fixture = {
     channel.dispatchEvent(new Event('open'));
   },
   launchMessage(message) {
-    this.launchSession.link.receive(hostText(message));
+    const { control: channel, link } = this.launchSession;
+    link.receive(hostText(message, { snapshot: channel.snapshot, offset: 1 }));
+    if (message.t === Control.WORKSPACE_ACCESS && channel.allowed && !channel.snapshot) {
+      link.receive(JSON.stringify(this.launchInitialList));
+    }
   },
   launchTerminalMessage(message) {
     this.launchChannels.get('terminal').onmessage({ data: JSON.stringify(message) });
@@ -555,7 +564,7 @@ window.fixture = {
   control,
   toggleShellPanel: () => s.toolbar.togglePanel('views'),
   shellsCap(on) { if (on) s.caps.add(CAPS.SHELLS); else s.caps.delete(CAPS.SHELLS); },
-  hostMessage(message) { s.control.receive(hostText(message)); },
+  hostMessage(message) { s.control.receive(hostText(message, s.control)); },
   get endReason() { return s.endReason ?? null; },
   show,
   exit: () => receive({ t: 'exit', code: 0 }),

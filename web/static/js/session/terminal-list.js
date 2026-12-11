@@ -10,6 +10,7 @@ export function applyTerminalList(previous, frames) {
     if (frame.order) (order ??= []).push(...frame.order);
     if (frame.groups) (groups ??= []).push(...frame.groups);
   }
+  if (order?.some((id) => !rows.has(id))) return;
   return { epoch, rev, terminals: order ? order.map((id) => rows.get(id)) : [...rows.values()],
     groups: groups ?? (sameRun ? previous.groups : []) };
 }

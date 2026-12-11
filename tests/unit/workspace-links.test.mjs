@@ -202,6 +202,46 @@ test('keep-connected defaults follow recent use and explicit choices', () => {
   assert.deepEqual([...keptComputers(ids, prefs)], ['a', 'c', 'd', 'e', 'g']);
 });
 
+test('returning to the foreground retries kept links and links open on demand', (t) => {
+  const env = fakeEnvironment();
+  const document = new EventTarget();
+  t.mock.method(globalThis.document, 'addEventListener', document.addEventListener.bind(document));
+  t.mock.method(globalThis.document, 'removeEventListener', document.removeEventListener.bind(document));
+  const source = new Computers({ deps: env.deps, observeDevices: (update) => {
+    update(['kept', 'open', 'unused'].map((id) => pc(id)));
+    return () => {};
+  } });
+  source.preferences.open = source.preferences.unused = { keep: false };
+  source.start();
+  const release = source.use('open');
+  const kept = source.link('kept'), open = source.link('open'), unused = source.link('unused');
+  kept.connection.end('failed');
+  open.connection.end('failed');
+  assert.equal(kept.connection, undefined);
+  assert.equal(open.connection, undefined);
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.ok(kept.connection);
+  assert.ok(open.connection);
+  assert.equal(unused.connection, undefined);
+  release();
+  source.stop();
+});
+
+test('a terminal revision that orders a missing row leaves the last list intact', async () => {
+  const env = fakeEnvironment();
+  const link = new WorkspaceLink({ device: pc('order'), deps: env.deps });
+  link.start();
+  const input = await env.open(link.connection);
+  env.list(input, [row(1), row(2)]);
+  const before = link.channel.snapshot;
+  input.message({ t: Control.TERMINAL_LIST, epoch: 'run', rev: 2, more: true, terminals: [], removed: [1] });
+  input.message({ t: Control.TERMINAL_LIST, epoch: 'run', rev: 2, more: false, terminals: [], order: [2, 3] });
+  assert.equal(link.channel.snapshot, before);
+  input.message({ t: Control.TERMINAL_LIST, epoch: 'run', rev: 3, more: false, terminals: [row(3)], order: [3, 1, 2] });
+  assert.deepEqual(link.channel.rows.map(({ id }) => id), [3, 1, 2]);
+  link.stop();
+});
+
 test('one browser peer carries desktop, terminals and files and remains after a desk handoff', async () => {
   const env = fakeEnvironment();
   const device = pc('combined');

@@ -1075,7 +1075,7 @@ On the technical side, `connections.js` routes signaling and socket updates by c
 `WorkspaceLink` owns the browser's desktop state, remembered connection method and stall watch.
 `Computers` keeps one link per computer for the signed-in page. The default keeps the five most
 recently used computers connected. The other links open when used and close after two idle
-minutes. Kept links recover concurrently when the page returns to the foreground.
+minutes. Running links recover concurrently when the page returns to the foreground.
 `workspace-channel.js` applies each terminal-list revision after its last frame.
 Terminal and file channels use the same peer as the desktop. `virtual-file.js` publishes verified
 streams through the service worker.

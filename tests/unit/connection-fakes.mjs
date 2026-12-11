@@ -41,6 +41,24 @@ export class FakePeer {
   candidate(c) { this.onicecandidate({ candidate: { toJSON: () => ({ candidate: c }) } }); }
 }
 
+export function terminalListChange(previous, { epoch, terminals, groups }) {
+  if (previous?.epoch !== epoch) previous = undefined;
+  const old = new Map(previous?.terminals.map((row) => [row.id, row]));
+  const order = terminals.map(({ id }) => id);
+  const removed = [...old.keys()].filter((id) => !order.includes(id));
+  return {
+    terminals: terminals.filter((row) => JSON.stringify(row) !== JSON.stringify(old.get(row.id))),
+    groups: JSON.stringify(groups) === JSON.stringify(previous?.groups) ? undefined : groups,
+    removed: removed.length ? removed : undefined,
+    order: previous && JSON.stringify(order) === JSON.stringify([...old.keys()]) ? undefined : order,
+  };
+}
+
+export function deskReply({ t }) {
+  if (t === 'desk-open') return { t: 'desk-opened' };
+  if (t === 'desk-close') return { t: 'desk-closed', reason: 'held' };
+}
+
 // A clock whose timers run only when it is moved on.
 export function fakeTimers() {
   let now = 0;

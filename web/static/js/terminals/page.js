@@ -6,7 +6,7 @@ import { CONTROLLER_MAC, singleWindowApp, standalone, store, windowControlsOverl
 import { gotIt, nameDialog } from '../views/page-dialogs.js';
 import { t } from '../i18n.js';
 import { ownWindowHistory, registerPage, setView, state } from '../state.js';
-import { pageUrl, sameWindowEntry } from '../windows.js';
+import { openComputerWindow, pageUrl, sameWindowEntry } from '../windows.js';
 import { WorkspaceAccessCard } from '../ui/terminal/workspace-access.js';
 import { terminalUrl } from '../ui/terminal/terminal-interaction.js';
 import { foldedIds } from '../ui/terminal/terminal-groups.js';
@@ -20,7 +20,7 @@ import { menuSeparator } from '../ui/menu.js';
 import { captionLine, followCaptionFocus, labelLayoutSwitch, windowLayout } from '../ui/window-title.js';
 import { noDesktop } from '../views/common.js';
 import { openSession } from '../views/takeover.js';
-import { Computers, pageComputers } from './computers.js';
+import { pageComputers } from './computers.js';
 import { firstLayout, sidebarScope, terminalTargets } from './layout.js';
 import { computerPicker, computerState, computerTag, labelComputerTag } from './picker.js';
 import { terminalFiles } from './files.js';
@@ -67,7 +67,7 @@ export async function showTerminals() {
   }
 }
 
-export function mountTerminals({ account, observe, deps, source = new Computers({ deps, observeDevices: observe }) }) {
+function mountTerminals({ account, source }) {
   const lifetime = new AbortController();
   const { signal } = lifetime;
   const key = 'deskway.terminals.' + account;
@@ -179,7 +179,9 @@ export function mountTerminals({ account, observe, deps, source = new Computers(
   const note = (key) => files.notify(t(key));
   function desktop(row) {
     const d = state.devices.find(({ id }) => id === row.computer);
-    if (d?.online) openSession(d);
+    if (!d?.online) return;
+    if (singleWindowApp()) openSession(d);
+    else openComputerWindow(d, { refused: () => gotIt(t('terminal.windowBlocked')) });
   }
 
   function rename(row) {
@@ -347,14 +349,10 @@ export function mountTerminals({ account, observe, deps, source = new Computers(
   ownWindowHistory(guard, portrait.back, signal);
   const unobserve = source.onChange(refresh);
   const unoffer = source.onOffer((link, message) => files.fileOffer(link, message));
-  source.start();
   if (selection) releaseSelection = source.use(selection);
   refresh();
   windowControlsOverlay.addEventListener('change', () => { titleStyle(); workspace.relabel(); }, { signal });
-  window.addEventListener('pagehide', () => {
-    workspace.checkpoint();
-    if (source !== pageComputers) source.stop();
-  }, { signal });
+  window.addEventListener('pagehide', () => workspace.checkpoint(), { signal });
   document.title = t('terminal.label') + ' · Deskway';
   const favicon = document.querySelector('link[rel="icon"]');
   const originalIcon = favicon.getAttribute('href');
@@ -375,7 +373,6 @@ export function mountTerminals({ account, observe, deps, source = new Computers(
     workspace.destroy();
     emptyAccess.destroy();
     files.destroy();
-    if (source !== pageComputers) source.stop();
     root.remove();
     document.body.classList.remove('shell-view');
     document.title = 'Deskway';

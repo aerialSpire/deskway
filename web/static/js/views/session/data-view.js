@@ -216,7 +216,8 @@ export class DataView {
     if (!files.ready) return [this.loadingChoices()];
     const saved = files.savedFolder();
     const stream = this.terminal.stream;
-    const directory = stream?.attached && !this.terminal.switching ? this.terminalDirectory(stream) : null;
+    const directory = this.currentView === 'terminal' && stream?.attached && !this.terminal.switching
+      ? this.terminalDirectory(stream) : null;
     const resolved = directory?.resolved;
     const rows = [
       saved && this.pickerRow(saved.length ? displayName(saved.at(-1)) : '/', () => this.openFiles(saved), {

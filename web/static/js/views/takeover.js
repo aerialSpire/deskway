@@ -8,7 +8,7 @@ import { needsComputerUpdate, noDesktop } from './common.js';
 import { computerUpdateNote } from '../ui/version-note.js';
 import { offerMessage, workspaceNotice } from './offer-message.js';
 import { CAPS } from '../proto.js';
-import { ownComputer, openWindow, onWindowView, sameWindowEntry } from '../windows.js';
+import { ownComputer, openWindow, onWindowView, pageUrl, sameWindowEntry } from '../windows.js';
 import { finishOwnLaunch, nameOwnLaunch, ownLaunchActive } from '../own-launch.js';
 
 // Pressing a computer's picture (and every Retry / reconnect after an end, `again`: chosen
@@ -53,10 +53,11 @@ export function openSession(d, view = 'desktop', target) {
   const live = state.devices.find((x) => x.id === d.id);
   if (!offered(live || d, view)) return;
   const launching = ownLaunchActive();
-  const fromTerminals = state.view === 'terminals';
+  const reopeningFromTool = launching && history.state?.fromTerminals === true;
+  const fromTerminals = state.view === 'terminals' || reopeningFromTool;
   // The tool already has a browser entry below a same-window launch.
   const sameWindowLaunch = sameWindowEntry() && ownComputer === d.id && !history.state?.back;
-  const replacesLaunch = sameWindowLaunch || launching && state.view === 'session' && history.state?.deskway === 'session';
+  const replacesLaunch = sameWindowLaunch || reopeningFromTool || launching && state.view === 'session' && history.state?.deskway === 'session';
   setView('session', d.id);
   const onFirstContent = launching ? () => finishOwnLaunch(() => {
     if (currentSession() === s && !s.stage.hidden && !dialogOpen()) s.stage.focus({ preventScroll: true });
@@ -64,10 +65,16 @@ export function openSession(d, view = 'desktop', target) {
   const s = new Session(live || d, { view, target, onFirstContent, onEnd: (end) => ended(s, end, fromTerminals) });
   setCurrentSession(s);
   // The phone's back gesture (or the browser's back button) ends this session, like “Disconnect”.
-  const entry = { deskway: 'session', id: s.id, deviceId: d.id, user: state.me?.user, back: !sameWindowLaunch };
+  const entry = { deskway: 'session', id: s.id, deviceId: d.id, user: state.me?.user, back: !sameWindowLaunch && !fromTerminals };
   if (sameWindowEntry()) entry.sameWindow = true;
-  if (replacesLaunch) history.replaceState(entry, '');
-  else history.pushState(entry, '');
+  let url;
+  if (fromTerminals) {
+    entry.fromTerminals = true;
+    url = pageUrl();
+    url.searchParams.set('computer', d.id);
+  }
+  if (replacesLaunch) history.replaceState(entry, '', url);
+  else history.pushState(entry, '', url);
   shown = history.state;
 }
 
@@ -85,8 +92,13 @@ window.addEventListener('popstate', () => {
 function ended(s, end, fromTerminals) {
   if (!endCurrentSession(s)) return;
   if (fromTerminals) {
-    setView('terminals');
-    if (history.state?.id === s.id) history.back();
+    if (!ownComputer) setView('terminals');
+    const loadTool = () => { if (new URLSearchParams(location.search).has('terminals')) location.reload(); };
+    if (history.state?.id === s.id) {
+      // Reloading on the desktop starts a page without the tool mounted.
+      if (ownComputer) window.addEventListener('popstate', loadTool, { once: true });
+      history.back();
+    } else if (ownComputer) loadTool();
     if (end.reason !== 'left') show(device() || s.device, end, s.currentView);
     return;
   }

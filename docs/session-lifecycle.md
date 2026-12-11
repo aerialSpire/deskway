@@ -100,7 +100,8 @@ sends a forced desk request on the same connection. The displaced page receives
 `desk-closed` with reason `taken` and keeps its workspace link, terminals and files.
 
 Leaving the desktop stops the picture and sound and releases held keys. The host reserves
-the seat for 30 seconds and releases it if the desktop stays closed. Reopening capture starts
+the seat for 30 seconds and releases it if the desktop stays closed. Earlier input cannot
+block another device from taking the held seat. Reopening capture starts
 with a keyframe. The indicator, privacy mode and keep-awake follow the lease. The host panel's
 **Disconnect** releases the desk. The panel also lists browser workspaces with their own
 Disconnect buttons.

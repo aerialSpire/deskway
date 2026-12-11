@@ -90,7 +90,10 @@ impl DeskActivity {
     #[cfg(any(desktop_host, test))]
     pub fn record(&self, now: Instant) { *self.0.lock().unwrap() = Some(now); }
 
-    fn recent(&self, now: Instant) -> bool {
+    #[cfg(desktop_host)]
+    pub fn clear(&self) { *self.0.lock().unwrap() = None; }
+
+    pub fn recent(&self, now: Instant) -> bool {
         self.0.lock().unwrap().is_some_and(|at| now.saturating_duration_since(at) < RECENT_INPUT)
     }
 }

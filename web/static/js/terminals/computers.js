@@ -1,5 +1,5 @@
 import { Control, PROTOCOL_VERSION } from '../proto.js';
-import { supportsLink, WorkspaceLink } from '../session/workspace-link.js';
+import { supportsLink, supportsWorkspace, WorkspaceLink } from '../session/workspace-link.js';
 import { connectionDeps } from '../session/connection-deps.js';
 import { store } from '../env.js';
 import { computerList, terminalId, terminalIdentity } from './terminal-ids.js';
@@ -12,9 +12,9 @@ export function keptComputers(ids, preferences) {
 
 export let pageComputers;
 
-export function startComputers(account, observeDevices) {
+export function startComputers({ account, observeDevices, deps = connectionDeps() }) {
   stopComputers();
-  pageComputers = new Computers({ account, observeDevices, deps: connectionDeps() });
+  pageComputers = new Computers({ account, observeDevices, deps });
   pageComputers.start();
 }
 
@@ -48,7 +48,7 @@ export class Computers {
     this.front = () => {
       for (const { link } of this.entries.values()) {
         if (document.hidden) link.stall?.clear();
-        else if (link.kept) link.retry();
+        else link.retry();
       }
     };
     globalThis.document?.addEventListener('visibilitychange', this.front);
@@ -108,7 +108,7 @@ export class Computers {
 
   get listed() {
     return this.loaded && [...this.entries.values()].every(({ link }) =>
-      link.state.state === 'ready' ? link.channel.snapshot : link.state.state !== 'connecting');
+      !supportsWorkspace(link.device) || (link.state.state === 'ready' ? !!link.channel.snapshot : link.state.state !== 'connecting'));
   }
 
   link(id) { return this.entries.get(id)?.link; }

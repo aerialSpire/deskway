@@ -209,15 +209,14 @@ func TestSessionsRouteOnlyTheOwnBrowsersMessagesAndDropThemWhileTheHostIsAway(t 
 	got(host)
 	st.ss.FromBrowser(other, proto.Msg{Type: proto.TypeOffer, Session: "S1", SDP: "x"})
 	nothing(t, host)
-	// The offer keeps the browser's display and gains the session's account and relay credentials.
-	const display = "secondary"
-	st.ss.FromBrowser(page, proto.Msg{Type: proto.TypeOffer, Session: "S1", Epoch: epoch(0), SDP: "o", Display: display, Mode: "unified", User: "forged"})
+	// The offer gains the authenticated account, login and relay credentials.
+	st.ss.FromBrowser(page, proto.Msg{Type: proto.TypeOffer, Session: "S1", Epoch: epoch(0), SDP: "o", Display: "secondary", User: "forged"})
 	m := one(t, host)
-	if m.Type != proto.TypeOffer || *m.Epoch != 0 || m.Mode != "unified" || m.User != "u1" || m.ICE == nil || len(*m.ICE) != 1 || (*m.ICE)[0].Username != "u1" {
+	if m.Type != proto.TypeOffer || *m.Epoch != 0 || m.SDP != "o" || m.User != "u1" || m.Login != "b1" || m.ICE == nil || len(*m.ICE) != 1 || (*m.ICE)[0].Username != "u1" {
 		t.Fatalf("%+v", m)
 	}
-	if m.Display != display {
-		t.Fatalf("offer display = %q, want %q", m.Display, display)
+	if m.Display != "" {
+		t.Fatalf("offer carried an initial display: %q", m.Display)
 	}
 	// While the computer is away nothing is answered for it: the page sends again later.
 	delete(st.hosts, "pc1")

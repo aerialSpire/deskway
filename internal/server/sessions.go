@@ -183,7 +183,7 @@ func (ss *Sessions) FromBrowser(c *conn, m proto.Msg) {
 	switch m.Type {
 	case proto.TypeOffer:
 		ice := ss.ice(r.user, host)
-		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: &ice, View: m.View, Mode: m.Mode, Display: m.Display, Force: m.Force, User: r.user, From: m.From, Auth: m.Auth, Login: c.browser})
+		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: &ice, User: r.user, From: m.From, Auth: m.Auth, Login: c.browser})
 	case proto.TypeRestart:
 		ice := ss.ice(r.user, host)
 		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: &ice, Login: c.browser})
