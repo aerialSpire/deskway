@@ -29,7 +29,7 @@ import { terminalInput } from './input.js';
 import { portraitPages } from './portrait/page.js';
 
 let mounted;
-registerPage('terminals', () => mounted?.attach(), () => mounted?.pauseFiles());
+registerPage('terminals', () => mounted?.attach(), () => mounted?.leave());
 const reserved = /^(?:Ctrl\+(?:Tab|Digit[0-9]|Equal|Minus|Shift\+(?:Tab|Key[ABCTW]|PageUp|PageDown))|Meta\+(?:Digit[0-9]|Key[DTW]|Equal|Minus|Comma)|Shift\+Meta\+(?:BracketLeft|BracketRight|Key[DW])|Alt\+(?:ArrowLeft|ArrowRight|F4|Meta\+KeyW))$/;
 
 function closeTool() {
@@ -357,8 +357,14 @@ function mountTerminals({ account, source }) {
   const originalIcon = favicon.getAttribute('href');
   favicon.href = new URL('../../icons/terminal-192.png', import.meta.url);
 
-  return { signal, pauseFiles: files.pause, attach() {
+  // Over the desktop the tool stays alive, hidden in the document: its parts look each other up by id.
+  return { signal, leave() {
+    files.pause();
+    root.hidden = true;
+    document.body.append(root);
+  }, attach() {
     if (root.parentElement === $app) return;
+    root.hidden = false;
     $app.replaceChildren(root);
     files.resume();
     viewport();

@@ -45,6 +45,7 @@ const env = {
   openLink: (url) => send({ cmd: 'open-url', url: url.href }),
 };
 workspace = shellWorkspace({ source, env });
+source.onChange(workspace.refresh);
 
 window.initShell = ({ mac = false, fonts = [], saved: state = null, inset = 0, home = null, minWidth = 0, appearance = 'system' } = {}) => {
   saved = state;

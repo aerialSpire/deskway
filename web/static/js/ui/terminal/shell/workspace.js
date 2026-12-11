@@ -1,4 +1,4 @@
-// source is one computer: rows (opaque id and display number), groups, epoch, locked, onChange.
+// source is one computer: rows (opaque id and display number), groups, epoch, locked. Its owner calls `refresh` when it changes.
 // open({ id, group, shown, size }) returns a terminal. size prepares the renderer and returns rows/cols.
 // On connect, size({ current }) waits for fonts and mounts only while the connection is current.
 // A terminal sends bytes, resizes, follows a person's choice, terminates, renames, reports seen,
@@ -557,7 +557,6 @@ export function shellWorkspace({ source, env }) {
   }, { capture: true, signal });
 
   $('add').onclick = () => open();
-  source.onChange(sourceChanged);
   const size = new ResizeObserver(() => { for (const pane of panes.values()) paneView.fit(pane); });
   size.observe($('panes'));
   window.addEventListener('blur', checkpoint, { signal });

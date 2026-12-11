@@ -92,7 +92,7 @@ export function showLogin(message) {
   pageLogin = null;
   bindLogin(null);
   const session = currentSession();
-  if (session && ownComputer && singleWindowApp()) endCurrentSession(session);
+  if (session && singleWindowApp() && (ownComputer || history.state?.fromTerminals)) endCurrentSession(session);
   session?.leave();
   closeTerminals?.();
   stopComputers();
