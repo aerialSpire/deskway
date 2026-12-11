@@ -11,11 +11,11 @@ import { toolName } from '../lead.js';
 import { desktopPlace } from './place.js';
 import { canOpenWindows, openWindow } from '../../windows.js';
 
-export function desktopTool({ source, area, root, go, changed, problem: linkProblem, isPortrait, connectionText, shot }) {
+export function desktopTool({ source, area, root, go, changed, problem: linkProblem, isPortrait, connectionText, shot, dropFiles }) {
   const wall = h('div', { class: 'tool-page screen-wall' });
   const slot = h('div', { class: 'tool-slot' });
   area.append(wall, slot);
-  const place = desktopPlace({ source, root, slot, changed, linkProblem, shot });
+  const place = desktopPlace({ source, root, slot, changed, linkProblem, shot, dropFiles });
   let shown, visible = false;
   const device = (id) => state.devices.find((d) => d.id === id);
   const live = () => (place.remote && !place.problem() ? place.remote : undefined);

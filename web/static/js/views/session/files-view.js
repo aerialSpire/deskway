@@ -399,7 +399,8 @@ export class FilesView {
     });
   }
 
-  get canUploadElsewhere() { return this.ready && this.transfers.ready; }
+  // The upload itself waits for its transfers (uploadFolder).
+  get canUploadElsewhere() { return this.ready; }
 
   // Files dropped on another folder, like a place in the sidebar: they go there and the open folder stays.
   async uploadInto(path, { roots, files }) {

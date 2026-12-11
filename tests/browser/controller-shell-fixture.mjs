@@ -177,7 +177,8 @@ class Peer extends FakePeer {
           if (t === 'open_default') channel.message({ t: 'ok', r });
           if (t === 'resolve_dir') channel.message({ t: 'directory', r, dir: message.dir ?? directory,
             absolute: host.device.os === 'windows' ? 'C:\\projects\\deskway' : '/projects/deskway' });
-          if (t === 'places') channel.message({ t: 'places', r, items: [{ kind: 'home', path: [btoa('projects')] }, ...drives[host.device.os] ?? []] });
+          if (t === 'places') channel.message({ t: 'places', r, items: [{ kind: 'home', path: [btoa('projects')] },
+            { kind: 'downloads', path: [btoa('projects'), btoa('Downloads')] }, ...drives[host.device.os] ?? []] });
           if (t === 'resolve-terminal-path') channel.message({ t: 'resolved-terminal-path', r, path: '/projects/deskway', kind: 'folder', size: 0, dir: directory });
           if (t === 'list') channel.message({ t: 'listing', r, dir: message.folders_only ? { path: message.path, stamp: 'place' } : directory, rows: files, count: files.length, roots: false });
         }

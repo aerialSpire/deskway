@@ -91,7 +91,7 @@ Language, Appearance, QR and then the four tools move into the account menu.
 **Keyboard** opens the same on-screen keyboard in Desktop and Terminal. The quick row has modifier keys, **Esc**, **Tab**, **Shift+Tab**, **Ctrl+C**, a directional joystick and **Enter**. **Hide keyboard** collapses it to the bar. **Expand keyboard** opens the keys again. **Input method** uses the device’s own input method.
 
 - **Compose** edits text before sending. In Terminal, **Paste only** pastes the draft and **Send** pastes it and presses Enter. In Desktop, **Insert** sends the text without an Enter keystroke.
-- **Send files** in Terminal uploads any files to the computer's cache and pastes their paths; files pasted into or dropped on a terminal do the same. In Desktop, **Images** pastes pictures through the computer's clipboard when you're using that computer or clipboard sharing is enabled.
+- **Send files** in Terminal uploads any files to the computer's cache and pastes their paths; files pasted into or dropped on a terminal do the same. In Desktop, **Images** pastes pictures through the computer's clipboard when you're using that computer or clipboard sharing is enabled. Files dropped on a desktop go to the computer's Downloads through the Files upload, of any size.
   If **Compose** is open in Terminal, the paths are inserted into the draft.
 - Terminal input awaiting acknowledgement from the computer shows **Sending…**. The Compose draft stays in the box until the paste is acknowledged.
 

@@ -1,6 +1,7 @@
 // Files and pictures to the computer on the "file" channel (host: transfer/), one at a time:
-// a single picture picked with “Send files or images” goes to its clipboard as PNG. Files and
-// drops also go to Downloads. The shared clipboard's large data rides the same transfers (`sendClip`); what
+// a single picture picked with “Send files or images” goes to its clipboard as PNG; files go to Downloads. Files
+// dropped on the screen take the Files upload instead (`dropFiles`). The shared clipboard's large data rides the
+// same transfers (`sendClip`); what
 // comes back down (`meta`, bytes, `fin`) is the clipboard's (clipboard.js). One small card at
 // the top right (progress.js) says how a file transfer goes.
 //
@@ -15,7 +16,7 @@ import { Progress, SHOW_AFTER, percent } from '../../ui/progress.js';
 import { whyText } from './transfer-text.js';
 import { pasteKey } from './text-box.js';
 import { asPng } from '../../session/image-preparation.js';
-import { carriesFiles } from '../../session/folder-upload.js';
+import { carriesFiles, dropped } from '../../session/folder-upload.js';
 
 const XFER = { IMAGE_MAX: 20 << 20, FILE_MAX: 25 << 20, TOTAL_MAX: 50 << 20, FILES_MAX: 10, AHEAD: 1 << 20 };
 
@@ -32,7 +33,7 @@ export class Transfers {
     this.shown = null;
   }
 
-  // Files dragged onto the screen go to the remote computer.
+  // Files dragged onto the screen go to the remote computer's Downloads through the Files upload, of any size.
   bindDrop() {
     const stage = (this.s.desktopStage ?? this.s.stage);
     stage.addEventListener('dragover', (e) => {
@@ -48,7 +49,7 @@ export class Transfers {
       if (!carriesFiles(e)) return;
       // A drop the computer cannot accept should still never navigate the controller away.
       e.preventDefault();
-      this.send(e.dataTransfer.files, { images: false });
+      this.s.dropFiles(dropped(e.dataTransfer));
     });
   }
 

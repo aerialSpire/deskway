@@ -46,6 +46,7 @@ Notable changes to Deskway are recorded here. The format follows
 - A finished upload and a file a program sends offer **Show in Files**, which opens it in the layer.
 - Any file pasted, dropped or picked into a terminal is uploaded and its path typed, not only pictures, also when
   the terminal is worked with the mouse. The desktop sends a screenshot to the terminal in sight the same way.
+- Files dropped on a desktop go to the computer's Downloads through the Files upload, without the 25 MB limit.
 - A web link in a terminal opens where it belongs: an address only the computer reaches in its browser, with its
   desktop then in the layer, the rest on this device; a modifier, the right button or a long touch asks. Open on
   computer in Files and View desktop on an AI client show the desktop in the layer too.

@@ -407,19 +407,31 @@ function workspacePage({ account, source, move }) {
     } };
   }
 
+  // Files dropped on a desktop go to the computer's Downloads, uploaded as Files uploads them, of any size.
+  async function toDownloads(computer, dropped) {
+    const view = await files.whenReady(computer);
+    try {
+      if (!view?.canUploadElsewhere) throw new Error();
+      const places = view.places?.length ? view.places : (await view.manager.request('places', {}, 'places')).items ?? [];
+      const downloads = places.find(({ kind }) => kind === 'downloads');
+      if (!downloads) throw new Error();
+      await view.uploadInto(downloads.path, dropped);
+    } catch { files.notify(t('files.disconnected')); }
+  }
+
   // A computer's desktop in the layer: the desktop tool lends its desk, and takes it again when it is shown.
   function desktopInLayer(computer) {
     if (place.tool === 'desktop' && selection() === computer) return;
     tools.desktop.lend(computer);
     const content = h('div', { class: 'layer-desktop' });
-    const lent = desktopPlace({ source, root, slot: content, changed: () => lent.remote?.layout(), linkProblem: problem, layered: true });
+    const lent = desktopPlace({ source, root, slot: content, changed: () => lent.remote?.layout(), linkProblem: problem, layered: true, dropFiles: toDownloads });
     layer.open({ kind: 'desktop', icon: ICONS.screen, name: getComputer(computer)?.name ?? '', place: toolName('desktop'), content,
       goTo: () => go({ type: 'open', tool: 'desktop', computer }), holds: () => !!lent.remote?.holds,
       resized: () => lent.remote?.layout(), closed: () => lent.destroy() });
     lent.show(computer);
   }
   const tools = {
-    desktop: desktopTool({ source, area: areas.desktop, root, go, changed: () => drawBar(), problem, isPortrait, shot: screenshotFor,
+    desktop: desktopTool({ source, area: areas.desktop, root, go, changed: () => drawBar(), problem, isPortrait, shot: screenshotFor, dropFiles: toDownloads,
       connectionText: (id) => { const host = getComputer(id); return host && (host.status.state === 'ready' ? [host.status.route && t(`route.${host.status.route}`), latencyText(host.status)].filter(Boolean).join(' ') : computerState(host.status, host)); } }),
     ai: aiTool({ source, area: areas.ai, go, openTerminal, openDesktop: desktopInLayer }),
     files: filesTool({ source, area: areas.files, files, go, problem, isPortrait, computerName: (id) => getComputer(id)?.name ?? '', changed: () => { drawBar(); workspace.refresh(); } }),

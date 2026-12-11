@@ -18,8 +18,9 @@ const PERSON_INPUT = new Set([Control.KEY, Control.CHAR, Control.TEXT, Control.B
 export class RemoteDesktop {
   // `notice({ kind, name })` says why there is no picture ('taken', 'ended', 'refused', 'typing') or null when there is one.
   // `layered`: shown in the workspace's layer, it never takes the whole screen by itself.
-  constructor({ link, root, area, use, changed, notice, moveOut, shot, layered = false }) {
-    Object.assign(this, { link, device: link.device, root, area, use, notice, layered, shown: false, closed: false });
+  // `dropFiles(dropped)`: files dropped on the picture.
+  constructor({ link, root, area, use, changed, notice, moveOut, shot, dropFiles, layered = false }) {
+    Object.assign(this, { link, device: link.device, root, area, use, notice, layered, dropFiles, shown: false, closed: false });
     // The mouse buttons held down on the computer, as sent.
     this.buttonsDown = new Set();
     this.stack = h('div', { class: 'stack' });

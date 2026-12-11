@@ -139,6 +139,11 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
     resume() { paused = false; },
     put,
     async showFolder(entry, path) { if (await ready(entry)) await entry.files.open(path); },
+    // A computer's Files view once its file manager is open, or nothing.
+    async whenReady(computer) {
+      const link = source.link(computer), entry = link && view(link);
+      return entry && await ready(entry) ? entry.files : undefined;
+    },
     access: (computer) => { const link = source.link(computer); return link && view(link); },
     refresh() {
       for (const entry of views.values()) {

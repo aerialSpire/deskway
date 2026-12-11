@@ -17,7 +17,8 @@ const device = (id) => state.devices.find((d) => d.id === id);
 const elsewhere = (id) => canOpenWindows() && windowOpen(id);
 
 // `shot(computer)` → { label, run } or nothing: the bar's screenshot for the terminal in sight there.
-export function desktopPlace({ source, root, slot, changed, linkProblem, layered = false, shot }) {
+// `dropFiles(computer, dropped)`: files dropped on its picture.
+export function desktopPlace({ source, root, slot, changed, linkProblem, layered = false, shot, dropFiles }) {
   let computer, remote, said, asked, blocked, visible = false;
   const unwatch = onWindows(() => { if (visible) refresh(); changed(); });
 
@@ -69,6 +70,7 @@ export function desktopPlace({ source, root, slot, changed, linkProblem, layered
       remote = new RemoteDesktop({ link, root, area: slot, use: (id) => source.use(id), changed, layered,
         moveOut: canOpenWindows() && !layered ? moveOut : undefined,
         shot: shot && (() => shot(computer)),
+        dropFiles: dropFiles && ((files) => dropFiles(computer, files)),
         notice: (next) => { said = next ?? undefined; refresh(); changed(); } });
       remote.show();
       changed();

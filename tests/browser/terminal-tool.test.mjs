@@ -1147,3 +1147,21 @@ test('the desktop sends a screenshot to the terminal in sight on that computer',
   await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'terminal'`, 'the terminal');
   await page.until(`[...document.querySelectorAll('.transfer-list')].some((list) => list.textContent.includes('Send files'))`, 'the picture on its way');
 });
+
+test('files dropped on a desktop go to the computer\'s Downloads through the Files upload', { timeout: 60000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await loadTerminalTool();
+  await page.until(visible('.pane .xterm'), 'terminal');
+  await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'desktop', computer: 'first' }))`);
+  await page.until(visible('[data-tool-area=desktop] .desktop-surface'), 'the desktop');
+  await page.eval(`(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array(30 << 20)], 'large.bin'));
+    document.querySelector('[data-tool-area=desktop] .desktop-surface').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  })()`);
+  // Larger than the desktop's own file channel took, into Downloads.
+  const downloads = [btoa('projects'), btoa('Downloads')];
+  await page.until(`controllerShell.events.some(([id, m]) => id === 'first' && m.t === 'upload' && m.name.endsWith('large.bin') && JSON.stringify(m.path) === ${lit(JSON.stringify(downloads))} && m.size === 30 << 20)`, 'the upload to Downloads');
+  assert.equal(await page.eval(`document.querySelector('.terminal-tool').dataset.tool`), 'desktop');
+});
