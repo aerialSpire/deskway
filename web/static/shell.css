@@ -244,8 +244,8 @@ html:has(.shell-view) { color-scheme: light; }
 }
 /* Each tile further back in the stack is a step deeper. */
 .tab-icons > .tab-icon-tile:nth-child(n + 3) { background: color-mix(in srgb, var(--tab-stack-fill) 90%, var(--depth-edge)); }
-:is(.tab-icons, .group-sidebar-row[data-single-line], .group-sidebar-chip) .sidebar-badge { width: 10px; height: 10px; }
-:is(.tab-icons, .group-sidebar-row[data-single-line], .group-sidebar-chip) .sidebar-badge :is(svg, .terminal-progress) { width: 6px; height: 6px; }
+:is(.tab-icons, .group-sidebar-row[data-single-line], .group-sidebar-chip, .shell-picker-menu) .sidebar-badge { width: 10px; height: 10px; }
+:is(.tab-icons, .group-sidebar-row[data-single-line], .group-sidebar-chip, .shell-picker-menu) .sidebar-badge :is(svg, .terminal-progress) { width: 6px; height: 6px; }
 .tab-icons .sidebar-badge { --row-fill: var(--surface); }
 .tab-icons > :not(:first-child) > .sidebar-badge { display: none; }
 /* A terminal keeps its width until it is fitted again: neither may take its width from that. */
@@ -742,8 +742,8 @@ html:has(.shell-view) { color-scheme: light; }
 .shell-picker-menu :is(.sidebar-app-icon > img, .sidebar-app-icon > svg, .sidebar-app-mark) {
   width: var(--h-inline-icon); height: var(--h-inline-icon);
 }
-.shell-picker-menu .menu-item { justify-content: flex-start; gap: var(--s2); }
-.shell-picker-menu .menu-item > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell-picker-menu .menu-item { display: flex; align-items: center; justify-content: flex-start; gap: var(--s2); }
+.shell-picker-menu .menu-item > span:not(.sidebar-app-icon) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shell-picker-menu .menu-item > :is(svg, .menu-hint):last-child { margin-inline-start: auto; }
 .shell-picker-menu .shell-picker-computer > .menu-hint { flex: 0 1 auto; max-width: 16em; white-space: normal; }
 .shell-picker-menu [data-away], .group-sidebar-row[data-away] { opacity: .6; }

@@ -584,6 +584,7 @@ test('terminal title bars and picker fit in tabs and narrow app windows', { time
     }
     await capture(page, ['layout', mode, lang, dark ? 'dark' : 'light', width].join('-'));
     await activate(page, '.shell-computer-picker');
+    assert.equal(await page.eval('getComputedStyle(document.querySelector(".shell-picker-menu .sidebar-app-icon")).overflow'), 'visible', 'the state badge is whole');
     assert.equal(await page.eval('document.querySelector(".shell-picker-menu input").getAttribute("placeholder")'), WEB_TEXTS[lang]['terminal.filterComputers']);
     assert.equal(await page.eval('document.documentElement.scrollWidth'), width);
     assert.deepEqual(page.errors, []);
