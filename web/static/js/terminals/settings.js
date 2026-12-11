@@ -4,8 +4,12 @@ import { t } from '../i18n.js';
 import { CAPS } from '../proto.js';
 import { pickerRow, shellChoiceRow, themeRow } from '../ui/terminal/shell/settings-view.js';
 import { keyedViews, syncChildren } from '../ui/dom-update.js';
+import { settingsRows } from '../workspace/settings-rows.js';
 
-export function terminalSettings({ source, layout, selectLayout }) {
+// The browser's rows of the one settings page: General (language, appearance, layout), Desktop, and each computer's
+// shell for new terminals. `relanguage(code)`: a language was chosen.
+export function terminalSettings({ source, layout, selectLayout, relanguage }) {
+  const own = settingsRows({ relanguage });
   const appearance = browserAppearance();
   const theme = themeRow(appearance, (mode) => { appearance.set(mode); theme.render(); });
   const arrangement = pickerRow('layout-label', () => t('terminal.layout.label'), selectLayout);
@@ -26,6 +30,7 @@ export function terminalSettings({ source, layout, selectLayout }) {
   });
 
   function update(force = false) {
+    own.render();
     theme.render();
     layoutChanged();
     const reachable = source.computers.map(({ id, name }) => ({ id, name, channel: source.link(id)?.channel }))
@@ -40,6 +45,7 @@ export function terminalSettings({ source, layout, selectLayout }) {
       if (document.getElementById('settings').open && channel.caps.has(CAPS.SHELLS)) view.row.read(force);
     }
   }
-  return { rows: { appearance: [theme.el, arrangement.el], shell: computers }, warnings, layoutChanged, render: () => update(), sourceChanged: () => update(),
+  return { rows: { appearance: [], shell: computers, sections: [{ title: 'settings.general', rows: [...own.general, theme.el, arrangement.el] },
+    { title: 'settings.desktop', rows: own.desktop }] }, warnings, layoutChanged, render: () => update(), sourceChanged: () => update(),
     opened: () => update(true), restore: () => appearance.set('system') };
 }

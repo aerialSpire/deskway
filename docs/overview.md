@@ -37,7 +37,10 @@ being verified, so it can try them as soon as that answer is applied.
   sessions end. macOS desktop viewing requires Screen Recording. A Mac without a monitor can
   still be controlled if macOS provides a display to capture. See the [Windows](install-host-windows.md)
   and [macOS](install-host-macos.md) guides.
-- In **Preferences**, under **Picture**, **Sharper** keeps text crisp and **Smoother** runs at up
+- **Settings** (the gear in the workspace's bar, or the account menu) is one page over the tools: **General**
+  (language, appearance, layout), **Desktop** (picture, sound, full screen on taking control, each computer in its
+  own window), the terminal's shell, text and sidebar, and the shortcuts. Back or **Done** closes it.
+- In **Settings**, under **Picture**, **Sharper** keeps text crisp and **Smoother** runs at up
   to 24 fps. The picture icon in the desktop's bar switches between the same modes.
 - Open **Appearance** beside the language button to choose **Follow system**, **Light**, or
   **Dark**. The choice is saved in this browser and applies to all its Deskway windows.
@@ -156,7 +159,7 @@ or previous match even with focus in the terminal.
 
 - In the terminals' **Settings**, **New terminals use** chooses each computer's shell when more than one is available. New terminals normally start in the last working directory the host recorded, with the home folder as fallback. Starting a terminal in a group can use that group’s folder.
 - **Search** in the **Terminal** section is available for the normal buffer. It is hidden while a full-screen program uses the alternate screen. On touchscreens, swipe with one finger to scroll or pinch to resize text. Touch and hold ordinary output to enter copy mode, select text, then choose **Copy** or **Done**.
-- Set **Scrollback lines** in **Preferences**. At the top of the normal buffer, **Load earlier output** is available when the host has earlier output and the buffer still has room.
+- Set **Scrollback lines** in **Settings**. At the top of the normal buffer, **Load earlier output** is available when the host has earlier output and the buffer still has room.
 - Opening a terminal shows progress while the channel connects, history arrives and output renders. An existing terminal is retried once automatically if opening times out. **Couldn’t open Terminal {id}** offers **Retry** and **Choose another terminal**. If a new terminal request times out, the chooser opens so the list can be checked before starting another shell.
 
 #### Terminal groups

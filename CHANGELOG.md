@@ -56,6 +56,9 @@ Notable changes to Deskway are recorded here. The format follows
   resizes, fills the workspace on a double click, remembers its size and goes to Files at its folder.
 - A desktop moves to a window of its own from its bar; the workspace keeps its place with **Go to it** and
   **Move it back**.
+- **Settings** is one page in the workspace, from its gear or the account menu: General, Desktop, the terminal's
+  settings and the shortcuts. The Preferences page and the terminals' settings dialog are gone; the Host's Shell keeps
+  its dialog, built from the same rows.
 - Every computer card has one size, and list rows keep one height whatever their content.
 
 ## [0.2.0] - 2026-12-06

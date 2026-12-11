@@ -23,7 +23,7 @@ test('page history replaces the initial entry, pushes navigation and restores pa
     back: () => go(-1),
   };
   const draws = [];
-  for (const view of ['list', 'detail', 'devices', 'preferences']) {
+  for (const view of ['list', 'detail', 'devices', 'account']) {
     registerPage(view, () => draws.push([view, state.deviceId]));
   }
   let aiClientLeaves = 0;
@@ -61,8 +61,8 @@ test('page history replaces the initial entry, pushes navigation and restores pa
   assert.equal(entries.length, 4);
 
   go(-2);
-  navigate('preferences');
-  assert.deepEqual(entries, [page('list'), { ...page('preferences'), back: true }]);
+  navigate('account');
+  assert.deepEqual(entries, [page('list'), { ...page('account'), back: true }]);
   setView('login');
   go(-1);
   assert.equal(state.view, 'login');

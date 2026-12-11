@@ -1,4 +1,4 @@
-import { svg } from '../../../dom.js';
+import { h, svg } from '../../../dom.js';
 import { ICONS } from '../../controls.js';
 import { applyTexts, t } from '../../../i18n.js';
 
@@ -137,7 +137,11 @@ export function shellView({ bar, afterTabs, afterSettings, settingsRows, setting
   mount(afterSettings, get('gear'));
   if (settingsRows) {
     get('settings-appearance').append(...settingsRows.appearance);
+    get('settings-appearance').parentElement.hidden = !settingsRows.appearance.length;
     get('settings-shell').prepend(settingsRows.shell);
+    // Sections of the environment's own, first: { title (a text key), rows }.
+    get('settings-fields').prepend(...(settingsRows.sections ?? []).map(({ title, rows }) =>
+      h('section', {}, h('h3', { 'data-i18n': title }), h('div', { class: 'list' }, ...rows))));
   }
   const warnings = get('settings').querySelector('.dialog-status');
   if (settingsWarnings?.before) warnings.prepend(settingsWarnings.before);

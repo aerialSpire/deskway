@@ -45,7 +45,7 @@ test('browser sign-in and main pages keep focus in typing places', async (t) => 
     state.me = { display: 'Lin', user: 'lin' };
     return true;
   })()`);
-  for (const [view, render] of [['list', 'renderList'], ['account', 'renderAccount'], ['preferences', 'renderPreferences']]) {
+  for (const [view, render] of [['list', 'renderList'], ['account', 'renderAccount']]) {
     await page.eval(`import('/js/views/${view}.js').then((view) => { view[${lit(render)}](); return true; })`);
     await key('Tab', 9);
     await assertTypingFocus(page, 'body');
@@ -130,7 +130,7 @@ test('password visibility in web and host forms', async (t) => {
 });
 
 test('the controller appearance follows the system and stays in sync across windows', async (t) => {
-  const { page, load, openPreferences } = await launch(t);
+  const { page, load, openOtherTab } = await launch(t);
   const scheme = (value) => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] });
   const check = (tab, theme) => tab.until(`(() => {
     const root = document.documentElement;
@@ -154,7 +154,7 @@ test('the controller appearance follows the system and stays in sync across wind
   await page.eval("document.querySelector('.theme-btn').click()");
   await scheme('dark');
   await check(page, 'dark');
-  const other = await openPreferences();
+  const other = await openOtherTab();
   await choose('light');
   await check(page, 'light');
   await check(other, 'light');
@@ -321,13 +321,11 @@ test('every control shows the pointer of what it does', { timeout: 60000 }, asyn
   await scan('home');
   await page.eval(`(async () => { const { state } = await import('/js/state.js'); state.deviceId = ${lit(devices[0].id)}; (await import('/js/views/detail.js')).renderDetail(); })()`);
   await scan('a computer');
-  await page.eval(`import('/js/views/preferences.js').then(({ renderPreferences }) => renderPreferences())`);
-  await scan('preferences');
   await loadTerminalTool('en');
   await page.until(visible('.pane .xterm'), 'terminals');
   await scan('terminals');
   await page.eval("document.querySelector('#gear').click()");
-  await page.until(visible('#settings[open]'), 'settings');
+  await page.until(`!!document.querySelector('.terminal-tool[data-settings] #settings[open]')`, 'the settings page');
   await scan('settings');
   await page.eval("document.querySelector('#settings').close()");
   for (const tool of ['files', 'ai', 'desktop']) {

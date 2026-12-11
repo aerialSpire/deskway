@@ -27,6 +27,12 @@ export async function openWorkspace(move) {
 
 export function closeWorkspace() { page?.closeWorkspace(); }
 
+// The one settings page: the workspace, with its settings open.
+export async function openSettings() {
+  await openWorkspace();
+  page?.showSettings();
+}
+
 const toolOf = (view) => ['terminal', 'files'].includes(view) ? view : 'desktop';
 const terminalOf = (value) => value === 'new' ? null : /^[1-9]\d*$/.test(value ?? '') ? Number(value) : undefined;
 

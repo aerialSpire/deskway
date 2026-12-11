@@ -1199,6 +1199,13 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
 }
 .drives-table { container: drives / inline-size; }
 
+/* ---- The one settings page: the terminal settings dialog in place, over the tools and below the bar ---- */
+.terminal-tool[data-settings] #settings {
+  position: absolute; z-index: 25; inset: var(--settings-top, 0) 0 0; display: grid; width: auto; max-width: none; height: auto; max-height: none;
+  margin: 0; border-radius: 0; box-shadow: none; background: var(--ground);
+}
+.terminal-tool[data-settings] #settings .settings-columns > * { max-height: none; }
+
 /* ---- The layer: a tool's view over the tool in use (workspace/layer.js) ---- */
 .workspace-layer {
   position: absolute; z-index: 30; inset-inline-start: var(--layer-x); top: var(--layer-y); display: flex; flex-direction: column;

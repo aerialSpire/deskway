@@ -191,11 +191,12 @@ export async function launch(t, { webgl = false } = {}) {
       await page.send('Page.navigate', { url: visit.href });
       await page.until(`location.href === ${lit(visit.href)} && !!window.fixture?.${attach ? 'term' : 'revealed'}`, 'terminal fixture');
     },
-    async openPreferences() {
+    // A second tab of the same browser, on the Account page.
+    async openOtherTab() {
       const tab = await newPage(browserContextId, url);
       pages.push(tab);
-      await tab.until('!!window.fixture?.term', 'preferences fixture');
-      await tab.eval('fixture.showPreferences()');
+      await tab.until('!!window.fixture?.term', 'second tab fixture');
+      await tab.eval('fixture.showAccount()');
       return tab;
     },
   };
@@ -309,7 +310,7 @@ export const pressSidebar = (page, name) => page.clickText('#group-sidebar .side
 export const visible = (selector) => '!!document.querySelector(' + lit(selector) + ')';
 
 export async function sessionTerminal(t) {
-  const { page, load, openPreferences } = await launch(t);
+  const { page, load, openOtherTab } = await launch(t);
   const write = (text) => page.eval(`fixture.write(${lit(text)})`);
   const cell = (col, row) => page.eval(`fixture.cell(${lit(col)}, ${lit(row)})`);
   const exists = (selector) => `!!document.querySelector(${lit(selector)})`;
@@ -336,7 +337,7 @@ export async function sessionTerminal(t) {
     finally { await touch(page, 'touchEnd', []); }
   };
   const run = async (name, body) => t.test(name, async () => { await load(); await body(); });
-  return { page, load, openPreferences, write, cell, exists, output, buffer, scrollRows, press, key, searchKey, mouseClick, tapElement, hold, run };
+  return { page, load, openOtherTab, write, cell, exists, output, buffer, scrollRows, press, key, searchKey, mouseClick, tapElement, hold, run };
 }
 
 export async function hostWindow(t) {

@@ -299,10 +299,8 @@ startComputers({ account, observeDevices, deps });
 if (navigating) {
   const { renderDetail } = await import('/js/views/detail.js');
   const { renderList } = await import('/js/views/list.js');
-  const { renderPreferences } = await import('/js/views/preferences.js');
   registerPage('list', renderList);
   registerPage('detail', renderDetail);
-  registerPage('preferences', renderPreferences);
   addEventListener('popstate', restorePage);
 }
 if (!navigating || ownTerminals || ownComputer || resumesWorkspace()) await openWorkspace(ownPlace());

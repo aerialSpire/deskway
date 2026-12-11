@@ -166,7 +166,7 @@ computer goes offline.
 Pages place the top bar, title and content in order on the page ground. The home page has a quiet
 computer count below the top bar in place of a title. Content sits directly on the page, with cards
 for individual items or related controls. List and settings pages (**My devices**, **Account**,
-**Preferences**, **Members**, **Relays**) use the page's full content width like every other page,
+**Members**, **Relays**) use the page's full content width like every other page,
 and their rows are `.list` cards. A list with nothing in it shows `emptyState()` where it
 would start.
 

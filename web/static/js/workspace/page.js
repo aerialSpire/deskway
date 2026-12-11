@@ -16,7 +16,8 @@ import { terminalNumber, terminalTitle } from '../ui/terminal/shell/card.js';
 import { setAttr } from '../ui/dom-update.js';
 import { closeDropdown, dropdown, menuSeparator } from '../ui/menu.js';
 import { captionLine, fitRow, fold, followCaptionFocus, labelLayoutSwitch, windowLayout } from '../ui/window-title.js';
-import { noDesktop } from '../views/common.js';
+import { chooseLanguage, noDesktop } from '../views/common.js';
+import { belowBars } from './below-bars.js';
 import { aiTool } from './ai/tool.js';
 import { toHandle } from './ai/attention.js';
 import { toolIcon, toolName, workspaceLead } from './lead.js';
@@ -45,6 +46,11 @@ import { portraitPages } from '../terminals/portrait/page.js';
 let mounted;
 registerPage('terminals', drawWorkspace, () => mounted?.leave());
 const reserved = /^(?:Ctrl\+(?:Tab|Digit[0-9]|Equal|Minus|Shift\+(?:Tab|Key[ABCTW]|PageUp|PageDown))|Meta\+(?:Digit[0-9]|Key[DTW]|Equal|Minus|Comma)|Shift\+Meta\+(?:BracketLeft|BracketRight|Key[DW])|Alt\+(?:ArrowLeft|ArrowRight|F4|Meta\+KeyW))$/;
+
+// The one settings page, from the account menu: the workspace with its settings open.
+export function showSettings() {
+  if (mounted && !mounted.signal.aborted) document.getElementById('gear')?.click();
+}
 
 export function closeWorkspace() {
   mounted?.destroy();
@@ -124,12 +130,33 @@ function workspacePage({ account, source, move }) {
     for (const button of [landscapeSwitch, portraitSwitch]) labelLayoutSwitch(button, toolLayout());
   }
   labelSwitches();
-  const settings = terminalSettings({ source, layout: toolLayout, selectLayout: layout.select });
+  // A language chosen in the settings: the workspace is built again in it, with the settings open.
+  const settings = terminalSettings({ source, layout: toolLayout, selectLayout: layout.select,
+    relanguage: (code) => chooseLanguage(code, () => {
+      closeWorkspace();
+      void openWorkspace().then(showSettings);
+    }) });
   shellView({ bar: titleBar, afterTabs: dragSpace, afterSettings: caption,
     settingsRows: settings.rows, settingsWarnings: { before: settings.warnings }, root });
   $('gear').before(landscapeSwitch);
+  $('settings').addEventListener('close', () => root.removeAttribute('data-settings'), { signal });
   const getComputer = (id) => source.computers.find((computer) => computer.id === id);
   const layer = workspaceLayer({ root, signal });
+  // The settings are one page over the tools, below the bar: the terminal settings dialog, shown in place.
+  const settingsPage = {
+    show() {
+      const dialog = $('settings');
+      dialog.style.setProperty('--settings-top', `${belowBars(root)}px`);
+      if (!dialog.open) dialog.show();
+      root.toggleAttribute('data-settings', true);
+    },
+    close() {
+      const dialog = $('settings');
+      if (!dialog.open) return false;
+      dialog.close();
+      return true;
+    },
+  };
   const files = terminalFiles({ source, root, signal, layer, go: (next) => go(next), computer: getComputer, showDesktop: (id) => desktopInLayer(id),
     terminals: { openIn: (id, dir) => openTerminalIn(id, dir), insert: (id) => pathTarget(id) },
     changed: () => { portrait.refresh(); tools[place.tool]?.refresh(); } });
@@ -284,6 +311,7 @@ function workspacePage({ account, source, move }) {
       || !target.closest?.('input, textarea:not(.xterm-helper-textarea), [contenteditable="true"]'),
     releaseOnClose: true, adoptTerminals: false, chooseComputer, beforeSelectTerminal: portrait.opening,
     findTerminal: () => isPortrait() ? portrait.findTerminal() : sidebarOpen() ? side.search.show() : picker.open(),
+    settingsPage,
     initialLayout: (rows) => source.listed && firstLayout(isPortrait() ? [] : rows),
     focusChanged({ row, pane }) {
       portrait.focus({ row, pane });
@@ -560,9 +588,9 @@ function workspacePage({ account, source, move }) {
   navigator.virtualKeyboard?.addEventListener('geometrychange', viewport, { signal });
   // Back goes through the workspace's own steps first; past them it is the page before.
   let leaving = false;
-  // Back closes the layer first, then what the page has open.
+  // Back closes the layer first, then the settings, then what the page has open.
   const pushGuard = ownWindowHistory(terminalToolGuard, () => !leaving && state.view === 'terminals'
-    && (layer.close() || (place.tool === 'terminal' || !isPortrait() ? portrait.back() : toolBack())), signal);
+    && (layer.close() || settingsPage.close() || (place.tool === 'terminal' || !isPortrait() ? portrait.back() : toolBack())), signal);
   function leaveForHome() {
     leaving = true;
     const above = history.state?.deskway === terminalToolGuard ? 2 : 1;

@@ -204,7 +204,9 @@ export function shellSettings({ env, prefs, sidebar, preview, hitRegions, applyP
     closeDropdown();
     preview.dismiss();
     renderSettings();
-    showDialog(settings);
+    // An environment with a settings page shows them there instead of over everything.
+    if (env.settingsPage) env.settingsPage.show();
+    else showDialog(settings);
     hitRegions();
     env.settings.opened();
   }

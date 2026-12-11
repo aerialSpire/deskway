@@ -1,7 +1,7 @@
 import { h } from '../../dom.js';
 import { CONTROLLER_MAC, store } from '../../env.js';
 import { t } from '../../i18n.js';
-import { SCROLLBACK_KEY, scrollback } from './terminal-scrollback.js';
+import { DEFAULT_SCROLLBACK } from './terminal-scrollback.js';
 import { DEFAULT_TEXT_SIZE, MAX_TEXT_SIZE, MIN_TEXT_SIZE, textSize } from './terminal-text-size.js';
 import { stepper } from '../stepper.js';
 import { MODIFIERS, eventModifiers, isModifier, modsOfCodes } from '../../key-modifiers.js';
@@ -118,16 +118,6 @@ export class TouchTerminal {
       if (text) this.paste(text);
       else images.fromClipboard(e.clipboardData);
     }, capture);
-    window.addEventListener('storage', (e) => {
-      if (!this.options.fit && (e.key === SCROLLBACK_KEY || e.key === null)) this.syncScrollback();
-    }, options);
-  }
-
-  syncScrollback() {
-    if (this.emulator && !this.copyWrites && !this.copyFlush) {
-      this.emulator.options.scrollback = scrollback(store.get(SCROLLBACK_KEY));
-      this.options.scrolled?.();
-    }
   }
 
   setFont(value) {
@@ -191,7 +181,6 @@ export class TouchTerminal {
     this.copyWrites = null;
     if (focus) this.options.stage.focus({ preventScroll: true });
     if (!chunks.length) {
-      this.syncScrollback();
       this.fit();
       return;
     }
@@ -202,7 +191,6 @@ export class TouchTerminal {
     this.renderOutput(last, () => {
       if (this.copyFlush === flush) {
         this.copyFlush = null;
-        this.syncScrollback();
         this.fit();
       }
       flush.onDone?.();
@@ -319,7 +307,7 @@ export class TouchTerminal {
     this.copyFlush = null;
     const copy = this.options.programCopy;
     const { term: emulator, fitter } = this.renderer.mountTerminal(this.screen, {
-      dimensions: size, scrollback: scrollback(store.get(SCROLLBACK_KEY)), size: this.font,
+      dimensions: size, scrollback: DEFAULT_SCROLLBACK, size: this.font,
       shippedFont, WebglAddon: this.renderer.WebglAddon, programCopy: copy && { live: () => this.emulator === emulator && copy.live(), copy: copy.copy },
     });
     this.fitter = fitter;

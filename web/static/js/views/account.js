@@ -1,5 +1,6 @@
 // The account: its menu under the name in the top bar, and its page (Account) where the display
 // name, the sign-in name and password are changed, each in the same kind of dialog.
+import { openSettings } from '../workspace/open.js';
 import { $app } from '../page-roots.js';
 import { h, svg } from '../dom.js';
 import { ICONS } from '../ui/controls.js';
@@ -31,7 +32,7 @@ export function accountMenu() {
       h('div', { class: 'menu-head' }, state.me.display, h('span', {}, t('account.signsInAs', { name: state.me.user }))),
       item(t('account.title'), () => navigate('account')),
       item(t('devices.title'), () => navigate('devices')),
-      item(t('prefs.title'), () => navigate('preferences')),
+      item(t('terminal.settings'), () => void openSettings()),
       state.me.admin && menuSeparator(),
       state.me.admin && h('div', { class: 'menu-label' }, t('menu.admin')),
       state.me.admin && item(t('members.title'), () => navigate('members')),

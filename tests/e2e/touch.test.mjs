@@ -507,20 +507,21 @@ async function phoneTaps(h, p) {
   await tapOn('back to My devices', `document.querySelector('.title-back')`);
   await p.until(`document.querySelectorAll('.list').length === 2`, 'phone: returned to My devices');
 
-  const sw = (label) => `[...document.querySelectorAll('.setting-row')].find((r) => r.textContent.includes(${lit(label)}))?.querySelector('.switch')`;
+  // The settings page in the workspace, opened from the account menu.
+  const sw = (label) => `[...document.querySelectorAll('#settings[open] .setting-row')].find((r) => r.textContent.includes(${lit(label)}))?.querySelector('.switch')`;
   await p.eval(`localStorage.setItem('deskway.autofull', '1'); window.__seen = []`);
   await tapOn('account name', `document.querySelector('.topbar .name-btn')`);
-  await tapOn('menu Preferences', btn('.menu-item', t('prefs.title')));
-  await p.until(`!!(${sw(t('devices.autofull'))})`, 'preferences');
+  await tapOn('menu Settings', btn('.menu-item', t('terminal.settings')));
+  await p.until(`!!(${sw(t('devices.autofull'))})`, 'the settings page');
   await scrollToControl(sw(t('devices.autofull')));
   await p.eval(`window.__seen = []`);
   const before = await p.eval(`({ y: scrollY, t: performance.timeOrigin })`);
   await tapOn('Full screen when taking control', sw(t('devices.autofull')));
   const after = await p.eval(`({ y: scrollY, t: performance.timeOrigin })`);
-  h.check('phone Preferences: Full screen when taking control switches off and is remembered', await p.eval(`${sw(t('devices.autofull'))}.getAttribute('aria-checked') === 'false' && localStorage.getItem('deskway.autofull') === '0'`));
-  h.check('phone Preferences: the switch does not reload the page, flash loading or jump', after.t === before.t && Math.abs(after.y - before.y) < 4 && !(await p.eval(`window.__seen.includes(${q('common.loading')})`)), `scroll ${before.y} -> ${after.y}, seen ${await p.eval(`window.__seen.join()`)}`);
+  h.check('phone settings: Full screen when taking control switches off and is remembered', await p.eval(`${sw(t('devices.autofull'))}.getAttribute('aria-checked') === 'false' && localStorage.getItem('deskway.autofull') === '0'`));
+  h.check('phone settings: the switch does not reload the page, flash loading or jump', after.t === before.t && Math.abs(after.y - before.y) < 4 && !(await p.eval(`window.__seen.includes(${q('common.loading')})`)), `scroll ${before.y} -> ${after.y}, seen ${await p.eval(`window.__seen.join()`)}`);
   await tapOn('Full screen when taking control, again', sw(t('devices.autofull')), push);
-  h.check('phone Preferences: and back on, even while the server sends an update', await p.eval(`${sw(t('devices.autofull'))}.getAttribute('aria-checked') === 'true' && localStorage.getItem('deskway.autofull') === '1'`));
+  h.check('phone settings: and back on, even while the server sends an update', await p.eval(`${sw(t('devices.autofull'))}.getAttribute('aria-checked') === 'true' && localStorage.getItem('deskway.autofull') === '1'`));
   await p.eval(`localStorage.setItem('deskway.autofull', '0')`);
 
   await tapOn('back to My devices', `document.querySelector('.title-back')`);

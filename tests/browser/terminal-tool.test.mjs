@@ -81,6 +81,9 @@ test('host and controller Shell components have the same effective styles in bot
       if (el.matches('#shortcuts .setting-row')) return '.setting-row[' + el.querySelector('button').dataset.shortcutAction + ']';
       if (el.matches('#shortcuts section') && el.querySelector('[data-shortcut-action=next_waiting]')) return 'section[next_waiting]';
       if (el.matches('.setting-row') && el.firstElementChild?.id) return '.setting-row[' + sharedId(el.firstElementChild.id) + ']';
+      // Settings sections by their heading: the controller's General holds what the host's Appearance does.
+      if (el.matches('#settings-fields > section > .list')) return 'div.list';
+      if (el.matches('#settings-fields > section')) return 'section[' + (el.querySelector('h3')?.dataset.i18n ?? '').replace('settings.general', 'terminal.settings_appearance') + ']';
       const id = sharedId(el.id);
       return el.localName + (id && !/\\d/.test(id) ? '#' + id : '') +
         [...el.classList].filter((cls) => !/^(entering|arriving)$/.test(cls)).sort().map((cls) => '.' + cls).join('') +
@@ -137,7 +140,10 @@ test('host and controller Shell components have the same effective styles in bot
   // The pane shell tag is dimmer when a computer tag precedes it.
   const allowed = [
     { element: /\/section\[next_waiting\]:\d+(?:\/div\.list:1(?:\/\.setting-row\[next_waiting\]:1)?)?$/, props: ['height', 'borderTopColor'], reason: 'the controller lists Find terminal first' },
-    { element: /#settings-fields[^/]*\/section:[12](?:\/div#settings-(?:appearance|shell)\.list:1)?$/, props: ['height'], reason: 'layout is a controller setting, confirming a close a host one' },
+    { element: /^#settings:0$/, props: ['backgroundColor', 'height'], reason: 'the controller shows the settings as a page over its tools' },
+    { element: /^#settings:0\/div\.dialog-content[^/]*(?:\/div#(?:settings-fields|shortcuts)[^/]*)?$/, props: ['height'], reason: 'the page is as tall as the workspace' },
+    { element: /#settings-fields[^/]*\/section\[[^\]]+\]:1(?:\/div\.list:1)?$/, props: ['height'], reason: 'General has the language and layout in the controller, Shell confirming a close on the host' },
+    { element: /\.setting-row\[theme-label\]:1$/, props: ['borderTopColor', 'height'], reason: 'the controller lists the language before the appearance' },
     { element: /\/\.shell-brand:\d+\b/, props: ['fontSize', 'lineHeight', 'letterSpacing'], reason: 'native caption text size' },
     { element: /^\.hbar.*(?:\.shell-brand|\.tab|#add|#gear)/, props: ['alignItems', 'backgroundColor', 'borderTopColor', 'borderTopLeftRadius',
       'borderTopStyle', 'borderTopWidth', 'boxShadow', 'color', 'display', 'gap', 'height', 'marginBottom', 'marginLeft',
@@ -795,7 +801,7 @@ test('installed mobile apps open the tool and computers in one window', { timeou
   const toolHome = visible(home + ' .terminal-portrait-row');
   const terminal = visible('[data-portrait-view="terminal"] .pane.focused .xterm');
   const backButton = '.terminal-portrait-home button[aria-label="My computers"]';
-  const windowSetting = '[aria-label="Open each computer in its own window"]';
+  const windowSetting = '#setting-windows-label';
   const historyIndex = async () => (await page.send('Page.getNavigationHistory')).result.currentIndex;
   const back = () => page.eval('history.back()');
   const openTool = async () => tap(page, await centre(page, '.tool-switch [data-tool=terminal]'));
@@ -813,10 +819,11 @@ test('installed mobile apps open the tool and computers in one window', { timeou
         const { openWindow } = await import('/js/windows.js');
         const { setView, state } = await import('/js/state.js');
         if (openWindow(state.devices[0])) throw new Error('the window preference took effect');
-        setView('preferences');
+        await (await import('/js/workspace/open.js')).openSettings();
       })()`);
-      assert.equal(await page.eval(visible(windowSetting)), false);
-      await page.eval("import('/js/state.js').then(({ setView }) => setView('list'))");
+      await page.until(`!!document.querySelector('#settings[open]')`, 'the settings page');
+      assert.equal(await page.eval(`!!document.querySelector('${windowSetting}')`), false, 'an installed phone app offers no windows');
+      await page.eval("document.querySelector('#settings').close(); import('/js/state.js').then(({ setView }) => setView('list'))");
       const from = await historyIndex();
       await openTool();
       await page.until(toolHome, 'tool home');
@@ -906,8 +913,8 @@ test('desktop installed apps still open separate windows', { timeout: 30000 }, a
   await page.eval(`(async () => {
     const { setView, state } = await import('/js/state.js');
     const { openWindow } = await import('/js/windows.js');
-    setView('preferences');
-    document.querySelector('[aria-label="Open each computer in its own window"]').click();
+    await (await import('/js/workspace/open.js')).openSettings();
+    document.querySelector('#setting-windows-label').parentElement.querySelector('[role=switch]').click();
     if (!openWindow(state.devices[0])) throw new Error('the window preference was ignored');
   })()`);
   assert.deepEqual(await page.eval('openedUrls'), [['?computer=first', 'deskway-computer:first']]);
@@ -1190,4 +1197,30 @@ test('paths the computer finds in a terminal become links to their preview or fo
   })()`);
   // Only what the computer found is a link, looked up once while it is remembered.
   assert.deepEqual(result, { links: [['./build/app.log', 5, 19]], asked: ['./build/app.log', '~/missing.txt'], opened: [['./build/app.log', 'file']] });
+});
+
+test('Settings is one page in the workspace: General, Desktop, the terminal and the shortcuts', { timeout: 60000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await loadTerminalTool();
+  await page.until(visible('.pane .xterm'), 'terminal');
+  await page.eval(`document.getElementById('gear').click()`);
+  await page.until(`!!document.querySelector('.terminal-tool[data-settings] #settings[open]')`, 'the settings page');
+  const page_ = await page.eval(`(() => {
+    const dialog = document.getElementById('settings'), box = dialog.getBoundingClientRect();
+    const bar = document.querySelector('.terminal-tool > .hbar').getBoundingClientRect();
+    return { modal: dialog.matches(':modal'), under: box.top >= bar.bottom - 1, wide: box.width === innerWidth,
+      sections: [...dialog.querySelectorAll('#settings-fields > section:not([hidden]) > h3')].map((title) => title.textContent),
+      general: [...dialog.querySelectorAll('#settings-fields > section:first-child .tip-text')].map((label) => label.textContent) };
+  })()`);
+  assert.deepEqual(page_, { modal: false, under: true, wide: true, sections: ['General', 'Desktop', 'Shell', 'Text and history', 'Sidebar'],
+    general: ['Language', 'Appearance', 'Layout'] });
+  // A Desktop switch keeps the store it always had.
+  await page.eval(`document.querySelector('#setting-sound-label').parentElement.querySelector('[role=switch]').click()`);
+  assert.equal(await page.eval(`localStorage.getItem('deskway.sound')`), '0');
+  // Back closes it, and the workspace stays.
+  await page.eval('history.back()');
+  await page.until(`!document.getElementById('settings').open && !document.querySelector('.terminal-tool[data-settings]')`, 'Back closes the settings');
+  assert.equal(await page.eval(`document.querySelector('.terminal-tool').dataset.tool`), 'terminal');
+  assert.deepEqual(page.errors, []);
 });

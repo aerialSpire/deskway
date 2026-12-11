@@ -541,7 +541,7 @@ test('copy mode keeps scrollback stable while returning output credit', { timeou
 });
 
 test('Remote terminal replay, selection and search', { timeout: 90000 }, async (t) => {
-  const { page, load, openPreferences, write, cell, exists, output, buffer, scrollRows, press, key, searchKey, mouseClick, tapElement, hold, run } = await sessionTerminal(t);
+  const { page, load, openOtherTab, write, cell, exists, output, buffer, scrollRows, press, key, searchKey, mouseClick, tapElement, hold, run } = await sessionTerminal(t);
 
   for (const [name, result, rotate] of [
     ['layout and waiting notice stay through replay until the latest output is revealed', 'complete', false],
@@ -849,21 +849,11 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     }
   });
 
-  await run('the 20,000-line default applies and Preferences in another tab updates an open terminal', async () => {
+  await run('the 20,000-line default applies', async () => {
     const expected = 20_000;
     assert.equal(await page.eval('fixture.term.options.scrollback'), expected);
     await write(scrollRows(expected + 100));
     assert.equal(await page.eval(`${buffer}.baseY`), expected);
-    const prefs = await openPreferences();
-    const label = q('terminal.scrollback');
-    const row = `[...document.querySelectorAll('.setting-row')].find((row) => row.firstElementChild.firstElementChild.textContent === ${label})`;
-    assert.equal(await prefs.eval(`(${row}).querySelector('button').textContent`), '20,000');
-    await prefs.eval(`(${row}).querySelector('button').click()`);
-    await prefs.eval(`Array.from((${row}).querySelectorAll('[role=menuitemradio]')).find((item) => item.textContent === '5,000').click()`);
-    await page.until('fixture.term.options.scrollback === 5000', 'storage event updates scrollback');
-    assert.equal(await page.eval(`${buffer}.baseY`), 5000);
-    await load();
-    assert.equal(await page.eval('fixture.term.options.scrollback'), 5000);
   });
 
   assert.deepEqual(page.errors, []);

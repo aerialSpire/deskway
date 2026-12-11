@@ -109,13 +109,13 @@ test('a build from signaling is staged, reload keeps the page, and a newer proto
   })()`);
   await page.until("!!document.querySelector('[data-page=list]')", 'signed in');
   await page.eval(`document.querySelector('.name-btn').click();
-    [...document.querySelectorAll('.menu-item')].find((item) => item.textContent === ${q('prefs.title')}).click();`);
-  await page.until("!!document.querySelector('[data-page=preferences]')", 'Preferences');
+    [...document.querySelectorAll('.menu-item')].find((item) => item.textContent === ${q('account.title')}).click();`);
+  await page.until("!!document.querySelector('[data-page=account]')", 'Account');
   const latest = await setBuild(1);
   const hello = (version, protocol) => `d.serverSays({ type: 'hello', version: ${protocol}, caps: [], build: ${lit(version)} })`;
   await page.eval(`(async () => {
     window.fixtureSession = await import(${lit('/v/' + first.version + '/js/state.js')});
-    fixtureSession.setCurrentSession({});
+    fixtureSession.setLiveDesktop({});
     const input = document.createElement('textarea');
     input.id = 'fixture-typing';
     document.body.append(input);
@@ -128,15 +128,15 @@ test('a build from signaling is staged, reload keeps the page, and a newer proto
   assert.equal(await page.eval(build(first.version)), true);
   await page.eval("document.querySelector('#fixture-typing').dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))");
   assert.equal(await page.eval("document.querySelector('#client-note').hidden"), true);
-  await page.eval('fixtureSession.setCurrentSession(null)');
+  await page.eval('fixtureSession.setLiveDesktop(null)');
   await page.until(`document.querySelector('#client-note:not([hidden]) button')?.textContent === ${q('update.now')}`, 'Update now');
   await page.eval("document.querySelector('#client-note button').click()");
-  await page.until(`${build(latest.version)} && !!document.querySelector('[data-page=preferences]')`, 'the update kept Preferences open');
+  await page.until(`${build(latest.version)} && !!document.querySelector('[data-page=account]')`, 'the update kept Account open');
 
   const forced = await setBuild(2);
   await page.v(hello(forced.version, PROTOCOL_VERSION + 1));
   await page.until(`document.querySelector('#client-progress[open] #client-progress-title')?.textContent === ${q('boot.updating')}`, 'forced update shows progress');
-  await page.until(`${build(forced.version)} && !!document.querySelector('[data-page=preferences]')`, 'the newer protocol reloads the same page');
+  await page.until(`${build(forced.version)} && !!document.querySelector('[data-page=account]')`, 'the newer protocol reloads the same page');
   await page.until(`caches.keys().then(keys => keys.filter(key => key.startsWith('deskway-client-')).join(',') === ${lit('deskway-client-' + forced.version)})`,
     'the worker retires the unused versions');
 });

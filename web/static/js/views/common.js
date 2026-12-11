@@ -304,17 +304,20 @@ function appearancePicker() {
   return { ...dropdown('appearance', button, items), items };
 }
 
+// The language this browser shows, saved; the page is drawn again in it, by its own `redraw` while it is still shown.
+export async function chooseLanguage(code, redraw) {
+  const view = state.view;
+  await finishClient().catch(() => {});
+  if (!await setLanguage(code, { save: true })) return;
+  if (state.view === view) redraw();
+  else render();
+}
+
 // Each language is listed in its own name. Pages with local state supply their own redraw.
 function languagePicker(redraw) {
   const now = currentLang();
   const button = h('button', { class: 'btn icon lang-btn', type: 'button', 'data-lang': now, 'aria-label': `${t('lang.label')}: ${t(`lang.${now}`)}` },
     svg(ICONS.globe));
-  const items = (item) => languageChoices(item, LANGS, now, (code) => t(`lang.${code}`), async (code) => {
-    const view = state.view;
-    await finishClient().catch(() => {});
-    if (!await setLanguage(code, { save: true })) return;
-    if (state.view === view) redraw();
-    else render();
-  });
+  const items = (item) => languageChoices(item, LANGS, now, (code) => t(`lang.${code}`), (code) => chooseLanguage(code, redraw));
   return { ...dropdown('lang', button, items), items };
 }

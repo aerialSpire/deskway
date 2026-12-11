@@ -23,7 +23,6 @@ import { FixtureTerminal } from './touch-terminal-double.mjs';
 import { socket } from '/js/net.js';
 import { renderList } from '/js/views/list.js';
 import { renderDetail } from '/js/views/detail.js';
-import { renderPreferences } from '/js/views/preferences.js';
 import { deskReply, terminalListChange } from './connection-fakes.mjs';
 
 const params = new URLSearchParams(location.search);
@@ -577,9 +576,9 @@ window.fixture = {
       + '└────────┘ done\r\n' + '\r\n'.repeat(this.term.rows));
     this.term.scrollToLine(history + 1);
   },
-  showPreferences() {
-    state.me = { display: 'Test account' };
-    renderPreferences();
+  async showAccount() {
+    state.me = { display: 'Test account', user: 'test' };
+    (await import('/js/views/account.js')).renderAccount();
   },
   visualViewportHeight(height) {
     if (height === null) delete visualViewport.height;

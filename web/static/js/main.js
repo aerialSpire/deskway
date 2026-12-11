@@ -15,7 +15,6 @@ import { captureSetupLink, showSetup } from './views/setup.js';
 import { renderList, onThumb } from './views/list.js';
 import { renderDetail } from './views/detail.js';
 import { renderDevices } from './views/devices.js';
-import { renderPreferences } from './views/preferences.js';
 import { renderAccount } from './views/account.js';
 import { renderMembers } from './views/members.js';
 import { renderRelays } from './views/relays.js';
@@ -77,7 +76,6 @@ for (const type of ['keydown', 'beforeinput', 'compositionstart', 'compositionen
 registerPage('list', renderList);
 registerPage('detail', renderDetail);
 registerPage('devices', renderDevices);
-registerPage('preferences', renderPreferences);
 registerPage('account', renderAccount);
 registerPage('members', renderMembers);
 registerPage('relays', renderRelays);

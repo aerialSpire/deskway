@@ -233,11 +233,11 @@ export const area = {
       }
 
       await L.eval(`document.querySelector('.topbar .name-btn').click()`);
-      await checkWords(L, lang, 'account menu', ['account.title', 'devices.title', 'prefs.title', 'menu.admin', 'members.title'].map((key) => tr(lang, key)));
+      await checkWords(L, lang, 'account menu', ['account.title', 'devices.title', 'terminal.settings', 'menu.admin', 'members.title'].map((key) => tr(lang, key)));
       await checkLayout(L, lang, 'account-menu');
       await L.eval(`document.querySelector('.topbar .name-btn').click()`);
 
-      const subpages = [['account', 'account.title'], ['members', 'members.title'], ['preferences', 'prefs.title'], ['mcp-approval', 'mcp.title']];
+      const subpages = [['account', 'account.title'], ['members', 'members.title'], ['mcp-approval', 'mcp.title']];
       if (!await L.v(`d.me().local_mode`)) subpages.push(['relays', 'relays.title']);
       for (const [view, key] of subpages) {
         if (view === 'aiclient') {
