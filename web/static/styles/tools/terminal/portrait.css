@@ -26,13 +26,12 @@
 .terminal-portrait-computer-title + :is(.list, .workspace-access) { margin-block-start: var(--portrait-name-gap); }
 .terminal-portrait-group[hidden] { display: none; }
 .terminal-portrait-computer-icon { display: flex; flex: none; }
-.terminal-portrait-computer-title h2 { margin: 0; font-size: var(--fs-subtitle); font-weight: 400; line-height: var(--lh-tight); overflow-wrap: anywhere; }
+.terminal-portrait-computer-title h2 { margin: 0; font-size: var(--fs-subtitle); font-weight: 400; line-height: var(--lh-tight); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A computer's state stands at the end of its name's line, centred on it. */
 .terminal-portrait-computer-title small {
   display: flex; align-items: center; gap: var(--s1); margin-inline-start: auto; color: var(--quiet); font-size: var(--fs-caption); line-height: var(--lh-tight); text-align: end;
 }
-.terminal-portrait-computer[data-state="blocked"] .terminal-portrait-computer-title { flex-wrap: wrap; }
-.terminal-portrait-computer[data-state="blocked"] .terminal-portrait-computer-title small { order: 1; flex-basis: 100%; }
+.terminal-portrait-computer-title small { min-width: 0; max-width: 55%; }
 .terminal-portrait-computer[data-state="offline"] .terminal-portrait-computer-title { color: var(--faint); }
 .terminal-portrait-computer-title .spinner { width: var(--s3); height: var(--s3); flex: none; }
 .terminal-portrait-group { color: var(--quiet); font-size: var(--fs-item); gap: 0; }

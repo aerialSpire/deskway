@@ -7,7 +7,7 @@ import { setAttr } from './dom-update.js';
 import { progressMark } from './progress.js';
 import { pressTip } from './tip.js';
 
-export const computerState = ({ state, reason, account }, { last_seen } = {}) => {
+export const computerState = ({ state, reason }, { last_seen } = {}) => {
   if (state === 'offline' && last_seen) return t('status.offlineSince', { ago: agoText(last_seen) });
   if (state === 'blocked') {
     const short = { old: 'update.required', auth: 'status.signInNeeded' }[reason];
@@ -17,13 +17,30 @@ export const computerState = ({ state, reason, account }, { last_seen } = {}) =>
   }
   return t({
     idle: 'status.idle', connecting: 'route.connecting', ready: 'route.connected',
-    reconnecting: 'route.reconnecting', offline: 'status.offline', locked: account ? 'workspace.locked' : 'detail.workspaceLocked', failed: 'common.retry',
+    reconnecting: 'route.reconnecting', offline: 'status.offline', locked: 'workspace.locked', failed: 'session.cantConnect',
   }[state]);
 };
 
 export const statusFor = (source, device) => source?.link(device.id)?.status ?? workspaceStatus({ device });
-export const statusSpinner = (label) => h('span', { class: 'link-spinner', title: label, role: 'img', 'aria-label': label }, spinner());
-export const statusMark = (status, device) => busy(status) ? statusSpinner(computerState(status, device)) : null;
+const statusSpinner = (label) => h('span', { class: 'link-spinner', title: label, role: 'img', 'aria-label': label }, spinner());
+
+const warning = ({ state }) => ['failed', 'blocked', 'locked'].includes(state);
+
+export function statusDot(status, active) {
+  if (warning(status)) return 'warn';
+  return ['ready', 'idle'].includes(status.state) ? active ? 'accent' : 'ok' : '';
+}
+
+// A list keeps one line for a signal or the words that stand in its place.
+export function rowState(computer) {
+  const { status } = computer;
+  const text = latencyText(status) || computerState(status, computer);
+  const key = [status.state, text, status.bars, status.stale, status.kept].join(' ');
+  return { text, key, off: status.state === 'offline', warn: warning(status),
+    node: () => latency(status, computer.id) ?? h('span', { class: 'side-state-text', title: text },
+      busy(status) ? statusSpinner(text) : null, h('span', {}, text)) };
+}
+
 // The state before a computer's words, one size in every state: its dot, or while it connects the turning ring a
 // working terminal's badge shows (progress.js), so the words after it never move as the state changes.
 export const stateMark = (status, device, dot) => busy(status)
@@ -82,7 +99,7 @@ export function linkMark() {
     const text = ready ? [status.route && t(`route.${status.route}`), latencyText(status), status.kept && t('workspace.keepConnected')]
       .filter(Boolean).join(' · ') || t('route.connected') : computerState(status, computer);
     kept.hidden = !(ready && status.kept);
-    const look = busy(status) ? 'busy' : ['failed', 'blocked', 'locked'].includes(status.state) ? 'warn'
+    const look = busy(status) ? 'busy' : warning(status) ? 'warn'
       : ready && !status.stale ? 'ok' : 'off';
     setAttr(el, 'data-look', look);
     setAttr(el, 'data-signal', look === 'ok' ? signalTone(status) : null);

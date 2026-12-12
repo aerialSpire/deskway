@@ -638,7 +638,6 @@
   "terminal.portrait.allStates": "所有状态",
   "terminal.portrait.actions": "终端操作",
   "terminal.portrait.switchTerminal": "切换终端",
-  "terminal.portrait.none": "没有终端",
   "terminal.portrait.noMatches": "没有匹配的终端",
   "terminal.portrait.overview": "终端总览",
   "terminal.portrait.openForPreview": "打开后显示画面",

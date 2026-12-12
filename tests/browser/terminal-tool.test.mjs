@@ -825,14 +825,14 @@ test('desktop installed apps still open separate windows', { timeout: 30000 }, a
   assert.equal(await page.eval('location.search'), '');
 });
 
-test('the sidebar explains the lock until the account arrives', { timeout: 30000 }, async (t) => {
+test('the sidebar keeps one lock label when the account arrives', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(900, 550, false);
   await loadTerminalTool();
   await page.until(visible('.pane.focused .xterm'), 'connected workspace');
   await page.eval("controllerShell.lock('first', null)");
   const shows = (key) => `document.querySelector(${lit(sidebarComputer('first') + ' .side-state')}).textContent === ${lit(WEB_TEXTS.en[key])}`;
-  await page.until(shows('detail.workspaceLocked'), 'lock reason in the sidebar');
+  await page.until(shows('workspace.locked'), 'lock reason in the sidebar');
   await page.eval("controllerShell.lock('first')");
   await page.until(shows('workspace.locked'), 'account available in the sidebar');
 });

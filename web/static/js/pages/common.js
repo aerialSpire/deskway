@@ -10,22 +10,17 @@ import { setLanguage, t } from '../core/i18n.js';
 import { CAPS, PROTOCOL_VERSION } from '../core/proto.js';
 import { state, backTo, render } from '../frames/app/state.js';
 import { aiNames, allAiNames } from '../ui/ai-names.js';
-import { computerState, latency, stateMark, statusFor } from '../ui/computer-status.js';
+import { computerState, latency, stateMark, statusDot, statusFor } from '../ui/computer-status.js';
 import { pageComputers } from '../session/computers.js';
 import { pendingPicture } from '../ui/waiting.js';
 
 export const needsComputerUpdate = (d) => d.version && d.version < PROTOCOL_VERSION;
 
-// Online is what matters about a computer; whether this page holds a link to it shows by the latency.
-const isOnline = ({ state }) => state === 'ready' || state === 'idle';
-
 export const statusOf = (d, status = statusFor(pageComputers, d)) => {
-  const online = isOnline(status);
-  const warn = ['failed', 'locked', 'blocked'].includes(status.state);
   const ai = aiUsing(d);
   const holder = holderText(d);
-  const text = [online ? t('status.online') : computerState(status, d), holder, ai].filter(Boolean).join(' · ');
-  return { text, dot: warn ? 'warn' : online ? (ai || holder ? 'accent' : 'ok') : '' };
+  const text = [computerState(status, d), holder, ai].filter(Boolean).join(' · ');
+  return { text, dot: statusDot(status, ai || holder) };
 };
 
 // This computer: the computer this browser runs on (here.js); null for any other.
@@ -73,10 +68,11 @@ export const statusLine = (d, onLabel) => {
   const line = h('div', { class: 'computer-status' });
   return bindComputerStatus(line, d, (status, { text, dot }) => {
     const roundTrip = latency(status, d.id);
+    const presence = onLabel ? computerState(status, d) : text;
     line.replaceChildren(h('div', { class: 'status' },
       stateMark(status, d, dot),
       // Its whole text in the shared tip when it is cut short; with AI clients, every one of their names too.
-      h('span', { class: 'presence tip-text', 'data-tip': allAiNames(aiSessions(d)) ? `${text} · ${allAiNames(aiSessions(d))}` : null }, text),
+      h('span', { class: 'presence tip-text', 'data-tip': allAiNames(aiSessions(d)) ? `${text} · ${allAiNames(aiSessions(d))}` : null }, presence),
       roundTrip,
       d.app ? h('span', { class: 'ver tip-text', 'data-tip': `v${d.app}` }, `v${d.app}`) : null));
     onLabel?.(text);

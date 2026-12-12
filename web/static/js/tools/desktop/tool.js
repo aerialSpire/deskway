@@ -4,7 +4,7 @@ import { h, svg } from '../../core/dom.js';
 import { computerIcon, ICONS } from '../../ui/controls.js';
 import { currentLang, t } from '../../core/i18n.js';
 import { state, updateWatch } from '../../frames/app/state.js';
-import { computerState } from '../../ui/computer-status.js';
+import { rowState } from '../../ui/computer-status.js';
 import { noDesktop, thumbFor } from '../../pages/common.js';
 import { orderedDisplays, rememberDisplay } from './displays.js';
 import { toolName } from '../../frames/workspace/tools.js';
@@ -31,15 +31,16 @@ export function desktopTool({ source, area, root, go, changed, problem: linkProb
   function drawWall() {
     const computers = source.computers.filter(({ id }) => filter.shows(id)).map((host) => {
       const d = device(host.id);
-      const off = !d.online ? computerState(host.status, host) : noDesktop(d) ? t('thumb.noDesktop') : '';
-      return { d, off, screens: off ? [] : orderedDisplays(d.displays) };
+      const status = rowState(host);
+      const off = status.off || noDesktop(d);
+      return { d, status, off, screens: off ? [] : orderedDisplays(d.displays) };
     });
-    const key = JSON.stringify([currentLang(), computers.map(({ d, off, screens }) => [d.id, d.name, d.os, off, screens])]);
+    const key = JSON.stringify([currentLang(), computers.map(({ d, status, off, screens }) => [status.key, d.id, d.name, d.os, off, screens])]);
     if (key === drawn) return;
     drawn = key;
     // A computer without screens to show keeps its place with the card the home page shows it with.
-    wall.replaceChildren(...computers.map(({ d, off, screens }) => h('section', { 'data-computer': d.id, 'data-off': off ? '' : null },
-      h('h3', { class: 'tool-page-heading' }, svg(computerIcon(d)), h('bdi', {}, d.name), off && h('small', {}, off)),
+    wall.replaceChildren(...computers.map(({ d, status, off, screens }) => h('section', { 'data-computer': d.id, 'data-off': off ? '' : null },
+      h('h3', { class: 'tool-page-heading' }, svg(computerIcon(d)), h('bdi', {}, d.name), h('small', {}, noDesktop(d) ? t('thumb.noDesktop') : status.node())),
       h('div', { class: 'screens' }, screens.length ? screens.map((screen, i) => screenCard(d, screen, i, screens.length === 1))
         : h('div', { class: 'card' }, h('div', { class: 'thumb' }, thumbFor(d)))))));
   }

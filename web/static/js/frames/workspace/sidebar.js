@@ -5,27 +5,16 @@
 // action(computer) → { icon, label, run }. One action at most on a row; everything else is in its menu. A row with
 // drop(dropped) takes files dragged onto it (session/folder-upload.js reads them).
 import { h, svg } from '../../core/dom.js';
-import { agoText, t } from '../../core/i18n.js';
+import { t } from '../../core/i18n.js';
 import { computerIcon, iconButton, ICONS } from '../../ui/controls.js';
 import { keyedViews, setAttr, setText, syncChildren } from '../../ui/dom-update.js';
 import { rowMenu } from '../../ui/terminal/shell/sidebar.js';
 import { iconOf, terminalAppIcon, terminalNumber, terminalTitle } from '../../ui/terminal/shell/card.js';
-import { busy } from '../../session/workspace-state.js';
-import { computerState, latency, latencyText, statusSpinner } from '../../ui/computer-status.js';
+import { rowState } from '../../ui/computer-status.js';
 import { findTargets } from './find.js';
 import { carriesFiles, dropped } from '../../session/folder-upload.js';
 import { dropdown } from '../../ui/menu.js';
 import { computerChoices, portraitMenu } from './list-filter.js';
-
-// The state at the end of a computer's row: one thing at a time, and the same words everywhere (the sidebar, Files'
-// drives).
-export function rowState(computer) {
-  const { status, last_seen } = computer;
-  if (status.state === 'ready') return { node: () => latency(status, computer.id), text: latencyText(status), key: `ready ${status.bars} ${status.rtt} ${status.stale} ${status.kept}` };
-  const text = status.state === 'offline' && last_seen ? agoText(last_seen) : computerState(status, computer);
-  return { text, key: `${status.state} ${text}`, off: status.state === 'offline', warn: ['blocked', 'locked', 'failed'].includes(status.state),
-    node: () => h('span', { class: 'side-state-text' }, busy(status) ? statusSpinner(text) : null, h('span', {}, text)) };
-}
 
 // One row of the sidebar: an icon, a name and a state that gives way to the actions under the pointer.
 function sideRow(id) {

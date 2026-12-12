@@ -3,7 +3,7 @@ import { h, svg } from '../../core/dom.js';
 import { cell, tableColumns } from '../../ui/columns.js';
 import { computerIcon, ICONS } from '../../ui/controls.js';
 import { currentLang, fmtSize, numberText, t } from '../../core/i18n.js';
-import { computerState } from '../../ui/computer-status.js';
+import { rowState } from '../../ui/computer-status.js';
 import { busy } from '../../session/workspace-state.js';
 import { usageBar, usageLevel } from '../../ui/vitals.js';
 import { toolNotice } from '../../frames/workspace/notice.js';
@@ -13,7 +13,6 @@ import { displayName } from '../../models/file-listing.js';
 import { singleView } from '../../frames/workspace/view-frame.js';
 import { listFilter } from '../../frames/workspace/list-filter.js';
 import { pendingPicture } from '../../ui/waiting.js';
-import { rowState } from '../../frames/workspace/sidebar.js';
 
 export function filesTool({ source, area, files, go, problem, changed, isPortrait, computerName }) {
   // The drives are one table, a computer's folders one view: each one card (view-frame.js).
@@ -45,7 +44,7 @@ export function filesTool({ source, area, files, go, problem, changed, isPortrai
 
   function drawDrives() {
     const computers = source.computers.filter(({ id }) => (chosen ? id === chosen : filter.shows(id))).map((computer) => {
-      const off = computer.status.state === 'ready' ? '' : computerState(computer.status, computer);
+      const off = computer.status.state !== 'ready';
       const coming = busy(computer.status) || (!off && !access(computer.id)?.files.places);
       const by = value[sort.by], turn = sort.direction === 'asc' ? 1 : -1;
       const drives = off ? [] : placesOf(computer.id).filter(({ kind }) => kind === 'drive')
@@ -55,7 +54,7 @@ export function filesTool({ source, area, files, go, problem, changed, isPortrai
     const key = JSON.stringify([currentLang(), computers.map(({ computer, off, coming, drives }) => [computer.id, computer.name, computer.os, off, coming, drives, rowState(computer).key])]);
     if (key === drawn) return;
     drawn = key;
-    // Each computer's heading says how it is reached, as its row in the sidebar does (frames/workspace/sidebar.js). One
+    // Each computer's heading says how it is reached, as its row in the sidebar does (ui/computer-status.js). One
     // that is away keeps one row saying its drives come once it is reached; one still coming, that they are on the way
     // (ui/waiting.js, an item's value not there yet): its place in the table never changes.
     body.replaceChildren(...computers.map(({ computer, off, coming, drives }) => h('section', { 'data-computer': computer.id, 'data-off': off && !coming ? '' : null },

@@ -7,6 +7,7 @@ import { iconOf, terminalAppIcon, terminalTitle } from '../../ui/terminal/shell/
 import { signedOut } from '../../core/net.js';
 import { setAi } from '../../core/ai-grants.js';
 import { state } from '../../frames/app/state.js';
+import { rowState, statusFor } from '../../ui/computer-status.js';
 import { aiControl } from '../../pages/ai-control.js';
 import { addAiClientRow } from '../../pages/ai-client.js';
 import { aiSessions } from '../../pages/common.js';
@@ -67,11 +68,11 @@ export function aiTool({ source, area, go, openTerminal, openDesktop }) {
   }
 
   function drawPermissions() {
-    const list = devices();
-    const key = JSON.stringify([currentLang(), list.map(({ id, name, online, tools, ai }) => [id, name, online, tools?.length, ai?.state, ai?.admin])]);
+    const list = devices().map((d) => ({ ...d, status: statusFor(source, d) }));
+    const key = JSON.stringify([currentLang(), list.map(({ id, name, online, tools, ai, status }) => [status, id, name, online, tools?.length, ai?.state, ai?.admin])]);
     if (key === drawnPermissions) return;
     drawnPermissions = key;
-    permissions.replaceChildren(h('h3', { class: 'form-heading' }, t('ai.permissions')), ...list.map((d) => aiControl(d)), h('div', { class: 'list' }, addAiClientRow('ai.addSub')));
+    permissions.replaceChildren(h('h3', { class: 'form-heading' }, t('ai.permissions')), ...list.map((d) => aiControl(d, rowState(d).node())), h('div', { class: 'list' }, addAiClientRow('ai.addSub')));
   }
 
   function refresh() {

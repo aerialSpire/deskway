@@ -10,7 +10,7 @@ import { chooseOne } from '../../../ui/choice-dialog.js';
 import { WorkspaceAccessCard } from '../../../ui/terminal/workspace-access.js';
 import { dropdown, menuSeparator } from '../../../ui/menu.js';
 import { holdToOpen } from '../../../ui/hold-menu.js';
-import { computerState, latency, statusMark } from '../../../ui/computer-status.js';
+import { rowState } from '../../../ui/computer-status.js';
 import { portraitSections } from './model.js';
 import { button } from '../../../ui/terminal/portrait/controls.js';
 import { computerChoices, portraitMenu } from '../../../frames/workspace/list-filter.js';
@@ -133,12 +133,10 @@ export function portraitHome({ source, folded, save, select, start, rowActions, 
     let kind;
     return { el, update({ host, sections: groups, empty }) {
       const state = host.status.state;
-      const text = state !== 'ready' ? computerState(host.status, host) : empty ? t('terminal.portrait.none') : '';
       const glyph = computerIcon(host);
       if (kind !== glyph) { icon.replaceChildren(svg(glyph)); kind = glyph; }
       setText(name, host.name);
-      const link = source.link(id);
-      status.replaceChildren(statusMark(host.status, host) ?? latency(host.status, host.id) ?? (state === 'failed' ? '' : text));
+      status.replaceChildren(rowState(host).node());
       retry.hidden = state !== 'failed';
       setAttr(el, 'data-state', state);
       card.show(state === 'locked' ? host.status : null, state === 'locked');

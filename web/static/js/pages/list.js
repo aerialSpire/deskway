@@ -3,11 +3,10 @@ import { $app } from '../core/page-roots.js';
 import { h } from '../core/dom.js';
 import { iconButton, emptyState, ICONS } from '../ui/controls.js';
 import { holdToOpen } from '../ui/hold-menu.js';
-import { agoText, t } from '../core/i18n.js';
+import { t } from '../core/i18n.js';
 import { state, navigate } from '../frames/app/state.js';
 import { allAiNames } from '../ui/ai-names.js';
-import { aiSessions, aiUsing, bindComputerStatus, holderText, thumbFor, thumbPlaceholder, pageHead, hereTag } from './common.js';
-import { computerState, latency, stateMark, statusFor } from '../ui/computer-status.js';
+import { aiSessions, aiUsing, statusLine, holderText, thumbFor, thumbPlaceholder, pageHead, hereTag } from './common.js';
 import { cardTool, openWorkspace } from '../frames/workspace/open.js';
 import { toolName } from '../frames/workspace/tools.js';
 import { pageComputers } from '../session/computers.js';
@@ -56,16 +55,15 @@ function card(d) {
         h('div', { class: 'card-name' },
           name, hereTag(d)),
         tool(ICONS.terminal, 'terminal.label', 'terminal'), tool(ICONS.folder, 'files.label', 'files'), menu.el),
-      cardStatus(d, (status) => name.setAttribute('aria-label', t('list.card', { name: d.name, status }))),
+      statusLine(d, (status) => name.setAttribute('aria-label', t('list.card', { name: d.name, status }))),
       vitalsBars(d)));
   holdToOpen(el, menu);
   return el;
 }
 
-// What it needs or who is at it, over the picture's lower edge. Without a picture its words stand in the picture's place.
+// Who is at it, over the picture's lower edge. Without a picture its words stand in the picture's place.
 function pictureLine(d) {
-  const status = statusFor(pageComputers, d);
-  const text = ['locked', 'blocked'].includes(status.state) ? computerState(status, d) : holderText(d) || aiUsing(d);
+  const text = holderText(d) || aiUsing(d);
   return text ? h('div', { class: 'thumb-line' }, h('span', {}, text)) : null;
 }
 
@@ -78,22 +76,6 @@ function alertIcon(d, open) {
   icon.update(program, tone);
   return h('button', { class: 'thumb-alert', type: 'button', title: terminalTitle(row), 'aria-label': `${terminalTitle(row)}: ${d.name}`,
     onclick: () => open('terminal', row.wire) }, icon.el);
-}
-
-function cardStatus(d, onLabel) {
-  const line = h('div', { class: 'computer-status' });
-  return bindComputerStatus(line, d, (status, { text, dot }) => {
-    const roundTrip = latency(status, d.id);
-    const since = !d.online && d.last_seen ? h('span', {}, ` ${agoText(d.last_seen)}`) : null;
-    const word = t(d.online ? 'status.online' : 'status.offline');
-    line.replaceChildren(h('div', { class: 'status' },
-      stateMark(status, d, dot),
-      // The word takes a dot after it only before a reading or a time; the kept mark alone follows it plainly.
-      h('span', { class: 'presence' }, roundTrip?.querySelector('.signal') || since ? h('span', { class: 'presence-word' }, `${word} ·`) : word, since),
-      roundTrip,
-      d.app ? h('span', { class: 'ver tip-text', 'data-tip': `v${d.app}` }, `v${d.app}`) : null));
-    onLabel(text);
-  });
 }
 
 // A thumbnail from the server: into the list's cards and the detail page's display tiles.
