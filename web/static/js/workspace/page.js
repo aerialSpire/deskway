@@ -42,14 +42,16 @@ import { terminalFiles } from '../terminals/files.js';
 import { terminalSettings } from '../terminals/settings.js';
 import { terminalInput } from '../terminals/input.js';
 import { portraitPages } from '../terminals/portrait/page.js';
+import { barBack, pageBar } from '../ui/page-bar.js';
 
 let mounted;
 registerPage('terminals', drawWorkspace, () => mounted?.leave());
 const reserved = /^(?:Ctrl\+(?:Tab|Digit[0-9]|Equal|Minus|Shift\+(?:Tab|Key[ABCTW]|PageUp|PageDown))|Meta\+(?:Digit[0-9]|Key[DTW]|Equal|Minus|Comma)|Shift\+Meta\+(?:BracketLeft|BracketRight|Key[DW])|Alt\+(?:ArrowLeft|ArrowRight|F4|Meta\+KeyW))$/;
 
-// The one settings page, from the account menu: the workspace with its settings open.
-export function showSettings() {
-  if (mounted && !mounted.signal.aborted) document.getElementById('gear')?.click();
+// The one settings page, from the account menu: the workspace with its settings open. Opened from a page outside the
+// workspace (`home`), closing them goes back there.
+export function showSettings(home = false) {
+  if (mounted && !mounted.signal.aborted) mounted.showSettings(home);
 }
 
 export function closeWorkspace() {
@@ -133,22 +135,32 @@ function workspacePage({ account, source, move }) {
   // A language chosen in the settings: the workspace is built again in it, with the settings open.
   const settings = terminalSettings({ source, layout: toolLayout, selectLayout: layout.select,
     relanguage: (code) => chooseLanguage(code, () => {
+      const home = settingsPage.home;
       closeWorkspace();
-      void openWorkspace().then(showSettings);
+      void openWorkspace().then(() => showSettings(home));
     }) });
   shellView({ bar: titleBar, afterTabs: dragSpace, afterSettings: caption,
     settingsRows: settings.rows, settingsWarnings: { before: settings.warnings }, root });
   $('gear').before(landscapeSwitch);
-  $('settings').addEventListener('close', () => root.removeAttribute('data-settings'), { signal });
+  $('settings').addEventListener('close', () => {
+    root.removeAttribute('data-settings');
+    portrait.refresh();
+    if (settingsPage.home) leaveForHome();
+    settingsPage.home = false;
+  }, { signal });
+  // In portrait the settings are a page like the others, with the same bar: the way back and their name.
+  $('settings').prepend(pageBar({ class: 'settings-page-bar', leading: barBack(() => $('settings').close()), title: t('terminal.settings') }));
   const getComputer = (id) => source.computers.find((computer) => computer.id === id);
-  const layer = workspaceLayer({ root, signal });
+  const layer = workspaceLayer({ root, signal, changed: () => portrait.refresh() });
   // The settings are one page over the tools, below the bar: the terminal settings dialog, shown in place.
   const settingsPage = {
+    home: false,
     show() {
       const dialog = $('settings');
       dialog.style.setProperty('--settings-top', `${belowBars(root)}px`);
       if (!dialog.open) dialog.show();
       root.toggleAttribute('data-settings', true);
+      portrait.refresh();
     },
     close() {
       const dialog = $('settings');
@@ -169,7 +181,7 @@ function workspacePage({ account, source, move }) {
   const portraitTop = portraitBar({ back: () => { if (!toolBack()) leaveForHome(); }, select: (tool) => go({ type: 'tool', tool }) });
   root.append(portraitTop.el);
   const portrait = portraitPages({ root, source, files, getWorkspace: () => workspace, tools: terminalTools,
-    input, isPortrait, layoutSwitch: portraitSwitch, folded, save, close: leaveForHome, rowActions: { view: viewItems, end: endItem }, rename, signal });
+    input, isPortrait, covered: () => place.tool !== 'terminal' || !!layer.view || root.hasAttribute('data-settings'), layoutSwitch: portraitSwitch, folded, save, close: leaveForHome, rowActions: { view: viewItems, end: endItem }, rename, signal });
   input.button.classList.add('terminal-tool-keyboard');
   const toolMiddle = h('div', { class: 'tool-middle' }), toolActions = h('div', { class: 'tool-actions' });
   const connection = connectionStatus({ link: (id) => source.link(id), signal });
@@ -464,6 +476,8 @@ function workspacePage({ account, source, move }) {
     ai: aiTool({ source, area: areas.ai, go, openTerminal, openDesktop: desktopInLayer }),
     files: filesTool({ source, area: areas.files, files, go, problem, isPortrait, computerName: (id) => getComputer(id)?.name ?? '', changed: () => { drawBar(); workspace.refresh(); } }),
   };
+  const filesAccess = new WorkspaceAccessCard({ id: 'files-tool', unlock: (password) => source.link(selection()).unlock(password) });
+  areas.files.append(filesAccess.el);
 
   // Every move goes through here: the place changes, is kept, and the page follows it.
   function go(next) {
@@ -498,7 +512,7 @@ function workspacePage({ account, source, move }) {
   function toolBack() {
     if (!isPortrait() || place.tool === 'terminal') return false;
     if (root.querySelector('.menu:not([hidden])')) { closeDropdown(); return true; }
-    if (selection() === null) return false;
+    if (selection() === null) { leaveForHome(); return false; }
     go({ type: 'all' });
     return true;
   }
@@ -541,6 +555,10 @@ function workspacePage({ account, source, move }) {
   function refresh() {
     if (source.loaded) go({ type: 'computers', ids: source.computers.map(({ id }) => id) });
     workspace.refresh();
+    // A locked computer asks for its password over its files, as over its terminals.
+    const shownLink = place.tool === 'files' && selection() !== null ? source.link(selection()) : undefined;
+    const filesLocked = shownLink?.status.state === 'locked';
+    filesAccess.show(filesLocked ? shownLink.status : null, filesLocked);
     files.refresh();
     portrait.refresh();
     picker.refresh();
@@ -604,15 +622,21 @@ function workspacePage({ account, source, move }) {
   windowControlsOverlay.addEventListener('change', () => { titleStyle(); workspace.relabel(); }, { signal });
   window.addEventListener('pagehide', () => workspace.checkpoint(), { signal });
 
-  // Over the desktop the tool stays alive, hidden in the document: its parts look each other up by id.
-  return { signal, move: go, leave() {
+  // Over the desktop the tool stays alive, hidden in the document: its parts look each other up by id. The page's
+  // Shell look (shell-view on the body) goes and comes back with it, so the pages shown meanwhile keep their own.
+  return { signal, move: go, showSettings(home) {
+    settingsPage.home = home;
+    $('gear').click();
+  }, leave() {
     tools[place.tool]?.hide();
     files.pause();
     root.hidden = true;
+    document.body.classList.remove('shell-view');
     document.body.append(root);
   }, attach() {
     if (root.parentElement === $app) return;
     root.hidden = false;
+    document.body.classList.add('shell-view');
     $app.replaceChildren(root);
     leaving = false;
     pushGuard();
@@ -628,6 +652,7 @@ function workspacePage({ account, source, move }) {
     for (const tool of Object.values(tools)) tool.destroy();
     workspace.destroy();
     emptyAccess.destroy();
+    filesAccess.destroy();
     files.destroy();
     root.remove();
     document.body.classList.remove('shell-view');

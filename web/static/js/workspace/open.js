@@ -29,8 +29,9 @@ export function closeWorkspace() { page?.closeWorkspace(); }
 
 // The one settings page: the workspace, with its settings open.
 export async function openSettings() {
+  const home = state.view !== 'terminals';
   await openWorkspace();
-  page?.showSettings();
+  page?.showSettings(home);
 }
 
 const toolOf = (view) => ['terminal', 'files'].includes(view) ? view : 'desktop';

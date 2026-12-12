@@ -798,7 +798,8 @@ test('installed mobile apps open the tool and computers in one window', { timeou
   }` });
   const list = '[data-page="list"]';
   const home = '.terminal-tool[data-portrait-view="home"]';
-  const toolHome = visible(home + ' .terminal-portrait-row');
+  // Shown, not only present: a workspace left for My computers stays hidden in the document.
+  const toolHome = `!!document.querySelector(${lit(home + ' .terminal-portrait-row')})?.getClientRects().length`;
   const terminal = visible('[data-portrait-view="terminal"] .pane.focused .xterm');
   const backButton = '.terminal-portrait-home button[aria-label="My computers"]';
   const windowSetting = '#setting-windows-label';
@@ -823,7 +824,9 @@ test('installed mobile apps open the tool and computers in one window', { timeou
       })()`);
       await page.until(`!!document.querySelector('#settings[open]')`, 'the settings page');
       assert.equal(await page.eval(`!!document.querySelector('${windowSetting}')`), false, 'an installed phone app offers no windows');
-      await page.eval("document.querySelector('#settings').close(); import('/js/state.js').then(({ setView }) => setView('list'))");
+      // Opened from My computers, closing the settings goes back there.
+      await page.eval("document.querySelector('#settings').close()");
+      await page.until(`${visible(list)} && history.state?.view === 'list'`, 'My computers after the settings');
       const from = await historyIndex();
       await openTool();
       await page.until(toolHome, 'tool home');
@@ -1081,6 +1084,10 @@ test('Open on computer shows the computer\'s desktop in the layer, and Go to tak
   assert.equal(await page.clickText('.menu:not([hidden]) .menu-item', 'Open on computer', { exact: true }), true);
   await page.until(`document.querySelector('.workspace-layer:not([hidden])')?.dataset.kind === 'desktop' && !!document.querySelector('.workspace-layer .session')`, 'the desktop in the layer');
   assert.deepEqual(await page.eval('[...document.querySelectorAll(".workspace-layer .layer-title > *")].map((part) => part.textContent)'), ['Workstation', 'Desktop']);
+  // The desktop stays inside the layer, under its bar.
+  assert.equal(await page.eval(`(() => { const body = document.querySelector('.workspace-layer .layer-body').getBoundingClientRect();
+    const desk = document.querySelector('.workspace-layer .session').getBoundingClientRect();
+    return desk.top >= body.top && desk.left >= body.left && desk.right <= body.right && desk.bottom <= body.bottom; })()`), true);
   assert.equal(await page.eval(`controllerShell.events.some(([id, m]) => id === 'first' && m.t === 'open_default')`), true);
   assert.equal(await page.eval(`document.querySelector('.terminal-tool').dataset.tool`), 'files', 'Files stays under it');
   await page.eval(`document.querySelector('.workspace-layer .layer-go').click()`);
@@ -1222,5 +1229,21 @@ test('Settings is one page in the workspace: General, Desktop, the terminal and 
   await page.eval('history.back()');
   await page.until(`!document.getElementById('settings').open && !document.querySelector('.terminal-tool[data-settings]')`, 'Back closes the settings');
   assert.equal(await page.eval(`document.querySelector('.terminal-tool').dataset.tool`), 'terminal');
+  assert.deepEqual(page.errors, []);
+});
+
+test('a locked computer asks for its password over its files, as over its terminals', { timeout: 60000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await loadTerminalTool();
+  await page.until(visible('.pane .xterm'), 'terminal');
+  await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'second' }))`);
+  await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'files'`, 'Files on build-box');
+  await page.eval('controllerShell.lock("second")');
+  const card = '[data-tool-area=files] > .workspace-access:not([hidden])';
+  await page.until(visible(card + ' input'), 'the password over the files');
+  await page.eval(`const field = document.querySelector('${card} input'); field.value = 'fixture'; field.form.requestSubmit()`);
+  await page.until(`!document.querySelector('${card}')`, 'unlocked');
+  assert.equal(await page.eval('controllerShell.events.filter(([, m]) => m.t === "workspace-unlock").map(([pc]) => pc).join()'), 'second');
   assert.deepEqual(page.errors, []);
 });

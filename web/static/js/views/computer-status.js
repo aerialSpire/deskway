@@ -41,6 +41,6 @@ export function drawLinkStatus(el, device, retry) {
   if (el.textContent === text && el.dataset.computer === device?.id) return;
   if (device) el.dataset.computer = device.id;
   else delete el.dataset.computer;
-  el.replaceChildren(busy(status ?? {}) ? spinner() : null,
+  el.replaceChildren(...busy(status ?? {}) ? [spinner()] : [],
     status?.state === 'failed' && retry ? h('button', { class: 'btn text compact', onclick: retry }, text) : text);
 }

@@ -79,8 +79,8 @@ html[data-own-launch] #own-launch {
   padding: var(--overlay-y) max(var(--s2), calc(var(--caption-end) + var(--s2)))
     var(--caption-tail) calc(var(--overlay-x) + var(--s3));
 }
-:is(.caption-drag, .terminal-tool[data-layout="portrait"][data-tab-style="window"] :is(.page-bar, .layer-bar)) { -webkit-app-region: drag; app-region: drag; }
-:is(.caption-drag, .terminal-tool[data-layout="portrait"][data-tab-style="window"] :is(.page-bar, .layer-bar)) :is(button, input, .dropdown, .tab-rail, [role="menu"]) {
+:is(.caption-drag, .terminal-tool[data-layout="portrait"][data-tab-style="window"] .page-bar) { -webkit-app-region: drag; app-region: drag; }
+:is(.caption-drag, .terminal-tool[data-layout="portrait"][data-tab-style="window"] .page-bar) :is(button, input, .dropdown, .tab-rail, [role="menu"]) {
   -webkit-app-region: no-drag; app-region: no-drag;
 }
 .caption-space, .caption-divider, .shell-caption-line { display: none; }
@@ -1023,12 +1023,24 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
 :where(:root:not([data-touch])) .tool-switch > button:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .tool-switch > button[aria-pressed="true"] { border-color: var(--line-strong); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-card); }
 .tool-switch .dot { position: absolute; inset-block-start: calc(var(--s1) / 2); inset-inline-end: calc(var(--s1) / 2); width: 5px; height: 5px; }
+/* My computers on a portrait screen used with a finger: the full size. It stays beside the brand, where it does not
+   move when the bar folds its other buttons into the menu. */
+@media (orientation: portrait) and (pointer: coarse) {
+  .page-head .tool-switch { height: var(--h-control); padding: calc(var(--s1) - 1px); }
+  .page-head .tool-switch > button { width: calc(var(--h-control) - 4px); }
+  .page-head .tool-switch > button > svg { width: calc(var(--s4) + 2px); height: calc(var(--s4) + 2px); }
+  .page-head .tool-switch .dot { inset-block-start: 7px; inset-inline-end: 8px; width: 6px; height: 6px; }
+}
 /* ---- The workspace's tools stand where the terminals do ---- */
 .terminal-tool:not([data-tool="terminal"]) .hbar > :is(.tab-rail, #add, #tab-picker) { display: none; }
 .terminal-tool[data-tool="terminal"] .hbar > :is(.tool-middle, .tool-actions) { display: none; }
 .tool-area { position: relative; flex: 1; min-width: 0; min-height: 0; background: var(--ground); }
 .tool-slot { position: absolute; inset: 0; }
-.tool-area .session { position: absolute; inset: 0; padding: 0; }
+/* A locked computer's password over what its tool shows. */
+.tool-area > .workspace-access { z-index: 3; background: var(--ground); }
+/* A desktop in the Desktop tool or in the layer: inside its place, never the whole window. */
+.layer-desktop { position: relative; }
+:is(.tool-area, .layer-desktop) .session { position: absolute; inset: 0; padding: 0; }
 .tool-page { position: absolute; inset: 0; overflow: auto; padding: var(--s4) var(--s5) var(--s6); }
 .tool-page > section + section { margin-block-start: var(--s5); }
 .tool-page > [data-off] { opacity: .6; }
@@ -1152,6 +1164,8 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
 .drive-used > span:last-child { flex: none; width: 4ch; text-align: end; }
 /* The files tool fills its place; its path and actions stand in the bar. */
 .tool-area .files-surface { width: 100%; height: 100%; margin: 0; border-radius: 0; }
+/* In portrait the folder lies on the page, as the drives do. */
+.terminal-tool[data-layout="portrait"] .tool-area .files-surface { background: var(--ground); }
 .tool-middle .files-path { --btn-fs: var(--fs-small); }
 .terminal-tool:has(#group-sidebar:not(.sidebar-compact, [hidden])) :is(.workspace-lead + .dropdown, .tool-middle .files-places, .tool-middle .files-places + span) { display: none; }
 .terminal-tool .workspace-lead + .dropdown + .tool-middle { margin-inline-start: 0; }
@@ -1166,7 +1180,9 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
 
 /* ---- Portrait: one bar for a tool, the desktop's strip for the hand ---- */
 .workspace-portrait-bar { display: none; }
-.terminal-tool[data-layout="portrait"]:not([data-tool="terminal"]) > .workspace-portrait-bar { order: -1; display: flex; flex: none; padding-block-start: env(safe-area-inset-top); }
+.terminal-tool[data-layout="portrait"]:not([data-tool="terminal"]) > .workspace-portrait-bar {
+  order: -1; display: flex; flex: none; padding-block-start: env(safe-area-inset-top); background: var(--ground);
+}
 .terminal-tool[data-layout="portrait"]:not([data-tool="terminal"]) > :is(.terminal-portrait-home, .terminal-portrait-overview, .terminal-portrait-title, .toolbar-tab) { display: none !important; }
 .terminal-tool[data-layout="portrait"]:not([data-tool="terminal"]) { display: flex; flex-direction: column; }
 .workspace-portrait-title { display: grid; min-width: 0; line-height: var(--lh-tight); }
@@ -1186,8 +1202,8 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
   padding: var(--s1) var(--s3) calc(var(--s1) + env(safe-area-inset-bottom)); background: var(--frame);
 }
 .desktop-strip > div { display: flex; gap: var(--s1); }
-.terminal-tool[data-layout="portrait"] .tool-area .session { display: flex; flex-direction: column; }
-.terminal-tool[data-layout="portrait"] .tool-area .session > .stage { position: relative; flex: 1; min-height: 0; }
+.terminal-tool[data-layout="portrait"] :is(.tool-area, .layer-desktop) .session { display: flex; flex-direction: column; }
+.terminal-tool[data-layout="portrait"] :is(.tool-area, .layer-desktop) .session > .stage { position: relative; flex: 1; min-height: 0; }
 .terminal-tool[data-layout="portrait"] .tool-page { padding: var(--s3); }
 .terminal-tool[data-layout="portrait"] .screens { grid-template-columns: minmax(0, 1fr); }
 /* Narrow drive tables say a drive in two lines: its name and bar, then its space. */
@@ -1205,6 +1221,15 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
   margin: 0; border-radius: 0; box-shadow: none; background: var(--ground);
 }
 .terminal-tool[data-settings] #settings .settings-columns > * { max-height: none; }
+/* In portrait they are a page like the others: the whole screen, under the same page bar in place of the dialog's head. */
+#settings > .settings-page-bar { display: none; }
+.terminal-tool[data-layout="portrait"][data-settings] #settings {
+  inset: 0; z-index: 35; gap: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.terminal-tool[data-layout="portrait"][data-settings] #settings > .settings-page-bar { display: flex; }
+.terminal-tool[data-layout="portrait"][data-settings] #settings > .dialog-head { display: none; }
+.terminal-tool[data-layout="portrait"][data-settings] #settings > :is(.dialog-content, .dialog-actions) { padding-inline: var(--s4); }
+.terminal-tool[data-layout="portrait"][data-settings] #settings > .dialog-actions { padding-block: var(--s3); }
 
 /* ---- The layer: a tool's view over the tool in use (workspace/layer.js) ---- */
 .workspace-layer {
@@ -1214,15 +1239,15 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
 }
 .workspace-layer[hidden] { display: none; }
 .workspace-layer:focus { outline: none; }
-.layer-bar {
+.layer-bar:not(.page-bar) {
   flex: none; display: flex; align-items: center; gap: var(--s2); height: calc(var(--h-compact) + 2 * var(--s1));
   padding-inline: var(--s3) var(--s1); border-block-end: 1px solid var(--line); cursor: move; touch-action: none; user-select: none;
 }
 .layer-icon { flex: none; display: flex; color: var(--quiet); }
 .layer-icon > svg { width: var(--s4); height: var(--s4); }
-.layer-title { flex: 1; display: flex; align-items: baseline; gap: var(--s2); min-width: 0; font-size: var(--fs-small); }
-.layer-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.layer-place { flex: 0 10 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--quiet); }
+.layer-bar:not(.page-bar) .layer-title { flex: 1; display: flex; align-items: baseline; gap: var(--s2); min-width: 0; font-size: var(--fs-small); }
+.layer-bar:not(.page-bar) .layer-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.layer-bar:not(.page-bar) .layer-place { flex: 0 10 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--quiet); }
 .layer-body { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-end-start-radius: inherit; border-end-end-radius: inherit; }
 .layer-body > * { flex: 1; min-height: 0; }
 /* Dragged, the view keeps its size until the drag ends. */
@@ -1244,11 +1269,11 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
   inset: 0; width: auto; height: auto; border: 0; border-radius: 0; box-shadow: none;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
-.terminal-tool[data-layout="portrait"][data-tab-style="window"] .layer-bar {
-  min-height: calc(var(--caption-height) + var(--caption-tail)); margin-block-start: var(--overlay-y);
-  padding-inline: calc(var(--overlay-x) + var(--s2)) calc(var(--caption-end) + var(--s1));
-}
-.terminal-tool[data-layout="portrait"] .layer-bar { cursor: default; }
+.layer-bar.page-bar { flex: none; }
+.layer-bar.page-bar .layer-title { flex: 1; }
+.layer-bar.page-bar :is(.layer-name, .layer-place) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layer-bar.page-bar > :is(.layer-icon, .layer-go + .btn) { display: none; }
+.layer-bar:not(.page-bar) > .layer-back { display: none; }
 .terminal-tool[data-layout="portrait"] .layer-edge { display: none; }
 
 /* ---- Pointers, one rule set for the client (the Host's windows keep design.css's own) ----

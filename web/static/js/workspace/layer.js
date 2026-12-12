@@ -3,9 +3,10 @@
 // link, moved here while it is open, never a second connection. Its bar: the view's icon, name and place, Go to (that
 // tool, at the same place) and close. A press outside closes it, except while its view holds a press; so does Back.
 // Esc closes a view that gives Esc no other meaning. Moved by its bar, resized at its edges and corners, a double click
-// on the bar fills the workspace and back; the size is remembered by kind. Portrait gives it the whole screen.
+// on the bar fills the workspace and back; the size is remembered by kind. Portrait gives it the whole screen as a page:
+// the page bar, with the way back in place of the icon and close.
 //
-// Public surface: workspaceLayer({ root, signal }) → { open(view), close(), describe({ name, place }), layout(),
+// Public surface: workspaceLayer({ root, signal, changed }) → { open(view), close(), describe({ name, place }), layout(),
 // get view }. A view: { kind, icon, name, place, content, goTo, closed?, holds?, escapes?, resized?, focus? }; opened, the
 // keyboard is in it: its own focus(), or the layer.
 import { h, svg } from '../dom.js';
@@ -13,6 +14,7 @@ import { iconButton, ICONS } from '../ui/controls.js';
 import { t } from '../i18n.js';
 import { store } from '../env.js';
 import { setText } from '../ui/dom-update.js';
+import { barBack } from '../ui/page-bar.js';
 import { dragDivider } from '../ui/split-divider.js';
 import { belowBars } from './below-bars.js';
 import { toolName } from './lead.js';
@@ -23,12 +25,15 @@ const sizeKey = (kind) => `deskway.layer.${kind}`;
 // What stands outside the layer yet belongs to it: its menus, questions and tips.
 const OWN = '.menu, .dialog, [popover], .tip-card, .text-tip';
 
-export function workspaceLayer({ root, signal }) {
+// `changed()` follows its opening and closing.
+export function workspaceLayer({ root, signal, changed }) {
   const icon = h('span', { class: 'layer-icon', 'aria-hidden': 'true' });
-  const name = h('bdi', { class: 'layer-name' }), place = h('span', { class: 'layer-place' });
+  const name = h('bdi', { class: 'layer-name' }), place = h('small', { class: 'layer-place' });
   const goTo = iconButton(ICONS.forward, { size: 'compact', class: 'layer-go', 'data-keyboard-focus': true, onclick: () => go() });
   const close = iconButton(ICONS.close, { size: 'compact', 'data-keyboard-focus': true, onclick: () => shut() });
-  const bar = h('header', { class: 'layer-bar' }, icon, h('span', { class: 'layer-title' }, name, place), goTo, close);
+  const back = barBack(() => shut(), { class: 'title-back layer-back' });
+  const title = h('span', { class: 'layer-title' }, name, place);
+  const bar = h('header', { class: 'layer-bar' }, back, icon, title, goTo, close);
   const body = h('div', { class: 'layer-body' });
   const edges = EDGES.map((edge) => h('div', { class: 'layer-edge', 'data-edge': edge, 'aria-hidden': 'true' }));
   // It takes the focus itself, so a press on its bar keeps the keyboard in it.
@@ -115,11 +120,21 @@ export function workspaceLayer({ root, signal }) {
     closed?.();
     if (focus && returnTo?.isConnected) returnTo.focus({ preventScroll: true });
     returnTo = undefined;
+    changed?.();
     return true;
+  }
+
+  // In portrait its bar is the page bar of the other pages.
+  function dress() {
+    const page = root.dataset.layout === 'portrait';
+    bar.classList.toggle('page-bar', page);
+    title.classList.toggle('page-bar-title', page);
+    title.classList.toggle('workspace-portrait-title', page);
   }
 
   // The window or the bars changed: the layer stays inside.
   function layout() {
+    dress();
     if (!view) return;
     rect = kept(rect, area());
     draw();
@@ -153,10 +168,12 @@ export function workspaceLayer({ root, signal }) {
       try { size = JSON.parse(store.get(sizeKey(view.kind)) ?? 'null') ?? undefined; } catch { size = undefined; }
       rect = placed(size, area());
       unfilled = undefined;
+      dress();
       draw();
       el.hidden = false;
       if (view.focus) view.focus();
       else el.focus({ preventScroll: true });
+      changed?.();
     },
     close: () => shut(),
     describe,

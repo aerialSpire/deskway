@@ -174,7 +174,10 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   await page.until(visible(view('terminal') + ' .pane.focused .xterm'), 'settings switch opens the focused terminal in portrait');
   assert.equal(await page.eval('document.querySelector("#layout-label-value").textContent'), 'Portrait');
   assert.equal(await page.eval('document.querySelector(".pane.focused .xterm") === window.liveTerminal'), true);
-  assert.equal(await page.eval('document.querySelector(".compose-box:not([hidden]) textarea").value'), draft);
+  // The settings stand over the terminal: its keyboard waits under them, the draft kept.
+  assert.equal(await page.eval(visible('.compose-box:not([hidden])')), false);
+  await page.eval('document.querySelector("#settings").close()');
+  await page.until('document.querySelector(".compose-box:not([hidden]) textarea")?.value === ' + lit(draft), 'the draft back with the terminal');
   assert.equal(await page.eval('controllerShell.admissions'), admissions);
   assert.equal(await page.eval(opens), reopened);
 
@@ -557,4 +560,71 @@ test('portrait keeps group folding and shows terminal and computer states', { ti
   await page.eval('controllerShell.online("second", false); controllerShell.theme("dark");');
   await page.until(visible('.pane.focused[data-away] .emulator'), 'lost connection keeps the last screen');
   await capture(page, 'portrait-reconnecting-dark');
+});
+
+// Every way out of a page comes back to where it began, and leaves the page around it as it was: My computers in two
+// columns without the workspace's look, one Back from a tool showing all computers, a layer as a page with its own way
+// back and its desktop inside it, and the terminal's keyboard only over the terminal.
+test('portrait comes back from Settings, the tools and the layer to where it began', { timeout: 90000 }, async (t) => {
+  const { page, loadControllerWindows } = await launch(t);
+  await page.metrics(390, 844, true, 2);
+  await loadControllerWindows();
+  const list = visible('[data-page="list"]');
+  const home = `(${list}) && !document.body.classList.contains('shell-view')
+    && getComputedStyle(document.querySelector('[data-page="list"] .grid')).gridTemplateColumns.split(' ').length === 2
+    && document.documentElement.scrollWidth === innerWidth`;
+  assert.equal(await page.eval(home), true, 'My computers in two columns');
+  // The tools stand still while the bar folds what does not fit into its menu (measured in the brand's own face).
+  const tools = `document.fonts.ready.then(() => JSON.stringify(document.querySelector('.page-head .tool-switch').getBoundingClientRect()))`;
+  const first = await page.eval(tools);
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  assert.equal(await page.eval(tools), first, 'the tools do not move');
+  // Settings from My computers: a page under the page bar, and Back or its own way back returns there.
+  for (const leave of ['history.back()', 'document.querySelector("#settings .settings-page-bar .title-back").click()']) {
+    await page.eval(`import('/js/workspace/open.js').then((m) => m.openSettings())`);
+    await page.until(`!!document.querySelector('#settings[open] .settings-page-bar .title-back')?.getClientRects().length
+      && document.querySelector('#settings').getBoundingClientRect().top === 0`, 'the settings page over the whole screen');
+    await page.eval(leave);
+    await page.until(home, 'My computers as it was after ' + leave);
+  }
+  // A tool showing all computers: one Back.
+  await activate(page, '.tool-switch [data-tool=files]');
+  await page.until(visible('.workspace-portrait-bar'), 'Files');
+  await page.eval('history.back()');
+  await page.until(home, 'My computers after Files');
+
+  // Over the terminal: the keyboard bar only while the terminal is in sight.
+  await activate(page, '.tool-switch [data-tool=terminal]');
+  assert.equal(await page.clickText('.terminal-portrait-row .list-row', 'Build'), true);
+  await page.until(visible('.pane.focused .xterm'), 'the terminal');
+  const keyboard = `!!document.querySelector('.keypad')?.getClientRects().length && !document.querySelector('.keypad').hidden`;
+  await page.until(keyboard, 'the keyboard bar under the terminal');
+  assert.equal(await page.eval(`document.querySelector('.tool-link-status').textContent`), '', 'nothing said while connected');
+  await activate(page, '.terminal-tool > .toolbar-tab').catch(() => {});
+  await activate(page, '.terminal-portrait-title [aria-label="Terminal actions"]');
+  await page.clickText('.terminal-portrait-title .menu-item', 'View files');
+  const layerPage = `(() => { const bar = document.querySelector('.workspace-layer:not([hidden]) > .layer-bar.page-bar');
+    return !!bar && bar.querySelector('.layer-back').getClientRects().length === 1 && bar.getBoundingClientRect().top === 0; })()`;
+  await page.until(`${layerPage} && !!document.querySelector('.workspace-layer .files-surface')`, 'files as a page');
+  assert.equal(await page.eval(keyboard), false, 'no keyboard bar over the files');
+  await page.eval(`document.querySelector('.workspace-layer .layer-back').click()`);
+  await page.until(`document.querySelector('.workspace-layer').hidden && ${keyboard}`, 'the terminal and its keyboard again');
+  await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: 'files' }))`);
+  await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'files' && !(${keyboard})`, 'Files without the keyboard bar');
+  // A desktop in the layer stays inside it, under its bar.
+  await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first' }))`);
+  const readme = `[...document.querySelectorAll('[data-tool-area=files] .files-row')].find((row) => row.textContent.includes('README.md'))`;
+  await page.until(`!!(${readme})`, 'the folder');
+  await page.eval(`(${readme}).querySelector('.more').click()`);
+  assert.equal(await page.clickText('.menu:not([hidden]) .menu-item', 'Open on computer', { exact: true }), true);
+  await page.until(`${layerPage} && !!document.querySelector('.workspace-layer .session')`, 'the desktop as a page');
+  assert.equal(await page.eval(`document.querySelector('.workspace-layer .session').getBoundingClientRect().top
+    >= document.querySelector('.workspace-layer .layer-bar').getBoundingClientRect().bottom`), true, 'the desktop under the bar');
+  await page.eval('history.back()');
+  await page.until(`document.querySelector('.workspace-layer').hidden && !!(${readme})`, 'Back to the folder');
+  await page.eval('history.back()');
+  await page.until(`document.querySelector('.workspace-portrait-bar small')?.textContent === 'All computers'`, 'then all computers');
+  await page.eval('history.back()');
+  await page.until(home, 'and My computers');
+  assert.deepEqual(page.errors, []);
 });

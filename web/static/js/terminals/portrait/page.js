@@ -15,7 +15,8 @@ import { portraitOverview } from '../../ui/terminal/portrait/overview.js';
 
 const RECENT_TERMINALS = 4;
 
-export function portraitPages({ root, source, files, getWorkspace, input, isPortrait, layoutSwitch, folded, save, close, rowActions, rename, tools, signal }) {
+// `covered()`: something stands over the terminals (another tool, the layer, the settings), so the keyboard is not theirs.
+export function portraitPages({ root, source, files, getWorkspace, input, isPortrait, covered, layoutSwitch, folded, save, close, rowActions, rename, tools, signal }) {
   let page = 'home';
   let focused, row, recent = [];
   let trimScheduled = false;
@@ -107,7 +108,7 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
       menu.refresh();
       if (entered) bar.show();
     } else switcher.close();
-    const active = !files.openPanel && (!portrait || terminal);
+    const active = !covered() && (!portrait || terminal);
     input.focus(focused, { active });
   }
 
