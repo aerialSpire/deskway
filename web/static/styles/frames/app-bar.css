@@ -28,23 +28,20 @@
 .app-bar-capsule { display: none; }
 [data-layout="portrait"] .app-bar :is(.tool-switch, .app-bar-slot) { display: none; }
 [data-layout="portrait"] .app-bar-capsule { display: block; }
-/* Portrait's bar has the language where landscape's has Scan to open, and the appearance where it has the layout switch;
-   they go in the same order as room runs out. */
-.app-bar .dropdown:has(> :is(.app-bar-language, .app-bar-theme)) { display: none; }
-[data-layout="portrait"] .app-bar .dropdown:has(> :is(.app-bar-language, .app-bar-theme)) { display: block; }
-[data-layout="portrait"] .app-bar :is(.app-bar-scan, .app-bar-layout) { display: none; }
-/* Signed out there are no tools, no layout and no settings. */
-.app-bar:not([data-signed-in]) :is(.tool-switch, .app-bar-capsule, .app-bar-layout, .app-bar-settings) { display: none; }
-/* As room runs out the end's icons go, settings first, then the layout switch, then Scan to open (the menu holds
-   them all), then the word, and last the four tools fold into the capsule. The icons and the mark have one width in every language, so the tiers are exact. */
+/* Signed out there are no tools and no settings; the account's own globe then holds the language. */
+.app-bar:not([data-signed-in]) :is(.tool-switch, .app-bar-capsule, .app-bar-settings) { display: none; }
+.app-bar:not([data-signed-in]) .dropdown:has(> .app-bar-language) { display: none; }
+/* As room runs out the end's icons go, in every layout alike: settings first, then the appearance, then the language
+   (the menu holds them all), then the word, and last the four tools fold into the capsule. The icons and the mark have
+   one width in every language, so the tiers are exact. */
 @container app-bar (max-width: 560px) {
   .app-bar-settings { display: none; }
 }
 @container app-bar (max-width: 520px) {
-  .app-bar-layout { display: none; }
+  .app-bar .dropdown:has(> .app-bar-theme) { display: none; }
 }
 @container app-bar (max-width: 480px) {
-  .app-bar-scan { display: none; }
+  .app-bar .dropdown:has(> .app-bar-language) { display: none; }
 }
 @container app-bar (max-width: 440px) {
   .app-bar-word { display: none; }
@@ -59,10 +56,10 @@
   .app-bar-settings { display: none; }
 }
 @container app-bar-portrait (max-width: 320px) {
-  [data-layout="portrait"] .app-bar .dropdown:has(> .app-bar-theme) { display: none; }
+  .app-bar .dropdown:has(> .app-bar-theme) { display: none; }
 }
 @container app-bar-portrait (max-width: 280px) {
-  [data-layout="portrait"] .app-bar .dropdown:has(> .app-bar-language) { display: none; }
+  .app-bar .dropdown:has(> .app-bar-language) { display: none; }
 }
 @container app-bar-portrait (max-width: 240px) {
   .app-bar-word { display: none; }

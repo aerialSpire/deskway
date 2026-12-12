@@ -47,13 +47,14 @@ const { setLanguage } = await import('../../web/static/js/core/i18n.js');
 const { state } = await import('../../web/static/js/frames/app/state.js');
 const { showLogin } = await import('../../web/static/js/pages/login.js');
 const { renderList } = await import('../../web/static/js/pages/list.js');
+const { scanOpenDialog } = await import('../../web/static/js/pages/scan-open.js');
 
 const english = JSON.parse(readFileSync(new URL('../../web/static/i18n/en.json', import.meta.url), 'utf8'));
 
-// The app bar's end (frames/app/app-bar.js): Scan to open first, then the layout switch, the settings and the menu, on
-// signed-out and signed-in pages alike (styles hide what a signed-out page has no use for). Portrait's language and
-// appearance menus follow the two they stand in for.
-test('Scan to open comes first at the app bar\'s end on signed-out and signed-in pages', async (t) => {
+// The app bar's end (frames/app/app-bar.js), in every layout: the language, the appearance, the settings and the menu,
+// on signed-out and signed-in pages alike (styles hide what a signed-out page has no use for). Scan to open is in the
+// menu; it shows the address to open, the local guide's in local mode.
+test('the app bar\'s end holds the language, the appearance and the settings, and Scan to open shows the address', async (t) => {
   let refreshed;
   const fetch = t.mock.method(globalThis, 'fetch', async (path) =>
     Response.json(path === '/api/me' ? refreshed : english));
@@ -71,15 +72,14 @@ test('Scan to open comes first at the app bar\'s end on signed-out and signed-in
     state.me = me?.local_guide_url ? { ...me, local_guide_url: 'http://192.168.2.2:18498/' } : me;
     draw();
     const end = barRoot.firstElementChild.children.find((el) => el.className === 'app-bar-end');
-    const [scan, language, layout, theme, settings, menu] = end.childNodes;
-    assert.equal(scan.tagName, 'button');
-    assert.equal(scan.getAttribute('aria-label'), english['scanOpen.title']);
-    assert.deepEqual([scan, layout, settings].map((el) => el.className.split(' ').at(-1)), ['app-bar-scan', 'app-bar-layout', 'app-bar-settings']);
+    const [language, theme, settings, menu] = end.childNodes;
     assert.deepEqual([language, theme].map((el) => el.firstElementChild.className.split(' ').at(-1)), ['app-bar-language', 'app-bar-theme']);
+    assert.equal(settings.className.split(' ').at(-1), 'app-bar-settings');
     assert.equal(menu.firstElementChild.className.split(' ').at(-1), 'app-bar-account');
 
+    // Scan to open, as the account menu opens it.
     const calls = fetch.mock.callCount();
-    dispatch(scan, 'click');
+    void scanOpenDialog(state.me);
     await new Promise(setImmediate);
     assert.equal(fetch.mock.callCount(), calls + Number(!!me));
     if (me) assert.deepEqual(fetch.mock.calls[calls].arguments, ['/api/me', { cache: 'no-store' }]);

@@ -14,8 +14,10 @@ export const area = {
     const expectedURL = local ? guide : new URL('/', url).href;
     const mode = local ? 'local' : 'public';
     const title = words('scanOpen.title', {}, { lang });
-    const scan = `.app-bar .app-bar-scan[aria-label=${lit(title)}]`;
-    await page.eval(`document.querySelector(${lit(scan)}).click()`);
+    // Scan to open is in the account menu at the app bar's end.
+    await page.eval(`document.querySelector('.app-bar-account').click()`);
+    await page.until(`[...document.querySelectorAll('.menu:popover-open .menu-item')].some((item) => item.textContent === ${lit(title)})`, 'the account menu');
+    await page.eval(`[...document.querySelectorAll('.menu:popover-open .menu-item')].find((item) => item.textContent === ${lit(title)}).click()`);
     await page.until("!!document.querySelector('.qr-addr .copyable-code')", 'the scan dialog address');
     const shown = await page.eval(`({
       url: document.querySelector('.qr-addr .copyable-code').textContent,

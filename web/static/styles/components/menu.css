@@ -10,7 +10,10 @@
   overflow-wrap: anywhere;
   padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-menu);
 }
-.menu.point-menu { position: fixed; inset: auto; margin: 0; overflow: auto; }
+/* Every menu in the top layer stands where it is placed (ui/menu.js), beside what opened it: none of the browser's
+   centring of a popover. */
+.menu[popover] { position: fixed; inset: auto; margin: 0; }
+.menu.point-menu { overflow: auto; }
 /* One layout for every item (ui/menu.js): its icon in a column the whole menu keeps, its words, what it says on the
    right, its check last. Words that take two lines keep the item's margins. */
 .menu-item {
@@ -50,7 +53,7 @@
 @supports (-moz-appearance: none) {
   :is(.menu, .dialog, .connection-details) { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 }
-.menu-scroll[popover] { position: fixed; inset: auto; margin: 0; color: var(--ink); }
+.menu-scroll[popover] { color: var(--ink); }
 .menu-trigger { width: 100%; justify-content: space-between; text-align: start; --btn-pad: var(--s2); }
 .menu-trigger > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .menu-scroll.compact { font-size: var(--fs-small); }

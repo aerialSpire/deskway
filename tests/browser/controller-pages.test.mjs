@@ -414,3 +414,19 @@ test('device, member and relay rows keep one height', { timeout: 60000 }, async 
     assert.equal(new Set(cards).size, 1, `AI permissions at ${width}: ${cards}`);
   }
 });
+
+// A signal on a computer's card stands above the card's own press (the card opens on a press anywhere else).
+test('a signal on a card takes its own press', { timeout: 60000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await page.metrics(1280, 900);
+  await load({ lang: 'en' });
+  await page.eval(`fixture.showDevices(${lit([{ ...devices[0], id: 'signal-card' }])})`);
+  await page.until(`!!document.querySelector('.card .computer-status .status')`, 'a card');
+  const hit = await page.eval(`import('/js/ui/computer-status.js').then(({ latency }) => {
+    const signal = latency({ state: 'ready', rtt: 20, bars: 4 }, 'signal-card');
+    document.querySelector('.card .computer-status .status').append(signal);
+    const r = signal.getBoundingClientRect();
+    return signal.contains(document.elementFromPoint(r.left + 4, r.top + r.height / 2));
+  })`);
+  assert.equal(hit, true);
+});

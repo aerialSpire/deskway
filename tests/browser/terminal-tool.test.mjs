@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { click, keyboardOf } from '../browser-input.mjs';
 import { centre, hover, LANGS, lit, tap, WEB_TEXTS } from '../e2e/harness.mjs';
-import { launch, overlay, capture, activate, pressSidebar, sidebarComputer, visible, emulateTitleBar, insets } from './harness.mjs';
+import { launch, overlay, capture, activate, pressSidebar, sidebarComputer, visible, emulateTitleBar, insets, fromAccountMenu } from './harness.mjs';
 
 async function titleTextCentres(page, selectors) {
   await page.eval('document.fonts.ready.then(() => true)');
@@ -560,7 +560,7 @@ test('the home page opens the terminals in place, its capsule fitting portrait',
   await activate(page, '.app-bar-brand');
   await page.until(visible('[data-page="list"]'), 'the brand goes home');
   await page.metrics(390, 844, true);
-  await activate(page, '.app-bar-layout');
+  assert.ok(await fromAccountMenu(page, 'Switch to portrait layout'));
   assert.equal(await page.eval('document.documentElement.scrollWidth'), 390);
   // Portrait: the four tools behind one capsule, and the bar keeps its own buttons.
   const shown = (selector) => `!!document.querySelector(${lit(selector)})?.getClientRects().length`;
@@ -1333,36 +1333,45 @@ test('a terminal is the same item in every sidebar, its group actions only where
   assert.deepEqual(await menuOf('Build'), byStatus, 'the same ⋯ as by status');
 });
 
-// Every signal is one control (ui/computer-status.js latency): pressed while the computer has a WebRTC connection it
-// opens the live connection panel beside it, otherwise it says the round trip last known. Landscape lists the computers
-// beside the view, so the bar shows no signal of its own while that list is open; under the pointer a computer's row
-// keeps its signal and only its round trip gives way to the actions.
-test('a signal pressed opens the live connection panel, or says its round trip when not live', { timeout: 90000 }, async (t) => {
+// Every signal is one control (ui/computer-status.js latency), pressed for itself wherever it stands: a real pointer on
+// any signal in sight, in both layouts and every tool, opens the live connection panel while the computer has a WebRTC
+// connection, and otherwise says the round trip. Landscape lists the computers beside the view, so the bar shows no
+// signal of its own; under the pointer a computer's row keeps its signal, still pressable.
+test('every signal in sight answers a real press, in both layouts and every tool', { timeout: 180000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
-  await page.metrics(1280, 800, false, 1);
-  await loadTerminalTool('en');
-  const signal = `[...document.querySelectorAll('#group-sidebar .side-row .lat')].find((el) => el.getClientRects().length)`;
-  await page.until(`!!(${signal})`, "a computer's signal in the sidebar");
-  assert.equal(await page.eval(`!!document.querySelector('.app-bar .connection-slot')?.getClientRects().length`), false, 'no signal in the bar beside the list');
-  const row = `(${signal}).closest('.side-row')`;
-  const box = await page.eval(`(() => { const r = (${row}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
-  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box[0], y: box[1] });
-  assert.deepEqual(await page.eval(`(() => { const lat = ${signal}, row = lat.closest('.side-row');
-    return [getComputedStyle(row.querySelector('.side-state')).visibility, lat.getBoundingClientRect().width > 0 && !(lat.closest('.side-row').querySelector('.side-actions')?.contains(document.elementFromPoint(lat.getBoundingClientRect().left + 2, lat.getBoundingClientRect().top + lat.getBoundingClientRect().height / 2))),
-      !!row.querySelector('.side-actions button:not([hidden])')?.getClientRects().length]; })()`), ['visible', true, true], 'the signal stays beside the actions');
-  await page.eval(`(${signal}).click()`);
-  await page.until(`!!document.querySelector('.connection-panel:popover-open .connection-details')`, 'the live connection panel');
-  await page.eval(`(${signal}).click()`);
-  await page.until(`!document.querySelector('.connection-panel')`, 'pressed again it closes');
-  // Not live: the round trip last known, in a tip by the signal.
-  const said = await page.eval(`import('/js/ui/computer-status.js').then(({ latency }) => {
-    const el = latency({ state: 'ready', stale: true, rtt: 42, bars: 4 }, 'first');
-    document.body.append(el); el.click();
-    return document.querySelector('.text-tip[role=status]:not([hidden])')?.textContent;
-  })`);
-  assert.ok(said?.includes('42 ms'), `the round trip said: ${said}`);
-  assert.equal(await page.eval(`!!document.querySelector('.connection-panel')`), false, 'no live panel without a live connection');
+  const signals = () => page.eval(`JSON.stringify([...document.querySelectorAll('.lat')].filter((el) => el.getClientRects().length)
+    .map((el) => { const r = el.getBoundingClientRect(); return [r.left + Math.min(6, r.width / 2), r.top + r.height / 2]; }))`).then(JSON.parse);
+  const pointer = (type, [x, y]) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
+  const answered = `!!document.querySelector('.connection-panel .connection-details') || !!document.querySelector('.text-tip[role=status]:not([hidden])')`;
+  for (const [width, height, touch, portrait] of [[1280, 800, false, false], [390, 844, true, true]]) {
+    await page.metrics(width, height, touch, 1);
+    await loadTerminalTool('en', { portrait });
+    if (!portrait) assert.equal(await page.eval(`!!document.querySelector('.app-bar .connection-slot')?.getClientRects().length`), false, 'no signal in the landscape bar');
+    let pressed = 0;
+    for (const tool of ['terminal', 'desktop', 'files', 'ai']) {
+      await page.eval(`import('/js/frames/workspace/open.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: '${tool}' }))`);
+      await settleFrames(page);
+      for (let i = 0; i < (await signals()).length; i++) {
+        // The pointer comes over the row first, as a person's does: its actions show, its signal stays.
+        const before = (await signals())[i];
+        await pointer('mouseMoved', before);
+        await settleFrames(page);
+        const at = (await signals())[i];
+        assert.ok(at, `${tool} signal ${i} stays under the pointer`);
+        await pointer('mouseMoved', at);
+        await pointer('mousePressed', at);
+        await pointer('mouseReleased', at);
+        await page.until(answered, `${portrait ? 'portrait' : 'landscape'} ${tool} signal ${i} answers`);
+        await page.eval(`import('/js/frames/app/connection-panel.js').then(({ closeConnection }) => closeConnection())`);
+        await page.eval(`document.querySelector('.text-tip[role=status]')?.setAttribute('hidden', '')`);
+        pressed++;
+      }
+    }
+    assert.ok(pressed > 0, 'some signals were pressed');
+  }
 });
+
+const settleFrames = (page) => page.eval('new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
 
 // All computers in the sidebar carries the computers' filter, the same choice as a portrait title area's: one computer
 // or all, marked while one is chosen. Folded, the sidebar's chips show no terminal's ⋯ over All computers.

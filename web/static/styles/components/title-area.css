@@ -7,6 +7,8 @@
    scrolls, its title a step smaller and a line under it (frames/app/frame.js stickTitle). A tool's stands above its
    list and does the same once the list scrolls. Its ground reaches the window's sides, covering what scrolls under. */
 .heading { margin-top: var(--heading-top, var(--title-top)); }
+/* The page keeps its place while the title changes size: no scroll anchoring moves it. */
+:root, #app > .page { overflow-anchor: none; }
 .page > .heading { position: sticky; z-index: 22; top: var(--app-bar-height, 0px); background: var(--view-ground);
   box-shadow: var(--shadow-ground-band); clip-path: inset(0 -100vmax); }
 [data-window="caption"] .page > .heading { top: 0; }
@@ -54,6 +56,7 @@
 .heading-end [data-filtered] { --btn-text: var(--accent); color: var(--accent); }
 /* Stuck: a step smaller in every layout, so after the layouts' sizes. */
 .heading[data-stuck] { padding-bottom: var(--s2); }
-.heading[data-stuck]::after { content: ""; position: absolute; inset: auto -100vmax 0; height: 1px; background: var(--line); }
+.page > .heading[data-stuck] { box-shadow: var(--shadow-ground-band-line); clip-path: inset(0 -100vmax -1px); }
+.workspace-heading[data-stuck] { box-shadow: var(--shadow-line-below); }
 .heading h1 { transition: font-size var(--motion-enter) ease-out; }
 .heading[data-stuck] h1 { font-size: var(--fs-title); }

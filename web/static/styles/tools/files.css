@@ -165,6 +165,8 @@
 .drive-row > .files-meta { display: none; }
 /* A computer still coming says so across the whole row, whatever the columns are (narrow, its first is the mark's). */
 .drive-coming > * { grid-column: 1 / -1; }
+/* An away computer's row says what Files waits for; its state is at the end of its heading (view-frame.css). */
+.drives-away { color: var(--quiet); font-size: var(--fs-small); }
 .drive-used { display: flex; align-items: center; gap: var(--s3); }
 .drive-used > .g-track { flex: 1; }
 .drive-used > span:last-child { flex: none; width: 4ch; text-align: end; }

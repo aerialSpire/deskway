@@ -66,7 +66,10 @@ export function stickTitle() {
   const scroller = page ? (page.scrollHeight > page.clientHeight && getComputedStyle(page).overflowY !== 'visible' ? page : document.scrollingElement)
     : [...heading.parentElement.querySelectorAll('.view-set, .terminal-portrait-scroll')].find((el) => el.getClientRects().length);
   const room = page ? parseFloat(getComputedStyle(heading).marginTop) : 0;
-  heading.toggleAttribute('data-stuck', !!scroller && scroller.scrollTop > room);
+  // Stuck once past the room above the title, back only at the very top: between the two it stays as it is, so the
+  // title's own change of size (or a finger's bounce) never moves it back and forth.
+  const top = scroller?.scrollTop ?? 0;
+  heading.toggleAttribute('data-stuck', heading.hasAttribute('data-stuck') ? top > 0 : top > room);
 }
 
 // A page outside the workspace is shown: no tool in view, its own redraw for a language change.

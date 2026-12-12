@@ -13,6 +13,7 @@ import { displayName } from '../../models/file-listing.js';
 import { singleView } from '../../frames/workspace/view-frame.js';
 import { listFilter } from '../../frames/workspace/list-filter.js';
 import { pendingPicture } from '../../ui/waiting.js';
+import { rowState } from '../../frames/workspace/sidebar.js';
 
 export function filesTool({ source, area, files, go, problem, changed, isPortrait, computerName }) {
   // The drives are one table, a computer's folders one view: each one card (view-frame.js).
@@ -51,15 +52,18 @@ export function filesTool({ source, area, files, go, problem, changed, isPortrai
         .sort((a, b) => turn * (sort.by === 'name' ? by(a).localeCompare(by(b)) : by(a) - by(b)));
       return { computer, off, coming, drives };
     });
-    const key = JSON.stringify([currentLang(), computers.map(({ computer: { id, name, os }, off, coming, drives }) => [id, name, os, off, coming, drives])]);
+    const key = JSON.stringify([currentLang(), computers.map(({ computer, off, coming, drives }) => [computer.id, computer.name, computer.os, off, coming, drives, rowState(computer).key])]);
     if (key === drawn) return;
     drawn = key;
-    // A computer that is away keeps its heading and one empty row, so its place in the table does not change; one
-    // still coming has that row say its drives are on the way (ui/waiting.js, an item's value not there yet).
+    // Each computer's heading says how it is reached, as its row in the sidebar does (frames/workspace/sidebar.js). One
+    // that is away keeps one row saying its drives come once it is reached; one still coming, that they are on the way
+    // (ui/waiting.js, an item's value not there yet): its place in the table never changes.
     body.replaceChildren(...computers.map(({ computer, off, coming, drives }) => h('section', { 'data-computer': computer.id, 'data-off': off && !coming ? '' : null },
-      h('h3', { class: 'tool-page-heading', title: off || null }, svg(computerIcon(computer)), h('bdi', {}, computer.name)),
+      h('h3', { class: 'tool-page-heading' }, svg(computerIcon(computer)), h('bdi', {}, computer.name),
+        h('small', {}, rowState(computer).node())),
       coming ? h('div', { class: 'drive-row drive-away drive-coming', role: 'row' }, pendingPicture(t('common.loading')))
-        : off ? h('div', { class: 'drive-row drive-away', role: 'row', 'aria-hidden': 'true' }) : drives.map((drive) => driveRow(computer, drive)))));
+        : off ? h('div', { class: 'drive-row drive-away drive-coming', role: 'row' }, h('span', { class: 'drives-away' }, t('files.drivesAway')))
+        : drives.map((drive) => driveRow(computer, drive)))));
   }
 
   function driveRow(computer, drive) {

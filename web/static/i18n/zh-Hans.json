@@ -26,7 +26,6 @@
   "err.notSaved": "没有保存，请重试",
   "err.checkNetwork": "请检查网络后重试。",
   "status.offline": "离线",
-  "status.offlineSince": "离线 · {ago}",
   "vitals.title": "运行状况",
   "vitals.cpu": "CPU",
   "vitals.memory": "内存",
@@ -1132,5 +1131,7 @@
   "tb.saidOwnWindow": "已在独立窗口中打开",
   "link.reconnecting": "与 {name} 的连接中断，正在重新连接。",
   "tb.disconnect": "断开远程桌面",
-  "tb.saidDisconnected": "已断开远程桌面"
+  "tb.saidDisconnected": "已断开远程桌面",
+  "files.drivesAway": "连上后显示磁盘",
+  "status.offlineSince": "离线 · {ago}"
 }

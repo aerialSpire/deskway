@@ -302,6 +302,11 @@ export async function capture(page, name) {
 }
 
 export const activate = (page, selector) => page.eval('document.querySelector(' + lit(selector) + ').click()');
+// An item of the account menu at the app bar's end, which holds everything the bar offers (Scan to open, the layout).
+export async function fromAccountMenu(page, label) {
+  await activate(page, '.app-bar-account');
+  return page.clickText('.app-bar-account + .menu:popover-open .menu-item', label, { exact: true });
+}
 
 // The workspace's sidebar: a computer's row, or All computers.
 export const sidebarComputer = (id) => `#group-sidebar .side-row[data-computer=${id}]`;

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { keyboardOf, swipe } from '../browser-input.mjs';
 import { centre, LANGS, lit, WEB_TEXTS } from '../e2e/harness.mjs';
-import { launch, capture, activate, clickSteady, visible, emulateTitleBar, insets } from './harness.mjs';
+import { launch, capture, activate, clickSteady, visible, emulateTitleBar, insets, fromAccountMenu } from './harness.mjs';
 
 test('portrait home explains that the workspace slots are full', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
@@ -163,7 +163,7 @@ test('portrait pages keep their layout on rotation and preserve the live termina
 
   await page.metrics(844, 390, true, 1);
   assert.equal(await page.eval(visible(view('home'))), true);
-  await activate(page, '.app-bar-layout[aria-label="Switch to landscape layout"]');
+  assert.ok(await fromAccountMenu(page, 'Switch to landscape layout'));
   await page.until(visible('[data-layout="landscape"]'), 'home switch opens landscape');
   // At this width the sidebar is folded: its chips name the terminals.
   await page.until(`[...document.querySelectorAll('#group-sidebar .group-sidebar-chip')].some((chip) => chip.getClientRects().length)`, 'the folded sidebar\'s chips');
@@ -182,11 +182,7 @@ test('portrait pages keep their layout on rotation and preserve the live termina
     input.value = ${lit(draft)};
     input.dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
-  const accountMenu = '.app-bar-account + .menu:popover-open';
-  const chooseFromAccount = async (label) => {
-    await activate(page, '.app-bar-account');
-    assert.ok(await page.clickText(accountMenu + ' .menu-item', label, { exact: true }));
-  };
+  const chooseFromAccount = async (label) => assert.ok(await fromAccountMenu(page, label));
   await chooseFromAccount('Settings');
   await page.until(visible('[data-page=settings] #layout-label'), 'Layout setting');
   assert.equal(await page.eval('document.querySelector("#layout-label-value").textContent'), 'Landscape');
@@ -469,7 +465,7 @@ test('portrait takes compact sizes with a mouse and full ones with a finger, and
   await page.until(visible('.terminal-portrait-title'), 'terminal title');
   await page.eval('history.back()');
   await page.until(`!!document.querySelector('.workspace-heading:not([hidden])')?.getClientRects().length`, 'back to the terminal list');
-  await activate(page, '.app-bar-layout[aria-label="Switch to landscape layout"]');
+  assert.ok(await fromAccountMenu(page, 'Switch to landscape layout'));
   await page.until("document.querySelector('.terminal-tool').dataset.layout === 'landscape'", 'landscape again');
   assert.deepEqual(page.errors, []);
 });

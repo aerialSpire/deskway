@@ -77,7 +77,7 @@ test('in an installed window the bar is the title bar and page titles stay out o
 test('the frame stands where its baseline says in the four modes', { timeout: 120000 }, async (t) => {
   const { page, loadControllerWindows } = await launch(t);
   const file = new URL('./baselines/frame.json', import.meta.url);
-  const parts = ['.app-bar', '.app-bar-brand', '.tool-switch', '.app-bar-capsule', '.app-bar-scan', '.app-bar-language', '.app-bar-layout', '.app-bar-theme',
+  const parts = ['.app-bar', '.app-bar-brand', '.tool-switch', '.app-bar-capsule', '.app-bar-language', '.app-bar-theme',
     '.app-bar-settings', '.app-bar-account', '.page .heading', '.page .heading h1'];
   const seen = {};
   for (const [mode, [width, height, touch], overlay] of [['landscape', [1280, 800, false], false], ['landscape-window', [1280, 800, false], true],
@@ -149,7 +149,8 @@ test('the title area sticks under the bar and shrinks while its page or list scr
     const h1 = getComputedStyle(heading.querySelector('h1')).fontSize;
     const probe = document.createElement('i'); probe.style.fontSize = 'var(--fs-title)'; document.body.append(probe);
     const small = getComputedStyle(probe).fontSize; probe.remove();
-    return JSON.stringify({ bar: Math.round(bar.bottom), top: Math.round(heading.getBoundingClientRect().top), stuck: heading.hasAttribute('data-stuck'), small: h1 === small });
+    return JSON.stringify({ bar: Math.round(bar.bottom), top: Math.round(heading.getBoundingClientRect().top), stuck: heading.hasAttribute('data-stuck'), small: h1 === small,
+      wide: document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('#app > .page')].some((p) => p.scrollWidth > p.clientWidth) });
   })()`);
   const scroll = (y, where) => page.eval(`(() => { const el = ${where}; el.scrollTop = ${y}; el.dispatchEvent(new Event('scroll')); })()`);
   const pageScroller = `(() => { const p = document.querySelector('#app > .page'); return getComputedStyle(p).overflowY === 'auto' ? p : document.scrollingElement; })()`;
@@ -163,7 +164,7 @@ test('the title area sticks under the bar and shrinks while its page or list scr
     await scroll(2000, pageScroller);
     await settle();
     const down = JSON.parse(await read());
-    assert.deepEqual([down.top, down.stuck, down.small], [down.bar, true, true], `${mode} settings scrolled: ${lit(down)}`);
+    assert.deepEqual([down.top, down.stuck, down.small, down.wide], [down.bar, true, true, false], `${mode} settings scrolled: ${lit(down)}`);
     await scroll(0, pageScroller);
     await settle();
     const up = JSON.parse(await read());
@@ -194,5 +195,49 @@ test('the bar\'s end buttons share the system buttons\' middle line in an instal
       .filter((button) => button.getClientRects().length).map((button) => { const r = button.getBoundingClientRect(); return (r.top + r.bottom) / 2; }))`));
     assert.ok(middles.length >= 2 && middles.every((middle) => Math.abs(middle - height / 2) <= 0.5), `${height}: ${lit(middles)}`);
     await clear();
+  }
+});
+
+// A menu in the top layer opens beside its button, never where the browser would centre a popover: the portrait bar's
+// language, appearance and account menus.
+test('the bar\'s menus open beside their buttons', { timeout: 90000 }, async (t) => {
+  const { page, loadControllerWindows } = await launch(t);
+  await page.metrics(390, 844, true, 1);
+  await loadControllerWindows();
+  for (const button of ['.app-bar-language', '.app-bar-theme', '.app-bar-account']) {
+    await page.eval(`document.querySelector(${lit(button)}).click()`);
+    await page.until(`!!document.querySelector('.menu:popover-open')`, button + ' opens');
+    const [gap, inside] = JSON.parse(await page.eval(`(() => { const b = document.querySelector(${lit(button)}).getBoundingClientRect();
+      const m = document.querySelector('.menu:popover-open').getBoundingClientRect();
+      return JSON.stringify([Math.round(m.top - b.bottom), m.left >= 0 && m.right <= innerWidth]); })()`));
+    assert.ok(gap >= 0 && gap <= 8 && inside, `${button}: ${gap}`);
+    await page.eval(`import('/js/ui/menu.js').then(({ closeDropdown }) => closeDropdown())`);
+  }
+});
+
+// Scrolled to the edge where the title sticks, nothing moves by itself: the title's change of size moves neither the
+// page nor the title back (no anchoring, no flip-flop), on a computer's page in portrait and landscape.
+test('a page scrolled to where its title sticks stays still', { timeout: 90000 }, async (t) => {
+  const { page, loadControllerWindows } = await launch(t);
+  for (const [width, height, touch] of [[390, 420, true], [1280, 420, false]]) {
+    await page.metrics(width, height, touch, 1);
+    await loadControllerWindows();
+    await openPage(page, 'detail', 'renderDetail', `const { state } = await import('/js/frames/app/state.js'); state.deviceId = state.devices[0].id;`);
+    await settle();
+    const report = await page.eval(`(async () => {
+      const heading = document.querySelector('.page > .heading'), room = parseFloat(getComputedStyle(heading).marginTop);
+      const scroller = document.scrollingElement, seen = [];
+      for (const y of [room - 1, room + 1, room + 3, room + 1, 2]) {
+        scroller.scrollTop = y;
+        for (let frame = 0; frame < 20; frame++) {
+          await new Promise(requestAnimationFrame);
+          seen.push([y, Math.round(scroller.scrollTop), heading.hasAttribute('data-stuck')]);
+        }
+      }
+      // Within each position: one scroll, one state.
+      const flips = seen.filter((entry, i) => i && entry[0] === seen[i - 1][0] && (entry[1] !== seen[i - 1][1] || entry[2] !== seen[i - 1][2]));
+      return JSON.stringify(flips);
+    })()`);
+    assert.equal(report, '[]', `${width}: ${report}`);
   }
 });

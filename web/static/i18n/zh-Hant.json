@@ -26,7 +26,6 @@
   "err.notSaved": "沒有儲存，請重試",
   "err.checkNetwork": "請檢查網路後重試。",
   "status.offline": "離線",
-  "status.offlineSince": "離線 · {ago}",
   "vitals.title": "運作狀況",
   "vitals.cpu": "CPU",
   "vitals.memory": "記憶體",
@@ -1132,5 +1131,7 @@
   "tb.saidOwnWindow": "已在獨立視窗中開啟",
   "link.reconnecting": "與 {name} 的連線中斷，正在重新連線。",
   "tb.disconnect": "中斷遠端桌面",
-  "tb.saidDisconnected": "已中斷遠端桌面"
+  "tb.saidDisconnected": "已中斷遠端桌面",
+  "files.drivesAway": "連上後顯示磁碟",
+  "status.offlineSince": "離線 · {ago}"
 }

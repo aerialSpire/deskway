@@ -26,7 +26,6 @@
   "err.notSaved": "Not saved. Please try again.",
   "err.checkNetwork": "Check the network and try again.",
   "status.offline": "Offline",
-  "status.offlineSince": "Offline · {ago}",
   "vitals.title": "Vitals",
   "vitals.cpu": "CPU",
   "vitals.memory": "Memory",
@@ -1132,5 +1131,7 @@
   "tb.saidOwnWindow": "Opened in its own window",
   "link.reconnecting": "Connection to {name} lost, reconnecting.",
   "tb.disconnect": "Disconnect the remote desktop",
-  "tb.saidDisconnected": "Remote desktop disconnected"
+  "tb.saidDisconnected": "Remote desktop disconnected",
+  "files.drivesAway": "Its drives show once it is reached",
+  "status.offlineSince": "Offline · {ago}"
 }

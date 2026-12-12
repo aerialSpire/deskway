@@ -3,10 +3,10 @@
 //
 // Start: the mark with the word (one unit, home from anywhere) and the four tools: buttons in landscape, one capsule
 // menu in portrait. Middle, in landscape only: what the business in view places there (the terminals' tabs, a
-// folder's path, a tool's actions), which shrinks and scrolls, never pushing the rest. End: Scan to open, the layout
-// switch and the settings, then the account menu; portrait has the language and the appearance in the places of the
-// first two. The menu always holds all of them as well, so nothing moves into it or out of it as space runs out: CSS
-// width tiers hide the end's icons in that order, then the word.
+// folder's path, a tool's actions), which shrinks and scrolls, never pushing the rest. End, in every layout alike: the
+// language, the appearance and the settings, then the account menu, which always holds all of them as well as Scan to
+// open and the layout switch, so nothing moves into it or out of it as space runs out: CSS width tiers hide the end's
+// icons, then the word.
 //
 // In an installed window with the title bar overlay the bar is drawn in the title bar; page headings never go there.
 import { h, svg } from '../../core/dom.js';
@@ -37,8 +37,6 @@ export function appBar(actions) {
   const slot = h('div', { class: 'app-bar-slot' });
   const iconButton = (cls, icon, run) => h('button', { class: `btn icon compact ${cls}`, type: 'button', onclick: run },
     svg(icon));
-  const scan = iconButton('app-bar-scan', ICONS.qr, () => actions.scan());
-  const layout = iconButton('app-bar-layout', ICONS.layoutLandscape, () => actions.layout.flip());
   const settings = iconButton('app-bar-settings', ICONS.settings, () => actions.settings());
   const account = accountMenu(actions);
   const appearance = browserAppearance();
@@ -47,7 +45,7 @@ export function appBar(actions) {
   const el = h('header', { class: 'app-bar' },
     h('div', { class: 'app-bar-start' }, brand, tools, h('div', { class: 'app-bar-capsule' }, capsule.el)),
     slot, h('span', { class: 'app-bar-drag', 'aria-hidden': 'true' }),
-    h('div', { class: 'app-bar-end' }, scan, language.el, layout, theme.el, settings, account.el), captionLine());
+    h('div', { class: 'app-bar-end' }, language.el, theme.el, settings, account.el), captionLine());
   let shown = { tool: null, waiting: false, signedIn: false };
 
   function label(button, text) {
@@ -55,16 +53,12 @@ export function appBar(actions) {
     setAttr(button, 'data-tip', text);
   }
 
-  // The words follow the language; the layout switch names the other layout.
+  // The words follow the language.
   function relabel() {
     setAttr(brand, 'aria-label', t('nav.myComputers'));
     for (const [tool, button] of buttons) {
       label(button, tool === 'ai' && shown.waiting ? `${toolName(tool)}: ${t('terminal.groupStatus.waiting')}` : toolName(tool));
     }
-    label(scan, t('scanOpen.title'));
-    const face = actions.layout.face();
-    label(layout, face.label);
-    layout.replaceChildren(svg(face.icon));
     label(settings, t('terminal.settings'));
     label(language.button, t('lang.label'));
     label(theme.button, t('appearance.label'));

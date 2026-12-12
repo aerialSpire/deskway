@@ -1,7 +1,8 @@
 @media (pointer: fine) {
   .terminal-tool[data-layout="portrait"] .terminal-portrait-overview-footer { padding-block: var(--s1); }
 }
-.terminal-portrait-home > .input { margin: var(--s1) var(--s3); min-width: 0; }
+/* The search stands over the list on the page's margins, as the list does: it never widens the page. */
+.terminal-portrait-home > .input { flex: none; width: auto; min-width: 0; margin: var(--s1) var(--page-gutter); }
 .terminal-portrait-scroll {
   flex: 1; overflow: auto; padding: 0 var(--page-gutter) calc(var(--h-control) + 2 * var(--s4));
   overscroll-behavior: contain;

@@ -17,8 +17,9 @@ import { carriesFiles, dropped } from '../../session/folder-upload.js';
 import { dropdown } from '../../ui/menu.js';
 import { computerChoices, portraitMenu } from './list-filter.js';
 
-// The state at the end of a computer's row: one thing at a time, and the same words everywhere.
-function rowState(computer) {
+// The state at the end of a computer's row: one thing at a time, and the same words everywhere (the sidebar, Files'
+// drives).
+export function rowState(computer) {
   const { status, last_seen } = computer;
   if (status.state === 'ready') return { node: () => latency(status, computer.id), text: latencyText(status), key: `ready ${status.bars} ${status.rtt} ${status.stale} ${status.kept}` };
   const text = status.state === 'offline' && last_seen ? agoText(last_seen) : computerState(status, computer);
