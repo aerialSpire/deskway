@@ -86,6 +86,7 @@ function dropAttachments(host) {
   host.attachments.clear();
 }
 
+let holdManager = false, managerChannel;
 class Peer extends FakePeer {
   constructor(config) { super(config); peers.push(this); }
   createDataChannel(label) {
@@ -185,6 +186,10 @@ class Peer extends FakePeer {
         }
       });
     };
+    if (label === CHANNEL.FILE_MANAGER && this.host?.device.id === 'first') {
+      managerChannel = channel;
+      if (holdManager) return channel;
+    }
     if (label !== 'control') queueMicrotask(() => channel.open());
     return channel;
   }
@@ -298,6 +303,9 @@ const { ownComputer, ownTerminals } = await import('/js/frames/app/windows.js');
 state.me = { user: account };
 startComputers({ account, observeDevices, deps });
 if (navigating) {
+  const { refreshComputerStatuses } = await import('/js/pages/common.js');
+  const { pageComputers } = await import('/js/session/computers.js');
+  pageComputers.onChange(refreshComputerStatuses);
   const { renderDetail } = await import('/js/pages/detail.js');
   const { renderList } = await import('/js/pages/list.js');
   registerPage('list', renderList);
@@ -310,6 +318,8 @@ else setView('list');
 if (navigating) addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
 window.controllerShell = {
   events, keys,
+  holdManager() { holdManager = true; managerChannel?.close(); },
+  resumeManager() { holdManager = false; managerChannel.open(); },
   scrollToTop() { historyTerminal.scrollToTop(); },
   get historySelected() { return historyTerminal.hasSelection(); },
   get topLine() {

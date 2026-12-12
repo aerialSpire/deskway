@@ -10,15 +10,15 @@ import { computerIcon, iconButton, ICONS } from '../../ui/controls.js';
 import { keyedViews, setAttr, setText, syncChildren } from '../../ui/dom-update.js';
 import { rowMenu } from '../../ui/terminal/shell/sidebar.js';
 import { iconOf, terminalAppIcon, terminalNumber, terminalTitle } from '../../ui/terminal/shell/card.js';
-import { rowState } from '../../ui/computer-status.js';
+import { rowState, updateState } from '../../ui/computer-status.js';
 import { findTargets } from './find.js';
 import { carriesFiles, dropped } from '../../session/folder-upload.js';
 import { dropdown } from '../../ui/menu.js';
 import { computerChoices, portraitMenu } from './list-filter.js';
 
-// One row of the sidebar: an icon, a name and a state that gives way to the actions under the pointer.
+// One row of the sidebar: an icon, a name and a state beside the actions.
 function sideRow(id) {
-  let row, icon, state, shownAction;
+  let row, icon, shownAction;
   const glyph = h('span', { class: 'side-icon', 'aria-hidden': 'true' }), name = h('bdi', { class: 'side-name' });
   const press = h('button', { class: 'side-press', type: 'button', 'data-keyboard-focus': true, onclick: () => row.press() }, glyph, name);
   const end = h('span', { class: 'side-state' });
@@ -47,11 +47,7 @@ function sideRow(id) {
       glyph.replaceChildren(typeof icon === 'string' ? svg(icon) : icon);
     }
     setText(name, row.name);
-    const key = row.state?.key ?? '';
-    if (state !== key) {
-      state = key;
-      end.replaceChildren(row.state?.node?.() ?? '');
-    }
+    updateState(end, row.state);
     setAttr(el, 'data-warn', row.state?.warn ? '' : null);
     setAttr(el, 'data-off', row.state?.off ? '' : null);
     setAttr(el, 'data-item', row.item ? '' : null);
@@ -87,7 +83,7 @@ export function workspaceSidebar({ source, scope, tool, choose, pressComputer, c
 
   function describe(computer) {
     const slot = tool();
-    return { computer: computer.id, name: computer.name, icon: computerIcon(computer), state: slot.state?.(computer) ?? rowState(computer),
+    return { computer: computer.id, name: computer.name, icon: computerIcon(computer), state: rowState(computer),
       current: scope() === computer.id && !slot.items(computer).some(({ current }) => current),
       press: () => pressComputer(computer.id), action: computer.status.state === 'offline' ? null : slot.action?.(computer),
       menu: (item, heading) => computerMenu(computer.id, item, heading) };

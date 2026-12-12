@@ -1,5 +1,6 @@
 // Pieces every page shows (docs/design.md, Page structure): the title area, the way back, a computer's status and
 // thumbnail, and the language choice.
+import { syncChildren } from '../ui/dom-update.js';
 import { isTypingPlace } from '../ui/focus.js';
 import { finishClient } from '../client.js';
 import { pageHeading } from '../ui/page-bar.js';
@@ -66,16 +67,17 @@ export function bindComputerStatus(label, device, draw) {
 }
 
 export const statusLine = (d, onLabel) => {
-  const line = h('div', { class: 'computer-status' });
+  const content = h('div', { class: 'status' });
+  const line = h('div', { class: 'computer-status' }, content);
   return bindComputerStatus(line, d, (status, { text, dot }) => {
-    const roundTrip = latency(status, d.id);
+    const roundTrip = latency(status, d.id, content.querySelector('.lat'));
     const presence = onLabel ? computerState(status, d) : text;
-    line.replaceChildren(h('div', { class: 'status' },
+    syncChildren(content, [
       stateMark(status, d, dot),
       // Its whole text in the shared tip when it is cut short; with AI clients, every one of their names too.
       h('span', { class: 'presence tip-text', 'data-tip': allAiNames(aiSessions(d)) ? `${text} · ${allAiNames(aiSessions(d))}` : null }, presence),
       roundTrip,
-      d.app ? h('span', { class: 'ver tip-text', 'data-tip': `v${d.app}` }, `v${d.app}`) : null));
+      d.app ? h('span', { class: 'ver tip-text', 'data-tip': `v${d.app}` }, `v${d.app}`) : null]);
     onLabel?.(text);
   });
 };

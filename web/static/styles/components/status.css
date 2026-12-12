@@ -24,6 +24,7 @@
 /* A signal is pressed for itself wherever it stands (ui/computer-status.js latency): above a row's or a card's own press,
    which covers the row or card. */
 .lat[role="button"] { position: relative; z-index: 1; cursor: pointer; }
+[data-keys] .lat:focus-visible { box-shadow: var(--shadow-focus-key); border-radius: var(--r-small); }
 .lat[data-signal="poor"] { color: var(--danger); }
 /* The round trip keeps the width of its longest usual value, so a new reading never moves what follows. */
 .lat-ms { display: inline-block; min-width: 6ch; }

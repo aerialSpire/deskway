@@ -2,10 +2,10 @@
 // (desktop/place.js); the layer can show one more, and lend() gives it the computer's desk.
 import { h, svg } from '../../core/dom.js';
 import { computerIcon, ICONS } from '../../ui/controls.js';
-import { currentLang, t } from '../../core/i18n.js';
+import { t } from '../../core/i18n.js';
 import { state, updateWatch } from '../../frames/app/state.js';
-import { rowState } from '../../ui/computer-status.js';
-import { noDesktop, thumbFor } from '../../pages/common.js';
+import { computerRows, rowState } from '../../ui/computer-status.js';
+import { noDesktop, thumbFor, thumbPlaceholder } from '../../pages/common.js';
 import { orderedDisplays, rememberDisplay } from './displays.js';
 import { toolName } from '../../frames/workspace/tools.js';
 import { desktopPlace } from './place.js';
@@ -27,22 +27,18 @@ export function desktopTool({ source, area, root, go, changed, problem: linkProb
   // The wall's list in portrait narrows to one computer without opening it: its screen opens it.
   const filter = listFilter({ computers: () => source.computers, changed: () => { drawWall(); changed(); } });
   // Drawn again only when a computer or a screen changes: the pictures come in by themselves (pages/list.js).
-  let drawn;
-  function drawWall() {
-    const computers = source.computers.filter(({ id }) => filter.shows(id)).map((host) => {
-      const d = device(host.id);
-      const status = rowState(host);
-      const off = status.off || noDesktop(d);
-      return { d, status, off, screens: off ? [] : orderedDisplays(d.displays) };
-    });
-    const key = JSON.stringify([currentLang(), computers.map(({ d, status, off, screens }) => [status.key, d.id, d.name, d.os, off, screens])]);
-    if (key === drawn) return;
-    drawn = key;
-    // A computer without screens to show keeps its place with the card the home page shows it with.
-    wall.replaceChildren(...computers.map(({ d, status, off, screens }) => h('section', { 'data-computer': d.id, 'data-off': off ? '' : null },
-      h('h3', { class: 'tool-page-heading' }, svg(computerIcon(d)), h('bdi', {}, d.name), h('small', {}, noDesktop(d) ? t('thumb.noDesktop') : status.node())),
+  const screensFor = computerRows(wall, (d, { off, screens, placeholder }, status) =>
+    h('section', { 'data-computer': d.id, 'data-off': off ? '' : null },
+      h('h3', { class: 'tool-page-heading' }, svg(computerIcon(d)), h('bdi', {}, d.name), status),
       h('div', { class: 'screens' }, screens.length ? screens.map((screen, i) => screenCard(d, screen, i, screens.length === 1))
-        : h('div', { class: 'card' }, h('div', { class: 'thumb' }, thumbFor(d)))))));
+        : h('div', { class: 'card' }, h('div', { class: 'thumb' }, thumbFor(d, placeholder === 'update' ? 'thumb.none' : placeholder))))));
+
+  function drawWall() {
+    screensFor(source.computers.filter(({ id }) => filter.shows(id)).map(host => {
+      const d = device(host.id);
+      const off = rowState(host).off || noDesktop(d);
+      return { computer: { ...d, status: host.status }, content: { off, screens: off ? [] : orderedDisplays(d.displays), placeholder: thumbPlaceholder(d) } };
+    }));
   }
 
   function openScreen(id, screen) {
@@ -116,10 +112,6 @@ export function desktopTool({ source, area, root, go, changed, problem: linkProb
     // The layer shows this computer's desktop: the tool's own gives its desk up first, and takes it again when shown.
     lend(computer) { if (place.computer === computer) place.drop(); },
     slot: {
-      state(computer) {
-        const d = device(computer.id);
-        return d?.online && noDesktop(d) ? { text: t('thumb.noDesktop'), key: 'no-desktop', node: () => t('thumb.noDesktop') } : undefined;
-      },
       // One display is the computer itself; several are named under it.
       items(computer) {
         const d = device(computer.id), screens = d?.online && !noDesktop(d) ? orderedDisplays(d.displays) : [];

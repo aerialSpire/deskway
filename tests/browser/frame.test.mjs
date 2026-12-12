@@ -13,7 +13,6 @@ const openPage = (page, module, render, setup = '') => page.eval(`(async () => {
   (await import('/js/pages/${module}.js'))[${lit(render)}](); })()`);
 const workspace = (page, move) => page.eval(`import('/js/frames/workspace/open.js').then(({ openWorkspace }) => openWorkspace(${lit(move)}))`);
 
-
 test('Back from a portrait desktop returns to the computer that opened it', { timeout: 90000 }, async (t) => {
   const { page, loadControllerWindows } = await launch(t);
   await page.metrics(390, 844, true, 1);

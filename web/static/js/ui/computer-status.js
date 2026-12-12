@@ -1,9 +1,9 @@
 import { h, svg } from '../core/dom.js';
-import { agoText, t } from '../core/i18n.js';
+import { agoText, currentLang, t } from '../core/i18n.js';
 import { ICONS, spinner } from './controls.js';
 import { busy, workspaceStatus } from '../session/workspace-state.js';
 import { offerMessage } from '../models/offer-message.js';
-import { setAttr } from './dom-update.js';
+import { keyedViews, setAttr, setText, syncChildren } from './dom-update.js';
 import { progressMark } from './progress.js';
 import { pressTip } from './tip.js';
 
@@ -36,9 +36,40 @@ export function rowState(computer) {
   const { status } = computer;
   const text = latencyText(status) || computerState(status, computer);
   const key = [status.state, text, status.bars, status.stale, status.kept].join(' ');
-  return { text, key, off: status.state === 'offline', warn: warning(status),
-    node: () => latency(status, computer.id) ?? h('span', { class: 'computer-state', title: text },
-      busy(status) ? statusSpinner(text) : null, h('span', {}, text)) };
+  const brief = status.state === 'blocked' && !['old', 'auth'].includes(status.reason)
+    ? t(status.reason === 'permissions' ? 'status.permissions' : 'status.blocked')
+    : status.state === 'offline' ? t('status.offline') : text;
+  const node = previous => latency(status, computer.id, previous) ?? h('span', { class: 'computer-state',
+    'data-tip': brief !== text ? text : null }, busy(status) ? statusSpinner(text) : null, h('span', {}, brief));
+  return { text, key, off: status.state === 'offline', warn: warning(status), node };
+}
+
+// A reading can arrive between pointer down and up. Only the state changes, even in a list
+// whose other computers have gained or lost rows.
+const displayed = new WeakMap();
+export function updateState(slot, state) {
+  if (displayed.get(slot) === state?.key) return;
+  displayed.set(slot, state?.key);
+  const next = state?.node(slot.firstElementChild);
+  if (next !== slot.firstElementChild) slot.replaceChildren(...(next ? [next] : []));
+}
+
+export function computerRows(parent, render) {
+  const views = keyedViews(() => ({}));
+  return (rows, before, after) => {
+    const shown = views(rows.map(({ computer }) => computer.id));
+    syncChildren(parent, [before, ...rows.map(({ computer, content }) => {
+      const view = shown.get(computer.id);
+      const key = JSON.stringify([currentLang(), computer.name, computer.os, content]);
+      if (key !== view.key) {
+        view.key = key;
+        view.slot = h('small');
+        view.el = render(computer, content, view.slot);
+      }
+      updateState(view.slot, rowState(computer));
+      return view.el;
+    }), after]);
+  };
 }
 
 // The state before a computer's words, one size in every state: its dot, or while it connects the turning ring a
@@ -48,7 +79,7 @@ export const stateMark = (status, device, dot) => busy(status)
     progressMark('working'))
   : h('span', { class: 'state-mark' }, h('span', { class: `dot ${dot}`, 'aria-hidden': 'true' }));
 
-export function latencyText({ rtt }) {
+function latencyText({ rtt }) {
   return rtt === undefined ? '' : t(rtt ? 'vitals.ms' : 'vitals.subMs', { rtt });
 }
 
@@ -56,7 +87,7 @@ export function latencyText({ rtt }) {
 const signalTone = ({ bars }) => bars === undefined || bars >= 4 ? 'good' : bars >= 2 ? 'fair' : 'poor';
 
 // A computer kept connected shows the link's mark after its signal, wherever its signal is shown.
-const keptMark = (status) => status.kept ? h('span', { class: 'kept-mark', 'aria-hidden': 'true' }, svg(ICONS.link)) : null;
+const keptMark = () => h('span', { class: 'kept-mark', 'aria-hidden': 'true' }, svg(ICONS.link));
 
 // A WebRTC connection is live: the computer is reached now, not only known from before.
 export const liveLink = (status) => status?.state === 'ready' && !status.stale;
@@ -67,10 +98,8 @@ export const setLivePanel = (open) => { livePanel = open; };
 // A computer's signal, one control wherever it shows (cards, status lines, sidebars, lists, pickers): its bars, the link
 // mark when kept connected, its round trip. A press says how the computer is reached by itself, whatever is shown
 // beside it: live, the live connection panel; otherwise the round trip last known, in a tip.
-export function latency(status, computer) {
+export function latency(status, computer, previous) {
   if (status.state !== 'ready' || (!status.stale && status.rtt === undefined && !status.kept)) return null;
-  const signal = !status.stale && status.rtt === undefined ? null : h('span', { class: 'signal', 'aria-hidden': 'true' },
-    Array.from({ length: 4 }, (_, i) => h('i', { class: i < status.bars ? 'on' : '' })));
   const said = [latencyText(status) || null, status.stale && t('status.latencyStale'), status.kept && t('workspace.keepConnected')]
     .filter(Boolean).join(' · ') || t('route.connected');
   const press = (event) => {
@@ -79,10 +108,21 @@ export function latency(status, computer) {
     if (liveLink(status) && livePanel && computer) livePanel(computer, el);
     else pressTip(el, said);
   };
-  const el = h('span', { class: 'lat', role: 'button', tabindex: '0', 'data-signal': signalTone(status), 'aria-label': said,
-    'aria-haspopup': liveLink(status) ? 'dialog' : null, onclick: press,
-    onkeydown: (event) => { if (event.key === 'Enter' || event.key === ' ') press(event); } },
-    signal, keptMark(status), h('span', { class: 'lat-ms', 'aria-hidden': 'true' }, latencyText(status)));
+  const el = previous?.matches('.lat') ? previous : h('span', { class: 'lat', role: 'button', tabindex: '0', 'data-keyboard-focus': true });
+  setAttr(el, 'data-signal', signalTone(status));
+  setAttr(el, 'aria-label', said);
+  setAttr(el, 'aria-haspopup', liveLink(status) ? 'dialog' : null);
+  el.onclick = press;
+  el.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') press(event); };
+  let signal = el.querySelector('.signal');
+  if (status.stale || status.rtt !== undefined) {
+    signal ??= h('span', { class: 'signal', 'aria-hidden': 'true' }, Array.from({ length: 4 }, () => h('i')));
+    signal.querySelectorAll('i').forEach((bar, i) => bar.classList.toggle('on', i < status.bars));
+  } else signal = null;
+  const kept = status.kept && (el.querySelector('.kept-mark') ?? keptMark());
+  const value = el.querySelector('.lat-ms') ?? h('span', { class: 'lat-ms', 'aria-hidden': 'true' });
+  setText(value, latencyText(status));
+  syncChildren(el, [signal, kept, value]);
   return el;
 }
 
@@ -92,7 +132,8 @@ export function latency(status, computer) {
 export function linkMark() {
   const signal = h('span', { class: 'signal', 'aria-hidden': 'true' }, Array.from({ length: 4 }, () => h('i')));
   const turning = h('span', { class: 'link-spinner', 'aria-hidden': 'true' }, spinner());
-  const kept = h('span', { class: 'kept-mark', 'aria-hidden': 'true', hidden: true }, svg(ICONS.link));
+  const kept = keptMark();
+  kept.hidden = true;
   const el = h('span', { class: 'link-mark', role: 'img' }, kept, signal, turning);
   return { el, update(status, computer) {
     const ready = status.state === 'ready';

@@ -2,8 +2,8 @@
 import { h, svg } from '../../core/dom.js';
 import { cell, tableColumns } from '../../ui/columns.js';
 import { computerIcon, ICONS } from '../../ui/controls.js';
-import { currentLang, fmtSize, numberText, t } from '../../core/i18n.js';
-import { rowState } from '../../ui/computer-status.js';
+import { fmtSize, numberText, t } from '../../core/i18n.js';
+import { computerRows } from '../../ui/computer-status.js';
 import { busy } from '../../session/workspace-state.js';
 import { usageBar, usageLevel } from '../../ui/vitals.js';
 import { toolNotice } from '../../frames/workspace/notice.js';
@@ -21,9 +21,9 @@ export function filesTool({ source, area, files, go, problem, changed, computerN
   drives.card.append(table);
   area.append(drives.el, folders.el);
   // `shown`: the computer whose folder is open; `chosen`: the one the table is narrowed to, or null for all.
-  let sort = { by: 'name', direction: 'asc' }, shown, chosen = null, asked, entry, visible = false, drawn;
+  let sort = { by: 'name', direction: 'asc' }, shown, chosen = null, asked, entry, visible = false;
   const column = (id, label, width, options) => ({ id, label: () => t(label), width, min: 64, fixed: true, ...options });
-  const columns = tableColumns({ key: 'deskway.drives.columns', table, sort: () => sort, onSort(next) { sort = next; drawn = undefined; drawDrives(); },
+  const columns = tableColumns({ key: 'deskway.drives.columns', table, sort: () => sort, onSort(next) { sort = next; drawDrives(); },
     columns: [
       // The space first, then what kind of drive it is. Name and use share what the measured columns leave, 4 to 6.
       column('name', 'files.sort.name', 0, { min: 140, grows: 4, sortable: true }),
@@ -42,6 +42,17 @@ export function filesTool({ source, area, files, go, problem, changed, computerN
   // The drives' list in portrait narrows to one computer without opening it: a drive or a place opens it.
   const filter = listFilter({ computers: () => source.computers, changed: () => { drawDrives(); changed(); } });
 
+  // Each computer's heading says how it is reached, as its row in the sidebar does (ui/computer-status.js). One
+  // that is away keeps one row saying its drives come once it is reached; one still coming, that they are on the way
+  // (ui/waiting.js, an item's value not there yet): its place in the table never changes.
+  const driveSections = computerRows(body, (computer, { off, coming, drives }, status) =>
+    h('section', { 'data-computer': computer.id, 'data-off': off && !coming ? '' : null },
+      h('h3', { class: 'tool-page-heading' }, svg(computerIcon(computer)), h('bdi', {}, computer.name),
+        status),
+      coming ? h('div', { class: 'drive-row drive-away drive-coming', role: 'row' }, pendingPicture(t('common.loading')))
+        : off ? h('div', { class: 'drive-row drive-away drive-coming', role: 'row' }, h('span', { class: 'drives-away' }, t('files.drivesAway')))
+        : drives.map((drive) => driveRow(computer, drive))));
+
   function drawDrives() {
     const computers = source.computers.filter(({ id }) => (chosen ? id === chosen : filter.shows(id))).map((computer) => {
       const off = computer.status.state !== 'ready';
@@ -49,20 +60,9 @@ export function filesTool({ source, area, files, go, problem, changed, computerN
       const by = value[sort.by], turn = sort.direction === 'asc' ? 1 : -1;
       const drives = off ? [] : placesOf(computer.id).filter(({ kind }) => kind === 'drive')
         .sort((a, b) => turn * (sort.by === 'name' ? by(a).localeCompare(by(b)) : by(a) - by(b)));
-      return { computer, off, coming, drives };
+      return { computer, content: { off, coming, drives } };
     });
-    const key = JSON.stringify([currentLang(), computers.map(({ computer, off, coming, drives }) => [computer.id, computer.name, computer.os, off, coming, drives, rowState(computer).key])]);
-    if (key === drawn) return;
-    drawn = key;
-    // Each computer's heading says how it is reached, as its row in the sidebar does (ui/computer-status.js). One
-    // that is away keeps one row saying its drives come once it is reached; one still coming, that they are on the way
-    // (ui/waiting.js, an item's value not there yet): its place in the table never changes.
-    body.replaceChildren(...computers.map(({ computer, off, coming, drives }) => h('section', { 'data-computer': computer.id, 'data-off': off && !coming ? '' : null },
-      h('h3', { class: 'tool-page-heading' }, svg(computerIcon(computer)), h('bdi', {}, computer.name),
-        h('small', {}, rowState(computer).node())),
-      coming ? h('div', { class: 'drive-row drive-away drive-coming', role: 'row' }, pendingPicture(t('common.loading')))
-        : off ? h('div', { class: 'drive-row drive-away drive-coming', role: 'row' }, h('span', { class: 'drives-away' }, t('files.drivesAway')))
-        : drives.map((drive) => driveRow(computer, drive)))));
+    driveSections(computers);
   }
 
   function driveRow(computer, drive) {
@@ -90,7 +90,6 @@ export function filesTool({ source, area, files, go, problem, changed, computerN
     if (next !== shown) leave();
     shown = next;
     chosen = computer ?? null;
-    drawn = undefined;
     asked = at && JSON.stringify(at) !== JSON.stringify(entry?.files.path) ? at : undefined;
     refresh();
   }

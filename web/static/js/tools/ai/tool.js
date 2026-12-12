@@ -7,7 +7,7 @@ import { iconOf, terminalAppIcon, terminalTitle } from '../../ui/terminal/shell/
 import { signedOut } from '../../core/net.js';
 import { setAi } from '../../core/ai-grants.js';
 import { state } from '../../frames/app/state.js';
-import { rowState, statusFor } from '../../ui/computer-status.js';
+import { computerRows, statusFor } from '../../ui/computer-status.js';
 import { aiControl } from '../../pages/ai-control.js';
 import { addAiClientRow } from '../../pages/ai-client.js';
 import { aiSessions } from '../../pages/common.js';
@@ -26,9 +26,9 @@ export function aiTool({ source, area, go, openTerminal, openDesktop }) {
   // Its sections are several things, each its own cards (view-frame.js).
   const el = setView('ai-page', now, record.el, permissions);
   area.append(el);
-  let shown = null, visible = false, drawnNow, drawnPermissions;
+  let shown = null, visible = false, drawnNow;
   // The portrait list narrows to one computer in place (list-filter.js); landscape's sidebar shows one computer.
-  const filter = listFilter({ computers: () => source.computers, changed: () => { drawnNow = drawnPermissions = undefined; refresh(); } });
+  const filter = listFilter({ computers: () => source.computers, changed: () => { drawnNow = undefined; refresh(); } });
   const here = (id) => (!shown || id === shown) && filter.shows(id);
   const devices = () => state.devices.filter(({ id }) => here(id));
   const rowsHere = () => source.rows.filter(({ computer }) => here(computer));
@@ -67,12 +67,12 @@ export function aiTool({ source, area, go, openTerminal, openDesktop }) {
     now.replaceChildren(...(sections.length ? sections : [emptyState(t('ai.quiet'))]));
   }
 
+  const controls = computerRows(permissions, (d, _, status) => aiControl(d, status));
+  const title = h('h3', { class: 'form-heading' }, t('ai.permissions'));
+  const add = h('div', { class: 'list' }, addAiClientRow('ai.addSub'));
   function drawPermissions() {
-    const list = devices().map((d) => ({ ...d, status: statusFor(source, d) }));
-    const key = JSON.stringify([currentLang(), list.map(({ id, name, online, tools, ai, status }) => [status, id, name, online, tools?.length, ai?.state, ai?.admin])]);
-    if (key === drawnPermissions) return;
-    drawnPermissions = key;
-    permissions.replaceChildren(h('h3', { class: 'form-heading' }, t('ai.permissions')), ...list.map((d) => aiControl(d, rowState(d).node())), h('div', { class: 'list' }, addAiClientRow('ai.addSub')));
+    controls(devices().map(d => ({ computer: { ...d, status: statusFor(source, d) },
+      content: [d.tools?.length, d.ai?.state, d.ai?.admin] })), title, add);
   }
 
   function refresh() {

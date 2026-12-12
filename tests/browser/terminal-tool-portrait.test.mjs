@@ -10,7 +10,7 @@ test('portrait home explains that the workspace slots are full', { timeout: 3000
   await loadTerminalTool('en', { portrait: true, example: 'full' });
   const refused = '.terminal-portrait-computer[data-state="blocked"] .terminal-portrait-computer-title small';
   await page.until(visible(refused), 'computer explains the refusal');
-  assert.equal(await page.eval(`document.querySelector(${lit(refused)}).textContent`), WEB_TEXTS.en['workspace.full']);
+  assert.equal(await page.eval(`document.querySelector(${lit(refused)}).firstChild.dataset.tip`), WEB_TEXTS.en['workspace.full']);
   await capture(page, 'portrait-workspace-refusal');
   const attempts = await page.eval('controllerShell.admissions');
   await page.eval("window.dispatchEvent(new Event('online'))");
@@ -586,6 +586,7 @@ test('portrait keeps group folding and shows terminal and computer states', { ti
 
   await page.eval('controllerShell.lock("first")');
   await page.until(visible('.terminal-portrait-computer[data-state=locked] input[type=password]'), 'locked computer');
+  assert.equal(await page.eval("document.querySelector('.terminal-portrait-computer[data-state=locked]').innerText.split('Computer locked').length - 1"), 1);
   await capture(page, 'portrait-computer-states');
   await clickSteady(page, logs, tap);
   await page.until(visible('.pane.focused .xterm'), 'open on the second computer');

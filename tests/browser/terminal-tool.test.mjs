@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { click, keyboardOf } from '../browser-input.mjs';
 import { centre, hover, LANGS, lit, tap, WEB_TEXTS } from '../e2e/harness.mjs';
-import { launch, overlay, capture, activate, pressSidebar, sidebarComputer, visible, emulateTitleBar, insets, fromAccountMenu } from './harness.mjs';
+import { launch, overlay, capture, settle, clickSteady, activate, pressSidebar, sidebarComputer, visible, emulateTitleBar, insets, fromAccountMenu } from './harness.mjs';
 
 async function titleTextCentres(page, selectors) {
   await page.eval('document.fonts.ready.then(() => true)');
@@ -1055,7 +1055,8 @@ test('a finished upload card offers Show in Files where it can be shown', { time
   assert.deepEqual(cards, { offered: ['Show in Files'], without: 0, shown: [[['cHJvamVjdHM'], 'notes.txt']], download: 0 });
 });
 
-test('the desktop sends a screenshot to the terminal in sight on that computer', { timeout: 60000 }, async (t) => {
+for (const lost of [false, true]) test(lost ? 'the desktop cancels a screenshot when its destination disappears'
+  : 'the desktop sends a screenshot to the terminal in sight on that computer', { timeout: 60000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
   await loadTerminalTool();
@@ -1076,7 +1077,7 @@ test('the desktop sends a screenshot to the terminal in sight on that computer',
       return snapshot.call({ el: source, s: { stage, connected: true }, rect: () => ({ left: -150, top: -100, w: 800, h: 600 }) });
     };
   })`);
-  const press = async selector => click(page, await centre(page, selector));
+  const press = selector => clickSteady(page, `document.querySelector(${lit(selector)})`);
   await press('.app-bar-slot button.tool-more');
   await page.until(visible('.menu:popover-open'), 'the ⋯ menu');
   const item = await page.eval(`(() => {
@@ -1093,7 +1094,7 @@ test('the desktop sends a screenshot to the terminal in sight on that computer',
   await press(yes);
   const canvas = '.shot-preview canvas';
   await page.until(visible(canvas), 'the visible desktop');
-  await page.eval('new Promise(resolve => setTimeout(resolve, 300))');
+  await settle(page);
   assert.deepEqual(await page.eval(`(() => { const c = document.querySelector('.shot-preview canvas');
     return [captures, c.width, c.height, ...c.getContext('2d').getImageData(0, 0, 1, 1).data]; })()`), [1, 400, 300, 0, 128, 0, 255]);
   assert.ok(await page.eval(`document.querySelector('${yes}').disabled`));
@@ -1102,6 +1103,15 @@ test('the desktop sends a screenshot to the terminal in sight on that computer',
     await page.send('Input.dispatchMouseEvent', { type, x: x + dx, y: y + dy, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
   await capture(page, 'screenshot-region');
   assert.equal(await page.eval("document.querySelector('.terminal-tool').dataset.tool"), 'desktop');
+  if (lost) {
+    await page.eval("controllerShell.list('first', { omit: 1 })");
+    await page.until("!document.querySelector('.pane.focused .xterm')", 'destination closed');
+    await press(yes);
+    await page.until("document.querySelector('.toast')?.textContent.includes('Nothing was sent')", 'lost destination');
+    assert.equal(await page.eval("document.querySelector('.terminal-tool').dataset.tool"), 'desktop');
+    await capture(page, 'lost-destination');
+    return;
+  }
   await press(yes);
   await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'terminal'`, 'the terminal');
   await page.until(`[...document.querySelectorAll('.transfer-list')].some((list) => list.textContent.includes('Send files'))`, 'the picture on its way');
@@ -1376,10 +1386,12 @@ test('a terminal is the same item in every sidebar, its group actions only where
 // signal of its own; under the pointer a computer's row keeps its signal, still pressable.
 test('every signal in sight answers a real press, in both layouts and every tool', { timeout: 180000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
-  const signals = () => page.eval(`JSON.stringify([...document.querySelectorAll('.lat')].filter((el) => el.getClientRects().length)
-    .map((el) => { const r = el.getBoundingClientRect(); return [r.left + Math.min(6, r.width / 2), r.top + r.height / 2]; }))`).then(JSON.parse);
-  const pointer = (type, [x, y]) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
-  const answered = `!!document.querySelector('.connection-panel .connection-details') || !!document.querySelector('.text-tip[role=status]:not([hidden])')`;
+  const signals = () => page.eval(`[...document.querySelectorAll('.lat')].filter(el => el.offsetWidth)
+    .flatMap(el => [...el.querySelectorAll('.signal, .lat-ms, .kept-mark')].filter(part => part.offsetWidth)
+      .map(part => {
+        const r = part.getBoundingClientRect();
+        return { at: [r.left + r.width / 2, r.top + r.height / 2], live: el.ariaHasPopup === 'dialog' };
+      }))`);
   for (const [width, height, touch, portrait] of [[1280, 800, false, false], [390, 844, true, true]]) {
     await page.metrics(width, height, touch, 1);
     await loadTerminalTool('en', { portrait });
@@ -1393,17 +1405,19 @@ test('every signal in sight answers a real press, in both layouts and every tool
     for (const tool of ['terminal', 'desktop', 'files', 'ai']) {
       await page.eval(`import('/js/frames/workspace/open.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: '${tool}' }))`);
       await settleFrames(page);
-      for (let i = 0; i < (await signals()).length; i++) {
-        // The pointer comes over the row first, as a person's does: its actions show, its signal stays.
-        const before = (await signals())[i];
-        await pointer('mouseMoved', before);
-        await settleFrames(page);
-        const at = (await signals())[i];
-        assert.ok(at, `${tool} signal ${i} stays under the pointer`);
-        await pointer('mouseMoved', at);
-        await pointer('mousePressed', at);
-        await pointer('mouseReleased', at);
-        await page.until(answered, `${portrait ? 'portrait' : 'landscape'} ${tool} signal ${i} answers`);
+      if (!touch) await hover(page, [1, 1]);
+      await settleFrames(page);
+      await settle(page);
+      const original = await signals();
+      for (const { at, live } of original) {
+        if (!touch) {
+          await hover(page, at);
+          await settleFrames(page);
+          assert.deepEqual(await signals(), original, tool + ' hover keeps the original targets');
+        }
+        await (touch ? tap : click)(page, at);
+        const answer = live ? '.connection-panel .connection-details' : '.text-tip[role=status]:not([hidden])';
+        await page.until(visible(answer), `${tool} ${at} opens ${answer}`);
         await page.eval(`import('/js/frames/app/connection-panel.js').then(({ closeConnection }) => closeConnection())`);
         await page.eval(`document.querySelector('.text-tip[role=status]')?.setAttribute('hidden', '')`);
         pressed++;

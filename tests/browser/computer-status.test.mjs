@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { click } from '../browser-input.mjs';
+import { click, touch, keyboardOf } from '../browser-input.mjs';
 import { centre, tap } from '../e2e/harness.mjs';
-import { capture, clickSteady, emulateTitleBar, insets, launch } from './harness.mjs';
+import { capture, settle, clickSteady, emulateTitleBar, insets, launch } from './harness.mjs';
 
 const visible = selector => '!!document.querySelector(' + JSON.stringify(selector) + ')?.getClientRects().length';
 
@@ -76,7 +76,7 @@ test('computer states and workspace controls in both layouts, themes and windows
           const places = { heading: document.querySelector('${selector}'), card: statusLine(computer, () => {}),
             detail: statusLine(computer), choice: computerItem((name, run, options) => options.hint, computer) };
           for (const [place, el] of Object.entries(places)) {
-            if (key ? !el?.textContent.includes(t(key)) : !el?.querySelector('.lat[role="button"]'))
+            if (key ? !el?.textContent.includes(t(key)) && el?.querySelector('[data-tip]')?.dataset.tip !== t(key) : !el?.querySelector('.lat[role="button"]'))
               failures.push([place, key || status, el?.textContent]);
           }
         }
@@ -133,5 +133,241 @@ test('computer states and workspace controls in both layouts, themes and windows
     assert.deepEqual(edges, [true, 0, 0], mode);
     await capture(page, 'settings-' + mode);
     await clear();
+  }
+});
+
+test('a reading during a press preserves the control and the computer heading', { timeout: 90000 }, async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  for (const phone of [false, true]) {
+    await page.metrics(phone ? 360 : 1280, 800, phone, 1);
+    await loadTerminalTool('en', { portrait: phone });
+    await page.until(visible(phone ? '.terminal-portrait-row' : '.pane.focused'), 'connected');
+    await page.eval(`(async () => {
+      const { state, setDevices } = await import('/js/frames/app/state.js');
+      setDevices(state.devices.map(d => d.id === 'second' ? { ...d, caps: [] } : d.id === 'first' ? { ...d, name: 'Developer Workstation '.repeat(5),
+        displays: [{ id: '1', w: 1920, h: 1080 }], tools: ['x'] } : d));
+      (await import('/js/ui/tip.js')).installClipTips('.tip-text');
+      window.link = (await import('/js/session/computers.js')).pageComputers.link('first');
+      window.reading = rtt => link.setStatus({ state: 'ready', rtt, bars: 3, kept: true });
+      reading(125);
+    })()`);
+    for (const [tool, root, control] of [
+      ['terminal', phone ? '.terminal-portrait-computer-title' : '.side-row[data-computer=first]', '.lat'],
+      ['desktop', '.screen-wall [data-computer=first]', '.card-open'],
+      ['ai', '.ai-control[data-computer=first]', '.switch'],
+      ['files', '.drives [data-computer=first]', '.drive-name'],
+    ]) {
+      await page.eval(`import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'tool', tool: '${tool}' }))`);
+      if (phone && tool === 'desktop') {
+        const old = '.screen-wall [data-computer=old]';
+        assert.equal(await page.eval(`document.querySelector('${old} small').textContent`), 'Update required');
+        assert.equal(await page.eval(`document.querySelector('${old} .thumb').textContent`), 'No picture');
+        assert.equal(await page.eval("document.querySelector('.screen-wall [data-computer=second]').textContent.split('No desktop').length - 1"), 1);
+      }
+      const target = root + ' ' + control;
+      await page.until(visible(target), target);
+      await settle(page);
+      await page.eval(`reading(125); document.querySelector('${target}').scrollIntoView({ block: 'center' })`);
+      const measure = () => page.eval(`(() => {
+        const host = document.querySelector('${root}');
+        const scroll = host.closest('.view-set, .drives-table, .terminal-portrait-scroll');
+        const state = host.querySelector('.lat, .computer-state');
+        const text = state.lastElementChild;
+        return [!scroll || scroll.scrollWidth === scroll.clientWidth, state.getBoundingClientRect().right <= innerWidth,
+          text.scrollWidth <= text.clientWidth + 1, host.offsetHeight, host.nextElementSibling?.offsetTop];
+      })()`);
+      const steady = await measure();
+      assert.deepEqual(steady.slice(0, 3), [true, true, true], tool);
+      if (phone && tool === 'terminal') {
+        for (const state of [{ state: 'idle' }, { state: 'failed' }, { state: 'blocked', reason: 'permissions' }]) {
+          await page.eval(`link.setStatus(${JSON.stringify(state)})`);
+          assert.deepEqual(await measure(), steady, state.state);
+          await capture(page, state.state);
+        }
+        await clickSteady(page, "document.querySelector('.terminal-portrait-computer-title .computer-state')", tap);
+        await page.until("document.querySelector('#clip-tip:not([hidden])')?.textContent.includes('Open Deskway')", 'permission details');
+      }
+      await page.eval(`reading(12); window.targetControl = document.querySelector('${target}');
+        targetControl.focus(); window.hits = 0;
+        targetControl.addEventListener('click', e => { hits++; e.stopImmediatePropagation(); e.preventDefault(); }, { capture: true, once: true })`);
+      await clickSteady(page, 'targetControl', async (p, [x, y]) => {
+        const point = type => p.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
+        if (phone) await touch(p, 'touchStart', [[x, y]]);
+        else await point('mousePressed');
+        await p.eval('reading(37)');
+        if (phone) await touch(p, 'touchEnd', []);
+        else await point('mouseReleased');
+      });
+      assert.ok(await page.eval('targetControl.isConnected && targetControl === document.activeElement'), target);
+      await page.until('hits === 1', target + ' activated once', 3000);
+      await page.eval('reading(125)');
+      await capture(page, 'long-' + tool + '-' + (phone ? 'phone' : 'wide'));
+    }
+  }
+});
+
+test('Restore defaults resets the recorded binding and keeps the selected text size', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await loadTerminalTool();
+  const open = async () => {
+    await clickSteady(page, "document.querySelector('.app-bar-settings')");
+    await page.until(visible('#restore'), 'shortcuts');
+  };
+  await open();
+  const press = async selector => {
+    const find = `document.querySelector('${selector}')`;
+    await page.eval(find + ".scrollIntoView({ block: 'center' })");
+    await clickSteady(page, find);
+  };
+  const values = () => page.eval("[document.querySelector('#shortcuts button').textContent, document.querySelector('#settings .stepper output').value]");
+  const [binding, size] = await values();
+  await press('#settings .stepper button:last-child');
+  await press('#shortcuts button');
+  const keyboard = keyboardOf(page);
+  await keyboard.press('ControlLeft', true);
+  await keyboard.press('KeyQ', true, { windowsVirtualKeyCode: 81 });
+  await keyboard.press('KeyQ', false, { windowsVirtualKeyCode: 81 });
+  await keyboard.press('ControlLeft', false);
+  const larger = String(Number(size) + 1);
+  assert.deepEqual(await values(), ['Ctrl+Q', larger]);
+  await capture(page, 'custom-binding');
+  await press('#restore');
+  await press('[data-page=settings] .title-back');
+  await page.until(visible('.pane.focused'), 'workspace');
+  await open();
+  assert.deepEqual(await values(), [binding, larger]);
+  await page.eval("document.querySelector('#restore').scrollIntoView({ block: 'center' })");
+  await capture(page, 'restored-binding');
+});
+
+test('a blocked workspace module offers a fresh document from Settings', async t => {
+  const { page, loadControllerWindows } = await launch(t);
+  await page.metrics(390, 800, true, 1);
+  await loadControllerWindows();
+  await page.send('Network.enable');
+  await page.send('Network.setBlockedURLs', { urls: ['*/js/frames/workspace/page.js*'] });
+  await page.eval("window.faults = []; addEventListener('unhandledrejection', e => faults.push(String(e.reason)))");
+  const settings = () => clickSteady(page, "document.querySelector('.app-bar-settings')", tap);
+  await settings();
+  const retry = '[data-page=settings] .empty-actions button';
+  await page.until(`faults.length || ${visible(retry)}`, 'module failure');
+  assert.deepEqual(await page.eval('faults'), []);
+  assert.ok(await page.eval("document.querySelector('#app').innerText.includes('Couldn’t download Deskway.')"));
+  await capture(page, 'settings-import');
+  await page.send('Network.setBlockedURLs', { urls: [] });
+  await clickSteady(page, `document.querySelector('${retry}')`, tap);
+  await page.until("!window.faults && !!window.controllerShell", 'fresh document');
+  if (await page.eval("!!document.querySelector('[data-page=list]')")) await settings();
+  await page.until(visible('#restore'), 'settings recovered');
+});
+
+test('Files keeps toolbar positions through manager changes and zoom in the card and layer', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  for (const phone of [false, true]) for (const layer of [false, true]) {
+    await page.metrics(phone ? 390 : 1280, 844, phone, 1);
+    await loadTerminalTool('en', { portrait: phone });
+    await page.eval("import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'tool', tool: 'terminal' }))");
+    const press = expression => clickSteady(page, expression, phone ? tap : click);
+    await page.until(visible(phone ? '.terminal-portrait-row' : '.pane.focused'), 'terminal');
+    await page.eval('controllerShell.holdManager()');
+    if (layer) {
+      const more = phone ? '.terminal-portrait-row .dropdown > button' : '.pane.focused [data-pane-action=pane_more]';
+      await press(`document.querySelector('${more}')`);
+      const item = "[...document.querySelectorAll('.menu:popover-open .menu-item')].find(b => b.textContent.includes('View files'))";
+      await page.eval(item + ".scrollIntoView({ block: 'nearest' })");
+      await press(item);
+    } else await page.eval(`import('/js/frames/workspace/page.js').then(m =>
+      m.openWorkspace({ type: 'open', tool: 'files', computer: 'first', at: [btoa('projects')] }))`);
+    const bar = (layer ? '.workspace-layer' : '.view-card') + ' .files-bar';
+    await page.until(visible(bar), bar);
+    const positions = async disabled => {
+      await settle(page);
+      const controls = await page.eval(`['Search','Upload','Refresh','File list zoom'].map(label => {
+        const button = document.querySelector('${bar} [aria-label="' + label + '"]');
+        const { x, y, width, height } = button.getBoundingClientRect();
+        return [button.disabled, x, y, width, height];
+      })`);
+      assert.deepEqual(controls.map(c => c[0]), [disabled, disabled, disabled, false]);
+      assert.ok(controls.every(c => c[3] > 0));
+      return controls.map(c => c.slice(1));
+    };
+    const initial = await positions(true);
+    await page.eval('controllerShell.resumeManager()');
+    await page.until(visible(bar + ' [aria-label=Search]:enabled'), 'folder ready');
+    assert.deepEqual(await positions(false), initial);
+    await press(`document.querySelector('${bar} [aria-label="File list zoom"]')`);
+    await press("[...document.querySelectorAll('.menu:popover-open .menu-item')].find(b => b.textContent === '75%')");
+    await page.until(`document.querySelector('${bar} [aria-label="File list zoom"]').textContent === '75%'`, 'zoom');
+    assert.deepEqual(await positions(false), initial);
+    await capture(page, 'zoom-' + (layer ? 'layer' : 'card') + '-' + (phone ? 'phone' : 'wide'));
+    await page.eval('controllerShell.holdManager()');
+    assert.deepEqual(await positions(true), initial);
+  }
+});
+
+test('headings sit closer to their lists than groups and computers do', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  for (const phone of [false, true]) {
+    await page.metrics(phone ? 390 : 1280, 844, phone, 1);
+    await loadTerminalTool('en', { portrait: phone });
+    const check = async (where, heading, groups, outer) => {
+      await settle(page);
+      const gaps = await page.eval(`(() => {
+        const gap = (a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().bottom;
+        return ${JSON.stringify([heading, groups, outer])}.map(selector => [...document.querySelectorAll(selector)]
+          .filter(el => el.offsetHeight && el.previousElementSibling?.offsetHeight)
+          .map(el => gap(el.previousElementSibling, el)));
+      })()`);
+      const [labels, inner, outside] = gaps;
+      const diagnostic = where + ' ' + JSON.stringify(gaps);
+      assert.ok(gaps.every(values => values.length && Math.min(...values) >= 0), diagnostic);
+      assert.ok(Math.max(...labels) <= Math.min(...inner) && Math.max(...inner) <= Math.min(...outside)
+        && Math.min(...outside) > 0, diagnostic);
+    };
+    const open = tool => page.eval(`import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'tool', tool: '${tool}' }))`);
+    await open('terminal');
+    const fold = phone ? '.terminal-portrait-disclosure' : '.group-sidebar-toggle';
+    await page.until(visible(fold), 'populated groups');
+    const terminal = () => phone
+      ? check('portrait', '.terminal-portrait-group + .list', '.terminal-portrait-computer > section + section', '.terminal-portrait-computer + section')
+      : check('sidebar', '.group-sidebar-header + .group-sidebar-body', '#group-sidebar-list > section + section', '#group-sidebar-list > section + .side-row');
+    await terminal();
+    await clickSteady(page, `document.querySelector('${fold}')`, phone ? tap : click);
+    await page.until(`document.querySelector('${fold}').ariaExpanded === 'false'`, 'folded group');
+    await terminal();
+    await capture(page, phone ? 'fold-phone' : 'fold-wide');
+    await open('files');
+    await page.until(visible('.drive-name'), 'drives');
+    await check('drives', '.drives .tool-page-heading + .drive-row', '.drives > section + section', '.drives > section + section');
+    await open('desktop');
+    await check('wall', '.screen-wall .tool-page-heading + .screens', '.screen-wall > section + section', '.screen-wall > section + section');
+    await open('ai');
+    await check('permissions', '.ai-control .tool-page-heading + .list', '.ai-control + .ai-control', '.ai-page > .ai-permissions');
+    await page.eval("import('/js/frames/workspace/open.js').then(m => m.openSettings())");
+    await page.until(visible('#restore'), 'settings');
+    await check('settings', '#shortcuts h3 + .list', '#shortcuts > section + section', '.settings-sections > :last-child');
+  }
+});
+
+test('a focused home or detail signal survives the next reading', async t => {
+  const { page, loadControllerWindows } = await launch(t);
+  await page.metrics(1280, 800);
+  await loadControllerWindows();
+  await page.eval(`import('/js/session/computers.js').then(({ pageComputers }) => {
+    window.reading = rtt => pageComputers.link('first').setStatus({ state: 'ready', rtt, bars: 4 });
+  })`);
+  for (const view of ['list', 'detail']) {
+    const line = `[data-page=${view}] .computer-status .lat`;
+    await page.eval('reading(12)');
+    await page.until(visible(line), line);
+    assert.ok(await page.eval(`(() => {
+      const signal = document.querySelector('${line}');
+      signal.focus();
+      reading(37);
+      return signal === document.activeElement && signal.textContent.includes('37');
+    })()`));
+    await capture(page, 'reading-' + view);
+    if (view === 'list') await clickSteady(page, "document.querySelector('.card-open')");
   }
 });

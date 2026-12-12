@@ -16,7 +16,7 @@ const permissions = (d) => aiSupported(d) ? aiSettings(d) : note(t('devices.aiOl
 
 export function aiControl(d, status) {
   return h('section', { class: 'ai-control', 'aria-label': d.name, 'data-computer': d.id },
-    h('h4', { class: 'tool-page-heading' }, svg(computerIcon(d)), h('bdi', {}, d.name), stoppedTag(d), h('small', {}, status)),
+    h('h4', { class: 'tool-page-heading' }, svg(computerIcon(d)), h('bdi', {}, d.name), stoppedTag(d), status),
     h('div', { class: 'list' }, permissions(d)));
 }
 
