@@ -4,7 +4,7 @@ export function appearanceOptions(t) {
   return [['system', t('appearance.system')], ['light', t('appearance.light')], ['dark', t('appearance.dark')]];
 }
 
-export function followAppearance({ initial, onChange } = {}) {
+function followAppearance({ initial, onChange } = {}) {
   const system = matchMedia('(prefers-color-scheme: dark)');
   const root = document.documentElement;
   let mode = 'system';

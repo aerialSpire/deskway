@@ -1,8 +1,15 @@
 import { h } from '../../core/dom.js';
 import { t } from '../../core/i18n.js';
-import { terminalReturnNotice } from './terminal-ui.js';
 import { noteButton, noteCard } from '../progress.js';
 import { TerminalOpening } from './terminal-opening.js';
+
+// What a terminal says when it is returned to: not found, left open elsewhere, or held here or by another browser.
+function terminalReturnNotice(t, row) {
+  if (!row) return t('terminal.error.return');
+  const { number, name, attached, here } = row;
+  if (!attached) return t('terminal.returnDetached', { id: number });
+  return here ? t('terminal.returnHere', { id: number }) : t('terminal.attached', { name });
+}
 
 export class TerminalNotices {
   constructor({ stack, stream, view, opening, choose, retry }) {

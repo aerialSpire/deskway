@@ -4,7 +4,7 @@
 const enc = new TextEncoder();
 const u8 = (b) => (b instanceof Uint8Array ? b : new Uint8Array(b));
 
-export function b64(bytes) {
+function b64(bytes) {
   let s = '';
   for (const x of u8(bytes)) s += String.fromCharCode(x);
   return btoa(s);

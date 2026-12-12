@@ -120,7 +120,6 @@ html:has(.shell-view) { color-scheme: light; }
   white-space: nowrap;
 }
 .app-bar-brand > img { flex: none; width: calc(var(--h-inline-icon) + var(--s1)); height: calc(var(--h-inline-icon) + var(--s1)); }
-.shell-drag-space { flex: 1; min-width: var(--s2); align-self: stretch; }
 .app-bar-slot:has(.tab) > #add {
   position: relative;
   margin-inline-start: calc(-1 * var(--s1));

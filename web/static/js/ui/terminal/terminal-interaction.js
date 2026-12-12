@@ -6,7 +6,7 @@ const THRESHOLD = 6;
 const HOLD_MS = 500;
 const encoder = new TextEncoder();
 
-export function terminalUrl(value) {
+function terminalUrl(value) {
   if (!/^https?:\/\/[^/\\?#]/i.test(value) || /[\u0000-\u0020\u007f-\u009f]/u.test(value) || encoder.encode(value).length > 4096) return null;
   if (value.slice(value.indexOf('://') + 3).split(/[/?#]/, 1)[0].match(/[@\\]/)) return null;
   try {

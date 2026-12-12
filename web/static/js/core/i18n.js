@@ -36,7 +36,7 @@ export async function setLanguage(l, { save = false } = {}) {
 }
 
 // Native pages receive their catalog with the document and again when the host language changes.
-export function useCatalog(message, english = {}) {
+function useCatalog(message, english = {}) {
   lang = message.lang;
   catalog = message.dict;
   fallback = english;

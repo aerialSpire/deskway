@@ -7,7 +7,7 @@ export function workspaceActions(d, t) {
   return { notice, available, disabled: Boolean(notice) && d.workspace_access !== 'locked' };
 }
 
-export function workspaceNotice(reason, t) {
+function workspaceNotice(reason, t) {
   switch (reason) {
     case 'locked': return t('detail.workspaceLocked');
     case 'no_user_session': return t('detail.workspaceNoUser');

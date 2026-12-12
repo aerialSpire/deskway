@@ -37,7 +37,7 @@ export function groupCounts(h, t) {
   } };
 }
 
-export const terminalAlert = (row) => Boolean(row?.bell || row?.notice || row?.status?.state === 'waiting');
+const terminalAlert = (row) => Boolean(row?.bell || row?.notice || row?.status?.state === 'waiting');
 
 export const terminalStatuses = new Map([
   ['working', 'terminal.groupStatus.working'],
@@ -89,10 +89,6 @@ export function terminalRowDetails(row, t, ago, { lastShown, useHere = false } =
   const holder = attached ? (here ? t('terminal.here') : name ? status : t('terminal.groupInUse')) : left ? status : '';
   return { ...progress, heading: number === undefined ? t('terminal.label') : t('terminal.numbered', { id: number }), status, state, holder,
     name: custom_name, title, shell, lastOutput, bell: bellText, notice: notice?.text };
-}
-
-export function outputTimes(saved) {
-  return Object.fromEntries(Object.entries(saved ?? {}).filter(([id, time]) => /^\d+$/.test(id) && Number.isFinite(time)));
 }
 
 // The output timestamp of the newest row shown on this surface uses the host's clock.

@@ -6,7 +6,7 @@
 .qr { margin: var(--s4) auto 0; width: min(100%, 180px); aspect-ratio: 1; padding: var(--s2); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--dark-ink); }
 .qr svg { width: 100%; height: 100%; display: block; }
 /* The account is a person, named when there is room for the name. */
-.name-btn[data-icon-only] > .bar-name, .bar-name:empty { display: none; }
+.bar-name:empty { display: none; }
 /* Keep the account visible when its display name is clipped to nothing. */
 html, body { height: 100%; }
 /* A page that scrolls keeps the same width as one that does not: the top bar never moves. */

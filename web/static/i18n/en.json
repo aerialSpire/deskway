@@ -356,7 +356,6 @@
   "tb.aiStarted": "{name} started controlling this computer",
   "tb.aiStopped": "{name} stopped controlling this computer",
   "tb.exitFull": "Exit full screen",
-  "tb.disconnect": "Disconnect",
   "route.connecting": "Connecting",
   "route.connected": "Connected",
   "route.direct": "Direct",

@@ -125,7 +125,7 @@ function addPageLinks() {
   return Promise.all(styles);
 }
 
-export async function startClient() {
+async function startClient() {
   refreshColor ??= preparePage();
   worker ??= registerWorker();
   const progress = (percent) => describeProgress('boot.gettingReady', percent);

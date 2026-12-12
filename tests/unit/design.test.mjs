@@ -97,7 +97,7 @@ for (const [file, css] of sheets) {
 // (--btn-h, --btn-fs, --btn-pad, --btn-text) and set its text, but not draw it again.
 const HOMES = new Map(Object.entries({
   btn: 'button', switch: 'switch', 'menu-item': 'menu', menu: 'menu', list: 'list', 'list-row': 'list', option: 'option',
-  input: 'input', callout: 'callout', 'status-row': 'status-row', empty: 'empty', dialog: 'dialog', tag: 'tag',
+  input: 'input', callout: 'callout', empty: 'empty', dialog: 'dialog', tag: 'tag',
   stepper: 'stepper', 'tip-surface': 'tip', 'note-card': 'note-card',
 }).map(([name, file]) => [name, `web/static/styles/components/${file}.css`]).concat([
   ['terminal-search', 'web/static/styles/tools/terminal/search.css'],

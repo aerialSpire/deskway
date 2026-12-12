@@ -4,7 +4,7 @@ import { t } from '../../core/i18n.js';
 import { displayName, safeText } from '../../models/file-listing.js';
 
 // "Data (D:)" on Windows, the mount point elsewhere; a drive without a label is called by its kind.
-export function driveName({ path, volume }) {
+function driveName({ path, volume }) {
   const root = displayName(path[0]).replace(/\\$/, '');
   if (!/^[A-Z]:$/i.test(root)) return root;
   return `${safeText(volume?.name || '') || t(`files.volume.${volume?.kind ?? 'local'}`)} (${root})`;

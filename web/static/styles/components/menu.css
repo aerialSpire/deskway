@@ -53,7 +53,6 @@
 .menu.floating-menu { position: fixed; inset: auto; overflow: auto; }
 .menu-head { padding: var(--s2) var(--s3); display: flex; flex-direction: column; font-weight: 400; line-height: var(--lh-tight); }
 .menu-head span { color: var(--quiet); font-size: var(--fs-caption); font-weight: var(--w-text); }
-.topbar-end > .dropdown:has(> .name-btn) { min-width: 0; }
 .menu-label { padding: var(--s2) var(--s3) var(--s1); color: var(--quiet); font-size: var(--fs-caption); line-height: var(--lh-tight); }
 .card-body :is(.dropdown, .card-tool) { z-index: 1; margin: calc(-1 * var(--s2)) 0; }
 .path-suggestions .menu-item { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

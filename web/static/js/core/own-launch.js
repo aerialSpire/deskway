@@ -17,7 +17,7 @@ export function launchTiming(now, startedAt, shownAt, reduceMotion) {
 
 let cover, showTimer, shownAt, name, nameLine, finishing, afterReveal;
 
-export const ownLaunchActive = () => !!cover && !finishing;
+const ownLaunchActive = () => !!cover && !finishing;
 
 function timing() {
   return launchTiming(performance.now(), Number(document.documentElement.dataset.ownLaunch),

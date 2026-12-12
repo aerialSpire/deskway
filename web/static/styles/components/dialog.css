@@ -81,8 +81,6 @@ dialog.dialog::backdrop { background: var(--scrim); }
   .dialog-actions > .btn.compact, .dialog-head > .dialog-close { position: relative; }
   :is(.dialog-actions > .btn.compact, .dialog-close)::after { content: ""; position: absolute; inset: calc((var(--h-compact) - var(--h-control)) / 2 - 1px) 0; }
 }
-.dialog-status { flex: 1; min-width: 0; }
-.dialog .dialog-status .note { margin-block-start: 0; }
 .choice-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--s3); }
 /* Each answer is a card. One is lit like the focused terminal: the one pointed at, or else the one with the keyboard. */
 .choice-dialog > .list { display: grid; gap: var(--s2); overflow-y: auto; margin: calc(-1 * var(--s2)); padding: var(--s2); }

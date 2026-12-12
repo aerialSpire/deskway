@@ -356,7 +356,6 @@
   "tb.aiStarted": "{name} 開始控制這台電腦",
   "tb.aiStopped": "{name} 已停止控制這台電腦",
   "tb.exitFull": "結束全螢幕",
-  "tb.disconnect": "中斷連線",
   "route.connecting": "正在連線",
   "route.connected": "已連線",
   "route.direct": "直連",

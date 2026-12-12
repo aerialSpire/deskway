@@ -86,7 +86,7 @@ export function openComputerWindow(d, { view = 'desktop', target, refused } = {}
   return present({ id: 'computer:' + d.id, name: d.name, url, view, target, refused });
 }
 
-export const pageUrl = () => new URL(location.pathname, location.origin);
+const pageUrl = () => new URL(location.pathname, location.origin);
 
 function present({ id, name, url, view, target, refused }) {
   const front = () => channel?.postMessage({ t: 'front', id, view, target });

@@ -11,7 +11,7 @@ import { holdToOpen } from './hold-menu.js';
 const STEP = 16;
 
 // What was kept, as far as it still fits: the shown ids and their widths.
-export function restoreColumns(columns, saved) {
+function restoreColumns(columns, saved) {
   const base = { shown: columns.filter(({ optional }) => !optional).map(({ id }) => id), widths: {} };
   if (!saved || !Array.isArray(saved.shown)) return base;
   const known = new Map(columns.map((column) => [column.id, column]));
@@ -22,7 +22,7 @@ export function restoreColumns(columns, saved) {
 }
 
 // A growing column shares the room left by the others, by its weight (`grows`: true is 1).
-export const columnTemplate = (columns, { shown, widths }) => columns.filter(({ id }) => shown.includes(id))
+const columnTemplate = (columns, { shown, widths }) => columns.filter(({ id }) => shown.includes(id))
   .map(({ id, width, min, grows }) => grows ? `minmax(${min}px, ${grows === true ? 1 : grows}fr)` : `${widths[id] ?? width}px`).join(' ');
 
 // columns: { id, label(), width, min, grows?, fixed?, optional?, numeric?, sortable? }. `table` carries the template.

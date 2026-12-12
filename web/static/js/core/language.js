@@ -1,5 +1,5 @@
 // Prefer the browser's languages in order. Traditional Chinese follows Taiwan wording.
-export function browserLanguage() {
+function browserLanguage() {
   const wanted = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ''];
   for (const l of wanted) {
     const x = String(l || '').toLowerCase().replace(/_/g, '-');
