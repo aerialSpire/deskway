@@ -1384,6 +1384,11 @@ test('every signal in sight answers a real press, in both layouts and every tool
     await page.metrics(width, height, touch, 1);
     await loadTerminalTool('en', { portrait });
     if (!portrait) assert.equal(await page.eval(`!!document.querySelector('.app-bar .connection-slot')?.getClientRects().length`), false, 'no signal in the landscape bar');
+    // Keep one link live and let the other go stale before pressing. A link that goes stale
+    // during a press closes its live panel, sometimes before the next frame.
+    await page.eval("controllerShell.health('first')");
+    await page.until(`import('/js/session/computers.js').then(({ pageComputers }) =>
+      pageComputers.link('first')?.status.rtt === 12 && pageComputers.link('second')?.status.stale)`, 'live and stale signals');
     let pressed = 0;
     for (const tool of ['terminal', 'desktop', 'files', 'ai']) {
       await page.eval(`import('/js/frames/workspace/open.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: '${tool}' }))`);
