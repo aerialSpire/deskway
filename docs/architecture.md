@@ -33,11 +33,12 @@ reservation. The host UI persists split geometry and shell IDs with the registry
 and stores font and shortcut preferences in the interactive user's configuration. The WebView
 holds output scrollback while its renderer is alive.
 
-The Shell window embeds the package in `web/static/js/ui/terminal/shell/` and its `shell.css`.
+The Shell window embeds its own copy of the package (`host/src/ui/web`: `js/ui/terminal/shell/` and `shell.css`), kept as it
+was when the host and the controller parted; the controller's (`web/static/js/ui/terminal/shell/`) changes on its own.
 `workspace.js` owns tab and pane selection, focus, and confirmation. It composes the tab strip,
 pane renderers, sidebar, drag previews, and settings. `layout.js` operates on opaque tab and
 pane IDs and uses the source's terminal order. `card.js` also supplies the terminal rows of the
-browser workspace's sidebar and search. `js/ui/terminal/terminal-groups.js` supplies group headings and actions.
+browser workspace's sidebar and search. `ui/terminal/terminal-groups.js` supplies group headings and actions.
 
 `host/src/ui/terminal.js` starts the package with one source for this computer. `shell-bridge.js`
 translates source operations to native messages. It binds all panes and schedules replay for the
@@ -48,26 +49,27 @@ links, appearance, and installed fonts. The Shell and browser use the same trans
 shared texts with their own catalogs. The shared terminal emulator supplies the font, palette, Unicode support,
 fitting and IME anchor for the Shell workspace and the browser's terminals.
 Interactive PTYs advertise `COLORTERM=truecolor`. The initial foreground, background and cursor
-colours come from `design.css`. The host checks its reply defaults against the same tokens.
+colours come from the host's `design.css`. The host checks its reply defaults against the same tokens.
 The browser's terminals and the local Shell share `--terminal-screen` for their emulator
 and the space around it.
 
-The browser workspace (`js/workspace/`) opens in the page of **My computers**: `open.js` loads it with the
+The browser workspace (`js/frames/workspace/`) opens in the page of **My computers**: `open.js` loads it with the
 rest of the client, and `page.js` mounts the four tools in one root that stays in the document, hidden,
-while another page shows. `place.js` is the pure state of where the person is: the tool, one computer or
-all of them, and what each tool last showed on each computer; every move goes through it and is kept per
-account. `sidebar.js` draws each computer's row and state and the search; the terminals' own sidebar
-(`ui/terminal/shell/sidebar.js`) gives it the frame through optional entries the Shell does not use. A tool
-module gives its middle and actions for the bar, its sidebar items and its portrait title: `desktop/`
-(the remote desktop on the computer's workspace link, its bar and the wall of screens), `files/` (the
-folder view and the drives table on `ui/columns.js`) and `ai/` (programs, AI clients, the record merged
-by `record-pages.js`, and the permissions). The installed app's Terminal shortcut opens the workspace at
-`?terminals` in a window of its own, and `?computer=<id>` opens one computer's desktop. Browser history
+while another page shows. It places its tabs, picker, path, actions and connection in the app bar's middle
+(`frames/app/app-bar.js`) and takes them back when it leaves. `models/place.js` is the pure state of where the person
+is: the tool, one computer or all of them, and what each tool last showed on each computer; every move goes through it
+and is kept per account. `frames/workspace/sidebar.js` draws each computer's row and state and the search; the terminals'
+own sidebar (`ui/terminal/shell/sidebar.js`) gives it the frame through optional entries. A tool module under
+`js/tools/` gives its middle and actions for the bar, its sidebar items and its portrait list: `desktop/` (the remote
+desktop on the computer's workspace link, its bar and strip, the wall of screens), `files/` (the folder view and the
+drives table on `ui/columns.js`), `ai/` (programs, AI clients, the record merged by `record-pages.js`, and the
+permissions) and `terminal/` (input, links and the portrait pages). The installed app's Terminal shortcut opens the
+workspace at `?terminals` in a window of its own, and `?computer=<id>` opens one computer's desktop. Browser history
 holds one guard entry: Back closes what is open, then leaves for the page before.
-The workspace owns its saved panes and group folding. The page-wide computer registry owns workspace links. The shared
-`ui/window-title.js` chooses the landscape or portrait layout from the window’s shape when the tool first opens.
-The title bar or portrait home button and the Layout setting change that choice. It stays in
-the same window through resizing, reload and a trip to a computer. The landscape workspace and
+The workspace owns its saved panes and group folding. The page-wide computer registry owns workspace links. The layout
+(portrait or landscape) is the client's (`frames/app/layout.js` over `ui/window-title.js`): chosen from the window's
+shape the first time, then changed only by the app bar's switch or the account menu, and kept in the same window through
+resizing, reload and a trip to a computer. The landscape workspace and
 portrait pages share the links, live panes and input. Each terminal ID
 includes the computer and registry run. The registry gives each shell the smallest free
 positive display number at creation. Requests and saved panes use the wire ID. The Shell and
@@ -79,7 +81,7 @@ screen until the link returns. Putting a terminal back releases its attachment. 
 renderer keeps each terminal's last picture while it remains listed. Reopening uses that picture
 until the next output draws, and the portrait overview reads it through the workspace.
 The Files view uses the terminal's connection in
-either orientation. Browser Back dismisses one overlay or page at a time through `state.js`.
+either orientation. Browser Back dismisses one overlay or page at a time through `frames/app/state.js`.
 
 `session/terminal-stream.js` opens a terminal over its computer's workspace link when its pane
 or page first appears. The terminal lists render from the computer's snapshots, including
@@ -108,8 +110,7 @@ Both browser surfaces use it and `ui/terminal/terminal-notices.js` for opening, 
 loading earlier output. The remote session wraps them with session controls. The tool wraps them with Shell
 tabs and panes in landscape and its own title and menu in portrait. Mouse input in a Shell pane
 uses the native xterm controls and the Shell's context menu. The host Shell uses the native
-bridge and full replay. `ui/floating-bar.js` owns the reveal tab and the delay of the portrait
-terminal title.
+bridge and full replay. `ui/floating-bar.js` owns the full-screen desktop strip's reveal tab and its delay.
 
 The browser's terminals use `terminal-offers.js` for live OSC 52 writes. If the device
 list marks the terminal's computer as `here`, it tries the browser clipboard immediately.
@@ -1018,11 +1019,12 @@ The web client uses native ES modules, with no build step:
 
 | Layer | Modules | Dependencies |
 |---|---|---|
-| Pages | Controller startup and history, `js/views/`, `js/views/session/`, `js/terminals/` and `host/src/ui/` | The interface library and transport adapters |
-| Terminal interface | `js/ui/terminal/` covers Shell tabs, panes, groups and settings, the emulator, terminal input and notices, workspace access and buffer previews | The generic interface and browser primitives |
-| Generic interface | `js/ui/` covers controls, fields, menus, dialogs, tips, dividers and child updates | The generic interface and browser primitives |
-| Browser primitives | `dom.js` builds and queries elements, `env.js` describes the browser and its storage, `key-modifiers.js` reads keyboard modifier state, and `i18n.js` and `language.js` resolve the language | Other browser primitives |
-| Transport | `js/session/` holds peer connections, workspace admission and channels, terminal streams, file requests, content and transfers. `net.js` provides HTTP and signaling. `proto.js` supplies the wire definitions. | Other technical modules and browser primitives |
+| App | `js/frames/app/` (the app bar, its frame, the page state and routing, windows), `js/frames/workspace/` (the workspace, its layer, sidebar and connection), `js/tools/{terminal,desktop,files,ai}/`, `js/pages/`, and the entry modules (`client.js`, `main.js`, `page-head.js`) | Every layer below |
+| Terminal interface | `js/ui/terminal/`: Shell tabs, panes, groups and settings, the emulator, terminal input and notices, workspace access, buffer previews and the computer picker | The interface, transport, models and foundation |
+| Interface | `js/ui/`: controls, fields, menus, dialogs, tips, the toast, seams, the floating bar and child updates; `js/ui/input/`: the on-screen and physical keyboards, the text box, image sending and transfers | Transport, models and foundation |
+| Transport | `js/core/` (the server's HTTP API and signaling, sign-in and keys, the client cache) and `js/session/` (peer connections, workspace admission and channels, terminal streams, file requests, content and transfers, the computer registry) | Models and foundation |
+| Models | `js/models/`: pure data (the workspace's place, the layer's geometry, where a link opens, file names and kinds, transfer and offer texts, terminal IDs) | Foundation |
+| Foundation | `core/dom.js`, `core/env.js`, `core/i18n.js`, `core/language.js`, `core/appearance.js`, `core/key-modifiers.js`, and `core/proto.js` (the wire's words) | Foundation only |
 
 The controller owns the application and overlay roots in `page-roots.js`. File requests return
 codes and the view supplies the words. File transfer queues publish their state and solicit
@@ -1030,11 +1032,11 @@ decisions through the view that owns the transfer list. Browser keyboard sinks t
 messages into local key events for the terminal interface. `tests/unit/ui-layers.test.mjs` checks
 static and dynamic imports among web modules.
 
-`design.css` supplies tokens and generic controls, `shell.css` supplies the terminal interface,
-and `style.css` and `design-host.css` supply browser and host page rules. The Host embeds its
-assets from explicit lists in `host/src/ui/mod.rs` and `host/src/ui/terminal.rs`. The server embeds
+`styles/app.css` loads the client's styles, one file per part (docs/design.md, Styles). The Host embeds its own
+copy of the web parts it uses (`host/src/ui/web`) from explicit lists in `host/src/ui/mod.rs` and
+`host/src/ui/terminal.rs`; `tests/unit/host-independence.test.mjs` keeps it from using `web/static`. The server embeds
 `web/static`. At startup `webclient.go` hashes the files, prepares their gzip representations
-and follows the page's imports, styles and asset URLs to build the download list. `client.js`
+and follows the page's imports, styles (with their `@import`s) and asset URLs to build the download list. `client.js`
 downloads the first screen and its language in parallel and shows progress by encoded size.
 It downloads the terminal renderer, fonts and remaining views after the first screen.
 
@@ -1046,18 +1048,16 @@ an update. The client stages it before offering **Update now**. A required proto
 shows download progress and reloads automatically when the current session or input permits it.
 The page restores its place from browser history. The browser's test surface is `js/frames/app/test-api.js`.
 
-`main.js` starts the controller, registers pages and routes signaling. `state.js` owns the device
-list, the active view and session, and browser history. `windows.js` uses same-window navigation in installed mobile apps and reuses the controller's
-separate terminal and computer windows through a BroadcastChannel.
+`main.js` starts the controller, mounts the app frame, registers pages and routes signaling. `frames/app/state.js` owns
+the device list, the active view and session, and browser history. `frames/app/windows.js` uses same-window navigation in
+installed mobile apps and reuses the controller's separate terminal and computer windows through a BroadcastChannel.
 
-With the window controls overlay active, `style.css` supplies caption insets and drag rules.
-`ui/window-title.js` supplies the caption line and measured folding to the page and workspace title bars. The
-workspace shares its caption rules and layout owner. The layout owner retains the window’s choice
-through reload. A window opened from it chooses from its own shape. `pages/common.js` fits page
-controls, adds folded actions to the account menu and moves heading controls between the caption
-and the status line. The workspace's bar folds a tool's actions into ⋯ with the same measured folding
-(`frames/workspace/page.js`); the desktop's panels open under it (`tools/desktop/bar.js`). Floating
-controls and input placement use the viewport’s real orientation.
+`frames/app/frame.js` mounts the app bar once and gives pages and the workspace their part of it: a page's title area
+(`pageHead()` in `pages/common.js`), the workspace's slot. With the window controls overlay active it marks the document
+`data-window="caption"` and the bar is drawn in the title bar; titles never go there. The bar gives way by container
+widths, never by measuring. The workspace's bar folds a tool's actions into ⋯ (`frames/workspace/page.js`); the
+desktop's panels open under it (`tools/desktop/bar.js`). Floating controls and input placement use the viewport's real
+orientation.
 
 `page-head.js` sets the initial theme
 and window markers before paint. `own-launch.js` covers a computer's own window until its workspace is mounted.
@@ -1071,7 +1071,7 @@ derives computer keys and authenticates computer messages with the transcripts i
 The workspace's tools share one authenticated connection per computer. Files keep their listing and selection in `files-view.js`, jobs in `file-actions.js`,
 previews and drafts in `file-preview.js` and `file-editor.js`, and transfer presentation in
 `transfer-list.js`. The terminals keep their preferences, layout restoration and portrait page stack
-in `js/terminals/`. It supplies the ready computers to `ui/choice-dialog.js`
+in `js/tools/terminal/`. It supplies the ready computers to `ui/choice-dialog.js`
 when the destination is ambiguous and checks the answer against current readiness. The terminals and the Shell share terminal input, rendering,
 and terminal cards through the interface library.
 

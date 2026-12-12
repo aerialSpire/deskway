@@ -353,7 +353,7 @@ keyboard; in portrait, a tool showing one computer then shows all of them; past 
 the page before. Changing tools adds no entry, and leaving the desktop pauses its picture and
 gives back the seat. The browser keeps the computer link
 in the page registry. **Keep connected** links start at sign-in and recover in parallel when
-the page comes forward. **Connect when used** links close two minutes after their last use.
+the page comes forward. Other links close two minutes after their last use.
 Signing out ends every link.
 
 ## Cases

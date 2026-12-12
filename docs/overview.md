@@ -27,9 +27,9 @@ being verified, so it can try them as soon as that answer is applied.
   modes and a touchpad. Desktop, Terminal and Files share a connection to the computer.
   Another signed-in browser can take the desktop seat while the earlier browser keeps its
   terminals and files. Leaving Desktop pauses the picture and holds the seat for 30 seconds.
-- Choose **Keep connected** or **Connect when used** from the computer menu. The five most
-  recently used computers are kept connected by default. Other connections close after
-  two minutes without use. A computer kept connected shows a link mark beside its signal.
+- Turn **Keep connected** on or off in the computer menu. The five most recently used computers are
+  kept connected by default. Other connections close after two minutes without use. A computer kept
+  connected shows a link mark beside its signal.
 - Signed-in browsers can connect unattended when the host is online and its settings allow remote
   access. Deskway Host runs in the Windows notification area or the macOS menu bar.
 - On Windows, someone must sign in locally first. With that user’s Deskway Host panel connected,
@@ -37,9 +37,9 @@ being verified, so it can try them as soon as that answer is applied.
   sessions end. macOS desktop viewing requires Screen Recording. A Mac without a monitor can
   still be controlled if macOS provides a display to capture. See the [Windows](install-host-windows.md)
   and [macOS](install-host-macos.md) guides.
-- **Settings** (the gear in the workspace's bar, or the account menu) is one page over the tools: **General**
+- **Settings** (the gear in the bar at the top, or the account menu) is a page like the others: **General**
   (language, appearance, layout), **Desktop** (picture, sound, full screen on taking control, each computer in its
-  own window), the terminal's shell, text and sidebar, and the shortcuts. Back or **Done** closes it.
+  own window), the terminal's shell, text and sidebar, and the shortcuts. Back returns to where you opened it.
 - In **Settings**, under **Picture**, **Sharper** keeps text crisp and **Smoother** runs at up
   to 24 fps. The picture icon in the desktop's bar switches between the same modes.
 - Open **Appearance** beside the language button to choose **Follow system**, **Light**, or
@@ -66,13 +66,14 @@ The sidebar lists every computer in the order of **My computers**, each with one
 **Update needed**, **Retry**). Under a computer the tool lists what it has there: terminals and their groups,
 displays, places and drives, or programs and AI clients. **All computers** shows them together. A chosen
 computer stays chosen when you change tools. Point at a row, or tap ⋯ on a touch screen, for its actions: open
-it with another tool, **Keep connected** or **Connect when used**, details, rename. Press **Command+P** on macOS
+it with another tool, **Keep connected**, details, rename. Press **Command+P** on macOS
 or **Ctrl+Shift+P** on Windows and Linux to find a computer, terminal or recent folder. Fold the sidebar to
-icons with the button at its foot; Desktop starts folded.
+icons with the button at its foot; it starts open in every tool, and Desktop starts with all computers.
 
 - **Desktop** shows the screens of all computers, or one computer's picture with its displays as tabs. Picture,
   keyboard, clipboard, sound and full screen are icons whose names appear on hover; those without room move
-  into ⋯. In portrait, the pointer mode, clipboard and keyboard sit in a strip below the picture. Deskway asks
+  into ⋯. In portrait, the pointer mode, clipboard, keyboard and the other actions sit in a strip above the picture; in full
+  screen that strip slides away and comes back from the tab at the top. Deskway asks
   before showing the computer you're using. **Open in its own window** moves a desktop to a window of its own;
   its place in the workspace offers **Go to it** and **Move it back**. With **Open each computer in its own window**
   turned on, a desktop always opens in its window. If the browser blocks the window, the desktop stays put.
@@ -113,9 +114,9 @@ The password check applies to all pages and reconnections with the same Deskway 
 device until the computer is unlocked.
 On macOS, a screen saver restricts access when the system starts requiring a password.
 
-The tool chooses a landscape or portrait layout when the window opens. The choice stays with
-that window when you resize it, rotate it or reload. Use the button beside Settings or the
-**Layout** setting to switch while keeping your open terminals.
+Deskway chooses a landscape or portrait layout when the window opens. The choice stays with
+that window when you resize it, rotate it or reload. Use the layout button in the bar at the top or
+the account menu to switch while keeping your open terminals.
 
 In landscape, the sidebar scopes and finds terminals; with the sidebar folded, the picker beside
 the four icons does the same. The open tabs stay visible when you switch computers. In portrait,
