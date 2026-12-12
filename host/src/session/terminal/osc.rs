@@ -556,7 +556,7 @@ mod tests {
 
     #[test]
     fn default_query_colors_match_the_emulator_theme() {
-        let css = include_str!("../../../../web/static/design.css");
+        let css = include_str!("../../ui/web/design.css");
         for (token, [r, g, b]) in [("--terminal-screen", TERMINAL_SCREEN), ("--dark-ink", DARK_INK)] {
             let (name, value) = css.lines().filter_map(|line| line.trim().split_once(':'))
                 .find(|(name, _)| *name == token).unwrap();

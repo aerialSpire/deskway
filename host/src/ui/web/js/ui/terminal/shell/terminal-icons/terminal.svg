@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28">
+  <defs>
+    <linearGradient id="ground" x2="0" y2="1"><stop stop-color="#2A3340"/><stop offset=".55" stop-color="#10151D"/><stop offset="1" stop-color="#0B1224"/></linearGradient>
+    <radialGradient id="blue" gradientUnits="userSpaceOnUse" cx="12" cy="30" r="15"><stop stop-color="#2E6BFF"/><stop offset=".5" stop-color="#2460F0" stop-opacity=".5"/><stop offset="1" stop-color="#2460F0" stop-opacity="0"/></radialGradient>
+    <radialGradient id="sky" gradientUnits="userSpaceOnUse" cx="1" cy="29" r="10"><stop stop-color="#35C8FF" stop-opacity=".95"/><stop offset="1" stop-color="#35C8FF" stop-opacity="0"/></radialGradient>
+    <radialGradient id="violet" gradientUnits="userSpaceOnUse" cx="21" cy="30" r="11"><stop stop-color="#A06BFF" stop-opacity=".95"/><stop offset="1" stop-color="#A06BFF" stop-opacity="0"/></radialGradient>
+    <radialGradient id="rose" gradientUnits="userSpaceOnUse" cx="29" cy="26" r="8"><stop stop-color="#FF7FAE" stop-opacity=".9"/><stop offset="1" stop-color="#FF7FAE" stop-opacity="0"/></radialGradient>
+    <linearGradient id="rim" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".5"/><stop offset=".4" stop-color="#fff" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity=".42"/></linearGradient>
+    <linearGradient id="prompt" gradientUnits="userSpaceOnUse" x1="7" y1="8" x2="13" y2="20"><stop stop-color="#fff"/><stop offset="1" stop-color="#D5E3FF"/></linearGradient>
+  </defs>
+  <rect width="28" height="28" rx="6.3" fill="url(#ground)"/>
+  <rect width="28" height="28" rx="6.3" fill="url(#blue)"/><rect width="28" height="28" rx="6.3" fill="url(#sky)"/><rect width="28" height="28" rx="6.3" fill="url(#violet)"/><rect width="28" height="28" rx="6.3" fill="url(#rose)"/>
+  <rect x=".5" y=".5" width="27" height="27" rx="5.8" fill="none" stroke="url(#rim)"/>
+  <path d="m7.6 8.6 5.6 5.4-5.6 5.4" fill="none" stroke="url(#prompt)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M15.4 19.4h5.4" stroke="#A9CBFF" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

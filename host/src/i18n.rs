@@ -54,9 +54,9 @@ impl Lang {
 
     fn sources(self) -> [&'static str; 2] {
         match self {
-            Lang::En => [include_str!("../i18n/en.json"), include_str!("../../web/static/i18n/shared/en.json")],
-            Lang::ZhHans => [include_str!("../i18n/zh-Hans.json"), include_str!("../../web/static/i18n/shared/zh-Hans.json")],
-            Lang::ZhHant => [include_str!("../i18n/zh-Hant.json"), include_str!("../../web/static/i18n/shared/zh-Hant.json")],
+            Lang::En => [include_str!("../i18n/en.json"), include_str!("ui/web/i18n/shared/en.json")],
+            Lang::ZhHans => [include_str!("../i18n/zh-Hans.json"), include_str!("ui/web/i18n/shared/zh-Hans.json")],
+            Lang::ZhHant => [include_str!("../i18n/zh-Hant.json"), include_str!("ui/web/i18n/shared/zh-Hant.json")],
         }
     }
 }

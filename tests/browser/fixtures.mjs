@@ -27,11 +27,13 @@ export async function serveFixtures() {
     files.set('/' + relative(staticRoot, path).split(sep).join('/'), path);
   }
   const nativeRoot = join(hostRoot, 'src/ui');
+  // The host keeps its own copy of the web parts it uses (host/src/ui/web): its pages never load the controller's.
+  const hostWeb = join(nativeRoot, 'web');
   const languages = (await readdir(join(hostRoot, 'i18n'))).filter((name) => name.endsWith('.json')).map((name) => name.slice(0, -5));
   const pageScript = await readFile(join(nativeRoot, 'page.js'), 'utf8');
-  const font = (await readFile(join(staticRoot, 'fonts/InterVariable-latin.woff2'))).toString('base64');
-  const design = (await readFile(join(staticRoot, 'design.css'), 'utf8')).replace('fonts/InterVariable-latin.woff2', `data:font/woff2;base64,${font}`);
-  const hostDesign = await readFile(join(staticRoot, 'design-host.css'), 'utf8');
+  const font = (await readFile(join(hostWeb, 'fonts/InterVariable-latin.woff2'))).toString('base64');
+  const design = (await readFile(join(hostWeb, 'design.css'), 'utf8')).replace('fonts/InterVariable-latin.woff2', `data:font/woff2;base64,${font}`);
+  const hostDesign = await readFile(join(hostWeb, 'design-host.css'), 'utf8');
   const server = createServer(async (req, res) => {
     res.setHeader('Referrer-Policy', 'no-referrer');
     const url = new URL(req.url, 'http://localhost');
@@ -53,7 +55,7 @@ export async function serveFixtures() {
       const lang = languages.includes(requested) ? requested : 'en';
       const readTexts = async (dir, l) => JSON.parse(await readFile(join(dir, l + '.json'), 'utf8'));
       const [english, local] = await Promise.all(['en', lang].map(async (l) => ({
-        ...await readTexts(join(hostRoot, 'i18n'), l), ...await readTexts(join(staticRoot, 'i18n/shared'), l),
+        ...await readTexts(join(hostRoot, 'i18n'), l), ...await readTexts(join(hostWeb, 'i18n/shared'), l),
       })));
       const dict = { ...english, ...local };
       const page = await readFile(join(nativeRoot, name + '.html'), 'utf8');
@@ -67,8 +69,8 @@ export async function serveFixtures() {
       return;
     }
     const native = url.pathname.match(/^\/host\/src\/ui\/((?:lang|page-context|window-buttons|terminal|shell-(?:bridge|chrome|settings))\.js)$/);
-    const asset = url.pathname.replace(/^\/host\/src\/ui\/(?=fonts\/|icons\/|js\/|vendor\/|shell\.css$)/, '/');
-    const path = native ? join(hostRoot, 'src/ui', native[1]) : files.get(asset);
+    const hostAsset = url.pathname.match(/^\/host\/src\/ui\/((?:fonts|icons|js|vendor)\/[\w./-]+|shell\.css)$/)?.[1];
+    const path = native ? join(hostRoot, 'src/ui', native[1]) : hostAsset ? join(hostWeb, hostAsset) : files.get(url.pathname);
     const bytes = path && await readFile(path).catch(() => null);
     if (!bytes) { res.writeHead(404).end(); return; }
     res.writeHead(200, { 'Content-Type': types[extname(path)] || 'application/octet-stream' }).end(bytes);
