@@ -100,7 +100,6 @@ export class FilesView {
         scale = size;
         zoom.textContent = size + '%';
         this.list.style.zoom = size + '%';
-        this.list.style.setProperty('--menu-zoom', 100 / size);
       }, { checked: size === scale })), { floating: 'top-layer' });
     this.bar = h('div', { class: 'files-bar' }, this.breadcrumbs, this.refresh, sizes.el, this.menu.el);
     this.el = h('section', { class: 'files-surface', 'aria-label': t('files.label'), hidden: true },

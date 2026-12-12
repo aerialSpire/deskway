@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { click, keyboardOf, touch, touchDrag } from '../browser-input.mjs';
 import { lit, WEB_TEXTS } from '../e2e/harness.mjs';
-import { capture, settle, launch } from './harness.mjs';
+import { capture, settle, paintedContrast, launch } from './harness.mjs';
 
 test('the component gallery fits both layouts, windows and themes', { timeout: 90000 }, async t => {
   const { page, loadComponents } = await launch(t);
@@ -16,28 +16,7 @@ test('the component gallery fits both layouts, windows and themes', { timeout: 9
     const name = ['gallery', width, gallery, theme].join('-');
     const check = async (suffix, ...selectors) => {
       await settle(page);
-      const { result } = await page.send('Page.captureScreenshot', { format: 'png' });
-      const contrast = await page.eval(`(async () => {
-        const image = new Image();
-        image.src = 'data:image/png;base64,${result.data}';
-        await image.decode();
-        const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d');
-        ctx.drawImage(image, 0, 0);
-        return ${lit(selectors)}.map(selector => {
-          const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect();
-          if (x < 0 || y < 0 || x + width > image.width || y + height > image.height) return -1;
-          // Compare the painted text and its background inside the component, excluding borders.
-          const pad = selector.endsWith('.signal') ? 0 : 4;
-          const pixels = ctx.getImageData(x + pad, y + pad, width - 2 * pad, height - 2 * pad).data;
-          let low = 255, high = 0;
-          for (let i = 0; i < pixels.length; i += 4) {
-            const value = (pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3;
-            low = Math.min(low, value);
-            high = Math.max(high, value);
-          }
-          return high - low;
-        });
-      })()`);
+      const contrast = await paintedContrast(page, selectors);
       await capture(page, name + suffix);
       selectors.forEach((selector, i) => assert.ok(contrast[i] > (selector.endsWith('.signal') ? 12 : 45), name + ' ' + selector + ' contrast ' + contrast[i]));
     };

@@ -73,7 +73,7 @@
   "computer.menu": "Manage {name}",
   "computer.details": "Details",
   "detail.takeOverLabel": "Take control of {name}",
-  "detail.offline": "This computer is offline. Its screen shows here once it’s back.",
+  "detail.offline": "The screen will appear here when the computer comes back online.",
   "server.reconnecting": "Lost the connection to the server; reconnecting.",
   "workspace.ai": "AI",
   "workspace.tools": "Tools",

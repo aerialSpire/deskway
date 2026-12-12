@@ -2,7 +2,7 @@
 /* ---- Text that can truncate ---- */
 .tip-text { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .text-tip {
-  position: fixed; z-index: 21; inset: 0 auto auto 0; width: max-content;
+  position: fixed; margin: 0; border: 0; inset: 0 auto auto 0; width: max-content;
   max-width: min(320px, var(--tip-viewport-width)); max-height: var(--tip-viewport-height);
   padding: var(--s1) var(--s2); line-height: var(--lh-tight); white-space: normal; overflow: auto; overflow-wrap: anywhere;
 }

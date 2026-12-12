@@ -589,7 +589,10 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     if (shownKind !== portraitKind && portraitKind !== undefined && shownKind && !layer.view) arrived(areas[place.tool]);
     portraitKind = shownKind;
     stickTitle();
+    // When a keyboard choice takes away the app bar, continue at the leaf's Back button.
+    const leavingBar = view?.leaf && bar.el.contains(document.activeElement);
     bar.hide(!!view?.leaf);
+    if (leavingBar) [...root.querySelectorAll('.page-bar .title-back')].find(button => button.offsetWidth)?.focus({ preventScroll: true });
     heading.el.hidden = !view || !!view.leaf;
     root.toggleAttribute('data-leaf', !!view?.leaf);
     if (view?.leaf && place.tool === 'desktop' && !layer.view) {
@@ -617,7 +620,6 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   }
 
   function layoutChanged() {
-    const fromSwitch = document.activeElement?.matches('[data-layout-switch]');
     // The other layout starts on all computers and the tool's list, as a tool chosen by hand does.
     go({ type: 'all' });
     portrait.toList();
@@ -629,8 +631,6 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     drawBar();
     refresh();
     workspace.render();
-    // The switch pressed is in the landscape bar, gone in portrait.
-    if (fromSwitch) $('pane-area').focus({ preventScroll: true });
   }
 
   function viewport() {

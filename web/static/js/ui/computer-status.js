@@ -83,8 +83,8 @@ function latencyText({ rtt }) {
   return rtt === undefined ? '' : t(rtt ? 'vitals.ms' : 'vitals.subMs', { rtt });
 }
 
-function signalDescription(status) {
-  return [latencyText(status), status.stale && t('status.latencyStale'), status.kept && t('workspace.keepConnected')]
+function signalDescription(status, route) {
+  return [route && t(`route.${route}`), latencyText(status), status.stale && t('status.latencyStale'), status.kept && t('workspace.keepConnected')]
     .filter(Boolean).join(' · ') || t('route.connected');
 }
 
@@ -100,6 +100,11 @@ export const liveLink = (status) => status?.state === 'ready' && !status.stale;
 let livePanel;
 export const setLivePanel = (open) => { livePanel = open; };
 
+export function pressSignal(status, computer, anchor) {
+  if (liveLink(status) && livePanel && computer) livePanel(computer, anchor);
+  else pressTip(anchor, signalDescription(status));
+}
+
 // A computer's signal, one control wherever it shows (cards, status lines, sidebars, lists, pickers): its bars, the link
 // mark when kept connected, its round trip. A press says how the computer is reached by itself, whatever is shown
 // beside it: live, the live connection panel; otherwise the round trip last known, in a tip.
@@ -109,8 +114,7 @@ export function latency(status, computer, previous) {
   const press = (event) => {
     event.preventDefault();
     event.stopPropagation();
-    if (liveLink(status) && livePanel && computer) livePanel(computer, el);
-    else pressTip(el, said);
+    pressSignal(status, computer, el);
   };
   const el = previous?.matches('.lat') ? previous : h('span', { class: 'lat', role: 'button', tabindex: '0', 'data-keyboard-focus': true });
   setAttr(el, 'data-signal', signalTone(status));
@@ -141,8 +145,7 @@ export function linkMark() {
   const el = h('span', { class: 'link-mark', role: 'img' }, kept, signal, turning);
   return { el, update(status, computer) {
     const ready = status.state === 'ready';
-    const text = ready ? [status.route && t(`route.${status.route}`), latencyText(status), status.kept && t('workspace.keepConnected')]
-      .filter(Boolean).join(' · ') || t('route.connected') : computerState(status, computer);
+    const text = ready ? signalDescription(status, status.route) : computerState(status, computer);
     kept.hidden = !(ready && status.kept);
     const look = busy(status) ? 'busy' : warning(status) ? 'warn'
       : ready && !status.stale ? 'ok' : 'off';

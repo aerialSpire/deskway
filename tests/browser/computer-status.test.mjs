@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { click, touch, keyboardOf } from '../browser-input.mjs';
 import { centre, tap } from '../e2e/harness.mjs';
-import { capture, settle, clickSteady, emulateTitleBar, insets, launch } from './harness.mjs';
+import { capture, settle, clickSteady, emulateTitleBar, insets, paintedContrast, launch } from './harness.mjs';
 
 const visible = selector => '!!document.querySelector(' + JSON.stringify(selector) + ')?.getClientRects().length';
 
@@ -328,6 +328,22 @@ test('Files keeps toolbar positions through manager changes and zoom in the card
     })()`), 'row actions within viewport');
     await capture(page, 'actions-' + (layer ? 'layer' : 'card') + '-' + (phone ? 'phone' : 'wide'));
     await press(`document.querySelector('${list} .files-row .dropdown button')`);
+    if (phone) {
+      const signal = (layer ? '.layer-bar' : '.workspace-heading') + ' .connection-status';
+      await page.eval(`import('/js/session/computers.js').then(({ pageComputers }) => {
+        window.link = pageComputers.link('first');
+        link.readStatus = () => link.status;
+        link.setStatus({ state: 'ready', stale: true });
+      })`);
+      const control = `document.querySelector('${signal}')`;
+      assert.deepEqual(await page.eval(`[${control}.ariaLabel, ${control}.disabled]`), ['Latency is out of date', false]);
+      await press(control);
+      await page.until("document.querySelector('.text-tip:not([hidden])')?.textContent === 'Latency is out of date'", 'last reading', 3000);
+      await capture(page, layer ? 'stale-layer' : 'stale-folder');
+      await page.eval("link.setStatus({ state: 'ready', rtt: 20 })");
+      await press(control);
+      await page.until(visible('.connection-panel'), 'live compact signal', 3000);
+    }
     await page.eval('controllerShell.holdManager()');
     assert.deepEqual(await positions(true), initial);
   }
@@ -527,6 +543,15 @@ for (const filter of [true, false]) test('a signal press survives a reading in t
     await page.until(visible('.connection-panel .connection-details'), 'panel for Workstation', 3000);
     assert.ok(await page.eval("signal.ariaExpanded === 'true' && !signal.closest('button')"));
     await capture(page, 'press-' + (filter ? phone ? 'phone' : 'wide' : 'kept'));
+    if (filter) {
+      const keyboard = keyboardOf(page);
+      const escape = async () => { for (const down of [true, false]) await keyboard.press('Escape', down); };
+      await escape();
+      assert.ok(await page.eval(`signal === document.activeElement && signal.ariaExpanded === 'false'
+        && !document.querySelector('.connection-panel') && signal.closest('.menu:popover-open') !== null`));
+      await escape();
+      assert.ok(!await page.eval("!!document.querySelector('.menu:popover-open')"));
+    }
     await page.eval("link.setStatus({ state: 'idle' })");
     await page.until("!document.querySelector('.connection-panel')", 'ending Workstation closes its own panel', 3000);
   }
@@ -584,5 +609,110 @@ test('an update is named once beside each preview', async t => {
     await check('home', '.card');
     await clickSteady(page, "document.querySelector('.card-open')", tap);
     await check('detail', '[data-page=detail]');
+    await page.eval(`import('/js/frames/app/state.js').then(({ state, setView }) =>
+      setView('detail', state.devices.find(d => !d.online).id))`);
+    await page.until(visible('.preview.offline'), 'offline preview');
+    assert.deepEqual(await page.eval(`import('/js/core/i18n.js').then(({ t }) => {
+      const text = document.querySelector('[data-page=detail]').innerText.toLowerCase();
+      return ['status.offline', 'detail.offline'].map(key => text.split(t(key).toLowerCase()).length - 1);
+    })`), [1, 1], lang);
+    await capture(page, 'offline-' + lang);
+  }
+});
+
+test('the last column opens a usable point menu at every file zoom', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1480, 780, false, 1);
+  await loadTerminalTool();
+  await openFolder(page);
+  for (const size of [100, 75, 150]) {
+    await clickSteady(page, "document.querySelector('.view-card .files-zoom')");
+    await clickSteady(page, `[...document.querySelectorAll('.menu:popover-open .menu-item')].find(b => b.textContent === '${size}%')`);
+    await settle(page);
+    const point = await centre(page, '.view-card .files-list .column[data-column=size]');
+    await click(page, point, 'right');
+    await page.until(visible('.point-menu:popover-open'), 'column choices');
+    const bounds = await page.eval(`(() => {
+      const { left, top, right, bottom } = document.querySelector('.point-menu:popover-open').getBoundingClientRect();
+      return [left, top, right, bottom];
+    })()`);
+    const [left, top, right, bottom] = bounds;
+    assert.ok(left >= 0 && right <= 1481 && bottom <= 781 && left <= point[0] + 1 && right >= point[0] - 1
+      && Math.abs(top - point[1]) <= 1, size + '% ' + bounds);
+    await capture(page, 'column-' + size);
+    await clickSteady(page, "[...document.querySelectorAll('.point-menu:popover-open .menu-item')].find(b => b.textContent === 'Created')");
+    assert.equal(await page.eval("!!document.querySelector('.view-card .column[data-column=created]')"), size !== 75);
+  }
+});
+
+test('portrait Retry is legible and retries the failed computer', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(360, 844, true, 1);
+  await loadTerminalTool('en', { portrait: true });
+  await page.eval(`import('/js/session/computers.js').then(({ pageComputers }) => {
+    const link = pageComputers.link('first');
+    link.readStatus = () => link.status;
+    window.retries = 0;
+    link.retry = () => retries++;
+    link.setStatus({ state: 'failed' });
+  })`);
+  const retry = '.terminal-portrait-computer-title button:not([hidden])';
+  for (const theme of ['light', 'dark']) {
+    await page.eval(`import('/js/core/appearance.js').then(m => m.browserAppearance().set('${theme}'))`);
+    await settle(page);
+    const [contrast] = await paintedContrast(page, [retry]);
+    await capture(page, 'retry-' + theme);
+    assert.ok(contrast > 80, theme + ' painted range ' + contrast);
+    await clickSteady(page, `document.querySelector('${retry}')`, tap);
+    assert.equal(await page.eval('retries'), theme === 'light' ? 1 : 2);
+  }
+});
+
+for (const stale of [true, false]) test('the filter shows the ' + (stale ? 'stale reading' : 'refusal') + ' above its choices', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  for (const phone of [false, true]) {
+    await page.metrics(phone ? 360 : 1280, 844, phone, 1);
+    await loadTerminalTool('en', { portrait: phone });
+    const press = selector => clickSteady(page, `document.querySelector('${selector}')`, phone ? tap : click);
+    await page.eval("import('/js/ui/tip.js').then(m => m.installClipTips('.tip-text'))");
+    await press(phone ? '.workspace-heading .heading-end .dropdown > button' : '.side-filter-button');
+    await page.eval(`import('/js/session/computers.js').then(({ pageComputers }) => {
+      const link = pageComputers.link('first');
+      link.readStatus = () => link.status;
+      link.setStatus(${stale} ? { state: 'ready', stale: true } : { state: 'blocked', reason: 'permissions' });
+    })`);
+    await press('.menu:popover-open .menu-choice ' + (stale ? '.lat' : '.computer-state[data-tip]'));
+    const tip = '.text-tip:not([hidden])';
+    await page.until(`document.querySelector('${tip}')?.innerText.includes('${stale ? 'Latency is out of date' : 'Open Deskway'}')`, 'explanation');
+    await settle(page);
+    await capture(page, 'filter-' + stale + '-' + phone);
+    assert.ok(await page.eval(`(() => {
+      const tip = document.querySelector('${tip}');
+      tip.style.pointerEvents = 'auto';
+      const { left, top, right, bottom } = tip.getBoundingClientRect();
+      return [left + 8, (left + right) / 2, right - 8].every(x =>
+        document.elementFromPoint(x, (top + bottom) / 2) === tip);
+    })()`), 'the tip is foremost across its width');
+    assert.ok((await paintedContrast(page, [tip]))[0] > 80);
+  }
+});
+
+test('the account layout choice returns keyboard focus to its trigger', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 844);
+  await emulateTitleBar(page, { overlay: true });
+  await loadTerminalTool();
+  await insets(page, { right: 138, height: 40 });
+  const keyboard = keyboardOf(page);
+  for (const layout of ['portrait', 'landscape']) {
+    await clickSteady(page, "document.querySelector('.app-bar-account')");
+    await page.eval(`import('/js/core/i18n.js').then(({ t }) => [...document.querySelectorAll('.menu:popover-open .menu-item')]
+      .find(b => b.innerText === t('terminal.layout.switch.${layout}')).focus())`);
+    for (const down of [true, false]) await keyboard.press('Space', down, { windowsVirtualKeyCode: 32 });
+    await page.until(`document.documentElement.dataset.layout === '${layout}'`, layout, 3000);
+    const focus = layout === 'portrait' ? '.terminal-portrait-title .title-back' : '.app-bar-account';
+    assert.ok(await page.eval(`document.activeElement.matches('${focus}')`), focus);
+    await capture(page, 'layout-' + layout);
+    if (layout === 'portrait') await clickSteady(page, `document.querySelector('${focus}')`);
   }
 });

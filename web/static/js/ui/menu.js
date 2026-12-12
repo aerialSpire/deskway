@@ -30,11 +30,19 @@ export function menuItem(label, run, { danger = false, disabled = false, why, ch
 let current = null;
 export const closeDropdown = () => current?.close();
 
+// A panel opened by a menu action can leave its menu underneath. Escape belongs
+// to the last surface opened, even when focus stays on the control that opened it.
+const surfaces = new Map();
+export function onEscape(surface, dismiss) {
+  surfaces.set(surface, dismiss);
+  return () => surfaces.delete(surface);
+}
+
 document.defaultView?.addEventListener('keydown', (event) => {
-  if (!current || event.key !== 'Escape') return;
+  if (!surfaces.size || event.key !== 'Escape') return;
   event.preventDefault();
   event.stopImmediatePropagation();
-  closeDropdown();
+  [...surfaces.values()].at(-1)();
 }, true);
 
 // A key identifies the same menu across redraws. Floating menus can escape a scroll container,
@@ -71,10 +79,16 @@ export function dropdown(key, button, items, {
   // A few related choices under a small heading, in the menu itself.
   const heading = (label, choices) => [h('div', { class: 'menu-label' }, label), ...choices(entry)];
 
-  const outside = (event) => { if (!wrap.contains(event.target) && !menu.contains(event.target)) close(); };
+  const outside = (event) => {
+    if (wrap.contains(event.target) || menu.contains(event.target)) return;
+    for (const surface of surfaces.keys()) if (surface.contains(event.target)) return;
+    close();
+  };
   function placeRoot(event) {
     if (event?.target === menu) return;
     if (!placeable()) { close(); return; }
+    // Floating and point menus both use viewport coordinates, even inside a zoomed table.
+    if (floating || point) menu.style.zoom = 1 / (menu.parentElement.currentCSSZoom || 1);
     if (point) {
       menu.style.maxHeight = `${innerHeight}px`;
       menu.style.left = `${Math.max(0, Math.min(point.x, innerWidth - menu.offsetWidth))}px`;
@@ -113,7 +127,7 @@ export function dropdown(key, button, items, {
 
   const placeable = () => pinned ? menu.isConnected && pinned.live() :
     wrap.isConnected && (!button || (!button.disabled && button.getClientRects().length));
-  let point, resize, redraw, pinned;
+  let point, resize, redraw, pinned, offEscape;
 
   // Keep an open popover at its last anchor when its row moves into a folded group.
   function keepOpenIn(root, live) {
@@ -124,6 +138,7 @@ export function dropdown(key, button, items, {
 
   function close() {
     if (menu.hidden) return;
+    const restore = menu.contains(document.activeElement);
     if (topLayer && menu.matches(':popover-open')) menu.hidePopover();
     menu.hidden = true;
     if (pinned) {
@@ -138,6 +153,8 @@ export function dropdown(key, button, items, {
     viewport?.removeEventListener('scroll', place);
     resize?.disconnect();
     redraw.disconnect();
+    if (restore) button?.focus({ preventScroll: true });
+    offEscape();
     current = null;
   }
 
@@ -164,6 +181,7 @@ export function dropdown(key, button, items, {
     closeDropdown();
     point = button ? null : at;
     current = { key, wrap, close };
+    offEscape = onEscape(menu, close);
     menu.hidden = false;
     if (topLayer) menu.showPopover();
     button?.setAttribute('aria-expanded', 'true');

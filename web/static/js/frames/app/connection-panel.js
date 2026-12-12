@@ -5,6 +5,7 @@
 import { h } from '../../core/dom.js';
 import { CAPS, Control } from '../../core/proto.js';
 import { liveLink } from '../../ui/computer-status.js';
+import { onEscape } from '../../ui/menu.js';
 import { placeTip } from '../../ui/tip.js';
 import { pageComputers } from '../../session/computers.js';
 import { ConnectionDetails } from '../../tools/desktop/connection-details.js';
@@ -46,9 +47,9 @@ export function showConnection(computer, anchor) {
   const place = () => placeTip(under, panel, area(), 'below');
   const methods = (received) => link.connection && details.updateMethods(link.connection.methodStatus(), link.connection.method.id, received);
   const outside = (event) => { if (!panel.contains(event.target) && !anchor.contains(event.target)) close(); };
-  const escape = (event) => { if (event.key === 'Escape') { event.stopPropagation(); close(true); } };
   const ended = () => { if (!liveLink(link.status)) close(); };
   const off = [
+    onEscape(panel, () => close(true)),
     link.on('method', () => methods()),
     link.on('stats', ({ sample, received }) => {
       methods(received);
@@ -58,7 +59,6 @@ export function showConnection(computer, anchor) {
     pageComputers.onChange(ended),
   ];
   document.addEventListener('pointerdown', outside, true);
-  panel.addEventListener('keydown', escape);
   window.addEventListener('resize', place);
   const resize = new ResizeObserver(place);
   resize.observe(panel);

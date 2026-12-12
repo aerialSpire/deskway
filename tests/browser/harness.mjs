@@ -91,6 +91,31 @@ export async function insets(page, { x = 0, right, height }) {
     'root.style.setProperty("--overlay-width", "calc(100vw - " + ' + lit((x + right) + 'px') + ' + ")");');
 }
 
+export async function paintedContrast(page, selectors) {
+  const { result } = await page.send('Page.captureScreenshot', { format: 'png' });
+  return page.eval(`(async () => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,${result.data}';
+    await image.decode();
+    const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d');
+    ctx.drawImage(image, 0, 0);
+    return ${JSON.stringify(selectors)}.map(selector => {
+      const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect();
+      if (x < 0 || y < 0 || x + width > image.width || y + height > image.height) return -1;
+      // Compare the painted text and its background inside the component, excluding borders.
+      const pad = selector.endsWith('.signal') ? 0 : 4;
+      const pixels = ctx.getImageData(x + pad, y + pad, width - 2 * pad, height - 2 * pad).data;
+      let low = 255, high = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const value = (pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3;
+        low = Math.min(low, value);
+        high = Math.max(high, value);
+      }
+      return high - low;
+    });
+  })()`);
+}
+
 export async function launch(t, { webgl = false } = {}) {
   fixtureServer ??= serveFixtures();
   if (!browsers.has(webgl)) browsers.set(webgl, startBrowser(webgl));

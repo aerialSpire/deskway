@@ -23,14 +23,24 @@ export function placeTip(text, tip, viewport, side = 'below') {
     ? 'hidden' : '';
 }
 
-// A short line a press pins beside what was pressed (a signal's round trip): gone at the next press anywhere, or after a
-// few seconds.
+// Tips can belong to an open menu, so both kinds share the top layer.
+function textTip(role, id) {
+  return document.body.appendChild(h('span', { class: 'tip-surface text-tip', role, id, popover: 'manual', hidden: true }));
+}
+
+function display(tip, visible) {
+  tip.hidden = !visible;
+  if (visible) tip.showPopover();
+  else if (tip.matches(':popover-open')) tip.hidePopover();
+}
+
+// A press pins its explanation until the next press or a few seconds have passed.
 let pressed, pressedTimer;
 export function pressTip(anchor, text) {
-  pressed ??= document.body.appendChild(h('span', { class: 'tip-surface text-tip', role: 'status', hidden: true }));
-  const hide = () => { clearTimeout(pressedTimer); pressed.hidden = true; };
+  pressed ??= textTip('status');
+  const hide = () => { clearTimeout(pressedTimer); display(pressed, false); };
   pressed.textContent = text;
-  pressed.hidden = false;
+  display(pressed, true);
   placeTip(anchor, pressed, window.visualViewport, 'below');
   clearTimeout(pressedTimer);
   pressedTimer = setTimeout(hide, 3000);
@@ -49,8 +59,7 @@ let installed = false;
 export function installClipTips(scope = '*') {
   if (installed) return;
   installed = true;
-  const tip = h('span', { class: 'tip-surface text-tip', id: 'clip-tip', role: 'tooltip', hidden: true });
-  document.body.append(tip);
+  const tip = textTip('tooltip', 'clip-tip');
   const viewport = window.visualViewport;
   let anchor = null, pinned = false, hovered = null;
   const watch = new MutationObserver(() => {
@@ -84,7 +93,7 @@ export function installClipTips(scope = '*') {
     pinned = pin;
     tip.textContent = text.dataset.tip ?? text.textContent;
     tip.toggleAttribute('data-name', !!text.dataset.tip);
-    tip.hidden = false;
+    display(tip, true);
     position();
     watch.observe(document.body, { childList: true, subtree: true });
   }
@@ -93,7 +102,7 @@ export function installClipTips(scope = '*') {
     anchor?.removeAttribute('aria-describedby');
     anchor = null;
     pinned = false;
-    tip.hidden = true;
+    display(tip, false);
   }
   const owns = (target) => anchor?.contains(target) || tip.contains(target);
 

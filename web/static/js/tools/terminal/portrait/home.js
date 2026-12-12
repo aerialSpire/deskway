@@ -2,7 +2,6 @@ import { h, svg } from '../../../core/dom.js';
 import { computerIcon, emptyState, ICONS, listRow } from '../../../ui/controls.js';
 import { t } from '../../../core/i18n.js';
 import { keyedViews, setAttr, setText, syncChildLists } from '../../../ui/dom-update.js';
-import { noteButton } from '../../../ui/progress.js';
 import { iconOf, terminalAppIcon, terminalTitle } from '../../../ui/terminal/shell/card.js';
 import { groupActions, toggleFold } from '../../../ui/terminal/terminal-groups.js';
 import { nameDialog } from '../../../ui/page-dialogs.js';
@@ -123,7 +122,7 @@ export function portraitHome({ source, folded, save, select, start, rowActions, 
     const icon = h('span', { class: 'terminal-portrait-computer-icon' });
     const name = h('h2');
     const status = h('small');
-    const retry = noteButton({ onclick: () => source.link(id)?.retry() }, t('terminal.retryNow'));
+    const retry = h('button', { class: 'btn mini', type: 'button', onclick: () => source.link(id)?.retry() }, t('terminal.retryNow'));
     const card = new WorkspaceAccessCard({ id: 'portrait-' + id, unlock: (password) => source.link(id).unlock(password) });
     access.set(id, card);
     const fresh = h('div', { class: 'list' }, h('button', { class: 'btn text terminal-portrait-new', type: 'button', onclick: () => start(id) },
