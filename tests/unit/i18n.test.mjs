@@ -3,7 +3,7 @@
 //   - keys are dotted, values are text, plurals come as `.one` and `.other` together, English
 //     has no Chinese;
 //   - the code has no Chinese outside comments: the web client's JS modules, index.html and
-//     style.css, and the host's Rust sources and pages (every platform, tests excluded).
+//     its styles, and the host's Rust sources and pages (every platform, tests excluded).
 //
 //   node --test tests/unit/i18n.test.mjs
 import { test } from 'node:test';
@@ -220,7 +220,7 @@ const noChinese = (base, label, list) => {
 noChinese(web, 'web', [
   ...files(join(web, 'js'), (f) => f.endsWith('.js')).map((f) => [`js/${f}`, stripJs]),
   ['index.html', stripHtml],
-  ['style.css', stripCss],
+  ...files(join(web, 'styles'), (f) => f.endsWith('.css')).map((f) => [`styles/${f}`, stripCss]),
 ]);
 // Every host source on every platform. `tests.rs` files are test modules of their own.
 noChinese(join(host, 'src'), 'host', [

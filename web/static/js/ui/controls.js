@@ -26,7 +26,7 @@ export const ICONS = {
   splitDown: thinIcon('<rect x="1.5" y="1.5" width="9" height="9" rx="1"/><path d="M1.5 6h9"/>'),
   zoomPane: thinIcon('<path d="M7 1.5h3.5V5M10.5 1.5 7 5M5 10.5H1.5V7M1.5 10.5 5 7"/>'),
   restorePane: thinIcon('<path d="M9.8 2.2 6.6 5.4M6.6 2.2v3.2h3.2M2.2 9.8l3.2-3.2M2.2 6.6h3.2v3.2"/>'),
-  // One drawing for every ⋯ menu. Its size follows the text beside it (design.css).
+  // One drawing for every ⋯ menu. Its size follows the text beside it (styles/components/menu.css).
   more: thinIcon('<g class="more-dots" fill="currentColor" stroke="none"><circle cx="2" cy="6" r=".85"/><circle cx="6" cy="6" r=".85"/><circle cx="10" cy="6" r=".85"/></g>'),
   grip: thinIcon('<path d="M4 2.5v7m4-7v7" stroke-linecap="round"/>'),
   sidebar: thinIcon('<rect x="1.5" y="2" width="9" height="8" rx="1"/><path d="M5.1 2v8"/><path class="sidebar-arrow" d="m7.2 4.5 1.5 1.5-1.5 1.5"/>'),
@@ -40,7 +40,7 @@ export const ICONS = {
   terminal: '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="14" height="12" rx="1.6"/><path d="m5 7 2.4 2.1L5 11.2m4.4.2H13"/></svg>',
   newTerminal: thinIcon('<path d="M10.8 5V3a1 1 0 0 0-1-1H2.2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1H6M3.2 4.1l1.5 1.4-1.5 1.4M8.9 6.6v4M6.9 8.6h4"/>'),
   newGroup: thinIcon('<path d="M10.6 5.4V4.2a.9.9 0 0 0-.9-.9H5.5L4.4 2.2H2.3a.9.9 0 0 0-.9.9v5.5a.9.9 0 0 0 .9.9h3.6M8.8 6.6v4m-2-2h4"/>'),
-  // The way back, drawn in the title's own type: sized by the title (style.css .title-back).
+  // The way back, drawn in the title's own type: sized by the title (styles/components/title-area.css .title-back).
   titleBack: '<svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 1.5 2 10l8 8.5"/></svg>',
   check: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2.5 7.2l3 3 6-6.4"/></svg>',
   globe: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M1.8 8h12.4M8 1.8c1.7 1.8 2.6 3.9 2.6 6.2S9.7 12.4 8 14.2C6.3 12.4 5.4 10.3 5.4 8S6.3 3.6 8 1.8z"/></svg>',
@@ -113,7 +113,7 @@ export const emptyState = (text, { title, actions = [], over = false } = {}) => 
   actions.length ? h('div', { class: 'empty-actions' }, actions.map(({ label, run, primary }) =>
     h('button', { class: `btn ${primary ? 'primary' : ''}`, type: 'button', onclick: run }, label))) : null);
 
-// A row of a .list (design.css): its icon, its name, the line under it and its end. With
+// A row of a .list (styles/components/list.css): its icon, its name, the line under it and its end. With
 // `onclick` the whole row is a button, with a forward icon when no end is supplied. Use null for no icon.
 // `name` is a string (one line, … when long) or a node; `sub` and `end` are text, nodes or lists.
 export function listRow({ icon, name, sub, end, onclick, link = false, dense = false, className = '', attrs = {}, tag = 'div' }) {

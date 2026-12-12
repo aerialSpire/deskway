@@ -1,9 +1,9 @@
 // The view frame: where every tool shows, the terminals' panes included. The frame follows the layout, never the tool:
 // carved out of the bar's ground in an installed landscape window (as the terminals' tab view), invisible in a browser
-// page, absent in portrait (style.css "The view frame"). A tool says only what it shows:
+// page, absent in portrait (styles/frames/view-frame.css). A tool says only what it shows:
 // - one thing (a computer's folders, its desktop, the drives): singleView(), one content card filling the frame;
 // - several things (the screens, the AI's sections): setView(), their own cards in a list the frame scrolls.
-// The content card is the terminals' pane card (shell.css), on the surface; portrait shows it full screen.
+// The content card is the terminals' pane card (styles/tools/terminal/panes.css), on the surface; portrait shows it full screen.
 //
 // Public surface: viewFrame(tool) → element, singleView() → { el, card }, setView(className, ...children) → element.
 import { h } from '../../core/dom.js';

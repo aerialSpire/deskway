@@ -1,0 +1,33 @@
+/* ---- Status ---- */
+.dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
+.dot.ok { background: var(--ok); }
+.dot.warn { background: var(--warn); }
+.dot.accent { background: var(--accent); }
+.terminal-progress { display: inline-grid; place-items: center; flex: none; width: var(--s2); height: var(--s2); vertical-align: middle; }
+.terminal-progress > .dot { margin: 0; }
+.terminal-progress-ring {
+  width: 100%; height: 100%; border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent); border-radius: 50%;
+  border-top-color: var(--accent); border-right-color: var(--accent); animation: spin .8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .terminal-progress-ring { animation: none; }
+}
+.terminal-actions { display: flex; flex: none; align-items: center; gap: var(--terminal-action-gap, var(--s1)); }
+.btn.icon:not(.inline, .compact) > svg:has(> .more-dots) { width: 18px; height: 18px; }
+/* Keep room for three name characters, including in cards with larger action buttons. */
+.status { display: flex; align-items: center; gap: var(--s2); color: var(--quiet); }
+/* Signaling latency, with a visible value at every level. */
+.link-spinner { display: inline-flex; align-items: center; }
+.lat { display: inline-flex; align-items: center; gap: var(--s1); flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lat.warn { color: var(--warn); }
+/* The round trip keeps the width of its longest usual value, so a new reading never moves what follows. */
+.lat-ms { display: inline-block; min-width: 6ch; }
+.lat-ms:empty { display: none; }
+.signal { display: inline-flex; align-items: flex-end; gap: 1px; height: 9px; }
+.signal i { width: 2px; border-radius: var(--r-small); background: var(--line-strong); }
+.signal i:nth-child(1) { height: 3px; }
+.signal i:nth-child(2) { height: 5px; }
+.signal i:nth-child(3) { height: 7px; }
+.signal i:nth-child(4) { height: 9px; }
+.signal i.on { background: var(--ok); }
+.lat.warn .signal i.on { background: var(--warn); }

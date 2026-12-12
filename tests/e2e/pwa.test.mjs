@@ -45,7 +45,7 @@ export const area = {
     h.check('Chrome finds nothing in the way of installing it', !errors.length, JSON.stringify(errors));
     const kept = await p.eval(`caches.open(${lit(keptVersion)}).then(c => c.keys()).then(keys => keys.map(key => new URL(key.url).pathname))`);
     h.check('the worker keeps a complete client, including the terminal renderer and fonts', [
-      '/style.css', '/fonts/InterVariable-latin.woff2', '/vendor/xterm.mjs', '/vendor/qrcode.mjs', '/index.html',
+      '/styles/app.css', '/styles/components/menu.css', '/fonts/InterVariable-latin.woff2', '/vendor/xterm.mjs', '/vendor/qrcode.mjs', '/index.html',
     ].every((path) => kept.some((key) => key.endsWith(path))) && kept.includes('/.deskway/complete') &&
       !kept.some((path) => path.startsWith('/api/') || path.startsWith('/ws/')), keptVersion);
     const transfers = await p.eval(`performance.getEntriesByType('resource').filter(r =>

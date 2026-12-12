@@ -1,0 +1,73 @@
+/* ---- The view frame (frames/workspace/view-frame.js): where every tool shows. Its look is the terminals' tab view's and its
+   card their pane's (tools/terminal/panes.css), so a tool draws neither: it fills one card or lists its own. ---- */
+.view-frame { flex: 1; min-width: 0; min-height: 0; }
+.view-frame::after { z-index: 4; }
+.view-single { position: absolute; inset: 0; display: flex; padding: var(--terminal-card-gap); }
+.view-single[hidden] { display: none; }
+.view-card { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: clip; --shell-card-base-fill: var(--level-card); }
+/* A set starts as far under the bar as My computers' count does (--view-top), whatever its first thing's own margin. */
+.view-set { position: absolute; inset: 0; overflow: auto; padding: var(--view-top) var(--s5) var(--s6); }
+.view-set > :first-child, .view-set > :first-child > :first-child { margin-block-start: 0; }
+.view-set > section + section { margin-block-start: var(--s5); }
+.view-set > [data-off] { opacity: .6; }
+/* Carved in an installed window: its well is the theme's, the terminals' stays dark for their panes (tools/terminal/panes.css). */
+[data-window="caption"] .terminal-tool[data-layout="landscape"] .view-frame { background: var(--level-well); }
+/* Portrait shows a tool full screen: no frame, no card. */
+.terminal-tool[data-layout="portrait"] .view-frame { margin: 0; overflow: visible; border-radius: 0; background: var(--ground); }
+.terminal-tool[data-layout="portrait"] .view-frame::after { display: none; }
+.terminal-tool[data-layout="portrait"] .view-single { padding: 0; }
+/* Above the pane card's rule (tools/terminal/panes.css, loaded after the frames). */
+.terminal-tool[data-layout="portrait"] .view-single > .view-card { border: 0; border-radius: 0; box-shadow: none; --shell-card-base-fill: var(--ground); }
+.terminal-tool[data-layout="portrait"] .view-set { padding: var(--view-top) var(--s3) var(--s3); }
+/* A locked computer's password over what its tool shows. */
+.view-frame > .workspace-access { z-index: 5; background: var(--ground); }
+/* A desktop in the Desktop tool or in the layer: inside its place, never the whole window. */
+.layer-desktop { position: relative; }
+:is(.view-card, .layer-desktop) > .session { position: absolute; inset: 0; padding: 0; }
+.tool-page-heading { display: flex; align-items: center; gap: var(--s2); margin: 0 0 var(--s3); font-size: var(--fs-small); font-weight: 400; line-height: var(--lh-tight); }
+.tool-page-heading > svg { flex: none; width: var(--s4); height: var(--s4); }
+.tool-page-heading > bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-page-heading > small { flex: none; margin-inline-start: auto; color: var(--quiet); font-size: var(--fs-caption); }
+.screens { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--s4); }
+.screens .card-body { padding-block: var(--s2) var(--s3); }
+.screens .card-open { font-size: var(--fs-small); }
+.screen-size { color: var(--quiet); font-size: var(--fs-caption); }
+.tool-middle { display: flex; align-items: center; min-width: 0; margin-inline-start: var(--s2); overflow: hidden; }
+.tool-actions { display: flex; align-items: center; gap: calc(var(--s1) / 2); flex: none; }
+.tool[data-on], .tool[aria-pressed="true"] { color: var(--accent); }
+.desktop-middle { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
+.desktop-ai { flex: none; }
+.display-tabs { display: flex; gap: calc(var(--s1) / 2); min-width: 0; }
+.display-tab {
+  flex: none; height: var(--h-compact); padding: 0 var(--s3); border: 1px solid transparent; border-radius: var(--r-capsule);
+  background: none; color: var(--quiet); font: inherit; font-size: var(--fs-caption);
+}
+.display-tab[aria-selected="true"] { border-color: var(--line); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-card); }
+/* The link's mark: one size in every state (ui/computer-status.js linkMark). */
+.link-mark { display: inline-grid; place-items: center; flex: none; width: var(--s3); height: var(--s3); }
+.link-mark .spinner { width: var(--s3); height: var(--s3); }
+/* The controller's signal, small beside the words it goes with: in the bars, on the cards and in the lists. Its round
+   trip one size down from the line it is in. */
+.signal { height: 7px; }
+.signal i:nth-child(1) { height: 2px; }
+.signal i:nth-child(2) { height: 4px; }
+.signal i:nth-child(3) { height: 5px; }
+.signal i:nth-child(4) { height: 7px; }
+.lat > .lat-ms { font-size: var(--fs-caption); }
+.link-mark > * { grid-area: 1 / 1; }
+.link-mark:not([data-look="busy"]) > .link-spinner, .link-mark[data-look="busy"] > .signal { display: none; }
+.link-mark[data-look="warn"] .signal i.on { background: var(--warn); }
+/* Kept connected: the link's mark, in the accent, after the signal wherever it is shown (ui/computer-status.js). */
+.kept-mark { display: inline-flex; flex: none; color: var(--accent); }
+.kept-mark > svg { width: var(--s3); height: var(--s3); }
+.kept-mark[hidden] { display: none; }
+.link-mark > .kept-mark { grid-area: 1 / 2; }
+.link-mark:has(> .kept-mark:not([hidden])) { width: auto; column-gap: var(--s1); }
+.connection-status:disabled { opacity: 1; }
+/* Narrower still, the terminals are chosen from the sidebar's icons: the list of tabs gives way. */
+@container terminal-title (max-width: 400px) {
+  .app-bar > #tab-picker { display: none; }
+}
+.panels.connection-panel { inset-inline: auto var(--s2); }
+/* Where the workspace's one connection button stands in the bar in sight (frames/workspace/page.js placeConnection). */
+.connection-slot { display: contents; }

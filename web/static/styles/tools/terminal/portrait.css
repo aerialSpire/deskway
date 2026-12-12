@@ -1,0 +1,124 @@
+@media (pointer: fine) {
+  .terminal-tool[data-layout="portrait"] .terminal-portrait-overview-footer { padding-block: var(--s1); }
+}
+.terminal-portrait-home > .input { margin: var(--s1) var(--s3); min-width: 0; }
+.terminal-portrait-scroll {
+  flex: 1; overflow: auto; padding: 0 var(--s3) calc(var(--h-control) + 2 * var(--s4));
+  overscroll-behavior: contain;
+}
+/* Three distances, each larger than the one inside it: a group's name to its own card (half its row), a card to the next
+   group's name (that and --s3), and a card to the next computer (that and --s4). */
+.terminal-portrait-computer + .terminal-portrait-computer { margin-block-start: var(--s4); }
+.terminal-portrait-computer > section:has(> .list:not([hidden])) + section { margin-block-start: var(--s3); }
+/* The first name close under the bar; after a group's own row, whose height already leaves room under its words, the
+   next name keeps the same distance as after a card. */
+.terminal-portrait-computer:first-child > .terminal-portrait-computer-title { padding-block-start: var(--s1); }
+.terminal-portrait-computer:has(> section:last-child > .list[hidden]) + .terminal-portrait-computer { margin-block-start: 0; }
+.terminal-portrait-computer:has(> section:last-child > .list[hidden]) + .terminal-portrait-computer > .terminal-portrait-computer-title { padding-block-start: var(--s1); }
+.terminal-portrait-computer-title, .terminal-portrait-group {
+  /* In line with what stands in the rows of a list below: its border and their padding. */
+  display: flex; align-items: center; gap: var(--s2); min-height: var(--h-control); padding-inline: calc(var(--s3) + 1px) 1px;
+}
+/* A name stands as far above its groups as a group above its terminals. */
+.terminal-portrait-computer-title { min-height: 0; padding-block-start: var(--portrait-name-gap); }
+.terminal-portrait-scroll { --portrait-name-gap: calc((var(--h-control) - var(--fs-item) * var(--lh-body)) / 2); }
+.terminal-portrait-computer-title + :is(.list, .workspace-access) { margin-block-start: var(--portrait-name-gap); }
+.terminal-portrait-group[hidden] { display: none; }
+.terminal-portrait-computer-icon { display: flex; flex: none; }
+.terminal-portrait-computer-title h2 { margin: 0; font-size: var(--fs-subtitle); font-weight: 400; line-height: var(--lh-tight); overflow-wrap: anywhere; }
+/* A computer's state stands at the end of its name's line, centred on it. */
+.terminal-portrait-computer-title small {
+  display: flex; align-items: center; gap: var(--s1); margin-inline-start: auto; color: var(--quiet); font-size: var(--fs-caption); line-height: var(--lh-tight); text-align: end;
+}
+.terminal-portrait-computer[data-state="blocked"] .terminal-portrait-computer-title { flex-wrap: wrap; }
+.terminal-portrait-computer[data-state="blocked"] .terminal-portrait-computer-title small { order: 1; flex-basis: 100%; }
+.terminal-portrait-computer[data-state="offline"] .terminal-portrait-computer-title { color: var(--faint); }
+.terminal-portrait-computer-title .spinner { width: var(--s3); height: var(--s3); flex: none; }
+.terminal-portrait-group { color: var(--quiet); font-size: var(--fs-item); gap: 0; }
+.terminal-portrait-group > bdi { flex: 1; }
+.terminal-portrait-disclosure > svg { width: 20px; height: 20px; stroke-width: .75; }
+.terminal-portrait-disclosure[aria-expanded="false"] > svg { transform: rotate(-90deg); }
+.terminal-portrait-row { display: flex; align-items: center; min-height: calc(var(--h-control) + var(--s3)); }
+.terminal-portrait-row > .list-row { flex: 1; min-width: 0; }
+.terminal-portrait-row > .list-row .list-end { display: none; }
+.terminal-portrait-row > .tag { flex: none; }
+.terminal-portrait-row .list-sub { overflow-wrap: anywhere; font-size: var(--fs-item-detail); }
+.terminal-portrait-row .list-sub[hidden] { display: none; }
+.terminal-portrait-row[data-away] { opacity: .6; }
+.terminal-portrait-row-title { font-size: var(--fs-item); display: flex; gap: var(--s1); min-width: 0; align-items: baseline; }
+.terminal-portrait-row-title > bdi { flex: 0 1 auto; }
+.terminal-portrait-row-title > small { flex: 1 5 auto; color: var(--quiet); font-size: var(--fs-item-detail); }
+.terminal-portrait-row .list-icon { width: 28px; height: 28px; background: none; }
+.terminal-portrait-new { width: 100%; --btn-text: var(--accent); }
+.terminal-portrait-computer > .workspace-access { position: relative; inset: auto; padding: var(--s2); overflow: visible; background: none; }
+.terminal-portrait-computer > .workspace-access[hidden] { display: none; }
+.terminal-portrait-computer .workspace-access-body { max-height: none; overflow: visible; }
+.terminal-portrait-title {
+  position: absolute; z-index: 9; inset: env(safe-area-inset-top) env(safe-area-inset-right) auto env(safe-area-inset-left); background: var(--frame);
+}
+.terminal-portrait-title[hidden] { display: none; }
+.terminal-portrait-identity { flex: 1; min-width: 0; justify-content: flex-start; padding-inline: 0; text-align: start; --btn-text: var(--ink); }
+.terminal-portrait-identity > span { min-width: 0; }
+.terminal-portrait-identity :is(bdi, small) { display: block; }
+.terminal-portrait-identity small { color: var(--quiet); font-size: var(--fs-caption); }
+.terminal-portrait-identity small > svg { width: var(--s3); height: var(--s3); margin-inline-end: var(--s1); vertical-align: middle; }
+/* The capsule fits its circles; the button around it is the target. */
+.terminal-portrait-switch { --btn-pad: var(--s1); }
+.terminal-portrait-switch .tab-icons {
+  padding: calc(var(--s1) / 2); border: 1px solid var(--line-strong); border-radius: var(--r-capsule);
+  background: var(--shell-tab-capsule); box-shadow: var(--shadow-tab-capsule);
+}
+.terminal-portrait-switch[aria-expanded="true"] .tab-icons { border-color: var(--accent); }
+/* Each circle has a lit edge and casts a shadow on the one behind it. */
+.terminal-portrait-switch .tab-icons > .tab-icon-tile {
+  border-radius: 50%; border-color: color-mix(in srgb, var(--ink) 30%, var(--frame)); box-shadow: var(--shadow-stacked);
+}
+/* The front one is lit; those behind it keep the stack's deeper fill (tools/terminal/panes.css). */
+.terminal-portrait-switch .tab-icons > .tab-icon-tile:first-child {
+  background: linear-gradient(color-mix(in srgb, var(--shell-tab-capsule) 88%, var(--ink)), color-mix(in srgb, var(--shell-tab-capsule) 86%, var(--shell-black)));
+}
+.terminal-portrait-switch-footer { position: sticky; bottom: 0; z-index: 1; display: flow-root; background: var(--surface); }
+[data-window="caption"] .terminal-portrait-identity {
+  flex: 0 1 auto; font-size: var(--fs-small); line-height: var(--lh-title);
+}
+[data-window="caption"] .terminal-portrait-identity small { font-size: var(--fs-mini); }
+[data-window="caption"] .terminal-portrait-identity small > svg { vertical-align: top; }
+.terminal-tool[data-layout="portrait"]:not([data-tool="terminal"]) > :is(.terminal-portrait-home, .terminal-portrait-overview, .terminal-portrait-title) { display: none !important; }
+/* The terminals' list stands under the title area; the overview, a leaf, covers the screen. */
+.terminal-tool[data-layout="portrait"] > .terminal-portrait-home { position: relative; inset: auto; flex: 1; padding-block-start: 0; }
+/* The drawing starts 2px inside its box: what is drawn, not the box, stands in line with the names below. */
+.terminal-portrait-computer-icon { margin-inline-start: -2px; }
+:is(.terminal-portrait-home, .terminal-portrait-overview) {
+  position: absolute; z-index: 4; inset: 0;
+  display: flex; flex-direction: column; min-height: 0; background: var(--ground);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+.terminal-portrait-tiles {
+  display: grid; flex: 1; align-content: start; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4) var(--s3);
+  padding: var(--s2) var(--s3) var(--s4); min-height: 0; overflow: auto; touch-action: pan-y;
+}
+.terminal-portrait-tile { display: flex; flex-direction: column; align-items: stretch; min-width: 0; padding: 0; }
+.terminal-portrait-picture {
+  position: relative; display: grid; place-items: center; aspect-ratio: 3 / 4; overflow: hidden;
+  border: 1px solid var(--line-strong); border-radius: var(--r-box); background: var(--terminal-screen); color: var(--dark-quiet);
+}
+.terminal-portrait-tile[aria-current="true"] .terminal-portrait-picture { outline: 2px solid var(--accent); outline-offset: 2px; }
+.terminal-portrait-picture > pre {
+  position: absolute; inset: var(--s2); margin: 0; font-family: var(--font-mono); font-size: var(--fs-caption);
+  color: var(--dark-ink); text-align: start; transform-origin: top left; scale: .5;
+}
+.terminal-portrait-picture > span { display: grid; place-items: center; gap: var(--s2); padding: var(--s2); font-size: var(--fs-caption); }
+.terminal-portrait-caption { display: flex; align-items: center; gap: var(--s2); min-width: 0; padding-inline: calc(var(--s1) / 2); text-align: start; font-size: var(--fs-item); }
+:is(.terminal-portrait-caption, .terminal-portrait-switch-menu) .sidebar-app-icon { width: var(--h-inline-icon); height: var(--h-inline-icon); }
+:is(.terminal-portrait-caption, .terminal-portrait-switch-menu) .sidebar-badge { width: 10px; height: 10px; }
+:is(.terminal-portrait-caption, .terminal-portrait-switch-menu) .sidebar-badge :is(svg, .terminal-progress) { width: 6px; height: 6px; }
+/* One line: the computer, the group's name (… where it does not fit), and the groups' dots, which never give way to the
+   name: evenly spaced in a width of their own at most, scrolling sideways past it with the one shown kept in sight. */
+.terminal-portrait-overview-footer { display: flex; align-items: center; gap: var(--s2);
+  padding: var(--s2) var(--s3) max(var(--s2), env(safe-area-inset-bottom) - var(--s3));
+}
+.terminal-portrait-overview-footer .picker { max-width: 100%; --btn-pad: var(--s2); }
+.terminal-portrait-overview-footer > bdi { flex: 1; min-width: 0; }
+.terminal-portrait-pages { display: flex; flex: none; justify-content: space-evenly; gap: var(--s2); max-width: 40%; margin-inline-start: auto; overflow-x: auto; scrollbar-width: none; }
+.terminal-portrait-page-dot { flex: none; width: var(--s2); height: var(--s2); border-radius: 50%; background: var(--faint); }
+.terminal-portrait-page-dot[aria-current] { background: var(--accent); }

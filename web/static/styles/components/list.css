@@ -1,0 +1,26 @@
+/* ---- Lists: a card of rows. A row is an icon, a name over a line of detail, and its end.
+   64 high on pages, .dense 44 in panels, windows and file lists. ---- */
+.list { border: 1px solid var(--line); border-radius: var(--r-card); background: var(--level-card); box-shadow: var(--shadow-card); overflow: hidden; }
+.list.plain { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.list-row {
+  width: 100%; min-height: var(--h-list); padding: var(--s3) var(--s4); display: flex; align-items: center; gap: var(--s3);
+  border: 0; background: transparent; color: inherit; font: inherit; text-align: start;
+}
+.list-row.dense { min-height: var(--h-control); padding: var(--s1) var(--s3); gap: var(--s2); }
+/* The line between rows comes after the row rule, which resets a row button's border. */
+.list > :not([hidden]) ~ *, .list > .list-rows > * + * { border-top: 1px solid var(--line); }
+.list-icon {
+  flex: none; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center;
+  border-radius: var(--r-box); background: var(--accent-soft); color: var(--accent);
+}
+.list-text { flex: 1; min-width: 0; }
+.list-name { display: flex; align-items: center; gap: var(--s2); min-width: 0; font-weight: 400; }
+.list-name > .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list-sub { display: block; color: var(--quiet); font-size: var(--fs-small); }
+.list-sub > .tag { margin-right: var(--s2); }
+.list-sub .dot { display: inline-block; margin-right: var(--s2); vertical-align: 2px; }
+.list-sub > .line { display: block; }
+.list-end { flex: none; margin-left: auto; display: flex; align-items: center; gap: var(--s2); color: var(--quiet); }
+.link { color: var(--accent); }
+:where(:root:not([data-touch])) button.list-row:enabled:hover, :where(:root:not([data-touch])) a.list-row:hover { background: var(--hover); }
+:is(button.list-row:enabled, a.list-row):active { background: var(--press); }

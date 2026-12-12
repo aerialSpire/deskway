@@ -1,0 +1,15 @@
+/* ---- Empty: where a list would start, a card says there is nothing yet; inside a card it is the card's words ---- */
+.empty {
+  margin-top: var(--s4); padding: var(--s6) var(--s5); display: flex; flex-direction: column; align-items: center; gap: var(--s1);
+  border: 1px solid var(--line); border-radius: var(--r-card); background: var(--level-card); box-shadow: var(--shadow-card); text-align: center; overflow-wrap: anywhere;
+}
+:where(.list, .view-card, .workspace-layer) .empty { border: 0; background: none; box-shadow: none; }
+.empty h2 { color: var(--ink); font-size: var(--fs-body); font-weight: 400; line-height: var(--lh-tight); }
+.empty p { max-width: 32em; color: var(--quiet); font-size: var(--fs-small); }
+.empty-actions { display: flex; justify-content: center; gap: var(--s2); margin-top: var(--s3); }
+/* Over a tool's place: the card's words in the middle of it, the place's own ground behind. */
+.empty[data-over] { position: absolute; inset: 0; z-index: 3; margin: 0; display: grid; place-content: center; justify-items: center; border: 0; border-radius: 0; background: inherit; box-shadow: none; }
+/* A page that is only its state (the server out of reach): its card in the middle of the room under the app bar. */
+.page-state { display: grid; place-items: center; min-height: calc(100dvh - var(--h-row) * 2); }
+.page-state > .empty { width: min(100%, 420px); }
+.files-list > .empty { margin: var(--s3); }

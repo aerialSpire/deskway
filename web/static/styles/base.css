@@ -1,0 +1,41 @@
+/* ---- Base ---- */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+/* A control a bar has no room for (window-title.js fold): its menu holds it. */
+[data-no-room] { display: none !important; }
+html, body { margin: 0; }
+/* Shared page interaction defaults, paired with js/app-feel.js. The page pans but never zooms, as an app's screen: the
+   remote picture and the terminal take two fingers themselves (touch-action: none there). */
+html {
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  touch-action: pan-x pan-y; overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+}
+body { overscroll-behavior: none; }
+input, textarea, [contenteditable], .copyable-code, .terminal-selection-text, .note.problem {
+  -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
+}
+img, svg { -webkit-user-drag: none; }
+body {
+  color: var(--ink);
+  font: var(--w-text) var(--fs-body)/var(--lh-body) var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { font-weight: 300; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+/* Focus never draws the browser's outline. A field shows where typing goes; every other control
+   shows focus only after the keyboard moved it (js/ui/focus.js marks html[data-keys]), as native apps do. */
+:focus, :focus-visible { outline: none; }
+[data-keys] :is(.btn, .switch, .option, .title-back, .stepper button):focus-visible { box-shadow: var(--shadow-focus-key); }
+[data-keys] :is(.btn.text, .btn.icon, .menu-item, .list-row):focus-visible { box-shadow: none; background: var(--hover); }
+/* The shared tip with the full text of a clipped line (views/tip.js); a click pins it on static text. */
+[data-clipped] { cursor: pointer; }
+/* ---- Pointers, one rule set for the client (the Host's windows keep their own sheet) ----
+   The hand on everything a press acts on, whole label rows included; the arrow on the rest and on what is disabled;
+   the text cursor where text is typed. Resize, move and not-allowed belong to the dividers, carried things and drops
+   that set them; the remote shape stands on the live desktop (session/pointer.js). */
+:where(a[href], summary, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"],
+  [role="switch"], input:is([type="checkbox"], [type="radio"]), select, label:has(input:is([type="checkbox"], [type="radio"]), .switch)) { cursor: pointer; }
+:where(:is(input, select, [role="switch"]):disabled, label:has(:is(input, [role="switch"]):disabled)) { cursor: default; }
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea) { cursor: text; }

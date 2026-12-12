@@ -206,7 +206,7 @@ func acceptsGzip(headers []string) bool {
 }
 
 var (
-	htmlAsset     = regexp.MustCompile(`((?:href|src)=")((?:icons/|js/|[^"/]+\.css)[^"]*)"`)
+	htmlAsset     = regexp.MustCompile(`((?:href|src)=")((?:icons/|js/|styles/|[^"/]+\.css)[^"]*)"`)
 	manifestIcon  = regexp.MustCompile(`("src"\s*:\s*")(icons/[^"]+)"`)
 	staticImport  = regexp.MustCompile(`(?m)^\s*(?:import\s*(?:[^"';]+?\s+from\s*)?|export\s+(?:\*|\{[^}]*\})[^"';]*?\s+from\s*)['"]([^'"]+)['"]`)
 	dynamicImport = regexp.MustCompile(`\bimport\(\s*['"]([^'"]+)['"]\s*\)`)

@@ -26,7 +26,7 @@ test('browser sign-in and main pages keep focus in typing places', async (t) => 
   await page.until(`document.activeElement.autocomplete === 'username'`, 'sign-in account field');
   await key('Tab', 9);
   assert.equal(await active(), 'current-password');
-  // A field shows where typing goes with its accent border and soft ring (design.css).
+  // A field shows where typing goes with its accent border and soft ring (styles/components/input.css).
   assert.ok(await page.eval('(() => { const s = getComputedStyle(document.activeElement.closest(".password-field")); return s.boxShadow !== "none" && s.borderTopColor === getComputedStyle(document.documentElement).getPropertyValue("--accent").trim().replace(/^#(..)(..)(..)$/, (m, r, g, b) => `rgb(${parseInt(r, 16)}, ${parseInt(g, 16)}, ${parseInt(b, 16)})`); })()'));
   await press('ShiftLeft', true);
   await key('Tab', 9);

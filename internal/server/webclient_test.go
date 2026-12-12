@@ -39,7 +39,7 @@ func TestWebClientResponses(t *testing.T) {
 		{"/proto/password-unicode.js", true, "no-cache"},
 		{"/icons/mark-controller.svg", false, "no-cache"},
 		{client.prefix() + "js/main.js", true, "public, max-age=31536000, immutable"},
-		{client.prefix() + "design.css", true, "public, max-age=31536000, immutable"},
+		{client.prefix() + "styles/app.css", true, "public, max-age=31536000, immutable"},
 		{client.prefix() + "fonts/InterVariable-latin.woff2", false, "public, max-age=31536000, immutable"},
 		{client.prefix() + "icons/icon-192.png", false, "public, max-age=31536000, immutable"},
 		{client.prefix() + "manifest.json", true, "public, max-age=31536000, immutable"},
@@ -103,7 +103,7 @@ func TestWebClientGraph(t *testing.T) {
 	if graph.Version != client.version || graph.Protocol != proto.Version || len(graph.Texts) != 3 {
 		t.Fatalf("invalid graph: %v", graph)
 	}
-	for _, asset := range []string{"js/client.js", "js/main.js", "js/page-head.js", "design.css", "style.css", "shell.css", unicodeTable, "fonts/InterVariable-latin.woff2"} {
+	for _, asset := range []string{"js/client.js", "js/main.js", "js/page-head.js", "styles/app.css", "styles/tokens.css", "styles/components/menu.css", "styles/tools/terminal/panes.css", unicodeTable, "fonts/InterVariable-latin.woff2"} {
 		if graph.First[asset] == 0 || graph.Later[asset] != 0 {
 			t.Errorf("%s should only be in the first group", asset)
 		}

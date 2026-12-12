@@ -1,0 +1,7 @@
+/* Settings (pages/settings.js): a page whose groups follow one another, each a card under a small heading, the
+   shortcuts last, then the way to restore them all. */
+.settings-sections, #settings-fields, #shortcuts { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
+.settings-sections { margin-top: var(--s4); max-width: var(--w-prose); }
+.settings-page h3, .form-heading { margin: 0 0 var(--s2); font-size: var(--fs-caption); line-height: var(--lh-tight); color: var(--quiet); }
+.settings-page section:not(:has(.setting-row:not([hidden]))) { display: none; }
+.settings-end { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-top: var(--s5); }

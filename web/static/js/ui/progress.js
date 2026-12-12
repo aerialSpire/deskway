@@ -2,7 +2,7 @@
 // the progress filling it, saying how a file transfer or a clipboard exchange goes or how it
 // ended. For transfers in progress, a card appears only after SHOW_AFTER.
 //
-// Every note over the picture is one of these cards (design.css .note-card): noteCard() makes a
+// Every note over the picture is one of these cards (styles/components/note-card.css): noteCard() makes a
 // standing one that its owner shows, hides and fills; Progress draws one that comes and goes.
 //
 // Public surface: SHOW_AFTER, percent(done, total), noteCard(cls, ...children),

@@ -1,0 +1,71 @@
+[data-keys] .btn.primary:focus-visible { box-shadow: var(--shadow-focus-primary); }
+[data-keys] .btn.on-dark:focus-visible { box-shadow: var(--shadow-focus-dark); }
+/* ---- Buttons: every button there is. Secondary (outlined) by default; primary, text and danger.
+   Heights: 44, .compact 32, .mini 24, .inline 18. A container may set its buttons' height
+   (--btn-h), words (--btn-fs), side padding (--btn-pad) and text buttons' colour (--btn-text),
+   as the session toolbar does for touch and for a row that has to fit. .icon is square;
+   .on-dark sits on the remote picture, a terminal or the on-screen keyboard; .picker opens a menu
+   and turns its chevron while the menu is open. ---- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--s2);
+  min-height: var(--btn-h, var(--h-control)); padding: 0 var(--btn-pad, var(--s4)); border: 1px solid var(--line-strong); border-radius: var(--r-control);
+  background: var(--btn-face, var(--surface)); color: var(--ink); font-weight: 400; line-height: var(--lh-tight); text-align: center; text-decoration: none;
+}
+.btn.primary { border-color: transparent; background: var(--accent); color: var(--on-accent); }
+.btn.text { border-color: transparent; background: transparent; color: var(--btn-text, var(--quiet)); font-weight: var(--w-text); }
+.btn.danger { color: var(--danger); }
+.btn.danger.primary { background: var(--danger); color: var(--on-accent); }
+.btn.compact { min-height: var(--btn-h, var(--h-compact)); padding: 0 var(--btn-pad, var(--s3)); font-size: var(--btn-fs, var(--fs-small)); }
+.btn.mini { min-height: var(--btn-h, var(--h-mini)); padding: 0 var(--btn-pad, var(--s2)); font-size: var(--btn-fs, var(--fs-caption)); }
+.btn.inline { min-height: var(--h-inline-icon); border-radius: var(--r-inline-icon); }
+.btn.block { width: 100%; }
+.btn.icon { flex: none; width: var(--btn-h, var(--h-control)); padding: 0; border-color: transparent; background: transparent; color: var(--btn-text, var(--quiet)); }
+.btn.icon.compact { width: var(--btn-h, var(--h-compact)); }
+.btn.icon.mini { width: var(--btn-h, var(--h-mini)); }
+.btn.icon.inline { width: var(--h-inline-icon); }
+.btn.on-dark { border-color: transparent; background: var(--dark-key); color: var(--dark-ink); box-shadow: none; }
+.btn.on-dark.text { background: transparent; color: var(--dark-ink); }
+.btn.on-dark.icon { background: transparent; color: var(--dark-quiet); }
+.btn.on-dark.primary { background: var(--accent); color: var(--on-accent); }
+.btn.picker > svg:last-child { flex: none; transition: transform .15s; }
+.btn.picker[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
+.btn:disabled { opacity: .55; cursor: default; filter: none; }
+/* The ⋯ menu: its dots end at the content's edge; the target reaches above and below. */
+.btn.more {
+  position: relative; min-width: var(--s6); min-height: 0; height: var(--s5);
+  justify-content: flex-end; padding: 0; border: 0; background: transparent; color: var(--quiet);
+}
+.btn.more::after { content: ""; position: absolute; inset: calc(-1 * var(--s3)) 0; }
+.btn.more > svg { width: var(--more-icon, 18px); height: var(--more-icon, 18px); margin-inline-end: calc(var(--more-icon, 18px) * -1.15 / 12); }
+.btn.more:active, .btn.more[aria-expanded="true"] { background: transparent; color: var(--accent); }
+:where(:root:not([data-touch])) .btn.more:enabled:hover { background: transparent; color: var(--ink); }
+:where(:root:not([data-touch])) .btn:enabled:hover, :where(:root:not([data-touch])) a.btn:hover { background: var(--hover); }
+:where(:root:not([data-touch])) .btn.primary:enabled:hover { background: var(--accent); filter: brightness(1.08); }
+:where(:root:not([data-touch])) .btn.on-dark:enabled:hover { background: var(--dark-hover); }
+:where(:root:not([data-touch])) .btn.on-dark.primary:enabled:hover { background: var(--accent); }
+/* Pressed: a step past hover, by finger too. */
+.btn:enabled:active:not(.primary, .on-dark, .more) { background: var(--press); }
+.btn.on-dark:enabled:active:not(.primary) { background: var(--dark-press); }
+.btn.primary:enabled:active { filter: brightness(.94); }
+/* ---- Selected: one look for every pressed, selected, current or open control ---- */
+:is(.btn, .option, .list-row):is([aria-pressed="true"], [aria-selected="true"], .selected),
+.btn:is(.text, .icon)[aria-expanded="true"]:where(:not(.terminal-group-toggle)) {
+  background: var(--accent-soft); color: var(--accent);
+}
+:is(.btn:not(.text):not(.icon), .option, .card):is([aria-pressed="true"], [aria-selected="true"], .selected) { border-color: var(--accent); }
+.btn.on-dark:is([aria-pressed="true"], [aria-expanded="true"], .selected) { background: var(--accent); color: var(--on-accent); }
+/* One of a set of choices on the dark (the desktop strip's ways of touching): keys of the on-screen keyboard, a
+   modifier's ground and corners, lit as a held modifier when chosen. */
+.btn.on-dark.seg { border-radius: var(--r-key); background: var(--dark-key-quiet); color: var(--dark-ink); }
+.btn.on-dark.seg[aria-pressed="true"] { background: var(--accent-on-dark); color: var(--dark-ink); }
+/* In a floating capsule: round, and filled when chosen. A dot only shows which page is open. */
+.btn.capsule { border-radius: var(--r-capsule); }
+.btn.capsule[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+/* An icon that answers with its colour alone: its whole size stays the target, without a block behind it. */
+.btn.plain:is(:enabled, :enabled:active, [aria-expanded="true"]) { background: transparent; }
+:where(:root:not([data-touch])) .btn.icon.plain:enabled:hover { background: transparent; color: var(--ink); }
+.btn.icon.plain:is(:enabled:active, [aria-expanded="true"]:not(.terminal-group-toggle)) { color: var(--accent); }
+.btn.icon-button-compact[aria-expanded="true"] { color: var(--quiet); }
+.btn.icon-button-compact > svg { width: var(--s3); height: var(--s3); }
+.btn.icon-button-compact > svg:has(> .more-dots) { width: 14px; height: 14px; }
+.btn.icon-button-compact > svg > path { vector-effect: non-scaling-stroke; stroke-width: 1.2; }

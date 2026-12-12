@@ -1,5 +1,5 @@
 // Something dragged to set a size or a place. `accepts` leaves a press alone that is not a drag, like one on a button in
-// a bar that is dragged. `axis` makes it a seam (design.css, Seam): an edge dragged across, 'x' (a line top to bottom,
+// a bar that is dragged. `axis` makes it a seam (styles/components/seam.css): an edge dragged across, 'x' (a line top to bottom,
 // dragged sideways) or 'y', whose spectrum line shows under the pointer and while it is held, the same everywhere.
 export function dragDivider(seam, { start, move, finish, accepts, axis }) {
   let value;

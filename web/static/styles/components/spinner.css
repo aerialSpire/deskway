@@ -1,0 +1,11 @@
+/* ---- Spinner ---- */
+.spinner {
+  flex: none; width: 14px; height: 14px; border: 1.5px solid var(--line-strong); border-top-color: var(--quiet); border-radius: 50%;
+  animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 2.4s; }
+}
+/* Loading: the spinner and what is being waited for. */
+.loading { display: flex; align-items: center; gap: var(--s3); color: var(--quiet); }

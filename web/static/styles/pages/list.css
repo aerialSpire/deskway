@@ -1,0 +1,92 @@
+/* ---- My computers ---- */
+.grid { margin-top: var(--s8); display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--s6); }
+.card {
+  position: relative; border: 1px solid var(--line); border-radius: var(--r-card);
+  background: var(--level-card); box-shadow: var(--shadow-card); transition: border-color var(--motion-leave), box-shadow var(--motion-leave);
+}
+:where(:root:not([data-touch])) .card:has(.card-open):hover, [data-keys] .card:has(.card-open:focus-visible) { border-color: var(--edge-lit); box-shadow: var(--shadow-lit); }
+.card .thumb {
+  position: relative; aspect-ratio: 16 / 10; background: var(--surface); padding: var(--thumb-pad) var(--thumb-pad) 0;
+  border-radius: var(--r-card) var(--r-card) 0 0;
+}
+.thumb.offline .thumb-inner { opacity: .6; }
+:root[data-theme="dark"] .thumb.offline .thumb-inner { opacity: 1; }
+.thumb-inner {
+  width: 100%; height: 100%; border-radius: var(--r-control); background: var(--screen); overflow: hidden;
+  display: flex; align-items: center; justify-content: center; color: var(--faint); font-size: var(--fs-caption);
+}
+.thumb.offline .thumb-inner { background: transparent; color: var(--quiet); }
+.thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.card { --thumb-pad: var(--s3); }
+.card-picture { position: absolute; inset: var(--thumb-pad) var(--thumb-pad) 0; z-index: 1; padding: 0; border: 0; border-radius: var(--r-control); background: none; }
+.thumb-line {
+  position: absolute; inset-inline: var(--thumb-pad); inset-block-end: 0; display: flex; justify-content: center;
+  padding: 1px var(--s2); border-radius: 0 0 var(--r-control) var(--r-control);
+  background: color-mix(in srgb, var(--screen) 90%, transparent); color: var(--dark-ink); font-size: var(--fs-caption); line-height: var(--lh-tight);
+}
+.thumb-line > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.thumb-alert {
+  position: absolute; z-index: 2; inset-block-start: calc(var(--thumb-pad) + var(--s2)); inset-inline-end: calc(var(--thumb-pad) + var(--s2));
+  display: grid; place-items: center; width: var(--h-compact); height: var(--h-compact); padding: 0;
+  border: 1px solid var(--line); border-radius: var(--r-control); background: var(--surface); box-shadow: var(--shadow-card);
+}
+.card-body { padding: var(--s3) var(--s4) var(--s4); }
+.card-head { display: flex; align-items: center; gap: var(--s1); }
+.card-head > .card-name { flex: 1; }
+.vitals { margin-top: var(--s3); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4); }
+.card-body .vitals { container-type: inline-size; }
+@container (max-width: 16em) {
+  .card-body .gauge { grid-template-columns: minmax(0, 1fr); grid-template-areas: "label" "value" "track"; }
+  .card-body .g-value { text-align: start; }
+}
+.detail-ai-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); margin-bottom: var(--s3); }
+.detail-ai-head > h2 { margin: 0; font-size: var(--fs-subtitle); font-weight: 400; }
+.detail-ai-now { display: inline-flex; align-items: center; gap: var(--s2); color: var(--accent); font-size: var(--fs-small); overflow-wrap: anywhere; }
+.vitals-card { margin-top: var(--s5); padding: var(--s4) var(--s5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow-card); }
+.vitals.large { margin: 0; display: flex; flex-wrap: wrap; gap: var(--s4) var(--s6); }
+.vitals.large .gauge { flex: 1 1 100%; grid-template-areas: "label value" "track track" "sub sub"; align-content: start; row-gap: var(--s2); font-size: var(--fs-small); }
+@supports (flex-basis: round(up, 1px, 100%)) {
+  .vitals.large {
+      --gauge-min: 145px;
+      --gauge-row-min: calc(var(--gauge-count) * var(--gauge-min) + (var(--gauge-count) - 1) * var(--s6));
+    }
+  /* A positive shortfall rounds up to a full row. When the row fits, each gauge starts at its minimum. */
+  .vitals.large .gauge { flex-basis: min(100%, max(var(--gauge-min), round(up, var(--gauge-row-min) - 100%, 100%))); }
+}
+.vitals.large .g-value { font-size: var(--fs-subtitle); }
+.vitals.large .g-track { height: 6px; }
+.g-sub { grid-area: sub; font-size: var(--fs-caption); }
+.card-name { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.card-name .tag { flex: none; }
+/* The name is the card's button, stretched over the whole card; the ⋯ sits above it. */
+.card-open {
+  display: block; max-width: 100%; padding: 0; border: 0; background: transparent; color: inherit; text-align: left;
+  font-size: var(--fs-subtitle); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.card-open::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-card); }
+.card-tool { position: relative; color: var(--quiet); }
+.btn.card-tool > svg { width: var(--s4); height: var(--s4); }
+.card-body .computer-status { font-size: var(--fs-small); }
+/* Under the detail title, the full status can wrap. */
+.computer-status { display: flow-root; }
+.computer-status .status { display: block; }
+/* The state's box is the spinner's size whatever it holds (ui/computer-status.js stateMark): nothing after it moves. */
+.state-mark { display: inline-grid; place-items: center; flex: none; width: 14px; height: 14px; margin-right: var(--s2); vertical-align: -2px; }
+.state-mark > .link-spinner { display: grid; place-items: center; }
+.computer-status .status > :is(.presence, .lat) { margin-right: var(--s1); }
+.computer-status .ver { float: right; }
+/* Reserve the signal and let the version yield space before truncating the state. */
+.card-body .computer-status .status { display: flex; align-items: baseline; gap: 0; }
+.card-body .computer-status .status { align-items: center; }
+.card-body .computer-status .status > .lat { flex: none; }
+.card-body .computer-status :is(.presence, .ver) {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.card-body .computer-status .ver {
+  float: none; flex: 1 1 0; min-inline-size: 1em; margin-inline-start: var(--s1); text-align: end;
+}
+/* Loading (components/spinner.css .loading): shown until the first real answer, so nothing claims "none"
+   or "failed" early. */
+/* A page still loading shows it in the middle of the space under its header. */
+.page > .loading { flex: 1; justify-content: center; }
+.page:has(> .loading) { min-height: 100dvh; display: flex; flex-direction: column; }

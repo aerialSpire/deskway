@@ -1360,7 +1360,7 @@ test('every tool shows in the view frame: carved only when installed, cards in l
       plain: shown.filter((el) => !el.classList.contains('workspace-access')).every((el) => { const s = getComputedStyle(el); return s.backgroundColor === 'rgba(0, 0, 0, 0)' && s.borderTopWidth === '0px'; }),
       carved: parseFloat(frame.borderTopLeftRadius) > 0 && frame.backgroundColor !== around.backgroundColor,
       card: card && parseFloat(getComputedStyle(card).borderTopLeftRadius) > 0 && getComputedStyle(card).borderTopWidth === '1px',
-      // Every surface is one of the levels (design.css --level-*), whichever tool draws it.
+      // Every surface is one of the levels (styles/tokens.css --level-*), whichever tool draws it.
       levels: (() => {
         const level = (name) => { const probe = document.createElement('i'); probe.style.background = 'var(--level-' + name + ')'; area.append(probe); const c = getComputedStyle(probe).backgroundColor; probe.remove(); return c; };
         const cards = [...area.querySelectorAll(':scope > .view-single:not([hidden]) > .view-card, :scope > .view-set:not([hidden]) .list, :scope > .view-set:not([hidden]) .empty')]

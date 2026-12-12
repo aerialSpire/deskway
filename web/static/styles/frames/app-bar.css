@@ -1,0 +1,66 @@
+/* ---- The app bar (frames/app/app-bar.js): one, above every page and the workspace ---- */
+#app-bar-root { position: sticky; z-index: 23; top: 0; }
+#app-bar-root:has(> .app-bar[hidden]) { display: none; }
+.app-bar { container: app-bar / inline-size; }
+.app-bar-start { display: flex; align-items: center; gap: calc(var(--s2) + var(--s1) / 2); flex: none; }
+.app-bar-brand { padding: 0; border: 0; background: none; color: inherit; font-family: inherit; cursor: pointer; }
+.app-bar-slot { display: flex; align-items: center; gap: var(--s1); flex: 0 1 auto; min-width: 0; align-self: stretch; }
+.app-bar-slot:empty { display: none; }
+/* The workspace's parts stand in the slot as its own children (frames/workspace/page.js barParts). */
+.app-bar-parts { display: contents; }
+/* The terminals' tabs in the terminal tool, another tool's path and actions in that tool. */
+.app-bar-parts:not([data-tool="terminal"]) > :is(.tab-rail, #add, #tab-picker) { display: none; }
+.app-bar-parts[data-tool="terminal"] > :is(.tool-middle, .tool-actions) { display: none; }
+.app-bar-drag { flex: 1 0 var(--s4); align-self: stretch; }
+.app-bar-end { display: flex; align-items: center; gap: var(--s1); flex: none; }
+/* Landscape shows the four tools as buttons and keeps the middle for the business; portrait has one capsule menu and
+   no middle. */
+.app-bar-capsule { display: none; }
+[data-layout="portrait"] .app-bar :is(.tool-switch, .app-bar-slot) { display: none; }
+[data-layout="portrait"] .app-bar-capsule { display: block; }
+/* Signed out there are no tools, no layout and no settings. */
+.app-bar:not([data-signed-in]) :is(.tool-switch, .app-bar-capsule, .app-bar-layout, .app-bar-settings) { display: none; }
+/* As room runs out the end's icons go, settings first, then the layout switch, then Scan to open (the menu holds
+   them all), and last the word. The icons and the mark have one width in every language, so the tiers are exact. */
+@container app-bar (max-width: 560px) {
+  .app-bar-settings { display: none; }
+}
+@container app-bar (max-width: 520px) {
+  .app-bar-layout { display: none; }
+}
+@container app-bar (max-width: 480px) {
+  .app-bar-scan { display: none; }
+}
+@container app-bar (max-width: 440px) {
+  .app-bar-word { display: none; }
+}
+[data-layout="portrait"] .app-bar { container-name: app-bar-portrait; }
+@container app-bar-portrait (max-width: 360px) {
+  .app-bar-settings { display: none; }
+}
+@container app-bar-portrait (max-width: 320px) {
+  .app-bar-layout { display: none; }
+}
+@container app-bar-portrait (max-width: 280px) {
+  .app-bar-scan { display: none; }
+}
+@container app-bar-portrait (max-width: 240px) {
+  .app-bar-word { display: none; }
+}
+/* An installed window gives the bar its title bar: the bar stands there, the page and the workspace below it, one
+   pixel inside the window's edge. */
+[data-window="caption"] #app-bar-root { position: fixed; inset: 0 0 auto; }
+[data-window="caption"] .app-bar {
+  height: var(--caption-size); -webkit-app-region: drag; app-region: drag;
+  padding: var(--overlay-y) max(var(--s2), calc(var(--caption-end) + var(--s2))) var(--caption-tail) calc(var(--overlay-x) + var(--s3));
+}
+[data-window="caption"] .app-bar :is(button, input, .dropdown, .tab-rail, [role="menu"]) { -webkit-app-region: no-drag; app-region: no-drag; }
+html[data-window="caption"] { scrollbar-gutter: auto; overflow: hidden; background: var(--frame); }
+html[data-window="caption"] body { background: var(--frame); }
+[data-window="caption"] #app { position: fixed; inset: var(--caption-size) 1px 1px; }
+[data-window="caption"] #app > .page {
+  height: 100%; max-width: none;
+  padding-inline: max(var(--page-gutter), calc((100% - var(--page-width)) / 2 + var(--page-gutter)));
+  overflow: auto; scrollbar-gutter: stable; border-radius: var(--r-box); background: var(--ground);
+}
+.tool-switch .dot { position: absolute; inset-block-start: calc(var(--s1) / 2); inset-inline-end: calc(var(--s1) / 2); width: 5px; height: 5px; }

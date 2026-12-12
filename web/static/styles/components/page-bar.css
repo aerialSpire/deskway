@@ -1,0 +1,8 @@
+/* ---- The bar of a full page (ui/page-bar.js): a button and a title in either order ---- */
+.page-bar {
+  display: flex; align-items: center; flex: none; gap: var(--s1);
+  min-height: calc(var(--h-control) + var(--s3)); padding-inline: calc(var(--s2) - 1px);
+}
+.page-bar > .btn.icon { flex: none; width: var(--h-control); height: var(--h-control); }
+.page-bar-title { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-title); font-weight: 300; }
+.page-bar > .page-bar-title:first-child { padding-inline-start: var(--s3); }

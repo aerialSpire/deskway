@@ -1,0 +1,165 @@
+/* ---- Session: the remote screen fills the window; toolbar, panels and notes float above ---- */
+.session { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--screen); padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+.stage {
+  position: relative; flex: 1; min-height: 0; background: var(--screen); overflow: hidden;
+  touch-action: none; cursor: default; outline: none;
+}
+.stage :is(video, .held-video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transform-origin: 0 0; pointer-events: none; }
+.terminal-surface { position: absolute; inset: 0; display: flex; flex-direction: column; margin: var(--s2); overflow: hidden; font-size: var(--fs-body); }
+.tool[hidden] { display: none; }
+.picture-wait { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; gap: var(--s2); color: var(--dark-quiet); font-size: var(--fs-small); pointer-events: none; }
+.picture-wait[hidden] { display: none; }
+.capture-note { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; padding: var(--s5); background: var(--screen); color: var(--dark-ink); text-align: center; pointer-events: none; }
+.desktop-surface.dropping::after {
+  content: attr(data-drop); position: absolute; inset: var(--s2); z-index: 7; display: grid; place-items: center;
+  border: 2px dashed var(--dark-quiet); border-radius: var(--r-box); background: var(--dark-accent); color: var(--dark-ink); font-size: var(--fs-subtitle); pointer-events: none;
+}
+/* The screen's text box (keyboard.js): unseen, at the last place pressed; what this computer's
+   input method composes shows in it, as a dark note. */
+.text-box { position: absolute; left: 0; top: 0; z-index: 6; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; overflow: hidden; white-space: pre; pointer-events: none; font-size: var(--fs-subtitle); }
+.text-box.composing {
+  /* Long text scrolls across its padding but not across a border, so the room around it is one. */
+  width: calc(16em + 2 * var(--s4)); height: auto; opacity: 1;
+  border: solid transparent; border-width: calc(var(--s1) * 3 / 2) var(--s4);
+  border-radius: var(--r-capsule); background: var(--dark); color: var(--dark-ink); box-shadow: var(--shadow-float); outline: none;
+}
+/* Notes sit below the toolbar or its tab and end above the keyboard. */
+.stack {
+  --stack-origin: 0px;
+  --stack-top: calc(env(safe-area-inset-top) + var(--s6) + var(--s1));
+  position: absolute; z-index: 6; top: var(--stack-top); right: var(--s2);
+  display: flex; flex-direction: column; align-items: flex-end; gap: var(--s2);
+  width: min(360px, calc(100% - var(--s4))); pointer-events: none;
+  max-height: max(0px, calc(var(--keyboard-top, 100dvh) - var(--stack-origin) - var(--stack-top) - var(--s2)));
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.stage .stack { --stack-origin: env(safe-area-inset-top); }
+.stack > * { flex: none; pointer-events: auto; width: min(var(--w-session-note), 100%); }
+.stack > .passive { pointer-events: none; }
+.transfer-list { display: flex; flex-direction: column; gap: var(--s1); }
+.transfer-list:empty { display: none; }
+.transfer-list > button { flex: none; align-self: flex-end; }
+.transfer-list > div { display: grid; gap: var(--s1); }
+.stack > .transfer-list.expanded {
+  flex: 0 1 auto; min-height: calc(var(--h-compact) + var(--s1) + var(--h-session-note));
+}
+.transfer-list.expanded > div { max-height: 35dvh; overflow-y: auto; }
+.tool-more { position: relative; }
+.tool-more > .dot { position: absolute; inset: var(--s1) var(--s1) auto auto; }
+.tool { min-width: var(--btn-h); white-space: nowrap; }
+.tool-count { margin-left: var(--s1); font-size: var(--fs-caption); opacity: .7; font-variant-numeric: tabular-nums; }
+.tool-badge {
+  display: inline-block; vertical-align: middle; margin-left: var(--s1); min-width: var(--s4); height: var(--s4); padding: 0 var(--s1);
+  border-radius: var(--r-box); background: var(--accent); color: var(--on-accent); font-size: var(--fs-caption); line-height: var(--lh-tight); text-align: center;
+}
+/* Floating panels: under the top of what they float over, and above the on-screen keyboard. */
+.panels {
+  --panels-top: calc(var(--panels-above, 0px) + var(--s1));
+  position: absolute; z-index: 9; top: var(--panels-top); inset-inline: 0; margin-inline: auto;
+  width: min(440px, calc(100vw - var(--s4))); max-height: max(0px, calc(var(--keyboard-top, 100%) - var(--panels-top) - var(--s2))); overflow-y: auto;
+}
+.panels:empty { display: none; }
+.panel { flex: none; padding: var(--s2); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-pop); }
+/* Connection readings share one table, including the comparison when it becomes available. */
+.panels:has(> .connection-details) { z-index: 31; }
+/* Above the floating keyboard and mouse controls. */
+/* The title close to the panel's top: the close button's height alone sets the head. */
+.panel.connection-details { padding: var(--s1) var(--s3) var(--s3); }
+.connection-details-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.connection-details-head h2 { margin: 0; font-size: var(--fs-body); font-weight: 400; }
+@media (pointer: coarse) {
+  .connection-details-head .btn { width: var(--h-control); min-height: var(--h-control); }
+}
+.connection-readings { width: 100%; border-collapse: collapse; font-size: var(--fs-small); }
+.connection-readings :is(th, td) { padding: var(--s2) 0 var(--s2) var(--s2); text-align: right; font-weight: 400; }
+.connection-readings th:first-child { padding-left: 0; text-align: left; }
+.connection-readings thead { color: var(--quiet); font-size: var(--fs-caption); }
+.connection-readings td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.connection-path td { white-space: normal; overflow-wrap: anywhere; }
+.connection-readings tbody tr { border-top: 1px solid var(--line); }
+.connection-readings .reading-note { display: block; color: var(--quiet); font-size: var(--fs-caption); }
+.session .on-dark { --accent: var(--accent-on-dark); --on-accent: var(--dark-ink); }
+/* The session's displays panel */
+.panel.displays { display: flex; gap: var(--s2); flex-wrap: wrap; }
+.display-btn { flex: 1 1 140px; min-height: 52px; justify-content: center; }
+.display-name { font-weight: 400; font-size: var(--fs-small); }
+.display-size { color: var(--quiet); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
+/* Clipboard panel: sharing, what to take from the computer, what to send to it */
+.panel.clip { padding: var(--s3); display: flex; flex-direction: column; gap: var(--s3); }
+.clip-share { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); }
+.clip-quiet { margin-top: 0; color: var(--quiet); font-size: var(--fs-caption); line-height: var(--lh-body); }
+.clip-section { display: flex; flex-direction: column; gap: var(--s2); padding-top: var(--s3); border-top: 1px solid var(--line); }
+.clip-label { color: var(--quiet); font-size: var(--fs-caption); }
+.clip-item { display: flex; align-items: center; gap: var(--s3); }
+.clip-desc { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clip-actions, .connection-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.clip-actions .btn, .connection-actions .btn { flex: 1 1 auto; }
+.connection-actions { padding-top: var(--s2); }
+.connection-methods { border: 0; margin: var(--s2) 0 0; padding: 0; min-inline-size: 0; }
+.connection-methods legend { margin-bottom: var(--s1); }
+.connection-methods input { accent-color: var(--accent); margin: 0; }
+/* A page's list keeps every row at one height: the line under a name ends in … when it is long (the relay check's lines
+   are each a line of their own). */
+.page .list > .list-row .list-sub:not(:has(> .line)) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connection-methods .list-row .list-sub { white-space: normal; }
+.method-reason:not([hidden]) { display: block; }
+/* The remote pointer, drawn over the video on touch screens; a light outline keeps a black
+   pointer visible on dark backgrounds. */
+.rcursor { position: absolute; left: 0; top: 0; pointer-events: none; image-rendering: auto; filter: drop-shadow(0 0 1px rgba(255, 255, 255, .9)) drop-shadow(0 1px 2px rgba(0, 0, 0, .35)); will-change: transform; }
+/* Mouse panel: a slim column at the right edge of the remote screen */
+.mousepad {
+  position: absolute; z-index: 2; right: var(--s2); top: 50%; transform: translateY(-50%); width: 56px; max-height: 100%; padding: var(--s2);
+  display: flex; flex-direction: column; gap: var(--s2); border-radius: var(--r-box); background: var(--dark); box-shadow: var(--shadow-float);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); touch-action: none; --btn-pad: 0;
+}
+.pad-scroll { height: 132px; display: flex; align-items: center; justify-content: center; border-radius: var(--r-control); background: var(--dark-key-quiet); color: var(--dark-ink); font-size: var(--fs-caption); writing-mode: vertical-rl; letter-spacing: .2em; }
+.pad-scroll.active { background: var(--dark-key-down); }
+.mousepad:not(.row) .pad-btn { flex-shrink: 0; }
+.mousepad:not(.row) .pad-scroll { min-height: var(--s4); overflow: hidden; }
+/* In portrait: a row along the bottom of the picture surface. */
+.mousepad.row { top: auto; bottom: var(--s3); right: auto; left: 50%; transform: translateX(-50%); width: auto; flex-direction: row; align-items: stretch; }
+/* The buttons about square, in the scroll's words' size; the scroll as wide as its words. */
+.mousepad.row .pad-btn { width: var(--h-row); height: var(--h-row); min-height: 0; --btn-fs: var(--fs-caption); }
+.mousepad.row .pad-scroll { height: var(--h-row); padding-inline: var(--s3); writing-mode: horizontal-tb; letter-spacing: 0; white-space: nowrap; }
+.pad-grip { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s1); height: 22px; cursor: ns-resize; touch-action: none; }
+.pad-grip span { width: 18px; height: 2px; border-radius: var(--r-control); background: var(--dark-quiet); }
+.mousepad.row .pad-grip { flex-direction: row; width: 22px; height: auto; }
+.mousepad.row .pad-grip span { width: 2px; height: 18px; }
+/* The system input method clips the stage while the remote picture keeps its drawing size. */
+.session .desktop-surface.ime-stage {
+  position: fixed;
+  inset: var(--ime-top) auto auto var(--ime-left);
+  width: var(--ime-width);
+  height: var(--ime-height);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.desktop-surface.ime-stage > video {
+  width: var(--ime-picture-width);
+  height: var(--ime-picture-height);
+}
+.session:not([data-view="desktop"]) .mousepad { display: none; }
+.desktop-strip { display: none; }
+.desktop-strip > * { flex: none; }
+.session[data-full] > .desktop-strip { position: absolute; inset: env(safe-area-inset-top) 0 auto; translate: 0 -100%; visibility: hidden;
+  transition: translate var(--motion-slide) ease, visibility 0s var(--motion-slide); }
+.session[data-full] > .desktop-strip.shown { translate: none; visibility: visible; transition: translate var(--motion-slide) ease; }
+.toolbar-tab {
+  position: absolute; z-index: 8; top: env(safe-area-inset-top); left: 50%; display: grid; place-items: center; width: 64px; height: var(--s4);
+  translate: -50% 0; padding: 0; border: 0; border-radius: 0 0 var(--r-box) var(--r-box); background: var(--dark-key-down); color: var(--dark-quiet); cursor: pointer;
+}
+.toolbar-tab > svg { width: 10px; height: 10px; }
+/* The strip or its tab: never both. */
+.shown + .toolbar-tab { visibility: hidden; }
+:where(:root:not([data-touch])) .toolbar-tab:hover { background: var(--dark-quiet); color: var(--dark-ink); }
+@media (pointer: coarse) {
+  .toolbar-tab::after { content: ""; position: absolute; inset: 0 -10px auto; height: var(--h-control); }
+}
+.desktop-strip > .display-tabs:empty { display: none; }
+.desktop-strip .display-tab { color: var(--dark-quiet); }
+.desktop-strip .display-tab[aria-selected="true"] { border-color: transparent; background: var(--accent); color: var(--on-accent); box-shadow: none; }
+.desktop-strip > div { display: flex; align-items: center; gap: var(--s1); --btn-h: calc(var(--h-compact) - 2px); }
+.desktop-strip > .desktop-strip-set { gap: var(--s1); }
+.desktop-strip-set > .btn { width: var(--h-control); --btn-h: var(--h-compact); }
+.desktop-strip > div:not(:has(> :not([hidden]))) { display: none; }

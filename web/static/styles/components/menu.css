@@ -1,0 +1,82 @@
+/* Beside page text, and smaller beside the dense text of terminals and files. The drawing ends 1.15 of its 12 units early. */
+.dropdown:has(> .btn.more) { display: flex; align-items: center; }
+.terminal-actions > .dropdown { display: flex; }
+/* ---- Menu: drops from the button that opens it, aligned to its right edge ---- */
+.dropdown { position: relative; }
+.menu {
+  position: absolute; z-index: 20; top: calc(100% + var(--s1)); right: 0;
+  width: max-content; min-width: min(var(--menu-anchor-width, 0px), var(--menu-viewport-width, 100vw));
+  max-width: min(320px, calc(100vw - var(--s8)), var(--menu-viewport-width, 100vw));
+  overflow-wrap: anywhere;
+  padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-menu);
+}
+.menu.point-menu { position: fixed; inset: auto; margin: 0; overflow: auto; }
+/* One layout for every item (ui/menu.js): its icon in a column the whole menu keeps, its words, what it says on the
+   right, its check last. Words that take two lines keep the item's margins. */
+.menu-item {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: var(--s3);
+  width: 100%; min-height: var(--h-row); padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-small);
+  background: transparent; color: inherit; text-align: start; line-height: var(--lh-tight); overflow-wrap: anywhere;
+}
+.menu[data-icons] .menu-item { grid-template-columns: var(--s4) minmax(0, 1fr) auto auto; }
+.menu-item-icon { display: grid; place-items: center; width: var(--s4); height: var(--s4); color: var(--quiet); }
+.menu-item-icon > :is(svg, img) { width: var(--s4); height: var(--s4); }
+.menu-item-label { min-width: 0; }
+.menu-item-hint { justify-self: end; color: var(--quiet); font-size: var(--fs-caption); white-space: nowrap; }
+.menu-item > svg:last-child:not(.menu-item-icon *) { width: var(--s4); height: var(--s4); color: var(--accent); }
+:where(:root:not([data-touch])) .menu-item:enabled:hover { background: var(--hover); }
+.menu-item:enabled:active { background: var(--press); }
+.menu-item:is(:disabled, [aria-disabled="true"]) { color: var(--quiet); opacity: .55; cursor: default; }
+.menu-item[aria-current="true"] { background: var(--accent-soft); }
+/* A menu line that sets something in place (the text size): its words, then its control, as tall as an item. */
+.menu-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: var(--h-row); padding: var(--s1) var(--s3); }
+.menu-sep { height: 1px; margin: var(--s1) var(--s2); background: var(--line); }
+.menu-item.danger { color: var(--danger); }
+:where(:root:not([data-touch])) .menu-item.danger:enabled:hover { background: var(--danger-soft); }
+/* A checked choice in a menu (the language): its words, then the mark in the accent. */
+.menu-item[aria-checked="true"] { font-weight: 400; }
+.thin-scrollbar, .menu-scroll { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+@supports not (scrollbar-width: thin) {
+  :is(.thin-scrollbar, .menu-scroll)::-webkit-scrollbar { width: var(--s2); height: var(--s2); }
+}
+.menu-scroll[popover] {
+  position: fixed; inset: auto; margin: 0; color: var(--ink);
+  overflow: auto; overscroll-behavior: contain;
+}
+.menu-trigger { width: 100%; justify-content: space-between; text-align: start; --btn-pad: var(--s2); }
+.menu-trigger > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.menu-scroll.compact { font-size: var(--fs-small); }
+.menu-scroll.compact .menu-item { min-height: var(--h-compact); padding-block: var(--s1); }
+.menu-hint { flex: none; color: var(--quiet); font-size: var(--fs-caption); white-space: nowrap; }
+/* ---- A bar's menus (the language, the account): text buttons in the ink ---- */
+.bar-btn { min-width: 0; max-width: 100%; padding: 0 var(--s3); color: var(--ink); }
+.menu.floating-menu { position: fixed; inset: auto; overflow: auto; }
+.menu-head { padding: var(--s2) var(--s3); display: flex; flex-direction: column; font-weight: 400; line-height: var(--lh-tight); }
+.menu-head span { color: var(--quiet); font-size: var(--fs-caption); font-weight: var(--w-text); }
+.topbar-end > .dropdown:has(> .name-btn) { min-width: 0; }
+.menu-label { padding: var(--s2) var(--s3) var(--s1); color: var(--quiet); font-size: var(--fs-caption); line-height: var(--lh-tight); }
+.card-body :is(.dropdown, .card-tool) { z-index: 1; margin: calc(-1 * var(--s2)) 0; }
+.path-suggestions .menu-item { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-row > .dropdown { justify-self: end; }
+[data-narrow] .files-row > .dropdown { grid-area: 1 / -2 / 3 / -1; }
+.terminal-portrait-title > .dropdown { flex: none; }
+[data-window="caption"] .terminal-portrait-title > .dropdown:nth-child(3) { margin-inline-start: auto; }
+.side-actions > .dropdown { display: flex; }
+/* Its list, and the bar's ⋯: a compact menu in the caption's neighbour size, a tool's icon, then its name, the check or
+   the dot at the end. */
+/* Every portrait menu: the terminals' and the tools'. */
+/* Every menu in portrait has the account menu's items: a row tall, its margins kept when its words take two lines, in
+   the body size. As wide as its words, from a width that does not look pinched (the menu caps it, above). */
+.terminal-tool[data-layout="portrait"] .menu { min-width: 168px; }
+.terminal-tool[data-layout="portrait"] .menu-scroll.compact { font-size: inherit; }
+.terminal-tool[data-layout="portrait"] :is(.menu-item, .menu-scroll.compact .menu-item) { min-height: var(--h-row); padding: var(--s2) var(--s3); overflow-wrap: anywhere; }
+@media (orientation: portrait) {
+  .page .menu { min-width: 168px; }
+  .page .menu-scroll.compact { font-size: inherit; }
+  .page .menu-scroll.compact .menu-item { min-height: var(--h-row); padding: var(--s2) var(--s3); }
+}
+.group-sidebar-heading-actions > .dropdown { display: flex; }
+.setting-row > .dropdown, .setting-row > .stepper { flex: none; width: 132px; }
+.shell-picker-menu .menu-item { min-height: var(--h-compact); }
+.menu.terminal-url-menu { z-index: 3; top: auto; right: auto; max-width: min(22rem, 100%); }
+.terminal-portrait-overview-footer > .dropdown { flex: 0 1 auto; min-width: 0; max-width: 45%; }

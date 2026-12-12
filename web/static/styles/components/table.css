@@ -1,0 +1,21 @@
+/* ---- Tables with columns (ui/columns.js) ---- */
+.table-head {
+  position: sticky; z-index: 1; inset-block-start: calc(-1 * var(--s1)); display: grid; grid-template-columns: var(--columns) var(--h-compact); column-gap: var(--s3);
+  align-items: center; height: var(--h-compact); margin-block-end: var(--s1); border-bottom: 1px solid var(--table-rule, var(--line-strong)); background: var(--table-ground, var(--surface)); color: var(--quiet); font-size: var(--fs-item-detail);
+}
+.column { position: relative; display: flex; align-items: center; min-width: 0; height: 100%; }
+.column[data-numeric], .cell[data-numeric] { justify-content: flex-end; text-align: end; }
+.column > span, .column-sort > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.column-sort { display: flex; align-items: center; gap: var(--s1); min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+.column[data-direction] > .column-sort { color: var(--ink); }
+.column-sort > svg { flex: none; width: 8px; height: 8px; }
+.column[data-direction="asc"] > .column-sort > svg { rotate: 180deg; }
+.column-edge { position: absolute; inset-block: 25%; inset-inline-start: calc(-1 * var(--s3) / 2 - 3px); width: 7px; background: linear-gradient(var(--line-strong), var(--line-strong)) center / 1px 100% no-repeat; cursor: ew-resize; touch-action: none; }
+.cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--quiet); font-size: var(--fs-item-detail); font-variant-numeric: tabular-nums; }
+.ai-page > section, .ai-page > div + section, .ai-now-list > section + section { margin-block-start: var(--s5); }
+.row-actions { display: flex; gap: var(--s2); }
+.ai-control > h4 { display: flex; align-items: center; gap: var(--s2); margin: var(--s3) 0 var(--s2); font-size: var(--fs-small); font-weight: 400; }
+.ai-control svg { flex: none; width: var(--s4); height: var(--s4); }
+.ai-control > h4 > :is(bdi, .tag) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-control > h4 > .tag { display: block; flex: 0 1 auto; align-content: center; }
+.ai-permissions > .list:last-child { margin-block-start: var(--s4); }

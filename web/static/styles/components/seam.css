@@ -1,0 +1,18 @@
+/* ---- Seam: an edge dragged to set a size (ui/split-divider.js, `axis`): a thin line of the spectrum along its middle,
+   shown under the pointer and while held; a terminal split, the sidebar's edge, a table's column, the layer's sides ---- */
+[data-seam] { touch-action: none; }
+[data-seam="x"] { cursor: ew-resize; }
+[data-seam="y"] { cursor: ns-resize; }
+[data-seam]::after {
+  content: ""; position: absolute; pointer-events: none; background: var(--pane-spectrum) 0 0 / 200% 200%;
+  opacity: var(--seam-opacity, 0); transition: opacity .18s ease-out; animation: var(--seam-motion, none);
+}
+[data-seam="x"]::after { inset: 0 auto 0 50%; width: 1px; }
+[data-seam="y"]::after { inset: 50% 0 auto; height: 1px; }
+:where(:root:not([data-touch])) [data-seam]:hover, [data-seam][data-held] { --seam-opacity: .8; --seam-motion: var(--pane-prism-motion); }
+@keyframes pane-prism-drift { to { background-position: 100% 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  :root { --pane-prism-motion: none; }
+  [data-seam]::after { transition: none; }
+}
+.note { display: block; margin-top: var(--s1); color: var(--quiet); font-size: var(--fs-caption); }

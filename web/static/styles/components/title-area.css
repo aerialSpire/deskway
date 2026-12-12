@@ -1,0 +1,33 @@
+/* The way back stands on the edge of what is listed below. Its room to press starts at the bar's own edge. */
+.page-bar:has(> .title-back) { --page-bar-start: var(--s3); padding-inline-start: var(--page-bar-start); }
+.page-bar > .title-back { flex: none; margin-inline-end: var(--s1); font-size: var(--fs-title); }
+.page-bar > .title-back > svg { width: auto; translate: none; }
+.page-bar > .title-back::after { inset-inline: calc(-1 * var(--page-bar-start)) auto; }
+.heading { margin-top: var(--heading-top, var(--s5)); }
+.heading-row { display: flex; align-items: baseline; gap: var(--s4); }
+.heading h1 { min-width: 0; display: flex; align-items: baseline; font-size: var(--fs-display); line-height: var(--lh-title); letter-spacing: -.01em; }
+/* One line (docs/design.md, Words): a name too long ends in …; the way back before it stays whole. */
+.heading .title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.heading-end { flex: none; margin-left: auto; align-self: center; }
+/* The way back sits on the title's baseline. Its hit area extends into the left gutter. */
+.title-back { position: relative; display: inline-block; margin-right: var(--s2); padding: 0; border: 0; background: transparent; color: inherit; vertical-align: baseline; }
+/* Its foot stands on the line; the middle of the capitals is a little higher than its own. */
+.title-back svg { display: block; width: .4em; height: .66em; translate: 0 -.04em; }
+.title-back::after { content: ""; position: absolute; right: 0; top: 50%; width: var(--h-control); height: var(--h-control); transform: translateY(-50%); }
+:where(:root:not([data-touch])) .title-back:hover { color: var(--accent); }
+/* What AI clients did (tools/ai/record.js): a call is one line on a wide page and a card on a narrow one, and opens
+   in place to its details. */
+/* A heading that folds what follows it: the whole heading is the button, its arrow points down while open. */
+.heading-toggle { display: inline-flex; align-items: center; gap: var(--s1); min-height: var(--h-mini); padding: 0; border: 0;
+  background: none; color: inherit; font: inherit; cursor: pointer; }
+.heading-toggle > svg { width: 12px; height: 12px; }
+.heading-toggle[aria-expanded="false"] > svg { transform: rotate(-90deg); }
+:where(:root:not([data-touch])) .heading-toggle:hover { color: var(--text); }
+@media (orientation: landscape) and (max-height: 500px) {
+  .heading { margin-top: var(--s2); }
+  .heading h1 { font-size: var(--fs-title); }
+}
+[data-layout="portrait"] .heading h1 { font-size: var(--fs-subtitle); }
+[data-layout="portrait"] .heading-end { --btn-h: var(--h-compact); display: flex; align-items: center; gap: var(--s1); }
+.heading-end [data-filtered] { --btn-text: var(--accent); color: var(--accent); }
+.heading-end > :is(.btn.icon, .dropdown > .btn.icon) > svg { width: var(--s4); height: var(--s4); }

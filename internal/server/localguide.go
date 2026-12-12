@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"regexp"
 	"strings"
 )
 
@@ -49,11 +50,12 @@ func (ca *LocalCA) GuideHandler(web fs.FS, httpsPort uint16) (http.Handler, erro
 	if err != nil {
 		return nil, err
 	}
-	css, err := fs.ReadFile(web, "design.css")
+	css, err := flatStyles(web)
 	if err != nil {
 		return nil, err
 	}
-	design := encodeDataURL(bytes.ReplaceAll(css, []byte(fontPath), []byte(font)), "text/css")
+	// The sheet names its fonts from styles/, one folder down.
+	design := encodeDataURL(bytes.ReplaceAll(css, []byte("../"+fontPath), []byte(font)), "text/css")
 	language, err := dataURL("js/core/language.js", "text/javascript")
 	if err != nil {
 		return nil, err
@@ -164,4 +166,24 @@ func (ca *LocalCA) mobileconfig() []byte {
 </dict>
 </plist>
 `, fp, uuid(digest[:16]), uuid(digest[16:]), name.String(), base64.StdEncoding.EncodeToString(ca.root.Raw))
+}
+
+var styleImport = regexp.MustCompile(`@import url\("([^"]+)"\);\n?`)
+
+// The client's styles as one sheet, for a page that carries them inline: styles/app.css with each part it imports in its
+// place, in its order.
+func flatStyles(web fs.FS) ([]byte, error) {
+	entry, err := fs.ReadFile(web, "styles/app.css")
+	if err != nil {
+		return nil, err
+	}
+	var failed error
+	flat := styleImport.ReplaceAllFunc(entry, func(line []byte) []byte {
+		part, err := fs.ReadFile(web, "styles/"+string(styleImport.FindSubmatch(line)[1]))
+		if err != nil {
+			failed = err
+		}
+		return append(part, '\n')
+	})
+	return flat, failed
 }
