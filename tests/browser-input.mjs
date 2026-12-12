@@ -32,3 +32,16 @@ export async function swipe(p, [x, y], [dx, dy], steps) {
   }
   await touch(p, 'touchEnd', []);
 }
+
+// A precise drag ends at rest. Give the input events a gesture timeline so the browser
+// does not interpret a fast test machine's last move as the start of a fling.
+export async function touchDrag(page, [x, y], [endX, endY]) {
+  const start = Date.now() / 1000 - .4;
+  const send = (type, touchPoints, offset) => page.send('Input.dispatchTouchEvent', { type, touchPoints, timestamp: start + offset });
+  await send('touchStart', [{ x, y }], 0);
+  for (let i = 1; i <= 10; i++) {
+    await send('touchMove', [{ x: x + (endX - x) * i / 10, y: y + (endY - y) * i / 10 }], i * .02);
+    await page.eval('new Promise(requestAnimationFrame)');
+  }
+  await send('touchEnd', [], .4);
+}

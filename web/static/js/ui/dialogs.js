@@ -92,7 +92,7 @@ export function createDialogs(root, errorText) {
   function dialog(title, text, actions, { mustAnswer = !actions.length } = {}) {
     const buttons = actions.filter(Boolean).map((a) => h('button', {
       class: ['btn compact', a.primary && 'primary', a.danger && 'danger'].filter(Boolean).join(' '),
-      disabled: a.disabled,
+      disabled: a.disabled, 'data-keyboard-focus': true,
       onclick: () => { closeDialogs(); if (a.run) a.run(); afterClose(); },
     }, a.label));
     const surface = h('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },

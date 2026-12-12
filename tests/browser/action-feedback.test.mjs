@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { click, swipe } from '../browser-input.mjs';
+import { click, keyboardOf, touchDrag } from '../browser-input.mjs';
 import { centre, tap } from '../e2e/harness.mjs';
-import { capture, clickSteady, emulateTitleBar, insets, launch } from './harness.mjs';
+import { capture, settle, clickSteady, emulateTitleBar, insets, launch } from './harness.mjs';
 
 test('browser refusals explain the failure instead of announcing success', { timeout: 90000 }, async (t) => {
   const { page, loadControllerWindows } = await launch(t);
@@ -13,59 +13,128 @@ test('browser refusals explain the failure instead of announcing success', { tim
     await loadControllerWindows();
     if (overlay) await insets(page, { x: 0, right: 138, height: 40 });
     await page.eval(`(async () => {
+      (await import('/js/ui/focus.js')).installFocusRule();
       const { Pointer } = await import('/js/tools/desktop/pointer.js');
       const { DesktopBar } = await import('/js/tools/desktop/bar.js');
       const { t } = await import('/js/core/i18n.js');
-      const stage = document.createElement('div');
+      const stage = window.stage = document.createElement('div');
+      const surface = document.createElement('div');
+      window.notes = [];
       const refuse = async () => { throw new Error('refused'); };
-      stage.requestPointerLock = stage.requestFullscreen = refuse;
-      const pointer = new Pointer({ stage });
-      const bar = new DesktopBar({ root: stage, screen: () => stage, stage, changed() {} });
+      stage.requestFullscreen = refuse;
+      const pointer = window.pointer = new Pointer({ stage: surface, toolbar: { hide() {} }, note: text => notes.push(text) });
+      pointer.bind(() => {});
+      surface.requestPointerLock = refuse;
+      const bar = window.bar = new DesktopBar({ root: stage, screen: () => stage, stage, changed() {} });
       bar.use({ buttons: { pointer: pointer.lockBtn } });
       pointer.lockBtn.hidden = false;
       stage.append(pointer.lockBtn, bar.full, bar.strip);
       document.querySelector('#app').replaceChildren(stage);
+      window.refused = () => [bar.isFull, stage.hasAttribute('data-full'), !!bar.floating,
+        bar.full.ariaPressed, bar.full.ariaLabel === t('tb.full'), document.querySelector('#dialog-root').parentNode === document.body];
+      window.eventLock = fallback => {
+        window.calls = 0;
+        surface.requestPointerLock = options => {
+          calls++;
+          if (fallback && options) return refuse();
+          requestAnimationFrame(() => {
+            if (fallback) Object.defineProperty(document, 'pointerLockElement', { value: surface });
+            document.dispatchEvent(new Event(fallback ? 'pointerlockchange' : 'pointerlockerror'));
+          });
+        };
+      };
       window.feedback = key => document.querySelector('.toast')?.textContent === t(key);
     })()`);
-    for (const [index, key] of [[1, 'tb.pointerFailed'], [2, 'tb.fullFailed']]) {
-      await (portrait ? tap : click)(page, await centre(page, '#app > div > button:nth-child(' + index + ')'));
-      await page.until("feedback('" + key + "')", key);
-      await page.eval('new Promise(requestAnimationFrame)');
+    const mode = [portrait ? 'portrait' : 'landscape', overlay ? 'caption' : 'page', theme].join('-');
+    const activate = (target) => clickSteady(page, target, portrait ? tap : click);
+    const expect = async (target, key) => {
+      await activate(target);
+      await page.until("feedback('" + key + "')", key, 3000);
+      await settle(page);
       assert.ok(await page.eval("feedback('" + key + "')"));
-    }
-    await capture(page, ['failure', portrait ? 'portrait' : 'landscape', overlay ? 'caption' : 'page', theme].join('-'));
-    await page.eval(`import('/js/tools/desktop/screenshot.js').then(({ screenshot }) => {
-      const frame = Object.assign(document.createElement('canvas'), { width: 240, height: 160 });
+    };
+    await expect('pointer.lockBtn', 'tb.pointerFailed');
+    await expect('bar.full', 'tb.fullFailed');
+    const normal = [false, false, false, 'false', true, true];
+    assert.deepEqual(await page.eval('refused()'), normal);
+    await capture(page, 'failure-' + mode);
+    await page.eval('stage.requestFullscreen = undefined');
+    await expect('bar.full', 'tb.saidFull');
+    assert.equal(await page.eval('bar.isFull'), true);
+    await expect('bar.full', 'tb.saidUnfull');
+    assert.deepEqual(await page.eval('refused()'), normal);
+    await page.eval('eventLock(false)');
+    await expect('pointer.lockBtn', 'tb.pointerFailed');
+    assert.equal(await page.eval('calls'), 1);
+    await page.eval('eventLock(true)');
+    await expect('pointer.lockBtn', 'session.pointerLocked');
+    assert.deepEqual(await page.eval('[calls, pointer.locked, notes]'), [2, true, []]);
+    await capture(page, 'locked-' + mode);
+    const begin = () => page.eval(`import('/js/tools/desktop/screenshot.js').then(({ screenshot }) => {
+      const frame = Object.assign(document.createElement('canvas'), { width: 480, height: 320 });
+      frame.style.width = '240px';
       const ctx = frame.getContext('2d');
-      ctx.fillStyle = '#5289be';
-      ctx.fillRect(0, 0, 240, 160);
-      ctx.fillStyle = '#e7f2ff';
-      ctx.fillRect(60, 40, 120, 80);
+      for (const [color, x, y] of [['red', 120, 80], ['lime', 240, 80], ['blue', 120, 160], ['yellow', 240, 160]]) {
+        ctx.fillStyle = color;
+        ctx.fillRect(x, y, 120, 80);
+      }
+      ctx.fillStyle = 'white';
+      ctx.fillRect(230, 150, 20, 20);
       window.sent = null;
       screenshot('Send a screenshot to Build', () => frame, async blob => {
         const result = await createImageBitmap(blob);
-        window.sent = [result.width, result.height];
+        const out = new OffscreenCanvas(result.width, result.height).getContext('2d');
+        out.drawImage(result, 0, 0);
+        window.sent = [result.width, result.height, ...[[0, 0], [239, 0], [0, 159], [239, 159], [120, 80]]
+          .map(([x, y]) => [...out.getImageData(x, y, 1, 1).data])];
       });
     })`);
+    await begin();
     const press = () => clickSteady(page, "document.querySelector('.overlay:not(.dialog-leaving) .dialog-actions .primary')", portrait ? tap : click);
     await press();
     await page.until("!!document.querySelector('.shot-preview')", 'crop preview');
-    await page.eval(`(async () => {
-      await document.fonts.ready;
-      await new Promise(requestAnimationFrame);
-      const dialog = document.querySelector('.dialog:has(.shot-preview)');
-      await Promise.allSettled(dialog.getAnimations().map(a => a.finished));
-    })()`);
+    await settle(page);
     const [x, y] = await centre(page, '.shot-preview canvas');
-    await swipe(page, [x - 60, y - 40], [12, 8], 10);
+    const direction = overlay ? -1 : 1;
+    await touchDrag(page, [x - direction * 60, y - direction * 40], [x + direction * 60, y + direction * 40]);
     await page.until("!!document.querySelector('.dialog:has(.shot-preview) .primary:enabled')", 'selection complete');
     assert.equal(await page.eval('sent'), null);
-    await capture(page, ['crop', portrait ? 'portrait' : 'landscape', overlay ? 'caption' : 'page', theme].join('-'));
-    // Chrome can consume a tap immediately after a swipe as a gesture stop.
-    if (portrait) await new Promise(resolve => setTimeout(resolve, 250));
+    await capture(page, 'crop-' + mode);
     await press();
     await page.until('!!sent', 'confirmed crop');
-    assert.deepEqual(await page.eval('sent'), [120, 80]);
+    assert.deepEqual(await page.eval('sent'), [240, 160, [255, 0, 0, 255], [0, 255, 0, 255],
+      [0, 0, 255, 255], [255, 255, 0, 255], [255, 255, 255, 255]]);
+    const keyboard = keyboardOf(page);
+    const key = async (code, vk) => {
+      if (code === 'Space') {
+        for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, code, key: ' ', windowsVirtualKeyCode: vk, text: ' ' });
+      } else for (const down of [true, false]) await keyboard.press(code, down, { key: code, windowsVirtualKeyCode: vk });
+    };
+    for (const cancel of [true, false]) {
+      await begin();
+      await key('Tab', 9);
+      await key('Tab', 9);
+      assert.ok(await page.eval("document.activeElement.matches('.primary')"));
+      await key('Space', 32);
+      await page.until("!!document.querySelector('.shot-preview')", 'keyboard capture');
+      await key('Tab', 9);
+      assert.equal(await page.eval("document.activeElement.matches('.shot-preview canvas')"), true);
+      await keyboard.press('ShiftLeft', true);
+      await key('ArrowLeft', 37);
+      await key('ArrowUp', 38);
+      await keyboard.press('ShiftLeft', false);
+      await key('ArrowRight', 39);
+      assert.ok(await page.eval("document.querySelector('.shot-preview + output').value.includes('479 × 319')"));
+      await key('Tab', 9);
+      if (!cancel) await key('Tab', 9);
+      await key('Space', 32);
+      await page.until("!document.querySelector('.shot-preview')", 'keyboard answer');
+      if (cancel) assert.equal(await page.eval('sent'), null);
+      else {
+        await page.until('!!sent', 'keyboard send');
+        assert.deepEqual(await page.eval('sent.slice(0, 2)'), [479, 319]);
+      }
+    }
     await clear();
   }
 });

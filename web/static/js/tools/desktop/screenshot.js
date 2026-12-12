@@ -17,7 +17,12 @@ export function screenshot(label, capture, send) {
   function select(frame) {
     const outline = h('span', { hidden: true });
     const preview = h('div', { class: 'shot-preview' }, frame, outline);
-    const body = h('div', {}, h('p', {}, t('tb.drawRegion')), preview);
+    const feedback = h('output');
+    frame.tabIndex = 0;
+    frame.setAttribute('data-keyboard-focus', '');
+    frame.setAttribute('role', 'application');
+    frame.setAttribute('aria-label', t('tb.drawRegion'));
+    const body = h('div', {}, h('p', {}, t('tb.drawRegion')), preview, feedback);
     let region, start;
     const overlay = dialog(label, body, [cancel, { label: t('terminal.sendCompose'), primary: true, disabled: true, run() {
       if (!region || start) return;
@@ -38,16 +43,33 @@ export function screenshot(label, capture, send) {
       const end = point(event);
       const x = Math.min(start.x, end.x), y = Math.min(start.y, end.y);
       const width = Math.abs(end.x - start.x), height = Math.abs(end.y - start.y);
+      selectRegion({ x, y, width, height });
+    }
+    function selectRegion({ x, y, width, height }) {
       region = width && height ? { x, y, width, height } : null;
+      confirm.disabled = !!start || !region;
+      feedback.value = region ? t('tb.region', region) : '';
       outline.hidden = !region;
       Object.assign(outline.style, { left: x / frame.width * 100 + '%', top: y / frame.height * 100 + '%',
         width: width / frame.width * 100 + '%', height: height / frame.height * 100 + '%' });
     }
+    frame.onkeydown = event => {
+      if (start) return;
+      const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const [dx, dy] = step;
+      const { x, y, width, height } = region ?? { x: 0, y: 0, width: frame.width, height: frame.height };
+      const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+      selectRegion(event.shiftKey
+        ? { x, y, width: clamp(width + dx, 1, frame.width - x), height: clamp(height + dy, 1, frame.height - y) }
+        : { x: clamp(x + dx, 0, frame.width - width), y: clamp(y + dy, 0, frame.height - height), width, height });
+    };
     frame.onpointerdown = event => {
       if (start || event.button !== 0) return;
       frame.setPointerCapture(event.pointerId);
       start = { ...point(event), id: event.pointerId, box: frame.getBoundingClientRect() };
-      confirm.disabled = true;
       draw(event);
     };
     frame.onpointermove = draw;
@@ -59,8 +81,8 @@ export function screenshot(label, capture, send) {
     };
     frame.onlostpointercapture = event => {
       if (start?.id !== event.pointerId) return;
-      start = region = null;
-      outline.hidden = true;
+      start = null;
+      selectRegion({ x: 0, y: 0, width: 0, height: 0 });
     };
   }
 }

@@ -181,7 +181,11 @@ export class DesktopBar {
     this.applyFull(true);
     // Browsers without element full screen, like Safari on iPhone, still give the picture the whole page.
     try { await root.requestFullscreen?.({ navigationUI: 'hide' }); }
-    catch { toast(t('tb.fullFailed')); return; }
+    catch {
+      if (this.isFull) this.applyFull(false);
+      toast(t('tb.fullFailed'));
+      return;
+    }
     toast(t('tb.saidFull'));
     // Sends Esc and system shortcuts to the computer. Holding Esc still leaves.
     if (document.fullscreenElement === root) navigator.keyboard?.lock?.().catch(() => toast(t('tb.keysFailed')));

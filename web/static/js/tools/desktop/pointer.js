@@ -18,6 +18,9 @@ import { toolButton } from '../../ui/tool-button.js';
 const DEFAULT_CURSOR = { url: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="28" viewBox="0 0 20 28"><path d="M1 1v22l6-6 4 9 3-1.5-4-8.5h8z" fill="#000" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>')}`, w: 20, h: 28, hx: 1, hy: 1 };
 const BUTTONS = { 0: 0, 1: 1, 2: 2 };
 
+// Pointer lock events are document-wide and carry no target stage.
+let requesting;
+
 export class Pointer {
   constructor(s) {
     this.s = s;
@@ -95,6 +98,10 @@ export class Pointer {
       s.send({ t: Control.WHEEL, dx: e.deltaX * unit, dy: e.deltaY * unit });
     }, { passive: false });
     this.onLockChange = () => this.syncLock();
+    this.onLockError = () => {
+      if (requesting === this && this.eventOnly) this.lockFailed();
+    };
+    document.addEventListener('pointerlockerror', this.onLockError);
     document.addEventListener('pointerlockchange', this.onLockChange);
   }
 
@@ -222,12 +229,27 @@ export class Pointer {
   async toggleLock() {
     const stage = (this.s.desktopStage ?? this.s.stage);
     if (this.locked) { document.exitPointerLock(); return; }
-    try {
-      // Raw motion, without this computer's acceleration, where the browser has it.
-      await stage.requestPointerLock({ unadjustedMovement: true });
-    } catch {
-      try { await stage.requestPointerLock(); } catch { toast(t('tb.pointerFailed')); }
+    if (requesting) return;
+    requesting = this;
+    // Older browsers signal completion only by event. Promise APIs can also
+    // dispatch the event, so let the promise alone decide whether to retry.
+    for (const raw of [true, false]) {
+      this.eventOnly = false;
+      try {
+        const result = raw ? stage.requestPointerLock({ unadjustedMovement: true }) : stage.requestPointerLock();
+        if (!result) { this.eventOnly = true; return; }
+        await result;
+        return;
+      } catch {
+        if (requesting !== this) return;
+        if (!raw) this.lockFailed();
+      }
     }
+  }
+
+  lockFailed() {
+    requesting = undefined;
+    toast(t('tb.pointerFailed'));
   }
 
   syncLock() {
@@ -237,11 +259,9 @@ export class Pointer {
     this.rel = { x: 0, y: 0 };
     this.skipMotion = true;
     this.lockBtn.setAttribute('aria-pressed', String(locked));
-    toast(t(locked ? 'tb.saidLocked' : 'tb.saidUnlocked'));
-    if (locked) {
-      this.s.toolbar.hide();
-      this.s.note(t('session.pointerLocked'), 4000);
-    }
+    if (locked && requesting === this) requesting = undefined;
+    toast(t(locked ? 'session.pointerLocked' : 'tb.saidUnlocked'));
+    if (locked) this.s.toolbar.hide();
     this.draw();
   }
 
@@ -266,6 +286,8 @@ export class Pointer {
 
   destroy() {
     if (this.locked) document.exitPointerLock();
+    if (requesting === this) requesting = undefined;
+    document.removeEventListener('pointerlockerror', this.onLockError);
     document.removeEventListener('pointerlockchange', this.onLockChange);
     if (this.mouseWatch) this.mouseWatch.removeEventListener('change', this.onMouseChange);
   }
