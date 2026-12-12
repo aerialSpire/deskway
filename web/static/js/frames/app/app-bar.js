@@ -24,16 +24,16 @@ let bar;
 export function appBar(actions) {
   if (bar) return bar;
   const word = h('span', { class: 'app-bar-word' }, 'Deskway');
-  const brand = h('button', { class: 'app-bar-brand', type: 'button', 'data-keyboard-focus': true, onclick: () => actions.home() },
+  const brand = h('button', { class: 'app-bar-brand', type: 'button', onclick: () => actions.home() },
     appMark(), word);
   const alert = h('span', { class: 'dot warn', 'aria-hidden': 'true', hidden: true });
-  const buttons = new Map(TOOLS.map((tool) => [tool, h('button', { type: 'button', 'data-tool': tool, 'data-keyboard-focus': true,
+  const buttons = new Map(TOOLS.map((tool) => [tool, h('button', { type: 'button', 'data-tool': tool,
     onclick: () => actions.select(tool) }, toolIcon(tool), tool === 'ai' && alert)]));
   const marker = h('span', { class: 'tool-switch-marker', 'aria-hidden': 'true' });
   const tools = h('div', { class: 'tool-switch', role: 'group' }, marker, ...buttons.values());
   const capsule = toolMenu({ key: 'app-bar-tools', select: (tool) => actions.select(tool) });
   const slot = h('div', { class: 'app-bar-slot' });
-  const iconButton = (cls, icon, run) => h('button', { class: `btn icon compact ${cls}`, type: 'button', 'data-keyboard-focus': true, onclick: run },
+  const iconButton = (cls, icon, run) => h('button', { class: `btn icon compact ${cls}`, type: 'button', onclick: run },
     svg(icon));
   const scan = iconButton('app-bar-scan', ICONS.qr, () => actions.scan());
   const layout = iconButton('app-bar-layout', ICONS.layoutLandscape, () => actions.layout.flip());

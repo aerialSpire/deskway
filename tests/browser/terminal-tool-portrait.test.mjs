@@ -638,7 +638,7 @@ test('portrait comes back from Settings, the tools and the layer to where it beg
   await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: 'files' }))`);
   await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'files' && !(${keyboard})`, 'Files without the keyboard bar');
   // A desktop in the layer stays inside it, under its bar.
-  await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first' }))`);
+  await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first', at: [btoa('projects')] }))`);
   const readme = `[...document.querySelectorAll('[data-tool-area=files] .files-row')].find((row) => row.textContent.includes('README.md'))`;
   await page.until(`!!(${readme})`, 'the folder');
   await page.eval(`(${readme}).querySelector('.more').click()`);
@@ -658,7 +658,7 @@ test('portrait comes back from Settings, the tools and the layer to where it beg
   await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'desktop', computer: 'first' }))`);
   await page.until(`!!document.querySelector('[data-tool-area=desktop] .desktop-strip')?.getClientRects().length`, 'the desktop tool\'s strip');
   assert.deepEqual(await strip('[data-tool-area=desktop]'), { above: true, full: true }, 'the desktop tool');
-  await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first' }))`);
+  await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first', at: [btoa('projects')] }))`);
   await page.until(`!!(${readme})`, 'the folder again');
   await page.eval('history.back()');
   await page.until(`document.querySelector('.workspace-portrait-bar small')?.textContent === 'All computers'`, 'then all computers');

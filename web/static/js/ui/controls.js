@@ -110,7 +110,8 @@ export const loading = (text, cls = '') => h('div', { class: `loading ${cls}`, r
 // and at most two ways on. `over`: it covers the place's content (a tool's computer that cannot be shown).
 export const emptyState = (text, { title, actions = [], over = false } = {}) => h('div', { class: 'empty', role: 'status', 'data-over': over ? '' : null },
   title ? h('h2', {}, title) : null,
-  text ? h('p', {}, text) : null,
+  // Its line is always there, so a card filled in later (a record still loading) keeps its shape.
+  h('p', {}, text),
   actions.length ? h('div', { class: 'empty-actions' }, actions.map(({ label, run, primary }) =>
     h('button', { class: `btn ${primary ? 'primary' : ''}`, type: 'button', onclick: run }, label))) : null);
 

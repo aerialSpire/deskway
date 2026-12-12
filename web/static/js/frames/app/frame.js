@@ -37,7 +37,13 @@ export function mountFrame() {
   document.getElementById('app-bar-root').append(bar.el);
   // The window's focus lights the caption's line; a Mac draws its own buttons at the start.
   followCaptionFocus(document.documentElement, new AbortController().signal);
-  const drawn = () => { document.documentElement.dataset.window = windowControlsOverlay.matches ? 'caption' : 'page'; };
+  // In the title bar its buttons are the window's controls, reached by the keys; on a page Tab moves between fields only
+  // (ui/focus.js), and the bar's buttons are pressed.
+  const drawn = () => {
+    const caption = windowControlsOverlay.matches;
+    document.documentElement.dataset.window = caption ? 'caption' : 'page';
+    for (const button of bar.el.querySelectorAll(':is(.app-bar-start, .app-bar-end) button:not(.menu-item)')) button.toggleAttribute('data-keyboard-focus', caption);
+  };
   drawn();
   windowControlsOverlay.addEventListener('change', drawn);
   bar.update({ signedIn: !!state.me });

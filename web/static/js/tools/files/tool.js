@@ -72,10 +72,13 @@ export function filesTool({ source, area, files, go, problem, changed, isPortrai
       h('div', { class: 'files-meta' }, space));
   }
 
-  // A computer alone shows its drives; a folder of it, once asked for.
-  function show(computer, at) {
+  // A computer chosen in Files shows its drives. A folder shows when one is asked for, or when Files is opened on the
+  // computer from elsewhere (its page, its card, a terminal), where the view goes back to the folder it showed last.
+  // Otherwise (back to Files, the workspace shown again) it keeps what it showed on that computer.
+  function show(computer, at, move) {
     visible = true;
-    const next = computer && at ? computer : undefined;
+    const folder = move?.type === 'computer' ? false : at || (move?.type === 'open' && move.tool === 'files') || shown === computer;
+    const next = computer && folder ? computer : undefined;
     if (next !== shown) leave();
     shown = next;
     chosen = computer ?? null;

@@ -463,7 +463,7 @@ function workspacePage({ account, source, move }) {
     place = movePlace(place, next);
     if (place === before) return;
     save();
-    apply(before);
+    apply(before, next);
     want(next);
   }
 
@@ -495,7 +495,8 @@ function workspacePage({ account, source, move }) {
     return true;
   }
 
-  function apply(before) {
+  // `move`, when a move brought the place here: a tool may show what it was opened for (tools/files/tool.js).
+  function apply(before, move) {
     const { tool } = place;
     root.dataset.tool = tool;
     barParts.dataset.tool = tool;
@@ -511,7 +512,7 @@ function workspacePage({ account, source, move }) {
     if (before?.tool === 'terminal' && tool !== 'terminal') for (const pane of workspace.openPanes()) pane.touch?.closeTerminalTools();
     for (const [name, area] of Object.entries(areas)) area.hidden = name !== tool;
     $('pane-area').hidden = tool !== 'terminal';
-    tools[tool]?.show(computer, placeAt(place, tool, computer));
+    tools[tool]?.show(computer, placeAt(place, tool, computer), move);
     drawBar();
     refresh();
   }
@@ -629,7 +630,7 @@ function workspacePage({ account, source, move }) {
   }
   const unobserve = source.onChange(refresh);
   const unoffer = source.onOffer((link, message) => files.fileOffer(link, message));
-  apply();
+  apply(undefined, move);
   want(move);
   windowControlsOverlay.addEventListener('change', () => { align(); workspace.relabel(); }, { signal });
   window.addEventListener('pagehide', () => workspace.checkpoint(), { signal });

@@ -33,7 +33,7 @@ test('browser sign-in and main pages keep focus in typing places', async (t) => 
   await press('ShiftLeft', false);
   assert.equal(await active(), 'username');
   for (const pointer of [click, tap]) {
-    await pointer(page, await centre(page, '.topbar .lang-btn'));
+    await pointer(page, await centre(page, '.app-bar .app-bar-account'));
     assert.equal(await active(), 'username');
     await assertTypingFocus(page, '[autocomplete="username"]');
     await key('Escape', 27);
@@ -138,10 +138,14 @@ test('the controller appearance follows the system and stays in sync across wind
     return root.dataset.theme === ${lit(theme)} && document.querySelector('meta[name="theme-color"]').content === ground;
   })()`, theme + ' appearance and theme color');
   const showList = () => page.eval(`fixture.showDevices(${lit(devices)})`);
+  // Appearance is a group of the account menu in the app bar.
+  const account = "document.querySelector('.app-bar-account').click()";
   const choose = async (mode) => {
-    await page.eval("document.querySelector('.theme-btn').click()");
-    assert.ok(await page.clickText('.theme-btn + [role="menu"] [role="menuitemradio"]', words('appearance.' + mode), { exact: true }));
+    await page.eval(account);
+    assert.ok(await page.clickText('.app-bar-end .menu [role="menuitemradio"]', words('appearance.' + mode), { exact: true }));
   };
+  const checked = (mode) => page.eval(`[...document.querySelectorAll('.app-bar-end .menu [role="menuitemradio"]')]
+    .find((item) => item.textContent === ${lit(words('appearance.' + mode))})?.getAttribute('aria-checked')`);
 
   // Wide enough that the bar has room for the appearance menu: narrower, it goes into the account's menu.
   await page.metrics(1280, 800);
@@ -149,9 +153,9 @@ test('the controller appearance follows the system and stays in sync across wind
   await load();
   await check(page, 'light');
   await showList();
-  await page.eval("document.querySelector('.theme-btn').click()");
-  assert.equal(await page.eval("document.querySelector('.theme-btn + .menu [aria-checked=\"true\"]').textContent"), words('appearance.system'));
-  await page.eval("document.querySelector('.theme-btn').click()");
+  await page.eval(account);
+  assert.equal(await checked('system'), 'true');
+  await page.eval(account);
   await scheme('dark');
   await check(page, 'dark');
   const other = await openOtherTab();
@@ -198,7 +202,6 @@ test('a needed update replaces card thumbnails and detail display tiles', { time
       renderDetail();
     };
   })()`);
-  const updateText = words('update.computer', { name: update.name });
   assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('.card .thumb-inner'), thumb =>
     [thumb.textContent, thumb.querySelector('img')?.hidden ?? null])`), [
     ['', false], [words('thumb.none'), null], [words('thumb.noDesktop'), null], [words('thumb.loading'), true],
@@ -211,7 +214,8 @@ test('a needed update replaces card thumbnails and detail display tiles', { time
   assert.equal(await page.eval("document.querySelector('.display-wait').textContent"), words('thumb.loading'));
   for (const fields of [{ version: update.version }, { online: false }, { online: true, caps: [] }]) {
     await page.eval(`showDetail('update', ${lit(fields)})`);
-    assert.equal(await page.eval("document.querySelector('.page > .version-note .text').textContent"), updateText);
+    // Said once, on the picture: no line about it above.
+    assert.equal(await page.eval("!document.querySelector('.page .version-note') && document.querySelector('.preview .thumb-inner').textContent"), words('update.required'));
     assert.equal(await page.eval("!document.querySelector('.preview img')"), true);
     assert.equal(await page.eval(noTakeover), true);
   }
@@ -301,7 +305,8 @@ const pointerFaults = `(() => {
   const press = 'button, a[href], summary, [role=button], [role=tab], [role=menuitem], [role=menuitemradio], [role=menuitemcheckbox], [role=switch], input[type=checkbox], input[type=radio], label:has(input[type=checkbox], input[type=radio], .switch)';
   for (const el of document.querySelectorAll(press)) {
     if (!shown(el) || el.closest('.xterm, .terminal-emulator')) continue;
-    const disabled = el.disabled || !!el.querySelector?.(':scope > input:disabled');
+    // A label is disabled with what it holds: an input or a switch (styles/base.css).
+    const disabled = el.disabled || !!el.querySelector?.(':scope input:disabled, :scope [role=switch]:disabled');
     const want = disabled ? 'default' : 'pointer';
     const got = getComputedStyle(el).cursor;
     if (got !== want) faults.push(name(el) + ' ' + got);
@@ -343,14 +348,15 @@ test('every control shows the pointer of what it does', { timeout: 60000 }, asyn
   await loadTerminalTool('en');
   await page.until(visible('.pane .xterm'), 'terminals');
   await scan('terminals');
-  await page.eval("document.querySelector('#gear').click()");
-  await page.until(`!!document.querySelector('.terminal-tool[data-settings] #settings[open]')`, 'the settings page');
+  await page.eval("document.querySelector('.app-bar-settings').click()");
+  await page.until(`!!document.querySelector('[data-page=settings] #settings:not([hidden])')`, 'the settings page');
   await scan('settings');
-  await page.eval("document.querySelector('#settings').close()");
+  await page.eval("document.querySelector('[data-page=settings] .title-back').click()");
+  await page.until(visible('.pane .xterm'), 'the terminals again');
   for (const tool of ['files', 'ai', 'desktop']) {
     await page.eval(`document.querySelector('.tool-switch [data-tool=${tool}]').click()`);
     if (tool === 'files') {
-      await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'computer', computer: 'first' }))`);
+      await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first', at: [btoa('projects')] }))`);
       await page.until(visible('.files-row .files-check'), 'a folder with its boxes');
     }
     await scan(tool);

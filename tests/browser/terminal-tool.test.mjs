@@ -968,7 +968,7 @@ test('files dropped on a place in the Files sidebar go into it and the open fold
   await page.metrics(1280, 800);
   await loadTerminalTool();
   await page.until(visible('.pane .xterm'), 'terminal');
-  await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first' }))`);
+  await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first', at: [btoa('projects')] }))`);
   await page.until('document.querySelector("[data-tool-area=files] .files-list")?.textContent.includes("README.md")', 'the folder');
   const home = `[...document.querySelectorAll('#group-sidebar .side-row[data-item]')].find((row) => row.textContent.includes('Home'))`;
   await page.until(`!!(${home})`, 'Home under the computer');
@@ -990,12 +990,13 @@ test('Files lists every computer\'s drives with their kind, file system and spac
   await loadTerminalTool();
   await page.until(visible('.pane .xterm'), 'terminal');
   await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: 'files' }))`);
-  const rows = `[...document.querySelectorAll('.drives-table .drive-row')].map((row) => [...row.children].map((cell) => cell.textContent.trim()))`;
+  const rows = `[...document.querySelectorAll('.drives-table .drive-row:not(.drive-away)')].map((row) => [...row.children].map((cell) => cell.textContent.trim()))`;
   assert.equal(await pressSidebar(page, 'All computers'), true);
   await page.until(`${rows}.length === 3`, 'the drives of both computers');
-  // Every computer in the list's order; one that is offline says so and lists nothing.
-  assert.deepEqual(await page.eval(`[...document.querySelectorAll('.drives-table section')].map((section) => [section.dataset.computer, section.hasAttribute('data-off'), section.querySelectorAll('.drive-row').length])`),
-    [['first', false, 2], ['second', false, 1], ['offline', true, 0]]);
+  // Every computer in the list's order; one that is away lists no drive and keeps one empty row in their place.
+  assert.deepEqual(await page.eval(`[...document.querySelectorAll('.drives-table section')].map((section) => [section.dataset.computer, section.hasAttribute('data-off'),
+    section.querySelectorAll('.drive-row:not(.drive-away)').length, section.querySelectorAll('.drive-away').length])`),
+    [['first', false, 2, 0], ['second', false, 1, 0], ['offline', true, 0, 1]]);
   // By name: its own label and letter, or its kind when it has no label; sizes as the platform says them.
   const [removable, system, root] = await page.eval(rows);
   // The space first (used, total, free), then the kind and the file system.
@@ -1104,7 +1105,7 @@ test('Open on computer shows the computer\'s desktop in the layer, and Go to tak
   await page.metrics(1280, 800);
   await loadTerminalTool();
   await page.until(visible('.pane .xterm'), 'terminal');
-  await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first' }))`);
+  await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first', at: [btoa('projects')] }))`);
   const readme = `[...document.querySelectorAll('[data-tool-area=files] .files-row')].find((row) => row.textContent.includes('README.md'))`;
   await page.until(`!!(${readme})`, 'the folder');
   await page.eval(`(${readme}).querySelector('button[aria-label^="Actions"], .more')?.click()`);
@@ -1128,7 +1129,7 @@ test('Files opens a terminal in a folder and puts a path into the terminal in si
   await page.metrics(1280, 800);
   await loadTerminalTool();
   await page.until(visible('.pane .xterm'), 'terminal');
-  await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first' }))`);
+  await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first', at: [btoa('projects')] }))`);
   const readme = `[...document.querySelectorAll('[data-tool-area=files] .files-row')].find((row) => row.textContent.includes('README.md'))`;
   await page.until(`!!(${readme})`, 'the folder');
   // A file's path goes into the terminal in sight on that computer, quoted as the shell takes it.
@@ -1138,7 +1139,7 @@ test('Files opens a terminal in a folder and puts a path into the terminal in si
   await page.until(`controllerShell.keys.join('').includes('C:\\\\projects\\\\deskway\\\\README.md')`, 'the path typed');
   // The folder's menu opens a terminal there.
   // Docked in the Files tool, its folder menu stands in the bar.
-  await page.eval(`document.querySelector('.terminal-tool > .hbar button[aria-label="Folder actions"]').click()`);
+  await page.eval(`document.querySelector('.app-bar button[aria-label="Folder actions"]').click()`);
   await page.until(visible('.menu:not([hidden]) .menu-item'), 'the folder menu');
   assert.equal(await page.clickText('.menu:not([hidden]) .menu-item', 'Open a terminal here', { exact: true }), true);
   await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'terminal' && controllerShell.events.some(([id, m]) => id === 'first' && m.t === 'open' && m.new && m.dir === 'C:\\\\projects\\\\deskway')`, 'a new terminal in the folder');
@@ -1265,7 +1266,7 @@ test('a locked computer asks for its password over its files, as over its termin
   await page.metrics(1280, 800);
   await loadTerminalTool();
   await page.until(visible('.pane .xterm'), 'terminal');
-  await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'second' }))`);
+  await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'second', at: [btoa('projects')] }))`);
   await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'files'`, 'Files on build-box');
   await page.eval('controllerShell.lock("second")');
   const card = '[data-tool-area=files] > .workspace-access:not([hidden])';

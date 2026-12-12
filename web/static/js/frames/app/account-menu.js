@@ -17,7 +17,7 @@ const label = (text) => h('div', { class: 'menu-label' }, text);
 // `actions`: the bar's (app-bar.js) plus { chooseLanguage(code), signOut() }.
 export function accountMenu(actions) {
   const person = svg(ICONS.person), globe = svg(ICONS.globe);
-  const button = h('button', { class: 'btn icon compact app-bar-account', type: 'button', 'data-keyboard-focus': true }, person);
+  const button = h('button', { class: 'btn icon compact app-bar-account', type: 'button' }, person);
   const appearance = browserAppearance();
   const menu = dropdown('app-bar-account', button, (item) => {
     const me = state.me;
