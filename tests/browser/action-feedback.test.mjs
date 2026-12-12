@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { click } from '../browser-input.mjs';
+import { click, swipe } from '../browser-input.mjs';
 import { centre, tap } from '../e2e/harness.mjs';
 import { capture, emulateTitleBar, insets, launch } from './harness.mjs';
 
@@ -34,6 +34,31 @@ test('browser refusals explain the failure instead of announcing success', { tim
       assert.ok(await page.eval("feedback('" + key + "')"));
     }
     await capture(page, ['failure', portrait ? 'portrait' : 'landscape', overlay ? 'caption' : 'page', theme].join('-'));
+    await page.eval(`import('/js/tools/desktop/screenshot.js').then(({ screenshot }) => {
+      const frame = Object.assign(document.createElement('canvas'), { width: 240, height: 160 });
+      const ctx = frame.getContext('2d');
+      ctx.fillStyle = '#5289be';
+      ctx.fillRect(0, 0, 240, 160);
+      ctx.fillStyle = '#e7f2ff';
+      ctx.fillRect(60, 40, 120, 80);
+      window.sent = null;
+      screenshot('Send a screenshot to Build', () => frame, async blob => {
+        const result = await createImageBitmap(blob);
+        window.sent = [result.width, result.height];
+      });
+    })`);
+    const press = async () => (portrait ? tap : click)(page, await centre(page, '.overlay:not(.dialog-leaving) .dialog-actions .primary'));
+    await press();
+    await page.until("!!document.querySelector('.shot-preview')", 'crop preview');
+    await page.eval('new Promise(resolve => setTimeout(resolve, 300))');
+    const [x, y] = await centre(page, '.shot-preview canvas');
+    await swipe(page, [x - 60, y - 40], [12, 8], 10);
+    await page.until("!!document.querySelector('.dialog:has(.shot-preview) .primary:enabled')", 'selection complete');
+    assert.equal(await page.eval('sent'), null);
+    await capture(page, ['crop', portrait ? 'portrait' : 'landscape', overlay ? 'caption' : 'page', theme].join('-'));
+    await press();
+    await page.until('!!sent', 'confirmed crop');
+    assert.deepEqual(await page.eval('sent'), [120, 80]);
     await clear();
   }
 });

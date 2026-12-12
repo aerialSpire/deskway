@@ -44,6 +44,7 @@ import { terminalInput } from '../../tools/terminal/input.js';
 import { portraitPages } from '../../tools/terminal/portrait/page.js';
 import { headingAction, titleArea } from '../../ui/page-bar.js';
 import { failedCard } from '../../ui/waiting.js';
+import { screenshot } from '../../tools/desktop/screenshot.js';
 import { toast } from '../../ui/toast.js';
 import { viewFrame } from './view-frame.js';
 import { arrived } from '../transition.js';
@@ -408,17 +409,21 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     } };
   }
 
-  // The desktop's screenshot, for the terminal in sight: the picture as it is, then that terminal, which takes it as a
-  // sent file. A terminal never shows in the layer: its panes belong to the terminals' layout.
+  // Keep both ends of the transfer fixed while the person chooses the region.
   function screenshotFor(computer) {
     const sight = terminalInSight(computer);
-    return sight && { label: t('tb.screenshotTo', { terminal: sight.name }), run: async () => {
-      const picture = await tools.desktop.remote?.video.snapshot();
-      if (!picture) return;
-      go({ type: 'open', tool: 'terminal', computer });
-      workspace.selectTerminal(sight.row);
-      for (let frame = 0; frame < 120 && !input.filesReady; frame++) await new Promise(requestAnimationFrame);
-      if (input.filesReady) input.sendFiles([new File([picture], 'screenshot.png', { type: 'image/png' })]);
+    if (!sight) return;
+    const label = t('tb.screenshotTo', { terminal: sight.name });
+    return { label, run() {
+      const remote = tools.desktop.remote;
+      const current = () => !signal.aborted && remote && remote === tools.desktop.remote && remote.device.id === computer;
+      screenshot(label, () => current() && remote.video.snapshot(), async (picture) => {
+        if (!current() || !workspace.openPanes().includes(sight.pane) || sight.pane.id !== sight.row.id) return note('tb.targetGone');
+        openTerminal(sight.row);
+        for (let frame = 0; frame < 120 && !signal.aborted && !input.filesReady(sight.pane); frame++) await new Promise(requestAnimationFrame);
+        if (signal.aborted || !input.filesReady(sight.pane) || sight.pane.id !== sight.row.id) return note('tb.targetGone');
+        input.sendFiles([new File([picture], 'screenshot.png', { type: 'image/png' })]);
+      });
     } };
   }
 

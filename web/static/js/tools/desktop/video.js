@@ -5,7 +5,7 @@
 // Public surface: el, note, show(stream), rect(), zoom, setZoom(scale, cx, cy, panX, panY),
 // refit(), zoomEnded(), constraints(), startView(), sendView(), statsMode, pictureButton(), captureState (null | 'no-display' |
 // 'recovering'), onCapture(status), reset().
-import { h, svg } from '../../core/dom.js';
+import { h, svg, visibleArea } from '../../core/dom.js';
 import { ICONS } from '../../ui/controls.js';
 import { t } from '../../core/i18n.js';
 import { Control } from '../../core/proto.js';
@@ -48,13 +48,21 @@ export class Video {
     this.el.play().catch(() => {});
   }
 
-  // The picture as it is now, as a PNG, or null while there is none.
-  async snapshot() {
-    const { videoWidth: width, videoHeight: height } = this.el;
-    if (!width || !height) return null;
+  // Intersect the zoomed picture with both clips before reading any pixels. Round inward.
+  snapshot() {
+    const { videoWidth, videoHeight } = this.el;
+    if (!videoWidth || !videoHeight || this.captureState || !this.s.connected) return null;
+    const stage = (this.s.desktopStage ?? this.s.stage).getBoundingClientRect();
+    const view = visibleArea(), rect = this.rect();
+    if (!rect.w || !rect.h) return null;
+    const x = Math.ceil((Math.max(stage.left, view.x, rect.left) - rect.left) * videoWidth / rect.w);
+    const y = Math.ceil((Math.max(stage.top, view.y, rect.top) - rect.top) * videoHeight / rect.h);
+    const width = Math.floor((Math.min(stage.right, view.x + view.w, rect.left + rect.w) - rect.left) * videoWidth / rect.w) - x;
+    const height = Math.floor((Math.min(stage.bottom, view.y + view.h, rect.top + rect.h) - rect.top) * videoHeight / rect.h) - y;
+    if (width <= 0 || height <= 0) return null;
     const canvas = h('canvas', { width, height });
-    canvas.getContext('2d').drawImage(this.el, 0, 0);
-    return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    canvas.getContext('2d').drawImage(this.el, x, y, width, height, 0, 0, width, height);
+    return canvas;
   }
 
   hold() {

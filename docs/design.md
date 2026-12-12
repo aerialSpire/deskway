@@ -279,6 +279,8 @@ An expanded group shows its count and new-terminal action on hover or keyboard f
 them visible. Sidebar items draw their card on hover or selection. Every item in a tab preview draws the same
 card and uses the sidebar hover color. When the sidebar is expanded in group view, a New group text button
 follows the last group. Compact mode shows the pane heading on a single line, with the row menu at the end.
+Sending a screenshot to a terminal requires permission before capture. Only visible desktop pixels enter the preview. The person draws a rectangle and confirms Send. A change of destination cancels the transfer.
+
 The footer and Shell settings share the saved grouping, row density, and collapsed sidebar preferences.
 Double-clicking a pane heading switches the saved title display between the program title and working directory.
 Edge shading indicates

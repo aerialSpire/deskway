@@ -1062,10 +1062,47 @@ test('the desktop sends a screenshot to the terminal in sight on that computer',
   await page.until(visible('.pane .xterm'), 'terminal');
   await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'desktop', computer: 'first' }))`);
   await page.until(`import('/js/frames/app/state.js').then(({ liveDesktop }) => !!liveDesktop())`, 'the desktop');
-  await page.eval(`import('/js/frames/app/state.js').then(({ liveDesktop }) => { liveDesktop().video.snapshot = async () => new Blob(['picture'], { type: 'image/png' }); })`);
-  await page.eval(`document.querySelector('.app-bar-slot button.tool-more').click()`);
-  await page.until(visible('.menu:not([hidden]) .menu-item'), 'the ⋯ menu');
-  assert.equal(await page.clickText('.menu:not([hidden]) .menu-item', 'Send a screenshot to Build', { exact: true }), true);
+  await page.eval(`import('/js/frames/app/state.js').then(({ liveDesktop }) => {
+    window.captures = 0;
+    const video = liveDesktop().video, source = document.createElement('canvas');
+    Object.assign(source, { width: 800, height: 600, videoWidth: 800, videoHeight: 600 });
+    const ctx = source.getContext('2d');
+    ctx.fillStyle = 'green';
+    ctx.fillRect(200, 150, 400, 300);
+    const stage = { getBoundingClientRect: () => ({ left: 50, top: 50, right: 450, bottom: 350 }) };
+    const snapshot = video.snapshot;
+    video.snapshot = () => {
+      captures++;
+      return snapshot.call({ el: source, s: { stage, connected: true }, rect: () => ({ left: -150, top: -100, w: 800, h: 600 }) });
+    };
+  })`);
+  const press = async selector => click(page, await centre(page, selector));
+  await press('.app-bar-slot button.tool-more');
+  await page.until(visible('.menu:popover-open'), 'the ⋯ menu');
+  const item = await page.eval(`(() => {
+    const buttons = [...document.querySelectorAll('.menu:popover-open .menu-item')];
+    const target = buttons.find(button => button.textContent.includes('Send a screenshot to Build'));
+    target.scrollIntoView({ block: 'nearest' });
+    const r = target.getBoundingClientRect();
+    return [r.left + r.width / 2, r.top + r.height / 2];
+  })()`);
+  await click(page, item);
+  const yes = '.overlay:not(.dialog-leaving) .dialog-actions .primary';
+  await page.until(visible(yes), 'permission to capture');
+  assert.equal(await page.eval('captures'), 0);
+  await press(yes);
+  const canvas = '.shot-preview canvas';
+  await page.until(visible(canvas), 'the visible desktop');
+  await page.eval('new Promise(resolve => setTimeout(resolve, 300))');
+  assert.deepEqual(await page.eval(`(() => { const c = document.querySelector('.shot-preview canvas');
+    return [captures, c.width, c.height, ...c.getContext('2d').getImageData(0, 0, 1, 1).data]; })()`), [1, 400, 300, 0, 128, 0, 255]);
+  assert.ok(await page.eval(`document.querySelector('${yes}').disabled`));
+  const [x, y] = await centre(page, canvas);
+  for (const [type, dx, dy] of [['mousePressed', 90, 50], ['mouseMoved', -90, -50], ['mouseReleased', -90, -50]])
+    await page.send('Input.dispatchMouseEvent', { type, x: x + dx, y: y + dy, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  await capture(page, 'screenshot-region');
+  assert.equal(await page.eval("document.querySelector('.terminal-tool').dataset.tool"), 'desktop');
+  await press(yes);
   await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'terminal'`, 'the terminal');
   await page.until(`[...document.querySelectorAll('.transfer-list')].some((list) => list.textContent.includes('Send files'))`, 'the picture on its way');
 });

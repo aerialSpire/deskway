@@ -83,7 +83,7 @@ export function terminalInput({ root, source, files, links, orientation, workspa
     get keyboardOpen() { return osk.expanded || osk.compose.opened; },
     closeKeyboard() { if (osk.compose.opened) osk.compose.close(true); else osk.toggle(false); },
     // Files for the terminal in focus, as if picked: uploaded, then their paths typed.
-    get filesReady() { return !!target()?.imagesReady; },
+    filesReady(expected) { return active && pane === expected && !!target()?.imagesReady; },
     sendFiles(files) { void osk.images.send(files); },
     focus(next, options) {
       const changed = pane !== next;
