@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { swipe } from '../browser-input.mjs';
+import { click, swipe } from '../browser-input.mjs';
 import { centre, tap } from '../e2e/harness.mjs';
 import { capture, emulateTitleBar, insets, launch, visible } from './harness.mjs';
 
@@ -252,20 +252,31 @@ test('the bar\'s end buttons share the system buttons\' middle line in an instal
   }
 });
 
-// A menu in the top layer opens beside its button, never where the browser would centre a popover: the portrait bar's
-// language, appearance and account menus.
-test('the bar\'s menus open beside their buttons', { timeout: 90000 }, async (t) => {
+test("the bar's menus open beside their buttons", { timeout: 90000 }, async (t) => {
   const { page, loadControllerWindows } = await launch(t);
-  await page.metrics(390, 844, true, 1);
-  await loadControllerWindows();
-  for (const button of ['.app-bar-language', '.app-bar-theme', '.app-bar-account']) {
-    await page.eval(`document.querySelector(${lit(button)}).click()`);
-    await page.until(`!!document.querySelector('.menu:popover-open')`, button + ' opens');
-    const [gap, inside] = JSON.parse(await page.eval(`(() => { const b = document.querySelector(${lit(button)}).getBoundingClientRect();
-      const m = document.querySelector('.menu:popover-open').getBoundingClientRect();
-      return JSON.stringify([Math.round(m.top - b.bottom), m.left >= 0 && m.right <= innerWidth]); })()`));
-    assert.ok(gap >= 0 && gap <= 8 && inside, `${button}: ${gap}`);
-    await page.eval(`import('/js/ui/menu.js').then(({ closeDropdown }) => closeDropdown())`);
+  for (const portrait of [false, true]) for (const overlay of [false, true]) for (const theme of ['light', 'dark']) {
+    const clear = await emulateTitleBar(page, { overlay });
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    await page.metrics(portrait ? (overlay ? 560 : 390) : 1280, 844, portrait, 1);
+    await loadControllerWindows();
+    if (overlay) await insets(page, { x: 0, right: 138, height: 40 });
+    for (const button of ['.app-bar-language', '.app-bar-theme', '.app-bar-account']) {
+      const press = () => centre(page, button).then(at => (portrait ? tap : click)(page, at));
+      await press();
+      await page.until(visible(button + ' + .menu:popover-open'), button + ' opens');
+      await settle();
+      const [gap, inside] = await page.eval(`(() => {
+        const b = document.querySelector(${lit(button)}).getBoundingClientRect();
+        const m = document.querySelector('.menu:popover-open').getBoundingClientRect();
+        return [Math.round(m.top - b.bottom), m.left >= 0 && m.right <= innerWidth &&
+          Math.abs(m.right - b.right) <= 1 && m.bottom <= innerHeight];
+      })()`);
+      assert.ok(gap >= 0 && gap <= 8 && inside, button + ' gap ' + gap);
+      await capture(page, [button.slice(1), portrait ? 'portrait' : 'landscape', overlay ? 'caption' : 'page', theme].join('-'));
+      await press();
+      await page.until("!document.querySelector('.menu:popover-open')", button + ' closes');
+    }
+    await clear();
   }
 });
 
