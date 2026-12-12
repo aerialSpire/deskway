@@ -27,7 +27,8 @@ test('the component gallery fits both layouts, windows and themes', { timeout: 9
           const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect();
           if (x < 0 || y < 0 || x + width > image.width || y + height > image.height) return -1;
           // Compare the painted text and its background inside the component, excluding borders.
-          const pixels = ctx.getImageData(x + 4, y + 4, width - 8, height - 8).data;
+          const pad = selector.endsWith('.signal') ? 0 : 4;
+          const pixels = ctx.getImageData(x + pad, y + pad, width - 2 * pad, height - 2 * pad).data;
           let low = 255, high = 0;
           for (let i = 0; i < pixels.length; i += 4) {
             const value = (pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3;
@@ -38,9 +39,10 @@ test('the component gallery fits both layouts, windows and themes', { timeout: 9
         });
       })()`);
       await capture(page, name + suffix);
-      selectors.forEach((selector, i) => assert.ok(contrast[i] > 45, name + ' ' + selector + ' contrast ' + contrast[i]));
+      selectors.forEach((selector, i) => assert.ok(contrast[i] > (selector.endsWith('.signal') ? 12 : 45), name + ' ' + selector + ' contrast ' + contrast[i]));
     };
-    await check('', '#save', '.gallery .list', '.toast');
+    await check('', '#save', '.gallery .list', '.toast',
+      ...[3, 4, 5].map(row => '.gallery .list > :nth-child(' + row + ') .lat .signal'));
     const { activate, key } = input(page, touch);
     await activate('#keyboard-menu');
     await page.until("!!document.querySelector('.menu:popover-open')", 'gallery menu');

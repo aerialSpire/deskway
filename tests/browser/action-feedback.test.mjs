@@ -138,3 +138,63 @@ test('browser refusals explain the failure instead of announcing success', { tim
     await clear();
   }
 });
+
+for (const [action, message] of [
+  ['install', 'menu.installFailed'], ['language', 'boot.downloadFailed'], ['places', 'files.error.io'], ['keyboard', 'tb.keysFailed'],
+]) test('refusal reports one explanation for ' + action, async t => {
+  const { page, loadControllerWindows, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 844);
+  const press = selector => clickSteady(page, `document.querySelector('${selector}')`);
+  const choose = async key => {
+    const item = `[...document.querySelectorAll('.menu:not([hidden]) .menu-item')].find(b => b.textContent === translate('${key}'))`;
+    await page.eval(item + ".scrollIntoView({ block: 'nearest' })");
+    await clickSteady(page, item);
+  };
+  if (action === 'places') await loadTerminalTool();
+  else await loadControllerWindows();
+  await page.eval("import('/js/core/i18n.js').then(({t}) => { window.translate = t; window.attempts = 0; })");
+  if (action === 'install') {
+    await page.eval(`import('/js/core/pwa.js').then(m => {
+      m.startPwa(() => {});
+      dispatchEvent(Object.assign(new Event('beforeinstallprompt'), { prompt: async () => { attempts++; throw Error(); } }));
+    })`);
+    await press('.app-bar-account');
+    await choose('menu.install');
+  } else if (action === 'language') {
+    await page.eval(`const request = fetch;
+      window.fetch = (url, ...args) => {
+        if (String(url).endsWith('/zh-Hans.json')) { attempts++; return Promise.reject(Error()); }
+        return request(url, ...args);
+      }`);
+    await press('.app-bar-language');
+    await press('.menu:popover-open [lang=zh-Hans]');
+  } else if (action === 'places') {
+    await page.eval("import('/js/frames/workspace/page.js').then(m => m.openWorkspace({type:'open', tool:'files', computer:'first', at:[btoa('projects')]}))");
+    await page.until("!!document.querySelector('.view-card .files-row')", 'folder');
+    await page.eval(`import('/js/session/file-manager.js').then(({FileManager}) => {
+      const request = FileManager.prototype.request;
+      FileManager.prototype.request = function(kind, ...args) {
+        if (kind === 'places') { attempts++; return Promise.reject(Error()); }
+        return request.call(this, kind, ...args);
+      };
+    })`);
+    await press('.view-card .files-row .dropdown button');
+    await choose('files.copyTo');
+  } else {
+    await page.eval(`import('/js/tools/desktop/bar.js').then(({DesktopBar}) => {
+      const stage = document.createElement('div');
+      stage.requestFullscreen = async () => Object.defineProperty(document, 'fullscreenElement', { value: stage });
+      Object.defineProperty(navigator, 'keyboard', { value: { lock: async () => { attempts++; throw Error(); } } });
+      const bar = window.bar = new DesktopBar({ root: stage, screen: () => stage, stage, changed() {} });
+      bar.use({ buttons: {} });
+      stage.append(bar.full, bar.strip);
+      document.querySelector('#app').replaceChildren(stage);
+    })`);
+    await clickSteady(page, 'bar.full');
+  }
+  await page.until('attempts === 1', action + ' refused', 3000);
+  await settle(page);
+  await capture(page, 'refused-' + action);
+  assert.ok(await page.eval(`document.querySelectorAll('.toast').length === 1 &&
+    document.querySelector('.toast').innerText === translate('${message}')`), message);
+});

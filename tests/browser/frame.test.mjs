@@ -70,6 +70,9 @@ test('phone drags keep the bar and title in sight', { timeout: 120000 }, async (
         await page.until(visible('.terminal-portrait-home input:not([hidden])'), 'terminal search');
         assert.deepEqual(await bounds(), before);
       }
+      const content = () => page.eval(`[document.querySelector('.preview').getBoundingClientRect().top + scrollProbe.scrollTop,
+        scrollProbe.scrollHeight - scrollProbe.clientHeight, document.querySelector('.page .heading').offsetHeight]`);
+      const resting = name === 'detail' && await content();
       for (let drag = 0; drag < 2; drag++) {
         await page.eval(`window.ended = false;
           (scrollProbe === document.scrollingElement ? document : scrollProbe)
@@ -83,6 +86,7 @@ test('phone drags keep the bar and title in sight', { timeout: 120000 }, async (
         const title = [...document.querySelectorAll('#app .heading')].find(e => e.offsetHeight);
         return [scrollProbe.scrollTop > innerHeight, bar.top, Math.round(title.getBoundingClientRect().top - bar.bottom), title.hasAttribute('data-stuck')];
       })()`);
+      if (resting) assert.deepEqual(await content(), resting, 'sticking preserves preview position, scroll range and heading height');
       await capture(page, 'drag-' + (overlay ? 'caption-' : 'page-') + name);
       assert.deepEqual(result, [true, 0, 0, true], name + ' ' + overlay + ' ' + lit(result));
     }
