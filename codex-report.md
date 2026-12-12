@@ -1392,3 +1392,99 @@ Before strengthening the guards, I loaded the reviewer's `revB-title.mjs` and `r
 - Browser checks used local fixtures, emulated phone input and caption windows. Remote screens, interrupted transfers, installation offers and browser refusals were simulated. The picker returned a generated file. There was no external upload, push or deployment.
 - I reviewed 792 captures from the 24 combinations of English, Simplified Chinese and Traditional Chinese, portrait and landscape, page and caption windows, and light and dark themes. The matrix includes controller pages, tools, long headings, open filters, update states, Files actions and the gallery. The fixture reports no layout or overflow mismatches in `r3-grid.log`. The admin pages use the local fixture's unavailable responses. Screenshots live at `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-grid/`. Contact sheets include `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-en-wide-0.jpg`, `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-zh-Hans-phone-1.jpg` and `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-zh-Hant-phone-2.jpg`. Evidence under `spikes/` is local and ignored by Git.
 - Final full browser run with concurrency 1 passed 262 tests with 4 skipped, no failures and no cancellations (`C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-serial.log`). The whitespace check against `c35dc0a` passed.
+
+## Round 4
+
+The third review lists nine findings. Finding 8 also closes round 1 finding 7, the one earlier item still marked "Not fixed". This section uses paths under `web/static/` for product code, `tests/browser/` for guards and `spikes/` for local logs. The behavior changes are in `docs/design.md`.
+
+### How the regressions were checked
+
+I ran the old guards against `8906b2d`. The eight passes in `r4-old.log` include window handoff, the heading, toolbar, column reflow and dragging, both reading-during-press tests and the update count. `r4-base.log` also records the old rotation and signal tests passing, alongside the failing scenarios. I then ran the new guards with the local fixture serving the pre-fix files. `r4-reverted.log` has 19 failures and two passing sidebar controls. It includes separate runs for 150% and the layer so earlier failures at 75% and in the folder cannot mask them. These substitutions were scoped to test processes. The normal runs serve the working tree.
+
+### 1. A silent window and a refused replacement
+
+The timeout forgot the peer without notifying observers, and Go to it lacked a refusal handler. `js/frames/app/windows.js` announces a loss on failure and `js/tools/desktop/place.js` reports it once. A duplicate announcement could also rebuild the card during the press. `js/frames/workspace/notice.js` now keeps the same notice and calls its latest actions, shared by Desktop and `js/tools/files/tool.js`.
+
+The old window test handled only a clean close and the initial popup refusal. `window-title.test.mjs` now presses Go to it, receives another announcement during the press, gets no answer and blocks the replacement. It requires one attempt, an observer notification, the live desktop, no placeholder and one localized toast. The original probe left the placeholder and timed out waiting for the desktop (`r4-base.log`). Replacing the card lost the press (`r4-hold-red.log`). Reverting the fallback separately yielded zero toasts (`r4-peer-only.log`). Removing the loss notification failed even with incidental redraws (`r4-events-red.log`). The restored cases passed in `r4-keyclick.log`.
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r4/peer_en_wide_page_light.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r4/peer_zh-Hant_phone_caption_dark.png`
+
+### 2. Last column at file zoom
+
+`js/ui/menu.js` now cancels the effective parent zoom before measuring and positioning floating and point menus in viewport pixels. The Files-specific compensation was removed from `js/tools/files/files-view.js` and `styles/components/menu.css`.
+
+Row menus and divider drags passed on the broken version. The last-column test in `computer-status.test.mjs` right-clicks Size at 1480 x 780, checks edges against the viewport and click, then selects Created by pointer and checks the resulting column at 100%, 75% and 150%. With the old code the 75% menu ended at x=1110 for a click near x=1398. The 150% menu spanned x=1947 to 2220 (`r4-reverted.log`).
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r4/head75_zh-Hans_wide_caption_dark.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r4/head150_en_wide_page_light.png`
+
+### 3. Language changes in a mounted workspace
+
+The frame returned early on reattachment, while Settings rebuilt the workspace. `js/pages/common.js`, `js/pages/settings.js`, `js/frames/app/frame.js` and `js/frames/workspace/page.js` now use one language path that refreshes mounted content before that return. `js/core/i18n.js` binds dynamic labels to their elements. `js/ui/tool-button.js`, `js/ui/page-bar.js`, the workspace layer and connection, Files, AI, Desktop and Terminal refresh existing controls. File rows, draft input and the terminal session survive.
+
+Fresh fixtures hid the defect. In `r4-base.log`, both Chinese choices left Places and File list zoom in English in all eight layout, window and theme combinations. The mounted-language guard in `computer-status.test.mjs` failed three translation checks on the old code (`r4-reverted.log`). It switches through all three languages with a real search in progress, checks the folder, draft, visible and accessible labels, changes language from Settings, then reopens the same terminal and checks its identity and channel count.
+
+The screenshot review also found untranslated search progress and a covered portrait signal. `js/tools/files/files-view.js`, `js/ui/transfer-list.js`, `js/ui/waiting.js` and `styles/frames/layout.css` refresh progress and leave the controls reachable. The guard checks the active wait and transfer labels and hit-tests the signal (`r4-search-red.log`, `r4-search-green.log`). A further catalog scan found stale accessible names on the desktop, screen and input. `js/tools/desktop/remote.js` and `js/ui/input/keyboard.js` use the shared attribute bindings. The mounted desktop test failed before these bindings and passed after them (`r4-desktop-red.log`, `r4-desktop-green.log`). The scan of visible controls found no remaining exact English catalog matches requiring translation (`r4-audit-lang.log`, `r4-catalog-green.log`).
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r4/mounted-zh-Hans-true.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r4/language_zh-Hant_wide_caption_dark.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r4/mounted-desktop-zh-Hans.png`
+
+### 4. Retry on a light background
+
+`js/tools/terminal/portrait/home.js` used a control designed for a dark terminal surface. It now uses the shared theme-aware mini button. The previous heading guard measured geometry and pressed Permissions. The new Retry test in `computer-status.test.mjs` uses the screenshot sampler shared by `harness.mjs` and `components.test.mjs`, then taps Retry and checks the target's retry count in each theme. The old light button had a painted range of 7 against the guard's minimum of 80 (`r4-reverted.log`). The long-name checks still cover single-line geometry.
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r4/retry-light.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r4/terminal-failed_zh-Hant_phone_caption_dark.png`
+
+### 5. Refusal and stale tips behind the filter
+
+A body-level tip painted underneath a top-layer menu. `js/ui/tip.js` and `styles/components/tip.css` put both pressed and clipped-text tips in the top layer. The old press test stopped at opening the connection. Two tests in `computer-status.test.mjs` press the stale and permission controls inside the open filter, check the explanation, sample the painted pixels and hit-test the left, middle and right of the tip with hit testing enabled. Both old variants failed the foremost-element check (`r4-reverted.log`).
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r4/stale_en_phone_page_light.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r4/permissions_zh-Hans_wide_caption_dark.png`
+
+### 6. Escape over the filter
+
+The menu's capturing listener dismissed the lower surface first. `js/ui/menu.js` and `js/frames/app/connection-panel.js` register open surfaces in order. The foremost one handles Escape, and presses inside the panel leave the menu in place. The reading-during-press test in `computer-status.test.mjs` now sends two Escapes. It checks signal focus, collapsed state and the still-open filter after the first, then filter dismissal after the second. The prior filter variant failed the first step while the sidebar control passed (`r4-reverted.log`).
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r4/escape_en_wide_page_light.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r4/escape_zh-Hant_phone_caption_dark.png`
+
+### 7. Stale compact Files signal
+
+The title button built its own name and disabled a stale ready connection. `js/ui/computer-status.js` and `js/frames/workspace/connection.js` share signal descriptions and press handling, including the stale explanation and failed-link retry. The old signal inventory checked only `.lat`. The toolbar test in `computer-status.test.mjs` now taps the actual compact button in the portrait folder and layer and checks its accessible state and action. Each old variant returned Connected and disabled instead of the stale explanation and an enabled button (`r4-reverted.log`).
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r4/stale-folder.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r4/stale-layer.png`
+
+### 8. Duplicate offline state, also round 1 finding 7
+
+The status line and preview both said the computer was offline. The status line owns the state and elapsed time. `i18n/en.json`, `i18n/zh-Hans.json` and `i18n/zh-Hant.json` leave the preview to explain when a picture will appear. The previous update-only guard passed. The extended guard in `computer-status.test.mjs` counts the state and explanation on the assembled detail page in all three languages. The old page had two state mentions after case folding (`r4-reverted.log`).
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r4/offline_en_wide_page_light.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r4/offline_zh-Hans_phone_page_light.png`
+
+### 9. Keyboard focus on a layout change
+
+`js/frames/workspace/page.js` no longer checks a removed layout switch. `js/ui/menu.js` returns keyboard focus to the real trigger. If the portrait leaf hides the app bar, the frame moves focus to visible Back. The previous rotation check preserved the session without checking focus. The account test in `computer-status.test.mjs` opens the actual menu, tabs to the choice and uses Space in both directions. Old code lost Back focus (`r4-reverted.log`), and removing trigger restoration separately lost the account button (`r4-events-red.log`). Both passed in `r4-keyclick.log`. A source search found no old layout-switch references.
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r4/layout-portrait.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r4/layout-landscape.png`
+
+### Visual and interaction audit
+
+I used local Chromium fixtures with mouse, mobile touch, Tab, Space and Escape. Page navigation and simulated link, popup and catalog states used fixture setup. Caption windows and mobile input were emulated. The audit did not use external computers or a production service.
+
+- `r4-grid.log` covers 33 captures in each of 24 combinations, for 792 images. The grid includes login, Home, detail, account and administration, approval and AI client pages, Settings, Terminal, Desktop, Files, AI, the gallery, import failure, long names, link states, zoom, menus and a disconnected upload. The grid reported no mode or overflow mismatches.
+- `r4-matrix.log` passed all 24 combinations. The 288 additional images cover the signal press during a reading, two-step Escape, tips, open-folder language changes, compact status, right-click column choices, offline detail, bar menus and blocked peer replacement. The phone uses compact controls and the wide layout has column headers.
+- I reviewed contact sheets and individual captures. The files are under `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r4/`. Matrix names end in `_<en|zh-Hans|zh-Hant>_<phone|wide>_<page|caption>_<light|dark>.png`. The sheets are `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r4-{enphone,enwide,enleft,hansp,hansw,hantp,hantw,phonecheck,widecheck,focused}.jpg`.
+- An intermediate portrait Back run opened the card menu. `frame.test.mjs` now waits for the existing font and animation settling condition before tapping. The focused repeat passed (`r4-hold-green.log`). No fixed delay was added.
+
+### Verification
+
+- Unit and contract passed 883 with two non-web formats skipped (`r4-checked-unit.log`). Documentation passed all three (`r4-checked-docs.log`).
+- Both Go internal packages passed with the two exclusions from the brief. With `DESKWAY_TEST_WEB_BROWSER=1`, `TestWebClientBrowser` also passed all four local loading tests (`r4-checked-go.log`). No host files changed, so Rust was outside scope.
+- The final full browser run with concurrency 1 passed 269 tests, with four fixture-dependent skips, zero failures and zero cancellations (`r4-checked-browser.log`). This run includes the added desktop test and supersedes `r4-complete.log`, where an intermediate test edit had misencoded three existing Unicode assertions. Those strings were restored from Git.
+- `git diff --check` against `8906b2d` passed. All commits are local on `codex-round`.
