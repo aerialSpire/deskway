@@ -1,20 +1,22 @@
 // The desktop's part of the workspace's bar: its displays as tabs, its actions, and the panels that open under them.
 // The desktop's own parts (views/session) speak to it as their toolbar.
 import { $dialogs } from '../../page-roots.js';
-import { h } from '../../dom.js';
+import { h, svg } from '../../dom.js';
 import { ICONS } from '../../ui/controls.js';
 import { t } from '../../i18n.js';
 import { nameTool, toolButton } from '../../ui/tool-button.js';
 import { keyedViews, setAttr, setText, syncChildren } from '../../ui/dom-update.js';
 import { aiNames, allAiNames } from '../../ui/ai-names.js';
+import { FloatingBar } from '../../ui/floating-bar.js';
 
 export class DesktopBar {
-  // `root` is what goes full screen; `changed` asks the workspace to lay the bar out again.
+  // `root` is the workspace (its layout); `screen()` the desktop's own part, what goes full screen: the picture alone, its
+  // actions in the strip over it, sliding away and back by a tab. `changed` asks the workspace to lay the bar out again.
   // `moveOut`, where windows can be opened, moves the desktop to a window of its own. `shot()` → { label, run } or
   // nothing: a screenshot sent to the terminal in sight.
   // `layered`: in the workspace's layer, which has no bar of the workspace for the actions.
-  constructor({ root, stage, changed, moveOut, shot, layered = false }) {
-    Object.assign(this, { root, stage, changed, layered, docked: true, isFull: false, panelKind: null, builders: {}, buttons: {} });
+  constructor({ root, screen, stage, changed, moveOut, shot, layered = false }) {
+    Object.assign(this, { root, screen, stage, changed, layered, docked: true, isFull: false, panelKind: null, builders: {}, buttons: {} });
     this.panels = h('div', { class: 'panels' });
     this.full = toolButton({ icon: ICONS.fullScreen, label: t('tb.full'), 'aria-pressed': 'false', onclick: () => this.toggleFullscreen() });
     this.window = moveOut && toolButton({ icon: ICONS.ownWindow, label: t('tb.ownWindow'), onclick: moveOut });
@@ -52,8 +54,8 @@ export class DesktopBar {
     if (target) nameTool(this.shotButton, target.label);
   }
 
-  // Whether the actions stand in the strip above the picture: in portrait, and in the layer.
-  get stripped() { return this.layered || this.root.dataset.layout === 'portrait'; }
+  // Whether the actions stand in the strip above the picture: in portrait, in the layer and in full screen.
+  get stripped() { return this.layered || this.isFull || this.root.dataset.layout === 'portrait'; }
 
   // The controls the workspace's bar shows now: none when the strip holds them all, at the top where no keyboard covers
   // them. The ways of touching are one set of choices, then the hands (keyboard, clipboard), then the rest, then the
@@ -142,7 +144,7 @@ export class DesktopBar {
   }
 
   async toggleFullscreen() {
-    const { root } = this;
+    const root = this.screen();
     if (this.isFull) {
       if (document.fullscreenElement === root) await document.exitFullscreen().catch(() => {});
       if (this.isFull) this.applyFull(false);
@@ -157,14 +159,20 @@ export class DesktopBar {
   }
 
   applyFull(full) {
+    const screen = this.screen();
     this.isFull = full;
-    this.root.toggleAttribute('data-full', full);
+    screen.toggleAttribute('data-full', full);
     // Questions show over the picture in full screen.
-    if (full) this.root.append($dialogs);
+    if (full) screen.append($dialogs);
     else {
-      if ($dialogs.parentElement === this.root) document.body.append($dialogs);
+      if ($dialogs.parentElement === screen) document.body.append($dialogs);
       navigator.keyboard?.unlock?.();
     }
+    this.floating?.destroy();
+    this.floating?.tab.remove();
+    this.floating = full ? new FloatingBar({ el: this.strip, mark: svg(ICONS.chevron), panelOpen: () => !!this.panelKind }) : undefined;
+    this.strip.classList.remove('shown');
+    if (full) { this.strip.after(this.floating.tab); this.floating.show(); }
     nameTool(this.full, t(full ? 'tb.exitFull' : 'tb.full'));
     this.full.setAttribute('aria-pressed', String(full));
     this.closePanel();
@@ -174,6 +182,7 @@ export class DesktopBar {
 
   destroy() {
     this.lifetime.abort();
+    this.floating?.destroy();
     if (this.isFull) {
       if (document.fullscreenElement === this.root) document.exitFullscreen().catch(() => {});
       this.applyFull(false);

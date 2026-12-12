@@ -916,11 +916,15 @@ html:has(.shell-view) { color-scheme: light; }
 .terminal-portrait-caption .sidebar-app-icon { --row-fill: var(--ground); }
 :is(.terminal-portrait-caption, .terminal-portrait-switch-menu) .sidebar-badge { width: 10px; height: 10px; }
 :is(.terminal-portrait-caption, .terminal-portrait-switch-menu) .sidebar-badge :is(svg, .terminal-progress) { width: 6px; height: 6px; }
-.terminal-portrait-overview-footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2);
+/* One line: the computer, the group's name (… where it does not fit), and the groups' dots, which never give way to the
+   name: evenly spaced in a width of their own at most, scrolling sideways past it with the one shown kept in sight. */
+.terminal-portrait-overview-footer { display: flex; align-items: center; gap: var(--s2);
   padding: var(--s2) var(--s3) max(var(--s2), env(safe-area-inset-bottom) - var(--s3));
 }
-.terminal-portrait-overview-footer > .dropdown { max-width: 100%; }
+.terminal-portrait-overview-footer > .dropdown { flex: 0 1 auto; min-width: 0; max-width: 45%; }
 .terminal-portrait-overview-footer .picker { max-width: 100%; --btn-pad: var(--s2); }
-.terminal-portrait-pages { display: flex; flex: 1; justify-content: end; overflow-x: auto; }
+.terminal-portrait-overview-footer > bdi { flex: 1; min-width: 0; }
+.terminal-portrait-pages { display: flex; flex: none; justify-content: space-evenly; max-width: 40%; margin-inline-start: auto; overflow-x: auto; scrollbar-width: none; }
+.terminal-portrait-page-dot { flex: none; }
 .terminal-portrait-page-dot::before { content: ""; width: var(--s2); height: var(--s2); border-radius: 50%; background: var(--faint); }
 .terminal-portrait-page-dot[aria-pressed="true"]::before { background: var(--accent); }

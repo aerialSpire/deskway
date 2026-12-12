@@ -333,8 +333,8 @@ function workspacePage({ account, source, move }) {
       chooseComputer: (run) => chooseComputer({ creatingGroup: true, run }),
       partitions: (rows, groups, all) => sidebarScope(all ? null : selection(), source.computers, rows, groups),
       lead: side.lead, heading: side.heading, content: side.content,
-      // One computer's desktop starts with its picture as large as it can be; all of them list their screens beside the wall.
-      expansion: { get: () => unfolded[place.tool] ?? (place.tool === 'desktop' && selection() !== null ? false : undefined), set: (expanded) => { unfolded[place.tool] = expanded; } },
+      // The sidebar starts open in every tool; folded, it stays so for that tool.
+      expansion: { get: () => unfolded[place.tool], set: (expanded) => { unfolded[place.tool] = expanded; } },
     },
     terminalItems,
     selectionItems(pane, item) {
@@ -498,6 +498,7 @@ function workspacePage({ account, source, move }) {
   function apply(before) {
     const { tool } = place;
     root.dataset.tool = tool;
+    barParts.dataset.tool = tool;
     const computer = selection();
     if (held !== computer) {
       releaseSelection?.();
@@ -505,6 +506,7 @@ function workspacePage({ account, source, move }) {
       held = computer;
     }
     if (before && before.tool !== tool) tools[before.tool]?.hide();
+    if (before && before.tool !== tool && tool === 'terminal') portrait.toList();
     // Leaving the terminals closes what was open on them: a selection, a search.
     if (before?.tool === 'terminal' && tool !== 'terminal') for (const pane of workspace.openPanes()) pane.touch?.closeTerminalTools();
     for (const [name, area] of Object.entries(areas)) area.hidden = name !== tool;

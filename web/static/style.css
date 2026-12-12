@@ -663,11 +663,9 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
 .mousepad:not(.row) .pad-scroll { min-height: var(--s4); overflow: hidden; }
 /* In portrait: a row along the bottom of the picture surface. */
 .mousepad.row { top: auto; bottom: var(--s3); right: auto; left: 50%; transform: translateX(-50%); width: auto; flex-direction: row; align-items: stretch; }
-.mousepad.row .pad-btn { width: 64px; }
-.mousepad.row .pad-scroll { width: 96px; height: var(--h-control); writing-mode: horizontal-tb; letter-spacing: 0; }
-/* The hint after the word comes from the page (data-hint), in its language */
-.mousepad.row .pad-scroll span::after { content: attr(data-hint); font-size: var(--fs-caption); opacity: .8; }
-:lang(en) .mousepad.row .pad-scroll span::after { margin-left: var(--s1); }
+/* The buttons about square, in the scroll's words' size; the scroll as wide as its words. */
+.mousepad.row .pad-btn { width: var(--h-row); height: var(--h-row); min-height: 0; --btn-fs: var(--fs-caption); }
+.mousepad.row .pad-scroll { height: var(--h-row); padding-inline: var(--s3); writing-mode: horizontal-tb; letter-spacing: 0; white-space: nowrap; }
 .pad-grip { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s1); height: 22px; cursor: ns-resize; touch-action: none; }
 .pad-grip span { width: 18px; height: 2px; border-radius: var(--r-control); background: var(--dark-quiet); }
 .mousepad.row .pad-grip { flex-direction: row; width: 22px; height: auto; }
@@ -950,6 +948,9 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
 .app-bar-slot:empty { display: none; }
 /* The workspace's parts stand in the slot as its own children (workspace/page.js barParts). */
 .app-bar-parts { display: contents; }
+/* The terminals' tabs in the terminal tool, another tool's path and actions in that tool. */
+.app-bar-parts:not([data-tool="terminal"]) > :is(.tab-rail, #add, #tab-picker) { display: none; }
+.app-bar-parts[data-tool="terminal"] > :is(.tool-middle, .tool-actions) { display: none; }
 .app-bar-drag { flex: 1 0 var(--s4); align-self: stretch; }
 .app-bar-end { display: flex; align-items: center; gap: var(--s1); flex: none; }
 /* Landscape shows the four tools as buttons and keeps the middle for the business; portrait has one capsule menu and
@@ -1209,17 +1210,35 @@ html:has(#group-sidebar:not(.sidebar-compact, [hidden])) .app-bar-slot :is(.app-
 /* Where the workspace's bar cannot hold the desktop's actions (portrait, the layer): a dark strip above the picture, out
    of the keyboard's way. The ways of touching as one set, the hands, the rest, the displays; it scrolls sideways when the
    screen is narrower than all of them. */
-:is(.terminal-tool[data-layout="portrait"], .layer-desktop) .desktop-strip:not(:empty) {
+:is(.terminal-tool[data-layout="portrait"], .layer-desktop, .session[data-full]) .desktop-strip:not(:empty) {
   position: relative; z-index: 2; order: -1; display: flex; align-items: center; gap: var(--s3); flex: none; min-height: var(--h-control);
   padding: 0 calc(var(--s2) + var(--s1) / 2); overflow-x: auto; scrollbar-width: none; background: var(--dark-solid); color: var(--dark-ink);
 }
 .desktop-strip > * { flex: none; }
+/* Full screen is the picture alone, on the whole screen also where a browser has no element full screen: the strip lies
+   over its top, slides away after a while (ui/floating-bar.js) and comes back by the tab under the screen's edge. */
+.session[data-full] { position: fixed; inset: 0; z-index: 50; }
+.session[data-full] > .desktop-strip { position: absolute; inset: env(safe-area-inset-top) 0 auto; translate: 0 -100%; visibility: hidden;
+  transition: translate var(--motion-slide) ease, visibility 0s var(--motion-slide); }
+.session[data-full] > .desktop-strip.shown { translate: none; visibility: visible; transition: translate var(--motion-slide) ease; }
+.toolbar-tab {
+  position: absolute; z-index: 8; top: env(safe-area-inset-top); left: 50%; display: grid; place-items: center; width: 64px; height: var(--s4);
+  translate: -50% 0; padding: 0; border: 0; border-radius: 0 0 var(--r-box) var(--r-box); background: var(--dark-key-down); color: var(--dark-quiet); cursor: pointer;
+}
+.toolbar-tab > svg { width: 10px; height: 10px; }
+/* The strip or its tab: never both. */
+.shown + .toolbar-tab { visibility: hidden; }
+:where(:root:not([data-touch])) .toolbar-tab:hover { background: var(--dark-quiet); color: var(--dark-ink); }
+/* A finger finds the tab in a band a control high below the screen's edge; it looks no larger. Touch only: a mouse
+   resting there would pull the strip out. */
+@media (pointer: coarse) { .toolbar-tab::after { content: ""; position: absolute; inset: 0 -10px auto; height: var(--h-control); } }
 .desktop-strip > .display-tabs:empty { display: none; }
 .desktop-strip .display-tab { color: var(--dark-quiet); }
 .desktop-strip .display-tab[aria-selected="true"] { border-color: transparent; background: var(--accent); color: var(--on-accent); box-shadow: none; }
 .desktop-strip > div { display: flex; align-items: center; gap: var(--s1); --btn-h: calc(var(--h-compact) - 2px); }
 .desktop-strip > .desktop-strip-set { gap: calc(var(--s1) / 2); padding: calc(var(--s1) / 2); border-radius: var(--r-control); background: color-mix(in srgb, var(--dark-ink) 7%, transparent); }
 .desktop-strip-set > .btn { width: calc(var(--s8) + var(--s2)); }
+.desktop-strip > div:not(:has(> :not([hidden]))) { display: none; }
 .terminal-tool[data-layout="portrait"] .view-card > .session, .layer-desktop > .session { display: flex; flex-direction: column; }
 .terminal-tool[data-layout="portrait"] .view-card > .session > .stage, .layer-desktop > .session > .stage { position: relative; flex: 1; min-height: 0; }
 /* Portrait screens are as wide as the home page's computers: about two to a row. */

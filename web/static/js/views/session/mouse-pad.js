@@ -30,8 +30,7 @@ export class MousePad extends PortraitPanel {
     const p = this.s.pointer;
     const left = h('button', { class: 'btn on-dark pad-btn', type: 'button', 'aria-label': t('pad.leftLabel') }, t('pad.left'));
     const right = h('button', { class: 'btn on-dark pad-btn', type: 'button', 'aria-label': t('pad.rightLabel') }, t('pad.right'));
-    // The hint after the word, shown in a row only, comes from data-hint (style.css).
-    const strip = h('div', { class: 'pad-scroll', role: 'slider', 'aria-label': t('pad.scrollLabel') }, h('span', { 'data-hint': t('pad.scrollHint') }, t('pad.scroll')));
+    const strip = h('div', { class: 'pad-scroll', role: 'slider', 'aria-label': t('pad.scrollLabel') }, h('span', {}, t('pad.scroll')));
     // Left: a tap clicks; holding it keeps the button down so a finger on the screen drags,
     // until the next tap. The press stays this button's while the finger wanders on it.
     let holdTimer = null;

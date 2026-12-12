@@ -8,7 +8,7 @@ test('tool and computer are chosen apart', () => {
   for (const [name, moves, tool, scope] of [
     ['a fresh start shows every terminal', [], 'terminal', null],
     ['the desktop without a computer shows all of them', [{ type: 'tool', tool: 'desktop' }], 'desktop', null],
-    ['the focused terminal names the computer for the desktop', [{ type: 'focus', computer: 'a' }, { type: 'tool', tool: 'desktop' }], 'desktop', 'a'],
+    ['the desktop starts with all computers, whatever terminal is focused', [{ type: 'focus', computer: 'a' }, { type: 'tool', tool: 'desktop' }], 'desktop', null],
     ['focus leaves the terminals of all computers in place', [{ type: 'focus', computer: 'a' }], 'terminal', null],
     ['a chosen computer stays across tools', [{ type: 'computer', computer: 'a' }, { type: 'tool', tool: 'files' }], 'files', 'a'],
     ['another computer keeps the tool', [{ type: 'tool', tool: 'files' }, { type: 'computer', computer: 'a' }, { type: 'computer', computer: 'b' }], 'files', 'b'],

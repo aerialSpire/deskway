@@ -71,6 +71,7 @@ export function portraitOverview({ source, pictures, select, back }) {
       tiles.scrollTop = 0;
       refresh();
     }, { class: 'page-dot terminal-portrait-page-dot', 'aria-pressed': String(shown === entry) })));
+    pages.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   return { el, slot, get computer() { return computer; }, refresh, show(row) {

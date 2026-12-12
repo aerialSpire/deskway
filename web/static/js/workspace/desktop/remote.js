@@ -26,7 +26,7 @@ export class RemoteDesktop {
     this.stack = h('div', { class: 'stack' });
     this.desktopStage = h('div', { class: 'desktop-surface' });
     this.stage = h('div', { class: 'stage', tabindex: '0', 'data-typing-target': true, 'aria-label': t('session.screen') }, this.desktopStage, this.stack);
-    this.toolbar = new DesktopBar({ root, stage: this.stage, changed, moveOut, shot, layered });
+    this.toolbar = new DesktopBar({ root, screen: () => this.el, stage: this.stage, changed, moveOut, shot, layered });
     this.osk = new OnscreenKeyboard({ stage: this.stage, stack: this.stack, root: () => this.el, deviceId: this.device.id,
       mac: () => this.device.os === 'macos', keyboard: () => this.keyboard, content: () => this.desktop, blocked: () => this.blocked,
       ready: () => this.ready, layout: () => this.layout(), note: (text) => this.note(text), transfers: () => undefined });

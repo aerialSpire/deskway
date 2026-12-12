@@ -5,7 +5,7 @@ export const TOOLS = Object.freeze(['terminal', 'desktop', 'files', 'ai']);
 // The tools that show a computer, one of them the one a computer's card opens: the last of them gone to, else its desktop.
 const COMPUTER_TOOLS = Object.freeze(['desktop', 'terminal', 'files']);
 
-export const firstPlace = () => ({ tool: 'terminal', computer: null, all: { terminal: true, desktop: false, files: false, ai: true }, at: {},
+export const firstPlace = () => ({ tool: 'terminal', computer: null, all: { terminal: true, desktop: true, files: false, ai: true }, at: {},
   last: 'desktop' });
 
 // Where the place is kept, in this browser, for each account.

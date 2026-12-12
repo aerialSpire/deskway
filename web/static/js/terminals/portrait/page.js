@@ -164,6 +164,12 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
 
   header.hidden = true;
   return { back, refresh, choose, opening,
+    // Come to from another tool: the list, never a terminal on its own.
+    toList() {
+      if (page === 'home') return;
+      page = 'home';
+      refresh();
+    },
     findTerminal() {
       closeDropdown();
       page = 'home';
