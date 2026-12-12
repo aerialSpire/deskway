@@ -20,11 +20,13 @@ export async function openWorkspace(move) {
     if (d && openWindow(d, move.tool)) return;
   }
   const { me } = state;
+  // From a page (not from inside the workspace): Back from where it lands returns to that page.
+  const fromPage = state.view !== 'terminals';
   await finishClient();
   page ??= await import('./page.js');
   if (state.me !== me) return;
-  if (state.view !== 'terminals') navigate('terminals');
-  await page.openWorkspace(move);
+  if (fromPage) navigate('terminals');
+  await page.openWorkspace(move, { fromPage });
 }
 
 export function closeWorkspace() { page?.closeWorkspace(); }

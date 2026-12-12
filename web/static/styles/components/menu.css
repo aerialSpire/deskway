@@ -35,21 +35,27 @@
 :where(:root:not([data-touch])) .menu-item.danger:enabled:hover { background: var(--danger-soft); }
 /* A checked choice in a menu (the language): its words, then the mark in the accent. */
 .menu-item[aria-checked="true"] { font-weight: 400; }
-.thin-scrollbar, .menu-scroll { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
-@supports not (scrollbar-width: thin) {
-  :is(.thin-scrollbar, .menu-scroll)::-webkit-scrollbar { width: var(--s2); height: var(--s2); }
+.thin-scrollbar { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+/* Every rounded surface that scrolls (a menu, a dialog) scrolls the same way: a thin bar whose track stands in from
+   the corners by their radius, so it never reaches past the rounding. Chromium and Safari draw it so; Firefox, which
+   has no track margin, draws its own thin bar. (A standard scrollbar-width or -color would switch these off.) */
+.menu { overflow: auto; overscroll-behavior: contain; --scroll-corner: var(--r-box); }
+.dialog { --scroll-corner: var(--r-card); }
+/* The page's bar colour is inherited; left set it would turn the shapes below off. */
+:is(.menu, .dialog) { scrollbar-color: auto; }
+:is(.menu, .dialog)::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
+:is(.menu, .dialog)::-webkit-scrollbar-track { margin-block: var(--scroll-corner); background: transparent; }
+:is(.menu, .dialog)::-webkit-scrollbar-thumb { border-radius: var(--r-inline-icon); background: var(--line-strong); }
+@supports (-moz-appearance: none) {
+  :is(.menu, .dialog) { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 }
-.menu-scroll[popover] {
-  position: fixed; inset: auto; margin: 0; color: var(--ink);
-  overflow: auto; overscroll-behavior: contain;
-}
+.menu-scroll[popover] { position: fixed; inset: auto; margin: 0; color: var(--ink); }
 .menu-trigger { width: 100%; justify-content: space-between; text-align: start; --btn-pad: var(--s2); }
 .menu-trigger > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .menu-scroll.compact { font-size: var(--fs-small); }
 .menu-scroll.compact .menu-item { min-height: var(--h-compact); padding-block: var(--s1); }
 .menu-hint { flex: none; color: var(--quiet); font-size: var(--fs-caption); white-space: nowrap; }
 /* ---- A bar's menus (the language, the account): text buttons in the ink ---- */
-.bar-btn { min-width: 0; max-width: 100%; padding: 0 var(--s3); color: var(--ink); }
 .menu.floating-menu { position: fixed; inset: auto; overflow: auto; }
 .menu-head { padding: var(--s2) var(--s3); display: flex; flex-direction: column; font-weight: 400; line-height: var(--lh-tight); }
 .menu-head span { color: var(--quiet); font-size: var(--fs-caption); font-weight: var(--w-text); }

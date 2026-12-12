@@ -4,19 +4,18 @@ import { firstPlace, movePlace, placeAt, restorePlace, scopeOf } from '../../web
 
 const walk = (...moves) => moves.reduce(movePlace, firstPlace());
 
-test('tool and computer are chosen apart', () => {
+// docs/design.md, Places: a tool chosen by hand or the layout switched shows all computers; only an entry carrying a
+// computer narrows to it.
+test('a tool chosen by hand shows all computers, an entry carrying one narrows to it', () => {
   for (const [name, moves, tool, scope] of [
     ['a fresh start shows every terminal', [], 'terminal', null],
-    ['the desktop without a computer shows all of them', [{ type: 'tool', tool: 'desktop' }], 'desktop', null],
-    ['the desktop starts with all computers, whatever terminal is focused', [{ type: 'focus', computer: 'a' }, { type: 'tool', tool: 'desktop' }], 'desktop', null],
-    ['focus leaves the terminals of all computers in place', [{ type: 'focus', computer: 'a' }], 'terminal', null],
-    ['a chosen computer stays across tools', [{ type: 'computer', computer: 'a' }, { type: 'tool', tool: 'files' }], 'files', 'a'],
-    ['another computer keeps the tool', [{ type: 'tool', tool: 'files' }, { type: 'computer', computer: 'a' }, { type: 'computer', computer: 'b' }], 'files', 'b'],
-    ['all computers is a choice of its tool', [{ type: 'tool', tool: 'desktop' }, { type: 'computer', computer: 'a' }, { type: 'all' }, { type: 'tool', tool: 'files' }], 'files', 'a'],
-    ['and it is there again on return', [{ type: 'tool', tool: 'desktop' }, { type: 'computer', computer: 'a' }, { type: 'all' }, { type: 'tool', tool: 'files' }, { type: 'tool', tool: 'desktop' }], 'desktop', null],
-    ['AI shows all until a computer is chosen in it', [{ type: 'computer', computer: 'a' }, { type: 'tool', tool: 'ai' }], 'ai', null],
-    ['opening names tool and computer', [{ type: 'open', tool: 'desktop', computer: 'b', at: 'left' }], 'desktop', 'b'],
-    ['opening a terminal does not narrow the list', [{ type: 'open', tool: 'terminal', computer: 'b', at: 7 }], 'terminal', null],
+    ['a tool chosen shows all computers', [{ type: 'tool', tool: 'desktop' }], 'desktop', null],
+    ['a computer chosen in a tool narrows it', [{ type: 'tool', tool: 'files' }, { type: 'computer', computer: 'a' }], 'files', 'a'],
+    ['another tool chosen by hand is all computers again', [{ type: 'computer', computer: 'a' }, { type: 'tool', tool: 'files' }], 'files', null],
+    ['the same tool chosen again is all computers again', [{ type: 'tool', tool: 'files' }, { type: 'computer', computer: 'a' }, { type: 'tool', tool: 'files' }], 'files', null],
+    ['all computers chosen in a tool', [{ type: 'computer', computer: 'a' }, { type: 'all' }], 'terminal', null],
+    ['an entry with a computer narrows to it', [{ type: 'open', tool: 'terminal', computer: 'b' }], 'terminal', 'b'],
+    ['and with what to show there too', [{ type: 'open', tool: 'desktop', computer: 'b', at: 'left' }], 'desktop', 'b'],
   ]) {
     const place = walk(...moves);
     assert.deepEqual([place.tool, scopeOf(place)], [tool, scope], name);
@@ -61,11 +60,4 @@ test('a place already remembered changes nothing', () => {
   const place = movePlace(firstPlace(), { type: 'at', tool: 'files', computer: 'a', at: ['C:', 'Users'] });
   assert.equal(movePlace(place, { type: 'at', tool: 'files', computer: 'a', at: ['C:', 'Users'] }), place);
   assert.notEqual(movePlace(place, { type: 'at', tool: 'files', computer: 'a', at: ['C:'] }), place);
-});
-
-test('focusing something of another computer moves the current computer only where all computers are shown', () => {
-  const scoped = movePlace(firstPlace(), { type: 'computer', computer: 'b' });
-  assert.equal(movePlace(scoped, { type: 'focus', computer: 'a' }), scoped);
-  const all = movePlace(scoped, { type: 'all' });
-  assert.equal(movePlace(all, { type: 'focus', computer: 'a' }).computer, 'a');
 });

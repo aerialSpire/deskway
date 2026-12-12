@@ -13,12 +13,13 @@
 /* Carved in an installed window: its well is the theme's, the terminals' stays dark for their panes (tools/terminal/panes.css). */
 [data-window="caption"] .terminal-tool[data-layout="landscape"] .view-frame { background: var(--level-well); }
 /* Portrait shows a tool full screen: no frame, no card. */
-.terminal-tool[data-layout="portrait"] .view-frame { margin: 0; overflow: visible; border-radius: 0; background: var(--ground); }
+.terminal-tool[data-layout="portrait"] .view-frame { margin: 0; overflow: visible; border-radius: 0; background: var(--view-ground); }
 .terminal-tool[data-layout="portrait"] .view-frame::after { display: none; }
 .terminal-tool[data-layout="portrait"] .view-single { padding: 0; }
 /* Above the pane card's rule (tools/terminal/panes.css, loaded after the frames). */
 .terminal-tool[data-layout="portrait"] .view-single > .view-card { border: 0; border-radius: 0; box-shadow: none; --shell-card-base-fill: var(--ground); }
-.terminal-tool[data-layout="portrait"] .view-set { padding: var(--title-top) var(--s3) var(--s3); }
+/* Its cards end where the title area's icons do: the page's side margin. */
+.terminal-tool[data-layout="portrait"] .view-set { padding: var(--title-top) var(--page-gutter) var(--s3); }
 /* A locked computer's password over what its tool shows. */
 .view-frame > .workspace-access { z-index: 5; background: var(--ground); }
 /* A desktop in the Desktop tool or in the layer: inside its place, never the whole window. */

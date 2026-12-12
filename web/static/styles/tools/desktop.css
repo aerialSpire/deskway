@@ -95,7 +95,6 @@
 .connection-actions { padding-top: var(--s2); }
 .connection-methods { border: 0; margin: var(--s2) 0 0; padding: 0; min-inline-size: 0; }
 .connection-methods legend { margin-bottom: var(--s1); }
-.connection-methods input { accent-color: var(--accent); margin: 0; }
 /* A page's list keeps every row at one height: the line under a name ends in … when it is long (the relay check's lines
    are each a line of their own). */
 .page .list > .list-row .list-sub:not(:has(> .line)) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

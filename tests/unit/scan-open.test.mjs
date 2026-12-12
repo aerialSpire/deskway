@@ -22,6 +22,7 @@ const dialogs = new Element('div');
 const barRoot = new Element('div');
 globalThis.document = {
   getElementById: (id) => ({ app, 'dialog-root': dialogs, 'app-bar-root': barRoot })[id],
+  querySelectorAll: () => [],
   createElement: (tag) => tag === 'template' ? {
     set innerHTML(markup) {
       this.content = { firstChild: Object.assign(new Element('svg'), { markup }) };
@@ -50,7 +51,8 @@ const { renderList } = await import('../../web/static/js/pages/list.js');
 const english = JSON.parse(readFileSync(new URL('../../web/static/i18n/en.json', import.meta.url), 'utf8'));
 
 // The app bar's end (frames/app/app-bar.js): Scan to open first, then the layout switch, the settings and the menu, on
-// signed-out and signed-in pages alike (styles hide what a signed-out page has no use for).
+// signed-out and signed-in pages alike (styles hide what a signed-out page has no use for). Portrait's language and
+// appearance menus follow the two they stand in for.
 test('Scan to open comes first at the app bar\'s end on signed-out and signed-in pages', async (t) => {
   let refreshed;
   const fetch = t.mock.method(globalThis, 'fetch', async (path) =>
@@ -69,10 +71,11 @@ test('Scan to open comes first at the app bar\'s end on signed-out and signed-in
     state.me = me?.local_guide_url ? { ...me, local_guide_url: 'http://192.168.2.2:18498/' } : me;
     draw();
     const end = barRoot.firstElementChild.children.find((el) => el.className === 'app-bar-end');
-    const [scan, layout, settings, menu] = end.childNodes;
+    const [scan, language, layout, theme, settings, menu] = end.childNodes;
     assert.equal(scan.tagName, 'button');
     assert.equal(scan.getAttribute('aria-label'), english['scanOpen.title']);
     assert.deepEqual([scan, layout, settings].map((el) => el.className.split(' ').at(-1)), ['app-bar-scan', 'app-bar-layout', 'app-bar-settings']);
+    assert.deepEqual([language, theme].map((el) => el.firstElementChild.className.split(' ').at(-1)), ['app-bar-language', 'app-bar-theme']);
     assert.equal(menu.firstElementChild.className.split(' ').at(-1), 'app-bar-account');
 
     const calls = fetch.mock.callCount();

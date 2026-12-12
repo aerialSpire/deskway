@@ -3,6 +3,7 @@ import { h } from '../core/dom.js';
 import { t } from '../core/i18n.js';
 import { CAPS } from '../core/proto.js';
 import { tipText } from './tip.js';
+import { PENDING } from './waiting.js';
 
 // How full something is: the bar, and the class its surroundings take for a high value.
 export const usageLevel = (usage) => usage >= 95 ? ' high' : usage >= 80 ? ' warn' : '';
@@ -19,7 +20,7 @@ function gauge(label, usage, sub, key, unavailable, { detail }) {
   return h('div', { class: `gauge${level}` },
     h('span', { class: 'g-label' }, label),
     h('span', { class: 'g-value' }, unavailable ? [
-      h('span', { 'aria-hidden': 'true' }, '—'),
+      h('span', { 'aria-hidden': 'true' }, PENDING),
       h('span', { class: 'g-status' }, t('vitals.unavailable')),
     ] : `${percent}%`),
     usageBar(percent),

@@ -15,7 +15,9 @@ import { portraitMenu } from '../../../frames/workspace/list-filter.js';
 const RECENT_TERMINALS = 4;
 
 // `covered()`: something stands over the terminals (another tool, the layer, the settings), so the keyboard is not theirs.
-export function portraitPages({ root, source, files, getWorkspace, input, isPortrait, covered, tell, barChanged, folded, save, close, rowActions, rename, signal }) {
+// `entered()`: what shows is where the workspace was entered from a page. back() says false where it has no step of its
+// own left there or on the list; the workspace then leaves (frames/workspace/page.js stepBack).
+export function portraitPages({ root, source, files, getWorkspace, input, isPortrait, covered, tell, barChanged, folded, save, entered, rowActions, rename, signal }) {
   let page = 'home';
   let focused, row, recent = [];
   let trimScheduled = false;
@@ -155,9 +157,9 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
       case 'keyboard': input.closeKeyboard(); break;
       case 'files': files.hide(); refresh(); break;
       case 'overview': page = 'terminal'; getWorkspace().render(); refresh(); break;
-      case 'terminal': returnHome(); break;
+      case 'terminal': if (entered()) return false; returnHome(); break;
       case 'search': home.closeSearch(); break;
-      case 'computers': close(); return false;
+      case 'computers': return false;
     }
     return true;
   }

@@ -77,7 +77,7 @@ test('in an installed window the bar is the title bar and page titles stay out o
 test('the frame stands where its baseline says in the four modes', { timeout: 120000 }, async (t) => {
   const { page, loadControllerWindows } = await launch(t);
   const file = new URL('./baselines/frame.json', import.meta.url);
-  const parts = ['.app-bar', '.app-bar-brand', '.tool-switch', '.app-bar-capsule', '.app-bar-scan', '.app-bar-layout',
+  const parts = ['.app-bar', '.app-bar-brand', '.tool-switch', '.app-bar-capsule', '.app-bar-scan', '.app-bar-language', '.app-bar-layout', '.app-bar-theme',
     '.app-bar-settings', '.app-bar-account', '.page .heading', '.page .heading h1'];
   const seen = {};
   for (const [mode, [width, height, touch], overlay] of [['landscape', [1280, 800, false], false], ['landscape-window', [1280, 800, false], true],
@@ -96,4 +96,86 @@ test('the frame stands where its baseline says in the four modes', { timeout: 12
   }
   if (process.env.SNAPSHOT) await writeFile(file, JSON.stringify(seen, null, 2) + '\n');
   assert.deepEqual(seen, JSON.parse(await readFile(file, 'utf8')));
+});
+
+// One ground for the frame (styles/tokens.css --view-ground): in portrait the app bar, the title area and what is under
+// it stand on the page's ground on every page and in every tool; in the landscape workspace they stand on the frame.
+// Both themes, since in dark the two grounds are one colour and a stray one would not show.
+test('the app bar and the view stand on one ground, decided by the layout alone', { timeout: 120000 }, async (t) => {
+  const { page, loadControllerWindows } = await launch(t);
+  const grounds = () => page.eval(`(() => {
+    const paint = (el) => el && getComputedStyle(el).backgroundColor;
+    const probe = document.createElement('i');
+    document.body.append(probe);
+    const tone = (token) => { probe.style.background = 'var(' + token + ')'; return getComputedStyle(probe).backgroundColor; };
+    const out = { ground: tone('--ground'), frame: tone('--frame'), bar: paint(document.querySelector('.app-bar')),
+      view: paint(document.querySelector('#app > .terminal-tool:not([hidden])')) ?? paint(document.body),
+      heading: paint(document.querySelector('.workspace-heading:not([hidden])')) };
+    probe.remove();
+    return JSON.stringify(out);
+  })()`);
+  const clear = (seen) => seen.heading === 'rgba(0, 0, 0, 0)' || seen.heading === null;
+  for (const theme of ['light', 'dark']) {
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    await page.metrics(390, 844, true, 1);
+    await page.eval(`history.replaceState(null, '', '/')`).catch(() => {});
+    await loadControllerWindows();
+    for (const [name, open] of [['home', () => null], ['detail', () => openPage(page, 'detail', 'renderDetail', `const { state } = await import('/js/frames/app/state.js'); state.deviceId = state.devices[0].id;`)],
+      ...['terminal', 'files'].map((tool) => [tool, () => workspace(page, { type: 'tool', tool })])]) {
+      await open();
+      await settle();
+      const seen = JSON.parse(await grounds());
+      assert.deepEqual([seen.bar, seen.view, clear(seen)], [seen.ground, seen.ground, true], `${theme} portrait ${name}: ${lit(seen)}`);
+    }
+    await page.metrics(1280, 800, false, 1);
+    // Loaded afresh on My computers, not back into the workspace it was left in.
+    await page.eval(`history.replaceState(null, '', '/')`);
+    await loadControllerWindows();
+    await workspace(page, { type: 'tool', tool: 'terminal' });
+    await settle();
+    const seen = JSON.parse(await grounds());
+    assert.deepEqual([seen.bar, seen.view], [seen.frame, seen.frame], `${theme} landscape workspace: ${lit(seen)}`);
+  }
+});
+
+// The title area stays under the bar however far its page scrolls (docs/design.md, Page structure): it rises by the room
+// above it, then sticks a step smaller with a line under it, and comes back as it was at the top. Long pages, and a
+// tool's list in portrait, in the browser and in the installed window, where the page itself scrolls.
+test('the title area sticks under the bar and shrinks while its page or list scrolls', { timeout: 180000 }, async (t) => {
+  const { page, loadControllerWindows } = await launch(t);
+  const read = () => page.eval(`(() => {
+    const bar = document.querySelector('#app-bar-root').getBoundingClientRect();
+    const heading = [...document.querySelectorAll('#app .heading')].find((el) => el.getClientRects().length);
+    const h1 = getComputedStyle(heading.querySelector('h1')).fontSize;
+    const probe = document.createElement('i'); probe.style.fontSize = 'var(--fs-title)'; document.body.append(probe);
+    const small = getComputedStyle(probe).fontSize; probe.remove();
+    return JSON.stringify({ bar: Math.round(bar.bottom), top: Math.round(heading.getBoundingClientRect().top), stuck: heading.hasAttribute('data-stuck'), small: h1 === small });
+  })()`);
+  const scroll = (y, where) => page.eval(`(() => { const el = ${where}; el.scrollTop = ${y}; el.dispatchEvent(new Event('scroll')); })()`);
+  const pageScroller = `(() => { const p = document.querySelector('#app > .page'); return getComputedStyle(p).overflowY === 'auto' ? p : document.scrollingElement; })()`;
+  for (const [mode, [width, height, touch], overlay] of [['landscape', [1280, 600, false], false], ['landscape-window', [1280, 600, false], true], ['portrait', [390, 600, true], false]]) {
+    const clear = await emulateTitleBar(page, { overlay });
+    await page.metrics(width, height, touch, 1);
+    await loadControllerWindows();
+    if (overlay) await insets(page, { x: 0, right: 138, height: 40 });
+    await page.eval(`import('/js/frames/workspace/open.js').then(({ openSettings }) => openSettings())`);
+    await settle();
+    await scroll(2000, pageScroller);
+    await settle();
+    const down = JSON.parse(await read());
+    assert.deepEqual([down.top, down.stuck, down.small], [down.bar, true, true], `${mode} settings scrolled: ${lit(down)}`);
+    await scroll(0, pageScroller);
+    await settle();
+    const up = JSON.parse(await read());
+    assert.deepEqual([up.stuck, up.small], [false, false], `${mode} settings at the top: ${lit(up)}`);
+    await clear();
+  }
+  await workspace(page, { type: 'tool', tool: 'ai' });
+  await settle();
+  const list = `[...document.querySelectorAll('.view-set')].find((el) => el.getClientRects().length)`;
+  await page.eval(`(() => { const el = ${list}; el.append(Object.assign(document.createElement('div'), { style: 'height: 2000px' })); })()`);
+  await scroll(300, list);
+  await settle();
+  const tool = JSON.parse(await read());
+  assert.deepEqual([tool.stuck, tool.small], [true, true], `portrait AI list scrolled: ${lit(tool)}`);
 });

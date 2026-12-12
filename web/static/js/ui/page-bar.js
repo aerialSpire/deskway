@@ -7,9 +7,10 @@ import { syncChildren } from './dom-update.js';
 export const titleBack = (onclick, { label = t('nav.back'), icon = ICONS.titleBack, ...attrs } = {}) =>
   h('button', { class: 'title-back', type: 'button', 'aria-label': label, onclick, ...attrs }, svg(icon));
 
-// An action at the end of a title area (search, filter, ⋯): one button for every page and tool, sized by the title area.
+// An action at the end of a title area (search, filter, ⋯): one button for every page and tool, sized by the title area,
+// an icon alone (no box, no frame when pressed).
 export const headingAction = (icon, label, attrs = {}) =>
-  h('button', { class: 'btn icon heading-action', type: 'button', 'aria-label': label, 'data-keyboard-focus': true, ...attrs }, svg(icon));
+  h('button', { class: 'btn icon plain heading-action', type: 'button', 'aria-label': label, 'data-keyboard-focus': true, ...attrs }, svg(icon));
 
 // The same at the start of a page bar, where a keyboard reaches it.
 export const barBack = (onclick, { label = t('common.back'), ...options } = {}) =>

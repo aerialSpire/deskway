@@ -91,7 +91,7 @@ function cardStatus(d, onLabel) {
       // The word takes a dot after it only before a reading or a time; the kept mark alone follows it plainly.
       h('span', { class: 'presence' }, roundTrip?.querySelector('.signal') || since ? h('span', { class: 'presence-word' }, `${word} ·`) : word, since),
       roundTrip,
-      d.app ? h('span', { class: 'ver' }, `v${d.app}`) : null));
+      d.app ? h('span', { class: 'ver tip-text', 'data-tip': `v${d.app}` }, `v${d.app}`) : null));
     onLabel(text);
   });
 }

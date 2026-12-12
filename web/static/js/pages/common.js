@@ -78,7 +78,7 @@ export const statusLine = (d, onLabel) => {
       // Its whole text in the shared tip when it is cut short; with AI clients, every one of their names too.
       h('span', { class: 'presence tip-text', 'data-tip': allAiNames(aiSessions(d)) ? `${text} · ${allAiNames(aiSessions(d))}` : null }, text),
       roundTrip,
-      d.app ? h('span', { class: 'ver tip-text' }, `v${d.app}`) : null));
+      d.app ? h('span', { class: 'ver tip-text', 'data-tip': `v${d.app}` }, `v${d.app}`) : null));
     onLabel?.(text);
   });
 };

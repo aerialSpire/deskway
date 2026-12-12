@@ -38,7 +38,8 @@ export const ICONS = {
   // The way back, drawn in the title's own type: sized by the title (styles/components/title-area.css .title-back).
   titleBack: '<svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 1.5 2 10l8 8.5"/></svg>',
   check: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2.5 7.2l3 3 6-6.4"/></svg>',
-  globe: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M1.8 8h12.4M8 1.8c1.7 1.8 2.6 3.9 2.6 6.2S9.7 12.4 8 14.2C6.3 12.4 5.4 10.3 5.4 8S6.3 3.6 8 1.8z"/></svg>',
+  globe: '<svg width="16" height="16" viewBox="0.4 0.4 15.2 15.2" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M1.8 8h12.4M8 1.8c1.7 1.8 2.6 3.9 2.6 6.2S9.7 12.4 8 14.2C6.3 12.4 5.4 10.3 5.4 8S6.3 3.6 8 1.8z"/></svg>',
+  appearance: '<svg width="16" height="16" viewBox="0.4 0.4 15.2 15.2" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 1.8a6.2 6.2 0 0 0 0 12.4z" fill="currentColor"/></svg>',
   qr: '<svg width="16" height="16" viewBox="0.35 0.35 15.3 15.3" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="2" y="2" width="4.5" height="4.5"/><rect x="9.5" y="2" width="4.5" height="4.5"/><rect x="2" y="9.5" width="4.5" height="4.5"/><path d="M9.5 9.5h2v2M14 9.5v1.5M9.5 14h1.5M12.5 12.5H14V14"/></svg>',
   chevron: '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg>',
   layoutLandscape: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="1.5"/><path d="M6 3v10"/></svg>',
@@ -117,10 +118,12 @@ export const emptyState = (text, { title, actions = [], over = false } = {}) => 
 
 // A row of a .list (styles/components/list.css): its icon, its name, the line under it and its end. With
 // `onclick` the whole row is a button, with a forward icon when no end is supplied. Use null for no icon.
-// `name` is a string (one line, … when long) or a node; `sub` and `end` are text, nodes or lists.
-export function listRow({ icon, name, sub, end, onclick, link = false, dense = false, className = '', attrs = {}, tag = 'div' }) {
+// `name` is a string (one line, … when long) or a node; `sub` and `end` are text, nodes or lists. `choice`: the row's
+// own radio or checkbox, plain at its start (a label row answers a press anywhere on it).
+export function listRow({ icon, choice, name, sub, end, onclick, link = false, dense = false, className = '', attrs = {}, tag = 'div' }) {
   const button = !!onclick;
   return h(button ? 'button' : tag, { class: `list-row${dense ? ' dense' : ''}${className ? ` ${className}` : ''}`, ...(button ? { type: 'button', onclick } : {}), ...attrs },
+    choice ? h('span', { class: 'list-choice' }, choice) : null,
     icon ? h('span', { class: 'list-icon' }, typeof icon === 'string' ? svg(icon) : icon) : null,
     h('span', { class: 'list-text' },
       h('span', { class: `list-name${link ? ' link' : ''}` }, typeof name === 'string' ? h('span', { class: 'name', title: name }, name) : name),

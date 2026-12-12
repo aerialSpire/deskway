@@ -32,9 +32,9 @@ export function accountMenu(actions) {
       me && item(t('terminal.settings'), () => actions.settings(), { leading: svg(ICONS.settings) }),
       me && menuSeparator(),
       label(t('appearance.label')),
-      ...appearanceOptions(t).map(([mode, name]) => item(name, () => appearance.set(mode), { checked: appearance.mode === mode })),
+      ...appearanceItems(item, appearance),
       label(t('lang.label')),
-      ...languageChoices(item, LANGS, currentLang(), (code) => t(`lang.${code}`), (code) => actions.chooseLanguage(code)),
+      ...languageItems(item, actions),
       me?.admin && menuSeparator(),
       me?.admin && label(t('menu.admin')),
       me?.admin && item(t('members.title'), () => navigate('members')),
@@ -55,6 +55,19 @@ export function accountMenu(actions) {
       menu.refresh();
     },
   };
+}
+
+// The appearance and the language, as this menu offers them and as portrait's bar does by its own icons.
+export const appearanceItems = (item, appearance) =>
+  appearanceOptions(t).map(([mode, name]) => item(name, () => appearance.set(mode), { checked: appearance.mode === mode }));
+export const languageItems = (item, actions) =>
+  languageChoices(item, LANGS, currentLang(), (code) => t(`lang.${code}`), (code) => actions.chooseLanguage(code));
+
+// Portrait's bar shows the language and the appearance where landscape's shows Scan to open and the layout switch.
+export function barChoice(key, icon, items) {
+  const button = h('button', { class: `btn icon compact app-bar-${key}`, type: 'button' }, svg(icon));
+  const menu = dropdown(`app-bar-${key}`, button, items, { floating: 'top-layer', keyboard: true });
+  return { el: menu.el, button, refresh: () => menu.refresh() };
 }
 
 // Installing Deskway, decided by what the browser offers, never by which device it is (docs/design.md): the browser's

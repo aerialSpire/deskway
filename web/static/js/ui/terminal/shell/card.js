@@ -6,8 +6,9 @@ import { ICONS } from '../../controls.js';
 import { agoText, t } from '../../../core/i18n.js';
 import { placeTip } from '../../tip.js';
 import { setAttr, setText, syncChildren } from '../../dom-update.js';
-import { groupMark, terminalProgress, terminalProgressMark, terminalRowDetails, terminalStatus, terminalStatuses } from '../terminal-groups.js';
+import { groupMark, terminalProgress, terminalRowDetails, terminalStatus, terminalStatuses } from '../terminal-groups.js';
 import { paneTitle } from './title.js';
+import { progressMark } from '../../progress.js';
 
 // Program artwork. A one-colour mark (`ink`) is drawn in the text colour where it appears, so it
 // follows the window's appearance as the text does.
@@ -56,7 +57,7 @@ export function terminalAppIcon() {
     }
     if (mark.dataset.tone !== tone) {
       mark.dataset.tone = tone;
-      mark.replaceChildren(tone === 'working' ? terminalProgressMark(h, tone) : svg(badgeIcons[tone]));
+      mark.replaceChildren(tone === 'working' ? progressMark(tone) : svg(badgeIcons[tone]));
     }
   } };
 }

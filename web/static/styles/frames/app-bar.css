@@ -7,9 +7,8 @@
   --current-tab-height: calc(var(--h-compact) + var(--s1));
   --caption-icon-ink: color-mix(in srgb, var(--quiet) 82%, var(--dark-quiet));
   position: relative; cursor: default; display: flex; align-items: center; gap: var(--s1);
-  height: calc(var(--current-tab-height) + var(--s1)); flex: none; padding-inline: var(--s3) var(--s2); background: var(--ground);
+  height: calc(var(--current-tab-height) + var(--s1)); flex: none; padding-inline: var(--s3) var(--s2); background: var(--view-ground);
 }
-html:has(#app > .terminal-tool[data-layout="landscape"]:not([hidden])) .app-bar { background: var(--frame); }
 [data-window="page"] .app-bar { height: calc(var(--h-row) + var(--s2)); padding-block: var(--s2) var(--s1); }
 .app-bar-start { display: flex; align-items: center; gap: calc(var(--s2) + var(--s1) / 2); flex: none; }
 .app-bar-brand { padding: 0; border: 0; background: none; color: inherit; font-family: inherit; cursor: pointer; }
@@ -29,6 +28,11 @@ html:has(#app > .terminal-tool[data-layout="landscape"]:not([hidden])) .app-bar 
 .app-bar-capsule { display: none; }
 [data-layout="portrait"] .app-bar :is(.tool-switch, .app-bar-slot) { display: none; }
 [data-layout="portrait"] .app-bar-capsule { display: block; }
+/* Portrait's bar has the language where landscape's has Scan to open, and the appearance where it has the layout switch;
+   they go in the same order as room runs out. */
+.app-bar .dropdown:has(> :is(.app-bar-language, .app-bar-theme)) { display: none; }
+[data-layout="portrait"] .app-bar .dropdown:has(> :is(.app-bar-language, .app-bar-theme)) { display: block; }
+[data-layout="portrait"] .app-bar :is(.app-bar-scan, .app-bar-layout) { display: none; }
 /* Signed out there are no tools, no layout and no settings. */
 .app-bar:not([data-signed-in]) :is(.tool-switch, .app-bar-capsule, .app-bar-layout, .app-bar-settings) { display: none; }
 /* As room runs out the end's icons go, settings first, then the layout switch, then Scan to open (the menu holds
@@ -55,10 +59,10 @@ html:has(#app > .terminal-tool[data-layout="landscape"]:not([hidden])) .app-bar 
   .app-bar-settings { display: none; }
 }
 @container app-bar-portrait (max-width: 320px) {
-  .app-bar-layout { display: none; }
+  [data-layout="portrait"] .app-bar .dropdown:has(> .app-bar-theme) { display: none; }
 }
 @container app-bar-portrait (max-width: 280px) {
-  .app-bar-scan { display: none; }
+  [data-layout="portrait"] .app-bar .dropdown:has(> .app-bar-language) { display: none; }
 }
 @container app-bar-portrait (max-width: 240px) {
   .app-bar-word { display: none; }

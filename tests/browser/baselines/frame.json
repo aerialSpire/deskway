@@ -25,12 +25,14 @@
       32,
       32
     ],
+    ".app-bar-language": null,
     ".app-bar-layout": [
       1158,
       10,
       32,
       32
     ],
+    ".app-bar-theme": null,
     ".app-bar-settings": [
       1194,
       10,
@@ -82,12 +84,14 @@
       32,
       32
     ],
+    ".app-bar-language": null,
     ".app-bar-layout": [
       1030,
       4,
       32,
       32
     ],
+    ".app-bar-theme": null,
     ".app-bar-settings": [
       1066,
       4,
@@ -133,13 +137,15 @@
       52,
       32
     ],
-    ".app-bar-scan": [
+    ".app-bar-scan": null,
+    ".app-bar-language": [
       242,
       10,
       32,
       32
     ],
-    ".app-bar-layout": [
+    ".app-bar-layout": null,
+    ".app-bar-theme": [
       278,
       10,
       32,
@@ -191,7 +197,9 @@
       32
     ],
     ".app-bar-scan": null,
+    ".app-bar-language": null,
     ".app-bar-layout": null,
+    ".app-bar-theme": null,
     ".app-bar-settings": null,
     ".app-bar-account": [
       212,

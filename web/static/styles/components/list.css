@@ -13,6 +13,8 @@
   flex: none; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center;
   border-radius: var(--r-box); background: var(--accent-soft); color: var(--accent);
 }
+.list-choice { flex: none; display: flex; align-items: center; }
+.list-choice > input { margin: 0; accent-color: var(--accent); }
 .list-text { flex: 1; min-width: 0; }
 .list-name { display: flex; align-items: center; gap: var(--s2); min-width: 0; font-weight: 400; }
 .list-name > .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

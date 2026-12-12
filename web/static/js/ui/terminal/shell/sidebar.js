@@ -19,6 +19,9 @@ const MAX_WIDTH = 480;
 // `scope`, where one sidebar serves several computers: partitions(rows, groups, all) splits the terminals by computer;
 // lead(expanded), heading(id, expanded) and content(expanded) give what stands above the list, over a partition and in
 // place of the terminals; expansion keeps whether the sidebar is open; canCreate and chooseComputer serve new groups.
+// A tool may show the terminals its own way: byStatus() true lists them by status only (no groups, so no group
+// actions and no dragging into one), shows(row) keeps only its own (the AI tool's programs). A heading may bring rows
+// of its own under it (an array).
 const menuOptions = { floating: 'top-layer', className: 'menu-scroll', align: 'start', compact: true };
 
 // A ⋯ button for the surface's menu, which a right-click on the surface opens as well. The button
@@ -112,7 +115,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
   root.append(rowTip);
   const drop = sidebarDrop({
     source, scope, root, sidebarList, scrollBox, dragCard, members: (id) => groupNodes.get(id).members,
-    enabled: () => !sidebar.hidden && isExpanded() && preferences()?.groupSidebarMode !== 'status' && !groupRequest,
+    enabled: () => !sidebar.hidden && isExpanded() && !byStatus() && !groupRequest,
   });
   const tipRows = new Map();
   let hoveredRow, tipView;
@@ -300,13 +303,20 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
 
   function createRow(id) {
     const view = cards.item(id, { onSelect: select, onPointerDown: (event) => drag(event, id) });
-    const menu = rowMenu(view.el, 'sidebar-row:' + id, (item, heading, separator) => {
-      const row = view.row.sourceRow;
-      const items = sidebarActions(row.computer).row(view.row, view.group)(item, heading, separator);
-      return [...items, ...extraItems?.(row, item) ?? []];
-    });
+    const menu = rowMenu(view.el, 'sidebar-row:' + id, (...args) => rowItems(view.row.sourceRow)(...args));
     return Object.assign(view, { menu });
   }
+
+  // What a terminal's ⋯ offers in every view: its groups only where they show, then what is done with it (its desktop,
+  // its files, putting it back, ending it).
+  function rowItems(row) {
+    return (item, heading, separator) => [
+      ...byStatus() ? [] : sidebarActions(row.computer).row(row, cards.namedGroup(row.group) ?? {})(item, heading, separator),
+      ...extraItems?.(row, item) ?? []];
+  }
+
+  // Listed by status: the tool asks for it, or the person chose it.
+  const byStatus = () => scope?.byStatus?.() || preferences()?.groupSidebarMode === 'status';
 
   function updateRow(view, row, state, folded) {
     const previous = view.group;
@@ -397,7 +407,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
       })),
     }));
     const views = statusViews(sections.flatMap(({ statuses }) => statuses.map(({ key }) => key)));
-    return sections.flatMap(({ heading, statuses }) => [heading, ...statuses.map(({ state, rows, key }) => {
+    return sections.flatMap(({ heading, statuses }) => [...[heading].flat(), ...statuses.map(({ state, rows, key }) => {
       const view = views.get(key);
       const name = t(terminalStatuses.get(state));
       view.label.update({ name });
@@ -414,7 +424,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
       return { heading, sections: expanded ? sections : sections.filter(({ rows }) => rows.length) };
     });
     groupNodes = groupViews(buckets.flatMap(({ sections }) => sections.map(({ group }) => group.id)));
-    return buckets.flatMap(({ heading, sections }) => [heading, ...sections.map((section) => {
+    return buckets.flatMap(({ heading, sections }) => [...[heading].flat(), ...sections.map((section) => {
         const view = groupNodes.get(section.group.id);
         const folded = foldedGroups.includes(section.group.id);
         updateGroup(view, section, expanded, !folded);
@@ -462,14 +472,14 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
   }
 
   const partitions = (all) => scope?.partitions(source.rows, source.groups, all) ?? [{ id: '', rows: source.rows, groups: source.groups }];
-  const sidebarRows = (rows) => cards.describe(rows.filter(({ group }) => group !== undefined));
+  const sidebarRows = (rows) => cards.describe(rows.filter((row) => row.group !== undefined && (scope?.shows?.(row) ?? true)));
 
   function waitingAfter(id) {
     if (!source.rows || !source.groups) return;
-    const byStatus = preferences().groupSidebarMode === 'status';
+    const status = byStatus();
     const ordered = partitions(true).flatMap(({ groups, rows }) => {
       const listed = sidebarRows(rows);
-      return (byStatus ? statusSections(listed) : groupSections(groups, listed)).flatMap(({ rows }) => rows);
+      return (status ? statusSections(listed) : groupSections(groups, listed)).flatMap(({ rows }) => rows);
     });
     const index = ordered.findIndex((row) => row.id === id);
     const waiting = ({ sourceRow }) => terminalStatus(sourceRow) === 'waiting';
@@ -492,7 +502,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
       return;
     }
     sidebar.classList.toggle('sidebar-compact', !expanded);
-    const activity = prefs.groupSidebarMode === 'status';
+    const activity = byStatus();
     setAttr(sidebar, 'data-view', prefs.groupSidebarMode);
     updateWidth();
     setAttr(toggle, 'aria-expanded', expanded);
@@ -505,7 +515,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     setAttr(mode, 'title', modeLabel);
     const lead = scope?.lead(expanded) ?? [];
     const content = scope?.content(expanded);
-    mode.hidden = !!content;
+    mode.hidden = !!content || !!scope?.byStatus?.();
     density.hidden = !expanded || !!content;
     setAttr(density, 'aria-pressed', prefs.groupSidebarSingleLine);
     setAttr(density, 'aria-label', t('terminal.sidebar_single_line'));

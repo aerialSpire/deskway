@@ -3,7 +3,13 @@
 .page-bar > .title-back { flex: none; margin-inline-end: var(--s1); font-size: var(--fs-title); }
 .page-bar > .title-back > svg { width: auto; translate: none; }
 .page-bar > .title-back::after { inset-inline: calc(-1 * var(--page-bar-start)) auto; width: calc(var(--h-control) + var(--page-bar-start)); height: max(var(--h-control), 100%); }
+/* A page's title area sticks under the app bar: it rises by the room above it, then stays while what is under it
+   scrolls, its title a step smaller and a line under it (frames/app/frame.js stickTitle). A tool's stands above its
+   list and does the same once the list scrolls. Its ground reaches the window's sides, covering what scrolls under. */
 .heading { margin-top: var(--heading-top, var(--title-top)); }
+.page > .heading { position: sticky; z-index: 22; top: var(--app-bar-height, 0px); background: var(--view-ground);
+  box-shadow: var(--shadow-ground-band); clip-path: inset(0 -100vmax); }
+[data-window="caption"] .page > .heading { top: 0; }
 .heading-row { display: flex; align-items: baseline; gap: var(--s4); }
 .heading h1 { min-width: 0; display: flex; align-items: baseline; font-size: var(--fs-display); line-height: var(--lh-title); letter-spacing: -.01em; }
 /* One line (docs/design.md, Words): a name too long ends in …; the way back before it stays whole. */
@@ -34,10 +40,20 @@
 [data-layout="portrait"] .heading h1 { font-size: var(--fs-display-portrait); }
 /* The title area's actions, on every page and tool alike (ui/page-bar.js headingAction): a mouse's size, a finger's
    where touch is used, the icon to match; the connection mark gets the same room to press. */
-.heading-end { display: flex; align-items: center; gap: 0; --heading-action: var(--h-compact); }
-:root[data-touch] .heading-end { --heading-action: var(--h-control); }
+/* The last icon's edge stands on the content's edge, under which the cards end: the row reaches past it by the room
+   around the icon, which stays for the finger. */
+.heading-end { display: flex; align-items: center; gap: 0; --heading-action: var(--h-compact); --heading-icon: var(--s4);
+  margin-inline-end: calc((var(--heading-action) - var(--heading-icon)) / -2); }
+:root[data-touch] .heading-end { --heading-action: var(--h-control); --heading-icon: var(--s5); }
 .btn.heading-action { width: var(--heading-action); height: var(--heading-action); min-height: 0; padding: 0; }
-.btn.heading-action > svg { width: var(--s4); height: var(--s4); }
-:root[data-touch] .btn.heading-action > svg { width: var(--s5); height: var(--s5); }
+.btn.heading-action > svg { width: var(--heading-icon); height: var(--heading-icon); }
+/* ⋯ is drawn with room around its dots (controls.js, 1.15 of 12 on each side): moved by that, its last dot ends on the
+   edge too. */
+.heading-end .btn.icon.heading-action > svg:has(> .more-dots) { width: var(--heading-icon); height: var(--heading-icon); translate: calc(var(--heading-icon) * 1.15 / 12) 0; }
 .heading-end .connection-slot > button { min-width: var(--heading-action); min-height: var(--heading-action); }
 .heading-end [data-filtered] { --btn-text: var(--accent); color: var(--accent); }
+/* Stuck: a step smaller in every layout, so after the layouts' sizes. */
+.heading[data-stuck] { padding-bottom: var(--s2); }
+.heading[data-stuck]::after { content: ""; position: absolute; inset: auto -100vmax 0; height: 1px; background: var(--line); }
+.heading h1 { transition: font-size var(--motion-enter) ease-out; }
+.heading[data-stuck] h1 { font-size: var(--fs-title); }

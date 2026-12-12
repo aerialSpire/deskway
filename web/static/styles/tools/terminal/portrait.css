@@ -3,7 +3,7 @@
 }
 .terminal-portrait-home > .input { margin: var(--s1) var(--s3); min-width: 0; }
 .terminal-portrait-scroll {
-  flex: 1; overflow: auto; padding: 0 var(--s3) calc(var(--h-control) + 2 * var(--s4));
+  flex: 1; overflow: auto; padding: 0 var(--page-gutter) calc(var(--h-control) + 2 * var(--s4));
   overscroll-behavior: contain;
 }
 /* Three distances, each larger than the one inside it: a group's name to its own card (half its row), a card to the next

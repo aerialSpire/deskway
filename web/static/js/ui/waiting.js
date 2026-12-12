@@ -16,8 +16,8 @@ import { t } from '../core/i18n.js';
 import { emptyState, spinner } from './controls.js';
 import { hideToast, toast } from './toast.js';
 
-export const WAIT_DELAY = 300;
-export const WAIT_MIN = 500;
+const WAIT_DELAY = 300;
+const WAIT_MIN = 500;
 
 // 2: the card in the place, with what is waited for (Loading by default).
 export function waitingCard(text = t('common.loading'), { over = false } = {}) {

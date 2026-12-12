@@ -76,3 +76,17 @@ export class Progress {
     if (this.el) { this.el.remove(); this.el = null; }
   }
 }
+
+// A small mark of how something goes, one size: the turning ring while it works, else a dot of its tone. A terminal's
+// badge shows it, and so does a computer's state while it connects.
+export function progressMark(tone, slot = h('span', { class: 'terminal-progress', 'aria-hidden': 'true' })) {
+  if (slot.dataset.tone !== tone) {
+    slot.dataset.tone = tone;
+    const working = tone === 'working';
+    const className = working ? 'terminal-progress-ring' : `dot ${tone}`.trimEnd();
+    const mark = slot.firstElementChild;
+    if (mark && mark.classList.contains('terminal-progress-ring') === working) mark.className = className;
+    else slot.replaceChildren(h('span', { class: className }));
+  }
+  return slot;
+}

@@ -58,7 +58,7 @@ export function filesTool({ source, area, files, go, problem, changed, isPortrai
     // still coming has that row say its drives are on the way (ui/waiting.js, an item's value not there yet).
     body.replaceChildren(...computers.map(({ computer, off, coming, drives }) => h('section', { 'data-computer': computer.id, 'data-off': off && !coming ? '' : null },
       h('h3', { class: 'tool-page-heading', title: off || null }, svg(computerIcon(computer)), h('bdi', {}, computer.name)),
-      coming ? h('div', { class: 'drive-row drive-away', role: 'row' }, pendingPicture(t('common.loading')))
+      coming ? h('div', { class: 'drive-row drive-away drive-coming', role: 'row' }, pendingPicture(t('common.loading')))
         : off ? h('div', { class: 'drive-row drive-away', role: 'row', 'aria-hidden': 'true' }) : drives.map((drive) => driveRow(computer, drive)))));
   }
 

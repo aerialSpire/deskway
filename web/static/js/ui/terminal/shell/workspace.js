@@ -54,7 +54,7 @@ export function shellWorkspace({ source, env }) {
   const { actionTitle, actionItem } = shortcutLabels(() => prefs, () => env.mac, env.shortcutWorks);
   const supportsShortcut = (action) => action !== 'find_terminal' || !!env.findTerminal;
   const cards = terminalCards({ groups: () => source.groups, lastShown: (id) => lastShown[id], describeTitle,
-    statusView: () => prefs.groupSidebarMode === 'status' });
+    statusView: () => !!env.sidebar?.byStatus?.() || prefs.groupSidebarMode === 'status' });
   const dragCard = cards.dragCard(root);
   const ask = modalQuestion({ surface: confirm, title: $('question'), detail: $('detail'),
     cancel: $('confirm-cancel'), action: $('confirm-action'), beforeOpen: () => preview.dismiss(), onChange: hitRegions });

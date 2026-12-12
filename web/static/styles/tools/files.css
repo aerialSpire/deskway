@@ -162,6 +162,8 @@
 .drive-name { min-width: 0; padding: 0; border: 0; overflow: hidden; background: none; color: var(--ink); font: inherit; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
 .drive-name::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-control); }
 .drive-row > .files-meta { display: none; }
+/* A computer still coming says so across the whole row, whatever the columns are (narrow, its first is the mark's). */
+.drive-coming > * { grid-column: 1 / -1; }
 .drive-used { display: flex; align-items: center; gap: var(--s3); }
 .drive-used > .g-track { flex: 1; }
 .drive-used > span:last-child { flex: none; width: 4ch; text-align: end; }

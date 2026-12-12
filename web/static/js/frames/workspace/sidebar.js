@@ -47,7 +47,7 @@ function sideRow(id) {
     e.preventDefault();
     row.drop(dropped(e.dataTransfer));
   });
-  const menu = rowMenu(el, `side:${id}`, (item, heading) => row.menu?.(item, heading) ?? [], { into: actions, hold: true });
+  const menu = rowMenu(el, `side:${id}`, (...args) => row.menu?.(...args) ?? [], { into: actions, hold: true });
   return { el, press, update(next, { expanded }) {
     row = next;
     if (icon !== row.icon) {
@@ -95,31 +95,42 @@ export function workspaceSidebar({ source, scope, tool, choose, pressComputer, c
       menu: (item, heading) => computerMenu(computer.id, item, heading) };
   }
 
+  // The tool's items on each computer, gathered once a drawing (lead() starts every one), each a row kept by computer
+  // and id.
+  let items = new Map(), itemViews = new Map();
+  function gatherItems(expanded) {
+    items = new Map(source.computers.map((computer) => [computer.id, expanded ? tool().items?.(computer) ?? [] : []]));
+    itemViews = itemRows([...items].flatMap(([computer, list]) => list.map(({ id }) => `${computer}\n${id}`)));
+  }
+  const itemsOf = (computer, expanded) => (items.get(computer.id) ?? []).map((row) => {
+    const view = itemViews.get(`${computer.id}\n${row.id}`);
+    view.update({ ...row, item: true }, { expanded });
+    return view.el;
+  });
+
   let rows;
   return {
     search,
     lead(expanded) {
+      gatherItems(expanded);
       if (expanded && search.open) return [search.el];
       all.update({ name: t('terminal.allComputers'), icon: computerIcon(), current: scope() === null, press: () => choose(null) }, { expanded });
       rows = computerRows(source.computers.map(({ id }) => id));
       return [all.el];
     },
+    // A computer's row, and under it the tool's items there; where the terminals are listed (they come after it), the
+    // items a tool has besides them (the AI tool's clients).
     heading(id, expanded) {
+      const computer = source.computers.find((candidate) => candidate.id === id);
       const view = rows.get(id);
-      view.update(describe(source.computers.find((computer) => computer.id === id)), { expanded });
-      return view.el;
+      view.update(describe(computer), { expanded });
+      return tool().terminals ? [view.el, ...itemsOf(computer, expanded)] : view.el;
     },
     // What stands in place of the terminals: the results of a search, or another tool's items.
     content(expanded) {
       if (expanded && search.open) return search.results();
       if (tool().terminals) return null;
-      const items = new Map(source.computers.map((computer) => [computer.id, expanded ? tool().items(computer) : []]));
-      const views = itemRows([...items].flatMap(([computer, list]) => list.map(({ id }) => `${computer}\n${id}`)));
-      return source.computers.flatMap((computer) => [this.heading(computer.id, expanded), ...items.get(computer.id).map((row) => {
-        const view = views.get(`${computer.id}\n${row.id}`);
-        view.update({ ...row, item: true }, { expanded });
-        return view.el;
-      })]);
+      return source.computers.flatMap((computer) => [this.heading(computer.id, expanded), ...itemsOf(computer, expanded)]);
     },
   };
 }

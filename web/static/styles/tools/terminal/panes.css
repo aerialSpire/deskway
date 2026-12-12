@@ -193,8 +193,8 @@ html:has(.shell-view) { color-scheme: light; }
 @keyframes zoom-dock-in { from { opacity: 0; translate: 0 var(--motion-offset); } }
 .terminal-workspace {
   display: flex; flex: 1; min-height: 0;
-  background: var(--frame);
-  border-inline-end: 1px solid var(--frame); border-block-end: 1px solid var(--frame);
+  background: var(--view-ground);
+  border-inline-end: 1px solid var(--view-ground); border-block-end: 1px solid var(--view-ground);
   --terminal-card-gap: calc(var(--s2) * 2 / 3);
   --workspace-top-overlap: 1px;
 }
@@ -344,7 +344,7 @@ html:has(.shell-view) { color-scheme: light; }
 .shell-view :is(#app, #app > :has(> .terminal-workspace)) {
   display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0;
 }
-#app > :has(> .terminal-workspace) { position: relative; background: var(--frame); }
+#app > :has(> .terminal-workspace) { position: relative; background: var(--view-ground); }
 .app-bar-picker { position: relative; margin-inline-start: var(--s3); }
 .app-bar-picker::before {
   content: ""; position: absolute; inset-block: var(--s2); inset-inline-start: calc(-1 * var(--s2));

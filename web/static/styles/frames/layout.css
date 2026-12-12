@@ -3,9 +3,10 @@
   .grid { margin-top: var(--s5); grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--s3); }
   .card { --thumb-pad: var(--s2); }
   .card-tool { display: none; }
-  .card .presence-word:not(:last-child), .card .presence:has(+ .lat .signal) .presence-word { display: none; }
+  /* With a signal the word goes, and its place with it, so the dot stands from the signal as the signal from the link. */
+  .card .presence-word:not(:last-child), .card .presence:has(+ .lat .signal) { display: none; }
   .card .thumb-line { font-size: var(--fs-mini); }
-  .card-body { padding: var(--s2) var(--s3) var(--s3); }
+  .card-body { padding: var(--s2) var(--thumb-pad) var(--s3); }
   .card-open { font-size: var(--fs-small); }
   .card-body .computer-status { font-size: var(--fs-caption); }
   .card-body .status, .card-body .vitals { gap: var(--s1); }
@@ -24,7 +25,7 @@
 /* The same panes and attachments serve both layouts. */
 .terminal-tool[data-layout="portrait"] {
   position: fixed; inset: var(--tool-visible-top, 0) 0 auto; height: var(--tool-visible-height, 100dvh);
-  overflow: hidden; background: var(--ground);
+  overflow: hidden;
 }
 .terminal-tool[data-layout="portrait"] > :is(.app-bar, #status),
 .terminal-tool[data-layout="portrait"] :is(#group-sidebar, #terminal-zoom-dock),

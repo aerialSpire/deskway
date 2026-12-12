@@ -63,18 +63,6 @@ export function terminalProgress(row, t, lastShown = 0) {
   };
 }
 
-export function terminalProgressMark(h, tone, slot = h('span', { class: 'terminal-progress', 'aria-hidden': 'true' })) {
-  if (slot.dataset.tone !== tone) {
-    slot.dataset.tone = tone;
-    const working = tone === 'working';
-    const className = working ? 'terminal-progress-ring' : `dot ${tone}`.trimEnd();
-    const mark = slot.firstElementChild;
-    if (mark && mark.classList.contains('terminal-progress-ring') === working) mark.className = className;
-    else slot.replaceChildren(h('span', { class: className }));
-  }
-  return slot;
-}
-
 export function terminalRowDetails(row, t, ago, { lastShown, useHere = false } = {}) {
   const { number, name, attached, here, left, custom_name, title, last_output, bell, shell, notice } = row;
   const key = useHere ? 'terminal.here' : attached ? 'terminal.attached'

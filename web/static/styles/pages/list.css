@@ -30,7 +30,8 @@
   display: grid; place-items: center; width: var(--h-compact); height: var(--h-compact); padding: 0;
   border: 1px solid var(--line); border-radius: var(--r-control); background: var(--surface); box-shadow: var(--shadow-card);
 }
-.card-body { padding: var(--s3) var(--s4) var(--s4); }
+/* The words stand under the picture's edges: the version ends where the screen does. */
+.card-body { padding: var(--s3) var(--thumb-pad) var(--s4); }
 .card-head { display: flex; align-items: center; gap: var(--s1); }
 .card-head > .card-name { flex: 1; }
 .vitals { margin-top: var(--s3); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4); }
@@ -73,9 +74,12 @@
    under the mouse, or a tap). */
 .computer-status { min-width: 0; }
 .computer-status .status { display: flex; align-items: center; gap: var(--s1); min-width: 0; white-space: nowrap; }
-.state-mark { display: grid; place-items: center; flex: none; width: var(--s2); height: var(--s2); margin-inline-end: var(--s1); }
-.state-mark > .link-spinner { display: grid; place-items: center; }
-.state-mark :is(.dot, .spinner) { width: var(--s2); height: var(--s2); }
+/* The dot (or the ring while connecting) is as far from what follows as every mark of the line is from the next. */
+/* It is a line of the words' own font, its baseline on theirs, and the dot (or ring) rises from that baseline to the
+   middle of their letters, 0.36 em for Latin and CJK alike: not to the middle of the line, which each font fills
+   differently. */
+.state-mark { display: block; flex: none; width: var(--s2); align-self: baseline; white-space: nowrap; }
+.state-mark > :is(.dot, .terminal-progress) { display: inline-block; width: var(--s2); height: var(--s2); vertical-align: calc(.36em - var(--s2) / 2); }
 .computer-status .status > .presence { flex: 0 1 auto; min-width: 0; max-width: 20em; }
 .computer-status .status > .lat { flex: none; }
 .computer-status .status > .ver { flex: 0 1 auto; min-width: 0; max-width: 12em; margin-inline-start: auto; padding-inline-start: var(--s2); }

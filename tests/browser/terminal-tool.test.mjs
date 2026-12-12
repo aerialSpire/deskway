@@ -1217,11 +1217,12 @@ test('portrait tool headings offer search and filters without opening a computer
   await activate(page, '.drives-table .drive-name');
   await page.until(visible('[data-tool-area=files] .files-row'), 'pressing the drive opens the folder');
   await page.until(`!!document.querySelector(${lit(search)})?.getClientRects().length`, 'search in the folder heading');
+  // A tool chosen by hand shows all computers (docs/design.md, Places): the filter set in Files does not follow.
   await openAt({ type: 'tool', tool: 'terminal' });
   await page.until(visible('.terminal-tool[data-portrait-view=home] .terminal-portrait-row'), 'switching from Files shows the terminal list');
-  assert.ok(await page.eval(visible(filter + '[data-filtered]')));
+  assert.equal(await page.eval(visible(filter + '[data-filtered]')), false, 'all computers');
   assert.equal(await page.eval(`document.querySelector('.app-bar').hidden`), false);
-  assert.equal(await page.clickText('.terminal-portrait-row .list-row', 'Check logs'), false, 'the list is scoped to Workstation');
+  assert.ok(await page.eval(`[...document.querySelectorAll('.terminal-portrait-row')].some((row) => row.textContent.includes('Check logs'))`), 'other computers\' terminals listed');
   assert.deepEqual(page.errors, []);
 });
 
@@ -1298,4 +1299,34 @@ test('every tool shows in the view frame: carved only when installed, cards in l
     }
   }
   assert.deepEqual(page.errors, []);
+});
+
+// One terminal item everywhere it is listed (ui/terminal/shell/sidebar.js): grouped, its ⋯ moves it between groups;
+// by status, where no group shows, it does not. The AI tool lists the same items by status, only those running a
+// program.
+test('a terminal is the same item in every sidebar, its group actions only where groups show', { timeout: 90000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800, false, 1);
+  await loadTerminalTool('en');
+  await page.until(visible('.group-sidebar-row .group-sidebar-terminal'), 'terminal items');
+  const menuOf = async (title) => {
+    await page.eval(`(() => { const row = [...document.querySelectorAll('.group-sidebar-row')].find((r) => r.textContent.includes(${JSON.stringify(title)}));
+      row.querySelector('.terminal-actions button[aria-label], .icon-button-compact[aria-label]').click(); })()`);
+    await page.until(`!!document.querySelector('.menu:popover-open .menu-item, .menu:not([hidden]) .menu-item')`, 'its menu');
+    const items = await page.eval(`[...document.querySelectorAll('.menu:popover-open .menu-item, .menu:not([hidden]) .menu-item')].map((e) => e.textContent)`);
+    await page.eval(`import('/js/ui/menu.js').then(({ closeDropdown }) => closeDropdown())`);
+    return items;
+  };
+  const grouped = await menuOf('Build');
+  assert.ok(grouped.includes('Move to group'), `grouped: ${grouped}`);
+  await page.eval(`(() => { const mode = [...document.querySelectorAll('#group-sidebar button[aria-pressed]')].find((b) => /status|group/i.test(b.getAttribute('aria-label') ?? '')); if (mode && mode.getAttribute('aria-pressed') !== 'true') mode.click(); })()`);
+  await page.until(`document.querySelector('#group-sidebar').dataset.view === 'status'`, 'by status');
+  const byStatus = await menuOf('Build');
+  assert.deepEqual(byStatus, grouped.filter((label) => !['Move to group', 'Remove from custom group'].includes(label)), 'by status, no group actions');
+  await page.eval(`import('/js/frames/workspace/open.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: 'ai' }))`);
+  await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'ai' && !!document.querySelector('.group-sidebar-row .group-sidebar-terminal')`, 'the AI tool lists terminal items');
+  const listed = await page.eval(`[...document.querySelectorAll('.group-sidebar-row .group-sidebar-terminal')].filter((e) => e.getClientRects().length).map((e) => e.textContent)`);
+  assert.ok(listed.length > 0, 'its programs are listed');
+  assert.ok(listed.some((text) => text.includes('Build')), `Build runs a program: ${listed}`);
+  assert.deepEqual(await menuOf('Build'), byStatus, 'the same ⋯ as by status');
 });

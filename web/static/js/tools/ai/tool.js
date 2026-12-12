@@ -32,7 +32,7 @@ export function aiTool({ source, area, go, openTerminal, openDesktop }) {
   const devices = () => state.devices.filter(({ id }) => here(id));
   const rowsHere = () => source.rows.filter(({ computer }) => here(computer));
   const nameOf = (id) => state.devices.find((d) => d.id === id)?.name ?? '';
-  const icons = keyedViews(() => terminalAppIcon()), sidebarIcons = keyedViews(() => terminalAppIcon());
+  const icons = keyedViews(() => terminalAppIcon());
   const button = (label, run, attrs) => h('button', { class: 'btn compact', type: 'button', onclick: run, ...attrs }, label);
 
   const section = (id, title, rows) => rows.length ? h('section', { 'data-section': id }, h('h3', { class: 'form-heading' }, title), h('div', { class: 'list' }, rows)) : null;
@@ -94,17 +94,12 @@ export function aiTool({ source, area, go, openTerminal, openDesktop }) {
     portrait: () => ({ title: toolName('ai'), filter }),
     middle: () => [],
     actions: () => [],
+    // In the sidebar its programs are the terminals' own items, listed by status (ui/terminal/shell/sidebar.js), and
+    // under each computer the AI clients using it.
     slot: {
-      items(computer) {
-        const all = programs(source.rows), views = sidebarIcons(all.map(({ id }) => id));
-        const rows = all.filter((row) => row.computer === computer.id);
-        const clients = aiSessions(state.devices.find(({ id }) => id === computer.id));
-        return [...rows.map((row) => {
-          const icon = views.get(row.id), { program, tone } = iconOf(row);
-          icon.update(program, tone);
-          return { id: row.id, name: terminalTitle(row), icon: icon.el, press: () => openTerminal(row) };
-        }), ...clients.map(({ name }, i) => ({ id: `client ${i}`, name: t('status.aiUsing', { name }), icon: ICONS.screen, press: () => openDesktop(computer.id) }))];
-      },
+      terminals: true, byStatus: true, shows: (row) => programs([row]).length > 0,
+      items: (computer) => aiSessions(state.devices.find(({ id }) => id === computer.id))
+        .map(({ name }, i) => ({ id: `client ${i}`, name: t('status.aiUsing', { name }), icon: ICONS.screen, press: () => openDesktop(computer.id) })),
     },
     destroy() { record.hide(); },
   };

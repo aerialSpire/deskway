@@ -4,6 +4,7 @@ import { ICONS, spinner } from './controls.js';
 import { busy, workspaceStatus } from '../session/workspace-state.js';
 import { offerMessage } from '../models/offer-message.js';
 import { setAttr } from './dom-update.js';
+import { progressMark } from './progress.js';
 
 export const computerState = ({ state, reason, account }, { last_seen } = {}) => {
   if (state === 'offline' && last_seen) return t('status.offlineSince', { ago: agoText(last_seen) });
@@ -22,10 +23,12 @@ export const computerState = ({ state, reason, account }, { last_seen } = {}) =>
 export const statusFor = (source, device) => source?.link(device.id)?.status ?? workspaceStatus({ device });
 export const statusSpinner = (label) => h('span', { class: 'link-spinner', title: label, role: 'img', 'aria-label': label }, spinner());
 export const statusMark = (status, device) => busy(status) ? statusSpinner(computerState(status, device)) : null;
-// The state before a computer's words: the spinner while it connects, else its dot, in one box of the spinner's size so
-// the words after it never move as the state changes.
-export const stateMark = (status, device, dot) => h('span', { class: 'state-mark' },
-  statusMark(status, device) ?? h('span', { class: `dot ${dot}`, 'aria-hidden': 'true' }));
+// The state before a computer's words, one size in every state: its dot, or while it connects the turning ring a
+// working terminal's badge shows (progress.js), so the words after it never move as the state changes.
+export const stateMark = (status, device, dot) => busy(status)
+  ? h('span', { class: 'state-mark', role: 'img', 'aria-label': computerState(status, device), title: computerState(status, device) },
+    progressMark('working'))
+  : h('span', { class: 'state-mark' }, h('span', { class: `dot ${dot}`, 'aria-hidden': 'true' }));
 
 export function latencyText({ rtt }) {
   return rtt === undefined ? '' : t(rtt ? 'vitals.ms' : 'vitals.subMs', { rtt });

@@ -287,7 +287,7 @@ test('a computer card keeps its size and every line its place whatever the compu
       return JSON.stringify([card, ...card.querySelectorAll('.card-name, .status, .ver, .vitals')].map((el) => {
         const box = el.getBoundingClientRect();
         return [el.className, Math.round(box.top - top), Math.round(box.height)];
-      }).filter(([name]) => name !== 'ver'));
+      }).filter(([name]) => !name.split(' ').includes('ver')));
     })`);
     assert.equal(new Set(shapes).size, 1, `${lang} at ${width}: ${[...new Set(shapes)].join(' | ')}`);
     assert.equal(await page.eval(`[...document.querySelectorAll('.card .ver')].every((el) => Math.abs(

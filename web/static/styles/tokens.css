@@ -367,3 +367,9 @@
    layout (portrait or landscape, the client's choice), never by the screen's orientation. */
 :root { --title-top: var(--s4); --page-gutter: var(--s8); }
 [data-layout="portrait"] { --title-top: var(--s3); --page-gutter: var(--s4); }
+/* The one ground the app bar and the view in sight stand on, decided here only: the page's ground everywhere, the frame
+   in the landscape workspace, whose cards stand on it. Every part of the frame takes it; none paints its own. */
+:root { --view-ground: var(--ground); }
+:root:has(#app > .terminal-tool[data-layout="landscape"]:not([hidden])) { --view-ground: var(--frame); }
+/* A band that stands on the view's ground and reaches the window's sides (a page's title area stuck over what scrolls). */
+:root { --shadow-ground-band: 0 0 0 100vmax var(--view-ground); }

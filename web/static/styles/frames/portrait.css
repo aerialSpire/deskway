@@ -3,11 +3,11 @@
    its search, filter and ⋯ at the end of its row; a leaf hides both and draws its own bar. */
 .workspace-heading { display: none; }
 .terminal-tool[data-layout="portrait"]:not([data-leaf]) > .workspace-heading:not([hidden]) {
-  order: -1; display: block; flex: none; margin: 0; padding: var(--title-top) var(--page-gutter) var(--s1);
+  order: -1; position: relative; z-index: 1; display: block; flex: none; margin: 0; padding: var(--title-top) var(--page-gutter) var(--s1);
 }
 .workspace-portrait-bar { display: none; }
 .terminal-tool[data-layout="portrait"][data-tool="desktop"][data-leaf] > .workspace-portrait-bar {
-  order: -1; display: flex; flex: none; padding-block-start: env(safe-area-inset-top); background: var(--ground);
+  order: -1; display: flex; flex: none; padding-block-start: env(safe-area-inset-top); background: var(--view-ground);
 }
 .terminal-tool[data-layout="portrait"] { display: flex; flex-direction: column; }
 .terminal-tool[data-layout="portrait"][data-tool="terminal"]:not([data-portrait-view="terminal"]) > .terminal-workspace { display: none; }

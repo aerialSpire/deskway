@@ -46,8 +46,25 @@ export function mountFrame() {
   };
   drawn();
   windowControlsOverlay.addEventListener('change', drawn);
+  // The title area stands under the bar however far its page scrolls (styles/components/title-area.css): the bar's
+  // height for the styles, and the title stuck once what is under it has scrolled.
+  new ResizeObserver(([{ borderBoxSize: [{ blockSize }] }]) => document.documentElement.style.setProperty('--app-bar-height', `${blockSize}px`))
+    .observe(document.getElementById('app-bar-root'));
+  document.addEventListener('scroll', stickTitle, { capture: true, passive: true });
   bar.update({ signedIn: !!state.me });
   return bar;
+}
+
+// The title area in sight is stuck once the content under it has scrolled: a page's (the document, or the page itself
+// in an installed window) past the room above the title, a tool's list at all. One rule for every page and tool.
+export function stickTitle() {
+  const heading = [...document.querySelectorAll('#app .heading')].find((el) => el.getClientRects().length);
+  if (!heading) return;
+  const page = heading.closest('.page');
+  const scroller = page ? (page.scrollHeight > page.clientHeight && getComputedStyle(page).overflowY !== 'visible' ? page : document.scrollingElement)
+    : [...heading.parentElement.querySelectorAll('.view-set, .terminal-portrait-scroll')].find((el) => el.getClientRects().length);
+  const room = page ? parseFloat(getComputedStyle(heading).marginTop) : 0;
+  heading.toggleAttribute('data-stuck', !!scroller && scroller.scrollTop > room);
 }
 
 // A page outside the workspace is shown: no tool in view, its own redraw for a language change.
@@ -55,6 +72,7 @@ export function framePage({ redraw: own = render } = {}) {
   redraw = own;
   home = undefined;
   frameBar().update({ tool: null, signedIn: !!state.me });
+  queueMicrotask(stickTitle);
 }
 
 export const frameBar = () => bar ?? mountFrame();

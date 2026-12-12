@@ -6,6 +6,7 @@ import { currentLang, t } from '../../core/i18n.js';
 import { listRow } from '../../ui/controls.js';
 import { connectionMethods, standardMethod } from '../../session/connection-methods.js';
 import { SHARP_FPS } from '../../session/constraints.js';
+import { PENDING } from '../../ui/waiting.js';
 
 const ms = (n, f) => `${f(n, 0)} ms`;
 const number = (value, maximumFractionDigits, minimumFractionDigits = 0) =>
@@ -47,7 +48,7 @@ export class ConnectionDetails {
           try { await useMethod(id); }
           finally { for (const item of this.methods) item.input.checked = item.id === this.method; }
         } });
-      const row = listRow({ tag: 'label', dense: true, name, sub: [info, reason], icon: input, end: best });
+      const row = listRow({ tag: 'label', dense: true, name, sub: [info, reason], choice: input, end: best });
       return { id, row, input, reason, best };
     });
     const methods = h('fieldset', { class: 'connection-methods' },
@@ -116,8 +117,8 @@ export class ConnectionDetails {
       const { key, format, optional } = row;
       row.el.hidden = key !== 'rtt' && (!hasVideo || (optional && current[key] == null));
       row.previous.hidden = !hasPrevious;
-      row.current.textContent = current[key] == null ? '—' : format(current[key], number);
-      row.previous.textContent = current[key] == null || previous[key] == null ? '—' : format(previous[key], number);
+      row.current.textContent = current[key] == null ? PENDING : format(current[key], number);
+      row.previous.textContent = current[key] == null || previous[key] == null ? PENDING : format(previous[key], number);
     }
   }
 }

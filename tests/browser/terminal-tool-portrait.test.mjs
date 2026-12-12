@@ -712,3 +712,30 @@ test('the portrait filter menu stays open while the computers change', { timeout
   assert.equal(await page.eval(`!!document.querySelector('.workspace-heading .menu:popover-open')`), true);
 });
 
+
+// Opened from a computer's page, a tool shows that computer and Back returns to the page (docs/design.md, Back): its
+// terminals as a list narrowed to it, with none chosen or connected for the person; its files.
+test('a computer page opens its terminals as its own list and its files, and Back returns to the page', { timeout: 90000 }, async (t) => {
+  const { page, loadControllerWindows } = await launch(t);
+  await page.metrics(390, 844, true, 1);
+  await loadControllerWindows();
+  const toDetail = async () => {
+    await page.eval(`import('/js/frames/app/state.js').then(({ state, navigate }) => navigate('detail', state.devices[0].id))`);
+    await page.until(visible('.page[data-page="detail"] .computer-actions'), 'computer page');
+  };
+  const name = await page.eval(`import('/js/frames/app/state.js').then(({ state }) => state.devices[0].name)`);
+  await toDetail();
+  assert.equal(await page.clickText('.computer-actions .btn', 'Terminal', { exact: true }), true);
+  await page.until(visible('[data-portrait-view="home"]'), 'the terminal list');
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  assert.deepEqual(await page.eval(`[...document.querySelectorAll('[data-portrait-view="home"] .terminal-portrait-computer-title')]
+    .filter((el) => el.getClientRects().length).map((el) => el.querySelector('bdi, .name')?.textContent ?? el.textContent)`).then((names) => names.map((text) => text.startsWith(name))), [true], 'narrowed to the computer');
+  assert.equal(await page.eval(visible('[data-portrait-view="terminal"]')), false, 'no terminal chosen');
+  await page.eval('history.back()');
+  await page.until(visible('.page[data-page="detail"]'), 'Back returns to the computer page');
+
+  assert.equal(await page.clickText('.computer-actions .btn', 'Files', { exact: true }), true);
+  await page.until(visible('.files-surface, .drives-table'), 'its files');
+  await page.eval('history.back()');
+  await page.until(visible('.page[data-page="detail"]'), 'Back from its files returns to the computer page');
+});

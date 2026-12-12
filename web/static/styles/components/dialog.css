@@ -94,4 +94,3 @@ dialog.dialog::backdrop { background: var(--scrim); }
 :where(:root:not([data-touch])) .choice-dialog > .list:has(> :hover) > .list-row:not(:hover) { border-color: var(--line); box-shadow: var(--shadow-card); }
 .choice-dialog .list-row:focus-visible { outline: none; }
 .choice-dialog > .dialog-actions { margin-block-start: 0; }
-.dialog { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }

@@ -2,7 +2,7 @@ import { emptyLayout, reduceLayout } from '../../ui/terminal/shell/layout.js';
 import { terminalIdentity } from '../../models/terminal-ids.js';
 
 // The terminal used last among those nobody else holds.
-export function latestTerminal(rows) {
+function latestTerminal(rows) {
   const recent = (row) => Math.max(row.left ?? 0, row.last_output ?? 0, row.since ?? 0);
   return rows.filter(({ attached, away }) => !attached && !away)
     .reduce((best, row) => !best || recent(row) > recent(best) ? row : best, null);

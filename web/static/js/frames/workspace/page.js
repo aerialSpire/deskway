@@ -17,7 +17,7 @@ import { moveChild, setAttr, syncChildren } from '../../ui/dom-update.js';
 import { closeDropdown, dropdown, menuSeparator } from '../../ui/menu.js';
 import { fitRow, fold } from '../../ui/window-title.js';
 import { appLayout, onLayout } from '../app/layout.js';
-import { frameBar, frameHome } from '../app/frame.js';
+import { frameBar, frameHome, stickTitle } from '../app/frame.js';
 import { chooseLanguage, noDesktop } from '../../pages/common.js';
 import { aiTool } from '../../tools/ai/tool.js';
 import { toHandle } from '../../tools/ai/attention.js';
@@ -35,7 +35,7 @@ import { filesTool } from '../../tools/files/tool.js';
 import { linkProblem } from './notice.js';
 import { recentFolders } from '../../models/recent-folders.js';
 import { pageComputers } from '../../session/computers.js';
-import { firstLayout, latestTerminal, sidebarScope, terminalTargets } from '../../tools/terminal/layout.js';
+import { firstLayout, sidebarScope, terminalTargets } from '../../tools/terminal/layout.js';
 import { computerPicker, computerTag, labelComputerTag } from '../../ui/terminal/picker.js';
 import { computerItems } from '../../pages/computer.js';
 import { terminalFiles } from '../../tools/files/files.js';
@@ -68,10 +68,11 @@ export function closeWorkspace() {
 }
 
 // Shows the workspace where `move` says (place.js), over the page that is open.
-export async function openWorkspace(move) {
+// `fromPage`: entered from a page outside the workspace, which Back from where it lands returns to.
+export async function openWorkspace(move, { fromPage = false } = {}) {
   await mounting;
-  if (mounted && !mounted.signal.aborted) { if (move) mounted.move(move); return; }
-  mounting = mountWorkspace(move).finally(() => { mounting = undefined; });
+  if (mounted && !mounted.signal.aborted) { if (move) mounted.move(move, { fromPage }); return; }
+  mounting = mountWorkspace(move, { fromPage }).finally(() => { mounting = undefined; });
   await mounting;
 }
 
@@ -80,7 +81,7 @@ function drawWorkspace() {
   if (mounted && !mounted.signal.aborted) mounted.attach();
 }
 
-async function mountWorkspace(move, { hidden = false } = {}) {
+async function mountWorkspace(move, { hidden = false, fromPage = false } = {}) {
   const account = state.me.user;
   const stylesheet = h('link', { rel: 'stylesheet', href: new URL('../../../vendor/xterm.css', import.meta.url) });
   const ready = new Promise((resolve, reject) => {
@@ -95,12 +96,12 @@ async function mountWorkspace(move, { hidden = false } = {}) {
     return;
   }
   if ((!hidden && state.view !== 'terminals') || state.me?.user !== account) { stylesheet.remove(); return; }
-  mounted = workspacePage({ account, source: pageComputers, move, hidden });
+  mounted = workspacePage({ account, source: pageComputers, move, hidden, fromPage });
   mounted.signal.addEventListener('abort', () => stylesheet.remove(), { once: true });
   if (hidden) mounted.leave();
 }
 
-function workspacePage({ account, source, move, hidden = false }) {
+function workspacePage({ account, source, move, hidden = false, fromPage = false }) {
   const lifetime = new AbortController();
   const { signal } = lifetime;
   const key = placeKey(account);
@@ -151,7 +152,7 @@ function workspacePage({ account, source, move, hidden = false }) {
   // Portrait: a list (the terminals, the screens, the drives, AI) or a standard page (a folder) stands under the app bar
   // with the workspace's title area: the way back, its name, its search and filter, its ⋯ and how its computer is
   // reached. A leaf (a terminal, its overview, one computer's desktop) takes the whole screen with a bar of its own.
-  const heading = titleArea({ onBack: () => { if (!toolBack()) leaveForHome(); } });
+  const heading = titleArea({ onBack: () => { if (!stepBack()) leaveForHome(); } });
   heading.el.classList.add('workspace-heading');
   const headingButton = (icon, label, run) => headingAction(icon, label, { onclick: run });
   const searchButton = headingButton(ICONS.search, t('terminal.search'), () => portraitView?.search?.());
@@ -162,12 +163,12 @@ function workspacePage({ account, source, move, hidden = false }) {
   const headingConnection = h('span', { class: 'connection-slot' });
   let portraitView;
   root.append(heading.el);
-  const portraitTop = portraitBar({ back: () => { if (!toolBack()) leaveForHome(); } });
+  const portraitTop = portraitBar({ back: () => { if (!stepBack()) leaveForHome(); } });
   root.append(portraitTop.el);
   // The bars are placed once all of them exist (placeConnection).
   let barsBuilt = false;
   const portrait = portraitPages({ root, source, files, getWorkspace: () => workspace,
-    input, isPortrait, covered: () => place.tool !== 'terminal' || !!layer.view, tell: (text) => toast(text), barChanged: () => { if (barsBuilt) { drawPortrait(); placeConnection(); } }, folded, save, close: leaveForHome, rowActions: { view: viewItems, end: endItem }, rename, signal });
+    input, isPortrait, covered: () => place.tool !== 'terminal' || !!layer.view, tell: (text) => toast(text), barChanged: () => { if (barsBuilt) { drawPortrait(); placeConnection(); } }, folded, save, entered: () => atEntry(), rowActions: { view: viewItems, end: endItem }, rename, signal });
   input.button.classList.add('terminal-tool-keyboard');
   const toolMiddle = h('div', { class: 'tool-middle' }), toolActions = h('div', { class: 'tool-actions' });
   const connection = connectionStatus({ link: (id) => source.link(id), signal });
@@ -308,10 +309,7 @@ function workspacePage({ account, source, move, hidden = false }) {
     focusChanged({ row, pane }) {
       portrait.focus({ row, pane });
       focus = row;
-      if (row && place.tool === 'terminal') {
-        go({ type: 'focus', computer: row.computer });
-        go({ type: 'at', tool: 'terminal', computer: row.computer, at: row.wire });
-      }
+      if (row && place.tool === 'terminal') go({ type: 'at', tool: 'terminal', computer: row.computer, at: row.wire });
       const link = source.link(selection());
       const locked = !row && link?.status.state === 'locked';
       emptyAccess.show(locked ? link.status : null, locked);
@@ -333,6 +331,9 @@ function workspacePage({ account, source, move, hidden = false }) {
       canCreate: canOpen,
       chooseComputer: (run) => chooseComputer({ creatingGroup: true, run }),
       partitions: (rows, groups, all) => sidebarScope(all ? null : selection(), source.computers, rows, groups),
+      // A tool listing terminals its own way (tools/ai/tool.js): by status, only its own.
+      byStatus: () => !!(tools[place.tool]?.slot ?? terminalSlot).byStatus,
+      shows: (row) => (tools[place.tool]?.slot ?? terminalSlot).shows?.(row) ?? true,
       lead: side.lead, heading: side.heading, content: side.content,
       // The sidebar starts open in every tool; folded, it stays so for that tool.
       expansion: { get: () => unfolded[place.tool], set: (expanded) => { unfolded[place.tool] = expanded; } },
@@ -458,40 +459,59 @@ function workspacePage({ account, source, move, hidden = false }) {
   const filesAccess = new WorkspaceAccessCard({ id: 'files-tool', unlock: (password) => source.link(selection()).unlock(password) });
   areas.files.append(filesAccess.el);
 
+  // Where the workspace was entered from a page, and what showed there: Back from there goes back out to that page,
+  // wherever it was (a computer's page, My computers); from deeper it comes back here first. A move made inside, other
+  // than a terminal coming into sight, makes the place the person's own and Back walks the workspace's steps again.
+  let entry;
+  function enteredAt(move) {
+    entry = move && { tool: place.tool, computer: scopeOf(place), view: place.tool !== 'terminal' ? 'tool' : move.at === undefined ? 'list' : 'terminal' };
+  }
+  function atEntry() {
+    if (!entry || layer.view || place.tool !== entry.tool || scopeOf(place) !== entry.computer) return false;
+    if (entry.view === 'tool' || !isPortrait()) return true;
+    const leaf = !!portrait.view()?.leaf, kind = portrait.view()?.kind;
+    return entry.view === 'list' ? !leaf : kind === 'terminal';
+  }
+
   // Every move goes through here: the place changes, is kept, and the page follows it.
   function go(next) {
+    if (next?.type !== 'at') entry = undefined;
     const before = place;
     place = movePlace(place, next);
-    if (place === before) return;
-    save();
-    apply(before, next);
+    if (place !== before) {
+      save();
+      apply(before, next);
+    }
     want(next);
   }
 
+  // A computer's terminals asked for: one named (its number, or null for a new one) shows as soon as the computer has
+  // listed them; none named narrows the list to that computer and leaves the choice, and the connecting, to the person.
   function want(move) {
     if (move?.type !== 'open' || move.tool !== 'terminal') return;
-    wanted = { computer: move.computer, at: move.at ?? placeAt(place, 'terminal', move.computer) };
+    wanted = undefined;
+    if (move.at === undefined) { portrait.toList(move.computer); return; }
+    wanted = { computer: move.computer, at: move.at };
     showWanted();
   }
 
-  // A computer's terminals asked for from outside show the one named, a new one for null, else the one shown there last
-  // or used last: as soon as the computer has listed them.
   let wanted;
   function showWanted() {
     if (!wanted || !source.link(wanted.computer)?.channel?.snapshot) return;
     const { computer, at } = wanted;
     wanted = undefined;
     if (at === null) { workspace.startTerminal(computer); return; }
-    const rows = source.rows.filter((row) => row.computer === computer && !row.away);
-    const row = rows.find(({ wire }) => wire === at) ?? latestTerminal(rows) ?? rows[0];
+    const row = source.rows.find((candidate) => candidate.computer === computer && !candidate.away && candidate.wire === at);
     if (row) workspace.selectTerminal(row);
+    else portrait.toList(computer);
   }
 
-  // Back in a tool other than the terminals, in portrait: an open menu closes, one computer gives way to all of them.
+  // Back in a tool other than the terminals, in portrait: an open menu closes, one computer gives way to all of them,
+  // unless the workspace was entered there.
   function toolBack() {
     if (!isPortrait() || place.tool === 'terminal') return false;
     if (root.querySelector('.menu:not([hidden])')) { closeDropdown(); return true; }
-    if (selection() === null) { leaveForHome(); return false; }
+    if (atEntry() || selection() === null) return false;
     go({ type: 'all' });
     return true;
   }
@@ -508,7 +528,8 @@ function workspacePage({ account, source, move, hidden = false }) {
       held = computer;
     }
     if (before && before.tool !== tool) tools[before.tool]?.hide();
-    if (before && before.tool !== tool && tool === 'terminal') portrait.toList(scopeOf(before, before.tool) ?? undefined);
+    // The terminals' list shows the place's computer, or all of them; a change of either brings the list back.
+    if (before && tool === 'terminal' && (before.tool !== tool || before.computer !== place.computer)) portrait.toList(selection() ?? undefined);
     // Leaving the terminals closes what was open on them: a selection, a search.
     if (before?.tool === 'terminal' && tool !== 'terminal') for (const pane of workspace.openPanes()) pane.touch?.closeTerminalTools();
     for (const [name, area] of Object.entries(areas)) area.hidden = name !== tool;
@@ -568,6 +589,7 @@ function workspacePage({ account, source, move, hidden = false }) {
     const shownKind = view && [place.tool, view.leaf ? view.kind ?? 'leaf' : 'list', !!layer.view].join('|');
     if (shownKind !== portraitKind && portraitKind !== undefined && shownKind && !layer.view) arrived(areas[place.tool]);
     portraitKind = shownKind;
+    stickTitle();
     bar.hide(!!view?.leaf);
     heading.el.hidden = !view || !!view.leaf;
     root.toggleAttribute('data-leaf', !!view?.leaf);
@@ -599,6 +621,8 @@ function workspacePage({ account, source, move, hidden = false }) {
 
   function layoutChanged() {
     const fromSwitch = document.activeElement?.matches('[data-layout-switch]');
+    // The other layout starts on all computers, as a tool chosen by hand does.
+    go({ type: 'all' });
     bar.relabel();
     settings.layoutChanged();
     layer.layout();
@@ -630,7 +654,12 @@ function workspacePage({ account, source, move, hidden = false }) {
   // Back closes the layer first, then what the page has open.
   // Made hidden to lend its settings to the Settings page, it adds its history entry only once it is shown (attach).
   const pushGuard = ownWindowHistory(terminalToolGuard, () => !leaving && state.view === 'terminals'
-    && (layer.close() || (place.tool === 'terminal' || !isPortrait() ? portrait.back() : toolBack())), signal, { shown: !hidden });
+    && (stepBack() || (leaveForHome(), false)), signal, { shown: !hidden });
+  // One step back inside the workspace: the layer, then what the terminals or the tool have open, then their own levels
+  // down to where the workspace was entered. False when none is left: every way back then leaves (leaveForHome).
+  function stepBack() {
+    return layer.close() || (place.tool === 'terminal' || !isPortrait() ? portrait.back() : toolBack());
+  }
   function leaveForHome() {
     leaving = true;
     const above = history.state?.deskway === terminalToolGuard ? 2 : 1;
@@ -641,6 +670,7 @@ function workspacePage({ account, source, move, hidden = false }) {
   const unoffer = source.onOffer((link, message) => files.fileOffer(link, message));
   apply(undefined, move);
   want(move);
+  if (fromPage) enteredAt(move);
   windowControlsOverlay.addEventListener('change', () => { align(); workspace.relabel(); }, { signal });
   window.addEventListener('pagehide', () => workspace.checkpoint(), { signal });
 
@@ -650,7 +680,7 @@ function workspacePage({ account, source, move, hidden = false }) {
   const settingsContent = $('settings');
   const settingsHere = h('div', { hidden: true }, settingsContent);
   root.append(settingsHere);
-  return { signal, move: go, settings: {
+  return { signal, move(next, { fromPage = false } = {}) { go(next); if (fromPage) enteredAt(next); }, settings: {
     el: settingsContent,
     shown() { workspace.settingsShown(); },
     left() { workspace.settingsLeft(); settingsHere.append(settingsContent); },
