@@ -38,7 +38,7 @@ test('phone drags keep the bar and title in sight', { timeout: 120000 }, async (
         const bounds = () => page.eval("['.workspace-heading', '.terminal-portrait-home'].map(s => document.querySelector(s).getBoundingClientRect().toJSON())");
         const before = await bounds();
         await tap(page, await centre(page, '.workspace-heading [aria-label=Search]'));
-        await page.until(visible('.terminal-portrait-home input'), 'terminal search');
+        await page.until(visible('.terminal-portrait-home input:not([hidden])'), 'terminal search');
         assert.deepEqual(await bounds(), before);
       }
       for (let drag = 0; drag < 2; drag++) await swipe(page, [190, 540], [0, -32], 14);

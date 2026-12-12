@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { click } from '../browser-input.mjs';
 import { centre, tap } from '../e2e/harness.mjs';
-import { capture, emulateTitleBar, insets, launch, visible } from './harness.mjs';
+import { capture, emulateTitleBar, insets, launch } from './harness.mjs';
 
-test('computer states across the lists, sidebar, cards, choices and tags', { timeout: 120000 }, async (t) => {
+const visible = selector => '!!document.querySelector(' + JSON.stringify(selector) + ')?.getClientRects().length';
+
+test('computer states and workspace controls in both layouts, themes and windows', { timeout: 180000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   for (const portrait of [false, true]) for (const overlay of [false, true]) for (const theme of ['light', 'dark']) {
     const clear = await emulateTitleBar(page, { overlay });
@@ -88,6 +90,13 @@ test('computer states across the lists, sidebar, cards, choices and tags', { tim
     assert.equal(await page.eval("!!document.querySelector('.app-bar .files-path, .app-bar .files-menu')"), false);
     for (const part of ['.files-path', '[aria-label=Search]', '[aria-label=Refresh]', '[aria-label="File list zoom"]'])
       assert.ok(await page.eval(visible(bar + ' ' + part)), mode + ' ' + part);
+    await page.eval('new Promise(requestAnimationFrame)');
+    const marks = await page.eval(`['folder', 'file'].map(kind => {
+      const icon = document.querySelector('.view-card .files-icon.' + kind);
+      const svg = icon.querySelector('svg'), box = svg.getBBox(), unit = svg.getScreenCTM().a;
+      return (Math.max(box.width, box.height) + parseFloat(getComputedStyle(svg).strokeWidth)) * unit / icon.offsetWidth;
+    })`);
+    assert.ok(marks.every(size => size >= .95 && size <= 1.01), mode + ' marks ' + marks);
     await capture(page, 'folder-' + mode);
     await (portrait ? tap : click)(page, await centre(page, bar + ' [aria-label=Search]'));
     await page.until(visible('.view-card .files-search'), 'search in the folder');
@@ -105,7 +114,8 @@ test('computer states across the lists, sidebar, cards, choices and tags', { tim
     await capture(page, 'answers-' + mode);
     await page.eval("document.querySelector('#confirm').close()");
     await page.eval("import('/js/frames/workspace/open.js').then(m => m.openSettings())");
-    await page.until(visible('#restore'), 'shortcut settings');
+    await page.until(visible('[data-page=settings] #shortcuts .setting-row span'), 'shortcut settings');
+    await page.eval('new Promise(requestAnimationFrame)');
     const edges = await page.eval(`(() => {
       const rect = selector => document.querySelector(selector).getBoundingClientRect();
       const button = rect('#restore'), card = rect('#shortcuts .list');

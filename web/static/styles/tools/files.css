@@ -57,7 +57,8 @@
 .files-label { min-width: 0; display: flex; align-items: center; gap: var(--s2); }
 .files-icon { flex: none; display: grid; place-items: center; width: var(--files-thumb); height: var(--files-thumb); color: var(--quiet); }
 /* A folder's or a file's mark fills the picture's box, as a thumbnail does: the same size seen, not only the same room. */
-.files-icon > svg { width: var(--files-thumb); height: var(--files-thumb); }
+/* The drawings span 16.3 of their 20 units including the stroke. Scale the ink inside the reserved square. */
+.files-icon > svg { width: 100%; height: 100%; scale: 1.22; }
 .files-icon.folder { color: var(--accent); }
 .files-name { min-width: 0; font-weight: 400; font-size: inherit; }
 .files-name.btn { --w-text: 400; --btn-fs: var(--fs-item); display: block; min-height: 0; padding: 0; }
