@@ -1,6 +1,7 @@
 import { fileErrorText } from '../models/file-error.js';
 import { h, svg } from '../core/dom.js';
 import { ICONS } from './controls.js';
+import { toast } from './toast.js';
 import { dialog } from './page-dialogs.js';
 import { t } from '../core/i18n.js';
 import { dropdown } from './menu.js';
@@ -13,6 +14,16 @@ export const entryIcon = (kind) => h('span', { class: `files-icon ${kind}`, 'ari
 
 export function fileButton(label, onclick, primary = false) {
   return h('button', { class: primary ? 'btn primary compact' : 'btn compact', type: 'button', onclick }, label);
+}
+
+// The Places menu in both the picker and the folder uses the same request and error wording.
+export async function readPlaces(manager, current) {
+  try {
+    const { items } = await manager.request('places', {}, 'places');
+    if (current()) return items;
+  } catch (error) {
+    if (current()) toast(fileErrorText(error, t('files.error.io')));
+  }
 }
 
 export function folderPicker(manager, { title, accept, path, space, signal }) {
@@ -108,7 +119,7 @@ export function folderPicker(manager, { title, accept, path, space, signal }) {
         if (token === generation) more.disabled = false;
       }
     };
-    manager.request('places', {}, 'places').then(({ items }) => { places = items; }).catch(() => {});
+    void readPlaces(manager, () => !closed).then(items => { places = items ?? []; });
     void load(path);
   });
 }

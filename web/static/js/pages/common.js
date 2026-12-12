@@ -6,7 +6,8 @@ import { pageHeading } from '../ui/page-bar.js';
 import { frameBar, framePage } from '../frames/app/frame.js';
 import { $app } from '../core/page-roots.js';
 import { h } from '../core/dom.js';
-import { setLanguage, t } from '../core/i18n.js';
+import { toast } from '../ui/toast.js';
+import { currentLang, setLanguage, t } from '../core/i18n.js';
 import { CAPS, PROTOCOL_VERSION } from '../core/proto.js';
 import { state, backTo, render } from '../frames/app/state.js';
 import { aiNames, allAiNames } from '../ui/ai-names.js';
@@ -137,6 +138,7 @@ export async function chooseLanguage(code, redraw) {
   const view = state.view;
   await finishClient().catch(() => {});
   if (!await setLanguage(code, { save: true })) return;
+  if (currentLang() !== code) toast(t('boot.downloadFailed'));
   frameBar().relabel();
   if (state.view === view) redraw();
   else render();

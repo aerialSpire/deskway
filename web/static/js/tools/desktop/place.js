@@ -4,6 +4,7 @@
 //
 // Public surface: desktopPlace({ source, root, slot, changed, linkProblem, layered, shot, end }) → { show(computer), hide(),
 // refresh(), drop(), destroy(), get computer, get remote, problem(), blocked(computer) }.
+import { toast } from '../../ui/toast.js';
 import { t } from '../../core/i18n.js';
 import { state } from '../../frames/app/state.js';
 import { noDesktop } from '../../pages/common.js';
@@ -31,6 +32,7 @@ export function desktopPlace({ source, root, slot, changed, linkProblem, layered
   function moveOut() {
     const d = device(computer);
     if (!d || !openComputerWindow(d, { refused: () => remote?.note(t('windows.blocked'), 5000) })) return;
+    toast(t('tb.saidOwnWindow'));
     drop();
     refresh();
     changed();

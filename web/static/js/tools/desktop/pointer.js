@@ -6,6 +6,7 @@
 // Public surface: img, cursor {x, y} (0..1 on the remote screen), remote {shape, visible,
 // active}, touchInput, locked, lockBtn, onShape(m), onPos(m), draw(), queueMove(), toNorm(e),
 // button(index, down), click(index), resetMotion(), toggleLock(), syncCaps(), bind(), destroy().
+import { toast } from '../../ui/toast.js';
 import { h } from '../../core/dom.js';
 import { ICONS } from '../../ui/controls.js';
 import { buzz, COARSE, HAS_MOUSE } from '../../core/env.js';
@@ -225,7 +226,7 @@ export class Pointer {
       // Raw motion, without this computer's acceleration, where the browser has it.
       await stage.requestPointerLock({ unadjustedMovement: true });
     } catch {
-      try { await stage.requestPointerLock(); } catch { /* refused: the mode stays off */ }
+      try { await stage.requestPointerLock(); } catch { toast(t('tb.pointerFailed')); }
     }
   }
 
@@ -236,6 +237,7 @@ export class Pointer {
     this.rel = { x: 0, y: 0 };
     this.skipMotion = true;
     this.lockBtn.setAttribute('aria-pressed', String(locked));
+    toast(t(locked ? 'tb.saidLocked' : 'tb.saidUnlocked'));
     if (locked) {
       this.s.toolbar.hide();
       this.s.note(t('session.pointerLocked'), 4000);

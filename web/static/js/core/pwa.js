@@ -17,5 +17,6 @@ export const canPromptInstall = () => !!installPrompt;
 export async function promptInstall() {
   const p = installPrompt;
   installPrompt = null;
-  if (p) await p.prompt().catch(() => {});
+  if (!p) return false;
+  try { await p.prompt(); return true; } catch { return false; }
 }

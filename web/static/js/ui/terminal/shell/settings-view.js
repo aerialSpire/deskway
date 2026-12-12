@@ -71,6 +71,9 @@ export function shellChoiceRow({ id, label, control }) {
         snapshot ??= null;
         warning = 'terminal.shell_load_failed';
       }
+    } catch {
+      snapshot ??= null;
+      warning = shell === undefined ? 'terminal.shell_load_failed' : 'terminal.shell_set_failed';
     } finally {
       pending = false;
       render();

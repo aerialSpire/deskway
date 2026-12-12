@@ -10,6 +10,7 @@ import { state, navigate } from './state.js';
 import { dropdown, languageChoices, menuSeparator } from '../../ui/menu.js';
 import { canPromptInstall, promptInstall } from '../../core/pwa.js';
 import { appearanceOptions, browserAppearance } from '../../core/appearance.js';
+import { toast } from '../../ui/toast.js';
 import { gotIt } from '../../ui/page-dialogs.js';
 
 const label = (text) => h('div', { class: 'menu-label' }, text);
@@ -74,7 +75,7 @@ export function barChoice(key, icon, items) {
 // own install prompt where there is one; Safari's way, which only it has, explained; nothing once installed.
 function installItem(item) {
   if (standalone()) return null;
-  if (canPromptInstall()) return item(t('menu.install'), promptInstall);
+  if (canPromptInstall()) return item(t('menu.install'), async () => { if (!await promptInstall()) toast(t('menu.installFailed')); });
   if ('standalone' in navigator) return item(t('menu.addToHome'), showHomeScreenSteps);
   return null;
 }

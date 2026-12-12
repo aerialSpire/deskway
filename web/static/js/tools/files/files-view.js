@@ -21,7 +21,7 @@ import { FileActions } from './file-actions.js';
 import { FileEditor } from './file-editor.js';
 import { sendToComputer } from './file-relay.js';
 import { carriesFiles, dropped, droppedTree, folderTargets, pickedTree } from '../../session/folder-upload.js';
-import { entryIcon } from '../../ui/folder-picker.js';
+import { entryIcon, readPlaces } from '../../ui/folder-picker.js';
 import { rememberFolder } from '../../models/recent-folders.js';
 import { placeName } from './places.js';
 import { waitSlot } from '../../ui/waiting.js';
@@ -235,11 +235,11 @@ export class FilesView {
     if (this.placesManager === manager) return;
     this.placesManager = manager;
     this.places = [];
-    manager.request('places', {}, 'places').then(({ items }) => {
-      if (this.manager !== manager || !manager.ready) return;
+    void readPlaces(manager, () => this.manager === manager && manager.ready).then(items => {
+      if (!items) return;
       this.places = items;
       this.onControls();
-    }).catch(() => {});
+    });
   }
 
   placeChoices() {

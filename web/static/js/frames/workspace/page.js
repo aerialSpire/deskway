@@ -43,6 +43,7 @@ import { terminalSettings } from '../../tools/terminal/settings.js';
 import { terminalInput } from '../../tools/terminal/input.js';
 import { portraitPages } from '../../tools/terminal/portrait/page.js';
 import { headingAction, titleArea } from '../../ui/page-bar.js';
+import { failedCard } from '../../ui/waiting.js';
 import { toast } from '../../ui/toast.js';
 import { viewFrame } from './view-frame.js';
 import { arrived } from '../transition.js';
@@ -92,7 +93,7 @@ async function mountWorkspace(move, { hidden = false, fromPage = false } = {}) {
   try { await ready; }
   catch {
     stylesheet.remove();
-    if (state.view === 'terminals') $app.replaceChildren(h('button', { class: 'btn', type: 'button', onclick: () => location.reload() }, t('common.retry')));
+    if (state.view === 'terminals') $app.replaceChildren(failedCard(t('boot.downloadFailed'), () => location.reload()));
     return;
   }
   if ((!hidden && state.view !== 'terminals') || state.me?.user !== account) { stylesheet.remove(); return; }

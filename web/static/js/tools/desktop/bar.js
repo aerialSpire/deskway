@@ -50,7 +50,7 @@ export class DesktopBar {
     this.picture = picture;
     this.more = [buttons.pointer, this.shotButton].filter(Boolean);
     // Every press says what it did, as a toast over the picture: someone new to the bar learns it by using it.
-    for (const [kind, button] of Object.entries({ ...buttons, picture, full: this.full, window: this.window })) {
+    for (const [kind, button] of Object.entries({ ...buttons, picture })) {
       button?.addEventListener('click', () => requestAnimationFrame(() => { const text = this.said(kind, button); if (text) toast(text); }));
     }
     // Where the workspace's bar cannot hold them (portrait, the layer): all of them in one strip above the picture.
@@ -61,11 +61,9 @@ export class DesktopBar {
   said(kind, button) {
     const on = button.getAttribute('aria-pressed') === 'true';
     switch (kind) {
-      case 'full': return t(this.isFull ? 'tb.saidFull' : 'tb.saidUnfull');
       case 'picture': case 'touch': return t('tb.saidSwitched', { name: button.dataset.tip });
-      case 'pointer': return t(on ? 'tb.saidLocked' : 'tb.saidUnlocked');
+      case 'pointer': return null;
       case 'sound': return t(button.getAttribute('aria-label') === t('tb.soundOff') ? 'tb.saidSoundOff' : 'tb.saidSoundOn');
-      case 'window': return t('tb.saidOwnWindow');
       default: {
         const name = { mouse: t('pad.label'), keyboard: t('tb.keyboard'), clipboard: t('clip.name'), screen: t('tb.screen') }[kind];
         return name && t(on ? 'tb.saidOpened' : 'tb.saidClosed', { name });
@@ -173,16 +171,21 @@ export class DesktopBar {
   async toggleFullscreen() {
     const root = this.screen();
     if (this.isFull) {
-      if (document.fullscreenElement === root) await document.exitFullscreen().catch(() => {});
+      if (document.fullscreenElement === root) {
+        try { await document.exitFullscreen(); }
+        catch { toast(t('tb.fullFailed')); return; }
+      }
       if (this.isFull) this.applyFull(false);
+      toast(t('tb.saidUnfull'));
       return;
     }
     this.applyFull(true);
     // Browsers without element full screen, like Safari on iPhone, still give the picture the whole page.
-    if (!root.requestFullscreen) return;
-    await root.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+    try { await root.requestFullscreen?.({ navigationUI: 'hide' }); }
+    catch { toast(t('tb.fullFailed')); return; }
+    toast(t('tb.saidFull'));
     // Sends Esc and system shortcuts to the computer. Holding Esc still leaves.
-    if (document.fullscreenElement === root) navigator.keyboard?.lock?.().catch(() => {});
+    if (document.fullscreenElement === root) navigator.keyboard?.lock?.().catch(() => toast(t('tb.keysFailed')));
   }
 
   applyFull(full) {

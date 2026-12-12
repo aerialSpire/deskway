@@ -200,6 +200,8 @@ anything on the screen: rows and cards keep their place (Rows and cards).
 Settings is a page like the others: its groups follow one another. Opened from the workspace it leaves the workspace and
 its way back returns there. Source and licences open as a plain address in a window of their own.
 
+A failed action explains the problem under the field in a form, or in a toast when the action has no other feedback. Desktop controls report the result after the browser answers.
+
 Feedback has three channels: a toast in the page in sight (Toast), a state card where something is loading, empty or
 failed (State card), and dialogs for what needs an answer. Each thing is said once on a screen.
 

@@ -7,7 +7,7 @@ import { t } from '../core/i18n.js';
 
 import { registerPage, state } from '../frames/app/state.js';
 import { pageHead } from './common.js';
-import { showWhenSettled, waitingCard } from '../ui/waiting.js';
+import { failedCard, showWhenSettled, waitingCard } from '../ui/waiting.js';
 
 let lent;
 
@@ -25,7 +25,8 @@ async function drawSettings() {
   show(waitingCard());
   const { workspaceSettings } = await import('../frames/workspace/page.js');
   const settings = await workspaceSettings();
-  if (state.view !== 'settings' || !settings) return;
+  if (state.view !== 'settings') return;
+  if (!settings) return show(failedCard(t('boot.downloadFailed'), drawSettings));
   lent = settings;
   showWhenSettled($app, () => { show(settings.el); settings.shown(); });
 }
