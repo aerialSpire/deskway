@@ -1293,3 +1293,102 @@ The first supplemental pass captured the gallery, desktop actions and two page c
 - `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/gallery-r2-60.jpg`
 - `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r2-layers-0.jpg`
 - `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r2-layers-48.jpg`
+
+## Round 3
+
+This round covers findings 1–10 of `codex-review.md`. The two open findings from the first review are included under 1 and 5. Product paths below start at `web/static/`, test paths at `tests/browser/`. The evidence is local to this worktree under `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/`. The negative runs changed fixture responses in memory or ran the new tests against the unchanged implementation. The regular runs used the product files.
+
+### 1. Computer filter and sidebar presses (also first review 1)
+
+A dropdown refresh detached every menu item. The signal sat inside the choice button. A kept connection with no measurement also lost the width occupied by the bars and value. In `js/ui/menu.js`, the shared dropdown retains equal choices, updates their callbacks and reconciles the children in place. `js/ui/terminal/picker.js` keys the computer by ID and updates a sibling state slot with the shared presenter. `styles/components/menu.css` and `styles/components/status.css` separate the two targets and reserve the signal's full hit area. The marks inside pass pointer events to their control.
+
+In `computer-status.test.mjs`, a mouse or finger presses the bars through a 12 to 37 ms refresh. Tab moves from choice to signal. The original control keeps focus, opens the live panel and ending Workstation's link closes that panel. A separate sidebar press changes 12 ms to kept without a reading. Before the fix the filter lost focus and the sidebar timed out waiting for the panel (`r3-state-red.log`). Dropping row reuse or the width reservation again failed the respective checks (`r3-extra-red.log`).
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-grid/audit_choices_en_phone_page_light.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-shots/press-wide.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-shots/press-kept.png`
+
+### 2. Folder rows at maximum zoom
+
+The toolbar and table both relied on the unscaled surface width. The hidden overflow cut off actions and the single-line metadata ran past the name. `js/tools/files/files-view.js` measures the selected columns with an empty grid using the same template, padding, checkbox and action tracks as the rows. The observer compares its minimum width with the zoomed row area. The toolbar keeps its own width rule. `styles/tools/files.css` stacks and wraps metadata between the name and action edges. `styles/components/menu.css` cancels row zoom on viewport-positioned menus. Column choices remain available to undo a selection that no longer fits.
+
+The Files toolbar guard in `computer-status.test.mjs` checks metadata bounds, presses the row menu and checks its viewport bounds at 150% on a 980 px window and a 360 px phone in both the card and layer. The original failed the card fit check (`r3-files-red.log`). A second test adds and removes Created at 980 px and opens the row menu in each layout. A fixed 560 px cutoff timed out waiting for stacked metadata (`r3-extra-red.log`).
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-layers/actions_zh-Hans_phone_caption_light.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-shots/actions-card-wide.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-shots/actions-layer-phone.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-shots/columns-stacked.png`
+
+### 3. Upload interrupted by loss of transfer readiness
+
+`js/tools/files/files-view.js` cleared a nonempty picker result if the transfer channel went away. It now explains how to reconnect and choose again, using `files.uploadInterrupted` in `i18n/en.json`, `i18n/zh-Hans.json` and `i18n/zh-Hant.json`. Empty selections remain silent. The test presses both Upload controls, intercepts the chooser, drops readiness before returning a generated file, then restores readiness and retries. It requires zero jobs and the localized toast on failure and one job after retry. The original failed at the missing toast in `r3-files-red.log`. Mouse and touch passed in `r3-files-green.log`.
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-shots/upload-phone.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-shots/upload-wide.png`
+
+### 4. Divider distance
+
+`js/ui/columns.js` added viewport pixels to a local column width. It now divides the drag delta by the divider's effective CSS zoom before rounding and saving. The real 40 px left drag in `computer-status.test.mjs` checks 100%, 75% and 150% to within one pixel. The old divider moved only 30 px at 75% (`r3-files-red.log`). All three scales passed in `r3-files-green.log`.
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-shots/divider-75.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-shots/divider-150.png`
+
+### 5. One update label (also first review 7)
+
+The thumbnail repeated the status and only the wall substituted No picture. `js/pages/common.js` now makes that substitution for every preview. `js/tools/desktop/tool.js` no longer overrides it. `computer-status.test.mjs` counts visible localized status and picture labels on the assembled wall, Home and detail in all three languages. Home originally showed two update labels and zero picture labels (`r3-state-red.log`). `controller-pages.test.mjs` now checks the presenter separately from the unavailable picture, including offline and headless hosts. Restoring the old picture wording failed both preview guards (`r3-extra-red.log`).
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-shots/update-home-zh-Hans.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-shots/update-detail-en.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-shots/update-wall-zh-Hant.png`
+
+### 6. Terminal descriptions
+
+The tag formatter received only the latency value or Connected. `js/ui/computer-status.js` now uses the same description for the signal's accessible name and the state text consumed by the tab, pane and sidebar. The real selected tab and focused pane in `computer-status.test.mjs` must agree with the sidebar and distinguish all five ready variants in every catalog. Both initially said Connected for a stale reading (`r3-state-red.log`). The new checks passed in `r3-focused.log`. The descriptions are DOM attributes, so the captures show their surrounding controls.
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-shots/tags-en.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-shots/tags-zh-Hant.png`
+
+### 7. Sticky content guard
+
+The old tests observed the pinned heading but missed the document below it. `frame.test.mjs` now compares preview top plus scroll offset, scroll range and heading height before and after real phone drags. The reviewer's `revB-title.mjs` removed the reserved height and restored the extra stuck padding. All three prior scroll checks passed (`r3-before.log`). The new check failed with 146.39 → 154.39, 1956 → 1964 and 44 → 52 px (`r3-weak-red.log`). The existing frame rule passed unchanged in `r3-weak-green.log`.
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-layers/rest_zh-Hant_phone_caption_dark.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-layers/stuck_zh-Hant_phone_caption_dark.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-shots/drag-page-detail.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-shots/drag-caption-detail.png`
+
+### 8. Four refusal paths
+
+The old refusal, blocked module and toolbar tests exercised other actions. All stayed green when `revB-negative.mjs` silenced the four handlers (`r3-before.log`). `action-feedback.test.mjs` now presses Install after a browser offer, chooses a language whose catalog request fails, opens Copy to with a rejected Places request, and enters successful element full screen followed by rejected keyboard lock. Each checks one attempt and one localized toast. The same suppression failed all four assertions for their respective message keys (`r3-feedback-red.log`). All passed with the existing handlers (`r3-weak-green.log`).
+
+The visual matrix then exposed a second issue. A failed switch from Chinese fell back to English and saved English, so checking the toast against the active catalog alone missed it. The strengthened test saw both values change from zh-Hant to en (`r3-language-red.log`). `js/core/i18n.js` now keeps the working catalog and saved preference when the requested change fails. Startup still falls back to English. The real language menu guard passed (`r3-language-green.log`), and suppressing the toast alone failed it again (`r3-language-muted.log`).
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-shots/refused-keyboard.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-shots/refused-install.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-shots/refused-language.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-shots/refused-places.png`
+
+### 9. Signal paint
+
+List labels supplied contrast even with transparent signals. `components.test.mjs` measures rendered pixels inside each of the three bar regions, including the quiet stale bars. With only `.gallery .lat { opacity: 0 }` the old gallery test passed all eight modes (`r3-before.log`). The new test measured zero contrast in row 3 (`r3-weak-red.log`) and passed all modes with the real styles (`r3-weak-green.log`). Hiding only the stale signal also failed, with zero contrast specifically in row 5 (`r3-stale-red.log`).
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-shots/gallery-390-page-light.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-shots/gallery-1280-caption-dark.png`
+
+### 10. Shared heading rule and cleanup
+
+`styles/frames/view-frame.css` now owns the nonshrinking state slot and 65% limit for tool and terminal headings together. `styles/tools/terminal/portrait.css` keeps the Retry layout local. The hover comment in `styles/frames/sidebar.css` now accounts for signals. The obsolete status-line comment above the thumbnail helper in `js/pages/common.js` is gone. `docs/design.md` records the resulting behavior. The existing long-name press test in `computer-status.test.mjs` failed both width and right-edge checks for Terminal when the shared rule shrank (`r3-heading-red.log`) and for Desktop when only its selector shrank (`r3-desktop-red.log`). The original rule passed in `r3-state-green.log`. Comment cleanup was verified by source inspection.
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-shots/long-terminal-phone.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-shots/long-desktop-phone.png`
+
+### Verification and scope
+
+Before strengthening the guards, I loaded the reviewer's `revB-title.mjs` and `revB-negative.mjs` together. The original drag, sticky title, stillness, gallery, refusal, blocked module and toolbar checks all passed on those broken responses (`r3-before.log`). The first negative run of the new feedback tests exposed two setup errors. The Places test needed the folder's floating menu and the keyboard test needed the desktop strip initialized. The corrected negative run (`r3-feedback-red.log`) failed specifically on the four missing messages. The first full run exposed an obsolete thumbnail expectation and a tap that opened the card menu in the Back test. Both passed in `r3-recheck.log`. The Back test remained unchanged.
+
+- Unit and contract suites passed 883 with 2 skipped. Documentation passed 3. Both Go internal packages passed with the two exclusions from the brief. See `r3-final-unit.log`, `r3-final-docs.log` and `r3-final-go.log`. No host code changed, so Rust was outside scope.
+- The refusal matrix covers 84 applicable combinations. Installed windows omit Install by design. The language cases were recaptured after fixing the fallback (`r3-feedback.log`, `r3-language-grid.log`). The final toast sheet is `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-final-toasts.jpg`.
+- The floating layer checks pressed a row menu at 150% in 24 combinations. The portrait checks also compared heading height, scroll range and document position on a short touch drag. The initial caption probe waited on the document instead of the scrolling page. The six corrected caption runs passed (`r3-layers.log`, `r3-caption.log`). See `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-layer-actions.jpg` and `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-stuck.jpg`.
+- Browser checks used local fixtures, emulated phone input and caption windows. Remote screens, interrupted transfers, installation offers and browser refusals were simulated. The picker returned a generated file. There was no external upload, push or deployment.
+- I reviewed 792 captures from the 24 combinations of English, Simplified Chinese and Traditional Chinese, portrait and landscape, page and caption windows, and light and dark themes. The matrix includes controller pages, tools, long headings, open filters, update states, Files actions and the gallery. The fixture reports no layout or overflow mismatches in `r3-grid.log`. The admin pages use the local fixture's unavailable responses. Screenshots live at `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-grid/`. Contact sheets include `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-en-wide-0.jpg`, `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-zh-Hans-phone-1.jpg` and `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-zh-Hant-phone-2.jpg`. Evidence under `spikes/` is local and ignored by Git.
+- Final full browser run with concurrency 1 passed 262 tests with 4 skipped, no failures and no cancellations (`C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r3-serial.log`). The whitespace check against `c35dc0a` passed.
