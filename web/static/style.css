@@ -111,6 +111,9 @@ html[data-own-launch] #own-launch {
 .home-count { margin-top: var(--view-top); color: var(--quiet); font-size: var(--fs-small); }
 .home-count + .grid { margin-top: var(--s4); }
 .lead { margin-top: var(--s2); max-width: var(--w-prose); color: var(--quiet); }
+/* A page that is only its state (the server out of reach): its card in the middle of the room under the app bar. */
+.page-state { display: grid; place-items: center; min-height: calc(100dvh - var(--h-row) * 2); }
+.page-state > .empty { width: min(100%, 420px); }
 .hint { color: var(--quiet); }
 .copy-page-link { margin-block-start: var(--s3); }
 /* What an application asks for, and the answer. */

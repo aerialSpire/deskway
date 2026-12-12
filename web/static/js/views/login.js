@@ -1,6 +1,8 @@
 import { pageHead, refreshComputerStatuses } from './common.js';
 import { $app } from '../page-roots.js';
 import { h } from '../dom.js';
+import { emptyState } from '../ui/controls.js';
+import { framePage } from '../frames/app/frame.js';
 import { separateHomeScreenApp } from '../env.js';
 import { t, currentLang, setLanguage } from '../i18n.js';
 import { socket } from '../net.js';
@@ -144,10 +146,12 @@ export function showLogin(message) {
 
 export function showUnreachable(expected) {
   setView('unreachable');
-  const redraw = () => $app.replaceChildren(h('div', { class: 'page single' },
-    pageHead(t('unreach.title'), { redraw }),
-    h('p', { class: 'lead' }, t('unreach.text')),
-    h('div', { class: 'actions-row' }, h('button', { class: 'btn primary', onclick: () => location.reload() }, t('common.retry')))));
+  // The server out of reach is the page's state: one card under the app bar, with the way to try again.
+  const redraw = () => {
+    framePage({ redraw });
+    $app.replaceChildren(h('div', { class: 'page page-state', 'data-page': 'unreachable' },
+      emptyState(t('unreach.text'), { title: t('unreach.title'), action: { label: t('common.retry'), run: () => location.reload() } })));
+  };
   redraw();
   finishOwnLaunch();
   // The texts too, should they not have arrived the first time.

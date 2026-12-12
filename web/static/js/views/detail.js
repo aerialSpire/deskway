@@ -5,8 +5,7 @@ import { h } from '../dom.js';
 import { loading, notice as statusNotice } from '../ui/controls.js';
 import { currentLang, t } from '../i18n.js';
 import { state, device, setView } from '../state.js';
-import { statusLine, staleNote, thumbFor, thumbPlaceholder, pageHead, hereTag, needsComputerUpdate } from './common.js';
-import { computerUpdateNote } from '../ui/version-note.js';
+import { statusLine, thumbFor, thumbPlaceholder, pageHead, hereTag, needsComputerUpdate } from './common.js';
 import { computerMenu } from './computer.js';
 import { openWorkspace } from '../workspace/open.js';
 import { workspaceActions } from './offer-message.js';
@@ -36,8 +35,6 @@ export function renderDetail() {
   const open = (tool) => () => openWorkspace({ type: 'open', tool, computer: d.id });
   const above = [
     ...pageHead(d.name, { back: true, beside: hereTag(d), end: computerMenu(d, { removable: true }).el, sub: statusLine(d) }),
-    needsUpdate ? computerUpdateNote(d.name) : null,
-    state.socketDown ? staleNote('detail.stale') : null,
   ].filter(Boolean);
   const below = [
     notice ? h('div', { class: 'terminal-kept' }, statusNotice(notice, { tag: 'p' })) : null,

@@ -6,7 +6,7 @@ import { holdToOpen } from '../ui/hold-menu.js';
 import { agoText, t } from '../i18n.js';
 import { state, navigate } from '../state.js';
 import { allAiNames } from '../ui/ai-names.js';
-import { aiSessions, aiUsing, bindComputerStatus, holderText, staleNote, thumbFor, thumbPlaceholder, pageHead, hereTag } from './common.js';
+import { aiSessions, aiUsing, bindComputerStatus, holderText, thumbFor, thumbPlaceholder, pageHead, hereTag } from './common.js';
 import { computerState, latency, stateMark, statusFor } from './computer-status.js';
 import { cardTool, openWorkspace } from '../workspace/open.js';
 import { toolName } from '../workspace/tools.js';
@@ -22,7 +22,6 @@ export function renderList() {
   frameBar().update({ waiting: !!pageComputers?.rows.some((row) => !row.away && terminalStatus(row) === 'waiting') });
   const online = state.devices.filter((d) => d.online).length;
   const count = state.devices.length ? h('div', { class: 'home-count' }, t('list.count', { online, total: state.devices.length })) : null;
-  const stale = state.socketDown ? staleNote('list.stale') : null;
   const body = !state.devicesLoaded
     ? loading(state.socketDown ? t('list.connecting') : t('list.loading'))
     : state.devices.length
@@ -30,7 +29,7 @@ export function renderList() {
     : emptyState(t('list.emptyText'), { title: t('list.emptyTitle') });
   $app.replaceChildren(h('div', { class: 'page', 'data-page': 'list' },
     pageHead(null),
-    h('h1', { class: 'visually-hidden', tabindex: '-1', 'data-keyboard-focus': '' }, t('nav.myComputers')), stale, count, body));
+    h('h1', { class: 'visually-hidden', tabindex: '-1', 'data-keyboard-focus': '' }, t('nav.myComputers')), count, body));
 }
 
 

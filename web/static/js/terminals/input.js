@@ -3,6 +3,7 @@ import { Keyboard, terminalKeyboardSink } from '../views/session/keyboard.js';
 import { OnscreenKeyboard } from '../views/session/onscreen-keyboard.js';
 import { TouchTerminal } from '../ui/terminal/touch-terminal.js';
 import { installPathLinks } from './path-links.js';
+import { toast } from '../ui/toast.js';
 import { TerminalNotices } from '../ui/terminal/terminal-notices.js';
 import { TerminalSearch } from '../ui/terminal/terminal-search.js';
 
@@ -22,7 +23,7 @@ export function terminalInput({ root, source, files, links, orientation, workspa
   const content = () => ({ keyboardSurface: touch() && pane?.screen, keyboardInput: target(), searchFocused: target()?.searchFocused });
   const osk = new OnscreenKeyboard({ stage, stack, root: () => root, deviceId: 'terminals',
     mac: () => pane?.terminal.link.device.os === 'macos', keyboard: () => keyboard, content,
-    blocked, ready: () => !blocked(), note: files.notify, transfers: () => access()?.transfers, layout, layoutOrientation: orientation,
+    blocked, ready: () => !blocked(), note: toast, transfers: () => access()?.transfers, layout, layoutOrientation: orientation,
     placeSurface: ({ stage, bottom }) => {
       if (!portrait() && !osk.expanded && !osk.compose.opened) bottom = stage.bottom;
       root.style.setProperty('--tool-keyboard-room', Math.max(0, stage.bottom - bottom) + 'px');
@@ -118,7 +119,7 @@ export function terminalInput({ root, source, files, links, orientation, workspa
         canUsePaths: () => terminal.attached && link.channel?.allowed && !!row(),
         usePath: (action, path) => files.usePath(row(), action, path),
         linkChoices: (url) => links.choices(url, row()),
-        note: files.notify, saveFont: (size) => workspace().setSize(size),
+        note: toast, saveFont: (size) => workspace().setSize(size),
         scrolled: () => view.notices.updateEarlier(), wrote: () => view.notices.updateEarlier(),
       });
       const stack = h('div', { class: 'stack pane-terminal-notes' });

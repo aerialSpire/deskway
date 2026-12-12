@@ -1,12 +1,11 @@
-// Pieces every page shows (docs/design.md, Page structure): the title area, the way back, a notice line, a computer's
-// status and thumbnail, and the language choice.
+// Pieces every page shows (docs/design.md, Page structure): the title area, the way back, a computer's status and
+// thumbnail, and the language choice.
 import { isTypingPlace } from '../ui/focus.js';
 import { finishClient } from '../client.js';
 import { pageHeading } from '../ui/page-bar.js';
 import { frameBar, framePage } from '../frames/app/frame.js';
 import { $app } from '../page-roots.js';
 import { h } from '../dom.js';
-import { spinner, notice } from '../ui/controls.js';
 import { setLanguage, t } from '../i18n.js';
 import { CAPS, PROTOCOL_VERSION } from '../proto.js';
 import { state, backTo, render } from '../state.js';
@@ -113,7 +112,6 @@ export function translatedError() {
 }
 
 // A line of state on a page that is still being brought up to date.
-export const staleNote = (key) => notice([spinner(), h('span', { class: 'text' }, t(key))]);
 
 export function thumbPlaceholder(d) {
   if (needsComputerUpdate(d)) return 'update';

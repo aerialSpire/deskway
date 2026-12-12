@@ -8,21 +8,16 @@ import { t } from '../i18n.js';
 import { fileTransferView } from '../views/session/transfer-list.js';
 import { FilesView } from '../views/session/files-view.js';
 import { displayName, encodeName, pathText } from '../views/session/file-listing.js';
-import { Progress } from '../ui/progress.js';
+import { toast } from '../ui/toast.js';
 import { TerminalOffers } from '../views/session/terminal-offers.js';
 
 // `terminals`: { openIn(computer, path), insert(computer) } for the Files menus.
 export function terminalFiles({ source, root, layer, go, computer, showDesktop, terminals, signal, changed }) {
   const stack = h('div', { class: 'stack shell-notes' });
   root.append(stack);
-  const note = new Progress(stack);
   const views = new Map();
   let placed;
   let active, openRequest, releaseFiles, paused;
-
-  function notify(message) {
-    note.draw({ label: message, wrap: true, close: { label: t('common.close'), run: () => note.remove() } });
-  }
 
   function view(link) {
     if (views.has(link)) return views.get(link);
@@ -37,7 +32,7 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
       terminals: { openIn: (path) => terminals.openIn(link.device.id, path), insert: () => terminals.insert(link.device.id) },
       onControls: () => changed(), onPath: () => { if (entry && active === entry) layer.describe(where(entry)); } });
     entry = { link, files, transfers };
-    entry.offers = new TerminalOffers({ blocked: () => !connected(), files: () => files, device: link.device, stack, note: notify,
+    entry.offers = new TerminalOffers({ blocked: () => !connected(), files: () => files, device: link.device, stack, note: toast,
       here: () => link.device.here, numberFor: (wire) => link.channel.rows?.find(({ id }) => id === wire)?.number,
       openFiles: (path, options) => { const result = files.open(path, options); show(entry); return result; },
       visible: () => active === entry || placed === entry });
@@ -127,7 +122,7 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
   }
 
   return {
-    notify, hide, get openPanel() { return !!active; },
+    hide, get openPanel() { return !!active; },
     pause() {
       paused = true;
       for (const { link, files, transfers } of views.values()) {

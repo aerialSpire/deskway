@@ -102,9 +102,11 @@ export const spinner = () => h('span', { class: 'spinner', 'aria-hidden': 'true'
 
 export const loading = (text, cls = '') => h('div', { class: `loading ${cls}`, role: 'status' }, spinner(), text);
 
-export const emptyState = (text, { title } = {}) => h('div', { class: 'empty' },
+// What a place shows when it has nothing to show, or could not get it: a card with a title, a line, and one way on.
+export const emptyState = (text, { title, action } = {}) => h('div', { class: 'empty' },
   title ? h('h2', {}, title) : null,
-  h('p', {}, text));
+  h('p', {}, text),
+  action ? h('button', { class: 'btn primary', type: 'button', onclick: action.run }, action.label) : null);
 
 // A row of a .list (design.css): its icon, its name, the line under it and its end. With
 // `onclick` the whole row is a button, with a forward icon when no end is supplied. Use null for no icon.

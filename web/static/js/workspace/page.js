@@ -43,6 +43,7 @@ import { terminalSettings } from '../terminals/settings.js';
 import { terminalInput } from '../terminals/input.js';
 import { portraitPages } from '../terminals/portrait/page.js';
 import { titleArea } from '../ui/page-bar.js';
+import { toast } from '../ui/toast.js';
 import { viewFrame } from './view-frame.js';
 
 let mounted;
@@ -142,7 +143,7 @@ function workspacePage({ account, source, move }) {
   const files = terminalFiles({ source, root, signal, layer, go: (next) => go(next), computer: getComputer, showDesktop: (id) => desktopInLayer(id),
     terminals: { openIn: (id, dir) => openTerminalIn(id, dir), insert: (id) => pathTarget(id) },
     changed: () => { portrait.refresh(); tools[place.tool]?.refresh(); } });
-  const links = terminalLinks({ root, source, showDesktop: (computer) => desktopInLayer(computer), note: (text) => files.notify(text) });
+  const links = terminalLinks({ root, source, showDesktop: (computer) => desktopInLayer(computer), note: (text) => toast(text) });
   // The terminal a press in a pane was in.
   const paneRow = (event) => source.rows.find(({ id }) => id === event?.target?.closest?.('.pane')?.dataset.paneId);
   const input = terminalInput({ root, source, files, links, orientation: toolLayout, workspace: () => workspace, signal });
@@ -165,7 +166,7 @@ function workspacePage({ account, source, move }) {
   // The bars are placed once all of them exist (placeConnection).
   let barsBuilt = false;
   const portrait = portraitPages({ root, source, files, getWorkspace: () => workspace,
-    input, isPortrait, covered: () => place.tool !== 'terminal' || !!layer.view, tell: (text) => files.notify(text), barChanged: () => { if (barsBuilt) { drawPortrait(); placeConnection(); } }, folded, save, close: leaveForHome, rowActions: { view: viewItems, end: endItem }, rename, signal });
+    input, isPortrait, covered: () => place.tool !== 'terminal' || !!layer.view, tell: (text) => toast(text), barChanged: () => { if (barsBuilt) { drawPortrait(); placeConnection(); } }, folded, save, close: leaveForHome, rowActions: { view: viewItems, end: endItem }, rename, signal });
   input.button.classList.add('terminal-tool-keyboard');
   const toolMiddle = h('div', { class: 'tool-middle' }), toolActions = h('div', { class: 'tool-actions' });
   const connection = connectionStatus({ link: (id) => source.link(id), signal });
@@ -227,7 +228,7 @@ function workspacePage({ account, source, move }) {
   barSize.observe(sidebar);
 
   const isReady = (row) => !!row && !row.away && getComputer(row.computer)?.status.state === 'ready';
-  const note = (key) => files.notify(t(key));
+  const note = (key) => toast(t(key));
 
   function rename(row) {
     if (isReady(row)) nameDialog(t('terminal.rename_pane'), t('terminal.rename_pane'), terminalTitle(row),
@@ -408,7 +409,7 @@ function workspacePage({ account, source, move }) {
     const sight = terminalInSight(computer);
     return sight && { label: t('files.insertPath', { terminal: sight.name }), run: (path) => {
       sight.pane.term.paste(typedPath(path));
-      files.notify(t('files.pathInserted', { terminal: sight.name }));
+      toast(t('files.pathInserted', { terminal: sight.name }));
     } };
   }
 
@@ -435,7 +436,7 @@ function workspacePage({ account, source, move }) {
       const downloads = places.find(({ kind }) => kind === 'downloads');
       if (!downloads) throw new Error();
       await view.uploadInto(downloads.path, dropped);
-    } catch { files.notify(t('files.disconnected')); }
+    } catch { toast(t('files.disconnected')); }
   }
 
   // A computer's desktop in the layer: the desktop tool lends its desk, and takes it again when it is shown.
