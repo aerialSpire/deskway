@@ -34,7 +34,7 @@ export function statusDot(status, active) {
 // A list keeps one line for a signal or the words that stand in its place.
 export function rowState(computer) {
   const { status } = computer;
-  const text = latencyText(status) || computerState(status, computer);
+  const text = status.state === 'ready' ? signalDescription(status) : computerState(status, computer);
   const key = [status.state, text, status.bars, status.stale, status.kept].join(' ');
   const brief = status.state === 'blocked' && !['old', 'auth'].includes(status.reason)
     ? t(status.reason === 'permissions' ? 'status.permissions' : 'status.blocked')
@@ -83,6 +83,11 @@ function latencyText({ rtt }) {
   return rtt === undefined ? '' : t(rtt ? 'vitals.ms' : 'vitals.subMs', { rtt });
 }
 
+function signalDescription(status) {
+  return [latencyText(status), status.stale && t('status.latencyStale'), status.kept && t('workspace.keepConnected')]
+    .filter(Boolean).join(' · ') || t('route.connected');
+}
+
 // How the round trip looks: all four bars green, two or three yellow, one red (proto LATENCY_BARS_MS sets the bars).
 const signalTone = ({ bars }) => bars === undefined || bars >= 4 ? 'good' : bars >= 2 ? 'fair' : 'poor';
 
@@ -100,8 +105,7 @@ export const setLivePanel = (open) => { livePanel = open; };
 // beside it: live, the live connection panel; otherwise the round trip last known, in a tip.
 export function latency(status, computer, previous) {
   if (status.state !== 'ready' || (!status.stale && status.rtt === undefined && !status.kept)) return null;
-  const said = [latencyText(status) || null, status.stale && t('status.latencyStale'), status.kept && t('workspace.keepConnected')]
-    .filter(Boolean).join(' · ') || t('route.connected');
+  const said = signalDescription(status);
   const press = (event) => {
     event.preventDefault();
     event.stopPropagation();

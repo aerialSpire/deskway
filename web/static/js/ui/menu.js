@@ -3,7 +3,7 @@
 // (`heading`); many choices open a choice dialog from one item (choice-dialog.js).
 import { h, svg, visibleArea } from '../core/dom.js';
 import { ICONS } from './controls.js';
-import { moveChild } from './dom-update.js';
+import { moveChild, syncChildren } from './dom-update.js';
 
 export const menuSeparator = () => h('div', { class: 'menu-sep' });
 
@@ -50,8 +50,24 @@ export function dropdown(key, button, items, {
     role: 'menu', hidden: true, popover: topLayer ? 'manual' : null });
   const wrap = button ? h('div', { class: 'dropdown' }, button, menu) : menu;
   // An item closes its menu, then does what it does (or says why it cannot).
-  const entry = (label, run, options = {}) => menuItem(label, () => { close(); run(); },
-    { ...options, keyboard, why: options.why && (() => { close(); options.why(); }) });
+  // Keep unchanged choices mounted through a refresh. A second control beside the
+  // choice gets its own slot, outside the button, and updates independently.
+  let rows = new Map(), nextRows;
+  const entry = (label, run, { key = label, side, ...options } = {}) => {
+    const row = nextRows.has(key) ? {} : rows.get(key) ?? {};
+    nextRows.set(key, row);
+    row.run = run;
+    row.why = options.why;
+    const choice = menuItem(label, () => { close(); row.run(); },
+      { ...options, keyboard, why: options.why && (() => { close(); row.why(); }) });
+    if (!choice.isEqualNode(row.choice ?? null)) row.choice = choice;
+    if (!side) return row.choice;
+    row.slot ??= h('small', { class: 'menu-hint' });
+    row.el ??= h('div', { class: 'menu-choice' });
+    side(row.slot);
+    syncChildren(row.el, [row.choice, row.slot]);
+    return row.el;
+  };
   // A few related choices under a small heading, in the menu itself.
   const heading = (label, choices) => [h('div', { class: 'menu-label' }, label), ...choices(entry)];
 
@@ -129,9 +145,11 @@ export function dropdown(key, button, items, {
   // A line only between choices: none first, last or twice, whatever a menu's parts left out (a group's actions in a
   // view without groups).
   function build() {
+    nextRows = new Map();
     const drawn = items(entry, heading, menuSeparator).flat().filter(Boolean);
+    rows = nextRows;
     const line = (node) => node.classList?.contains('menu-sep');
-    menu.replaceChildren(...drawn.filter((node, i) => !line(node)
+    syncChildren(menu, drawn.filter((node, i) => !line(node)
       || (drawn.slice(0, i).some((before) => !line(before)) && drawn.slice(i + 1).some((after) => !line(after)) && !line(drawn[i + 1]))));
     const choices = [...menu.querySelectorAll(':scope > .menu-item, :scope > * > .menu-item')];
     const icons = choices.some((choice) => choice.querySelector(':scope > .menu-item-icon'));

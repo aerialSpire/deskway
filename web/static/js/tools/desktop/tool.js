@@ -31,7 +31,7 @@ export function desktopTool({ source, area, root, go, changed, problem: linkProb
     h('section', { 'data-computer': d.id, 'data-off': off ? '' : null },
       h('h3', { class: 'tool-page-heading' }, svg(computerIcon(d)), h('bdi', {}, d.name), status),
       h('div', { class: 'screens' }, screens.length ? screens.map((screen, i) => screenCard(d, screen, i, screens.length === 1))
-        : h('div', { class: 'card' }, h('div', { class: 'thumb' }, thumbFor(d, placeholder === 'update' ? 'thumb.none' : placeholder))))));
+        : h('div', { class: 'card' }, h('div', { class: 'thumb' }, thumbFor(d, placeholder))))));
 
   function drawWall() {
     screensFor(source.computers.filter(({ id }) => filter.shows(id)).map(host => {

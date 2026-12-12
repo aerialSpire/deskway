@@ -74,7 +74,11 @@ test('computer states and workspace controls in both layouts, themes and windows
           labelComputerTag(tag, computer);
           if (key && !tag.title.includes(t(key))) failures.push(['tag', key, tag.title]);
           const places = { heading: document.querySelector('${selector}'), card: statusLine(computer, () => {}),
-            detail: statusLine(computer), choice: computerItem((name, run, options) => options.hint, computer) };
+            detail: statusLine(computer), choice: computerItem((name, run, options) => {
+              const slot = document.createElement('small');
+              options.side(slot);
+              return slot;
+            }, computer) };
           for (const [place, el] of Object.entries(places)) {
             if (key ? !el?.textContent.includes(t(key)) && el?.querySelector('[data-tip]')?.dataset.tip !== t(key) : !el?.querySelector('.lat[role="button"]'))
               failures.push([place, key || status, el?.textContent]);
@@ -465,5 +469,99 @@ test('upload reports a disconnect while choosing files and allows another attemp
     await upload(3);
     await page.eval('choose(true)');
     await page.until('transfers.jobs.length === 1', 'retry queues the file');
+  }
+});
+
+for (const filter of [true, false]) test('a signal press survives a reading in the ' + (filter ? 'filter' : 'sidebar'), async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  for (const phone of filter ? [false, true] : [false]) {
+    await page.metrics(phone ? 360 : 1280, 844, phone, 1);
+    await loadTerminalTool('en', { portrait: phone });
+    await page.eval(`import('/js/session/computers.js').then(({ pageComputers }) => {
+      window.link = pageComputers.link('first');
+      link.readStatus = () => link.status;
+      link.setStatus({ state: 'ready', rtt: 12, bars: 4 });
+    })`);
+    if (filter) await clickSteady(page, phone ? "document.querySelector('.workspace-heading .heading-end .dropdown > button')"
+      : "document.querySelector('.side-filter-button')", phone ? tap : click);
+    const root = filter ? '.menu:popover-open' : '.side-row[data-computer=first]';
+    await page.eval(`window.signal = document.querySelector('${root} .lat'); signal.focus()`);
+    if (filter) {
+      await page.eval(`window.choice = signal.closest('.menu-choice').querySelector('.menu-item');
+        choice.focus(); link.setStatus({ state: 'ready', rtt: 16, bars: 4 })`);
+      assert.ok(await page.eval('choice === document.activeElement && choice.isConnected'));
+      const keyboard = keyboardOf(page);
+      for (const down of [true, false]) await keyboard.press('Tab', down);
+      assert.ok(await page.eval("signal === document.activeElement && !choice.contains(signal)"));
+      await page.eval("link.setStatus({ state: 'ready', rtt: 12, bars: 4 })");
+    }
+    await settle(page);
+    const [x, y] = await centre(page, root + ' .lat .signal');
+    const point = type => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
+    if (phone) await touch(page, 'touchStart', [[x, y]]);
+    else await point('mousePressed');
+    await page.eval(filter ? "link.setStatus({ state: 'ready', rtt: 37, bars: 4 })" : "link.setStatus({ state: 'ready', kept: true })");
+    if (phone) await touch(page, 'touchEnd', []);
+    else await point('mouseReleased');
+    assert.ok(await page.eval('signal.isConnected && signal === document.activeElement'), 'signal keeps focus');
+    await page.until(visible('.connection-panel .connection-details'), 'panel for Workstation', 3000);
+    assert.ok(await page.eval("signal.ariaExpanded === 'true' && !signal.closest('button')"));
+    await capture(page, 'press-' + (filter ? phone ? 'phone' : 'wide' : 'kept'));
+    await page.eval("link.setStatus({ state: 'idle' })");
+    await page.until("!document.querySelector('.connection-panel')", 'ending Workstation closes its own panel', 3000);
+  }
+});
+
+test('terminal tags describe each ready reading', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  for (const lang of ['en', 'zh-Hans', 'zh-Hant']) {
+    await loadTerminalTool(lang);
+    await page.eval(`import('/js/session/computers.js').then(({ pageComputers }) => {
+      window.link = pageComputers.link('first');
+      link.readStatus = () => link.status;
+    })`);
+    const labels = new Set();
+    for (const variant of [{}, { stale: true }, { kept: true }, { rtt: 12, bars: 4 }, { kept: true, rtt: 12, bars: 4 }]) {
+      await page.eval(`link.setStatus({ state: 'ready', ...${JSON.stringify(variant)} })`);
+      await settle(page);
+      const [signal, tab, pane] = await page.eval(`import('/js/core/i18n.js').then(({ t }) => [
+        document.querySelector('.side-row[data-computer=first] .lat')?.ariaLabel ?? t('route.connected'),
+        document.querySelector('.tab[aria-selected=true]').getAttribute('aria-description'),
+        document.querySelector('.pane.focused .pane-computer').title])`);
+      assert.deepEqual([tab, pane], Array(2).fill('Workstation · ' + signal));
+      labels.add(tab);
+    }
+    assert.equal(labels.size, 5);
+    await capture(page, 'tags-' + lang);
+  }
+});
+
+test('an update is named once beside each preview', async t => {
+  const { page, loadControllerWindows, loadTerminalTool } = await launch(t);
+  for (const lang of ['en', 'zh-Hans', 'zh-Hant']) {
+    await page.metrics(360, 844, true, 1);
+    const check = async (view, selector) => {
+      await page.until(visible(selector), view);
+      await settle(page);
+      await capture(page, 'update-' + view + '-' + lang);
+      assert.deepEqual(await page.eval(`import('/js/core/i18n.js').then(({ t }) => {
+        const text = document.querySelector('${selector}').innerText;
+        return ['update.required', 'thumb.none'].map(key => text.split(t(key)).length - 1);
+      })`), [1, 1], view);
+    };
+    await loadTerminalTool(lang, { portrait: true });
+    await page.eval("import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'tool', tool: 'desktop' }))");
+    await check('wall', '.screen-wall [data-computer=old]');
+    await page.eval("history.replaceState(null, '', '/')");
+    await loadControllerWindows();
+    await page.eval(`import('/js/core/i18n.js').then(m => m.setLanguage('${lang}'))`);
+    await page.eval(`import('/js/frames/app/state.js').then(({ state, setDevices, setView }) => {
+      setDevices(state.devices.map((d, i) => i ? d : { ...d, version: d.version - 1, caps: [] }));
+      setView('list');
+    })`);
+    await check('home', '.card');
+    await clickSteady(page, "document.querySelector('.card-open')", tap);
+    await check('detail', '[data-page=detail]');
   }
 });

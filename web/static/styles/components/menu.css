@@ -25,6 +25,9 @@
 .menu-item-icon { display: grid; place-items: center; width: var(--s4); height: var(--s4); color: var(--quiet); }
 .menu-item-icon > :is(svg, img) { width: var(--s4); height: var(--s4); }
 .menu-item-label { min-width: 0; }
+.menu-choice { display: flex; align-items: center; padding-inline-end: var(--s3); }
+.menu-choice > .menu-item { flex: 1; min-width: 0; }
+.menu-choice > .menu-hint { max-width: 55%; }
 .menu-item-hint { justify-self: end; color: var(--quiet); font-size: var(--fs-caption); white-space: nowrap; }
 .menu-item > svg:last-child:not(.menu-item-icon *) { width: var(--s4); height: var(--s4); color: var(--accent); }
 :where(:root:not([data-touch])) .menu-item:enabled:hover { background: var(--hover); }

@@ -112,8 +112,6 @@ export function translatedError() {
   return { el, say, translate };
 }
 
-// A line of state on a page that is still being brought up to date.
-
 export function thumbPlaceholder(d) {
   if (needsComputerUpdate(d)) return 'update';
   if (!d.online) return 'thumb.none';
@@ -124,7 +122,7 @@ export function thumbPlaceholder(d) {
 export function thumbFor(d, placeholder = thumbPlaceholder(d)) {
   const inner = h('div', { class: 'thumb-inner' });
   if (placeholder) {
-    inner.append(t(placeholder === 'update' ? 'update.required' : placeholder));
+    inner.append(t(placeholder === 'update' ? 'thumb.none' : placeholder));
     return inner;
   }
   const src = state.thumbs[d.id];

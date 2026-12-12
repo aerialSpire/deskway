@@ -1,7 +1,7 @@
 import { h, svg } from '../../core/dom.js';
 import { computerIcon } from '../controls.js';
 import { t } from '../../core/i18n.js';
-import { rowState } from '../computer-status.js';
+import { rowState, updateState } from '../computer-status.js';
 
 export const computerTag = () => h('span', { class: 'tag terminal-shell-tag pane-computer' });
 export const computerHint = computer => computer ? [computer.name, rowState(computer).text].join(' · ') : '';
@@ -18,5 +18,5 @@ export function labelComputerTag(tag, computer) {
 export const allComputersItem = (item, checked, run) => item(t('terminal.allComputers'), run, { leading: svg(computerIcon()), checked });
 export function computerItem(item, computer, checked, run) {
   return item(computer.name, run, { leading: svg(computerIcon(computer)), checked,
-    hint: h('small', { class: 'menu-hint' }, rowState(computer).node()) });
+    key: computer.id, side: slot => updateState(slot, rowState(computer)) });
 }
