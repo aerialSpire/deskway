@@ -28,7 +28,7 @@ export function screenshot(label, capture, send) {
     } }]);
     const confirm = overlay.querySelector('.dialog-actions .primary');
     const point = event => {
-      const box = frame.getBoundingClientRect();
+      const box = start?.box ?? frame.getBoundingClientRect();
       const pixel = (distance, size, pixels) => Math.round(Math.min(1, Math.max(0, distance / size)) * pixels);
       return { x: pixel(event.clientX - box.left, box.width, frame.width),
         y: pixel(event.clientY - box.top, box.height, frame.height) };
@@ -46,7 +46,7 @@ export function screenshot(label, capture, send) {
     frame.onpointerdown = event => {
       if (start || event.button !== 0) return;
       frame.setPointerCapture(event.pointerId);
-      start = { ...point(event), id: event.pointerId };
+      start = { ...point(event), id: event.pointerId, box: frame.getBoundingClientRect() };
       confirm.disabled = true;
       draw(event);
     };

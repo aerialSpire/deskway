@@ -158,6 +158,7 @@ export function dropdown(key, button, items, {
     if (button) {
       resize = new ResizeObserver(() => place());
       resize.observe(button);
+      if (floating) resize.observe(menu);
       if (verticalAnchor) resize.observe(verticalAnchor);
     }
     redraw = new MutationObserver(() => {

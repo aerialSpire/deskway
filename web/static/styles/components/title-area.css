@@ -13,8 +13,8 @@
   box-shadow: var(--shadow-ground-band); clip-path: inset(0 -100vmax); }
 [data-window="caption"] .page > .heading { top: 0; }
 .heading-row { display: flex; align-items: baseline; gap: var(--s4); }
-.heading { --heading-size: var(--fs-display); }
-.heading h1 { min-height: calc(var(--heading-size) * var(--lh-title)); min-width: 0; display: flex; align-items: baseline; font-size: var(--heading-size); line-height: var(--lh-title); letter-spacing: -.01em; }
+.heading { --fs-heading: var(--fs-display); }
+.heading h1 { min-height: calc(var(--fs-heading) * var(--lh-title)); min-width: 0; display: flex; align-items: baseline; font-size: var(--fs-heading); line-height: var(--lh-title); letter-spacing: -.01em; }
 /* One line (docs/design.md, Words): a name too long ends in …; the way back before it stays whole. */
 .heading .title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .heading-end { flex: none; margin-left: auto; align-self: center; }
@@ -36,11 +36,11 @@
 .heading-toggle[aria-expanded="false"] > svg { transform: rotate(-90deg); }
 :where(:root:not([data-touch])) .heading-toggle:hover { color: var(--text); }
 @media (orientation: landscape) and (max-height: 500px) {
-  .heading { --heading-size: var(--fs-title); }
+  .heading { --fs-heading: var(--fs-title); }
 }
 /* Portrait: the title two points under landscape's, close under the app bar; its actions and the way back are a
    finger's size (a mouse's where a mouse is the pointer). */
-[data-layout="portrait"] .heading { --heading-size: var(--fs-display-portrait); }
+[data-layout="portrait"] .heading { --fs-heading: var(--fs-display-portrait); }
 /* The title area's actions, on every page and tool alike (ui/page-bar.js headingAction): a mouse's size, a finger's
    where touch is used, the icon to match; the connection mark gets the same room to press. */
 /* The last icon's edge stands on the content's edge, under which the cards end: the row reaches past it by the room

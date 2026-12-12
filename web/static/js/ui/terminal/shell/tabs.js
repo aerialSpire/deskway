@@ -20,7 +20,7 @@ export function alignTabs(rail, sidebar, joined = true) {
   else rail.style.removeProperty('--sidebar-tab-offset');
 }
 
-export function terminalTabs({ signal, root, displayTitle, numberOf = terminalNumber, selectBeforeClose, layout, focusedId, describe, cards, canCloseTab, actionTitle, select, closeTab,
+export function terminalTabs({ signal, root, displayTitle, tabDescription, numberOf = terminalNumber, selectBeforeClose, layout, focusedId, describe, cards, canCloseTab, actionTitle, select, closeTab,
   selectGroupTerminal, hidden, canDrag, hitRegions, dropTab }) {
   const tabElements = new Map();
   const tabStrip = $('tabs');
@@ -111,6 +111,7 @@ export function terminalTabs({ signal, root, displayTitle, numberOf = terminalNu
       }
       view.display.update(leaves(tab.tree), tab.focus);
       setAttr(view.el, 'aria-selected', active);
+      setAttr(view.el, 'aria-description', tabDescription?.(describe(tab.focus)));
       setAttr(view.close, 'aria-label', t('terminal.close_tab'));
       view.close.classList.toggle('on-dark', active && !displayTitle?.(describe(tab.focus)));
       return view.el;

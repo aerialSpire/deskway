@@ -65,7 +65,7 @@ export function shellWorkspace({ source, env }) {
     drag: (event, id) => drag.startSidebar(event, id),
   });
   const tabs = terminalTabs({
-    signal, root, displayTitle: env.tabTitle, numberOf: env.tabNumber, selectBeforeClose: !env.releaseOnClose, layout: currentLayout, focusedId: () => focused()?.id, describe, cards, canCloseTab, actionTitle, select, closeTab,
+    signal, root, displayTitle: env.tabTitle, tabDescription: env.tabDescription, numberOf: env.tabNumber, selectBeforeClose: !env.releaseOnClose, layout: currentLayout, focusedId: () => focused()?.id, describe, cards, canCloseTab, actionTitle, select, closeTab,
     selectGroupTerminal, hidden: (tab) => zoom.hidden(tab), canDrag: () => !drag.current, hitRegions, dropTab,
   });
   const preview = tabs.preview;

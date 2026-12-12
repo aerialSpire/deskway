@@ -9,7 +9,7 @@ test('browser refusals explain the failure instead of announcing success', { tim
   for (const portrait of [false, true]) for (const overlay of [false, true]) for (const theme of ['light', 'dark']) {
     const clear = await emulateTitleBar(page, { overlay });
     await page.metrics(portrait ? 390 : 1280, 844, portrait, 1);
-    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
     await loadControllerWindows();
     if (overlay) await insets(page, { x: 0, right: 138, height: 40 });
     await page.eval(`(async () => {
@@ -50,7 +50,7 @@ test('browser refusals explain the failure instead of announcing success', { tim
     const press = async () => (portrait ? tap : click)(page, await centre(page, '.overlay:not(.dialog-leaving) .dialog-actions .primary'));
     await press();
     await page.until("!!document.querySelector('.shot-preview')", 'crop preview');
-    await page.eval('new Promise(resolve => setTimeout(resolve, 300))');
+    await page.eval("document.fonts.ready.then(() => new Promise(requestAnimationFrame))");
     const [x, y] = await centre(page, '.shot-preview canvas');
     await swipe(page, [x - 60, y - 40], [12, 8], 10);
     await page.until("!!document.querySelector('.dialog:has(.shot-preview) .primary:enabled')", 'selection complete');

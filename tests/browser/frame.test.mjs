@@ -294,6 +294,11 @@ test("the bar's menus open beside their buttons", { timeout: 90000 }, async (t) 
       const press = () => centre(page, button).then(at => (portrait ? tap : click)(page, at));
       await press();
       await page.until(visible(button + ' + .menu:popover-open'), button + ' opens');
+      // A late font can change the popover width without moving its button.
+      await page.eval(`(() => {
+        const menu = document.querySelector('.menu:popover-open');
+        menu.style.width = (menu.offsetWidth + 12) + 'px';
+      })()`);
       await settle();
       const [gap, inside] = await page.eval(`(() => {
         const b = document.querySelector(${lit(button)}).getBoundingClientRect();
@@ -302,6 +307,8 @@ test("the bar's menus open beside their buttons", { timeout: 90000 }, async (t) 
           Math.abs(m.right - b.right) <= 1 && m.bottom <= innerHeight];
       })()`);
       assert.ok(gap >= 0 && gap <= 8 && inside, button + ' gap ' + gap);
+      await page.eval("document.querySelector('.menu:popover-open').style.removeProperty('width')");
+      await settle();
       await capture(page, [button.slice(1), portrait ? 'portrait' : 'landscape', overlay ? 'caption' : 'page', theme].join('-'));
       await press();
       await page.until("!document.querySelector('.menu:popover-open')", button + ' closes');

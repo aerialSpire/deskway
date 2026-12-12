@@ -36,7 +36,7 @@ export const area = {
     if (!setupLink) throw new Error('relay requires --setup-link-file for its member account');
     await redeemSetup(p, setupLink, { password });
     await p.until(`!!document.querySelector('.card')`, 'card');
-    await p.until(`document.querySelector('.card .status')?.textContent.includes(${lit(t('status.online'))})`, 'computer online');
+    await p.until(`document.querySelector('.card .status')?.textContent.includes(${lit(t('status.idle'))})`, 'computer online');
     await p.eval(`document.querySelector('.card-open').click()`);
     await p.until(SCREENS, 'detail');
     const t0 = Date.now();

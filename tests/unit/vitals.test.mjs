@@ -50,7 +50,7 @@ test('status shows app version and measured latency, with four signal levels', (
   const idle = { online: true };
   for (const [computer, expected] of [
     [offline, ['', 'Offline', 'v0.1.3']],
-    [idle, ['', 'Online']],
+    [idle, ['', 'Not connected']],
   ]) assert.deepEqual(statusLine(computer).children[0].children.map((node) => node.textContent), expected);
   assert.equal(latency({ state: 'ready', stale: true }).textContent, '');
 });

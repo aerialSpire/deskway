@@ -470,3 +470,5 @@ the on-screen keyboard's key sizes (which follow a real keyboard's proportions),
 pointer, the drawn icon of the clipboard ball, dialogs and menus over a terminal pane (an outlined
 shadow on the dark pane), and the mirrored hover of the Windows maximize button (Snap Layouts take
 the pointer from the page).
+
+Open menus follow changes in their own width as well as the size of the button. A late font load keeps the menu beside its button. Terminal tabs describe the focused computer and its state to assistive technology. Pane tags show the same description on hover.

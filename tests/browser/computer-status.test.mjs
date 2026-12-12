@@ -26,6 +26,7 @@ test('computer states and workspace controls in both layouts, themes and windows
       await page.eval('document.fonts.ready.then(() => true)');
       if (tool === 'terminal' && !portrait) {
         await page.until(visible('.pane.focused .pane-title'), 'pane title');
+        assert.ok(await page.eval("!!document.querySelector('.tab[aria-selected=true]')?.getAttribute('aria-description')?.includes(' · ')"), mode);
         const offsets = await page.eval(`(() => {
           const label = document.querySelector('.pane.focused .pane-label');
           const middle = el => { const box = el.getBoundingClientRect(); return box.top + box.height / 2; };

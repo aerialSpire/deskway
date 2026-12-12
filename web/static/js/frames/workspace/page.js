@@ -36,7 +36,7 @@ import { linkProblem } from './notice.js';
 import { recentFolders } from '../../models/recent-folders.js';
 import { pageComputers } from '../../session/computers.js';
 import { firstLayout, sidebarScope, terminalTargets } from '../../tools/terminal/layout.js';
-import { computerTag, labelComputerTag } from '../../ui/terminal/picker.js';
+import { computerHint, computerTag, labelComputerTag } from '../../ui/terminal/picker.js';
 import { computerItems } from '../../pages/computer.js';
 import { terminalFiles } from '../../tools/files/files.js';
 import { terminalSettings } from '../../tools/terminal/settings.js';
@@ -313,6 +313,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     },
     canOpen,
     canFocus: () => !root.querySelector('.menu:not([hidden]), .workspace-access:not([hidden]) :focus'),
+    tabDescription: row => computerHint(getComputer(row.computer)),
     tabTitle: (row) => windowControlsOverlay.matches ? null : {
       name: terminalTitle(row),
       folder: row.cwd?.split(/[/\\]/).filter(Boolean).at(-1),
