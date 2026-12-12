@@ -66,7 +66,7 @@ export function stickTitle() {
   if (!heading) return;
   const page = heading.closest('.page');
   const scroller = page ? (page.scrollHeight > page.clientHeight && getComputedStyle(page).overflowY !== 'visible' ? page : document.scrollingElement)
-    : [...heading.parentElement.querySelectorAll('.view-set, .terminal-portrait-scroll')].find((el) => el.getClientRects().length);
+    : [...heading.parentElement.querySelectorAll('.view-set, .terminal-portrait-scroll, .drives-table')].find((el) => el.getClientRects().length);
   const room = page ? parseFloat(getComputedStyle(heading).marginTop) : 0;
   // Stuck once past the room above the title, back only at the very top: between the two it stays as it is, so the
   // title's own change of size (or a finger's bounce) never moves it back and forth.

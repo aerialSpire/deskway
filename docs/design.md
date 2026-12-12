@@ -174,8 +174,7 @@ computer goes offline.
 
 Every page and the workspace hang from one frame (`frames/app/frame.js`): the app bar above (Components), made once,
 then the page. A page draws its title area (`pageHead()` in `pages/common.js`, built on `titleArea()`) and its content in
-order on the page ground; the four tools draw their lists under the same title area in portrait. The home page shows a
-quiet computer count in place of a title. Content sits directly on the page, with cards for individual items or related
+order on the page ground; the four tools draw their lists under the same title area in portrait. The home page keeps its computer count in the sticky title area. The title shrinks inside a fixed line as content scrolls. Content sits directly on the page, with cards for individual items or related
 controls. List and settings pages (**My devices**, **Account**, **Members**, **Relays**, **Settings**) use the page's full
 content width, and their rows are `.list` cards. A list with nothing in it shows its state card where it would start.
 

@@ -22,7 +22,7 @@ export function renderList() {
   // The app bar's AI tool marks a program waiting to be handled, here as in the workspace.
   frameBar().update({ waiting: !!pageComputers?.rows.some((row) => !row.away && terminalStatus(row) === 'waiting') });
   const online = state.devices.filter((d) => d.online).length;
-  const count = state.devices.length ? h('div', { class: 'home-count' }, t('list.count', { online, total: state.devices.length })) : null;
+  const count = state.devices.length ? h('div', { class: 'heading home-count' }, t('list.count', { online, total: state.devices.length })) : null;
   const body = !state.devicesLoaded
     ? waitingCard(state.socketDown ? t('list.connecting') : t('list.loading'))
     : state.devices.length

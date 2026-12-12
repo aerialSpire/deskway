@@ -13,7 +13,8 @@
   box-shadow: var(--shadow-ground-band); clip-path: inset(0 -100vmax); }
 [data-window="caption"] .page > .heading { top: 0; }
 .heading-row { display: flex; align-items: baseline; gap: var(--s4); }
-.heading h1 { min-width: 0; display: flex; align-items: baseline; font-size: var(--fs-display); line-height: var(--lh-title); letter-spacing: -.01em; }
+.heading { --heading-size: var(--fs-display); }
+.heading h1 { min-height: calc(var(--heading-size) * var(--lh-title)); min-width: 0; display: flex; align-items: baseline; font-size: var(--heading-size); line-height: var(--lh-title); letter-spacing: -.01em; }
 /* One line (docs/design.md, Words): a name too long ends in …; the way back before it stays whole. */
 .heading .title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .heading-end { flex: none; margin-left: auto; align-self: center; }
@@ -35,11 +36,11 @@
 .heading-toggle[aria-expanded="false"] > svg { transform: rotate(-90deg); }
 :where(:root:not([data-touch])) .heading-toggle:hover { color: var(--text); }
 @media (orientation: landscape) and (max-height: 500px) {
-  .heading h1 { font-size: var(--fs-title); }
+  .heading { --heading-size: var(--fs-title); }
 }
 /* Portrait: the title two points under landscape's, close under the app bar; its actions and the way back are a
    finger's size (a mouse's where a mouse is the pointer). */
-[data-layout="portrait"] .heading h1 { font-size: var(--fs-display-portrait); }
+[data-layout="portrait"] .heading { --heading-size: var(--fs-display-portrait); }
 /* The title area's actions, on every page and tool alike (ui/page-bar.js headingAction): a mouse's size, a finger's
    where touch is used, the icon to match; the connection mark gets the same room to press. */
 /* The last icon's edge stands on the content's edge, under which the cards end: the row reaches past it by the room
@@ -55,7 +56,7 @@
 .heading-end .connection-slot > button { min-width: var(--heading-action); min-height: var(--heading-action); }
 .heading-end [data-filtered] { --btn-text: var(--accent); color: var(--accent); }
 /* Stuck: a step smaller in every layout, so after the layouts' sizes. */
-.heading[data-stuck] { padding-bottom: var(--s2); }
+/* The title shrinks inside its original line so the scroll range stays constant. */
 .page > .heading[data-stuck] { box-shadow: var(--shadow-ground-band-line); clip-path: inset(0 -100vmax -1px); }
 .workspace-heading[data-stuck] { box-shadow: var(--shadow-line-below); }
 .heading h1 { transition: font-size var(--motion-enter) ease-out; }

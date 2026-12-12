@@ -4,13 +4,55 @@
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { capture, emulateTitleBar, insets, launch, visible } from './harness.mjs';
+import { swipe } from '../browser-input.mjs';
+import { activate, capture, emulateTitleBar, insets, launch, visible } from './harness.mjs';
 
 const lit = JSON.stringify;
 const openPage = (page, module, render, setup = '') => page.eval(`(async () => { ${setup}
   (await import('/js/pages/${module}.js'))[${lit(render)}](); })()`);
 const workspace = (page, move) => page.eval(`import('/js/frames/workspace/open.js').then(({ openWorkspace }) => openWorkspace(${lit(move)}))`);
 const settle = () => new Promise((resolve) => setTimeout(resolve, 400));
+
+test('phone drags keep the bar and title in sight', { timeout: 120000 }, async (t) => {
+  const { page, loadControllerWindows } = await launch(t);
+  await page.metrics(390, 620, true, 1);
+  for (const overlay of [false, true]) {
+    const clear = await emulateTitleBar(page, { overlay });
+    for (const name of ['list', 'detail', 'account', 'devices', 'members', 'relays', 'ai-client', 'settings', 'terminal', 'desktop', 'files', 'ai']) {
+      await page.eval("history.replaceState(null, '', '/')").catch(() => {});
+      await loadControllerWindows();
+      if (overlay) await insets(page, { x: 0, right: 138, height: 40 });
+      const tool = ['terminal', 'desktop', 'files', 'ai'].includes(name);
+      if (tool) await workspace(page, { type: 'tool', tool: name });
+      else if (name === 'settings') await page.eval("import('/js/frames/workspace/open.js').then(m => m.openSettings())");
+      else if (name !== 'list') await openPage(page, name, 'render' + name.replace(/(^|-)(.)/g, (_, prefix, ch) => ch.toUpperCase()),
+        `const { state } = await import('/js/frames/app/state.js'); state.me.admin = true; state.view = '${name}'; state.deviceId = state.devices[0].id;`);
+      await settle();
+      await page.eval(`(() => {
+        const el = [...document.querySelectorAll('#app > .page, .terminal-portrait-scroll, .view-set, .drives-table')].find(e => e.offsetHeight);
+        el.append(Object.assign(document.createElement('div'), { style: 'height:1800px;flex:none' }));
+        window.scrollProbe = getComputedStyle(el).overflowY === 'auto' ? el : document.scrollingElement;
+      })()`);
+      if (name === 'terminal') {
+        const bounds = () => page.eval("['.workspace-heading', '.terminal-portrait-home'].map(s => document.querySelector(s).getBoundingClientRect().toJSON())");
+        const before = await bounds();
+        await activate(page, '.workspace-heading [aria-label=Search]');
+        await page.until(visible('.terminal-portrait-home input'), 'terminal search');
+        assert.deepEqual(await bounds(), before);
+      }
+      for (let drag = 0; drag < 2; drag++) await swipe(page, [190, 540], [0, -32], 14);
+      await settle();
+      const result = await page.eval(`(() => {
+        const bar = document.querySelector('.app-bar').getBoundingClientRect();
+        const title = [...document.querySelectorAll('#app .heading')].find(e => e.offsetHeight);
+        return [scrollProbe.scrollTop > innerHeight, bar.top, Math.round(title.getBoundingClientRect().top - bar.bottom), title.hasAttribute('data-stuck')];
+      })()`);
+      await capture(page, 'drag-' + (overlay ? 'caption-' : 'page-') + name);
+      assert.deepEqual(result, [true, 0, 0, true], name + ' ' + overlay + ' ' + lit(result));
+    }
+    await clear();
+  }
+});
 
 test('the app bar is made once and stays the same element on every page and tool', { timeout: 90000 }, async (t) => {
   const { page, loadControllerWindows } = await launch(t);
