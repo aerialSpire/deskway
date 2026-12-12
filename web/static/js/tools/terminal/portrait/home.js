@@ -138,7 +138,7 @@ export function portraitHome({ source, folded, save, select, start, rowActions, 
       if (kind !== glyph) { icon.replaceChildren(svg(glyph)); kind = glyph; }
       setText(name, host.name);
       const link = source.link(id);
-      status.replaceChildren(statusMark(host.status, host) ?? latency(host.status) ?? (state === 'failed' ? '' : text));
+      status.replaceChildren(statusMark(host.status, host) ?? latency(host.status, host.id) ?? (state === 'failed' ? '' : text));
       retry.hidden = state !== 'failed';
       setAttr(el, 'data-state', state);
       card.show(state === 'locked' ? host.status : null, state === 'locked');

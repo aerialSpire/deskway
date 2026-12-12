@@ -86,7 +86,11 @@ html:has(.shell-view) { color-scheme: light; }
 .tab-rail {
   position: relative; display: flex; flex: 0 1 auto; min-width: 0; align-self: stretch;
 }
-.tabs { display: flex; align-items: flex-end; min-width: 0; gap: var(--s1); padding-inline: var(--r-card); overflow-x: auto; scrollbar-width: none; }
+/* The tabs' end keeps room for a tab's flared corners (--tabs-end, set on the bar so + reads it too); + stands from the
+   last tab as far as one rule says. */
+.app-bar { --tabs-end: var(--r-card); }
+[data-window="page"] .app-bar { --tabs-end: 0px; }
+.tabs { display: flex; align-items: flex-end; min-width: 0; gap: var(--s1); padding-inline: var(--tabs-end); overflow-x: auto; scrollbar-width: none; }
 .tab-rail::before, .tab-rail::after {
   --depth: color-mix(in srgb, var(--depth-rim) 66%, transparent),
     color-mix(in srgb, var(--depth-edge) 46%, transparent) 8px,
@@ -104,7 +108,7 @@ html:has(.shell-view) { color-scheme: light; }
   --tab-hover-face: color-mix(in srgb, var(--frame) 45%, var(--surface));
 }
 /* What stands beside the tabs shares their middle. */
-.app-bar-start, .app-bar-picker, .app-bar-slot > #tab-picker, .app-bar-slot:has(.tab) > #add {
+.app-bar-start {
   align-self: flex-end; margin-block-end: calc((var(--current-tab-height) - var(--h-compact)) / 2);
 }
 .app-bar-brand {
@@ -114,9 +118,11 @@ html:has(.shell-view) { color-scheme: light; }
   white-space: nowrap;
 }
 .app-bar-brand > img { flex: none; width: calc(var(--h-inline-icon) + var(--s1)); height: calc(var(--h-inline-icon) + var(--s1)); }
-.app-bar-slot:has(.tab) > #add {
+.app-bar-parts:has(.tab) > #add {
+  /* + its icon a step (--s3) from the last tab, in every window: less the tabs' end room, the slot's gap and the room
+     around the icon in its button. */
   position: relative;
-  margin-inline-start: calc(-1 * var(--s1));
+  margin-inline-start: calc(var(--s3) - var(--tabs-end, 0px) - var(--s1) - (var(--h-compact) - var(--s3)) / 2);
 }
 #add::before { inset-inline-start: calc(var(--s1) / 2 - var(--r-card)); }
 .tab-rail[data-after] + #add::before { inset-inline-start: 0; }
@@ -169,8 +175,8 @@ html:has(.shell-view) { color-scheme: light; }
 }
 /* Each tile further back in the stack is a step deeper. */
 .tab-icons > .tab-icon-tile:nth-child(n + 3) { background: color-mix(in srgb, var(--tab-stack-fill) 90%, var(--depth-edge)); }
-:is(.tab-icons, .group-sidebar-row[data-single-line], .group-sidebar-chip, .shell-picker-menu) .sidebar-badge { width: 10px; height: 10px; }
-:is(.tab-icons, .group-sidebar-row[data-single-line], .group-sidebar-chip, .shell-picker-menu) .sidebar-badge :is(svg, .terminal-progress) { width: 6px; height: 6px; }
+:is(.tab-icons, .group-sidebar-row[data-single-line], .group-sidebar-chip) .sidebar-badge { width: 10px; height: 10px; }
+:is(.tab-icons, .group-sidebar-row[data-single-line], .group-sidebar-chip) .sidebar-badge :is(svg, .terminal-progress) { width: 6px; height: 6px; }
 /* A terminal keeps its width until it is fitted again: neither may take its width from that. */
 #pane-area, #panes { display: flex; flex: 1; min-width: 0; min-height: 0; }
 /* The terminals' tab view; the client's other tools show in the same frame (.view-frame, frames/workspace/view-frame.js). */
@@ -345,12 +351,6 @@ html:has(.shell-view) { color-scheme: light; }
   display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0;
 }
 #app > :has(> .terminal-workspace) { position: relative; background: var(--view-ground); }
-.app-bar-picker { position: relative; margin-inline-start: var(--s3); }
-.app-bar-picker::before {
-  content: ""; position: absolute; inset-block: var(--s2); inset-inline-start: calc(-1 * var(--s2));
-  border-inline-start: 1px solid var(--line-strong);
-}
-.app-bar-picker { min-width: 0; max-width: min(180px, 45%); }
 /* A pane's computer, then its shell: two tags alike, the computer's text the brighter one. */
 .pane-computer {
   display: inline-flex; align-items: center; gap: calc(var(--s1) / 2); max-width: 30%; margin-inline-start: auto;
@@ -367,12 +367,13 @@ html:has(.shell-view) { color-scheme: light; }
 }
 .shell-empty { margin: auto; }
 :is(#pane-area, .pane-body) > .workspace-access { padding: var(--s3); z-index: 3; background: var(--terminal-screen); }
-.app-bar :is(.app-bar-start, .app-bar-picker, #tab-picker, #add) {
+.app-bar :is(.app-bar-start, #tab-picker, #add) {
   align-self: center; margin-block-end: 0;
 }
-/* The system draws its buttons in the strip at the top. What stands away from them takes the middle of the whole bar,
-   the buttons beside them keep to theirs. */
-[data-window="caption"] .app-bar :is(.app-bar-start, .app-bar-end, .app-bar-picker, #tab-picker, #add) { margin-block-start: var(--caption-tail); }
+/* The system draws its buttons in the strip at the top. What stands away from them takes the middle of the whole bar;
+   the bar's own buttons beside them (.app-bar-end) keep to that strip, on the system buttons' middle line. */
+[data-window="caption"] .app-bar :is(.app-bar-start, #tab-picker, #add) { margin-block-start: var(--caption-tail); }
+[data-window="caption"] .app-bar-end { align-self: start; height: var(--caption-height); }
 /* Tab feet meet the workspace. */
 [data-window="caption"] .app-bar {
   --current-tab-height: calc(var(--caption-height) + var(--caption-tail));
@@ -415,7 +416,7 @@ html:has(.shell-view) { color-scheme: light; }
 [data-window="page"] .tab-close { align-self: center; margin: 0 0 0 var(--s1); }
 [data-window="page"] .tab[aria-selected="false"]:not(:focus-within) .tab-close { visibility: hidden; }
 :where(:root:not([data-touch])) [data-window="page"] .tab[aria-selected="false"]:hover .tab-close { visibility: visible; }
-[data-window="page"] .app-bar-slot:has(.tab) > #add { align-self: center; margin: 0; }
+[data-window="page"] .app-bar-parts:has(.tab) > #add { align-self: center; margin-block: 0; }
 [data-window="page"] .terminal-workspace { --workspace-top-overlap: 0px; border: 0; }
 [data-window="page"] :is(#pane-area, .view-frame) { overflow: visible; border-radius: 0; }
 [data-window="page"] :is(#pane-area, .view-frame)::after { display: none; }

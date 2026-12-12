@@ -9,6 +9,7 @@ globalThis.document = {
   createElement: (tag) => ({
     tag, children: [], attrs: {},
     setAttribute(key, value) { this.attrs[key] = value; },
+    addEventListener() {},
     append(child) { this.children.push(child); },
     replaceChildren(...children) { this.children = children; },
     get textContent() { return this.children.map((child) => child.textContent ?? child).join(''); },

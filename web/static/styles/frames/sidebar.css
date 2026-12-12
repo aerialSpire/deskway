@@ -32,6 +32,10 @@
 :where(:root:not([data-touch])) .side-row:hover > .side-actions, .side-row:focus-within > .side-actions:has(:focus-visible, [aria-expanded="true"]) { opacity: 1; pointer-events: auto; }
 :where(:root:not([data-touch])) .side-row:hover:has(.side-actions button:not([hidden])) > .side-state, .side-row:focus-within:has(.side-actions :is(:focus-visible, [aria-expanded="true"])) > .side-state { visibility: hidden; }
 :root[data-touch] .side-actions { position: static; opacity: 1; pointer-events: auto; padding-inline-end: var(--s1); }
+/* A computer reached keeps its signal under the pointer, still pressable: only its round trip gives way to the actions. */
+:where(:root:not([data-touch])) .side-row:hover:has(> .side-state .lat):has(.side-actions button:not([hidden])) > .side-state { visibility: visible; }
+:where(:root:not([data-touch])) .side-row:hover:has(> .side-state .lat) > .side-state .lat-ms { display: none; }
+:where(:root:not([data-touch])) .side-row:hover:has(> .side-state .lat) > .side-actions { position: static; }
 :root[data-touch] .side-row { height: var(--h-control); }
 .side-search { position: relative; flex: none; }
 .side-search > svg { position: absolute; inset-block: 0; inset-inline-start: var(--s2); width: var(--s4); height: 100%; color: var(--quiet); pointer-events: none; }
@@ -40,3 +44,7 @@
 .side-results-title { margin: 0 0 var(--s1); padding-inline: var(--s2); color: var(--quiet); font-size: var(--fs-caption); font-weight: 400; }
 .side-results .side-row { margin: 0; }
 .side-none { margin: 0; padding-inline: var(--s2); color: var(--quiet); font-size: var(--fs-small); }
+/* All computers' filter, always beside it (frames/workspace/sidebar.js): the accent while one computer is chosen. */
+.side-filter { flex: none; display: flex; align-items: center; padding-inline-end: var(--s1); }
+.side-filter-button[data-filtered] { --btn-text: var(--accent); color: var(--accent); }
+.sidebar-compact .side-row > .side-filter { display: none; }

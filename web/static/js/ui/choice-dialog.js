@@ -54,12 +54,15 @@ export function choiceDialog(root, { id, cancelLabel, signal }) {
     return nodes;
   }
 
-  surface.addEventListener('close', () => {
+  // A choice ends with its answer. The dialog's close event comes a moment after it closes: a choice asked again
+  // in that moment ends the last one first, and the late event, finding the dialog open again, leaves the new one be.
+  function settle() {
     resolve?.(answer);
     readRows = resolve = answer = undefined;
     views([]);
     list.replaceChildren();
-  });
+  }
+  surface.addEventListener('close', () => { if (!surface.open) settle(); });
   signal.addEventListener('abort', () => surface.close(), { once: true });
   surface.addEventListener('keydown', (event) => {
     if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
@@ -71,8 +74,9 @@ export function choiceDialog(root, { id, cancelLabel, signal }) {
     next?.focus();
   });
 
-  return { refresh, get open() { return !!readRows; }, choose({ heading, line, rows, initialFocus }) {
-    if (readRows || signal.aborted) return Promise.resolve(undefined);
+  return { refresh, get open() { return surface.open; }, choose({ heading, line, rows, initialFocus }) {
+    if (surface.open || signal.aborted) return Promise.resolve(undefined);
+    if (readRows) settle();
     title.textContent = heading;
     detail.textContent = line ?? '';
     detail.hidden = !line;

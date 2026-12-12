@@ -57,3 +57,12 @@ test('pages and tools never ask which kind of window they are in: the frames pla
     .map(([path]) => path);
   assert.deepEqual(asking, []);
 });
+
+// The app bar's middle holds the workspace's parts in one container (.app-bar-parts): a rule for one of them names that
+// container, never the slot as its parent, which matches nothing.
+test('styles reach the app bar\'s parts through their container', async () => {
+  const { readdirSync: list, readFileSync: read } = await import('node:fs');
+  const styles = new URL('../../web/static/styles/', import.meta.url);
+  const sheets = list(styles, { recursive: true }).filter((path) => String(path).endsWith('.css'));
+  assert.deepEqual(sheets.filter((path) => /\.app-bar-slot(:has\([^)]*\))?\s*>/.test(read(new URL(String(path).replaceAll('\\', '/'), styles), 'utf8'))), []);
+});

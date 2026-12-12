@@ -42,7 +42,7 @@
 .sidebar-compact .side-row { justify-content: center; width: var(--sidebar-chip-size); height: var(--sidebar-chip-size); margin-inline: auto; border-radius: var(--r-box); }
 .sidebar-compact .side-press { flex: none; width: 100%; padding: 0; justify-content: center; }
 .sidebar-compact .side-row > :is(.side-state, .side-actions), .sidebar-compact .side-name { display: none; }
-html:has(#group-sidebar:not(.sidebar-compact, [hidden])) .app-bar-slot :is(.app-bar-picker, .tool-middle .files-places, .tool-middle .files-places + span) { display: none; }
+html:has(#group-sidebar:not(.sidebar-compact, [hidden])) .app-bar-slot :is(.tool-middle .files-places, .tool-middle .files-places + span) { display: none; }
 .shell-view.pane-dragging :is(.group-sidebar-row, .group-sidebar-heading, .group-sidebar-terminal) { transition: none; }
 :where(:root:not([data-touch])) .shell-view :is(.group-sidebar-row:has(> .group-sidebar-terminal), .group-sidebar-chip):hover,
 :where(:root:not([data-touch])) .shell-view .group-sidebar-header[data-folded]:hover,
@@ -317,10 +317,6 @@ html:has(#group-sidebar:not(.sidebar-compact, [hidden])) .app-bar-slot :is(.app-
 #group-sidebar:not(.sidebar-compact) [data-group-drop] :is(.group-sidebar-header, .group-sidebar-row, .group-sidebar-terminal) {
   background: transparent; border-color: transparent; box-shadow: none;
 }
-.shell-picker-menu .sidebar-app-icon {
-  width: var(--h-inline-icon); height: var(--h-inline-icon);
-}
-.shell-picker-menu :is(.sidebar-app-icon > img, .sidebar-app-icon > svg, .sidebar-app-mark) {
-  width: var(--h-inline-icon); height: var(--h-inline-icon);
-}
 .terminal-portrait-caption .sidebar-app-icon { --row-fill: var(--ground); }
+/* A terminal whose computer is away, dimmed. */
+.group-sidebar-row[data-away] { opacity: .6; }

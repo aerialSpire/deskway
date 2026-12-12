@@ -179,3 +179,20 @@ test('the title area sticks under the bar and shrinks while its page or list scr
   const tool = JSON.parse(await read());
   assert.deepEqual([tool.stuck, tool.small], [true, true], `portrait AI list scrolled: ${lit(tool)}`);
 });
+
+// In an installed window the system draws its buttons in the title bar's strip; the bar's own buttons beside them stand
+// on their middle line, whatever height the system gives the strip.
+test('the bar\'s end buttons share the system buttons\' middle line in an installed window', { timeout: 120000 }, async (t) => {
+  const { page, loadControllerWindows } = await launch(t);
+  for (const height of [32, 40, 48]) {
+    const clear = await emulateTitleBar(page, { overlay: true });
+    await page.metrics(1280, 800, false, 1);
+    await loadControllerWindows();
+    await insets(page, { x: 0, right: 138, height });
+    await settle();
+    const middles = JSON.parse(await page.eval(`JSON.stringify([...document.querySelectorAll('.app-bar-end > .btn, .app-bar-end > .dropdown > .btn')]
+      .filter((button) => button.getClientRects().length).map((button) => { const r = button.getBoundingClientRect(); return (r.top + r.bottom) / 2; }))`));
+    assert.ok(middles.length >= 2 && middles.every((middle) => Math.abs(middle - height / 2) <= 0.5), `${height}: ${lit(middles)}`);
+    await clear();
+  }
+});

@@ -16,7 +16,7 @@
 /* A file reads like a terminal in the sidebar: its name, then smaller what is known about it. */
 .files-surface {
   /* Every entry's picture is one box, a thumbnail's: a folder, a file, a picture or a video; every row one height. */
-  --files-thumb: var(--s8); --files-glyph: var(--s5);
+  --files-thumb: var(--s8);
   --files-check-size: var(--s3); --files-row-height: var(--h-row); --files-bar-height: var(--h-mini);
   --more-icon: 14px; --quiet: var(--shell-summary-quiet);
 }
@@ -56,7 +56,8 @@
 :where(:root:not([data-touch])) .files-row:hover, .files-row.selected { background: var(--hover); }
 .files-label { min-width: 0; display: flex; align-items: center; gap: var(--s2); }
 .files-icon { flex: none; display: grid; place-items: center; width: var(--files-thumb); height: var(--files-thumb); color: var(--quiet); }
-.files-icon > svg { width: var(--files-glyph); height: var(--files-glyph); }
+/* A folder's or a file's mark fills the picture's box, as a thumbnail does: the same size seen, not only the same room. */
+.files-icon > svg { width: var(--files-thumb); height: var(--files-thumb); }
 .files-icon.folder { color: var(--accent); }
 .files-name { min-width: 0; font-weight: 400; font-size: inherit; }
 .files-name.btn { --w-text: 400; --btn-fs: var(--fs-item); display: block; min-height: 0; padding: 0; }

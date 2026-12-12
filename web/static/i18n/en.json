@@ -41,7 +41,6 @@
   "status.idle": "Not connected",
   "status.signInNeeded": "Sign-in needed",
   "status.latencyStale": "Latency is out of date",
-  "vitals.latency": "Round trip from this device to the computer",
   "vitals.ms": "{rtt} ms",
   "vitals.subMs": "<1 ms",
   "status.controlledBy": "{name} is in control",
@@ -1131,5 +1130,7 @@
   "tb.saidSoundOn": "Sound on",
   "tb.saidSoundOff": "Sound off",
   "tb.saidOwnWindow": "Opened in its own window",
-  "link.reconnecting": "Connection to {name} lost, reconnecting."
+  "link.reconnecting": "Connection to {name} lost, reconnecting.",
+  "tb.disconnect": "Disconnect the remote desktop",
+  "tb.saidDisconnected": "Remote desktop disconnected"
 }

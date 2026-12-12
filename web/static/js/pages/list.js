@@ -83,7 +83,7 @@ function alertIcon(d, open) {
 function cardStatus(d, onLabel) {
   const line = h('div', { class: 'computer-status' });
   return bindComputerStatus(line, d, (status, { text, dot }) => {
-    const roundTrip = latency(status);
+    const roundTrip = latency(status, d.id);
     const since = !d.online && d.last_seen ? h('span', {}, ` ${agoText(d.last_seen)}`) : null;
     const word = t(d.online ? 'status.online' : 'status.offline');
     line.replaceChildren(h('div', { class: 'status' },

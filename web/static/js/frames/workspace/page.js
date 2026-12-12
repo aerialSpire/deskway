@@ -17,7 +17,7 @@ import { moveChild, setAttr, syncChildren } from '../../ui/dom-update.js';
 import { closeDropdown, dropdown, menuSeparator } from '../../ui/menu.js';
 import { fitRow, fold } from '../../ui/window-title.js';
 import { appLayout, onLayout } from '../app/layout.js';
-import { frameBar, frameHome, stickTitle } from '../app/frame.js';
+import { frameBar, stickTitle } from '../app/frame.js';
 import { chooseLanguage, noDesktop } from '../../pages/common.js';
 import { aiTool } from '../../tools/ai/tool.js';
 import { toHandle } from '../../tools/ai/attention.js';
@@ -36,7 +36,7 @@ import { linkProblem } from './notice.js';
 import { recentFolders } from '../../models/recent-folders.js';
 import { pageComputers } from '../../session/computers.js';
 import { firstLayout, sidebarScope, terminalTargets } from '../../tools/terminal/layout.js';
-import { computerPicker, computerTag, labelComputerTag } from '../../ui/terminal/picker.js';
+import { computerTag, labelComputerTag } from '../../ui/terminal/picker.js';
 import { computerItems } from '../../pages/computer.js';
 import { terminalFiles } from '../../tools/files/files.js';
 import { terminalSettings } from '../../tools/terminal/settings.js';
@@ -135,7 +135,6 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const barParts = h('div', { class: 'app-bar-parts' });
   const bar = frameBar();
   bar.place(barParts);
-  frameHome(leaveForHome);
   // A language chosen in the settings: the workspace is built again in it, and the settings page drawn again.
   const settings = terminalSettings({ source, layout: toolLayout, selectLayout: appLayout.select,
     relanguage: (code) => chooseLanguage(code, () => { closeWorkspace(); render(); }) });
@@ -183,7 +182,6 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   // The link's one button stands in the bar in sight (placeConnection): here in landscape.
   const landscapeSlot = h('span', { class: 'connection-slot' }, connection.button);
   barParts.append(toolMiddle, toolActions, toolMore.el, landscapeSlot, input.button);
-  root.append(connection.panel);
   const emptyAccess = new WorkspaceAccessCard({ id: 'terminal-tool', unlock: (password) => source.link(selection()).unlock(password) });
   $('pane-area').append(emptyAccess.el);
   const choice = choiceDialog(root, { id: 'terminal-computer-dialog', cancelLabel: t('common.cancel'), signal });
@@ -210,15 +208,12 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       else note(creatingGroup ? 'terminal.groupFailed' : 'terminal.start_failed');
     });
   }
-  const picker = computerPicker({
-    source, scope: selection, focused: () => focus?.computer, canOpen,
-    lastShown: (id) => layoutState?.lastShown?.[id],
-    choose: (id) => go(id === null ? { type: 'all' } : { type: 'computer', computer: id }),
-    select: (row) => openTerminal(row),
-    start: () => workspace.startTerminal(),
-  });
-  picker.el.classList.add('app-bar-picker');
-  barParts.prepend(picker.el);
+  // Finding a terminal in landscape is the sidebar's search, the computers' list beside the view: folded, the sidebar
+  // opens for it.
+  function searchSidebar() {
+    if (!sidebarOpen()) { unfolded[place.tool] = true; workspace.refresh(); }
+    side.search.show();
+  }
 
   const rail = $('tab-rail');
   const sidebar = $('group-sidebar');
@@ -303,7 +298,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     acceptShortcut: (target) => input.shortcutTarget(target)
       || !target.closest?.('input, textarea:not(.xterm-helper-textarea), [contenteditable="true"]'),
     releaseOnClose: true, adoptTerminals: false, chooseComputer, beforeSelectTerminal: portrait.opening,
-    findTerminal: () => isPortrait() ? portrait.findTerminal() : sidebarOpen() ? side.search.show() : picker.open(),
+    findTerminal: () => isPortrait() ? portrait.findTerminal() : searchSidebar(),
     openSettings: () => void openSettings(),
     initialLayout: (rows) => source.listed && firstLayout(isPortrait() ? [] : rows),
     focusChanged({ row, pane }) {
@@ -313,7 +308,6 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       const link = source.link(selection());
       const locked = !row && link?.status.state === 'locked';
       emptyAccess.show(locked ? link.status : null, locked);
-      picker.refresh();
     },
     canOpen,
     canFocus: () => !root.querySelector('.menu:not([hidden]), .workspace-access:not([hidden]) :focus'),
@@ -366,8 +360,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       if (isPortrait()) portrait.choose(pane);
       else {
         workspace.release(pane);
-        if (sidebarOpen()) side.search.show();
-        else picker.open();
+        searchSidebar();
       }
     },
     paneCreated(pane, actions) {
@@ -445,7 +438,8 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     if (place.tool === 'desktop' && selection() === computer) return;
     tools.desktop.lend(computer);
     const content = h('div', { class: 'layer-desktop' });
-    const lent = desktopPlace({ source, root, slot: content, changed: () => lent.remote?.layout(), linkProblem: problem, layered: true, dropFiles: toDownloads });
+    const lent = desktopPlace({ source, root, slot: content, changed: () => lent.remote?.layout(), linkProblem: problem, layered: true, dropFiles: toDownloads,
+      end: () => layer.close() });
     layer.open({ kind: 'desktop', icon: ICONS.screen, computer, name: getComputer(computer)?.name ?? '', place: toolName('desktop'), content,
       goTo: () => go({ type: 'open', tool: 'desktop', computer }), holds: () => !!lent.remote?.holds,
       resized: () => lent.remote?.layout(), closed: () => lent.destroy() });
@@ -566,7 +560,6 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     filesAccess.show(filesLocked ? shownLink.status : null, filesLocked);
     files.refresh();
     portrait.refresh();
-    picker.refresh();
     tools[place.tool]?.refresh();
     showWanted();
     setAttr(moreButton, 'aria-label', t('tb.more'));
@@ -605,11 +598,11 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     headingMore.refresh();
   }
 
-  // The computer in use always shows how it is reached, small, in the bar in sight, by one button (connection.js): the
-  // title bar in landscape; in portrait the layer's, the terminal's or its overview's, or the tool's. A page about all
-  // computers has none.
+  // Where no list beside it shows the computer's signal, the bar in sight does, by one button (connection.js): in
+  // portrait the layer's, the terminal's or its overview's, or the tool's. Landscape lists the computers beside the
+  // view, each with its signal, and a page about all computers names none: the button rests out of sight.
   function placeConnection() {
-    const at = !isPortrait() ? { slot: landscapeSlot, computer: selection() ?? (place.tool === 'terminal' ? focus?.computer : undefined) }
+    const at = !isPortrait() ? { slot: landscapeSlot }
       : layer.view ? { slot: layer.slot, computer: layer.view.computer }
       : place.tool === 'terminal' ? portrait.bar ?? { slot: landscapeSlot }
       : portraitView?.leaf ? { slot: portraitTop.slot, computer: selection() ?? undefined }
@@ -621,8 +614,9 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
 
   function layoutChanged() {
     const fromSwitch = document.activeElement?.matches('[data-layout-switch]');
-    // The other layout starts on all computers, as a tool chosen by hand does.
+    // The other layout starts on all computers and the tool's list, as a tool chosen by hand does.
     go({ type: 'all' });
+    portrait.toList();
     bar.relabel();
     settings.layoutChanged();
     layer.layout();
@@ -699,7 +693,6 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     $app.replaceChildren(root);
     arrived(root);
     bar.place(barParts);
-    frameHome(leaveForHome);
     leaving = false;
     pushGuard();
     files.resume();
@@ -717,7 +710,6 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     filesAccess.destroy();
     files.destroy();
     if (barParts.parentElement === bar.slot) bar.place();
-    frameHome(undefined);
     root.remove();
     document.body.classList.remove('shell-view');
   } };

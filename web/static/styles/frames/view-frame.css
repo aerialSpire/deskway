@@ -69,6 +69,5 @@
 @container terminal-title (max-width: 400px) {
   .app-bar > #tab-picker { display: none; }
 }
-.panels.connection-panel { inset-inline: auto var(--s2); }
 /* Where the workspace's one connection button stands in the bar in sight (frames/workspace/page.js placeConnection). */
 .connection-slot { display: contents; }

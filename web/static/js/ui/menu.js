@@ -126,8 +126,13 @@ export function dropdown(key, button, items, {
   }
 
   // Every item of a menu with icons keeps the icons' column, so their words start on one line.
+  // A line only between choices: none first, last or twice, whatever a menu's parts left out (a group's actions in a
+  // view without groups).
   function build() {
-    menu.replaceChildren(...items(entry, heading, menuSeparator).flat().filter(Boolean));
+    const drawn = items(entry, heading, menuSeparator).flat().filter(Boolean);
+    const line = (node) => node.classList?.contains('menu-sep');
+    menu.replaceChildren(...drawn.filter((node, i) => !line(node)
+      || (drawn.slice(0, i).some((before) => !line(before)) && drawn.slice(i + 1).some((after) => !line(after)) && !line(drawn[i + 1]))));
     const choices = [...menu.querySelectorAll(':scope > .menu-item, :scope > * > .menu-item')];
     const icons = choices.some((choice) => choice.querySelector(':scope > .menu-item-icon'));
     menu.toggleAttribute('data-icons', icons);

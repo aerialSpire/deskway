@@ -26,8 +26,10 @@ async function rowsFit(page, selector, { left = 0, right = 232, height = 32 } = 
         overlap: rects.some((box, j) => j > 0 && rects[j-1].right > box.left + 0.5),
         system: i === 0 && (first.left < ${lit(left)} || last.right > innerWidth - ${lit(right)} ||
           controls.some(el => { const box = el.getBoundingClientRect();
+            // The end's buttons share the system buttons' middle line; the rest the tabs' (docs/design.md).
+            const middle = el.closest('.app-bar-end') ? ${lit(height / 2)} : ${lit(Math.max(40, height) / 2)};
             return box.left < ${lit(left)} || box.right > innerWidth - ${lit(right)} ||
-              Math.abs(box.top + box.height / 2 - ${lit(Math.max(40, height) / 2)}) > 1; })),
+              Math.abs(box.top + box.height / 2 - middle) > 1; })),
         drag: region(drag) === 'drag' && drag.getBoundingClientRect().width >= 16,
         controls: controls.every(el => region(el) === 'no-drag'),
         boxes: items.map(el => [el.className, el.getBoundingClientRect().left, el.getBoundingClientRect().right,
@@ -47,6 +49,9 @@ async function rowsFit(page, selector, { left = 0, right = 232, height = 32 } = 
     `${selector} ${JSON.stringify(boxes)}`);
   return report.length;
 }
+
+// The computer's signal in sight (ui/computer-status.js): the bar's in portrait, the sidebar's beside the view in landscape.
+const signalInSight = `[...document.querySelectorAll('.connection-status, #group-sidebar .side-row .lat')].find((el) => el.getClientRects().length)`;
 
 async function openDesktop(page, name = shortName) {
   await page.eval(`fixture.preparePanel({ view: 'desktop', name: ${lit(name)} })`);
@@ -221,7 +226,8 @@ test('connection details stay anchored across overlay changes and the desktop ge
   await insets(page, { x: 20, right: 232, height: 32 });
   await openDesktop(page);
   const s = 'fixture.launchSession';
-  await activate(page, '.connection-status');
+  await page.until(`!!(${signalInSight})`, 'the desktop\'s signal');
+  await page.eval(`(${signalInSight}).click()`);
   await page.until(`document.querySelector('#connection-details')?.getClientRects().length > 0`, 'connection details');
   const under = `document.querySelector('#connection-details').parentElement.getBoundingClientRect().top >= document.querySelector('.app-bar').getBoundingClientRect().bottom`;
   assert.equal(await page.eval(under), true, 'the details open under the bar');
@@ -273,17 +279,23 @@ test('connection method panel fits both orientations and presents each language'
       await page.metrics(width, height, true);
       await load({ lang });
       await openDesktop(page);
+      // A folded sidebar shows no signal: it is opened first, as a person would.
+      await page.eval(`(() => { const sidebar = document.querySelector('#group-sidebar');
+        if (sidebar?.classList.contains('sidebar-compact')) [...sidebar.querySelectorAll('button[aria-expanded="false"]')].find((b) => b.getClientRects().length)?.click(); })()`);
+      const ownSignal = `[...document.querySelectorAll('.connection-status, #group-sidebar .side-row[data-computer="' + fixture.launchSession.device.id + '"] .lat')].find((el) => el.getClientRects().length)`;
+      await page.until(`!!(${ownSignal})`, 'the desktop\'s own signal in sight');
       await page.eval(`(() => {
         const s = fixture.launchSession;
         localStorage.removeItem('deskway.method.' + s.device.id);
         s.link.stats.stop();
         s.connection.iceServers = [{ urls: 'turn:relay.example.test?transport=udp' }];
         s.caps.add('reprobe');
-        document.querySelector('.connection-status').click();
-        s.link.stats.publish({ path: { route: 'direct' }, current: { bitrate: 2_000_000, rtt: 12 },
-          previous: {}, mode: 'smooth' }, { now: 1000, received: 2_000_000, transport: { pair: 'fixture', counters: [1] } });
+        (${ownSignal}).click();
       })()`);
-      await page.until('document.querySelector("#connection-details").getClientRects().length > 0', 'connection details');
+      // The panel loads with its first use: the reading goes once it is open.
+      await page.until('document.querySelector("#connection-details")?.getClientRects().length > 0', 'connection details');
+      await page.eval(`fixture.launchSession.link.stats.publish({ path: { route: 'direct' }, current: { bitrate: 2_000_000, rtt: 12 },
+        previous: {}, mode: 'smooth' }, { now: 1000, received: 2_000_000, transport: { pair: 'fixture', counters: [1] } })`);
       const result = await page.eval(`(() => {
         const panel = document.querySelector('#connection-details');
         const list = panel.querySelector('fieldset');

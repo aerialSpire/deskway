@@ -23,6 +23,20 @@ export function placeTip(text, tip, viewport, side = 'below') {
     ? 'hidden' : '';
 }
 
+// A short line a press pins beside what was pressed (a signal's round trip): gone at the next press anywhere, or after a
+// few seconds.
+let pressed, pressedTimer;
+export function pressTip(anchor, text) {
+  pressed ??= document.body.appendChild(h('span', { class: 'tip-surface text-tip', role: 'status', hidden: true }));
+  const hide = () => { clearTimeout(pressedTimer); pressed.hidden = true; };
+  pressed.textContent = text;
+  pressed.hidden = false;
+  placeTip(anchor, pressed, window.visualViewport, 'below');
+  clearTimeout(pressedTimer);
+  pressedTimer = setTimeout(hide, 3000);
+  document.addEventListener('pointerdown', hide, { capture: true, once: true });
+}
+
 // Text that ends in an ellipsis shows its full text in a tip: while the mouse rests on it or the
 // keyboard focuses it, and pinned by a click or tap when it is static text. Inside a control, or a
 // surface marked `data-tip-hover` whose clicks act, a click keeps its own action. `scope` limits the texts that take part; a page installs this once.

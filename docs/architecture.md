@@ -55,7 +55,7 @@ and the space around it.
 
 The browser workspace (`js/frames/workspace/`) opens in the page of **My computers**: `open.js` loads it with the
 rest of the client, and `page.js` mounts the four tools in one root that stays in the document, hidden,
-while another page shows. It places its tabs, picker, path, actions and connection in the app bar's middle
+while another page shows. It places its tabs, path and actions in the app bar's middle
 (`frames/app/app-bar.js`) and takes them back when it leaves. `models/place.js` is the pure state of where the person
 is: the tool, one computer or all of them, and what each tool last showed on each computer; every move goes through it
 and is kept per account. `frames/workspace/sidebar.js` draws each computer's row and state and the search; the terminals'

@@ -59,7 +59,10 @@
 .panels:empty { display: none; }
 .panel { flex: none; padding: var(--s2); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-pop); }
 /* Connection readings share one table, including the comparison when it becomes available. */
-.panels:has(> .connection-details) { z-index: 31; }
+/* The live connection panel (frames/app/connection-panel.js): over everything, beside the signal pressed. */
+.connection-panel { position: fixed; inset: auto; margin: 0; padding: 0; border: 0; background: none; overflow: visible;
+  width: min(440px, calc(100vw - 2 * var(--s4))); }
+.connection-panel > .connection-details { max-height: calc(100dvh - var(--app-bar-height, 0px) - var(--s4)); overflow-y: auto; }
 /* Above the floating keyboard and mouse controls. */
 /* The title close to the panel's top: the close button's height alone sets the head. */
 .panel.connection-details { padding: var(--s1) var(--s3) var(--s3); }

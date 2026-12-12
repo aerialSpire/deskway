@@ -23,7 +23,7 @@
   border-radius: var(--r-card) var(--r-card) 0 0;
 }
 .tab[aria-selected="false"] + .tab[aria-selected="false"]::before,
-.app-bar-slot:has(.tab) > #add::before {
+.app-bar-parts:has(.tab) > #add::before {
   content: ""; position: absolute; inset-block-start: 50%;
   width: 1px; height: var(--s4); translate: 0 -50%; border-radius: var(--r-inline-icon);
   pointer-events: none; background: var(--line-strong);

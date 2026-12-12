@@ -10,9 +10,10 @@ for (const theme of ['light', 'dark']) {
     const link = 'fixture.launchLink';
     const lost = async () => {
       await page.eval(`${link}.connection.setState('recovering')`);
-      // The bar's mark turns, at its one size, and names the state.
-      await page.until(`document.querySelector('.connection-status').getAttribute('aria-label') === ${lit(words('route.reconnecting'))}
-        && document.querySelector('.connection-status .link-mark').dataset.look === 'busy'`, 'reconnecting in the bar');
+      // The computer's row in the sidebar beside the view says it, with the turning mark (landscape shows no signal in the
+      // bar: the list beside the view does).
+      await page.until(`(() => { const row = document.querySelector('#group-sidebar .side-row[data-computer="' + ${link}.device.id + '"]');
+        return !!row && row.querySelector('.side-state').textContent.includes(${lit(words('route.reconnecting'))}) && !!row.querySelector('.side-state .spinner'); })()`, 'reconnecting in the sidebar');
       assert.equal(await page.eval("!!document.querySelector('.pane .terminal-opening')"), false);
     };
     const recover = () => page.eval(`${link}.connection.setState('active')`);
@@ -29,11 +30,11 @@ for (const theme of ['light', 'dark']) {
     await page.eval(`fixture.launchTerminalMessage(${lit({ t: 'opened', id: 1, number: 1 })});
       fixture.launchTerminalOutput(${lit('Previous terminal output\r\n')});`);
     await page.until(shown, 'output drawn');
-    // The mark keeps its place and size whatever the state, so nothing in the bar moves.
-    const box = () => page.eval(`JSON.stringify(document.querySelector('.connection-status').getBoundingClientRect())`);
+    // The computer's row keeps its place and size whatever the state, so nothing in the list moves.
+    const box = () => page.eval(`JSON.stringify(document.querySelector('#group-sidebar .side-row[data-computer="' + ${link}.device.id + '"]').getBoundingClientRect())`);
     const ready = await box();
     await lost();
-    assert.equal(await box(), ready, 'the bar does not move while reconnecting');
+    assert.equal(await box(), ready, 'the list does not move while reconnecting');
     await page.eval("document.querySelector('.pane .xterm-helper-textarea').focus()");
     await page.send('Input.insertText', { text: 'queued' });
     assert.equal(await page.eval('fixture.launchInput.length'), 0);

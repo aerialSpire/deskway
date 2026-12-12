@@ -5,6 +5,7 @@ import { busy, workspaceStatus } from '../session/workspace-state.js';
 import { offerMessage } from '../models/offer-message.js';
 import { setAttr } from './dom-update.js';
 import { progressMark } from './progress.js';
+import { pressTip } from './tip.js';
 
 export const computerState = ({ state, reason, account }, { last_seen } = {}) => {
   if (state === 'offline' && last_seen) return t('status.offlineSince', { ago: agoText(last_seen) });
@@ -38,16 +39,34 @@ export function latencyText({ rtt }) {
 const signalTone = ({ bars }) => bars === undefined || bars >= 4 ? 'good' : bars >= 2 ? 'fair' : 'poor';
 
 // A computer kept connected shows the link's mark after its signal, wherever its signal is shown.
-const keptMark = (status) => status.kept ? h('span', { class: 'kept-mark', title: t('workspace.keepConnected'), role: 'img',
-  'aria-label': t('workspace.keepConnected') }, svg(ICONS.link)) : null;
+const keptMark = (status) => status.kept ? h('span', { class: 'kept-mark', 'aria-hidden': 'true' }, svg(ICONS.link)) : null;
 
-export function latency(status) {
+// A WebRTC connection is live: the computer is reached now, not only known from before.
+export const liveLink = (status) => status?.state === 'ready' && !status.stale;
+// What a press on a live signal opens (frames/app/connection-panel.js sets it): the live connection panel.
+let livePanel;
+export const setLivePanel = (open) => { livePanel = open; };
+
+// A computer's signal, one control wherever it shows (cards, status lines, sidebars, lists, pickers): its bars, the link
+// mark when kept connected, its round trip. A press says how the computer is reached by itself, whatever is shown
+// beside it: live, the live connection panel; otherwise the round trip last known, in a tip.
+export function latency(status, computer) {
   if (status.state !== 'ready' || (!status.stale && status.rtt === undefined && !status.kept)) return null;
   const signal = !status.stale && status.rtt === undefined ? null : h('span', { class: 'signal', 'aria-hidden': 'true' },
     Array.from({ length: 4 }, (_, i) => h('i', { class: i < status.bars ? 'on' : '' })));
-  return h('span', { class: 'lat', 'data-signal': signalTone(status), title: t(status.stale ? 'status.latencyStale' : 'vitals.latency'),
-    ...(status.stale && { role: 'img', 'aria-label': t('status.latencyStale') }) },
-    signal, keptMark(status), h('span', { class: 'lat-ms' }, latencyText(status)));
+  const said = [latencyText(status) || null, status.stale && t('status.latencyStale'), status.kept && t('workspace.keepConnected')]
+    .filter(Boolean).join(' · ') || t('route.connected');
+  const press = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (liveLink(status) && livePanel && computer) livePanel(computer, el);
+    else pressTip(el, said);
+  };
+  const el = h('span', { class: 'lat', role: 'button', tabindex: '0', 'data-signal': signalTone(status), 'aria-label': said,
+    'aria-haspopup': liveLink(status) ? 'dialog' : null, onclick: press,
+    onkeydown: (event) => { if (event.key === 'Enter' || event.key === ' ') press(event); } },
+    signal, keptMark(status), h('span', { class: 'lat-ms', 'aria-hidden': 'true' }, latencyText(status)));
+  return el;
 }
 
 // The way to a computer as one mark of one size, whatever its state, so nothing beside it moves: the signal when ready,

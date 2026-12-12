@@ -127,3 +127,4 @@ html[data-window="caption"] body { background: var(--frame); }
 @media (prefers-reduced-motion: reduce) {
   .shell-caption-line > span::before { animation: none; }
 }
+

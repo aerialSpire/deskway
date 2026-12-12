@@ -9,16 +9,13 @@ import { registerPage, state } from '../frames/app/state.js';
 import { pageHead } from './common.js';
 import { showWhenSettled, waitingCard } from '../ui/waiting.js';
 
-let lent, from = 'list';
-
-// Where Back goes: the page the settings were opened from.
-export function settingsFrom(view) { if (view !== 'settings') from = view; }
+let lent;
 
 registerPage('settings', drawSettings, () => { lent?.left(); lent = undefined; });
 
 function show(...content) {
   $app.replaceChildren(h('div', { class: 'page', 'data-page': 'settings' },
-    pageHead(t('terminal.settings'), { back: from === 'terminals' ? ['terminals'] : true }), ...content));
+    pageHead(t('terminal.settings'), { back: true }), ...content));
 }
 
 async function drawSettings() {

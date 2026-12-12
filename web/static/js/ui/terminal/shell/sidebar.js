@@ -58,10 +58,15 @@ export function rowMenu(surface, key, items, { into, hold = false } = {}) {
       setAttr(button, 'aria-label', label);
       setAttr(button, 'title', label);
     },
-    setVisible(visible) {
+    // `visible`: the menu opens at all (a right-click, a hold); `shown`: its ⋯ stands on the surface, as it does only
+    // where the surface has room for it (an expanded sidebar's row, not a folded one's chip).
+    setVisible(visible, shown = visible) {
       enabled = visible;
       if (!visible) { anchored.close(); point.close(); }
-      if (actions) actions.hidden = !visible;
+      if (!shown) anchored.close();
+      // Its ⋯ goes with it, in its own actions or in the surface's: a ⋯ that opens nothing is never shown.
+      if (actions) actions.hidden = !shown;
+      else anchored.el.hidden = !shown;
     },
     refresh() { anchored.refresh(); point.refresh(); },
     keepOpenIn(root, live) { anchored.keepOpenIn(root, live); point.keepOpenIn(root, live); },
@@ -322,7 +327,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     const previous = view.group;
     view.update(row, state);
     view.group = cards.namedGroup(row.group);
-    view.menu.setVisible(state.expanded || !!extraItems);
+    view.menu.setVisible(state.expanded || !!extraItems, state.expanded);
     if (state.expanded || extraItems) view.menu.setName(t('terminal.groupMenu', { name: row.heading }));
     if (previous && previous.id !== row.group) {
       if (folded) view.menu.keepOpenIn(sidebar, () => source.rows?.some(({ id }) => id === row.id));

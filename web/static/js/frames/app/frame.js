@@ -2,10 +2,11 @@
 // styles read. `data-window` says how the window is drawn: `caption` where an installed window gives its title bar to
 // the page (the bar is drawn there), `page` everywhere else.
 import { windowControlsOverlay } from '../../core/env.js';
-import { render, state, backTo } from './state.js';
+import { navigate, render, state } from './state.js';
 import { followCaptionFocus, layoutFace } from '../../ui/window-title.js';
 import { appBar } from './app-bar.js';
 import { appLayout } from './layout.js';
+import { setLivePanel } from '../../ui/computer-status.js';
 
 // What the bar's controls open lives above the frame (the workspace, the pages): it loads when a control is used, so
 // the frame depends on nothing above it.
@@ -15,18 +16,19 @@ const openSettings = later('../workspace/open.js', 'openSettings');
 const scanOpenDialog = later('../../pages/scan-open.js', 'scanOpenDialog');
 const chooseLanguage = later('../../pages/common.js', 'chooseLanguage');
 const signOut = later('../../pages/login.js', 'signOut');
+// A live signal pressed anywhere opens the one live connection panel, loaded with its first use.
+setLivePanel(later('./connection-panel.js', 'showConnection'));
 
-let bar, home, redraw = render;
+let bar, redraw = render;
 
-// The pages' and the workspace's own steps, set by them: `home` takes the workspace's way out, `redraw` the page's
-// own drawing (a page with typed values keeps them when the language changes).
-export const frameHome = (fn) => { home = fn; };
+// A page's own drawing, set by the page: one with typed values keeps them when the language changes.
 
 // Made at start, or by the first part that needs it.
 export function mountFrame() {
   if (bar) return bar;
   bar = appBar({
-    home: () => (home ? home() : state.me && backTo('list')),
+    // The mark goes to My computers from anywhere, as a step of its own: it is home, not Back.
+    home: () => state.me && navigate('list'),
     select: (tool) => void openWorkspace({ type: 'tool', tool }),
     scan: () => scanOpenDialog(state.me),
     layout: { face: () => layoutFace(appLayout.get()), flip: appLayout.flip },
@@ -70,7 +72,6 @@ export function stickTitle() {
 // A page outside the workspace is shown: no tool in view, its own redraw for a language change.
 export function framePage({ redraw: own = render } = {}) {
   redraw = own;
-  home = undefined;
   frameBar().update({ tool: null, signedIn: !!state.me });
   queueMicrotask(stickTitle);
 }

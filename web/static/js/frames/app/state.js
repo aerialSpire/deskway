@@ -65,9 +65,12 @@ function replacePage(view, id, back) {
   history.replaceState(entry, '');
 }
 
+// Every page opened from another one, the workspace included, is a step of its own: Back on it returns where it was
+// opened (docs/design.md, Back).
+const ourEntry = (entry) => isPageEntry(entry) || (entry?.deskway === terminalToolGuard && entry.user === state.me?.user);
 export function navigate(view, id = null) {
   if (view === state.view && id === state.deviceId) return;
-  if (pages[state.view] && isPageEntry(history.state)) {
+  if (pages[state.view] && ourEntry(history.state)) {
     history.pushState({ ...pageEntry(view, id), back: true }, '');
   }
   setView(view, id);
@@ -83,6 +86,12 @@ export function backTo(view, id = null) {
 }
 
 export function restorePage({ state: entry }) {
+  // Back to the workspace from a page opened in it: the workspace again, where it was.
+  if (entry?.deskway === terminalToolGuard && entry.user === state.me?.user && pages[state.view] && state.view !== 'terminals') {
+    closeDialogs();
+    setView('terminals');
+    return;
+  }
   if (!isPageEntry(entry) || !entry.user || entry.user !== state.me?.user || !pages[state.view]) return;
   const { view, id } = entry;
   if (!pages[view]) return;

@@ -14,15 +14,21 @@ export class DesktopBar {
   // `root` is the workspace (its layout); `screen()` the desktop's own part, what goes full screen: the picture alone, its
   // actions in the strip over it, sliding away and back by a tab. `changed` asks the workspace to lay the bar out again.
   // `moveOut`, where windows can be opened, moves the desktop to a window of its own. `shot()` → { label, run } or
-  // nothing: a screenshot sent to the terminal in sight.
+  // nothing: a screenshot sent to the terminal in sight. `end()` ends this desktop here: its desk is given up and the
+  // place goes back to what it showed before (the screens, or the layer closes); terminals and files go on.
   // `layered`: in the workspace's layer, which has no bar of the workspace for the actions.
-  constructor({ root, screen, stage, changed, moveOut, shot, layered = false }) {
+  constructor({ root, screen, stage, changed, moveOut, shot, end, layered = false }) {
     Object.assign(this, { root, screen, stage, changed, layered, docked: true, isFull: false, panelKind: null, builders: {}, buttons: {} });
     this.panels = h('div', { class: 'panels' });
     this.full = toolButton({ icon: ICONS.fullScreen, label: t('tb.full'), 'aria-pressed': 'false', onclick: () => this.toggleFullscreen() });
     this.window = moveOut && toolButton({ icon: ICONS.ownWindow, label: t('tb.ownWindow'), onclick: moveOut });
     this.shot = shot;
     this.shotButton = shot && toolButton({ icon: ICONS.picture, label: t('tb.screenshot'), onclick: () => this.shot()?.run() });
+    this.end = end && toolButton({ icon: ICONS.unlink, label: t('tb.disconnect'), onclick: () => {
+      if (this.isFull) this.applyFull(false);
+      toast(t('tb.saidDisconnected'));
+      end();
+    } });
     this.tabsEl = h('div', { class: 'display-tabs', role: 'tablist' });
     this.aiName = h('span');
     this.ai = h('span', { class: 'tag accent desktop-ai', hidden: true }, h('span', { class: 'dot accent', 'aria-hidden': 'true' }), this.aiName);
@@ -40,7 +46,7 @@ export class DesktopBar {
     this.remote = [picture, ...Object.values(buttons)].filter(Boolean);
     this.input = [buttons.touch, buttons.mouse].filter(Boolean);
     this.hands = [buttons.clipboard, buttons.keyboard];
-    this.actions = [picture, ...this.input, buttons.keyboard, buttons.clipboard, buttons.sound, this.full, this.window].filter(Boolean);
+    this.actions = [picture, ...this.input, buttons.keyboard, buttons.clipboard, buttons.sound, this.full, this.window, this.end].filter(Boolean);
     this.picture = picture;
     this.more = [buttons.pointer, this.shotButton].filter(Boolean);
     // Every press says what it did, as a toast over the picture: someone new to the bar learns it by using it.

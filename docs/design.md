@@ -299,7 +299,8 @@ In a host pane the emulator stays transparent and focusable while replay is bein
 On failure the host pane offers Retry and Close.
 
 The **Terminal** button on the computers page shows its icon and label in landscape and its icon
-in portrait. The controller tool keeps its computer picker to the left of the tab strip. The
+in portrait. The computers are chosen in the sidebar, never in the app bar: **All computers** carries a filter
+beside it, the same choice as a portrait title area's filter, marked while one computer is chosen. The
 button shows an attention dot when a terminal on another computer is waiting. The expanded
 sidebar shows a heading for each computer when **All computers** is selected.
 Its button starts a terminal there. For a locked computer the new tab asks for the password first; for one
@@ -309,7 +310,7 @@ When more than one computer can take an unscoped action, the native dialog lists
 dense rows. It marks and focuses the suggested computer, scrolls long lists within the dialog,
 and keeps Cancel visible below the rows. Arrow keys move between rows and Enter chooses the focused row.
 
-Find terminal focuses the picker search in landscape and the home search in portrait. Next waiting
+Find terminal focuses the sidebar's search in landscape, opening a folded sidebar, and the home search in portrait. Next waiting
 follows the sidebar order across computers and wraps at the end.
 
 With the window controls overlay on (an installed app window), the app bar is drawn in the title bar
@@ -326,9 +327,13 @@ actions, then the displays; it scrolls sideways on a narrow screen. Full screen 
 screen: the strip lies over the picture, slides away after a while and comes back by the tab under the screen's edge
 (Floating bar). The desktop starts on all computers, and the sidebar starts open in every tool.
 
-The computer in use always shows how it is reached, small, by the workspace's one connection button in the bar in sight:
-the app bar in landscape; in portrait the layer's bar, the terminal's or its overview's, or the tool's. Pressing it
-opens the connection's details, or retries a failed link. Pages about all computers have none. Every signal of the
+Every signal is one control (`latency()` in `ui/computer-status.js`): on cards, status lines, sidebars, lists and
+pickers alike. Pressed while the computer has a WebRTC connection it opens the one live connection panel beside it
+(`frames/app/connection-panel.js`), under the bar it stands in; otherwise it says the round trip last known in a tip.
+Landscape lists the computers beside the view, each with its signal, so the app bar shows none; under the pointer a
+computer's row keeps its signal and only its round trip gives way to the actions. Where no list shows the signal
+(portrait's layer bar, the terminal's or its overview's, or the tool's) one connection button in that bar does the
+same, or retries a failed link. Pages about all computers have none. Every signal of the
 controller is 7 px high, with its round trip one size below the words beside it.
 
 Ordinary tabs and app windows without the overlay use capsule tabs. A tab shows the focused
@@ -344,8 +349,8 @@ The file view is one component: a page in the remote session, a card beside term
 arranges itself by its own width (`data-narrow` below 560 px puts the path above the actions and a file's details
 under its name) and takes larger rows and targets where the main pointer is a finger. Its colours come from the surface it stands on.
 
-Everything in the app bar (logo, tools, tabs, picker, **+**, the end's buttons) shares the tabs' middle line in every
-window. The sidebar's buttons end on the line where the terminal cards end.
+Everything in the app bar (logo, tools, tabs, **+**) shares the tabs' middle line in every window. In an installed window
+the end's buttons share the system buttons' middle line instead, whatever height the system gives its strip. The sidebar's buttons end on the line where the terminal cards end.
 Every ⋯ menu has one drawing, centred on its row, whose size follows the text beside it: 12 px in a pane heading, 14 px in
 the dense lists of terminals and files, 18 px beside page text and wherever touch is used.
 The tags for a pane's computer and shell are the smallest text of the interface (`--fs-tag`), the same in the

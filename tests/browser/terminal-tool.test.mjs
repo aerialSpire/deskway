@@ -321,6 +321,8 @@ test('all-computers actions choose a ready destination for tabs, splits and grou
   assert.equal(await page.eval(opens + '.length'), 0);
 
   await activate(page, '#add');
+  // The keys go to the choice once it has the focus.
+  await page.until(`!!document.activeElement?.closest(${lit(dialog)})`, 'the choice takes the focus');
   await key('ArrowDown', { key: 'ArrowDown', windowsVirtualKeyCode: 40 });
   assert.match(await page.eval('document.activeElement.textContent'), /build-box/);
   await key('ArrowUp', { key: 'ArrowUp', windowsVirtualKeyCode: 38 });
@@ -1329,4 +1331,124 @@ test('a terminal is the same item in every sidebar, its group actions only where
   assert.ok(listed.length > 0, 'its programs are listed');
   assert.ok(listed.some((text) => text.includes('Build')), `Build runs a program: ${listed}`);
   assert.deepEqual(await menuOf('Build'), byStatus, 'the same ⋯ as by status');
+});
+
+// Every signal is one control (ui/computer-status.js latency): pressed while the computer has a WebRTC connection it
+// opens the live connection panel beside it, otherwise it says the round trip last known. Landscape lists the computers
+// beside the view, so the bar shows no signal of its own while that list is open; under the pointer a computer's row
+// keeps its signal and only its round trip gives way to the actions.
+test('a signal pressed opens the live connection panel, or says its round trip when not live', { timeout: 90000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800, false, 1);
+  await loadTerminalTool('en');
+  const signal = `[...document.querySelectorAll('#group-sidebar .side-row .lat')].find((el) => el.getClientRects().length)`;
+  await page.until(`!!(${signal})`, "a computer's signal in the sidebar");
+  assert.equal(await page.eval(`!!document.querySelector('.app-bar .connection-slot')?.getClientRects().length`), false, 'no signal in the bar beside the list');
+  const row = `(${signal}).closest('.side-row')`;
+  const box = await page.eval(`(() => { const r = (${row}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box[0], y: box[1] });
+  assert.deepEqual(await page.eval(`(() => { const lat = ${signal}, row = lat.closest('.side-row');
+    return [getComputedStyle(row.querySelector('.side-state')).visibility, lat.getBoundingClientRect().width > 0 && !(lat.closest('.side-row').querySelector('.side-actions')?.contains(document.elementFromPoint(lat.getBoundingClientRect().left + 2, lat.getBoundingClientRect().top + lat.getBoundingClientRect().height / 2))),
+      !!row.querySelector('.side-actions button:not([hidden])')?.getClientRects().length]; })()`), ['visible', true, true], 'the signal stays beside the actions');
+  await page.eval(`(${signal}).click()`);
+  await page.until(`!!document.querySelector('.connection-panel:popover-open .connection-details')`, 'the live connection panel');
+  await page.eval(`(${signal}).click()`);
+  await page.until(`!document.querySelector('.connection-panel')`, 'pressed again it closes');
+  // Not live: the round trip last known, in a tip by the signal.
+  const said = await page.eval(`import('/js/ui/computer-status.js').then(({ latency }) => {
+    const el = latency({ state: 'ready', stale: true, rtt: 42, bars: 4 }, 'first');
+    document.body.append(el); el.click();
+    return document.querySelector('.text-tip[role=status]:not([hidden])')?.textContent;
+  })`);
+  assert.ok(said?.includes('42 ms'), `the round trip said: ${said}`);
+  assert.equal(await page.eval(`!!document.querySelector('.connection-panel')`), false, 'no live panel without a live connection');
+});
+
+// All computers in the sidebar carries the computers' filter, the same choice as a portrait title area's: one computer
+// or all, marked while one is chosen. Folded, the sidebar's chips show no terminal's ⋯ over All computers.
+test('All computers in the sidebar filters the computers, and a folded sidebar shows no stray menu', { timeout: 90000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800, false, 1);
+  await loadTerminalTool('en');
+  const filter = '#group-sidebar .side-filter-button';
+  await page.until(visible(filter), 'the filter beside All computers');
+  await activate(page, filter);
+  const menu = '.menu:popover-open .menu-item-label';
+  assert.deepEqual((await page.eval(`[...document.querySelectorAll(${lit(menu)})].map((e) => e.textContent)`)).slice(0, 2), ['All computers', 'Workstation']);
+  assert.equal(await page.clickText(menu, 'Workstation', { exact: true }), true);
+  await page.until(`document.querySelector(${lit(filter)}).hasAttribute('data-filtered')`, 'marked while one computer is chosen');
+  await activate(page, filter);
+  assert.equal(await page.clickText(menu, 'All computers', { exact: true }), true);
+  await page.until(`!document.querySelector(${lit(filter)}).hasAttribute('data-filtered')`, 'all computers again');
+
+  await page.eval(`[...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Collapse group sidebar' || b.getAttribute('aria-label') === ${lit(WEB_TEXTS.en['terminal.collapse_groups'])})?.click()`);
+  await page.until(`document.querySelector('#group-sidebar').classList.contains('sidebar-compact')`, 'folded');
+  assert.equal(await page.eval(`[...document.querySelectorAll('#group-sidebar .terminal-actions')].some((el) => el.getClientRects().length)`), false, 'no terminal ⋯ on the chips');
+  const all = await page.eval(`(() => { const r = document.querySelector('#group-sidebar .side-row').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  assert.equal(await page.eval(`!!document.elementFromPoint(${all[0]}, ${all[1]}).closest('.side-press[aria-label="All computers"]')`), true, 'All computers is what a press there meets');
+});
+
+// A page opened from the workspace (a computer's details from its menu, Settings) is a step of its own: its Back, and
+// the browser's, return to the workspace as it was (docs/design.md, Back).
+test('a page opened from the workspace returns to it', { timeout: 90000 }, async (t) => {
+  const { page, loadControllerWindows } = await launch(t);
+  await page.metrics(1280, 800, false, 1);
+  await loadControllerWindows();
+  await page.eval(`import('/js/frames/workspace/open.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: 'files' }))`);
+  await page.until(`document.querySelector('.terminal-tool:not([hidden])')?.dataset.tool === 'files'`, 'Files');
+  const inFiles = `document.querySelector('#app > .terminal-tool:not([hidden])')?.dataset.tool === 'files'`;
+  for (const [open, back] of [
+    [`import('/js/frames/app/state.js').then(({ state, navigate }) => navigate('detail', state.devices[0].id))`, `document.querySelector('[data-page=detail] .title-back').click()`],
+    [`import('/js/frames/workspace/open.js').then(({ openSettings }) => openSettings())`, `history.back()`],
+  ]) {
+    await page.eval(open);
+    await page.until(`!!document.querySelector('#app > .page .title-back')`, 'the page');
+    await page.eval(back);
+    await page.until(inFiles, 'back in Files');
+  }
+});
+
+// + stands one step (--s3) from the last tab to its icon, in a page and in an installed window alike.
+test('the new-terminal button stands one step from the last tab, on their middle line, in every window', { timeout: 90000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  for (const overlay of [false, true]) {
+    const clear = await emulateTitleBar(page, { overlay });
+    await page.metrics(1280, 800, false, 1);
+    await loadTerminalTool('en');
+    if (overlay) await insets(page, { x: 0, right: 138, height: 33 });
+    await page.until(visible('.app-bar .tab'), 'tabs');
+    const gap = await page.eval(`(() => {
+      const last = [...document.querySelectorAll('.app-bar .tab')].filter((tab) => tab.getClientRects().length).at(-1).getBoundingClientRect();
+      return Math.round(document.querySelector('#add svg').getBoundingClientRect().left - last.right);
+    })()`);
+    assert.equal(gap, 12, overlay ? 'installed window' : 'page');
+    // And on the tabs' middle line.
+    assert.ok(await page.eval(`(() => { const middle = (el) => { const r = el.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+      const tab = [...document.querySelectorAll('.app-bar .tab')].find((el) => el.getClientRects().length);
+      return Math.abs(middle(document.querySelector('#add')) - middle(tab)) <= 0.5; })()`), (overlay ? 'installed window' : 'page') + ': + on the tabs\' middle line');
+    await clear();
+  }
+});
+
+// A menu draws a line only between choices (ui/menu.js), and a row with no menu shows no ⋯ (a computer's screens).
+test('menus have no stray line and rows without a menu show no ⋯', { timeout: 90000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800, false, 1);
+  await loadTerminalTool('en');
+  await page.until(visible('.group-sidebar-row .group-sidebar-terminal'), 'terminal items');
+  await page.eval(`(() => { const mode = [...document.querySelectorAll('#group-sidebar button[aria-pressed]')].find((b) => /status|group/i.test(b.getAttribute('aria-label') ?? '')); if (mode && mode.getAttribute('aria-pressed') !== 'true') mode.click(); })()`);
+  await page.until(`document.querySelector('#group-sidebar').dataset.view === 'status'`, 'by status');
+  await page.eval(`[...document.querySelectorAll('.group-sidebar-row')].find((r) => r.textContent.includes('Build')).querySelector('.terminal-actions button').click()`);
+  await page.until(`!!document.querySelector('.menu:popover-open .menu-item')`, 'its menu');
+  assert.deepEqual(await page.eval(`(() => { const items = [...document.querySelector('.menu:popover-open').children].filter((el) => el.matches('.menu-item, .menu-sep'));
+    return [items[0].className.includes('menu-item'), items.at(-1).className.includes('menu-item'), items.some((el, i) => el.matches('.menu-sep') && items[i + 1]?.matches('.menu-sep'))]; })()`), [true, true, false]);
+  await page.eval(`import('/js/ui/menu.js').then(({ closeDropdown }) => closeDropdown())`);
+  await page.eval(`import('/js/frames/app/state.js').then(({ state, setDevices }) => setDevices(state.devices.map((device) => ({ ...device, displays: [
+    { id: 'a', primary: true, x: 0, y: 0, w: 1280, h: 800 }, { id: 'b', x: 1280, y: 0, w: 1280, h: 800 }] }))))`);
+  await page.eval(`import('/js/frames/workspace/open.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: 'desktop' }))`);
+  await page.until(`[...document.querySelectorAll('#group-sidebar .side-row[data-item]')].some((row) => row.getClientRects().length)`, 'the screens in the sidebar');
+  const row = `[...document.querySelectorAll('#group-sidebar .side-row[data-item]')].find((r) => r.getClientRects().length)`;
+  const box = await page.eval(`(() => { const r = (${row}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box[0], y: box[1] });
+  assert.equal(await page.eval(`[...(${row}).querySelectorAll('.side-actions button')].some((button) => button.getClientRects().length && !button.closest('[hidden]'))`), false, 'no ⋯ on a screen');
 });

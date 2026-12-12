@@ -14,11 +14,13 @@ import { busy } from '../../session/workspace-state.js';
 import { computerState, latency, latencyText, statusSpinner } from '../../ui/computer-status.js';
 import { findTargets } from './find.js';
 import { carriesFiles, dropped } from '../../session/folder-upload.js';
+import { dropdown } from '../../ui/menu.js';
+import { computerChoices, portraitMenu } from './list-filter.js';
 
 // The state at the end of a computer's row: one thing at a time, and the same words everywhere.
 function rowState(computer) {
   const { status, last_seen } = computer;
-  if (status.state === 'ready') return { node: () => latency(status), text: latencyText(status), key: `ready ${status.bars} ${status.rtt} ${status.stale} ${status.kept}` };
+  if (status.state === 'ready') return { node: () => latency(status, computer.id), text: latencyText(status), key: `ready ${status.bars} ${status.rtt} ${status.stale} ${status.kept}` };
   const text = status.state === 'offline' && last_seen ? agoText(last_seen) : computerState(status, computer);
   return { text, key: `${status.state} ${text}`, off: status.state === 'offline', warn: ['blocked', 'locked', 'failed'].includes(status.state),
     node: () => h('span', { class: 'side-state-text' }, busy(status) ? statusSpinner(text) : null, h('span', {}, text)) };
@@ -85,6 +87,12 @@ function sideRow(id) {
 export function workspaceSidebar({ source, scope, tool, choose, pressComputer, computerMenu, selectTerminal, openFolder, recentFolders, lastShown, refresh }) {
   const computerRows = keyedViews(sideRow), itemRows = keyedViews(sideRow);
   const all = sideRow('all');
+  // All computers' filter: the computers to show, all of them or one, the same choice as a portrait title area's filter
+  // (list-filter.js computerChoices). Marked while one is chosen.
+  const filterButton = iconButton(ICONS.filter, { size: 'compact', class: 'side-filter-button', 'data-keyboard-focus': true });
+  const filter = dropdown('side-all-filter', filterButton, (item) => computerChoices(item, source.computers, scope(),
+    (id) => (id === null ? choose(null) : pressComputer(id))), portraitMenu);
+  all.el.append(h('div', { class: 'side-filter' }, filter.el));
   const search = sidebarSearch({ source, pressComputer, selectTerminal, openFolder, recentFolders, lastShown, refresh });
 
   function describe(computer) {
@@ -115,6 +123,10 @@ export function workspaceSidebar({ source, scope, tool, choose, pressComputer, c
       gatherItems(expanded);
       if (expanded && search.open) return [search.el];
       all.update({ name: t('terminal.allComputers'), icon: computerIcon(), current: scope() === null, press: () => choose(null) }, { expanded });
+      setAttr(filterButton, 'aria-label', t('terminal.portrait.filter'));
+      setAttr(filterButton, 'data-tip', t('terminal.portrait.filter'));
+      filterButton.toggleAttribute('data-filtered', scope() !== null);
+      filter.refresh();
       rows = computerRows(source.computers.map(({ id }) => id));
       return [all.el];
     },

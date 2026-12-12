@@ -41,13 +41,14 @@
    has no track margin, draws its own thin bar. (A standard scrollbar-width or -color would switch these off.) */
 .menu { overflow: auto; overscroll-behavior: contain; --scroll-corner: var(--r-box); }
 .dialog { --scroll-corner: var(--r-card); }
+.connection-details { --scroll-corner: var(--r-box); }
 /* The page's bar colour is inherited; left set it would turn the shapes below off. */
-:is(.menu, .dialog) { scrollbar-color: auto; }
-:is(.menu, .dialog)::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
-:is(.menu, .dialog)::-webkit-scrollbar-track { margin-block: var(--scroll-corner); background: transparent; }
-:is(.menu, .dialog)::-webkit-scrollbar-thumb { border-radius: var(--r-inline-icon); background: var(--line-strong); }
+:is(.menu, .dialog, .connection-details) { scrollbar-color: auto; }
+:is(.menu, .dialog, .connection-details)::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
+:is(.menu, .dialog, .connection-details)::-webkit-scrollbar-track { margin-block: var(--scroll-corner); background: transparent; }
+:is(.menu, .dialog, .connection-details)::-webkit-scrollbar-thumb { border-radius: var(--r-inline-icon); background: var(--line-strong); }
 @supports (-moz-appearance: none) {
-  :is(.menu, .dialog) { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+  :is(.menu, .dialog, .connection-details) { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 }
 .menu-scroll[popover] { position: fixed; inset: auto; margin: 0; color: var(--ink); }
 .menu-trigger { width: 100%; justify-content: space-between; text-align: start; --btn-pad: var(--s2); }
@@ -82,6 +83,5 @@
 }
 .group-sidebar-heading-actions > .dropdown { display: flex; }
 .setting-row > .dropdown, .setting-row > .stepper { flex: none; width: 132px; }
-.shell-picker-menu .menu-item { min-height: var(--h-compact); }
 .menu.terminal-url-menu { z-index: 3; top: auto; right: auto; max-width: min(22rem, 100%); }
 .terminal-portrait-overview-footer > .dropdown { flex: 0 1 auto; min-width: 0; max-width: 45%; }

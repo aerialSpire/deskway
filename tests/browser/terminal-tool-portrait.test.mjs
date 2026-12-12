@@ -165,9 +165,9 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   assert.equal(await page.eval(visible(view('home'))), true);
   await activate(page, '.app-bar-layout[aria-label="Switch to landscape layout"]');
   await page.until(visible('[data-layout="landscape"]'), 'home switch opens landscape');
-  // At this width the sidebar is folded: the bar's picker names the terminals.
-  await activate(page, '.shell-computer-picker');
-  assert.equal(await page.clickText('.shell-picker-menu .menu-item', 'Build'), true);
+  // At this width the sidebar is folded: its chips name the terminals.
+  await page.until(`[...document.querySelectorAll('#group-sidebar .group-sidebar-chip')].some((chip) => chip.getClientRects().length)`, 'the folded sidebar\'s chips');
+  await page.eval(`[...document.querySelectorAll('#group-sidebar .group-sidebar-chip')].find((chip) => (chip.getAttribute('aria-label') ?? chip.textContent).includes('Build')).click()`);
   await page.until(visible('.pane.focused .emulator:not(.unrendered) .xterm'), 'terminal opened in landscape');
   const reopened = await page.eval(opens);
   await page.eval('window.liveTerminal = document.querySelector(".pane.focused .xterm")');
@@ -199,6 +199,7 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   // Leaving the workspace for Settings hides the keyboard and keeps its draft.
   assert.equal(await page.eval(`!!document.querySelector('.compose-box')?.getClientRects().length`), false);
   await page.eval('document.querySelector("[data-page=settings] .title-back").click()');
+  // Back from Settings returns where it was opened: the terminal, its draft kept, with no new admission or opening.
   await page.until(`document.querySelector('.compose-box:not([hidden]) textarea')?.value === ${lit(draft)} &&
     !!document.querySelector('.compose-box')?.getClientRects().length`, 'the draft back with the terminal');
   assert.equal(await page.eval('controllerShell.admissions'), admissions);

@@ -302,8 +302,9 @@ if (navigating) {
   const { renderList } = await import('/js/pages/list.js');
   registerPage('list', renderList);
   registerPage('detail', renderDetail);
-  addEventListener('popstate', restorePage);
 }
+// As main.js does: Back and Forward restore the page, the workspace included.
+addEventListener('popstate', restorePage);
 if (!navigating || ownTerminals || ownComputer || resumesWorkspace()) await openWorkspace(ownPlace());
 else setView('list');
 if (navigating) addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });

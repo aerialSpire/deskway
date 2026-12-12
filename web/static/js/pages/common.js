@@ -72,7 +72,7 @@ export function bindComputerStatus(label, device, draw) {
 export const statusLine = (d, onLabel) => {
   const line = h('div', { class: 'computer-status' });
   return bindComputerStatus(line, d, (status, { text, dot }) => {
-    const roundTrip = latency(status);
+    const roundTrip = latency(status, d.id);
     line.replaceChildren(h('div', { class: 'status' },
       stateMark(status, d, dot),
       // Its whole text in the shared tip when it is cut short; with AI clients, every one of their names too.

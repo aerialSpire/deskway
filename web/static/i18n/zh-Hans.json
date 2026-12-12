@@ -41,7 +41,6 @@
   "status.idle": "未连接",
   "status.signInNeeded": "需要重新登录",
   "status.latencyStale": "延迟数据已过期",
-  "vitals.latency": "此设备到电脑的往返时间",
   "vitals.ms": "{rtt} ms",
   "vitals.subMs": "<1 ms",
   "status.controlledBy": "{name} 正在远程",
@@ -1131,5 +1130,7 @@
   "tb.saidSoundOn": "已打开声音",
   "tb.saidSoundOff": "已关闭声音",
   "tb.saidOwnWindow": "已在独立窗口中打开",
-  "link.reconnecting": "与 {name} 的连接中断，正在重新连接。"
+  "link.reconnecting": "与 {name} 的连接中断，正在重新连接。",
+  "tb.disconnect": "断开远程桌面",
+  "tb.saidDisconnected": "已断开远程桌面"
 }

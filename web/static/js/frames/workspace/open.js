@@ -40,8 +40,7 @@ export function cardTool() {
 
 // The one settings page (pages/settings.js), from wherever the app bar or a menu opens it.
 export async function openSettings() {
-  const { settingsFrom } = await import('../../pages/settings.js');
-  settingsFrom(state.view);
+  await import('../../pages/settings.js');
   navigate('settings');
 }
 
