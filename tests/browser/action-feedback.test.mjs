@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { click, swipe } from '../browser-input.mjs';
 import { centre, tap } from '../e2e/harness.mjs';
-import { capture, emulateTitleBar, insets, launch } from './harness.mjs';
+import { capture, clickSteady, emulateTitleBar, insets, launch } from './harness.mjs';
 
 test('browser refusals explain the failure instead of announcing success', { timeout: 90000 }, async (t) => {
   const { page, loadControllerWindows } = await launch(t);
@@ -47,15 +47,22 @@ test('browser refusals explain the failure instead of announcing success', { tim
         window.sent = [result.width, result.height];
       });
     })`);
-    const press = async () => (portrait ? tap : click)(page, await centre(page, '.overlay:not(.dialog-leaving) .dialog-actions .primary'));
+    const press = () => clickSteady(page, "document.querySelector('.overlay:not(.dialog-leaving) .dialog-actions .primary')", portrait ? tap : click);
     await press();
     await page.until("!!document.querySelector('.shot-preview')", 'crop preview');
-    await page.eval("document.fonts.ready.then(() => new Promise(requestAnimationFrame))");
+    await page.eval(`(async () => {
+      await document.fonts.ready;
+      await new Promise(requestAnimationFrame);
+      const dialog = document.querySelector('.dialog:has(.shot-preview)');
+      await Promise.allSettled(dialog.getAnimations().map(a => a.finished));
+    })()`);
     const [x, y] = await centre(page, '.shot-preview canvas');
     await swipe(page, [x - 60, y - 40], [12, 8], 10);
     await page.until("!!document.querySelector('.dialog:has(.shot-preview) .primary:enabled')", 'selection complete');
     assert.equal(await page.eval('sent'), null);
     await capture(page, ['crop', portrait ? 'portrait' : 'landscape', overlay ? 'caption' : 'page', theme].join('-'));
+    // Chrome can consume a tap immediately after a swipe as a gesture stop.
+    if (portrait) await new Promise(resolve => setTimeout(resolve, 250));
     await press();
     await page.until('!!sent', 'confirmed crop');
     assert.deepEqual(await page.eval('sent'), [120, 80]);

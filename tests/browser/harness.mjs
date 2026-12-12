@@ -204,7 +204,7 @@ export async function launch(t, { webgl = false } = {}) {
 }
 
 // Clicks the element that the expression `find` gives, once it stands still and nothing covers it.
-export async function clickSteady(page, find) {
+export async function clickSteady(page, find, press = click) {
   const at = await page.eval(`(async () => {
     let last;
     for (const end = performance.now() + 10_000; performance.now() < end;) {
@@ -218,7 +218,7 @@ export async function clickSteady(page, find) {
     }
   })()`);
   assert.ok(at, `nothing to click at ${find}`);
-  await click(page, at);
+  await press(page, at);
 }
 
 export async function assertTypingFocus(page, expected) {
