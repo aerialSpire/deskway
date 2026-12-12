@@ -579,6 +579,7 @@
   "files.kind.file": "檔案",
   "files.kind.link": "符號連結",
   "files.kind.special": "特殊檔案",
+  "files.uploadInterrupted": "連線中斷，無法上傳。請重新連線後再選取檔案。",
   "files.disconnected": "檔案瀏覽已中斷連線。",
   "files.ended": "重新連線後可繼續瀏覽檔案。",
   "files.offline": "電腦上線後，重新連線即可瀏覽其檔案。",

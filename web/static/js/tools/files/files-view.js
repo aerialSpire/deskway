@@ -24,6 +24,7 @@ import { carriesFiles, dropped, droppedTree, folderTargets, pickedTree } from '.
 import { entryIcon, readPlaces } from '../../ui/folder-picker.js';
 import { rememberFolder } from '../../models/recent-folders.js';
 import { placeName } from './places.js';
+import { toast } from '../../ui/toast.js';
 import { waitSlot } from '../../ui/waiting.js';
 
 const button = (label, action) => h('button', { class: 'btn compact', type: 'button', onclick: action }, label);
@@ -56,7 +57,8 @@ export class FilesView {
     this.breadcrumbs = h('nav', { class: 'files-path', 'aria-label': t('files.path') });
     scrollSideways(this.breadcrumbs);
     this.picker = h('input', { type: 'file', multiple: true, hidden: true, onchange: () => {
-      if (this.uploadPath && this.transfers.ready) {
+      if (this.picker.files.length && (!this.uploadPath || !this.transfers.ready)) toast(t('files.uploadInterrupted'));
+      else if (this.picker.files.length) {
         this.transfers.uploadTree(Array.from(this.picker.files, (file) => ({
           path: this.uploadPath, stamp: this.uploadStamp, file,
         })));
@@ -78,7 +80,7 @@ export class FilesView {
       this.manager?.ready && heading(t('files.sort'), (item) => SORT_FIELDS.flatMap((by) => SORT_DIRECTIONS.map((direction) =>
         item(`${t(`files.sort.${by}`)} ${direction === 'asc' ? '↑' : '↓'}`, () => this.sortBy({ by, direction }),
           { checked: this.sort.by === by && this.sort.direction === direction })))),
-      !this.el.hasAttribute('data-narrow') && heading(t('table.columns'), (item) => this.columns.choices(item)),
+      heading(t('table.columns'), (item) => this.columns.choices(item)),
       this.dir && this.transferable(this.selectedRows()) && item(t('files.compress'), () => this.actions.zip(this.selectedRows())),
       this.content?.ready && this.transferable(this.selectedRows()) && item(t('files.send'), () => sendToComputer(this, this.selectedRows())),
     ]);
@@ -98,16 +100,21 @@ export class FilesView {
         scale = size;
         zoom.textContent = size + '%';
         this.list.style.zoom = size + '%';
+        this.list.style.setProperty('--menu-zoom', 100 / size);
       }, { checked: size === scale })), { floating: 'top-layer' });
     this.bar = h('div', { class: 'files-bar' }, this.breadcrumbs, this.refresh, sizes.el, this.menu.el);
     this.el = h('section', { class: 'files-surface', 'aria-label': t('files.label'), hidden: true },
       this.bar, this.picker, this.selection, this.notice, this.list);
     this.columns = tableColumns({ key: 'deskway.files.columns', table: this.list, columns: this.columnsOf(device), sort: () => this.sort,
       onSort: (sort) => this.sortBy(sort) });
-    this.list.prepend(this.columns.head);
-    // The view arranges itself by its own width, wherever it stands.
-    this.size = new ResizeObserver(([{ contentRect }]) => this.el.toggleAttribute('data-narrow', contentRect.width < NARROW));
-    this.size.observe(this.el);
+    // Measure the selected columns at their minimum widths even while the rows are stacked.
+    const minimum = h('div', { class: 'files-minimum' });
+    this.list.prepend(h('div', { class: 'files-measure', 'aria-hidden': 'true' }, minimum), this.columns.head);
+    this.size = new ResizeObserver(() => {
+      this.el.toggleAttribute('data-narrow', this.el.clientWidth < NARROW);
+      this.list.toggleAttribute('data-stacked', this.rows.clientWidth < minimum.offsetWidth);
+    });
+    for (const target of [this.el, this.rows, minimum]) this.size.observe(target);
     this.observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) this.next();
     }, { root: this.list, rootMargin: '120px' });

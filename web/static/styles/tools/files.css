@@ -53,7 +53,10 @@
   display: grid; grid-template-columns: var(--columns) var(--h-compact); align-items: center;
   border-radius: var(--r-control);
 }
-.files-row.dense { min-height: var(--files-row-height); padding: 0 var(--s2) 0 var(--s1); gap: 0 var(--s3); }
+.files-row.dense { min-height: var(--files-row-height); }
+.files-measure { height: 0; overflow: clip; }
+.files-minimum { display: grid; width: min-content; }
+.files-minimum, .files-row.dense { padding: 0 var(--s2) 0 var(--s1); gap: 0 var(--s3); }
 :where(:root:not([data-touch])) .files-row:hover, .files-row.selected { background: var(--hover); }
 .files-label { min-width: 0; display: flex; align-items: center; gap: var(--s2); }
 .files-icon { flex: none; display: grid; place-items: center; width: var(--files-thumb); height: var(--files-thumb); color: var(--quiet); }
@@ -89,22 +92,23 @@
 .thumb-sq img { width: 100%; height: 100%; object-fit: cover; }
 .files-surface :is(.files-search, .files-foot, .preview-pane)[hidden] { display: none; }
 .files-path .btn, .files-name, .files-beside, .files-delete-items li { white-space-collapse: preserve; }
-.files-row.sel { grid-template-columns: var(--files-check-size) var(--columns) var(--h-compact); }
-:not([data-narrow]) > .files-list .files-row > .files-meta { display: none; }
-[data-narrow] > .files-list :is(.table-head, .cell) { display: none; }
+.files-minimum, .files-row.sel { grid-template-columns: var(--files-check-size) var(--columns) var(--h-compact); }
+.files-list:not([data-stacked]) .files-row > .files-meta { display: none; }
+.files-list[data-stacked] :is(.table-head, .cell) { display: none; }
 .files-check { inline-size: var(--files-check-size); block-size: var(--files-check-size); margin: 0; accent-color: var(--accent); }
 /* With a mouse the boxes come forward for the row under it and for a choice. */
 :where(:root:not([data-touch])) .files-row:not(:hover, :focus-within) > .files-check:not(:checked) { opacity: .35; }
 /* Narrow: the name, then what is known about it on a second line. */
-[data-narrow] .files-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 var(--s2); line-height: var(--lh-tight); }
-[data-narrow] .files-row.dense { padding-block: var(--s1); }
+[data-stacked] .files-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 var(--s2); line-height: var(--lh-tight); }
+[data-stacked] .files-row.dense { padding-block: var(--s1); }
 /* The icon stands in the middle of both lines, as the box and the menu do. */
-[data-narrow] .files-label > :first-child { translate: 0 calc(var(--fs-item-detail) * var(--lh-tight) / 2); }
-[data-narrow] .files-row.sel { grid-template-columns: auto auto minmax(0, 1fr) auto; }
-[data-narrow] .files-label { grid-column: 1 / -2; }
-[data-narrow] .files-row.sel > .files-label { grid-column: 2 / -2; }
-[data-narrow] .files-row > .files-check { grid-area: 1 / 1 / 3 / 2; }
-[data-narrow] .files-row > .files-meta { grid-area: 2 / -4; padding-inline-start: calc(var(--files-thumb) + var(--s2)); white-space: nowrap; }
+[data-stacked] .files-label > :first-child { translate: 0 calc(var(--fs-item-detail) * var(--lh-tight) / 2); }
+[data-stacked] .files-row.sel { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+[data-stacked] .files-label { grid-column: 1 / -2; }
+[data-stacked] .files-row.sel > .files-label { grid-column: 2 / -2; }
+[data-stacked] .files-row > .files-check { grid-area: 1 / 1 / 3 / 2; }
+[data-stacked] .files-row > .files-meta { grid-area: 2 / -4 / 3 / -2; padding-inline-start: calc(var(--files-thumb) + var(--s2)); overflow-wrap: anywhere; }
+[data-stacked] .files-row > .dropdown { grid-area: 1 / -2 / 3 / -1; }
 .files-selbar, .files-sel-actions, .files-picker-actions, .files-picker-new {
   display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2);
 }

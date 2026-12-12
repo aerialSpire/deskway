@@ -579,6 +579,7 @@
   "files.kind.file": "File",
   "files.kind.link": "Symbolic link",
   "files.kind.special": "Special file",
+  "files.uploadInterrupted": "Upload interrupted. Reconnect and choose the files again.",
   "files.disconnected": "The file browser is disconnected.",
   "files.ended": "Reconnect to browse files again.",
   "files.offline": "Reconnect when the computer is online to browse its files.",

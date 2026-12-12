@@ -579,6 +579,7 @@
   "files.kind.file": "文件",
   "files.kind.link": "符号链接",
   "files.kind.special": "特殊文件",
+  "files.uploadInterrupted": "连接已断开，未能上传。请重新连接后再选择文件。",
   "files.disconnected": "文件浏览已断开连接。",
   "files.ended": "重新连接后可继续浏览文件。",
   "files.offline": "计算机上线后，重新连接即可浏览其文件。",

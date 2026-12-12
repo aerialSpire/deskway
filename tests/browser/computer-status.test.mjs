@@ -268,7 +268,7 @@ test('a blocked workspace module offers a fresh document from Settings', async t
 test('Files keeps toolbar positions through manager changes and zoom in the card and layer', async t => {
   const { page, loadTerminalTool } = await launch(t);
   for (const phone of [false, true]) for (const layer of [false, true]) {
-    await page.metrics(phone ? 390 : 1280, 844, phone, 1);
+    await page.metrics(phone ? 360 : 980, 844, phone, 1);
     await loadTerminalTool('en', { portrait: phone });
     await page.eval("import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'tool', tool: 'terminal' }))");
     const press = expression => clickSteady(page, expression, phone ? tap : click);
@@ -304,6 +304,26 @@ test('Files keeps toolbar positions through manager changes and zoom in the card
     await page.until(`document.querySelector('${bar} [aria-label="File list zoom"]').textContent === '75%'`, 'zoom');
     assert.deepEqual(await positions(false), initial);
     await capture(page, 'zoom-' + (layer ? 'layer' : 'card') + '-' + (phone ? 'phone' : 'wide'));
+    await press(`document.querySelector('${bar} .files-zoom')`);
+    await press("[...document.querySelectorAll('.menu:popover-open .menu-item')].find(b => b.textContent === '150%')");
+    await settle(page);
+    assert.deepEqual(await positions(false), initial);
+    const list = bar.replace('.files-bar', '.files-list');
+    assert.ok(await page.eval(`(() => {
+      const list = document.querySelector('${list}');
+      return list.scrollWidth <= list.clientWidth && [...list.querySelectorAll('.files-meta')].every(meta =>
+        meta.scrollWidth <= meta.clientWidth + 1 && meta.getBoundingClientRect().right <= list.getBoundingClientRect().right);
+    })()`), list + ' fits at 150%');
+    await press(`document.querySelector('${list} .files-row .dropdown button')`);
+    await page.until(`!!document.querySelector('${list} .menu:not([hidden]) .menu-item')?.offsetWidth`, 'row menu');
+    await settle(page);
+    assert.ok(await page.eval(`(() => {
+      const menu = document.querySelector('${list} .menu:not([hidden])');
+      const { left, top, right, bottom } = menu.getBoundingClientRect();
+      return left >= 0 && top >= 0 && right <= innerWidth + 1 && bottom <= innerHeight + 1;
+    })()`), 'row actions within viewport');
+    await capture(page, 'actions-' + (layer ? 'layer' : 'card') + '-' + (phone ? 'phone' : 'wide'));
+    await press(`document.querySelector('${list} .files-row .dropdown button')`);
     await page.eval('controllerShell.holdManager()');
     assert.deepEqual(await positions(true), initial);
   }
@@ -378,5 +398,72 @@ test('a focused home or detail signal survives the next reading', async t => {
     })()`));
     await capture(page, 'reading-' + view);
     if (view === 'list') await clickSteady(page, "document.querySelector('.card-open')");
+  }
+});
+
+async function openFolder(page) {
+  await page.eval("import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'open', tool: 'files', computer: 'first', at: [btoa('projects')] }))");
+  await page.until(visible('.view-card .files-row'), 'folder rows');
+}
+
+test('column edges follow a viewport drag at each file zoom', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1680, 780, false, 1);
+  await loadTerminalTool();
+  await openFolder(page);
+  for (const size of [100, 75, 150]) {
+    await clickSteady(page, "document.querySelector('.view-card .files-zoom')");
+    await clickSteady(page, `[...document.querySelectorAll('.menu:popover-open .menu-item')].find(b => b.textContent === '${size}%')`);
+    await settle(page);
+    const edge = '.view-card .files-list .column-edge';
+    const [x, y] = await centre(page, edge);
+    for (const type of ['mousePressed', 'mouseMoved', 'mouseReleased']) {
+      await page.send('Input.dispatchMouseEvent', { type, x: type === 'mousePressed' ? x : x - 40, y,
+        button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    }
+    await settle(page);
+    const moved = x - (await centre(page, edge))[0];
+    assert.ok(Math.abs(moved - 40) <= 1, size + '% moved ' + moved);
+    await capture(page, 'divider-' + size);
+  }
+});
+
+test('upload reports a disconnect while choosing files and allows another attempt', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  for (const phone of [false, true]) {
+    await page.metrics(phone ? 360 : 1280, 844, phone, 1);
+    await loadTerminalTool('en', { portrait: phone });
+    await openFolder(page);
+    await page.send('Page.setInterceptFileChooserDialog', { enabled: true });
+    await page.eval(`import('/js/session/computers.js').then(({ pageComputers }) => {
+      window.transfers = pageComputers.link('first').channel.filesClient.uploads;
+      window.pick = document.querySelector('.view-card input[type=file]:not([webkitdirectory])');
+      window.opened = 0;
+      pick.addEventListener('click', () => opened++);
+      window.choose = selected => {
+        const list = new DataTransfer();
+        if (selected) list.items.add(new File(['test'], 'example.txt'));
+        pick.files = list.files;
+        pick.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+    })`);
+    const upload = async count => {
+      for (const suffix of ['', ' + .menu .menu-item']) {
+        await clickSteady(page, `document.querySelector('.view-card [aria-label=Upload]${suffix}')`, phone ? tap : click);
+      }
+      await page.until('opened === ' + count, 'picker opens');
+    };
+    await upload(1);
+    await page.eval('choose(false)');
+    assert.ok(await page.eval("!document.querySelector('.toast')"));
+    await upload(2);
+    await page.eval("Object.defineProperty(transfers, 'ready', { value: false, writable: true }); transfers.update(); choose(true)");
+    assert.ok(await page.eval(`import('/js/core/i18n.js').then(({ t }) => !transfers.jobs.length &&
+      document.querySelector('.toast')?.textContent === t('files.uploadInterrupted'))`));
+    await capture(page, 'upload-' + (phone ? 'phone' : 'wide'));
+    await page.eval('transfers.ready = true; transfers.update()');
+    await upload(3);
+    await page.eval('choose(true)');
+    await page.until('transfers.jobs.length === 1', 'retry queues the file');
   }
 });
