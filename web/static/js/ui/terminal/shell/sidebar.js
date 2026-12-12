@@ -6,6 +6,7 @@ import { closeDropdown, dropdown } from '../../menu.js';
 import { holdToOpen } from '../../hold-menu.js';
 import { placeTip } from '../../tip.js';
 import { dialogClose, showDialog } from '../../confirmation.js';
+import { chooseOne } from '../../choice-dialog.js';
 import { dragDivider } from '../../split-divider.js';
 import { sidebarDrop } from './drag.js';
 import { inlineRename } from './title.js';
@@ -243,6 +244,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
       edit: (operation) => editGroup(operation, computer), open, showMoveMarks: false,
       input: (group, run) => group ? renameGroup(group, run) : promptGroupName(run), directory: editDirectory,
       confirm: (title, label, run) => ask(title, '', label, run, true),
+      choose: (request) => chooseOne({ ...request, cancelLabel: t('common.cancel') }),
     });
   }
 

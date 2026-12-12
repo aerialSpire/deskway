@@ -6,6 +6,7 @@ import { noteButton } from '../../ui/progress.js';
 import { iconOf, terminalAppIcon, terminalTitle } from '../../ui/terminal/shell/card.js';
 import { groupActions, toggleFold } from '../../ui/terminal/terminal-groups.js';
 import { nameDialog } from '../../views/page-dialogs.js';
+import { chooseOne } from '../../ui/choice-dialog.js';
 import { WorkspaceAccessCard } from '../../ui/terminal/workspace-access.js';
 import { dropdown, menuSeparator } from '../../ui/menu.js';
 import { holdToOpen } from '../../ui/hold-menu.js';
@@ -65,7 +66,8 @@ export function portraitHome({ source, folded, save, select, start, rowActions, 
     const menu = dropdown(Symbol(), more, (item, heading, separator) => {
       const actions = groupActions({ h, t, groups: source.groups.filter(({ computer }) => computer === row.computer),
         edit: (operation) => source.control({ kind: 'group', computer: row.computer, operation }),
-        input: (_group, run) => nameDialog(t('terminal.groupCreate'), t('terminal.groupName'), '', run) });
+        input: (_group, run) => nameDialog(t('terminal.groupCreate'), t('terminal.groupName'), '', run),
+        choose: (request) => chooseOne({ ...request, cancelLabel: t('common.cancel') }) });
       return [
         item(t('terminal.rename_pane'), () => rename(row), { disabled: row.away }),
         ...(!row.away ? actions.row(row, group)(item, heading, separator) : []), menuSeparator(),

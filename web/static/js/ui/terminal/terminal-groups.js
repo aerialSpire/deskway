@@ -1,6 +1,5 @@
 // Shared presentation and menu actions for the controller and local shell window.
 import { setAttr, setText } from '../dom-update.js';
-import { chooseOne } from '../choice-dialog.js';
 
 const groupColors = Object.freeze(['blue', 'teal', 'green', 'amber', 'rose', 'violet']);
 const MAX_FOLDS = 256;
@@ -150,7 +149,8 @@ export function groupHeaderName(h, extraClass = '', { showMark = true } = {}) {
   } };
 }
 
-export function groupActions({ h, t, groups, edit, open, input, directory, confirm, showMoveMarks = true }) {
+// `choose({ heading, rows })` asks for one of many (choice-dialog.js chooseOne), as `input`, `directory` and `confirm` ask theirs.
+export function groupActions({ h, t, groups, edit, open, input, directory, confirm, choose, showMoveMarks = true }) {
   const create = (terminal) => input(undefined,
     (name) => edit({ kind: 'create', color: groupColors[0], name, terminal }));
   const custom = groups.filter((group) => group.kind === 'custom');
@@ -158,7 +158,7 @@ export function groupActions({ h, t, groups, edit, open, input, directory, confi
   const unassign = (terminal) => edit({ kind: 'unassign', terminal });
   // A group to move into is one of possibly many: chosen in a dialog, with a new group among them for a terminal.
   const fresh = Symbol('new group');
-  const move = (item, key, member, current) => item(t(key), () => void chooseOne({ heading: t(key), cancelLabel: t('common.cancel'), rows: () => [
+  const move = (item, key, member, current) => item(t(key), () => void choose({ heading: t(key), rows: () => [
     ...custom.filter(({ id }) => id !== current).map(({ id, name, color }) => ({ id, name, ...(showMoveMarks && { leading: groupMark(h, color) }) })),
     ...member.terminal === undefined ? [] : [{ id: fresh, name: t('terminal.groupCreateMenu') }],
   ] }).then((id) => {
