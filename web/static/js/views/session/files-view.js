@@ -70,7 +70,7 @@ export class FilesView {
     } });
     this.refresh = toolButton({ icon: ICONS.refresh, label: t('files.refresh'), onclick: () => this.open(this.path) });
     const actions = iconButton(ICONS.more, { 'aria-label': t('files.actions') });
-    this.menu = dropdown('files:bar', actions, (item, submenu) => [
+    this.menu = dropdown('files:bar', actions, (item, heading) => [
       item(t('files.home'), () => this.open()),
       this.listed && !this.roots && item(t('files.mkdir'), () => this.enqueue(() => this.nameDialog(this.path))),
       this.dir && this.terminals && item(t('files.terminalHere'), () => this.withPath(this.dir, null, this.terminals.openIn)),
@@ -79,10 +79,10 @@ export class FilesView {
         store.set(HIDDEN_KEY, this.hidden ? '1' : '0');
         this.open(this.path);
       }, { checked: this.hidden }),
-      this.manager?.ready && submenu(t('files.sort'), (item) => SORT_FIELDS.flatMap((by) => SORT_DIRECTIONS.map((direction) =>
+      this.manager?.ready && heading(t('files.sort'), (item) => SORT_FIELDS.flatMap((by) => SORT_DIRECTIONS.map((direction) =>
         item(`${t(`files.sort.${by}`)} ${direction === 'asc' ? '↑' : '↓'}`, () => this.sortBy({ by, direction }),
           { checked: this.sort.by === by && this.sort.direction === direction })))),
-      !this.el.hasAttribute('data-narrow') && submenu(t('table.columns'), (item) => this.columns.choices(item)),
+      !this.el.hasAttribute('data-narrow') && heading(t('table.columns'), (item) => this.columns.choices(item)),
       this.dir && this.transferable(this.selectedRows()) && item(t('files.compress'), () => this.actions.zip(this.selectedRows())),
       this.content?.ready && this.transferable(this.selectedRows()) && item(t('files.send'), () => sendToComputer(this, this.selectedRows())),
     ]);

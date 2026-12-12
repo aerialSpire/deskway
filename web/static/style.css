@@ -883,10 +883,7 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
   background: linear-gradient(color-mix(in srgb, var(--shell-tab-capsule) 88%, var(--ink)), color-mix(in srgb, var(--shell-tab-capsule) 86%, var(--shell-black)));
   box-shadow: var(--shadow-stacked);
 }
-.terminal-portrait-switch-menu > .menu-item > span:not(.sidebar-app-icon) { flex: 1; min-width: 0; }
 .terminal-portrait-switch-footer { position: sticky; bottom: 0; z-index: 1; display: flow-root; background: var(--surface); }
-.terminal-portrait-switch-footer > .menu-item { display: flex; align-items: center; gap: var(--s3); }
-.terminal-portrait-switch-footer > .menu-item > svg { flex: none; width: var(--h-inline-icon); height: var(--s4); }
 
 
 [data-window="caption"] .terminal-tool[data-layout="portrait"] {
@@ -1204,12 +1201,6 @@ html:has(#group-sidebar:not(.sidebar-compact, [hidden])) .app-bar-slot :is(.app-
   .page .menu-scroll.compact { font-size: inherit; }
   .page .menu-scroll.compact .menu-item { min-height: var(--h-row); padding: var(--s2) var(--s3); }
 }
-:is(.workspace-portrait-menu, .terminal-portrait-menu) .menu-item { display: flex; align-items: center; gap: var(--s3); }
-/* The four tools are the main way through: their items are the account menu's size (a row), easy to touch. */
-.tool-menu-list .menu-item { display: flex; align-items: center; gap: var(--s3); }
-.tool-menu-list .menu-item > span:not(.dot) { flex: 1; text-align: start; }
-.tool-menu-list .menu-item > svg:first-child { flex: none; width: var(--s4); height: var(--s4); color: var(--quiet); }
-.tool-menu-list .menu-item[aria-checked="true"] > svg:last-child { color: var(--accent); }
 .desktop-strip { display: none; }
 /* Where the workspace's bar cannot hold the desktop's actions (portrait, the layer): a dark strip above the picture, out
    of the keyboard's way. The ways of touching as one set, the hands, the rest, the displays; it scrolls sideways when the

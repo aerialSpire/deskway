@@ -62,13 +62,13 @@ export function portraitHome({ source, folded, save, select, start, rowActions, 
       dense: true, onclick: () => select(row) });
     const sub = open.querySelector('.list-sub');
     const more = button(ICONS.more, t('terminal.portrait.actions'));
-    const menu = dropdown(Symbol(), more, (item, submenu, separator) => {
+    const menu = dropdown(Symbol(), more, (item, heading, separator) => {
       const actions = groupActions({ h, t, groups: source.groups.filter(({ computer }) => computer === row.computer),
         edit: (operation) => source.control({ kind: 'group', computer: row.computer, operation }),
         input: (_group, run) => nameDialog(t('terminal.groupCreate'), t('terminal.groupName'), '', run) });
       return [
         item(t('terminal.rename_pane'), () => rename(row), { disabled: row.away }),
-        ...(!row.away ? actions.row(row, group)(item, submenu, separator) : []), menuSeparator(),
+        ...(!row.away ? actions.row(row, group)(item, heading, separator) : []), menuSeparator(),
         ...rowActions.view(row, item), menuSeparator(), rowActions.end(row, item),
       ];
     }, portraitMenu);

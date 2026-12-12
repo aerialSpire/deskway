@@ -47,7 +47,7 @@ function sideRow(id) {
     e.preventDefault();
     row.drop(dropped(e.dataTransfer));
   });
-  const menu = rowMenu(el, `side:${id}`, (item, submenu) => row.menu?.(item, submenu) ?? [], { into: actions, hold: true });
+  const menu = rowMenu(el, `side:${id}`, (item, heading) => row.menu?.(item, heading) ?? [], { into: actions, hold: true });
   return { el, press, update(next, { expanded }) {
     row = next;
     if (icon !== row.icon) {
@@ -92,7 +92,7 @@ export function workspaceSidebar({ source, scope, tool, choose, pressComputer, c
     return { computer: computer.id, name: computer.name, icon: computerIcon(computer), state: slot.state?.(computer) ?? rowState(computer),
       current: scope() === computer.id && !slot.items(computer).some(({ current }) => current),
       press: () => pressComputer(computer.id), action: computer.status.state === 'offline' ? null : slot.action?.(computer),
-      menu: (item, submenu) => computerMenu(computer.id, item, submenu) };
+      menu: (item, heading) => computerMenu(computer.id, item, heading) };
   }
 
   let rows;

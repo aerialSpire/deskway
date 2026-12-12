@@ -28,10 +28,12 @@ export function choiceDialog(root, { id, cancelLabel, signal }) {
       name.title = row.name;
       setText(sub, row.sub);
       el.querySelector('.list-sub').hidden = !row.sub;
-      glyph.hidden = !row.icon;
-      if (artwork !== row.icon) {
-        artwork = row.icon;
-        glyph.replaceChildren(...(artwork ? [svg(artwork)] : []));
+      // An icon (a drawing's markup) or a mark of its own (an element, such as a group's colour).
+      const mark = row.leading ?? row.icon;
+      glyph.hidden = !mark;
+      if (artwork !== mark) {
+        artwork = mark;
+        glyph.replaceChildren(...(!mark ? [] : typeof mark === 'string' ? [svg(mark)] : [mark]));
       }
     } };
   });
@@ -83,4 +85,12 @@ export function choiceDialog(root, { id, cancelLabel, signal }) {
     (nodes.get(initialFocus)?.el ?? list.firstElementChild ?? cancel).focus();
     return new Promise((done) => { resolve = done; });
   } };
+}
+
+// One of many: a menu item with too many choices for a menu opens this, in the document's dialogs, and gets the id
+// chosen, or undefined. `cancelLabel` names the way out.
+let shared;
+export function chooseOne({ cancelLabel, ...request }) {
+  shared ??= choiceDialog(document.body, { id: 'choose-one', cancelLabel, signal: new AbortController().signal });
+  return shared.choose(request);
 }

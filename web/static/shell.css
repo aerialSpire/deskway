@@ -729,9 +729,9 @@ html:has(.shell-view) { color-scheme: light; }
 .shell-computer-picker { --btn-fs: var(--fs-small); --btn-text: var(--ink); gap: var(--s2); max-width: 100%; }
 .shell-computer-picker > .tip-text { min-width: 0; }
 .shell-computer-picker > svg { width: 10px; height: 10px; }
-:is(.shell-picker-icon, .shell-picker-menu .menu-item) > svg:first-child { width: var(--s4); height: var(--s4); }
 .shell-computer-picker svg { flex: none; }
 .shell-picker-icon { position: relative; display: flex; }
+.shell-picker-icon > svg { width: var(--s4); height: var(--s4); }
 .shell-picker-icon > .dot { position: absolute; inset: -1px -1px auto auto; }
 .shell-picker-menu { width: min(320px, var(--menu-viewport-width)); padding: var(--s2); }
 .shell-picker-menu > .input { width: 100%; height: var(--h-compact); margin-block-end: var(--s2); }
@@ -743,10 +743,6 @@ html:has(.shell-view) { color-scheme: light; }
 .shell-picker-menu :is(.sidebar-app-icon > img, .sidebar-app-icon > svg, .sidebar-app-mark) {
   width: var(--h-inline-icon); height: var(--h-inline-icon);
 }
-.shell-picker-menu .menu-item { display: flex; align-items: center; justify-content: flex-start; gap: var(--s2); }
-.shell-picker-menu .menu-item > span:not(.sidebar-app-icon) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.shell-picker-menu .menu-item > :is(svg, .menu-hint):last-child { margin-inline-start: auto; }
-.shell-picker-menu .shell-picker-computer > .menu-hint { flex: 0 1 auto; max-width: 16em; white-space: normal; }
 .shell-picker-menu [data-away], .group-sidebar-row[data-away] { opacity: .6; }
 /* The drawing starts 2px inside its box: what is drawn, not the box, stands in line with the names below. */
 .terminal-portrait-computer-icon { margin-inline-start: -2px; }

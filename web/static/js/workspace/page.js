@@ -154,9 +154,9 @@ function workspacePage({ account, source, move }) {
   const headingButton = (icon, label, run) => iconButton(icon, { size: 'compact', 'data-keyboard-focus': true, 'aria-label': label, onclick: run });
   const searchButton = headingButton(ICONS.search, t('terminal.search'), () => portraitView?.search?.());
   const filterMenu = dropdown('workspace-filter', headingButton(ICONS.filter, t('terminal.portrait.filter')),
-    (item, submenu, separator) => portraitView?.filter?.items(item, submenu, separator) ?? [], portraitMenu);
+    (item, heading, separator) => portraitView?.filter?.items(item, heading, separator) ?? [], portraitMenu);
   const headingMore = dropdown('workspace-more', headingButton(ICONS.more, t('tb.more')),
-    (item, submenu) => portraitView?.menu?.(item, submenu) ?? [], portraitMenu);
+    (item, heading) => portraitView?.menu?.(item, heading) ?? [], portraitMenu);
   const headingConnection = h('span', { class: 'connection-slot' });
   let portraitView;
   root.append(heading.el);

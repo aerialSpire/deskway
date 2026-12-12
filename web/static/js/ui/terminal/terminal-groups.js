@@ -1,5 +1,6 @@
 // Shared presentation and menu actions for the controller and local shell window.
 import { setAttr, setText } from '../dom-update.js';
+import { chooseOne } from '../choice-dialog.js';
 
 const groupColors = Object.freeze(['blue', 'teal', 'green', 'amber', 'rose', 'violet']);
 const MAX_FOLDS = 256;
@@ -153,33 +154,36 @@ export function groupActions({ h, t, groups, edit, open, input, directory, confi
   const create = (terminal) => input(undefined,
     (name) => edit({ kind: 'create', color: groupColors[0], name, terminal }));
   const custom = groups.filter((group) => group.kind === 'custom');
-  const backLabel = t('common.back');
   const assign = (id, member) => edit({ kind: 'assign', id, ...member });
   const unassign = (terminal) => edit({ kind: 'unassign', terminal });
-  const move = (submenu, key, member, current) => submenu(t(key), (item) => [
-    ...custom.filter(({ id }) => id !== current).map(({ id, name, color }) =>
-      item(name, () => assign(id, member), showMoveMarks ? { leading: groupMark(h, color) } : undefined)),
-    member.terminal === undefined ? null : item(t('terminal.groupCreateMenu'), () => create(member.terminal)),
-  ], { backLabel });
+  // A group to move into is one of possibly many: chosen in a dialog, with a new group among them for a terminal.
+  const fresh = Symbol('new group');
+  const move = (item, key, member, current) => item(t(key), () => void chooseOne({ heading: t(key), cancelLabel: t('common.cancel'), rows: () => [
+    ...custom.filter(({ id }) => id !== current).map(({ id, name, color }) => ({ id, name, ...(showMoveMarks && { leading: groupMark(h, color) }) })),
+    ...member.terminal === undefined ? [] : [{ id: fresh, name: t('terminal.groupCreateMenu') }],
+  ] }).then((id) => {
+    if (id === fresh) create(member.terminal);
+    else if (id !== undefined) assign(id, member);
+  }), { disabled: !custom.some(({ id }) => id !== current) && member.terminal === undefined });
   return {
     create, open, assign, unassign,
-    row: (row, group) => (item, submenu, separator) => [
-      move(submenu, 'terminal.groupMove', { terminal: row.id }, group.id),
+    row: (row, group) => (item, heading, separator) => [
+      move(item, 'terminal.groupMove', { terminal: row.id }, group.id),
       group.kind === 'custom' ? separator() : null,
       group.kind === 'custom' ? item(t('terminal.groupUnassign'), () => unassign(row.id)) : null,
     ],
-    section: (group) => (item, submenu, separator) => {
+    section: (group) => (item, heading, separator) => {
       const commands = [item(t('terminal.groupNewTerminal'), () => open(group.id))];
       if (group.kind === 'workspace' && custom.length) {
-        commands.push(separator(), move(submenu, 'terminal.groupJoin', { workspace: group.id }));
+        commands.push(separator(), move(item, 'terminal.groupJoin', { workspace: group.id }));
       }
       if (group.kind === 'custom') {
         commands.push(separator(),
           item(t('terminal.groupRenameMenu'), () => input(group,
             (name) => edit({ kind: 'update', id: group.id, name }))),
-          submenu(t('terminal.groupColor'), (choice) => groupColors.map((color) =>
+          ...heading(t('terminal.groupColor'), (choice) => groupColors.map((color) =>
             choice(t('terminal.groupColor.' + color), () => edit({ kind: 'update', id: group.id, color }),
-              { leading: groupMark(h, color), checked: color === group.color })), { backLabel }),
+              { leading: groupMark(h, color), checked: color === group.color }))),
           item(t('terminal.groupDirectoryMenu'), () => directory(group,
             (directory) => edit({ kind: 'update', id: group.id, directory }))),
           separator(),

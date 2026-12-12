@@ -7,6 +7,7 @@ import { terminalKeyOverride } from '../terminal-keys.js';
 import { TerminalOpening } from '../terminal-opening.js';
 import { installTerminalLinks } from '../terminal-interaction.js';
 import { holdToOpen } from '../../hold-menu.js';
+import { chooseOne } from '../../choice-dialog.js';
 import { dropdown, menuSeparator } from '../../menu.js';
 import { setAttr, setText } from '../../dom-update.js';
 import { noteButton, noteCard } from '../../progress.js';
@@ -400,9 +401,9 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     const options = { floating: 'top-layer', className: 'menu-scroll', keyboard: true };
     const directions = dropdown('pane-split:' + pane.id, split, (item) => paneSplitItems(item, pane), options);
     directions.el.classList.add('pane-split-picker');
-    const extra = dropdown('pane-more:' + pane.id, more, (item, submenu) =>
+    const extra = dropdown('pane-more:' + pane.id, more, (item, heading) =>
       getComputedStyle(pane.actions.el).getPropertyValue('--pane-actions-overflow').trim() === '1'
-        ? paneLayoutItems(item, submenu, pane) : paneMoreItems(item, submenu, pane), options);
+        ? paneLayoutItems(item, heading, pane) : paneMoreItems(item, heading, pane), options);
     if (env.paneMounted) holdToOpen(pane.label, extra, {
       touchOnly: true, allows: (event) => event.pointerType === 'touch' && !event.target.closest('button'),
     });
@@ -452,36 +453,37 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     return ['right', 'down'].map((action) => actions.item(item, action, () => actions.run(action, pane)));
   }
 
-  function paneMoreItems(item, submenu, pane) {
+  function paneMoreItems(item, heading, pane) {
     const tab = actions.tabOf(pane);
     const others = actions.tabs().filter((entry) => entry !== tab);
     return [
       item(t('terminal.rename_pane'), () => renamePane(pane), { disabled: !pane.terminal.bound }),
-      submenu(t('terminal.merge_pane'), (choice) => others.map((entry) => choice(actions.tabLabel(leaves(entry.tree), entry.focus), () => {
-        actions.move({ type: 'move-to-tab', id: pane.id, tab: entry.id });
-      })), { disabled: !others.length, popover: false }),
+      // The tab to merge into is one of possibly many: chosen in a dialog.
+      item(t('terminal.merge_pane'), () => void chooseOne({ heading: t('terminal.merge_pane'), cancelLabel: t('common.cancel'),
+        rows: () => others.map((entry) => ({ id: entry.id, name: actions.tabLabel(leaves(entry.tree), entry.focus).textContent })) })
+        .then((tab) => { if (tab !== undefined) actions.move({ type: 'move-to-tab', id: pane.id, tab }); }), { disabled: !others.length }),
       item(t('terminal.detach_pane'), () => actions.move({ type: 'move-to-new-tab', id: pane.id }),
         { disabled: !isSplit(tab) }),
       ...env.terminalItems?.(rowOf(pane.id), item, pane, () => actions.close(pane)) ?? [],
     ];
   }
 
-  function paneLayoutItems(item, submenu, pane) {
+  function paneLayoutItems(item, heading, pane) {
     return [
       ...paneSplitItems(item, pane),
       actions.item(item, zoomAction(pane), () => actions.zoom(pane), !isSplit(actions.tabOf(pane)), 'zoom_pane'),
-      menuSeparator(), ...paneMoreItems(item, submenu, pane), menuSeparator(),
+      menuSeparator(), ...paneMoreItems(item, heading, pane), menuSeparator(),
       actions.item(item, 'close_pane', () => actions.close(pane)),
     ];
   }
 
-  const contextMenu = dropdown('terminal-context', null, (item, submenu) => {
+  const contextMenu = dropdown('terminal-context', null, (item, heading) => {
     const pane = menuPane;
     const entry = (action, disabled) => actions.item(item, action, () => actions.run(action, pane), disabled);
     return [
       ...env.selectionItems?.(pane, item) ?? [],
       entry('copy', !pane.term.hasSelection()), entry('paste'), entry('search'), menuSeparator(),
-      ...paneLayoutItems(item, submenu, pane),
+      ...paneLayoutItems(item, heading, pane),
     ];
   }, { className: 'menu-scroll' });
   contextMenu.el.id = 'terminal-context-menu';

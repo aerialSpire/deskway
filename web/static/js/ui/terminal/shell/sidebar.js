@@ -297,9 +297,9 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
 
   function createRow(id) {
     const view = cards.item(id, { onSelect: select, onPointerDown: (event) => drag(event, id) });
-    const menu = rowMenu(view.el, 'sidebar-row:' + id, (item, submenu, separator) => {
+    const menu = rowMenu(view.el, 'sidebar-row:' + id, (item, heading, separator) => {
       const row = view.row.sourceRow;
-      const items = sidebarActions(row.computer).row(view.row, view.group)(item, submenu, separator);
+      const items = sidebarActions(row.computer).row(view.row, view.group)(item, heading, separator);
       return [...items, ...extraItems?.(row, item) ?? []];
     });
     return Object.assign(view, { menu });

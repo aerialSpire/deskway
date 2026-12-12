@@ -714,7 +714,7 @@ dialog.dialog::backdrop { background: var(--scrim); }
   transition: opacity var(--motion-pop-out), translate var(--motion-pop-out),
     display var(--motion-pop-out) allow-discrete, overlay var(--motion-pop-out) allow-discrete;
 }
-:is(dialog.dialog, .overlay > .dialog, .menu:not(.point-menu, .submenu, :has(.submenu))) { translate: 0 var(--motion-offset); }
+:is(dialog.dialog, .overlay > .dialog, .menu:not(.point-menu)) { translate: 0 var(--motion-offset); }
 .overlay > .dialog { transition: translate var(--motion-pop-out); }
 .overlay.dialog-leaving { z-index: 39; animation: dialog-fade-out var(--motion-pop-out) both; }
 .overlay.dialog-leaving > .dialog { animation: dialog-slide-out var(--motion-pop-out) both; }
@@ -729,7 +729,7 @@ dialog.dialog::backdrop { background: var(--scrim); }
 @starting-style {
   .overlay:not([hidden], .dialog-leaving), dialog.dialog[open], dialog.dialog[open]::backdrop, .menu:not([hidden]) { opacity: 0; }
   .overlay:not([hidden], .dialog-leaving) > .dialog, dialog.dialog[open],
-  .menu:not([hidden], .point-menu, .submenu, :has(.submenu)) { translate: 0 var(--motion-offset); }
+  .menu:not([hidden], .point-menu) { translate: 0 var(--motion-offset); }
 }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .dialog h2 { font-size: var(--fs-subtitle); line-height: var(--lh-tight); }
@@ -810,12 +810,20 @@ dialog.dialog::backdrop { background: var(--scrim); }
   overflow-wrap: anywhere;
   padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-menu);
 }
-.menu.point-menu, .menu.submenu { position: fixed; inset: auto; margin: 0; overflow: auto; }
-.menu-item:is([role="menuitemradio"], [role="menuitemcheckbox"]) > svg { flex: none; }
+.menu.point-menu { position: fixed; inset: auto; margin: 0; overflow: auto; }
+/* One layout for every item (ui/menu.js): its icon in a column the whole menu keeps, its words, what it says on the
+   right, its check last. Words that take two lines keep the item's margins. */
 .menu-item {
-  display: block; width: 100%; min-height: var(--h-row); padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-small);
-  background: transparent; color: inherit; text-align: left; line-height: var(--lh-tight);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: var(--s3);
+  width: 100%; min-height: var(--h-row); padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-small);
+  background: transparent; color: inherit; text-align: start; line-height: var(--lh-tight); overflow-wrap: anywhere;
 }
+.menu[data-icons] .menu-item { grid-template-columns: var(--s4) minmax(0, 1fr) auto auto; }
+.menu-item-icon { display: grid; place-items: center; width: var(--s4); height: var(--s4); color: var(--quiet); }
+.menu-item-icon > :is(svg, img) { width: var(--s4); height: var(--s4); }
+.menu-item-label { min-width: 0; }
+.menu-item-hint { justify-self: end; color: var(--quiet); font-size: var(--fs-caption); white-space: nowrap; }
+.menu-item > svg:last-child:not(.menu-item-icon *) { width: var(--s4); height: var(--s4); color: var(--accent); }
 :where(:root:not([data-touch])) .menu-item:enabled:hover { background: var(--hover); }
 .menu-item:enabled:active { background: var(--press); }
 .menu-item:is(:disabled, [aria-disabled="true"]) { color: var(--quiet); opacity: .55; cursor: default; }
@@ -826,16 +834,7 @@ dialog.dialog::backdrop { background: var(--scrim); }
 .menu-item.danger { color: var(--danger); }
 :where(:root:not([data-touch])) .menu-item.danger:enabled:hover { background: var(--danger-soft); }
 /* A checked choice in a menu (the language): its words, then the mark in the accent. */
-.menu-item:is([role="menuitemradio"], [role="menuitemcheckbox"]) { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .menu-item[aria-checked="true"] { font-weight: 400; }
-.menu-item[aria-checked="true"] svg { color: var(--accent); }
-.menu-item.submenu-trigger { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
-.menu-item.submenu-trigger > svg { flex: none; transform: rotate(-90deg); }
-.submenu-trigger[aria-expanded="true"]:where(:has(+ .submenu[popover])) { background: var(--hover); }
-.menu.submenu { max-height: 100dvh; }
-.menu-item:is(.submenu-back, :has(> .terminal-group-mark)) { display: flex; align-items: center; justify-content: flex-start; gap: var(--s2); }
-.submenu-back > svg { flex: none; transform: rotate(90deg); }
-.menu-item > .terminal-group-mark ~ svg { margin-inline-start: auto; }
 
 .thin-scrollbar, .menu-scroll { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 @supports not (scrollbar-width: thin) {
@@ -852,7 +851,6 @@ dialog.dialog::backdrop { background: var(--scrim); }
 .menu-scroll.compact { font-size: var(--fs-small); }
 .menu-scroll.compact .menu-item { min-height: var(--h-compact); padding-block: var(--s1); }
 
-.menu-item:has(> .menu-hint) { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 
 .menu-hint { flex: none; color: var(--quiet); font-size: var(--fs-caption); white-space: nowrap; }
 
