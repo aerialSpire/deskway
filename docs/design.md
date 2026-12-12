@@ -178,6 +178,8 @@ order on the page ground; the four tools draw their lists under the same title a
 controls. List and settings pages (**My devices**, **Account**, **Members**, **Relays**, **Settings**) use the page's full
 content width, and their rows are `.list` cards. A list with nothing in it shows its state card where it would start.
 
+The browser fixture at `/components.html?gallery=page` shows the shared controls, menus, dialogs, cards, signals and feedback. Use `gallery=caption` for the installed window. Its layout follows the viewport on load.
+
 List spacing follows the nesting. A heading sits 8 px from its contents (`--list-heading`), groups stand
 12 px apart (`--list-group`) and sections 24 px apart (`--list-section`). Compact sidebars use the first two steps.
 A row with built-in vertical padding counts that space toward the gap.

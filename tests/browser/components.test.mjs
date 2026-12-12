@@ -2,7 +2,26 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { click, keyboardOf, touch } from '../browser-input.mjs';
 import { lit, WEB_TEXTS } from '../e2e/harness.mjs';
-import { launch } from './harness.mjs';
+import { capture, launch } from './harness.mjs';
+
+test('the component gallery fits both layouts, windows and themes', { timeout: 90000 }, async t => {
+  const { page, loadComponents } = await launch(t);
+  for (const touch of [false, true]) for (const gallery of ['page', 'caption']) for (const theme of ['light', 'dark']) {
+    const width = touch ? 390 : 1280;
+    await loadComponents({ lang: 'en', theme, width, height: 844, touch, gallery });
+    await page.metrics(width, 844, touch, 1);
+    await page.eval('document.fonts.ready.then(() => new Promise(resolve => setTimeout(resolve, 550)))');
+    assert.deepEqual(await page.eval(`[document.documentElement.scrollWidth <= innerWidth, document.querySelectorAll('.gallery .lat').length,
+      !!document.querySelector('.toast'), !!document.querySelector('.gallery .empty-actions')]`), [true, 3, true, true]);
+    const name = ['gallery', width, gallery, theme].join('-');
+    await capture(page, name);
+    const { result } = await page.send('Page.captureScreenshot', { format: 'png' });
+    assert.equal(Buffer.from(result.data, 'base64').readUInt32BE(16), width);
+    await input(page, touch).activate('#question');
+    await page.until("!!document.querySelector('.overlay .dialog')", 'gallery dialog');
+    await capture(page, name + '-dialog');
+  }
+});
 
 function input(page, finger) {
   const point = (selector) => page.eval(`(() => {

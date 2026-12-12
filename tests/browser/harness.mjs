@@ -145,8 +145,9 @@ export async function launch(t, { webgl = false } = {}) {
       assert.equal(result.errorText, undefined, result.errorText);
       await page.until(`location.href === ${lit(visit)} && !!document.querySelector('[data-page=list]')`, 'My computers', 30000);
     },
-    async loadComponents({ lang, theme, width, height, touch }) {
+    async loadComponents({ lang, theme, width, height, touch, gallery }) {
       const visit = new URL('components.html', url);
+      if (gallery) visit.searchParams.set('gallery', gallery);
       visit.searchParams.set('lang', lang);
       visit.searchParams.set('run', ++loadNumber);
       await page.send('Emulation.setEmulatedMedia', { features: [

@@ -4,7 +4,9 @@ import { setLanguage, t } from '/js/core/i18n.js';
 import { installAppFeel } from '/js/ui/app-feel.js';
 import { ComposeBox } from '/js/ui/compose-box.js';
 import { ICONS, copyableCode, emptyState, iconButton, listRow, notice, settingRow } from '/js/ui/controls.js';
-import { waitingCard } from '/js/ui/waiting.js';
+import { busy, failedCard, pendingPicture, waitingCard } from '/js/ui/waiting.js';
+import { rowState } from '/js/ui/computer-status.js';
+import { toast } from '/js/ui/toast.js';
 import { createDialogs } from '/js/ui/dialogs.js';
 import { installFocusRule } from '/js/ui/focus.js';
 import { holdToOpen } from '/js/ui/hold-menu.js';
@@ -109,6 +111,27 @@ root.append(pageBar({ title: t('terminal.label') }), pageHeading(t('terminal.set
   notice(t('common.loading')), waitingCard(), emptyState(t('list.emptyText')), copyableCode('deskway'),
   progress.stack, strip, frame, h('div', { id: 'composition' }, compose.el), icons.el, terminal.el, screen,
   h('div', { style: 'position: relative; min-height: 18rem' }, access.el), overview.el);
+
+const query = new URLSearchParams(location.search);
+if (query.has('gallery')) {
+  const doc = document.documentElement;
+  doc.dataset.layout = matchMedia('(orientation: portrait)').matches ? 'portrait' : 'landscape';
+  doc.dataset.window = query.get('gallery') === 'caption' ? 'caption' : 'page';
+  root.classList.add('gallery');
+  const save = button('save', t('common.save'), () => toast(t('common.save')), 'btn primary');
+  const retry = () => toast(t('route.reconnecting'));
+  const states = [{ state: 'idle' }, { state: 'connecting' }, { state: 'ready', bars: 4, rtt: 12 },
+    { state: 'ready', bars: 2, rtt: 220, kept: true }, { state: 'ready', stale: true }, { state: 'locked' }];
+  const card = h('div', { class: 'card' }, h('div', { class: 'thumb' }, pendingPicture()),
+    h('div', { class: 'card-body' }, h('bdi', {}, 'Workstation')));
+  const work = button('busy', t('files.upload'), () => busy(work, () => new Promise(resolve => setTimeout(resolve, 1500))));
+  root.prepend(h('section', {}, pageHeading(t('nav.myComputers')), grid(save, work, menu.el, keyboardMenu.el),
+    h('div', { class: 'list' }, states.map((status, i) => listRow({ icon: ICONS.laptop, name: 'Workstation ' + (i + 1),
+      end: rowState({ id: i, status }).node() })))),
+    h('section', {}, grid(...['question', 'form', 'native'].map(id => document.getElementById(id))),
+      card, waitingCard(), failedCard(t('err.noServer'), retry), emptyState(t('list.emptyText'))));
+  toast(t('route.reconnecting'), { id: 'example' });
+}
 
 const { term, fitter } = mountTerminal(screen, { ...(await terminalRenderer(false)), size: 12, scrollback: 1000 });
 fitTerminal(screen, fitter);
