@@ -5,8 +5,8 @@
 .view-single { position: absolute; inset: 0; display: flex; padding: var(--terminal-card-gap); }
 .view-single[hidden] { display: none; }
 .view-card { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: clip; --shell-card-base-fill: var(--level-card); }
-/* A set starts as far under the bar as My computers' count does (--view-top), whatever its first thing's own margin. */
-.view-set { position: absolute; inset: 0; overflow: auto; padding: var(--view-top) var(--s5) var(--s6); }
+/* A set starts as far under the bar as My computers' count does (--title-top), whatever its first thing's own margin. */
+.view-set { position: absolute; inset: 0; overflow: auto; padding: var(--title-top) var(--s5) var(--s6); }
 .view-set > :first-child, .view-set > :first-child > :first-child { margin-block-start: 0; }
 .view-set > section + section { margin-block-start: var(--s5); }
 .view-set > [data-off] { opacity: .6; }
@@ -18,7 +18,7 @@
 .terminal-tool[data-layout="portrait"] .view-single { padding: 0; }
 /* Above the pane card's rule (tools/terminal/panes.css, loaded after the frames). */
 .terminal-tool[data-layout="portrait"] .view-single > .view-card { border: 0; border-radius: 0; box-shadow: none; --shell-card-base-fill: var(--ground); }
-.terminal-tool[data-layout="portrait"] .view-set { padding: var(--view-top) var(--s3) var(--s3); }
+.terminal-tool[data-layout="portrait"] .view-set { padding: var(--title-top) var(--s3) var(--s3); }
 /* A locked computer's password over what its tool shows. */
 .view-frame > .workspace-access { z-index: 5; background: var(--ground); }
 /* A desktop in the Desktop tool or in the layer: inside its place, never the whole window. */

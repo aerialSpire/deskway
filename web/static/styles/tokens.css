@@ -272,6 +272,10 @@
   --motion-press: 70ms;
   /* Something moving from one place to another: the tools' selection. */
   --motion-slide: 220ms;
+  /* How long a place waits before it says it is waiting (ui/waiting.js WAIT_DELAY). */
+  --wait-delay: 300ms;
+  /* A switch of view coming in (frames/transition.js). */
+  --motion-switch: 200ms;
   --motion-control-properties: color, background-color, border-color, box-shadow;
   --motion-pop-in: 160ms ease-out;
   --motion-pop-out: 110ms ease-in;
@@ -359,3 +363,7 @@
 }
 /* Dark pages stand on the terminals' black, so their cards stand out. */
 :root[data-theme="dark"] { --ground: var(--shell-black); }
+/* Where every page's and tool's first line stands under the app bar, and the page's side margin: one place, by the
+   layout (portrait or landscape, the client's choice), never by the screen's orientation. */
+:root { --title-top: var(--s4); --page-gutter: var(--s8); }
+[data-layout="portrait"] { --title-top: var(--s3); --page-gutter: var(--s4); }

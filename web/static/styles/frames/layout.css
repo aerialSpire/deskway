@@ -1,6 +1,5 @@
 /* ---- Only orientation and size change the layout; flows are the same everywhere ---- */
 @media (orientation: portrait) {
-  .page { --page-gutter: var(--s4); padding-block: var(--s4) var(--s8); }
   .grid { margin-top: var(--s5); grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--s3); }
   .card { --thumb-pad: var(--s2); }
   .card-tool { display: none; }
@@ -13,7 +12,7 @@
   .card-body .gauge { font-size: var(--fs-mini); }
 }
 @media (orientation: landscape) and (max-height: 500px) {
-  .page { --page-gutter: var(--s5); padding-block: var(--s1) var(--s5); }
+  .page { padding-bottom: var(--s5); }
   .grid { margin-top: var(--s2); grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 }
 .desktop-surface { position: absolute; inset: 0; }

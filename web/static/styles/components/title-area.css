@@ -3,7 +3,7 @@
 .page-bar > .title-back { flex: none; margin-inline-end: var(--s1); font-size: var(--fs-title); }
 .page-bar > .title-back > svg { width: auto; translate: none; }
 .page-bar > .title-back::after { inset-inline: calc(-1 * var(--page-bar-start)) auto; width: calc(var(--h-control) + var(--page-bar-start)); height: max(var(--h-control), 100%); }
-.heading { margin-top: var(--heading-top, var(--s5)); }
+.heading { margin-top: var(--heading-top, var(--title-top)); }
 .heading-row { display: flex; align-items: baseline; gap: var(--s4); }
 .heading h1 { min-width: 0; display: flex; align-items: baseline; font-size: var(--fs-display); line-height: var(--lh-title); letter-spacing: -.01em; }
 /* One line (docs/design.md, Words): a name too long ends in …; the way back before it stays whole. */
@@ -27,16 +27,17 @@
 .heading-toggle[aria-expanded="false"] > svg { transform: rotate(-90deg); }
 :where(:root:not([data-touch])) .heading-toggle:hover { color: var(--text); }
 @media (orientation: landscape) and (max-height: 500px) {
-  .heading { margin-top: var(--s2); }
   .heading h1 { font-size: var(--fs-title); }
 }
 /* Portrait: the title two points under landscape's, close under the app bar; its actions and the way back are a
    finger's size (a mouse's where a mouse is the pointer). */
-[data-layout="portrait"] .heading { margin-top: var(--s2); }
 [data-layout="portrait"] .heading h1 { font-size: var(--fs-display-portrait); }
-[data-layout="portrait"] .heading-end { --btn-h: var(--h-compact); display: flex; align-items: center; gap: 0; }
-:root[data-touch][data-layout="portrait"] .heading-end { --btn-h: var(--h-control); }
-[data-layout="portrait"] .heading-end > :is(.btn.icon, .dropdown > .btn.icon) { width: var(--btn-h); height: var(--btn-h); }
-:root[data-touch][data-layout="portrait"] .heading-end > :is(.btn.icon, .dropdown > .btn.icon) > svg { width: var(--s5); height: var(--s5); }
+/* The title area's actions, on every page and tool alike (ui/page-bar.js headingAction): a mouse's size, a finger's
+   where touch is used, the icon to match; the connection mark gets the same room to press. */
+.heading-end { display: flex; align-items: center; gap: 0; --heading-action: var(--h-compact); }
+:root[data-touch] .heading-end { --heading-action: var(--h-control); }
+.btn.heading-action { width: var(--heading-action); height: var(--heading-action); min-height: 0; padding: 0; }
+.btn.heading-action > svg { width: var(--s4); height: var(--s4); }
+:root[data-touch] .btn.heading-action > svg { width: var(--s5); height: var(--s5); }
+.heading-end .connection-slot > button { min-width: var(--heading-action); min-height: var(--heading-action); }
 .heading-end [data-filtered] { --btn-text: var(--accent); color: var(--accent); }
-.heading-end > :is(.btn.icon, .dropdown > .btn.icon) > svg { width: var(--s4); height: var(--s4); }

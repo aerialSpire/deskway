@@ -8,12 +8,14 @@ import { api, signedOut } from '../core/net.js';
 import { state, setView, render } from '../frames/app/state.js';
 import { dialog, gotIt, nameDialog } from '../ui/page-dialogs.js';
 import { dropdown, menuSeparator } from '../ui/menu.js';
+import { headingAction } from '../ui/page-bar.js';
 import { pageComputers } from '../session/computers.js';
 import { supportsLink } from '../session/workspace-link.js';
 
-// Returns the ⋯ to place and `open`. `removable`: the computer's own page.
+// Returns the ⋯ to place and `open`. `removable`: the computer's own page, where the ⋯ is its title area's action.
 export function computerMenu(d, { removable = false } = {}) {
-  const button = iconButton(ICONS.more, { 'aria-label': t('computer.menu', { name: d.name }) });
+  const label = t('computer.menu', { name: d.name });
+  const button = removable ? headingAction(ICONS.more, label) : iconButton(ICONS.more, { 'aria-label': label });
   return dropdown(`computer:${d.id}`, button, (item) => [...computerItems(d, item),
     removable && menuSeparator(), removable && item(t('computer.removeFromAccount'), () => confirmRemoveComputer(d), { danger: true, leading: svg(ICONS.remove) })]);
 }

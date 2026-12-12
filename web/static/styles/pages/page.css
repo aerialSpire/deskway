@@ -1,12 +1,8 @@
 /* ---- Pages: a top bar, the title, the content, top aligned ---- */
 #app { --page-width: 1280px; }
-.page { --page-gutter: var(--s8); max-width: var(--page-width); margin: 0 auto; padding: var(--s6) var(--page-gutter) var(--s12); }
-/* How far under the bar a page's first line stands: My computers' count, and every tool's set of cards. */
-:root { --view-top: var(--s3); }
-@media (orientation: portrait) and (pointer: coarse) {
-  :root { --view-top: var(--s2); }
-}
-.home-count { margin-top: var(--view-top); color: var(--quiet); font-size: var(--fs-small); }
+/* A page starts right under the app bar: its first line (the title, or My computers' count) at --title-top. */
+.page { max-width: var(--page-width); margin: 0 auto; padding: 0 var(--page-gutter) var(--s12); }
+.home-count { margin-top: var(--title-top); color: var(--quiet); font-size: var(--fs-small); }
 .home-count + .grid { margin-top: var(--s4); }
 .lead { margin-top: var(--s2); max-width: var(--w-prose); color: var(--quiet); }
 .hint { color: var(--quiet); }
