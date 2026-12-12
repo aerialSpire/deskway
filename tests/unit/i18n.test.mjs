@@ -56,13 +56,6 @@ function checkCatalogs(side, dir) {
 
 const webTexts = checkCatalogs('web', join(web, 'i18n'));
 const hostTexts = checkCatalogs('host', join(host, 'i18n'));
-const sharedDir = join(web, 'i18n', 'shared');
-const sharedTexts = checkCatalogs('shared', sharedDir);
-test('shared keys occur only in the shared catalog', () => {
-  for (const lang of LANGS) for (const key of Object.keys(sharedTexts[lang])) {
-    assert.ok(!Object.hasOwn(webTexts[lang], key) && !Object.hasOwn(hostTexts[lang], key), `${lang}: ${key}`);
-  }
-});
 
 test('each web catalog translates every file manager wire error', () => {
   const wire = JSON.parse(readFileSync(join(repo, 'proto', 'messages.json'), 'utf8'));
@@ -250,20 +243,6 @@ const unnamed = (catalog, sources) => {
   const named = namedIn(sourceText(sources));
   return Object.keys(catalog).filter((key) => !named(key));
 };
-const ui = join(host, 'src', 'ui');
-const sharedModules = [...new Set([...sourceText(['mod.rs', 'terminal.rs'].map((f) => join(ui, f)))
-  .matchAll(/"(\/js\/[^"]+\.js)" =>/g)].map(([, path]) => join(web, path)))];
-const sharedSource = sharedModules.map((file) => stripJs(readFileSync(file, 'utf8'))).join('\n');
-const knownInShared = namedIn(sharedSource, { prefixes: false });
-const directKeys = [...sharedSource.matchAll(/(?:\bt\(\s*|data-i18n=)['"]([a-z][A-Za-z]*(?:\.[A-Za-z][\w-]*)+)['"]/g)]
-  .flatMap(([, key]) => Object.hasOwn(sharedTexts.en, key + '.one') ? [key + '.one', key + '.other'] : [key]);
-const actionKeys = [...sharedSource.matchAll(/\b(?:actionName|actionTitle)\('([a-z_]+)'/g)]
-  .map(([, action]) => `terminal.${action}`);
-check('shared modules use shared texts', [...new Set([
-  ...[...directKeys, ...actionKeys].filter((key) => !Object.hasOwn(sharedTexts.en, key)),
-  ...Object.keys({ ...hostTexts.en, ...webTexts.en }).filter(knownInShared),
-])].sort());
-
 // The server's local guide page reads the web catalogs too; the host's examples draw macOS texts.
 const webSources = [
   ...files(join(web, 'js'), (f) => f.endsWith('.js') && !f.startsWith('vendor/')).map((f) => join(web, 'js', f)),
@@ -276,7 +255,6 @@ const hostSources = [
 ];
 check('web: every key is named by the client', unnamed(webTexts.en, webSources));
 check('host: every key is named by the host', unnamed(hostTexts.en, hostSources));
-check('shared: every key is named by a client', unnamed(sharedTexts.en, [...webSources, ...hostSources]));
 
 // The strippers themselves: what they keep and what they drop.
 {

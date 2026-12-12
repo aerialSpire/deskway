@@ -17,12 +17,9 @@ export const currentLang = () => lang;
 
 async function loadCatalog(l) {
   if (!catalogs[l]) {
-    const [web, shared] = await Promise.all([`i18n/${l}.json`, `i18n/shared/${l}.json`].map(async (path) => {
-      const res = await fetch(new URL('../' + path, import.meta.url));
-      if (!res.ok) throw new Error(String(res.status));
-      return res.json();
-    }));
-    catalogs[l] = { ...web, ...shared };
+    const res = await fetch(new URL(`../i18n/${l}.json`, import.meta.url));
+    if (!res.ok) throw new Error(String(res.status));
+    catalogs[l] = await res.json();
   }
   return catalogs[l];
 }

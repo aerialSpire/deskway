@@ -55,7 +55,7 @@ export async function serveFixtures() {
       const lang = languages.includes(requested) ? requested : 'en';
       const readTexts = async (dir, l) => JSON.parse(await readFile(join(dir, l + '.json'), 'utf8'));
       const [english, local] = await Promise.all(['en', lang].map(async (l) => ({
-        ...await readTexts(join(hostRoot, 'i18n'), l), ...await readTexts(join(hostWeb, 'i18n/shared'), l),
+        ...await readTexts(join(hostRoot, 'i18n'), l),
       })));
       const dict = { ...english, ...local };
       const page = await readFile(join(nativeRoot, name + '.html'), 'utf8');

@@ -1,5 +1,5 @@
-/* Deskway's design: every token and every shared component, for the browser client and the
-   host's windows alike (the host embeds this file before design-host.css). docs/design.md is the standard;
+/* Deskway's design: every token and every shared component of the browser client. The host keeps its own copy
+   (host/src/ui/web). docs/design.md is the standard;
    tests/unit/design.test.mjs keeps every other stylesheet to these names. */
 
 @font-face {

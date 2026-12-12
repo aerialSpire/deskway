@@ -11,7 +11,7 @@ const root = new URL('../../', import.meta.url).pathname.replace(/^\/([A-Za-z]:)
 const read = (p) => readFileSync(join(root, p), 'utf8');
 
 
-// The stylesheets held to the standard: the client's, and every <style> in the host's windows.
+// The stylesheets held to the standard: the client's. The host keeps its own (host/src/ui/web).
 const VENDORED = new Map([
   ['vendor/xterm.css', 'The upstream terminal stylesheet is checked in byte for byte.'],
 ]);
@@ -20,10 +20,6 @@ const sheets = readdirSync(join(root, 'web/static'), { recursive: true, withFile
   .map((f) => join(f.parentPath, f.name).slice(join(root, 'web/static').length + 1).replaceAll('\\', '/'))
   .filter((f) => f !== 'design.css' && !VENDORED.has(f))
   .map((f) => [`web/static/${f}`, read(`web/static/${f}`)]);
-for (const f of readdirSync(join(root, 'host/src/ui')).filter((f) => f.endsWith('.html'))) {
-  const html = read(`host/src/ui/${f}`);
-  for (const m of html.matchAll(/<style>([\s\S]*?)<\/style>/g)) sheets.push([`host/src/ui/${f}`, m[1]]);
-}
 
 // Exceptions, each with its reason (docs/design.md, Exceptions).
 const EXCEPTIONS = [
@@ -106,9 +102,7 @@ const HOMES = new Map([
 ]);
 const LOOK = new Set(['background', 'background-color', 'border', 'border-color', 'border-radius', 'box-shadow', 'color']);
 // Places that draw a shared component differently on purpose, each with its reason.
-const REDRAWN = new Map([
-  ['.window-buttons .btn.icon.is-hovered', 'Windows Snap Layouts take the pointer from the page: the native hover is mirrored.'],
-]);
+const REDRAWN = new Map([]);
 // Every other box the stylesheets draw (a filled shape with rounded corners) is one of these:
 // page and session pieces that exist once, named so that a new one has to be added here.
 const BOXES = new Map(Object.entries({
@@ -180,36 +174,6 @@ for (const [file, css] of [['web/static/design.css', read('web/static/design.css
     assert.equal(bad.length, 0, `${bad.length} drawn outside their component:\n${bad.join('\n')}`);
   });
 }
-
-test('host design selectors stay out of the browser and window chrome stays out of shared design', () => {
-  const staticDir = join(root, 'web/static');
-  const html = readdirSync(staticDir).filter((name) => name.endsWith('.html')).map((name) => read(`web/static/${name}`));
-  const scripts = readdirSync(join(staticDir, 'js'), { recursive: true, withFileTypes: true })
-    .filter((file) => file.isFile() && file.name.endsWith('.js'))
-    .map((file) => readFileSync(join(file.parentPath, file.name), 'utf8'));
-  const browser = [...html, ...scripts].join('\n');
-  const names = new Set();
-  const addNames = (marker, value) => {
-    for (const name of value.matchAll(/[\w-]+/g)) names.add(marker + name[0]);
-  };
-  for (const [, attr, , value] of browser.matchAll(/\b(class(?:Name)?|id)\s*[:=]\s*(['"`])([^'"`\r\n]*)\2/g)) {
-    addNames(attr === 'id' ? '#' : '.', value);
-  }
-  for (const [, , value] of browser.matchAll(/\bclassList\.\w+\(\s*(['"`])([^'"`\r\n]*)\1/g)) addNames('.', value);
-  for (const [, , value] of browser.matchAll(/(['"`])([.#][^'"`\r\n]*)\1/g)) {
-    for (const name of value.matchAll(/[.#][\w-]+/g)) names.add(name[0]);
-  }
-
-  const selectors = (file) => new Set(rules(read(`web/static/${file}`)).flatMap(({ selector }) => selector.split(/,(?![^()]*\))/).map((part) => part.trim())));
-  for (const selector of selectors('design-host.css')) {
-    const required = selector.replace(/:not\([^)]*\)/g, '').match(/[.#][\w-]+/g) ?? [];
-    assert.ok(required.some((name) => !names.has(name)), `host selector may apply in the browser: ${selector}`);
-  }
-  for (const selector of selectors('design.css')) {
-    assert.doesNotMatch(selector, /\.host-[\w-]+|\[data-host-window\b|\.(?:window-[\w-]+|shell-brand|tab-title|pane(?:-label|-taken)?)\b/);
-  }
-  assert.doesNotMatch(browser, /design-host\.css/);
-});
 
 test('terminal CJK local sources belong to families in the body stacks', () => {
   const css = read('web/static/design.css');

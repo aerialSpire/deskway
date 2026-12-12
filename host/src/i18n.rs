@@ -52,11 +52,11 @@ impl Lang {
         }
     }
 
-    fn sources(self) -> [&'static str; 2] {
+    fn source(self) -> &'static str {
         match self {
-            Lang::En => [include_str!("../i18n/en.json"), include_str!("ui/web/i18n/shared/en.json")],
-            Lang::ZhHans => [include_str!("../i18n/zh-Hans.json"), include_str!("ui/web/i18n/shared/zh-Hans.json")],
-            Lang::ZhHant => [include_str!("../i18n/zh-Hant.json"), include_str!("ui/web/i18n/shared/zh-Hant.json")],
+            Lang::En => include_str!("../i18n/en.json"),
+            Lang::ZhHans => include_str!("../i18n/zh-Hans.json"),
+            Lang::ZhHant => include_str!("../i18n/zh-Hant.json"),
         }
     }
 }
@@ -66,8 +66,7 @@ type Catalog = HashMap<String, String>;
 fn catalog(lang: Lang) -> &'static Catalog {
     static CATALOGS: [OnceLock<Catalog>; 3] = [OnceLock::new(), OnceLock::new(), OnceLock::new()];
     let i = Lang::ALL.iter().position(|l| *l == lang).unwrap_or(0);
-    CATALOGS[i].get_or_init(|| lang.sources().into_iter()
-        .flat_map(|source| serde_json::from_str::<Catalog>(source).expect("valid catalog")).collect())
+    CATALOGS[i].get_or_init(|| serde_json::from_str::<Catalog>(lang.source()).expect("valid catalog"))
 }
 
 /// The setting from the config; None follows the system.
@@ -212,7 +211,11 @@ mod tests {
             }
         }
         assert!(used.len() > 100, "the source names its texts: {}", used.len());
-        let missing: Vec<&String> = used.iter().filter(|k| !catalog(Lang::En).contains_key(k.as_str())).collect();
+        // A key ending in a dot is the start of keys made in code; a plural is written as its `.one` and `.other`.
+        let english = catalog(Lang::En);
+        let missing: Vec<&String> = used.iter()
+            .filter(|k| !k.ends_with('.') && !english.contains_key(k.as_str()) && !english.contains_key(&format!("{k}.one")))
+            .collect();
         assert!(missing.is_empty(), "no text for {missing:?}");
     }
 

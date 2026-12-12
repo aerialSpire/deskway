@@ -60,8 +60,7 @@ export const LANGS = ['en', 'zh-Hans', 'zh-Hant'];
 // English, which fills what it lacks (web/static/js/i18n.js, host/src/i18n.rs).
 const readJson = (path) => JSON.parse(readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8'));
 const catalogs = (dir) => Object.fromEntries(LANGS.map((l) => [l, {
-  ...readJson(`${dir}/en.json`), ...readJson('web/static/i18n/shared/en.json'),
-  ...readJson(`${dir}/${l}.json`), ...readJson(`web/static/i18n/shared/${l}.json`),
+  ...readJson(`${dir}/en.json`), ...readJson(`${dir}/${l}.json`),
 }]));
 export const WEB_TEXTS = catalogs('web/static/i18n');
 export const HOST_TEXTS = catalogs('host/i18n');
