@@ -33,7 +33,7 @@ import { installClipTips } from './ui/tip.js';
 import { Signal } from './core/proto.js';
 import { finishOwnLaunch, startOwnLaunch } from './core/own-launch.js';
 import { versionNote } from './ui/version-note.js';
-import { hideToast, toast } from './ui/toast.js';
+import { recovered, recovering } from './ui/waiting.js';
 
 const setupLink = captureSetupLink();
 browserAppearance();
@@ -93,7 +93,7 @@ socket.onUp = async () => {
   if (!await checkSession().catch(() => false)) return;
   if (state.socketDown) {
     state.socketDown = false;
-    hideToast('server');
+    recovered('server');
     if (followsServer()) render();
   }
   updateWatch();
@@ -104,7 +104,7 @@ socket.onUp = async () => {
 socket.onDown = () => {
   state.socketDown = true;
   // Said once, on whatever page shows: the computers' links go on (the workspace's terminals keep working).
-  toast(t('server.reconnecting'), { id: 'server' });
+  recovering('server', t('server.reconnecting'));
   connections.onSocketDown();
   if (followsServer()) render();
   // The server may have closed it because this browser was signed out (removed, or its account

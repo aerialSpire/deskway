@@ -1,7 +1,7 @@
 // Home: the account's computers, with their previews and vitals.
 import { $app } from '../core/page-roots.js';
 import { h } from '../core/dom.js';
-import { iconButton, loading, emptyState, ICONS } from '../ui/controls.js';
+import { iconButton, emptyState, ICONS } from '../ui/controls.js';
 import { holdToOpen } from '../ui/hold-menu.js';
 import { agoText, t } from '../core/i18n.js';
 import { state, navigate } from '../frames/app/state.js';
@@ -16,14 +16,16 @@ import { iconOf, terminalAppIcon, terminalTitle } from '../ui/terminal/shell/car
 import { computerMenu } from './computer.js';
 import { frameBar } from '../frames/app/frame.js';
 import { vitalsBars } from '../ui/vitals.js';
+import { settled, waitingCard } from '../ui/waiting.js';
 
 export function renderList() {
+  if (state.devicesLoaded && !settled($app, renderList)) return;
   // The app bar's AI tool marks a program waiting to be handled, here as in the workspace.
   frameBar().update({ waiting: !!pageComputers?.rows.some((row) => !row.away && terminalStatus(row) === 'waiting') });
   const online = state.devices.filter((d) => d.online).length;
   const count = state.devices.length ? h('div', { class: 'home-count' }, t('list.count', { online, total: state.devices.length })) : null;
   const body = !state.devicesLoaded
-    ? loading(state.socketDown ? t('list.connecting') : t('list.loading'))
+    ? waitingCard(state.socketDown ? t('list.connecting') : t('list.loading'))
     : state.devices.length
     ? h('div', { class: 'grid' }, state.devices.map(card))
     : emptyState(t('list.emptyText'), { title: t('list.emptyTitle') });
@@ -100,7 +102,7 @@ export function onThumb(m) {
   if (m.screen) {
     state.screenThumbs[`${m.device}|${m.screen}`] = url;
     for (const img of document.querySelectorAll('img[data-screen-thumb]')) {
-      if (img.dataset.screenThumb === `${m.device}|${m.screen}`) { img.src = url; img.hidden = false; img.parentElement?.querySelector('.display-wait')?.remove(); }
+      if (img.dataset.screenThumb === `${m.device}|${m.screen}`) { img.src = url; img.hidden = false; img.parentElement?.querySelector('[data-placeholder]')?.remove(); }
     }
   }
   // The list card shows the primary display (or the only one).

@@ -19,6 +19,7 @@ import { closeWorkspace, openWorkspace, ownPlace, resumesWorkspace } from '../fr
 import { finishOwnLaunch } from '../core/own-launch.js';
 import { mcpRequest } from '../core/mcp-approval.js';
 import { mcpSignInNotice } from './mcp-approval.js';
+import { busy, recovered, recovering } from '../ui/waiting.js';
 
 let pageLogin = null;
 let bindingTimer;
@@ -72,6 +73,7 @@ export async function start(expected) {
   state.devicesLoaded = false;
   startComputers({ account, observeDevices });
   pageComputers.onChange(refreshComputerStatuses);
+  pageComputers.onChange(sayRecovering);
   socket.connect();
   if (mcpRequest(location)) { setView('mcp-approval'); finishOwnLaunch(); return; }
   if (ownComputer || ownTerminals || resumesWorkspace()) {
@@ -110,18 +112,18 @@ export function showLogin(message) {
         error.textContent = t('pw.characters');
         return;
       }
-      submit.disabled = true;
       error.textContent = '';
-      try {
-        const res = await signInWithPassword(user.value.trim(), pass.value);
-        if (res.ok) {
-          pass.value = '';
-          await start(res.binding);
-        } else error.textContent = t(res.status === 429 ? 'err.tooMany' : 'login.wrong');
-      } catch (e) {
-        error.textContent = t(e instanceof LoginKeySaveError ? 'login.keySaveFailed' : 'err.noServer');
-      }
-      submit.disabled = false;
+      await busy(submit, async () => {
+        try {
+          const res = await signInWithPassword(user.value.trim(), pass.value);
+          if (res.ok) {
+            pass.value = '';
+            await start(res.binding);
+          } else error.textContent = t(res.status === 429 ? 'err.tooMany' : 'login.wrong');
+        } catch (e) {
+          error.textContent = t(e instanceof LoginKeySaveError ? 'login.keySaveFailed' : 'err.noServer');
+        }
+      });
     },
   },
   separateHomeScreenApp() ? h('div', { class: 'callout', role: 'note' }, t('home.newDeviceText')) : null,
@@ -161,3 +163,18 @@ export function showUnreachable(expected) {
     }
   }, 5000);
 }
+
+// A computer's link lost and coming back says so in one lasting line (ui/waiting.js), gone once it is back.
+const comingBack = new Set();
+function sayRecovering() {
+  const now = new Set();
+  for (const { id, name, status } of pageComputers?.computers ?? []) {
+    if (status.state !== 'reconnecting') continue;
+    now.add(id);
+    recovering(`link:${id}`, t('link.reconnecting', { name }));
+  }
+  for (const id of comingBack) if (!now.has(id)) recovered(`link:${id}`);
+  comingBack.clear();
+  for (const id of now) comingBack.add(id);
+}
+

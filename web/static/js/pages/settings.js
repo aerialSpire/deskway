@@ -4,9 +4,10 @@
 import { $app } from '../core/page-roots.js';
 import { h } from '../core/dom.js';
 import { t } from '../core/i18n.js';
-import { loading } from '../ui/controls.js';
+
 import { registerPage, state } from '../frames/app/state.js';
 import { pageHead } from './common.js';
+import { showWhenSettled, waitingCard } from '../ui/waiting.js';
 
 let lent, from = 'list';
 
@@ -24,11 +25,10 @@ async function drawSettings() {
   if (lent?.el.isConnected) return;
   // A workspace built again (a new language) lends new settings.
   lent = undefined;
-  show(loading(t('common.loading')));
+  show(waitingCard());
   const { workspaceSettings } = await import('../frames/workspace/page.js');
   const settings = await workspaceSettings();
   if (state.view !== 'settings' || !settings) return;
   lent = settings;
-  show(settings.el);
-  settings.shown();
+  showWhenSettled($app, () => { show(settings.el); settings.shown(); });
 }

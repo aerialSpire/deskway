@@ -1130,5 +1130,6 @@
   "tb.saidUnlocked": "Pointer released",
   "tb.saidSoundOn": "Sound on",
   "tb.saidSoundOff": "Sound off",
-  "tb.saidOwnWindow": "Opened in its own window"
+  "tb.saidOwnWindow": "Opened in its own window",
+  "link.reconnecting": "Connection to {name} lost, reconnecting."
 }

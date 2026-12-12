@@ -12,6 +12,7 @@ import { state, backTo, render } from '../frames/app/state.js';
 import { aiNames, allAiNames } from '../ui/ai-names.js';
 import { computerState, latency, stateMark, statusFor } from '../ui/computer-status.js';
 import { pageComputers } from '../session/computers.js';
+import { pendingPicture } from '../ui/waiting.js';
 
 export const needsComputerUpdate = (d) => d.version && d.version < PROTOCOL_VERSION;
 
@@ -131,7 +132,7 @@ export function thumbFor(d, placeholder = thumbPlaceholder(d)) {
   const img = h('img', { alt: '', 'data-thumb': d.id, hidden: !src });
   if (src) img.src = src;
   inner.append(img);
-  if (!src) inner.append(h('span', { 'data-placeholder': d.id }, t('thumb.loading')));
+  if (!src) inner.append(pendingPicture(undefined, d.id));
   return inner;
 }
 

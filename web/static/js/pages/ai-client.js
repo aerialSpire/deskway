@@ -8,6 +8,7 @@ import { state, navigate, render } from '../frames/app/state.js';
 import { pageHead, aiSupported } from './common.js';
 import { inlineApproval, isAIRequest } from './approvals.js';
 import { openAiRemote } from './ai-remote.js';
+import { waitingCard } from '../ui/waiting.js';
 
 // Where the program goes on the AI's computer: its user folder, no administrator rights.
 const PATH = { windows: '%LOCALAPPDATA%\\Deskway\\bin\\deskway.exe', unix: '~/.deskway/bin/deskway' };
@@ -88,7 +89,7 @@ function choose(mode) {
 }
 
 function stepPrompt() {
-  if (!page.files) return h('p', { class: 'hint' }, t('common.loading'));
+  if (!page.files) return waitingCard();
   if (!page.files.length) return [
     h('p', { class: 'hint ai-note' }, t('aiclient.noFiles')),
     h('p', { class: 'hint ai-note' }, t('aiclient.noFilesLocal')),

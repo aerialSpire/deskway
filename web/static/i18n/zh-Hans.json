@@ -1130,5 +1130,6 @@
   "tb.saidUnlocked": "已解除鼠标锁定",
   "tb.saidSoundOn": "已打开声音",
   "tb.saidSoundOff": "已关闭声音",
-  "tb.saidOwnWindow": "已在独立窗口中打开"
+  "tb.saidOwnWindow": "已在独立窗口中打开",
+  "link.reconnecting": "与 {name} 的连接中断，正在重新连接。"
 }

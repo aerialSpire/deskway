@@ -1,11 +1,12 @@
 import { h, copyText } from '../core/dom.js';
-import { loading } from '../ui/controls.js';
+
 import { t } from '../core/i18n.js';
 import { currentRoots } from '../core/controller-login.js';
 import { grantAI } from '../core/ai-grants.js';
 import { state } from '../frames/app/state.js';
 import { mcpRequest, mcpDecision, mcpErrorKey } from '../core/mcp-approval.js';
 import { redrawSinglePage, translatedError } from './common.js';
+import { busy, waitingCard } from '../ui/waiting.js';
 
 const endpoint = '/api/mcp/approval';
 const recovery = () => h('p', { class: 'hint' }, t('mcp.progressLocation'));
@@ -66,7 +67,7 @@ let current;
 export async function renderMcpApproval() {
   if (current?.page?.isConnected) return current.redraw();
 
-  let drawBody = () => loading(t('common.loading'));
+  let drawBody = () => waitingCard();
   const visible = () => current === view && state.view === 'mcp-approval';
   const redraw = () => {
     if (!visible()) return;
@@ -82,21 +83,23 @@ export async function renderMcpApproval() {
     const { el: error, say, translate: translateError } = translatedError();
     let problemCode;
     const decide = (approve) => async () => {
-      if (accept.disabled) return;
-      accept.disabled = cancel.disabled = true;
+      if (accept.disabled || cancel.disabled) return;
+      // The button pressed is busy (ui/waiting.js); the other waits with it.
+      const other = approve ? cancel : accept;
+      other.disabled = true;
       say('');
       let redirect;
-      try { redirect = await answer(mcpRequest(location), approve); }
+      try { redirect = await busy(approve ? accept : cancel, () => answer(mcpRequest(location), approve)); }
       catch (e) {
+        other.disabled = false;
         if (!visible()) return;
         problemCode = e.message;
         if (problemCode !== 'nokey' && mcpErrorKey(problemCode) === 'mcp.serverError') problemCode = 'server_error';
-        if (canRetry(problemCode)) {
-          say(mcpErrorKey(problemCode));
-          accept.disabled = cancel.disabled = false;
-        } else redraw();
+        if (canRetry(problemCode)) say(mcpErrorKey(problemCode));
+        else redraw();
         return;
       }
+      accept.disabled = cancel.disabled = true;
       if (!visible()) return;
       if (approve) {
         drawBody = () => [h('p', { role: 'status' }, t('mcp.approved', { name: app.name, host: app.callback })),

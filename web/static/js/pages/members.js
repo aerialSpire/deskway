@@ -1,7 +1,7 @@
 // Members and their account links. A new link is shown once with a message to copy.
 import { $app } from '../core/page-roots.js';
 import { h } from '../core/dom.js';
-import { iconButton, ICONS, loading, emptyState, listRow } from '../ui/controls.js';
+import { iconButton, ICONS, emptyState, listRow } from '../ui/controls.js';
 import { t, agoText, dateText } from '../core/i18n.js';
 import { api, signedOut } from '../core/net.js';
 import { state, setView } from '../frames/app/state.js';
@@ -9,6 +9,7 @@ import { dialog, formDialog, gotIt } from '../ui/page-dialogs.js';
 import { shownError } from '../ui/dialogs.js';
 import { pageHead } from './common.js';
 import { dropdown, menuSeparator } from '../ui/menu.js';
+import { failedCard, showWhenSettled, waitingCard } from '../ui/waiting.js';
 
 let seq = 0;
 
@@ -18,7 +19,7 @@ export async function renderMembers() {
   const mine = ++seq;
   const page = (...body) => $app.replaceChildren(h('div', { class: 'page', 'data-page': 'members' },
     pageHead(t('members.title'), { back: true }), ...body));
-  if (!$app.querySelector('.page[data-page="members"]')) page(loading(t('common.loading')));
+  if (!$app.querySelector('.page[data-page="members"]')) page(waitingCard());
   let list;
   try {
     const res = await api('GET', '/api/members');
@@ -26,14 +27,14 @@ export async function renderMembers() {
     list = await res.json();
   } catch (e) {
     if (mine !== seq || state.view !== 'members' || signedOut(e)) return;
-    page(h('p', { class: 'hint' }, t('members.loadFailed')));
+    showWhenSettled($app, () => page(failedCard(t('members.loadFailed'), renderMembers)));
     return;
   }
   if (mine !== seq || state.view !== 'members') return;
-  page(
+  showWhenSettled($app, () => page(
     h('p', { class: 'lead' }, t('members.intro')),
     h('div', { class: 'actions-row' }, h('button', { class: 'btn primary', onclick: showCreate }, t('members.create'))),
-    list.length ? h('div', { class: 'list' }, list.map(row)) : emptyState(t('members.empty')));
+    list.length ? h('div', { class: 'list' }, list.map(row)) : emptyState(t('members.empty'))));
 }
 
 function linkStatus(m) {

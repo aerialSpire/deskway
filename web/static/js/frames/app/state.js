@@ -4,6 +4,7 @@
 import { socket } from '../../core/net.js';
 import { closeDialogs, dialogOpen } from '../../ui/page-dialogs.js';
 import { Signal } from '../../core/proto.js';
+import { arrived } from '../transition.js';
 
 export const state = {
   me: null,
@@ -133,6 +134,7 @@ function prepareHistory(view, deviceId) {
 // Every change of view goes through here; `deviceId` is the computer it is about, if any.
 export function setView(view, deviceId = null) {
   if (pages[view]) prepareHistory(view, deviceId);
+  const switching = state.view !== view || state.deviceId !== deviceId;
   if (state.view !== view) pages[state.view]?.leave?.();
   // Presses on the page being left are not this page's.
   down.clear();
@@ -140,6 +142,7 @@ export function setView(view, deviceId = null) {
   state.deviceId = deviceId;
   updateWatch();
   render();
+  if (switching) arrived(document.getElementById('app')?.firstElementChild);
 }
 
 export function render() {

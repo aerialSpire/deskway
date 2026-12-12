@@ -6,13 +6,14 @@
 // refit(), zoomEnded(), constraints(), startView(), sendView(), statsMode, pictureButton(), captureState (null | 'no-display' |
 // 'recovering'), onCapture(status), reset().
 import { h, svg } from '../../core/dom.js';
-import { ICONS, spinner } from '../../ui/controls.js';
+import { ICONS } from '../../ui/controls.js';
 import { t } from '../../core/i18n.js';
 import { Control } from '../../core/proto.js';
 import { decodeLimit, viewport, viewMessage, watchPixelRatio } from '../../session/constraints.js';
 import { picture, setPicture } from '../../core/picture.js';
 import { pictureArea } from '../../session/ime-viewport.js';
 import { nameTool, toolButton } from '../../ui/tool-button.js';
+import { waitingCard } from '../../ui/waiting.js';
 
 export class Video {
   constructor(s) {
@@ -23,7 +24,7 @@ export class Video {
     this.note = h('div', { class: 'capture-note', hidden: true, role: 'status' });
     // Until the first frame, the picture's place says it is coming; a frame shown once stays, dimmed, while the link
     // comes back.
-    this.wait = h('div', { class: 'picture-wait', role: 'status' }, spinner(), h('span', {}, t('common.loading')));
+    this.wait = waitingCard(undefined, { over: true });
     this.zoom = { s: 1, x: 0, y: 0 };
     // The stage and picture sizes the zoom was last set against.
     this.fitted = null;

@@ -7,8 +7,6 @@
 .stage :is(video, .held-video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transform-origin: 0 0; pointer-events: none; }
 .terminal-surface { position: absolute; inset: 0; display: flex; flex-direction: column; margin: var(--s2); overflow: hidden; font-size: var(--fs-body); }
 .tool[hidden] { display: none; }
-.picture-wait { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; gap: var(--s2); color: var(--dark-quiet); font-size: var(--fs-small); pointer-events: none; }
-.picture-wait[hidden] { display: none; }
 .capture-note { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; padding: var(--s5); background: var(--screen); color: var(--dark-ink); text-align: center; pointer-events: none; }
 .desktop-surface.dropping::after {
   content: attr(data-drop); position: absolute; inset: var(--s2); z-index: 7; display: grid; place-items: center;
@@ -163,3 +161,6 @@
 .desktop-strip > .desktop-strip-set { gap: var(--s1); }
 .desktop-strip-set > .btn { width: var(--h-control); --btn-h: var(--h-compact); }
 .desktop-strip > div:not(:has(> :not([hidden]))) { display: none; }
+/* The picture's wait (ui/waiting.js) lies over the dark stage, letting presses through to it. */
+.desktop-surface > .empty[data-over] { z-index: 2; pointer-events: none; }
+.desktop-surface > .empty[data-over] p { color: var(--dark-quiet); }

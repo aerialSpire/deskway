@@ -4,9 +4,10 @@ import { t } from '../core/i18n.js';
 import { $dialogs } from '../core/page-roots.js';
 import { qrcode } from '../../vendor/qrcode.mjs';
 import { dialog } from '../ui/page-dialogs.js';
+import { waitingCard } from '../ui/waiting.js';
 
 export async function scanOpenDialog(me) {
-  const body = h('div', {}, me ? t('common.loading') : null);
+  const body = h('div', {}, me ? waitingCard() : null);
   const overlay = dialog(t('scanOpen.title'), body, [{ label: t('common.close') }]);
   if (me) {
     try {

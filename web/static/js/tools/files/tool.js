@@ -4,6 +4,7 @@ import { cell, tableColumns } from '../../ui/columns.js';
 import { computerIcon, ICONS } from '../../ui/controls.js';
 import { currentLang, fmtSize, numberText, t } from '../../core/i18n.js';
 import { computerState } from '../../ui/computer-status.js';
+import { busy } from '../../session/workspace-state.js';
 import { usageBar, usageLevel } from '../../ui/vitals.js';
 import { toolNotice } from '../../frames/workspace/notice.js';
 import { listedPlaces, placeIcon, placeName, placeOf, usedPercent } from './places.js';
@@ -11,6 +12,7 @@ import { toolName } from '../../frames/workspace/tools.js';
 import { displayName } from '../../models/file-listing.js';
 import { singleView } from '../../frames/workspace/view-frame.js';
 import { listFilter } from '../../frames/workspace/list-filter.js';
+import { pendingPicture } from '../../ui/waiting.js';
 
 export function filesTool({ source, area, files, go, problem, changed, isPortrait, computerName }) {
   // The drives are one table, a computer's folders one view: each one card (view-frame.js).
@@ -43,18 +45,21 @@ export function filesTool({ source, area, files, go, problem, changed, isPortrai
   function drawDrives() {
     const computers = source.computers.filter(({ id }) => (chosen ? id === chosen : filter.shows(id))).map((computer) => {
       const off = computer.status.state === 'ready' ? '' : computerState(computer.status, computer);
+      const coming = busy(computer.status) || (!off && !access(computer.id)?.files.places);
       const by = value[sort.by], turn = sort.direction === 'asc' ? 1 : -1;
       const drives = off ? [] : placesOf(computer.id).filter(({ kind }) => kind === 'drive')
         .sort((a, b) => turn * (sort.by === 'name' ? by(a).localeCompare(by(b)) : by(a) - by(b)));
-      return { computer, off, drives };
+      return { computer, off, coming, drives };
     });
-    const key = JSON.stringify([currentLang(), computers.map(({ computer: { id, name, os }, off, drives }) => [id, name, os, off, drives])]);
+    const key = JSON.stringify([currentLang(), computers.map(({ computer: { id, name, os }, off, coming, drives }) => [id, name, os, off, coming, drives])]);
     if (key === drawn) return;
     drawn = key;
-    // A computer that is away keeps its heading and one empty row, so its place in the table does not change.
-    body.replaceChildren(...computers.map(({ computer, off, drives }) => h('section', { 'data-computer': computer.id, 'data-off': off ? '' : null },
+    // A computer that is away keeps its heading and one empty row, so its place in the table does not change; one
+    // still coming has that row say its drives are on the way (ui/waiting.js, an item's value not there yet).
+    body.replaceChildren(...computers.map(({ computer, off, coming, drives }) => h('section', { 'data-computer': computer.id, 'data-off': off && !coming ? '' : null },
       h('h3', { class: 'tool-page-heading', title: off || null }, svg(computerIcon(computer)), h('bdi', {}, computer.name)),
-      off ? h('div', { class: 'drive-row drive-away', role: 'row', 'aria-hidden': 'true' }) : drives.map((drive) => driveRow(computer, drive)))));
+      coming ? h('div', { class: 'drive-row drive-away', role: 'row' }, pendingPicture(t('common.loading')))
+        : off ? h('div', { class: 'drive-row drive-away', role: 'row', 'aria-hidden': 'true' }) : drives.map((drive) => driveRow(computer, drive)))));
   }
 
   function driveRow(computer, drive) {

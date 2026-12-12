@@ -106,8 +106,6 @@ export const computerIcon = (computer) => computer ? ICONS[computer.os] ?? ICONS
 
 export const spinner = () => h('span', { class: 'spinner', 'aria-hidden': 'true' });
 
-export const loading = (text, cls = '') => h('div', { class: `loading ${cls}`, role: 'status' }, spinner(), text);
-
 // What a place shows when it has nothing to show, or could not get it (docs/design.md, Feedback): its title, a line,
 // and at most two ways on. `over`: it covers the place's content (a tool's computer that cannot be shown).
 export const emptyState = (text, { title, actions = [], over = false } = {}) => h('div', { class: 'empty', role: 'status', 'data-over': over ? '' : null },

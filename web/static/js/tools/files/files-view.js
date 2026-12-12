@@ -24,6 +24,7 @@ import { carriesFiles, dropped, droppedTree, folderTargets, pickedTree } from '.
 import { entryIcon } from '../../ui/folder-picker.js';
 import { rememberFolder } from '../../models/recent-folders.js';
 import { placeName } from './places.js';
+import { waitSlot } from '../../ui/waiting.js';
 
 const button = (label, action) => h('button', { class: 'btn compact', type: 'button', onclick: action }, label);
 const NARROW = 560;
@@ -92,6 +93,7 @@ export class FilesView {
     this.empty = emptyState(t('files.empty'));
     this.empty.setAttribute('role', 'status');
     this.list = h('div', { class: 'files-list' }, this.rows, this.tail, this.empty);
+    this.loading = waitSlot(this.list);
     this.bar = h('div', { class: 'files-bar' });
     this.el = h('section', { class: 'files-surface', 'aria-label': t('files.label'), hidden: true },
       this.bar, this.picker, this.selection, this.notice, this.list);
@@ -108,7 +110,7 @@ export class FilesView {
     this.list.addEventListener('scroll', () => this.entryMenu?.close(), { passive: true });
     this.bindDrop();
     this.drawPath();
-    this.showNotice(t('common.loading'));
+    this.loading.start();
     this.update();
   }
 
@@ -334,7 +336,7 @@ export class FilesView {
       this.cursor = undefined;
       this.rows.replaceChildren();
       this.preview.reset();
-      this.showNotice(t('common.loading'));
+      this.loading.start();
       ({ job: search.job } = await manager.request('job_start', { op: {
         kind: 'search', dir: search.dir, query: search.query, hidden: this.hidden,
       } }, 'job_started'));
@@ -527,7 +529,7 @@ export class FilesView {
     this.rows.replaceChildren();
     this.drawPath();
     this.update();
-    this.showNotice(t('common.loading'));
+    this.loading.start();
     await this.load(undefined, restore);
   }
 
@@ -753,6 +755,7 @@ export class FilesView {
   }
 
   showNotice(text, { empty = false } = {}) {
+    this.loading.end();
     this.notice.textContent = text;
     this.notice.hidden = !text;
     this.empty.hidden = !empty;

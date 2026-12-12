@@ -1130,5 +1130,6 @@
   "tb.saidUnlocked": "已解除滑鼠鎖定",
   "tb.saidSoundOn": "已開啟聲音",
   "tb.saidSoundOff": "已關閉聲音",
-  "tb.saidOwnWindow": "已在獨立視窗中開啟"
+  "tb.saidOwnWindow": "已在獨立視窗中開啟",
+  "link.reconnecting": "與 {name} 的連線中斷，正在重新連線。"
 }

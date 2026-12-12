@@ -104,7 +104,8 @@ strip's document with a transfer flag.
 
 | Library component | Module under `web/static/js/ui/` |
 |---|---|
-| Icons, buttons, list and setting rows, notice, state card, loading, copyable code | `controls.js`, `tool-button.js` |
+| Icons, buttons, list and setting rows, notice, state card, copyable code | `controls.js`, `tool-button.js` |
+| The five ways of waiting | `waiting.js` |
 | Toast | `toast.js` |
 | Page bar and title area | `page-bar.js` |
 | Menu item, dropdown and point menu, press-and-hold trigger | `menu.js`, `hold-menu.js` |
@@ -142,7 +143,7 @@ strip's document with a transfer flag.
 | Status | `.status` reads the computer's workspace link. The workspace bar's connection status shows Connecting or Reconnecting with a spinner. A busy sidebar heading uses an accessible spinner and tooltip. The installed host version sits at the right edge of the computer's status line. The latency indicator fills four green bars below 100 ms and one fewer for every 80 ms more: three below 180 ms and two below 260 ms in the warning colour, one in the danger colour from 260 ms. Stale latency uses quiet bars without a number. | Browser | `components/status.css` |
 | Usage gauge | `.gauge` puts the label and percentage above a thin bar. It uses accent below 80%, warning from 80%, and danger from 95%. | Browser | `components/gauge.css` |
 | Tag | `.tag` (`.accent`, `.ok`, or plain). | Browser, panel, control strip | `components/tag.css` |
-| Spinner, loading | `.spinner` is the spinner. `.loading` is a spinner together with a description of what is being waited for. | Browser, panel, setup | `components/spinner.css` |
+| Spinner | `.spinner` is the spinner; a busy control shows it before its words. The ways of waiting are in Waiting. | Browser, panel, setup | `components/spinner.css` |
 | Window title and buttons | `.window-title`, `.window-buttons` and `window-buttons.js` use the panel’s title text and 32 px icon buttons with 12 px, single-stroke glyphs. Each bar supplies the window margin. The terminal settings header uses the same close button. | Panel, setup, terminal | the host's copy |
 | Language picker | `hostLanguage()` supplies the globe and current language label. Each language is written in its own name. | Panel, setup | the host's copy |
 | Section headings | `.sec` styles the panel section headings. | Panel | the host's copy |
@@ -197,6 +198,29 @@ its way back returns there. Source and licences open as a plain address in a win
 
 Feedback has three channels: a toast in the page in sight (Toast), a state card where something is loading, empty or
 failed (State card), and dialogs for what needs an answer. Each thing is said once on a screen.
+
+### Waiting
+
+The controller waits in five ways, each with one look made in `ui/waiting.js`. Pages and tools never draw a wait of
+their own; `tests/unit/frontend-structure.test.mjs` guards this.
+
+| Kind | What waits | Look |
+| --- | --- | --- |
+| 1. Starting and updating | The app itself downloading: the first visit, a new version, a protocol update | The start screen: the mark, a line and a progress bar by bytes. Failure shows the reason and **Retry** on the same screen. Only this kind fills the screen. |
+| 2. A place's content not there yet | A page's data, entering the workspace, the drives' and a folder's listing, a desktop's picture, the AI record, the terminal list | The app bar and the title area show at once. The content's place holds the state card with a spinner and what is waited for. Nothing within 300 ms shows; once shown, the card stays at least 500 ms, then the content fades in. Empty and failed use the same card, failed with **Retry**. |
+| 3. An item's value not there yet | A computer card's preview and readings, a screen's thumbnail, a computer's drives while it connects | The item takes its final size at once. A picture's place says it is coming; a value shows "—". The value replaces it in place, moving nothing else. |
+| 4. An action pressed and running | Signing in, saving, renaming, approving, unlocking, checking the relays | The pressed control turns busy (spinner, not pressable again) until it ends. A failure outside a form is a toast; a form says it under its fields, where the answer is changed. |
+| 5. Something in use, lost and coming back | The server's connection, a computer's link | The content stays, dimmed where it would mislead. The state mark turns. One lasting toast says it is reconnecting and goes once it is back. Not coming back falls to kind 2's failed card. |
+
+The terminal's opening card, shared with the Host, is the terminal's own kind 2 card: its replay progress and its
+**Retry** stay in the terminal.
+
+### Transitions
+
+Every switch of view comes in the same way, from `frames/transition.js`: a page for another, the workspace entered,
+another tool, a portrait list for its leaf (a terminal, a desktop, the overview) and back, and a layer opened. The view
+coming in fades and rises by `--s1` over `--motion-switch` (200 ms); with reduced motion it is simply there. Only the
+frames call it. Content replacing a kind 2 card comes in the same way, the page's title staying still.
 
 The client suppresses tap highlights. Text selection, dragging and the browser's callout menu
 are available only in editable fields and `.copyable-code`.

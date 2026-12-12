@@ -33,6 +33,7 @@ function filesView() {
     },
     drawPath() {},
     showNotice() {},
+    loading: { start() {}, end() {} },
     update() {},
     row: ({ name }) => displayName(name),
   });

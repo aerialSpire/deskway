@@ -1,6 +1,6 @@
 import { $app } from '../core/page-roots.js';
 import { h, copyText } from '../core/dom.js';
-import { iconButton, ICONS, loading, copyableCode, emptyState, listRow } from '../ui/controls.js';
+import { iconButton, ICONS, copyableCode, emptyState, listRow } from '../ui/controls.js';
 import { t } from '../core/i18n.js';
 import { api, signedOut } from '../core/net.js';
 import { probeRelay } from '../core/relay-check.js';
@@ -8,6 +8,8 @@ import { state, setView } from '../frames/app/state.js';
 import { dialog, gotIt, nameDialog } from '../ui/page-dialogs.js';
 import { pageHead } from './common.js';
 import { dropdown, menuSeparator } from '../ui/menu.js';
+import { busy, failedCard, showWhenSettled, waitingCard } from '../ui/waiting.js';
+import { toast } from '../ui/toast.js';
 
 let seq = 0;
 const CHECK_BATCH = 3;
@@ -18,14 +20,7 @@ export async function renderRelays() {
   const current = () => mine === seq && state.view === 'relays';
   const results = h('div', { 'aria-live': 'polite' });
   const section = h('section', { hidden: true }, h('h2', { class: 'section-title' }, t('relays.checkTitle')), results);
-  const check = h('button', { class: 'btn', onclick: async () => {
-    check.disabled = true;
-    try {
-      await checkRelays(section, results, current);
-    } finally {
-      check.disabled = false;
-    }
-  } }, t('relays.check'));
+  const check = h('button', { class: 'btn', onclick: () => busy(check, () => checkRelays(section, results, current)) }, t('relays.check'));
   const page = (...body) => $app.replaceChildren(h('div', { class: 'page', 'data-page': 'relays' },
     pageHead(t('relays.title'), { back: true }),
     h('p', { class: 'lead' }, t('relays.lead')),
@@ -34,21 +29,21 @@ export async function renderRelays() {
       h('button', { class: 'btn', onclick: renderRelays }, t('relays.refresh')),
       check),
     ...body, section));
-  page(loading(t('common.loading')));
+  page(waitingCard());
   try {
     const res = await api('GET', '/api/relays');
     if (!res.ok) throw new Error(String(res.status));
     const list = await res.json();
     if (!current()) return;
-    page(list.length ? h('div', { class: 'list' }, list.map(row)) : emptyState(t('relays.empty')));
+    showWhenSettled($app, () => page(list.length ? h('div', { class: 'list' }, list.map(row)) : emptyState(t('relays.empty'))));
   } catch (e) {
-    if (current() && !signedOut(e)) page(h('p', { class: 'hint' }, t('relays.loadFailed')));
+    if (current() && !signedOut(e)) showWhenSettled($app, () => page(failedCard(t('relays.loadFailed'), renderRelays)));
   }
 }
 
 async function checkRelays(section, results, current) {
   section.hidden = false;
-  results.replaceChildren(loading(t('relays.checking')));
+  results.replaceChildren(waitingCard(t('relays.checking')));
   try {
     const res = await api('GET', '/api/relays/check');
     if (!res.ok) throw new Error(String(res.status));
@@ -109,18 +104,16 @@ async function addRelay(e) {
     gotIt(t('relays.add'), t('relays.https'));
     return;
   }
-  const button = e.currentTarget;
-  button.disabled = true;
-  try {
-    const res = await api('POST', '/api/relays/token');
-    if (!res.ok) throw new Error(String(res.status));
-    const { token } = await res.json();
-    if (state.view === 'relays') showCommand(`deskway-server relay -join ${location.origin} -token ${token}`);
-  } catch (e) {
-    if (state.view === 'relays' && !signedOut(e)) gotIt(t('relays.tokenFailed'), t('err.checkNetwork'));
-  } finally {
-    button.disabled = false;
-  }
+  await busy(e.currentTarget, async () => {
+    try {
+      const res = await api('POST', '/api/relays/token');
+      if (!res.ok) throw new Error(String(res.status));
+      const { token } = await res.json();
+      if (state.view === 'relays') showCommand(`deskway-server relay -join ${location.origin} -token ${token}`);
+    } catch (e) {
+      if (state.view === 'relays' && !signedOut(e)) toast(`${t('relays.tokenFailed')} ${t('err.checkNetwork')}`);
+    }
+  });
 }
 
 function showCommand(command, copyFailed = false) {

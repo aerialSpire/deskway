@@ -12,5 +12,5 @@
 .display-tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 :where(:root:not([data-touch])) .display-tile:hover { border-color: var(--accent-line); }
 .display-tile.chosen { border-color: var(--accent); }
-.display-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--dark-quiet); font-size: var(--fs-caption); }
+.display-tile > .pending-picture { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--dark-quiet); font-size: var(--fs-caption); }
 .display-label { position: absolute; left: var(--s2); top: var(--s2); padding: 0 var(--s2); border-radius: var(--r-control); background: var(--dark); font-size: var(--fs-caption); line-height: var(--lh-body); }

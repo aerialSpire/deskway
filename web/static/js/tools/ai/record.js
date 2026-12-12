@@ -9,6 +9,7 @@ import { Signal } from '../../core/proto.js';
 import { dropdown } from '../../ui/menu.js';
 import { RANGES, auditQuery } from './record-query.js';
 import { addPage, callKey, mergeCalls } from './record-pages.js';
+import { waitingCard } from '../../ui/waiting.js';
 
 // New calls appear: the first page is asked for again this often.
 const EVERY = 15000;
@@ -37,11 +38,11 @@ const took = (ms) => (ms == null ? '' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).
 export function aiRecord({ devices }) {
   const choice = { range: 'all', from: '', to: '', client: '', tool: '', failed: false };
   let pages = new Map(), open = new Set(), asked = new Map(), timer, shown = [];
-  const filters = h('div', { class: 'audit-filters' }), list = h('div', { class: 'list audit-list' }), none = emptyState('');
+  const filters = h('div', { class: 'audit-filters' }), list = h('div', { class: 'list audit-list' }), none = emptyState(''), loading = waitingCard(t('audit.loading'));
   const earlier = h('button', { class: 'btn compact', type: 'button', onclick: () => { for (const id of merged().older) ask(id, pages.get(id).next); } }, t('audit.earlier'));
   const fold = h('button', { class: 'heading-toggle', type: 'button', 'aria-expanded': 'false', onclick: () => setOpen(!opened) },
     t('audit.title'), svg(ICONS.chevron));
-  const body = h('div', { class: 'audit-body', hidden: true }, filters, list, none, earlier);
+  const body = h('div', { class: 'audit-body', hidden: true }, filters, list, none, loading, earlier);
   const el = h('section', { class: 'audit', 'data-section': 'record' }, h('h3', { class: 'form-heading' }, fold), body);
   let active = false, opened = false;
   const merged = () => mergeCalls(shown.map(({ id }) => ({ computer: id, loaded: pages.get(id) })));
@@ -117,9 +118,10 @@ export function aiRecord({ devices }) {
     el.toggleAttribute('data-one', shown.length < 2);
     earlier.hidden = !all.older.length;
     list.hidden = !all.calls.length;
-    none.hidden = !list.hidden;
+    none.hidden = !list.hidden || waiting;
+    loading.hidden = !list.hidden || !waiting;
     // Computers that are online but keep no record have nothing to show; only all of them offline is said so.
-    none.lastElementChild.textContent = t(waiting ? 'audit.loading' : devices().some(({ online }) => online) ? 'audit.none' : 'audit.offline');
+    none.lastElementChild.textContent = t(devices().some(({ online }) => online) ? 'audit.none' : 'audit.offline');
     filters.hidden = !shown.length;
     list.replaceChildren(...all.calls.map(row));
   }

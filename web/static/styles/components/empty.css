@@ -13,3 +13,18 @@
 .page-state { display: grid; place-items: center; min-height: calc(100dvh - var(--h-row) * 2); }
 .page-state > .empty { width: min(100%, 420px); }
 .files-list > .empty { margin: var(--s3); }
+/* Waiting for a place's content (ui/waiting.js waitingCard): the card with a spinner, unseen for the first moments,
+   then coming in; the content after it comes in the same way. */
+.empty[data-state="loading"] { animation: waiting-in var(--motion-enter) ease-out var(--wait-delay) both; }
+.empty[data-state="loading"] > .spinner { margin-bottom: var(--s2); }
+/* A page's title was there all along: only what follows it comes in. */
+:is([data-arriving]:not(.page), .page[data-arriving] > :not(.heading)) { animation: content-in var(--motion-enter) ease-out; }
+@keyframes waiting-in { from { opacity: 0; } }
+@keyframes content-in { from { opacity: 0; translate: 0 var(--s1); } }
+@media (prefers-reduced-motion: reduce) {
+  .empty[data-state="loading"] { animation: waiting-in 0s var(--wait-delay) both; }
+  :is([data-arriving]:not(.page), .page[data-arriving] > :not(.heading)) { animation: none; }
+}
+/* An item's picture not here yet (ui/waiting.js pendingPicture): in the item's own place and size. */
+.pending-picture { color: var(--quiet); font-size: var(--fs-small); }
+

@@ -3,6 +3,7 @@ import { h } from '../../core/dom.js';
 import { fmtSize, t } from '../../core/i18n.js';
 import { displayName } from '../../models/file-listing.js';
 import { virtualFile } from '../../session/virtual-file.js';
+import { waitingCard } from '../../ui/waiting.js';
 
 const button = (key, run) => h('button', { class: 'btn compact', type: 'button', onclick: run }, t(key));
 
@@ -82,7 +83,7 @@ export class FilePreview {
     this.current = info;
     const ref = row.ref;
     const name = displayName(row.entry.name);
-    const body = h('div', { class: 'preview-body' }, t('common.loading'));
+    const body = h('div', { class: 'preview-body' }, waitingCard());
     const download = button('files.download', () => view.download(row.entry, ref.dir.path, ref.stamp));
     const open = button('files.openDefault', () => view.openDefault(ref));
     open.hidden = !view.openable(row);

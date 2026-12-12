@@ -5,6 +5,7 @@ import { dialog } from './page-dialogs.js';
 import { t } from '../core/i18n.js';
 import { dropdown } from './menu.js';
 import { crumbs, displayName } from '../models/file-listing.js';
+import { waitingCard } from './waiting.js';
 
 // An entry's icon by its kind: a folder in the accent, a link, any other file (the file list too).
 export const entryIcon = (kind) => h('span', { class: `files-icon ${kind}`, 'aria-hidden': 'true' },
@@ -78,7 +79,7 @@ export function folderPicker(manager, { title, accept, path, space, signal }) {
         form.hidden = true;
       }
       more.disabled = true;
-      status.textContent = t('common.loading');
+      status.replaceChildren(waitingCard());
       try {
         const result = await manager.request('list', { path, cursor: next, sort, hidden: false, folders_only: true }, 'listing');
         if (token !== generation) return;

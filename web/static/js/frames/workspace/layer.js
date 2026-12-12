@@ -19,6 +19,7 @@ import { dragDivider } from '../../ui/split-divider.js';
 import { belowBars } from './below-bars.js';
 import { toolName } from './tools.js';
 import { dragged, filled, kept, placed } from '../../models/layer-geometry.js';
+import { arrived } from '../transition.js';
 
 const EDGES = ['n', 'e', 's', 'w', 'ne', 'nw', 'se', 'sw'];
 const sizeKey = (kind) => `deskway.layer.${kind}`;
@@ -176,6 +177,7 @@ export function workspaceLayer({ root, signal, changed }) {
       dress();
       draw();
       el.hidden = false;
+      arrived(el);
       if (view.focus) view.focus();
       else el.focus({ preventScroll: true });
       changed?.();

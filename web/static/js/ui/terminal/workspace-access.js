@@ -3,6 +3,7 @@ import { t } from '../../core/i18n.js';
 import { passwordField } from '../password-field.js';
 
 import { ICONS } from '../controls.js';
+import { busy } from '../waiting.js';
 
 export class WorkspaceAccessCard {
   constructor({ id, unlock, desktop }) {
@@ -45,10 +46,9 @@ export class WorkspaceAccessCard {
     const password = this.input.value;
     this.input.value = '';
     this.pending = true;
-    this.submit.disabled = true;
     this.feedback.hidden = true;
     const access = this.access;
-    void this.requestUnlock(password).then((message) => {
+    void busy(this.submit, () => this.requestUnlock(password)).then((message) => {
       if (this.access === access && this.el.isConnected) this.result(message ?? { result: 'unavailable' });
     });
   }
@@ -59,10 +59,10 @@ export class WorkspaceAccessCard {
     if (message.result === 'ok') return;
     this.feedback.textContent = t(`workspace.${message.result}`, message);
     this.feedback.hidden = false;
+    // Too many tries: the button waits as long as the computer asks.
     if (message.result === 'wait' && message.seconds > 0) {
+      this.submit.disabled = true;
       this.timer = setTimeout(() => { this.submit.disabled = false; }, message.seconds * 1000);
-    } else {
-      this.submit.disabled = false;
     }
   }
 

@@ -904,6 +904,8 @@ test('the layer moves, resizes, fills, keeps its size and closes, and Go to take
     await activate(page, '.pane [data-pane-action="pane_more"]');
     assert.equal(await page.clickText('.menu:not([hidden]) .menu-item', 'View files'), true);
     await page.until(`document.querySelector('${layer}:not([hidden]) .files-list')?.textContent.includes('README.md')`, 'files in the layer');
+    // Measured once it has come in (frames/transition.js).
+    await page.until(`!document.querySelector('${layer}').getAnimations().length`, 'the layer has come in');
   };
   await openFiles();
   const [x, y, width, height] = await box();

@@ -29,6 +29,23 @@ test('icons are drawn in ui/controls.js only, each once', () => {
   assert.ok(icons.length > 40, 'the icons are read');
 });
 
+// The five ways of waiting (docs/design.md, Waiting) each have one look, made in ui/waiting.js. The computer's state
+// mark (its spinner while it connects) and the terminal's opening card, shared with the Host, are the two spinners of
+// their own; a transfer's line names its own step.
+test('every wait is drawn by ui/waiting.js, so the same kind of wait looks the same everywhere', () => {
+  assert.deepEqual(offenders(/\bspinner\(\)/, ['ui/controls.js', 'ui/waiting.js', 'ui/computer-status.js', 'ui/terminal/terminal-opening.js']), []);
+  assert.deepEqual(offenders(/aria-busy|['"]picture-wait|['"]display-wait|class:\s*['"`]loading\b/, ['ui/waiting.js']), []);
+  const loadingText = modules.filter(([path, text]) => path !== 'ui/waiting.js'
+    && code(text).split('\n').some((line) => /t\('(common|thumb)\.loading'\)/.test(line) && !/task\.update\(|pendingPicture\(/.test(line)))
+    .map(([path]) => path);
+  assert.deepEqual(loadingText, []);
+  assert.deepEqual(offenders(/toast\([^)]*\{\s*id:/, ['ui/waiting.js']), [], 'a lasting line is recovering() only');
+});
+
+test('a switch of view comes in by frames/transition.js, called by the frames only', () => {
+  assert.deepEqual(modules.filter(([path, text]) => !path.startsWith('frames/') && /\barrived\(/.test(code(text))).map(([path]) => path), []);
+});
+
 test('the app bar and its logo are made by the app frame only', () => {
   assert.deepEqual(offenders(/class:\s*['"`]app-bar['"` ]/, ['frames/app/app-bar.js']), []);
   assert.deepEqual(offenders(/\bappMark\(/, ['frames/app/app-bar.js', 'ui/controls.js']), []);

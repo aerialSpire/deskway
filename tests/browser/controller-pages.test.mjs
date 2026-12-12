@@ -211,7 +211,7 @@ test('a needed update replaces card thumbnails and detail display tiles', { time
 
   await page.eval(`showDetail('update', ${lit({ displays: screens, version: PROTOCOL_VERSION })})`);
   assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('.preview .display-tile img'), img => img.hidden)`), [false, true]);
-  assert.equal(await page.eval("document.querySelector('.display-wait').textContent"), words('thumb.loading'));
+  assert.equal(await page.eval("document.querySelector('.display-tile > .pending-picture').textContent"), words('thumb.loading'));
   for (const fields of [{ version: update.version }, { online: false }, { online: true, caps: [] }]) {
     await page.eval(`showDetail('update', ${lit(fields)})`);
     // Said once, on the picture: no line about it above.

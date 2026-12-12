@@ -7,5 +7,5 @@
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation-duration: 2.4s; }
 }
-/* Loading: the spinner and what is being waited for. */
-.loading { display: flex; align-items: center; gap: var(--s3); color: var(--quiet); }
+/* A control busy with what it started (ui/waiting.js busy): its spinner before its words. */
+.btn[aria-busy="true"] > .spinner { width: 1em; height: 1em; border-top-color: currentColor; }

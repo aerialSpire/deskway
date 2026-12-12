@@ -183,7 +183,7 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
     // The bar in sight and the computer it is about: the terminal's, the overview's, or none on the list.
     // What the workspace's title area shows over the list, or a leaf that takes the whole screen with its own bar.
     view() {
-      if (page !== 'home') return { leaf: true };
+      if (page !== 'home') return { leaf: true, kind: page };
       return { title: t('terminal.label'), search: () => home.toggleSearch(), searching: home.searching, filter: home.filter };
     },
     get bar() {

@@ -2,7 +2,7 @@
 // displays, where they sit), followed by the available actions, vitals, and AI: the permissions and the record.
 import { $app } from '../core/page-roots.js';
 import { h } from '../core/dom.js';
-import { loading, notice as statusNotice } from '../ui/controls.js';
+import { notice as statusNotice } from '../ui/controls.js';
 import { currentLang, t } from '../core/i18n.js';
 import { state, device, setView } from '../frames/app/state.js';
 import { statusLine, thumbFor, thumbPlaceholder, pageHead, hereTag, needsComputerUpdate } from './common.js';
@@ -14,6 +14,7 @@ import { CAPS } from '../core/proto.js';
 import { vitalsBars } from '../ui/vitals.js';
 import { aiCard } from './ai-control.js';
 import { aiRecord } from '../tools/ai/record.js';
+import { pendingPicture, relabelPending, settled, waitingCard } from '../ui/waiting.js';
 
 const previews = new WeakMap();
 // The page's AI record, kept across its redraws: what is open and loaded stays.
@@ -23,10 +24,11 @@ const openDesktop = ({ id }) => openWorkspace({ type: 'open', tool: 'desktop', c
 export function renderDetail() {
   const d = device();
   if (!d && !state.devicesLoaded) {
-    $app.replaceChildren(h('div', { class: 'page', 'data-page': 'detail' }, pageHead('', { back: true }), loading(t('common.loading'))));
+    $app.replaceChildren(h('div', { class: 'page', 'data-page': 'detail' }, pageHead('', { back: true }), waitingCard()));
     return;
   }
   if (!d) { setView('list'); return; }
+  if (!settled($app, renderDetail)) return;
   const cached = previewFor(d, previews.get($app.firstElementChild));
   const preview = cached.node;
   const { notice, available, disabled } = workspaceActions(d, t);
@@ -99,7 +101,7 @@ function drawPreview(d, placeholder, clickable, displays, chosen) {
 
 function labelPreview(preview, d, displays) {
   preview.firstElementChild.textContent = t('detail.hint');
-  for (const wait of preview.querySelectorAll('[data-placeholder], .display-wait')) wait.textContent = t('thumb.loading');
+  relabelPending(preview);
   if (displays.length < 2) {
     preview.setAttribute('aria-label', t('detail.takeOverLabel', { name: d.name }));
     return;
@@ -131,7 +133,7 @@ function displayLayout(d, list, chosen) {
       },
     },
     h('img', { alt: '', hidden: !thumb, src: thumb || undefined, 'data-screen-thumb': `${d.id}|${x.id}` }),
-    thumb ? null : h('span', { class: 'display-wait' }),
+    thumb ? null : pendingPicture(),
     h('span', { class: 'display-label' }));
     Object.assign(tile.style, { left: `${((x.x - minX) / W) * 100}%`, top: `${((x.y - minY) / H) * 100}%`, width: `${(x.w / W) * 100}%`, height: `${(x.h / H) * 100}%` });
     return tile;

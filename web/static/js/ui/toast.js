@@ -11,11 +11,13 @@ const lasting = new Map();
 // In full screen only the element shown is drawn: the lines go there, and back to the page after.
 const home = () => document.fullscreenElement ?? document.body;
 function draw() {
-  region ??= h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' });
+  if (!region) {
+    region = h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' });
+    document.addEventListener('fullscreenchange', draw);
+  }
   if (region.parentElement !== home()) home().append(region);
   region.replaceChildren(...lasting.values(), ...(passing ? [passing] : []));
 }
-document.addEventListener('fullscreenchange', () => { if (region) draw(); });
 
 const line = (text) => h('div', { class: 'toast' }, text);
 

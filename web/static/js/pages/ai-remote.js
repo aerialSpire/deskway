@@ -4,6 +4,7 @@ import { t, dateText, timeText } from '../core/i18n.js';
 import { api, signedOut } from '../core/net.js';
 import { mcpErrorKey, remoteDiagnostics, remotePending, remoteStageKey } from '../core/mcp-approval.js';
 import { state } from '../frames/app/state.js';
+import { waitingCard } from '../ui/waiting.js';
 
 export function openAiRemote(me, onRecent) {
   const address = me.remote_mcp;
@@ -111,7 +112,7 @@ export function openAiRemote(me, onRecent) {
       p?.error ? h('p', { class: 'hint' }, `${p.error} · ${t(mcpErrorKey(p.error))}`) : null,
       p?.loopback ? h('p', { class: 'hint' }, t('remote.loopback', { host: p.callback })) : null,
       failed ? h('p', { class: 'error' }, t('remote.refreshFailed'))
-        : progress === undefined ? h('p', { class: 'hint' }, t('common.loading')) : null].filter(Boolean));
+        : progress === undefined ? waitingCard() : null].filter(Boolean));
   }
 
   function detail() {

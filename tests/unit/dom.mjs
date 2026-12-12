@@ -33,6 +33,7 @@ export class Element extends EventTarget {
       this.childNodes.push(node);
     }
   }
+  prepend(...nodes) { for (const node of nodes.reverse()) this.insertBefore(node, this.childNodes[0] ?? null); }
   replaceChildren(...nodes) {
     for (const node of this.childNodes) if (node instanceof Element) node.parentElement = null;
     this.childNodes = [];
@@ -49,6 +50,18 @@ export class Element extends EventTarget {
   hasAttribute(name) { return this.attributes.has(name); }
   removeAttribute(name) { this.attributes.delete(name); }
   toggleAttribute(name, on) { if (on) this.setAttribute(name, ''); else this.removeAttribute(name); }
+  // Only attribute selectors, [name] or [name="value"]: what the code under test asks of a page root.
+  querySelector(selector) {
+    const [, name, value] = selector.match(/^\[([\w-]+)(?:="([^"]*)")?\]$/) ?? [];
+    if (!name) throw new Error(`fake querySelector: ${selector}`);
+    for (const child of this.children) {
+      const own = child.getAttribute(name);
+      if (own !== null && (value === undefined || own === value)) return child;
+      const deeper = child.querySelector(selector);
+      if (deeper) return deeper;
+    }
+    return null;
+  }
   setSelectionRange() {}
   focus() {}
   blur() {}

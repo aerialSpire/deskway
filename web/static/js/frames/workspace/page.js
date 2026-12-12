@@ -42,9 +42,10 @@ import { terminalFiles } from '../../tools/files/files.js';
 import { terminalSettings } from '../../tools/terminal/settings.js';
 import { terminalInput } from '../../tools/terminal/input.js';
 import { portraitPages } from '../../tools/terminal/portrait/page.js';
-import { titleArea } from '../../ui/page-bar.js';
+import { headingAction, titleArea } from '../../ui/page-bar.js';
 import { toast } from '../../ui/toast.js';
 import { viewFrame } from './view-frame.js';
+import { arrived } from '../transition.js';
 
 let mounted;
 registerPage('terminals', drawWorkspace, () => mounted?.leave());
@@ -152,7 +153,7 @@ function workspacePage({ account, source, move, hidden = false }) {
   // reached. A leaf (a terminal, its overview, one computer's desktop) takes the whole screen with a bar of its own.
   const heading = titleArea({ onBack: () => { if (!toolBack()) leaveForHome(); } });
   heading.el.classList.add('workspace-heading');
-  const headingButton = (icon, label, run) => iconButton(icon, { size: 'compact', 'data-keyboard-focus': true, 'aria-label': label, onclick: run });
+  const headingButton = (icon, label, run) => headingAction(icon, label, { onclick: run });
   const searchButton = headingButton(ICONS.search, t('terminal.search'), () => portraitView?.search?.());
   const filterMenu = dropdown('workspace-filter', headingButton(ICONS.filter, t('terminal.portrait.filter')),
     (item, heading, separator) => portraitView?.filter?.items(item, heading, separator) ?? [], portraitMenu);
@@ -513,6 +514,7 @@ function workspacePage({ account, source, move, hidden = false }) {
     for (const [name, area] of Object.entries(areas)) area.hidden = name !== tool;
     $('pane-area').hidden = tool !== 'terminal';
     tools[tool]?.show(computer, placeAt(place, tool, computer), move);
+    if (before && before.tool !== tool) arrived(areas[tool]);
     drawBar();
     refresh();
   }
@@ -557,10 +559,15 @@ function workspacePage({ account, source, move, hidden = false }) {
 
   // What portrait shows of the view: the title area over a list or a page, or a leaf that takes the whole screen (the
   // app bar out of sight). The terminals say which (portrait/page.js), every other tool by its portrait().
+  let portraitKind;
   function drawPortrait() {
     const portraitShown = isPortrait() && root.parentElement === $app;
     const view = !portraitShown ? null : layer.view ? { leaf: true } : place.tool === 'terminal' ? portrait.view() : tools[place.tool].portrait();
     portraitView = view;
+    // A list for its leaf and back, the overview: the view that now shows comes in (a layer comes in by itself).
+    const shownKind = view && [place.tool, view.leaf ? view.kind ?? 'leaf' : 'list', !!layer.view].join('|');
+    if (shownKind !== portraitKind && portraitKind !== undefined && shownKind && !layer.view) arrived(areas[place.tool]);
+    portraitKind = shownKind;
     bar.hide(!!view?.leaf);
     heading.el.hidden = !view || !!view.leaf;
     root.toggleAttribute('data-leaf', !!view?.leaf);
@@ -660,6 +667,7 @@ function workspacePage({ account, source, move, hidden = false }) {
     root.hidden = false;
     document.body.classList.add('shell-view');
     $app.replaceChildren(root);
+    arrived(root);
     bar.place(barParts);
     frameHome(leaveForHome);
     leaving = false;

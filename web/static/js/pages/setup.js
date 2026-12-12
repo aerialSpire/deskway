@@ -1,5 +1,5 @@
 import { h } from '../core/dom.js';
-import { loading } from '../ui/controls.js';
+
 import { passwordCharacters, passwordKeys, validPassword } from '../core/host-key.js';
 import { passwordField } from '../ui/password-field.js';
 import { LoginKeySaveError, saveLogin, serverIdentity, withLoginLock } from '../core/controller-login.js';
@@ -8,6 +8,7 @@ import { t } from '../core/i18n.js';
 import { api } from '../core/net.js';
 import { state, setView } from '../frames/app/state.js';
 import { redrawSinglePage, translatedError } from './common.js';
+import { busy, waitingCard } from '../ui/waiting.js';
 
 export function captureSetupLink(derive = passwordKeys, save = saveLogin) {
   if (location.pathname !== '/setup') return null;
@@ -46,7 +47,7 @@ export function captureSetupLink(derive = passwordKeys, save = saveLogin) {
 export async function showSetup(link, signedIn, showLogin) {
   setView('setup');
   let title = 'setup.title';
-  let drawBody = () => loading(t('common.loading'));
+  let drawBody = () => waitingCard();
   let formFocus = null;
   const redraw = () => {
     if (state.view !== 'setup') return;
@@ -103,24 +104,24 @@ export async function showSetup(link, signedIn, showLogin) {
     if (!passwordCharacters(pass.value) || !passwordCharacters(again.value)) return say('pw.characters');
     if (!validPassword(pass.value)) return say('pw.rule');
     if (pass.value.normalize('NFC') !== again.value.normalize('NFC')) return say('pw.mismatch');
-    submit.disabled = true;
-    try {
-      const res = await redeem(pass.value, {
-        name: details.name ? undefined : name.value.trim(),
-        display: display.value.trim(),
-      });
-      if (res.ok) return;
-      if (res.status === 410) return failure('setup.invalid');
-      say(res.status === 409 ? 'signin.taken' : statusKey(res.status));
-    } catch (e) {
-      if (e instanceof LoginKeySaveError) {
-        history.replaceState(history.state, '', '/');
-        showLogin(details.kind === 'reset' ? 'setup.resetSaved' : 'setup.accountSaved');
-        return;
+    await busy(submit, async () => {
+      try {
+        const res = await redeem(pass.value, {
+          name: details.name ? undefined : name.value.trim(),
+          display: display.value.trim(),
+        });
+        if (res.ok) return;
+        if (res.status === 410) return failure('setup.invalid');
+        say(res.status === 409 ? 'signin.taken' : statusKey(res.status));
+      } catch (e) {
+        if (e instanceof LoginKeySaveError) {
+          history.replaceState(history.state, '', '/');
+          showLogin(details.kind === 'reset' ? 'setup.resetSaved' : 'setup.accountSaved');
+          return;
+        }
+        say('err.noServer');
       }
-      say('err.noServer');
-    }
-    submit.disabled = false;
+    });
   };
   drawBody = () => {
     translateError();

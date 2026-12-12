@@ -79,8 +79,3 @@
 .computer-status .status > .presence { flex: 0 1 auto; min-width: 0; max-width: 20em; }
 .computer-status .status > .lat { flex: none; }
 .computer-status .status > .ver { flex: 0 1 auto; min-width: 0; max-width: 12em; margin-inline-start: auto; padding-inline-start: var(--s2); }
-/* Loading (components/spinner.css .loading): shown until the first real answer, so nothing claims "none"
-   or "failed" early. */
-/* A page still loading shows it in the middle of the space under its header. */
-.page > .loading { flex: 1; justify-content: center; }
-.page:has(> .loading) { min-height: 100dvh; display: flex; flex-direction: column; }

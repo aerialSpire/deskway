@@ -1,5 +1,5 @@
 import { h, svg } from '../../../core/dom.js';
-import { computerIcon, emptyState, ICONS, listRow, spinner } from '../../../ui/controls.js';
+import { computerIcon, emptyState, ICONS, listRow } from '../../../ui/controls.js';
 import { t } from '../../../core/i18n.js';
 import { keyedViews, setAttr, setText, syncChildLists } from '../../../ui/dom-update.js';
 import { noteButton } from '../../../ui/progress.js';
@@ -14,6 +14,7 @@ import { computerState, latency, statusMark } from '../../../ui/computer-status.
 import { portraitSections } from './model.js';
 import { button } from '../../../ui/terminal/portrait/controls.js';
 import { computerChoices, portraitMenu } from '../../../frames/workspace/list-filter.js';
+import { waitingCard } from '../../../ui/waiting.js';
 
 const stateLabel = (state) => t('terminal.groupStatus.' + state);
 
@@ -152,7 +153,7 @@ export function portraitHome({ source, folded, save, select, start, rowActions, 
   }
 
   let shownRows, shownSections;
-  const nothing = emptyState(t('terminal.portrait.noMatches')), loading = spinner();
+  const nothing = emptyState(t('terminal.portrait.noMatches')), loading = waitingCard();
   function refresh() {
     if (el.hidden) return;
     const hosts = portraitSections({ computers: source.computers, rows: source.rows, groups: source.groups,
