@@ -179,8 +179,9 @@ quiet computer count in place of a title. Content sits directly on the page, wit
 controls. List and settings pages (**My devices**, **Account**, **Members**, **Relays**, **Settings**) use the page's full
 content width, and their rows are `.list` cards. A list with nothing in it shows its state card where it would start.
 
-The layout is portrait or landscape, the client's choice (`html[data-layout]`, `frames/app/layout.js`), switched from the
-app bar or the account menu; the tools switch and the capsule follow it, never the screen's orientation. Within a layout,
+The frame sets portrait or landscape (`html[data-layout]`, `frames/app/layout.js`) before drawing the bar. The account
+menu holds the layout switch and Scan to open. Both layouts show Language, Appearance and Settings at the end of the
+bar when space permits. Portrait uses the tools capsule from the first page. Within a layout,
 components adapt to their own width (container queries). The on-screen keyboard keeps its own sizes (Exceptions). Host
 windows have fixed sizes.
 

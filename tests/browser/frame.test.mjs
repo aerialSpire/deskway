@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { emulateTitleBar, insets, launch, visible } from './harness.mjs';
+import { capture, emulateTitleBar, insets, launch, visible } from './harness.mjs';
 
 const lit = JSON.stringify;
 const openPage = (page, module, render, setup = '') => page.eval(`(async () => { ${setup}
@@ -92,6 +92,17 @@ test('the frame stands where its baseline says in the four modes', { timeout: 12
       const el = document.querySelector(selector), r = el?.getBoundingClientRect();
       return [selector, !el || !r.width ? null : [r.x, r.y, r.width, r.height].map(Math.round)];
     })))`));
+    const portrait = mode.startsWith('portrait');
+    assert.ok(seen[mode][portrait ? '.app-bar-capsule' : '.tool-switch'], mode);
+    assert.equal(seen[mode][portrait ? '.tool-switch' : '.app-bar-capsule'], null, mode);
+    if (!portrait || !overlay) {
+      for (const part of ['language', 'theme', 'settings']) assert.ok(seen[mode]['.app-bar-' + part], mode + ' ' + part);
+    }
+    for (const theme of ['light', 'dark']) {
+      await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+      await settle();
+      await capture(page, 'frame-' + mode + '-' + theme);
+    }
     await clear();
   }
   if (process.env.SNAPSHOT) await writeFile(file, JSON.stringify(seen, null, 2) + '\n');

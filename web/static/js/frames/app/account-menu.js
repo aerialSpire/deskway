@@ -63,7 +63,7 @@ export const appearanceItems = (item, appearance) =>
 export const languageItems = (item, actions) =>
   languageChoices(item, LANGS, currentLang(), (code) => t(`lang.${code}`), (code) => actions.chooseLanguage(code));
 
-// Portrait's bar shows the language and the appearance where landscape's shows Scan to open and the layout switch.
+// Language and appearance at the end of the bar in both layouts.
 export function barChoice(key, icon, items) {
   const button = h('button', { class: `btn icon compact app-bar-${key}`, type: 'button' }, svg(icon));
   const menu = dropdown(`app-bar-${key}`, button, items, { floating: 'top-layer', keyboard: true });

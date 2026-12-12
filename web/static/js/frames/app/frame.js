@@ -26,6 +26,8 @@ let bar, redraw = render;
 // Made at start, or by the first part that needs it.
 export function mountFrame() {
   if (bar) return bar;
+  // The bar needs the layout before its first paint, even before a tool or the account menu opens.
+  appLayout.get();
   bar = appBar({
     // The mark goes to My computers from anywhere, as a step of its own: it is home, not Back.
     home: () => state.me && navigate('list'),

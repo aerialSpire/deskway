@@ -123,19 +123,34 @@
     ".app-bar-brand": [
       12,
       10,
-      22,
+      91,
       32
     ],
-    ".tool-switch": [
-      44,
-      11,
-      118,
-      30
+    ".tool-switch": null,
+    ".app-bar-capsule": [
+      113,
+      10,
+      52,
+      32
     ],
-    ".app-bar-capsule": null,
-    ".app-bar-language": null,
-    ".app-bar-theme": null,
-    ".app-bar-settings": null,
+    ".app-bar-language": [
+      242,
+      10,
+      32,
+      32
+    ],
+    ".app-bar-theme": [
+      278,
+      10,
+      32,
+      32
+    ],
+    ".app-bar-settings": [
+      314,
+      10,
+      32,
+      32
+    ],
     ".app-bar-account": [
       350,
       10,
@@ -143,16 +158,16 @@
       32
     ],
     ".page .heading": [
-      32,
-      64,
-      326,
-      35
+      16,
+      60,
+      358,
+      33
     ],
     ".page .heading h1": [
-      32,
-      64,
-      118,
-      35
+      16,
+      60,
+      111,
+      33
     ]
   },
   "portrait-window": {
@@ -168,13 +183,13 @@
       22,
       32
     ],
-    ".tool-switch": [
+    ".tool-switch": null,
+    ".app-bar-capsule": [
       44,
-      5,
-      118,
-      30
+      4,
+      52,
+      32
     ],
-    ".app-bar-capsule": null,
     ".app-bar-language": null,
     ".app-bar-theme": null,
     ".app-bar-settings": null,
@@ -185,16 +200,16 @@
       32
     ],
     ".page .heading": [
-      33,
-      56,
-      324,
-      35
+      17,
+      52,
+      356,
+      33
     ],
     ".page .heading h1": [
-      33,
-      56,
-      118,
-      35
+      17,
+      52,
+      111,
+      33
     ]
   }
 }
