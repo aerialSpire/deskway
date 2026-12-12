@@ -8,17 +8,18 @@ import { state, navigate } from '../state.js';
 import { allAiNames } from '../ui/ai-names.js';
 import { aiSessions, aiUsing, bindComputerStatus, holderText, staleNote, thumbFor, thumbPlaceholder, pageHead, hereTag } from './common.js';
 import { computerState, latency, stateMark, statusFor } from './computer-status.js';
-import { cardTool, openSettings, openWorkspace } from '../workspace/open.js';
-import { workspaceLead } from '../workspace/lead.js';
+import { cardTool, openWorkspace } from '../workspace/open.js';
 import { toolName } from '../workspace/tools.js';
 import { pageComputers } from '../terminals/computers.js';
 import { terminalStatus } from '../ui/terminal/terminal-groups.js';
 import { iconOf, terminalAppIcon, terminalTitle } from '../ui/terminal/shell/card.js';
-import { accountMenu } from './account.js';
 import { computerMenu } from './computer.js';
+import { frameBar } from '../frames/app/frame.js';
 import { vitalsBars } from './vitals.js';
 
 export function renderList() {
+  // The app bar's AI tool marks a program waiting to be handled, here as in the workspace.
+  frameBar().update({ waiting: !!pageComputers?.rows.some((row) => !row.away && terminalStatus(row) === 'waiting') });
   const online = state.devices.filter((d) => d.online).length;
   const count = state.devices.length ? h('div', { class: 'home-count' }, t('list.count', { online, total: state.devices.length })) : null;
   const stale = state.socketDown ? staleNote('list.stale') : null;
@@ -28,16 +29,10 @@ export function renderList() {
     ? h('div', { class: 'grid' }, state.devices.map(card))
     : emptyState(t('list.emptyText'), { title: t('list.emptyTitle') });
   $app.replaceChildren(h('div', { class: 'page', 'data-page': 'list' },
-    pageHead(accountMenu(), null, { lead: lead().el }),
+    pageHead(null),
     h('h1', { class: 'visually-hidden', tabindex: '-1', 'data-keyboard-focus': '' }, t('nav.myComputers')), stale, count, body));
 }
 
-// Pressing a tool goes where it was left.
-function lead() {
-  const lead = workspaceLead({ home: () => {}, select: (tool) => openWorkspace({ type: 'tool', tool }), settings: () => void openSettings() });
-  lead.update({ waiting: !!pageComputers?.rows.some((row) => !row.away && terminalStatus(row) === 'waiting') });
-  return lead;
-}
 
 // A computer's card has one size and every line its place, whatever the computer is doing: text that does not fit
 // ends in an ellipsis, and what is special about it is one line on the picture. The picture opens the tool last gone to

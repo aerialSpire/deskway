@@ -1,5 +1,4 @@
-import { refreshComputerStatuses } from './common.js';
-import { pageHeading } from '../ui/page-bar.js';
+import { pageHead, refreshComputerStatuses } from './common.js';
 import { $app } from '../page-roots.js';
 import { h } from '../dom.js';
 import { separateHomeScreenApp } from '../env.js';
@@ -16,7 +15,6 @@ import { closeDialogs } from '../views/page-dialogs.js';
 import { ownComputer, ownTerminals } from '../windows.js';
 import { closeWorkspace, openWorkspace, ownPlace, resumesWorkspace } from '../workspace/open.js';
 import { finishOwnLaunch } from '../own-launch.js';
-import { topbar } from './common.js';
 import { mcpRequest } from '../mcp-approval.js';
 import { mcpSignInNotice } from './mcp-approval.js';
 
@@ -139,7 +137,7 @@ export function showLogin(message) {
     const again = $app.querySelector('.login input');
     if (again) again.value = typed;
   };
-  $app.replaceChildren(h('div', { class: 'page single' }, topbar(null, { redraw, title: t('login.title') }), pageHeading(t('login.title')), form));
+  $app.replaceChildren(h('div', { class: 'page single' }, pageHead(t('login.title'), { redraw }), form));
   finishOwnLaunch(() => user.focus());
   return error;
 }
@@ -147,7 +145,7 @@ export function showLogin(message) {
 export function showUnreachable(expected) {
   setView('unreachable');
   const redraw = () => $app.replaceChildren(h('div', { class: 'page single' },
-    topbar(null, { redraw, title: t('unreach.title') }), pageHeading(t('unreach.title')),
+    pageHead(t('unreach.title'), { redraw }),
     h('p', { class: 'lead' }, t('unreach.text')),
     h('div', { class: 'actions-row' }, h('button', { class: 'btn primary', onclick: () => location.reload() }, t('common.retry')))));
   redraw();

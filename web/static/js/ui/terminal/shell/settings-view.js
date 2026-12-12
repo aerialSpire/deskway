@@ -143,9 +143,7 @@ export function shellSettings({ env, prefs, sidebar, preview, hitRegions, applyP
     save();
   };
   function renderSettings() {
-    for (const [id, action] of [['add', 'new_tab'], ['gear', 'settings']]) {
-      $(id).title = actionTitle(action);
-    }
+    $('add').title = actionTitle('new_tab');
     updateCloseTab();
     env.settings.render(actionTitle);
     fontPicker([[null, shippedName], ...env.fonts.map((font) => [font,
@@ -210,7 +208,6 @@ export function shellSettings({ env, prefs, sidebar, preview, hitRegions, applyP
     hitRegions();
     env.settings.opened();
   }
-  $('gear').onclick = openSettings;
   // A press outside the dialog closes it. A press on its backdrop is told to the dialog itself.
   settings.onpointerdown = (event) => {
     const { left, top, right, bottom } = settings.getBoundingClientRect();

@@ -1,19 +1,13 @@
-// Pieces every page shows (docs/design.md, Page structure): the top bar, the title, the way back,
-// a notice line, a computer's status and thumbnail, the language switcher, and a setting's row.
+// Pieces every page shows (docs/design.md, Page structure): the title area, the way back, a notice line, a computer's
+// status and thumbnail, and the language choice.
 import { isTypingPlace } from '../ui/focus.js';
-import { computerUpdateText } from '../ui/version-note.js';
 import { finishClient } from '../client.js';
-import { appearanceOptions, browserAppearance } from '../appearance.js';
-import { moveChild } from '../ui/dom-update.js';
 import { pageHeading } from '../ui/page-bar.js';
-import { captionDivider, dragSpace, fitRow, fold, followCaptionFocus, watchRows, windowTitle } from '../ui/window-title.js';
+import { frameBar, framePage } from '../frames/app/frame.js';
 import { $app } from '../page-roots.js';
-import { h, svg } from '../dom.js';
-import { windowControlsOverlay } from '../env.js';
-import { appMark, spinner, ICONS, notice } from '../ui/controls.js';
-import { dropdown, languageChoices } from '../ui/menu.js';
-import { scanOpenDialog } from './scan-open.js';
-import { LANGS, currentLang, setLanguage, t, agoText } from '../i18n.js';
+import { h } from '../dom.js';
+import { spinner, notice } from '../ui/controls.js';
+import { setLanguage, t } from '../i18n.js';
 import { CAPS, PROTOCOL_VERSION } from '../proto.js';
 import { state, backTo, render } from '../state.js';
 import { aiNames, allAiNames } from '../ui/ai-names.js';
@@ -88,167 +82,19 @@ export const statusLine = (d, onLabel) => {
   });
 };
 
-// The same controls stay mounted when the system caption is turned on or off.
-export function topbar(account, { redraw = render, signedIn = false, lead, title, back, actions } = {}) {
-  const lifetime = new AbortController();
-  const { signal } = lifetime;
-  const active = document.activeElement;
-  const previous = pageTitle;
-  const focused = previous?.el.contains(active) && previous.controls.findIndex((control) => control?.contains(active));
-  previous?.lifetime.abort();
-
-  // With the workspace's lead the word is its brand's: it goes first when the bar has no room.
-  const word = lead?.querySelector('.shell-brand > span') ?? h('span', {}, 'Deskway');
-  const brand = lead ?? h('div', { class: 'brand', 'aria-label': 'Deskway' }, appMark('controller'), word);
-  const name = title == null ? null : h('span', { class: 'caption-page-name', 'aria-hidden': 'true' }, title);
-  const parent = back && (back[0] === 'detail' ? state.devices.find(({ id }) => id === back[1])?.name
-    : t(back[0] === 'devices' ? 'devices.title' : 'nav.myComputers'));
-  const backButton = back ? h('button', { class: 'btn text compact caption-back', type: 'button',
-    'aria-label': parent ? t('nav.back') + ' · ' + parent : t('nav.back'), onclick: () => backTo(...back) },
-    svg(ICONS.titleBack), h('span', {}, parent)) : null;
-  const scan = () => scanOpenDialog(state.me);
-  const qr = h('button', {
-    class: 'btn icon caption-qr', type: 'button', 'aria-label': t('scanOpen.title'), 'aria-haspopup': 'dialog', onclick: scan,
-  }, svg(ICONS.qr));
-  const appearance = signedIn ? appearancePicker() : null;
-  const language = languagePicker(redraw);
-  const actionSlot = actions && h('div', { class: 'caption-action-slot' });
-  const controls = [...(lead?.querySelectorAll('button') ?? []), backButton, qr, appearance?.el, language.el, account?.el, actions?.el];
-  const row = h('div', { class: 'title-row' }, brand, captionDivider(), backButton, name, actionSlot, dragSpace(),
-    h('div', { class: 'topbar-end' }, qr, appearance?.el, language.el, account?.el));
-  const el = windowTitle(row, 'topbar');
-  const tools = lead?.querySelector('.tool-switch');
-  const switchMenu = (item, submenu) => [
-    ...(tools?.hasAttribute('data-no-room') ? [...tools.children].map((button) => item(button.getAttribute('aria-label'), () => button.click())) : []),
-    language.el.hasAttribute('data-no-room') && submenu(t('lang.label'), language.items),
-    appearance?.el.hasAttribute('data-no-room') && submenu(t('appearance.label'), appearance.items),
-    qr.hasAttribute('data-no-room') && item(t('scanOpen.title'), scan),
-  ].filter(Boolean);
-  account?.setExtras(switchMenu);
-
-  function fit() {
-    if (!el.isConnected) return;
-    if (!el.classList.contains('window-caption') && !lead) {
-      return;
-    }
-    const focused = document.activeElement;
-    const before = [language.el, appearance?.el, qr, tools].filter((node) => node?.hasAttribute('data-no-room'));
-    fitRow(row, [
-      ...(account ? [
-        (hide) => fold(language.el, hide),
-        (hide) => fold(appearance?.el, hide),
-        (hide) => fold(qr, hide),
-      ] : []),
-      ...(actions ? [(outside) => {
-        const slot = outside ? actions.fallback : actionSlot;
-        if (actions.el.parentElement !== slot) moveChild(slot, actions.el);
-      }] : []),
-      (hide) => fold(name, hide),
-      (hide) => fold(word, hide),
-      (hide) => backButton?.toggleAttribute('data-short-name', hide),
-      // Last of all the four tools go into the account's menu.
-      (hide) => fold(tools, hide),
-    ]);
-    const after = [language.el, appearance?.el, qr, tools].filter((node) => node?.hasAttribute('data-no-room'));
-    if (before.length !== after.length) account?.refresh();
-    for (const menu of [language, appearance]) {
-      if (menu?.el.hasAttribute('data-no-room')) menu.close();
-    }
-    if (after.some((node) => node.contains(focused))) account?.button.focus({ preventScroll: true });
-  }
-  function sync() {
-    const installed = windowControlsOverlay.matches;
-    const was = el.classList.contains('window-caption');
-    const backFocused = document.activeElement === backButton;
-    const page = el.closest('.page');
-    const scroll = was ? page?.scrollTop : window.scrollY;
-    el.classList.toggle('window-caption', installed);
-    el.classList.toggle('caption-drag', installed);
-    for (const control of controls) {
-      const button = control?.querySelector('button') ?? control;
-      button?.toggleAttribute('data-keyboard-focus', installed);
-    }
-    if (installed || lead) fit();
-    else {
-      if (actions && actions.el.parentElement !== actions.home) moveChild(actions.home, actions.el);
-      for (const node of [language.el, appearance?.el, qr, name, word, tools]) fold(node, false);
-      account?.refresh();
-      if (backFocused) page?.querySelector('h1')?.focus({ preventScroll: true });
-      fit();
-    }
-    if (page && installed !== was) {
-      if (installed) page.scrollTop = scroll;
-      else window.scrollTo(0, scroll);
-    }
-  }
-  pageTitle = { el, lifetime, controls };
-  const pageChanges = new MutationObserver(() => {
-    if (el.isConnected) return;
-    lifetime.abort();
-    if (pageTitle?.el === el) pageTitle = undefined;
-  });
-  pageChanges.observe($app, { childList: true });
-  signal.addEventListener('abort', () => pageChanges.disconnect(), { once: true });
-  followCaptionFocus(el, signal);
-  windowControlsOverlay.addEventListener('change', sync, { signal });
-  watchRows([row, account?.el].filter(Boolean), fit, signal);
-  sync();
-  if (Number.isInteger(focused) && focused >= 0) {
-    queueMicrotask(() => {
-      if (!el.isConnected || document.activeElement !== document.body) return;
-      const button = controls[focused]?.querySelector('button') ?? controls[focused];
-      if (button?.getClientRects().length) button.focus({ preventScroll: true });
-      else account?.button.focus({ preventScroll: true });
-    });
-  }
-  return el;
-}
-
-let pageTitle;
-
-let headMark;
-let observedHead;
-let headStuck;
-let headSize;
-
-// The signed-in page head sticks as one unit. A status line under the title scrolls with the body.
-export function pageHead(menu, title, { redraw = render, sub = null, lead, back: parent, beside, end } = {}) {
-  const mark = h('div', { 'aria-hidden': 'true' });
-  const compact = headMark?.isConnected && headMark.getBoundingClientRect().top < 0;
+// A page's title area under the app bar (frames/app): the way back, the title, what goes beside it and at its end, and
+// the line under it. The page tells the frame it is shown and how it redraws itself for a language change.
+export function pageHead(title, { redraw = render, sub = null, back: parent, beside, end } = {}) {
+  framePage({ redraw });
   const back = parent === true ? ['list'] : parent;
   const heading = title == null ? null : pageHeading(title, { onBack: back ? () => backTo(...back) : null, beside, end });
-  const headingRow = heading?.firstElementChild;
-  const companions = headingRow && [...headingRow.children].slice(1);
-  const actions = companions?.length ? {
-    el: h('div', { class: 'page-heading-actions' }, companions), home: headingRow, fallback: sub ?? headingRow,
-  } : null;
-  if (actions) headingRow.append(actions.el);
-  const head = h('div', { class: compact ? 'page-head stuck' : 'page-head' },
-    topbar(menu, { redraw, signedIn: true, lead, title: title ?? t('nav.myComputers'), back, actions }), heading);
-  headStuck ??= new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      entry.target.nextElementSibling?.classList.toggle('stuck', !entry.isIntersecting && entry.boundingClientRect.top < 0);
-    }
-  });
-  headSize ??= new ResizeObserver((entries) => {
-    for (const { target } of entries) {
-      target.parentElement?.style.setProperty('--page-head-height', `${target.offsetHeight}px`);
-    }
-  });
-  if (headMark) headStuck.unobserve(headMark);
-  if (observedHead) headSize.unobserve(observedHead);
-  headStuck.observe(mark);
-  headSize.observe(head, { box: 'border-box' });
-  headMark = mark;
-  observedHead = head;
-  return [mark, head, sub];
+  return [heading, sub].filter(Boolean);
 }
 
-export function redrawSinglePage(name, title, redraw, drawBody, { fallbackFocus, sticky = false } = {}) {
+export function redrawSinglePage(name, title, redraw, drawBody, { fallbackFocus } = {}) {
   const active = document.activeElement;
   const body = drawBody();
-  const header = sticky ? pageHead(null, t(title), { redraw }) : [topbar(null, { redraw, title: t(title) }), pageHeading(t(title))];
-  const page = h('div', { class: 'page single', 'data-page': name }, header, body);
+  const page = h('div', { class: 'page single', 'data-page': name }, pageHead(t(title), { redraw }), body);
   $app.replaceChildren(page);
   if (isTypingPlace(active) && body.contains(active)) active.focus();
   else if (fallbackFocus) fallbackFocus.focus();
@@ -290,29 +136,12 @@ export function thumbFor(d, placeholder = thumbPlaceholder(d)) {
   return inner;
 }
 
-function appearancePicker() {
-  const appearance = browserAppearance();
-  const button = h('button', { class: 'btn icon theme-btn', type: 'button', 'aria-label': t('appearance.label') },
-    svg(ICONS.sun), svg(ICONS.moon));
-  const items = (item) => appearanceOptions(t).map(([mode, name]) =>
-    item(name, () => appearance.set(mode), { checked: appearance.mode === mode }));
-  return { ...dropdown('appearance', button, items), items };
-}
-
 // The language this browser shows, saved; the page is drawn again in it, by its own `redraw` while it is still shown.
 export async function chooseLanguage(code, redraw) {
   const view = state.view;
   await finishClient().catch(() => {});
   if (!await setLanguage(code, { save: true })) return;
+  frameBar().relabel();
   if (state.view === view) redraw();
   else render();
-}
-
-// Each language is listed in its own name. Pages with local state supply their own redraw.
-function languagePicker(redraw) {
-  const now = currentLang();
-  const button = h('button', { class: 'btn icon lang-btn', type: 'button', 'data-lang': now, 'aria-label': `${t('lang.label')}: ${t(`lang.${now}`)}` },
-    svg(ICONS.globe));
-  const items = (item) => languageChoices(item, LANGS, now, (code) => t(`lang.${code}`), (code) => chooseLanguage(code, redraw));
-  return { ...dropdown('lang', button, items), items };
 }

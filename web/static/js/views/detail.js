@@ -7,7 +7,6 @@ import { currentLang, t } from '../i18n.js';
 import { state, device, setView } from '../state.js';
 import { statusLine, staleNote, thumbFor, thumbPlaceholder, pageHead, hereTag, needsComputerUpdate } from './common.js';
 import { computerUpdateNote } from '../ui/version-note.js';
-import { accountMenu } from './account.js';
 import { computerMenu } from './computer.js';
 import { openWorkspace } from '../workspace/open.js';
 import { workspaceActions } from './offer-message.js';
@@ -25,7 +24,7 @@ const openDesktop = ({ id }) => openWorkspace({ type: 'open', tool: 'desktop', c
 export function renderDetail() {
   const d = device();
   if (!d && !state.devicesLoaded) {
-    $app.replaceChildren(h('div', { class: 'page', 'data-page': 'detail' }, pageHead(accountMenu(), '', { back: true }), loading(t('common.loading'))));
+    $app.replaceChildren(h('div', { class: 'page', 'data-page': 'detail' }, pageHead('', { back: true }), loading(t('common.loading'))));
     return;
   }
   if (!d) { setView('list'); return; }
@@ -36,7 +35,7 @@ export function renderDetail() {
   const showActions = !needsUpdate && available && d.caps?.includes(CAPS.WORKSPACE);
   const open = (tool) => () => openWorkspace({ type: 'open', tool, computer: d.id });
   const above = [
-    ...pageHead(accountMenu(), d.name, { back: true, beside: hereTag(d), end: computerMenu(d, { removable: true }).el, sub: statusLine(d) }),
+    ...pageHead(d.name, { back: true, beside: hereTag(d), end: computerMenu(d, { removable: true }).el, sub: statusLine(d) }),
     needsUpdate ? computerUpdateNote(d.name) : null,
     state.socketDown ? staleNote('detail.stale') : null,
   ].filter(Boolean);

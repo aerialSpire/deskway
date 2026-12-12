@@ -12,7 +12,6 @@ import { dialog, gotIt, nameDialog } from '../views/page-dialogs.js';
 import { bindComputerStatus, statusOf, pageHead } from './common.js';
 import { addAiClientRow } from './ai-client.js';
 import { dropdown } from '../ui/menu.js';
-import { accountMenu } from './account.js';
 import { aiDeviceTag } from '../mcp-approval.js';
 
 const controllerIcon = (name) => svg(/iPhone|iPad|Android/.test(name || '') ? ICONS.phone : ICONS.laptop);
@@ -27,7 +26,7 @@ export async function renderDevices() {
   const showing = !!$app.querySelector('.page[data-page="devices"]');
   const page = (...body) => {
     const y = scrollY;
-    $app.replaceChildren(h('div', { class: 'page', 'data-page': 'devices' }, pageHead(accountMenu(), t('devices.title'), { back: true }), ...body));
+    $app.replaceChildren(h('div', { class: 'page', 'data-page': 'devices' }, pageHead(t('devices.title'), { back: true }), ...body));
     if (showing) scrollTo(0, y);
   };
   if (!showing) { shown = ''; page(loading(t('common.loading'))); }

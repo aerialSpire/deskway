@@ -1,9 +1,7 @@
 import { h, svg } from '../../dom.js';
-import { singleWindowApp } from '../../env.js';
 import { computerIcon, emptyState, ICONS, listRow, spinner } from '../../ui/controls.js';
 import { t } from '../../i18n.js';
 import { keyedViews, setAttr, setText, syncChildLists } from '../../ui/dom-update.js';
-import { barBack, pageBar } from '../../ui/page-bar.js';
 import { noteButton } from '../../ui/progress.js';
 import { iconOf, terminalAppIcon, terminalTitle } from '../../ui/terminal/shell/card.js';
 import { groupActions, toggleFold } from '../../ui/terminal/terminal-groups.js';
@@ -14,45 +12,43 @@ import { holdToOpen } from '../../ui/hold-menu.js';
 import { computerState, latency, statusMark } from '../../views/computer-status.js';
 import { portraitSections } from './model.js';
 import { button } from '../../ui/terminal/portrait/controls.js';
-import { computerChoices, portraitControls, portraitMenu } from '../../workspace/portrait-controls.js';
+import { computerChoices, portraitMenu } from '../../workspace/list-filter.js';
 
 const stateLabel = (state) => t('terminal.groupStatus.' + state);
 
-export function portraitHome({ source, folded, save, back, select, start, rowActions, rename, tools }) {
+// The terminals' list in portrait: the workspace's title area above it names it and holds its search and filter
+// (workspace/page.js); the filter narrows the list by computer and state, in one menu of two groups.
+export function portraitHome({ source, folded, save, select, start, rowActions, rename, changed }) {
   const scroll = h('div', { class: 'terminal-portrait-scroll thin-scrollbar' });
   const search = h('input', { type: 'search', class: 'input', 'aria-label': t('terminal.portrait.search'),
     placeholder: t('terminal.portrait.search'), hidden: true, oninput: () => refresh() });
-  const leading = barBack(back);
-  const head = pageBar({ leading, title: t('terminal.label'), trailing: [tools.el] });
   const access = new Map();
   let computer, status;
-  const controls = portraitControls({
-    search: () => { if (search.hidden) openSearch(); else closeSearch(); },
-    filter: { id: 'portrait-filter', active: () => !!(computer || status), items: (item, submenu) => [
-      submenu(t('terminal.portrait.computer'), (choice) => computerChoices(choice, source.computers, computer, (id) => setComputer(id ?? undefined)),
-        { backLabel: t('common.back') }),
-      submenu(t('terminal.portrait.state'), (choice) => [
-        choice(t('terminal.portrait.allStates'), () => setStatus(undefined), { checked: !status }),
-        ...['waiting', 'working', 'done', 'idle'].map((state) =>
-          choice(stateLabel(state), () => setStatus(state), { checked: status === state })),
-      ], { backLabel: t('common.back') }),
-    ] },
-  });
-  const searchButton = controls.searchButton;
-  const el = h('section', { class: 'terminal-portrait-home', hidden: true }, head, search, scroll, controls.el);
+  const label = (text) => h('div', { class: 'menu-label' }, text);
+  const filter = {
+    active: () => !!(computer || status),
+    items: (item) => [
+      label(t('terminal.portrait.computer')),
+      ...computerChoices(item, source.computers, computer, (id) => setComputer(id ?? undefined)),
+      label(t('terminal.portrait.state')),
+      item(t('terminal.portrait.allStates'), () => setStatus(undefined), { checked: !status }),
+      ...['waiting', 'working', 'done', 'idle'].map((state) => item(stateLabel(state), () => setStatus(state), { checked: status === state })),
+    ],
+  };
+  const el = h('section', { class: 'terminal-portrait-home', hidden: true }, search, scroll);
 
-  function setComputer(value) { computer = value; refresh(); }
-  function setStatus(value) { status = value; refresh(); }
+  function setComputer(value) { computer = value; refresh(); changed(); }
+  function setStatus(value) { status = value; refresh(); changed(); }
   function openSearch() {
     search.hidden = false;
-    searchButton.setAttribute('aria-pressed', 'true');
     search.focus();
+    changed();
   }
   function closeSearch() {
     search.hidden = true;
     search.value = '';
-    searchButton.setAttribute('aria-pressed', 'false');
     refresh();
+    changed();
   }
 
   // Lists arrive about once a second while programs write. A row, a menu or a password field in use keeps its element.
@@ -169,15 +165,12 @@ export function portraitHome({ source, folded, save, back, select, start, rowAct
       return view.el;
     });
     syncChildLists([[scroll, headings.length ? headings : [source.loaded ? nothing : loading]], ...lists]);
-    controls.refresh();
   }
 
-  return { el, refresh, openSearch, closeSearch, get searching() { return !search.hidden; },
+  return { el, refresh, openSearch, closeSearch, filter, get searching() { return !search.hidden; },
+    toggleSearch() { if (search.hidden) openSearch(); else closeSearch(); },
     show(next) {
       el.hidden = next !== 'home';
-      const label = t(next === 'home' && singleWindowApp() ? 'nav.myComputers' : 'common.back');
-      setAttr(leading, 'aria-label', label);
-      setAttr(leading, 'title', label);
       if (!el.hidden) refresh();
     },
     destroy() { for (const card of access.values()) card.destroy(); },

@@ -15,16 +15,16 @@ import { alignTabs } from '../ui/terminal/shell/tabs.js';
 import { terminalNumber, terminalTitle } from '../ui/terminal/shell/card.js';
 import { moveChild, setAttr } from '../ui/dom-update.js';
 import { closeDropdown, dropdown, menuSeparator } from '../ui/menu.js';
-import { captionLine, fitRow, fold, followCaptionFocus, labelLayoutSwitch, layoutFace, windowLayout } from '../ui/window-title.js';
+import { fitRow, fold } from '../ui/window-title.js';
+import { appLayout, onLayout } from '../frames/app/layout.js';
+import { frameBar, frameHome } from '../frames/app/frame.js';
 import { chooseLanguage, noDesktop } from '../views/common.js';
 import { belowBars } from './below-bars.js';
 import { aiTool } from './ai/tool.js';
 import { toHandle } from './ai/attention.js';
-import { workspaceLead } from './lead.js';
 import { toolIcon, toolName } from './tools.js';
 import { workspaceSidebar } from './sidebar.js';
-import { toolMenu } from './tool-menu.js';
-import { computerChoices, portraitControls } from './portrait-controls.js';
+import { portraitMenu } from './list-filter.js';
 import { portraitBar } from './portrait-bar.js';
 import { workspaceLayer } from './layer.js';
 import { desktopPlace } from './desktop/place.js';
@@ -43,7 +43,7 @@ import { terminalFiles } from '../terminals/files.js';
 import { terminalSettings } from '../terminals/settings.js';
 import { terminalInput } from '../terminals/input.js';
 import { portraitPages } from '../terminals/portrait/page.js';
-import { barBack, pageBar } from '../ui/page-bar.js';
+import { barBack, pageBar, titleArea } from '../ui/page-bar.js';
 import { viewFrame } from './view-frame.js';
 
 let mounted;
@@ -117,31 +117,25 @@ function workspacePage({ account, source, move }) {
     source.retain(ids);
   }
   const root = h('div', { class: 'terminal-tool', 'data-terminal-tool': '' });
-  // Opened again in this page, the workspace keeps its layout; a new page chooses by its shape (window-title.js).
-  const layout = windowLayout(root, 'deskway.terminals.layout', { returning: history.state?.deskway === terminalToolGuard, change: layoutChanged });
-  const toolLayout = layout.get;
+  // The layout is the client's (frames/app/layout.js); the workspace's styles read it on its root too.
+  const toolLayout = appLayout.get;
   const isPortrait = () => toolLayout() === 'portrait';
-  followCaptionFocus(root, signal);
+  root.dataset.layout = toolLayout();
+  signal.addEventListener('abort', onLayout(() => { root.dataset.layout = toolLayout(); layoutChanged(); }), { once: true });
   $app.replaceChildren(root);
-  // The layout switch and the settings, from the menus of every page (tool-menu.js): the bar keeps the switch in landscape.
-  const pageReach = { settings: () => $('gear').click(), layout: { face: () => layoutFace(toolLayout()), flip: layout.flip } };
-  const lead = workspaceLead({ home: leaveForHome, select: (tool) => go({ type: 'tool', tool }), ...pageReach });
-  const dragSpace = h('span', { class: 'shell-drag-space', 'aria-hidden': 'true' });
-  const caption = captionLine();
-  const titleBar = h('header', { class: 'hbar' }, lead.el, dragSpace, caption);
-  root.append(titleBar);
-  const landscapeSwitch = h('button', { class: 'btn icon compact', type: 'button', 'data-layout-switch': '', onclick: layout.flip });
-  labelLayoutSwitch(landscapeSwitch, toolLayout());
+  // What the workspace places in the app bar's middle (frames/app/app-bar.js): kept here while another page shows.
+  const barParts = h('div', { class: 'app-bar-parts' });
+  const bar = frameBar();
+  bar.place(barParts);
+  frameHome(leaveForHome);
   // A language chosen in the settings: the workspace is built again in it, with the settings open.
-  const settings = terminalSettings({ source, layout: toolLayout, selectLayout: layout.select,
+  const settings = terminalSettings({ source, layout: toolLayout, selectLayout: appLayout.select,
     relanguage: (code) => chooseLanguage(code, () => {
       const home = settingsPage.home;
       closeWorkspace();
       void openWorkspace().then(() => showSettings(home));
     }) });
-  shellView({ bar: titleBar, afterTabs: dragSpace, afterSettings: caption,
-    settingsRows: settings.rows, settingsWarnings: { before: settings.warnings }, root });
-  $('gear').before(landscapeSwitch);
+  shellView({ bar: barParts, settingsRows: settings.rows, settingsWarnings: { before: settings.warnings }, root });
   $('settings').addEventListener('close', () => {
     root.removeAttribute('data-settings');
     portrait.refresh();
@@ -178,24 +172,29 @@ function workspacePage({ account, source, move }) {
   // The terminal a press in a pane was in.
   const paneRow = (event) => source.rows.find(({ id }) => id === event?.target?.closest?.('.pane')?.dataset.paneId);
   const input = terminalInput({ root, source, files, links, orientation: toolLayout, workspace: () => workspace, signal });
-  // Portrait: the four tools behind one button, on the terminals' home and in the other tools' bar.
-  const terminalTools = toolMenu({ key: 'terminal-tools', select: (tool) => go({ type: 'tool', tool }), ...pageReach });
-  const portraitTop = portraitBar({ back: () => { if (!toolBack()) leaveForHome(); }, select: (tool) => go({ type: 'tool', tool }), ...pageReach });
+  // Portrait: a list (the terminals, the screens, the drives, AI) or a standard page (a folder) stands under the app bar
+  // with the workspace's title area: the way back, its name, its search and filter, its ⋯ and how its computer is
+  // reached. A leaf (a terminal, its overview, one computer's desktop) takes the whole screen with a bar of its own.
+  const heading = titleArea({ onBack: () => { if (!toolBack()) leaveForHome(); } });
+  heading.el.classList.add('workspace-heading');
+  const headingButton = (icon, label, run) => iconButton(icon, { size: 'compact', 'data-keyboard-focus': true, 'aria-label': label, onclick: run });
+  const searchButton = headingButton(ICONS.search, t('terminal.search'), () => portraitView?.search?.());
+  const filterMenu = dropdown('workspace-filter', headingButton(ICONS.filter, t('terminal.portrait.filter')),
+    (item, submenu, separator) => portraitView?.filter?.items(item, submenu, separator) ?? [], portraitMenu);
+  const headingMore = dropdown('workspace-more', headingButton(ICONS.more, t('tb.more')),
+    (item, submenu) => portraitView?.menu?.(item, submenu) ?? [], portraitMenu);
+  const headingConnection = h('span', { class: 'connection-slot' });
+  let portraitView;
+  root.append(heading.el);
+  const portraitTop = portraitBar({ back: () => { if (!toolBack()) leaveForHome(); } });
   root.append(portraitTop.el);
-  // Portrait: the other tools' search and filter at the lower right, as on the terminals' home (portrait-controls.js).
-  let toolSearch;
-  const toolControls = portraitControls({ search: () => toolSearch?.(), filter: { id: 'portrait-tool-filter', active: () => selection() !== null,
-    items: (item) => computerChoices(item, source.computers, selection(), (id) => go(id === null ? { type: 'all' } : { type: 'computer', computer: id })) } });
-  toolControls.el.classList.add('workspace-portrait-controls');
-  root.append(toolControls.el);
   // The bars are placed once all of them exist (placeConnection).
   let barsBuilt = false;
-  const portrait = portraitPages({ root, source, files, getWorkspace: () => workspace, tools: terminalTools,
-    input, isPortrait, covered: () => place.tool !== 'terminal' || !!layer.view || root.hasAttribute('data-settings'), pageReach, tell: (text) => files.notify(text), barChanged: () => { if (barsBuilt) placeConnection(); }, folded, save, close: leaveForHome, rowActions: { view: viewItems, end: endItem }, rename, signal });
+  const portrait = portraitPages({ root, source, files, getWorkspace: () => workspace,
+    input, isPortrait, covered: () => place.tool !== 'terminal' || !!layer.view || root.hasAttribute('data-settings'), tell: (text) => files.notify(text), barChanged: () => { if (barsBuilt) { drawPortrait(); placeConnection(); } }, folded, save, close: leaveForHome, rowActions: { view: viewItems, end: endItem }, rename, signal });
   input.button.classList.add('terminal-tool-keyboard');
   const toolMiddle = h('div', { class: 'tool-middle' }), toolActions = h('div', { class: 'tool-actions' });
   const connection = connectionStatus({ link: (id) => source.link(id), signal });
-  dragSpace.before(toolMiddle);
   // What the bar has no room for, and what a tool keeps out of it, is under ⋯ (toolMore).
   const moreButton = iconButton(ICONS.more, { size: 'compact', class: 'tool-more', 'data-keyboard-focus': true });
   const toolMore = dropdown('tool-more', moreButton, (item) => [...toolActions.children, ...(tools[place.tool]?.more?.() ?? [])]
@@ -206,8 +205,7 @@ function workspacePage({ account, source, move }) {
     })), { floating: 'top-layer', compact: true });
   // The link's one button stands in the bar in sight (placeConnection): here in landscape.
   const landscapeSlot = h('span', { class: 'connection-slot' }, connection.button);
-  landscapeSwitch.before(toolActions, toolMore.el, landscapeSlot);
-  titleBar.append(input.button);
+  barParts.append(toolMiddle, toolActions, toolMore.el, landscapeSlot, input.button);
   root.append(connection.panel);
   const emptyAccess = new WorkspaceAccessCard({ id: 'terminal-tool', unlock: (password) => source.link(selection()).unlock(password) });
   $('pane-area').append(emptyAccess.el);
@@ -242,21 +240,16 @@ function workspacePage({ account, source, move }) {
     select: (row) => openTerminal(row),
     start: () => workspace.startTerminal(),
   });
-  lead.el.after(picker.el);
+  picker.el.classList.add('app-bar-picker');
+  barParts.prepend(picker.el);
 
   const rail = $('tab-rail');
   const sidebar = $('group-sidebar');
   const align = () => alignTabs(rail, sidebar, windowControlsOverlay.matches);
   const chrome = { close: leaveForHome, hitRegions: align };
-  const titleStyle = () => {
-    root.dataset.tabStyle = windowControlsOverlay.matches ? 'window' : 'capsule';
-    titleBar.classList.toggle('window-caption', windowControlsOverlay.matches);
-    titleBar.classList.toggle('caption-drag', windowControlsOverlay.matches);
-    align();
-  };
-  titleStyle();
+  align();
   const barSize = new ResizeObserver(() => { align(); workspace.refreshTabs(); fitBar(); });
-  barSize.observe(titleBar);
+  barSize.observe(bar.el);
   barSize.observe(sidebar);
 
   const isReady = (row) => !!row && !row.away && getComputer(row.computer)?.status.state === 'ready';
@@ -558,7 +551,7 @@ function workspacePage({ account, source, move }) {
   function fitBar() {
     const extra = tools[place.tool]?.more?.() ?? [];
     toolMore.el.hidden = false;
-    fitRow(titleBar, [...toolActions.children].reverse().map((button) => (hide) => fold(button, hide)));
+    fitRow(bar.el, [...toolActions.children].reverse().map((button) => (hide) => fold(button, hide)));
     toolMore.el.hidden = !extra.length && ![...toolActions.children].some((button) => button.hasAttribute('data-no-room'));
     toolMore.refresh();
   }
@@ -577,19 +570,32 @@ function workspacePage({ account, source, move }) {
     showWanted();
     setAttr(moreButton, 'aria-label', t('tb.more'));
     const waiting = toHandle(source.rows).length > 0;
-    lead.update({ tool: place.tool, waiting });
-    for (const menu of [terminalTools, portraitTop.tools]) menu.update({ tool: place.tool, waiting });
-    if (isPortrait() && tools[place.tool]) {
-      const view = tools[place.tool].portrait();
-      portraitTop.update({ ...view, computer: selection() === null ? undefined : getComputer(selection()) });
-      toolSearch = view.search;
-      toolControls.searchButton.hidden = !view.search;
-      toolControls.el.hidden = view.controls === false;
-      toolControls.refresh();
-    }
+    if (root.parentElement === $app) bar.update({ tool: place.tool, waiting, signedIn: true });
+    drawPortrait();
     placeConnection();
     choice.refresh();
     align();
+  }
+
+  // What portrait shows of the view: the title area over a list or a page, or a leaf that takes the whole screen (the
+  // app bar out of sight). The terminals say which (portrait/page.js), every other tool by its portrait().
+  function drawPortrait() {
+    const portraitShown = isPortrait() && root.parentElement === $app;
+    const view = !portraitShown ? null : layer.view ? { leaf: true } : place.tool === 'terminal' ? portrait.view() : tools[place.tool].portrait();
+    portraitView = view;
+    bar.hide(!!view?.leaf);
+    heading.el.hidden = !view || !!view.leaf;
+    root.toggleAttribute('data-leaf', !!view?.leaf);
+    if (view?.leaf && place.tool === 'desktop' && !layer.view) {
+      portraitTop.update({ ...view, computer: getComputer(selection()) });
+    }
+    if (!view || view.leaf) return;
+    searchButton.setAttribute('aria-pressed', String(!!view.searching));
+    filterMenu.el.querySelector('button').toggleAttribute('data-filtered', !!view.filter?.active());
+    heading.set({ title: view.title, end: [view.connection && headingConnection, view.search && searchButton, view.filter && filterMenu.el,
+      view.menu && headingMore.el] });
+    filterMenu.refresh();
+    headingMore.refresh();
   }
 
   // The computer in use always shows how it is reached, small, in the bar in sight, by one button (connection.js): the
@@ -598,15 +604,17 @@ function workspacePage({ account, source, move }) {
   function placeConnection() {
     const at = !isPortrait() ? { slot: landscapeSlot, computer: selection() ?? (place.tool === 'terminal' ? focus?.computer : undefined) }
       : layer.view ? { slot: layer.slot, computer: layer.view.computer }
-      : place.tool !== 'terminal' ? { slot: portraitTop.slot, computer: selection() ?? undefined }
-      : portrait.bar ?? { slot: landscapeSlot };
+      : place.tool === 'terminal' ? portrait.bar ?? { slot: landscapeSlot }
+      : portraitView?.leaf ? { slot: portraitTop.slot, computer: selection() ?? undefined }
+      : portraitView?.connection ? { slot: headingConnection, computer: selection() ?? undefined }
+      : { slot: landscapeSlot };
     if (connection.button.parentElement !== at.slot) moveChild(at.slot, connection.button);
     connection.update(at.computer == null ? undefined : getComputer(at.computer));
   }
 
   function layoutChanged() {
     const fromSwitch = document.activeElement?.matches('[data-layout-switch]');
-    labelLayoutSwitch(landscapeSwitch, toolLayout());
+    bar.relabel();
     settings.layoutChanged();
     layer.layout();
     portrait.layoutChanged();
@@ -647,17 +655,19 @@ function workspacePage({ account, source, move }) {
   const unoffer = source.onOffer((link, message) => files.fileOffer(link, message));
   apply();
   want(move);
-  windowControlsOverlay.addEventListener('change', () => { titleStyle(); workspace.relabel(); }, { signal });
+  windowControlsOverlay.addEventListener('change', () => { align(); workspace.relabel(); }, { signal });
   window.addEventListener('pagehide', () => workspace.checkpoint(), { signal });
 
   // Over the desktop the tool stays alive, hidden in the document: its parts look each other up by id. The page's
   // Shell look (shell-view on the body) goes and comes back with it, so the pages shown meanwhile keep their own.
   return { signal, move: go, showSettings(home) {
     settingsPage.home = home;
-    $('gear').click();
+    workspace.showSettings();
   }, leave() {
     tools[place.tool]?.hide();
     files.pause();
+    // Its bar parts stay with it, out of sight: its parts look each other up by id.
+    root.append(barParts);
     root.hidden = true;
     document.body.classList.remove('shell-view');
     document.body.append(root);
@@ -666,6 +676,8 @@ function workspacePage({ account, source, move }) {
     root.hidden = false;
     document.body.classList.add('shell-view');
     $app.replaceChildren(root);
+    bar.place(barParts);
+    frameHome(leaveForHome);
     leaving = false;
     pushGuard();
     files.resume();
@@ -682,6 +694,8 @@ function workspacePage({ account, source, move }) {
     emptyAccess.destroy();
     filesAccess.destroy();
     files.destroy();
+    if (barParts.parentElement === bar.slot) bar.place();
+    frameHome(undefined);
     root.remove();
     document.body.classList.remove('shell-view');
   } };

@@ -6,7 +6,6 @@ import { t } from '../i18n.js';
 import { api, signedOut } from '../net.js';
 import { state, navigate, render } from '../state.js';
 import { pageHead, aiSupported } from './common.js';
-import { accountMenu } from './account.js';
 import { inlineApproval, isAIRequest } from './approvals.js';
 import { openAiRemote } from './ai-remote.js';
 
@@ -186,7 +185,7 @@ export function renderAiClient() {
   const active = document.activeElement;
   const codeInput = active?.matches('.ai-request input') && active;
   $app.replaceChildren(h('div', { class: 'page', 'data-page': 'aiclient' },
-    pageHead(accountMenu(), t('aiclient.title'), { back: page.from }),
+    pageHead(t('aiclient.title'), { back: page.from }),
     h('div', { class: 'callout ai-scope' }, h('b', {}, t('aiclient.scopeTitle')), t('aiclient.scopeText')),
     h('div', { class: 'ai-choices' },
       modeCard('local', 'aiclient.local', 'aiclient.localTag', 'aiclient.localIntro', true,

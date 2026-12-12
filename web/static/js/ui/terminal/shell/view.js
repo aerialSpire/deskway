@@ -7,14 +7,13 @@ export const typingQuestion = (holder) => [t('terminal.in_use', { device: holder
 export const endTerminalQuestion = ({ number }) => [t('terminal.window_close_title', { id: number }),
   t('terminal.window_close_detail'), t('terminal.end_terminal')];
 
-// The Shell supplies the workspace elements. The enclosing page supplies the title bar and its
-// insertion points, plus the settings controls that belong to that environment.
-export function shellView({ bar, afterTabs, afterSettings, settingsRows, settingsWarnings, root = document.body }) {
+// The Shell supplies the workspace elements. The enclosing page supplies where its bar parts go, plus the settings
+// controls that belong to that environment; the settings open from the app bar.
+export function shellView({ bar, afterTabs, settingsRows, settingsWarnings, root = document.body }) {
   const structure = document.createElement('template');
   structure.innerHTML = `<div id="tab-rail" class="tab-rail"><div id="tabs" class="tabs" role="tablist"></div></div>
   <button id="add" class="btn icon compact" type="button" data-i18n-attr="aria-label=terminal.window_new"></button>
   <div id="tab-picker" hidden></div>
-<button id="gear" class="btn icon compact" type="button" data-i18n-attr="aria-label=terminal.settings"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2.25"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/></svg></button>
 <p id="status" class="note warn" role="status" hidden></p>
 <div class="terminal-workspace">
   <aside id="group-sidebar" data-i18n-attr="aria-label=terminal.groupSidebar" hidden>
@@ -134,7 +133,6 @@ export function shellView({ bar, afterTabs, afterSettings, settingsRows, setting
   add.append(svg(ICONS.plusThin));
   const mount = (before, ...elements) => before ? before.before(...elements) : bar.append(...elements);
   mount(afterTabs, get('tab-rail'), add, get('tab-picker'));
-  mount(afterSettings, get('gear'));
   if (settingsRows) {
     get('settings-appearance').append(...settingsRows.appearance);
     get('settings-appearance').parentElement.hidden = !settingsRows.appearance.length;

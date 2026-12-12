@@ -22,6 +22,7 @@ import { closeAiClient, renderAiClient } from './views/ai-client.js';
 import { renderMcpApproval } from './views/mcp-approval.js';
 import { showNextApproval } from './views/approvals.js';
 import { nameOwnWindow } from './workspace/open.js';
+import { mountFrame } from './frames/app/frame.js';
 import { startPwa } from './pwa.js';
 import { locate } from './here.js';
 import { onAudit } from './workspace/ai/record.js';
@@ -169,6 +170,7 @@ if (store.get('deskway.test') === '1') (await import(testEntry)).installTestApi(
 const texts = setLanguage(pickLanguage());
 startOwnLaunch(texts);
 export const firstScreen = texts.then(() => {
+  mountFrame();
   if (!setupLink) return start();
   finishOwnLaunch();
   return showSetup(setupLink, start, showLogin);

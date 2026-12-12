@@ -8,9 +8,9 @@ import { usageBar, usageLevel } from '../../views/vitals.js';
 import { toolNotice } from '../notice.js';
 import { listedPlaces, placeIcon, placeName, placeOf, usedPercent } from './places.js';
 import { toolName } from '../tools.js';
-import { state } from '../../state.js';
-import { displayName, pathText } from '../../views/session/file-listing.js';
+import { displayName } from '../../views/session/file-listing.js';
 import { singleView } from '../view-frame.js';
+import { listFilter } from '../list-filter.js';
 
 export function filesTool({ source, area, files, go, problem, changed, isPortrait, computerName }) {
   // The drives are one table, a computer's folders one view: each one card (view-frame.js).
@@ -36,8 +36,11 @@ export function filesTool({ source, area, files, go, problem, changed, isPortrai
   const placesOf = (id) => listedPlaces(access(id)?.files.places);
   const value = { name: placeName, free: ({ volume }) => volume?.free ?? -1, total: ({ volume }) => volume?.total ?? -1, used: ({ volume }) => usedPercent(volume) ?? -1 };
 
+  // The drives' list in portrait narrows to one computer without opening it: a drive or a place opens it.
+  const filter = listFilter({ computers: () => source.computers, changed: () => { drawDrives(); changed(); } });
+
   function drawDrives() {
-    const computers = source.computers.map((computer) => {
+    const computers = source.computers.filter(({ id }) => filter.shows(id)).map((computer) => {
       const off = computer.status.state === 'ready' ? '' : computerState(computer.status, computer);
       const by = value[sort.by], turn = sort.direction === 'asc' ? 1 : -1;
       const drives = off ? [] : placesOf(computer.id).filter(({ kind }) => kind === 'drive')
@@ -108,15 +111,14 @@ export function filesTool({ source, area, files, go, problem, changed, isPortrai
     middle: () => (entry && !isPortrait() ? [entry.files.breadcrumbs] : []),
     actions: () => (entry && !isPortrait() ? entry.files.tools : []),
     get path() { return entry?.files.path; },
-    // Portrait: the folder's name, where it is, the view's actions under ⋯, and its search at the lower right.
+    // Portrait: the drives are a list under the title area with its filter; a folder is a page of its own, named by
+    // the folder (the computer at its top), with its search, its actions under ⋯ and how the computer is reached.
     portrait: () => {
-      if (!shown) return { title: toolName('files'), sub: t('terminal.allComputers') };
+      if (!shown) return { title: toolName('files'), filter };
       const path = entry?.files.path ?? [];
-      const os = state.devices.find(({ id }) => id === shown)?.os;
       const find = entry?.files.searchButton;
-      return { title: path.length ? displayName(path.at(-1)) : toolName('files'),
+      return { title: path.length ? displayName(path.at(-1)) : computerName(shown), back: true, connection: true,
         search: find && !find.hidden ? () => find.click() : null,
-        sub: [computerName(shown), path.length ? pathText(path, os) : ''].filter(Boolean).join(' · '),
         menu: entry ? (item) => entry.files.tools.flatMap((tool) => tool.matches('.dropdown') ? [tool.querySelector('button')] : [tool])
           .filter((button) => button && button !== find && !button.hidden && button.getAttribute('aria-label'))
           .map((button) => item(button.getAttribute('aria-label'), () => button.click(), { disabled: button.disabled })) : null };

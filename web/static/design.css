@@ -260,6 +260,8 @@
   --motion-enter: 120ms;
   --motion-leave: 150ms;
   --motion-press: 70ms;
+  /* Something moving from one place to another: the tools' selection. */
+  --motion-slide: 220ms;
   --motion-control-properties: color, background-color, border-color, box-shadow;
   --motion-pop-in: 160ms ease-out;
   --motion-pop-out: 110ms ease-in;
@@ -272,6 +274,7 @@
     --motion-enter: 0s;
     --motion-leave: 0s;
     --motion-press: 0s;
+    --motion-slide: 0s;
     --motion-pop-in: 0s linear;
     --motion-pop-out: 0s linear;
     --motion-offset: 0px;

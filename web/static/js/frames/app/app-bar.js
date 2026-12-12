@@ -1,0 +1,94 @@
+// The app's one bar, made once and kept for the whole visit: every page and the workspace stand below it, and none
+// draws a bar of its own (docs/design.md, The frame).
+//
+// Start: the mark with the word (one unit, home from anywhere) and the four tools: buttons in landscape, one capsule
+// menu in portrait. Middle, in landscape only: what the business in view places there (the terminals' tabs, a
+// folder's path, a tool's actions), which shrinks and scrolls, never pushing the rest. End: Scan to open, the layout
+// switch and the settings, then the account menu. The menu always holds all of them as well, so nothing moves into it
+// or out of it as space runs out: CSS width tiers hide the end's icons in that order, then the word.
+//
+// In an installed window with the title bar overlay the bar is drawn in the title bar; page headings never go there.
+import { h, svg } from '../../dom.js';
+import { appMark, ICONS } from '../../ui/controls.js';
+import { t } from '../../i18n.js';
+import { setAttr } from '../../ui/dom-update.js';
+import { captionLine } from '../../ui/window-title.js';
+import { toolMenu } from '../../workspace/tool-menu.js';
+import { TOOLS } from '../../workspace/place.js';
+import { toolIcon, toolName } from '../../workspace/tools.js';
+import { accountMenu } from './account-menu.js';
+
+let bar;
+
+// `actions`: { home(), select(tool), scan(), layout: { face(), flip }, settings() } — what the bar's controls do.
+export function appBar(actions) {
+  if (bar) return bar;
+  const word = h('span', { class: 'app-bar-word' }, 'Deskway');
+  const brand = h('button', { class: 'app-bar-brand', type: 'button', 'data-keyboard-focus': true, onclick: () => actions.home() },
+    appMark('controller'), word);
+  const alert = h('span', { class: 'dot warn', 'aria-hidden': 'true', hidden: true });
+  const buttons = new Map(TOOLS.map((tool) => [tool, h('button', { type: 'button', 'data-tool': tool, 'data-keyboard-focus': true,
+    onclick: () => actions.select(tool) }, toolIcon(tool), tool === 'ai' && alert)]));
+  const marker = h('span', { class: 'tool-switch-marker', 'aria-hidden': 'true' });
+  const tools = h('div', { class: 'tool-switch', role: 'group' }, marker, ...buttons.values());
+  const capsule = toolMenu({ key: 'app-bar-tools', select: (tool) => actions.select(tool) });
+  const slot = h('div', { class: 'app-bar-slot' });
+  const iconButton = (cls, icon, run) => h('button', { class: `btn icon compact ${cls}`, type: 'button', 'data-keyboard-focus': true, onclick: run },
+    svg(icon));
+  const scan = iconButton('app-bar-scan', ICONS.qr, () => actions.scan());
+  const layout = iconButton('app-bar-layout', ICONS.layoutLandscape, () => actions.layout.flip());
+  const settings = iconButton('app-bar-settings', ICONS.settings, () => actions.settings());
+  const account = accountMenu(actions);
+  const el = h('header', { class: 'app-bar' },
+    h('div', { class: 'app-bar-start' }, brand, tools, h('div', { class: 'app-bar-capsule' }, capsule.el)),
+    slot, h('span', { class: 'app-bar-drag', 'aria-hidden': 'true' }),
+    h('div', { class: 'app-bar-end' }, scan, layout, settings, account.el), captionLine());
+  let shown = { tool: null, waiting: false, signedIn: false };
+
+  function label(button, text) {
+    setAttr(button, 'aria-label', text);
+    setAttr(button, 'data-tip', text);
+  }
+
+  // The words follow the language; the layout switch names the other layout.
+  function relabel() {
+    setAttr(brand, 'aria-label', t('nav.myComputers'));
+    for (const [tool, button] of buttons) {
+      label(button, tool === 'ai' && shown.waiting ? `${toolName(tool)}: ${t('terminal.groupStatus.waiting')}` : toolName(tool));
+    }
+    label(scan, t('scanOpen.title'));
+    const face = actions.layout.face();
+    label(layout, face.label);
+    layout.replaceChildren(svg(face.icon));
+    label(settings, t('terminal.settings'));
+    account.relabel();
+  }
+
+  bar = {
+    el, slot,
+    // What the bar shows: the tool in view (none on the pages outside the workspace), whether AI waits, signed in.
+    update(next = {}) {
+      shown = { ...shown, ...next };
+      for (const [tool, button] of buttons) {
+        if (shown.tool) setAttr(button, 'aria-pressed', String(tool === shown.tool));
+        else button.removeAttribute('aria-pressed');
+      }
+      setAttr(tools, 'data-current', shown.tool ?? '');
+      alert.hidden = !shown.waiting;
+      capsule.update({ tool: shown.tool, waiting: shown.waiting });
+      el.toggleAttribute('data-signed-in', shown.signedIn);
+      relabel();
+    },
+    // The middle: what the business in view places there; none leaves it empty.
+    place(...nodes) {
+      if (nodes.length === slot.childNodes.length && nodes.every((node, i) => slot.childNodes[i] === node)) return;
+      slot.replaceChildren(...nodes);
+    },
+    // Hidden while a leaf takes the whole screen (a terminal or a desktop in portrait).
+    hide(hidden) { el.hidden = hidden; },
+    relabel,
+  };
+  return bar;
+}
+
+export const currentAppBar = () => bar;

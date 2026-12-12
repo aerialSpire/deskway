@@ -11,6 +11,7 @@ import { toolName } from '../tools.js';
 import { desktopPlace } from './place.js';
 import { canOpenWindows, openWindow } from '../../windows.js';
 import { setView, singleView } from '../view-frame.js';
+import { listFilter } from '../list-filter.js';
 
 export function desktopTool({ source, area, root, go, changed, problem: linkProblem, shot, dropFiles }) {
   // All computers' screens are several cards; one computer's desktop is one (view-frame.js).
@@ -22,10 +23,12 @@ export function desktopTool({ source, area, root, go, changed, problem: linkProb
   const device = (id) => state.devices.find((d) => d.id === id);
   const live = () => (place.remote && !place.problem() ? place.remote : undefined);
 
+  // The wall's list in portrait narrows to one computer without opening it: its screen opens it.
+  const filter = listFilter({ computers: () => source.computers, changed: () => { drawWall(); changed(); } });
   // Drawn again only when a computer or a screen changes: the pictures come in by themselves (views/list.js).
   let drawn;
   function drawWall() {
-    const computers = source.computers.map((host) => {
+    const computers = source.computers.filter(({ id }) => filter.shows(id)).map((host) => {
       const d = device(host.id);
       const off = !d.online ? computerState(host.status, host) : noDesktop(d) ? t('thumb.noDesktop') : '';
       return { d, off, screens: off ? [] : orderedDisplays(d.displays) };
@@ -98,10 +101,10 @@ export function desktopTool({ source, area, root, go, changed, problem: linkProb
     refresh,
     middle: () => (live() ? [live().toolbar.middle] : []),
     actions: () => (live() ? live().toolbar.placed().filter(Boolean) : []),
-    // The computer is named with its mark; the bar adds how it is reached (workspace/portrait-bar.js).
-    // One computer's screen keeps the lower right for itself: no filter over it. Its actions are in its strip.
-    portrait: () => shown ? { title: device(shown)?.name ?? '', sub: toolName('desktop'), named: true, controls: false }
-      : { title: toolName('desktop'), sub: t('terminal.allComputers') },
+    // One computer's desktop is a leaf: the whole screen, its own bar naming the computer with its mark and how it is
+    // reached (workspace/portrait-bar.js), its actions in its strip. The wall is a list under the title area.
+    portrait: () => shown ? { leaf: true, title: device(shown)?.name ?? '', named: true }
+      : { title: toolName('desktop'), filter },
     more: () => {
       live()?.toolbar.nameShot();
       return live() ? live().toolbar.more.filter((button) => !button.hidden) : [];

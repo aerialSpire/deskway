@@ -10,20 +10,19 @@ import { button, programIcon } from '../../ui/terminal/portrait/controls.js';
 import { portraitHome } from './home.js';
 import { backStep } from './model.js';
 import { portraitOverview } from '../../ui/terminal/portrait/overview.js';
-import { pageItems } from '../../workspace/tool-menu.js';
-import { portraitMenu } from '../../workspace/portrait-controls.js';
+import { portraitMenu } from '../../workspace/list-filter.js';
 
 const RECENT_TERMINALS = 4;
 
 // `covered()`: something stands over the terminals (another tool, the layer, the settings), so the keyboard is not theirs.
-export function portraitPages({ root, source, files, getWorkspace, input, isPortrait, covered, pageReach, tell, barChanged, folded, save, close, rowActions, rename, tools, signal }) {
+export function portraitPages({ root, source, files, getWorkspace, input, isPortrait, covered, tell, barChanged, folded, save, close, rowActions, rename, signal }) {
   let page = 'home';
   let focused, row, recent = [];
   let trimScheduled = false;
   const groupOf = (row) => source.groups.find(({ id }) => id === row?.group);
   const computerOf = (row) => source.computers.find(({ id }) => id === row?.computer);
   const hasMenu = () => root.querySelector('.menu:not([hidden])');
-  const home = portraitHome({ source, folded, save, back, select, start, rowActions, rename, tools });
+  const home = portraitHome({ source, folded, save, select, start, rowActions, rename, changed: () => barChanged() });
   const overview = portraitOverview({ source, back, select, pictures: (id) => getWorkspace().picture(id) });
   const identity = h('button', { class: 'btn text terminal-portrait-identity', type: 'button', 'data-keyboard-focus': true,
     'aria-label': t('terminal.portrait.overview'), onclick: () => {
@@ -40,7 +39,7 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
       why: focused?.touch?.fullScreenProgram ? () => tell(t('terminal.searchUnavailable')) : undefined }),
     focused?.touch?.fontStepper(), item(t('terminal.rename_pane'), () => rename(row), { disabled: !row || row.away }),
     item(t('terminal.putBack'), () => choose(focused), { disabled: !focused }),
-    rowActions.end(row, item), menuSeparator(), ...pageItems(item, pageReach),
+    rowActions.end(row, item),
   ], menuOptions);
   const icons = terminalIconStack({ max: RECENT_TERMINALS });
   const switchLabel = t('terminal.portrait.switchTerminal');
@@ -174,6 +173,11 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
       home.openSearch();
     },
     // The bar in sight and the computer it is about: the terminal's, the overview's, or none on the list.
+    // What the workspace's title area shows over the list, or a leaf that takes the whole screen with its own bar.
+    view() {
+      if (page !== 'home') return { leaf: true };
+      return { title: t('terminal.label'), search: () => home.toggleSearch(), searching: home.searching, filter: home.filter };
+    },
     get bar() {
       if (!isPortrait()) return null;
       if (page === 'terminal') return { slot, computer: row?.computer };

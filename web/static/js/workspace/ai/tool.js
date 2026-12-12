@@ -15,6 +15,7 @@ import { atWork, programs, toHandle } from './attention.js';
 import { aiRecord } from './record.js';
 import { toolName } from '../tools.js';
 import { setView } from '../view-frame.js';
+import { listFilter } from '../list-filter.js';
 
 const timeText = (at) => new Intl.DateTimeFormat(currentLang(), { hour: '2-digit', minute: '2-digit' }).format(at * 1000);
 
@@ -25,8 +26,11 @@ export function aiTool({ source, area, go, openTerminal, openDesktop }) {
   const el = setView('ai-page', now, record.el, permissions);
   area.append(el);
   let shown = null, visible = false, drawnNow, drawnPermissions;
-  const devices = () => state.devices.filter(({ id }) => !shown || id === shown);
-  const rowsHere = () => source.rows.filter(({ computer }) => !shown || computer === shown);
+  // The portrait list narrows to one computer in place (list-filter.js); landscape's sidebar shows one computer.
+  const filter = listFilter({ computers: () => source.computers, changed: () => { drawnNow = drawnPermissions = undefined; refresh(); } });
+  const here = (id) => (!shown || id === shown) && filter.shows(id);
+  const devices = () => state.devices.filter(({ id }) => here(id));
+  const rowsHere = () => source.rows.filter(({ computer }) => here(computer));
   const nameOf = (id) => state.devices.find((d) => d.id === id)?.name ?? '';
   const icons = keyedViews(() => terminalAppIcon()), sidebarIcons = keyedViews(() => terminalAppIcon());
   const button = (label, run, attrs) => h('button', { class: 'btn compact', type: 'button', onclick: run, ...attrs }, label);
@@ -70,22 +74,24 @@ export function aiTool({ source, area, go, openTerminal, openDesktop }) {
     permissions.replaceChildren(h('h3', { class: 'form-heading' }, t('ai.permissions')), ...list.map((d) => aiControl(d)), h('div', { class: 'list' }, addAiClientRow('ai.addSub')));
   }
 
+  function refresh() {
+    if (!visible) return;
+    drawNow();
+    drawPermissions();
+    record.refresh();
+  }
+
   return {
     show(computer) {
       if (shown !== computer) record.hide();
       shown = computer;
       visible = true;
-      this.refresh();
+      refresh();
       record.show();
     },
     hide() { visible = false; record.hide(); },
-    refresh() {
-      if (!visible) return;
-      drawNow();
-      drawPermissions();
-      record.refresh();
-    },
-    portrait: () => ({ title: toolName('ai'), sub: shown ? nameOf(shown) : t('terminal.allComputers') }),
+    refresh,
+    portrait: () => ({ title: toolName('ai'), filter }),
     middle: () => [],
     actions: () => [],
     slot: {

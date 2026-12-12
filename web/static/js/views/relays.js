@@ -8,7 +8,6 @@ import { state, setView } from '../state.js';
 import { dialog, gotIt, nameDialog } from '../views/page-dialogs.js';
 import { pageHead } from './common.js';
 import { dropdown, menuSeparator } from '../ui/menu.js';
-import { accountMenu } from './account.js';
 
 let seq = 0;
 const CHECK_BATCH = 3;
@@ -28,7 +27,7 @@ export async function renderRelays() {
     }
   } }, t('relays.check'));
   const page = (...body) => $app.replaceChildren(h('div', { class: 'page', 'data-page': 'relays' },
-    pageHead(accountMenu(), t('relays.title'), { back: true }),
+    pageHead(t('relays.title'), { back: true }),
     h('p', { class: 'lead' }, t('relays.lead')),
     h('div', { class: 'actions-row' },
       h('button', { class: 'btn primary', onclick: addRelay }, t('relays.add')),

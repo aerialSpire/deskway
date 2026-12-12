@@ -9,7 +9,6 @@ import { dialog, formDialog, gotIt } from '../views/page-dialogs.js';
 import { shownError } from '../ui/dialogs.js';
 import { pageHead } from './common.js';
 import { dropdown, menuSeparator } from '../ui/menu.js';
-import { accountMenu } from './account.js';
 
 let seq = 0;
 
@@ -18,7 +17,7 @@ export async function renderMembers() {
   if (!state.me?.admin) { setView('list'); return; }
   const mine = ++seq;
   const page = (...body) => $app.replaceChildren(h('div', { class: 'page', 'data-page': 'members' },
-    pageHead(accountMenu(), t('members.title'), { back: true }), ...body));
+    pageHead(t('members.title'), { back: true }), ...body));
   if (!$app.querySelector('.page[data-page="members"]')) page(loading(t('common.loading')));
   let list;
   try {

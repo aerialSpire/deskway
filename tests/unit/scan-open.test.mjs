@@ -19,14 +19,15 @@ class PageElement extends Element {
 
 const app = new Element('div');
 const dialogs = new Element('div');
+const barRoot = new Element('div');
 globalThis.document = {
-  getElementById: (id) => ({ app, 'dialog-root': dialogs })[id],
+  getElementById: (id) => ({ app, 'dialog-root': dialogs, 'app-bar-root': barRoot })[id],
   createElement: (tag) => tag === 'template' ? {
     set innerHTML(markup) {
       this.content = { firstChild: Object.assign(new Element('svg'), { markup }) };
     },
   } : new PageElement(tag),
-  documentElement: { dataset: {} },
+  documentElement: { dataset: {}, toggleAttribute() {} },
   hasFocus: () => false,
   addEventListener() {},
   removeEventListener() {},
@@ -48,7 +49,9 @@ const { renderList } = await import('../../web/static/js/views/list.js');
 
 const english = JSON.parse(readFileSync(new URL('../../web/static/i18n/en.json', import.meta.url), 'utf8'));
 
-test('Scan to open comes before the menus on signed-out and signed-in pages', async (t) => {
+// The app bar's end (frames/app/app-bar.js): Scan to open first, then the layout switch, the settings and the menu, on
+// signed-out and signed-in pages alike (styles hide what a signed-out page has no use for).
+test('Scan to open comes first at the app bar\'s end on signed-out and signed-in pages', async (t) => {
   let refreshed;
   const fetch = t.mock.method(globalThis, 'fetch', async (path) =>
     Response.json(path === '/api/me' ? refreshed : english));
@@ -56,25 +59,21 @@ test('Scan to open comes before the menus on signed-out and signed-in pages', as
 
   const publicUrl = 'https://desk.example:18492/';
   const guideUrl = 'http://192.168.3.2:18498/';
-  const lang = 'btn icon lang-btn';
-  const signedIn = ['btn icon theme-btn', lang, 'btn icon name-btn'];
-  for (const [me, draw, menus, url, leadKey] of [
-    [null, showLogin, [lang], publicUrl, 'scanOpen.lead'],
-    [{ display: 'Sean', local_mode: false }, renderList, signedIn, publicUrl, 'scanOpen.lead'],
-    [{ display: 'Sean', local_mode: true }, renderList, signedIn, publicUrl, 'scanOpen.lead'],
-    [{ display: 'Sean', local_mode: true, local_guide_url: guideUrl }, renderList, signedIn, guideUrl, 'scanOpen.localLead'],
+  for (const [me, draw, url, leadKey] of [
+    [null, showLogin, publicUrl, 'scanOpen.lead'],
+    [{ display: 'Sean', local_mode: false }, renderList, publicUrl, 'scanOpen.lead'],
+    [{ display: 'Sean', local_mode: true }, renderList, publicUrl, 'scanOpen.lead'],
+    [{ display: 'Sean', local_mode: true, local_guide_url: guideUrl }, renderList, guideUrl, 'scanOpen.localLead'],
   ]) {
     refreshed = me;
     state.me = me?.local_guide_url ? { ...me, local_guide_url: 'http://192.168.2.2:18498/' } : me;
     draw();
-    const page = app.firstElementChild;
-    const header = me ? page.childNodes.find((el) => el.className === 'page-head').firstElementChild : page.firstElementChild;
-    const end = header.firstElementChild.children.at(-1);
-    const [scan, ...dropdowns] = end.childNodes;
-    assert.equal(end.className, 'topbar-end');
+    const end = barRoot.firstElementChild.children.find((el) => el.className === 'app-bar-end');
+    const [scan, layout, settings, menu] = end.childNodes;
     assert.equal(scan.tagName, 'button');
     assert.equal(scan.getAttribute('aria-label'), english['scanOpen.title']);
-    assert.deepEqual(dropdowns.map((el) => el.firstElementChild.className), menus);
+    assert.deepEqual([scan, layout, settings].map((el) => el.className.split(' ').at(-1)), ['app-bar-scan', 'app-bar-layout', 'app-bar-settings']);
+    assert.equal(menu.firstElementChild.className.split(' ').at(-1), 'app-bar-account');
 
     const calls = fetch.mock.callCount();
     dispatch(scan, 'click');

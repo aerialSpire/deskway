@@ -23,7 +23,7 @@
   border-radius: var(--r-card) var(--r-card) 0 0;
 }
 .tab[aria-selected="false"] + .tab[aria-selected="false"]::before,
-.hbar:has(.tab) > #add::before {
+.app-bar-slot:has(.tab) > #add::before {
   content: ""; position: absolute; inset-block-start: 50%;
   width: 1px; height: var(--s4); translate: 0 -50%; border-radius: var(--r-inline-icon);
   pointer-events: none; background: var(--line-strong);
@@ -146,7 +146,7 @@ html:has(.shell-view) { color-scheme: light; }
     var(--shell-spectrum-mint), var(--shell-spectrum-sky), var(--shell-spectrum-violet));
   --pane-prism-motion: pane-prism-drift 11s ease-in-out infinite alternate;
 }
-.hbar {
+.app-bar {
   --current-tab-height: calc(var(--h-compact) + var(--s1));
   --caption-icon-ink: color-mix(in srgb, var(--quiet) 82%, var(--dark-quiet));
   position: relative; cursor: default; display: flex; align-items: center; gap: var(--s1);
@@ -179,18 +179,18 @@ html:has(.shell-view) { color-scheme: light; }
   --tab-hover-face: color-mix(in srgb, var(--frame) 45%, var(--surface));
 }
 /* What stands beside the tabs shares their middle. */
-.hbar > .shell-brand, .hbar > .shell-brand + .dropdown, .hbar > #tab-picker, .hbar:has(.tab) > #add {
+.app-bar-start, .app-bar-picker, .app-bar-slot > #tab-picker, .app-bar-slot:has(.tab) > #add {
   align-self: flex-end; margin-block-end: calc((var(--current-tab-height) - var(--h-compact)) / 2);
 }
-.shell-brand {
+.app-bar-brand {
   display: flex; align-items: center; flex: none; gap: var(--s2);
   height: var(--h-compact); font-size: var(--fs-shell-brand);
   font-weight: 400; letter-spacing: .01em; line-height: var(--lh-tight);
   white-space: nowrap;
 }
-.shell-brand > img { flex: none; width: calc(var(--h-inline-icon) + var(--s1)); height: calc(var(--h-inline-icon) + var(--s1)); }
+.app-bar-brand > img { flex: none; width: calc(var(--h-inline-icon) + var(--s1)); height: calc(var(--h-inline-icon) + var(--s1)); }
 .shell-drag-space { flex: 1; min-width: var(--s2); align-self: stretch; }
-.hbar:has(.tab) > #add {
+.app-bar-slot:has(.tab) > #add {
   position: relative;
   margin-inline-start: calc(-1 * var(--s1));
 }
@@ -198,7 +198,7 @@ html:has(.shell-view) { color-scheme: light; }
 .tab-rail[data-after] + #add::before { inset-inline-start: 0; }
 .tab-rail:has(.tab[data-trailing-tab][aria-selected="true"]) + #add::before,
 :where(:root:not([data-touch])) .tab-rail:has(.tab[data-trailing-tab]:hover) + #add::before { opacity: 0; }
-.hbar :is(#add, .tab-close) { color: var(--caption-icon-ink); }
+.app-bar-slot :is(#add, .tab-close) { color: var(--caption-icon-ink); }
 .pane-label > .terminal-actions {
   --terminal-action-gap: calc(var(--s1) / 2);
   position: relative; inset-block-start: .5px;
@@ -723,12 +723,12 @@ html:has(.shell-view) { color-scheme: light; }
   display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0;
 }
 #app > :has(> .terminal-workspace) { position: relative; background: var(--frame); }
-.workspace-lead + .dropdown { position: relative; margin-inline-start: var(--s3); }
-.workspace-lead + .dropdown::before {
+.app-bar-picker { position: relative; margin-inline-start: var(--s3); }
+.app-bar-picker::before {
   content: ""; position: absolute; inset-block: var(--s2); inset-inline-start: calc(-1 * var(--s2));
   border-inline-start: 1px solid var(--line-strong);
 }
-.terminal-tool .hbar > .workspace-lead + .dropdown { min-width: 0; max-width: min(180px, 45%); }
+.app-bar-picker { min-width: 0; max-width: min(180px, 45%); }
 /* A computer looks the same in the picker, its menu and the sidebar: one icon size, one text size, the ink. */
 .shell-computer-picker { --btn-fs: var(--fs-small); --btn-text: var(--ink); gap: var(--s2); max-width: 100%; }
 .shell-computer-picker > .tip-text { min-width: 0; }
@@ -772,66 +772,61 @@ html:has(.shell-view) { color-scheme: light; }
 :is(#pane-area, .pane-body) > .workspace-access { padding: var(--s3); z-index: 3; background: var(--terminal-screen); }
 
 
-.terminal-tool .hbar { container: terminal-title / inline-size; }
-.terminal-tool .hbar > :is(.workspace-lead, .workspace-lead + .dropdown, #tab-picker, #add) {
+.app-bar :is(.app-bar-start, .app-bar-picker, #tab-picker, #add) {
   align-self: center; margin-block-end: 0;
 }
 /* The system draws its buttons in the strip at the top. What stands away from them takes the middle of the whole bar,
    the buttons beside them keep to theirs. */
-.terminal-tool[data-tab-style="window"] .hbar > :is(.workspace-lead, .workspace-lead + .dropdown, #tab-picker, #add) { margin-block-start: var(--caption-tail); }
-[data-tab-style="window"][data-mac] .workspace-lead > .shell-brand { display: none; }
+[data-window="caption"] .app-bar :is(.app-bar-start, .app-bar-end, .app-bar-picker, #tab-picker, #add) { margin-block-start: var(--caption-tail); }
 /* Tab feet meet the workspace. */
-.terminal-tool[data-tab-style="window"] .hbar {
+[data-window="caption"] .app-bar {
   --current-tab-height: calc(var(--caption-height) + var(--caption-tail));
 }
-.terminal-tool[data-tab-style="window"] .tab-rail { align-self: start; height: var(--current-tab-height); }
-.terminal-tool[data-tab-style="window"] .tab-display > .tab-title { translate: none; }
-.terminal-tool[data-tab-style="window"] .tab { --tab-close-inset: calc((var(--current-tab-height) - var(--h-inline-icon)) / 2 - 1px); }
+[data-window="caption"] .tab-rail { align-self: start; height: var(--current-tab-height); }
+[data-window="caption"] .tab-display > .tab-title { translate: none; }
+[data-window="caption"] .tab { --tab-close-inset: calc((var(--current-tab-height) - var(--h-inline-icon)) / 2 - 1px); }
 /* Everything that is itself a raised capsule shares the selected tab's fill. */
-:is([data-tab-style="capsule"], .terminal-portrait-switch) { --shell-tab-capsule: var(--surface); }
-:root[data-theme="dark"] :is([data-tab-style="capsule"], .terminal-portrait-switch) { --shell-tab-capsule: color-mix(in srgb, var(--ink) 15%, var(--frame)); }
-[data-tab-style="capsule"] {
+:is([data-window="page"], .terminal-portrait-switch) { --shell-tab-capsule: var(--surface); }
+:root[data-theme="dark"] :is([data-window="page"], .terminal-portrait-switch) { --shell-tab-capsule: color-mix(in srgb, var(--ink) 15%, var(--frame)); }
+[data-window="page"] {
   --shell-gutter: var(--frame);
   --r-shell-track: calc((var(--h-compact) + var(--s1)) / 2);
   --shell-tab-track: color-mix(in srgb, var(--ink) 5%, var(--frame));
 }
-:root[data-theme="dark"] [data-tab-style="capsule"] {
+:root[data-theme="dark"][data-window="page"] {
   --shell-tab-track: color-mix(in srgb, var(--ink) 6%, var(--frame));
 }
-[data-tab-style="capsule"] .hbar { height: calc(var(--h-row) + var(--s2)); padding-block: var(--s2) var(--s1); }
-[data-tab-style="capsule"] .tab-rail {
+[data-window="page"] .app-bar { height: calc(var(--h-row) + var(--s2)); padding-block: var(--s2) var(--s1); }
+[data-window="page"] .tab-rail {
   align-self: center; height: var(--current-tab-height);
   border-radius: var(--r-shell-track); background: var(--shell-tab-track);
 }
 /* Tabs scrolled out of sight end at the track's round ends. */
-[data-tab-style="capsule"] .tab-rail:is([data-before], [data-after]) { overflow: clip; }
+[data-window="page"] .tab-rail:is([data-before], [data-after]) { overflow: clip; }
 /* The strip scrolls, and so clips: it reaches past the track for the selected tab's shadow. */
-[data-tab-style="capsule"] .tabs { align-items: center; gap: 0; margin: calc(-1 * var(--s3)); padding: var(--s3); }
-[data-tab-style="capsule"] .tab-rail::before, [data-tab-style="capsule"] .tab-rail::after { display: none; }
-[data-tab-style="capsule"] .tab:is([aria-selected="true"], [aria-selected="false"]) {
+[data-window="page"] .tabs { align-items: center; gap: 0; margin: calc(-1 * var(--s3)); padding: var(--s3); }
+[data-window="page"] .tab-rail::before, [data-window="page"] .tab-rail::after { display: none; }
+[data-window="page"] .tab:is([aria-selected="true"], [aria-selected="false"]) {
   align-self: center; min-width: 0; max-width: 300px; height: var(--current-tab-height);
   margin: 0; padding-inline: var(--s2) var(--s3); border-radius: var(--r-shell-track);
   box-shadow: none; clip-path: none; color: var(--quiet); background: transparent;
 }
-[data-tab-style="capsule"] .tab[aria-selected="true"] {
+[data-window="page"] .tab[aria-selected="true"] {
   background: var(--shell-tab-capsule); border-color: var(--line-strong); color: var(--ink); box-shadow: var(--shadow-tab-capsule);
 }
-[data-tab-style="capsule"] .tab::after, [data-tab-style="capsule"] #add::before { display: none; }
-[data-tab-style="capsule"] .tab-title { display: flex; align-items: baseline; gap: var(--s1); translate: none; }
-[data-tab-style="capsule"] .tab-title > * { overflow: hidden; text-overflow: ellipsis; }
-[data-tab-style="capsule"] .tab-title > small { font-size: inherit; color: var(--quiet); }
-[data-tab-style="capsule"] .tab-close { align-self: center; margin: 0 0 0 var(--s1); }
-[data-tab-style="capsule"] .tab[aria-selected="false"]:not(:focus-within) .tab-close { visibility: hidden; }
-:where(:root:not([data-touch])) [data-tab-style="capsule"] .tab[aria-selected="false"]:hover .tab-close { visibility: visible; }
-[data-tab-style="capsule"] .hbar:has(.tab) > #add { align-self: center; margin: 0; }
-[data-tab-style="capsule"] .terminal-workspace { --workspace-top-overlap: 0px; border: 0; }
-[data-tab-style="capsule"] :is(#pane-area, .view-frame) { overflow: visible; border-radius: 0; }
-[data-tab-style="capsule"] :is(#pane-area, .view-frame)::after { display: none; }
-[data-tab-style="capsule"] #panes:has(.pane) { mask-image: none; }
+[data-window="page"] .tab::after, [data-window="page"] #add::before { display: none; }
+[data-window="page"] .tab-title { display: flex; align-items: baseline; gap: var(--s1); translate: none; }
+[data-window="page"] .tab-title > * { overflow: hidden; text-overflow: ellipsis; }
+[data-window="page"] .tab-title > small { font-size: inherit; color: var(--quiet); }
+[data-window="page"] .tab-close { align-self: center; margin: 0 0 0 var(--s1); }
+[data-window="page"] .tab[aria-selected="false"]:not(:focus-within) .tab-close { visibility: hidden; }
+:where(:root:not([data-touch])) [data-window="page"] .tab[aria-selected="false"]:hover .tab-close { visibility: visible; }
+[data-window="page"] .app-bar-slot:has(.tab) > #add { align-self: center; margin: 0; }
+[data-window="page"] .terminal-workspace { --workspace-top-overlap: 0px; border: 0; }
+[data-window="page"] :is(#pane-area, .view-frame) { overflow: visible; border-radius: 0; }
+[data-window="page"] :is(#pane-area, .view-frame)::after { display: none; }
+[data-window="page"] #panes:has(.pane) { mask-image: none; }
 
-@container terminal-title (max-width: 480px) {
-  .terminal-tool .workspace-lead > .shell-brand > span { display: none; }
-}
 
 .terminal-search {
   position: absolute; z-index: 1; top: 0; right: 0; display: flex; align-items: center; gap: var(--s1);
