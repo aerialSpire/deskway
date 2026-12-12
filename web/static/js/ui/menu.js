@@ -4,6 +4,7 @@
 import { h, svg, visibleArea } from '../core/dom.js';
 import { ICONS } from './controls.js';
 import { moveChild, syncChildren } from './dom-update.js';
+import { dismissTips } from './tip.js';
 
 export const menuSeparator = () => h('div', { class: 'menu-sep' });
 
@@ -43,6 +44,8 @@ document.defaultView?.addEventListener('keydown', (event) => {
   event.preventDefault();
   event.stopImmediatePropagation();
   [...surfaces.values()].at(-1)();
+  // Restoring focus can itself show the trigger's tip.
+  dismissTips();
 }, true);
 
 // A key identifies the same menu across redraws. Floating menus can escape a scroll container,

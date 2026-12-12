@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after } from 'node:test';
 import { click, keyboardOf, touch } from '../browser-input.mjs';
+export { clickSteady } from '../browser-input.mjs';
 import { centre, lit, Page, spawnHeadlessChrome, tap, waitFor } from '../e2e/harness.mjs';
 import { serveFixtures } from './fixtures.mjs';
 
@@ -238,24 +239,6 @@ export const settle = page => page.eval(`(async () => {
   await frame();
   await frame();
 })()`);
-
-// Clicks the element that the expression `find` gives, once it stands still and nothing covers it.
-export async function clickSteady(page, find, press = click) {
-  const at = await page.eval(`(async () => {
-    let last;
-    for (const end = performance.now() + 10_000; performance.now() < end;) {
-      // Both measures are taken in a frame: size observers arrange the page between two of them.
-      await new Promise(requestAnimationFrame);
-      const el = ${find};
-      const { x, y, width, height } = el?.getBoundingClientRect() ?? {};
-      const at = [x + width / 2, y + height / 2];
-      if (width && String(at) === last && el.contains(document.elementFromPoint(...at))) return at;
-      last = String(at);
-    }
-  })()`);
-  assert.ok(at, `nothing to click at ${find}`);
-  await press(page, at);
-}
 
 export async function assertTypingFocus(page, expected) {
   const state = await page.eval(`(() => {

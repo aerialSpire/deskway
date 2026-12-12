@@ -1020,7 +1020,7 @@ test('Files opens a terminal in a folder and puts a path into the terminal in si
   // The folder's menu opens a terminal there.
   await click(page, await centre(page, '.files-bar button[aria-label="Folder actions"]'));
   await page.until(visible('.menu:not([hidden]) .menu-item'), 'the folder menu');
-  assert.equal(await page.clickText('.menu:not([hidden]) .menu-item', 'Open a terminal here', { exact: true }), true);
+  await clickSteady(page, "[...document.querySelectorAll('.files-menu .menu:not([hidden]) .menu-item')].find(b => b.textContent === 'Open a terminal here')");
   await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'terminal' && controllerShell.events.some(([id, m]) => id === 'first' && m.t === 'open' && m.new && m.dir === 'C:\\\\projects\\\\deskway')`, 'a new terminal in the folder');
   assert.deepEqual(page.errors, []);
 });

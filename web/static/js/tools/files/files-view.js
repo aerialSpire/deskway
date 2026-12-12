@@ -83,7 +83,7 @@ export class FilesView {
       heading(t('table.columns'), (item) => this.columns.choices(item)),
       this.dir && this.transferable(this.selectedRows()) && item(t('files.compress'), () => this.actions.zip(this.selectedRows())),
       this.content?.ready && this.transferable(this.selectedRows()) && item(t('files.send'), () => sendToComputer(this, this.selectedRows())),
-    ]);
+    ], { floating: 'top-layer' });
     this.menu.el.classList.add('files-menu');
     this.rows = h('div', { class: 'list plain', role: 'list' });
     this.tail = h('div', { 'aria-hidden': 'true' });

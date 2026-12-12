@@ -42,6 +42,8 @@
 .files-path { display: flex; align-items: center; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .files-path { --btn-text: var(--accent); }
 .files-path .btn { display: block; flex: none; max-width: 12em; }
+/* Places reserves four full-width characters in every language. */
+.files-path .dropdown > .btn { min-inline-size: calc(4em + 2 * var(--btn-pad) + 2px); }
 .files-path [aria-current] { --btn-text: var(--ink); }
 .files-path .btn, .files-name, .files-beside { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .files-surface > .notice { margin: var(--s2) var(--s3); }

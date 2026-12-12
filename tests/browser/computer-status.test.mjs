@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { click, touch, keyboardOf } from '../browser-input.mjs';
+import { click, touch, touchDrag, keyboardOf } from '../browser-input.mjs';
+import { openRelayComputer } from '../e2e/relay.test.mjs';
 import { centre, tap } from '../e2e/harness.mjs';
 import { capture, settle, clickSteady, emulateTitleBar, insets, paintedContrast, launch } from './harness.mjs';
 
@@ -278,13 +279,8 @@ test('Files keeps toolbar positions and a working signal through manager changes
     const press = expression => clickSteady(page, expression, phone ? tap : click);
     await page.until(visible(phone ? '.terminal-portrait-row' : '.pane.focused'), 'terminal');
     await page.eval('controllerShell.holdManager()');
-    if (layer) {
-      const more = phone ? '.terminal-portrait-row .dropdown > button' : '.pane.focused [data-pane-action=pane_more]';
-      await press(`document.querySelector('${more}')`);
-      const item = "[...document.querySelectorAll('.menu:popover-open .menu-item')].find(b => b.textContent.includes('View files'))";
-      await page.eval(item + ".scrollIntoView({ block: 'nearest' })");
-      await press(item);
-    } else await page.eval(`import('/js/frames/workspace/page.js').then(m =>
+    if (layer) await openFilesLayer(page, phone);
+    else await page.eval(`import('/js/frames/workspace/page.js').then(m =>
       m.openWorkspace({ type: 'open', tool: 'files', computer: 'first', at: [btoa('projects')] }))`);
     const bar = (layer ? '.workspace-layer' : '.view-card') + ' .files-bar';
     await page.until(visible(bar), bar);
@@ -421,10 +417,56 @@ test('a focused home or detail signal survives the next reading', async t => {
   }
 });
 
+test('relay setup opens a computer already kept connected', async t => {
+  const { page, loadControllerWindows } = await launch(t);
+  await loadControllerWindows();
+  await page.until("import('/js/session/computers.js').then(({ pageComputers }) => pageComputers.link('first').status.state === 'ready')", 'ready');
+  await openRelayComputer(page);
+  assert.equal(await page.eval("import('/js/frames/app/state.js').then(({ state }) => state.deviceId)"), 'first');
+});
+
+async function openFilesLayer(page, phone) {
+  const more = phone ? '.terminal-portrait-row .dropdown > button' : '.pane.focused [data-pane-action=pane_more]';
+  await clickSteady(page, `document.querySelector('${more}')`, phone ? tap : click);
+  const item = "[...document.querySelectorAll('.menu:popover-open .menu-item')].find(b => b.textContent.includes('View files'))";
+  await page.eval(item + ".scrollIntoView({ block: 'nearest' })");
+  await clickSteady(page, item, phone ? tap : click);
+}
+
 async function openFolder(page) {
   await page.eval("import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'open', tool: 'files', computer: 'first', at: [btoa('projects')] }))");
   await page.until(visible('.view-card .files-row'), 'folder rows');
 }
+
+for (const layer of [false, true]) test('scroll to Restore default columns in the Files ' + (layer ? 'layer' : 'card'), async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  for (const phone of [false, true]) {
+    // The layer starts higher than the card. Use a shorter phone so both need to scroll.
+    await page.metrics(phone ? 390 : 980, phone ? (layer ? 740 : 844) : 620, phone, 1);
+    await loadTerminalTool('en', { portrait: phone });
+    await page.eval("localStorage.setItem('deskway.files.columns', JSON.stringify({ shown: ['name', 'created'] }))");
+    if (layer) await openFilesLayer(page, phone);
+    else await openFolder(page);
+    const root = layer ? '.workspace-layer' : '.view-card';
+    await page.until(visible(root + ' .files-row'), 'folder');
+    const press = selector => clickSteady(page, `document.querySelector('${root} .files-menu ${selector}')`, phone ? tap : click);
+    await press('button');
+    await settle(page);
+    const menu = `document.querySelector('${root} .files-menu .menu')`;
+    const [x, top, bottom] = await page.eval(`(() => {
+      const r = ${menu}.getBoundingClientRect();
+      return [r.left + r.width / 2, r.top, Math.min(r.bottom, innerHeight)];
+    })()`);
+    if (phone) await touchDrag(page, [x, bottom - 40], [x, top + 40]);
+    else await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y: (top + bottom) / 2, deltaX: 0, deltaY: 1000 });
+    await page.until(`${menu}.scrollTop > 0 && ${menu}.scrollTop + ${menu}.clientHeight >= ${menu}.scrollHeight - 1`, 'scrolled to last action', 3000);
+    assert.equal(await page.eval(`${menu}.lastElementChild.innerText`), 'Restore default columns');
+    await capture(page, 'restore-' + layer + '-' + phone);
+    await press('.menu-item:last-child');
+    await page.until(`${menu}.hidden`, 'menu closed');
+    assert.deepEqual(await page.eval("JSON.parse(localStorage.getItem('deskway.files.columns')).shown"), ['name', 'modified', 'type', 'size']);
+  }
+});
 
 test('adding a column stacks the rows when the grid no longer fits', async t => {
   const { page, loadTerminalTool } = await launch(t);
@@ -549,6 +591,13 @@ for (const filter of [true, false]) test('a signal press survives a reading in t
       await escape();
       assert.ok(await page.eval(`signal === document.activeElement && signal.ariaExpanded === 'false'
         && !document.querySelector('.connection-panel') && signal.closest('.menu:popover-open') !== null`));
+      await page.eval("link.setStatus({ state: 'ready', kept: true })");
+      await clickSteady(page, "document.querySelector('.menu:popover-open .lat')", phone ? tap : click);
+      await page.until(visible('.connection-panel'), 'kept connection');
+      await page.eval("link.setStatus({ state: 'ready' })");
+      await settle(page);
+      assert.ok(await page.eval(`!signal.isConnected && signal.ariaExpanded === 'false'
+        && !document.querySelector('.connection-panel') && choice === document.activeElement`), 'lost signal returns focus to its choice');
       await escape();
       assert.ok(!await page.eval("!!document.querySelector('.menu:popover-open')"));
     }
@@ -660,6 +709,12 @@ test('changing language keeps the open folder, input and terminal', async t => {
     await page.send('Input.insertText', { text: 'draft' });
     await page.eval("window.field = document.querySelector('.view-card .files-search input')");
     await page.until(visible('.transfer-list .x-name'), 'search in progress');
+    const path = () => page.eval(`[...document.querySelectorAll('.view-card .files-path button')].map(button => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return [x, y, width, height];
+    })`);
+    await settle(page);
+    const bounds = await path();
     for (const lang of ['zh-Hans', 'zh-Hant', 'en']) {
       await press('.app-bar-language');
       await press('.menu:popover-open [lang=' + lang + ']');
@@ -671,6 +726,7 @@ test('changing language keeps the open folder, input and terminal', async t => {
           bar.querySelector('.files-zoom').ariaLabel === t('files.zoom'), field.ariaLabel === t('files.search'),
           field.isConnected && field.value, controllerShell.terminalChannels === channels];
       })`), [true, true, true, true, 'draft', true], lang);
+      assert.deepEqual(await path(), bounds, 'breadcrumb positions in ' + lang);
       await capture(page, 'mounted-' + lang + '-' + phone);
       assert.ok(await page.eval(`import('/js/core/i18n.js').then(({ t }) => {
         const tasks = document.querySelector('.transfer-list');
@@ -753,6 +809,10 @@ for (const stale of [true, false]) test('the filter shows the ' + (stale ? 'stal
         document.elementFromPoint(x, (top + bottom) / 2) === tip);
     })()`), 'the tip is foremost across its width');
     assert.ok((await paintedContrast(page, [tip]))[0] > 80);
+    const keyboard = keyboardOf(page);
+    for (const down of [true, false]) await keyboard.press('Escape', down);
+    await settle(page);
+    assert.deepEqual(await page.eval("[...document.querySelectorAll('.menu:popover-open, .text-tip:popover-open')].map(el => el.innerText)"), []);
   }
 });
 

@@ -6,7 +6,7 @@ import { h } from '../../core/dom.js';
 import { CAPS, Control } from '../../core/proto.js';
 import { liveLink } from '../../ui/computer-status.js';
 import { onEscape } from '../../ui/menu.js';
-import { placeTip } from '../../ui/tip.js';
+import { placeTip, watchAnchor } from '../../ui/tip.js';
 import { pageComputers } from '../../session/computers.js';
 import { ConnectionDetails } from '../../tools/desktop/connection-details.js';
 
@@ -48,7 +48,14 @@ export function showConnection(computer, anchor) {
   const methods = (received) => link.connection && details.updateMethods(link.connection.methodStatus(), link.connection.method.id, received);
   const outside = (event) => { if (!panel.contains(event.target) && !anchor.contains(event.target)) close(); };
   const ended = () => { if (!liveLink(link.status)) close(); };
+  const choice = anchor.closest('.menu-choice')?.querySelector('.menu-item');
+  const trigger = anchor.closest('.dropdown')?.querySelector(':scope > button');
   const off = [
+    watchAnchor(anchor, () => {
+      const restore = document.activeElement === document.body || panel.contains(document.activeElement);
+      close();
+      if (restore) (choice?.getClientRects().length ? choice : trigger)?.focus({ preventScroll: true });
+    }),
     onEscape(panel, () => close(true)),
     link.on('method', () => methods()),
     link.on('stats', ({ sample, received }) => {

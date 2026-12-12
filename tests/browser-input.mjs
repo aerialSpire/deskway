@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict';
+
 // Real key events on page `p`, each with the modifiers of the keys held so far.
 const MODS = { ControlLeft: 2, ControlRight: 2, MetaLeft: 4, AltLeft: 1, ShiftLeft: 8 };
 const VK = { ControlLeft: 17, ControlRight: 17, MetaLeft: 91, ShiftLeft: 16,
@@ -44,4 +46,22 @@ export async function touchDrag(page, [x, y], [endX, endY]) {
     await page.eval('new Promise(requestAnimationFrame)');
   }
   await send('touchEnd', [], .4);
+}
+
+// Clicks the element that the expression `find` gives, once it stands still and nothing covers it.
+export async function clickSteady(page, find, press = click) {
+  const at = await page.eval(`(async () => {
+    let last;
+    for (const end = performance.now() + 10_000; performance.now() < end;) {
+      // Both measures are taken in a frame: size observers arrange the page between two of them.
+      await new Promise(requestAnimationFrame);
+      const el = ${find};
+      const { x, y, width, height } = el?.getBoundingClientRect() ?? {};
+      const at = [x + width / 2, y + height / 2];
+      if (width && String(at) === last && el.contains(document.elementFromPoint(...at))) return at;
+      last = String(at);
+    }
+  })()`);
+  assert.ok(at, `nothing to click at ${find}`);
+  await press(page, at);
 }

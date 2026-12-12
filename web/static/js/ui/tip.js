@@ -34,17 +34,39 @@ function display(tip, visible) {
   else if (tip.matches(':popover-open')) tip.hidePopover();
 }
 
+// An anchor can stay attached inside a closed menu. Follow its visibility as well as its lifetime.
+export function watchAnchor(anchor, lost) {
+  const watch = new MutationObserver(() => {
+    if (!anchor.isConnected || anchor.closest('[hidden]')) lost();
+  });
+  watch.observe(document.body, { childList: true, subtree: true, attributeFilter: ['hidden'] });
+  return () => watch.disconnect();
+}
+
 // A press pins its explanation until the next press or a few seconds have passed.
-let pressed, pressedTimer;
+let pressed, dismiss, closeClip;
+export function dismissTips() {
+  dismiss?.();
+  closeClip?.();
+}
+
 export function pressTip(anchor, text) {
+  dismiss?.();
   pressed ??= textTip('status');
-  const hide = () => { clearTimeout(pressedTimer); display(pressed, false); };
   pressed.textContent = text;
   display(pressed, true);
   placeTip(anchor, pressed, window.visualViewport, 'below');
-  clearTimeout(pressedTimer);
-  pressedTimer = setTimeout(hide, 3000);
-  document.addEventListener('pointerdown', hide, { capture: true, once: true });
+  const hide = () => {
+    stop();
+    clearTimeout(timer);
+    document.removeEventListener('pointerdown', hide, true);
+    display(pressed, false);
+    dismiss = undefined;
+  };
+  dismiss = hide;
+  const stop = watchAnchor(anchor, hide);
+  const timer = setTimeout(hide, 3000);
+  document.addEventListener('pointerdown', hide, true);
 }
 
 // Text that ends in an ellipsis shows its full text in a tip: while the mouse rests on it or the
@@ -62,13 +84,13 @@ export function installClipTips(scope = '*') {
   const tip = textTip('tooltip', 'clip-tip');
   const viewport = window.visualViewport;
   let anchor = null, pinned = false, hovered = null;
-  const watch = new MutationObserver(() => {
-    if (anchor?.isConnected) return;
+  let stop;
+  function lost() {
     const key = anchor?.dataset.tipKey;
     const next = key && document.querySelector(`[data-tip-key="${CSS.escape(key)}"]`);
-    if (next && (next.dataset.tip || clipped(next))) show(next, pinned);
+    if (next && next.getClientRects().length && (next.dataset.tip || clipped(next))) show(next, pinned);
     else close();
-  });
+  }
 
   function clipped(el) {
     return el.matches(scope) && !el.closest('[title], [data-own-tip], .xterm') && getComputedStyle(el).textOverflow === 'ellipsis'
@@ -85,6 +107,8 @@ export function installClipTips(scope = '*') {
   }
   function show(text, pin) {
     if (anchor !== text) {
+      stop?.();
+      stop = watchAnchor(text, lost);
       anchor?.removeAttribute('aria-describedby');
       anchor = text;
       // A name is already the control's label.
@@ -95,10 +119,10 @@ export function installClipTips(scope = '*') {
     tip.toggleAttribute('data-name', !!text.dataset.tip);
     display(tip, true);
     position();
-    watch.observe(document.body, { childList: true, subtree: true });
   }
   function close() {
-    watch.disconnect();
+    stop?.();
+    stop = undefined;
     anchor?.removeAttribute('aria-describedby');
     anchor = null;
     pinned = false;
@@ -132,7 +156,8 @@ export function installClipTips(scope = '*') {
     if (text) show(text, false);
   });
   document.addEventListener('focusout', () => { if (!pinned) close(); });
-  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') close(); });
+  closeClip = close;
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') dismissTips(); });
   window.addEventListener('scroll', position, { capture: true, passive: true });
   window.addEventListener('resize', position);
   viewport?.addEventListener('scroll', position);
