@@ -85,26 +85,32 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   assert.equal(await page.eval('document.querySelectorAll(".terminal-portrait-picture > span").length'), 1);
   await activate(page, '.terminal-portrait-overview-footer button.picker');
   assert.equal(await page.clickText('.terminal-portrait-overview-footer .menu-item', 'build-box'), true);
-  // The dots only say which group page is shown and how many there are; the name stands beside them.
-  const pager = 'document.querySelector(".terminal-portrait-pages").getAttribute("aria-label") + " " + document.querySelector(".terminal-portrait-overview-footer > bdi").textContent';
-  await page.until(`${pager} === "Group 1 of 1 Home"`, 'the second computer’s overview shows its folder group');
+  // The group shown is named in the footer; the floating button lists every group, the one shown checked.
+  const shownGroup = 'document.querySelector(".terminal-portrait-overview-footer > bdi").textContent';
+  const groupButton = '.terminal-portrait-overview-footer .terminal-portrait-groups';
+  await page.until(`${shownGroup} === "Home"`, 'the second computer’s overview shows its folder group');
+  assert.equal(await page.eval(`!!document.querySelector(${lit(groupButton)})?.getClientRects().length`), false, 'one group: no way to another');
   await activate(page, '.terminal-portrait-overview-footer button.picker');
   assert.equal(await page.clickText('.terminal-portrait-overview-footer .menu-item', 'Workstation'), true);
-  await page.until(`${pager} === "Group 1 of 3 All groups"`, 'more than one group: a page with all of them comes first');
-  const dots = () => page.eval('[...document.querySelectorAll(".terminal-portrait-page-dot")].map((dot) => [dot.tagName, dot.getAttribute("aria-current")])');
-  assert.deepEqual(await dots(), [['SPAN', 'true'], ['SPAN', null], ['SPAN', null]]);
-  // Arrow keys and swipes both turn the page.
-  await page.eval('document.querySelector(".terminal-portrait-tiles").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }))');
-  await page.until(`${pager} === "Group 2 of 3 Deskway"`, 'the next group');
-  assert.deepEqual(await dots(), [['SPAN', null], ['SPAN', 'true'], ['SPAN', null]]);
-  await page.eval('document.querySelector(".terminal-portrait-tiles").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }))');
-  await page.until(`${pager} === "Group 1 of 3 All groups"`, 'back to all groups');
+  await page.until(`${shownGroup} === "All groups"`, 'more than one group: a page with all of them comes first');
+  const groupMenu = '.terminal-portrait-overview-footer .menu:popover-open';
+  const listed = () => page.eval(`[...document.querySelectorAll(${lit(groupMenu + ' .menu-item')})]
+    .map((item) => [item.querySelector('.menu-item-label').textContent, item.getAttribute('aria-checked')])`);
+  await activate(page, groupButton);
+  assert.deepEqual(await listed(), [['All groups', 'true'], ['Deskway', 'false'], ['Home', 'false']]);
+  assert.equal(await page.clickText(groupMenu + ' .menu-item', 'Deskway', { exact: true }), true);
+  await page.until(`${shownGroup} === "Deskway"`, 'the group chosen from the menu');
+  await activate(page, groupButton);
+  assert.deepEqual(await listed(), [['All groups', 'false'], ['Deskway', 'true'], ['Home', 'false']]);
+  assert.equal(await page.clickText(groupMenu + ' .menu-item', 'All groups', { exact: true }), true);
+  await page.until(`${shownGroup} === "All groups"`, 'back to all groups');
   assert.equal(await page.eval('document.querySelectorAll(".terminal-portrait-tile").length'), 2, 'every terminal of the computer');
+  // A swipe over the tiles turns the groups too.
   const [tileX, tileY] = await centre(page, '.terminal-portrait-tiles');
   await swipe(page, [tileX, tileY], [-80, 0], 8);
-  await page.until(`${pager} === "Group 2 of 3 Deskway"`, 'swipe advances one group');
+  await page.until(`${shownGroup} === "Deskway"`, 'swipe advances one group');
   await swipe(page, [tileX, tileY], [80, 0], 8);
-  await page.until(`${pager} === "Group 1 of 3 All groups"`, 'swipe returns to all groups');
+  await page.until(`${shownGroup} === "All groups"`, 'swipe returns to all groups');
   await capture(page, 'portrait-overview-light');
   await page.eval('controllerShell.theme("dark")');
   await capture(page, 'portrait-overview-dark');
@@ -692,3 +698,17 @@ test('portrait comes back from Settings, the tools and the layer to where it beg
   await page.until(home, 'and My computers');
   assert.deepEqual(page.errors, []);
 });
+
+// A computer's update redraws the title area; the filter menu open from it stays open.
+test('the portrait filter menu stays open while the computers change', { timeout: 60000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(390, 844, true, 1);
+  await loadTerminalTool('en', { portrait: true });
+  await page.until(visible('[data-portrait-view="home"] .terminal-portrait-row'), 'portrait home');
+  await activate(page, '.workspace-heading .heading-end button[aria-label=Filter]');
+  await page.until(`!!document.querySelector('.workspace-heading .menu:popover-open')`, 'the filter menu');
+  await page.eval(`controllerShell.online('second', false)`);
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  assert.equal(await page.eval(`!!document.querySelector('.workspace-heading .menu:popover-open')`), true);
+});
+

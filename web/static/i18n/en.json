@@ -631,7 +631,7 @@
   "terminal.layout.portrait": "Portrait",
   "terminal.layout.switch.landscape": "Switch to landscape layout",
   "terminal.layout.switch.portrait": "Switch to portrait layout",
-  "terminal.portrait.groupOf": "Group {n} of {total}",
+  "terminal.portrait.groups": "Groups",
   "terminal.portrait.search": "Search terminals",
   "terminal.portrait.filter": "Filter",
   "terminal.portrait.activity": "Activity",

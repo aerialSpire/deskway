@@ -83,12 +83,6 @@ html:has(.shell-view) { color-scheme: light; }
   --terminal-item-min-height: 60px;
   --group-action-size: 22px;
 }
-.app-bar {
-  --current-tab-height: calc(var(--h-compact) + var(--s1));
-  --caption-icon-ink: color-mix(in srgb, var(--quiet) 82%, var(--dark-quiet));
-  position: relative; cursor: default; display: flex; align-items: center; gap: var(--s1);
-  height: calc(var(--current-tab-height) + var(--s1)); flex: none; padding-inline: var(--s3) var(--s2); background: var(--frame);
-}
 .tab-rail {
   position: relative; display: flex; flex: 0 1 auto; min-width: 0; align-self: stretch;
 }
@@ -397,7 +391,6 @@ html:has(.shell-view) { color-scheme: light; }
 :root[data-theme="dark"][data-window="page"] {
   --shell-tab-track: color-mix(in srgb, var(--ink) 6%, var(--frame));
 }
-[data-window="page"] .app-bar { height: calc(var(--h-row) + var(--s2)); padding-block: var(--s2) var(--s1); }
 [data-window="page"] .tab-rail {
   align-self: center; height: var(--current-tab-height);
   border-radius: var(--r-shell-track); background: var(--shell-tab-track);

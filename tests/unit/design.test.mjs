@@ -145,7 +145,6 @@ const BOXES = new Map(Object.entries({
   'terminal-portrait-pill': 'the portrait terminal tool’s floating controls',
   'terminal-portrait-switch': 'the capsule of program icons in the portrait terminal title',
   'terminal-portrait-picture': 'a terminal’s last screen in the portrait overview',
-  'terminal-portrait-page-dot': 'the group pages in the portrait overview',
   'found-box': 'the Host panel’s list of servers found', '#sample': 'the terminal text size sample in Settings',
   'tab-icon-tile': 'the application icon in the Shell tab strip and overflow menu',
   'list-icon': 'a list row\'s icon tile', 'dot': 'a state dot', 'signal': 'the signal bars', 'toast': 'a line said in passing (ui/toast.js)',

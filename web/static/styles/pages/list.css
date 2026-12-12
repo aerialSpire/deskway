@@ -67,24 +67,18 @@
 .card-tool { position: relative; color: var(--quiet); }
 .btn.card-tool > svg { width: var(--s4); height: var(--s4); }
 .card-body .computer-status { font-size: var(--fs-small); }
-/* Under the detail title, the full status can wrap. */
-.computer-status { display: flow-root; }
-.computer-status .status { display: block; }
-/* The state's box is the spinner's size whatever it holds (ui/computer-status.js stateMark): nothing after it moves. */
-.state-mark { display: inline-grid; place-items: center; flex: none; width: 14px; height: 14px; margin-right: var(--s2); vertical-align: -2px; }
+/* A computer's status, on its card and under its page's title alike: one line, never wrapping. The state's mark first,
+   one size in every state (a dot or the spinner), then the state, the round trip and the version at the end. The state
+   and the version each have a widest size and end in … past it; their whole text is the clipped line's tip (ui/tip.js:
+   under the mouse, or a tap). */
+.computer-status { min-width: 0; }
+.computer-status .status { display: flex; align-items: center; gap: var(--s1); min-width: 0; white-space: nowrap; }
+.state-mark { display: grid; place-items: center; flex: none; width: var(--s2); height: var(--s2); margin-inline-end: var(--s1); }
 .state-mark > .link-spinner { display: grid; place-items: center; }
-.computer-status .status > :is(.presence, .lat) { margin-right: var(--s1); }
-.computer-status .ver { float: right; }
-/* Reserve the signal and let the version yield space before truncating the state. */
-.card-body .computer-status .status { display: flex; align-items: baseline; gap: 0; }
-.card-body .computer-status .status { align-items: center; }
-.card-body .computer-status .status > .lat { flex: none; }
-.card-body .computer-status :is(.presence, .ver) {
-  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.card-body .computer-status .ver {
-  float: none; flex: 1 1 0; min-inline-size: 1em; margin-inline-start: var(--s1); text-align: end;
-}
+.state-mark :is(.dot, .spinner) { width: var(--s2); height: var(--s2); }
+.computer-status .status > .presence { flex: 0 1 auto; min-width: 0; max-width: 20em; }
+.computer-status .status > .lat { flex: none; }
+.computer-status .status > .ver { flex: 0 1 auto; min-width: 0; max-width: 12em; margin-inline-start: auto; padding-inline-start: var(--s2); }
 /* Loading (components/spinner.css .loading): shown until the first real answer, so nothing claims "none"
    or "failed" early. */
 /* A page still loading shows it in the middle of the space under its header. */

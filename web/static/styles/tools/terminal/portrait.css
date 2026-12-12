@@ -119,6 +119,8 @@
 }
 .terminal-portrait-overview-footer .picker { max-width: 100%; --btn-pad: var(--s2); }
 .terminal-portrait-overview-footer > bdi { flex: 1; min-width: 0; }
-.terminal-portrait-pages { display: flex; flex: none; justify-content: space-evenly; gap: var(--s2); max-width: 40%; margin-inline-start: auto; overflow-x: auto; scrollbar-width: none; }
-.terminal-portrait-page-dot { flex: none; width: var(--s2); height: var(--s2); border-radius: 50%; background: var(--faint); }
-.terminal-portrait-page-dot[aria-current] { background: var(--accent); }
+.terminal-portrait-overview-footer { position: relative; }
+/* Floating over the tiles' lower right corner, a finger's size, away from the screen's edge. */
+.terminal-portrait-overview-footer > .dropdown:last-child { position: absolute; inset: auto var(--s3) calc(100% + var(--s3)) auto; max-width: none; }
+.btn.terminal-portrait-groups { width: var(--h-control); height: var(--h-control); }
+.btn.terminal-portrait-groups > svg { width: var(--s5); height: var(--s5); }

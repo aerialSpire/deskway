@@ -74,9 +74,10 @@ export const statusLine = (d, onLabel) => {
     const roundTrip = latency(status);
     line.replaceChildren(h('div', { class: 'status' },
       stateMark(status, d, dot),
-      h('span', { class: 'presence', title: allAiNames(aiSessions(d)) }, text),
+      // Its whole text in the shared tip when it is cut short; with AI clients, every one of their names too.
+      h('span', { class: 'presence tip-text', 'data-tip': allAiNames(aiSessions(d)) ? `${text} · ${allAiNames(aiSessions(d))}` : null }, text),
       roundTrip,
-      d.app ? h('span', { class: 'ver' }, `v${d.app}`) : null));
+      d.app ? h('span', { class: 'ver tip-text' }, `v${d.app}`) : null));
     onLabel?.(text);
   });
 };

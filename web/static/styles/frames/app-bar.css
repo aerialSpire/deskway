@@ -1,7 +1,16 @@
 /* ---- The app bar (frames/app/app-bar.js): one, above every page and the workspace ---- */
 #app-bar-root { position: sticky; z-index: 23; top: 0; }
 #app-bar-root:has(> .app-bar[hidden]) { display: none; }
-.app-bar { container: app-bar / inline-size; }
+/* It stands on the ground of what is under it: the page's, or the frame of the landscape workspace. No band of its own. */
+.app-bar {
+  container: app-bar / inline-size;
+  --current-tab-height: calc(var(--h-compact) + var(--s1));
+  --caption-icon-ink: color-mix(in srgb, var(--quiet) 82%, var(--dark-quiet));
+  position: relative; cursor: default; display: flex; align-items: center; gap: var(--s1);
+  height: calc(var(--current-tab-height) + var(--s1)); flex: none; padding-inline: var(--s3) var(--s2); background: var(--ground);
+}
+html:has(#app > .terminal-tool[data-layout="landscape"]:not([hidden])) .app-bar { background: var(--frame); }
+[data-window="page"] .app-bar { height: calc(var(--h-row) + var(--s2)); padding-block: var(--s2) var(--s1); }
 .app-bar-start { display: flex; align-items: center; gap: calc(var(--s2) + var(--s1) / 2); flex: none; }
 .app-bar-brand { padding: 0; border: 0; background: none; color: inherit; font-family: inherit; cursor: pointer; }
 .app-bar-slot { display: flex; align-items: center; gap: var(--s1); flex: 0 1 auto; min-width: 0; align-self: stretch; }
@@ -13,6 +22,8 @@
 .app-bar-parts[data-tool="terminal"] > :is(.tool-middle, .tool-actions) { display: none; }
 .app-bar-drag { flex: 1 0 var(--s4); align-self: stretch; }
 .app-bar-end { display: flex; align-items: center; gap: var(--s1); flex: none; }
+/* Its icons in one box, their drawings evened to one size of ink (ui/controls.js). */
+:is(.app-bar-end > .btn.icon, .app-bar-end > .dropdown > .btn.icon) > svg { width: var(--s5); height: var(--s5); }
 /* Landscape shows the four tools as buttons and keeps the middle for the business; portrait has one capsule menu and
    no middle. */
 .app-bar-capsule { display: none; }

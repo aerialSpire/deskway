@@ -208,6 +208,8 @@
   --fs-page: 15px;
   --fs-subtitle: 16px;
   --fs-title: 20px;
+  /* A page's title in portrait: the landscape title (--fs-display) two points smaller. */
+  --fs-display-portrait: 26px;
   --fs-display: 28px;
   --lh-body: 1.6;
   /* Not 1.4: below 17 px a line of 12 px text loses the room above its letters, and they stand a pixel high. */

@@ -13,7 +13,7 @@ import { shellWorkspace } from '../../ui/terminal/shell/workspace.js';
 import { endTerminalQuestion, shellView } from '../../ui/terminal/shell/view.js';
 import { alignTabs } from '../../ui/terminal/shell/tabs.js';
 import { terminalNumber, terminalTitle } from '../../ui/terminal/shell/card.js';
-import { moveChild, setAttr } from '../../ui/dom-update.js';
+import { moveChild, setAttr, syncChildren } from '../../ui/dom-update.js';
 import { closeDropdown, dropdown, menuSeparator } from '../../ui/menu.js';
 import { fitRow, fold } from '../../ui/window-title.js';
 import { appLayout, onLayout } from '../app/layout.js';
@@ -519,8 +519,9 @@ function workspacePage({ account, source, move, hidden = false }) {
 
   function drawBar() {
     const tool = tools[place.tool];
-    toolMiddle.replaceChildren(...(tool?.middle() ?? []));
-    toolActions.replaceChildren(...(tool?.actions() ?? []));
+    // Left in place when they stay: a menu open from them (Files' sort, upload) would close if they left the page.
+    syncChildren(toolMiddle, tool?.middle() ?? []);
+    syncChildren(toolActions, tool?.actions() ?? []);
     fitBar();
   }
 

@@ -1,6 +1,7 @@
 import { h, svg } from '../core/dom.js';
 import { t } from '../core/i18n.js';
 import { ICONS } from './controls.js';
+import { syncChildren } from './dom-update.js';
 
 // The way back beside a title: its mark stands on the content's left edge, the room to press around it is unseen.
 export const titleBack = (onclick, { label = t('nav.back'), icon = ICONS.titleBack, ...attrs } = {}) =>
@@ -19,9 +20,10 @@ export const pageBar = ({ class: extra, title, leading, trailing = [] }) =>
 // A page's title area: the way back, the title, what follows it (`beside`) and what sits at the far end of its row
 // (`end`). One component for every page and the workspace's lists; `set` changes it in place, so nothing around it is
 // drawn again.
+// With a way back, the title's words are part of it: a press on the mark or on the words goes back.
 export function titleArea({ onBack } = {}) {
   const back = onBack ? titleBack(() => onBack()) : null;
-  const text = h('span', { class: 'title-text' });
+  const text = h('span', { class: 'title-text', onclick: onBack ? () => onBack() : null, 'data-back': onBack ? '' : null });
   const besideSlot = h('div', { class: 'heading-beside' });
   const endSlot = h('div', { class: 'heading-end' });
   const el = h('div', { class: 'heading' },
@@ -30,8 +32,9 @@ export function titleArea({ onBack } = {}) {
     el,
     set({ title, beside = [], end = [] }) {
       if (text.textContent !== title) text.textContent = title;
-      besideSlot.replaceChildren(...[beside].flat().filter(Boolean));
-      endSlot.replaceChildren(...[end].flat().filter(Boolean));
+      // What is already in place stays untouched: an open menu (a filter's) would close if its button left the page.
+      syncChildren(besideSlot, [beside].flat());
+      syncChildren(endSlot, [end].flat());
       besideSlot.hidden = !besideSlot.childElementCount;
       endSlot.hidden = !endSlot.childElementCount;
       return area;

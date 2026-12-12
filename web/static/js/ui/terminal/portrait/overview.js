@@ -20,14 +20,21 @@ export function portraitOverview({ source, pictures, select, back }) {
   const header = pageBar({ leading: barBack(back, { icon: ICONS.close }), title: t('terminal.portrait.overview'), trailing: [slot] });
   const tiles = h('div', { class: 'terminal-portrait-tiles thin-scrollbar' });
   const groupName = h('bdi', { class: 'tip-text' });
-  const pages = h('div', { class: 'terminal-portrait-pages', role: 'img' });
+  // Another group, from a floating button over the tiles' corner: a press opens every group, the one shown checked.
+  // A swipe over the tiles turns them too; nothing at the screen's bottom edge, where a finger lifts the whole app.
+  const groupMenu = dropdown('portrait-overview-groups',
+    h('button', { class: 'btn icon capsule terminal-portrait-groups', type: 'button', 'aria-label': t('terminal.portrait.groups'), 'data-keyboard-focus': true },
+      svg(ICONS.groups)),
+    (item) => sections.map((entry) => item(entry.group.name, () => { group = entry.group.id; tiles.scrollTop = 0; refresh(); },
+      { checked: entry.group.id === group })),
+    { floating: 'top-layer', className: 'menu-scroll terminal-portrait-menu', keyboard: true, preferAbove: () => true });
   const choice = h('button', { class: 'btn text picker', type: 'button', 'data-keyboard-focus': true });
   const menu = dropdown('portrait-overview-computer', choice, (item) => source.computers.map((host) =>
     item(host.name, () => { computer = host.id; group = undefined; refresh(); },
       { leading: svg(computerIcon(host)), checked: host.id === computer })),
     { floating: 'top-layer', className: 'menu-scroll terminal-portrait-menu', keyboard: true, preferAbove: () => true });
   const el = h('section', { class: 'terminal-portrait-overview', hidden: true }, header, tiles,
-    h('footer', { class: 'terminal-portrait-overview-footer' }, menu.el, groupName, pages));
+    h('footer', { class: 'terminal-portrait-overview-footer' }, menu.el, groupName, groupMenu.el));
   let computer, group, current;
   let start;
   tiles.addEventListener('pointerdown', (event) => {
@@ -78,9 +85,8 @@ export function portraitOverview({ source, pictures, select, back }) {
     group = shown?.group.id;
     groupName.textContent = shown?.group.name ?? '';
     tiles.replaceChildren(...shown?.rows.map(tile) ?? []);
-    pages.replaceChildren(...sections.map((entry) => h('span', { class: 'terminal-portrait-page-dot', 'aria-current': shown === entry ? 'true' : null })));
-    pages.setAttribute('aria-label', t('terminal.portrait.groupOf', { n: sections.indexOf(shown) + 1, total: sections.length }));
-    pages.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    groupMenu.el.hidden = sections.length < 2;
+    groupMenu.refresh();
   }
 
   return { el, slot, get computer() { return computer; }, refresh, show(row) {
