@@ -4,7 +4,6 @@
 import { fileErrorText } from '../../models/file-error.js';
 import { h } from '../../core/dom.js';
 import { ICONS } from '../../ui/controls.js';
-import { t } from '../../core/i18n.js';
 import { fileTransferView } from '../../ui/transfer-list.js';
 import { FilesView } from './files-view.js';
 import { displayName, encodeName, pathText } from '../../models/file-listing.js';

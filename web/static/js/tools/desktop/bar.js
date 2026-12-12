@@ -62,7 +62,6 @@ export class DesktopBar {
     const on = button.getAttribute('aria-pressed') === 'true';
     switch (kind) {
       case 'picture': case 'touch': return t('tb.saidSwitched', { name: button.dataset.tip });
-      case 'pointer': return null;
       case 'sound': return t(button.getAttribute('aria-label') === t('tb.soundOff') ? 'tb.saidSoundOff' : 'tb.saidSoundOn');
       default: {
         const name = { mouse: t('pad.label'), keyboard: t('tb.keyboard'), clipboard: t('clip.name'), screen: t('tb.screen') }[kind];

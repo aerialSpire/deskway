@@ -53,9 +53,6 @@
   .terminal-tool[data-layout="portrait"] { --h-control: var(--h-compact); }
   .terminal-tool[data-layout="portrait"] .page-bar { min-height: calc(var(--h-control) + var(--s2)); }
 }
-[data-window="caption"] .terminal-tool[data-layout="portrait"] {
-  --caption-strip: "";
-}
 [data-window="caption"] .terminal-tool[data-layout="portrait"] .page-bar {
   --h-control: var(--h-compact);
   min-height: calc(var(--caption-height) + var(--caption-tail)); margin-block-start: var(--overlay-y);

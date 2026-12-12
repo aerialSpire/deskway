@@ -15,6 +15,8 @@
 .terminal-actions { display: flex; flex: none; align-items: center; gap: var(--terminal-action-gap, var(--s1)); }
 .btn.icon:not(.inline, .compact) > svg:has(> .more-dots) { width: 18px; height: 18px; }
 /* Keep room for three name characters, including in cards with larger action buttons. */
+.computer-state { display: flex; align-items: center; gap: var(--s1); min-width: 0; }
+.computer-state > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status { display: flex; align-items: center; gap: var(--s2); color: var(--quiet); }
 /* Signaling latency, with a visible value at every level. */
 .link-spinner { display: inline-flex; align-items: center; }

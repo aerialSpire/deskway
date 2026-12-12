@@ -186,7 +186,7 @@ function sidebarSearch({ source, pressComputer, selectTerminal, openFolder, rece
       setAttr(field, 'aria-label', t('terminal.filterComputers'));
       setAttr(field, 'placeholder', t('terminal.filterComputers'));
       const name = (id) => source.computers.find((computer) => computer.id === id)?.name ?? '';
-      const at = (computer) => ({ key: name(computer), text: name(computer), node: () => h('span', { class: 'side-state-text' }, name(computer)) });
+      const at = (computer) => ({ key: name(computer), text: name(computer), node: () => h('span', { class: 'computer-state' }, name(computer)) });
       const found = findTargets(field.value, { source, folders: recentFolders() });
       const icons = appIcons(found.terminals.map(({ id }) => id));
       const sections = [

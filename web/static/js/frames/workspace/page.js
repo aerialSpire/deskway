@@ -5,7 +5,7 @@ import { choiceDialog } from '../../ui/choice-dialog.js';
 import { CONTROLLER_MAC, standalone, store, windowControlsOverlay } from '../../core/env.js';
 import { nameDialog } from '../../ui/page-dialogs.js';
 import { t } from '../../core/i18n.js';
-import { backTo, navigate, ownWindowHistory, registerPage, render, setView, state, terminalToolGuard } from '../app/state.js';
+import { backTo, navigate, ownWindowHistory, registerPage, render, state, terminalToolGuard } from '../app/state.js';
 import { WorkspaceAccessCard } from '../../ui/terminal/workspace-access.js';
 import { foldedIds } from '../../ui/terminal/terminal-groups.js';
 import { terminalPath, terminalPathActions, typedPath } from '../../ui/terminal/terminal-path.js';

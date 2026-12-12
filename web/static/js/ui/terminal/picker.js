@@ -1,9 +1,6 @@
 import { h, svg } from '../../core/dom.js';
-import { computerIcon, ICONS } from '../controls.js';
+import { computerIcon } from '../controls.js';
 import { t } from '../../core/i18n.js';
-import { iconOf, terminalAppIcon, terminalNumber, terminalTitle } from './shell/card.js';
-import { terminalStatus } from './terminal-groups.js';
-import { dropdown } from '../menu.js';
 import { rowState } from '../computer-status.js';
 
 export const computerTag = () => h('span', { class: 'tag terminal-shell-tag pane-computer' });

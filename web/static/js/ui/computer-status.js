@@ -37,7 +37,7 @@ export function rowState(computer) {
   const text = latencyText(status) || computerState(status, computer);
   const key = [status.state, text, status.bars, status.stale, status.kept].join(' ');
   return { text, key, off: status.state === 'offline', warn: warning(status),
-    node: () => latency(status, computer.id) ?? h('span', { class: 'side-state-text', title: text },
+    node: () => latency(status, computer.id) ?? h('span', { class: 'computer-state', title: text },
       busy(status) ? statusSpinner(text) : null, h('span', {}, text)) };
 }
 
