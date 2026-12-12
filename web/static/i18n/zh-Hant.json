@@ -632,6 +632,7 @@
   "terminal.layout.portrait": "直向",
   "terminal.layout.switch.landscape": "切換為橫向版面",
   "terminal.layout.switch.portrait": "切換為直向版面",
+  "terminal.portrait.groupOf": "第 {n} 組，共 {total} 組",
   "terminal.portrait.search": "搜尋終端",
   "terminal.portrait.filter": "篩選",
   "terminal.portrait.activity": "活動",

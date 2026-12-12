@@ -85,13 +85,18 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   assert.equal(await page.eval('document.querySelectorAll(".terminal-portrait-picture > span").length'), 1);
   await activate(page, '.terminal-portrait-overview-footer button.picker');
   assert.equal(await page.clickText('.terminal-portrait-overview-footer .menu-item', 'build-box'), true);
-  await page.until('Array.from(document.querySelectorAll(".terminal-portrait-page-dot")).map(dot => dot.getAttribute("aria-label")).join() === "Home"',
-    'the second computer’s overview shows its folder group');
+  // The dots only say which group page is shown and how many there are; the name stands beside them.
+  const pager = 'document.querySelector(".terminal-portrait-pages").getAttribute("aria-label") + " " + document.querySelector(".terminal-portrait-overview-footer > bdi").textContent';
+  await page.until(`${pager} === "Group 1 of 1 Home"`, 'the second computer’s overview shows its folder group');
   await activate(page, '.terminal-portrait-overview-footer button.picker');
   assert.equal(await page.clickText('.terminal-portrait-overview-footer .menu-item', 'Workstation'), true);
-  await page.until('Array.from(document.querySelectorAll(".terminal-portrait-page-dot")).map(dot => dot.getAttribute("aria-label")).join() === "All groups,Deskway,Home"',
-    'more than one group: a page with all of them comes first');
-  assert.equal(await page.eval('document.querySelector(".terminal-portrait-page-dot").getAttribute("aria-pressed")'), 'true');
+  await page.until(`${pager} === "Group 1 of 3 All groups"`, 'more than one group: a page with all of them comes first');
+  assert.equal(await page.eval('document.querySelectorAll(".terminal-portrait-page-dot").length'), 3);
+  // A turn of the page, as a swipe over the tiles does, from the keys.
+  await page.eval('document.querySelector(".terminal-portrait-tiles").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }))');
+  await page.until(`${pager} === "Group 2 of 3 Deskway"`, 'the next group');
+  await page.eval('document.querySelector(".terminal-portrait-tiles").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }))');
+  await page.until(`${pager} === "Group 1 of 3 All groups"`, 'back to all groups');
   assert.equal(await page.eval('document.querySelectorAll(".terminal-portrait-tile").length'), 2, 'every terminal of the computer');
   await capture(page, 'portrait-overview-light');
   await page.eval('controllerShell.theme("dark")');

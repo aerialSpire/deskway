@@ -170,6 +170,8 @@ export function portraitHome({ source, folded, save, select, start, rowActions, 
   }
 
   return { el, refresh, openSearch, closeSearch, filter, get searching() { return !search.hidden; },
+    // Narrowed to one computer (or none for all), as its filter would.
+    showComputer(id) { if (id !== computer) setComputer(id ?? undefined); },
     toggleSearch() { if (search.hidden) openSearch(); else closeSearch(); },
     show(next) {
       el.hidden = next !== 'home';

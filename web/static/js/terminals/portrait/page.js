@@ -164,8 +164,10 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
 
   header.hidden = true;
   return { back, refresh, choose, opening,
-    // Come to from another tool: the list, never a terminal on its own.
-    toList() {
+    // Come to from another tool: the list, of the computer that tool showed (all of them when it showed all), never a
+    // terminal on its own.
+    toList(computer) {
+      home.showComputer(computer);
       if (page === 'home') return;
       page = 'home';
       refresh();

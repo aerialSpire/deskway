@@ -506,7 +506,7 @@ function workspacePage({ account, source, move }) {
       held = computer;
     }
     if (before && before.tool !== tool) tools[before.tool]?.hide();
-    if (before && before.tool !== tool && tool === 'terminal') portrait.toList();
+    if (before && before.tool !== tool && tool === 'terminal') portrait.toList(scopeOf(before, before.tool) ?? undefined);
     // Leaving the terminals closes what was open on them: a selection, a search.
     if (before?.tool === 'terminal' && tool !== 'terminal') for (const pane of workspace.openPanes()) pane.touch?.closeTerminalTools();
     for (const [name, area] of Object.entries(areas)) area.hidden = name !== tool;
