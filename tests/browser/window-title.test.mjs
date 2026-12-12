@@ -377,13 +377,17 @@ test('the desktop moves to a window of its own, leaves a placeholder, and comes 
   // Another announcement during the press must leave its target attached.
   await clickSteady(page, action('goTo'), async (p, [x, y]) => {
     await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
-    await p.eval(`import('/js/frames/app/windows.js').then(({ onWindows }) => new Promise(resolve => {
-      const stop = onWindows(() => { stop(); resolve(); });
+    await p.eval(`import('/js/frames/app/windows.js').then(({ onWindows, windowOpen }) => new Promise(resolve => {
+      const stop = onWindows(() => {
+        if (windowOpen(${lit(id)})) resolve();
+        else { window.peerLost = true; stop(); }
+      });
       otherWindows.postMessage({ t: 'open', id: ${lit('computer:' + id)} });
     }))`);
     await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
   });
   await page.until('refusals === 2', 'one replacement attempted', 3000);
+  assert.equal(await page.eval('!!window.peerLost'), true, 'the timeout announced the lost window');
   await page.until('fixture.launchSession?.live', 'desktop back after the unanswered request', 3000);
   assert.equal(await page.eval(placeholder), false);
   assert.equal(await page.eval(`[...document.querySelectorAll('.toast')].filter(el =>

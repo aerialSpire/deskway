@@ -765,8 +765,13 @@ test('the account layout choice returns keyboard focus to its trigger', async t 
   const keyboard = keyboardOf(page);
   for (const layout of ['portrait', 'landscape']) {
     await clickSteady(page, "document.querySelector('.app-bar-account')");
-    await page.eval(`import('/js/core/i18n.js').then(({ t }) => [...document.querySelectorAll('.menu:popover-open .menu-item')]
-      .find(b => b.innerText === t('terminal.layout.switch.${layout}')).focus())`);
+    const choice = `import('/js/core/i18n.js').then(({ t }) =>
+      document.activeElement.innerText === t('terminal.layout.switch.${layout}'))`;
+    const count = await page.eval("document.querySelectorAll('.menu:popover-open .menu-item').length");
+    for (let i = 0; i < count && !await page.eval(choice); i++) {
+      for (const down of [true, false]) await keyboard.press('Tab', down);
+    }
+    assert.ok(await page.eval(choice), 'Tab reaches the layout choice');
     for (const down of [true, false]) await keyboard.press('Space', down, { windowsVirtualKeyCode: 32 });
     await page.until(`document.documentElement.dataset.layout === '${layout}'`, layout, 3000);
     const focus = layout === 'portrait' ? '.terminal-portrait-title .title-back' : '.app-bar-account';
