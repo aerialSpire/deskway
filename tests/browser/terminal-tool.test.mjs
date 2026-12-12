@@ -650,7 +650,7 @@ test('installed portrait headers drag within the Windows and Mac title bar areas
     await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: 'terminal' }))`);
     await page.until(visible('.terminal-portrait-row .list-row'), 'portrait home rows');
     assert.equal(await page.clickText('.terminal-portrait-row .list-row', 'Build'), true);
-    await page.until(visible(terminal + '.shown'), 'terminal title');
+    await page.until(visible(terminal), 'terminal title');
     await checkHeader(terminal);
     await activate(page, '.terminal-portrait-identity');
     await checkHeader('.terminal-portrait-overview > header');
@@ -659,18 +659,25 @@ test('installed portrait headers drag within the Windows and Mac title bar areas
     assert.equal(await page.clickText(terminal + ' .menu-item', 'View files'), true);
     await checkHeader('.workspace-layer > .layer-bar');
     await activate(page, '.workspace-layer .layer-bar button[aria-label="Close"]');
-    await activate(page, '.terminal-tool > .toolbar-tab');
-    await page.until(`!document.querySelector(${lit(terminal)}).classList.contains('shown')`, 'terminal title hidden');
-    assert.deepEqual(await page.eval(`(() => {
-      const tool = document.querySelector('.terminal-tool');
-      const strip = getComputedStyle(tool, '::before');
-      return [strip.getPropertyValue('app-region'), parseFloat(strip.left), parseFloat(strip.width),
-        parseFloat(strip.height), tool.querySelector('.toolbar-tab').getBoundingClientRect().top];
-    })()`), ['drag', x, width - x - right, 40, 40]);
-    await activate(page, '.terminal-tool > .toolbar-tab');
     await checkHeader(terminal);
     assert.deepEqual(page.errors, []);
   }
+});
+
+// The home page draws itself again as its computers change: an open tools menu stays open on the new bar.
+test('the home page keeps its tools menu open while it redraws', { timeout: 30000 }, async (t) => {
+  const { page, loadControllerWindows } = await launch(t);
+  await page.metrics(390, 800, true, 1);
+  await loadControllerWindows();
+  await activate(page, '[data-page=list] .tool-menu');
+  await page.until(visible('.tool-menu-list:not([hidden])'), 'the tools menu');
+  await page.eval(`import('/js/state.js').then(({ render }) => { render(); render(); })`);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(await page.eval(visible('.tool-menu-list:not([hidden])')), true, 'still open after the redraws');
+  // On the home page the menu has the four tools and the settings: the layout is the workspace's own.
+  assert.deepEqual(await page.eval(`[...document.querySelectorAll('.tool-menu-list:not([hidden]) .menu-item')].map((item) => item.textContent)`),
+    ['Terminal', 'Desktop', 'Files', 'AI', 'Settings']);
+  assert.deepEqual(page.errors, []);
 });
 
 test('the home page opens the terminals in place, its capsule fitting portrait', { timeout: 30000 }, async (t) => {
@@ -1266,6 +1273,71 @@ test('a locked computer asks for its password over its files, as over its termin
   await page.eval(`const field = document.querySelector('${card} input'); field.value = 'fixture'; field.form.requestSubmit()`);
   await page.until(`!document.querySelector('${card}')`, 'unlocked');
   assert.equal(await page.eval('controllerShell.events.filter(([, m]) => m.t === "workspace-unlock").map(([pc]) => pc).join()'), 'second');
+  assert.deepEqual(page.errors, []);
+});
+
+// Portrait: every tool keeps its search and filter at the lower right, as the terminals' home does. Search only where
+// the page can search (the files of a computer); the filter is the computer. One computer's screen keeps the corner.
+test('portrait tools keep search and filter at the lower right, the filter choosing the computer', { timeout: 60000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(390, 780, true, 1);
+  await loadTerminalTool('en', { portrait: true });
+  await page.until(`!!window.controllerShell`, 'workspace');
+  const openAt = (move) => page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace(${lit(move)}))`);
+  const controls = '.workspace-portrait-controls';
+  const state = () => page.eval(`JSON.stringify({ shown: !!document.querySelector('${controls}').getClientRects().length,
+    search: !!document.querySelector('${controls} [aria-label=Search]')?.getClientRects().length })`).then(JSON.parse);
+  for (const [move, expected] of [
+    [{ type: 'tool', tool: 'ai' }, { shown: true, search: false }],
+    [{ type: 'tool', tool: 'desktop' }, { shown: true, search: false }],
+    [{ type: 'tool', tool: 'files' }, { shown: true, search: false }],
+  ]) {
+    await openAt(move);
+    await page.until(`document.querySelector('.terminal-tool').dataset.tool === '${move.tool}'`, move.tool);
+    await page.until(`!!document.querySelector('${controls}').getClientRects().length`, move.tool + ' controls');
+    assert.deepEqual(await state(), expected, move.tool);
+  }
+  // A drive's three lines start at one edge: its name is not centred over its bar.
+  await page.until(visible('.drive-row .drive-name'), 'the drives');
+  assert.equal(await page.eval(`(() => {
+    const row = document.querySelector('.drive-row'), range = document.createRange();
+    range.selectNodeContents(row.querySelector('.drive-name'));
+    return Math.round(range.getBoundingClientRect().left - row.querySelector('.files-meta').getBoundingClientRect().left);
+  })()`), 0);
+  await openAt({ type: 'tool', tool: 'desktop' });
+  await activate(page, controls + ' [aria-label=Filter]');
+  assert.deepEqual(await page.eval(`[...document.querySelectorAll('.menu:not([hidden]) .menu-item')].map((item) => item.querySelector(':scope > span').textContent).slice(0, 3)`),
+    ['All computers', 'Workstation', 'build-box']);
+  assert.equal(await page.clickText('.menu:not([hidden]) .menu-item', 'Workstation'), true);
+  await page.until(`!document.querySelector('${controls}').getClientRects().length`, 'one computer\'s screen keeps the corner');
+  await openAt({ type: 'tool', tool: 'files' });
+  await page.until(visible('.files-row'), 'the files of Workstation');
+  await page.until(`!!document.querySelector('${controls} [aria-label=Search]')?.getClientRects().length`, 'search over a computer\'s files');
+  assert.equal(await page.eval(`document.querySelector('${controls} [aria-label=Filter]').hasAttribute('data-filtered')`), true);
+  assert.equal(await page.eval(`!!document.querySelector('.terminal-portrait-home .terminal-portrait-controls [aria-label=Settings]')`), false);
+  assert.deepEqual(page.errors, []);
+});
+
+// The AI tool's record is folded each time the tool is shown; its heading opens and folds it.
+test('the AI record opens and folds by its heading, folded again on every visit', { timeout: 60000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await loadTerminalTool('en');
+  await page.until(`!!window.controllerShell`, 'workspace');
+  const openTool = (tool) => page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: '${tool}' }))`);
+  const record = '[data-tool-area=ai] [data-section=record]';
+  const state = () => page.eval(`[document.querySelector('${record} .heading-toggle').getAttribute('aria-expanded'), document.querySelector('${record} .audit-body').hidden].join()`);
+  await openTool('ai');
+  await page.until(visible(record + ' .heading-toggle'), 'the record heading');
+  assert.equal(await state(), 'false,true');
+  await activate(page, record + ' .heading-toggle');
+  assert.equal(await state(), 'true,false');
+  await activate(page, record + ' .heading-toggle');
+  assert.equal(await state(), 'false,true');
+  await activate(page, record + ' .heading-toggle');
+  await openTool('terminal');
+  await openTool('ai');
+  await page.until(visible(record + ' .heading-toggle'), 'the record heading again');
+  assert.equal(await state(), 'false,true');
   assert.deepEqual(page.errors, []);
 });
 

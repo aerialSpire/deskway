@@ -12,7 +12,7 @@ import { desktopPlace } from './place.js';
 import { canOpenWindows, openWindow } from '../../windows.js';
 import { setView, singleView } from '../view-frame.js';
 
-export function desktopTool({ source, area, root, go, changed, problem: linkProblem, isPortrait, shot, dropFiles }) {
+export function desktopTool({ source, area, root, go, changed, problem: linkProblem, shot, dropFiles }) {
   // All computers' screens are several cards; one computer's desktop is one (view-frame.js).
   const wall = setView('screen-wall');
   const single = singleView(), slot = single.card;
@@ -97,10 +97,10 @@ export function desktopTool({ source, area, root, go, changed, problem: linkProb
     },
     refresh,
     middle: () => (live() ? [live().toolbar.middle] : []),
-    actions: () => (live() ? live().toolbar.placed(isPortrait()).filter(Boolean) : []),
+    actions: () => (live() ? live().toolbar.placed().filter(Boolean) : []),
     // The computer is named with its mark; the bar adds how it is reached (workspace/portrait-bar.js).
-    portrait: () => shown ? { title: device(shown)?.name ?? '', sub: toolName('desktop'), named: true,
-      menu: live() ? (item) => live().toolbar.portraitItems(item) : null }
+    // One computer's screen keeps the lower right for itself: no filter over it. Its actions are in its strip.
+    portrait: () => shown ? { title: device(shown)?.name ?? '', sub: toolName('desktop'), named: true, controls: false }
       : { title: toolName('desktop'), sub: t('terminal.allComputers') },
     more: () => {
       live()?.toolbar.nameShot();

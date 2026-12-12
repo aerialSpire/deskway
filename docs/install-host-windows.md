@@ -150,7 +150,7 @@ tabs when released.
 | **Keep this computer awake** | Requests that Windows prevent idle sleep while Deskway Host runs. The display may still turn off |
 | **Lock when disconnected** | Locks Windows when a remote desktop session ends |
 | **Privacy mode** | Off by default. Covers every local display while a person is connected to Screen, Terminal, or Files. The controller can keep using them. AI-only sessions do not trigger the cover |
-| **Sign out** | Stops this computer using the account. Signing in again with the same account brings it back as it was. Choose **Remove from account** from the computer's menu to take it off the account |
+| **Sign out** | Stops this computer using the account. Signing in again with the same account brings it back as it was. To take it off the account, open its page from **My devices** and choose **Remove from account** from its menu |
 
 On battery below 15%, Deskway releases the setting's keep-awake request. It requests keep-awake
 again on external power or at 15% or higher. Active sessions keep their own requests. On Modern
@@ -213,5 +213,5 @@ allow connections to the trial host.
 | **Can't reach the server** | The server address is right and opens in a browser on this computer |
 | Sign-in fails with a wrong password | Use the password chosen when setting up or recovering the account |
 | **Sign in again on this computer** | Sign in locally with the current account password |
-| The account can't add more computers | Each account can have up to 10 computers. Remove an unused computer from its menu |
+| The account can't add more computers | Each account can have up to 10 computers. In **My devices**, open an unused computer's page and remove it from its menu |
 | The browser shows "This computer needs an update" | Update Deskway Host to the server's version |

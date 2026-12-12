@@ -26,7 +26,7 @@ export class RemoteDesktop {
     this.stack = h('div', { class: 'stack' });
     this.desktopStage = h('div', { class: 'desktop-surface' });
     this.stage = h('div', { class: 'stage', tabindex: '0', 'data-typing-target': true, 'aria-label': t('session.screen') }, this.desktopStage, this.stack);
-    this.toolbar = new DesktopBar({ root, stage: this.stage, changed, moveOut, shot });
+    this.toolbar = new DesktopBar({ root, stage: this.stage, changed, moveOut, shot, layered });
     this.osk = new OnscreenKeyboard({ stage: this.stage, stack: this.stack, root: () => this.el, deviceId: this.device.id,
       mac: () => this.device.os === 'macos', keyboard: () => this.keyboard, content: () => this.desktop, blocked: () => this.blocked,
       ready: () => this.ready, layout: () => this.layout(), note: (text) => this.note(text), transfers: () => undefined });
@@ -215,6 +215,8 @@ export class RemoteDesktop {
 
   layout() {
     if (!this.shown) return;
+    // The strip or the workspace's bar, as the layout now is (the layer has no bar to ask for them).
+    this.toolbar.placed();
     this.osk.layout();
     this.desktop.layout();
   }

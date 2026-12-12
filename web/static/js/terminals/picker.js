@@ -14,6 +14,15 @@ export function labelComputerTag(tag, computer) {
   tag.replaceChildren(svg(computerIcon(computer)), h('bdi', {}, name));
 }
 
+// The choice of all computers or one, the same entries in every menu that offers it: each computer with its mark and
+// how it is reached.
+export const allComputersItem = (item, checked, run) => item(t('terminal.allComputers'), run, { leading: svg(computerIcon()), checked });
+export function computerItem(item, computer, checked, run) {
+  return item(computer.name, run, { leading: svg(computerIcon(computer)), checked,
+    hint: statusMark(computer.status, computer) ?? latency(computer.status)
+      ?? h('small', { class: 'menu-hint' }, computerState(computer.status, computer)) });
+}
+
 export function computerPicker({ source, scope, focused, choose, select, canOpen, start, lastShown }) {
   const name = h('span', { class: 'tip-text' });
   const glyph = h('span', { class: 'shell-picker-icon' });
@@ -29,17 +38,13 @@ export function computerPicker({ source, scope, focused, choose, select, canOpen
     const current = scope();
     const all = t('terminal.allComputers');
     const rows = source.rows;
-    return [filter, matches(all) ? item(all, () => choose(null), { leading: svg(computerIcon()), checked: current == null }) : null,
+    return [filter, matches(all) ? allComputersItem(item, current == null, () => choose(null)) : null,
       ...computers.flatMap((computer) => {
         const own = rows.filter((row) => row.computer === computer.id).map((row) => ({
           row, title: terminalTitle(row),
         })).filter(({ row, title }) => matches(computer.name) || matches(title) || matches(terminalNumber(row)));
         if (!own.length && !matches(computer.name)) return [];
-        const header = item(computer.name, () => choose(computer.id), {
-          leading: svg(computerIcon(computer)), checked: current === computer.id,
-          hint: statusMark(computer.status, computer) ?? latency(computer.status)
-            ?? h('small', { class: 'menu-hint' }, computerState(computer.status, computer)),
-        });
+        const header = computerItem(item, computer, current === computer.id, () => choose(computer.id));
         header.classList.add('shell-picker-computer');
         const terminals = own.map(({ row, title }) => {
           const icon = terminalAppIcon();

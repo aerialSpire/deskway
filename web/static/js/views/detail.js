@@ -1,5 +1,5 @@
 // A computer's page: its name with the way back and its ⋯, its status, and its picture (or its
-// displays, where they sit), followed by the available actions and vitals.
+// displays, where they sit), followed by the available actions, vitals, and AI: the permissions and the record.
 import { $app } from '../page-roots.js';
 import { h } from '../dom.js';
 import { loading, notice as statusNotice } from '../ui/controls.js';
@@ -14,8 +14,12 @@ import { workspaceActions } from './offer-message.js';
 import { chosenDisplay, rememberDisplay, orderedDisplays } from './session/displays.js';
 import { CAPS } from '../proto.js';
 import { vitalsBars } from './vitals.js';
+import { aiCard } from './ai-control.js';
+import { aiRecord } from '../workspace/ai/record.js';
 
 const previews = new WeakMap();
+// The page's AI record, kept across its redraws: what is open and loaded stays.
+const records = new WeakMap();
 const openDesktop = ({ id }) => openWorkspace({ type: 'open', tool: 'desktop', computer: id });
 
 export function renderDetail() {
@@ -32,7 +36,7 @@ export function renderDetail() {
   const showActions = !needsUpdate && available && d.caps?.includes(CAPS.WORKSPACE);
   const open = (tool) => () => openWorkspace({ type: 'open', tool, computer: d.id });
   const above = [
-    ...pageHead(accountMenu(), d.name, { back: true, beside: hereTag(d), end: computerMenu(d).el, sub: statusLine(d) }),
+    ...pageHead(accountMenu(), d.name, { back: true, beside: hereTag(d), end: computerMenu(d, { removable: true }).el, sub: statusLine(d) }),
     needsUpdate ? computerUpdateNote(d.name) : null,
     state.socketDown ? staleNote('detail.stale') : null,
   ].filter(Boolean);
@@ -45,6 +49,8 @@ export function renderDetail() {
       : null,
     vitalsBars(d, { detail: true }),
   ].filter(Boolean);
+  const record = recordFor(preview.parentElement, d);
+  below.push(aiCard(d, record.el));
   let page = preview.parentElement;
   if (page) {
     // Keep the preview attached so its images, hover and focus survive the redraw.
@@ -57,6 +63,17 @@ export function renderDetail() {
     $app.replaceChildren(page);
   }
   previews.set(page, cached);
+  records.set(page, record);
+  record.refresh();
+}
+
+function recordFor(page, d) {
+  const kept = page && records.get(page);
+  if (kept?.computer === d.id) return kept;
+  const record = aiRecord({ devices: () => [device()].filter(Boolean) });
+  record.computer = d.id;
+  record.show();
+  return record;
 }
 
 function previewFor(d, previous) {

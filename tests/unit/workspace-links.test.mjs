@@ -7,7 +7,7 @@ import { TerminalStream } from '../../web/static/js/session/terminal-stream.js';
 import { WorkspaceChannel } from '../../web/static/js/session/workspace-channel.js';
 import { connections } from '../../web/static/js/session/connections.js';
 import { WorkspaceLink } from '../../web/static/js/session/workspace-link.js';
-import { pathHealth, pathProgress, TIMING, workspaceStatus } from '../../web/static/js/session/workspace-state.js';
+import { pathHealth, pathProgress, sameStatus, TIMING, workspaceStatus } from '../../web/static/js/session/workspace-state.js';
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.document = { getElementById: () => null, addEventListener() {}, removeEventListener() {} };
 const { Computers, keptComputers } = await import('../../web/static/js/terminals/computers.js');
@@ -64,11 +64,19 @@ test('workspace status classifies every end reason and each presentation state',
     [{ device: { online: true, version: PROTOCOL_VERSION - 1 } }, { state: 'blocked', reason: 'old' }],
     [{ device: { online: true, key_status: 'sign_in_again' } }, { state: 'blocked', reason: 'auth' }],
     [{ connection: 'active', access: {}, health: { stale: true, rtt: 12, bars: 4 } }, { state: 'ready', stale: true }],
+    // Kept connected is said with the link ready, and only then.
+    [{ connection: 'active', access: {}, kept: true }, { state: 'ready', kept: true }],
+    [{ connection: 'connecting', kept: true }, { state: 'connecting' }],
   ]) {
     const status = workspaceStatus({ device: pc('state'), running: true, ...input });
     assert.deepEqual(status, want);
     assert.equal(Object.isFrozen(status), true);
   }
+});
+
+test('a change of the kept choice is a change of status', () => {
+  assert.equal(sameStatus({ state: 'ready', rtt: 12 }, { state: 'ready', rtt: 12, kept: true }), false);
+  assert.equal(sameStatus({ state: 'ready', kept: true }, { state: 'ready', kept: true }), true);
 });
 
 test('path health uses both receive counters, quiet latency and per-bound hysteresis', () => {

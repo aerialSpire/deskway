@@ -27,17 +27,20 @@ export function dropdown(key, button, items, {
   const menu = h('div', { class: classes.filter(Boolean).join(' '),
     role: 'menu', hidden: true, popover: topLayer ? 'manual' : null });
   const wrap = button ? h('div', { class: 'dropdown' }, button, menu) : menu;
-  const entry = (label, run, { danger = false, disabled = false, checked = null, pressed = null, lang = null, hint, leading } = {}) => h('button', {
+  // `why`: an item not available now still answers a press, with what it says (the reason), instead of nothing.
+  const entry = (label, run, { danger = false, disabled = false, why, checked = null, pressed = null, lang = null, hint, leading } = {}) => h('button', {
     class: danger ? 'menu-item danger' : 'menu-item',
     type: 'button',
     role: pressed !== null ? 'menuitemcheckbox' : checked === null ? 'menuitem' : 'menuitemradio',
     'data-keyboard-focus': keyboard,
     'aria-checked': (pressed ?? checked) === null ? null : String(pressed ?? checked),
     lang,
-    disabled,
+    disabled: disabled && !why,
+    'aria-disabled': disabled && why ? 'true' : null,
     onclick: () => {
       close();
-      run();
+      if (disabled) why();
+      else run();
     },
   }, leading, h('span', {}, label), (pressed ?? checked) ? svg(ICONS.check) : null, hint);
 

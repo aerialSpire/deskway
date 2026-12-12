@@ -1,6 +1,6 @@
-import { h } from '../dom.js';
+import { h, svg } from '../dom.js';
 import { agoText, t } from '../i18n.js';
-import { spinner } from '../ui/controls.js';
+import { ICONS, spinner } from '../ui/controls.js';
 import { busy, workspaceStatus } from '../session/workspace-state.js';
 import { offerMessage } from './offer-message.js';
 import { setAttr } from '../ui/dom-update.js';
@@ -22,18 +22,26 @@ export const computerState = ({ state, reason, account }, { last_seen } = {}) =>
 export const statusFor = (source, device) => source?.link(device.id)?.status ?? workspaceStatus({ device });
 export const statusSpinner = (label) => h('span', { class: 'link-spinner', title: label, role: 'img', 'aria-label': label }, spinner());
 export const statusMark = (status, device) => busy(status) ? statusSpinner(computerState(status, device)) : null;
+// The state before a computer's words: the spinner while it connects, else its dot, in one box of the spinner's size so
+// the words after it never move as the state changes.
+export const stateMark = (status, device, dot) => h('span', { class: 'state-mark' },
+  statusMark(status, device) ?? h('span', { class: `dot ${dot}`, 'aria-hidden': 'true' }));
 
 export function latencyText({ rtt }) {
   return rtt === undefined ? '' : t(rtt ? 'vitals.ms' : 'vitals.subMs', { rtt });
 }
 
+// A computer kept connected shows the link's mark after its signal, wherever its signal is shown.
+const keptMark = (status) => status.kept ? h('span', { class: 'kept-mark', title: t('workspace.keepConnected'), role: 'img',
+  'aria-label': t('workspace.keepConnected') }, svg(ICONS.link)) : null;
+
 export function latency(status) {
-  if (status.state !== 'ready' || (!status.stale && status.rtt === undefined)) return null;
+  if (status.state !== 'ready' || (!status.stale && status.rtt === undefined && !status.kept)) return null;
+  const signal = !status.stale && status.rtt === undefined ? null : h('span', { class: 'signal', 'aria-hidden': 'true' },
+    Array.from({ length: 4 }, (_, i) => h('i', { class: i < status.bars ? 'on' : '' })));
   return h('span', { class: status.bars === 1 ? 'lat warn' : 'lat', title: t(status.stale ? 'status.latencyStale' : 'vitals.latency'),
     ...(status.stale && { role: 'img', 'aria-label': t('status.latencyStale') }) },
-    h('span', { class: 'signal', 'aria-hidden': 'true' },
-      Array.from({ length: 4 }, (_, i) => h('i', { class: i < status.bars ? 'on' : '' }))),
-    latencyText(status));
+    signal, keptMark(status), h('span', { class: 'lat-ms' }, latencyText(status)));
 }
 
 // The way to a computer as one mark of one size, whatever its state, so nothing beside it moves: the signal when ready,
@@ -42,11 +50,13 @@ export function latency(status) {
 export function linkMark() {
   const signal = h('span', { class: 'signal', 'aria-hidden': 'true' }, Array.from({ length: 4 }, () => h('i')));
   const turning = h('span', { class: 'link-spinner', 'aria-hidden': 'true' }, spinner());
-  const el = h('span', { class: 'link-mark', role: 'img' }, signal, turning);
+  const kept = h('span', { class: 'kept-mark', 'aria-hidden': 'true', hidden: true }, svg(ICONS.link));
+  const el = h('span', { class: 'link-mark', role: 'img' }, kept, signal, turning);
   return { el, update(status, computer) {
     const ready = status.state === 'ready';
-    const text = ready ? [status.route && t(`route.${status.route}`), latencyText(status)].filter(Boolean).join(' · ') || t('route.connected')
-      : computerState(status, computer);
+    const text = ready ? [status.route && t(`route.${status.route}`), latencyText(status), status.kept && t('workspace.keepConnected')]
+      .filter(Boolean).join(' · ') || t('route.connected') : computerState(status, computer);
+    kept.hidden = !(ready && status.kept);
     const look = busy(status) ? 'busy' : ['failed', 'blocked', 'locked'].includes(status.state) || (ready && status.bars === 1) ? 'warn'
       : ready && !status.stale ? 'ok' : 'off';
     setAttr(el, 'data-look', look);
@@ -55,14 +65,4 @@ export function linkMark() {
     signal.querySelectorAll('i').forEach((bar, i) => bar.classList.toggle('on', look === 'warn' ? !ready || i < status.bars : look === 'ok' && i < (status.bars ?? 4)));
     return text;
   } };
-}
-
-export function drawLinkStatus(el, device, retry) {
-  const status = device?.status;
-  const text = !status || status.state === 'ready' ? '' : computerState(status, device);
-  if (el.textContent === text && el.dataset.computer === device?.id) return;
-  if (device) el.dataset.computer = device.id;
-  else delete el.dataset.computer;
-  el.replaceChildren(...busy(status ?? {}) ? [spinner()] : [],
-    status?.state === 'failed' && retry ? h('button', { class: 'btn text compact', onclick: retry }, text) : text);
 }

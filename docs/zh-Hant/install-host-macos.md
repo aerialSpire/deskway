@@ -109,7 +109,7 @@ Mac 鎖定後，可在「終端機」或「檔案」輸入目前登入的本機�
 
 如果這台 Mac 正在執行本機服務，先開啟停止對話框。要清除本機伺服器資料並讓 Mac 退出伺服器，勾選「同時刪除本機服務的資料」。預設保留 `~/Library/Application Support/Deskway/local-server/` 中的資料。
 
-在 Host 面板點選「登出」。如果這台 Mac 執行過自己的本機服務，請核准 macOS 移除 Deskway Host 新增的根憑證。然後在瀏覽器中開啟這台 Mac 的 ⋯ 選單，選擇「從帳號中移除」，退出 Deskway Host，再將 `Deskway.app` 從「應用程式」移到垃圾桶。若要一併清除設定，請刪除 `~/Library/Application Support/Deskway`。
+在 Host 面板點選「登出」。如果這台 Mac 執行過自己的本機服務，請核准 macOS 移除 Deskway Host 新增的根憑證。然後在瀏覽器的「我的裝置」中開啟這台 Mac 的頁面，從 ⋯ 選單中選擇「從帳號中移除」，退出 Deskway Host，再將 `Deskway.app` 從「應用程式」移到垃圾桶。若要一併清除設定，請刪除 `~/Library/Application Support/Deskway`。
 
 <a name="building-from-source"></a>
 

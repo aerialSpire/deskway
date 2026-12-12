@@ -12,8 +12,9 @@ export class DesktopBar {
   // `root` is what goes full screen; `changed` asks the workspace to lay the bar out again.
   // `moveOut`, where windows can be opened, moves the desktop to a window of its own. `shot()` → { label, run } or
   // nothing: a screenshot sent to the terminal in sight.
-  constructor({ root, stage, changed, moveOut, shot }) {
-    Object.assign(this, { root, stage, changed, docked: true, isFull: false, panelKind: null, builders: {}, buttons: {} });
+  // `layered`: in the workspace's layer, which has no bar of the workspace for the actions.
+  constructor({ root, stage, changed, moveOut, shot, layered = false }) {
+    Object.assign(this, { root, stage, changed, layered, docked: true, isFull: false, panelKind: null, builders: {}, buttons: {} });
     this.panels = h('div', { class: 'panels' });
     this.full = toolButton({ icon: ICONS.fullScreen, label: t('tb.full'), 'aria-pressed': 'false', onclick: () => this.toggleFullscreen() });
     this.window = moveOut && toolButton({ icon: ICONS.ownWindow, label: t('tb.ownWindow'), onclick: moveOut });
@@ -37,8 +38,9 @@ export class DesktopBar {
     this.input = [buttons.touch, buttons.mouse].filter(Boolean);
     this.hands = [buttons.clipboard, buttons.keyboard];
     this.actions = [picture, ...this.input, buttons.keyboard, buttons.clipboard, buttons.sound, this.full, this.window].filter(Boolean);
+    this.picture = picture;
     this.more = [buttons.pointer, this.shotButton].filter(Boolean);
-    // Portrait: how the hand works the picture at the bottom, the rest under ⋯.
+    // Where the workspace's bar cannot hold them (portrait, the layer): all of them in one strip above the picture.
     this.strip = h('div', { class: 'desktop-strip' });
   }
 
@@ -50,30 +52,29 @@ export class DesktopBar {
     if (target) nameTool(this.shotButton, target.label);
   }
 
-  // The controls the bar shows now: in portrait the strip holds the ones for the hand.
-  placed(portrait) {
-    // On the strip's dark the buttons take the dark's look, the ways of touching as one set of choices.
-    for (const button of this.input) button.classList.toggle('seg', portrait);
-    for (const button of [...this.input, ...this.hands]) button?.classList.toggle('on-dark', portrait);
-    if (portrait) {
-      this.strip.replaceChildren(h('div', { class: 'desktop-strip-set' }, ...this.input), h('div', {}, ...this.hands));
+  // Whether the actions stand in the strip above the picture: in portrait, and in the layer.
+  get stripped() { return this.layered || this.root.dataset.layout === 'portrait'; }
+
+  // The controls the workspace's bar shows now: none when the strip holds them all, at the top where no keyboard covers
+  // them. The ways of touching are one set of choices, then the hands (keyboard, clipboard), then the rest, then the
+  // displays; on the strip's dark every button takes the dark's look.
+  placed() {
+    const stripped = this.stripped, rest = [this.picture, ...this.actions, ...this.more]
+      .filter((button) => button && !this.input.includes(button) && !this.hands.includes(button));
+    this.nameShot();
+    // Placed again only when that changes: a button moved in the document would lose the focus.
+    if (stripped === this.wasStripped) return stripped ? [] : this.actions;
+    this.wasStripped = stripped;
+    for (const button of this.input) button.classList.toggle('seg', stripped);
+    for (const button of [...this.input, ...this.hands, ...rest]) button?.classList.toggle('on-dark', stripped);
+    if (stripped) {
+      this.strip.replaceChildren(h('div', { class: 'desktop-strip-set' }, ...this.input), h('div', {}, ...this.hands),
+        h('div', {}, ...new Set(rest)), this.tabsEl);
       return [];
     }
     this.strip.replaceChildren();
+    this.middle.append(this.tabsEl);
     return this.actions;
-  }
-
-  // What portrait keeps under ⋯: the displays, then the other actions.
-  portraitItems(item) {
-    this.nameShot();
-    const displays = this.displays.choices();
-    return [
-      ...(displays.length > 1 ? displays.map(({ id, name, size, current }) => item(name, () => this.displays.choose(id),
-        { checked: current, hint: h('small', { class: 'menu-hint' }, size) })) : []),
-      ...[...this.actions, ...this.more].filter((button) => button && !this.strip.contains(button) && !button.hidden)
-        .map((button) => item(button.getAttribute('aria-label'), () => button.click(), { disabled: button.disabled,
-          pressed: button.hasAttribute('aria-pressed') ? button.getAttribute('aria-pressed') === 'true' : null })),
-    ];
   }
 
   setRemoteAvailable(ready) {

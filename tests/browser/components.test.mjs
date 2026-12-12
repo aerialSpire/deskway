@@ -184,11 +184,6 @@ test('library menus, dialogs and terminal controls own focus, dismissal and inpu
   await key('Escape', 27);
   assert.equal(await page.eval('document.querySelector("#keyboard-menu").ariaExpanded'), 'false');
 
-  await activate('.toolbar-tab');
-  assert.equal(await page.eval('components.floating.visible'), true);
-  await page.eval('components.floating.hide({ force: true })');
-  assert.equal(await page.eval('components.floating.visible'), false);
-
   const [x, y] = await point('#divider');
   await touch(page, 'touchStart', [[x, y]]);
   await touch(page, 'touchMove', [[x + 36, y]]);

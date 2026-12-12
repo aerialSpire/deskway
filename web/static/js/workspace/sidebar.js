@@ -18,7 +18,7 @@ import { carriesFiles, dropped } from '../session/folder-upload.js';
 // The state at the end of a computer's row: one thing at a time, and the same words everywhere.
 export function rowState(computer) {
   const { status, last_seen } = computer;
-  if (status.state === 'ready') return { node: () => latency(status), text: latencyText(status), key: `ready ${status.bars} ${status.rtt} ${status.stale}` };
+  if (status.state === 'ready') return { node: () => latency(status), text: latencyText(status), key: `ready ${status.bars} ${status.rtt} ${status.stale} ${status.kept}` };
   const text = status.state === 'offline' && last_seen ? agoText(last_seen) : computerState(status, computer);
   return { text, key: `${status.state} ${text}`, off: status.state === 'offline', warn: ['blocked', 'locked', 'failed'].includes(status.state),
     node: () => h('span', { class: 'side-state-text' }, busy(status) ? statusSpinner(text) : null, h('span', {}, text)) };

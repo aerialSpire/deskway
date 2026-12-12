@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { click, keyboardOf } from '../browser-input.mjs';
 import { centre, HOST_TEXTS, LANGS, lit, q, tap, words } from '../e2e/harness.mjs';
-import { launch, assertTypingFocus, visible } from './harness.mjs';
+import { launch, activate, assertTypingFocus, visible } from './harness.mjs';
 import { CAPS, PROTOCOL_VERSION } from '../../web/static/js/proto.js';
 
 const devices = [
@@ -311,6 +311,25 @@ const pointerFaults = `(() => {
   }
   return faults;
 })()`;
+
+// A computer's page gathers what there is of it, AI included: the permissions, the way to connect a client and the
+// record, folded until its heading opens it.
+test("a computer's page has its AI: permissions, a client to connect and the record", { timeout: 60000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await page.metrics(1280, 800);
+  await load({ touch: false });
+  await page.eval(`fixture.showDevices(${lit(devices)})`);
+  const show = () => page.eval(`(async () => { const { state } = await import('/js/state.js'); state.deviceId = ${lit(devices[0].id)}; (await import('/js/views/detail.js')).renderDetail(); })()`);
+  await show();
+  const card = '[data-page=detail] .detail-ai';
+  await page.until(visible(card), 'the AI card');
+  assert.equal(await page.eval(`!!document.querySelector('${card} .list .list-row')`), true, 'the way to connect a client');
+  assert.equal(await page.eval(`document.querySelector('${card} [data-section=record] .heading-toggle').getAttribute('aria-expanded')`), 'false');
+  await activate(page, card + ' .heading-toggle');
+  await show();
+  assert.equal(await page.eval(`document.querySelector('${card} .heading-toggle').getAttribute('aria-expanded')`), 'true', 'open across redraws');
+  assert.deepEqual(page.errors, []);
+});
 
 test('every control shows the pointer of what it does', { timeout: 60000 }, async (t) => {
   const { page, load, loadTerminalTool } = await launch(t);

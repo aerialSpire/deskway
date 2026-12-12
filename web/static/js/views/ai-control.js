@@ -1,18 +1,34 @@
-// The two AI permissions of one computer (the workspace's AI tool).
+// The two AI permissions of one computer: in the workspace's AI tool, and with what AI does there on the computer's
+// own page (aiCard).
 import { h, svg } from '../dom.js';
 import { t } from '../i18n.js';
 import { signedOut } from '../net.js';
 import { AiSignInRequired, setAi } from '../ai-grants.js';
 import { dialog, gotIt } from '../views/page-dialogs.js';
-import { aiSupported } from './common.js';
+import { aiSessions, aiSupported, aiUsing } from './common.js';
+import { allAiNames } from '../ui/ai-names.js';
 import { computerIcon, settingRow } from '../ui/controls.js';
+import { addAiClientRow } from './ai-client.js';
+
+// Stopped at the computer: said beside its name, so the card keeps its size.
+const stoppedTag = (d) => d.ai?.state === 'stopped' && aiSupported(d) ? h('span', { class: 'tag warn' }, t('devices.aiStopped')) : null;
+const permissions = (d) => aiSupported(d) ? aiSettings(d) : note(t('devices.aiOld'));
 
 export function aiControl(d) {
   return h('section', { class: 'ai-control', 'aria-label': d.name, 'data-computer': d.id },
-    // Stopped at the computer: said beside its name, so the card keeps its size.
-    h('h4', {}, svg(computerIcon(d)), h('bdi', {}, d.name),
-      d.ai?.state === 'stopped' && aiSupported(d) ? h('span', { class: 'tag warn' }, t('devices.aiStopped')) : null),
-    h('div', { class: 'list' }, aiSupported(d) ? aiSettings(d) : note(t('devices.aiOld'))));
+    h('h4', {}, svg(computerIcon(d)), h('bdi', {}, d.name), stoppedTag(d)),
+    h('div', { class: 'list' }, permissions(d)));
+}
+
+// AI on a computer's page: who works there now, the permissions, the way to connect a client, and the record of what
+// AI did there (workspace/ai/record.js, kept by the page).
+export function aiCard(d, record) {
+  const title = t('workspace.ai'), using = aiUsing(d);
+  return h('section', { class: 'vitals-card detail-ai', 'aria-label': title },
+    h('div', { class: 'detail-ai-head' }, h('h2', {}, title), stoppedTag(d),
+      using ? h('span', { class: 'detail-ai-now', title: allAiNames(aiSessions(d)) }, h('span', { class: 'dot accent', 'aria-hidden': 'true' }), using) : null),
+    h('div', { class: 'list' }, permissions(d), addAiClientRow('aiControl.addSub')),
+    record);
 }
 
 // A line about the permissions, in the place of a setting.

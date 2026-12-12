@@ -8,12 +8,12 @@ import { TOOLS } from './place.js';
 import { toolMenu } from './tool-menu.js';
 import { toolIcon, toolName } from './tools.js';
 
-export function workspaceLead({ home, select }) {
+export function workspaceLead({ home, select, settings, layout }) {
   const alert = h('span', { class: 'dot warn', 'aria-hidden': 'true', hidden: true });
   const buttons = new Map(TOOLS.map((tool) => [tool, h('button', { type: 'button', 'data-tool': tool,
     onclick: () => select(tool) }, toolIcon(tool), tool === 'ai' && alert)]));
   const brand = h('button', { class: 'shell-brand', type: 'button', onclick: home }, appMark('controller'), h('span', {}, 'Deskway'));
-  const menu = toolMenu({ select });
+  const menu = toolMenu({ key: 'lead-tools', select, settings, layout });
   const el = h('div', { class: 'workspace-lead' }, brand, h('div', { class: 'tool-switch', role: 'group' }, ...buttons.values()),
     h('div', { class: 'lead-tools' }, menu.el));
   return { el, update({ tool = null, waiting = false } = {}) {

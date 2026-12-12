@@ -908,9 +908,6 @@ html:has(.shell-view) { color-scheme: light; }
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
 
-.terminal-portrait-menu .menu-item { min-height: var(--h-control); overflow-wrap: anywhere; }
-.terminal-portrait-menu > .stepper { padding: var(--s1) var(--s3); justify-content: space-between; }
-.terminal-portrait-menu > .stepper .btn { --btn-h: var(--h-control); }
 
 .terminal-portrait-tiles {
   display: grid; flex: 1; align-content: start; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4) var(--s3);

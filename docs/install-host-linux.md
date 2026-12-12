@@ -181,7 +181,7 @@ ends the commands and programs AI clients started on this computer.
 
 ## Uninstalling
 
-Open the Linux computer's page and choose **Remove from account** from its menu, then disable and remove the service.
+In **My devices**, open the Linux computer's page and choose **Remove from account** from its menu, then disable and remove the service.
 
 ```sh
 sudo systemctl disable --now deskway-host.service

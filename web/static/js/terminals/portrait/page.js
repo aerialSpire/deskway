@@ -1,31 +1,29 @@
-import { drawLinkStatus } from '../../views/computer-status.js';
 import { closeDialogs, dialogOpen } from '../../views/page-dialogs.js';
 import { h, svg } from '../../dom.js';
 import { computerIcon, ICONS } from '../../ui/controls.js';
 import { t } from '../../i18n.js';
 import { iconOf, terminalIconStack, terminalNumber, terminalTitle as titleOf } from '../../ui/terminal/shell/card.js';
 import { groupSections } from '../../ui/terminal/terminal-groups.js';
-import { FloatingBar } from '../../ui/floating-bar.js';
 import { barBack, pageBar } from '../../ui/page-bar.js';
 import { closeDropdown, dropdown, menuSeparator } from '../../ui/menu.js';
 import { button, programIcon } from '../../ui/terminal/portrait/controls.js';
 import { portraitHome } from './home.js';
 import { backStep } from './model.js';
 import { portraitOverview } from '../../ui/terminal/portrait/overview.js';
+import { pageItems } from '../../workspace/tool-menu.js';
+import { portraitMenu } from '../../workspace/portrait-controls.js';
 
 const RECENT_TERMINALS = 4;
 
 // `covered()`: something stands over the terminals (another tool, the layer, the settings), so the keyboard is not theirs.
-export function portraitPages({ root, source, files, getWorkspace, input, isPortrait, covered, layoutSwitch, folded, save, close, rowActions, rename, tools, signal }) {
+export function portraitPages({ root, source, files, getWorkspace, input, isPortrait, covered, pageReach, tell, barChanged, folded, save, close, rowActions, rename, tools, signal }) {
   let page = 'home';
   let focused, row, recent = [];
   let trimScheduled = false;
   const groupOf = (row) => source.groups.find(({ id }) => id === row?.group);
   const computerOf = (row) => source.computers.find(({ id }) => id === row?.computer);
   const hasMenu = () => root.querySelector('.menu:not([hidden])');
-  const settings = () => getWorkspace().showSettings();
-  const home = portraitHome({ source, folded, save, back, settings, layoutSwitch, select, start, rowActions, rename,
-    tools });
+  const home = portraitHome({ source, folded, save, back, select, start, rowActions, rename, tools });
   const overview = portraitOverview({ source, back, select, pictures: (id) => getWorkspace().picture(id) });
   const identity = h('button', { class: 'btn text terminal-portrait-identity', type: 'button', 'data-keyboard-focus': true,
     'aria-label': t('terminal.portrait.overview'), onclick: () => {
@@ -34,15 +32,15 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
       getWorkspace().render();
       refresh();
     } });
-  const menuOptions = { floating: 'top-layer', className: 'menu-scroll terminal-portrait-menu', keyboard: true };
+  const menuOptions = portraitMenu;
   const actionButton = button(ICONS.more, t('terminal.portrait.actions'));
   const menu = dropdown('portrait-terminal', actionButton, (item) => [
     ...rowActions.view(row, item),
-    item(t('terminal.search'), () => { bar.hide(); focused.touch.openSearch(); }, { disabled: !focused?.touch?.canSearch }),
+    item(t('terminal.search'), () => focused.touch.openSearch(), { disabled: !focused?.touch?.canSearch,
+      why: focused?.touch?.fullScreenProgram ? () => tell(t('terminal.searchUnavailable')) : undefined }),
     focused?.touch?.fontStepper(), item(t('terminal.rename_pane'), () => rename(row), { disabled: !row || row.away }),
-    menuSeparator(), item(layoutSwitch.title, () => layoutSwitch.click()),
     item(t('terminal.putBack'), () => choose(focused), { disabled: !focused }),
-    rowActions.end(row, item),
+    rowActions.end(row, item), menuSeparator(), ...pageItems(item, pageReach),
   ], menuOptions);
   const icons = terminalIconStack({ max: RECENT_TERMINALS });
   const switchLabel = t('terminal.portrait.switchTerminal');
@@ -57,18 +55,16 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
         leading: svg(ICONS.plus), disabled: !row || computerOf(row)?.status.state !== 'ready',
       })),
   ], { ...menuOptions, className: menuOptions.className + ' terminal-portrait-switch-menu' });
-  const linkStatus = h('span', { class: 'tool-link-status', role: 'status' });
-  const header = pageBar({ class: 'terminal-portrait-title', leading: barBack(back), title: identity, trailing: [linkStatus, switcher.el, menu.el] });
-  const bar = new FloatingBar({ el: header, panelOpen: () => !!hasMenu() });
-  for (const dropdown of [menu, switcher]) dropdown.el.querySelector('[role="menu"]').addEventListener('beforetoggle', (event) => {
-    if (event.newState === 'closed') bar.hideSoon(1500);
+  // Where the link of the terminal's computer shows (workspace/connection.js places it).
+  const slot = h('span', { class: 'connection-slot' });
+  const header = pageBar({ class: 'terminal-portrait-title', leading: barBack(back), title: identity, trailing: [slot, switcher.el, menu.el] });
+  // The bar stays over the terminal, never sliding away: the terminal starts below it (--terminal-bar-bottom).
+  const barSize = new ResizeObserver(() => {
+    if (!header.hidden) root.style.setProperty('--terminal-bar-bottom', `${header.getBoundingClientRect().bottom - root.getBoundingClientRect().top}px`);
   });
-  root.append(home.el, overview.el, header, bar.tab);
-  signal.addEventListener('abort', () => { bar.destroy(); home.destroy(); }, { once: true });
-  root.querySelector('#pane-area').addEventListener('pointerdown', (e) => {
-    if (page === 'terminal' && !hasMenu() && !header.contains(document.activeElement) &&
-        !e.target.closest('button, input, .compose-box')) bar.hide();
-  }, { signal });
+  barSize.observe(header);
+  root.append(home.el, overview.el, header);
+  signal.addEventListener('abort', () => { barSize.disconnect(); home.destroy(); }, { once: true });
 
   function switchRows() {
     if (!row) return [];
@@ -92,11 +88,9 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
     overview.el.hidden = view !== 'overview';
     if (view === 'overview') overview.refresh();
     const terminal = view === 'terminal';
-    const entered = terminal && header.hidden;
-    header.hidden = bar.tab.hidden = !terminal;
+    header.hidden = !terminal;
     if (terminal) {
       const host = computerOf(row);
-      drawLinkStatus(linkStatus, host, () => source.link(host.id).retry());
       const group = groupOf(row);
       identity.replaceChildren(programIcon(row), h('span', {},
         h('bdi', { class: 'tip-text' }, titleOf(row)),
@@ -106,10 +100,10 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
       icons.update(rows.map((entry) => iconOf(entry)));
       switcher.refresh();
       menu.refresh();
-      if (entered) bar.show();
     } else switcher.close();
     const active = !covered() && (!portrait || terminal);
     input.focus(focused, { active });
+    barChanged();
   }
 
   function select(next) {
@@ -158,7 +152,7 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
     const menu = hasMenu() || (portrait && local?.interaction?.menu);
     switch (backStep({ menu, keyboard: input.keyboardOpen, files: files.openPanel,
       page: portrait ? page : 'home', searching: portrait && home.searching })) {
-      case 'menu': closeDropdown(); local?.interaction?.closeMenu(); bar.hideSoon(1500); break;
+      case 'menu': closeDropdown(); local?.interaction?.closeMenu(); break;
       case 'keyboard': input.closeKeyboard(); break;
       case 'files': files.hide(); refresh(); break;
       case 'overview': page = 'terminal'; getWorkspace().render(); refresh(); break;
@@ -169,7 +163,7 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
     return true;
   }
 
-  header.hidden = bar.tab.hidden = true;
+  header.hidden = true;
   return { back, refresh, choose, opening,
     findTerminal() {
       closeDropdown();
@@ -178,6 +172,13 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
       getWorkspace().render();
       refresh();
       home.openSearch();
+    },
+    // The bar in sight and the computer it is about: the terminal's, the overview's, or none on the list.
+    get bar() {
+      if (!isPortrait()) return null;
+      if (page === 'terminal') return { slot, computer: row?.computer };
+      if (page === 'overview') return { slot: overview.slot, computer: overview.computer };
+      return null;
     },
     paneTree: (tree, focus) => !isPortrait() ? tree : page === 'terminal' ? focus : undefined,
     focus(selection) {

@@ -7,9 +7,10 @@ import { agoText, t } from '../i18n.js';
 import { state, navigate } from '../state.js';
 import { allAiNames } from '../ui/ai-names.js';
 import { aiSessions, aiUsing, bindComputerStatus, holderText, staleNote, thumbFor, thumbPlaceholder, pageHead, hereTag } from './common.js';
-import { computerState, latency, statusFor, statusMark } from './computer-status.js';
-import { openWorkspace } from '../workspace/open.js';
+import { computerState, latency, stateMark, statusFor } from './computer-status.js';
+import { cardTool, openSettings, openWorkspace } from '../workspace/open.js';
 import { workspaceLead } from '../workspace/lead.js';
+import { toolName } from '../workspace/tools.js';
 import { pageComputers } from '../terminals/computers.js';
 import { terminalStatus } from '../ui/terminal/terminal-groups.js';
 import { iconOf, terminalAppIcon, terminalTitle } from '../ui/terminal/shell/card.js';
@@ -33,14 +34,15 @@ export function renderList() {
 
 // Pressing a tool goes where it was left.
 function lead() {
-  const lead = workspaceLead({ home: () => {}, select: (tool) => openWorkspace({ type: 'tool', tool }) });
+  const lead = workspaceLead({ home: () => {}, select: (tool) => openWorkspace({ type: 'tool', tool }), settings: () => void openSettings() });
   lead.update({ waiting: !!pageComputers?.rows.some((row) => !row.away && terminalStatus(row) === 'waiting') });
   return lead;
 }
 
 // A computer's card has one size and every line its place, whatever the computer is doing: text that does not fit
-// ends in an ellipsis, and what is special about it is one line on the picture. The picture opens the desktop, the
-// icons their tool, anywhere else its details (the name is that button, stretched over the card).
+// ends in an ellipsis, and what is special about it is one line on the picture. The picture opens the tool last gone to
+// on a computer (the desktop until one was: cardTool), the icons their tool, anywhere else its details (the name is that
+// button, stretched over the card).
 function card(d) {
   const menu = computerMenu(d);
   const placeholder = thumbPlaceholder(d);
@@ -48,9 +50,9 @@ function card(d) {
   const tool = (icon, label, view) => iconButton(icon, { size: 'compact', class: 'card-tool', title: t(label),
     'aria-label': `${t(label)}: ${d.name}`, disabled: !d.online, onclick: () => open(view) });
   const picture = h('div', { class: placeholder ? 'thumb offline' : 'thumb' }, thumbFor(d, placeholder), placeholder ? null : pictureLine(d),
-    d.online && !placeholder ? h('button', { class: 'card-picture', type: 'button', 'aria-label': `${t('terminal.desktop')}: ${d.name}`,
+    d.online && !placeholder ? h('button', { class: 'card-picture', type: 'button', 'aria-label': `${toolName(cardTool())}: ${d.name}`,
       title: allAiNames(aiSessions(d)) || null,
-      onclick: () => open('desktop') }) : null, alertIcon(d, open));
+      onclick: () => open(cardTool()) }) : null, alertIcon(d, open));
   const name = h('button', { class: 'card-open', onclick: () => navigate('detail', d.id) }, d.name);
   const el = h('div', { class: 'card' }, picture,
     h('div', { class: 'card-body' },
@@ -89,8 +91,9 @@ function cardStatus(d, onLabel) {
     const since = !d.online && d.last_seen ? h('span', {}, ` ${agoText(d.last_seen)}`) : null;
     const word = t(d.online ? 'status.online' : 'status.offline');
     line.replaceChildren(h('div', { class: 'status' },
-      statusMark(status, d) ?? h('span', { class: `dot ${dot}`, 'aria-hidden': 'true' }),
-      h('span', { class: 'presence' }, roundTrip || since ? h('span', { class: 'presence-word' }, `${word} ·`) : word, since),
+      stateMark(status, d, dot),
+      // The word takes a dot after it only before a reading or a time; the kept mark alone follows it plainly.
+      h('span', { class: 'presence' }, roundTrip?.querySelector('.signal') || since ? h('span', { class: 'presence-word' }, `${word} ·`) : word, since),
       roundTrip,
       d.app ? h('span', { class: 'ver' }, `v${d.app}`) : null));
     onLabel(text);

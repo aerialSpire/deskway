@@ -128,7 +128,7 @@ sudo systemctl start deskway-host.service
 
 ## 解除安裝
 
-開啟 Linux 電腦的頁面，從選單中選擇「從帳號中移除」，再停用並移除服務。
+在「我的裝置」中開啟 Linux 電腦的頁面，從選單中選擇「從帳號中移除」，再停用並移除服務。
 
 ```sh
 sudo systemctl disable --now deskway-host.service

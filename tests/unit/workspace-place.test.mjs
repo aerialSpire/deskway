@@ -38,6 +38,17 @@ test('a saved place is restored, anything else starts fresh', () => {
   for (const saved of [undefined, null, 'x', {}, { ...place, tool: 'settings' }, { ...place, computer: 3 }]) assert.deepEqual(restorePlace(saved), firstPlace());
 });
 
+test("a computer's card opens the computer tool gone to last, the desktop until then", () => {
+  for (const [name, moves, last] of [
+    ['a fresh start', [], 'desktop'],
+    ['a tool chosen', [{ type: 'tool', tool: 'files' }], 'files'],
+    ['a tool opened from outside', [{ type: 'open', tool: 'terminal', computer: 'a', at: 3 }], 'terminal'],
+    ['AI is not a computer tool', [{ type: 'tool', tool: 'files' }, { type: 'tool', tool: 'ai' }], 'files'],
+    ['staying in a tool is no choice', [{ type: 'at', tool: 'files', computer: 'a', at: ['C:'] }], 'desktop'],
+  ]) assert.equal(walk(...moves).last, last, name);
+  assert.equal(restorePlace({ ...walk(), last: 'ai' }).last, 'desktop', 'an unknown tool saved starts with the desktop');
+});
+
 test('a place already remembered changes nothing', () => {
   const place = movePlace(firstPlace(), { type: 'at', tool: 'files', computer: 'a', at: ['C:', 'Users'] });
   assert.equal(movePlace(place, { type: 'at', tool: 'files', computer: 'a', at: ['C:', 'Users'] }), place);

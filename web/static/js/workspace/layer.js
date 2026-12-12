@@ -7,7 +7,7 @@
 // the page bar, with the way back in place of the icon and close.
 //
 // Public surface: workspaceLayer({ root, signal, changed }) → { open(view), close(), describe({ name, place }), layout(),
-// get view }. A view: { kind, icon, name, place, content, goTo, closed?, holds?, escapes?, resized?, focus? }; opened, the
+// get view, slot }. A view: { kind, icon, name, place, computer, content, goTo, closed?, holds?, escapes?, resized?, focus? }; opened, the
 // keyboard is in it: its own focus(), or the layer.
 import { h, svg } from '../dom.js';
 import { iconButton, ICONS } from '../ui/controls.js';
@@ -23,7 +23,7 @@ import { dragged, filled, kept, placed } from './layer-geometry.js';
 const EDGES = ['n', 'e', 's', 'w', 'ne', 'nw', 'se', 'sw'];
 const sizeKey = (kind) => `deskway.layer.${kind}`;
 // What stands outside the layer yet belongs to it: its menus, questions and tips.
-const OWN = '.menu, .dialog, [popover], .tip-card, .text-tip';
+const OWN = '.menu, .dialog, [popover], .tip-card, .text-tip, .connection-panel';
 
 // `changed()` follows its opening and closing.
 export function workspaceLayer({ root, signal, changed }) {
@@ -33,7 +33,9 @@ export function workspaceLayer({ root, signal, changed }) {
   const close = iconButton(ICONS.close, { size: 'compact', 'data-keyboard-focus': true, onclick: () => shut() });
   const back = barBack(() => shut(), { class: 'title-back layer-back' });
   const title = h('span', { class: 'layer-title' }, name, place);
-  const bar = h('header', { class: 'layer-bar' }, back, icon, title, goTo, close);
+  // In portrait, where the link of the computer shown stands (the workspace places its connection button).
+  const slot = h('span', { class: 'connection-slot' });
+  const bar = h('header', { class: 'layer-bar' }, back, icon, title, slot, goTo, close);
   const body = h('div', { class: 'layer-body' });
   const edges = EDGES.map((edge) => h('div', { class: 'layer-edge', 'data-edge': edge, 'aria-hidden': 'true' }));
   // It takes the focus itself, so a press on its bar keeps the keyboard in it.
@@ -150,6 +152,7 @@ export function workspaceLayer({ root, signal, changed }) {
 
   return {
     get view() { return view; },
+    slot,
     open(next) {
       const focus = view ? returnTo : document.activeElement;
       shut({ focus: false });

@@ -39,6 +39,7 @@ export class WorkspaceLink {
     this.kept = kept;
     if (kept) this.start();
     this.armIdle();
+    this.publish();
   }
 
   use() {
@@ -111,7 +112,7 @@ export class WorkspaceLink {
   readStatus() {
     return workspaceStatus({ device: this.device, running: this.running, connection: this.connection?.state,
       end: this.endReason, access: this.channel?.access ?? (!supportsWorkspace(this.device) && this.channel?.caps ? {} : null),
-      retrying: this.timer != null || (!this.endReason && this.attempt > 0 && !this.connection?.established), health: this.health });
+      retrying: this.timer != null || (!this.endReason && this.attempt > 0 && !this.connection?.established), health: this.health, kept: !!this.kept });
   }
 
   publish() {

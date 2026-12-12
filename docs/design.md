@@ -108,7 +108,7 @@ strip's document with a transfer flag.
 | Native choice dialog | `choice-dialog.js` |
 | Stepper, password field, Compose field | `stepper.js`, `password-field.js`, `compose-box.js` |
 | Focus, pointer appearance and DOM updates | `focus.js`, `app-feel.js`, `dom-update.js` |
-| Floating bar and draggable panel, split divider and horizontal scrolling | `floating-bar.js`, `floating.js`, `split-divider.js`, `scroll-sideways.js` |
+| Draggable panel, split divider and horizontal scrolling | `floating.js`, `split-divider.js`, `scroll-sideways.js` |
 | Note and progress card | `progress.js` |
 | Shell window, tabs, panes, zoom dock and divider layout | `terminal/shell/view.js`, `terminal/shell/workspace.js`, `terminal/shell/tabs.js`, `terminal/shell/pane.js`, `terminal/shell/zoom.js`, `terminal/shell/pane-layout.js` |
 | Terminal cards, group headings, sidebar, tab previews and settings | `terminal/shell/card.js`, `terminal/terminal-groups.js`, `terminal/shell/sidebar.js`, `terminal/shell/tab-preview.js`, `terminal/shell/settings-view.js` |
@@ -288,25 +288,19 @@ link. Buttons use caption size and page names use small size. Controls beside a 
 follow its name in the title bar and move to the end of its status line when space runs out.
 The heading remains available to assistive technology. As space runs out,
 Language, Appearance and QR move into the account menu in that order. Then the page name,
-account name, Deskway wordmark and Terminal label give way. The account's person icon also
-appears in a regular tab when its name has no room.
+Deskway wordmark and Terminal label give way. The account is a person icon like the bar's other buttons; its name heads
+its menu.
 
-The remote title shows the computer and any AI client beside it. In landscape a hairline separates
-them from the connection label. The landscape layout has one row.
-Portrait puts the session controls in a second row. The layout switch just before Full screen
-changes the window's saved choice. The toolbar folds latency first, then picture mode, Sound,
-Screen, touch and pointer actions, Keyboard, Clipboard and Full screen. After the AI tag and
-connection are shortened, Disconnect, the view picker and the layout switch can move into ⋯.
-The AI tag folds to its dot before the computer name takes an ellipsis, leaving at least four
-characters. A folded Clipboard still marks new content on ⋯. The remote picture and the panels
-begin below the bar.
+A computer's desktop in landscape puts its displays as tabs in the workspace bar's middle and its actions at the end:
+picture mode, touch and mouse, Keyboard, Clipboard, Sound, Full screen and its own window; what has no room goes
+under ⋯. Where the workspace's bar cannot hold them, in portrait and in the layer, one dark strip above the picture
+holds them all, out of the keyboard's way: touch and mouse as one set, Keyboard and Clipboard, the other actions, then the
+displays; it scrolls sideways on a narrow screen. The bars never slide away.
 
-The floating portrait toolbar puts the computer name, connection, picture mode and Disconnect
-on the first row. Picture mode stays there while the name has room for six characters. The
-second row starts with the view picker and stretches its compact tools to fill the width.
-When they run out of room, ⋯ takes Sound, Screen, Lock pointer, Full screen, Clipboard, Mouse,
-Touchpad and Keyboard in that order. Full screen folds first in an installed window or while
-the session is in full screen.
+The computer in use always shows how it is reached, small, by the workspace's one connection button in the bar in sight:
+the title bar in landscape; in portrait the layer's bar, the terminal's or its overview's, or the tool's. Pressing it
+opens the connection's details, or retries a failed link. Pages about all computers have none. Every signal of the
+controller is 7 px high, with its round trip one size below the words beside it.
 
 Ordinary tabs and app windows without the overlay use capsule tabs. A tab shows the focused
 terminal's title and folder. Its close button shows on the current tab and on hover. All four
@@ -334,19 +328,21 @@ gestures, with larger targets on tabs and dividers.
 
 A full page has one kind of bar (`ui/page-bar.js`, `.page-bar`): a button and a title in either order, 56 px high, with more
 controls at its end. Home, activity, the terminal, the overview and files use it. Icons in it and in lists are `.btn.icon.plain`:
-they answer with their colour, the whole size is the target and no block is drawn behind them. A floating bar and its tab are
-never shown together. The way back or × stands at the start, on the left edge of what is listed
+they answer with their colour, the whole size is the target and no block is drawn behind them. No bar slides away: what
+it stands over starts below it. The way back or × stands at the start, on the left edge of what is listed
 below, 8 px before the title, on a computer's page and in every portrait page alike (`titleBack()`).
 
 Sizes follow the pointer in use, never the kind of device or its screen. Where the main pointer is a finger, portrait uses
 44 px controls and a 56 px bar. With a mouse or trackpad it uses the compact ones: 32 px controls, a 40 px bar, smaller titles
 and a lower keyboard bar.
 
-In portrait, computer headings and their foldable groups sit above cards of terminal rows. The
-floating controls open Settings, Search, Filter and Activity. A dot marks waiting activity.
-The terminal fills the page, and its title floats over the emulator. It slides away after the
-same delay as the session toolbar and leaves the shared grey reveal tab. The title opens a
-two-column overview with a page per group and a preview from each open terminal's buffer. The
+In portrait, computer headings and their foldable groups sit above cards of terminal rows. Every tool keeps one capsule at
+the lower right (`workspace/portrait-controls.js`): Search where the page can search (the terminals, a computer's files)
+and Filter, whose conditions are the computer, and for the terminals their state too. One computer's desktop keeps
+that corner for its picture. The settings and the switch to landscape are in the tools menu of every page, never in the
+bar or the corner. The terminal fills the page below its title bar, which stays. The title opens a two-column overview
+on the terminal's computer, with a page for all its groups when it has more than one, a page per group, and a preview
+from each open terminal's buffer. The
 title bar's switcher sits beside the terminal actions. Its outlined capsule stacks up to four
 round program icons. The current terminal sits first and carries the status badge. The menu
 lists terminals on this computer by recent selection, with the rest in home list order. It

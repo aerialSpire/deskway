@@ -61,8 +61,8 @@ test('portrait pages keep their layout on rotation and preserve the live termina
 
   // The four tools are behind one button; AI says when a program waits to be handled.
   await activate(page, '.terminal-portrait-home .tool-menu');
-  await page.until("document.querySelectorAll('.menu:not([hidden]) .menu-item').length === 4", 'the four tools');
-  assert.equal(await page.eval("!!document.querySelector('.menu:not([hidden]) .menu-item:last-child .dot.warn')"), true);
+  await page.until("document.querySelectorAll('.menu:not([hidden]) .menu-item').length === 6", 'the four tools, the layout switch and the settings');
+  assert.equal(await page.eval("!!document.querySelector('.menu:not([hidden]) .menu-item:nth-child(4) .dot.warn')"), true);
   await activate(page, '.terminal-portrait-home .tool-menu');
   await openRow('Build');
   await page.until(visible(view('terminal') + ' .pane.focused .xterm'), 'open terminal');
@@ -73,11 +73,11 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   await page.eval('controllerShell.theme("light")');
   const sizes = 'controllerShell.events.filter(([, event]) => event.t === "resize").length';
   const before = await page.eval(sizes);
-  await page.until('!document.querySelector(".terminal-portrait-title").classList.contains("shown")', 'title bar hides');
-  await capture(page, 'portrait-title-hidden');
-  await activate(page, '.terminal-tool > .toolbar-tab');
-  await page.until(visible('.terminal-portrait-title.shown'), 'title bar returns');
-  assert.equal(await page.eval(sizes), before, 'title visibility does not resize the terminal');
+  // The bar never slides away: it stays over the terminal, which starts below it.
+  await new Promise((resolve) => setTimeout(resolve, 3500));
+  assert.equal(await page.eval(visible('.terminal-portrait-title')), true, 'the bar stays');
+  assert.equal(await page.eval(`document.querySelector('.pane.focused').getBoundingClientRect().top >= document.querySelector('.terminal-portrait-title').getBoundingClientRect().bottom`), true, 'the terminal starts below the bar');
+  assert.equal(await page.eval(sizes), before, 'the bar does not resize the terminal');
 
   await activate(page, '.terminal-portrait-identity');
   await page.until(visible(view('overview') + ' .terminal-portrait-picture pre'), 'overview renders the open buffer');
@@ -89,6 +89,10 @@ test('portrait pages keep their layout on rotation and preserve the live termina
     'the second computer’s overview shows its folder group');
   await activate(page, '.terminal-portrait-overview-footer button.picker');
   assert.equal(await page.clickText('.terminal-portrait-overview-footer .menu-item', 'Workstation'), true);
+  await page.until('Array.from(document.querySelectorAll(".terminal-portrait-page-dot")).map(dot => dot.getAttribute("aria-label")).join() === "All groups,Deskway,Home"',
+    'more than one group: a page with all of them comes first');
+  assert.equal(await page.eval('document.querySelector(".terminal-portrait-page-dot").getAttribute("aria-pressed")'), 'true');
+  assert.equal(await page.eval('document.querySelectorAll(".terminal-portrait-tile").length'), 2, 'every terminal of the computer');
   await capture(page, 'portrait-overview-light');
   await page.eval('controllerShell.theme("dark")');
   await capture(page, 'portrait-overview-dark');
@@ -110,7 +114,6 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   await page.eval('history.back()');
   await page.until('!document.querySelector(".terminal-tool").hasAttribute("data-keyboard-open")', 'Back hides keyboard');
 
-  await activate(page, '.terminal-tool > .toolbar-tab');
   await activate(page, '.terminal-portrait-title [aria-label="Terminal actions"]');
   await page.until(visible('.terminal-portrait-title .menu:not([hidden])'), 'terminal menu');
   await capture(page, 'portrait-terminal-menu');
@@ -122,11 +125,9 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   await capture(page, 'portrait-files');
   await page.eval('history.back()');
   await page.until('!document.querySelector(".workspace-layer:not([hidden])")', 'Back hides files');
-  await activate(page, '.terminal-tool > .toolbar-tab');
   await activate(page, '.terminal-portrait-title [aria-label="Terminal actions"]');
   await page.clickText('.terminal-portrait-title .menu-item', 'Search', { exact: true });
   assert.equal(await page.eval('document.activeElement.matches(".pane .terminal-search input")'), true);
-  assert.equal(await page.eval('document.querySelector(".terminal-portrait-title").classList.contains("shown")'), false);
   await activate(page, '.terminal-search button[aria-label=Close]');
 
   const admissions = await page.eval('controllerShell.admissions');
@@ -144,9 +145,12 @@ test('portrait pages keep their layout on rotation and preserve the live termina
 
   await page.metrics(844, 390, true, 1);
   assert.equal(await page.eval(visible(view('home'))), true);
-  const switchButton = '.terminal-portrait-controls [aria-label="Switch to landscape layout"]';
-  assert.equal(await page.eval(`document.querySelector(${lit(switchButton)}).nextElementSibling.ariaLabel`), 'Settings');
-  await activate(page, switchButton);
+  // The layout switch and the settings are in the tools' menu, out of the bar and the footer.
+  assert.equal(await page.eval('!!document.querySelector(".terminal-portrait-controls [aria-label=Settings], .terminal-portrait-controls [aria-label^=Switch]")'), false);
+  await activate(page, '.terminal-portrait-home .tool-menu');
+  assert.deepEqual(await page.eval('[...document.querySelectorAll(".tool-menu-list:not([hidden]) .menu-item")].slice(-2).map((item) => item.textContent)'),
+    ['Switch to landscape layout', 'Settings']);
+  assert.equal(await page.clickText('.tool-menu-list:not([hidden]) .menu-item', 'Switch to landscape layout'), true);
   await page.until(visible('[data-layout="landscape"]'), 'home switch opens landscape');
   // At this width the sidebar is folded: the bar's picker names the terminals.
   await activate(page, '.shell-computer-picker');
@@ -247,7 +251,6 @@ test('portrait ends the selected terminal after confirmation', { timeout: 45000 
   await page.eval('controllerShell.take("first", 1)');
   await page.clickText('.terminal-portrait-row .list-row', 'Build');
   await page.until(visible('.pane.focused .emulator:not(.unrendered) .xterm'), 'terminal opens on selection');
-  await activate(page, '.terminal-tool > .toolbar-tab');
   await activate(page, '.terminal-portrait-title [aria-label="Terminal actions"]');
   await page.clickText('.terminal-portrait-title .menu-item', 'End terminal');
   assert.equal(await page.eval(visible('#confirm[open] #confirm-action.danger')), true);
@@ -354,7 +357,6 @@ test('the portrait switcher orders terminals by selection and opens a terminal i
       !!item.querySelector('.sidebar-badge')])`);
   const ready = async (name) => {
     await page.until(`document.querySelector('.terminal-portrait-identity bdi')?.textContent === ${lit(name)}`, name + ' in title');
-    if (!await page.eval(visible(title + '.shown'))) await activate(page, '.terminal-tool > .toolbar-tab');
   };
   const open = async (name, order, icons) => {
     await ready(name);
@@ -372,7 +374,7 @@ test('the portrait switcher orders terminals by selection and opens a terminal i
   const build = ['Build', 2], run = ['Run tests', 1], review = ['Review', 4], deploy = ['Deploy', 12], monitor = ['Monitor', 6];
   await open('Build', [build, run, review, deploy, monitor], ['claude', 'codex', 'codex', 'shell']);
   await page.eval(`new Promise((resolve) => setTimeout(resolve, 1650))`);
-  assert.equal(await page.eval(visible(title + '.shown')), true);
+  assert.equal(await page.eval(visible(title)), true);
   await page.eval('history.back()');
   await page.until(`!document.querySelector(${lit(menu + ':not([hidden])')})`, 'Back closes the switcher');
   assert.equal(await page.eval(visible('[data-portrait-view=terminal]')), true);
@@ -415,9 +417,25 @@ test('the portrait switcher orders terminals by selection and opens a terminal i
   assert.deepEqual(page.errors, []);
 });
 
+// A group's name sits closer to its own terminals than to the card above it, so the groups read apart.
+test('the portrait home sets a group name nearer its terminals than the card before it', { timeout: 60000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(390, 844, true, 1);
+  await loadTerminalTool('en', { portrait: true });
+  await page.until(visible('.terminal-portrait-row'), 'portrait home');
+  const [inside, between] = await page.eval(`(() => {
+    const [first, second] = [...document.querySelector('.terminal-portrait-computer').querySelectorAll(':scope > section')];
+    const text = (section) => section.querySelector('.terminal-portrait-group > bdi').getBoundingClientRect();
+    const card = first.querySelector('.list').getBoundingClientRect();
+    return [card.top - text(first).bottom, text(second).top - card.bottom].map(Math.round);
+  })()`);
+  assert.ok(between >= inside + 8, `${inside} inside a group, ${between} between groups`);
+  assert.deepEqual(page.errors, []);
+});
+
 test('portrait takes compact sizes with a mouse and full ones with a finger, and leads back to landscape', { timeout: 60000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
-  const sizes = () => page.eval(`['.terminal-portrait-home .page-bar', '.terminal-portrait-group', '.terminal-portrait-controls .btn']
+  const sizes = () => page.eval(`['.terminal-portrait-home .page-bar', '.terminal-portrait-group', '.terminal-portrait-home .terminal-portrait-controls .btn']
     .map((selector) => document.querySelector(selector).offsetHeight)`);
   for (const [finger, expected] of [[true, [56, 44, 44]], [false, [40, 32, 32]]]) {
     await page.metrics(560, 900, finger);
@@ -426,7 +444,7 @@ test('portrait takes compact sizes with a mouse and full ones with a finger, and
     assert.deepEqual(await sizes(), expected);
   }
   assert.equal(await page.clickText('.terminal-portrait-row .list-row', 'Build'), true);
-  await page.until(visible('.terminal-portrait-title.shown'), 'terminal title');
+  await page.until(visible('.terminal-portrait-title'), 'terminal title');
   await activate(page, '.terminal-portrait-title [aria-label="Terminal actions"]');
   assert.equal(await page.clickText('.terminal-portrait-title .menu-item', 'Switch to landscape layout'), true);
   await page.until("document.querySelector('.terminal-tool').dataset.layout === 'landscape'", 'landscape again');
@@ -445,7 +463,7 @@ test('the portrait switcher fits the browser and installed title bars at 360 px'
     if (installed) await insets(page, { right: 144, height: 32 });
     await page.until(visible('.terminal-portrait-row'), context + ' home');
     assert.equal(await page.clickText('.terminal-portrait-row .list-row', 'Build'), true);
-    await page.until(visible('.terminal-portrait-title.shown .terminal-portrait-switch .tab-icon-tile:nth-child(4)'), context + ' stack');
+    await page.until(visible('.terminal-portrait-title .terminal-portrait-switch .tab-icon-tile:nth-child(4)'), context + ' stack');
     await page.eval('document.fonts.ready.then(() => true)');
     const geometry = await page.eval(`(() => {
       const button = document.querySelector('.terminal-portrait-switch');
@@ -519,17 +537,17 @@ test('portrait keeps group folding and shows terminal and computer states', { ti
   assert.equal(await find('Build'), false);
   await activate(page, disclosure);
 
-  await activate(page, '.terminal-portrait-controls button[aria-label=Search]');
+  await activate(page, '.terminal-portrait-home .terminal-portrait-controls button[aria-label=Search]');
   await page.send('Input.insertText', { text: 'check logs' });
   assert.equal(await find('Check logs'), true);
   assert.equal(await find('Build'), false);
-  await activate(page, '.terminal-portrait-controls button[aria-label=Search]');
-  await activate(page, '.terminal-portrait-controls button[aria-label=Filter]');
+  await activate(page, '.terminal-portrait-home .terminal-portrait-controls button[aria-label=Search]');
+  await activate(page, '.terminal-portrait-home .terminal-portrait-controls button[aria-label=Filter]');
   await page.clickText('.terminal-portrait-menu .menu-item', 'State', { exact: true });
   await page.clickText('.terminal-portrait-menu .menu-item', 'Waiting', { exact: true });
   assert.equal(await find('Run tests'), true);
   assert.equal(await find('Build'), true); // A notice marks a working terminal as waiting.
-  await activate(page, '.terminal-portrait-controls button[aria-label=Filter]');
+  await activate(page, '.terminal-portrait-home .terminal-portrait-controls button[aria-label=Filter]');
   await page.clickText('.terminal-portrait-menu .menu-item', 'State', { exact: true });
   await page.clickText('.terminal-portrait-menu .menu-item', 'All states', { exact: true });
 
@@ -589,20 +607,21 @@ test('portrait comes back from Settings, the tools and the layer to where it beg
   }
   // A tool showing all computers: one Back.
   await activate(page, '.page-head .lead-tools .tool-menu');
-  assert.equal(await page.clickText('.tool-menu-list:popover-open .menu-item', 'Files'), true);
+  assert.equal(await page.clickText('.tool-menu-list:not([hidden]) .menu-item', 'Files'), true);
   await page.until(visible('.workspace-portrait-bar'), 'Files');
   await page.eval('history.back()');
   await page.until(home, 'My computers after Files');
 
   // Over the terminal: the keyboard bar only while the terminal is in sight.
   await activate(page, '.page-head .lead-tools .tool-menu');
-  assert.equal(await page.clickText('.tool-menu-list:popover-open .menu-item', 'Terminal'), true);
+  assert.equal(await page.clickText('.tool-menu-list:not([hidden]) .menu-item', 'Terminal'), true);
   assert.equal(await page.clickText('.terminal-portrait-row .list-row', 'Build'), true);
   await page.until(visible('.pane.focused .xterm'), 'the terminal');
   const keyboard = `!!document.querySelector('.keypad')?.getClientRects().length && !document.querySelector('.keypad').hidden`;
   await page.until(keyboard, 'the keyboard bar under the terminal');
-  assert.equal(await page.eval(`document.querySelector('.tool-link-status').textContent`), '', 'nothing said while connected');
-  await activate(page, '.terminal-tool > .toolbar-tab').catch(() => {});
+  // The terminal's computer shows its link in the terminal's bar, small, also while connected.
+  assert.equal(await page.eval(`!!document.querySelector('.terminal-portrait-title .connection-status:not([hidden]) .link-mark')?.getClientRects().length`), true,
+    'the link in the terminal\'s bar');
   await activate(page, '.terminal-portrait-title [aria-label="Terminal actions"]');
   await page.clickText('.terminal-portrait-title .menu-item', 'View files');
   const layerPage = `(() => { const bar = document.querySelector('.workspace-layer:not([hidden]) > .layer-bar.page-bar');
@@ -622,8 +641,20 @@ test('portrait comes back from Settings, the tools and the layer to where it beg
   await page.until(`${layerPage} && !!document.querySelector('.workspace-layer .session')`, 'the desktop as a page');
   assert.equal(await page.eval(`document.querySelector('.workspace-layer .session').getBoundingClientRect().top
     >= document.querySelector('.workspace-layer .layer-bar').getBoundingClientRect().bottom`), true, 'the desktop under the bar');
+  // The desktop's actions in one strip above its picture, where the keyboard bar never covers them: in the layer too.
+  const strip = (scope) => page.eval(`(() => {
+    const strip = document.querySelector('${scope} .desktop-strip'), stage = document.querySelector('${scope} .session > .stage');
+    return { above: !!strip?.getClientRects().length && strip.getBoundingClientRect().bottom <= stage.getBoundingClientRect().top,
+      full: !!strip?.querySelector('[aria-label="Full screen"]') };
+  })()`);
+  assert.deepEqual(await strip('.workspace-layer'), { above: true, full: true }, 'the layer\'s desktop');
   await page.eval('history.back()');
   await page.until(`document.querySelector('.workspace-layer').hidden && !!(${readme})`, 'Back to the folder');
+  await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'desktop', computer: 'first' }))`);
+  await page.until(`!!document.querySelector('[data-tool-area=desktop] .desktop-strip')?.getClientRects().length`, 'the desktop tool\'s strip');
+  assert.deepEqual(await strip('[data-tool-area=desktop]'), { above: true, full: true }, 'the desktop tool');
+  await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first' }))`);
+  await page.until(`!!(${readme})`, 'the folder again');
   await page.eval('history.back()');
   await page.until(`document.querySelector('.workspace-portrait-bar small')?.textContent === 'All computers'`, 'then all computers');
   await page.eval('history.back()');

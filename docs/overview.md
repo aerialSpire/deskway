@@ -29,7 +29,7 @@ being verified, so it can try them as soon as that answer is applied.
   terminals and files. Leaving Desktop pauses the picture and holds the seat for 30 seconds.
 - Choose **Keep connected** or **Connect when used** from the computer menu. The five most
   recently used computers are kept connected by default. Other connections close after
-  two minutes without use.
+  two minutes without use. A computer kept connected shows a link mark beside its signal.
 - Signed-in browsers can connect unattended when the host is online and its settings allow remote
   access. Deskway Host runs in the Windows notification area or the macOS menu bar.
 - On Windows, someone must sign in locally first. With that user’s Deskway Host panel connected,

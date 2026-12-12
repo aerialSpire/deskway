@@ -1020,7 +1020,7 @@ The web client uses native ES modules, with no build step:
 |---|---|---|
 | Pages | Controller startup and history, `js/views/`, `js/views/session/`, `js/terminals/` and `host/src/ui/` | The interface library and transport adapters |
 | Terminal interface | `js/ui/terminal/` covers Shell tabs, panes, groups and settings, the emulator, terminal input and notices, workspace access and buffer previews | The generic interface and browser primitives |
-| Generic interface | `js/ui/` covers controls, fields, menus, dialogs, tips, floating bars, dividers and child updates | The generic interface and browser primitives |
+| Generic interface | `js/ui/` covers controls, fields, menus, dialogs, tips, dividers and child updates | The generic interface and browser primitives |
 | Browser primitives | `dom.js` builds and queries elements, `env.js` describes the browser and its storage, `key-modifiers.js` reads keyboard modifier state, and `i18n.js` and `language.js` resolve the language | Other browser primitives |
 | Transport | `js/session/` holds peer connections, workspace admission and channels, terminal streams, file requests, content and transfers. `net.js` provides HTTP and signaling. `proto.js` supplies the wire definitions. | Other technical modules and browser primitives |
 

@@ -13,9 +13,9 @@ import { shellWorkspace } from '../ui/terminal/shell/workspace.js';
 import { endTerminalQuestion, shellView } from '../ui/terminal/shell/view.js';
 import { alignTabs } from '../ui/terminal/shell/tabs.js';
 import { terminalNumber, terminalTitle } from '../ui/terminal/shell/card.js';
-import { setAttr } from '../ui/dom-update.js';
+import { moveChild, setAttr } from '../ui/dom-update.js';
 import { closeDropdown, dropdown, menuSeparator } from '../ui/menu.js';
-import { captionLine, fitRow, fold, followCaptionFocus, labelLayoutSwitch, windowLayout } from '../ui/window-title.js';
+import { captionLine, fitRow, fold, followCaptionFocus, labelLayoutSwitch, layoutFace, windowLayout } from '../ui/window-title.js';
 import { chooseLanguage, noDesktop } from '../views/common.js';
 import { belowBars } from './below-bars.js';
 import { aiTool } from './ai/tool.js';
@@ -24,12 +24,13 @@ import { workspaceLead } from './lead.js';
 import { toolIcon, toolName } from './tools.js';
 import { workspaceSidebar } from './sidebar.js';
 import { toolMenu } from './tool-menu.js';
+import { computerChoices, portraitControls } from './portrait-controls.js';
 import { portraitBar } from './portrait-bar.js';
 import { workspaceLayer } from './layer.js';
 import { desktopPlace } from './desktop/place.js';
 import { terminalLinks } from '../terminals/links.js';
 import { connectionStatus } from './connection.js';
-import { movePlace, placeAt, restorePlace, scopeOf, TOOLS } from './place.js';
+import { movePlace, placeAt, placeKey, restorePlace, scopeOf, TOOLS } from './place.js';
 import { desktopTool } from './desktop/tool.js';
 import { filesTool } from './files/tool.js';
 import { linkProblem } from './notice.js';
@@ -95,7 +96,7 @@ async function mountWorkspace(move) {
 function workspacePage({ account, source, move }) {
   const lifetime = new AbortController();
   const { signal } = lifetime;
-  const key = 'deskway.terminals.' + account;
+  const key = placeKey(account);
   let saved;
   try { saved = JSON.parse(store.get(key)); } catch { /* Invalid saved state opens a fresh layout. */ }
   let place = restorePlace(saved?.place);
@@ -122,17 +123,15 @@ function workspacePage({ account, source, move }) {
   const isPortrait = () => toolLayout() === 'portrait';
   followCaptionFocus(root, signal);
   $app.replaceChildren(root);
-  const lead = workspaceLead({ home: leaveForHome, select: (tool) => go({ type: 'tool', tool }) });
+  // The layout switch and the settings, from the menus of every page (tool-menu.js): the bar keeps the switch in landscape.
+  const pageReach = { settings: () => $('gear').click(), layout: { face: () => layoutFace(toolLayout()), flip: layout.flip } };
+  const lead = workspaceLead({ home: leaveForHome, select: (tool) => go({ type: 'tool', tool }), ...pageReach });
   const dragSpace = h('span', { class: 'shell-drag-space', 'aria-hidden': 'true' });
   const caption = captionLine();
   const titleBar = h('header', { class: 'hbar' }, lead.el, dragSpace, caption);
   root.append(titleBar);
   const landscapeSwitch = h('button', { class: 'btn icon compact', type: 'button', 'data-layout-switch': '', onclick: layout.flip });
-  const portraitSwitch = h('button', { class: 'btn text icon plain capsule', type: 'button', 'data-layout-switch': '', onclick: layout.flip });
-  function labelSwitches() {
-    for (const button of [landscapeSwitch, portraitSwitch]) labelLayoutSwitch(button, toolLayout());
-  }
-  labelSwitches();
+  labelLayoutSwitch(landscapeSwitch, toolLayout());
   // A language chosen in the settings: the workspace is built again in it, with the settings open.
   const settings = terminalSettings({ source, layout: toolLayout, selectLayout: layout.select,
     relanguage: (code) => chooseLanguage(code, () => {
@@ -180,11 +179,19 @@ function workspacePage({ account, source, move }) {
   const paneRow = (event) => source.rows.find(({ id }) => id === event?.target?.closest?.('.pane')?.dataset.paneId);
   const input = terminalInput({ root, source, files, links, orientation: toolLayout, workspace: () => workspace, signal });
   // Portrait: the four tools behind one button, on the terminals' home and in the other tools' bar.
-  const terminalTools = toolMenu({ select: (tool) => go({ type: 'tool', tool }) });
-  const portraitTop = portraitBar({ back: () => { if (!toolBack()) leaveForHome(); }, select: (tool) => go({ type: 'tool', tool }) });
+  const terminalTools = toolMenu({ key: 'terminal-tools', select: (tool) => go({ type: 'tool', tool }), ...pageReach });
+  const portraitTop = portraitBar({ back: () => { if (!toolBack()) leaveForHome(); }, select: (tool) => go({ type: 'tool', tool }), ...pageReach });
   root.append(portraitTop.el);
+  // Portrait: the other tools' search and filter at the lower right, as on the terminals' home (portrait-controls.js).
+  let toolSearch;
+  const toolControls = portraitControls({ search: () => toolSearch?.(), filter: { id: 'portrait-tool-filter', active: () => selection() !== null,
+    items: (item) => computerChoices(item, source.computers, selection(), (id) => go(id === null ? { type: 'all' } : { type: 'computer', computer: id })) } });
+  toolControls.el.classList.add('workspace-portrait-controls');
+  root.append(toolControls.el);
+  // The bars are placed once all of them exist (placeConnection).
+  let barsBuilt = false;
   const portrait = portraitPages({ root, source, files, getWorkspace: () => workspace, tools: terminalTools,
-    input, isPortrait, covered: () => place.tool !== 'terminal' || !!layer.view || root.hasAttribute('data-settings'), layoutSwitch: portraitSwitch, folded, save, close: leaveForHome, rowActions: { view: viewItems, end: endItem }, rename, signal });
+    input, isPortrait, covered: () => place.tool !== 'terminal' || !!layer.view || root.hasAttribute('data-settings'), pageReach, tell: (text) => files.notify(text), barChanged: () => { if (barsBuilt) placeConnection(); }, folded, save, close: leaveForHome, rowActions: { view: viewItems, end: endItem }, rename, signal });
   input.button.classList.add('terminal-tool-keyboard');
   const toolMiddle = h('div', { class: 'tool-middle' }), toolActions = h('div', { class: 'tool-actions' });
   const connection = connectionStatus({ link: (id) => source.link(id), signal });
@@ -197,7 +204,9 @@ function workspacePage({ account, source, move }) {
       disabled: button.disabled, pressed: button.hasAttribute('aria-pressed') ? button.getAttribute('aria-pressed') === 'true' : null,
       leading: button.querySelector('svg')?.cloneNode(true),
     })), { floating: 'top-layer', compact: true });
-  landscapeSwitch.before(toolActions, toolMore.el, connection.button);
+  // The link's one button stands in the bar in sight (placeConnection): here in landscape.
+  const landscapeSlot = h('span', { class: 'connection-slot' }, connection.button);
+  landscapeSwitch.before(toolActions, toolMore.el, landscapeSlot);
   titleBar.append(input.button);
   root.append(connection.panel);
   const emptyAccess = new WorkspaceAccessCard({ id: 'terminal-tool', unlock: (password) => source.link(selection()).unlock(password) });
@@ -468,13 +477,13 @@ function workspacePage({ account, source, move }) {
     tools.desktop.lend(computer);
     const content = h('div', { class: 'layer-desktop' });
     const lent = desktopPlace({ source, root, slot: content, changed: () => lent.remote?.layout(), linkProblem: problem, layered: true, dropFiles: toDownloads });
-    layer.open({ kind: 'desktop', icon: ICONS.screen, name: getComputer(computer)?.name ?? '', place: toolName('desktop'), content,
+    layer.open({ kind: 'desktop', icon: ICONS.screen, computer, name: getComputer(computer)?.name ?? '', place: toolName('desktop'), content,
       goTo: () => go({ type: 'open', tool: 'desktop', computer }), holds: () => !!lent.remote?.holds,
       resized: () => lent.remote?.layout(), closed: () => lent.destroy() });
     lent.show(computer);
   }
   const tools = {
-    desktop: desktopTool({ source, area: areas.desktop, root, go, changed: () => drawBar(), problem, isPortrait, shot: screenshotFor, dropFiles: toDownloads }),
+    desktop: desktopTool({ source, area: areas.desktop, root, go, changed: () => drawBar(), problem, shot: screenshotFor, dropFiles: toDownloads }),
     ai: aiTool({ source, area: areas.ai, go, openTerminal, openDesktop: desktopInLayer }),
     files: filesTool({ source, area: areas.files, files, go, problem, isPortrait, computerName: (id) => getComputer(id)?.name ?? '', changed: () => { drawBar(); workspace.refresh(); } }),
   };
@@ -570,15 +579,34 @@ function workspacePage({ account, source, move }) {
     const waiting = toHandle(source.rows).length > 0;
     lead.update({ tool: place.tool, waiting });
     for (const menu of [terminalTools, portraitTop.tools]) menu.update({ tool: place.tool, waiting });
-    if (isPortrait() && tools[place.tool]) portraitTop.update({ ...tools[place.tool].portrait(), computer: selection() === null ? undefined : getComputer(selection()) });
-    connection.update(getComputer(selection() ?? (place.tool === 'terminal' ? focus?.computer : undefined)));
+    if (isPortrait() && tools[place.tool]) {
+      const view = tools[place.tool].portrait();
+      portraitTop.update({ ...view, computer: selection() === null ? undefined : getComputer(selection()) });
+      toolSearch = view.search;
+      toolControls.searchButton.hidden = !view.search;
+      toolControls.el.hidden = view.controls === false;
+      toolControls.refresh();
+    }
+    placeConnection();
     choice.refresh();
     align();
   }
 
+  // The computer in use always shows how it is reached, small, in the bar in sight, by one button (connection.js): the
+  // title bar in landscape; in portrait the layer's, the terminal's or its overview's, or the tool's. A page about all
+  // computers has none.
+  function placeConnection() {
+    const at = !isPortrait() ? { slot: landscapeSlot, computer: selection() ?? (place.tool === 'terminal' ? focus?.computer : undefined) }
+      : layer.view ? { slot: layer.slot, computer: layer.view.computer }
+      : place.tool !== 'terminal' ? { slot: portraitTop.slot, computer: selection() ?? undefined }
+      : portrait.bar ?? { slot: landscapeSlot };
+    if (connection.button.parentElement !== at.slot) moveChild(at.slot, connection.button);
+    connection.update(at.computer == null ? undefined : getComputer(at.computer));
+  }
+
   function layoutChanged() {
     const fromSwitch = document.activeElement?.matches('[data-layout-switch]');
-    labelSwitches();
+    labelLayoutSwitch(landscapeSwitch, toolLayout());
     settings.layoutChanged();
     layer.layout();
     portrait.layoutChanged();
@@ -586,11 +614,8 @@ function workspacePage({ account, source, move }) {
     drawBar();
     refresh();
     workspace.render();
-    if (fromSwitch) {
-      const button = isPortrait() ? portraitSwitch : landscapeSwitch;
-      if (button.getClientRects().length) button.focus({ preventScroll: true });
-      else $('pane-area').focus({ preventScroll: true });
-    }
+    // The switch pressed is in the landscape bar, gone in portrait.
+    if (fromSwitch) $('pane-area').focus({ preventScroll: true });
   }
 
   function viewport() {
@@ -600,6 +625,7 @@ function workspacePage({ account, source, move }) {
     input.layout();
     tools.desktop.layout();
   }
+  barsBuilt = true;
   workspace.initialize();
   viewport();
   window.addEventListener('resize', viewport, { signal });

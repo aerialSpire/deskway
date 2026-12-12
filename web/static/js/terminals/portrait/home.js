@@ -14,38 +14,32 @@ import { holdToOpen } from '../../ui/hold-menu.js';
 import { computerState, latency, statusMark } from '../../views/computer-status.js';
 import { portraitSections } from './model.js';
 import { button } from '../../ui/terminal/portrait/controls.js';
+import { computerChoices, portraitControls, portraitMenu } from '../../workspace/portrait-controls.js';
 
-const menuOptions = { floating: 'top-layer', className: 'menu-scroll terminal-portrait-menu', keyboard: true };
 const stateLabel = (state) => t('terminal.groupStatus.' + state);
 
-export function portraitHome({ source, folded, save, back, settings, layoutSwitch, select, start, rowActions, rename, tools }) {
+export function portraitHome({ source, folded, save, back, select, start, rowActions, rename, tools }) {
   const scroll = h('div', { class: 'terminal-portrait-scroll thin-scrollbar' });
   const search = h('input', { type: 'search', class: 'input', 'aria-label': t('terminal.portrait.search'),
     placeholder: t('terminal.portrait.search'), hidden: true, oninput: () => refresh() });
   const leading = barBack(back);
   const head = pageBar({ leading, title: t('terminal.label'), trailing: [tools.el] });
-  const filterButton = button(ICONS.filter, t('terminal.portrait.filter'), undefined, { class: 'capsule' });
   const access = new Map();
   let computer, status;
-  const filter = dropdown('portrait-filter', filterButton, (item, submenu) => [
-    submenu(t('terminal.portrait.computer'), (choice) => [
-      choice(t('terminal.allComputers'), () => setComputer(undefined), { checked: !computer }),
-      ...source.computers.map((host) => choice(host.name, () => setComputer(host.id), { checked: computer === host.id })),
-    ], { backLabel: t('common.back') }),
-    submenu(t('terminal.portrait.state'), (choice) => [
-      choice(t('terminal.portrait.allStates'), () => setStatus(undefined), { checked: !status }),
-      ...['waiting', 'working', 'done', 'idle'].map((state) =>
-        choice(stateLabel(state), () => setStatus(state), { checked: status === state })),
-    ], { backLabel: t('common.back') }),
-  ], menuOptions);
-  const searchButton = button(ICONS.search, t('terminal.search'), () => {
-    if (search.hidden) openSearch();
-    else closeSearch();
-  }, { class: 'capsule', 'aria-pressed': 'false' });
-  const el = h('section', { class: 'terminal-portrait-home', hidden: true }, head, search, scroll,
-    h('footer', { class: 'terminal-portrait-controls' },
-      h('div', { class: 'terminal-portrait-pill' }, layoutSwitch, button(ICONS.settings, t('terminal.settings'), settings, { class: 'capsule' })),
-      h('div', { class: 'terminal-portrait-pill' }, searchButton, filter.el)));
+  const controls = portraitControls({
+    search: () => { if (search.hidden) openSearch(); else closeSearch(); },
+    filter: { id: 'portrait-filter', active: () => !!(computer || status), items: (item, submenu) => [
+      submenu(t('terminal.portrait.computer'), (choice) => computerChoices(choice, source.computers, computer, (id) => setComputer(id ?? undefined)),
+        { backLabel: t('common.back') }),
+      submenu(t('terminal.portrait.state'), (choice) => [
+        choice(t('terminal.portrait.allStates'), () => setStatus(undefined), { checked: !status }),
+        ...['waiting', 'working', 'done', 'idle'].map((state) =>
+          choice(stateLabel(state), () => setStatus(state), { checked: status === state })),
+      ], { backLabel: t('common.back') }),
+    ] },
+  });
+  const searchButton = controls.searchButton;
+  const el = h('section', { class: 'terminal-portrait-home', hidden: true }, head, search, scroll, controls.el);
 
   function setComputer(value) { computer = value; refresh(); }
   function setStatus(value) { status = value; refresh(); }
@@ -81,7 +75,7 @@ export function portraitHome({ source, folded, save, back, settings, layoutSwitc
         ...(!row.away ? actions.row(row, group)(item, submenu, separator) : []), menuSeparator(),
         ...rowActions.view(row, item), menuSeparator(), rowActions.end(row, item),
       ];
-    }, menuOptions);
+    }, portraitMenu);
     const el = h('div', { class: 'terminal-portrait-row' }, open, menu.el);
     holdToOpen(el, menu, { touchOnly: true, allows: () => !more.disabled });
     return { el, update(next, nextGroup, folded) {
@@ -175,8 +169,7 @@ export function portraitHome({ source, folded, save, back, settings, layoutSwitc
       return view.el;
     });
     syncChildLists([[scroll, headings.length ? headings : [source.loaded ? nothing : loading]], ...lists]);
-    filter.refresh();
-    filterButton.toggleAttribute('data-filtered', !!(computer || status));
+    controls.refresh();
   }
 
   return { el, refresh, openSearch, closeSearch, get searching() { return !search.hidden; },

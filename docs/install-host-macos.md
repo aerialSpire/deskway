@@ -206,7 +206,7 @@ the hub's data and sign the Mac out of the hub, select **Also delete the local s
 By default the data stays in `~/Library/Application Support/Deskway/local-server/`.
 
 Click **Sign out** in the Host panel. If this Mac ran its own hub, approve any macOS prompt
-to remove the root Deskway Host added. Then choose **Remove from account** from the Mac's menu in the browser,
+to remove the root Deskway Host added. Then, in the browser, open the Mac's page from **My devices** and choose **Remove from account** from its menu,
 quit Deskway Host, and move `Deskway.app` from Applications to the Trash. To remove its
 settings too, delete `~/Library/Application Support/Deskway`.
 

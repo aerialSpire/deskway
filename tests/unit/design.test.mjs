@@ -120,7 +120,7 @@ const BOXES = new Map(Object.entries({
   'preview': 'a computer page picture', 'display-tile': 'a display in the picture', 'display-label': 'a display number',
   'copyable-code': 'code to copy', 'qr': 'a QR code', 'desktop-surface': 'the drop target over the picture',
   'g-track': 'a gauge', 'g-fill': 'a gauge', 'files-surface': 'the files view', 'preview-pane': 'a file preview',
-  'toolbar-tab': 'the session toolbar', 'tool-ai': 'the session toolbar', 'tool-badge': 'the session toolbar',
+  'tool-ai': 'the session toolbar', 'tool-badge': 'the session toolbar',
   'page': 'the scrolling view beneath the installed app caption',
   'view-segments': 'the session view switch', 'mousepad': 'the mouse panel', 'pad-scroll': 'the mouse panel',
   'pad-grip': 'a grip', 'compose-box': 'the compose box',

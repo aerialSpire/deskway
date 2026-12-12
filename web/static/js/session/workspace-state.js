@@ -26,7 +26,7 @@ export const retryable = (reason) => reason === 'failed' || reason === 'gone';
 export const retryDelay = (attempt) => TIMING.retry[Math.min(attempt, TIMING.retry.length - 1)];
 export const busy = ({ state }) => state === 'connecting' || state === 'reconnecting';
 
-export function workspaceStatus({ device, running, connection, end, access, retrying, health }) {
+export function workspaceStatus({ device, running, connection, end, access, retrying, health, kept }) {
   const { online, key_status, version } = device;
   const refusal = (reason, account) => ({ state: reason === 'locked' ? 'locked' : 'blocked', reason, ...(account && { account }) });
   if (!online || end === 'offline') return Object.freeze({ state: 'offline' });
@@ -39,12 +39,13 @@ export function workspaceStatus({ device, running, connection, end, access, retr
   if (connection !== 'active' || !access) return Object.freeze({ state: 'connecting' });
   if (access.reason) return Object.freeze(refusal(access.reason, access.account));
   const { route, rtt, bars, stale } = health ?? {};
-  return Object.freeze({ state: 'ready', ...(route && { route }), ...(stale ? { stale } : rtt === undefined ? {} : { rtt, bars }) });
+  // Kept connected (the person's choice): said with the round trip, so the list tells these computers apart.
+  return Object.freeze({ state: 'ready', ...(route && { route }), ...(stale ? { stale } : rtt === undefined ? {} : { rtt, bars }), ...(kept && { kept }) });
 }
 
 export function sameStatus(a, b) {
   return a.state === b.state && a.reason === b.reason && a.account === b.account &&
-    a.route === b.route && a.rtt === b.rtt && a.bars === b.bars && a.stale === b.stale;
+    a.route === b.route && a.rtt === b.rtt && a.bars === b.bars && a.stale === b.stale && a.kept === b.kept;
 }
 
 export function pathProgress(previous, { pair, counters }, now) {

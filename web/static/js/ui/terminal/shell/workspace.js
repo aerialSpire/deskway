@@ -572,7 +572,7 @@ export function shellWorkspace({ source, env }) {
     park: disconnect,
     picture: (id) => paneView.picture(id, panes.get(id)),
     openPanes: () => layout.tabs.flatMap(({ tree }) => leaves(tree)).map((id) => panes.get(id)).filter(Boolean),
-    ask, setSize, showSettings: settings.show, render,
+    ask, setSize, render,
     refresh: sourceChanged,
     destroy() {
       checkpoint();

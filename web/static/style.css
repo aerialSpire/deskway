@@ -33,10 +33,7 @@
 .qr { margin: var(--s4) auto 0; width: min(100%, 180px); aspect-ratio: 1; padding: var(--s2); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--dark-ink); }
 .qr svg { width: 100%; height: 100%; display: block; }
 
-.bar-btn > .bar-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The account is a person, named when there is room for the name. */
-.bar-person { display: block; flex: none; }
-.bar-person > svg { display: block; width: var(--h-inline-icon); height: var(--h-inline-icon); }
 .name-btn[data-icon-only] > .bar-name, .bar-name:empty { display: none; }
 /* Keep the account visible when its display name is clipped to nothing. */
 .topbar:not(.window-caption) .name-btn { min-inline-size: var(--h-compact); }
@@ -273,6 +270,10 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
   .card-body .gauge { grid-template-columns: minmax(0, 1fr); grid-template-areas: "label" "value" "track"; }
   .card-body .g-value { text-align: start; }
 }
+.detail-ai-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); margin-bottom: var(--s3); }
+.detail-ai-head > h2 { margin: 0; font-size: var(--fs-subtitle); font-weight: 400; }
+.detail-ai-now { display: inline-flex; align-items: center; gap: var(--s2); color: var(--accent); font-size: var(--fs-small); overflow-wrap: anywhere; }
+.detail-ai > .audit { margin-top: var(--s4); }
 .vitals-card { margin-top: var(--s5); padding: var(--s4) var(--s5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow-card); }
 .vitals.large { margin: 0; display: flex; flex-wrap: wrap; gap: var(--s4) var(--s6); }
 .vitals.large .gauge { flex: 1 1 100%; grid-template-areas: "label value" "track track" "sub sub"; align-content: start; row-gap: var(--s2); font-size: var(--fs-small); }
@@ -289,6 +290,12 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
 .g-sub { grid-area: sub; font-size: var(--fs-caption); }
 /* What AI clients did (workspace/ai/record.js): a call is one line on a wide page and a card on a narrow one, and opens
    in place to its details. */
+/* A heading that folds what follows it: the whole heading is the button, its arrow points down while open. */
+.heading-toggle { display: inline-flex; align-items: center; gap: var(--s1); min-height: var(--h-mini); padding: 0; border: 0;
+  background: none; color: inherit; font: inherit; cursor: pointer; }
+.heading-toggle > svg { width: 12px; height: 12px; }
+.heading-toggle[aria-expanded="false"] > svg { transform: rotate(-90deg); }
+:where(:root:not([data-touch])) .heading-toggle:hover { color: var(--text); }
 .audit-filters { margin-block-end: var(--s3); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); --input-h: var(--h-compact); }
 .audit-filters > :is(.input, .dropdown) { width: auto; flex: 0 1 auto; }
 .audit-filter { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--h-control); font-size: var(--fs-small); color: var(--quiet); }
@@ -336,13 +343,15 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
 /* Under the detail title, the full status can wrap. */
 .computer-status { display: flow-root; }
 .computer-status .status { display: block; }
-.computer-status .status > .dot { display: inline-block; margin-right: var(--s2); vertical-align: 2px; }
+/* The state's box is the spinner's size whatever it holds (views/computer-status.js stateMark): nothing after it moves. */
+.state-mark { display: inline-grid; place-items: center; flex: none; width: 14px; height: 14px; margin-right: var(--s2); vertical-align: -2px; }
+.state-mark > .link-spinner { display: grid; place-items: center; }
 .computer-status .status > :is(.presence, .lat) { margin-right: var(--s1); }
 .computer-status .ver { float: right; }
 /* Reserve the signal and let the version yield space before truncating the state. */
 .card-body .computer-status .status { display: flex; align-items: baseline; gap: 0; }
-.card-body .computer-status .status > :is(.dot, .lat) { flex: none; }
-.card-body .computer-status .status > .dot { position: relative; bottom: 2px; }
+.card-body .computer-status .status { align-items: center; }
+.card-body .computer-status .status > .lat { flex: none; }
 .card-body .computer-status :is(.presence, .ver) {
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -807,7 +816,7 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
   .grid { margin-top: var(--s5); grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--s3); }
   .card { --thumb-pad: var(--s2); }
   .card-tool { display: none; }
-  .card .presence-word:not(:last-child), .card .presence:has(+ .lat) .presence-word { display: none; }
+  .card .presence-word:not(:last-child), .card .presence:has(+ .lat .signal) .presence-word { display: none; }
   .card .thumb-line { font-size: var(--fs-mini); }
   .card-body { padding: var(--s2) var(--s3) var(--s3); }
   .card-open { font-size: var(--fs-small); }
@@ -831,12 +840,6 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
 .terminal-create { display: flex; align-items: center; gap: var(--s2); }
 .terminal-create > .btn { flex: 1; }
 
-.terminal-tool[data-portrait-view="terminal"]:not(:has(> .terminal-portrait-title.shown, .workspace-layer:not([hidden])))::before {
-  content: var(--caption-strip, none); position: absolute; z-index: 10;
-  inset: var(--overlay-y) auto auto var(--overlay-x);
-  width: var(--overlay-width); height: calc(var(--caption-height) + var(--caption-tail));
-  -webkit-app-region: drag; app-region: drag;
-}
 
 .layer-body .files-surface { width: 100%; margin: 0; border-radius: 0; background: transparent; }
 .shell-notes { --stack-origin: calc(var(--h-row) + var(--s2)); }
@@ -854,7 +857,7 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
 .terminal-tool[data-layout="portrait"] .terminal-workspace { border: 0; }
 .terminal-tool[data-layout="portrait"] #pane-area { margin: 0; border-radius: 0; background: none; }
 .terminal-tool[data-portrait-view="terminal"] #panes {
-  position: relative; margin: env(safe-area-inset-top) env(safe-area-inset-right) var(--tool-keyboard-room, 0) env(safe-area-inset-left);
+  position: relative; margin: var(--terminal-bar-bottom, env(safe-area-inset-top)) env(safe-area-inset-right) var(--tool-keyboard-room, 0) env(safe-area-inset-left);
 }
 .terminal-tool[data-portrait-view="terminal"] .pane.focused {
   position: absolute; inset: 0; border: 0; border-radius: 0; box-shadow: none; outline: none;
@@ -866,7 +869,6 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
 :root[data-touch] .terminal-tool[data-layout="landscape"] .terminal-tool-keyboard { display: inline-flex; --btn-h: var(--h-control); }
 :root[data-touch] .terminal-tool[data-layout="landscape"] .split { --terminal-card-gap: var(--s5); }
 :root[data-touch] .terminal-tool[data-layout="landscape"][data-tab-style="capsule"] .tab { min-height: var(--h-control); }
-:root[data-touch] .terminal-tool .toolbar-tab::after { content: ""; position: absolute; inset: 0 calc(-1 * var(--s2)) auto; height: var(--h-control); }
 
 /* A finger needs the full sizes. A narrow window used with a mouse takes the compact ones. */
 @media (pointer: fine) {
@@ -882,7 +884,10 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
   flex: 1; overflow: auto; padding: 0 var(--s3) calc(var(--h-control) + 2 * var(--s4));
   overscroll-behavior: contain;
 }
-.terminal-portrait-computer + .terminal-portrait-computer { margin-block-start: var(--s2); }
+/* Three distances, each larger than the one inside it: a group's name to its own card (half its row), a card to the next
+   group's name (that and --s3), and a card to the next computer (that and --s4). */
+.terminal-portrait-computer + .terminal-portrait-computer { margin-block-start: var(--s4); }
+.terminal-portrait-computer > section:has(> .list:not([hidden])) + section { margin-block-start: var(--s3); }
 /* The first name close under the bar; after a group's own row, whose height already leaves room under its words, the
    next name keeps the same distance as after a card. */
 .terminal-portrait-computer:first-child > .terminal-portrait-computer-title { padding-block-start: var(--s1); }
@@ -933,13 +938,12 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
   /* The same margin at the sides and below; the home indicator only needs part of its inset. */
   position: absolute; z-index: 5; inset: auto max(var(--s4), env(safe-area-inset-right))
     max(var(--s4), env(safe-area-inset-bottom) - var(--s3)) max(var(--s4), env(safe-area-inset-left));
-  display: flex; align-items: center; gap: var(--s2); pointer-events: none;
+  display: flex; align-items: center; justify-content: flex-end; gap: var(--s2); pointer-events: none;
 }
 .terminal-portrait-home::after {
   content: ""; position: absolute; inset: auto 0 0; height: calc(var(--h-control) + 2 * var(--s4));
   pointer-events: none; background: linear-gradient(transparent, var(--ground) 78%);
 }
-.terminal-portrait-controls > :first-child { margin-inline-end: auto; }
 .terminal-portrait-pill {
   display: flex; align-items: center; pointer-events: auto; padding-inline: var(--s1);
   border-radius: var(--r-capsule); background: var(--surface); box-shadow: var(--shadow-pop);
@@ -950,15 +954,9 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
 .terminal-portrait-pill .dot { position: absolute; inset: var(--s2) var(--s2) auto auto; }
 .terminal-portrait-controls [data-filtered] { --btn-text: var(--accent); }
 .terminal-portrait-title {
-  position: absolute; z-index: 9; inset: env(safe-area-inset-top) env(safe-area-inset-right) auto env(safe-area-inset-left);
-  background: var(--frame); visibility: hidden;
-  transform: translateY(calc(-100% - env(safe-area-inset-top)));
-  transition: transform var(--motion-enter) ease, visibility 0s linear var(--motion-enter);
+  position: absolute; z-index: 9; inset: env(safe-area-inset-top) env(safe-area-inset-right) auto env(safe-area-inset-left); background: var(--frame);
 }
-.terminal-portrait-title.shown { transform: none; visibility: visible; transition: transform var(--motion-enter) ease; }
-.terminal-tool[data-portrait-view="terminal"]:has(> .terminal-portrait-title.shown) .pane-terminal-notes {
-  --stack-top: calc(var(--h-control) + 2 * var(--s1) + var(--s2));
-}
+.terminal-portrait-title[hidden] { display: none; }
 .terminal-portrait-identity { flex: 1; min-width: 0; justify-content: flex-start; padding-inline: 0; text-align: start; --btn-text: var(--ink); }
 .terminal-portrait-identity > span { min-width: 0; }
 .terminal-portrait-identity :is(bdi, small) { display: block; }
@@ -1013,13 +1011,6 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
 @media (max-width: 400px) {
   .terminal-tool[data-tab-style="window"] .terminal-portrait-identity > .sidebar-app-icon { display: none; }
 }
-.terminal-tool[data-layout="portrait"][data-tab-style="window"] > .toolbar-tab { top: var(--caption-size); }
-.terminal-tool[data-portrait-view="terminal"][data-tab-style="window"] #panes { margin-block-start: var(--caption-size); }
-.terminal-tool[data-portrait-view="terminal"][data-tab-style="window"]:has(> .terminal-portrait-title.shown) .pane-terminal-notes {
-  --stack-top: var(--s2);
-}
-
-@media (prefers-reduced-motion: reduce) { .terminal-portrait-title { transition: none; } }
 
 button.shell-brand { padding: 0; border: 0; background: none; color: inherit; font-family: inherit; }
 /* Home and the four tools: the same place in every bar. */
@@ -1109,18 +1100,33 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
 }
 .display-tab[aria-selected="true"] { border-color: var(--line); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-card); }
 /* The link's mark: one size in every state (views/computer-status.js linkMark). */
-.link-mark { display: inline-grid; place-items: center; flex: none; width: var(--s4); height: var(--s4); }
+.link-mark { display: inline-grid; place-items: center; flex: none; width: var(--s3); height: var(--s3); }
+.link-mark .spinner { width: var(--s3); height: var(--s3); }
+/* The controller's signal, small beside the words it goes with: in the bars, on the cards and in the lists. Its round
+   trip one size down from the line it is in. */
+.signal { height: 7px; }
+.signal i:nth-child(1) { height: 2px; }
+.signal i:nth-child(2) { height: 4px; }
+.signal i:nth-child(3) { height: 5px; }
+.signal i:nth-child(4) { height: 7px; }
+.lat > .lat-ms { font-size: var(--fs-caption); }
 .link-mark > * { grid-area: 1 / 1; }
 .link-mark:not([data-look="busy"]) > .link-spinner, .link-mark[data-look="busy"] > .signal { display: none; }
 .link-mark[data-look="warn"] .signal i.on { background: var(--warn); }
+/* Kept connected: the link's mark, in the accent, after the signal wherever it is shown (views/computer-status.js). */
+.kept-mark { display: inline-flex; flex: none; color: var(--accent); }
+.kept-mark > svg { width: var(--s3); height: var(--s3); }
+.kept-mark[hidden] { display: none; }
+.link-mark > .kept-mark { grid-area: 1 / 2; }
+.link-mark:has(> .kept-mark:not([hidden])) { width: auto; column-gap: var(--s1); }
 .connection-status:disabled { opacity: 1; }
 /* Narrower still, the terminals are chosen from the sidebar's icons: the list of tabs gives way. */
 @container terminal-title (max-width: 400px) {
   .terminal-tool .hbar > #tab-picker { display: none; }
 }
 .connection-panel { inset-inline: auto var(--s2); }
-.tool-link-status { display: inline-flex; align-items: center; gap: var(--s2); }
-.tool-link-status:empty { display: none; }
+/* Where the workspace's one connection button stands in the bar in sight (workspace/page.js placeConnection). */
+.connection-slot { display: contents; }
 
 /* ---- The sidebar's rows: computers, and what a tool has on them ---- */
 .side-row {
@@ -1196,7 +1202,7 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
 .drive-row { position: relative; display: grid; grid-template-columns: var(--columns); column-gap: var(--s3); align-items: center; min-height: var(--h-control); border-radius: var(--r-control); font-size: var(--fs-small); }
 :where(:root:not([data-touch])) .drive-row:hover { background: var(--hover); }
 .drive-row .files-label > svg { flex: none; width: var(--s4); height: var(--s4); color: var(--accent); }
-.drive-name { min-width: 0; padding: 0; border: 0; overflow: hidden; background: none; color: var(--ink); font: inherit; text-overflow: ellipsis; white-space: nowrap; }
+.drive-name { min-width: 0; padding: 0; border: 0; overflow: hidden; background: none; color: var(--ink); font: inherit; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
 .drive-name::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-control); }
 .drive-row > .files-meta { display: none; }
 .drive-used { display: flex; align-items: center; gap: var(--s3); }
@@ -1218,11 +1224,17 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
 .ai-permissions > .list:last-child { margin-block-start: var(--s4); }
 
 /* ---- Portrait: one bar for a tool, the desktop's strip for the hand ---- */
+/* The search and filter capsule of the tools other than the terminals (portrait-controls.js), away under the settings. */
+.workspace-portrait-controls { display: none; }
+.terminal-tool[data-layout="portrait"]:not([data-tool="terminal"], [data-settings]) > .workspace-portrait-controls:not([hidden]) { display: flex; }
+.terminal-portrait-pill > .btn[hidden] { display: none; }
+/* Under the capsule the count of a folder stays readable: at the start of its line. */
+.terminal-tool[data-layout="portrait"] .files-foot { justify-content: flex-start; }
 .workspace-portrait-bar { display: none; }
 .terminal-tool[data-layout="portrait"]:not([data-tool="terminal"]) > .workspace-portrait-bar {
   order: -1; display: flex; flex: none; padding-block-start: env(safe-area-inset-top); background: var(--ground);
 }
-.terminal-tool[data-layout="portrait"]:not([data-tool="terminal"]) > :is(.terminal-portrait-home, .terminal-portrait-overview, .terminal-portrait-title, .toolbar-tab) { display: none !important; }
+.terminal-tool[data-layout="portrait"]:not([data-tool="terminal"]) > :is(.terminal-portrait-home, .terminal-portrait-overview, .terminal-portrait-title) { display: none !important; }
 .terminal-tool[data-layout="portrait"]:not([data-tool="terminal"]) { display: flex; flex-direction: column; }
 .workspace-portrait-title { display: flex; align-items: center; gap: calc(var(--s2) + var(--s1) / 2); min-width: 0; }
 .workspace-portrait-title > span { display: grid; min-width: 0; line-height: var(--lh-tight); }
@@ -1241,24 +1253,41 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
 /* Its list, and the bar's ⋯: a compact menu in the caption's neighbour size, a tool's icon, then its name, the check or
    the dot at the end. */
 /* Every portrait menu: the terminals' and the tools'. */
-:is(.workspace-portrait-menu, .terminal-portrait-menu) { min-width: 210px; font-size: var(--fs-small); }
-:is(.workspace-portrait-menu, .terminal-portrait-menu) .menu-item { display: flex; align-items: center; gap: calc(var(--s2) + var(--s1) / 2); min-height: calc(var(--h-compact) + 2px); padding: 0 calc(var(--s2) + var(--s1) / 2); }
+/* Every menu in portrait has the account menu's items: a row tall, its margins kept when its words take two lines, in
+   the body size. As wide as its words, from a width that does not look pinched (design.css caps it). */
+.terminal-tool[data-layout="portrait"] .menu { min-width: 168px; }
+.terminal-tool[data-layout="portrait"] .menu-scroll.compact { font-size: inherit; }
+.terminal-tool[data-layout="portrait"] :is(.menu-item, .menu-scroll.compact .menu-item) { min-height: var(--h-row); padding: var(--s2) var(--s3); overflow-wrap: anywhere; }
+@media (orientation: portrait) {
+  .page .menu { min-width: 168px; }
+  .page .menu-scroll.compact { font-size: inherit; }
+  .page .menu-scroll.compact .menu-item { min-height: var(--h-row); padding: var(--s2) var(--s3); }
+}
+:is(.workspace-portrait-menu, .terminal-portrait-menu) .menu-item { display: flex; align-items: center; gap: var(--s3); }
+/* The four tools are the main way through: their items are the account menu's size (a row), easy to touch. */
+.tool-menu-list .menu-item { display: flex; align-items: center; gap: var(--s3); }
 .tool-menu-list .menu-item > span:not(.dot) { flex: 1; text-align: start; }
 .tool-menu-list .menu-item > svg:first-child { flex: none; width: var(--s4); height: var(--s4); color: var(--quiet); }
 .tool-menu-list .menu-item[aria-checked="true"] > svg:last-child { color: var(--accent); }
 .desktop-strip { display: none; }
-/* Portrait: a dark strip under the picture, the ways of touching as one set on the left, the clipboard and keyboard on
-   the right. */
-.terminal-tool[data-layout="portrait"] .desktop-strip:not(:empty) {
-  position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; flex: none; min-height: var(--h-control);
-  padding: 0 calc(var(--s2) + var(--s1) / 2) env(safe-area-inset-bottom); background: var(--dark-solid); color: var(--dark-ink);
+/* Where the workspace's bar cannot hold the desktop's actions (portrait, the layer): a dark strip above the picture, out
+   of the keyboard's way. The ways of touching as one set, the hands, the rest, the displays; it scrolls sideways when the
+   screen is narrower than all of them. */
+:is(.terminal-tool[data-layout="portrait"], .layer-desktop) .desktop-strip:not(:empty) {
+  position: relative; z-index: 2; order: -1; display: flex; align-items: center; gap: var(--s3); flex: none; min-height: var(--h-control);
+  padding: 0 calc(var(--s2) + var(--s1) / 2); overflow-x: auto; scrollbar-width: none; background: var(--dark-solid); color: var(--dark-ink);
 }
+.desktop-strip > * { flex: none; }
+.desktop-strip > .display-tabs:empty { display: none; }
+.desktop-strip .display-tab { color: var(--dark-quiet); }
+.desktop-strip .display-tab[aria-selected="true"] { border-color: transparent; background: var(--accent); color: var(--on-accent); box-shadow: none; }
 .desktop-strip > div { display: flex; align-items: center; gap: var(--s1); --btn-h: calc(var(--h-compact) - 2px); }
 .desktop-strip > .desktop-strip-set { gap: calc(var(--s1) / 2); padding: calc(var(--s1) / 2); border-radius: var(--r-control); background: color-mix(in srgb, var(--dark-ink) 7%, transparent); }
 .desktop-strip-set > .btn { width: calc(var(--s8) + var(--s2)); }
-.terminal-tool[data-layout="portrait"] :is(.view-card, .layer-desktop) > .session { display: flex; flex-direction: column; }
-.terminal-tool[data-layout="portrait"] :is(.view-card, .layer-desktop) > .session > .stage { position: relative; flex: 1; min-height: 0; }
-.terminal-tool[data-layout="portrait"] .screens { grid-template-columns: minmax(0, 1fr); }
+.terminal-tool[data-layout="portrait"] .view-card > .session, .layer-desktop > .session { display: flex; flex-direction: column; }
+.terminal-tool[data-layout="portrait"] .view-card > .session > .stage, .layer-desktop > .session > .stage { position: relative; flex: 1; min-height: 0; }
+/* Portrait screens are as wide as the home page's computers: about two to a row. */
+.terminal-tool[data-layout="portrait"] .screens { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--s3); }
 /* Narrow drive tables say a drive beside its mark in three lines: its name, its bar, then its space. */
 @container drives (max-width: 560px) {
   .drives-table > .table-head, .drive-row > .cell:not([data-column="used"]) { display: none; }

@@ -1,5 +1,6 @@
 // What AI clients did on the computers, by time (docs/security.md, "AI clients at the computer"): narrowed by time, client,
-// tool and failures; a call is one line and opens in place. Computers are asked only while the list is shown.
+// tool and failures; a call is one line and opens in place. The record is folded each time the tool is shown, opened and
+// folded again by its heading. Computers are asked only while it is open.
 import { h, svg } from '../../dom.js';
 import { emptyState, ICONS } from '../../ui/controls.js';
 import { t } from '../../i18n.js';
@@ -38,7 +39,11 @@ export function aiRecord({ devices }) {
   let pages = new Map(), open = new Set(), asked = new Map(), timer, shown = [];
   const filters = h('div', { class: 'audit-filters' }), list = h('div', { class: 'list audit-list' }), none = emptyState('');
   const earlier = h('button', { class: 'btn compact', type: 'button', onclick: () => { for (const id of merged().older) ask(id, pages.get(id).next); } }, t('audit.earlier'));
-  const el = h('section', { class: 'audit', 'data-section': 'record' }, h('h3', { class: 'form-heading' }, t('audit.title')), filters, list, none, earlier);
+  const fold = h('button', { class: 'heading-toggle', type: 'button', 'aria-expanded': 'false', onclick: () => setOpen(!opened) },
+    t('audit.title'), svg(ICONS.chevron));
+  const body = h('div', { class: 'audit-body', hidden: true }, filters, list, none, earlier);
+  const el = h('section', { class: 'audit', 'data-section': 'record' }, h('h3', { class: 'form-heading' }, fold), body);
+  let active = false, opened = false;
   const merged = () => mergeCalls(shown.map(({ id }) => ({ computer: id, loaded: pages.get(id) })));
 
   function ask(device, offset = 0) {
@@ -119,21 +124,39 @@ export function aiRecord({ devices }) {
     list.replaceChildren(...all.calls.map(row));
   }
 
-  return { el, show() {
+  function setOpen(next) {
+    opened = next;
+    fold.setAttribute('aria-expanded', String(opened));
+    body.hidden = !opened;
+    stopAsking();
+    if (!opened || !active) return;
     listener = receive;
-    this.refresh();
+    refresh();
+    // A page gone (a computer's page left) stops asking with it.
+    timer = setInterval(() => { if (el.isConnected) for (const { id } of shown) ask(id); else stopAsking(); }, EVERY);
+  }
+
+  function stopAsking() {
     clearInterval(timer);
-    timer = setInterval(() => { for (const { id } of shown) ask(id); }, EVERY);
-  }, refresh() {
+    if (listener === receive) listener = undefined;
+    asked.clear();
+    shown = [];
+  }
+
+  function refresh() {
+    if (!opened || !active) return;
     const next = devices().filter((d) => d.online && keeps(d));
     const before = new Set(shown.map(({ id }) => id));
     shown = next;
     for (const { id } of next) if (!before.has(id) || (!pages.has(id) && !asked.has(id))) ask(id);
     draw();
+  }
+
+  return { el, refresh, show() {
+    active = true;
+    setOpen(false);
   }, hide() {
-    clearInterval(timer);
-    if (listener === receive) listener = undefined;
-    asked.clear();
-    shown = [];
+    active = false;
+    stopAsking();
   } };
 }

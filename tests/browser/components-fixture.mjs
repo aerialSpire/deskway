@@ -5,7 +5,6 @@ import { installAppFeel } from '/js/ui/app-feel.js';
 import { ComposeBox } from '/js/ui/compose-box.js';
 import { ICONS, copyableCode, emptyState, iconButton, listRow, loading, notice, settingRow } from '/js/ui/controls.js';
 import { createDialogs } from '/js/ui/dialogs.js';
-import { FloatingBar } from '/js/ui/floating-bar.js';
 import { installFocusRule } from '/js/ui/focus.js';
 import { holdToOpen } from '/js/ui/hold-menu.js';
 import { dropdown } from '/js/ui/menu.js';
@@ -71,8 +70,7 @@ const question = () => dialogs.dialog(t('terminal.window_close_title', { id: 1 }
 const form = () => dialogs.formDialog(t('common.name'), null, [edit], t('common.save'), () => { events.push('form'); });
 
 const controls = h('div', { id: 'bar' }, toolButton({ onclick: record('tool') }, t('terminal.settings')));
-const floating = new FloatingBar({ el: controls, mark: svg(ICONS.chevron) });
-const frame = h('div', { id: 'bar-frame' }, controls, floating.tab);
+const frame = h('div', { id: 'bar-frame' }, controls);
 const progress = new Progress(h('div', {}, noteCard('warn', t('common.loading'))));
 progress.draw({ label: t('terminal.settings'), detail: t('common.loading'), pct: 40,
   actions: [{ text: t('common.retry'), run: record('retry') }], close: { label: t('common.close'), run: () => progress.remove() } });
@@ -114,5 +112,5 @@ root.append(pageBar({ title: t('terminal.label') }), pageHeading(t('terminal.set
 const { term, fitter } = mountTerminal(screen, { ...(await terminalRenderer(false)), size: 12, scrollback: 1000 });
 fitTerminal(screen, fitter);
 term.write('Build ready\r\nBuild complete');
-window.components = { events, dialogs, field, compose, floating, search, term, access, overview, menu, keyboardMenu,
+window.components = { events, dialogs, field, compose, search, term, access, overview, menu, keyboardMenu,
   notices, stream };

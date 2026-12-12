@@ -65,8 +65,10 @@ export class TouchTerminal {
   get terminalVisible() { return !this.el.hidden && this.options.visible(); }
   get searchFocused() { return this.search?.input === document.activeElement; }
   get canSearch() {
-    return this.terminalVisible && this.options.searchable() && this.emulator?.buffer.active.type === 'normal';
+    return this.terminalVisible && this.options.searchable() && !this.fullScreenProgram;
   }
+  // A full-screen program (an editor, an AI agent's screen) has no scrollback to search.
+  get fullScreenProgram() { return this.emulator?.buffer.active.type === 'alternate'; }
   get composeContext() {
     if (this.terminalVisible) return this.options.context();
   }
@@ -139,7 +141,9 @@ export class TouchTerminal {
     this.sizeStepper.el.setAttribute('role', 'group');
     this.sizeStepper.el.setAttribute('aria-label', t('terminal.textSize'));
     this.updateFontStepper();
-    return this.sizeStepper.el;
+    // A line of the menu like its items: what it sets, then the stepper.
+    this.sizeRow ??= h('div', { class: 'menu-row' }, h('span', {}, t('terminal.textSize')), this.sizeStepper.el);
+    return this.sizeRow;
   }
 
   openSearch() {

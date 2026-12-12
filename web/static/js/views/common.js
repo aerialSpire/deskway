@@ -17,7 +17,7 @@ import { LANGS, currentLang, setLanguage, t, agoText } from '../i18n.js';
 import { CAPS, PROTOCOL_VERSION } from '../proto.js';
 import { state, backTo, render } from '../state.js';
 import { aiNames, allAiNames } from '../ui/ai-names.js';
-import { computerState, latency, statusFor, statusMark } from './computer-status.js';
+import { computerState, latency, stateMark, statusFor } from './computer-status.js';
 import { pageComputers } from '../terminals/computers.js';
 
 export const needsComputerUpdate = (d) => d.version && d.version < PROTOCOL_VERSION;
@@ -80,7 +80,7 @@ export const statusLine = (d, onLabel) => {
   return bindComputerStatus(line, d, (status, { text, dot }) => {
     const roundTrip = latency(status);
     line.replaceChildren(h('div', { class: 'status' },
-      statusMark(status, d) ?? h('span', { class: `dot ${dot}`, 'aria-hidden': 'true' }),
+      stateMark(status, d, dot),
       h('span', { class: 'presence', title: allAiNames(aiSessions(d)) }, text),
       roundTrip,
       d.app ? h('span', { class: 'ver' }, `v${d.app}`) : null));
@@ -117,7 +117,6 @@ export function topbar(account, { redraw = render, signedIn = false, lead, title
   const row = h('div', { class: 'title-row' }, brand, captionDivider(), backButton, name, actionSlot, dragSpace(),
     h('div', { class: 'topbar-end' }, qr, appearance?.el, language.el, account?.el));
   const el = windowTitle(row, 'topbar');
-  const accountName = account?.button.querySelector('.bar-name');
   const tools = lead?.querySelector('.tool-switch');
   const switchMenu = (item, submenu) => [
     ...(tools?.hasAttribute('data-no-room') ? [...tools.children].map((button) => item(button.getAttribute('aria-label'), () => button.click())) : []),
@@ -130,8 +129,6 @@ export function topbar(account, { redraw = render, signedIn = false, lead, title
   function fit() {
     if (!el.isConnected) return;
     if (!el.classList.contains('window-caption') && !lead) {
-      account?.button.removeAttribute('data-icon-only');
-      if (accountName) account.button.toggleAttribute('data-icon-only', !accountName.clientWidth);
       return;
     }
     const focused = document.activeElement;
@@ -147,7 +144,6 @@ export function topbar(account, { redraw = render, signedIn = false, lead, title
         if (actions.el.parentElement !== slot) moveChild(slot, actions.el);
       }] : []),
       (hide) => fold(name, hide),
-      (hide) => account?.button.toggleAttribute('data-icon-only', hide),
       (hide) => fold(word, hide),
       (hide) => backButton?.toggleAttribute('data-short-name', hide),
       // Last of all the four tools go into the account's menu.
@@ -176,7 +172,6 @@ export function topbar(account, { redraw = render, signedIn = false, lead, title
     else {
       if (actions && actions.el.parentElement !== actions.home) moveChild(actions.home, actions.el);
       for (const node of [language.el, appearance?.el, qr, name, word, tools]) fold(node, false);
-      account?.button.removeAttribute('data-icon-only');
       account?.refresh();
       if (backFocused) page?.querySelector('h1')?.focus({ preventScroll: true });
       fit();

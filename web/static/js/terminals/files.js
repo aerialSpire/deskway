@@ -75,7 +75,7 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
     }
     if (layer.view?.content !== entry.files.el) {
       const id = entry.link.device.id;
-      layer.open({ kind: 'files', icon: ICONS.folder, content: entry.files.el, escapes: true, ...where(entry),
+      layer.open({ kind: 'files', icon: ICONS.folder, computer: id, content: entry.files.el, escapes: true, ...where(entry),
         goTo: () => go({ type: 'open', tool: 'files', computer: id, at: entry.files.path }), closed: () => left(entry) });
     }
     active = entry;

@@ -2,7 +2,14 @@
 // every tool remembers what it last showed on each computer. Pure: the page follows what comes out of here.
 export const TOOLS = Object.freeze(['terminal', 'desktop', 'files', 'ai']);
 
-export const firstPlace = () => ({ tool: 'terminal', computer: null, all: { terminal: true, desktop: false, files: false, ai: true }, at: {} });
+// The tools that show a computer, one of them the one a computer's card opens: the last of them gone to, else its desktop.
+const COMPUTER_TOOLS = Object.freeze(['desktop', 'terminal', 'files']);
+
+export const firstPlace = () => ({ tool: 'terminal', computer: null, all: { terminal: true, desktop: false, files: false, ai: true }, at: {},
+  last: 'desktop' });
+
+// Where the place is kept, in this browser, for each account.
+export const placeKey = (account) => 'deskway.terminals.' + account;
 
 const isPlace = (value) => value && TOOLS.includes(value.tool) && typeof value.all === 'object' && typeof value.at === 'object'
   && (value.computer === null || typeof value.computer === 'string');
@@ -11,7 +18,8 @@ const isPlace = (value) => value && TOOLS.includes(value.tool) && typeof value.a
 export function restorePlace(saved) {
   const first = firstPlace();
   if (!isPlace(saved)) return first;
-  return { tool: saved.tool, computer: saved.computer, all: Object.fromEntries(TOOLS.map((tool) => [tool, saved.all[tool] ?? first.all[tool]])), at: saved.at };
+  return { tool: saved.tool, computer: saved.computer, all: Object.fromEntries(TOOLS.map((tool) => [tool, saved.all[tool] ?? first.all[tool]])), at: saved.at,
+    last: COMPUTER_TOOLS.includes(saved.last) ? saved.last : first.last };
 }
 
 // The computer a tool shows, or null for all of them.
@@ -19,6 +27,12 @@ export const scopeOf = (place, tool = place.tool) => (place.all[tool] ? null : p
 export const placeAt = (place, tool, computer) => place.at[tool]?.[computer];
 
 export function movePlace(place, move) {
+  const next = moved(place, move);
+  const went = (move.type === 'tool' || move.type === 'open') && COMPUTER_TOOLS.includes(next.tool) && next.last !== next.tool;
+  return went ? { ...next, last: next.tool } : next;
+}
+
+function moved(place, move) {
   const { type, tool = place.tool, computer, at } = move;
   switch (type) {
     // The computer stays. Without one, a tool that shows a single computer starts with all of them.

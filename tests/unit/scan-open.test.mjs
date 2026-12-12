@@ -58,7 +58,7 @@ test('Scan to open comes before the menus on signed-out and signed-in pages', as
   const publicUrl = 'https://desk.example:18492/';
   const guideUrl = 'http://192.168.3.2:18498/';
   const lang = 'btn icon lang-btn';
-  const signedIn = ['btn icon theme-btn', lang, 'btn text bar-btn name-btn'];
+  const signedIn = ['btn icon theme-btn', lang, 'btn icon name-btn'];
   for (const [me, draw, menus, url, leadKey] of [
     [null, showLogin, [lang], publicUrl, 'scanOpen.lead'],
     [{ display: 'Sean', local_mode: false }, renderList, signedIn, publicUrl, 'scanOpen.lead'],

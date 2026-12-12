@@ -19,11 +19,10 @@ import { dropdown, menuSeparator } from '../ui/menu.js';
 import { pageHead } from './common.js';
 import { settingRow } from '../ui/controls.js';
 
-// The name in the top bar opens the account's places: its page, its devices, and for the admin
-// Members and Relays.
+// The person in the top bar, an icon as the bar's other buttons, opens the account's places: its page, its devices,
+// and for the admin Members and Relays. Its name heads the menu.
 export function accountMenu() {
-  const button = h('button', { class: 'btn text bar-btn name-btn', 'aria-label': state.me.display },
-    h('span', { class: 'bar-person' }, svg(ICONS.person)), h('span', { class: 'bar-name' }, state.me.display));
+  const button = h('button', { class: 'btn icon name-btn', 'aria-label': state.me.display, title: state.me.display }, svg(ICONS.person));
   let extras = () => [];
   const menu = dropdown('account', button, (item, submenu) => {
     const install = installItem(item);

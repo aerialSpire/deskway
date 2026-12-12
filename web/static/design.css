@@ -352,10 +352,11 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; }
-/* Shared page interaction defaults, paired with js/app-feel.js. */
+/* Shared page interaction defaults, paired with js/app-feel.js. The page pans but never zooms, as an app's screen: the
+   remote picture and the terminal take two fingers themselves (touch-action: none there). */
 html {
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation; overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+  touch-action: pan-x pan-y; overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
 }
 body { overscroll-behavior: none; }
 input, textarea, [contenteditable], .copyable-code, .terminal-selection-text, .note.problem {
@@ -647,6 +648,9 @@ button { cursor: pointer; }
 .link-spinner { display: inline-flex; align-items: center; }
 .lat { display: inline-flex; align-items: center; gap: var(--s1); flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lat.warn { color: var(--warn); }
+/* The round trip keeps the width of its longest usual value, so a new reading never moves what follows. */
+.lat-ms { display: inline-block; min-width: 6ch; }
+.lat-ms:empty { display: none; }
 .signal { display: inline-flex; align-items: flex-end; gap: 1px; height: 9px; }
 .signal i { width: 2px; border-radius: var(--r-small); background: var(--line-strong); }
 .signal i:nth-child(1) { height: 3px; }
@@ -818,8 +822,10 @@ dialog.dialog::backdrop { background: var(--scrim); }
 }
 :where(:root:not([data-touch])) .menu-item:enabled:hover { background: var(--hover); }
 .menu-item:enabled:active { background: var(--press); }
-.menu-item:disabled { color: var(--quiet); opacity: .55; cursor: default; }
+.menu-item:is(:disabled, [aria-disabled="true"]) { color: var(--quiet); opacity: .55; cursor: default; }
 .menu-item[aria-current="true"] { background: var(--accent-soft); }
+/* A menu line that sets something in place (the text size): its words, then its control, as tall as an item. */
+.menu-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: var(--h-row); padding: var(--s1) var(--s3); }
 .menu-sep { height: 1px; margin: var(--s1) var(--s2); background: var(--line); }
 .menu-item.danger { color: var(--danger); }
 :where(:root:not([data-touch])) .menu-item.danger:enabled:hover { background: var(--danger-soft); }
@@ -901,17 +907,6 @@ dialog.dialog::backdrop { background: var(--scrim); }
 .title-back::after { content: ""; position: absolute; right: 0; top: 50%; width: var(--h-control); height: var(--h-control); transform: translateY(-50%); }
 :where(:root:not([data-touch])) .title-back:hover { color: var(--accent); }
 
-.toolbar-tab {
-  position: absolute; z-index: 8; top: env(safe-area-inset-top); left: 50%; width: 64px; height: var(--s4); transform: translateX(-50%);
-  padding: 0; border: 0; border-radius: 0 0 var(--r-box) var(--r-box); background: var(--dark-key-down); cursor: pointer;
-}
-/* The bar or its tab: never both. */
-.shown + .toolbar-tab { visibility: hidden; }
-:where(:root:not([data-touch])) .toolbar-tab:hover { background: var(--dark-quiet); }
-
-/* A finger finds the tab in a 44 high band below the screen's edge; it looks no larger. Touch only:
-   a mouse resting there would pull the toolbar out. */
-@media (pointer: coarse) { .toolbar-tab::after { content: ""; position: absolute; inset: 0 -10px auto; height: 44px; } }
 
 /* Notes over the picture: one card each in the stack at the top right; a transfer's progress
    fills it from the left. */

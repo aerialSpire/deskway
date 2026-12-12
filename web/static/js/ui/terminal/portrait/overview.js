@@ -7,8 +7,17 @@ import { dropdown } from '../../menu.js';
 import { terminalTitle } from '../shell/card.js';
 import { button, programIcon } from './controls.js';
 
+// The overview's pages on one computer: every group, after a page with all of them where there is more than one.
+const ALL = Symbol('all groups');
+function overviewPages(sections) {
+  if (sections.length < 2) return sections;
+  return [{ group: { id: ALL, name: t('terminal.allGroups') }, rows: sections.flatMap(({ rows }) => rows) }, ...sections];
+}
+
 export function portraitOverview({ source, pictures, select, back }) {
-  const header = pageBar({ leading: barBack(back, { icon: ICONS.close }), title: t('terminal.portrait.overview') });
+  // The link of the computer shown, placed here by the workspace.
+  const slot = h('span', { class: 'connection-slot' });
+  const header = pageBar({ leading: barBack(back, { icon: ICONS.close }), title: t('terminal.portrait.overview'), trailing: [slot] });
   const tiles = h('div', { class: 'terminal-portrait-tiles thin-scrollbar' });
   const groupName = h('bdi', { class: 'tip-text' });
   const pages = h('div', { class: 'terminal-portrait-pages' });
@@ -51,8 +60,8 @@ export function portraitOverview({ source, pictures, select, back }) {
     choice.replaceChildren(svg(computerIcon(host)), h('bdi', { class: 'tip-text' }, host?.name), svg(ICONS.chevron));
     choice.disabled = !host;
     menu.refresh();
-    const sections = groupSections(source.groups.filter((entry) => entry.computer === computer),
-      source.rows.filter((row) => row.computer === computer));
+    const sections = overviewPages(groupSections(source.groups.filter((entry) => entry.computer === computer),
+      source.rows.filter((row) => row.computer === computer)));
     const shown = sections.find((section) => section.group.id === group) ?? sections[0];
     group = shown?.group.id;
     groupName.textContent = shown?.group.name ?? '';
@@ -64,10 +73,10 @@ export function portraitOverview({ source, pictures, select, back }) {
     }, { class: 'page-dot terminal-portrait-page-dot', 'aria-pressed': String(shown === entry) })));
   }
 
-  return { el, refresh, show(row) {
+  return { el, slot, get computer() { return computer; }, refresh, show(row) {
     current = row?.id;
     computer = row?.computer;
-    group = row?.group;
+    group = ALL;
     tiles.scrollTop = 0;
     refresh();
   } };

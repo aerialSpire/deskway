@@ -128,7 +128,7 @@ sudo systemctl start deskway-host.service
 
 ## 卸载
 
-打开 Linux 电脑的页面，从菜单中选择「从账号中移除」，再停用并移除服务。
+在「我的设备」中打开 Linux 电脑的页面，从菜单中选择「从账号中移除」，再停用并移除服务。
 
 ```sh
 sudo systemctl disable --now deskway-host.service

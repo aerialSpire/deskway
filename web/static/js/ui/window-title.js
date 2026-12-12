@@ -44,10 +44,16 @@ export function windowLayout(root, key, { returning, change }) {
   };
 }
 
-export function labelLayoutSwitch(button, layout) {
+// What switching the layout looks like from `layout`: the way to the other one.
+export function layoutFace(layout) {
   const portrait = layout === 'landscape';
-  const label = t(portrait ? 'terminal.layout.switch.portrait' : 'terminal.layout.switch.landscape');
-  button.replaceChildren(svg(portrait ? ICONS.layoutPortrait : ICONS.layoutLandscape));
+  return { label: t(portrait ? 'terminal.layout.switch.portrait' : 'terminal.layout.switch.landscape'),
+    icon: portrait ? ICONS.layoutPortrait : ICONS.layoutLandscape };
+}
+
+export function labelLayoutSwitch(button, layout) {
+  const { label, icon } = layoutFace(layout);
+  button.replaceChildren(svg(icon));
   button.setAttribute('aria-label', label);
   button.title = label;
 }
