@@ -205,7 +205,7 @@ test('a needed update replaces card thumbnails and detail display tiles', { time
   assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('.card .thumb-inner'), thumb =>
     [thumb.textContent, thumb.querySelector('img')?.hidden ?? null])`), [
     ['', false], [words('thumb.none'), null], [words('thumb.noDesktop'), null], [words('thumb.loading'), true],
-    ...Array(3).fill([words('update.required'), null]),
+    ...Array(3).fill([words('thumb.none'), null]),
   ]);
   const noTakeover = "!document.querySelector('.preview-hint, .preview.clickable, button.preview, .preview button')";
 
@@ -214,8 +214,10 @@ test('a needed update replaces card thumbnails and detail display tiles', { time
   assert.equal(await page.eval("document.querySelector('.display-tile > .pending-picture').textContent"), words('thumb.loading'));
   for (const fields of [{ version: update.version }, { online: false }, { online: true, caps: [] }]) {
     await page.eval(`showDetail('update', ${lit(fields)})`);
-    // Said once, on the picture: no line about it above.
-    assert.equal(await page.eval("!document.querySelector('.page .version-note') && document.querySelector('.preview .thumb-inner').textContent"), words('update.required'));
+    // The presenter owns the state. An unavailable preview only describes the picture.
+    assert.equal(await page.eval("!document.querySelector('.page .version-note') && document.querySelector('.preview .thumb-inner').textContent"), words('thumb.none'));
+    assert.equal(await page.eval("document.querySelector('.computer-status .presence').textContent"),
+      words(fields.online === false ? 'status.offline' : 'update.required'));
     assert.equal(await page.eval("!document.querySelector('.preview img')"), true);
     assert.equal(await page.eval(noTakeover), true);
   }

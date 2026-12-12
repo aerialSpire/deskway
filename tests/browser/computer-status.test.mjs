@@ -410,6 +410,26 @@ async function openFolder(page) {
   await page.until(visible('.view-card .files-row'), 'folder rows');
 }
 
+test('adding a column stacks the rows when the grid no longer fits', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(980, 844);
+  await loadTerminalTool();
+  await openFolder(page);
+  const header = '.view-card .files-list .table-head';
+  await page.until(visible(header), 'default columns fit');
+  const created = "[...document.querySelectorAll('.view-card .files-menu .menu-item')].find(b => b.textContent === 'Created')";
+  for (const stacked of [true, false]) {
+    await clickSteady(page, "document.querySelector('.view-card .files-menu > button')");
+    await clickSteady(page, created);
+    await page.until((stacked ? '!' : '') + visible(header), stacked ? 'metadata below names' : 'table restored', 3000);
+    await settle(page);
+    await capture(page, 'columns-' + (stacked ? 'stacked' : 'table'));
+    await clickSteady(page, "document.querySelector('.view-card .files-row .dropdown button')");
+    await page.until(visible('.view-card .files-row .menu:not([hidden]) .menu-item'), 'entry actions');
+    await clickSteady(page, "document.querySelector('.view-card .files-row .dropdown button')");
+  }
+});
+
 test('column edges follow a viewport drag at each file zoom', async t => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1680, 780, false, 1);
@@ -543,6 +563,7 @@ test('an update is named once beside each preview', async t => {
     await page.metrics(360, 844, true, 1);
     const check = async (view, selector) => {
       await page.until(visible(selector), view);
+      await page.eval(`document.querySelector('${selector}').scrollIntoView({ block: 'nearest' })`);
       await settle(page);
       await capture(page, 'update-' + view + '-' + lang);
       assert.deepEqual(await page.eval(`import('/js/core/i18n.js').then(({ t }) => {
