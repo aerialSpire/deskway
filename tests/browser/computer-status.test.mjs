@@ -103,6 +103,19 @@ test('computer states across the lists, sidebar, cards, choices and tags', { tim
     assert.equal(await page.eval("document.querySelector('#confirm-action').offsetHeight"), 32);
     await page.eval("Promise.all(document.querySelector('#confirm').getAnimations().map(a => a.finished)).then(() => true)");
     await capture(page, 'answers-' + mode);
+    await page.eval("document.querySelector('#confirm').close()");
+    await page.eval("import('/js/frames/workspace/open.js').then(m => m.openSettings())");
+    await page.until(visible('#restore'), 'shortcut settings');
+    const edges = await page.eval(`(() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect();
+      const button = rect('#restore'), card = rect('#shortcuts .list');
+      document.querySelector('#restore').scrollIntoView({ block: 'center' });
+      return [button.bottom < card.top, button.right - card.right,
+        rect('#shortcuts h3').left + parseFloat(getComputedStyle(document.querySelector('#shortcuts h3')).paddingLeft)
+        - rect('#shortcuts .setting-row span').left];
+    })()`);
+    assert.deepEqual(edges, [true, 0, 0], mode);
+    await capture(page, 'settings-' + mode);
     await clear();
   }
 });

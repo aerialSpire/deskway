@@ -72,11 +72,14 @@ export function shellView({ bar, afterTabs, settingsRows, settingsWarnings, root
         </div>
       </section>
     </div>
-    <div id="shortcuts" role="group" data-i18n-attr="aria-label=terminal.shortcuts"></div>
-  </div>
-  <div class="settings-end">
-    <p id="shortcut-warning" class="note warn" role="status" hidden></p>
-    <button id="restore" type="button" class="btn compact" data-i18n="terminal.restore"></button>
+    <section aria-labelledby="shortcuts-title">
+      <div class="shortcuts-heading">
+        <h2 id="shortcuts-title" data-i18n="terminal.shortcuts"></h2>
+        <button id="restore" type="button" class="btn compact" data-i18n="terminal.restore"></button>
+      </div>
+      <p id="shortcut-warning" class="note warn" role="status" hidden></p>
+      <div id="shortcuts"></div>
+    </section>
   </div>
 </div>
 <dialog id="confirm" autofocus class="dialog" aria-labelledby="question" aria-describedby="detail">
@@ -135,9 +138,7 @@ export function shellView({ bar, afterTabs, settingsRows, settingsWarnings, root
     get('settings-fields').prepend(...(settingsRows.sections ?? []).map(({ title, rows }) =>
       h('section', {}, h('h3', { 'data-i18n': title }), h('div', { class: 'list' }, ...rows))));
   }
-  const warnings = get('settings').querySelector('.settings-end');
-  if (settingsWarnings?.before) warnings.prepend(settingsWarnings.before);
-  if (settingsWarnings?.after) warnings.append(settingsWarnings.after);
+  if (settingsWarnings) get('settings-shell').after(settingsWarnings);
   document.body.classList.add('shell-view');
   root.append(content);
   applyTexts();

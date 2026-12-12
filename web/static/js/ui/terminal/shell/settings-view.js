@@ -214,7 +214,6 @@ export function shellSettings({ env, prefs, sidebar, preview, hitRegions, applyP
     recording = undefined;
     $('shortcut-warning').hidden = true;
     restore();
-    env.settings.restore();
     applyPreferences();
   };
 

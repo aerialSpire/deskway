@@ -138,7 +138,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   // A language chosen in the settings: the workspace is built again in it, and the settings page drawn again.
   const settings = terminalSettings({ source, layout: toolLayout, selectLayout: appLayout.select,
     relanguage: (code) => chooseLanguage(code, () => { closeWorkspace(); render(); }) });
-  shellView({ bar: barParts, settingsRows: settings.rows, settingsWarnings: { before: settings.warnings }, root });
+  shellView({ bar: barParts, settingsRows: settings.rows, settingsWarnings: settings.warnings, root });
   const getComputer = (id) => source.computers.find((computer) => computer.id === id);
   const layer = workspaceLayer({ root, signal, changed: () => portrait.refresh() });
   const files = terminalFiles({ source, root, signal, layer, go: (next) => go(next), computer: getComputer, showDesktop: (id) => desktopInLayer(id),

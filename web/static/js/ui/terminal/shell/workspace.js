@@ -85,7 +85,7 @@ export function shellWorkspace({ source, env }) {
   });
   const settings = shellSettings({
     env, prefs: () => prefs, sidebar, preview, hitRegions, applyPreferences, save, supportsShortcut,
-    restore: () => { prefs = defaults(env.mac); }, setTitleMode, setSize, actionTitle,
+    restore: () => { prefs.bindings = defaults(env.mac).bindings; }, setTitleMode, setSize, actionTitle,
     updateCloseTab: tabs.updateCloseTab, shippedFont: () => focused()?.shippedFont,
   });
   const paneView = terminalPanes({
