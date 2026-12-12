@@ -37,6 +37,7 @@
 /* Narrow, the path is a line of its own as tight as the bar's edges, so the space above the path matches the space
    under the actions. */
 [data-narrow] > .files-bar > .files-path { flex: 1 0 100%; --btn-h: var(--h-mini); }
+.files-zoom { inline-size: calc(5ch + 2 * var(--s2)); font-variant-numeric: tabular-nums; }
 .files-menu { margin-inline-start: auto; }
 .files-path { display: flex; align-items: center; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .files-path { --btn-text: var(--accent); }

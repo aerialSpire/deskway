@@ -1,5 +1,6 @@
 // The way into the workspace from the pages outside it. Its modules load with the first use: signing in and the home
 // page do without them.
+import { dialog } from '../../ui/page-dialogs.js';
 import { finishClient } from '../../client.js';
 import { navigate, state, terminalToolGuard } from '../app/state.js';
 import { nameOwnLaunch } from '../../core/own-launch.js';
@@ -10,6 +11,18 @@ import { placeKey, restorePlace } from '../../models/place.js';
 
 let page;
 
+// A failed module import is cached for this document. Retry in a new document.
+async function entry(run) {
+  const { me, view, deviceId } = state;
+  const current = () => state.me === me && state.view === view && state.deviceId === deviceId;
+  try { await run(current); }
+  catch {
+    if (current()) dialog(t('boot.downloadFailed'), null, [
+      { label: t('common.cancel') }, { label: t('common.retry'), primary: true, run: () => location.reload() },
+    ]);
+  }
+}
+
 // After a reload the workspace opens again where it was.
 export const resumesWorkspace = () => history.state?.user === state.me?.user
   && (history.state?.deskway === terminalToolGuard || history.state?.view === 'terminals');
@@ -19,14 +32,14 @@ export async function openWorkspace(move) {
     const d = state.devices.find(({ id }) => id === move.computer);
     if (d && openWindow(d, move.tool)) return;
   }
-  const { me } = state;
-  // From a page (not from inside the workspace): Back from where it lands returns to that page.
   const fromPage = state.view !== 'terminals';
-  await finishClient();
-  page ??= await import('./page.js');
-  if (state.me !== me) return;
-  if (fromPage) navigate('terminals');
-  await page.openWorkspace(move, { fromPage });
+  await entry(async current => {
+    await finishClient();
+    page ??= await import('./page.js');
+    if (!current()) return;
+    if (fromPage) navigate('terminals');
+    await entry(() => page.openWorkspace(move, { fromPage }));
+  });
 }
 
 export function closeWorkspace() { page?.closeWorkspace(); }
@@ -40,8 +53,10 @@ export function cardTool() {
 
 // The one settings page (pages/settings.js), from wherever the app bar or a menu opens it.
 export async function openSettings() {
-  await import('../../pages/settings.js');
-  navigate('settings');
+  await entry(async current => {
+    await import('../../pages/settings.js');
+    if (current()) navigate('settings');
+  });
 }
 
 const toolOf = (view) => ['terminal', 'files'].includes(view) ? view : 'desktop';

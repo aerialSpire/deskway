@@ -547,7 +547,7 @@ window.fixture = {
         default: throw new Error('Unexpected file request: ' + type);
       }
     } };
-    files.installManagerControls();
+    files.loadPlaces();
     data.files = files;
     root.append(files.el);
     show('files');

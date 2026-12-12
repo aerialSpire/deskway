@@ -64,11 +64,6 @@ export class FilesView {
       this.uploadPath = this.uploadStamp = undefined;
       this.picker.value = '';
     } });
-    this.upload = toolButton({ icon: ICONS.upload, label: t('files.upload'), onclick: () => {
-      this.uploadPath = this.path;
-      this.uploadStamp = this.dir?.stamp;
-      openFilePicker(this.picker);
-    } });
     this.refresh = toolButton({ icon: ICONS.refresh, label: t('files.refresh'), onclick: () => this.open(this.path) });
     const actions = iconButton(ICONS.more, { 'aria-label': t('files.actions') });
     this.menu = dropdown('files:bar', actions, (item, heading) => [
@@ -95,6 +90,7 @@ export class FilesView {
     this.list = h('div', { class: 'files-list' }, this.rows, this.tail, this.empty);
     this.loading = waitSlot(this.list);
     const zoom = button('100%', null);
+    zoom.classList.add('files-zoom');
     zoom.setAttribute('aria-label', t('files.zoom'));
     let scale = 100;
     const sizes = dropdown('files:zoom', zoom, (item) => [75, 90, 100, 110, 125, 150].map((size) =>
@@ -103,7 +99,7 @@ export class FilesView {
         zoom.textContent = size + '%';
         this.list.style.zoom = size + '%';
       }, { checked: size === scale })), { floating: 'top-layer' });
-    this.bar = h('div', { class: 'files-bar' }, this.breadcrumbs, this.upload, this.refresh, sizes.el, this.menu.el);
+    this.bar = h('div', { class: 'files-bar' }, this.breadcrumbs, this.refresh, sizes.el, this.menu.el);
     this.el = h('section', { class: 'files-surface', 'aria-label': t('files.label'), hidden: true },
       this.bar, this.picker, this.selection, this.notice, this.list);
     this.columns = tableColumns({ key: 'deskway.files.columns', table: this.list, columns: this.columnsOf(device), sort: () => this.sort,
@@ -116,6 +112,7 @@ export class FilesView {
       if (entries.some((entry) => entry.isIntersecting)) this.next();
     }, { root: this.list, rootMargin: '120px' });
     this.list.addEventListener('scroll', () => this.entryMenu?.close(), { passive: true });
+    this.installManagerControls();
     this.bindDrop();
     this.drawPath();
     this.loading.start();
@@ -147,7 +144,7 @@ export class FilesView {
     channel.addEventListener('close', () => {
       if (this.content !== content) return;
       this.content = null;
-      this.preview?.reset();
+      this.preview.reset();
       this.renderSelection();
     });
     return content;
@@ -161,7 +158,7 @@ export class FilesView {
 
   managerChanged() {
     const ready = this.manager?.ready;
-    if (ready) this.installManagerControls();
+    if (ready) this.loadPlaces();
     this.drawPath();
     if (!ready) {
       if (this.connected()) this.fail();
@@ -173,8 +170,6 @@ export class FilesView {
   }
 
   installManagerControls() {
-    this.loadPlaces();
-    if (this.preview) return;
     this.preview = new FilePreview(this);
     this.footer = h('footer', { class: 'files-foot', hidden: true });
     this.searchInput = h('input', { class: 'input', type: 'search', 'aria-label': t('files.search') });
@@ -196,14 +191,19 @@ export class FilesView {
       this.folderPicker.value = '';
       if (dir && files.length) this.uploadFolder(dir, () => pickedTree(files));
     } });
-    this.uploadMenu = dropdown('files:upload', toolButton({ icon: ICONS.upload, label: t('files.upload') }), (item) => [
-      item(t('files.uploadFiles'), () => this.upload.click()),
+    this.upload = toolButton({ icon: ICONS.upload, label: t('files.upload') });
+    const uploadMenu = dropdown('files:upload', this.upload, (item) => [
+      item(t('files.uploadFiles'), () => {
+        this.uploadPath = this.path;
+        this.uploadStamp = this.dir?.stamp;
+        openFilePicker(this.picker);
+      }),
       item(t('files.uploadFolder'), () => {
         this.folderUploadDir = this.dir;
         openFilePicker(this.folderPicker);
       }),
     ]);
-    this.upload.before(this.searchButton, this.uploadMenu.el);
+    this.refresh.before(this.searchButton, uploadMenu.el);
     this.el.insertBefore(this.searchBar, this.notice);
     this.el.append(this.folderPicker, this.footer, this.preview.el);
   }
@@ -366,7 +366,7 @@ export class FilesView {
     this.cancelSearch();
     this.clearSelection();
     this.editor.close();
-    this.preview?.reset();
+    this.preview.reset();
     const manager = this.manager;
     this.manager = null;
     manager?.close();
@@ -421,17 +421,10 @@ export class FilesView {
 
   update() {
     const ready = this.ready;
-    this.upload.hidden = !this.hasCap(CAPS.WORKSPACE);
-    this.upload.disabled = !this.canUpload;
+    this.upload.disabled = !this.canUpload || !this.hasCap(CAPS.WORKSPACE);
     this.refresh.disabled = !ready;
-    if (this.preview) {
-      const enhanced = this.manager?.ready;
-      this.searchButton.hidden = !enhanced;
-      this.searchButton.disabled = !this.dir;
-      this.uploadMenu.el.hidden = !enhanced || !this.hasCap(CAPS.WORKSPACE);
-      this.uploadMenu.el.querySelector('button').disabled = !this.canUpload;
-      if (!this.uploadMenu.el.hidden) this.upload.hidden = true;
-    }
+    this.searchButton.disabled = !ready || !this.dir;
+    this.placesMenu.el.querySelector('button').disabled = !ready;
     this.menu.el.querySelector('button').disabled = !ready;
     if (!ready) this.observer.disconnect();
     if (this.el.hidden || !ready || this.queue) return;
@@ -479,15 +472,14 @@ export class FilesView {
 
   drawPath() {
     const items = crumbs(this.path || []);
-    const places = this.manager?.ready && this.placesMenu;
-    this.breadcrumbs.replaceChildren(...(places ? [places.el] : []), ...items.flatMap(({ label, path }, i) => [
-      i || places ? h('span', { 'aria-hidden': 'true' }, '›') : null,
+    this.breadcrumbs.replaceChildren(this.placesMenu.el, ...items.flatMap(({ label, path }, i) => [
+      h('span', { 'aria-hidden': 'true' }, '›'),
       h('button', {
         class: 'btn text compact', type: 'button', title: label,
         'aria-current': i === items.length - 1 && this.path ? 'location' : null,
         onclick: () => this.open(path),
       }, h('bdi', {}, label)),
-    ].filter(Boolean)));
+    ]));
     this.breadcrumbs.scrollLeft = this.breadcrumbs.scrollWidth;
     // Where it is shows outside it too, in a layer's title.
     this.onPath();
@@ -513,13 +505,13 @@ export class FilesView {
     this.dir = undefined;
     this.cancelSearch();
     this.clearSelection();
-    if (keepContent) this.preview?.resetThumbnails();
+    if (keepContent) this.preview.resetThumbnails();
     else {
       this.editor.close();
-      this.preview?.reset();
+      this.preview.reset();
     }
-    if (this.searchBar) this.searchBar.hidden = true;
-    if (this.footer) this.footer.hidden = true;
+    this.searchBar.hidden = true;
+    this.footer.hidden = true;
     this.upload.disabled = true;
     this.cursor = undefined;
     this.entryMenu?.close();
@@ -633,7 +625,7 @@ export class FilesView {
       } });
     const row = h('div', { class: managed ? 'list-row dense files-row sel' : 'list-row dense files-row', role: 'listitem', 'data-cells': '' },
       checkbox,
-      h('div', { class: 'files-label', 'data-column': 'name' }, this.preview?.marker(managed) || entryIcon(entry.kind), label,
+      h('div', { class: 'files-label', 'data-column': 'name' }, this.preview.marker(managed) || entryIcon(entry.kind), label,
         beside ? h('span', { class: 'files-beside', title: beside }, h('bdi', {}, beside)) : null),
       cell('modified', modified), cell('created', entry.created === undefined ? '' : dateTimeText(entry.created * 1000)),
       cell('type', this.roots && !search ? t('files.drive') : fileType(entry)), cell('size', size, { numeric: true }),
@@ -695,7 +687,7 @@ export class FilesView {
 
   previewResolved({ dir, row }) {
     row.ref = { dir, entry: row.entry.name, stamp: row.stamp };
-    return this.preview?.show(row);
+    return this.preview.show(row);
   }
 
   openable(row) {
@@ -769,7 +761,7 @@ export class FilesView {
     this.cancelSearch();
     this.clearSelection();
     this.editor.close({ discard: true });
-    this.preview?.reset();
+    this.preview.reset();
     this.detach();
     this.observer.disconnect();
     this.entryMenu?.close();

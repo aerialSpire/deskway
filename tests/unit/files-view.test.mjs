@@ -23,7 +23,7 @@ function filesView() {
     onContent() {}, onControls() {}, connected: () => true,
     el: { hidden: false },
     list: {},
-    upload: {},
+    upload: {}, searchBar: {}, preview: { reset() {}, resetThumbnails() {} },
     footer: { replaceChildren() {} },
     observer: { disconnect() {} },
     rows: {
@@ -139,7 +139,7 @@ test('a closed manager channel reopens on the same workspace and keeps the curre
   const opened = [];
   const content = {};
   const path = [key('home')];
-  Object.assign(view, { path, started: true, transfers: { next() {} }, installManagerControls() {},
+  Object.assign(view, { path, started: true, transfers: { next() {} }, loadPlaces() {},
     createContent() { this.content = content; }, open(folder) { opened.push(folder); } });
   const workspace = { openFileManager() {
     const channel = new EventTarget();

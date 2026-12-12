@@ -9,9 +9,9 @@ import { registerPage, state } from '../frames/app/state.js';
 import { pageHead } from './common.js';
 import { failedCard, showWhenSettled, waitingCard } from '../ui/waiting.js';
 
-let lent;
+let lent, attempt;
 
-registerPage('settings', drawSettings, () => { lent?.left(); lent = undefined; });
+registerPage('settings', drawSettings, () => { attempt = undefined; lent?.left(); lent = undefined; });
 
 function show(...content) {
   $app.replaceChildren(h('div', { class: 'page', 'data-page': 'settings' },
@@ -23,10 +23,26 @@ async function drawSettings() {
   // A workspace built again (a new language) lends new settings.
   lent = undefined;
   show(waitingCard());
-  const { workspaceSettings } = await import('../frames/workspace/page.js');
-  const settings = await workspaceSettings();
-  if (state.view !== 'settings') return;
-  if (!settings) return show(failedCard(t('boot.downloadFailed'), drawSettings));
-  lent = settings;
-  showWhenSettled($app, () => { show(settings.el); settings.shown(); });
+  const token = attempt = {};
+  const current = () => token === attempt && state.view === 'settings';
+  const failed = () => {
+    if (!current()) return;
+    lent = undefined;
+    show(failedCard(t('boot.downloadFailed'), () => location.reload()));
+  };
+  try {
+    const { workspaceSettings } = await import('../frames/workspace/page.js');
+    if (!current()) return;
+    const settings = await workspaceSettings();
+    if (!current()) return;
+    if (!settings) return failed();
+    showWhenSettled($app, () => {
+      if (!current()) return;
+      try {
+        lent = settings;
+        show(settings.el);
+        settings.shown();
+      } catch { failed(); }
+    });
+  } catch { failed(); }
 }
