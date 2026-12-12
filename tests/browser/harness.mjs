@@ -203,6 +203,17 @@ export async function launch(t, { webgl = false } = {}) {
   };
 }
 
+// Let fonts, resize observers and finite transitions finish before measuring.
+export const settle = page => page.eval(`(async () => {
+  await document.fonts.ready;
+  const frame = () => new Promise(requestAnimationFrame);
+  await frame();
+  await Promise.allSettled(document.getAnimations().filter(a =>
+    a.playState === 'running' && Number.isFinite(a.effect.getComputedTiming().endTime)).map(a => a.finished));
+  await frame();
+  await frame();
+})()`);
+
 // Clicks the element that the expression `find` gives, once it stands still and nothing covers it.
 export async function clickSteady(page, find, press = click) {
   const at = await page.eval(`(async () => {

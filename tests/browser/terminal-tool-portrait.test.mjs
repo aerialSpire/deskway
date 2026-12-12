@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { keyboardOf, swipe } from '../browser-input.mjs';
-import { centre, LANGS, lit, WEB_TEXTS } from '../e2e/harness.mjs';
+import { keyboardOf, swipe, touch } from '../browser-input.mjs';
+import { centre, tap, LANGS, lit, WEB_TEXTS } from '../e2e/harness.mjs';
 import { launch, capture, activate, clickSteady, visible, emulateTitleBar, insets, fromAccountMenu } from './harness.mjs';
 
 test('portrait home explains that the workspace slots are full', { timeout: 30000 }, async (t) => {
@@ -568,14 +568,10 @@ test('portrait keeps group folding and shows terminal and computer states', { ti
   await activate(page, '.workspace-heading .heading-end button[aria-label=Filter]');
   await page.clickText('.workspace-heading .menu:not([hidden]) .menu-item', 'All states', { exact: true });
 
-  await page.eval(`(() => {
-    const row = [...document.querySelectorAll(${lit(rows)})].find((row) => row.ariaLabel === 'Check logs');
-    const center = row.getBoundingClientRect();
-    row.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', pointerId: 3,
-      clientX: center.left + center.width / 2, clientY: center.top + center.height / 2 }));
-  })()`);
+  const logs = `document.querySelector(${lit(rows + '[aria-label="Check logs"]')})`;
+  await clickSteady(page, logs, (p, at) => touch(p, 'touchStart', [at]));
   await page.until(visible('.terminal-portrait-row .menu:not([hidden])'), 'held press opens row menu');
-  await page.eval('document.dispatchEvent(new PointerEvent("pointerup", { pointerId: 3 }))');
+  await touch(page, 'touchEnd', []);
   const group = { id: 'ws:logs', name: 'Logs folder', kind: 'workspace' };
   const moved = { id: 1, number: 1, title: 'Check logs', name: '', since: 30, group: group.id, workspace_group: group.id, cwd: '/work/logs', attached: false };
   await page.eval(`window.moving = document.querySelector('.terminal-portrait-row:has(.menu:popover-open)');
@@ -585,12 +581,13 @@ test('portrait keeps group folding and shows terminal and computer states', { ti
   await capture(page, 'portrait-row-menu');
   await page.eval('history.back()');
   await page.until('!document.querySelector(".terminal-portrait-row .menu:not([hidden])")', 'row menu closes');
-  await page.eval('controllerShell.list("second")');
+  await page.eval(`controllerShell.list('second', { rows: [{ id: 1, cwd: '/work/logs/current' }] })`);
+  await page.until("moving.isConnected && moving.textContent.includes('/work/logs/current')", 'second snapshot keeps the moved row');
 
   await page.eval('controllerShell.lock("first")');
   await page.until(visible('.terminal-portrait-computer[data-state=locked] input[type=password]'), 'locked computer');
   await capture(page, 'portrait-computer-states');
-  await clickSteady(page, `document.querySelector(${lit(rows + '[aria-label="Check logs"]')})`);
+  await clickSteady(page, logs, tap);
   await page.until(visible('.pane.focused .xterm'), 'open on the second computer');
   await page.eval('controllerShell.online("second", false); controllerShell.theme("dark");');
   await page.until(visible('.pane.focused[data-away] .emulator'), 'lost connection keeps the last screen');

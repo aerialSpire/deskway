@@ -6,13 +6,13 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { click, swipe } from '../browser-input.mjs';
 import { centre, tap } from '../e2e/harness.mjs';
-import { capture, emulateTitleBar, insets, launch, visible } from './harness.mjs';
+import { capture, clickSteady, settle, emulateTitleBar, insets, launch, visible } from './harness.mjs';
 
 const lit = JSON.stringify;
 const openPage = (page, module, render, setup = '') => page.eval(`(async () => { ${setup}
   (await import('/js/pages/${module}.js'))[${lit(render)}](); })()`);
 const workspace = (page, move) => page.eval(`import('/js/frames/workspace/open.js').then(({ openWorkspace }) => openWorkspace(${lit(move)}))`);
-const settle = () => new Promise((resolve) => setTimeout(resolve, 400));
+
 
 test('Back from a portrait desktop returns to the computer that opened it', { timeout: 90000 }, async (t) => {
   const { page, loadControllerWindows } = await launch(t);
@@ -24,8 +24,7 @@ test('Back from a portrait desktop returns to the computer that opened it', { ti
     if (overlay) await insets(page, { x: 0, right: 138, height: 40 });
     const press = async selector => {
       await page.until(`!!document.querySelector(${lit(selector)})?.getClientRects().length`, selector);
-      await settle();
-      await tap(page, await centre(page, selector));
+      await clickSteady(page, `document.querySelector(${lit(selector)})`, tap);
     };
     await press('.card .card-open');
     const preview = '[data-page=detail] :is(button.preview, .display-tile)';
@@ -49,7 +48,7 @@ test('phone drags keep the bar and title in sight', { timeout: 120000 }, async (
   await page.metrics(390, 620, true, 1);
   for (const overlay of [false, true]) {
     const clear = await emulateTitleBar(page, { overlay });
-    for (const name of ['list', 'detail', 'account', 'devices', 'members', 'relays', 'ai-client', 'settings', 'terminal', 'desktop', 'files', 'ai']) {
+    for (const name of ['list', 'detail', 'account', 'devices', 'members', 'relays', 'ai-client', 'mcp-approval', 'settings', 'terminal', 'desktop', 'files', 'ai']) {
       await page.eval("history.replaceState(null, '', '/')").catch(() => {});
       await loadControllerWindows();
       if (overlay) await insets(page, { x: 0, right: 138, height: 40 });
@@ -58,7 +57,8 @@ test('phone drags keep the bar and title in sight', { timeout: 120000 }, async (
       else if (name === 'settings') await page.eval("import('/js/frames/workspace/open.js').then(m => m.openSettings())");
       else if (name !== 'list') await openPage(page, name, 'render' + name.replace(/(^|-)(.)/g, (_, prefix, ch) => ch.toUpperCase()),
         `const { state } = await import('/js/frames/app/state.js'); state.me.admin = true; state.view = '${name}'; state.deviceId = state.devices[0].id;`);
-      await settle();
+      if (name === 'settings') await page.until(visible('#shortcuts'), 'settings loaded');
+      await settle(page);
       await page.eval(`(() => {
         const el = [...document.querySelectorAll('#app > .page, .terminal-portrait-scroll, .view-set, .drives-table')].find(e => e.offsetHeight);
         el.append(Object.assign(document.createElement('div'), { style: 'height:1800px;flex:none' }));
@@ -71,8 +71,14 @@ test('phone drags keep the bar and title in sight', { timeout: 120000 }, async (
         await page.until(visible('.terminal-portrait-home input:not([hidden])'), 'terminal search');
         assert.deepEqual(await bounds(), before);
       }
-      for (let drag = 0; drag < 2; drag++) await swipe(page, [190, 540], [0, -32], 14);
-      await settle();
+      for (let drag = 0; drag < 2; drag++) {
+        await page.eval(`window.ended = false;
+          (scrollProbe === document.scrollingElement ? document : scrollProbe)
+            .addEventListener('scrollend', () => { ended = true; }, { once: true })`);
+        await swipe(page, [190, 540], [0, -32], 14);
+        await page.until('ended && scrollProbe.scrollTop > 0', name + ' drag ended');
+      }
+      await settle(page);
       const result = await page.eval(`(() => {
         const bar = document.querySelector('.app-bar').getBoundingClientRect();
         const title = [...document.querySelectorAll('#app .heading')].find(e => e.offsetHeight);
@@ -115,21 +121,21 @@ test('a refresh moves nothing on the home page or in the workspace', { timeout: 
   for (const [width, height, touch] of [[1280, 800, false], [390, 844, true]]) {
     await page.metrics(width, height, touch, 1);
     await loadControllerWindows();
-    await settle();
+    await settle(page);
     const home = '.app-bar *, .page .heading, .card, .card *';
     const before = await places(home);
     await page.eval(`import('/js/frames/app/state.js').then(({ render }) => render())`);
-    await settle();
+    await settle(page);
     assert.equal(await places(home), before, `home ${width}`);
   }
   await page.metrics(1280, 800, false, 1);
   await loadTerminalTool('en');
-  await settle();
+  await settle(page);
   const sidebar = '.app-bar *, #group-sidebar .side-row, #group-sidebar .group-sidebar-row';
   const before = await places(sidebar);
   // The page drawn again, as a message from the server does it.
   await page.eval(`import('/js/frames/app/state.js').then(({ render }) => render())`);
-  await settle();
+  await settle(page);
   assert.equal(await places(sidebar), before, 'workspace');
 });
 
@@ -160,7 +166,7 @@ test('the frame stands where its baseline says in the four modes', { timeout: 12
     await loadControllerWindows();
     if (overlay) await insets(page, { x: 0, right: 138, height: 40 });
     await openPage(page, 'account', 'renderAccount');
-    await settle();
+    await settle(page);
     seen[mode] = JSON.parse(await page.eval(`JSON.stringify(Object.fromEntries(${lit(parts)}.map((selector) => {
       const el = document.querySelector(selector), r = el?.getBoundingClientRect();
       return [selector, !el || !r.width ? null : [r.x, r.y, r.width, r.height].map(Math.round)];
@@ -173,7 +179,7 @@ test('the frame stands where its baseline says in the four modes', { timeout: 12
     }
     for (const theme of ['light', 'dark']) {
       await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
-      await settle();
+      await settle(page);
       await capture(page, 'frame-' + mode + '-' + theme);
     }
     await clear();
@@ -207,7 +213,7 @@ test('the app bar and the view stand on one ground, decided by the layout alone'
     for (const [name, open] of [['home', () => null], ['detail', () => openPage(page, 'detail', 'renderDetail', `const { state } = await import('/js/frames/app/state.js'); state.deviceId = state.devices[0].id;`)],
       ...['terminal', 'files'].map((tool) => [tool, () => workspace(page, { type: 'tool', tool })])]) {
       await open();
-      await settle();
+      await settle(page);
       const seen = JSON.parse(await grounds());
       assert.deepEqual([seen.bar, seen.view, clear(seen)], [seen.ground, seen.ground, true], `${theme} portrait ${name}: ${lit(seen)}`);
     }
@@ -216,7 +222,7 @@ test('the app bar and the view stand on one ground, decided by the layout alone'
     await page.eval(`history.replaceState(null, '', '/')`);
     await loadControllerWindows();
     await workspace(page, { type: 'tool', tool: 'terminal' });
-    await settle();
+    await settle(page);
     const seen = JSON.parse(await grounds());
     assert.deepEqual([seen.bar, seen.view], [seen.frame, seen.frame], `${theme} landscape workspace: ${lit(seen)}`);
   }
@@ -244,23 +250,23 @@ test('the title area sticks under the bar and shrinks while its page or list scr
     await loadControllerWindows();
     if (overlay) await insets(page, { x: 0, right: 138, height: 40 });
     await page.eval(`import('/js/frames/workspace/open.js').then(({ openSettings }) => openSettings())`);
-    await settle();
+    await settle(page);
     await scroll(2000, pageScroller);
-    await settle();
+    await settle(page);
     const down = JSON.parse(await read());
     assert.deepEqual([down.top, down.stuck, down.small, down.wide], [down.bar, true, true, false], `${mode} settings scrolled: ${lit(down)}`);
     await scroll(0, pageScroller);
-    await settle();
+    await settle(page);
     const up = JSON.parse(await read());
     assert.deepEqual([up.stuck, up.small], [false, false], `${mode} settings at the top: ${lit(up)}`);
     await clear();
   }
   await workspace(page, { type: 'tool', tool: 'ai' });
-  await settle();
+  await settle(page);
   const list = `[...document.querySelectorAll('.view-set')].find((el) => el.getClientRects().length)`;
   await page.eval(`(() => { const el = ${list}; el.append(Object.assign(document.createElement('div'), { style: 'height: 2000px' })); })()`);
   await scroll(300, list);
-  await settle();
+  await settle(page);
   const tool = JSON.parse(await read());
   assert.deepEqual([tool.stuck, tool.small], [true, true], `portrait AI list scrolled: ${lit(tool)}`);
 });
@@ -274,7 +280,7 @@ test('the bar\'s end buttons share the system buttons\' middle line in an instal
     await page.metrics(1280, 800, false, 1);
     await loadControllerWindows();
     await insets(page, { x: 0, right: 138, height });
-    await settle();
+    await settle(page);
     const middles = JSON.parse(await page.eval(`JSON.stringify([...document.querySelectorAll('.app-bar-end > .btn, .app-bar-end > .dropdown > .btn')]
       .filter((button) => button.getClientRects().length).map((button) => { const r = button.getBoundingClientRect(); return (r.top + r.bottom) / 2; }))`));
     assert.ok(middles.length >= 2 && middles.every((middle) => Math.abs(middle - height / 2) <= 0.5), `${height}: ${lit(middles)}`);
@@ -291,7 +297,7 @@ test("the bar's menus open beside their buttons", { timeout: 90000 }, async (t) 
     await loadControllerWindows();
     if (overlay) await insets(page, { x: 0, right: 138, height: 40 });
     for (const button of ['.app-bar-language', '.app-bar-theme', '.app-bar-account']) {
-      const press = () => centre(page, button).then(at => (portrait ? tap : click)(page, at));
+      const press = () => clickSteady(page, `document.querySelector(${lit(button)})`, portrait ? tap : click);
       await press();
       await page.until(visible(button + ' + .menu:popover-open'), button + ' opens');
       // A late font can change the popover width without moving its button.
@@ -299,7 +305,7 @@ test("the bar's menus open beside their buttons", { timeout: 90000 }, async (t) 
         const menu = document.querySelector('.menu:popover-open');
         menu.style.width = (menu.offsetWidth + 12) + 'px';
       })()`);
-      await settle();
+      await settle(page);
       const [gap, inside] = await page.eval(`(() => {
         const b = document.querySelector(${lit(button)}).getBoundingClientRect();
         const m = document.querySelector('.menu:popover-open').getBoundingClientRect();
@@ -308,7 +314,7 @@ test("the bar's menus open beside their buttons", { timeout: 90000 }, async (t) 
       })()`);
       assert.ok(gap >= 0 && gap <= 8 && inside, button + ' gap ' + gap);
       await page.eval("document.querySelector('.menu:popover-open').style.removeProperty('width')");
-      await settle();
+      await settle(page);
       await capture(page, [button.slice(1), portrait ? 'portrait' : 'landscape', overlay ? 'caption' : 'page', theme].join('-'));
       await press();
       await page.until("!document.querySelector('.menu:popover-open')", button + ' closes');
@@ -325,7 +331,7 @@ test('a page scrolled to where its title sticks stays still', { timeout: 90000 }
     await page.metrics(width, height, touch, 1);
     await loadControllerWindows();
     await openPage(page, 'detail', 'renderDetail', `const { state } = await import('/js/frames/app/state.js'); state.deviceId = state.devices[0].id;`);
-    await settle();
+    await settle(page);
     const report = await page.eval(`(async () => {
       const heading = document.querySelector('.page > .heading'), room = parseFloat(getComputedStyle(heading).marginTop);
       const scroller = document.scrollingElement, seen = [];

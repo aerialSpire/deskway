@@ -151,7 +151,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const paneRow = (event) => source.rows.find(({ id }) => id === event?.target?.closest?.('.pane')?.dataset.paneId);
   const input = terminalInput({ root, source, files, links, orientation: toolLayout, workspace: () => workspace, signal });
   // Portrait: a list (the terminals, the screens, the drives, AI) or a standard page (a folder) stands under the app bar
-  // with the workspace's title area: the way back, its name, its search and filter, its ⋯ and how its computer is
+  // with the workspace's title area: the way back, its name, its search and filter and how its computer is
   // reached. A leaf (a terminal, its overview, one computer's desktop) takes the whole screen with a bar of its own.
   const heading = titleArea({ onBack: () => { if (!stepBack()) leaveForHome(); } });
   heading.el.classList.add('workspace-heading');
@@ -159,8 +159,6 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const searchButton = headingButton(ICONS.search, t('terminal.search'), () => portraitView?.search?.());
   const filterMenu = dropdown('workspace-filter', headingButton(ICONS.filter, t('terminal.portrait.filter')),
     (item, heading, separator) => portraitView?.filter?.items(item, heading, separator) ?? [], portraitMenu);
-  const headingMore = dropdown('workspace-more', headingButton(ICONS.more, t('tb.more')),
-    (item, heading) => portraitView?.menu?.(item, heading) ?? [], portraitMenu);
   const headingConnection = h('span', { class: 'connection-slot' });
   let portraitView;
   root.append(heading.el);
@@ -600,10 +598,8 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     if (!view || view.leaf) return;
     searchButton.setAttribute('aria-pressed', String(!!view.searching));
     filterMenu.el.querySelector('button').toggleAttribute('data-filtered', !!view.filter?.active());
-    heading.set({ title: view.title, end: [view.connection && headingConnection, view.search && searchButton, view.filter && filterMenu.el,
-      view.menu && headingMore.el] });
+    heading.set({ title: view.title, end: [view.connection && headingConnection, view.search && searchButton, view.filter && filterMenu.el] });
     filterMenu.refresh();
-    headingMore.refresh();
   }
 
   // Where no list beside it shows the computer's signal, the bar in sight does, by one button (connection.js): in

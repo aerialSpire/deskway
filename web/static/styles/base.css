@@ -40,7 +40,8 @@ button { cursor: pointer; }
 :where(:is(input, select, [role="switch"]):disabled, label:has(:is(input, [role="switch"]):disabled)) { cursor: default; }
 :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea) { cursor: text; }
 /* The body grows with the page: the app bar sticks within it, so it must be as long as what scrolls. */
-body { min-height: 100dvh; }
+html { height: 100%; }
+body { min-height: 100%; }
 /* A page that scrolls keeps the same width as one that does not: the app bar never moves. */
 html { scrollbar-gutter: stable; }
 /* A session fills the viewport and scrolls inside its own views. */

@@ -328,6 +328,7 @@ window.controllerShell = {
   theme: (theme) => browserAppearance().set(theme), get admissions() { return nextSession; },
   list(id, { rows, ...options } = {}) {
     const host = hosts.find(({ device }) => device.id === id);
+    if (options.groups) host.groups = options.groups;
     if (rows) host.rows = rows.map((row) => {
       const previous = host.rows.find(({ id }) => id === row.id);
       const holder = host.attachments.has(row.id) ? { attached: true, name: previous.name, closable: true } : {};
