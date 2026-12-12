@@ -118,8 +118,12 @@
   --terminal-screen: #0E1116;
   --shell-black: #131619;
   --shell-gutter: var(--shell-black);
-  /* The tools' view frame, carved in an installed window: a step lighter than the bar, as the terminals' in dark. */
-  --view-well: var(--ground);
+  /* The levels a surface stands at, each one colour per theme, lighter the higher: 0 the bar and pages' ground
+     (--frame), 1 carved into it (the view frame of an installed window), 2 a card resting on either, 3 what floats
+     over everything (the layer, dialogs). Shadows follow the level (--shadow-card, --shadow-pop). */
+  --level-well: color-mix(in srgb, var(--frame) 45%, var(--surface));
+  --level-card: var(--surface);
+  --level-float: var(--surface);
   --shell-group-surface: #F4F5F7;
   --shell-item-surface: #DDE2E8;
   --shell-card-stroke: var(--line-strong);
@@ -306,7 +310,9 @@
   --field: #1E2227;
   --frame: var(--shell-black);
   --shell-gutter: #36383A;
-  --view-well: var(--shell-gutter);
+  --level-well: color-mix(in srgb, var(--frame) 65%, var(--surface));
+  --level-card: var(--surface);
+  --level-float: color-mix(in srgb, var(--surface) 92%, var(--ink));
   --ink: #F1F3F6;
   --quiet: #B9C1CB;
   --faint: #8994A1;
@@ -466,7 +472,7 @@ button { cursor: pointer; }
 
 /* ---- Lists: a card of rows. A row is an icon, a name over a line of detail, and its end.
    64 high on pages, .dense 44 in panels, windows and file lists. ---- */
-.list { border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-card); overflow: hidden; }
+.list { border: 1px solid var(--line); border-radius: var(--r-card); background: var(--level-card); box-shadow: var(--shadow-card); overflow: hidden; }
 .list.plain { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .list-row {
   width: 100%; min-height: var(--h-list); padding: var(--s3) var(--s4); display: flex; align-items: center; gap: var(--s3);
@@ -513,11 +519,12 @@ button { cursor: pointer; }
 .status-row.bad { border-color: var(--danger-line); background: var(--danger-soft); }
 .status-row.bad > .text { color: var(--danger); }
 
-/* ---- Empty: where a list would start, a dashed box says there is nothing yet ---- */
+/* ---- Empty: where a list would start, a card says there is nothing yet; inside a card it is the card's words ---- */
 .empty {
   margin-top: var(--s4); padding: var(--s6) var(--s5); display: flex; flex-direction: column; align-items: center; gap: var(--s1);
-  border: 1px dashed var(--line-strong); border-radius: var(--r-box); text-align: center; overflow-wrap: anywhere;
+  border: 1px solid var(--line); border-radius: var(--r-card); background: var(--level-card); box-shadow: var(--shadow-card); text-align: center; overflow-wrap: anywhere;
 }
+:where(.list, .view-card, .workspace-layer) .empty { border: 0; background: none; box-shadow: none; }
 .empty h2 { color: var(--ink); font-size: var(--fs-body); font-weight: 400; line-height: var(--lh-tight); }
 .empty p { max-width: 32em; color: var(--quiet); font-size: var(--fs-small); }
 .empty .btn { margin-top: var(--s3); }

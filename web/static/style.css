@@ -181,7 +181,10 @@ body:has(.topbar.window-caption) { background: var(--frame); }
   .page-head.stuck { padding-bottom: var(--s3); }
 }
 .page-head + .computer-status { margin-top: var(--s1); }
-.home-count { margin-top: var(--s3); color: var(--quiet); font-size: var(--fs-small); }
+/* How far under the bar a page's first line stands: My computers' count, and every tool's set of cards. */
+:root { --view-top: var(--s3); }
+@media (orientation: portrait) and (pointer: coarse) { :root { --view-top: var(--s2); } }
+.home-count { margin-top: var(--view-top); color: var(--quiet); font-size: var(--fs-small); }
 .home-count + .grid { margin-top: var(--s4); }
 .lead { margin-top: var(--s2); max-width: var(--w-prose); color: var(--quiet); }
 .hint { color: var(--quiet); }
@@ -222,6 +225,9 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .page .list { margin-top: var(--s3); }
 .form > .btn.text:not(.icon) { align-self: flex-start; margin-top: var(--s3); margin-left: calc(-1 * var(--s3)); }
 
+/* What floats over the client (dialogs: a password, a question) stands at the float level (design.css). */
+:root, :root[data-theme="dark"] { --dialog-ground: var(--level-float); }
+
 /* Scrollbars in the client: thin, in the accent, as the terminals' own (shell.css), never the system's. */
 html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
 .terminal-tool .thin-scrollbar { scrollbar-color: inherit; }
@@ -230,7 +236,7 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
 .grid { margin-top: var(--s8); display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--s6); }
 .card {
   position: relative; border: 1px solid var(--line); border-radius: var(--r-card);
-  background: var(--surface); box-shadow: var(--shadow-card); transition: border-color var(--motion-leave), box-shadow var(--motion-leave);
+  background: var(--level-card); box-shadow: var(--shadow-card); transition: border-color var(--motion-leave), box-shadow var(--motion-leave);
 }
 :where(:root:not([data-touch])) .card:has(.card-open):hover, [data-keys] .card:has(.card-open:focus-visible) { border-color: var(--edge-lit); box-shadow: var(--shadow-lit); }
 .card .thumb {
@@ -483,7 +489,9 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
   border-bottom: 1px solid var(--line);
 }
 [data-narrow] > .files-bar { flex-wrap: wrap; }
-[data-narrow] > .files-bar > .files-path { flex: 1 0 100%; }
+/* Narrow, the path is a line of its own as tight as the bar's edges, so the space above the path matches the space
+   under the actions. */
+[data-narrow] > .files-bar > .files-path { flex: 1 0 100%; --btn-h: var(--h-mini); }
 .files-menu { margin-inline-start: auto; }
 .files-path { display: flex; align-items: center; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .files-path { --btn-text: var(--accent); }
@@ -875,6 +883,11 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
   overscroll-behavior: contain;
 }
 .terminal-portrait-computer + .terminal-portrait-computer { margin-block-start: var(--s2); }
+/* The first name close under the bar; after a group's own row, whose height already leaves room under its words, the
+   next name keeps the same distance as after a card. */
+.terminal-portrait-computer:first-child > .terminal-portrait-computer-title { padding-block-start: var(--s1); }
+.terminal-portrait-computer:has(> section:last-child > .list[hidden]) + .terminal-portrait-computer { margin-block-start: 0; }
+.terminal-portrait-computer:has(> section:last-child > .list[hidden]) + .terminal-portrait-computer > .terminal-portrait-computer-title { padding-block-start: var(--s1); }
 .terminal-portrait-computer-title, .terminal-portrait-group {
   /* In line with what stands in the rows of a list below: its border and their padding. */
   display: flex; align-items: center; gap: var(--s2); min-height: var(--h-control); padding-inline: calc(var(--s3) + 1px) 1px;
@@ -1041,7 +1054,6 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
 @media (orientation: portrait) and (pointer: coarse) {
   /* The bar a step down from the screen's top, its count close under it. */
   .page-head:has(.workspace-lead) > .topbar:not(.window-caption) > .title-row { height: auto; padding-block: var(--s4) 0; }
-  .page-head:has(.workspace-lead) + .home-count, .page:has(> .page-head .workspace-lead) .home-count { margin-top: var(--s1); }
   .page-head .workspace-lead > .shell-brand > img { width: calc(var(--s4) + var(--s1)); height: calc(var(--s4) + var(--s1)); }
 }
 /* ---- The workspace's tools stand where the terminals do ---- */
@@ -1053,19 +1065,21 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
 .view-frame::after { z-index: 4; }
 .view-single { position: absolute; inset: 0; display: flex; padding: var(--terminal-card-gap); }
 .view-single[hidden] { display: none; }
-.view-card { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: clip; --shell-card-base-fill: var(--surface); }
-.view-set { position: absolute; inset: 0; overflow: auto; padding: var(--s4) var(--s5) var(--s6); }
+.view-card { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: clip; --shell-card-base-fill: var(--level-card); }
+/* A set starts as far under the bar as My computers' count does (--view-top), whatever its first thing's own margin. */
+.view-set { position: absolute; inset: 0; overflow: auto; padding: var(--view-top) var(--s5) var(--s6); }
+.view-set > :first-child, .view-set > :first-child > :first-child { margin-block-start: 0; }
 .view-set > section + section { margin-block-start: var(--s5); }
 .view-set > [data-off] { opacity: .6; }
 /* Carved in an installed window: its well is the theme's, the terminals' stays dark for their panes (shell.css). */
-.terminal-tool[data-layout="landscape"][data-tab-style="window"] .view-frame { background: var(--view-well); }
+.terminal-tool[data-layout="landscape"][data-tab-style="window"] .view-frame { background: var(--level-well); }
 /* Portrait shows a tool full screen: no frame, no card. */
 .terminal-tool[data-layout="portrait"] .view-frame { margin: 0; overflow: visible; border-radius: 0; background: var(--ground); }
 .terminal-tool[data-layout="portrait"] .view-frame::after { display: none; }
 .terminal-tool[data-layout="portrait"] .view-single { padding: 0; }
 /* Above the pane card's rule (shell.css, loaded after this sheet in the workspace). */
 .terminal-tool[data-layout="portrait"] .view-single > .view-card { border: 0; border-radius: 0; box-shadow: none; --shell-card-base-fill: var(--ground); }
-.terminal-tool[data-layout="portrait"] .view-set { padding: var(--s3); }
+.terminal-tool[data-layout="portrait"] .view-set { padding: var(--view-top) var(--s3) var(--s3); }
 /* A locked computer's password over what its tool shows. */
 .view-frame > .workspace-access { z-index: 5; background: var(--ground); }
 /* A desktop in the Desktop tool or in the layer: inside its place, never the whole window. */
@@ -1281,7 +1295,7 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
   position: absolute; z-index: 30; inset-inline-start: var(--layer-x); top: var(--layer-y); display: flex; flex-direction: column;
   width: var(--layer-width); height: var(--layer-height);
   /* The tools' content card (view-frame.js), raised above them. */
-  border: 1px solid var(--shell-card-stroke); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-pop);
+  border: 1px solid var(--shell-card-stroke); border-radius: var(--r-card); background: var(--level-float); box-shadow: var(--shadow-pop);
 }
 .workspace-layer[hidden] { display: none; }
 .workspace-layer:focus { outline: none; }
