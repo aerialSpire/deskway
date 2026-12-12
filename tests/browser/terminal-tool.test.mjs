@@ -574,8 +574,7 @@ test('the home page opens the terminals in place, its capsule fitting portrait',
   assert.deepEqual(page.errors, []);
 });
 
-// PRODUCT FAULT: The keyboard button moved into the app bar, but its mouse-only hiding rule still targets the workspace.
-test.skip('landscape exposes the shared keyboard only for touch input', { timeout: 45000 }, async (t) => {
+test('landscape exposes the shared keyboard only for touch input', { timeout: 45000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(844, 390, true, 1);
   await loadTerminalTool('en', { portrait: true });
@@ -671,8 +670,7 @@ test('terminal tool offers Retry and Choose another terminal in each orientation
   }
 });
 
-// PRODUCT FAULT: The caption line’s unstyled child spans intercept taps on the app bar in page mode.
-test.skip('the tools capsule responds to a tap in a portrait app', { timeout: 30000 }, async (t) => {
+test('the tools capsule responds to a tap in a portrait app', { timeout: 30000 }, async (t) => {
   const { page, loadControllerWindows } = await launch(t);
   await page.metrics(390, 844, true, 1);
   await loadControllerWindows();

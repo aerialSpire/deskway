@@ -199,15 +199,18 @@ for (const lang of LANGS) {
   });
 }
 
-// PRODUCT FAULT: At 420 px in landscape with a 232 px Windows caption inset, the account button extends into the system controls.
-test.skip('the app bar fits beside the system controls in a 420 px landscape window', { timeout: 30000 }, async (t) => {
+test('the app bar fits beside the system controls in a 420 px landscape window, the tools in the capsule', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   await emulateTitleBar(page, { overlay: true });
   await page.metrics(1280, 850);
   await load({ touch: false });
+  // My computers drawn: the app bar is made with the first page.
+  await page.eval(`fixture.showDevices(${lit([{ id: 'desk', name: 'Desk', online: true }])})`);
   await insets(page, { right: 232, height: 32 });
   await page.metrics(420, 850);
-  await rowsFit(page, '.app-bar');
+  assert.equal(await rowsFit(page, '.app-bar'), 1);
+  // Past the word, the four tools fold into the capsule.
+  assert.deepEqual(await page.eval(`['.tool-switch', '.app-bar-capsule'].map((s) => getComputedStyle(document.querySelector(s)).display)`), ['none', 'block']);
 });
 
 test('connection details stay anchored across overlay changes and the desktop gets its full-screen strip', { timeout: 60000 }, async (t) => {

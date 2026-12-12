@@ -597,8 +597,7 @@ test('portrait keeps group folding and shows terminal and computer states', { ti
 // Every way out of a page comes back to where it began, and leaves the page around it as it was: My computers in two
 // columns without the workspace's look, one Back from a tool showing all computers, a layer as a page with its own way
 // back and its desktop inside it, and the terminal's keyboard only over the terminal.
-// PRODUCT FAULT: Opening Settings before the first workspace visit adds a workspace history entry, so one Back stays in Settings.
-test.skip('one browser Back leaves Settings opened from a fresh My computers page', { timeout: 30000 }, async (t) => {
+test('one browser Back leaves Settings opened from a fresh My computers page', { timeout: 30000 }, async (t) => {
   const { page, loadControllerWindows } = await launch(t);
   await page.metrics(390, 844, true, 1);
   await loadControllerWindows();

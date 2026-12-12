@@ -94,12 +94,12 @@ async function mountWorkspace(move, { hidden = false } = {}) {
     return;
   }
   if ((!hidden && state.view !== 'terminals') || state.me?.user !== account) { stylesheet.remove(); return; }
-  mounted = workspacePage({ account, source: pageComputers, move });
+  mounted = workspacePage({ account, source: pageComputers, move, hidden });
   mounted.signal.addEventListener('abort', () => stylesheet.remove(), { once: true });
   if (hidden) mounted.leave();
 }
 
-function workspacePage({ account, source, move }) {
+function workspacePage({ account, source, move, hidden = false }) {
   const lifetime = new AbortController();
   const { signal } = lifetime;
   const key = placeKey(account);
@@ -620,8 +620,9 @@ function workspacePage({ account, source, move }) {
   // Back goes through the workspace's own steps first; past them it is the page before.
   let leaving = false;
   // Back closes the layer first, then what the page has open.
+  // Made hidden to lend its settings to the Settings page, it adds its history entry only once it is shown (attach).
   const pushGuard = ownWindowHistory(terminalToolGuard, () => !leaving && state.view === 'terminals'
-    && (layer.close() || (place.tool === 'terminal' || !isPortrait() ? portrait.back() : toolBack())), signal);
+    && (layer.close() || (place.tool === 'terminal' || !isPortrait() ? portrait.back() : toolBack())), signal, { shown: !hidden });
   function leaveForHome() {
     leaving = true;
     const above = history.state?.deskway === terminalToolGuard ? 2 : 1;

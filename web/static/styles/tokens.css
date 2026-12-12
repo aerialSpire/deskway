@@ -355,3 +355,5 @@
   --shell-preview-surface: var(--shell-gutter);
   --shell-summary-quiet: #CBD3DE;
 }
+/* Dark pages stand on the terminals' black, so their cards stand out. */
+:root[data-theme="dark"] { --ground: var(--shell-black); }

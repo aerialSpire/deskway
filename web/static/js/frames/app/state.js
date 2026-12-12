@@ -93,7 +93,8 @@ export function restorePage({ state: entry }) {
 
 // An own window advances through its overlays before leaving the page. One history entry
 // catches the browser's Back gesture, including when a transient overlay has already closed.
-export function ownWindowHistory(name, back, signal) {
+// `shown`: the guard goes in now; otherwise when the returned push is called (a page made hidden, shown later).
+export function ownWindowHistory(name, back, signal, { shown = true } = {}) {
   const guard = { ...history.state, deskway: name, user: state.me?.user };
   // Only leaving the guard is a step back: coming forward to the page is not.
   let on, left;
@@ -101,7 +102,7 @@ export function ownWindowHistory(name, back, signal) {
     if (history.state?.deskway !== name) history.pushState({ ...guard, back: history.state?.back }, '');
     on = true;
   };
-  push();
+  if (shown) push();
   window.addEventListener('popstate', ({ state: entry }) => { left = on; on = entry?.deskway === name; }, { capture: true, signal });
   window.addEventListener('popstate', ({ state: entry }) => {
     if (left && entry?.deskway !== name && back()) push();
