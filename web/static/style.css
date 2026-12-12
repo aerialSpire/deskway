@@ -604,7 +604,8 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
 
 /* Connection readings share one table, including the comparison when it becomes available. */
 .panels:has(> .connection-details) { z-index: 31; } /* Above the floating keyboard and mouse controls. */
-.panel.connection-details { padding: var(--s3); }
+/* The title close to the panel's top: the close button's height alone sets the head. */
+.panel.connection-details { padding: var(--s1) var(--s3) var(--s3); }
 .connection-details-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .connection-details-head h2 { margin: 0; font-size: var(--fs-body); font-weight: 400; }
 @media (pointer: coarse) {
@@ -693,11 +694,8 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
 .keypad.shift .kb-alt { font-size: 15px; color: var(--dark-ink); }
 .keypad.shift .kb-alt + .kb-main { font-size: 10px; color: var(--dark-quiet); }
 /* The bar above the keys: the whole bar moves the keyboard */
-.kb-bar { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 2px; cursor: move; touch-action: none; }
-.keypad.collapsed .kb-bar { cursor: default; }
-.keypad.collapsed .typer, .keypad.collapsed .kb-bar > :is(.kb-grip, .kb-ime-wrap, .kb-preview) { display: none; }
-.kb-grip { flex: none; display: flex; align-items: center; gap: 3px; padding: 0 6px; }
-.kb-grip span { width: 2px; height: 16px; border-radius: 1px; background: var(--dark-quiet); }
+.kb-bar { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 2px; }
+.keypad.collapsed .typer, .keypad.collapsed .kb-bar > :is(.kb-ime-wrap, .kb-preview) { display: none; }
 .kb-ime-wrap { position: relative; flex: none; }
 .kb-action { flex: none; }
 .kb-action > svg { width: 22px; height: 22px; }
@@ -1236,8 +1234,8 @@ html:has(#group-sidebar:not(.sidebar-compact, [hidden])) .app-bar-slot :is(.app-
 .desktop-strip .display-tab { color: var(--dark-quiet); }
 .desktop-strip .display-tab[aria-selected="true"] { border-color: transparent; background: var(--accent); color: var(--on-accent); box-shadow: none; }
 .desktop-strip > div { display: flex; align-items: center; gap: var(--s1); --btn-h: calc(var(--h-compact) - 2px); }
-.desktop-strip > .desktop-strip-set { gap: calc(var(--s1) / 2); padding: calc(var(--s1) / 2); border-radius: var(--r-control); background: color-mix(in srgb, var(--dark-ink) 7%, transparent); }
-.desktop-strip-set > .btn { width: calc(var(--s8) + var(--s2)); }
+.desktop-strip > .desktop-strip-set { gap: var(--s1); }
+.desktop-strip-set > .btn { width: var(--h-control); --btn-h: var(--h-compact); }
 .desktop-strip > div:not(:has(> :not([hidden]))) { display: none; }
 .terminal-tool[data-layout="portrait"] .view-card > .session, .layer-desktop > .session { display: flex; flex-direction: column; }
 .terminal-tool[data-layout="portrait"] .view-card > .session > .stage, .layer-desktop > .session > .stage { position: relative; flex: 1; min-height: 0; }

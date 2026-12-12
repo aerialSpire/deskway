@@ -19,7 +19,7 @@ import { Control } from '../../proto.js';
 import { layoutLabel } from '../../session/input-messages.js';
 import { KEYBOARD_ROWS } from '../../ui/keyboard-layout.js';
 import { resetBox, textInput } from './text-box.js';
-import { draggable, PortraitPanel } from '../../ui/floating.js';
+import { PortraitPanel } from '../../ui/floating.js';
 import { keyboardArea } from '../../session/ime-viewport.js';
 import { toolButton } from '../../ui/tool-button.js';
 import { ComposeBox } from '../../ui/compose-box.js';
@@ -235,9 +235,8 @@ export class OnscreenKeyboard extends PortraitPanel {
       this.keys.get(code).push(el);
       return el;
     };
-    // The bar above the keys: drag it to move the keyboard; “Input method” beside the grip, what the
-    // input method is composing in the middle, Hide keyboard at the right.
-    const grip = h('div', { class: 'kb-grip', 'aria-hidden': 'true' }, h('span'), h('span'), h('span'));
+    // The bar above the keys, the same for the terminals and the desktop: “Input method” at the left, what the input
+    // method is composing in the middle, Hide keyboard at the right. The keyboard stays at the bottom.
     this.toggleKey = h('button', { type: 'button', onclick: () => this.toggle() });
     this.toggleKey.innerHTML = ICONS.hideKeyboard;
     const tip = this.imeTip = h('div', { class: 'kb-tip tip-surface', id: 'kb-ime-tip', role: 'tooltip', hidden: true });
@@ -254,7 +253,7 @@ export class OnscreenKeyboard extends PortraitPanel {
       onclick: () => this.compose.open(),
     }, svg(ICONS.compose));
     this.imageKey = this.images.button();
-    const bar = this.bar = h('div', { class: 'kb-bar' }, grip, h('div', { class: 'kb-ime-wrap' }, this.imeKey, tip),
+    const bar = this.bar = h('div', { class: 'kb-bar' }, h('div', { class: 'kb-ime-wrap' }, this.imeKey, tip),
       this.preview, this.composeKey, this.imageKey, this.toggleKey);
     const rows = KEYBOARD_ROWS.map((row) => h('div', { class: 'kb-row' }, row.map((entry) => key(entry))));
     const arrow = h('button', { class: 'kb-key', type: 'button', 'aria-label': t('kb.arrows'), 'data-joystick': '' }, '✥');
@@ -309,25 +308,6 @@ export class OnscreenKeyboard extends PortraitPanel {
     pad.addEventListener('lostpointercapture', up);
     keepEvents(pad, ['pointermove', 'touchstart', 'contextmenu', 'wheel']);
 
-    // Moved up or down by its bar (not by the bar's buttons); the place is remembered.
-    let top0 = 0;
-    draggable(bar, {
-      axis: 'y',
-      ignore: (e) => !this.expanded || this.pendingIme || this.imeShown || (this.orientation() === 'portrait' && this.compose.opened)
-        || !!e.target.closest('button'),
-      start: () => { top0 = pad.getBoundingClientRect().top - visibleArea().y; },
-      move: (dx, dy) => {
-        const v = visibleArea();
-        const r = pad.getBoundingClientRect();
-        const y = Math.min(v.h - r.height, Math.max(0, top0 + dy));
-        this.placePad(pad, v.y + y);
-        pad.place = { x: 0.5, y: y / Math.max(1, v.h - r.height) };
-      },
-      end: () => {
-        if (pad.place) this.savePlace('kb', pad.place);
-        this.relayout();
-      },
-    });
     this.syncModifiers(pad);
     return pad;
   }
@@ -479,11 +459,8 @@ export class OnscreenKeyboard extends PortraitPanel {
       pad.style.width = `${v.w}px`;
       const height = pad.getBoundingClientRect().height;
       const room = Math.max(0, v.h - height);
-      // The collapsed bar and keyboards above the system IME sit at the viewport edge.
-      const saved = this.expanded && !area && !(this.orientation() === 'portrait' && this.compose.opened)
-        ? this.savedPlace('kb') : null;
-      const fraction = Number.isFinite(saved?.y) ? saved.y : 1;
-      stripTop = v.y + fraction * room;
+      // At the bottom of the room it has: the view's, or above the system's keyboard.
+      stripTop = v.y + room;
     }
     if (!pad && area) stripTop = area.y + area.h;
     this.placePad(pad, stripTop);

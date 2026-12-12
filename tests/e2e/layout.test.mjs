@@ -102,7 +102,7 @@ export const area = {
       await L.v(`(s.keyboard(true), document.querySelector('.kb-tip').hidden = false)`);
       const kb = await L.eval(`(() => {
         const bar = document.querySelector('.kb-bar'), ime = bar.querySelector('.kb-ime'), tip = bar.querySelector('.kb-tip');
-        const parts = [bar.querySelector('.kb-grip'), bar.querySelector('.kb-ime-wrap'), bar.querySelector('.kb-hide')].map((e) => e.getBoundingClientRect());
+        const parts = [bar.querySelector('.kb-ime-wrap'), bar.querySelector('.kb-hide')].map((e) => e.getBoundingClientRect());
         const overlap = parts.some((a, i) => parts.some((b, j) => j > i && a.left < b.right - 0.5 && b.left < a.right - 0.5));
         const t = tip.getBoundingClientRect(), b = bar.getBoundingClientRect();
         return { ime: ime.scrollWidth <= ime.clientWidth + 1, overlap, tip: t.left >= 0 && t.right <= innerWidth && t.top >= 0, inBar: parts.every((r) => r.left >= b.left - 0.5 && r.right <= b.right + 0.5) };

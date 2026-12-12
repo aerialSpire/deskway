@@ -444,8 +444,10 @@ button { cursor: pointer; }
 }
 :is(.btn:not(.text):not(.icon), .option, .card):is([aria-pressed="true"], [aria-selected="true"], .selected) { border-color: var(--accent); }
 .btn.on-dark:is([aria-pressed="true"], [aria-expanded="true"], .selected) { background: var(--accent); color: var(--on-accent); }
-/* One of a set of choices on the dark (the portrait desktop's ways of touching): the chosen one is lit, not filled. */
-.btn.on-dark.seg[aria-pressed="true"] { background: var(--dark-key); color: var(--dark-ink); }
+/* One of a set of choices on the dark (the desktop strip's ways of touching): keys of the on-screen keyboard, a
+   modifier's ground and corners, lit as a held modifier when chosen. */
+.btn.on-dark.seg { border-radius: 5px; background: var(--dark-key-quiet); color: var(--dark-ink); }
+.btn.on-dark.seg[aria-pressed="true"] { background: var(--accent-on-dark); color: var(--dark-ink); }
 /* In a floating capsule: round, and filled when chosen. A dot only shows which page is open. */
 .btn.capsule { border-radius: var(--r-capsule); }
 .btn.capsule[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
