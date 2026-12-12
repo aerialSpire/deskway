@@ -888,14 +888,6 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
 .terminal-portrait-switch-footer > .menu-item { display: flex; align-items: center; gap: var(--s3); }
 .terminal-portrait-switch-footer > .menu-item > svg { flex: none; width: var(--h-inline-icon); height: var(--s4); }
 
-.terminal-tool[data-layout="portrait"] #settings .settings-columns { display: block; overflow-y: auto; }
-.terminal-tool[data-layout="portrait"] #settings .settings-columns > * { max-height: none; overflow: visible; }
-.terminal-tool[data-layout="portrait"] #settings .settings-columns > * + * { margin-block-start: var(--s4); }
-@media (max-width: 560px) {
-  .terminal-tool[data-layout="landscape"] #settings .settings-columns { display: block; overflow-y: auto; }
-  .terminal-tool[data-layout="landscape"] #settings .settings-columns > * { max-height: none; overflow: visible; }
-  .terminal-tool[data-layout="landscape"] #settings .settings-columns > * + * { margin-block-start: var(--s4); }
-}
 
 [data-window="caption"] .terminal-tool[data-layout="portrait"] {
   --caption-strip: "";
@@ -1250,23 +1242,6 @@ html:has(#group-sidebar:not(.sidebar-compact, [hidden])) .app-bar-slot :is(.app-
 }
 .drives-table { container: drives / inline-size; }
 
-/* ---- The one settings page: the terminal settings dialog in place, over the tools and below the bar ---- */
-.terminal-tool[data-settings] #settings {
-  position: absolute; z-index: 25; inset: var(--settings-top, 0) 0 0; display: grid; width: auto; max-width: none; height: auto; max-height: none;
-  margin: 0; box-shadow: none;
-}
-/* The frame's edge in an installed window, as below the terminals' tab view (shell.css .terminal-workspace). */
-[data-window="caption"] .terminal-tool[data-layout="landscape"][data-settings] #settings { inset: var(--settings-top, 0) 1px 1px 0; }
-.terminal-tool[data-settings] #settings .settings-columns > * { max-height: none; }
-/* In portrait they are a page like the others: the whole screen, under the same page bar in place of the dialog's head. */
-#settings > .settings-page-bar { display: none; }
-.terminal-tool[data-layout="portrait"][data-settings] #settings {
-  inset: 0; z-index: 35; gap: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-}
-.terminal-tool[data-layout="portrait"][data-settings] #settings > .settings-page-bar { display: flex; }
-.terminal-tool[data-layout="portrait"][data-settings] #settings > .dialog-head { display: none; }
-.terminal-tool[data-layout="portrait"][data-settings] #settings > :is(.dialog-content, .dialog-actions) { padding-inline: var(--s4); }
-.terminal-tool[data-layout="portrait"][data-settings] #settings > .dialog-actions { padding-block: var(--s3); }
 
 /* ---- The layer: a tool's view over the tool in use (workspace/layer.js) ---- */
 .workspace-layer {

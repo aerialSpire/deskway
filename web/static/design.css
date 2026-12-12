@@ -733,15 +733,6 @@ dialog.dialog::backdrop { background: var(--scrim); }
 }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .dialog h2 { font-size: var(--fs-subtitle); line-height: var(--lh-tight); }
-/* A wide dialog has three direct children: .dialog-head, .dialog-content and .dialog-actions. */
-.dialog.dialog-wide { width: 560px; max-width: calc(100% - 2 * var(--s4)); padding: var(--s3) var(--s4) var(--s4); }
-.dialog-wide[open] { display: grid; gap: var(--s3); }
-.dialog-wide > .dialog-head { height: var(--s6); }
-.dialog-wide > .dialog-actions { margin-block-start: 0; flex-wrap: nowrap; align-items: center; }
-.dialog-wide > .dialog-head > .btn.icon {
-  /* Align the 12px icon with the content edge while keeping its compact hit target. */
-  margin-inline-end: calc((var(--s3) - var(--h-compact)) / 2);
-}
 /* × on the title's line, its icon on the content's edge. */
 .overlay > .dialog { position: relative; }
 .dialog > .dialog-close {

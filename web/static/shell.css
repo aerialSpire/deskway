@@ -697,17 +697,13 @@ html:has(.shell-view) { color-scheme: light; }
 .terminal-gutter[data-edge="end"] { inset-inline: 100% calc(100% - 100cqi - var(--terminal-gutter)); }
 #status { padding: var(--s3); }
 #detail { white-space: pre-line; }
-/* Settings are cards under small headings. The shortcuts scroll beside the others; each column keeps its
-   scrollbar in the space after its cards. */
-#settings { width: 810px; }
-#settings[open] { grid-template-rows: auto minmax(0, 1fr) auto; }
-.settings-columns {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-  gap: var(--s4) var(--s2); min-height: 0; margin-inline-end: calc(-1 * var(--s3));
-}
-.settings-columns > * { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--s4); min-height: 0; max-height: min(560px, 66vh); overflow-y: auto; padding-inline-end: var(--s3); padding-block-end: 1px; }
-.settings-columns h3, .form-heading { margin: 0 0 var(--s2); font-size: var(--fs-caption); line-height: var(--lh-tight); color: var(--quiet); }
-.settings-columns section:not(:has(.setting-row:not([hidden]))) { display: none; }
+/* Settings (views/settings.js): a page whose groups follow one another, each a card under a small heading, the
+   shortcuts last, then the way to restore them all. */
+.settings-sections, #settings-fields, #shortcuts { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
+.settings-sections { margin-top: var(--s4); max-width: var(--w-prose); }
+.settings-page h3, .form-heading { margin: 0 0 var(--s2); font-size: var(--fs-caption); line-height: var(--lh-tight); color: var(--quiet); }
+.settings-page section:not(:has(.setting-row:not([hidden]))) { display: none; }
+.settings-end { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-top: var(--s5); }
 .setting-row > .dropdown, .setting-row > .stepper { flex: none; width: 132px; }
 .setting-row > .stepper output { flex: 1; }
 #shortcuts .setting-row { gap: var(--s2); }

@@ -5,7 +5,7 @@ import { choiceDialog } from '../ui/choice-dialog.js';
 import { CONTROLLER_MAC, standalone, store, windowControlsOverlay } from '../env.js';
 import { nameDialog } from '../views/page-dialogs.js';
 import { t } from '../i18n.js';
-import { backTo, navigate, ownWindowHistory, registerPage, setView, state, terminalToolGuard } from '../state.js';
+import { backTo, navigate, ownWindowHistory, registerPage, render, setView, state, terminalToolGuard } from '../state.js';
 import { WorkspaceAccessCard } from '../ui/terminal/workspace-access.js';
 import { foldedIds } from '../ui/terminal/terminal-groups.js';
 import { terminalPath, terminalPathActions, typedPath } from '../ui/terminal/terminal-path.js';
@@ -19,7 +19,6 @@ import { fitRow, fold } from '../ui/window-title.js';
 import { appLayout, onLayout } from '../frames/app/layout.js';
 import { frameBar, frameHome } from '../frames/app/frame.js';
 import { chooseLanguage, noDesktop } from '../views/common.js';
-import { belowBars } from './below-bars.js';
 import { aiTool } from './ai/tool.js';
 import { toHandle } from './ai/attention.js';
 import { toolIcon, toolName } from './tools.js';
@@ -43,17 +42,22 @@ import { terminalFiles } from '../terminals/files.js';
 import { terminalSettings } from '../terminals/settings.js';
 import { terminalInput } from '../terminals/input.js';
 import { portraitPages } from '../terminals/portrait/page.js';
-import { barBack, pageBar, titleArea } from '../ui/page-bar.js';
+import { titleArea } from '../ui/page-bar.js';
 import { viewFrame } from './view-frame.js';
 
 let mounted;
 registerPage('terminals', drawWorkspace, () => mounted?.leave());
 const reserved = /^(?:Ctrl\+(?:Tab|Digit[0-9]|Equal|Minus|Shift\+(?:Tab|Key[ABCTW]|PageUp|PageDown))|Meta\+(?:Digit[0-9]|Key[DTW]|Equal|Minus|Comma)|Shift\+Meta\+(?:BracketLeft|BracketRight|Key[DW])|Alt\+(?:ArrowLeft|ArrowRight|F4|Meta\+KeyW))$/;
 
-// The one settings page, from the account menu: the workspace with its settings open. Opened from a page outside the
-// workspace (`home`), closing them goes back there.
-export function showSettings(home = false) {
-  if (mounted && !mounted.signal.aborted) mounted.showSettings(home);
+// The settings page's content (views/settings.js): the workspace's own settings, bound to its preferences. The
+// workspace is made for it when needed, out of sight while another page shows; `shown` and `left` tell it.
+export async function workspaceSettings() {
+  await mounting;
+  if (!mounted || mounted.signal.aborted) {
+    mounting = mountWorkspace(undefined, { hidden: true }).finally(() => { mounting = undefined; });
+    await mounting;
+  }
+  return mounted?.settings;
 }
 
 export function closeWorkspace() {
@@ -74,7 +78,7 @@ function drawWorkspace() {
   if (mounted && !mounted.signal.aborted) mounted.attach();
 }
 
-async function mountWorkspace(move) {
+async function mountWorkspace(move, { hidden = false } = {}) {
   const account = state.me.user;
   const stylesheet = h('link', { rel: 'stylesheet', href: new URL('../../vendor/xterm.css', import.meta.url) });
   const ready = new Promise((resolve, reject) => {
@@ -88,9 +92,10 @@ async function mountWorkspace(move) {
     if (state.view === 'terminals') $app.replaceChildren(h('button', { class: 'btn', type: 'button', onclick: () => location.reload() }, t('common.retry')));
     return;
   }
-  if (state.view !== 'terminals' || state.me?.user !== account) { stylesheet.remove(); return; }
+  if ((!hidden && state.view !== 'terminals') || state.me?.user !== account) { stylesheet.remove(); return; }
   mounted = workspacePage({ account, source: pageComputers, move });
   mounted.signal.addEventListener('abort', () => stylesheet.remove(), { once: true });
+  if (hidden) mounted.leave();
 }
 
 function workspacePage({ account, source, move }) {
@@ -128,43 +133,12 @@ function workspacePage({ account, source, move }) {
   const bar = frameBar();
   bar.place(barParts);
   frameHome(leaveForHome);
-  // A language chosen in the settings: the workspace is built again in it, with the settings open.
+  // A language chosen in the settings: the workspace is built again in it, and the settings page drawn again.
   const settings = terminalSettings({ source, layout: toolLayout, selectLayout: appLayout.select,
-    relanguage: (code) => chooseLanguage(code, () => {
-      const home = settingsPage.home;
-      closeWorkspace();
-      void openWorkspace().then(() => showSettings(home));
-    }) });
+    relanguage: (code) => chooseLanguage(code, () => { closeWorkspace(); render(); }) });
   shellView({ bar: barParts, settingsRows: settings.rows, settingsWarnings: { before: settings.warnings }, root });
-  $('settings').addEventListener('close', () => {
-    root.removeAttribute('data-settings');
-    portrait.refresh();
-    if (settingsPage.home) leaveForHome();
-    settingsPage.home = false;
-  }, { signal });
-  // In portrait the settings are a page like the others, with the same bar: the way back and their name.
-  $('settings').prepend(pageBar({ class: 'settings-page-bar', leading: barBack(() => $('settings').close()), title: t('terminal.settings') }));
   const getComputer = (id) => source.computers.find((computer) => computer.id === id);
   const layer = workspaceLayer({ root, signal, changed: () => portrait.refresh() });
-  // The settings are one page over the tools, below the bar: the terminal settings dialog, shown in place, in the tools'
-  // frame (view-frame.js), its sections its cards.
-  $('settings').classList.add('view-frame');
-  const settingsPage = {
-    home: false,
-    show() {
-      const dialog = $('settings');
-      dialog.style.setProperty('--settings-top', `${belowBars(root)}px`);
-      if (!dialog.open) dialog.show();
-      root.toggleAttribute('data-settings', true);
-      portrait.refresh();
-    },
-    close() {
-      const dialog = $('settings');
-      if (!dialog.open) return false;
-      dialog.close();
-      return true;
-    },
-  };
   const files = terminalFiles({ source, root, signal, layer, go: (next) => go(next), computer: getComputer, showDesktop: (id) => desktopInLayer(id),
     terminals: { openIn: (id, dir) => openTerminalIn(id, dir), insert: (id) => pathTarget(id) },
     changed: () => { portrait.refresh(); tools[place.tool]?.refresh(); } });
@@ -191,7 +165,7 @@ function workspacePage({ account, source, move }) {
   // The bars are placed once all of them exist (placeConnection).
   let barsBuilt = false;
   const portrait = portraitPages({ root, source, files, getWorkspace: () => workspace,
-    input, isPortrait, covered: () => place.tool !== 'terminal' || !!layer.view || root.hasAttribute('data-settings'), tell: (text) => files.notify(text), barChanged: () => { if (barsBuilt) { drawPortrait(); placeConnection(); } }, folded, save, close: leaveForHome, rowActions: { view: viewItems, end: endItem }, rename, signal });
+    input, isPortrait, covered: () => place.tool !== 'terminal' || !!layer.view, tell: (text) => files.notify(text), barChanged: () => { if (barsBuilt) { drawPortrait(); placeConnection(); } }, folded, save, close: leaveForHome, rowActions: { view: viewItems, end: endItem }, rename, signal });
   input.button.classList.add('terminal-tool-keyboard');
   const toolMiddle = h('div', { class: 'tool-middle' }), toolActions = h('div', { class: 'tool-actions' });
   const connection = connectionStatus({ link: (id) => source.link(id), signal });
@@ -328,7 +302,7 @@ function workspacePage({ account, source, move }) {
       || !target.closest?.('input, textarea:not(.xterm-helper-textarea), [contenteditable="true"]'),
     releaseOnClose: true, adoptTerminals: false, chooseComputer, beforeSelectTerminal: portrait.opening,
     findTerminal: () => isPortrait() ? portrait.findTerminal() : sidebarOpen() ? side.search.show() : picker.open(),
-    settingsPage,
+    openSettings: () => void openSettings(),
     initialLayout: (rows) => source.listed && firstLayout(isPortrait() ? [] : rows),
     focusChanged({ row, pane }) {
       portrait.focus({ row, pane });
@@ -642,9 +616,9 @@ function workspacePage({ account, source, move }) {
   navigator.virtualKeyboard?.addEventListener('geometrychange', viewport, { signal });
   // Back goes through the workspace's own steps first; past them it is the page before.
   let leaving = false;
-  // Back closes the layer first, then the settings, then what the page has open.
+  // Back closes the layer first, then what the page has open.
   const pushGuard = ownWindowHistory(terminalToolGuard, () => !leaving && state.view === 'terminals'
-    && (layer.close() || settingsPage.close() || (place.tool === 'terminal' || !isPortrait() ? portrait.back() : toolBack())), signal);
+    && (layer.close() || (place.tool === 'terminal' || !isPortrait() ? portrait.back() : toolBack())), signal);
   function leaveForHome() {
     leaving = true;
     const above = history.state?.deskway === terminalToolGuard ? 2 : 1;
@@ -660,9 +634,14 @@ function workspacePage({ account, source, move }) {
 
   // Over the desktop the tool stays alive, hidden in the document: its parts look each other up by id. The page's
   // Shell look (shell-view on the body) goes and comes back with it, so the pages shown meanwhile keep their own.
-  return { signal, move: go, showSettings(home) {
-    settingsPage.home = home;
-    workspace.showSettings();
+  // The settings page's content: shown in that page, back here when it is left.
+  const settingsContent = $('settings');
+  const settingsHere = h('div', { hidden: true }, settingsContent);
+  root.append(settingsHere);
+  return { signal, move: go, settings: {
+    el: settingsContent,
+    shown() { workspace.settingsShown(); },
+    left() { workspace.settingsLeft(); settingsHere.append(settingsContent); },
   }, leave() {
     tools[place.tool]?.hide();
     files.pause();

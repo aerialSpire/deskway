@@ -36,11 +36,11 @@ export function cardTool() {
   return restorePlace(saved?.place).last;
 }
 
-// The one settings page: the workspace, with its settings open.
+// The one settings page (views/settings.js), from wherever the app bar or a menu opens it.
 export async function openSettings() {
-  const home = state.view !== 'terminals';
-  await openWorkspace();
-  page?.showSettings(home);
+  const { settingsFrom } = await import('../views/settings.js');
+  settingsFrom(state.view);
+  navigate('settings');
 }
 
 const toolOf = (view) => ['terminal', 'files'].includes(view) ? view : 'desktop';

@@ -29,12 +29,9 @@ export function shellView({ bar, afterTabs, settingsRows, settingsWarnings, root
   <main id="pane-area"><div id="panes"></div></main>
 </div>
 <div id="pane-drop-preview" aria-hidden="true" hidden></div>
-<dialog id="settings" autofocus class="dialog dialog-wide compact" aria-labelledby="settings-title">
-  <div class="dialog-head">
-    <h2 id="settings-title" data-i18n="terminal.settings"></h2>
-  </div>
-  <div class="dialog-content settings-columns">
-    <div id="settings-fields" class="thin-scrollbar">
+<div id="settings" class="settings-page" hidden>
+  <div class="settings-sections">
+    <div id="settings-fields">
       <section>
         <h3 data-i18n="terminal.settings_appearance"></h3>
         <div id="settings-appearance" class="list"></div>
@@ -75,16 +72,13 @@ export function shellView({ bar, afterTabs, settingsRows, settingsWarnings, root
         </div>
       </section>
     </div>
-    <div id="shortcuts" class="thin-scrollbar" role="group" data-i18n-attr="aria-label=terminal.shortcuts"></div>
+    <div id="shortcuts" role="group" data-i18n-attr="aria-label=terminal.shortcuts"></div>
   </div>
-  <form method="dialog" class="dialog-actions">
-    <div class="dialog-status">
-      <p id="shortcut-warning" class="note warn" role="status" hidden></p>
-    </div>
-    <button id="restore" type="button" class="btn text compact" data-i18n="terminal.restore"></button>
-    <button class="btn primary compact" data-i18n="terminal.done"></button>
-  </form>
-</dialog>
+  <div class="settings-end">
+    <p id="shortcut-warning" class="note warn" role="status" hidden></p>
+    <button id="restore" type="button" class="btn compact" data-i18n="terminal.restore"></button>
+  </div>
+</div>
 <dialog id="confirm" autofocus class="dialog" aria-labelledby="question" aria-describedby="detail">
   <h2 id="question"></h2>
   <p id="detail"></p>
@@ -141,7 +135,7 @@ export function shellView({ bar, afterTabs, settingsRows, settingsWarnings, root
     get('settings-fields').prepend(...(settingsRows.sections ?? []).map(({ title, rows }) =>
       h('section', {}, h('h3', { 'data-i18n': title }), h('div', { class: 'list' }, ...rows))));
   }
-  const warnings = get('settings').querySelector('.dialog-status');
+  const warnings = get('settings').querySelector('.settings-end');
   if (settingsWarnings?.before) warnings.prepend(settingsWarnings.before);
   if (settingsWarnings?.after) warnings.append(settingsWarnings.after);
   document.body.classList.add('shell-view');

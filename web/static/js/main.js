@@ -21,6 +21,7 @@ import { renderRelays } from './views/relays.js';
 import { closeAiClient, renderAiClient } from './views/ai-client.js';
 import { renderMcpApproval } from './views/mcp-approval.js';
 import { showNextApproval } from './views/approvals.js';
+import './views/settings.js';
 import { nameOwnWindow } from './workspace/open.js';
 import { mountFrame } from './frames/app/frame.js';
 import { startPwa } from './pwa.js';

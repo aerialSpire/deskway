@@ -42,7 +42,7 @@ export function terminalSettings({ source, layout, selectLayout, relanguage }) {
       const view = shown.get(channel);
       Object.assign(view, { id, name });
       view.row.render();
-      if (document.getElementById('settings').open && channel.caps.has(CAPS.SHELLS)) view.row.read(force);
+      if (!document.getElementById('settings').hidden && channel.caps.has(CAPS.SHELLS)) view.row.read(force);
     }
   }
   return { rows: { appearance: [], shell: computers, sections: [{ title: 'settings.general', rows: [...own.general, theme.el, arrangement.el] },
