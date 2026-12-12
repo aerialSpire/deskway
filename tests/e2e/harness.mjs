@@ -281,11 +281,11 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // ---- signing in ----
 
-// Picks a language from the top bar's language menu, as a person would: open it, choose.
-export const pickLang = (p, lang, scope = '') => p.eval(`(() => {
-  const b = document.querySelector(${JSON.stringify(`${scope} .lang-btn`.trim())});
+// Pick from the Language group of the account menu.
+export const pickLang = (p, lang) => p.eval(`(() => {
+  const b = document.querySelector('.app-bar-account');
   b.click();
-  b.parentElement.querySelector('.menu-item[lang=${JSON.stringify(lang)}]').click();
+  b.nextElementSibling.querySelector('[role=menuitemradio][lang=${JSON.stringify(lang)}]').click();
 })()`);
 
 // The sign-in page of `p`: the account name and password typed, then "Sign in".
@@ -340,7 +340,7 @@ export async function submitSetup(p, { user, password, again = password }) {
 export async function redeemSetup(p, url, account) {
   await openSetup(p, url);
   await submitSetup(p, account);
-  await p.until("!!document.querySelector('.page .name-btn')", 'signed in through the account link');
+  await p.until("!!document.querySelector('.app-bar[data-signed-in] .app-bar-account')", 'signed in through the account link');
 }
 
 // ---- test doubles in the page, for the session open on `p` ----

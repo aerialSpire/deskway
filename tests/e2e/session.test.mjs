@@ -194,7 +194,7 @@ export const area = {
 
     // B23 picture in picture: nothing to press; the picture floats when the page goes to the
     // background (as the browser starts it) and is back in the page when the page is in front.
-    h.check('picture in picture: no button for it in the bar', await a.eval(`![...document.querySelectorAll('.terminal-tool .hbar button')].some((b) => /picture.in.picture|mini window/i.test(b.getAttribute('aria-label') ?? ''))`));
+    h.check('picture in picture: no button for it in the bar', await a.eval(`![...document.querySelectorAll('.app-bar-slot button')].some((b) => /picture.in.picture|mini window/i.test(b.getAttribute('aria-label') ?? ''))`));
     if (await a.v(`document.pictureInPictureEnabled`)) {
       await a.send('Runtime.evaluate', { expression: `window.__deskway.session().pipEnter()`, userGesture: true });
       await a.until(`s.pipActive()`, 'the picture floats');
@@ -286,6 +286,7 @@ export const area = {
     await a.send('Runtime.evaluate', { expression: fullClick, userGesture: true, awaitPromise: true });
     await a.until(`document.fullscreenElement && s.info().full`, 'fullscreen on');
     // The workspace fills the screen; its bar and connection stay in sight.
+    // TODO(structure): Check the full-screen desktop strip, its reveal tab and panel placement.
     h.check('fullscreen: the workspace fills the screen, its bar in sight', await a.eval(`(() => { const w = document.fullscreenElement, b = document.querySelector('.terminal-tool .hbar').getBoundingClientRect(); return w?.matches('.terminal-tool') && b.top >= 0 && b.height > 0; })()`));
     h.check('fullscreen: session stays connected', await a.v(`s.info().connection === 'connected' && s.info().w > 0`));
     await a.shot('session-fullscreen', 1440, 900);

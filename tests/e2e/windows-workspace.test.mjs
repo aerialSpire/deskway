@@ -46,6 +46,7 @@ async function pickTerminal(page, id) {
 
 // One of the four tools, from the buttons at the start of the bar.
 async function switchView(page, view) {
+  // TODO(structure): Use the landscape tool switch or the portrait capsule according to the window layout.
   await page.eval(`document.querySelector('.workspace-lead [data-tool=${view}]').click()`);
   await page.until(`${workspace}?.dataset.tool === ${lit(view)}`, view);
 }
@@ -64,7 +65,7 @@ async function enterWorkspace(page, label) {
 
 // The brand goes back to the computer's page; the terminals stay on the computer.
 async function leave(page) {
-  await page.eval(`document.querySelector('.terminal-tool .shell-brand').click()`);
+  await page.eval(`document.querySelector('.app-bar-brand').click()`);
   await page.until(`!${workspace} || ${workspace}.hidden`, 'the workspace closes');
 }
 

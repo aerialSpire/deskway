@@ -61,7 +61,7 @@ const AUDIT = `(() => {
 
 // A device's ⋯ is named after the device ("Manage “Windows PC · Chrome”"); its words are
 // checked on the computers' cards, where the name is the test computer's.
-const DATA = '.lang-btn, .menu-item[lang], .list-name > .name, .list-end .more, .card-open, .tool-name-text, .menu-head, .name-btn, [data-page="detail"] .heading h1';
+const DATA = '.menu-item[lang], .list-name > .name, .list-end .more, .card-open, .tool-name-text, .menu-head, .app-bar-account, [data-page="detail"] .heading h1';
 const pageWords = `(() => {
   const skip = ${JSON.stringify(DATA)};
   const parts = [];
@@ -118,6 +118,7 @@ export const area = {
     };
 
     const checkSwitcher = async (p, lang, where) => {
+      // TODO(structure): Check the globe on signed-out pages and the Language group on signed-in pages.
       const label = `${tr(lang, 'lang.label')}: ${tr(lang, `lang.${lang}`)}`;
       h.check(`${lang}: ${where} has one language icon beside Scan to open, named for the current language`, await p.eval(`(() => {
         const buttons = document.querySelector('.topbar .topbar-end');
@@ -143,9 +144,17 @@ export const area = {
       await p.until(`!!document.querySelector('form.login') && !!document.querySelector('.heading h1')`, `sign-in page for ${languages}`);
       return p;
     };
+    const checkedLanguage = (p) => p.eval(`(() => {
+      const button = document.querySelector('.app-bar-account');
+      button.click();
+      const selected = button.nextElementSibling.querySelector('[role=menuitemradio][lang][aria-checked=true]')?.lang;
+      button.click();
+      return selected;
+    })()`);
     for (const [languages, want] of [[['en-US'], 'en'], [['fr-FR'], 'en'], [['zh-TW'], 'zh-Hant'], [['zh-HK'], 'zh-Hant'], [['zh-MO'], 'zh-Hant'], [['zh-Hant-TW'], 'zh-Hant'], [['zh-CN'], 'zh-Hans'], [['zh', 'en-US'], 'zh-Hans'], [['fr-FR', 'zh-TW'], 'en']]) {
       const p = await freshPage(languages);
-      const got = await p.eval(`({ lang: document.documentElement.lang, title: document.querySelector('.heading h1').textContent, picked: document.querySelector('.lang-btn').dataset.lang, stored: localStorage.getItem('deskway.lang') })`);
+      const got = await p.eval(`({ lang: document.documentElement.lang, title: document.querySelector('.heading h1').textContent, stored: localStorage.getItem('deskway.lang') })`);
+      got.picked = await checkedLanguage(p);
       h.check(`first visit with languages ${languages.join(', ')}: the sign-in page is in ${want}, and nothing is stored yet`, got.lang === want && got.title === tr(want, 'login.title') && got.picked === want && got.stored === null, JSON.stringify(got));
       await h.dropContext(p);
     }
@@ -159,7 +168,7 @@ export const area = {
       await p.eval(`location.reload()`);
       await sleep(500);
       await p.until(`!!document.querySelector('form.login') && !!document.querySelector('.heading h1')`, 'sign-in page after reload');
-      h.check('the chosen language stays after a reload', await p.eval(`document.documentElement.lang === 'zh-Hant' && document.querySelector('.heading h1').textContent === ${JSON.stringify(tr('zh-Hant', 'login.title'))} && document.querySelector('.lang-btn').dataset.lang === 'zh-Hant'`));
+      h.check('the chosen language stays after a reload', await p.eval(`document.documentElement.lang === 'zh-Hant' && document.querySelector('.heading h1').textContent === ${JSON.stringify(tr('zh-Hant', 'login.title'))}`) && await checkedLanguage(p) === 'zh-Hant');
       for (const lang of LANGS) {
         await pickLang(p, lang);
         await p.until(`document.documentElement.lang === ${JSON.stringify(lang)}`, `sign-in page in ${lang}`, 3000);
@@ -180,6 +189,7 @@ export const area = {
       }` });
       await p.send('Page.navigate', { url: h.opts.url });
       const title = `document.querySelector('.heading h1')?.textContent`;
+      // TODO(structure): Read the title from the unreachable page’s state card.
       await p.until(`${title} === ${JSON.stringify(tr('en', 'unreach.title'))}`, 'unreachable page');
       await checkSwitcher(p, 'en', 'the unreachable page');
       await pickLang(p, 'zh-Hant');
@@ -212,10 +222,10 @@ export const area = {
       await checkSwitcher(L, lang, 'My computers');
       const listed = JSON.stringify(LANGS.map((l) => `${l}:${tr(lang, `lang.${l}`)}`));
       h.check(`${lang}: the language menu is the page's own menu: every language in its own words, the current one checked`, await L.eval(`(() => {
-        const b = document.querySelector('.lang-btn');
+        const b = document.querySelector('.app-bar-account');
         b.click();
-        const items = [...b.parentElement.querySelectorAll('.menu-item')];
-        const ok = JSON.stringify(items.map((i) => i.lang + ':' + i.textContent)) === ${JSON.stringify(listed)}
+        const items = [...b.nextElementSibling.querySelectorAll('[role=menuitemradio][lang]')];
+        const ok = JSON.stringify(items.map((i) => i.lang + ':' + i.querySelector('.menu-item-label').textContent)) === ${JSON.stringify(listed)}
           && items.filter((i) => i.getAttribute('aria-checked') === 'true').map((i) => i.lang).join() === ${JSON.stringify(lang)}
           && !document.querySelector('select');
         b.click();
@@ -224,18 +234,18 @@ export const area = {
       if (lang === 'en') {
         // Switched on my computers: shown at once in the new language, and back.
         const before = await L.eval(`performance.timeOrigin`);
-        await pickLang(L, 'zh-Hant', '.topbar');
+        await pickLang(L, 'zh-Hant');
         await L.until(countIs('zh-Hant'), 'the computer count switched to zh-Hant', 3000);
         h.check('the switcher on my computers changes the language at once, without reloading', await L.eval(`document.documentElement.lang === 'zh-Hant' && document.querySelectorAll('.card').length >= 1`) && await L.eval(`performance.timeOrigin`) === before);
         await checkWords(L, 'zh-Hant', 'the computer list, just switched', [countIn('zh-Hant')]);
-        await pickLang(L, 'en', '.topbar');
+        await pickLang(L, 'en');
         await L.until(countIs('en'), 'the computer count back in English', 3000);
       }
 
-      await L.eval(`document.querySelector('.topbar .name-btn').click()`);
+      await L.eval(`document.querySelector('.app-bar .app-bar-account').click()`);
       await checkWords(L, lang, 'account menu', ['account.title', 'devices.title', 'terminal.settings', 'menu.admin', 'members.title'].map((key) => tr(lang, key)));
       await checkLayout(L, lang, 'account-menu');
-      await L.eval(`document.querySelector('.topbar .name-btn').click()`);
+      await L.eval(`document.querySelector('.app-bar .app-bar-account').click()`);
 
       const subpages = [['account', 'account.title'], ['members', 'members.title'], ['mcp-approval', 'mcp.title']];
       if (!await L.v(`d.me().local_mode`)) subpages.push(['relays', 'relays.title']);
@@ -321,6 +331,7 @@ export const area = {
       await clipboardStub(L);
       await L.v(`d.open(d.devices()[0].id)`);
       await L.until(`!!s && s.info().connection === 'connected' && s.info().w > 0 && s.el.routeDot.className === 'dot ok'`, `${lang}: session`);
+      // TODO(structure): Verify app bar visibility for a landscape desktop and a portrait desktop leaf.
       h.check(`${lang}: a remote session has no top bar or language switcher`, await L.eval(`!document.querySelector('.topbar, .lang-btn')`));
       const remoteCopy = { t: 'cb', gen: 1, owner: 'host', formats: [{ kind: 'files', items: [{ n: 'Q3 Report.PDF', s: 40000 }, { n: 'Notes.TXT', s: 10 }] }] };
       // Keep clipboard announcements in the test before simulating the host's sharing state.

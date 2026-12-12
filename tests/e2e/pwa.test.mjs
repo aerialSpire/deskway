@@ -54,7 +54,7 @@ export const area = {
 
     // The browser's install prompt, from the account menu.
     await p.eval(`(() => { const e = new Event('beforeinstallprompt'); e.prompt = async () => { window.__prompted = true; }; dispatchEvent(e); })()`);
-    await p.eval(`document.querySelector('.name-btn').click()`);
+    await p.eval(`document.querySelector('.app-bar-account').click()`);
     const item = await p.eval(`[...document.querySelectorAll('.menu-item')].map((x) => x.textContent)`);
     h.check('where the browser offers it, the account menu says Install app', item.includes(t('menu.install')), JSON.stringify(item));
     await p.shot('pwa-menu-phone', 390, 844);
@@ -66,8 +66,9 @@ export const area = {
     await p.send('Network.enable');
     await p.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     await p.eval(`location.reload()`);
+    // TODO(structure): Assert the offline title and Retry inside the unreachable page’s state card.
     await p.until(`document.querySelector('.heading h1')?.textContent === ${q('unreach.title')}`, 'offline page', 15000);
-    h.check('offline, the kept shell shows the same page as an unreachable server, with Retry', await p.eval(`!!document.querySelector('.topbar .brand') && [...document.querySelectorAll('.btn')].some((b) => b.textContent === ${q('common.retry')})`));
+    h.check('offline, the kept shell shows the same page as an unreachable server, with Retry', await p.eval(`!!document.querySelector('.app-bar .app-bar-brand') && [...document.querySelectorAll('.btn')].some((b) => b.textContent === ${q('common.retry')})`));
     await p.shot('pwa-offline-phone', 390, 844);
     await p.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     await h.closePage(p);
@@ -77,8 +78,8 @@ export const area = {
     const s = await h.newPage();
     await s.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Navigator.prototype, 'standalone', { get: () => false, configurable: true }); addEventListener('beforeinstallprompt', (e) => e.stopImmediatePropagation(), true);` });
     await s.eval(`location.reload()`);
-    await s.until(`!!document.querySelector('.name-btn') && 'standalone' in navigator`, 'Safari: signed in');
-    await s.eval(`document.querySelector('.name-btn').click()`);
+    await s.until(`!!document.querySelector('.app-bar[data-signed-in] .app-bar-account') && 'standalone' in navigator`, 'Safari: signed in');
+    await s.eval(`document.querySelector('.app-bar-account').click()`);
     const safariItems = await s.eval(`[...document.querySelectorAll('.menu-item')].map((x) => x.textContent)`);
     h.check('in Safari the account menu says Add to Home Screen', safariItems.includes(t('menu.addToHome')), JSON.stringify({ items: safariItems, standalone: await s.eval(`'standalone' in navigator`) }));
     await s.eval(`[...document.querySelectorAll('.menu-item')].find((x) => x.textContent === ${q('menu.addToHome')})?.click()`);
@@ -99,7 +100,7 @@ export const area = {
     h.check('Terminal uses its own favicon', await a.eval(`${favicon}.endsWith('/icons/terminal-192.png')`));
     await a.send('Page.navigate', { url: h.opts.url });
     await a.until(`!!document.querySelector('.card')`, 'Home Screen app signed in');
-    await a.eval(`document.querySelector('.name-btn').click()`);
+    await a.eval(`document.querySelector('.app-bar-account').click()`);
     const standaloneItems = await a.eval(`[...document.querySelectorAll('.menu-item')].map((item) => item.textContent)`);
     h.check('the Home Screen app omits both installation actions',
       standaloneItems.length > 0 && !standaloneItems.includes(t('menu.install')) && !standaloneItems.includes(t('menu.addToHome')));

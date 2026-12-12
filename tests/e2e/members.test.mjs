@@ -4,9 +4,9 @@ import { openSetup, submitSetup, pickLang, t, q, fixed, lit, words } from './har
 
 // The admin's menu under its name, opened; true if it lists `label`.
 const menuHas = async (p, label) => {
-  await p.eval(`document.querySelector('.name-btn').click()`);
+  await p.eval(`document.querySelector('.app-bar-account').click()`);
   const has = await p.eval(`[...document.querySelectorAll('.menu-item')].some((e) => e.textContent === ${lit(label)})`);
-  await p.eval(`document.querySelector('.name-btn').click()`);
+  await p.eval(`document.querySelector('.app-bar-account').click()`);
   return has;
 };
 
@@ -22,7 +22,7 @@ export const area = {
     // ---- the admin creates a member ----
     await a.v(`d.show('list')`);
     h.check('the admin\'s menu has Members', await menuHas(a, t('members.title')));
-    await a.eval(`document.querySelector('.name-btn').click()`);
+    await a.eval(`document.querySelector('.app-bar-account').click()`);
     await a.clickText('.menu-item', t('members.title'), { exact: true });
     await a.until(`document.querySelector('.page[data-page="members"] h1')?.textContent.includes(${q('members.title')})`, 'members page');
     await a.until(`!!document.querySelector('.page[data-page="members"] .btn.primary')`, 'members loaded');
@@ -50,6 +50,7 @@ export const area = {
     const password = 'member own password1';
     const again = 'not the same2';
     const title = `document.querySelector('[data-page="setup"] h1')?.textContent`;
+    // TODO(structure): Check that signed-out setup exposes Language in the shared account menu.
     h.check('the setup page has a language picker in its top bar', await m.eval(`!!document.querySelector('[data-page="setup"] .topbar .lang-btn')`));
     await m.eval(`(() => {
       const form = document.querySelector('form.setup');
@@ -58,7 +59,7 @@ export const area = {
       pass.value = ${lit(password)};
       again.value = ${lit(again)};
     })()`);
-    await pickLang(m, 'zh-Hant', '.topbar');
+    await pickLang(m, 'zh-Hant');
     await m.until(`${title} === ${lit(words('setup.title', undefined, { lang: 'zh-Hant' }))}`, 'account setup switched to zh-Hant');
     h.check('switching the setup language preserves the account and typed values', await m.eval(`(() => {
       const form = document.querySelector('form.setup');
@@ -67,7 +68,7 @@ export const area = {
         && form.querySelector('input[autocomplete=nickname]').value === ${lit(display)}
         && pass.value === ${lit(password)} && again.value === ${lit(again)};
     })()`));
-    await pickLang(m, 'en', '.topbar');
+    await pickLang(m, 'en');
     await m.until(`${title} === ${q('setup.title')}`, 'account setup back in English');
     await submitSetup(m, { password, again });
     await m.until(`document.querySelector('.setup .error')?.textContent.includes(${q('pw.mismatch')})`, 'mismatch refused');
@@ -78,6 +79,7 @@ export const area = {
       const title = empty.querySelector('h2').getBoundingClientRect();
       const text = empty.querySelector('p').getBoundingClientRect();
       const page = empty.parentElement;
+      // TODO(structure): Measure the title area below the app bar.
       const controls = page.querySelector('.page-head').getBoundingClientRect();
       const bottom = page.getBoundingClientRect().bottom - parseFloat(getComputedStyle(page).paddingBottom);
       return !document.querySelector('.card') && empty.querySelector('p').textContent === ${q('list.emptyText')}

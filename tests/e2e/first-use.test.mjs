@@ -61,7 +61,7 @@ async function openComputer(h, p, computer, id, offers, host) {
   h.check(`${computer} connects on the first offer`, reply?.type === 'answer' && up, up ? '' : host.log.trim());
   if (up) {
     // The brand leaves the desktop for My computers, and the desktop gives its seat back.
-    await p.eval(`document.querySelector('.terminal-tool .shell-brand').click()`);
+    await p.eval(`document.querySelector('.app-bar-brand').click()`);
     await p.until(`!document.querySelector('.terminal-tool:not([hidden]) .session:not([hidden])')`, 'the desktop to close');
   } else {
     await clickLabel(p, '.dialog button', t('common.back'));
@@ -107,7 +107,7 @@ export const area = {
       let offers = await observeOffers(p);
       await openSetup(p, await issueAdminLink(serverExe, stateFile, url));
       await submitSetup(p, { user, password });
-      await p.until(`!!document.querySelector('.page .name-btn')`, 'signed in through the account link');
+      await p.until(`!!document.querySelector('.app-bar[data-signed-in] .app-bar-account')`, 'signed in through the account link');
       h.check('setup creates a current login', await p.eval(`(async () => {
         const logins = await (await fetch('/api/devices')).json();
         return logins.some((login) => login.current);

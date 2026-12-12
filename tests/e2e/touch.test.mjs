@@ -470,13 +470,14 @@ async function phoneTaps(h, p) {
 
   await p.v(`d.show('list')`);
   await p.until(`!!document.querySelector('.card')`, 'phone list');
-  await tapOn('account name', `document.querySelector('.topbar .name-btn')`);
-  h.check('phone: tapping the account name opens its menu', await p.eval(`!document.querySelector('.topbar .name-btn + .menu').hidden`));
+  await tapOn('account name', `document.querySelector('.app-bar .app-bar-account')`);
+  h.check('phone: tapping the account name opens its menu', await p.eval(`!document.querySelector('.app-bar .app-bar-account + .menu').hidden`));
   await tapOn('menu My devices', btn('.menu-item', t('devices.title')));
   await p.until(`document.querySelectorAll('.list').length === 2`, 'phone: my devices');
   h.check('phone: My devices opens from the menu', true);
 
   const browserRow = `[...document.querySelectorAll('.list-row')].find((r) => r.textContent.includes(${q('devices.tagThis')}))`;
+  // TODO(structure): Locate the computer menu in the computer page’s title area.
   const menus = { 'this device': browserRow, computer: `document.querySelector('.page-head .heading-end')` };
   const more = (kind) => `${menus[kind]}?.querySelector('.more')`;
   const item = (kind, text) => `[...(${menus[kind]})?.querySelectorAll('.menu-item') || []].find((b) => b.textContent.trim() === ${lit(text)})`;
@@ -506,10 +507,10 @@ async function phoneTaps(h, p) {
   await tapOn('back to My devices', `document.querySelector('.title-back')`);
   await p.until(`document.querySelectorAll('.list').length === 2`, 'phone: returned to My devices');
 
-  // The settings page in the workspace, opened from the account menu.
-  const sw = (label) => `[...document.querySelectorAll('#settings[open] .setting-row')].find((r) => r.textContent.includes(${lit(label)}))?.querySelector('.switch')`;
+  // The Settings page opened from the account menu.
+  const sw = (label) => `[...document.querySelectorAll('[data-page=settings] #settings:not([hidden]) .setting-row')].find((r) => r.textContent.includes(${lit(label)}))?.querySelector('.switch')`;
   await p.eval(`localStorage.setItem('deskway.autofull', '1'); window.__seen = []`);
-  await tapOn('account name', `document.querySelector('.topbar .name-btn')`);
+  await tapOn('account name', `document.querySelector('.app-bar .app-bar-account')`);
   await tapOn('menu Settings', btn('.menu-item', t('terminal.settings')));
   await p.until(`!!(${sw(t('devices.autofull'))})`, 'the settings page');
   await scrollToControl(sw(t('devices.autofull')));
@@ -533,7 +534,7 @@ async function phoneTaps(h, p) {
   await tapOn('back to the computer list', `document.querySelector('.title-back')`);
   h.check('phone My devices: the mark before the title goes back', await p.v(`d.view() === 'list'`));
 
-  await tapOn('account name', `document.querySelector('.topbar .name-btn')`);
+  await tapOn('account name', `document.querySelector('.app-bar .app-bar-account')`);
   await tapOn('menu Account', btn('.menu-item', t('account.title')));
   h.check('phone: Account opens from the menu', await p.v(`d.view() === 'account'`));
   const changeRow = (label) => `[...document.querySelectorAll('.setting-row')].find((r) => r.firstElementChild.firstElementChild.textContent === ${lit(label)})?.querySelector('button')`;
