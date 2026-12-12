@@ -4,7 +4,24 @@ import { emptyState } from '../../ui/controls.js';
 import { needsComputerUpdate } from '../../pages/common.js';
 import { computerState } from '../../ui/computer-status.js';
 
-export const toolNotice = ({ title, text, actions }) => emptyState(text, { title, actions, over: true });
+// A link or window report can arrive between down and up. Keep the buttons for
+// the same notice and let them act on the latest report.
+export function toolNotice(slot) {
+  let card, key, current;
+  return (problem, computer) => {
+    current = problem;
+    const next = problem && JSON.stringify([computer, problem]);
+    if (next === key) return;
+    key = next;
+    card?.remove();
+    card = undefined;
+    if (!problem) return;
+    const { text, title, actions } = problem;
+    card = emptyState(text, { title, over: true, actions: actions?.map((action, i) =>
+      ({ ...action, run: () => current.actions[i].run() })) });
+    slot.append(card);
+  };
+}
 
 // Why a computer's tool has nothing to show, or null while its link is up or on the way.
 export function linkProblem(computer, device, retry) {

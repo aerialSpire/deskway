@@ -25,6 +25,7 @@ test('Back from a portrait desktop returns to the computer that opened it', { ti
       await page.until(`!!document.querySelector(${lit(selector)})?.getClientRects().length`, selector);
       await clickSteady(page, `document.querySelector(${lit(selector)})`, tap);
     };
+    await settle(page);
     await press('.card .card-open');
     const preview = '[data-page=detail] :is(button.preview, .display-tile)';
     for (const back of ['bar', 'history']) {

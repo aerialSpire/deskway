@@ -352,12 +352,12 @@ test('the desktop moves to a window of its own, leaves a placeholder, and comes 
   assert.deepEqual(await page.eval('openedWindows.map(({ url, name }) => [new URL(url).searchParams.get("computer"), name])'), [[id, `deskway-computer:${id}`]]);
   assert.equal(await page.eval('fixture.launchSession'), null, 'the desk is given up here');
   // Go to it: the same window comes forward.
-  const press = key => clickSteady(page, `[...document.querySelectorAll('.empty[data-over] button')]
-    .find(button => button.innerText === ${lit(TEXTS['windows.' + key])})`);
-  await press('goTo');
+  const action = key => `[...document.querySelectorAll('.empty[data-over] button')]
+    .find(button => button.innerText === ${lit(TEXTS['windows.' + key])})`;
+  await clickSteady(page, action('goTo'));
   assert.equal(await page.eval('openedWindows.length === 1 && openedWindows[0].focused'), 1);
   // Move it back: the window closes, and once it says so the desktop is here again.
-  await press('moveBack');
+  await clickSteady(page, action('moveBack'));
   assert.equal(await page.eval('openedWindows[0].closed'), true);
   await page.eval(`otherWindows.postMessage({ t: 'closed', id: ${lit('computer:' + id)} })`);
   await page.until('fixture.launchSession?.connected && fixture.launchSession.live', 'the desktop back here');
@@ -374,8 +374,16 @@ test('the desktop moves to a window of its own, leaves a placeholder, and comes 
   // A silent peer leaves no close message. The browser refuses its replacement.
   await page.eval(`otherWindows.postMessage({ t: 'open', id: ${lit('computer:' + id)} })`);
   await page.until(placeholder, 'unresponsive peer');
-  await press('goTo');
-  await page.until('refusals === 2', 'one replacement attempted');
+  // Another announcement during the press must leave its target attached.
+  await clickSteady(page, action('goTo'), async (p, [x, y]) => {
+    await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+    await p.eval(`import('/js/frames/app/windows.js').then(({ onWindows }) => new Promise(resolve => {
+      const stop = onWindows(() => { stop(); resolve(); });
+      otherWindows.postMessage({ t: 'open', id: ${lit('computer:' + id)} });
+    }))`);
+    await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
+  });
+  await page.until('refusals === 2', 'one replacement attempted', 3000);
   await page.until('fixture.launchSession?.live', 'desktop back after the unanswered request', 3000);
   assert.equal(await page.eval(placeholder), false);
   assert.equal(await page.eval(`[...document.querySelectorAll('.toast')].filter(el =>

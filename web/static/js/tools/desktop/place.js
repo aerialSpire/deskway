@@ -21,6 +21,7 @@ const elsewhere = (id) => canOpenWindows() && windowOpen(id);
 // `dropFiles(computer, dropped)`: files dropped on its picture. `end()`: the bar's Disconnect, what its owner goes back to.
 export function desktopPlace({ source, root, slot, changed, linkProblem, layered = false, shot, end, dropFiles }) {
   let computer, remote, said, asked, blocked, visible = false;
+  const notice = toolNotice(slot);
   const unwatch = onWindows(() => { if (visible) refresh(); changed(); });
 
   function drop() {
@@ -81,8 +82,7 @@ export function desktopPlace({ source, root, slot, changed, linkProblem, layered
     }
     blocked = undefined;
     if (remote) remote.el.hidden = !!trouble;
-    slot.querySelector('.empty[data-over]')?.remove();
-    if (trouble) slot.append(toolNotice(trouble));
+    notice(trouble, computer);
   }
 
   return {
@@ -110,7 +110,7 @@ export function desktopPlace({ source, root, slot, changed, linkProblem, layered
     destroy() {
       unwatch();
       drop();
-      slot.querySelector('.empty[data-over]')?.remove();
+      notice();
     },
   };
 }

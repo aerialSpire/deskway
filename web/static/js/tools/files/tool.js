@@ -18,6 +18,7 @@ export function filesTool({ source, area, files, go, problem, changed, computerN
   // The drives are one table, a computer's folders one view: each one card (view-frame.js).
   const table = h('div', { class: 'drives-table', role: 'table', 'aria-label': t('files.label') });
   const drives = singleView(), folders = singleView(), slot = folders.card;
+  const notice = toolNotice(slot);
   drives.card.append(table);
   area.append(drives.el, folders.el);
   // `shown`: the computer whose folder is open; `chosen`: the one the table is narrowed to, or null for all.
@@ -113,13 +114,13 @@ export function filesTool({ source, area, files, go, problem, changed, computerN
     if (placing) entry = next;
     if (entry && asked) { entry.files.want(asked); asked = undefined; }
     if (placing) files.put(entry, slot);
-    slot.querySelector('.empty[data-over]')?.remove();
-    if (trouble) slot.append(toolNotice(trouble));
+    notice(trouble, shown);
     changed();
   }
 
   return {
     show, refresh,
+    relabel() { table.ariaLabel = t('files.label'); columns.draw(); },
     hide() { visible = false; leave(); },
     get path() { return entry?.files.path; },
     portrait: () => {
