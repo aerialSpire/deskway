@@ -1119,3 +1119,177 @@ C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/wide-hant.png
 C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/phone-extra.png
 C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/wide-extra.png
 ~~~
+
+## Round 2
+
+Finding numbers follow `codex-review.md`. Product paths below start at `web/static/`, browser tests at `tests/browser/`. The shared behavior is documented in `docs/design.md`. All evidence is local to this worktree.
+
+For each negative browser check I temporarily served a changed copy of the affected source through the local fixture, in an isolated test process. Each process exited with the broken behavior in place and the next run used the original files. Numbers in parentheses identify the failure logs, for example (17) is `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r2-red17.log`. The changes used for these checks are in `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2-mut.mjs`. The check for unused code compared the previous revision directly.
+
+### 1. Press and focus during a reading change
+
+The content keys included volatile readings. Rebuilding a list between press and release detached the active target. `js/ui/computer-status.js` now reconciles keyed computer rows separately from their state and updates the signal in place. The AI, Files and Desktop tool modules, `js/tools/terminal/portrait/home.js`, `js/frames/workspace/sidebar.js`, `js/pages/{common,ai-control}.js` and `styles/components/status.css` use that separation.
+
+`computer-status.test.mjs` changes 12 to 37 ms while mouse or touch is down, checks the new reading, focus and target identity, then releases and checks activation. Reintroducing reading-dependent content keys broke drives (21), screens (36) and AI switches (37). Replacing the portrait signal (38) or home signal (42) lost the focused node.
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/long-files-wide.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/long-ai-phone.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/reading-detail.png`
+
+### 2. Phone heading width and height
+
+The wrapper could shrink below its signal and the long state and Retry could wrap. `styles/frames/view-frame.css` and `styles/tools/terminal/portrait.css` reserve one line and let the name shorten first. The shared presenter and `i18n/{en,zh-Hans,zh-Hant}.json` supply concise states with longer explanations available by touch.
+
+`computer-status.test.mjs` measures scroll extents, signal bounds, visible state text and the next row at 360 px including a kept 125 ms link. Restoring the shrinking wrapper in the frame (22) and portrait heading (35) broke the bounds checks.
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/idle.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/failed.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/blocked.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/long-desktop-phone.png`
+
+### 3. Settings import failure
+
+A rejected import skipped the missing-result branch. `js/pages/settings.js` and `js/frames/workspace/open.js` catch loading and initialization failures and check that the request still owns the view. Retry reloads the document to clear the browser's cached module failure.
+
+`computer-status.test.mjs` blocks only the workspace page module, opens Settings, unblocks the module and presses Retry through to the restored controls. Rethrowing the rejection (23) produced an unhandled module fetch error and no usable failure card.
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/settings-import.png`
+
+### 4. Second terminal snapshot
+
+The fixture retained the moved terminal and reverted its group. `controller-shell-fixture.mjs` retains both. `terminal-tool-portrait.test.mjs` holds by touch, waits for the menu, verifies the second publication by its changed working directory and taps Check logs. Removing group persistence (24) timed out at that publication. The return-path test also waits for a visible workspace target before pressing Build.
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/portrait-row-menu.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/portrait-computer-states.png`
+
+### 5. Full-screen refusal
+
+`js/tools/desktop/bar.js` applied the full-screen layout before requesting permission. On rejection it now uses the existing exit path to restore the strip, dialog host, button and pressed state. The page fallback remains available when the API is absent.
+
+`action-feedback.test.mjs` refuses a request, checks rollback, retries using the page fallback and exits. A separate 24-mode run in `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r2-retry.log` checked a successful API retry and exit. Removing rollback (25) left the full-screen flags and pressed state true.
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/failure-landscape-page-light.png`
+
+### 6. Sidebar hover and pressing the number
+
+Hover replaced the number with actions. `styles/frames/sidebar.css` reserves action space beside the signal. `terminal-tool.test.mjs` records the bars, reading and link positions before hover, presses the original points, uses touch on mobile and checks the matching connection panel or explanation. Reinstating hover-only space and hiding the number (40) moved the measured targets.
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/long-terminal-wide.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r2-grid/terminal-ready_en_wide_page_light.png`
+
+### 7. Conflicting state labels
+
+Desktop substituted capability text for connection state and the portrait heading repeated the password prompt. `js/tools/desktop/tool.js` leaves state to the presenter and capability to the shared thumbnail in `js/pages/common.js`. `js/tools/terminal/portrait/home.js` lets the password card own the lock label.
+
+`computer-status.test.mjs` and `terminal-tool-portrait.test.mjs` check the assembled wall and access flow. Restoring the override (27) gave No desktop in place of Update required. Restoring the lock heading (33) yielded two lock labels.
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/long-desktop-phone.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/portrait-computer-states.png`
+
+### 8. Pointer lock feedback
+
+The event-only API had no failure owner and two handlers announced success. `js/tools/desktop/pointer.js` tracks the requesting instance, separates event-only failure from promise fallback, cleans up on teardown and leaves the Escape instruction to the existing session handler. The three catalogs drop the redundant message.
+
+`action-feedback.test.mjs` binds the pointer and presses through both API variants and fallback. Removing the event path (28) or promise feedback (47) timed out waiting for the failure. Reinstating the second success note (34) produced an extra Pointer locked message.
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/locked-portrait-caption-dark.png`
+
+### 9. Pixels in the delivered crop
+
+Dimensions alone accepted a crop from the wrong origin. `action-feedback.test.mjs` and `../browser-input.mjs` exercise forward and reverse drags over a scaled preview, decode the confirmed PNG and compare four distinct corners and the interior. `terminal-tool.test.mjs` also covers the visible frame, cancellation and loss of the destination pane.
+
+Forcing the final draw in `js/tools/desktop/screenshot.js` to start at (0, 0) retained 240 by 160 but broke the first corner (17). Using the wrong upstream frame origin failed the preview comparison (48). Silently dropping a lost destination timed out waiting for feedback (32).
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/crop-landscape-page-light.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/screenshot-region.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/lost-destination.png`
+
+### 10. Keyboard selection
+
+Only pointer release enabled Send. `js/tools/desktop/screenshot.js`, `js/ui/dialogs.js`, `styles/tools/desktop.css` and the three language catalogs make the canvas reachable in the dialog, explain arrow movement and Shift-arrow resizing and announce the selected bounds. Keyboard and pointer use the same crop and confirmation.
+
+`action-feedback.test.mjs` uses keyboard focus, movement, resizing, cancellation and confirmation and checks the 479 by 319 output. Removing the canvas from tab order (30) failed the focus check.
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/crop-portrait-caption-light.png`
+
+### 11. Files toolbar stability
+
+Text width determined the zoom button width and the manager created or hid actions as it connected. `js/tools/files/files-view.js` constructs the controls once and disables unavailable actions. `styles/tools/files.css` reserves a tabular percentage width. The shell and terminal fixtures and `tests/unit/files-view.test.mjs` follow the control lifecycle.
+
+`computer-status.test.mjs` measures controls while connecting, connected and disconnected and selects 75% from 100% in the card and layer. Removing the reserved width (31) shifted a coordinate from 1103.47 to 1110.59. Hiding Search (39) reduced its width to zero.
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/zoom-card-wide.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/zoom-layer-phone.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r2-layers/layer-zoom_zh-Hant_phone_page_light.png`
+
+### 12. Scrolling and list hierarchy
+
+The root height change had no demonstrated effect. `styles/base.css` restores the original heights. `frame.test.mjs` now includes the approval page and checks actual scrolling with two drags in each window. Removing sticky positioning moved the approval heading by 854 px (41). Breaking the drives scroller (45) failed the scrolling check and removing the home heading (46) left no target to measure.
+
+`computer-status.test.mjs` measures adjacent content, heading and section gaps on populated surfaces and checks folding. Zeroing the outer drives gap (16) yielded row gaps [0], heading gaps [8, 8, 8] and outer gaps [0, 0]. Independent reversions failed for portrait Terminal (49), screen rows and columns (50), sidebar (51), Settings (52) and the AI permission headings (53).
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/drag-page-mcp-approval.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/fold-wide.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/wall-phone.png`
+
+### 13. Rendered gallery
+
+Viewport width said nothing about the painted components. `components.test.mjs` decodes browser captures and compares the range of pixel brightness inside visible controls, excluding their borders. It opens the menu and dialog and scrolls to the waiting, failure and split controls. Setting `.gallery { opacity: 0 }` (18) measured zero contrast on Save and failed immediately.
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r2-grid/gallery-zh-Hant-390-page-dark-lower.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r2-grid/gallery-en-1280-page-light-dialog.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r2-grid/gallery-zh-Hans-390-caption-light-menu.png`
+
+### 14. Shortcut reset scope
+
+The previous controller check measured alignment only. `computer-status.test.mjs` retains that check and sets the font size to 13, records Ctrl+Q, presses Restore defaults and reopens Settings. It verifies the original shortcut and the retained size. Replacing the bindings-only reset in `js/ui/terminal/shell/workspace.js` with a full preference reset (15) returned 12.
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/custom-binding.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/restored-binding.png`
+
+### 15. Interaction readiness
+
+Fixed delays guessed when controls could receive input. `harness.mjs` waits for fonts, finite animations and rendering frames. Steady presses check position and hit testing. `../browser-input.mjs` ends touch drags at rest. The frame, action-feedback, terminal-tool, terminal-tool-portrait and components tests wait for actual scroll completion, visible controls or the relevant result.
+
+The initial run without screenshot overhead missed crop confirmation after a fast swipe (`C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2-browser.log`). Removing menu observation (8) produced a 4 px account-menu gap. Reverting refresh handling during Back (13) timed out. The same condition-based checks rejected the crop and gallery variants (17, 18). The comparison in `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r2-waits.log` found six waits at f04d5f3 and none of them now. The tests remove the reviewed 250, 300, 400 and 550 ms waits and a 1000 ms return-path delay.
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/app-bar-account-landscape-caption-dark.png`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/leaf-caption-dark-history.png`
+
+### 16. Obsolete menu and export
+
+The last portrait menu provider was gone and the remaining latency formatter calls were local. `js/frames/workspace/page.js` drops the heading dropdown, stale description, branch and refresh. `js/ui/computer-status.js` keeps the formatter private. The source check in `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r2-static.py` found headingMore, workspace-more, view.menu, portraitView?.menu and the public latencyText declaration in f04d5f3 and none in the revised sources. The screenshot shows the remaining Files controls. Export visibility is checked in source.
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2/folder-portrait-caption-light.png`
+
+### Verification
+
+| Suite | Result | Local log |
+| --- | --- | --- |
+| Unit and contract | 883 passed, 2 skipped | `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2-unit2.log` |
+| Browser, full suite with concurrency 1 | 251 passed, 4 skipped | `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2-final.log` |
+| Docs | 3 passed | `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2-docs2.log` |
+| Go internal packages | Both passed with the two exclusions from the brief | `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2-go2.log` |
+
+The first browser run exposed a crop gesture that could fling, a menu trigger mismatch and a press on a hidden Build row. The full rerun passed after those corrections. I strengthened the reading and spacing assertions during that run and reran the affected tests separately (`C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r2-confirm.log` and `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r2-retry.log`). No host files changed, so the host Rust condition did not apply.
+
+### Visual evidence
+
+I used the local browser harness with simulated computers and frames. Installed captions and phones use browser emulation. This checks the controller UI under those conditions. It does not test a physical remote host or native installed window. The visual matrix covers 24 combinations of English, Simplified Chinese and Traditional Chinese, portrait and landscape, page and caption, light and dark. Targeted failure injections and interaction tests use the modes indicated by their fixtures.
+
+The screenshot index at `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/round2-evidence.md` lists absolute paths grouped by mode. Each combination has 25 page, tool and state captures, five gallery views, three desktop action captures and four terminal dialog and Files layer captures. The index also includes 200 screenshots from focused runs. I reviewed contact sheets and opened individual captures to check details.
+
+The first supplemental pass captured the gallery, desktop actions and two page combinations. Its page driver could not reach the Settings shortcut at narrow caption width. The remaining page captures used the Settings entry point directly. The blocked-module interaction test separately taps the visible shortcut and Retry. See `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r2-grid.log`, `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r2-audit.log` and `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r2-layers.log`.
+
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r2-en_phone.jpg`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r2-en_wide.jpg`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r2-zh-Hans_phone.jpg`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r2-zh-Hans_wide.jpg`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r2-zh-Hant_phone.jpg`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r2-zh-Hant_wide.jpg`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/action-r2-0.jpg`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/action-r2-60.jpg`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/gallery-r2-0.jpg`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/gallery-r2-60.jpg`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r2-layers-0.jpg`
+- `C:/Users/seanl/Desktop/src/empty/deskway-wt/codex-round/spikes/r2-layers-48.jpg`
