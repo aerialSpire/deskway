@@ -327,6 +327,60 @@ test('connection method panel fits both orientations and presents each language'
   }
 });
 
+for (const detail of [false, true]) test('a silent peer and blocked replacement from ' + (detail ? 'detail' : 'Home'), async t => {
+  const { page, loadControllerWindows } = await launch(t);
+  await page.metrics(1280, 844);
+  await loadControllerWindows();
+  if (detail) await clickSteady(page, "document.querySelector('.card-open')");
+  await page.eval(`(async () => {
+    localStorage.setItem('deskway.windows', '1');
+    window.attempts = 0;
+    window.open = () => { attempts++; return null; };
+    window.windowsApi = await import('/js/frames/app/windows.js');
+    window.peer = new BroadcastChannel('deskway.windows');
+    peer.postMessage({ t: 'open', id: 'computer:first' });
+  })()`);
+  await page.until("windowsApi.windowOpen('first')", 'peer announced');
+  await clickSteady(page, "document.querySelector('" + (detail ? '.preview.clickable' : '.card-picture') + "')");
+  await page.until("attempts && !windowsApi.windowOpen('first')", 'peer timeout and blocked popup', 3000);
+  assert.equal(await page.eval('attempts'), 1);
+  assert.deepEqual(await page.eval("[...document.querySelectorAll('.toast')].map(el => el.innerText)"), [TEXTS['windows.blocked']]);
+  await capture(page, 'blocked-' + (detail ? 'detail' : 'home'));
+});
+
+test('detail keeps the loaded AI activity in the selected language', async t => {
+  const { page, loadControllerWindows } = await launch(t);
+  await page.metrics(1280, 844);
+  await loadControllerWindows();
+  await page.eval(`(async () => {
+    const { socket } = await import('/js/core/net.js');
+    socket.isOpen = () => true;
+    socket.sendNow = () => {};
+    const { state, setView } = await import('/js/frames/app/state.js');
+    state.devices[0].tools = ['audit_read'];
+    setView('detail', 'first');
+    window.fold = document.querySelector('.audit .heading-toggle');
+    fold.scrollIntoView({ block: 'center' });
+  })()`);
+  await clickSteady(page, 'fold');
+  await page.eval(`import('/js/tools/ai/record.js').then(({ onAudit }) => onAudit({ device: 'first',
+    page: { total: 2, clients: ['Editor'], tools: ['read'], calls: [
+      { at: 1000, session: 'one', client: 'Editor', tool: 'read', args: 'project.txt', result: 'ok' }
+    ] }
+  }))`);
+  await page.until("!!document.querySelector('.audit-line')", 'loaded call', 3000);
+  for (const lang of ['zh-Hans', 'zh-Hant', 'en']) {
+    await clickSteady(page, "document.querySelector('.app-bar-language')");
+    await clickSteady(page, `document.querySelector('.menu:popover-open [lang=${lang}]')`);
+    await page.until(`document.documentElement.lang === '${lang}'`, lang);
+    await page.until(`document.querySelector('.preview-hint')?.textContent === ${lit(WEB_TEXTS[lang]['detail.hint'])}`, 'detail redrawn');
+    assert.deepEqual(await page.eval(`[fold.isConnected, fold.ariaExpanded, fold.textContent,
+      document.querySelector('.audit-body > button').textContent, document.querySelector('.audit-line .col-args').innerText]`),
+    [true, 'true', WEB_TEXTS[lang]['audit.title'], WEB_TEXTS[lang]['audit.earlier'], 'project.txt']);
+    await capture(page, 'detail-record-' + lang);
+  }
+});
+
 test('the desktop moves to a window of its own, leaves a placeholder, and comes back', { timeout: 60000 }, async (t) => {
   const { page, load } = await launch(t);
   await page.metrics(1280, 800);

@@ -895,7 +895,7 @@
   "windows.elsewhere": "已在另一个窗口中打开",
   "windows.goTo": "前往",
   "windows.moveBack": "移回这里",
-  "windows.blocked": "浏览器拦截了新窗口，桌面仍在这里。",
+  "windows.blocked": "浏览器拦截了新窗口。请允许此网站弹出窗口后重试。",
   "layer.goTo": "转到「{tool}」",
   "tb.ownWindow": "在独立窗口中打开",
   "tb.captureVisible": "截取当前可见的远程桌面？截图后可以框选要发送的区域。",

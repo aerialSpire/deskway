@@ -895,7 +895,7 @@
   "windows.elsewhere": "已在另一個視窗中開啟",
   "windows.goTo": "前往",
   "windows.moveBack": "移回這裡",
-  "windows.blocked": "瀏覽器封鎖了新視窗，桌面仍留在這裡。",
+  "windows.blocked": "瀏覽器封鎖了新視窗。請允許這個網站開啟彈出式視窗後再試一次。",
   "layer.goTo": "前往「{tool}」",
   "tb.ownWindow": "在獨立視窗中開啟",
   "tb.captureVisible": "要擷取目前看得到的遠端桌面嗎？擷取後可選擇要傳送的範圍。",

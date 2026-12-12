@@ -3,7 +3,7 @@
 // folded again by its heading. Computers are asked only while it is open.
 import { h, svg } from '../../core/dom.js';
 import { emptyState, ICONS } from '../../ui/controls.js';
-import { t } from '../../core/i18n.js';
+import { applyTexts, currentLang, t } from '../../core/i18n.js';
 import { socket } from '../../core/net.js';
 import { Signal } from '../../core/proto.js';
 import { dropdown } from '../../ui/menu.js';
@@ -146,7 +146,12 @@ export function aiRecord({ devices }) {
     shown = [];
   }
 
+  let language = currentLang();
   function refresh() {
+    if (language !== currentLang()) {
+      language = currentLang();
+      applyTexts(el);
+    }
     if (!opened || !active) return;
     const next = devices().filter((d) => d.online && keeps(d));
     const before = new Set(shown.map(({ id }) => id));

@@ -895,7 +895,7 @@
   "windows.elsewhere": "Open in another window",
   "windows.goTo": "Go to it",
   "windows.moveBack": "Move it back",
-  "windows.blocked": "The browser blocked the new window, so the desktop stays here.",
+  "windows.blocked": "The browser blocked the new window. Allow pop-ups for this site and try again.",
   "layer.goTo": "Go to {tool}",
   "tb.ownWindow": "Open in its own window",
   "tb.captureVisible": "Capture the visible part of the remote desktop? You can choose what to send next.",

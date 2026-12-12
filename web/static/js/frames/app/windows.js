@@ -8,7 +8,8 @@
 // Public surface: ownComputer (the computer this window is for, or null), openWindow(d) (true:
 // handled here), openComputerWindow, and for the workspace's placeholder: canOpenWindows, windowOpen,
 // onWindows (told when a window opens or closes) and closeComputerWindow (its desktop comes back).
-import { singleWindowApp, store, tabStore } from '../../core/env.js';
+import { singleWindowApp, store } from '../../core/env.js';
+import { toast } from '../../ui/toast.js';
 import { gotIt } from '../../ui/page-dialogs.js';
 import { t } from '../../core/i18n.js';
 
@@ -90,9 +91,9 @@ const pageUrl = () => new URL(location.pathname, location.origin);
 
 function present({ id, name, url, view, target, refused }) {
   const front = () => channel?.postMessage({ t: 'front', id, view, target });
-  const launch = () => {
+  const launch = (onBlocked) => {
     const openedWindow = window.open(url.href, 'deskway-' + id);
-    if (!openedWindow) { refused?.(); return false; }
+    if (!openedWindow) { onBlocked?.(); return false; }
     opened.set(id, openedWindow);
     said();
     return true;
@@ -103,14 +104,15 @@ function present({ id, name, url, view, target, refused }) {
     front();
     return true;
   }
-  if (!channel || !open.has(id)) return launch();
+  // Immediate refusal returns control to the caller, which can open locally.
+  if (!channel || !open.has(id)) return launch(refused);
   // A window from another tab can answer without opening a duplicate.
   if (waiting.has(id)) return true;
   const timer = setTimeout(() => {
     waiting.delete(id);
     open.delete(id);
     // A successful launch announces the new window. On refusal announce the loss instead.
-    if (!launch()) said();
+    if (!launch(refused ?? (() => toast(t('windows.blocked'))))) said();
   }, ANSWER_MS);
   waiting.set(id, () => {
     clearTimeout(timer);
