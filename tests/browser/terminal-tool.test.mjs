@@ -1404,9 +1404,7 @@ test('every signal in sight answers a real press, in both layouts and every tool
     let pressed = 0;
     for (const tool of ['terminal', 'desktop', 'files', 'ai']) {
       await page.eval(`import('/js/frames/workspace/open.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: '${tool}' }))`);
-      await settleFrames(page);
       if (!touch) await hover(page, [1, 1]);
-      await settleFrames(page);
       await settle(page);
       const original = await signals();
       for (const { at, live } of original) {

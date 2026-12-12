@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { keyboardOf, swipe, touch } from '../browser-input.mjs';
 import { centre, tap, LANGS, lit, WEB_TEXTS } from '../e2e/harness.mjs';
-import { launch, capture, activate, clickSteady, visible, emulateTitleBar, insets, fromAccountMenu } from './harness.mjs';
+import { launch, capture, activate, clickSteady, settle, visible, emulateTitleBar, insets, fromAccountMenu } from './harness.mjs';
 
 test('portrait home explains that the workspace slots are full', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
@@ -620,7 +620,7 @@ test('portrait comes back from Settings, the tools and the layer to where it beg
   // The tools stand still while the bar folds what does not fit into its menu (measured in the brand's own face).
   const tools = `document.fonts.ready.then(() => JSON.stringify(document.querySelector('.app-bar-capsule').getBoundingClientRect()))`;
   const first = await page.eval(tools);
-  await new Promise((resolve) => setTimeout(resolve, 1000));
+  await settle(page);
   assert.equal(await page.eval(tools), first, 'the tools do not move');
   // Warm the workspace once and return home before checking both routes out of Settings.
   await activate(page, '.app-bar-capsule .tool-menu');
@@ -647,7 +647,8 @@ test('portrait comes back from Settings, the tools and the layer to where it beg
   // Over the terminal: the keyboard bar only while the terminal is in sight.
   await activate(page, '.app-bar-capsule .tool-menu');
   assert.equal(await page.clickText('.tool-menu-list:not([hidden]) .menu-item', 'Terminal'), true);
-  assert.equal(await page.clickText('.terminal-portrait-row .list-row', 'Build'), true);
+  // A previous visit can leave a hidden Build row mounted while the tool opens.
+  await clickSteady(page, `document.querySelector('.terminal-tool[data-tool=terminal] .terminal-portrait-row [aria-label="Build"]')`, tap);
   await page.until(visible('.pane.focused .xterm'), 'the terminal');
   const keyboard = `!!document.querySelector('.keypad')?.getClientRects().length && !document.querySelector('.keypad').hidden`;
   await page.until(keyboard, 'the keyboard bar under the terminal');

@@ -148,6 +148,8 @@ test('a reading during a press preserves the control and the computer heading', 
         displays: [{ id: '1', w: 1920, h: 1080 }], tools: ['x'] } : d));
       (await import('/js/ui/tip.js')).installClipTips('.tip-text');
       window.link = (await import('/js/session/computers.js')).pageComputers.link('first');
+      // Background transport samples must not overwrite the injected state between down and up.
+      link.readStatus = () => link.status;
       window.reading = rtt => link.setStatus({ state: 'ready', rtt, bars: 3, kept: true });
       reading(125);
     })()`);
@@ -184,7 +186,7 @@ test('a reading during a press preserves the control and the computer heading', 
           assert.deepEqual(await measure(), steady, state.state);
           await capture(page, state.state);
         }
-        await clickSteady(page, "document.querySelector('.terminal-portrait-computer-title .computer-state')", tap);
+        await clickSteady(page, "document.querySelector('.terminal-portrait-computer-title .computer-state[data-tip]')", tap);
         await page.until("document.querySelector('#clip-tip:not([hidden])')?.textContent.includes('Open Deskway')", 'permission details');
       }
       await page.eval(`reading(12); window.targetControl = document.querySelector('${target}');
@@ -199,6 +201,7 @@ test('a reading during a press preserves the control and the computer heading', 
         else await point('mouseReleased');
       });
       assert.ok(await page.eval('targetControl.isConnected && targetControl === document.activeElement'), target);
+      assert.ok(await page.eval(`document.querySelector('${root} .lat-ms').textContent.includes('37')`), 'reading updated in ' + tool);
       await page.until('hits === 1', target + ' activated once', 3000);
       await page.eval('reading(125)');
       await capture(page, 'long-' + tool + '-' + (phone ? 'phone' : 'wide'));
@@ -311,19 +314,20 @@ test('headings sit closer to their lists than groups and computers do', async t 
   for (const phone of [false, true]) {
     await page.metrics(phone ? 390 : 1280, 844, phone, 1);
     await loadTerminalTool('en', { portrait: phone });
-    const check = async (where, heading, groups, outer) => {
+    const check = async (where, ...levels) => {
       await settle(page);
       const gaps = await page.eval(`(() => {
-        const gap = (a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().bottom;
-        return ${JSON.stringify([heading, groups, outer])}.map(selector => [...document.querySelectorAll(selector)]
+        const gap = (a, b) => {
+          const first = a.getBoundingClientRect(), second = b.getBoundingClientRect();
+          return first.top === second.top ? second.left - first.right : second.top - first.bottom;
+        };
+        return ${JSON.stringify(levels)}.map(selector => [...document.querySelectorAll(selector)]
           .filter(el => el.offsetHeight && el.previousElementSibling?.offsetHeight)
           .map(el => gap(el.previousElementSibling, el)));
       })()`);
-      const [labels, inner, outside] = gaps;
       const diagnostic = where + ' ' + JSON.stringify(gaps);
-      assert.ok(gaps.every(values => values.length && Math.min(...values) >= 0), diagnostic);
-      assert.ok(Math.max(...labels) <= Math.min(...inner) && Math.max(...inner) <= Math.min(...outside)
-        && Math.min(...outside) > 0, diagnostic);
+      assert.ok(gaps.every((values, i) => values.length && Math.min(...values) >= (i ? Math.max(...gaps[i - 1]) : 0)), diagnostic);
+      assert.ok(Math.min(...gaps.at(-1)) > 0, diagnostic);
     };
     const open = tool => page.eval(`import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'tool', tool: '${tool}' }))`);
     await open('terminal');
@@ -339,9 +343,14 @@ test('headings sit closer to their lists than groups and computers do', async t 
     await capture(page, phone ? 'fold-phone' : 'fold-wide');
     await open('files');
     await page.until(visible('.drive-name'), 'drives');
-    await check('drives', '.drives .tool-page-heading + .drive-row', '.drives > section + section', '.drives > section + section');
+    await check('drives', '.drives .drive-row + .drive-row', '.drives .tool-page-heading + .drive-row', '.drives > section + section');
+    await page.eval(`import('/js/frames/app/state.js').then(({ state, setDevices }) => {
+      const displays = Array.from({ length: 5 }, (_, x) => ({ id: String(x), w: 800, h: 600, x, y: 0 }));
+      setDevices(state.devices.map(d => d.id === 'first' ? { ...d, displays } : d));
+    })`);
     await open('desktop');
-    await check('wall', '.screen-wall .tool-page-heading + .screens', '.screen-wall > section + section', '.screen-wall > section + section');
+    await check('wall', '.screen-wall .tool-page-heading + .screens', '.screens .card + .card', '.screen-wall > section + section');
+    await capture(page, phone ? 'wall-phone' : 'wall-wide');
     await open('ai');
     await check('permissions', '.ai-control .tool-page-heading + .list', '.ai-control + .ai-control', '.ai-page > .ai-permissions');
     await page.eval("import('/js/frames/workspace/open.js').then(m => m.openSettings())");
