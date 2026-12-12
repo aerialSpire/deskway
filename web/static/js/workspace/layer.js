@@ -56,6 +56,8 @@ export function workspaceLayer({ root, signal, changed }) {
   function drag(target, handle) {
     let from, x, y;
     dragDivider(target, {
+      // Its sides are seams; its corners and its bar only move.
+      axis: { n: 'y', s: 'y', e: 'x', w: 'x' }[handle],
       accepts: (event) => !event.target.closest('button'),
       start(event) {
         from = rect;

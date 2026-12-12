@@ -44,7 +44,7 @@ export function tableColumns({ key, table, columns, sort, onSort }) {
     let startX, startWidth;
     const current = () => state.widths[id] ?? width;
     const apply = (value) => { state = { ...state, widths: { ...state.widths, [id]: Math.max(min, Math.round(value)) } }; template(); return state.widths[id]; };
-    dragDivider(edge, { start(event) { startX = event.clientX; startWidth = current(); }, move: (event) => apply(startWidth + startX - event.clientX),
+    dragDivider(edge, { axis: 'x', start(event) { startX = event.clientX; startWidth = current(); }, move: (event) => apply(startWidth + startX - event.clientX),
       finish: () => set(state) });
     edge.ondblclick = () => { const { [id]: _, ...widths } = state.widths; set({ ...state, widths }); };
     edge.onkeydown = (event) => {

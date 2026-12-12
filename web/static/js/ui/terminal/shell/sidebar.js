@@ -142,6 +142,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
   }
 
   dragDivider(divider, {
+    axis: 'x',
     start(event) {
       finishWidthMotion();
       startX = event.clientX;

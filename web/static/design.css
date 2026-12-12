@@ -135,6 +135,10 @@
   --shell-spectrum-mint: #75DCAC;
   --shell-spectrum-sky: #6DC5FF;
   --shell-spectrum-violet: #BB9AF8;
+  /* The seam's light (Seam, below): the spectrum, drifting while it shows. */
+  --pane-spectrum: linear-gradient(115deg, var(--shell-spectrum-rose), var(--shell-spectrum-amber),
+    var(--shell-spectrum-mint), var(--shell-spectrum-sky), var(--shell-spectrum-violet));
+  --pane-prism-motion: pane-prism-drift 11s ease-in-out infinite alternate;
   /* Colour: text */
   --ink-on-light: #272B30;
   --ink: var(--ink-on-light);
@@ -534,6 +538,20 @@ button { cursor: pointer; }
 :where(.list, .view-card, .workspace-layer) .empty { border: 0; background: none; box-shadow: none; }
 .empty h2 { color: var(--ink); font-size: var(--fs-body); font-weight: 400; line-height: var(--lh-tight); }
 .empty p { max-width: 32em; color: var(--quiet); font-size: var(--fs-small); }
+/* ---- Seam: an edge dragged to set a size (ui/split-divider.js, `axis`): a thin line of the spectrum along its middle,
+   shown under the pointer and while held; a terminal split, the sidebar's edge, a table's column, the layer's sides ---- */
+[data-seam] { touch-action: none; }
+[data-seam="x"] { cursor: ew-resize; }
+[data-seam="y"] { cursor: ns-resize; }
+[data-seam]::after {
+  content: ""; position: absolute; pointer-events: none; background: var(--pane-spectrum) 0 0 / 200% 200%;
+  opacity: var(--seam-opacity, 0); transition: opacity .18s ease-out; animation: var(--seam-motion, none);
+}
+[data-seam="x"]::after { inset: 0 auto 0 50%; width: 1px; }
+[data-seam="y"]::after { inset: 50% 0 auto; height: 1px; }
+:where(:root:not([data-touch])) [data-seam]:hover, [data-seam][data-held] { --seam-opacity: .8; --seam-motion: var(--pane-prism-motion); }
+@keyframes pane-prism-drift { to { background-position: 100% 100%; } }
+@media (prefers-reduced-motion: reduce) { :root { --pane-prism-motion: none; } [data-seam]::after { transition: none; } }
 .empty-actions { display: flex; justify-content: center; gap: var(--s2); margin-top: var(--s3); }
 /* Over a tool's place: the card's words in the middle of it, the place's own ground behind. */
 .empty[data-over] { position: absolute; inset: 0; z-index: 3; margin: 0; display: grid; place-content: center; justify-items: center; border: 0; border-radius: 0; background: inherit; box-shadow: none; }

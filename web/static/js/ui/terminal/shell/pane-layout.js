@@ -32,6 +32,7 @@ export function paneLayout({ pane, change, zoom, empty }) {
     }
     resize(tree.ratio);
     dragDivider(seam, {
+      axis: tree.direction === 'right' ? 'x' : 'y',
       move(event) {
         const rect = root.getBoundingClientRect();
         const ratio = clampRatio(tree.direction === 'right' ? (event.clientX - rect.left) / rect.width : (event.clientY - rect.top) / rect.height);

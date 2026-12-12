@@ -142,9 +142,6 @@ html:has(.shell-view) { color-scheme: light; }
   --terminal-item-inset: calc(var(--s1) * 1.5);
   --terminal-item-min-height: 60px;
   --group-action-size: 22px;
-  --pane-spectrum: linear-gradient(115deg, var(--shell-spectrum-rose), var(--shell-spectrum-amber),
-    var(--shell-spectrum-mint), var(--shell-spectrum-sky), var(--shell-spectrum-violet));
-  --pane-prism-motion: pane-prism-drift 11s ease-in-out infinite alternate;
 }
 .app-bar {
   --current-tab-height: calc(var(--h-compact) + var(--s1));
@@ -313,7 +310,7 @@ html:has(.shell-view) { color-scheme: light; }
   container: terminal-group-headers / inline-size;
 }
 .sidebar-compact #group-sidebar-divider { display: none; }
-#group-sidebar-divider { position: absolute; inset-block: 0; inset-inline-end: 0; width: 5px; cursor: ew-resize; touch-action: none; }
+#group-sidebar-divider { position: absolute; inset-block: 0; inset-inline-end: 0; width: 5px; }
 .group-sidebar-footer, .group-sidebar-row { display: flex; align-items: center; min-width: 0; }
 .group-sidebar-footer {
   flex: none; justify-content: flex-end; gap: var(--s1);
@@ -576,19 +573,8 @@ html:has(.shell-view) { color-scheme: light; }
 .split, .pane { display: flex; flex: 1; min-width: 0; min-height: 0; }
 .split.down, .pane { flex-direction: column; }
 .split > .gap { position: relative; flex: 0 0 var(--terminal-card-gap); }
-.split > .gap { cursor: ew-resize; touch-action: none; }
-.split > .gap::after {
-  content: ""; position: absolute; inset: 0 auto 0 50%; width: 1px; pointer-events: none;
-  background: var(--pane-spectrum) 0 0 / 200% 200%;
-  opacity: var(--seam-opacity, 0); transition: opacity .18s ease-out;
-  animation: var(--seam-motion, none);
-}
-.split.down > .gap::after { inset: 50% 0 auto; width: auto; height: 1px; }
-:where(:root:not([data-touch])) .split > .gap:hover,
-.pane-dragging .split > .gap, .split > .gap:active {
-  --seam-opacity: .8; --seam-motion: var(--pane-prism-motion);
-}
-.down > .gap { cursor: ns-resize; }
+/* A terminal being dragged shows every seam it could go beside. */
+.pane-dragging .split > .gap { --seam-opacity: .8; --seam-motion: var(--pane-prism-motion); }
 :is(.pane-label, .group-sidebar-header, .group-sidebar-row) { cursor: pointer; }
 .pane-label { min-height: var(--pane-heading-height); touch-action: none; }
 .pane-label .sidebar-app-icon {
@@ -634,7 +620,6 @@ html:has(.shell-view) { color-scheme: light; }
 #pane-drop-preview:is([data-pane-zone], [data-pane-return]):not([hidden]) { animation: pane-drop-in .24s ease-out both; }
 @keyframes pane-drop-in { from { opacity: 0; } }
 
-@keyframes pane-prism-drift { to { background-position: 100% 100%; } }
 #pane-drop-preview[data-pane-zone]::before {
   --guide-mask: linear-gradient(var(--dark-ink) 0 0);
   content: ""; position: absolute; inset: 0; opacity: .72;
@@ -661,9 +646,7 @@ html:has(.shell-view) { color-scheme: light; }
   animation: var(--pane-prism-motion);
 }
 @media (prefers-reduced-motion: reduce) {
-  body { --pane-prism-motion: none; }
   #pane-drop-preview:is([data-pane-zone], [data-pane-return]):not([hidden]) { animation: none; }
-  .split > .gap::after { transition: none; }
 }
 #pane-drop-preview[data-pane-zone="left"]::after { right: 50%; }
 #pane-drop-preview[data-pane-zone="right"]::after { left: 50%; }
