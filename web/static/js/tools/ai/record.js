@@ -39,9 +39,10 @@ export function aiRecord({ devices }) {
   const choice = { range: 'all', from: '', to: '', client: '', tool: '', failed: false };
   let pages = new Map(), open = new Set(), asked = new Map(), timer, shown = [];
   const filters = h('div', { class: 'audit-filters' }), list = h('div', { class: 'list audit-list' }), none = emptyState(''), loading = waitingCard(t('audit.loading'));
-  const earlier = h('button', { class: 'btn compact', type: 'button', onclick: () => { for (const id of merged().older) ask(id, pages.get(id).next); } }, t('audit.earlier'));
+  loading.querySelector('p').dataset.i18n = 'audit.loading';
+  const earlier = h('button', { class: 'btn compact', type: 'button', 'data-i18n': 'audit.earlier', onclick: () => { for (const id of merged().older) ask(id, pages.get(id).next); } }, t('audit.earlier'));
   const fold = h('button', { class: 'heading-toggle', type: 'button', 'aria-expanded': 'false', onclick: () => setOpen(!opened) },
-    t('audit.title'), svg(ICONS.chevron));
+    h('span', { 'data-i18n': 'audit.title' }, t('audit.title')), svg(ICONS.chevron));
   const body = h('div', { class: 'audit-body', hidden: true }, filters, list, none, loading, earlier);
   const el = h('section', { class: 'audit', 'data-section': 'record' }, h('h3', { class: 'form-heading' }, fold), body);
   let active = false, opened = false;

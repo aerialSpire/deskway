@@ -33,7 +33,7 @@ export class ClipboardUi {
     const badge = news ? h('span', { class: 'tool-badge' }, String(news)) : null;
     this.button.replaceChildren(svg(ICONS.clipboard), badge ?? '');
     this.button.toggleAttribute('data-on', shared);
-    nameTool(this.button, t(mode === 'here' ? 'clip.name' : shared ? (news ? 'tb.clipLabelOnNew' : 'tb.clipLabelOn') : 'tb.clipLabelOff'), t('clip.name'));
+    nameTool(this.button, mode === 'here' ? 'clip.name' : shared ? (news ? 'tb.clipLabelOnNew' : 'tb.clipLabelOn') : 'tb.clipLabelOff', 'clip.name');
   }
 
   // What the computer copied, in a few words.

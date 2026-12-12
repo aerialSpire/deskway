@@ -173,6 +173,9 @@ computer goes offline.
 ## Page structure
 
 Open menus follow changes in their own width as well as the size of the button. A late font load keeps the menu beside its button.
+Floating menus and right-click menus use viewport coordinates even inside a zoomed table. Tips appear above the menu.
+Escape closes the front panel first and restores focus to its signal. A second Escape closes the filter.
+Keyboard focus returns to the menu button, or to Back if a portrait leaf takes the bar's place.
 
 Every page and the workspace hang from one frame (`frames/app/frame.js`): the app bar above (Components), made once,
 then the page. A page draws its title area (`pageHead()` in `pages/common.js`, built on `titleArea()`) and its content in
@@ -192,6 +195,10 @@ bar when space permits. Portrait uses the tools capsule from the first page. Wit
 components adapt to their own width (container queries). The on-screen keyboard keeps its own sizes (Exceptions). Host
 windows have fixed sizes.
 
+Language in the bar and Language in Settings update the same mounted workspace. The current folder, open terminals,
+selections and text in progress stay in place. A running search changes language along with its controls.
+Workspace progress sits above the bottom edge or keyboard so the title and toolbar remain reachable.
+
 **Scan to open** shows a QR code and copyable address for the site's root. When the local hub provides a guide address,
 the dialog uses it and mentions the one-time certificate install. Forms are at most 360 wide and pages at most 1280.
 
@@ -205,6 +212,8 @@ Settings is a page like the others: its groups follow one another. Opened from t
 its way back returns there. Source and licences open as a plain address in a window of their own.
 
 A failed action explains the problem under the field in a form, or in a toast when the action has no other feedback. Desktop controls report the result after the browser answers.
+If another window stops answering **Go to it** and the browser blocks a replacement, the desktop returns here with a single explanation.
+Repeated reports leave an unchanged state card and its buttons in place.
 
 Feedback has three channels: a toast in the page in sight (Toast), a state card where something is loading, empty or
 failed (State card), and dialogs for what needs an answer. Each thing is said once on a screen.
@@ -341,13 +350,14 @@ actions, then the displays; it scrolls sideways on a narrow screen. Full screen 
 screen: the strip lies over the picture, slides away after a while and comes back by the tab under the screen's edge
 (Floating bar). A refused full-screen request restores the strip and its control. Browsers without that API use the whole page. Pointer lock confirms once with the Escape instruction. The desktop starts on all computers, and the sidebar starts open in every tool.
 
-Every signal is one control (`latency()` in `ui/computer-status.js`): on cards, status lines, sidebars, lists and
-pickers alike. Pressed while the computer has a WebRTC connection it opens the one live connection panel beside it
+Every signal uses the same press action (`pressSignal()` in `ui/computer-status.js`) on cards, status lines,
+sidebars, lists, compact bars and pickers. Pressed while the computer has a WebRTC connection it opens the one live connection panel beside it
 (`frames/app/connection-panel.js`), under the bar it stands in; otherwise it says the round trip last known in a tip.
 Landscape lists the computers beside the view, each with its signal, so the app bar shows none; under the pointer a
 computer's row reserves space for actions beside the signal and its round trip. Where no list shows the signal
 (portrait's layer bar, the terminal's or its overview's, or the tool's) one connection button in that bar does the
-same, or retries a failed link. Pages about all computers have none. Every signal of the
+same, or retries a failed link. Stale signals stay pressable and explain the age of the reading.
+Retry on a list heading uses the page's button colours. Pages about all computers have no connection button. Every signal of the
 controller is 7 px high, with its round trip one size below the words beside it.
 
 Ordinary tabs and app windows without the overlay use capsule tabs. A tab shows the focused
@@ -407,9 +417,8 @@ The shared on-screen keyboard provides **Compose** and **Images** in its bar, th
 and stays at the bottom: its bar is no handle. The shell picker
 uses upward placement in portrait. The shared dropdown clamps it to the visible area.
 
-**This computer needs an update** is said once, on the computer's picture (card and page): the same placeholder
-selects among update, offline, no desktop and loading states. The status line shows time since last seen when that value
-is available for an offline computer.
+The status line owns **Update required** and **Offline**, including time since last seen where available.
+For an update the picture says **No picture**. For an offline computer the detail preview explains when the screen will appear.
 
 Page and compact icon buttons use `iconButton()` in `dom.js`. The workspace's sidebar rows and
 the host sidebar use the compact form for add, menu and close actions.

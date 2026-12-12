@@ -21,7 +21,7 @@ export class MousePad extends PortraitPanel {
     this.s = s;
     this.surface = s.desktopStage ?? s.stage;
     this.el = null;
-    this.button = HAS_TOUCH ? toolButton({ icon: ICONS.mouse, label: t('tb.mouse'), 'aria-pressed': 'false', onclick: () => this.toggle() }) : null;
+    this.button = HAS_TOUCH ? toolButton({ icon: ICONS.mouse, label: 'tb.mouse', 'aria-pressed': 'false', onclick: () => this.toggle() }) : null;
   }
 
   orientation() { return this.s.osk.orientation(); }

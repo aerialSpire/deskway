@@ -19,8 +19,11 @@ function show(...content) {
 }
 
 async function drawSettings() {
-  if (lent?.el.isConnected) return;
-  // A workspace built again (a new language) lends new settings.
+  if (lent?.el.isConnected) {
+    lent.relabel();
+    show(lent.el);
+    return;
+  }
   lent = undefined;
   show(waitingCard());
   const token = attempt = {};

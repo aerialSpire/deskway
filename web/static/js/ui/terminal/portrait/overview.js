@@ -18,12 +18,14 @@ export function portraitOverview({ source, pictures, select, back }) {
   // The link of the computer shown, placed here by the workspace.
   const slot = h('span', { class: 'connection-slot' });
   const header = pageBar({ leading: barBack(back, { icon: ICONS.close }), title: t('terminal.portrait.overview'), trailing: [slot] });
+  header.querySelector('h1').dataset.i18n = 'terminal.portrait.overview';
   const tiles = h('div', { class: 'terminal-portrait-tiles thin-scrollbar' });
   const groupName = h('bdi', { class: 'tip-text' });
   // Another group, from a floating button over the tiles' corner: a press opens every group, the one shown checked.
   // A swipe over the tiles turns them too; nothing at the screen's bottom edge, where a finger lifts the whole app.
   const groupMenu = dropdown('portrait-overview-groups',
-    h('button', { class: 'btn icon capsule terminal-portrait-groups', type: 'button', 'aria-label': t('terminal.portrait.groups'), 'data-keyboard-focus': true },
+    h('button', { class: 'btn icon capsule terminal-portrait-groups', type: 'button', 'aria-label': t('terminal.portrait.groups'),
+      'data-i18n-attr': 'aria-label=terminal.portrait.groups', 'data-keyboard-focus': true },
       svg(ICONS.groups)),
     (item) => sections.map((entry) => item(entry.group.name, () => { group = entry.group.id; tiles.scrollTop = 0; refresh(); },
       { checked: entry.group.id === group })),

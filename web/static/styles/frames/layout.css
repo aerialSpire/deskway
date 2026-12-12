@@ -21,7 +21,11 @@
 .desktop-surface[data-link-lost] > video, .desktop-surface > .held-video { filter: brightness(.58); }
 .terminal-create { display: flex; align-items: center; gap: var(--s2); }
 .terminal-create > .btn { flex: 1; }
-.shell-notes { --stack-origin: calc(var(--h-row) + var(--s2)); }
+/* Workspace progress leaves the title, signal and tool controls reachable. */
+.shell-notes {
+  --stack-origin: calc(var(--h-row) + var(--s2));
+  top: auto; bottom: calc(var(--tool-keyboard-room, 0px) + var(--s2));
+}
 /* The same panes and attachments serve both layouts. */
 .terminal-tool[data-layout="portrait"] {
   position: fixed; inset: var(--tool-visible-top, 0) 0 auto; height: var(--tool-visible-height, 100dvh);

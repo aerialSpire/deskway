@@ -8,7 +8,6 @@
 import { h, svg } from '../../core/dom.js';
 import { ICONS } from '../../ui/controls.js';
 import { store, buzz, HAS_TOUCH } from '../../core/env.js';
-import { t } from '../../core/i18n.js';
 import { Control } from '../../core/proto.js';
 import { nameTool, toolButton } from '../../ui/tool-button.js';
 
@@ -31,7 +30,7 @@ export class Touch {
   syncMode() {
     if (!this.modeBtn) return;
     this.modeBtn.replaceChildren(svg(this.direct ? ICONS.touchDirect : ICONS.trackpad));
-    nameTool(this.modeBtn, t('tb.modeLabel'), t(this.direct ? 'tb.direct' : 'tb.trackpad'));
+    nameTool(this.modeBtn, 'tb.modeLabel', this.direct ? 'tb.direct' : 'tb.trackpad');
     this.s.pointer.draw();
   }
 

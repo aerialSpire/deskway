@@ -8,7 +8,7 @@
 // syncButton(), restore(), choices(), buildPanel().
 import { h } from '../../core/dom.js';
 import { store } from '../../core/env.js';
-import { t } from '../../core/i18n.js';
+import { bindTexts, t } from '../../core/i18n.js';
 import { CAPS, Control } from '../../core/proto.js';
 import { toolButton } from '../../ui/tool-button.js';
 
@@ -36,8 +36,10 @@ export class Displays {
     const shown = orderedDisplays(this.list);
     const idx = shown.findIndex((d) => d.id === m.cur);
     this.syncButton();
-    this.button.replaceChildren(t('tb.screen'), idx >= 0 ? h('span', { class: 'tool-count' }, `${idx + 1}/${shown.length}`) : '');
-    this.button.setAttribute('aria-label', t('display.switchLabel', { i: idx + 1, total: shown.length }));
+    bindTexts(this.button, () => {
+      this.button.replaceChildren(t('tb.screen'), idx >= 0 ? h('span', { class: 'tool-count' }, `${idx + 1}/${shown.length}`) : '');
+      this.button.ariaLabel = t('display.switchLabel', { i: idx + 1, total: shown.length });
+    });
     this.restore();
     this.s.toolbar.refreshPanel('displays');
     this.s.toolbar.refreshPanel('views');

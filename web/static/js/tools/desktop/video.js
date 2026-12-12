@@ -249,7 +249,7 @@ export class Video {
     const label = () => {
       const now = picture();
       this.pictureBtn.replaceChildren(svg(ICONS[now]));
-      nameTool(this.pictureBtn, t('tb.pictureLabel', { mode: t(`picture.${now}`) }), t(`picture.${now}`));
+      nameTool(this.pictureBtn, () => t('tb.pictureLabel', { mode: t(`picture.${now}`) }), `picture.${now}`);
     };
     this.pictureBtn = toolButton({ icon: ICONS.sharp, onclick: () => {
       setPicture(picture() === 'sharp' ? 'smooth' : 'sharp');

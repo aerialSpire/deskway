@@ -74,6 +74,7 @@ export function desktopTool({ source, area, root, go, changed, problem: linkProb
   }
 
   return {
+    relabel() { live()?.toolbar.drawDisplays(); },
     show(computer) {
       visible = true;
       if (computer !== shown) {

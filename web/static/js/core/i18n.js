@@ -46,7 +46,17 @@ function useCatalog(message, english = {}) {
   document.documentElement.lang = lang;
 }
 
+// For mounted controls whose words depend on more than a catalog key.
+// The element owns the binding, so removing a row releases its formatter too.
+const labels = new WeakMap();
+export function bindTexts(el, draw) {
+  labels.set(el, draw);
+  el.setAttribute('data-i18n-live', '');
+  draw();
+}
+
 export function applyTexts(root = document) {
+  for (const el of root.querySelectorAll('[data-i18n-live]')) labels.get(el)?.();
   for (const el of root.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
   for (const el of root.querySelectorAll('[data-i18n-attr]')) {
     for (const pair of el.dataset.i18nAttr.split(',')) {

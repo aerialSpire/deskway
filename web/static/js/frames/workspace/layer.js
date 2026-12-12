@@ -11,7 +11,7 @@
 // keyboard is in it: its own focus(), or the layer.
 import { h, svg } from '../../core/dom.js';
 import { iconButton, ICONS } from '../../ui/controls.js';
-import { t } from '../../core/i18n.js';
+import { bindTexts, t } from '../../core/i18n.js';
 import { store } from '../../core/env.js';
 import { setText } from '../../ui/dom-update.js';
 import { barBack } from '../../ui/page-bar.js';
@@ -162,11 +162,11 @@ export function workspaceLayer({ root, signal, changed }) {
       view = next;
       returnTo = focus;
       icon.replaceChildren(svg(view.icon));
-      const label = t('layer.goTo', { tool: toolName(view.kind) });
-      goTo.setAttribute('aria-label', label);
-      goTo.setAttribute('data-tip', label);
-      close.setAttribute('aria-label', t('common.close'));
-      close.setAttribute('data-tip', t('common.close'));
+      bindTexts(bar, () => {
+        if (!view) return;
+        goTo.ariaLabel = goTo.dataset.tip = t('layer.goTo', { tool: toolName(view.kind) });
+        close.ariaLabel = close.dataset.tip = t('common.close');
+      });
       describe();
       el.dataset.kind = view.kind;
       body.replaceChildren(view.content);

@@ -27,14 +27,15 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
   const home = portraitHome({ source, folded, save, select, start, rowActions, rename, changed: () => barChanged() });
   const overview = portraitOverview({ source, back, select, pictures: (id) => getWorkspace().picture(id) });
   const identity = h('button', { class: 'btn text terminal-portrait-identity', type: 'button', 'data-keyboard-focus': true,
-    'aria-label': t('terminal.portrait.overview'), onclick: () => {
+    'aria-label': t('terminal.portrait.overview'), 'data-i18n-attr': 'aria-label=terminal.portrait.overview', onclick: () => {
       overview.show(row);
       page = 'overview';
       getWorkspace().render();
       refresh();
     } });
   const menuOptions = portraitMenu;
-  const actionButton = button(ICONS.more, t('terminal.portrait.actions'));
+  const actionButton = button(ICONS.more, t('terminal.portrait.actions'), null,
+    { 'data-i18n-attr': 'aria-label=terminal.portrait.actions,title=terminal.portrait.actions' });
   const menu = dropdown('portrait-terminal', actionButton, (item) => [
     ...rowActions.view(row, item),
     item(t('terminal.search'), () => focused.touch.openSearch(), { disabled: !focused?.touch?.canSearch,
@@ -46,6 +47,7 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
   const icons = terminalIconStack({ max: RECENT_TERMINALS });
   const switchLabel = t('terminal.portrait.switchTerminal');
   const switchButton = h('button', { class: 'btn text plain terminal-portrait-switch', type: 'button', 'data-keyboard-focus': true,
+    'data-i18n-attr': 'aria-label=terminal.portrait.switchTerminal,title=terminal.portrait.switchTerminal',
     'aria-label': switchLabel, title: switchLabel }, icons.el);
   const switcher = dropdown('portrait-switch', switchButton, (item) => [
     ...switchRows().map((entry) => item(h('bdi', { class: 'tip-text' }, titleOf(entry)), () => select(entry), {

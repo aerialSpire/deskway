@@ -22,6 +22,7 @@ const stateLabel = (state) => t('terminal.groupStatus.' + state);
 export function portraitHome({ source, folded, save, select, start, rowActions, rename, changed }) {
   const scroll = h('div', { class: 'terminal-portrait-scroll thin-scrollbar' });
   const search = h('input', { type: 'search', class: 'input', 'aria-label': t('terminal.portrait.search'),
+    'data-i18n-attr': 'aria-label=terminal.portrait.search,placeholder=terminal.portrait.search',
     placeholder: t('terminal.portrait.search'), hidden: true, oninput: () => refresh() });
   const access = new Map();
   let computer, status;
@@ -62,7 +63,7 @@ export function portraitHome({ source, folded, save, select, start, rowActions, 
     const open = listRow({ name: h('span', { class: 'terminal-portrait-row-title' }, name, folder), sub: detail, icon: icon.el,
       dense: true, onclick: () => select(row) });
     const sub = open.querySelector('.list-sub');
-    const more = button(ICONS.more, t('terminal.portrait.actions'));
+    const more = button(ICONS.more, t('terminal.portrait.actions'), null, { 'data-i18n-attr': 'aria-label=terminal.portrait.actions,title=terminal.portrait.actions' });
     const menu = dropdown(Symbol(), more, (item, heading, separator) => {
       const actions = groupActions({ h, t, groups: source.groups.filter(({ computer }) => computer === row.computer),
         edit: (operation) => source.control({ kind: 'group', computer: row.computer, operation }),
@@ -101,7 +102,8 @@ export function portraitHome({ source, folded, save, select, start, rowActions, 
       refresh();
     });
     const name = h('bdi', { class: 'tip-text' });
-    const add = button(ICONS.plus, t('terminal.groupNewTerminal'), () => start(host.id, group.id));
+    const add = button(ICONS.plus, t('terminal.groupNewTerminal'), () => start(host.id, group.id),
+      { 'data-i18n-attr': 'aria-label=terminal.groupNewTerminal,title=terminal.groupNewTerminal' });
     const fold = button(ICONS.chevron, '', toggle, { class: 'plain terminal-group-toggle terminal-portrait-disclosure' });
     const head = h('div', { class: 'terminal-portrait-group' }, name, add, fold);
     head.onclick = (event) => { if (!event.target.closest('button')) toggle(); };
@@ -122,11 +124,11 @@ export function portraitHome({ source, folded, save, select, start, rowActions, 
     const icon = h('span', { class: 'terminal-portrait-computer-icon' });
     const name = h('h2');
     const status = h('small');
-    const retry = h('button', { class: 'btn mini', type: 'button', onclick: () => source.link(id)?.retry() }, t('terminal.retryNow'));
+    const retry = h('button', { class: 'btn mini', type: 'button', 'data-i18n': 'terminal.retryNow', onclick: () => source.link(id)?.retry() }, t('terminal.retryNow'));
     const card = new WorkspaceAccessCard({ id: 'portrait-' + id, unlock: (password) => source.link(id).unlock(password) });
     access.set(id, card);
     const fresh = h('div', { class: 'list' }, h('button', { class: 'btn text terminal-portrait-new', type: 'button', onclick: () => start(id) },
-      svg(ICONS.plus), t('terminal.window_new')));
+      svg(ICONS.plus), h('span', { 'data-i18n': 'terminal.window_new' }, t('terminal.window_new'))));
     const el = h('section', { class: 'terminal-portrait-computer' });
     const title = h('div', { class: 'terminal-portrait-computer-title' }, icon, name, status, retry);
     let kind;
@@ -150,7 +152,7 @@ export function portraitHome({ source, folded, save, select, start, rowActions, 
   }
 
   let shownRows, shownSections;
-  const nothing = emptyState(t('terminal.portrait.noMatches')), loading = waitingCard();
+  const nothing = emptyState(''), loading = waitingCard();
   function refresh() {
     if (el.hidden) return;
     const hosts = portraitSections({ computers: source.computers, rows: source.rows, groups: source.groups,
@@ -164,6 +166,7 @@ export function portraitHome({ source, folded, save, select, start, rowActions, 
       lists.push(...view.update(entry));
       return view.el;
     });
+    if (!headings.length && source.loaded) setText(nothing.querySelector('p'), t('terminal.portrait.noMatches'));
     syncChildLists([[scroll, headings.length ? headings : [source.loaded ? nothing : loading]], ...lists]);
   }
 

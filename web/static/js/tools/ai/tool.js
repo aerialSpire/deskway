@@ -92,6 +92,10 @@ export function aiTool({ source, area, go, openTerminal, openDesktop }) {
     },
     hide() { visible = false; record.hide(); },
     refresh,
+    relabel() {
+      title.textContent = t('ai.permissions');
+      add.replaceChildren(addAiClientRow('ai.addSub'));
+    },
     portrait: () => ({ title: toolName('ai'), filter }),
     // In the sidebar its programs are the terminals' own items, listed by status (ui/terminal/shell/sidebar.js), and
     // under each computer the AI clients using it.

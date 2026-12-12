@@ -78,7 +78,9 @@ export class TransferList {
     const name = direction === 'upload' ? safeText(job.request.name) : job.request.name;
     if (job.operation) {
       const { cancel, detail, tone } = job.operation;
-      return { label: name, detail, tone, close: cancel
+      // An operation can outlast the language it started in.
+      const text = value => typeof value === 'function' ? value() : value;
+      return { label: text(name), detail: text(detail), tone, close: cancel
         ? { label: t('common.cancel'), run: cancel }
         : { label: t('common.close'), run: () => this.transfers.dismiss(job) } };
     }

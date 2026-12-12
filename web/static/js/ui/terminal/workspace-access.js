@@ -1,5 +1,5 @@
 import { h, svg } from '../../core/dom.js';
-import { t } from '../../core/i18n.js';
+import { bindTexts, t } from '../../core/i18n.js';
 import { passwordField } from '../password-field.js';
 
 import { ICONS } from '../controls.js';
@@ -24,20 +24,27 @@ export class WorkspaceAccessCard {
     this.el.replaceChildren();
     if (!access?.reason) return;
     if (access.reason !== 'locked') {
-      this.el.append(h('p', { class: 'dialog', role: 'status' }, t(`workspace.${access.reason}`)));
+      this.el.append(h('p', { class: 'dialog', role: 'status', 'data-i18n': `workspace.${access.reason}` }, t(`workspace.${access.reason}`)));
       return;
     }
     const { account } = access;
     this.input = h('input', { id: `workspace-password-${this.id}`, class: 'input', type: 'password',
       autocomplete: 'off', required: true, maxlength: 1024 });
     const password = passwordField(this.input, t);
-    this.submit = h('button', { type: 'submit', class: 'btn primary' }, t('workspace.confirm'));
+    const label = h('label', { for: this.input.id });
+    if (account) bindTexts(label, () => {
+      label.textContent = t('workspace.password', { account });
+      password.translate();
+    });
+    this.submit = h('button', { type: 'submit', class: 'btn primary', 'data-i18n': 'workspace.confirm' }, t('workspace.confirm'));
     this.feedback = h('p', { class: 'sub', role: 'status', hidden: true });
-    this.el.append(h('div', { class: 'dialog workspace-access-body' }, svg(ICONS.lock), h('h2', {}, t('workspace.locked')), h('p', {}, t('workspace.lockedText')),
+    this.el.append(h('div', { class: 'dialog workspace-access-body' }, svg(ICONS.lock), h('h2', { 'data-i18n': 'workspace.locked' }, t('workspace.locked')),
+      h('p', { 'data-i18n': 'workspace.lockedText' }, t('workspace.lockedText')),
       account ? h('form', { onsubmit: (event) => this.unlock(event) },
-        h('div', { class: 'password-entry' }, h('label', { for: this.input.id }, t('workspace.password', { account })), password.el),
-        this.submit, this.feedback, h('small', { class: 'sub' }, t('workspace.passwordNote'))) : h('p', { class: 'sub' }, t('workspace.unavailable')),
-      this.desktop?.available() && h('button', { type: 'button', class: 'btn', onclick: this.desktop.open }, t('workspace.desktop'))));
+        h('div', { class: 'password-entry' }, label, password.el),
+        this.submit, this.feedback, h('small', { class: 'sub', 'data-i18n': 'workspace.passwordNote' }, t('workspace.passwordNote')))
+        : h('p', { class: 'sub', 'data-i18n': 'workspace.unavailable' }, t('workspace.unavailable')),
+      this.desktop?.available() && h('button', { type: 'button', class: 'btn', onclick: this.desktop.open, 'data-i18n': 'workspace.desktop' }, t('workspace.desktop'))));
   }
 
   unlock(event) {

@@ -20,11 +20,11 @@ export class DesktopBar {
   constructor({ root, screen, stage, changed, moveOut, shot, end, layered = false }) {
     Object.assign(this, { root, screen, stage, changed, layered, docked: true, isFull: false, panelKind: null, builders: {}, buttons: {} });
     this.panels = h('div', { class: 'panels' });
-    this.full = toolButton({ icon: ICONS.fullScreen, label: t('tb.full'), 'aria-pressed': 'false', onclick: () => this.toggleFullscreen() });
-    this.window = moveOut && toolButton({ icon: ICONS.ownWindow, label: t('tb.ownWindow'), onclick: moveOut });
+    this.full = toolButton({ icon: ICONS.fullScreen, label: 'tb.full', 'aria-pressed': 'false', onclick: () => this.toggleFullscreen() });
+    this.window = moveOut && toolButton({ icon: ICONS.ownWindow, label: 'tb.ownWindow', onclick: moveOut });
     this.shot = shot;
-    this.shotButton = shot && toolButton({ icon: ICONS.picture, label: t('tb.screenshot'), onclick: () => this.shot()?.run() });
-    this.end = end && toolButton({ icon: ICONS.unlink, label: t('tb.disconnect'), onclick: () => {
+    this.shotButton = shot && toolButton({ icon: ICONS.picture, label: 'tb.screenshot', onclick: () => this.shot()?.run() });
+    this.end = end && toolButton({ icon: ICONS.unlink, label: 'tb.disconnect', onclick: () => {
       if (this.isFull) this.applyFull(false);
       toast(t('tb.saidDisconnected'));
       end();
@@ -75,7 +75,7 @@ export class DesktopBar {
     if (!this.shotButton) return;
     const target = this.shot();
     this.shotButton.hidden = !target;
-    if (target) nameTool(this.shotButton, target.label);
+    if (target) nameTool(this.shotButton, () => target.label);
   }
 
   // Whether the actions stand in the strip above the picture: in portrait, in the layer and in full screen.
@@ -206,7 +206,7 @@ export class DesktopBar {
     this.floating = full ? new FloatingBar({ el: this.strip, mark: svg(ICONS.chevron), panelOpen: () => !!this.panelKind }) : undefined;
     this.strip.classList.remove('shown');
     if (full) { this.strip.after(this.floating.tab); this.floating.show(); }
-    nameTool(this.full, t(full ? 'tb.exitFull' : 'tb.full'));
+    nameTool(this.full, full ? 'tb.exitFull' : 'tb.full');
     this.full.setAttribute('aria-pressed', String(full));
     this.closePanel();
     this.stage.focus({ preventScroll: true });

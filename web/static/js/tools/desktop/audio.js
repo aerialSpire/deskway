@@ -89,8 +89,7 @@ export class Sound {
     this.button.setAttribute('aria-pressed', String(this.on));
     const paused = this.on && this.state === 'warn';
     this.button.replaceChildren(svg(this.on ? ICONS.sound : ICONS.soundOff), paused ? h('span', { class: 'dot warn', 'aria-hidden': 'true' }) : '');
-    const label = t(!this.on ? 'tb.soundOff' : paused ? 'tb.soundPaused' : 'tb.soundOn');
-    nameTool(this.button, label);
+    nameTool(this.button, !this.on ? 'tb.soundOff' : paused ? 'tb.soundPaused' : 'tb.soundOn');
   }
 
   stop() {

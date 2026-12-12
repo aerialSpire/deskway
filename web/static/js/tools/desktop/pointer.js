@@ -40,7 +40,7 @@ export class Pointer {
     this.locked = false;
     // Which pointer drives the screen now: a finger draws the remote pointer, a mouse does not.
     this.touchInput = false;
-    this.lockBtn = toolButton({ icon: ICONS.pointerLock, label: t('tb.pointerLock'), tip: t('tb.pointerLockLabel'), hidden: true, 'aria-pressed': 'false', onclick: () => this.toggleLock() });
+    this.lockBtn = toolButton({ icon: ICONS.pointerLock, label: 'tb.pointerLock', tip: 'tb.pointerLockLabel', hidden: true, 'aria-pressed': 'false', onclick: () => this.toggleLock() });
   }
 
   // Mouse on the stage; fingers and pens go to touch.

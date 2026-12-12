@@ -14,7 +14,7 @@ export const headingAction = (icon, label, attrs = {}) =>
 
 // The same at the start of a page bar, where a keyboard reaches it.
 export const barBack = (onclick, { label = t('common.back'), ...options } = {}) =>
-  titleBack(onclick, { label, title: label, 'data-keyboard-focus': true, ...options });
+  titleBack(onclick, { label, title: label, 'data-i18n-attr': 'aria-label=common.back,title=common.back', 'data-keyboard-focus': true, ...options });
 
 // The bar at the top of a full page: a button and a title, in either order, with more controls at the end.
 // Every page that has one takes its height, margins and type from here (styles/components/page-bar.css).
@@ -27,7 +27,7 @@ export const pageBar = ({ class: extra, title, leading, trailing = [] }) =>
 // drawn again.
 // With a way back, the title's words are part of it: a press on the mark or on the words goes back.
 export function titleArea({ onBack } = {}) {
-  const back = onBack ? titleBack(() => onBack()) : null;
+  const back = onBack ? titleBack(() => onBack(), { 'data-i18n-attr': 'aria-label=nav.back' }) : null;
   const text = h('span', { class: 'title-text', onclick: onBack ? () => onBack() : null, 'data-back': onBack ? '' : null });
   const besideSlot = h('div', { class: 'heading-beside' });
   const endSlot = h('div', { class: 'heading-end' });

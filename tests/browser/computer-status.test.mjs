@@ -269,7 +269,7 @@ test('a blocked workspace module offers a fresh document from Settings', async t
   await page.until(visible('#restore'), 'settings recovered');
 });
 
-test('Files keeps toolbar positions through manager changes and zoom in the card and layer', async t => {
+test('Files keeps toolbar positions and a working signal through manager changes and zoom in the card and layer', async t => {
   const { page, loadTerminalTool } = await launch(t);
   for (const phone of [false, true]) for (const layer of [false, true]) {
     await page.metrics(phone ? 360 : 980, 844, phone, 1);
@@ -582,7 +582,7 @@ test('terminal tags describe each ready reading', async t => {
   }
 });
 
-test('an update is named once beside each preview', async t => {
+test('an update is named once beside each preview and offline once on detail', async t => {
   const { page, loadControllerWindows, loadTerminalTool } = await launch(t);
   for (const lang of ['en', 'zh-Hans', 'zh-Hant']) {
     await page.metrics(360, 844, true, 1);
@@ -642,6 +642,65 @@ test('the last column opens a usable point menu at every file zoom', async t => 
     await capture(page, 'column-' + size);
     await clickSteady(page, "[...document.querySelectorAll('.point-menu:popover-open .menu-item')].find(b => b.textContent === 'Created')");
     assert.equal(await page.eval("!!document.querySelector('.view-card .column[data-column=created]')"), size !== 75);
+  }
+});
+
+test('changing language keeps the open folder, input and terminal', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  for (const phone of [false, true]) {
+    await page.metrics(phone ? 390 : 1480, 844, phone, 1);
+    await loadTerminalTool('en', { portrait: phone });
+    const press = selector => clickSteady(page, `document.querySelector('${selector}')`, phone ? tap : click);
+    if (phone) await press('.terminal-portrait-row .list-row');
+    await page.until(visible('.pane.focused .xterm'), 'live terminal');
+    await page.eval("window.terminal = document.querySelector('.pane.focused .xterm'); window.channels = controllerShell.terminalChannels");
+    if (phone) await press('.terminal-portrait-title .title-back');
+    await openFolder(page);
+    await press('.view-card .files-bar [aria-label=Search]');
+    await page.send('Input.insertText', { text: 'draft' });
+    await page.eval("window.field = document.querySelector('.view-card .files-search input')");
+    await page.until(visible('.transfer-list .x-name'), 'search in progress');
+    for (const lang of ['zh-Hans', 'zh-Hant', 'en']) {
+      await press('.app-bar-language');
+      await press('.menu:popover-open [lang=' + lang + ']');
+      await page.until(`document.documentElement.lang === '${lang}'`, lang);
+      await settle(page);
+      assert.deepEqual(await page.eval(`import('/js/core/i18n.js').then(({ t }) => {
+        const bar = document.querySelector('.view-card .files-bar');
+        return [bar.innerText.includes(t('files.places')), bar.innerText.includes('projects'),
+          bar.querySelector('.files-zoom').ariaLabel === t('files.zoom'), field.ariaLabel === t('files.search'),
+          field.isConnected && field.value, controllerShell.terminalChannels === channels];
+      })`), [true, true, true, true, 'draft', true], lang);
+      await capture(page, 'mounted-' + lang + '-' + phone);
+      assert.ok(await page.eval(`import('/js/core/i18n.js').then(({ t }) => {
+        const tasks = document.querySelector('.transfer-list');
+        return tasks.innerText.includes(t('files.transfer.list', { n: 1 })) && tasks.innerText.includes(t('files.search'))
+          && tasks.innerText.includes(t('common.loading')) && document.querySelector('.files-surface [data-state=loading] p').textContent === t('common.loading');
+      })`), 'the running search follows the language');
+      if (phone) {
+        const signal = '.workspace-heading .connection-status';
+        const [x, y] = await centre(page, signal);
+        assert.ok(await page.eval(`document.querySelector('${signal}').contains(document.elementFromPoint(${x}, ${y}))`), 'transfer leaves the signal reachable');
+      }
+    }
+    await press('.app-bar-settings');
+    await page.until(visible('#setting-language-label'), 'language row');
+    await press('[aria-labelledby^=setting-language-label]');
+    await clickSteady(page, "document.querySelectorAll('.menu:popover-open .menu-item')[1]", phone ? tap : click);
+    await page.until("document.documentElement.lang === 'zh-Hans'", 'Settings language');
+    assert.ok(await page.eval(`import('/js/core/i18n.js').then(({ t }) =>
+      document.querySelector('#restore').innerText === t('terminal.restore') &&
+      document.querySelector('[data-page=settings] .title-text').innerText === t('terminal.settings') && controllerShell.terminalChannels === channels)`));
+    await press('[data-page=settings] .title-back');
+    await page.until(visible('.view-card .files-bar'), 'return to folder');
+    assert.ok(await page.eval(`import('/js/core/i18n.js').then(({ t }) =>
+      document.querySelector('.view-card .files-zoom').ariaLabel === t('files.zoom') && controllerShell.terminalChannels === channels)`));
+    // Portrait parks the terminal outside the DOM until it is selected again.
+    await page.eval("import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'tool', tool: 'terminal' }))");
+    if (phone) await press('.terminal-portrait-row .list-row');
+    await page.until(visible('.pane.focused .xterm'), 'return to live terminal');
+    assert.ok(await page.eval("terminal === document.querySelector('.pane.focused .xterm') && controllerShell.terminalChannels === channels"));
+    assert.deepEqual(page.errors, []);
   }
 });
 

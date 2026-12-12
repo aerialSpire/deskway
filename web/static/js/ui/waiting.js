@@ -20,8 +20,11 @@ const WAIT_DELAY = 300;
 const WAIT_MIN = 500;
 
 // 2: the card in the place, with what is waited for (Loading by default).
-export function waitingCard(text = t('common.loading'), { over = false } = {}) {
-  const card = emptyState(text, { over });
+export const loadingText = () => t('common.loading');
+
+export function waitingCard(text, { over = false } = {}) {
+  const card = emptyState(text ?? loadingText(), { over });
+  if (text == null) card.querySelector('p').setAttribute('data-i18n', 'common.loading');
   card.setAttribute('data-state', 'loading');
   card.setAttribute('data-since', String(performance.now()));
   card.prepend(spinner());

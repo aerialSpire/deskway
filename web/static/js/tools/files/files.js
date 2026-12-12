@@ -138,6 +138,12 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
       return entry && await ready(entry) ? entry.files : undefined;
     },
     access: (computer) => { const link = source.link(computer); return link && view(link); },
+    relabel() {
+      for (const { files, transfers } of views.values()) {
+        files.relabel();
+        transfers.render();
+      }
+    },
     refresh() {
       for (const entry of views.values()) {
         if (entry.link !== source.link(entry.link.device.id)) remove(entry);

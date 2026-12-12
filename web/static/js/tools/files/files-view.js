@@ -5,7 +5,7 @@ import { iconButton, ICONS, emptyState, notice } from '../../ui/controls.js';
 import { formDialog } from '../../ui/page-dialogs.js';
 import { shownError } from '../../ui/dialogs.js';
 import { store } from '../../core/env.js';
-import { dateTimeText, fmtSize, numberText, t } from '../../core/i18n.js';
+import { applyTexts, bindTexts, dateTimeText, fmtSize, numberText, t } from '../../core/i18n.js';
 import { CAPS } from '../../core/proto.js';
 import { scrollSideways } from '../../ui/scroll-sideways.js';
 import { dropdown } from '../../ui/menu.js';
@@ -25,7 +25,7 @@ import { entryIcon, readPlaces } from '../../ui/folder-picker.js';
 import { rememberFolder } from '../../models/recent-folders.js';
 import { placeName } from './places.js';
 import { toast } from '../../ui/toast.js';
-import { waitSlot } from '../../ui/waiting.js';
+import { loadingText, waitSlot } from '../../ui/waiting.js';
 
 const button = (label, action) => h('button', { class: 'btn compact', type: 'button', onclick: action }, label);
 const NARROW = 560;
@@ -54,7 +54,7 @@ export class FilesView {
     this.sort = savedSort();
     this.hidden = store.get(HIDDEN_KEY) === '1';
     this.notice = notice(null, { tag: 'p', hidden: true });
-    this.breadcrumbs = h('nav', { class: 'files-path', 'aria-label': t('files.path') });
+    this.breadcrumbs = h('nav', { class: 'files-path' });
     scrollSideways(this.breadcrumbs);
     this.picker = h('input', { type: 'file', multiple: true, hidden: true, onchange: () => {
       if (this.picker.files.length && (!this.uploadPath || !this.transfers.ready)) toast(t('files.uploadInterrupted'));
@@ -66,8 +66,8 @@ export class FilesView {
       this.uploadPath = this.uploadStamp = undefined;
       this.picker.value = '';
     } });
-    this.refresh = toolButton({ icon: ICONS.refresh, label: t('files.refresh'), onclick: () => this.open(this.path) });
-    const actions = iconButton(ICONS.more, { 'aria-label': t('files.actions') });
+    this.refresh = toolButton({ icon: ICONS.refresh, label: 'files.refresh', onclick: () => this.open(this.path) });
+    const actions = iconButton(ICONS.more);
     this.menu = dropdown('files:bar', actions, (item, heading) => [
       item(t('files.home'), () => this.open()),
       this.listed && !this.roots && item(t('files.mkdir'), () => this.enqueue(() => this.nameDialog(this.path))),
@@ -87,13 +87,12 @@ export class FilesView {
     this.menu.el.classList.add('files-menu');
     this.rows = h('div', { class: 'list plain', role: 'list' });
     this.tail = h('div', { 'aria-hidden': 'true' });
-    this.empty = emptyState(t('files.empty'));
+    this.empty = emptyState('');
     this.empty.setAttribute('role', 'status');
     this.list = h('div', { class: 'files-list' }, this.rows, this.tail, this.empty);
     this.loading = waitSlot(this.list);
     const zoom = button('100%', null);
     zoom.classList.add('files-zoom');
-    zoom.setAttribute('aria-label', t('files.zoom'));
     let scale = 100;
     const sizes = dropdown('files:zoom', zoom, (item) => [75, 90, 100, 110, 125, 150].map((size) =>
       item(size + '%', () => {
@@ -102,7 +101,7 @@ export class FilesView {
         this.list.style.zoom = size + '%';
       }, { checked: size === scale })), { floating: 'top-layer' });
     this.bar = h('div', { class: 'files-bar' }, this.breadcrumbs, this.refresh, sizes.el, this.menu.el);
-    this.el = h('section', { class: 'files-surface', 'aria-label': t('files.label'), hidden: true },
+    this.el = h('section', { class: 'files-surface', hidden: true },
       this.bar, this.picker, this.selection, this.notice, this.list);
     this.columns = tableColumns({ key: 'deskway.files.columns', table: this.list, columns: this.columnsOf(device), sort: () => this.sort,
       onSort: (sort) => this.sortBy(sort) });
@@ -119,6 +118,23 @@ export class FilesView {
     }, { root: this.list, rootMargin: '120px' });
     this.list.addEventListener('scroll', () => this.entryMenu?.close(), { passive: true });
     this.installManagerControls();
+    this.relabel = () => {
+      this.el.ariaLabel = t('files.label');
+      this.breadcrumbs.ariaLabel = t('files.path');
+      actions.ariaLabel = t('files.actions');
+      zoom.ariaLabel = t('files.zoom');
+      this.placesMenu.el.querySelector('button').textContent = t('files.places');
+      this.searchInput.ariaLabel = t('files.search');
+      this.searchBar.querySelector('button').textContent = t('common.close');
+      if (!this.searchBar.hidden) this.searchPlaceholder();
+      if (this.search?.status) this.notice.textContent = this.search.status();
+      this.empty.querySelector('p').textContent = t('files.empty');
+      this.columns.draw();
+      if (!this.el.isConnected) applyTexts(this.el);
+      if (!this.footer.hidden) this.drawFooter();
+      this.renderSelection();
+    };
+    this.relabel();
     this.bindDrop();
     this.drawPath();
     this.loading.start();
@@ -175,19 +191,23 @@ export class FilesView {
     this.onControls();
   }
 
+  searchPlaceholder() {
+    this.searchInput.placeholder = t('files.searchHere', { folder: this.path.length ? displayName(this.path.at(-1)) : '/' });
+  }
+
   installManagerControls() {
     this.preview = new FilePreview(this);
     this.footer = h('footer', { class: 'files-foot', hidden: true });
-    this.searchInput = h('input', { class: 'input', type: 'search', 'aria-label': t('files.search') });
+    this.searchInput = h('input', { class: 'input', type: 'search' });
     this.searchInput.addEventListener('input', () => this.searchInputChanged());
     this.searchBar = h('div', { class: 'files-search', hidden: true }, this.searchInput,
-      button(t('common.close'), () => this.open(this.path)));
-    this.searchButton = toolButton({ icon: ICONS.search, label: t('files.search'), onclick: () => {
+      button('', () => this.open(this.path)));
+    this.searchButton = toolButton({ icon: ICONS.search, label: 'files.search', onclick: () => {
       this.searchBar.hidden = false;
-      this.searchInput.placeholder = t('files.searchHere', { folder: this.path.length ? displayName(this.path.at(-1)) : '/' });
+      this.searchPlaceholder();
       this.searchInput.focus();
     } });
-    this.placesMenu = dropdown('files:places', button(t('files.places'), () => {}), (item) => [
+    this.placesMenu = dropdown('files:places', button('', null), (item) => [
       ...this.placeChoices().map(({ label, path }) => item(label, () => this.open(path))),
       item(t('files.enterPath'), () => this.pathDialog()),
     ], { floating: true });
@@ -197,7 +217,7 @@ export class FilesView {
       this.folderPicker.value = '';
       if (dir && files.length) this.uploadFolder(dir, () => pickedTree(files));
     } });
-    this.upload = toolButton({ icon: ICONS.upload, label: t('files.upload') });
+    this.upload = toolButton({ icon: ICONS.upload, label: 'files.upload' });
     const uploadMenu = dropdown('files:upload', this.upload, (item) => [
       item(t('files.uploadFiles'), () => {
         this.uploadPath = this.path;
@@ -287,12 +307,12 @@ export class FilesView {
       if (done === items.length) task.finish(detail, failed ? 'bad' : 'ok');
       else task.update(detail);
     } };
-    const task = this.transfers.operation(t('files.uploadFolder'), () => {
+    const task = this.transfers.operation(() => t('files.uploadFolder'), () => {
       cancelled = true;
       this.transfers.cancelBatch(batch);
       task.finish(t('files.transfer.cancelled'));
     });
-    task.update(t('common.loading'));
+    task.update(loadingText);
     try {
       const locate = folderTargets(this.manager, dir);
       for (const { file, parts } of await tree()) {
@@ -328,14 +348,13 @@ export class FilesView {
     this.search = null;
     if (!search) return;
     clearTimeout(search.timer);
-    search.task?.finish(t('files.transfer.cancelled'));
+    search.task?.finish(() => t('files.transfer.cancelled'));
     if (search.job !== undefined) void this.manager.request('job_cancel', { job: search.job }).catch(() => {});
   }
 
   async runSearch(search) {
     const manager = this.manager;
-    search.task = this.transfers.operation(t('files.search'), () => this.open(this.path));
-    search.task.update(t('common.loading'));
+    search.task = this.transfers.operation(() => t('files.search'), () => this.open(this.path), loadingText);
     try {
       this.cursor = undefined;
       this.rows.replaceChildren();
@@ -352,9 +371,13 @@ export class FilesView {
         const update = await manager.request('job_next', { job: search.job }, 'job_update');
         if (this.search !== search) return;
         for (const { dir, row } of update.hits || []) this.rows.append(this.row(row.entry, row, dir, true));
-        const progress = t('files.searchCount', { found: numberText(update.counts.items), checked: numberText(update.counts.checked) });
-        const status = update.stop ? `${progress} · ${t(`files.searchStop.${update.stop}`)}` : progress;
-        this.showNotice(status);
+        const { counts, stop } = update;
+        const status = () => {
+          const progress = t('files.searchCount', { found: numberText(counts.items), checked: numberText(counts.checked) });
+          return stop ? `${progress} · ${t(`files.searchStop.${stop}`)}` : progress;
+        };
+        search.status = status;
+        this.showNotice(status());
         if (update.state !== 'running') {
           search.task.finish(status);
           break;
@@ -363,8 +386,9 @@ export class FilesView {
       }
       search.job = undefined;
     } catch (error) {
-      search.task.finish(fileErrorText(error), 'bad');
-      if (this.search === search) this.showNotice(fileErrorText(error));
+      search.status = () => fileErrorText(error);
+      search.task.finish(search.status, 'bad');
+      if (this.search === search) this.showNotice(search.status());
     }
   }
 
@@ -562,8 +586,10 @@ export class FilesView {
         target?.querySelector('.files-check')?.click();
         target?.scrollIntoView({ block: 'nearest' });
       }
-      this.footer.replaceChildren(h('span', { class: 'space' }, this.space(result.volume)),
-        t('files.items', { n: numberText(result.count) }));
+      const { volume, count } = result;
+      this.drawFooter = () => this.footer.replaceChildren(h('span', { class: 'space' }, this.space(volume)),
+        t('files.items', { n: numberText(count) }));
+      this.drawFooter();
       this.footer.hidden = false;
       this.showNotice('', { empty: !this.cursor && !this.rows.childElementCount });
     } catch (error) {
@@ -586,7 +612,7 @@ export class FilesView {
     const preview = managed?.preview && this.workspace;
     if (managed && dir) managed.ref = { dir, entry: entry.name, stamp: managed.stamp };
     const open = () => this.open([...path, entry.name]);
-    const button = iconButton(ICONS.more, { 'aria-label': t('files.entryActions', { name }) });
+    const button = iconButton(ICONS.more);
     const menu = dropdown(Symbol(), button, (item) => {
       this.entryMenu = menu;
       const ref = managed?.ref;
@@ -619,27 +645,35 @@ export class FilesView {
       : h('span', { class: 'files-name', title: name }, nameText);
     // Beside the name: where a link leads, or where a search found it.
     const beside = search ? crumbs(path).map(({ label }) => label).join(' › ') : entry.target === undefined ? '' : `→ ${displayName(entry.target)}`;
-    const modified = entry.modified === undefined ? '' : dateTimeText(entry.modified * 1000);
-    const size = entry.kind === 'folder' ? '' : fmtSize(entry.size);
+    const drive = this.roots && !search;
     const checkbox = managed && h('input', { class: 'files-check', type: 'checkbox',
-      'aria-label': t('files.selectEntry', { name }), disabled: !managed.ref,
+      disabled: !managed.ref,
       onchange: () => {
         if (checkbox.checked) this.selected.set(managed.ref.stamp, { row: managed, checkbox });
         else this.selected.delete(managed.ref.stamp);
         row.classList.toggle('selected', checkbox.checked);
         this.renderSelection();
       } });
+    const modified = cell('modified'), created = cell('created'), type = cell('type');
+    const size = cell('size', '', { numeric: true }), attributes = cell('attributes'), meta = h('div', { class: 'files-meta' });
     const row = h('div', { class: managed ? 'list-row dense files-row sel' : 'list-row dense files-row', role: 'listitem', 'data-cells': '' },
       checkbox,
       h('div', { class: 'files-label', 'data-column': 'name' }, this.preview.marker(managed) || entryIcon(entry.kind), label,
         beside ? h('span', { class: 'files-beside', title: beside }, h('bdi', {}, beside)) : null),
-      cell('modified', modified), cell('created', entry.created === undefined ? '' : dateTimeText(entry.created * 1000)),
-      cell('type', this.roots && !search ? t('files.drive') : fileType(entry)), cell('size', size, { numeric: true }),
-      cell('attributes', entry.attributes?.map((attribute) => t('files.attribute.' + attribute)).join(' · ') ?? ''),
+      modified, created, type, size, attributes,
       cell('mode', entry.mode === undefined ? '' : permissions(entry)), cell('owner', entry.owner === undefined ? '' : safeText(entry.owner)),
-      h('div', { class: 'files-meta' }, [size, modified].filter(Boolean).join(' · ')),
-      this.roots ? null : menu.el);
+      meta, this.roots ? null : menu.el);
     this.columns.dress(row);
+    bindTexts(row, () => {
+      button.ariaLabel = t('files.entryActions', { name });
+      if (checkbox) checkbox.ariaLabel = t('files.selectEntry', { name });
+      modified.title = modified.textContent = entry.modified === undefined ? '' : dateTimeText(entry.modified * 1000);
+      created.title = created.textContent = entry.created === undefined ? '' : dateTimeText(entry.created * 1000);
+      type.title = type.textContent = drive ? t('files.drive') : fileType(entry);
+      size.title = size.textContent = entry.kind === 'folder' ? '' : fmtSize(entry.size);
+      attributes.title = attributes.textContent = entry.attributes?.map(attribute => t('files.attribute.' + attribute)).join(' · ') ?? '';
+      meta.textContent = [size.textContent, modified.textContent].filter(Boolean).join(' · ');
+    });
     return row;
   }
 

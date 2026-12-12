@@ -4,8 +4,8 @@ import { computerIcon, iconButton, ICONS } from '../../ui/controls.js';
 import { choiceDialog } from '../../ui/choice-dialog.js';
 import { CONTROLLER_MAC, standalone, store, windowControlsOverlay } from '../../core/env.js';
 import { nameDialog } from '../../ui/page-dialogs.js';
-import { t } from '../../core/i18n.js';
-import { backTo, navigate, ownWindowHistory, registerPage, render, state, terminalToolGuard } from '../app/state.js';
+import { applyTexts, currentLang, t } from '../../core/i18n.js';
+import { backTo, navigate, ownWindowHistory, registerPage, state, terminalToolGuard } from '../app/state.js';
 import { WorkspaceAccessCard } from '../../ui/terminal/workspace-access.js';
 import { foldedIds } from '../../ui/terminal/terminal-groups.js';
 import { terminalPath, terminalPathActions, typedPath } from '../../ui/terminal/terminal-path.js';
@@ -61,6 +61,7 @@ export async function workspaceSettings() {
     mounting = mountWorkspace(undefined, { hidden: true }).finally(() => { mounting = undefined; });
     await mounting;
   }
+  mounted?.settings.relabel();
   return mounted?.settings;
 }
 
@@ -137,9 +138,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const barParts = h('div', { class: 'app-bar-parts' });
   const bar = frameBar();
   bar.place(barParts);
-  // A language chosen in the settings: the workspace is built again in it, and the settings page drawn again.
-  const settings = terminalSettings({ source, layout: toolLayout, selectLayout: appLayout.select,
-    relanguage: (code) => chooseLanguage(code, () => { closeWorkspace(); render(); }) });
+  const settings = terminalSettings({ source, layout: toolLayout, selectLayout: appLayout.select, relanguage: chooseLanguage });
   shellView({ bar: barParts, settingsRows: settings.rows, settingsWarnings: settings.warnings, root });
   const getComputer = (id) => source.computers.find((computer) => computer.id === id);
   const layer = workspaceLayer({ root, signal, changed: () => portrait.refresh() });
@@ -672,14 +671,28 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   windowControlsOverlay.addEventListener('change', () => { align(); workspace.relabel(); }, { signal });
   window.addEventListener('pagehide', () => workspace.checkpoint(), { signal });
 
-  // Over the desktop the tool stays alive, hidden in the document: its parts look each other up by id. The page's
-  // Shell look (shell-view on the body) goes and comes back with it, so the pages shown meanwhile keep their own.
+  let language = currentLang();
+  function relabel() {
+    if (language === currentLang()) return;
+    language = currentLang();
+    // The bar and Settings can be outside the workspace root. Relabel them in place too.
+    applyTexts();
+    searchButton.ariaLabel = t('terminal.search');
+    filterMenu.el.querySelector('button').ariaLabel = t('terminal.portrait.filter');
+    files.relabel();
+    for (const tool of Object.values(tools)) tool.relabel?.();
+    workspace.relabel();
+    drawBar();
+    refresh();
+  }
+
   // The settings page's content: shown in that page, back here when it is left.
   const settingsContent = $('settings');
   const settingsHere = h('div', { hidden: true }, settingsContent);
   root.append(settingsHere);
+  // The hidden workspace stays in the document so its parts can find each other by id.
   return { signal, move(next, { fromPage = false } = {}) { go(next); if (fromPage) enteredAt(next); }, settings: {
-    el: settingsContent,
+    el: settingsContent, relabel,
     shown() { workspace.settingsShown(); },
     left() { workspace.settingsLeft(); settingsHere.append(settingsContent); },
   }, leave() {
@@ -691,6 +704,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     document.body.classList.remove('shell-view');
     document.body.append(root);
   }, attach() {
+    relabel();
     if (root.parentElement === $app) return;
     root.hidden = false;
     document.body.classList.add('shell-view');

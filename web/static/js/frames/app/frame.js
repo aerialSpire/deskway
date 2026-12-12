@@ -21,8 +21,6 @@ setLivePanel(later('./connection-panel.js', 'showConnection'));
 
 let bar, redraw = render;
 
-// A page's own drawing, set by the page: one with typed values keeps them when the language changes.
-
 // Made at start, or by the first part that needs it.
 export function mountFrame() {
   if (bar) return bar;
@@ -35,7 +33,7 @@ export function mountFrame() {
     scan: () => scanOpenDialog(state.me),
     layout: { face: () => layoutFace(appLayout.get()), flip: appLayout.flip },
     settings: () => void openSettings(),
-    chooseLanguage: (code) => chooseLanguage(code, () => redraw()),
+    chooseLanguage: (code) => chooseLanguage(code, () => state.view === 'terminals' ? render() : redraw()),
     signOut: () => signOut(),
   });
   document.getElementById('app-bar-root').append(bar.el);
