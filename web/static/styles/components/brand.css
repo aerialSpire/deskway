@@ -1,0 +1,2 @@
+.brand { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--fs-subtitle); font-weight: 400; letter-spacing: .01em; }
+.brand > img { flex: none; width: 1.2em; height: 1.2em; }

@@ -57,10 +57,10 @@ const PANEL_HTML: &str = include_str!("panel.html");
 static PANEL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 /// Deskway's tokens and shared components, followed by host components (docs/design.md).
-const DESIGN_CSS: &str = include_str!("../../../web/static/design.css");
-const DESIGN_HOST_CSS: &str = include_str!("../../../web/static/design-host.css");
-const INTER_LATIN: &[u8] = include_bytes!("../../../web/static/fonts/InterVariable-latin.woff2");
-const INTER_OFL: &str = include_str!("../../../web/static/fonts/Inter-OFL.txt");
+const DESIGN_CSS: &str = include_str!("web/design.css");
+const DESIGN_HOST_CSS: &str = include_str!("web/design-host.css");
+const INTER_LATIN: &[u8] = include_bytes!("web/fonts/InterVariable-latin.woff2");
+const INTER_OFL: &str = include_str!("web/fonts/Inter-OFL.txt");
 static DESIGN_STYLE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 const DESIGN_MARK: &str = "<!--design-->";
 /// What every page shares (page.js), in place of its marker, with the host's languages.
@@ -86,28 +86,28 @@ type Assets = fn(&str) -> Option<Asset>;
 
 fn component_asset(path: &str) -> Option<Asset> {
     if path == "/icons/mark-host.svg" {
-        return Some(("image/svg+xml", include_bytes!("../../../web/static/icons/mark-host.svg")));
+        return Some(("image/svg+xml", include_bytes!("web/icons/mark-host.svg")));
     }
     let script = match path {
         "/lang.js" => include_str!("lang.js"),
-        "/js/appearance.js" => include_str!("../../../web/static/js/appearance.js"),
+        "/js/appearance.js" => include_str!("web/js/appearance.js"),
         "/page-context.js" => include_str!("page-context.js"),
-        "/js/ui/app-feel.js" => include_str!("../../../web/static/js/ui/app-feel.js"),
-        "/js/ui/focus.js" => include_str!("../../../web/static/js/ui/focus.js"),
-        "/js/ui/confirmation.js" => include_str!("../../../web/static/js/ui/confirmation.js"),
-        "/js/i18n.js" => include_str!("../../../web/static/js/i18n.js"),
-        "/js/env.js" => include_str!("../../../web/static/js/env.js"),
-        "/js/language.js" => include_str!("../../../web/static/js/language.js"),
-        "/js/dom.js" => include_str!("../../../web/static/js/dom.js"),
-        "/js/ui/controls.js" => include_str!("../../../web/static/js/ui/controls.js"),
-        "/js/ui/dom-update.js" => include_str!("../../../web/static/js/ui/dom-update.js"),
-        "/js/ui/password-field.js" => include_str!("../../../web/static/js/ui/password-field.js"),
-        "/js/ui/menu.js" => include_str!("../../../web/static/js/ui/menu.js"),
-        "/js/ui/stepper.js" => include_str!("../../../web/static/js/ui/stepper.js"),
-        "/js/ui/ai-names.js" => include_str!("../../../web/static/js/ui/ai-names.js"),
-        "/js/ui/tip.js" => include_str!("../../../web/static/js/ui/tip.js"),
+        "/js/ui/app-feel.js" => include_str!("web/js/ui/app-feel.js"),
+        "/js/ui/focus.js" => include_str!("web/js/ui/focus.js"),
+        "/js/ui/confirmation.js" => include_str!("web/js/ui/confirmation.js"),
+        "/js/i18n.js" => include_str!("web/js/i18n.js"),
+        "/js/env.js" => include_str!("web/js/env.js"),
+        "/js/language.js" => include_str!("web/js/language.js"),
+        "/js/dom.js" => include_str!("web/js/dom.js"),
+        "/js/ui/controls.js" => include_str!("web/js/ui/controls.js"),
+        "/js/ui/dom-update.js" => include_str!("web/js/ui/dom-update.js"),
+        "/js/ui/password-field.js" => include_str!("web/js/ui/password-field.js"),
+        "/js/ui/menu.js" => include_str!("web/js/ui/menu.js"),
+        "/js/ui/stepper.js" => include_str!("web/js/ui/stepper.js"),
+        "/js/ui/ai-names.js" => include_str!("web/js/ui/ai-names.js"),
+        "/js/ui/tip.js" => include_str!("web/js/ui/tip.js"),
         "/window-buttons.js" => include_str!("window-buttons.js"),
-        "/js/ui/native-confirmation.js" => include_str!("../../../web/static/js/ui/native-confirmation.js"),
+        "/js/ui/native-confirmation.js" => include_str!("web/js/ui/native-confirmation.js"),
         _ => return None,
     };
     Some(("text/javascript", script.as_bytes()))

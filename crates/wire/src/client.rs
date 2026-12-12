@@ -5,7 +5,7 @@
 
 use serde_json::Value;
 
-use super::types::{AnswerAuth, IceCandidate, IceServer, OfferAuth, Reason, View};
+use super::types::{AnswerAuth, IceCandidate, IceServer, OfferAuth, Reason};
 use super::{wire_enum, wire_values};
 
 wire_values! {
@@ -58,14 +58,6 @@ wire_enum! {
             "epoch" epoch: u32,
             "sdp" sdp: String,
             #[serde(skip_serializing_if = "Option::is_none")]
-            "mode" mode: Option<String>,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            "view" view: Option<View>,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            "display" display: Option<String>,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            "force" force: Option<bool>,
-            #[serde(skip_serializing_if = "Option::is_none")]
             "auth" auth: Option<OfferAuth>,
         },
         "answer" => Answer { "session" session: String, "epoch" epoch: u32, "sdp" sdp: String, "auth" auth: AnswerAuth },
@@ -83,8 +75,7 @@ wire_enum! {
             "by" by: Option<String>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "same" same: Option<bool>,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            "controller" controller: Option<Value>,
+
         },
     }
 }
@@ -104,6 +95,6 @@ impl Client {
 
     /// A session's end, for `reason`.
     pub fn bye(session: String, reason: Reason) -> Self {
-        Self::Bye { session, host_ended: None, reason, by: None, same: None, controller: None }
+        Self::Bye { session, host_ended: None, reason, by: None, same: None }
     }
 }

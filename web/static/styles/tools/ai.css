@@ -1,0 +1,33 @@
+.detail-ai > .audit { margin-top: var(--s4); }
+.audit-filters { margin-block-end: var(--s3); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); --input-h: var(--h-compact); }
+.audit-filters > :is(.input, .dropdown) { width: auto; flex: 0 1 auto; }
+.audit-filter { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--h-control); font-size: var(--fs-small); color: var(--quiet); }
+.audit-list { display: flex; flex-direction: column; }
+.audit-line { width: 100%; display: grid; grid-template-columns: 10em 9em 9em 8em minmax(0, 1fr) 12em 5em; gap: var(--s3); align-items: center; padding: var(--s2) var(--s4); border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--fs-small); text-align: left; }
+.audit[data-one] .audit-line { grid-template-columns: 10em 9em 8em minmax(0, 1fr) 12em 5em; }
+.audit[data-one] .col-computer { display: none; }
+.audit > .btn { margin-block-start: var(--s3); }
+:where(:root:not([data-touch])) .audit-line:hover { background: var(--hover); }
+.audit-line > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.audit-line .col-args, .audit-line .col-took, .audit-line .col-when { color: var(--quiet); }
+.audit .mono { font-family: var(--font-mono); }
+.audit .failed { color: var(--danger); }
+.audit-call.open > .audit-line { background: var(--hover); }
+.audit-detail { margin: 0; padding: var(--s2) var(--s4) var(--s3); display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s1) var(--s4); font-size: var(--fs-small); background: var(--hover); }
+.audit-detail dt { color: var(--quiet); }
+.audit-detail dd { margin: 0; min-width: 0; }
+.audit-detail .wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (orientation: portrait) {
+  .audit-filters > :is(.input, .dropdown) { flex: 1 1 140px; }
+  .audit-line, .audit[data-one] .audit-line { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "tool when" "result took" "args args"; row-gap: var(--s1); padding: var(--s3); }
+  .audit-line .col-when { grid-area: when; }
+  .audit-line :is(.col-client, .col-computer) { display: none; }
+  .audit-line .col-tool { grid-area: tool; }
+  .audit-line .col-args { grid-area: args; }
+  .audit-line .col-result { grid-area: result; }
+  .audit-line .col-took { grid-area: took; text-align: right; }
+  .audit-line .col-when { text-align: right; }
+  .audit-detail { grid-template-columns: minmax(0, 1fr); gap: 0 var(--s4); }
+  .audit-detail dt { margin-top: var(--s2); }
+}
+.ai-page > .ai-now-list { margin: 0; }

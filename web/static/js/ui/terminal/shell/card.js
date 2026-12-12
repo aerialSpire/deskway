@@ -1,12 +1,14 @@
 // One terminal as the Shell shows it: an app icon followed by its summary lines. Sidebar rows,
 // the compact rail's hover card, tab previews, the zoom dock and the drag card all use these views,
 // so a terminal reads the same wherever it appears.
-import { h, svg } from '../../../dom.js';
-import { agoText, t } from '../../../i18n.js';
+import { h, svg } from '../../../core/dom.js';
+import { ICONS } from '../../controls.js';
+import { agoText, t } from '../../../core/i18n.js';
 import { placeTip } from '../../tip.js';
 import { setAttr, setText, syncChildren } from '../../dom-update.js';
-import { groupMark, terminalProgress, terminalProgressMark, terminalRowDetails, terminalStatus, terminalStatuses } from '../terminal-groups.js';
+import { groupMark, terminalProgress, terminalRowDetails, terminalStatus, terminalStatuses } from '../terminal-groups.js';
 import { paneTitle } from './title.js';
+import { progressMark } from '../../progress.js';
 
 // Program artwork. A one-colour mark (`ink`) is drawn in the text colour where it appears, so it
 // follows the window's appearance as the text does.
@@ -22,14 +24,7 @@ function programArt({ src, ink }) {
   art.style.setProperty('--mark', `url("${src}")`);
   return art;
 }
-const badge = (paths) =>
-  `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
-const badgeIcons = {
-  '': badge('<path d="M3.3 8h9.4" stroke-width="2.25"/>'),
-  warn: badge('<path d="M8 3.55v5" stroke-width="2.5"/><circle cx="8" cy="12" r="1.2" fill="currentColor" stroke="none"/>'),
-  ok: badge('<path d="m3.5 8 2.8 2.85 5.95-5.75" stroke-width="2.15"/>'),
-  accent: badge('<circle cx="8" cy="8" r="3" fill="currentColor" stroke="none"/>'),
-};
+const badgeIcons = { '': ICONS.stateIdle, warn: ICONS.stateWarn, ok: ICONS.stateDone, accent: ICONS.stateNew };
 
 export const busy = (row) => row?.attached && !row.here;
 export const terminalNumber = (row) => row?.number == null ? t('terminal.window_new')
@@ -62,7 +57,7 @@ export function terminalAppIcon() {
     }
     if (mark.dataset.tone !== tone) {
       mark.dataset.tone = tone;
-      mark.replaceChildren(tone === 'working' ? terminalProgressMark(h, tone) : svg(badgeIcons[tone]));
+      mark.replaceChildren(tone === 'working' ? progressMark(tone) : svg(badgeIcons[tone]));
     }
   } };
 }

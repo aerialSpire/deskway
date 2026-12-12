@@ -1,10 +1,10 @@
 {
-  "id": "./",
+  "id": "/",
   "name": "Deskway",
   "short_name": "Deskway",
   "description": "Control your computers from any device.",
-  "start_url": "./",
-  "scope": "./",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "display_override": ["window-controls-overlay", "standalone"],
   "background_color": "#FFFFFF",
@@ -17,7 +17,7 @@
   "shortcuts": [
     {
       "name": "Terminal",
-      "url": "./?terminals",
+      "url": "/?terminals",
       "icons": [{ "src": "icons/terminal-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]

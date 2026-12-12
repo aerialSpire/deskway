@@ -14,7 +14,7 @@ export const area = {
     const expectedURL = local ? guide : new URL('/', url).href;
     const mode = local ? 'local' : 'public';
     const title = words('scanOpen.title', {}, { lang });
-    const scan = `.topbar button[aria-label=${lit(title)}]`;
+    const scan = `.app-bar .app-bar-scan[aria-label=${lit(title)}]`;
     await page.eval(`document.querySelector(${lit(scan)}).click()`);
     await page.until("!!document.querySelector('.qr-addr .copyable-code')", 'the scan dialog address');
     const shown = await page.eval(`({

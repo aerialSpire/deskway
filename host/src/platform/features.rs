@@ -1,34 +1,23 @@
 //! The capabilities, seats and AI tools offered by this host.
-use std::sync::mpsc::Sender;
 use std::sync::Arc;
 
-use wire::types::{Reason, View};
+use wire::types::Reason;
 
+#[cfg(desktop_host)]
 use super::Platform;
+#[cfg(desktop_host)]
 use crate::wake::Wake;
-use crate::session::{self, SessionEvent};
+use crate::session;
 use crate::tools::{Group, Tool, TOOLS};
 
-/// What a desk session is started with, besides what every session has (`session::Params`).
-pub struct DeskParams {
+#[cfg(desktop_host)]
+pub(crate) struct DeskParams {
     pub session: String,
-    /// The browser's offer: the picture's track and level come from it.
     pub offer: String,
-    /// The viewer constraints the offer carried: the picture starts at that size.
-    pub view: Option<View>,
-    /// The display requested in the offer.
-    pub display: Option<String>,
     pub platform: Arc<dyn Platform>,
-    /// The browser may watch but not control.
     pub view_only: bool,
-    /// The shared clipboard is on (the computer's setting).
-    pub clip_share: bool,
-    /// Whether this connection was offered sound.
     pub sound: bool,
-    /// Where the browser's request to switch it goes: the host saves it and answers with
-    /// `SessionEvent::ClipShare`.
     pub share: Wake<bool>,
-    pub workspace: Option<WorkspaceSession>,
 }
 
 pub struct WorkspaceSession {
@@ -44,7 +33,6 @@ pub struct WorkspaceSession {
 #[derive(Clone, Copy)]
 pub struct DesktopFeatures {
     pub caps: fn(bool) -> Vec<String>,
-    pub spawn: fn(session::Params, DeskParams) -> Sender<SessionEvent>,
     pub ai_awake: fn(bool),
 }
 
@@ -78,12 +66,6 @@ impl WorkspaceState {
     }
 }
 
-#[derive(Clone, Copy)]
-pub enum BrowserSession {
-    Desktop(DesktopFeatures),
-    Data,
-}
-
 #[derive(Clone, Copy, Default)]
 pub struct Features {
     pub desktop: Option<DesktopFeatures>,
@@ -94,14 +76,6 @@ pub struct Features {
 }
 
 impl Features {
-    pub fn browser_session(self, data_only: bool) -> Result<BrowserSession, Reason> {
-        if data_only {
-            self.browser.then_some(BrowserSession::Data).ok_or(Reason::NoTerminal)
-        } else {
-            self.desktop.map(BrowserSession::Desktop).ok_or(Reason::NoDesktop)
-        }
-    }
-
     pub fn desk_caps(self, sound: bool) -> Vec<String> {
         let Some(desk) = self.desktop else { return Vec::new() };
         let mut caps = (desk.caps)(self.view_only);
@@ -109,10 +83,6 @@ impl Features {
             caps.push(wire::caps::AUDIO.into());
         }
         caps
-    }
-
-    pub fn unified(self) -> bool {
-        self.desktop.is_some() && self.browser
     }
 
     pub fn workspace_control_caps(self) -> Vec<String> {

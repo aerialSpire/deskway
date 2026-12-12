@@ -1,0 +1,17 @@
+/* A gauge: its label and value over a track filled to the share used (ui/vitals.js). */
+.gauge {
+  min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "label value" "track track"; row-gap: var(--s1);
+  color: var(--quiet); font-size: var(--fs-caption); line-height: var(--lh-tight);
+}
+.g-label { grid-area: label; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-value { grid-area: value; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.g-track { grid-area: track; height: 4px; border-radius: var(--r-small); background: var(--line-strong); overflow: hidden; }
+.g-fill { display: block; height: 100%; border-radius: var(--r-small); background: var(--accent); }
+.gauge.warn .g-fill { background: var(--warn); }
+.gauge.high .g-fill { background: var(--danger); }
+.gauge.warn .g-value { color: var(--warn); }
+.gauge.high .g-value { color: var(--danger); }
+.gauge.unavailable .g-value { color: var(--quiet); }
+.gauge.unavailable .g-track { background: var(--line); }
+.g-status, .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

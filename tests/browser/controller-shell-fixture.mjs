@@ -1,20 +1,21 @@
 import { Terminal } from '/vendor/xterm.mjs';
 import { installAppFeel } from '/js/ui/app-feel.js';
-import { FakePeer } from './connection-fakes.mjs';
-import { CAPS, CHANNEL, Control, PROTOCOL_VERSION, Signal, TERMINAL_FRAME } from '/js/proto.js';
+import { deskReply, FakePeer, terminalListChange } from './connection-fakes.mjs';
+import { CAPS, CHANNEL, Control, PROTOCOL_VERSION, Signal, TERMINAL_FRAME } from '/js/core/proto.js';
 import { emptyLayout, reduceLayout } from '/js/ui/terminal/shell/layout.js';
-import { terminalId } from '/js/terminals/terminal-ids.js';
+import { terminalId } from '/js/models/terminal-ids.js';
 import { connections } from '/js/session/connections.js';
-import { browserAppearance } from '/js/appearance.js';
-import { setLanguage } from '/js/i18n.js';
-import { observeDevices, registerPage, setDevices, setView, state } from '/js/state.js';
-import { mountTerminals } from '/js/terminals/page.js';
+import { browserAppearance } from '/js/core/appearance.js';
+import { setLanguage } from '/js/core/i18n.js';
+import { observeDevices, registerPage, restorePage, setDevices, setView, state } from '/js/frames/app/state.js';
+import { startComputers } from '/js/session/computers.js';
+import { openWorkspace, ownPlace, resumesWorkspace } from '/js/frames/workspace/open.js';
 
 const wire = ({ id, name, os = 'windows', online = true }) =>
   ({ id, name, os, online, version: PROTOCOL_VERSION, caps: [CAPS.WORKSPACE, CAPS.DESK] });
 const folder = { id: 'ws:home', name: 'Home', kind: 'workspace' };
 const row = (id, title, shell, since, group = folder.id) => ({
-  id, number: id, title, shell, since, group, workspace_group: folder.id, cwd: '/projects/deskway', name: '', attached: false, closable: true, holder_rev: 1,
+  id, number: id, title, shell, since, group, workspace_group: folder.id, cwd: '/projects/deskway', name: '', attached: false, closable: true,
 });
 const parity = window.shellParity;
 const hosts = parity ? [{ device: wire({ id: 'first', name: 'Workstation' }), rows: parity.rows.map((row) => ({ number: row.id, ...row })), groups: parity.groups }] : [
@@ -36,13 +37,53 @@ let nextSession = 0;
 const peers = [];
 const encoder = new TextEncoder();
 const directory = { path: [btoa('projects'), btoa('deskway')], stamp: 'directory' };
-const entry = (name, kind, size) => ({ entry: { name: btoa(name), kind, size, modified: 1796870000, mode: 0o644, owner: 'deploy' }, stamp: name });
+// The drives each computer reports, as the host names them: one nearly full, one without a label of its own.
+const GB = 2 ** 30;
+const drives = {
+  windows: [{ kind: 'drive', path: [btoa('C:')], volume: { label: 'C:', name: 'System', system: 'NTFS', kind: 'local', free: 20 * GB, total: 476 * GB } },
+    { kind: 'drive', path: [btoa('D:')], volume: { label: 'D:', system: 'exFAT', kind: 'removable', free: 30 * GB, total: 32 * GB } }],
+  linux: [{ kind: 'drive', path: [btoa('/')], volume: { label: '/', system: 'ext4', kind: 'local', free: 182 * GB, total: 476 * GB } }],
+};
+const entry = (name, kind, size) => ({ entry: { name: btoa(name), kind, size, modified: 1796870000, mode: 0o644, owner: 'deploy' }, stamp: name,
+  ...(kind === 'file' && { open_default: true }) });
 const files = [entry('components', 'folder', 0), entry('hooks', 'folder', 0), entry('README.md', 'file', 13), entry('checkout-sheet.tsx', 'file', 8602), entry('payment-intent.ts', 'file', 1740)];
 
 function publish(host, { epoch = 'fixture-host-run', omit, groups = host.groups, rows = host.rows } = {}) {
-  host.control.message({ t: Control.TERMINAL_LIST, rev: ++host.rev, epoch, more: false,
-    groups, terminals: rows.filter(({ id }) => id !== omit)
-      .map((row) => ({ workspace_group: folder.id, ...row })) });
+  const terminals = rows.filter(({ id }) => id !== omit).map((row) => ({ workspace_group: folder.id, ...row }));
+  const holders = new Map(terminals.filter(({ attached }) => attached).map(({ id, name, closable }) => [id, name + ':' + closable]));
+  const changed = host.published?.epoch !== epoch || host.holders?.size !== holders.size
+    || [...holders].some(([id, holder]) => host.holders.get(id) !== holder);
+  const next = host.nextList ?? 0;
+  clearTimeout(host.listTimer);
+  host.publishList = () => {
+    if (host.delayLists) return;
+    host.publishList = undefined;
+    const snapshot = { epoch, groups, terminals };
+    if (JSON.stringify(snapshot) !== JSON.stringify(host.published)) {
+      const changes = terminalListChange(host.published, snapshot);
+      host.control.message({ t: Control.TERMINAL_LIST, epoch, rev: ++host.rev, more: false, ...changes });
+      host.published = structuredClone(snapshot);
+      host.holders = holders;
+    }
+    host.nextList = performance.now() + 1000;
+  };
+  if (changed || performance.now() >= next) host.publishList();
+  else host.listTimer = setTimeout(host.publishList, next - performance.now());
+}
+
+function release(host, channel) {
+  const id = channel.terminalId;
+  if (host.attachments.get(id) !== channel) return;
+  host.attachments.delete(id);
+  Object.assign(host.rows.find((row) => row.id === id) ?? {}, { attached: false, closable: true });
+  publish(host);
+}
+
+function dropAttachments(host) {
+  for (const row of host.rows) {
+    if (host.attachments.has(row.id)) Object.assign(row, { attached: false, closable: true });
+  }
+  host.attachments.clear();
 }
 
 class Peer extends FakePeer {
@@ -58,7 +99,14 @@ class Peer extends FakePeer {
       const host = this.host;
       events.push([host.device.id, message]);
       queueMicrotask(() => {
+        if (label === CHANNEL.TERMINAL && message.t === 'close') {
+          release(host, channel);
+          if (channel.readyState !== 'closed') channel.message({ t: 'released' });
+          return;
+        }
         if (channel.readyState === 'closed') return;
+        const desk = label === 'control' && deskReply(message);
+        if (desk) channel.message(desk);
         if (label === CHANNEL.TERMINAL && message.t === 'open') {
           if (query.get('example') === 'timeout') return;
           const id = message.id ?? Math.max(...host.rows.map((row) => row.id), 0) + 1;
@@ -69,8 +117,20 @@ class Peer extends FakePeer {
             host.rows.push({ ...row(id, 'New shell', host.device.os === 'linux' ? 'bash' : 'PowerShell', 100, message.group), number });
           }
           const opened = host.rows.find((row) => row.id === id);
-          const number = opened?.number;
-          if (message.take) Object.assign(host.rows.find((row) => row.id === id), { attached: true, closable: true });
+          if (!opened || (opened.attached && (!message.take || host.attachments.has(id)))) {
+            channel.message({ t: 'error', why: 'open' });
+            return;
+          }
+          if (opened.attached && !message.force && performance.now() - host.typed.get(id) < 10_000) {
+            channel.message({ t: 'error', why: 'typing', holder: opened.name });
+            return;
+          }
+          host.typed.delete(id);
+          host.attachments.set(id, channel);
+          channel.terminalId = id;
+          Object.assign(opened, { attached: true, name: 'This browser', closable: true });
+          publish(host);
+          const { number } = opened;
           if (query.get('example') === 'history') {
             const history = Array.from({ length: 1250 }, (_, line) =>
               String(line).padStart(4, '0') + ' ' + 'x'.repeat(73) + '\r\n').join('');
@@ -87,11 +147,12 @@ class Peer extends FakePeer {
           const title = opened?.title;
           const output = query.has('portrait') ? '  deskway workspace\r\n  /projects/deskway\r\n\r\n$ ' + title
             + '\r\nStarting workspace…\r\nReady.\r\n\r\n$ ' : '$ ' + title;
-          channel.message(encoder.encode(output + '\r\n').buffer);
-          publish(host);
+          const write = () => channel.message(encoder.encode(output + '\r\n').buffer);
+          if (host.delayOutput) host.write = write;
+          else write();
         }
-        if (label === CHANNEL.TERMINAL && message.t === 'close') channel.message({ t: 'released' });
         if (label === 'control' && message.t === Control.END_TERMINAL) {
+          host.attachments.delete(message.id);
           host.rows = host.rows.filter(({ id }) => id !== message.id);
           channel.message({ t: Control.END_TERMINAL_RESULT, id: message.id, ok: true });
           publish(host);
@@ -113,9 +174,14 @@ class Peer extends FakePeer {
         }
         if (label === CHANNEL.FILE_MANAGER) {
           const { r, t } = message;
-          if (t === 'places') channel.message({ t: 'places', r, items: [] });
+          if (t === 'open_default') channel.message({ t: 'ok', r });
+          if (t === 'resolve_dir') channel.message({ t: 'directory', r, dir: message.dir ?? directory,
+            absolute: host.device.os === 'windows' ? 'C:\\projects\\deskway' : '/projects/deskway' });
+          if (t === 'places') channel.message({ t: 'places', r, items: [{ kind: 'home', path: [btoa('projects')] },
+            { kind: 'downloads', path: [btoa('projects'), btoa('Downloads')] }, ...drives[host.device.os] ?? []] });
           if (t === 'resolve-terminal-path') channel.message({ t: 'resolved-terminal-path', r, path: '/projects/deskway', kind: 'folder', size: 0, dir: directory });
-          if (t === 'list') channel.message({ t: 'listing', r, dir: directory, rows: files, count: files.length, roots: false });
+          // The folder asked for is the one listed (with the same entries); none asked for is the start folder.
+          if (t === 'list') channel.message({ t: 'listing', r, dir: message.path?.length ? { path: message.path, stamp: message.folders_only ? 'place' : 'directory' } : directory, rows: files, count: files.length, roots: false });
         }
       });
     };
@@ -126,6 +192,7 @@ class Peer extends FakePeer {
 
 const deps = {
   Peer, timers: {
+    now: Date.now,
     set(fn, delay) {
       if (delay !== 15_000 || query.get('example') !== 'timeout') return setTimeout(fn, delay);
       const id = --timerId;
@@ -150,14 +217,15 @@ const deps = {
       peer.host = host;
       const control = peer.channels.control;
       const full = query.get('example') === 'full' && device === 'first' && !host.session;
-      Object.assign(host, { peer, control, rev: 0, session });
+      dropAttachments(host);
+      Object.assign(host, { peer, control, rev: 0, session, published: undefined });
       queueMicrotask(() => {
         if (full) {
           connections.onSignal({ session, type: Signal.BYE, reason: 'full' });
           return;
         }
         control.open();
-        control.message({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: [CAPS.WORKSPACE, CAPS.SHELLS] });
+        control.message({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: [...host.device.caps, CAPS.SHELLS] });
         control.message({ t: Control.WORKSPACE_ACCESS });
         publish(host);
       });
@@ -194,11 +262,14 @@ if (query.get('example') === 'switcher') {
   );
   hosts[1].rows[0].id = 31;
 }
-if (allHeld) for (const { rows } of hosts) for (const row of rows) Object.assign(row, { attached: true, closable: false });
+if (allHeld) for (const { rows } of hosts) for (const row of rows) Object.assign(row, { attached: true, closable: false, name: 'Other window' });
+for (const host of hosts) {
+  host.attachments = new Map();
+  host.typed = new Map();
+}
 await setLanguage(query.get('lang'));
 browserAppearance();
 installAppFeel();
-state.me = { user: 'fixture' };
 const update = () => setDevices(hosts.filter(({ absent }) => !absent).map(({ device }) => device));
 update();
 const example = query.get('example');
@@ -216,31 +287,26 @@ if (example === 'restored') {
 }
 if (parity) {
   const id = (value) => terminalId('first', 'fixture-host-run', value);
-  localStorage.setItem('deskway.terminals.' + account, JSON.stringify({ computer: 'first', workspace: {
+  localStorage.setItem('deskway.terminals.' + account, JSON.stringify({ place: { tool: 'terminal', computer: 'first', all: { terminal: false }, at: {} }, workspace: {
     version: 1, epoch: null, prefs: { groupsExpanded: true },
     layout: { tabs: parity.rows.map((row) => ({ id: id(row.id), focus: id(row.id), tree: id(row.id) })),
       selected: id(parity.rows[0].id), waiting: [] },
   } }));
 }
 const navigating = location.pathname === '/controller-windows.html';
-const { ownComputer, ownTerminals } = await import('/js/windows.js');
-if (!navigating || ownTerminals) mountTerminals({ account, observe: observeDevices, deps });
-else if (ownComputer) {
-  const { socket } = await import('/js/net.js');
-  const { startOwnLaunch } = await import('/js/own-launch.js');
-  const { startOwnWindow } = await import('/js/views/takeover.js');
-  socket.isOpen = () => true;
-  socket.send = socket.sendNow = () => {};
-  startOwnLaunch(Promise.resolve());
-  setView('launch', ownComputer);
-  startOwnWindow();
-} else {
-  const { renderList } = await import('/js/views/list.js');
-  const { renderPreferences } = await import('/js/views/preferences.js');
+const { ownComputer, ownTerminals } = await import('/js/frames/app/windows.js');
+state.me = { user: account };
+startComputers({ account, observeDevices, deps });
+if (navigating) {
+  const { renderDetail } = await import('/js/pages/detail.js');
+  const { renderList } = await import('/js/pages/list.js');
   registerPage('list', renderList);
-  registerPage('preferences', renderPreferences);
-  setView('list');
+  registerPage('detail', renderDetail);
 }
+// As main.js does: Back and Forward restore the page, the workspace included.
+addEventListener('popstate', restorePage);
+if (!navigating || ownTerminals || ownComputer || resumesWorkspace()) await openWorkspace(ownPlace());
+else setView('list');
 if (navigating) addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
 window.controllerShell = {
   events, keys,
@@ -260,7 +326,26 @@ window.controllerShell = {
     return true;
   },
   theme: (theme) => browserAppearance().set(theme), get admissions() { return nextSession; },
-  list(id, options) { publish(hosts.find(({ device }) => device.id === id), options); },
+  list(id, { rows, ...options } = {}) {
+    const host = hosts.find(({ device }) => device.id === id);
+    if (rows) host.rows = rows.map((row) => {
+      const previous = host.rows.find(({ id }) => id === row.id);
+      const holder = host.attachments.has(row.id) ? { attached: true, name: previous.name, closable: true } : {};
+      return { ...previous, ...row, ...holder };
+    });
+    publish(host, options);
+  },
+  delayLists(id, delay) {
+    const host = hosts.find(({ device }) => device.id === id);
+    host.delayLists = delay;
+    if (!delay) { clearTimeout(host.listTimer); host.publishList?.(); }
+  },
+  delayOutput(id, delay) {
+    const host = hosts.find(({ device }) => device.id === id);
+    host.delayOutput = delay;
+    if (!delay) { host.write?.(); host.write = undefined; }
+  },
+  get attached() { return [...hosts[0].attachments.keys()]; },
   closeChannel(id, label) { hosts.find(({ device }) => device.id === id).peer.channels[label].close(); },
   sendOffer(id, paths) {
     hosts.find(({ device }) => device.id === id).control.message({ t: Control.TERMINAL_SEND_OFFER, id: 1, paths });
@@ -278,12 +363,36 @@ window.controllerShell = {
     update();
     if (!online) connections.onSignal({ type: Signal.BYE, session: host.session, reason: 'offline' });
   },
-  take(id, number) {
+  take(id, number, typing = false) {
     const host = hosts.find(({ device }) => device.id === id);
-    Object.assign(host.rows.find((row) => row.id === number), { name: 'Other window', attached: true, closable: false, holder_rev: 7 });
+    const old = host.attachments.get(number);
+    host.attachments.delete(number);
+    if (typing) host.typed.set(number, performance.now());
+    else host.typed.delete(number);
+    Object.assign(host.rows.find((row) => row.id === number), { name: 'Other window', attached: true, closable: false });
     publish(host);
+    old?.message({ t: 'detached', reason: 'taken' });
   },
   lock(id, account = 'Builder') {
-    hosts.find(({ device }) => device.id === id).control.message({ t: Control.WORKSPACE_ACCESS, reason: 'locked', account: account ?? undefined });
+    const host = hosts.find(({ device }) => device.id === id);
+    dropAttachments(host);
+    host.published = undefined;
+    host.control.message({ t: Control.WORKSPACE_ACCESS, reason: 'locked', account: account ?? undefined });
+  },
+  // The link reports a chosen path and its round trip, as a browser's statistics do: `route` is direct or relay.
+  health(id, { rtt = 12, route = 'direct' } = {}) {
+    const { peer } = hosts.find(({ device }) => device.id === id);
+    let packets = 0;
+    const local = route === 'relay' ? 'relay' : 'srflx';
+    peer.getStats = async () => {
+      packets += 10;
+      return new Map([
+        ['transport', { id: 'transport', type: 'transport', selectedCandidatePairId: 'pair', packetsReceived: packets }],
+        ['pair', { id: 'pair', type: 'candidate-pair', localCandidateId: 'local', remoteCandidateId: 'remote', state: 'succeeded',
+          nominated: true, currentRoundTripTime: rtt / 1000, packetsReceived: packets, responsesReceived: packets }],
+        ['local', { id: 'local', type: 'local-candidate', candidateType: local, ...(route === 'relay' && { url: 'turn:relay.example:3478' }) }],
+        ['remote', { id: 'remote', type: 'remote-candidate', candidateType: 'srflx' }],
+      ]);
+    };
   },
 };

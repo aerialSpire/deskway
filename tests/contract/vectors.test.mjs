@@ -1,4 +1,4 @@
-// Contract test: the message builders in web/static/js/auth-messages.js against the golden strings in
+// Contract test: the message builders in web/static/js/core/auth-messages.js against the golden strings in
 // proto/vectors.json. Run: node --test tests/contract/vectors.test.mjs (no dependencies).
 //
 // Every vector the protocol marks "current" must be produced exactly. Vectors marked
@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import * as auth from '../../web/static/js/auth-messages.js';
+import * as auth from '../../web/static/js/core/auth-messages.js';
 
 const all = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../proto/vectors.json', import.meta.url)), 'utf8'));
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');

@@ -1,7 +1,7 @@
 // What floats over the remote screen and can be moved (the on-screen keyboard, the mouse
 // panel): dragging it by its handle, and where it was put, remembered per orientation.
 //
-import { store } from '../env.js';
+import { store } from '../core/env.js';
 
 // An automatically opened panel follows the window. A manual choice takes over for the session.
 export class PortraitPanel {

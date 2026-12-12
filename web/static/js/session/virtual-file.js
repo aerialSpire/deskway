@@ -2,7 +2,7 @@
 const ROUTE = '/__deskway_file/v1/';
 const TIMEOUT = 5_000;
 
-export function fileStreamWorker(api = globalThis) {
+function fileStreamWorker(api = globalThis) {
   return api.navigator?.serviceWorker;
 }
 

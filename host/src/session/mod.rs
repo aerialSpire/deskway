@@ -33,6 +33,7 @@ use wire::signal::Signal as Wire;
 use wire::types::{AnswerAuth, IceCandidate, Reason};
 
 pub mod ai;
+pub mod browser;
 mod credit;
 pub mod data;
 mod file_manager;
@@ -57,6 +58,8 @@ pub enum SessionEvent {
     ClipShare(bool),
     /// The host switched its sound sharing.
     Sound(bool),
+    DeskMessage(Control),
+    DeskGranted { view: wire::types::View, display: Option<String>, clip_share: bool, activity: crate::signal::DeskActivity },
     /// An answer to an AI client's MCP request (`crate::mcp`), to send it.
     Mcp(String),
     FileManager { channel: ChannelId, text: Vec<u8> },
@@ -101,6 +104,8 @@ pub enum SessionUpdate {
     /// The host's terminal became detached, was reattached, or ended while detached.
     TerminalChanged,
     TerminalPresentation,
+    DeskOpen { id: String, view: wire::types::View, display: Option<String>, force: bool },
+    DeskRelease(String),
 }
 
 /// Signs an answer to an offer (offer SDP, answer SDP), so the other end knows it reached this host.
@@ -124,6 +129,13 @@ pub struct Params {
 /// and the session's own state at hand (`Cx`); the role says and hears everything on its data
 /// channels, and asks the driver to end the session through `Cx::signal`.
 pub trait Role: Send + 'static {
+    fn accepts_media(&self) -> bool { true }
+
+    fn desk_message(&mut self, _cx: &mut Cx, _message: Control) {}
+
+    fn desk_granted(&mut self, _cx: &mut Cx, _view: wire::types::View, _display: Option<String>,
+        _clip_share: bool, _activity: crate::signal::DeskActivity) {}
+
     fn send_guard(&self) -> Option<peer::net::SendGuard> {
         None
     }
@@ -206,6 +218,10 @@ impl Cx<'_> {
     /// When the session began: media timestamps count from it.
     pub fn started(&self) -> Instant {
         self.peer.started
+    }
+
+    pub fn update(&self, update: SessionUpdate) {
+        let _ = self.peer.updates.send(update);
     }
 
     pub fn log(&self, what: std::fmt::Arguments) {
@@ -325,7 +341,7 @@ impl Peer {
                 Action::ReleaseInput => (self.release)(),
                 Action::SendEnd(End { reason, by, same }) => send_message(rtc, self.control, &Control::End { reason, by, same: same.then_some(true) }),
                 Action::SendBye(End { reason, by, same }) => {
-                    let _ = self.out.send(signal_text(&Wire::Bye { session: self.session.clone(), reason, by, same: same.then_some(true), holder: None }));
+                    let _ = self.out.send(signal_text(&Wire::Bye { session: self.session.clone(), reason, by, same: same.then_some(true) }));
                 }
                 // The caller sends what is queued (an end message) and then closes.
                 Action::Close => {}
@@ -473,7 +489,7 @@ impl<R: Role> Session<R> {
             self.peer.log(format_args!("ICE restart refused"));
             return Ok(());
         }
-        let parsed = match SdpOffer::from_sdp_string(&offer) {
+        let parsed = match parse_offer(&offer, self.role.accepts_media()) {
             Ok(parsed) => parsed,
             Err(e) => {
                 self.peer.log(format_args!("ICE restart {epoch} refused: {e}"));
@@ -500,6 +516,8 @@ impl<R: Role> Session<R> {
             SessionEvent::Net(e) => net.handle(rtc, e, |rtc, c| self.offer_candidate(rtc, c))?,
             SessionEvent::Platform(e) => self.role.platform(cx!(self, rtc), e),
             SessionEvent::ClipShare(on) => self.role.clip_share(cx!(self, rtc), on),
+            SessionEvent::DeskMessage(message) => self.role.desk_message(cx!(self, rtc), message),
+            SessionEvent::DeskGranted { view, display, clip_share, activity } => self.role.desk_granted(cx!(self, rtc), view, display, clip_share, activity),
             SessionEvent::Sound(on) => {
                 self.role.sound(cx!(self, rtc), on);
                 if !on {
@@ -567,26 +585,46 @@ fn start<R: Role>(p: Params, role: R, tx: &Sender<SessionEvent>) -> Result<(Sess
     let provider = CryptoProvider::get_default().cloned().unwrap_or_else(from_feature_flags);
     // str0m's builder panics when its provider cannot generate a certificate. Use the same
     // provider here so a certificate failure takes the session's usual startup error path.
+    #[cfg(not(test))]
     let cert = provider.dtls_provider.generate_certificate().context("generate DTLS certificate")?;
+    #[cfg(test)]
+    let cert = test_cert();
     let mut builder = Rtc::builder().set_crypto_provider(Arc::new(provider)).set_dtls_cert(cert);
     if let Some(b) = role.bandwidth() {
-        builder = builder.enable_bwe(Some(Bitrate::bps(b as u64)));
+        builder = builder.enable_bwe(Some(Bitrate::bps(b as u64))).set_stats_interval(Some(Duration::from_secs(1)));
     }
     let mut rtc = builder.build(Instant::now());
     if let Some(b) = role.bandwidth() {
         rtc.bwe().set_bitrate(Bitrate::bps(0), Bitrate::bps(b as u64));
     }
+    #[cfg(not(test))]
     let net = Net::start(&mut rtc, stun, turn, tx.clone())?;
+    #[cfg(test)]
+    let net = {
+        let _ = (stun, turn);
+        Net::loopback(&mut rtc, tx.clone())?
+    };
 
     let release = role.releaser();
     let peer = Peer { session: session.clone(), out: out.clone(), updates, established: false, machine: Machine::new(Instant::now()), control: None, release, started: Instant::now(), lost_at: None };
     let mut s = Session { id: session, offer: sdp, answered: Answered { epoch: 0, text: String::new() }, out, sign, greeting, peer, role };
-    let offer = SdpOffer::from_sdp_string(&s.offer).context("parse offer")?;
+    let offer = parse_offer(&s.offer, s.role.accepts_media()).context("parse offer")?;
     let answer = rtc.sdp_api().accept_offer(offer).context("accept offer")?.to_sdp_string();
     s.peer.log(format_args!("answering session {}", s.id));
     let first = s.offer.clone();
     s.send_answer(&first, answer, 0);
     Ok((s, rtc, net))
+}
+
+#[cfg(test)]
+pub(super) fn test_cert() -> str0m::config::DtlsCert {
+    let rcgen::CertifiedKey { cert, signing_key } = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
+    str0m::config::DtlsCert { certificate: cert.der().to_vec(), private_key: signing_key.serialize_der() }
+}
+
+fn parse_offer(sdp: &str, accepts_media: bool) -> Result<SdpOffer> {
+    if accepts_media { return Ok(SdpOffer::from_sdp_string(sdp)?); }
+    Ok(SdpOffer::from_sdp_string(&sdp.replace("a=recvonly", "a=inactive"))?)
 }
 
 /// What draining str0m's output came to.
@@ -822,8 +860,8 @@ mod tests {
         let (out, sent) = Waker::default().channel();
         let (updates, _heard) = Waker::default().channel();
         let (net_tx, net_rx) = channel::<NetEvent>();
-        let mut rtc = Rtc::builder().build(Instant::now());
-        let mut net = Net::start(&mut rtc, Vec::new(), Vec::new(), net_tx).unwrap();
+        let mut rtc = Rtc::builder().set_dtls_cert(test_cert()).build(Instant::now());
+        let mut net = Net::loopback(&mut rtc, net_tx).unwrap();
         let mut api = rtc.sdp_api();
         for l in labels {
             api.add_channel(l.to_string());

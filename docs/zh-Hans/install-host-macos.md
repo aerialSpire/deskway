@@ -75,7 +75,7 @@ Mac 笔记本电脑合盖后会睡眠。macOS 的闭合显示器模式需要外�
 
 「文件」从主目录打开，可按 macOS 账号的权限浏览、上传和下载文件。终端和文件均无需屏幕录制或辅助功能权限。macOS 禁止访问文件夹时，文件视图会在该文件夹处显示原因。Host 面板提供可选的「打开完全磁盘访问权限设置」。shell 使用 Deskway Host 的隐私权限，可能与 macOS「终端」应用的权限不同。
 
-在电脑详情页选择「终端」，可打开已有 shell 或启动一个。在会话中，通过[会话面板](overview.md#session-panel)选择终端或切换视图。[终端](overview.md#terminal)一节介绍 shell 选择和起始目录。
+在电脑详情页选择「终端」，可打开已有 shell 或启动一个。[侧栏](overview.md#workspace)列出这台电脑的终端，顶部的四个图标可切换到桌面、文件和 AI。[终端](overview.md#terminal)一节介绍 shell 选择和起始目录。
 
 锁屏后，可在「终端」或「文件」输入当前登录的 macOS 本地账户密码。屏幕仍保持锁定。电脑解锁前，本设备使用同一个 Deskway 登录重连，无需再次验证。保留的终端仍会运行，中断的传输可在原页面继续。切换使用者会结束工作区访问，退出登录会结束主机和所有终端。设为仅查看的电脑只提供桌面查看。
 
@@ -109,7 +109,7 @@ Mac 笔记本电脑合盖后会睡眠。macOS 的闭合显示器模式需要外�
 
 如果这台 Mac 正在运行本地服务，先打开停止对话框。要清除本地服务器数据并让 Mac 退出服务器，勾选「同时删除本地服务的数据」。默认保留 `~/Library/Application Support/Deskway/local-server/` 中的数据。
 
-在 Host 面板点击「退出登录」。如果这台 Mac 运行过自己的本地服务，请批准 macOS 移除 Deskway Host 添加的根证书。然后在浏览器中打开这台 Mac 的 ⋯ 菜单，选择「从账号中移除」，退出 Deskway Host，再将 `Deskway.app` 从「应用程序」移到废纸篓。若要一并清除设置，请删除 `~/Library/Application Support/Deskway`。
+在 Host 面板点击「退出登录」。如果这台 Mac 运行过自己的本地服务，请批准 macOS 移除 Deskway Host 添加的根证书。然后在浏览器的「我的设备」中打开这台 Mac 的页面，从 ⋯ 菜单中选择「从账号中移除」，退出 Deskway Host，再将 `Deskway.app` 从「应用程序」移到废纸篓。若要一并清除设置，请删除 `~/Library/Application Support/Deskway`。
 
 <a name="building-from-source"></a>
 

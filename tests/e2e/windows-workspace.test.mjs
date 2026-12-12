@@ -7,14 +7,13 @@ import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { keyboardOf, lit, q, issueAdminLink, redeemSetup, sleep, t, waitFor, clickLabel, startProgram, freshServer } from './harness.mjs';
 import { TerminalChannel } from '../../web/static/js/session/terminal-channel.js';
-import { Control, PaneMsg, TerminalMsg } from '../../web/static/js/proto.js';
+import { Control, PaneMsg, TerminalMsg } from '../../web/static/js/core/proto.js';
 
 const command = promisify(execFile);
 const user = 'workspace-trial';
 const password = 'workspace trial password 42';
 const buttons = '.computer-actions button';
-const viewButton = '[data-session-view]';
-const newTerminalButton = '.view-panel .terminal-create > button';
+const workspace = `document.querySelector('.terminal-tool')`;
 const title = 'document.querySelector(".dialog h2")?.textContent';
 const terminal = '[...document.querySelectorAll(".xterm-rows > div")].map(row => row.textContent).join("\\n")';
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -36,59 +35,41 @@ async function shell(page, line) {
   await press(page, 'Enter', 'Enter', 13);
 }
 
-async function openViewPicker(page) {
-  await page.eval('document.querySelector(' + lit(viewButton) + ').click()');
-}
-
-function terminalAction(id, label) {
-  const name = t(label) + ' · ' + t('terminal.numbered', { id });
-  return '.view-panel .view-row button[aria-label=' + lit(name) + ']';
-}
+// A terminal's row in the workspace sidebar: its key is [computer, run, number].
+const terminalRow = (id) => `[...document.querySelectorAll('#group-sidebar [data-group-terminal]')].find((e) => JSON.parse(e.dataset.groupTerminal)[2] === ${lit(id)})`;
 
 async function pickTerminal(page, id) {
-  await openViewPicker(page);
-  const button = terminalAction(id, 'terminal.return') + ':enabled';
-  await page.until('!!document.querySelector(' + lit(button) + ')', 'return to terminal ' + id);
-  await clickLabel(page, button, t('terminal.return'));
+  await switchView(page, 'terminal');
+  await page.until(`!!(${terminalRow(id)})`, 'terminal ' + id + ' in the sidebar');
+  await page.eval(`(${terminalRow(id)}).click()`);
 }
 
-async function takeFromPicker(page, id) {
-  const action = terminalAction(id, 'terminal.takeOver') + ':enabled';
-  await openViewPicker(page);
-  await page.until('!!document.querySelector(' + lit(action) + ')', 'takeover available');
-  await clickLabel(page, action, t('terminal.takeOver'));
-  await page.until(title + ' === ' + q('terminal.takeOverTitle', { id }), 'browser takeover confirmation');
-  await clickLabel(page, '.dialog button', t('terminal.takeOver'));
-}
-
-async function browseView(page, view) {
-  await openViewPicker(page);
-  const label = { desktop: 'terminal.desktop', terminal: 'terminal.label', files: 'files.label' }[view];
-  await clickLabel(page, '.view-segments [data-session-target=' + lit(view) + ']', t(label));
-}
-
+// One of the four tools, from the app bar: the switch in landscape, the capsule's menu in portrait.
 async function switchView(page, view) {
-  await browseView(page, view);
-  const row = view === 'desktop' ? '[data-session-item=display]' : '[data-session-item=place]';
-  await page.until('!!document.querySelector(' + lit(row) + ')', view + ' choices');
-  await page.eval('document.querySelector(' + lit(row) + ').click()');
-  await page.until('document.querySelector(".session")?.dataset.view === ' + lit(view)
-    + ' && !document.querySelector(".view-panel")', view);
+  await page.eval(`(() => {
+    if (document.documentElement.dataset.layout !== 'portrait') return document.querySelector('.app-bar .tool-switch [data-tool=${view}]').click();
+    document.querySelector('.app-bar-capsule .tool-menu').click();
+    [...document.querySelectorAll('.tool-menu-list:popover-open .menu-item')][${lit(['terminal', 'desktop', 'files', 'ai'])}.indexOf(${lit(view)})].click();
+  })()`);
+  await page.until(`${workspace}?.dataset.tool === ${lit(view)}`, view);
+}
+
+async function newTerminal(page) {
+  await switchView(page, 'terminal');
+  await clickLabel(page, '#group-sidebar .side-row button', t('terminal.groupNewTerminal'));
 }
 
 async function enterWorkspace(page, label) {
   await page.until(`[...document.querySelectorAll(${lit(buttons)})].some(e => e.textContent === ${q(label)})`,
     t(label));
   await clickLabel(page, buttons, t(label));
-  if (await page.eval(`${title} === ${q('here.confirmTitle')}`)) {
-    await clickLabel(page, '.dialog button', t('here.confirmGo'));
-  }
+  await page.until(`${workspace}?.dataset.tool === ${lit(label === 'files.label' ? 'files' : 'terminal')}`, 'the workspace');
 }
 
-async function leave(page, close = false) {
-  await clickLabel(page, '.toolbar button', t('tb.disconnect'));
-  await clickLabel(page, '.dialog button', t(close ? 'terminal.closeAndDisconnect' : 'tb.disconnect'));
-  await page.until('!document.querySelector(".session")', 'the session closes');
+// The brand goes back to the computer's page; the terminals stay on the computer.
+async function leave(page) {
+  await page.eval(`document.querySelector('.app-bar-brand').click()`);
+  await page.until(`!${workspace} || ${workspace}.hidden`, 'the workspace closes');
 }
 
 const rowMenu = async (page, name, action) => {
@@ -219,7 +200,6 @@ export const area = {
     try {
       server = await freshServer(serverExe, h.opts.url, state);
       const page = await h.newPage();
-      await page.eval('navigator.serviceWorker.register("/sw.js").then(() => true)');
       await page.until('!!navigator.serviceWorker.controller', 'an initial controlled page');
       await page.eval('localStorage.setItem("deskway.autofull", "0")');
       await redeemSetup(page, await issueAdminLink(serverExe, state, h.opts.url), { user, password });
@@ -258,8 +238,6 @@ export const area = {
       await page.eval('(() => { const Peer = window.RTCPeerConnection; window.deskwayTestPeers = []; window.RTCPeerConnection = class extends Peer { constructor(...args) { super(...args); window.deskwayTestPeers.push(this); } }; })()');
       await enterWorkspace(page, 'terminal.label');
       await page.until(`(${terminal}).includes('PS ')`, 'PowerShell prompt', 15000);
-      await page.until('s?.info().share === true', 'initial clipboard setting in the unified session');
-      h.check('the unified session receives the initial clipboard setting', true);
       await shell(page, "if ((Get-PSReadLineOption).HistorySavePath.StartsWith($env:APPDATA + '\\', [StringComparison]::OrdinalIgnoreCase)) { Write-Output ('history-' + 'isolated') }");
       await page.until(`(${terminal}).includes('history-isolated')`, 'isolated PowerShell history');
       await shell(page, "Write-Output ('deskway-' + 'ready')");
@@ -270,6 +248,8 @@ export const area = {
       const frameCount = '(async () => { const stats = await window.deskwayTestPeers.at(-1).getStats(); return [...stats.values()].find(row => row.type === "inbound-rtp" && row.kind === "video")?.framesReceived ?? 0; })()';
       await switchView(page, 'desktop');
       await waitFor(() => page.v(frameCount), 'the desktop picture on the existing peer');
+      await page.until('s?.info().share === true', 'initial clipboard setting in the desktop');
+      h.check('the desktop receives the initial clipboard setting', true);
       await switchView(page, 'files');
       await sleep(1200);
       const pausedFrames = await page.v(frameCount);
@@ -278,9 +258,7 @@ export const area = {
       await switchView(page, 'desktop');
       await waitFor(async () => await page.v(frameCount) > pausedFrames, 'resumed desktop frames');
       h.check('Desktop, Terminal, and Files keep one peer', await page.v('window.deskwayTestPeers.length') === peers);
-      await browseView(page, 'terminal');
-      await page.until('!!document.querySelector(".view-panel .terminal-group-toggle[aria-expanded=true]")', 'the terminal’s folder group is open');
-      await clickLabel(page, '.view-panel .view-row button', t('terminal.return'));
+      await switchView(page, 'terminal');
       await page.until('(' + terminal + ').includes("deskway-ready")', 'terminal replay after changing views');
       h.check('the selected shell output survives switching views', true);
 
@@ -316,27 +294,20 @@ export const area = {
       await page.until(`(${terminal}).includes('interrupt-returned')`, 'replayed terminal output');
       h.check('leave keeps the terminal and Terminal replays it', true);
 
-      await openViewPicker(page);
-      await clickLabel(page, newTerminalButton, t('terminal.new'));
+      await newTerminal(page);
       const secondId = await waitFor(() => page.v(
         `(${device})?.terminals?.find(x => x.attached && x.id !== ${lit(originalId)})?.id`), 'new terminal ID');
-      await page.until(`document.querySelector(${lit(viewButton)}).textContent === ${q('terminal.numbered', { id: secondId })} &&
-        (${terminal}).includes('PS ')`, 'new terminal prompt');
+      await page.until(`(${terminal}).includes('PS ')`, 'new terminal prompt');
       await shell(page, "Write-Output ('second-' + 'terminal')");
       await page.until(`(${terminal}).includes('second-terminal')`, 'second terminal output');
-      await openViewPicker(page);
-      h.check('the numbered Terminal button expands the panel', await page.eval(
-        `document.querySelector(${lit(viewButton)}).getAttribute('aria-expanded') === 'true' &&
-        document.querySelector(${lit(viewButton + ' svg')}).getClientRects().length > 0`));
-      await clickLabel(page, terminalAction(originalId, 'terminal.return'), t('terminal.return'));
-      await page.until(`document.querySelector(${lit(viewButton)}).textContent === ${q('terminal.numbered', { id: originalId })} &&
-        (${terminal}).includes('interrupt-returned')`, 'return to the original terminal');
+      await pickTerminal(page, originalId);
+      await page.until(`(${terminal}).includes('interrupt-returned')`, 'return to the original terminal');
 
       await switchView(page, 'files');
       await page.until('!!document.querySelector(".files-path [aria-current]")', 'Files opens');
       await pickTerminal(page, originalId);
       await page.until('(' + terminal + ').includes("interrupt-returned")', 'terminal restored from Files');
-      h.check('the picker returns from Files to the same terminal', true);
+      h.check('the sidebar returns from Files to the same terminal', true);
       await switchView(page, 'files');
       await page.until('!!document.querySelector(".files-bar-managed") && !document.querySelector(".files-foot").hidden',
         'the indexed Files listing');
@@ -405,7 +376,7 @@ export const area = {
       const verified = async (path, expected) => waitFor(() => {
         try { return sha256(readFileSync(path)) === sha256(expected); } catch { return false; }
       }, 'verified ' + path);
-      const previewText = 'Preview on the unified session';
+      const previewText = 'Preview on the workspace session';
       writeFileSync(join(remote, 'switch.txt'), previewText);
       await clickLabel(page, '.files-bar button', t('files.refresh'));
       await rowMenu(page, 'switch.txt', 'files.preview');
@@ -436,15 +407,12 @@ export const area = {
       await waitFor(() => readdirSync(remote).some((name) => name.endsWith('.partial')
         && statSync(join(remote, name)).size > 0), 'upload active before switching');
       await page.eval(`window.workspaceBeforeSwitch = {
-        peer: window.deskwayTestPeers.at(-1), transfers: document.querySelector('.stack > .transfer-list'),
+        peer: window.deskwayTestPeers.at(-1), transfers: document.querySelector('[data-tool-area=files] .transfer-list'),
         preview: document.querySelector('.preview-body pre'),
       }; true`);
       const peersBeforeSwitch = await page.v('window.deskwayTestPeers.length');
+      h.check('Files shows the upload while it is pending', await page.eval(`window.workspaceBeforeSwitch.transfers?.textContent.includes('data.bin')`));
       await switchView(page, 'desktop');
-      h.check('Desktop shows the same transfer cards while the upload and zip job are pending', await page.eval(`
-        window.workspaceBeforeSwitch.transfers === document.querySelector('.stack > .transfer-list') &&
-        window.workspaceBeforeSwitch.transfers.getBoundingClientRect().height > 0 &&
-        window.workspaceBeforeSwitch.transfers.textContent.includes('data.bin')`));
       await page.eval('window.releaseWorkspaceUpload(); window.releaseWorkspaceJob(); true');
       await verified(target, data);
       await waitFor(() => {
@@ -453,12 +421,10 @@ export const area = {
       }, 'zip job completes with Desktop visible');
       h.check('the upload and file-manager job complete while Desktop is visible', true);
       await switchView(page, 'files');
-      h.check('Files returns on the same peer with one view button, the same preview and the same transfer cards', await page.eval(`
+      h.check('Files returns on the same peer with the same preview and the same transfer cards', await page.eval(`
         window.deskwayTestPeers.length === ${lit(peersBeforeSwitch)} &&
         window.deskwayTestPeers.at(-1) === window.workspaceBeforeSwitch.peer &&
-        document.querySelectorAll(${lit(viewButton)}).length === 1 &&
-        document.querySelector(${lit(viewButton)}).textContent === ${q('files.label')} &&
-        document.querySelector('.stack > .transfer-list') === window.workspaceBeforeSwitch.transfers &&
+        document.querySelector('[data-tool-area=files] .transfer-list') === window.workspaceBeforeSwitch.transfers &&
         document.querySelector('.preview-body pre') === window.workspaceBeforeSwitch.preview &&
         !document.querySelector('.preview-pane').hidden`));
       await clickLabel(page, '.preview-top button', t('common.close'));
@@ -606,24 +572,23 @@ export const area = {
         const partial = readdirSync(remote).find((name) => name.endsWith('.partial'));
         return partial && statSync(join(remote, partial)).size;
       }, 'partially staged upload');
-      await page.eval('window.workspacePeer = window.deskwayTestPeers.at(-1); window.workspaceSession = document.querySelector(".session")');
-      const sameSession = `document.querySelector('.session') === window.workspaceSession &&
+      await page.eval(`window.workspacePeer = window.deskwayTestPeers.at(-1); window.workspaceSession = ${workspace}`);
+      const sameSession = `${workspace} === window.workspaceSession &&
         window.deskwayTestPeers.at(-1) === window.workspacePeer`;
       const accessCard = "document.querySelector('.workspace-access:not([hidden])')";
       writeFileSync(lock, 'locked');
       await page.until(`(${device})?.workspace_access === 'locked' &&
         ${accessCard}?.textContent.includes(${q('workspace.locked')})`, 'lock shows the workspace access card');
       h.check('the locked workspace keeps its Files view and peer', await page.eval(
-        `${sameSession} && document.querySelector('.session').dataset.view === 'files'`));
+        `${sameSession} && ${workspace}.dataset.tool === 'files'`));
       writeFileSync(lock, 'ready');
       await page.until(`!(${device})?.workspace_access && !${accessCard}`, 'workspace access restored in Files');
       await page.eval('window.releaseWorkspaceUpload(); true');
       await verified(join(remote, 'resume.bin'), data);
       h.check('unlock resumes the upload on the same peer at its recorded offset', await page.eval(
-        `${sameSession} && document.querySelector('.session').dataset.view === 'files' && window.resumeOffset === ${lit(staged)}`));
+        `${sameSession} && ${workspace}.dataset.tool === 'files' && window.resumeOffset === ${lit(staged)}`));
       await pickTerminal(page, originalId);
       await page.until(`(${terminal}).includes('interrupt-returned')`, 'kept terminal survived lock');
-      await page.until(`document.querySelector(${lit(viewButton)}).textContent === ${q('terminal.numbered', { id: originalId })}`, 'original terminal selected');
       await pickTerminal(page, secondId);
       await page.until(`(${terminal}).includes('second-terminal')`, 'second terminal survived lock');
       h.check('both terminals survive the lock', true);
@@ -649,7 +614,7 @@ export const area = {
       };
       await waitFor(() => outcomes.some(m => m.t === 'opened' && m.id === originalId), 'local pane opens the free shell');
       await page.until(`(${device})?.terminals?.some(x => x.id === ${lit(originalId)} && x.attached && x.here)`, 'terminal attached at the computer');
-      await takeFromPicker(page, originalId);
+      await pickTerminal(page, originalId);
       await waitFor(() => outcomes.some(m => m.t === 'detached' && m.reason === 'taken'), 'local stream loses the attachment');
       await page.until(`(${terminal}).includes('interrupt-returned')`, 'browser takes the terminal and gets its replay');
       await switchView(page, 'files');
@@ -657,18 +622,16 @@ export const area = {
         && output.includes('interrupt-returned'), 'the same pane reattaches and replays on release');
       h.check('leaving the browser terminal returns the bound pane', true);
 
-      await takeFromPicker(page, originalId);
+      await pickTerminal(page, originalId);
       await waitFor(() => outcomes.filter(m => m.t === 'detached').length === 2, 'browser attaches again');
-      const holderRev = await waitFor(() => panel.statuses.at(-1)?.terminals?.find(row =>
-        row.id === originalId && row.attached && !row.here)?.holder_rev, 'current holder revision');
-      attach((stream) => stream.start({ t: PaneMsg.TAKE, id: originalId, holder_rev: holderRev, rows: 24, cols: 80 }));
+      attach((stream) => stream.start({ t: 'open', id: originalId, take: true, rows: 24, cols: 80 }));
       await waitFor(() => outcomes.filter(m => m.t === 'opened' && m.id === originalId).length === 3, 'local pane takes its shell back');
-      await page.until(`document.querySelector('.view-panel')?.textContent.includes(${q('terminal.takenHere', { id: originalId })}) && !!s && s.info().connection === 'connected'`, 'browser sees terminal takeover without losing its session');
+      await page.until(`!!document.querySelector('.terminal-tool .terminal-holder:not([hidden])') && ${workspace}.dataset.tool === 'terminal'`, 'browser sees terminal takeover in the pane');
       h.check('the local terminal and browser can take the same shell in both directions', true);
-      await clickLabel(page, terminalAction(secondId, 'terminal.return'), t('terminal.return'));
+      await pickTerminal(page, secondId);
       await page.until(`(${terminal}).includes('second-terminal')`, 'browser returns to the second terminal');
       localChannel.close();
-      await leave(page, true);
+      await leave(page);
 
       await host.stop();
       await page.until(`!(${device})?.online`, 'host stopped');

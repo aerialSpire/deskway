@@ -17,7 +17,7 @@ wire_struct! {
 }
 
 wire_struct! {
-    /// Viewer constraints, carried with an offer (the control message `view` has the same fields).
+    /// Viewer constraints, carried with a desk request (the control message `view` has the same fields).
     pub struct View {
         "w" w: u32,
         "h" h: u32,
@@ -105,7 +105,7 @@ wire_values! {
     /// Why a session ended or was refused: the one list, shared by signaling `bye` and the
     /// control channel's `end`.
     pub enum Reason {
-        "left" => Left, "taken" => Taken, "ended" => Ended, "busy" => Busy, "failed" => Failed,
+        "left" => Left, "taken" => Taken, "ended" => Ended, "failed" => Failed,
         "gone" => Gone, "offline" => Offline, "auth" => Auth, "sync_pending" => SyncPending,
         "forbidden" => Forbidden, "permissions" => Permissions, "no_desktop" => NoDesktop,
         "no_terminal" => NoTerminal, "locked" => Locked, "no_user_session" => NoUserSession,
@@ -116,8 +116,7 @@ wire_values! {
 }
 
 wire_struct! {
-    /// The session holding this computer (established or still connecting), as the status and
-    /// a `busy` refusal report it.
+    /// A workspace session or the established browser holding the desk.
     pub struct Holder {
         "session" session: String,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -181,8 +180,6 @@ pub struct TerminalPresentation {
     pub custom_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub closable: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub holder_rev: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_output: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]

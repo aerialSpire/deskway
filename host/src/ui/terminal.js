@@ -1,7 +1,7 @@
 import { byId as $ } from './js/dom.js';
 import { t } from './js/i18n.js';
 import { appMark } from './js/ui/controls.js';
-import { endTerminalQuestion, shellView, takeQuestion } from './js/ui/terminal/shell/view.js';
+import { endTerminalQuestion, shellView } from './js/ui/terminal/shell/view.js';
 import { shellWorkspace } from './js/ui/terminal/shell/workspace.js';
 import { shellBridge } from './shell-bridge.js';
 import { shellChrome } from './shell-chrome.js';
@@ -21,7 +21,6 @@ shellView({
 });
 const chrome = shellChrome({ titleBar, workspace: () => workspace, send });
 const text = {
-  take: takeQuestion,
   closePane: endTerminalQuestion,
   closeTab(count, occupied) {
     const label = t('terminal.close_tab');
@@ -46,6 +45,7 @@ const env = {
   openLink: (url) => send({ cmd: 'open-url', url: url.href }),
 };
 workspace = shellWorkspace({ source, env });
+source.onChange(workspace.refresh);
 
 window.initShell = ({ mac = false, fonts = [], saved: state = null, inset = 0, home = null, minWidth = 0, appearance = 'system' } = {}) => {
   saved = state;

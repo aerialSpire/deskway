@@ -1,0 +1,96 @@
+/* ---- Dialog ---- */
+.overlay { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: var(--s4); background: var(--scrim); }
+.dialog {
+  width: 100%; max-width: 420px; max-height: calc(100% - var(--s4)); overflow-y: auto;
+  padding: var(--s5); --input-h: var(--h-compact);
+  border: 0; border-radius: var(--r-card); background: var(--dialog-ground); box-shadow: var(--shadow-dialog);
+}
+dialog.dialog { margin: auto; width: calc(100% - 2 * var(--s4)); color: var(--ink); overflow-wrap: anywhere; }
+dialog.dialog::backdrop { background: var(--scrim); }
+.overlay, dialog.dialog, dialog.dialog::backdrop, .menu {
+  opacity: 0; pointer-events: none;
+  transition: opacity var(--motion-pop-out), translate var(--motion-pop-out),
+    display var(--motion-pop-out) allow-discrete, overlay var(--motion-pop-out) allow-discrete;
+}
+:is(dialog.dialog, .overlay > .dialog, .menu:not(.point-menu)) { translate: 0 var(--motion-offset); }
+.overlay > .dialog { transition: translate var(--motion-pop-out); }
+.overlay.dialog-leaving { z-index: 39; animation: dialog-fade-out var(--motion-pop-out) both; }
+.overlay.dialog-leaving > .dialog { animation: dialog-slide-out var(--motion-pop-out) both; }
+@keyframes dialog-fade-out { from { opacity: var(--dialog-leave-opacity, 1); } to { opacity: 0; } }
+@keyframes dialog-slide-out { from { translate: var(--dialog-leave-offset, none); } to { translate: 0 var(--motion-offset); } }
+.overlay:not([hidden], .dialog-leaving), dialog.dialog[open], dialog.dialog[open]::backdrop, .menu:not([hidden]) {
+  opacity: 1; pointer-events: auto;
+  transition: opacity var(--motion-pop-in), translate var(--motion-pop-in);
+}
+.overlay:not([hidden], .dialog-leaving) > .dialog, dialog.dialog[open], .menu:not([hidden]) { translate: none; }
+.overlay:not([hidden], .dialog-leaving) > .dialog { transition: translate var(--motion-pop-in); }
+@starting-style {
+  .overlay:not([hidden], .dialog-leaving), dialog.dialog[open], dialog.dialog[open]::backdrop, .menu:not([hidden]) { opacity: 0; }
+  .overlay:not([hidden], .dialog-leaving) > .dialog, dialog.dialog[open],
+  .menu:not([hidden], .point-menu) { translate: 0 var(--motion-offset); }
+}
+.dialog-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.dialog h2 { font-size: var(--fs-subtitle); line-height: var(--lh-tight); }
+/* × on the title's line, its icon on the content's edge. */
+.overlay > .dialog { position: relative; }
+.dialog > .dialog-close {
+  position: absolute; inset-block-start: calc(var(--s5) + (var(--fs-subtitle) * var(--lh-tight) - var(--h-compact)) / 2);
+  inset-inline-end: calc(var(--s5) - (var(--h-compact) - var(--s3)) / 2);
+}
+.dialog:has(> .dialog-close) h2 { padding-inline-end: var(--h-compact); }
+.dialog p { margin-top: var(--s2); color: var(--quiet); }
+.dialog .fields { margin-top: var(--s4); gap: var(--s3); }
+/* A dialog makes room for an error only when there is one: it grows to say it. */
+.dialog .error:empty { display: none; }
+/* A dialog asks and answers in compact buttons (docs/design.md, Button): a taller button is for a
+   page's main action. A finger still gets 44 high. */
+.dialog-actions { margin-top: var(--s4); display: flex; justify-content: flex-end; gap: var(--s2); flex-wrap: wrap; }
+.dialog-actions > .btn {
+  --dialog-button-fill: var(--surface);
+  --dialog-button-hover: color-mix(in srgb, var(--dialog-button-fill) 94%, var(--ink));
+  --dialog-button-press: color-mix(in srgb, var(--dialog-button-fill) 88%, var(--ink));
+  background: var(--dialog-button-fill);
+  font-weight: 450;
+}
+.dialog-actions > .btn.primary {
+  --dialog-button-fill: var(--accent);
+  --dialog-button-hover: color-mix(in srgb, var(--dialog-button-fill) 93%, white);
+  --dialog-button-press: color-mix(in srgb, var(--dialog-button-fill) 92%, black);
+}
+.dialog-actions > .btn.text { --dialog-button-fill: transparent; }
+.dialog-actions > .btn.danger.primary {
+  --dialog-button-fill: var(--danger);
+  color: var(--dialog-danger-ink, white);
+}
+:where(:root:not([data-touch])) .dialog-actions > .btn:enabled:hover {
+  background: var(--dialog-button-hover); filter: none;
+}
+.dialog-actions > .btn:enabled:active {
+  background: var(--dialog-button-press); filter: none;
+}
+[data-keys] .dialog-actions > .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dialog-actions > .btn, .menu-item {
+  transition-property: var(--motion-control-properties);
+  transition-duration: var(--control-motion, var(--motion-leave)); transition-timing-function: ease-out;
+}
+:where(:root:not([data-touch])) :is(.btn, .menu-item):hover {
+  --control-motion: var(--motion-enter);
+}
+:is(.btn, .menu-item):active { --control-motion: var(--motion-press); }
+@media (pointer: coarse) {
+  .dialog-actions > .btn.compact, .dialog-head > .dialog-close { position: relative; }
+  :is(.dialog-actions > .btn.compact, .dialog-close)::after { content: ""; position: absolute; inset: calc((var(--h-compact) - var(--h-control)) / 2 - 1px) 0; }
+}
+.choice-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--s3); }
+/* Each answer is a card. One is lit like the focused terminal: the one pointed at, or else the one with the keyboard. */
+.choice-dialog > .list { display: grid; gap: var(--s2); overflow-y: auto; margin: calc(-1 * var(--s2)); padding: var(--s2); }
+.choice-dialog .list-row {
+  padding-block: var(--s2); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-card);
+  transition: border-color var(--motion-leave), box-shadow var(--motion-leave);
+}
+:where(:root:not([data-touch])) .choice-dialog > .list > .list-row:enabled:hover, .choice-dialog .list-row:focus-visible {
+  border-color: var(--edge-lit); background: var(--surface); box-shadow: var(--shadow-lit);
+}
+:where(:root:not([data-touch])) .choice-dialog > .list:has(> :hover) > .list-row:not(:hover) { border-color: var(--line); box-shadow: var(--shadow-card); }
+.choice-dialog .list-row:focus-visible { outline: none; }
+.choice-dialog > .dialog-actions { margin-block-start: 0; }

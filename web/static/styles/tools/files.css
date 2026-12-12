@@ -1,0 +1,185 @@
+.preview {
+  margin-top: var(--s6); padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r-card);
+  background: var(--frame); box-shadow: var(--shadow-card);
+}
+.preview .thumb-inner { aspect-ratio: 16 / 10; height: auto; width: min(100%, calc(var(--preview-h) * 1.6)); margin: 0 auto; }
+.preview img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.preview.offline .thumb-inner { background: transparent; color: var(--quiet); font-size: var(--fs-body); }
+.preview.clickable { display: block; width: 100%; text-align: inherit; }
+:where(:root:not([data-touch])) .preview.clickable:hover { border-color: var(--edge-lit); box-shadow: var(--shadow-lit); }
+.preview-hint { margin-bottom: var(--s3); color: var(--quiet); font-size: var(--fs-small); }
+.files-surface {
+  display: flex; flex-direction: column; flex: 1; min-height: 0; width: calc(100% - var(--s3));
+  margin: var(--s2) auto; border-radius: var(--r-box); background: var(--surface);
+}
+.files-surface[hidden] { display: none; }
+/* A file reads like a terminal in the sidebar: its name, then smaller what is known about it. */
+.files-surface {
+  /* Every entry's picture is one box, a thumbnail's: a folder, a file, a picture or a video; every row one height. */
+  --files-thumb: var(--s8);
+  --files-check-size: var(--s3); --files-row-height: var(--h-row); --files-bar-height: var(--h-mini);
+  --more-icon: 14px; --quiet: var(--shell-summary-quiet);
+}
+@media (pointer: coarse) {
+  .files-surface {
+      --files-check-size: var(--s4); --files-row-height: var(--h-control); --files-bar-height: var(--h-compact);
+      --more-icon: initial;
+    }
+}
+/* Quiet text, one line where the view is wide, the path above the actions where it is narrow ([data-narrow], set
+   from the view's own width): the same file view is a page, a card beside terminals and a page in portrait. */
+.files-bar {
+  --btn-fs: var(--fs-item-detail); --btn-h: var(--files-bar-height); --btn-pad: var(--s2); --line-strong: transparent;
+  display: flex; align-items: center; gap: var(--s1); padding: var(--s1) var(--s2) var(--s1) 0;
+  border-bottom: 1px solid var(--line);
+}
+[data-narrow] > .files-bar { flex-wrap: wrap; }
+/* Narrow, the path is a line of its own as tight as the bar's edges, so the space above the path matches the space
+   under the actions. */
+[data-narrow] > .files-bar > .files-path { flex: 1 0 100%; --btn-h: var(--h-mini); }
+.files-menu { margin-inline-start: auto; }
+.files-path { display: flex; align-items: center; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.files-path { --btn-text: var(--accent); }
+.files-path .btn { display: block; flex: none; max-width: 12em; }
+.files-path [aria-current] { --btn-text: var(--ink); }
+.files-path .btn, .files-name, .files-beside { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-surface > .notice { margin: var(--s2) var(--s3); }
+.files-list {
+  --btn-text: var(--ink); --line: transparent;
+  flex: 1; min-height: 0; overflow: hidden auto; padding: var(--s1) var(--s2) var(--s1) var(--s1); font-size: var(--fs-item);
+}
+.files-row {
+  display: grid; grid-template-columns: var(--columns) var(--h-compact); align-items: center;
+  border-radius: var(--r-control);
+}
+.files-row.dense { min-height: var(--files-row-height); padding: 0 var(--s2) 0 var(--s1); gap: 0 var(--s3); }
+:where(:root:not([data-touch])) .files-row:hover, .files-row.selected { background: var(--hover); }
+.files-label { min-width: 0; display: flex; align-items: center; gap: var(--s2); }
+.files-icon { flex: none; display: grid; place-items: center; width: var(--files-thumb); height: var(--files-thumb); color: var(--quiet); }
+/* A folder's or a file's mark fills the picture's box, as a thumbnail does: the same size seen, not only the same room. */
+.files-icon > svg { width: var(--files-thumb); height: var(--files-thumb); }
+.files-icon.folder { color: var(--accent); }
+.files-name { min-width: 0; font-weight: 400; font-size: inherit; }
+.files-name.btn { --w-text: 400; --btn-fs: var(--fs-item); display: block; min-height: 0; padding: 0; }
+.files-beside, .files-meta { min-width: 0; color: var(--quiet); font-size: var(--fs-item-detail); }
+.files-foot, .files-search, .preview-top, .preview-nav {
+  display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3);
+}
+.files-foot { justify-content: space-between; color: var(--quiet); font-size: var(--fs-item-detail); border-top: 1px solid var(--line); }
+.path-field .path-suggestions {
+  position: static; width: 100%; min-width: 0; max-height: min(12rem, 30dvh); margin-top: var(--s1); overflow: auto;
+}
+.path-suggestions [aria-selected="true"] { background: var(--hover); }
+.files-search .input, .preview-top .name { flex: 1; min-width: 0; }
+.files-surface:has(.preview-pane:not([hidden])) { position: relative; }
+.preview-pane {
+  position: absolute; z-index: 4; inset: 0 0 0 auto; width: min(100%, 42rem);
+  display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--r-box); box-shadow: var(--shadow-float); overflow: hidden;
+}
+.preview-top { flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+.preview-top .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.preview-body { flex: 1; min-height: 0; display: grid; place-items: center; overflow: auto; padding: var(--s3); }
+.preview-body pre { margin: 0; width: 100%; align-self: start; white-space: pre-wrap; overflow-wrap: anywhere; }
+.preview-body :is(canvas, video, audio) { max-width: 100%; max-height: 100%; object-fit: contain; }
+.preview-nav { justify-content: center; border-top: 1px solid var(--line); }
+.thumb-sq { display: grid; place-items: center; width: var(--files-thumb); height: var(--files-thumb); flex: none; background: var(--line); border-radius: var(--r-control); overflow: hidden; }
+.thumb-sq img { width: 100%; height: 100%; object-fit: cover; }
+.files-surface :is(.files-search, .files-foot, .preview-pane)[hidden] { display: none; }
+.files-path .btn, .files-name, .files-beside, .files-delete-items li { white-space-collapse: preserve; }
+.files-row.sel { grid-template-columns: var(--files-check-size) var(--columns) var(--h-compact); }
+:not([data-narrow]) > .files-list .files-row > .files-meta { display: none; }
+[data-narrow] > .files-list :is(.table-head, .cell) { display: none; }
+.files-check { inline-size: var(--files-check-size); block-size: var(--files-check-size); margin: 0; accent-color: var(--accent); }
+/* With a mouse the boxes come forward for the row under it and for a choice. */
+:where(:root:not([data-touch])) .files-row:not(:hover, :focus-within) > .files-check:not(:checked) { opacity: .35; }
+/* Narrow: the name, then what is known about it on a second line. */
+[data-narrow] .files-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 var(--s2); line-height: var(--lh-tight); }
+[data-narrow] .files-row.dense { padding-block: var(--s1); }
+/* The icon stands in the middle of both lines, as the box and the menu do. */
+[data-narrow] .files-label > :first-child { translate: 0 calc(var(--fs-item-detail) * var(--lh-tight) / 2); }
+[data-narrow] .files-row.sel { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+[data-narrow] .files-label { grid-column: 1 / -2; }
+[data-narrow] .files-row.sel > .files-label { grid-column: 2 / -2; }
+[data-narrow] .files-row > .files-check { grid-area: 1 / 1 / 3 / 2; }
+[data-narrow] .files-row > .files-meta { grid-area: 2 / -4; padding-inline-start: calc(var(--files-thumb) + var(--s2)); white-space: nowrap; }
+.files-selbar, .files-sel-actions, .files-picker-actions, .files-picker-new {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2);
+}
+.files-selbar {
+  justify-content: space-between; padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line);
+}
+.files-sel-summary { font-size: var(--fs-caption); }
+.files-sel-summary small { color: var(--quiet); }
+.files-surface .files-selbar[hidden], .files-picker [hidden], .editor [hidden] { display: none; }
+.files-picker, .files-picker-actions { min-width: 0; }
+.files-picker-actions { justify-content: space-between; }
+.files-picker-new .input, .editor-search .input { flex: 1; min-width: 0; }
+.folder-list { min-height: 3rem; max-height: min(35vh, 18rem); overflow: auto; margin-block: var(--s2); }
+.folder-choice { overflow-wrap: anywhere; }
+.files-picker-status, .folder-choice > span:last-child { font-size: var(--fs-caption); color: var(--quiet); }
+.files-delete-items { max-height: 10rem; overflow: auto; overflow-wrap: anywhere; }
+.files-surface.editing > :not(.editor) { display: none; }
+.editor { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; }
+.editor-bar, .editor-foot, .editor-search {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--line);
+}
+.editor-bar strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.editor-body { display: flex; min-height: 0; flex: 1; }
+.editor-lines, .editor-text { margin: 0; padding: var(--s3); font: var(--fs-body)/1.55 var(--font-mono); }
+.editor-lines { overflow: hidden; background: var(--line); color: var(--quiet); text-align: end; }
+.editor-text {
+  border: 0; background: var(--surface); color: var(--ink); min-width: 0; resize: none; flex: 1; tab-size: 4;
+}
+.editor-foot { font-size: var(--fs-caption); color: var(--quiet); border-top: 1px solid var(--line); border-bottom: 0; }
+.editor-foot > :last-child { margin-inline-start: auto; }
+.editor-status { margin: var(--s2) var(--s3); }
+@media (orientation: portrait) {
+  .files-surface:not(.terminal-tool *) { --files-sel-align: start; --editor-title-basis: 100%; }
+}
+.terminal-tool[data-layout="portrait"] .files-surface { --files-sel-align: start; --editor-title-basis: 100%; }
+.files-selbar { align-items: var(--files-sel-align, center); }
+.editor-bar strong { flex-basis: var(--editor-title-basis, 0%); }
+@media (orientation: portrait) {
+  .preview { margin-top: var(--s5); padding: var(--s2); }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .preview { margin-top: var(--s2); max-width: 420px; }
+}
+.layer-body .files-surface { width: 100%; margin: 0; border-radius: 0; background: transparent; }
+.files-list > .table-head { grid-template-columns: var(--files-check-size) var(--columns) var(--h-compact); padding-inline: var(--s1); }
+.files-list > .table-head::before { content: ""; }
+.drives-table { position: absolute; inset: 0; overflow: auto; padding: 0 var(--s4) var(--s4); --table-ground: var(--surface); }
+.terminal-tool[data-layout="portrait"] .drives-table { padding: 0 var(--s3) var(--s3); --table-ground: var(--ground); }
+/* The drives stand in from their computer's heading, as an item does in the sidebar; the head's columns with them. */
+.drives-table { --drive-indent: calc(var(--s4) + var(--s2)); }
+.drives-table > .table-head { inset-block-start: 0; grid-template-columns: var(--columns); padding-inline: var(--drive-indent) var(--s2); }
+.drives > section + section { margin-block-start: var(--s3); }
+.drives .tool-page-heading { margin-block: var(--s3) var(--s1); }
+.drive-row { position: relative; display: grid; grid-template-columns: var(--columns); column-gap: var(--s3); align-items: center; min-height: var(--h-control); padding-inline: var(--drive-indent) var(--s2); border-radius: var(--r-control); font-size: var(--fs-small); }
+:where(:root:not([data-touch])) .drive-row:not(.drive-away):hover { background: var(--hover); }
+.drive-row .files-label > svg { flex: none; width: var(--s4); height: var(--s4); color: var(--accent); }
+.drive-name { min-width: 0; padding: 0; border: 0; overflow: hidden; background: none; color: var(--ink); font: inherit; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+.drive-name::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-control); }
+.drive-row > .files-meta { display: none; }
+/* A computer still coming says so across the whole row, whatever the columns are (narrow, its first is the mark's). */
+.drive-coming > * { grid-column: 1 / -1; }
+.drive-used { display: flex; align-items: center; gap: var(--s3); }
+.drive-used > .g-track { flex: 1; }
+.drive-used > span:last-child { flex: none; width: 4ch; text-align: end; }
+/* The files tool fills its place; its path and actions stand in the bar. */
+.view-card > .files-surface { width: 100%; height: 100%; margin: 0; border-radius: 0; background: transparent; }
+/* In portrait the folder lies on the page, as the drives do. */
+.tool-middle .files-path { --btn-fs: var(--fs-small); }
+@container drives (max-width: 560px) {
+  .drives-table > .table-head, .drive-row > .cell:not([data-column="used"]) { display: none; }
+  .drive-row { grid-template-columns: calc(var(--s5) - 2px) minmax(0, 1fr); column-gap: calc(var(--s2) + var(--s1) / 2); row-gap: calc(var(--s1) + var(--s1) / 2); padding-block: var(--s2); }
+  .drive-row > .files-label { display: contents; }
+  .drive-row > .files-label > svg { grid-area: 1 / 1 / 4 / 2; align-self: center; width: calc(var(--s4) + 2px); height: calc(var(--s4) + 2px); }
+  .drive-row .drive-name { grid-area: 1 / 2; font-size: var(--fs-body); }
+  .drive-row > [data-column="used"] { grid-area: 2 / 2; }
+  .drive-row .drive-used > span:last-child { display: none; }
+  .drive-row > .files-meta { display: block; grid-area: 3 / 2; color: var(--quiet); font-size: var(--fs-caption); }
+}
+.drives-table { container: drives / inline-size; }

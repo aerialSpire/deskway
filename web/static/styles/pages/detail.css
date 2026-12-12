@@ -1,0 +1,17 @@
+/* ---- A computer ---- */
+.computer-actions { margin-top: var(--s3); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s2); }
+.terminal-kept { margin-top: var(--s3); overflow-wrap: anywhere; }
+.terminal-kept > .notice + .notice { margin-top: var(--s2); }
+/* Its screens: at most this high, so what is under them starts on the first screen. */
+:root { --preview-h: 45vh; }
+.display-map { position: relative; width: 100%; margin: 0 auto; }
+.display-tile {
+  position: absolute; padding: 0; overflow: hidden; border: 3px solid transparent; border-radius: var(--r-box);
+  background: var(--screen); background-clip: padding-box; color: var(--dark-ink);
+}
+/* The whole screen, edge to edge: the tile's ring takes a little of its box, so the picture is fitted, never cropped. */
+.display-tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+:where(:root:not([data-touch])) .display-tile:hover { border-color: var(--accent-line); }
+.display-tile.chosen { border-color: var(--accent); }
+.display-tile > .pending-picture { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--dark-quiet); font-size: var(--fs-caption); }
+.display-label { position: absolute; left: var(--s2); top: var(--s2); padding: 0 var(--s2); border-radius: var(--r-control); background: var(--dark); font-size: var(--fs-caption); line-height: var(--lh-body); }

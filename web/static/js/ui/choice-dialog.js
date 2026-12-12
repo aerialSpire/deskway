@@ -1,4 +1,4 @@
-import { h, svg } from '../dom.js';
+import { h, svg } from '../core/dom.js';
 import { dialogClose, showDialog } from './confirmation.js';
 import { listRow } from './controls.js';
 import { keyedViews, setText, syncChildren } from './dom-update.js';
@@ -28,10 +28,12 @@ export function choiceDialog(root, { id, cancelLabel, signal }) {
       name.title = row.name;
       setText(sub, row.sub);
       el.querySelector('.list-sub').hidden = !row.sub;
-      glyph.hidden = !row.icon;
-      if (artwork !== row.icon) {
-        artwork = row.icon;
-        glyph.replaceChildren(...(artwork ? [svg(artwork)] : []));
+      // An icon (a drawing's markup) or a mark of its own (an element, such as a group's colour).
+      const mark = row.leading ?? row.icon;
+      glyph.hidden = !mark;
+      if (artwork !== mark) {
+        artwork = mark;
+        glyph.replaceChildren(...(!mark ? [] : typeof mark === 'string' ? [svg(mark)] : [mark]));
       }
     } };
   });
@@ -52,12 +54,15 @@ export function choiceDialog(root, { id, cancelLabel, signal }) {
     return nodes;
   }
 
-  surface.addEventListener('close', () => {
+  // A choice ends with its answer. The dialog's close event comes a moment after it closes: a choice asked again
+  // in that moment ends the last one first, and the late event, finding the dialog open again, leaves the new one be.
+  function settle() {
     resolve?.(answer);
     readRows = resolve = answer = undefined;
     views([]);
     list.replaceChildren();
-  });
+  }
+  surface.addEventListener('close', () => { if (!surface.open) settle(); });
   signal.addEventListener('abort', () => surface.close(), { once: true });
   surface.addEventListener('keydown', (event) => {
     if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
@@ -69,8 +74,9 @@ export function choiceDialog(root, { id, cancelLabel, signal }) {
     next?.focus();
   });
 
-  return { refresh, get open() { return !!readRows; }, choose({ heading, line, rows, initialFocus }) {
-    if (readRows || signal.aborted) return Promise.resolve(undefined);
+  return { refresh, get open() { return surface.open; }, choose({ heading, line, rows, initialFocus }) {
+    if (surface.open || signal.aborted) return Promise.resolve(undefined);
+    if (readRows) settle();
     title.textContent = heading;
     detail.textContent = line ?? '';
     detail.hidden = !line;
@@ -83,4 +89,12 @@ export function choiceDialog(root, { id, cancelLabel, signal }) {
     (nodes.get(initialFocus)?.el ?? list.firstElementChild ?? cancel).focus();
     return new Promise((done) => { resolve = done; });
   } };
+}
+
+// One of many: a menu item with too many choices for a menu opens this, in the document's dialogs, and gets the id
+// chosen, or undefined. `cancelLabel` names the way out.
+let shared;
+export function chooseOne({ cancelLabel, ...request }) {
+  shared ??= choiceDialog(document.body, { id: 'choose-one', cancelLabel, signal: new AbortController().signal });
+  return shared.choose(request);
 }

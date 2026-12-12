@@ -1,6 +1,6 @@
 // The shared harness of the end-to-end tests: a headless browser driven over the Chrome
 // DevTools Protocol, pages of the client, the test host's tools, and the checks' results.
-// Tests read and drive the client through `window.__deskway` (web/static/js/test-api.js) and
+// Tests read and drive the client through `window.__deskway` (web/static/js/frames/app/test-api.js) and
 // its elements. Reports video metrics only; it never saves screen frames.
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
@@ -57,16 +57,15 @@ export async function freshServer(serverExe, url, stateFile) {
 export const LANGS = ['en', 'zh-Hans', 'zh-Hant'];
 
 // The catalogs of the web client and of the host, each language as the programs load it: over
-// English, which fills what it lacks (web/static/js/i18n.js, host/src/i18n.rs).
+// English, which fills what it lacks (web/static/js/core/i18n.js, host/src/i18n.rs).
 const readJson = (path) => JSON.parse(readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8'));
 const catalogs = (dir) => Object.fromEntries(LANGS.map((l) => [l, {
-  ...readJson(`${dir}/en.json`), ...readJson('web/static/i18n/shared/en.json'),
-  ...readJson(`${dir}/${l}.json`), ...readJson(`web/static/i18n/shared/${l}.json`),
+  ...readJson(`${dir}/en.json`), ...readJson(`${dir}/${l}.json`),
 }]));
 export const WEB_TEXTS = catalogs('web/static/i18n');
 export const HOST_TEXTS = catalogs('host/i18n');
 
-// The words for `key` in `lang` of `texts`, made the way web/static/js/i18n.js makes them: a
+// The words for `key` in `lang` of `texts`, made the way web/static/js/core/i18n.js makes them: a
 // numeric `params.n` picks the plural form, and `params` fill the {name} placeholders. A key no
 // catalog has is the test's mistake, so it throws.
 export function words(key, params, { lang = 'en', texts = WEB_TEXTS } = {}) {
@@ -85,6 +84,7 @@ export function words(key, params, { lang = 'en', texts = WEB_TEXTS } = {}) {
 // in English, and `q` the same as a literal for the page (`lit` below).
 export const t = (key, params) => words(key, params);
 export const q = (key, params) => lit(t(key, params));
+export const clientModule = (name) => `new URL(${lit(name)}, document.querySelector('script[src$="/js/client.js"]').src).href`;
 // A value from outside the test (a computer's id or name) as a literal in an expression evaluated on the page:
 // JSON, with every character that could end a script or a line written as its escape.
 export const lit = (value) => JSON.stringify(value).replace(/[<>\/\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
@@ -232,40 +232,8 @@ export class Page {
 export const ALL_CAPS = JSON.parse(readFileSync(new URL('../../proto/messages.json', import.meta.url), 'utf8')).capabilities.filter((c) => c.who === 'host').map((c) => c.name);
 const startScript = (lang) => `try { localStorage.setItem('deskway.test', '1'); localStorage.setItem('deskway.test.caps', ${JSON.stringify(JSON.stringify(ALL_CAPS))}); ${lang ? `localStorage.setItem('deskway.lang', ${JSON.stringify(lang)});` : ''} } catch {}`;
 
-// The toolbar's layout, in the session open on the page: everything inside the window, nothing
-// overlapping or cut off; how many rows; whether the buttons share their row evenly.
-// The toolbar's buttons are words on one line, never wrapped; a narrow window's row of them
-// wraps when the controls need more room (style.css, Toolbar).
-export const toolbarLayout = `(() => {
-  const bar = s.el.toolbar, main = bar.querySelector('.tool-main'), group = bar.querySelector('.tool-group');
-  const items = [...main.children, ...group.children].filter((e) => e.offsetParent && e.getBoundingClientRect().width > 0 && !e.classList.contains('tool-sep') && !e.classList.contains('tool-group'));
-  const r = items.map((e) => e.getBoundingClientRect());
-  const t = bar.getBoundingClientRect();
-  const inside = t.left >= 0 && t.right <= innerWidth && t.top >= 0;
-  const overlap = r.some((a, i) => r.some((b, j) => j > i && a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5));
-  const cut = items.filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1);
-  const fits = !cut.length;
-  const rows = new Set(r.map((x) => Math.round(x.top + x.height / 2))).size;
-  // Each button's words on one line.
-  const tools = [...group.children].filter((e) => e.offsetParent);
-  const oneLine = tools.every((e) => { const g = document.createRange(); g.selectNodeContents(e); const m = [...g.getClientRects()].filter((x) => x.width > 0).map((x) => x.top + x.height / 2); return Math.max(...m) - Math.min(...m) < 8; });
-  const grouped = getComputedStyle(group).display !== 'contents';
-  const bounds = group.getBoundingClientRect();
-  const allVisible = !grouped || (group.scrollWidth <= group.clientWidth + 1
-    && tools.every((e) => {
-      const x = e.getBoundingClientRect();
-      return x.left >= bounds.left - 0.5 && x.right <= bounds.right + 0.5
-        && x.top >= bounds.top - 0.5 && x.bottom <= bounds.bottom + 0.5;
-    }));
-  // An AI client controlling too: said in a line of its own, under everything else, inside the bar.
-  const a = bar.querySelector('.tool-ai'), ar = a.getBoundingClientRect();
-  const aiLine = a.hidden || (ar.top >= Math.max(...r.map((x) => x.bottom)) - 0.5 && ar.left >= t.left - 0.5 && ar.right <= t.right + 0.5);
-  // The computer's name and how it is connected are readable, not squeezed away or hidden.
-  const shown = (e) => { const r = e.getBoundingClientRect(); return r.width >= 12 && getComputedStyle(e).clipPath === 'none' && e.scrollWidth <= e.clientWidth + 1; };
-  const named = shown(bar.querySelector('.tool-name')) && shown(s.el.route);
-  return { inside, overlap, fits, rows, oneLine, allVisible, aiLine, named, cut: cut.map((e) => e.textContent.trim() + ' ' + e.scrollWidth + 'x' + e.scrollHeight + ' in ' + e.clientWidth + 'x' + e.clientHeight) };
-})()`;
-export const toolbarFits = (l, narrow) => l.inside && !l.overlap && l.fits && l.named && l.oneLine && l.allVisible && l.aiLine && (narrow ? l.rows >= 2 : l.rows === 1);
+// Presses a desktop tool in the workspace's bar by the name in its tip (an icon has no words).
+export const pressTool = (p, label) => p.eval(`(() => { const b = document.querySelector('.terminal-tool .tool-actions button[aria-label=${JSON.stringify(JSON.stringify(label)).slice(1, -1)}]'); b?.click(); return !!b; })()`);
 
 // The browser sees a mouse, whatever this machine has (a touch screen makes hover rules vanish);
 // touch emulation turns it into a touch screen where a test wants one. Blink's pointer types:
@@ -313,11 +281,11 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // ---- signing in ----
 
-// Picks a language from the top bar's language menu, as a person would: open it, choose.
-export const pickLang = (p, lang, scope = '') => p.eval(`(() => {
-  const b = document.querySelector(${JSON.stringify(`${scope} .lang-btn`.trim())});
+// Pick from the Language group of the account menu.
+export const pickLang = (p, lang) => p.eval(`(() => {
+  const b = document.querySelector('.app-bar-account');
   b.click();
-  b.parentElement.querySelector('.menu-item[lang=${JSON.stringify(lang)}]').click();
+  b.nextElementSibling.querySelector('[role=menuitemradio][lang=${JSON.stringify(lang)}]').click();
 })()`);
 
 // The sign-in page of `p`: the account name and password typed, then "Sign in".
@@ -372,7 +340,7 @@ export async function submitSetup(p, { user, password, again = password }) {
 export async function redeemSetup(p, url, account) {
   await openSetup(p, url);
   await submitSetup(p, account);
-  await p.until("!!document.querySelector('.page .name-btn')", 'signed in through the account link');
+  await p.until("!!document.querySelector('.app-bar[data-signed-in] .app-bar-account')", 'signed in through the account link');
 }
 
 // ---- test doubles in the page, for the session open on `p` ----
@@ -756,7 +724,7 @@ export class Harness {
     if (await p.v(`!!s && s.info().connection === 'connected'`)) return;
     for (const o of this.pages.filter((x) => !x.gone && x !== p)) await o.v('s && s.leave()').catch(() => {});
     await p.until(`d.devices().length > 0`, 'computers listed');
-    await p.v(`d.open(d.devices()[0].id, { force: true })`);
+    await p.v(`d.open(d.devices()[0].id)`);
     await p.until(`!!s && s.info().connection === 'connected' && s.info().w > 0 && s.info().input === 'open'`, 'session up', 30000);
   }
 }

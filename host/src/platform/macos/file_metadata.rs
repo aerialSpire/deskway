@@ -10,6 +10,18 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
+/// The file system holding `path` and the kind of volume it is: a mount without MNT_LOCAL is on the network.
+pub fn volume_type(path: &CStr) -> (Option<String>, wire::file_manager::VolumeKind) {
+    use wire::file_manager::VolumeKind;
+    let mut stats = std::mem::MaybeUninit::<libc::statfs>::uninit();
+    // statfs initializes the entire output on success.
+    if unsafe { libc::statfs(path.as_ptr(), stats.as_mut_ptr()) } < 0 { return (None, VolumeKind::Local); }
+    let stats = unsafe { stats.assume_init() };
+    let system = unsafe { CStr::from_ptr(stats.f_fstypename.as_ptr()) }.to_string_lossy().into_owned();
+    let kind = if stats.f_flags & libc::MNT_LOCAL as u32 == 0 { VolumeKind::Network } else { crate::platform::volume::kind_of(&system) };
+    (Some(system).filter(|system| !system.is_empty()), kind)
+}
+
 pub fn open_default(path: &Path, expected: Identity) -> io::Result<()> {
     use objc2_app_kit::NSWorkspace;
     use objc2_foundation::{NSString, NSURL};

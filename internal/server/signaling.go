@@ -198,7 +198,7 @@ func (s *Server) handleClientWS(w http.ResponseWriter, r *http.Request) {
 		ws.CloseNow()
 		return
 	}
-	c.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: []string{}, Build: s.build})
+	c.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: []string{}, Build: s.web.version})
 	c.send(proto.Msg{Type: proto.TypeDevices, Devices: s.deviceList(c)})
 	if !c.ai {
 		c.send(proto.Msg{Type: proto.TypeApprovals, Approvals: s.store.Approvals(c.user, pendingBrowserTTL)})
@@ -524,7 +524,7 @@ func (s *Server) fromHost(c *conn, m proto.Msg, watchRelays func()) {
 		s.forwardThumb(c, m.Data, m.Screen)
 		return
 	}
-	if len(m.Auth) > proto.MaxAuth || (m.Holder != nil && !validHolder(m.Holder)) {
+	if len(m.Auth) > proto.MaxAuth {
 		return
 	}
 	s.sessions.FromHost(c, m)

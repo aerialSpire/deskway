@@ -1,0 +1,48 @@
+/* ---- The layer: a tool's view over the tool in use (frames/workspace/layer.js) ---- */
+.workspace-layer {
+  position: absolute; z-index: 30; inset-inline-start: var(--layer-x); top: var(--layer-y); display: flex; flex-direction: column;
+  width: var(--layer-width); height: var(--layer-height);
+  /* The tools' content card (view-frame.js), raised above them. */
+  border: 1px solid var(--shell-card-stroke); border-radius: var(--r-card); background: var(--level-float); box-shadow: var(--shadow-pop);
+}
+.workspace-layer[hidden] { display: none; }
+.workspace-layer:focus { outline: none; }
+.layer-bar:not(.page-bar) {
+  flex: none; display: flex; align-items: center; gap: var(--s2); height: calc(var(--h-compact) + 2 * var(--s1));
+  padding-inline: var(--s3) var(--s1); border-block-end: 1px solid var(--line); cursor: move; touch-action: none; user-select: none;
+}
+.layer-icon { flex: none; display: flex; color: var(--quiet); }
+.layer-icon > svg { width: var(--s4); height: var(--s4); }
+.layer-bar:not(.page-bar) .layer-title { flex: 1; display: flex; align-items: baseline; gap: var(--s2); min-width: 0; font-size: var(--fs-small); }
+.layer-bar:not(.page-bar) .layer-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.layer-bar:not(.page-bar) .layer-place { flex: 0 10 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--quiet); }
+.layer-body { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-end-start-radius: inherit; border-end-end-radius: inherit; }
+.layer-body > * { flex: 1; min-height: 0; }
+/* Dragged, the view keeps its size until the drag ends. */
+.workspace-layer[data-dragging] > .layer-body > * { flex: none; width: var(--held-width); height: var(--held-height); pointer-events: none; }
+.layer-edge { position: absolute; z-index: 1; touch-action: none; }
+.layer-edge:is([data-edge="n"], [data-edge="s"]) { inset-inline: var(--s3); height: 6px; cursor: ns-resize; }
+.layer-edge:is([data-edge="e"], [data-edge="w"]) { inset-block: var(--s3); width: 6px; cursor: ew-resize; }
+.layer-edge[data-edge="n"] { top: -3px; }
+.layer-edge[data-edge="s"] { bottom: -3px; }
+.layer-edge[data-edge="e"] { inset-inline-end: -3px; }
+.layer-edge[data-edge="w"] { inset-inline-start: -3px; }
+.layer-edge:is([data-edge="ne"], [data-edge="nw"], [data-edge="se"], [data-edge="sw"]) { width: var(--s3); height: var(--s3); }
+.layer-edge[data-edge="nw"] { top: -3px; inset-inline-start: -3px; cursor: nwse-resize; }
+.layer-edge[data-edge="se"] { bottom: -3px; inset-inline-end: -3px; cursor: nwse-resize; }
+.layer-edge[data-edge="ne"] { top: -3px; inset-inline-end: -3px; cursor: nesw-resize; }
+.layer-edge[data-edge="sw"] { bottom: -3px; inset-inline-start: -3px; cursor: nesw-resize; }
+/* Portrait: the whole screen, nothing to move. */
+.terminal-tool[data-layout="portrait"] .workspace-layer {
+  inset: 0; width: auto; height: auto; border: 0; border-radius: 0; box-shadow: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.layer-bar.page-bar { flex: none; }
+.layer-bar.page-bar .layer-title { flex: 1; display: grid; gap: 0; line-height: var(--lh-tight); }
+.layer-bar.page-bar .layer-place { color: var(--quiet); font-size: var(--fs-caption); }
+.layer-bar.page-bar :is(.layer-name, .layer-place) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layer-bar.page-bar > :is(.layer-icon, .layer-go + .btn) { display: none; }
+.layer-bar.page-bar > .layer-go { --btn-h: var(--h-control); }
+.layer-bar.page-bar > .layer-go > svg { width: calc(var(--s4) + 3px); height: calc(var(--s4) + 3px); }
+.layer-bar:not(.page-bar) > .layer-back { display: none; }
+.terminal-tool[data-layout="portrait"] .layer-edge { display: none; }

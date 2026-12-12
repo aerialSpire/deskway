@@ -1,0 +1,44 @@
+/* ---- Portrait: the workspace's title area over its lists and pages, a leaf's own bar, the desktop's strip ---- */
+/* Under the app bar the title area names the list or the page, two steps smaller than a page's in landscape, with
+   its search, filter and ⋯ at the end of its row; a leaf hides both and draws its own bar. */
+.workspace-heading { display: none; }
+.terminal-tool[data-layout="portrait"]:not([data-leaf]) > .workspace-heading:not([hidden]) {
+  order: -1; position: relative; z-index: 1; display: block; flex: none; margin: 0; padding: var(--title-top) var(--page-gutter) var(--s1);
+}
+.workspace-portrait-bar { display: none; }
+.terminal-tool[data-layout="portrait"][data-tool="desktop"][data-leaf] > .workspace-portrait-bar {
+  order: -1; display: flex; flex: none; padding-block-start: env(safe-area-inset-top); background: var(--view-ground);
+}
+.terminal-tool[data-layout="portrait"] { display: flex; flex-direction: column; }
+.terminal-tool[data-layout="portrait"][data-tool="terminal"]:not([data-portrait-view="terminal"]) > .terminal-workspace { display: none; }
+.workspace-portrait-title { display: flex; align-items: center; gap: calc(var(--s2) + var(--s1) / 2); min-width: 0; }
+.workspace-portrait-title > span { display: grid; min-width: 0; line-height: var(--lh-tight); }
+.workspace-portrait-title small { display: flex; align-items: center; gap: calc(var(--s1) + var(--s1) / 2); min-width: 0; color: var(--quiet); font-size: var(--fs-caption); font-weight: 400; }
+.workspace-portrait-title :is(bdi, small > span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-portrait-os { display: flex; flex: none; color: var(--ink); }
+.workspace-portrait-os > svg { width: calc(var(--s4) + 3px); height: calc(var(--s4) + 3px); }
+.workspace-portrait-os[hidden] { display: none; }
+/* The four tools behind one capsule in portrait: the tool's icon and a chevron, edged, a step above the ground. */
+.tool-menu { position: relative; gap: calc(var(--s1) + var(--s1) / 2); --btn-pad: calc(var(--s2) + var(--s1) / 2); --btn-face: var(--surface); }
+:root[data-theme="dark"] .tool-menu { --btn-face: color-mix(in srgb, var(--ink) 12%, var(--ground)); }
+.tool-menu-icon { display: flex; }
+.tool-menu-icon > svg { width: var(--s4); height: var(--s4); }
+.tool-menu > .dot { position: absolute; inset-block-start: calc(var(--s1) / 2); inset-inline-start: calc(var(--s4) + var(--s2)); width: 6px; height: 6px; }
+.tool-menu > svg:last-child { width: 8px; height: 8px; color: var(--quiet); }
+/* Where the workspace's bar cannot hold the desktop's actions (portrait, the layer): a dark strip above the picture, out
+   of the keyboard's way. The ways of touching as one set, the hands, the rest, the displays; it scrolls sideways when the
+   screen is narrower than all of them. */
+:is(.terminal-tool[data-layout="portrait"], .layer-desktop, .session[data-full]) .desktop-strip:not(:empty) {
+  position: relative; z-index: 2; order: -1; display: flex; align-items: center; gap: var(--s3); flex: none; min-height: var(--h-control);
+  padding: 0 calc(var(--s2) + var(--s1) / 2); overflow-x: auto; scrollbar-width: none; background: var(--dark-solid); color: var(--dark-ink);
+}
+/* Full screen is the picture alone, on the whole screen also where a browser has no element full screen: the strip lies
+   over its top, slides away after a while (ui/floating-bar.js) and comes back by the tab under the screen's edge. */
+.session[data-full] { position: fixed; inset: 0; z-index: 50; }
+/* A finger finds the tab in a band a control high below the screen's edge; it looks no larger. Touch only: a mouse
+   resting there would pull the strip out. */
+.terminal-tool[data-layout="portrait"] .view-card > .session, .layer-desktop > .session { display: flex; flex-direction: column; }
+.terminal-tool[data-layout="portrait"] .view-card > .session > .stage, .layer-desktop > .session > .stage { position: relative; flex: 1; min-height: 0; }
+/* Portrait screens are as wide as the home page's computers: about two to a row. */
+.terminal-tool[data-layout="portrait"] .screens { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--s3); }
+/* Narrow drive tables say a drive beside its mark in three lines: its name, its bar, then its space. */

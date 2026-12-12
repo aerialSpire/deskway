@@ -28,7 +28,10 @@ after(async () => {
 // WebGL in headless Chrome needs SwiftShader, which slows every page: only WebGL tests ask for it.
 async function startBrowser(webgl) {
   const profile = await mkdtemp(join(await realpath(tmpdir()), 'deskway-browser-'));
-  const browser = spawnHeadlessChrome(chrome, profile, 0, webgl ? ['--enable-unsafe-swiftshader'] : []);
+  const local = ['--remote-debugging-address=127.0.0.1', '--disable-background-networking',
+    '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost',
+    '--proxy-server=http://127.0.0.1:1', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'];
+  const browser = spawnHeadlessChrome(chrome, profile, 0, webgl ? [...local, '--enable-unsafe-swiftshader'] : local);
   let launchError, root;
   browser.on('error', (error) => { launchError = error; });
   const exited = new Promise((resolve) => browser.once('close', resolve));
@@ -188,11 +191,12 @@ export async function launch(t, { webgl = false } = {}) {
       await page.send('Page.navigate', { url: visit.href });
       await page.until(`location.href === ${lit(visit.href)} && !!window.fixture?.${attach ? 'term' : 'revealed'}`, 'terminal fixture');
     },
-    async openPreferences() {
+    // A second tab of the same browser, on the Account page.
+    async openOtherTab() {
       const tab = await newPage(browserContextId, url);
       pages.push(tab);
-      await tab.until('!!window.fixture?.term', 'preferences fixture');
-      await tab.eval('fixture.showPreferences()');
+      await tab.until('!!window.fixture?.term', 'second tab fixture');
+      await tab.eval('fixture.showAccount()');
       return tab;
     },
   };
@@ -240,9 +244,7 @@ export const overlay = '.terminal-selection';
 
 export const search = '.terminal-search';
 
-export const searchRow = `document.querySelector('.terminal-tools')`;
 
-export const searchButton = `${searchRow}.querySelector(':scope > button')`;
 
 export const chineseGlyph = "[...document.querySelectorAll('.xterm-rows span')].find((span) => span.textContent === '中')";
 
@@ -290,9 +292,6 @@ export async function saveDropShot(page, name, width, height, measurements) {
   console.log('Drop shot', JSON.stringify({ name, width, height, measurements }));
 }
 
-export const pickTab = (page, tab) => page.eval(`Array.from(document.querySelectorAll('[data-session-target]'))
-  .find((button) => button.dataset.sessionTarget === ${lit(tab)}).click()`);
-
 export const captureDirectory = process.env.DESKWAY_TERMINAL_SHOTS;
 
 export async function capture(page, name) {
@@ -304,10 +303,14 @@ export async function capture(page, name) {
 
 export const activate = (page, selector) => page.eval('document.querySelector(' + lit(selector) + ').click()');
 
+// The workspace's sidebar: a computer's row, or All computers.
+export const sidebarComputer = (id) => `#group-sidebar .side-row[data-computer=${id}]`;
+export const pressSidebar = (page, name) => page.clickText('#group-sidebar .side-press', name, { exact: true });
+
 export const visible = (selector) => '!!document.querySelector(' + lit(selector) + ')';
 
 export async function sessionTerminal(t) {
-  const { page, load, openPreferences } = await launch(t);
+  const { page, load, openOtherTab } = await launch(t);
   const write = (text) => page.eval(`fixture.write(${lit(text)})`);
   const cell = (col, row) => page.eval(`fixture.cell(${lit(col)}, ${lit(row)})`);
   const exists = (selector) => `!!document.querySelector(${lit(selector)})`;
@@ -328,17 +331,13 @@ export async function sessionTerminal(t) {
   };
   const mouseClick = async (selector) => click(page, await centre(page, selector));
   const tapElement = async (selector) => tap(page, await centre(page, selector));
-  const tapSearch = async () => tap(page, await page.eval(`(() => {
-    const { x, y, width, height } = ${searchButton}.getBoundingClientRect();
-    return [x + width / 2, y + height / 2];
-  })()`));
   const hold = async (at, selector) => {
     await touch(page, 'touchStart', [at]);
     try { await page.until(exists(selector), selector); }
     finally { await touch(page, 'touchEnd', []); }
   };
   const run = async (name, body) => t.test(name, async () => { await load(); await body(); });
-  return { page, load, openPreferences, write, cell, exists, output, buffer, scrollRows, press, key, searchKey, mouseClick, tapElement, tapSearch, hold, run };
+  return { page, load, openOtherTab, write, cell, exists, output, buffer, scrollRows, press, key, searchKey, mouseClick, tapElement, hold, run };
 }
 
 export async function hostWindow(t) {

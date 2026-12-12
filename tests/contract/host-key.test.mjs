@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { b64url } from '../../web/static/js/auth-messages.js';
+import { b64url } from '../../web/static/js/core/auth-messages.js';
 import {
   answerTranscript, checkMAC, computerKey, decodeKey, fields, importMAC, keyMAC,
   macUpdate, offerTranscript, passwordKeys, rekeyUpdate, validPassword,
-} from '../../web/static/js/host-key.js';
+} from '../../web/static/js/core/host-key.js';
 
 const v = JSON.parse(readFileSync(new URL('../../proto/host-key-vectors.json', import.meta.url)));
 

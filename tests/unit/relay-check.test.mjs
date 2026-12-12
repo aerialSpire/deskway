@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { probeRelay } from '../../web/static/js/relay-check.js';
+import { probeRelay } from '../../web/static/js/core/relay-check.js';
 
 const turn = { urls: 'turn:relay.example:3478?transport=tcp', username: 'user', credential: 'password' };
 const stun = 'stun:relay.example:3478';

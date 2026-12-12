@@ -15,7 +15,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { sleep, clipboardStub, t, q, lit, fixed, waitFor } from './harness.mjs';
-import { keyCode } from '../../web/static/js/auth-messages.js';
+import { keyCode } from '../../web/static/js/core/auth-messages.js';
 
 const exeOf = (h) => join(dirname(h.opts.hostExe), process.platform === 'win32' ? 'deskway.exe' : 'deskway');
 
@@ -159,13 +159,13 @@ export const area = {
     const again = await signIn().done;
     h.check('an approved AI client signs in again with its key alone', again.code === 0 && !again.text.includes('Approval code:'), again.text.trim());
 
-    // "My devices" tags the AI client. The computer row opens its page.
+    // "My devices" tags the AI client. The AI tool holds the computer's permissions.
     await a.v(`d.show('devices')`);
     await a.until(`[...document.querySelectorAll('.list-row')].some((r) => r.textContent.includes('Claude E2E') && r.textContent.includes(${q('devices.tagAI')}))`, 'the AI client in Controllers');
     h.check('My devices lists the client with the local AI client tag', true);
-    await a.clickText('section .list button.list-row', computer);
+    await a.v(`d.showAi(${lit(h.hostId)})`);
     const sw = `document.querySelector('[data-ai=${lit(h.hostId)}]')`;
-    await a.until(`!!${sw}`, 'AI control on the computer page');
+    await a.until(`!!${sw}`, 'AI control in the AI tool');
     h.check('the computer has an Allow AI control switch, off', await a.eval(`${sw}?.getAttribute('aria-checked') === 'false'`));
     await a.shot('web-detail-ai-off', 1440, 900);
 
@@ -217,7 +217,7 @@ export const area = {
     let res = await tool('run', elevatedRun);
     h.check('elevated is refused until administrator rights are allowed', res.error === 'elevation_off', res.text.slice(0, 160));
     const adm = `document.querySelector('[data-ai-admin=${lit(h.hostId)}]')`;
-    await a.until(`!!${adm}`, 'the administrator rights switch, once AI is allowed');
+    await a.until(`!!${adm} && !${adm}.disabled`, 'the administrator rights switch, usable once AI is allowed');
     await a.eval(`${adm}.click()`);
     await a.until(`document.querySelector('.dialog h2')?.textContent.includes(${lit(fixed('devices.adminOnTitle'))})`, 'asked first');
     await a.shot('web-admin-confirm', 1440, 900);
@@ -317,21 +317,15 @@ export const area = {
     res = await tool('audit_read', { tool: 'run', limit: 2 });
     const recs = res.ok ? res.v.calls : [];
     h.check('audit_read reads back the calls made here, newest first, a page at a time', recs.length === 2 && res.v.total > 2 && recs.every((x) => x.tool === 'run' && x.client === 'Claude E2E' && x.result) && recs[0].at >= recs[1].at && res.v.tools.includes('screenshot'), res.text.slice(0, 200));
-    // ...and on the computer's page, below its screens, narrowed by tool.
-    await a.v(`d.show('detail', ${lit(h.hostId)})`);
+    // ...and in the AI tool, narrowed by tool.
+    await a.v(`d.showAi(${lit(h.hostId)})`);
     const rows = `[...document.querySelectorAll('.audit .audit-call')]`;
-    // Closed on entering the page: only its title, nothing asked of the computer.
-    await a.until(`!!document.querySelector('.audit.closed .audit-toggle[aria-expanded="false"]')`, "the AI activity closed on the computer's page");
-    h.check("entering the computer's page leaves the AI activity closed, its calls unlisted", await a.eval(`${rows}.length === 0 && !document.querySelector('.audit-filters')`));
-    await a.eval(`document.querySelector('.audit-toggle').click()`);
-    await a.until(`${rows}.length > 3`, "the AI activity on the computer's page", 20000);
-    h.check("the computer's page lists the AI calls made there", true, await a.eval(`${rows}.length`));
-    h.check('the AI control card shows the allowed switch and the way to add an AI client', await a.eval(`${sw}.getAttribute('aria-checked') === 'true' && document.querySelector('.ai-control button.list-row')?.textContent.includes(${q('devices.addAI')})`));
+    await a.until(`${rows}.length > 3`, 'the AI record in the AI tool', 20000);
+    h.check('the AI tool lists the AI calls made on the computer', true, await a.eval(`${rows}.length`));
+    h.check('the permissions show the allowed switch and the way to add an AI client', await a.eval(`${sw}.getAttribute('aria-checked') === 'true' && document.querySelector('.ai-permissions button.list-row')?.textContent.includes(${q('devices.addAI')})`));
     await a.shot('ai-activity-wide', 1440, 900);
     await a.eval(`document.querySelector('.audit').scrollIntoView()`);
     await a.shot('ai-activity-records', 1440, 900);
-    await a.eval(`window.scrollTo(0, document.body.scrollHeight)`);
-    await a.shot('ai-activity-pager', 1440, 900);
     await a.eval(`document.querySelector('.audit').scrollIntoView()`);
     await a.shot('ai-activity-phone', 390, 844);
     await a.metrics(1440, 900);
@@ -350,9 +344,6 @@ export const area = {
     await a.eval(`document.querySelector('.audit').scrollIntoView()`);
     await a.shot('ai-activity-open-phone', 390, 844);
     await a.metrics(1440, 900);
-    // Its title, pressed again, closes it.
-    await a.eval(`document.querySelector('.audit-toggle').click()`);
-    h.check('pressing the title again closes the AI activity', await a.eval(`!!document.querySelector('.audit.closed') && ${rows}.length === 0`));
     // An AI client at work holds the computer: its MCP server stays open.
     const held = mcpOpen(h, home);
     const info = await held.call('computer_info', { computer });
@@ -364,12 +355,11 @@ export const area = {
     await a.shot('web-list-ai', 1440, 900);
     await a.shot('web-list-ai-phone', 390, 844);
     await a.metrics(1440, 900);
-    // A person's session beside the AI client: its toolbar says the AI client controls it too.
+    // A person's desktop beside the AI client: the bar says the AI client controls it too.
     await a.v(`d.open(${lit(h.hostId)})`);
     await a.until(`!!s && s.info().state === 'active'`, 'a session beside the AI client', 30000);
-    await a.until(`!document.querySelector('.toolbar .tool-ai').hidden && document.querySelector('.toolbar .tool-ai').textContent.includes(${q('tb.aiAlso', { name: 'Claude E2E' })})`, 'the AI client in the session');
+    await a.until(`!document.querySelector('.desktop-ai').hidden && document.querySelector('.desktop-ai').textContent.includes(${q('tb.aiName', { name: 'Claude E2E' })})`, 'the AI client in the bar');
     h.check("a person's session beside the AI client says it controls the computer too", true);
-    await a.v(`s.showToolbar && s.showToolbar()`);
     await a.shot('web-session-ai', 1440, 900);
     await a.v(`s.leave()`);
     await a.until(`!s`, 'the session left');
@@ -381,7 +371,7 @@ export const area = {
     h.check('an AI client that closes gives the computer up at once', true);
 
     // Off again: the AI client's session ends and the next call is refused.
-    await a.v(`d.show('detail', ${lit(h.hostId)})`);
+    await a.v(`d.showAi(${lit(h.hostId)})`);
     await a.until(`${sw}?.getAttribute('aria-checked') === 'true'`, 'the switch shown on');
     // The list may be drawn again under the press (the computer was just given up), which then
     // reaches a switch no longer shown: pressed once more if nothing came of it.

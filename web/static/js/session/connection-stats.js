@@ -2,21 +2,21 @@
 // (send-rate: it speaks when that changes, so its last word holds for the whole session). The
 // sampler follows the session; statistics never decide whether it is connected. Windows use
 // counters from the same inbound video stream.
-const WINDOW_MS = 10_000;
-const SAMPLE_MS = 1_000;
+import { TIMING } from './workspace-state.js';
 
-function selectedPair(report, transportId) {
-  const selected = report.get(report.get(transportId)?.selectedCandidatePairId);
-  if (selected) return selected;
-  let nominated = null;
+function selectedPath(report, transportId) {
+  const transport = report.get(transportId);
+  const selected = report.get(transport?.selectedCandidatePairId);
+  if (selected) return { pair: selected, transport };
+  let nominated;
   for (const stat of report.values()) {
     if (stat.type === 'transport' && stat.selectedCandidatePairId) {
       const pair = report.get(stat.selectedCandidatePairId);
-      if (pair) return pair;
+      if (pair) return { pair, transport: stat };
     }
     if (stat.type === 'candidate-pair' && stat.nominated && stat.state === 'succeeded') nominated = stat;
   }
-  return nominated;
+  return { pair: nominated };
 }
 
 export function describePath(pair, local, remote) {
@@ -81,11 +81,20 @@ export class ConnectionHistory {
     this.generation = 0;
   }
 
+  get received() {
+    const [before, last] = this.samples.slice(-2);
+    if (!before?.video || !last?.video || before.generation !== last.generation) return;
+    const bytes = delta(before.video.bytesReceived, last.video.bytesReceived);
+    const seconds = (last.video.timestamp - before.video.timestamp) / 1000;
+    if (bytes !== null && seconds > 0) return bytes * 8 / seconds;
+  }
+
   // `sending`: the computer's last send-rate message, if any.
   update(report, now, mode = null, sending = null) {
     const streams = [...report.values()].filter((s) => s.type === 'inbound-rtp' && s.kind === 'video');
     const incoming = streams.reduce((best, s) => !best || (s.lastPacketReceivedTimestamp ?? 0) > (best.lastPacketReceivedTimestamp ?? 0) ? s : best, null);
-    const pair = selectedPair(report, incoming?.transportId);
+    const { pair, transport } = selectedPath(report, incoming?.transportId);
+    this.transport = { pair: pair?.id, counters: [pair?.packetsReceived, pair?.responsesReceived, transport?.packetsReceived] };
     const path = describePath(pair, report.get(pair?.localCandidateId), report.get(pair?.remoteCandidateId));
     if (!pair) {
       this.samples = [];
@@ -93,7 +102,7 @@ export class ConnectionHistory {
       return { path, current: {}, previous: {}, mode };
     }
     const latest = this.samples.at(-1);
-    if (pair.id !== this.pairId || (latest && now - latest.at > WINDOW_MS)) this.samples = [];
+    if (pair.id !== this.pairId || (latest && now - latest.at > TIMING.window)) this.samples = [];
     this.pairId = pair.id;
 
     const video = mode && incoming?.framesDecoded > 0 ? incoming : null;
@@ -103,8 +112,8 @@ export class ConnectionHistory {
     }
     this.samples.push({ at: now, rtt: valid(pair.currentRoundTripTime) ? pair.currentRoundTripTime * 1000 : null, video, sending: video ? sending : null, mode, generation: this.generation });
 
-    const split = now - WINDOW_MS;
-    const start = split - WINDOW_MS;
+    const split = now - TIMING.window;
+    const start = split - TIMING.window;
     // Retain one older sample to tell when a complete comparison window is available.
     while (this.samples.length > 1 && this.samples[1].at <= start) this.samples.shift();
     const generation = video ? this.generation : null;
@@ -118,7 +127,8 @@ export class ConnectionHistory {
 }
 
 export class ConnectionStats {
-  constructor(getMode, publish) {
+  constructor(getMode, publish, timers = { now: Date.now, set: setTimeout, clear: clearTimeout }) {
+    this.timers = timers;
     this.getMode = getMode;
     this.publish = publish;
     this.watch = null;
@@ -131,20 +141,46 @@ export class ConnectionStats {
   start(pc) {
     if (!pc || pc === this.watch?.pc) return;
     this.stop();
-    if (pc !== this.pc) this.sending = null;
+    if (pc !== this.pc) {
+      this.sending = null;
+      this.history = new ConnectionHistory();
+    }
     this.pc = pc;
-    const watch = { pc, history: new ConnectionHistory(), timer: null };
+    const watch = { pc, history: this.history, timer: null };
     this.watch = watch;
     this.sample(watch);
   }
 
   async sample(watch) {
+    const started = this.timers.now();
     let report;
     try { report = await watch.pc.getStats(); } catch { report = new Map(); }
     // An outstanding getStats call may finish after a disconnect or ICE recovery.
     if (watch !== this.watch) return;
-    this.publish(watch.history.update(report, performance.now(), this.getMode(), this.sending));
-    if (watch === this.watch) watch.timer = setTimeout(() => this.sample(watch), SAMPLE_MS);
+    const now = this.timers.now();
+    const sample = watch.history.update(report, now, this.getMode(), this.sending);
+    this.publish(sample, { now, started, received: watch.history.received, transport: watch.history.transport,
+      estimate: this.sending?.estimate, unmet: sample.sending === 'congested' });
+    if (watch === this.watch) {
+      const check = watch.check;
+      watch.check = undefined;
+      this.schedule(watch, check === undefined ? TIMING.sample : Math.max(0, check - now));
+    }
+  }
+
+  schedule(watch, delay = TIMING.sample) {
+    this.timers.clear(watch.timer);
+    watch.timer = this.timers.set(() => {
+      watch.timer = null;
+      void this.sample(watch);
+    }, delay);
+  }
+
+  checkAfter(delay) {
+    const watch = this.watch;
+    if (!watch) return;
+    if (watch.timer != null) this.schedule(watch, delay);
+    else watch.check = this.timers.now() + delay;
   }
 
   report({ state, estimate }) {
@@ -152,7 +188,7 @@ export class ConnectionStats {
   }
 
   stop() {
-    clearTimeout(this.watch?.timer);
+    this.timers.clear(this.watch?.timer);
     this.watch = null;
   }
 }

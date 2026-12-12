@@ -1,4 +1,4 @@
-import { byId as $, h } from '../../../dom.js';
+import { byId as $, h } from '../../../core/dom.js';
 import { clampRatio, leaves, paneDivider, paneInDirection } from './layout.js';
 import { dragDivider } from '../../split-divider.js';
 import { playOnce } from './tabs.js';
@@ -32,6 +32,7 @@ export function paneLayout({ pane, change, zoom, empty }) {
     }
     resize(tree.ratio);
     dragDivider(seam, {
+      axis: tree.direction === 'right' ? 'x' : 'y',
       move(event) {
         const rect = root.getBoundingClientRect();
         const ratio = clampRatio(tree.direction === 'right' ? (event.clientX - rect.left) / rect.width : (event.clientY - rect.top) / rect.height);

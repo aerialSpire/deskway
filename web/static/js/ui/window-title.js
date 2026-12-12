@@ -1,6 +1,6 @@
-import { h, svg } from '../dom.js';
-import { CONTROLLER_MAC, orientation, tabStore } from '../env.js';
-import { t } from '../i18n.js';
+import { h } from '../core/dom.js';
+import { CONTROLLER_MAC, orientation, tabStore } from '../core/env.js';
+import { t } from '../core/i18n.js';
 import { ICONS } from './controls.js';
 
 export function captionLine() {
@@ -15,11 +15,6 @@ export function followCaptionFocus(root, signal) {
   window.addEventListener('focus', sync, { signal });
   window.addEventListener('blur', sync, { signal });
 }
-
-export const dragSpace = () => h('span', { class: 'caption-space', 'aria-hidden': 'true' });
-export const captionDivider = () => h('span', { class: 'caption-divider', 'aria-hidden': 'true' });
-
-export const windowTitle = (row, extra) => h('header', { class: extra }, row, captionLine());
 
 const windowLayouts = new Map();
 
@@ -44,12 +39,11 @@ export function windowLayout(root, key, { returning, change }) {
   };
 }
 
-export function labelLayoutSwitch(button, layout) {
+// What switching the layout looks like from `layout`: the way to the other one.
+export function layoutFace(layout) {
   const portrait = layout === 'landscape';
-  const label = t(portrait ? 'terminal.layout.switch.portrait' : 'terminal.layout.switch.landscape');
-  button.replaceChildren(svg(portrait ? ICONS.layoutPortrait : ICONS.layoutLandscape));
-  button.setAttribute('aria-label', label);
-  button.title = label;
+  return { label: t(portrait ? 'terminal.layout.switch.portrait' : 'terminal.layout.switch.landscape'),
+    icon: portrait ? ICONS.layoutPortrait : ICONS.layoutLandscape };
 }
 
 export const fold = (el, folded) => el?.toggleAttribute('data-no-room', folded);
@@ -72,11 +66,4 @@ export function fitRow(row, steps) {
     if (fits()) break;
     step(true);
   }
-}
-
-export function watchRows(rows, fit, signal) {
-  const resize = new ResizeObserver(fit);
-  for (const row of rows) resize.observe(row);
-  document.fonts?.addEventListener('loadingdone', fit, { signal });
-  signal.addEventListener('abort', () => resize.disconnect(), { once: true });
 }

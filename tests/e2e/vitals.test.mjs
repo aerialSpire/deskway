@@ -1,5 +1,5 @@
 // The live computer's status and usage layouts on the overview and detail pages.
-import { centre, click, keyboardOf, lit, sleep } from './harness.mjs';
+import { centre, click, keyboardOf, lit } from './harness.mjs';
 
 export const area = {
   name: 'vitals',
@@ -14,12 +14,8 @@ export const area = {
     }
     const actions = caps.includes('workspace') && !['view_only', 'no_user_session'].includes(computer.workspace_access);
     await a.until(`!!document.querySelector('.card .vitals .gauge')`, 'the computer reports vitals');
-    // The first sample can precede the first keepalive pong. Reopen the overview after
-    // the existing preview expires to see the next sample.
-    if (!await a.eval(`!!document.querySelector('.card .lat')`)) {
-      await sleep(31000);
-      await a.eval(`document.querySelector('.card-open').click(); document.querySelector('.title-back').click()`);
-      await a.until(`!!document.querySelector('.card .lat')`, 'the computer reports its measured round trip');
+    if (caps.includes('workspace') || caps.includes('desk')) {
+      await a.until(`!!document.querySelector('.card .lat')`, 'the workspace link reports its measured round trip');
     }
     const rightAligned = (where) => a.eval(`(() => {
       const status = document.querySelector(${lit(where)});
@@ -39,7 +35,7 @@ export const area = {
     await a.eval(`document.querySelector('.card-open').click()`);
     await a.until(`!!document.querySelector('.vitals-card')`, 'the computer page shows its vitals card');
     const redraw = `d.serverSays({ type: 'devices', devices: d.devices().map((x) => x.id === d.deviceId() && x.vitals
-      ? { ...x, vitals: { ...x.vitals, rtt: (x.vitals.rtt || 0) + 1 } } : x) })`;
+      ? { ...x, vitals: { ...x.vitals, cpu: x.vitals.cpu === 0 ? 1 : 0 } } : x) })`;
     // Five gauges fit at desktop width. The intermediate width used to leave a partial row.
     await a.v(`d.interceptSignals((m) => m.type === 'devices' ? { ...m, devices: m.devices.map((x) =>
       x.id === d.deviceId() && x.vitals ? { ...x, vitals: { ...x.vitals,
@@ -47,7 +43,7 @@ export const area = {
     await a.v(redraw);
     for (const [width, rows] of [[1280, 1], [750, 5], [390, 5]]) {
       await a.shot(`vitals-detail-${width}`, width, 1050);
-      h.check(`detail at ${width}px: version uses the right edge of the status line below the page head`, await rightAligned('.page-head + .computer-status .status'));
+      h.check(`detail at ${width}px: version uses the right edge of the status line below the title area`, await rightAligned('.heading + .computer-status .status'));
       h.check(`detail at ${width}px: five gauges use ${rows} row(s), then AI control and AI activity follow`, await a.eval(`(() => {
         const card = document.querySelector('.vitals-card');
         const ai = card.nextElementSibling;

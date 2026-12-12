@@ -19,7 +19,7 @@ use windows::Win32::Security::Authorization::{
 use windows::Win32::Security::{OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES};
 use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::System::IO::OVERLAPPED;
-use wire::file_manager::{FileVolume, PlaceKind, JS_MAX};
+use wire::file_manager::{FileVolume, PlaceKind, VolumeKind, JS_MAX};
 
 pub fn plain_path(path: &str) -> Cow<'_, str> {
     let Some(path) = path.strip_prefix(r"\\?\") else { return Cow::Borrowed(path); };
@@ -39,7 +39,25 @@ pub fn volume_info(path: &Path) -> io::Result<FileVolume> {
     let end = root.iter().position(|&unit| unit == 0).unwrap_or(root.len());
     let label = String::from_utf16_lossy(&root[..end]);
     let label = plain_path(&label);
-    Ok(FileVolume { label: label.trim_end_matches('\\').into(), free: Some(free.min(JS_MAX)), total: Some(total.min(JS_MAX)) })
+    // The volume's own label and file system, and where it is; GetDriveTypeW reads no media.
+    let (mut name, mut system) = ([0u16; 261], [0u16; 261]);
+    let named = unsafe { GetVolumeInformationW(PCWSTR(root.as_ptr()), Some(&mut name), None, None, None, Some(&mut system)) }.is_ok();
+    let text = |units: &[u16]| {
+        let end = units.iter().position(|&unit| unit == 0).unwrap_or(units.len());
+        Some(String::from_utf16_lossy(&units[..end])).filter(|text| named && !text.is_empty())
+    };
+    // DRIVE_REMOVABLE, DRIVE_REMOTE and DRIVE_CDROM (WinBase.h); unknown (0) and no root (1) say nothing.
+    let kind = match unsafe { GetDriveTypeW(PCWSTR(root.as_ptr())) } {
+        0 | 1 => None,
+        2 => Some(VolumeKind::Removable),
+        4 => Some(VolumeKind::Network),
+        5 => Some(VolumeKind::Optical),
+        _ => Some(VolumeKind::Local),
+    };
+    Ok(FileVolume {
+        label: label.trim_end_matches('\\').into(), free: Some(free.min(JS_MAX)), total: Some(total.min(JS_MAX)),
+        name: text(&name), system: text(&system), kind,
+    })
 }
 
 pub fn places() -> Vec<(PlaceKind, PathBuf)> {

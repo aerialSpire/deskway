@@ -176,18 +176,21 @@ test('library menus, dialogs and terminal controls own focus, dismissal and inpu
   await activate('#clipped');
   assert.ok(await page.eval('document.querySelector("#clipped").getAttribute("aria-describedby") === "clip-tip"'));
   await activate('#keyboard-menu');
-  await page.eval('document.querySelector(".submenu-trigger").focus()');
-  await key('ArrowRight', 39);
-  assert.ok(await page.eval('document.activeElement.matches(".menu-item:not(.submenu-trigger)")'));
-  await key('Escape', 27);
-  assert.ok(await page.eval('document.activeElement.matches(".submenu-trigger")'));
+  const menu = '#keyboard-menu + .menu:popover-open';
+  assert.deepEqual(await page.eval(`(() => {
+    const group = document.querySelector(${lit(menu + ' .menu-label')});
+    const choice = group.nextElementSibling;
+    return [group.textContent, choice.role, choice.ariaChecked, choice.querySelector('.menu-item-label').textContent];
+  })()`), ['New terminal', 'menuitemradio', 'false', 'Terminal']);
+  const choice = menu + ' .menu-label + .menu-item';
+  await page.eval(`document.querySelector(${lit(choice)}).focus()`);
+  await key('Enter', 13);
+  assert.equal(await page.eval('components.events.at(-1)'), 'group-choice');
+  assert.equal(await page.eval('document.querySelector("#keyboard-menu").ariaExpanded'), 'false');
+  await activate('#keyboard-menu');
+  await page.eval(`document.querySelector(${lit(choice)}).focus()`);
   await key('Escape', 27);
   assert.equal(await page.eval('document.querySelector("#keyboard-menu").ariaExpanded'), 'false');
-
-  await activate('.toolbar-tab');
-  assert.equal(await page.eval('components.floating.visible'), true);
-  await page.eval('components.floating.hide({ force: true })');
-  assert.equal(await page.eval('components.floating.visible'), false);
 
   const [x, y] = await point('#divider');
   await touch(page, 'touchStart', [[x, y]]);

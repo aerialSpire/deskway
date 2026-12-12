@@ -6,6 +6,61 @@ Notable changes to Deskway are recorded here. The format follows
 
 ## [Unreleased]
 
+- Desktop, Terminal and Files share one browser connection per computer. A desktop handoff
+  keeps the earlier browser's workspace connected. Leaving Desktop pauses capture and holds
+  the seat for 30 seconds.
+- Choose **Keep connected** or **Connect when used** per computer. The recent five stay
+  connected by default, and idle on-demand connections close after two minutes.
+- The Host admits up to sixteen browser workspaces and sends terminal-list changes after the
+  first full list.
+
+- The browser downloads compressed client files in parallel, opens the saved version offline,
+  and stages updates before offering **Update now**.
+- Choose a connection method per computer in Connection details, with the best received
+  bitrate for each method tried in the session.
+- Desktop and browser terminal sessions can recover stalled input over the existing connection.
+  Host SCTP retransmission timers are capped at 3 seconds.
+- The browser shows one connection status per computer, with latency measured from this device.
+  Links recover together after a network change or wake. During recovery, Terminal keeps its
+  screen and holds typed input, Desktop keeps a dimmed frame, and Files keeps its listing.
+  Printable terminal input that could not be acknowledged goes into Compose if the link is rebuilt.
+- Choosing a terminal opens it on this device. Input from its holder in the past ten seconds
+  prompts for confirmation. Displaced panes keep their last screen and offer **Continue here**.
+- Portrait keeps the four most recently used terminals attached. Reopening a terminal in either
+  layout shows its last screen while output loads.
+- Terminal, Desktop, Files and AI open in one workspace in the page of **My computers**, beside
+  four icons that stand in the same place on every page. The sidebar lists every computer with one
+  state and, under it, what the tool has there, and finds computers, terminals and recent folders.
+  The session page, its toolbar and panel, and the separate terminal window are gone.
+- Desktop shows the screens of all computers or one computer with its displays as tabs; its
+  controls are icons that fold into ⋯, and portrait puts the pointer mode, clipboard and keyboard
+  in a strip below the picture.
+- Files lists the drives of all computers with their name, kind, file system and free space, and
+  folders in columns that can be sorted, resized and chosen, including when a file was created. A
+  network drive that does not answer within a moment and a half is left out instead of holding up
+  the list. Files and folders dropped on a place in the sidebar are uploaded there.
+- AI lists programs to handle and at work, connected AI clients with **View desktop** and **Stop**,
+  the record of AI calls across computers by time, and the permissions. It replaces the AI section
+  of a computer's page and the portrait terminals' Activity page.
+- Paths a computer finds in a terminal's output become links with the mouse, to the file's preview or the folder
+  in the layer.
+- Files opens a terminal in a folder and types a path into the terminal in sight on that computer.
+- A finished upload and a file a program sends offer **Show in Files**, which opens it in the layer.
+- Any file pasted, dropped or picked into a terminal is uploaded and its path typed, not only pictures, also when
+  the terminal is worked with the mouse. The desktop sends a screenshot to the terminal in sight the same way.
+- Files dropped on a desktop go to the computer's Downloads through the Files upload, without the 25 MB limit.
+- A web link in a terminal opens where it belongs: an address only the computer reaches in its browser, with its
+  desktop then in the layer, the rest on this device; a modifier, the right button or a long touch asks. Open on
+  computer in Files and View desktop on an AI client show the desktop in the layer too.
+- A terminal's files open in a layer over the terminals instead of a panel beside them. The layer moves,
+  resizes, fills the workspace on a double click, remembers its size and goes to Files at its folder.
+- A desktop moves to a window of its own from its bar; the workspace keeps its place with **Go to it** and
+  **Move it back**.
+- **Settings** is one page in the workspace, from its gear or the account menu: General, Desktop, the terminal's
+  settings and the shortcuts. The Preferences page and the terminals' settings dialog are gone; the Host's Shell keeps
+  its dialog, built from the same rows.
+- Every computer card has one size, and list rows keep one height whatever their content.
+
 ## [0.2.0] - 2026-12-06
 
 ### Added
@@ -53,8 +108,7 @@ Notable changes to Deskway are recorded here. The format follows
 - Install Deskway Host as a Linux service on x86-64 or ARM64 for AI commands, files and
   tunnels, and stop AI control locally with `deskway-host stop-ai`.
 - AI applications on Linux x64 and ARM64 can connect to Deskway computers with `deskway`.
-- Connection details show the route, relays, send state, jitter and bandwidth estimate. Choose
-  **Use the relay** or **Measure bandwidth again** when available.
+- Connection details show the route, relays, send state, jitter and bandwidth estimate.
 - Admins can check whether their browser can pass traffic through each relay over UDP, TCP,
   and TLS where available.
 - Self-hosted servers can add regional relay nodes from **Relays** in the admin menu with a

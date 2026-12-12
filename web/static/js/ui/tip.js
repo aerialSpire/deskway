@@ -1,5 +1,5 @@
-// Floating tips: placement beside an anchor, and the full text of clipped one-line text.
-import { h } from '../dom.js';
+// Floating tips: placement beside an anchor, the name of an icon (`data-tip`), and the full text of clipped one-line text.
+import { h } from '../core/dom.js';
 
 export function placeTip(text, tip, viewport, side = 'below') {
   const x = viewport?.offsetLeft ?? 0;
@@ -14,12 +14,27 @@ export function placeTip(text, tip, viewport, side = 'below') {
   const bottom = y + height;
   const lastTop = bottom - size.height;
   const beside = side === 'right';
-  const left = beside ? (anchor.right + size.width <= right ? anchor.right : anchor.left - size.width) : anchor.left;
+  const left = beside ? (anchor.right + size.width <= right ? anchor.right : anchor.left - size.width)
+    : side === 'centre' ? anchor.left + (anchor.width - size.width) / 2 : anchor.left;
   const top = beside ? anchor.top : (anchor.bottom <= lastTop ? anchor.bottom : anchor.top - size.height);
   tip.style.left = `${Math.max(x, Math.min(left, right - size.width))}px`;
   tip.style.top = `${Math.max(y, Math.min(top, lastTop))}px`;
   tip.style.visibility = anchor.bottom <= y || anchor.top >= bottom || anchor.right <= x || anchor.left >= right
     ? 'hidden' : '';
+}
+
+// A short line a press pins beside what was pressed (a signal's round trip): gone at the next press anywhere, or after a
+// few seconds.
+let pressed, pressedTimer;
+export function pressTip(anchor, text) {
+  pressed ??= document.body.appendChild(h('span', { class: 'tip-surface text-tip', role: 'status', hidden: true }));
+  const hide = () => { clearTimeout(pressedTimer); pressed.hidden = true; };
+  pressed.textContent = text;
+  pressed.hidden = false;
+  placeTip(anchor, pressed, window.visualViewport, 'below');
+  clearTimeout(pressedTimer);
+  pressedTimer = setTimeout(hide, 3000);
+  document.addEventListener('pointerdown', hide, { capture: true, once: true });
 }
 
 // Text that ends in an ellipsis shows its full text in a tip: while the mouse rests on it or the
@@ -42,7 +57,7 @@ export function installClipTips(scope = '*') {
     if (anchor?.isConnected) return;
     const key = anchor?.dataset.tipKey;
     const next = key && document.querySelector(`[data-tip-key="${CSS.escape(key)}"]`);
-    if (next && clipped(next)) show(next, pinned);
+    if (next && (next.dataset.tip || clipped(next))) show(next, pinned);
     else close();
   });
 
@@ -53,20 +68,22 @@ export function installClipTips(scope = '*') {
   // The clipped text at or around an element: itself, an ancestor, or for a focused control the
   // first clipped text inside it.
   function textAt(el, inside = false) {
-    for (let node = el; node instanceof Element; node = node.parentElement) if (clipped(node)) return node;
+    for (let node = el; node instanceof Element; node = node.parentElement) if (node.dataset.tip || clipped(node)) return node;
     return inside ? [...el.querySelectorAll('*')].find(clipped) : undefined;
   }
   function position() {
-    if (anchor) placeTip(anchor, tip, viewport);
+    if (anchor) placeTip(anchor, tip, viewport, anchor.dataset.tip ? 'centre' : undefined);
   }
   function show(text, pin) {
     if (anchor !== text) {
       anchor?.removeAttribute('aria-describedby');
       anchor = text;
-      anchor.setAttribute('aria-describedby', tip.id);
+      // A name is already the control's label.
+      if (!anchor.dataset.tip) anchor.setAttribute('aria-describedby', tip.id);
     }
     pinned = pin;
-    tip.textContent = text.textContent;
+    tip.textContent = text.dataset.tip ?? text.textContent;
+    tip.toggleAttribute('data-name', !!text.dataset.tip);
     tip.hidden = false;
     position();
     watch.observe(document.body, { childList: true, subtree: true });
@@ -93,7 +110,7 @@ export function installClipTips(scope = '*') {
     else if (!pinned && !owns(event.target)) close();
   }, { capture: true, passive: true });
   document.addEventListener('pointerdown', (event) => {
-    if (!owns(event.target)) close();
+    if (!owns(event.target) || anchor?.dataset.tip) close();
   }, { capture: true });
   document.addEventListener('click', (event) => {
     const text = textAt(event.target);

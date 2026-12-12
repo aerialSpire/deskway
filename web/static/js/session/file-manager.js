@@ -1,4 +1,4 @@
-import { CHANNEL, FILE_MANAGER_MAX_BYTES, validate } from '../proto.js';
+import { CHANNEL, FILE_MANAGER_MAX_BYTES, validate } from '../core/proto.js';
 
 const DEADLINE = 35_000;
 

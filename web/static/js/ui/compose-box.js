@@ -1,7 +1,7 @@
-import { h, svg } from '../dom.js';
+import { h, svg } from '../core/dom.js';
 import { ICONS } from './controls.js';
-import { store } from '../env.js';
-import { t } from '../i18n.js';
+import { store } from '../core/env.js';
+import { t } from '../core/i18n.js';
 
 const drafts = new Map();
 
@@ -102,6 +102,16 @@ export class ComposeBox {
     this.save();
   }
 
+  appendDraft(id, text) {
+    if (id === undefined) return;
+    const draft = (this.drafts.get(id) ?? '') + text;
+    this.drafts.set(id, draft);
+    if (this.opened && this.id === id) {
+      this.input.value = draft;
+      this.updateButtons();
+    }
+  }
+
   send(action) {
     const id = this.id;
     const text = this.input.value;
@@ -117,7 +127,16 @@ export class ComposeBox {
     this.updateButtons();
     receipt.then((ok) => {
       this.pending.delete(id);
-      if (ok) this.clearSentDraft(id, text);
+      if (ok?.recovered !== undefined) {
+        const draft = this.drafts.get(id);
+        if (draft?.startsWith(text)) {
+          const next = ok.recovered + draft.slice(text.length);
+          if (next) this.drafts.set(id, next);
+          else this.drafts.delete(id);
+          if (this.id === id) this.input.value = next;
+        }
+        if (this.id === id) this.updateButtons();
+      } else if (ok) this.clearSentDraft(id, text);
       else if (this.id === id) this.updateButtons();
     });
   }

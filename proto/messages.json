@@ -1,6 +1,6 @@
 {
   "notes": [
-    "The single definition of every Deskway message. Go (internal/proto), Rust (crates/wire) and JS (web/static/js/proto.js) are checked against it by contract tests. docs/protocol.md is the readable version.",
+    "The single definition of every Deskway message. Go (internal/proto), Rust (crates/wire) and JS (web/static/js/core/proto.js) are checked against it by contract tests. docs/protocol.md is the readable version.",
     "version.json defines the current protocol version. Every peer speaks exactly that version: there is no compatibility with another (docs/protocol.md, Versions and capabilities).",
     "Field types: string, integer, number, boolean, object, array (with items), map (object with arbitrary keys, with values), any, or the name of an entry in types. enum restricts a string.",
     "status: current = on the wire today (possibly with new fields, which carry their own status); new = introduced in the version named by since.",
@@ -8,8 +8,8 @@
   ],
   "constants": {
     "clipboard_inline_bytes": { "value": 49152, "meaning": "clipboard text and HTML up to this many bytes travel inline in cb and cbdata; larger data goes on the file channel" },
-    "latency_bars_ms": { "value": [30, 80, 150], "meaning": "signaling round trips below each bound show 4, 3 and 2 of 4 bars; slower ones show 1" },
-    "max_workspaces": { "value": 8, "meaning": "data-only browser sessions a host admits at once, connecting ones included; the server ignores a status naming more" },
+    "latency_bars_ms": { "value": [100, 180, 260], "meaning": "round trips below each bound show 4, 3 and 2 of 4 bars; slower ones show 1: all four below 100 ms, one fewer for every 80 ms more" },
+    "max_workspaces": { "value": 16, "meaning": "browser sessions a host admits at once, connecting ones included; the server ignores a status naming more" },
     "max_ai_sessions": { "value": 8, "meaning": "AI device sessions a host admits at once, connecting ones included; the server ignores a status naming more" }
   },
   "capabilities": [
@@ -19,7 +19,7 @@
     { "name": "workspace", "who": "host", "meaning": "The host offers the browser workspace as the signed-in user: terminals and files. With desk, terminals can be handed between the browser and the computer." },
     { "name": "shells", "who": "host and browser", "meaning": "Advertised only in live control hellos. Both peers must advertise it for interactive shell settings and shell names on terminal rows." },
     { "name": "replay-gzip", "who": "host and browser", "meaning": "Advertised only in live control hellos. Both peers must advertise it for optional gzip compression of terminal replay." },
-    { "name": "vitals", "who": "host", "meaning": "The host reports load and signaling latency when requested in thumbs." },
+    { "name": "vitals", "who": "host", "meaning": "The host reports load when requested in thumbs." },
     { "name": "reprobe", "who": "host", "meaning": "The host can start its bandwidth estimate afresh on request." }
   ],
   "types": {
@@ -101,12 +101,11 @@
       }
     },
     "Vitals": {
-      "meaning": "Load and the latest host-to-server signaling round trip.",
+      "meaning": "The computer’s load.",
       "fields": {
         "cpu": { "type": "number", "optional": false, "meaning": "CPU load in percent, rounded to one decimal place" },
         "memory": { "type": "Usage", "optional": false, "meaning": "memory usage" },
-        "disks": { "type": "array", "items": "DiskUsage", "optional": false, "meaning": "fixed local disks" },
-        "rtt": { "type": "integer", "optional": true, "meaning": "keepalive round trip in milliseconds, absent before the first measurement" }
+        "disks": { "type": "array", "items": "DiskUsage", "optional": false, "meaning": "fixed local disks" }
       }
     },
     "AiView": {
@@ -209,7 +208,10 @@
       "fields": {
         "label": {"type": "string", "optional": false},
         "free": {"type": "integer", "optional": true},
-        "total": {"type": "integer", "optional": true}
+        "total": {"type": "integer", "optional": true},
+        "name": {"type": "string", "optional": true, "since": 17, "meaning": "The volume's own label, such as Data; absent when it has none or did not answer in time."},
+        "system": {"type": "string", "optional": true, "since": 17, "meaning": "The file system, such as NTFS or apfs."},
+        "kind": {"type": "string", "optional": true, "since": 17, "enum": ["local", "removable", "network", "optical"], "meaning": "Where the volume is: a fixed disk, removable media, a network share or an optical drive."}
       }
     },
     "FilePlace": {
@@ -247,6 +249,7 @@
         "kind": {"type": "string", "optional": false, "meaning": "Entry type without following links.", "enum": ["folder", "file", "link", "special"]},
         "size": {"type": "integer", "optional": false, "meaning": "Size in bytes."},
         "modified": {"type": "integer", "optional": true, "meaning": "Modification time in Unix seconds."},
+        "created": {"type": "integer", "optional": true, "since": 17, "meaning": "Creation time in Unix seconds, where the file system keeps one."},
         "attributes": {"type": "array", "optional": true, "items": "string", "meaning": "File attributes as labels: read_only, hidden and system."},
         "mode": {"type": "integer", "optional": true, "meaning": "The permission and special mode bits."},
         "owner": {"type": "string", "optional": true, "meaning": "Owner name, or numeric user ID if unresolved."},
@@ -295,8 +298,7 @@
         "notice": { "type": "TerminalNotice", "optional": true },
         "last_output": { "type": "integer", "optional": true, "meaning": "Unix seconds of the most recent PTY output, authenticated control and local status only" },
         "bell": { "type": "boolean", "optional": true, "meaning": "a bell has rung since attachment, authenticated control and local status only" },
-        "closable": { "type": "boolean", "optional": true, "meaning": "whether this browser session may end the terminal, authenticated browser control only" },
-        "holder_rev": { "type": "integer", "optional": true, "meaning": "current attachment or reservation revision, authenticated browser control only" }
+        "closable": { "type": "boolean", "optional": true, "meaning": "whether this browser session may end the terminal, authenticated browser control only" }
       }
     },
     "TerminalGroupOp": {
@@ -523,10 +525,6 @@
             "device": { "type": "string", "optional": false, "meaning": "device id" },
             "epoch": { "type": "integer", "optional": false, "meaning": "the negotiation's number: 0 for the offer" },
             "sdp": { "type": "string", "optional": false, "meaning": "SDP offer" },
-            "mode": { "type": "string", "enum": ["unified"], "optional": true, "meaning": "One desktop and workspace connection, covered by the v4 proof." },
-            "view": { "type": "View", "optional": true, "meaning": "the viewer constraints now, so the host starts the picture at that size while the connection is set up (not signed: the view on the control channel confirms it); absent: an AI client's offer" },
-            "display": { "type": "string", "optional": true, "status": "current", "since": 4, "meaning": "id of the display to start on" },
-            "force": { "type": "boolean", "optional": true, "meaning": "take over a running session (signed)" },
             "auth": { "type": "OfferAuth", "optional": true, "meaning": "absent when this browser has no key; the host decides" }
           }
         },
@@ -587,10 +585,9 @@
           "fields": {
             "session": { "type": "string", "optional": false, "meaning": "session id" },
             "host_ended": { "type": "boolean", "optional": true, "meaning": "the computer explicitly ended this session" },
-            "reason": { "type": "string", "enum": ["left", "taken", "ended", "busy", "failed", "gone", "offline", "auth", "sync_pending", "forbidden", "permissions", "no_desktop", "no_terminal", "locked", "no_user_session", "panel_unavailable", "user_changed", "view_only", "denied", "full", "ai_off", "idle", "remote_off"], "optional": false, "meaning": "why: the one reason list, shared with the control channel's end" },
+            "reason": { "type": "string", "enum": ["left", "taken", "ended", "failed", "gone", "offline", "auth", "sync_pending", "forbidden", "permissions", "no_desktop", "no_terminal", "locked", "no_user_session", "panel_unavailable", "user_changed", "view_only", "denied", "full", "ai_off", "idle", "remote_off"], "optional": false, "meaning": "why: the one reason list, shared with the control channel's end" },
             "by": { "type": "string", "optional": true, "meaning": "taken: the taker's device name" },
-            "same": { "type": "boolean", "optional": true, "meaning": "taken: the taker is this same device (another page of this browser)" },
-            "controller": { "type": "Controller", "optional": true, "meaning": "busy: who holds the computer, as for the device list" }
+            "same": { "type": "boolean", "optional": true, "meaning": "taken: the taker is this same device (another page of this browser)" }
           }
         }
       ]
@@ -617,7 +614,7 @@
             "displays": { "type": "array", "items": "Display", "optional": false, "meaning": "attached displays" },
             "holder": { "type": "Holder", "optional": true, "meaning": "the session holding the computer, established or still connecting; absent: nobody" },
             "ai_sessions": { "type": "array", "items": "Holder", "optional": false, "status": "new", "since": 16, "meaning": "AI sessions admitted alongside the desk holder" },
-            "workspaces": { "type": "array", "items": "Holder", "optional": true, "status": "current", "since": 14, "meaning": "the admitted data-only browser sessions, at most max_workspaces; absent: none" },
+            "workspaces": { "type": "array", "items": "Holder", "optional": true, "status": "current", "since": 14, "meaning": "the admitted browser sessions, at most max_workspaces; absent: none" },
             "ai_state": { "type": "string", "enum": ["off", "on", "stopped"], "optional": true, "status": "current", "since": 4, "meaning": "what AI clients may do here now; absent: a host before version 4" },
             "ai_resume": { "type": "string", "optional": true, "status": "current", "since": 7, "meaning": "base64url nonce of the newest local AI Stop; an enable counts only when signed with it" },
             "workspace_access": { "type": "string", "enum": ["locked", "no_user_session", "view_only"], "optional": true, "status": "current", "since": 4, "meaning": "why Terminal and Files are unavailable" },
@@ -629,7 +626,7 @@
           "meaning": "Someone is looking: capture one preview of each display.",
           "fields": {
             "on": { "type": "boolean", "optional": false, "meaning": "capture (false: stop)" },
-            "vitals": { "type": "boolean", "optional": true, "since": 5, "meaning": "sample load and report latency; sent only to hosts with the vitals capability" }
+            "vitals": { "type": "boolean", "optional": true, "since": 5, "meaning": "sample load; sent only to hosts with the vitals capability" }
           }
         },
         {
@@ -642,12 +639,11 @@
         },
         {
           "type": "vitals", "status": "current", "since": 5, "directions": ["host->server"],
-          "meaning": "A requested sample of the computer's load and latest signaling round trip.",
+          "meaning": "A requested sample of the computer's load.",
           "fields": {
             "cpu": { "type": "number", "optional": false, "meaning": "CPU load in percent, rounded to one decimal place" },
             "memory": { "type": "Usage", "optional": false, "meaning": "memory usage" },
-            "disks": { "type": "array", "items": "DiskUsage", "optional": false, "meaning": "fixed local disks" },
-            "rtt": { "type": "integer", "optional": true, "meaning": "keepalive round trip in milliseconds, absent before the first measurement" }
+            "disks": { "type": "array", "items": "DiskUsage", "optional": false, "meaning": "fixed local disks" }
           }
         },
         {
@@ -756,11 +752,7 @@
             "session": { "type": "string", "optional": false, "meaning": "session id" },
             "epoch": { "type": "integer", "optional": false, "meaning": "0: the offer" },
             "sdp": { "type": "string", "optional": false, "meaning": "SDP offer" },
-            "mode": { "type": "string", "enum": ["unified"], "optional": true, "meaning": "One desktop and workspace connection, covered by the v4 proof." },
             "ice": { "type": "array", "items": "ICEServer", "optional": false, "meaning": "the session's STUN and TURN servers, as the browser received them; an empty list: none" },
-            "view": { "type": "View", "optional": true, "meaning": "the browser's viewer constraints, as it sent them; absent: an AI client's offer" },
-            "display": { "type": "string", "optional": true, "status": "current", "since": 4, "meaning": "the initial display id, as the browser sent it; absent or unknown: the primary display" },
-            "force": { "type": "boolean", "optional": true, "meaning": "take over a running session" },
             "user": { "type": "string", "optional": false, "meaning": "the browser's account id (never its sign-in name), from its login" },
             "login_id": { "type": "string", "optional": false, "meaning": "authenticated login id" },
             "from": { "type": "string", "optional": true, "meaning": "label of the login" },
@@ -801,16 +793,15 @@
           "meaning": "An end or refusal through the server: before the control channel opened, while it cannot carry it (recovering).",
           "fields": {
             "session": { "type": "string", "optional": false, "meaning": "session id" },
-            "reason": { "type": "string", "enum": ["left", "taken", "ended", "busy", "failed", "gone", "offline", "auth", "sync_pending", "forbidden", "permissions", "no_desktop", "no_terminal", "locked", "no_user_session", "panel_unavailable", "user_changed", "view_only", "denied", "full", "ai_off", "idle", "remote_off"], "optional": false, "meaning": "why: the one reason list, shared with the control channel's end" },
+            "reason": { "type": "string", "enum": ["left", "taken", "ended", "failed", "gone", "offline", "auth", "sync_pending", "forbidden", "permissions", "no_desktop", "no_terminal", "locked", "no_user_session", "panel_unavailable", "user_changed", "view_only", "denied", "full", "ai_off", "idle", "remote_off"], "optional": false, "meaning": "why: the one reason list, shared with the control channel's end" },
             "by": { "type": "string", "optional": true, "meaning": "taken: the taker's device name" },
-            "same": { "type": "boolean", "optional": true, "meaning": "taken: the taker is the same device" },
-            "holder": { "type": "Holder", "optional": true, "meaning": "busy: the session holding the computer" }
+            "same": { "type": "boolean", "optional": true, "meaning": "taken: the taker is the same device" }
           }
         }
       ]
     },
     "control": {
-      "transport": "Reliable, ordered WebRTC data channel input for the picture or control for the data-only browser session; JSON text",
+      "transport": "Reliable, ordered WebRTC data channel control; JSON text",
       "discriminator": "t",
       "messages": [
         {
@@ -825,7 +816,7 @@
           "type": "end", "status": "current", "since": 1, "directions": ["browser->host", "host->browser"],
           "meaning": "Ends the session, both ways. A closed control channel ends it too.",
           "fields": {
-            "reason": { "type": "string", "enum": ["left", "taken", "ended", "busy", "failed", "gone", "offline", "auth", "sync_pending", "forbidden", "permissions", "no_desktop", "no_terminal", "locked", "no_user_session", "panel_unavailable", "user_changed", "view_only", "denied", "full", "ai_off", "idle", "remote_off"], "optional": false, "meaning": "why: the one reason list, shared with bye (left: the browser left; taken: another session took over; ended: ended at the computer; sync_pending: the computer is synchronizing its keys; failed: could not be established or recovered in time; ai_off: AI clients may not control this computer now, never allowed or stopped there; no_desktop: this host has no desktop; no_terminal: this host offers no terminal; idle: no AI tool call awaiting a reply and no tool call, reply or tunnel traffic for 10 minutes; remote_off: remote access is off at this computer)" },
+            "reason": { "type": "string", "enum": ["left", "taken", "ended", "failed", "gone", "offline", "auth", "sync_pending", "forbidden", "permissions", "no_desktop", "no_terminal", "locked", "no_user_session", "panel_unavailable", "user_changed", "view_only", "denied", "full", "ai_off", "idle", "remote_off"], "optional": false, "meaning": "why: the one reason list, shared with bye (left: the browser left; taken: another session took over; ended: ended at the computer; sync_pending: the computer is synchronizing its keys; failed: could not be established or recovered in time; ai_off: AI clients may not control this computer now, never allowed or stopped there; no_desktop: this host has no desktop; no_terminal: this host offers no terminal; idle: no AI tool call awaiting a reply and no tool call, reply or tunnel traffic for 10 minutes; remote_off: remote access is off at this computer)" },
             "by": { "type": "string", "optional": true, "meaning": "taken: the taker's device name" },
             "same": { "type": "boolean", "optional": true, "meaning": "taken: the taker is this same device (another page of this browser)" }
           }
@@ -937,7 +928,7 @@
         },
         {
           "type": "workspace-access", "since": 10, "directions": ["host->browser"],
-          "meaning": "The unified session's initial workspace access and any later change. An absent reason means ready.",
+          "meaning": "The browser session's initial workspace access and any later change. An absent reason means ready.",
           "fields": {
             "reason": {"type": "string", "enum": ["locked", "no_user_session", "view_only"], "optional": true},
             "account": {"type": "string", "optional": true, "meaning": "Console account eligible for password verification"}
@@ -945,7 +936,7 @@
         },
         {
           "type": "workspace-unlock", "since": 10, "directions": ["browser->host"],
-          "meaning": "Verify the current console account password on the authenticated unified control channel.",
+          "meaning": "Verify the current console account password on the authenticated control channel.",
           "fields": { "password": {"type": "string", "optional": false} }
         },
         {
@@ -958,22 +949,57 @@
           }
         },
         {
-          "type": "desktop-video", "status": "new", "since": 5, "directions": ["browser->host"],
-          "meaning": "Start or suspend desktop capture in a unified session.",
-          "fields": { "seq": { "type": "integer", "optional": false }, "show": { "type": "boolean", "optional": false } }
+          "type": "desk-open",
+          "status": "current",
+          "since": 17,
+          "directions": ["browser->host"],
+          "meaning": "Request the desktop seat and start or resume capture.",
+          "fields": {"display": {"type": "string", "optional": true}, "view": {"type": "View", "optional": false}, "force": {"type": "boolean", "optional": true}}
         },
         {
-          "type": "desktop-video-state", "status": "new", "since": 5, "directions": ["host->browser"],
-          "meaning": "Capture status for the corresponding request.",
-          "fields": { "seq": { "type": "integer", "optional": false }, "state": { "type": "string", "enum": ["paused", "starting", "ready", "no-display"], "optional": false } }
+          "type": "desk-close",
+          "status": "current",
+          "since": 17,
+          "directions": ["browser->host"],
+          "meaning": "Pause capture and retain the desktop seat for 30 seconds.",
+          "fields": {}
+        },
+        {
+          "type": "desk-opened",
+          "status": "current",
+          "since": 17,
+          "directions": ["host->browser"],
+          "meaning": "The desktop seat is granted. Capture reports readiness separately.",
+          "fields": {}
+        },
+        {
+          "type": "desk-closed",
+          "status": "current",
+          "since": 17,
+          "directions": ["host->browser"],
+          "meaning": "Capture stopped. The held reason reserves the seat until it expires.",
+          "fields": {"reason": {"type": "string", "optional": false, "enum": ["held", "left", "taken", "ended"]}, "by": {"type": "string", "optional": true}}
+        },
+        {
+          "type": "desk-refused",
+          "status": "current",
+          "since": 17,
+          "directions": ["host->browser"],
+          "meaning": "The desktop seat could not be granted. Active names the current holder.",
+          "fields": {"why": {"type": "string", "optional": false, "enum": ["active", "no_desktop", "permissions", "no_user_session"]}, "holder": {"type": "Holder", "optional": true}}
         },
         {
           "type": "send-rate", "status": "new", "since": 8, "directions": ["host->browser"],
           "meaning": "How this computer sends the picture, at most once a second while it is shown and when it changes.",
           "fields": {
             "state": { "type": "string", "enum": ["ok", "congested"], "optional": false, "meaning": "congested: what was sent is waiting to go out, and encoding waits for it" },
-            "estimate": { "type": "integer", "optional": false, "meaning": "the bandwidth the computer estimates it can send at, in bits per second" }
+            "estimate": { "type": "integer", "optional": false, "meaning": "the trusted send rate in bits per second" }
           }
+        },
+        {
+          "type": "rate-strategy", "status": "new", "since": 17, "directions": ["browser->host"],
+          "meaning": "Changes the sending strategy on this session.",
+          "fields": { "strategy": { "type": "string", "enum": ["standard", "steady", "loss"], "optional": false } }
         },
         {
           "type": "reprobe", "status": "new", "since": 9, "directions": ["browser->host"],
@@ -1023,13 +1049,15 @@
         },
         {
           "type": "terminal-list", "status": "new", "since": 5, "directions": ["host->browser"],
-          "meaning": "An authenticated batch of one terminal status revision. Apply after its last batch.",
+          "meaning": "The first revision contains the full list. Later revisions contain added or changed rows, removed IDs, and replacement order or groups when changed. Concatenate each field across frames and apply when more is false.",
           "fields": {
             "epoch": { "type": "string", "optional": false },
             "rev": { "type": "integer", "optional": false },
             "more": { "type": "boolean", "optional": false },
             "terminals": { "type": "array", "items": "TerminalPresentation", "optional": false },
-            "groups": { "type": "array", "items": "TerminalGroup", "optional": false }
+            "removed": { "type": "array", "items": "integer", "optional": true },
+            "order": { "type": "array", "items": "integer", "optional": true },
+            "groups": { "type": "array", "items": "TerminalGroup", "optional": true }
           }
         },
         {
@@ -1581,7 +1609,7 @@
       "replay_history_bytes": 1048576,
       "replay_max_bytes": 1052672,
       "messages": [
-        {"type": "open", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Use id to return to a terminal or new: true to start one. Sending neither or both, take without id, holder_rev without take: true, or group without new: true is a protocol error.", "fields": {"rows": {"type": "integer", "optional": false, "meaning": "rows (1–65535)"}, "cols": {"type": "integer", "optional": false, "meaning": "columns (1–65535)"}, "id": {"type": "integer", "optional": true, "since": 5, "meaning": "return to this terminal"}, "new": {"type": "boolean", "optional": true, "since": 5, "meaning": "true starts a new terminal"}, "take": {"type": "boolean", "optional": true, "since": 5, "meaning": "true with id takes the terminal from its holder. Taking over requires workspace and also desk when handing a terminal to or from a pane at the computer"}, "holder_rev": {"type": "integer", "optional": true, "since": 10, "meaning": "for take: true, require the holder revision from the terminal list or the released attachment revision when reopening for earlier replay"}, "group": {"type": "string", "optional": true, "since": 11, "meaning": "with new: true, resolve this group and its start directory on the host"}, "replay_limit": {"type": "integer", "optional": true, "since": 11, "meaning": "maximum retained history bytes for this attachment, between 1 and replay_history_bytes, before the terminal state prefix and compression"}}},
+        {"type": "open", "status": "current", "since": 4, "directions": ["browser->host", "panel->host"], "meaning": "Use id to return to a terminal or new: true to start one. Sending neither or both, take without id, force or holder_rev without take: true, force with holder_rev, group or dir without new: true, or both, is a protocol error.", "fields": {"rows": {"type": "integer", "optional": false, "meaning": "rows (1–65535)"}, "cols": {"type": "integer", "optional": false, "meaning": "columns (1–65535)"}, "id": {"type": "integer", "optional": true, "since": 5, "meaning": "return to this terminal"}, "new": {"type": "boolean", "optional": true, "since": 5, "meaning": "true starts a new terminal"}, "take": {"type": "boolean", "optional": true, "since": 5, "meaning": "true with id requests the terminal when a person chooses it"}, "force": {"type": "boolean", "optional": true, "since": 17, "meaning": "with take: true, accept the handoff after typing was reported"}, "holder_rev": {"type": "integer", "optional": true, "since": 10, "meaning": "with take: true, reopen an explicitly released attachment for earlier replay on the same session"}, "group": {"type": "string", "optional": true, "since": 11, "meaning": "with new: true, resolve this group and its start directory on the host"}, "dir": {"type": "string", "optional": true, "since": 17, "meaning": "with new: true, the absolute folder the new terminal starts in"}, "replay_limit": {"type": "integer", "optional": true, "since": 11, "meaning": "maximum retained history bytes for this attachment, between 1 and replay_history_bytes, before the terminal state prefix and compression"}}},
         {"type": "opened", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "The terminal is attached. Follows open and precedes output. The replay limit for both wire and decoded bytes is replay_max_bytes, which allows 4096 bytes for restored terminal state in addition to replay_history_bytes.", "fields": {"id": {"type": "integer", "optional": true, "since": 5, "meaning": "the attached terminal ID"}, "number": {"type": "integer", "optional": false, "since": 16, "meaning": "the attached terminal display number"}, "replay": {"type": "integer", "optional": true, "meaning": "wire bytes of replay before live output; present when returning to a shell"}, "encoding": {"type": "string", "enum": ["gzip"], "optional": true, "meaning": "encoding of the replay when both peers advertised replay-gzip and compression reduced its size"}, "truncated": {"type": "boolean", "optional": true, "since": 11, "meaning": "true when the requested replay limit omitted earlier retained history"}, "holder_rev": {"type": "integer", "optional": true, "since": 15, "meaning": "the attachment revision when truncated; explicit release advances it once before reopening for earlier output"}}},
         {"type": "resize", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Changes the shell's terminal size.", "fields": {"rows": {"type": "integer", "optional": false, "meaning": "rows (1–65535)"}, "cols": {"type": "integer", "optional": false, "meaning": "columns (1–65535)"}}},
         {"type": "ack", "status": "current", "since": 4, "directions": ["browser->host", "host->browser"], "meaning": "Returns wire credit after input is written to the PTY, output is processed by the emulator, or output enters the bounded copy-mode queue. During gzip replay each frame earns credit after its decoded output is processed, and the last frame also waits for the decoder to finish.", "fields": {"bytes": {"type": "integer", "optional": false, "meaning": "newly consumed wire bytes, between 1 and the remaining unacknowledged byte count"}}},
@@ -1591,7 +1619,7 @@
         {"type": "closed", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "The shell and jobs were closed by terminate or end-terminal on the attached browser session.", "fields": {}},
         {"type": "detached", "status": "current", "since": 5, "directions": ["host->browser"], "meaning": "The terminal was taken over. Only the attachment ends.", "fields": {"reason": {"type": "string", "enum": ["taken"], "optional": false}}},
         {"type": "exit", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "The shell ended. All output precedes this message.", "fields": {"code": {"type": "integer", "optional": false, "meaning": "process exit code, or negative signal number"}}},
-        {"type": "error", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "A terminal operation failed or the attachment was taken over by the computer.", "fields": {"why": {"type": "string", "enum": ["open", "start", "close", "io", "protocol"], "optional": false, "meaning": "open: the requested terminal was unavailable, for example it ended or was attached elsewhere; start: a system error prevented starting the shell or opening its PTY; close: could not end the shell and its jobs, attachment stays open; io: PTY I/O failed, or the computer took the terminal on a host without desk; protocol: invalid terminal message"}}}
+        {"type": "error", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "A terminal operation failed or the attachment was taken over by the computer.", "fields": {"why": {"type": "string", "enum": ["open", "typing", "start", "close", "io", "protocol"], "optional": false, "meaning": "open: the requested terminal was unavailable, for example it ended or was attached elsewhere; typing: the holder sent input within the last ten seconds; start: a system error prevented starting the shell or opening its PTY; close: could not end the shell and its jobs, attachment stays open; io: PTY I/O failed, or the computer took the terminal on a host without desk; protocol: invalid terminal message"}, "holder": {"type": "string", "optional": true, "since": 17, "meaning": "device name when the reason is typing"}}}
       ]
     },
     "terminal-pane": {
@@ -1602,7 +1630,6 @@
         {"type":"bound","status":"new","since":5,"directions":["host->panel"],"meaning":"Confirms the pane's terminal ID and display number and may include its shell display name.","fields":{"id":{"type":"integer","optional":false},"number":{"type":"integer","optional":false,"since":16},"shell":{"type":"string","optional":true}}},
         {"type":"send-unavailable","status":"current","since":11,"directions":["host->panel"],"fields":{}},
         {"type":"attach-ready","status":"new","since":5,"directions":["host->panel"],"meaning":"The bound pane can open a fresh attachment.","fields":{"id":{"type":"integer","optional":false}}},
-        {"type":"take-pane","status":"new","since":5,"directions":["panel->host"],"meaning":"A confirmed takeover against the revision in the pane status.","fields":{"id":{"type":"integer","optional":false},"holder_rev":{"type":"integer","optional":false},"rows":{"type":"integer","optional":false},"cols":{"type":"integer","optional":false}}},
         {"type":"rename","status":"new","since":9,"directions":["panel->host"],"meaning":"Names the bound terminal for its lifetime. An empty name restores the automatic title.","fields":{"name":{"type":"string","optional":false}}},
         {"type":"shells","status":"new","since":7,"directions":["panel->host"],"meaning":"Read the shell choices and start directory without binding a pane.","fields":{}},
         {"type":"shell-settings","status":"new","since":7,"directions":["host->panel"],"meaning":"One reply to shells. A failed read sends an empty list and omits current and directory.","fields":{"shells":{"type":"array","items":"ShellChoice","optional":false},"current":{"type":"ShellChoice","optional":true},"directory":{"type":"string","optional":true}}},

@@ -1,0 +1,10 @@
+.tip-surface { border-radius: var(--r-box); background: var(--surface); color: var(--ink); font-size: var(--fs-caption); box-shadow: var(--shadow-float); }
+/* ---- Text that can truncate ---- */
+.tip-text { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.text-tip {
+  position: fixed; z-index: 21; inset: 0 auto auto 0; width: max-content;
+  max-width: min(320px, var(--tip-viewport-width)); max-height: var(--tip-viewport-height);
+  padding: var(--s1) var(--s2); line-height: var(--lh-tight); white-space: normal; overflow: auto; overflow-wrap: anywhere;
+}
+/* The name of an icon, standing a little below it. */
+.text-tip[data-name] { margin-block-start: var(--s2); padding: var(--s1) calc(var(--s2) + 1px); overflow: visible; }

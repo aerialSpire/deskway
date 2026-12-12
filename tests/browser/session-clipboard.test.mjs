@@ -29,9 +29,12 @@ test('OSC 52 writes directly on this computer and offers Copy when needed', { ti
       terminalCopied.push(text);
     } } });
     fixture.launchFromDetail([]);`);
+  // A computer without terminals offers a new one.
+  await page.until("[...document.querySelectorAll('#pane-area button')].some((button) => button.textContent.includes('New terminal'))", 'empty terminal tool');
+  await page.eval("[...document.querySelectorAll('#pane-area button')].find((button) => button.textContent.includes('New terminal')).click()");
   await page.until("fixture.launchFrames.some(({ message }) => message.t === 'open')", 'terminal opening');
   await page.eval(`fixture.launchTerminalMessage(${lit({ t: 'opened', id: 1, number: 1 })})`);
-  await page.until('fixture.launchSession.workspace.terminal.controlsReady', 'terminal attached');
+  await page.until("!!document.querySelector('.pane .xterm') && !document.querySelector('.terminal-opening')", 'terminal attached');
   const card = "document.querySelector('.clip-note')";
   const offer = () => page.until(`(${card})?.querySelector('.x-detail').textContent === ${lit(text)}`, 'clipboard offer');
   const output = (data) => page.eval(`fixture.launchTerminalOutput(${lit(data)})`);
@@ -46,7 +49,7 @@ test('OSC 52 writes directly on this computer and offers Copy when needed', { ti
     await page.until('terminalCopied.length === ' + lit(before + 1), 'clipboard gesture');
     assert.equal(await page.eval('terminalCopied.at(-1)'), text);
   }
-  await page.eval(`import('/js/state.js').then(({ state, setDevices }) => setDevices(state.devices.map((device) => ({ ...device, here: true }))))`);
+  await page.eval(`import('/js/frames/app/state.js').then(({ state, setDevices }) => setDevices(state.devices.map((device) => ({ ...device, here: true }))))`);
   await output('\x1b]52;c;' + payload + '\x07');
   await page.until('terminalCopied.length === 3', 'direct clipboard write');
   assert.equal(await page.eval('terminalCopied.at(-1)'), text);
@@ -64,7 +67,7 @@ test('a desktop session stops clipboard syncing when the device becomes this com
   await load();
   const session = 'fixture.launchSession';
   const host = (message) => page.eval(`fixture.launchMessage(${lit(message)})`);
-  const here = (id) => page.eval(`import('/js/state.js').then(({ state, setDevices }) => {
+  const here = (id) => page.eval(`import('/js/frames/app/state.js').then(({ state, setDevices }) => {
     const devices = state.devices.concat(state.devices.length === 1 ? [{ id: 'other' }] : []);
     setDevices(devices.map((device) => ({ ...device, here: device.id === ${lit(id)} })));
   })`);
@@ -83,7 +86,7 @@ test('a desktop session stops clipboard syncing when the device becomes this com
       writeText: async (text) => clipWrites.push(text),
     }) });
     fixture.launchFromDetail([], undefined, 'desktop');`);
-  await page.until(`${session}.caps?.has('desk')`, 'desktop ready');
+  await page.until(`${session}?.caps?.has('desk') && ${session}.live`, 'desktop ready');
   await here('other');
   await host({ t: 'clipshare', on: true });
   await page.until("fixture.launchFrames.some(({ message }) => message.t === 'cb')", 'another computer still syncs');
@@ -100,7 +103,7 @@ test('a desktop session stops clipboard syncing when the device becomes this com
   await here('other');
   await page.until("fixture.launchFrames.filter(({ message }) => message.t === 'cb').length === 2", 'sharing resumes');
   await host({ t: 'cb', gen: 2, owner: 'host', formats: [image] });
-  await page.until("document.querySelector('.tool-clip .tool-badge')?.textContent === '1'", 'incoming offer');
+  await page.until("document.querySelector('.tool .tool-badge')?.textContent === '1'", 'incoming offer');
   await page.eval(`window.denyRead = true; ${session}.clip.check()`);
   assert.equal(await page.eval(`document.querySelector('.stack').textContent.includes(${q('clip.readDenied')})`), true);
   await here('fixture');
@@ -111,7 +114,7 @@ test('a desktop session stops clipboard syncing when the device becomes this com
   await page.eval(`window.dispatchEvent(new Event('focus')); navigator.clipboard.dispatchEvent(new Event('clipboardchange')); ${session}.clip.check()`);
   assert.equal(await page.eval('clipReads'), reads);
   assert.deepEqual(await page.eval('clipWrites'), []);
-  assert.equal(await page.eval(`!document.querySelector('.clip-note, .tool-clip .tool-badge') &&
+  assert.equal(await page.eval(`!document.querySelector('.clip-note, .tool .tool-badge') &&
     !document.querySelector('.stack').textContent.includes(${q('clip.readDenied')}) && ${session}.clip.remote === null`), true);
   for (const type of ['clipshare', 'cbreq', 'cberr']) assert.deepEqual(await messages(type), []);
   assert.equal((await messages('cb')).length, 2);
@@ -356,13 +359,16 @@ test('terminal image batches paste only after every upload, with compose taking 
   assert.equal(await page.eval('fixture.imageBatches.length'), 0);
   await event('drop', [png, ['capture.jpeg', 'image/jpeg'], ['other.txt', 'text/plain']]);
   await page.until('fixture.imageBatches.length === 1', 'image transfer queued');
-  assert.equal(await page.eval(`document.querySelector('.stack').textContent.includes(${q('kb.imageFormats')})`), true);
+  // A terminal takes any file: pictures are named by the time, any other file keeps its name after it.
+  assert.equal(await page.eval(`document.querySelector('.stack').textContent.includes(${q('kb.imageFormats')})`), false);
   const names = await page.eval('fixture.imageBatches[0].names');
-  assert.deepEqual(names, ['20260102-030405-1.png', '20260102-030405-2.jpeg']);
+  assert.deepEqual(names, ['20260102-030405-1.png', '20260102-030405-2.jpeg', '20260102-030405-3-other.txt']);
   assert.deepEqual(await page.eval('fixture.imageBatches[0].items.map(({ path, stamp }) => [path, stamp])'),
-    [[['fixture-cache'], 'cache'], [['fixture-cache'], 'cache']]);
-  await page.eval('fixture.finishImage()');
-  assert.equal(await output(), 'clipboard text');
+    [[['fixture-cache'], 'cache'], [['fixture-cache'], 'cache'], [['fixture-cache'], 'cache']]);
+  for (const finished of [1, 2]) {
+    await page.eval('fixture.finishImage()');
+    assert.equal(await output(), 'clipboard text', `after ${finished} of 3`);
+  }
   await page.eval('fixture.finishImage()');
   const absolute = (name) => `"C:\\Profile Name\\Cache\\images\\${name}"`;
   assert.equal(await output(), 'clipboard text' + names.map(absolute).join(' '));
@@ -370,7 +376,7 @@ test('terminal image batches paste only after every upload, with compose taking 
   await click(page, await centre(page, '.kb-bar .kb-action'));
   await event('paste', [png]);
   await page.until('fixture.imageBatches.length === 2', 'clipboard image queued');
-  assert.deepEqual(await page.eval('fixture.imageBatches[1].names'), ['20260102-030405-3.png']);
+  assert.deepEqual(await page.eval('fixture.imageBatches[1].names'), ['20260102-030405-4.png']);
   await page.eval('fixture.finishImage()');
   assert.equal(await page.eval(`document.querySelector('.compose-box textarea').value`),
     absolute(await page.eval('fixture.imageBatches[1].names[0]')));
@@ -381,7 +387,7 @@ test('terminal image batches paste only after every upload, with compose taking 
   await event('drop', [png], '', '.compose-box textarea');
   await page.until('fixture.imageBatches.length === 3', 'compose drop queued');
   await page.eval('fixture.finishImage()');
-  assert.equal(await draft(), beforeDrop + absolute('20260102-030405-4.png'));
+  assert.equal(await draft(), beforeDrop + absolute('20260102-030405-5.png'));
 
   await page.eval('window.imageTime += 1000');
   await event('drop', [png]);
@@ -419,11 +425,11 @@ test('the four native pickers suppress only their own clipboard return', { timeo
   const preparation = () => page.eval(`document.querySelector('.transfer-list .x-detail')?.textContent ?? null`);
   await page.eval(`fixture.prepareClipboard(); fixture.prepareImages(); fixture.openKeyboard();
     window.imagePicker = document.querySelector('.stage input[type=file][accept^=".png"]');
-    window.imageButton = [...document.querySelectorAll('.kb-action')].find((button) => button.getAttribute('aria-label') === ${q('terminal.images')});
+    window.imageButton = [...document.querySelectorAll('.kb-action')].find((button) => button.getAttribute('aria-label') === ${q('kb.sendFiles')});
     imagePicker.click = () => {};
     imageButton.click(); ${returned}`);
   assert.equal(await offer(), false);
-  assert.equal(await preparation(), tText('terminal.imagePreparing'));
+  assert.equal(await preparation(), tText('terminal.filesPreparing'));
   await page.eval(returned);
   assert.equal(await offer(), true);
   await page.eval(`imagePicker.dispatchEvent(new Event('cancel')); fixture.clipboard.dismissOffer()`);
@@ -445,11 +451,11 @@ test('the four native pickers suppress only their own clipboard return', { timeo
   await page.eval('fixture.showFiles()');
   for (const label of ['files.uploadFiles', 'files.uploadFolder']) {
     assert.equal(await page.eval(`(() => {
-      const bar = document.querySelector('.files-bar');
+      const bar = document.querySelector('.files-surface');
       const picker = bar.querySelector(${lit(label === 'files.uploadFiles' ? 'input[type=file]:not([webkitdirectory])' : 'input[webkitdirectory]')});
       let opened = false;
       picker.click = () => { opened = true; };
-      [...bar.querySelectorAll('button')].find((button) => button.getClientRects().length && button.textContent === ${q('files.upload')}).click();
+      [...bar.querySelectorAll('button')].find((button) => button.getClientRects().length && button.getAttribute('aria-label') === ${q('files.upload')}).click();
       [...document.querySelectorAll('.menu button')].find((button) => button.textContent === ${q(label)}).click();
       ${returned} picker.dispatchEvent(new Event('cancel'));
       return opened;
@@ -489,11 +495,11 @@ test('selected images show preparation, resize before upload, then show upload p
     ];
     window.imagePicker = document.querySelector('.stage input[type=file][accept^=".png"]');
     imagePicker.click = () => {};
-    [...document.querySelectorAll('.kb-action')].find((button) => button.getAttribute('aria-label') === ${q('terminal.images')}).click();
+    [...document.querySelectorAll('.kb-action')].find((button) => button.getAttribute('aria-label') === ${q('kb.sendFiles')}).click();
     fixture.visibility('hidden'); fixture.visibility('visible');
     window.preparationCard = document.querySelector('.transfer-list .note-card');
   })()`);
-  assert.equal(await page.eval(`document.querySelector(${lit(detail)}).textContent`), tText('terminal.imagePreparing'));
+  assert.equal(await page.eval(`document.querySelector(${lit(detail)}).textContent`), tText('terminal.filesPreparing'));
   await page.eval(`const decode = createImageBitmap;
     window.createImageBitmap = (...args) => new Promise((resolve) => {
       window.resumeImageResize = () => { window.createImageBitmap = decode; resolve(decode(...args)); };
@@ -503,7 +509,7 @@ test('selected images show preparation, resize before upload, then show upload p
     imagePicker.files = files.files;
     imagePicker.dispatchEvent(new Event('change'))`);
   assert.ok(await page.eval(`preparationCard === document.querySelector('.transfer-list .note-card') && !fixture.imageBatches.length`));
-  assert.equal(await page.eval(`document.querySelector(${lit(detail)}).textContent`), tText('terminal.imagePreparing'));
+  assert.equal(await page.eval(`document.querySelector(${lit(detail)}).textContent`), tText('terminal.filesPreparing'));
   await page.eval('resumeImageResize()');
   await page.until('fixture.imageBatches.length === 1', 'resized images queued');
   assert.deepEqual(await page.eval(`Promise.all(fixture.imageBatches[0].items.map(async ({ file }, index) => {
@@ -524,7 +530,7 @@ test('selected images show preparation, resize before upload, then show upload p
   assert.equal(await page.eval(`document.querySelector('.transfer-list .x-pct').textContent`), '50%');
   assert.match(await page.eval(`document.querySelector(${lit(detail)}).textContent`), /\/s$/);
   await page.eval('for (let i = 0; i < imageInputs.length; i++) fixture.finishImage()');
-  assert.equal(await page.eval(`document.querySelector('.transfer-list .note-card.ok .x-detail').textContent`), tText('terminal.imageSent'));
+  assert.equal(await page.eval(`document.querySelector('.transfer-list .note-card.ok .x-detail').textContent`), tText('terminal.filesSent'));
   await page.eval(`document.querySelector('.transfer-list .note-card .btn').click()`);
   assert.equal(await page.eval(`document.querySelectorAll('.transfer-list .note-card').length`), 0);
 });
@@ -556,24 +562,4 @@ test('the shared transfer and clipboard stack ends above the keyboard', { timeou
     await page.eval(`document.querySelector('.transfer-list > button').click()`);
     assert.equal(await page.eval(`document.querySelectorAll('.transfer-list .note-card').length`), 1);
   }
-
-  await page.metrics(390, 844, true);
-  await load();
-  await page.eval(`fixture.launchFromDetail([], undefined, 'desktop')`);
-  await page.until("fixture.launchSession.caps?.has('workspace')", 'unified workspace');
-  await page.eval(`fixture.launchSession.showView('files'); fixture.launchSession.note('Transfer', 8000)`);
-  const belowToolbar = `(() => {
-    const toolbar = document.querySelector('.files-session > .toolbar').getBoundingClientRect();
-    const stack = document.querySelector('.files-session > .stack').getBoundingClientRect();
-    return toolbar.height > 0 && stack.height > 0 && stack.top > toolbar.bottom;
-  })()`;
-  assert.equal(await page.eval(belowToolbar), true, 'the portrait Files stack starts below the toolbar');
-  await page.eval(`(() => {
-    const { toolbar, device } = fixture.launchSession;
-    toolbar.isFull = true;
-    toolbar.applyFull();
-    toolbar.showAi({ ...device, ai: { sessions: [{ name: 'Fixture AI', since: 1 }] } });
-  })()`);
-  assert.equal(await page.eval("fixture.launchSession.toolbar.el.classList.contains('shown')"), false);
-  assert.equal(await page.eval(belowToolbar), true, 'the Files stack stays below the added AI row');
 });

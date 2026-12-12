@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FPS, SHARP_FPS, LADDER, rungConfig, decodeLimit, viewport, viewMessage, watchPixelRatio } from '../../web/static/js/session/constraints.js';
-import { validate } from '../../web/static/js/proto.js';
+import { validate } from '../../web/static/js/core/proto.js';
 
 
 // A MediaCapabilities that decodes smoothly up to `maxPixels`, supports up to `supportPixels`,

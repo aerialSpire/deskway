@@ -1,10 +1,11 @@
 // Dialogs: one at a time, in the dialog layer over the page (or over the session in full
 // screen). When one closes, whatever waits for the layer (an approval) gets its turn.
-import { h } from '../dom.js';
-import { reducedMotion } from '../env.js';
-import { t } from '../i18n.js';
+import { h } from '../core/dom.js';
+import { reducedMotion } from '../core/env.js';
+import { t } from '../core/i18n.js';
 import { dialogClose, dialogKeys } from './confirmation.js';
 import { isTextField, isTypingPlace } from './focus.js';
+import { busy } from './waiting.js';
 
 // An error whose message is meant for the person, as opposed to one from the browser.
 export const shownError = (key) => Object.assign(new Error(t(key)), { shown: true });
@@ -120,19 +121,18 @@ export function createDialogs(root, errorText) {
       onsubmit: async (e) => {
         e.preventDefault();
         error.textContent = '';
-        go.disabled = true;
-        try {
-          const done = await submit();
-          closeDialogs();
-          if (typeof done === 'function') done();
-          else if (done) gotIt(done.title, done.text);
-          else afterClose();
-        } catch (err) {
-          const text = errorText(err);
-          if (text === null) return;
-          error.textContent = text;
-        }
-        go.disabled = false;
+        await busy(go, async () => {
+          try {
+            const done = await submit();
+            closeDialogs();
+            if (typeof done === 'function') done();
+            else if (done) gotIt(done.title, done.text);
+            else afterClose();
+          } catch (err) {
+            const text = errorText(err);
+            if (text !== null) error.textContent = text;
+          }
+        });
       },
     },
     h('h2', {}, title),

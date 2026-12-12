@@ -127,9 +127,8 @@ mod tests {
     use str0m::{Candidate, Event, Input, Output};
     use wire::control::Control;
 
-    use super::super::{Desk, VideoState};
-    use crate::platform::{Bytes, Call, DeskParams, Forward, PlatformEvent, WorkspaceState};
-    use crate::session::{file_transfer, send_message, terminal::registry::Registry, Answered, Cx, Peer, Role, Session};
+    use crate::platform::{Bytes, Call, DeskParams, Forward, PlatformEvent};
+    use crate::session::{browser::Browser, send_message, Answered, Cx, Peer, Role, Session};
     use crate::wake::Waker;
 
     #[derive(Default)]
@@ -137,7 +136,7 @@ mod tests {
 
     impl Forward for CaptureCalls {
         fn forward(&self, call: Call) {
-            if matches!(call, Call::Audio { .. } | Call::VideoStart { .. } | Call::VideoPause { .. }) {
+            if matches!(call, Call::Audio { .. } | Call::VideoStart { .. } | Call::VideoPause { .. } | Call::ReleaseAll { .. }) {
                 self.0.lock().unwrap().push(call);
             }
         }
@@ -146,7 +145,7 @@ mod tests {
     /// Connect two real str0m peers by delivering their datagrams directly.
     struct Link {
         now: Instant,
-        session: Session<Desk>,
+        session: Session<Browser>,
         host: Rtc,
         browser: Rtc,
         audio_frames: usize,
@@ -204,6 +203,16 @@ mod tests {
             assert!(ready(self), "the link did not reach the expected state");
         }
 
+        fn grant_desk(&mut self, control: ChannelId) -> crate::signal::DeskActivity {
+            let view = wire::types::View { w: 800, h: 600, max_w: 800, max_h: 600, fps: 30 };
+            send_message(&mut self.browser, Some(control), &Control::DeskOpen { view: view.clone(), display: None, force: None });
+            for _ in 0..20 { self.tick(); }
+            let activity = crate::signal::DeskActivity::default();
+            self.session.role.desk_granted(&mut Cx { rtc: &mut self.host, peer: &mut self.session.peer },
+                view, None, false, activity.clone());
+            activity
+        }
+
         fn packet(&mut self, generation: u32, packet: &[u8], pts: u64) {
             self.session.role.platform(
                 &mut Cx {
@@ -246,7 +255,7 @@ mod tests {
         assert_eq!(clock.time(960, Duration::from_millis(220)).numer(), 10560);
     }
 
-    fn connect(workspace: Option<&Registry>) -> (Link, Arc<CaptureCalls>, ChannelId) {
+    fn connect() -> (Link, Arc<CaptureCalls>, ChannelId) {
         let provider = CryptoProvider::get_default().cloned().unwrap_or_else(from_feature_flags);
         let provider = Arc::new(provider);
         let now = Instant::now();
@@ -271,7 +280,7 @@ mod tests {
             Candidate::host("192.0.2.2:4000".parse().unwrap(), "udp").unwrap(),
         );
         let mut api = browser.sdp_api();
-        let control = api.add_channel("input".into());
+        let control = api.add_channel("control".into());
         api.add_media(MediaKind::Video, Direction::RecvOnly, None, None, None);
         let mid = api.add_media(MediaKind::Audio, Direction::RecvOnly, None, None, None);
         let (offer, pending) = api.apply().unwrap();
@@ -306,33 +315,10 @@ mod tests {
         let (share, _shares) = Waker::default().channel();
         let (out, _sent) = Waker::default().channel();
         let (updates, _heard) = Waker::default().channel();
-        let mut role = Desk::new(DeskParams {
-            session: "desk".into(),
-            offer: text.clone(),
-            view: None,
-            display: None,
-            platform: capture.clone(),
-            view_only: false,
-            clip_share: false,
-            sound: true,
-            share,
-            workspace: None,
-        });
-        if let Some(registry) = workspace {
-            let lease = registry.admit("desk".into(), "browser".into(), "device".into());
-            let browser = crate::workspace::local_browser(crate::platform::shells::BrowserPtys::testing(|_, _| unreachable!()), Arc::new(|| WorkspaceState::READY));
-            let page = file_transfer::Registry::default().admit("device", "browser", "desk", now + Duration::from_secs(30));
-            let greeting = vec![Control::Hello {
-                version: wire::PROTOCOL_VERSION,
-                caps: vec![wire::caps::AUDIO.into()],
-            }];
-            let workspace = crate::platform::WorkspaceSession {
-                lease, browser, page, unlock: crate::workspace::unlock::Unlock::testing(|_| None), audit: Arc::new(crate::audit::Audit::new(None)),
-            };
-            role.workspace = Some(crate::session::data::Data::new(workspace, std::sync::mpsc::channel().0, greeting));
-            role.video = Some(VideoState { seq: None, showing: false });
-            assert!(role.accepts(&text), "unified admission accepts the negotiated audio section");
-        }
+        let role = Browser::new("desk".into(), None, std::sync::mpsc::channel().0,
+            vec![Control::Hello { version: wire::PROTOCOL_VERSION, caps: vec![wire::caps::AUDIO.into()] }],
+            Some(DeskParams { session: "desk".into(), offer: text.clone(), platform: capture.clone(),
+                view_only: false, sound: true, share }));
         let peer = Peer {
             session: "desk".into(),
             out: out.clone(),
@@ -365,6 +351,8 @@ mod tests {
             audio_frames: 0,
         };
         link.until(|link| link.session.peer.machine.active());
+        send_message(&mut link.browser, Some(control), &Control::Hello { version: wire::PROTOCOL_VERSION, caps: Vec::new() });
+        for _ in 0..20 { link.tick(); }
         (link, capture, control)
     }
 
@@ -385,7 +373,8 @@ mod tests {
 
     #[test]
     fn separate_opus_stream_sends_only_while_the_browser_wants_it() {
-        let (mut link, capture, control) = connect(None);
+        let (mut link, capture, control) = connect();
+        link.grant_desk(control);
         let sound_calls = || capture.0.lock().unwrap().iter().filter_map(|call| match call {
             Call::Audio { on, .. } => Some(*on),
             _ => None,
@@ -418,41 +407,34 @@ mod tests {
     }
 
     #[test]
-    fn unified_sound_stops_and_resumes_with_the_picture() {
-        let (updates, _heard) = Waker::default().channel();
-        let registry = Registry::new(|_, _| unreachable!(), updates);
-        let (mut link, capture, control) = connect(Some(&registry));
-        send_message(&mut link.browser, Some(control), &Control::Hello {
-            version: wire::PROTOCOL_VERSION,
-            caps: Vec::new(),
-        });
-        send_message(&mut link.browser, Some(control), &Control::Audio { on: true });
-        link.until(|link| link.session.role.sound.wanted);
+    fn holding_the_desk_stops_capture_and_resume_rejects_old_frames() {
+        let (mut link, capture, control) = connect();
         assert!(capture.0.lock().unwrap().is_empty());
-
-        let packet = opus_packet();
-        send_message(&mut link.browser, Some(control), &Control::DesktopVideo { seq: 1, show: true });
+        let activity = link.grant_desk(control);
+        send_message(&mut link.browser, Some(control), &Control::Audio { on: true });
         link.until(|_| capture.0.lock().unwrap().len() == 2);
-        assert!(matches!(capture.0.lock().unwrap().as_slice(), [
-            Call::VideoStart { generation: 1, .. }, Call::Audio { on: true, .. },
-        ]));
+        let packet = opus_packet();
         link.packet(1, &packet, 0);
         link.until(|link| link.audio_frames == 1);
 
-        send_message(&mut link.browser, Some(control), &Control::DesktopVideo { seq: 2, show: false });
-        link.until(|_| capture.0.lock().unwrap().len() == 4);
+        let input = Instant::now();
+        activity.record(input);
+        assert!(activity.recent(input));
+        send_message(&mut link.browser, Some(control), &Control::DeskClose {});
+        link.until(|_| capture.0.lock().unwrap().len() == 5);
+        assert!(!activity.recent(input), "the next device can take the held seat without asking");
         assert!(matches!(&capture.0.lock().unwrap()[2..], [
-            Call::Audio { on: false, .. }, Call::VideoPause { .. },
+            Call::ReleaseAll { .. }, Call::Audio { on: false, .. }, Call::VideoPause { .. },
         ]));
+        let deadline = link.session.role.before_wait(&mut Cx { rtc: &mut link.host, peer: &mut link.session.peer }, 0).unwrap();
+        assert!((Duration::from_secs(29)..=super::super::DESK_HOLD).contains(&deadline.saturating_duration_since(Instant::now())));
         link.packet(1, &packet, 960);
-        send_message(&mut link.browser, Some(control), &Control::DesktopVideo { seq: 1, show: true });
         for _ in 0..50 { link.tick(); }
-        assert_eq!(capture.0.lock().unwrap().len(), 4);
         assert_eq!(link.audio_frames, 1);
 
-        send_message(&mut link.browser, Some(control), &Control::DesktopVideo { seq: 3, show: true });
-        link.until(|_| capture.0.lock().unwrap().len() == 6);
-        assert!(matches!(&capture.0.lock().unwrap()[4..], [
+        link.grant_desk(control);
+        link.until(|_| capture.0.lock().unwrap().len() == 7);
+        assert!(matches!(&capture.0.lock().unwrap()[5..], [
             Call::VideoStart { generation: 2, .. }, Call::Audio { on: true, .. },
         ]));
         link.packet(1, &packet, 1920);

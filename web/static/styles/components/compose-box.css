@@ -1,0 +1,9 @@
+.compose-box { background: var(--dark-opaque); }
+.compose-box { position: absolute; display: grid; gap: var(--s2); margin: var(--s2); padding: var(--s2); border-radius: var(--r-box); }
+.compose-box[hidden] { display: none; }
+.compose-box textarea { width: 100%; min-height: 0; max-height: 22dvh; resize: vertical; font-size: var(--fs-subtitle); }
+.compose-box textarea::placeholder {
+  font-size: var(--fs-body); color: color-mix(in srgb, var(--dark-quiet) 86%, transparent); opacity: 1;
+}
+.compose-actions { display: flex; gap: var(--s2); }
+.btn.compose-close { flex: none; width: var(--btn-h, var(--h-compact)); margin-inline-end: auto; padding: 0; }

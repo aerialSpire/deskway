@@ -14,18 +14,6 @@ const terminals = [
     since: 2, attached: true, here: false, closable: false, shell: 'bash', group: group.id },
 ];
 
-async function showTerminalGroup(page, load) {
-  await load();
-  await page.eval(`fixture.openPanel(); fixture.hostMessage(${lit({ t: 'terminal-list', rev: 1, more: false, groups: [group], terminals })})`);
-  await page.until("!!document.querySelector('.terminal-group-body .view-row')", 'terminal group rows and actions');
-}
-
-const actionColumns = `(() => {
-  const header = document.querySelector('.terminal-group-header');
-  const rows = document.querySelectorAll('.terminal-group-body .view-row');
-  return [header, ...rows].map((row) => [...row.querySelectorAll('.terminal-actions button.icon-button-compact')].at(-1).getBoundingClientRect().x);
-})()`;
-
 async function showHostGroup(page, loadShell) {
   await loadShell({ width: 1180, height: 670, shell: { minWidth: 640 },
     rows: terminals, groups: [group], epoch: 'fixture' });
@@ -47,103 +35,85 @@ test('terminal status ticks keep keyed rows, group headers, and animations', { t
     { ...rows[1], notice: { text: 'Review logs', at: 5 } },
   ];
   const section = '[data-group="custom:keyed"]';
-  for (const host of [true, false]) await t.test(host ? 'host' : 'controller', async () => {
-    let rev = 0;
-    const sendRows = (terminals, definitions = groups) => host
-      ? page.eval(`setTerminalStatus(${lit(terminals)}, false, 'epoch', ${lit(definitions)})`)
-      : page.eval(`fixture.hostMessage(${lit({ t: 'terminal-list', rev: ++rev, more: false, groups: definitions, terminals })})`);
-    if (host) {
-      await loadHost('terminal', 'en', 1180, 720);
-      await page.eval('initShell({ minWidth: 640 })');
-    } else {
-      await load({ attach: true });
-      await page.eval('fixture.openPanel()');
-    }
-    await sendRows(rows);
-    const row = section + ' ' + (host ? '.group-sidebar-row' : '.view-row');
-    const header = section + ' ' + (host ? '.group-sidebar-header' : '.terminal-group-header');
-    if (host) {
-      await page.eval(`document.querySelector(${lit(header)}).dispatchEvent(new MouseEvent('contextmenu',
-        { bubbles: true, cancelable: true, clientX: 40, clientY: 90 }));`);
-    } else await page.eval(`document.querySelector('${header} .dropdown > button').click()`);
-    await page.eval(`(() => {
-      const members = [...document.querySelectorAll('${row}')];
-      const ring = members[0].querySelector('.terminal-progress-ring');
-      const dot = members[1].querySelector(${lit(host ? '.sidebar-badge' : '.terminal-progress .dot')});
-      const menu = document.querySelector('${header} .menu:popover-open');
-      menu.firstElementChild.focus();
-      window.keyed = { members, ring, dot, menu, active: document.activeElement,
-        header: document.querySelector('${header}'), animation: ring.getAnimations()[0],
-        panel: document.querySelector(${lit('.view-panel')}), section: document.querySelector(${lit('.session-section')}) };
-    })()`);
-    await page.until('keyed.animation.currentTime > 0', 'the working ring is running');
-    await page.eval('keyed.time = keyed.animation.currentTime');
-    await sendRows(update);
-    await page.until('keyed.animation.currentTime > keyed.time', 'the same animation clock advances');
-    assert.deepEqual(await page.eval(`(() => {
-      const [first, second] = document.querySelectorAll('${row}');
-      return [first === keyed.members[0], second === keyed.members[1],
-        first.querySelector('.terminal-progress-ring') === keyed.ring,
-        keyed.ring.getAnimations()[0] === keyed.animation,
-        second.querySelector(${lit(host ? '.sidebar-badge[data-tone=warn]' : '.terminal-progress .dot.warn')}) === keyed.dot,
-        document.querySelector('${header}') === keyed.header,
-        document.querySelector('${header} .menu:popover-open') === keyed.menu, document.activeElement === keyed.active];
-    })()`), Array(8).fill(true));
-    if (!host) assert.equal(await page.eval(`document.querySelector(${lit('.view-panel')}) === keyed.panel
-      && document.querySelector(${lit('.session-section')}) === keyed.section`), true, 'panel and section stay attached');
-    if (host) {
-      await page.clickText(header + ' [role=menuitem]', HOST_TEXTS.en['terminal.groupRenameMenu'], { exact: true });
-      await page.eval(`window.renameField = document.querySelector('${header} input');
-        renameField.value = 'Draft name';`);
-      await sendRows(rows);
-      assert.deepEqual(await page.eval(`[document.querySelector('${header} input') === renameField,
-        document.activeElement === renameField, renameField.value]`), [true, true, 'Draft name']);
-      await page.eval("renameField.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
-    } else {
-      await page.eval(`document.querySelector('${header} .dropdown > button').click()`);
-    }
-    const detail = () => page.eval(`document.querySelector(${lit(row)}).textContent`);
-    const longTitle = 'A longer compiler title with a folder name and arguments';
-    await sendRows([{ ...rows[0], title: longTitle }, rows[1]]);
-    assert.ok((await detail()).includes(longTitle));
-    assert.equal(await page.eval(`document.querySelector(${lit(row)}) === keyed.members[0]`), true);
-    await sendRows([{ ...rows[0], title: undefined }, rows[1]]);
-    assert.ok(!(await detail()).includes(longTitle));
-    assert.equal(await page.eval(`document.querySelector(${lit(header)}) === keyed.header`), true);
-    await sendRows([...rows].reverse());
-    assert.equal(await page.eval(`[...document.querySelectorAll('${row}')].every((node, i) => node === keyed.members[1 - i])`), true);
-    await sendRows([rows[0], { ...rows[1], id: 3, status: { state: 'working', plugin: 'Build' } }]);
-    assert.deepEqual(await page.eval(`(() => {
-      const [first, second] = document.querySelectorAll('${row}');
-      return [first === keyed.members[0], second !== keyed.members[1], keyed.members[1].isConnected];
-    })()`), [true, true, false]);
-    const folder = { id: 'ws:project', name: 'Project', kind: 'workspace' };
-    const from = `[data-group="${homeGroup.id}"]`;
-    const item = host ? '.group-sidebar-row' : '.view-row';
-    await sendRows([rows[1], { ...rows[0], group: homeGroup.id }]);
-    await page.eval(`(() => {
-      const row = document.querySelector(${lit(from + ' ' + item)});
-      row.querySelector('.dropdown > button').click();
-      const menu = row.querySelector('.menu:popover-open');
-      menu.firstElementChild.focus();
-      window.moving = { row, menu, focus: document.activeElement };
-    })()`);
-    await sendRows([rows[1], { ...rows[0], group: folder.id }], [group, folder]);
-    assert.deepEqual(await page.eval(`[
-      !document.querySelector(${lit(from)}),
-      document.querySelector(${lit(`[data-group="${folder.id}"] ${item}`)}) === moving.row,
-      moving.menu.matches(':popover-open'), document.activeElement === moving.focus,
-    ]`), [true, true, true, true]);
-    await sendRows([rows[1], { ...rows[0], group: folder.id }], [group, folder, homeGroup]);
-    const fold = `${from} .terminal-group-toggle`;
-    await page.eval(`document.querySelector(${lit(fold)}).click()`);
-    await sendRows([rows[1], { ...rows[0], group: homeGroup.id }], groups);
-    assert.deepEqual(await page.eval(`[
-      document.querySelector(${lit(fold)}).ariaExpanded,
-      moving.menu.matches(':popover-open'), document.activeElement === moving.focus,
-    ]`), ['false', true, true]);
-    assert.deepEqual(page.errors, []);
-  });
+  const sendRows = (terminals, definitions = groups) => page.eval(`setTerminalStatus(${lit(terminals)}, false, 'epoch', ${lit(definitions)})`);
+  await loadHost('terminal', 'en', 1180, 720);
+  await page.eval('initShell({ minWidth: 640 })');
+  await sendRows(rows);
+  const row = section + ' ' + '.group-sidebar-row';
+  const header = section + ' ' + '.group-sidebar-header';
+  await page.eval(`document.querySelector(${lit(header)}).dispatchEvent(new MouseEvent('contextmenu',
+    { bubbles: true, cancelable: true, clientX: 40, clientY: 90 }));`);
+  await page.eval(`(() => {
+    const members = [...document.querySelectorAll('${row}')];
+    const ring = members[0].querySelector('.terminal-progress-ring');
+    const dot = members[1].querySelector(${lit('.sidebar-badge')});
+    const menu = document.querySelector('${header} .menu:popover-open');
+    menu.firstElementChild.focus();
+    window.keyed = { members, ring, dot, menu, active: document.activeElement,
+      header: document.querySelector('${header}'), animation: ring.getAnimations()[0],
+      panel: document.querySelector(${lit('.view-panel')}), section: document.querySelector(${lit('.session-section')}) };
+  })()`);
+  await page.until('keyed.animation.currentTime > 0', 'the working ring is running');
+  await page.eval('keyed.time = keyed.animation.currentTime');
+  await sendRows(update);
+  await page.until('keyed.animation.currentTime > keyed.time', 'the same animation clock advances');
+  assert.deepEqual(await page.eval(`(() => {
+    const [first, second] = document.querySelectorAll('${row}');
+    return [first === keyed.members[0], second === keyed.members[1],
+      first.querySelector('.terminal-progress-ring') === keyed.ring,
+      keyed.ring.getAnimations()[0] === keyed.animation,
+      second.querySelector(${lit('.sidebar-badge[data-tone=warn]')}) === keyed.dot,
+      document.querySelector('${header}') === keyed.header,
+      document.querySelector('${header} .menu:popover-open') === keyed.menu, document.activeElement === keyed.active];
+  })()`), Array(8).fill(true));
+  await page.clickText(header + ' [role=menuitem]', HOST_TEXTS.en['terminal.groupRenameMenu'], { exact: true });
+  await page.eval(`window.renameField = document.querySelector('${header} input');
+    renameField.value = 'Draft name';`);
+  await sendRows(rows);
+  assert.deepEqual(await page.eval(`[document.querySelector('${header} input') === renameField,
+    document.activeElement === renameField, renameField.value]`), [true, true, 'Draft name']);
+  await page.eval("renameField.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+  const detail = () => page.eval(`document.querySelector(${lit(row)}).textContent`);
+  const longTitle = 'A longer compiler title with a folder name and arguments';
+  await sendRows([{ ...rows[0], title: longTitle }, rows[1]]);
+  assert.ok((await detail()).includes(longTitle));
+  assert.equal(await page.eval(`document.querySelector(${lit(row)}) === keyed.members[0]`), true);
+  await sendRows([{ ...rows[0], title: undefined }, rows[1]]);
+  assert.ok(!(await detail()).includes(longTitle));
+  assert.equal(await page.eval(`document.querySelector(${lit(header)}) === keyed.header`), true);
+  await sendRows([...rows].reverse());
+  assert.equal(await page.eval(`[...document.querySelectorAll('${row}')].every((node, i) => node === keyed.members[1 - i])`), true);
+  await sendRows([rows[0], { ...rows[1], id: 3, status: { state: 'working', plugin: 'Build' } }]);
+  assert.deepEqual(await page.eval(`(() => {
+    const [first, second] = document.querySelectorAll('${row}');
+    return [first === keyed.members[0], second !== keyed.members[1], keyed.members[1].isConnected];
+  })()`), [true, true, false]);
+  const folder = { id: 'ws:project', name: 'Project', kind: 'workspace' };
+  const from = `[data-group="${homeGroup.id}"]`;
+  const item = '.group-sidebar-row';
+  await sendRows([rows[1], { ...rows[0], group: homeGroup.id }]);
+  await page.eval(`(() => {
+    const row = document.querySelector(${lit(from + ' ' + item)});
+    row.querySelector('.dropdown > button').click();
+    const menu = row.querySelector('.menu:popover-open');
+    menu.firstElementChild.focus();
+    window.moving = { row, menu, focus: document.activeElement };
+  })()`);
+  await sendRows([rows[1], { ...rows[0], group: folder.id }], [group, folder]);
+  assert.deepEqual(await page.eval(`[
+    !document.querySelector(${lit(from)}),
+    document.querySelector(${lit(`[data-group="${folder.id}"] ${item}`)}) === moving.row,
+    moving.menu.matches(':popover-open'), document.activeElement === moving.focus,
+  ]`), [true, true, true, true]);
+  await sendRows([rows[1], { ...rows[0], group: folder.id }], [group, folder, homeGroup]);
+  const fold = `${from} .terminal-group-toggle`;
+  await page.eval(`document.querySelector(${lit(fold)}).click()`);
+  await sendRows([rows[1], { ...rows[0], group: homeGroup.id }], groups);
+  assert.deepEqual(await page.eval(`[
+    document.querySelector(${lit(fold)}).ariaExpanded,
+    moving.menu.matches(':popover-open'), document.activeElement === moving.focus,
+  ]`), ['false', true, true]);
+  assert.deepEqual(page.errors, []);
 });
 
 test('the working icon badge keeps its centered ring and respects reduced motion', { timeout: 30000 }, async (t) => {
@@ -327,7 +297,7 @@ test('the same terminal summaries appear in the tab strip and overflow hover car
 });
 
 test('host terminal row actions share their box, spacing and alignment', { timeout: 30000 }, async (t) => {
-  const { page, load, loadShell } = await launch(t);
+  const { page, loadShell } = await launch(t);
   const group = { id: 'ws:app', name: 'App', kind: 'workspace' };
   const custom = { id: 'custom:build', name: 'Build', kind: 'custom', color: 'teal' };
   const rows = [
@@ -366,11 +336,6 @@ test('host terminal row actions share their box, spacing and alignment', { timeo
       opacity: ['.group-sidebar-heading-actions', actions].map((selector, i) => getComputedStyle([head, member][i].querySelector(selector)).opacity),
       headerButtons: head.querySelectorAll('button').length };
   })()`;
-  await showTerminalGroup(page, load);
-  const columns = await page.eval(actionColumns);
-  assert.equal(new Set(columns).size, 1, 'the group and rows align their menu buttons');
-  assert.equal(await page.eval("document.querySelector('.terminal-group-body button[aria-label^=Close]').parentElement.lastElementChild.matches('button')"), true);
-
   await loadShell({ width: 1180, height: 720, shell: { minWidth: 640 }, rows, groups: [custom, group, homeGroup] });
   await hover(page, '#panes');
   await page.until("document.querySelector('#tabs .tab').getBoundingClientRect().left === $('group-sidebar').getBoundingClientRect().right", 'first tab aligned with the sidebar');
@@ -622,37 +587,6 @@ test('host terminal drags show and send positional group drops from both sources
       }
       assert.deepEqual(page.errors, []);
   }
-});
-
-test('controller terminal lists preserve host member order through revisions', { timeout: 30000 }, async (t) => {
-  const { page, load } = await launch(t);
-  const width = 520, height = 844;
-  await page.metrics(width, height, false, dropShots ? 2 : 1);
-  await load();
-  const group = { id: 'custom:ordered', name: 'Review', kind: 'custom', color: 'teal' };
-  const groups = [group, homeGroup];
-  const entries = (ids, id) => ids.map((terminal) => ({ id: terminal, group: id, title: 'Shell ' + terminal,
-    since: 1, name: 'Controller', attached: true }));
-  const publish = (rev, terminals) => page.eval(`fixture.hostMessage(${lit({ t: 'terminal-list', rev, more: false, groups, terminals })})`);
-  const numbersIn = (group) => '[data-group=' + lit(group.id) + '] .terminal-row-number';
-  const named = numbersIn(group);
-  const folder = numbersIn(homeGroup);
-  const numbers = (selector) => page.eval(`Array.from(document.querySelectorAll(${lit(selector)}), (el) => Number(el.textContent.slice(1)))`);
-  await page.eval('fixture.openPanel()');
-  await publish(1, [...entries([3, 1, 2], group.id), ...entries([8, 5], homeGroup.id)]);
-  await page.until("!!document.querySelector('.terminal-group-body .view-row')", 'group rows');
-  assert.deepEqual(await numbers(named), [3, 1, 2]);
-  await page.eval("window.orderedRow = document.querySelector('.terminal-group-body .view-row')");
-  await publish(2, [...entries([2, 3], group.id), ...entries([8, 1, 5], homeGroup.id)]);
-  assert.deepEqual(await numbers(named), [2, 3]);
-  assert.deepEqual(await numbers(folder), [8, 1, 5]);
-  assert.equal(await page.eval("orderedRow === document.querySelector('.terminal-group-body .view-row:last-child')"), true);
-  const position = (selector) => page.eval(`Array.from(document.querySelectorAll(${lit(selector)}), (el) => el.getBoundingClientRect().top)`);
-  const measure = { named: await numbers(named), folder: await numbers(folder),
-    namedY: await position(named), folderY: await position(folder) };
-  assert.ok(measure.namedY[0] < measure.namedY[1]);
-  assert.ok(measure.folderY[0] < measure.folderY[1] && measure.folderY[1] < measure.folderY[2]);
-  await saveDropShot(page, 'p16-controller-order', width, height, measure);
 });
 
 test('the host sidebar folds groups in place and respects reduced motion', { timeout: 30000 }, async (t) => {
@@ -1371,113 +1305,99 @@ test('the Shell follows system appearance and keeps the add-group action outside
   assert.equal(await page.eval("$('theme-label-value').textContent"), 'Follow system');
 });
 
-test('the group heading folds in both surfaces and action clicks stay separate', { timeout: 30000 }, async (t) => {
-  const { page, load, loadShell } = await launch(t);
-  for (const host of [false, true]) {
-    if (host) {
-      await showHostGroup(page, loadShell);
-      const custom = { id: 'custom:team', kind: 'custom', name: 'Review team' };
-      await page.eval(`setTerminalStatus(${lit(terminals)}, false, 'fixture', ${lit([group, custom])});`);
-    } else await showTerminalGroup(page, load);
-    const header = host ? '.group-sidebar-header' : '.terminal-group-header';
-    const press = (selector) => page.eval(`document.querySelector(${lit(header + ' ' + selector)}).click()`);
-    const toggle = `document.querySelector(${lit(header + ' .terminal-group-toggle')})`;
-    const body = `document.getElementById(${toggle}.getAttribute('aria-controls'))`;
-    await page.until(`${body}.getBoundingClientRect().height > 0`, 'group open');
-    const count = await page.eval(`${toggle}.closest(${lit(header)}).querySelector('.terminal-group-count').getBoundingClientRect().width`);
-    assert.ok(count > 0);
-    await press('.terminal-group-count');
-    await page.until(`${body}.getBoundingClientRect().height === 0`, 'group folds from count click');
-    await page.eval(`${toggle}.focus()`);
-    assert.equal(await page.eval(`document.activeElement === ${toggle}`), true);
-    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-    await page.until(`${body}.getBoundingClientRect().height > 0`, 'group unfolds from Enter');
-    if (host) {
-      const menu = `document.querySelector(${lit(header + ' [role=menu]:popover-open')})`;
-      const f10 = { key: 'F10', code: 'F10', windowsVirtualKeyCode: 121, modifiers: 8 };
-      await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...f10 });
-      await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...f10 });
-      await page.until(`!!${menu} && ${menu}.contains(document.activeElement)`, 'Shift+F10 opens and focuses the group menu');
-      const key = async (name, code, text) => {
-        await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: name, code: name, windowsVirtualKeyCode: code, text });
-        await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: name, code: name, windowsVirtualKeyCode: code });
-      };
-      await key('Tab', 9);
-      await page.until("document.activeElement.matches('.submenu-trigger')", 'keyboard reaches the workspace submenu');
-      await key('ArrowRight', 39);
-      await page.until("document.activeElement.matches('.submenu:popover-open .menu-item')", 'keyboard enters the submenu');
-      await key('Enter', 13, '\r');
-      await page.until("bridge.some(m => m.cmd === 'control' && m.request.t === 'terminal-group')", 'Enter applies the submenu choice');
-      assert.deepEqual(await page.eval("bridge.findLast(m => m.cmd === 'control' && m.request.t === 'terminal-group').request.op"),
-        { kind: 'assign', id: 'custom:team', workspace: group.id });
-      await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
-      const at = await page.eval(`(() => { const r = ${toggle}.getBoundingClientRect(); return [r.left + 8, (r.top + r.bottom) / 2]; })()`);
-      await touch(page, 'touchStart', [at]);
-      await page.until(`!!${menu}`, 'touch hold opens the group menu');
-      await touch(page, 'touchEnd', []);
-    } else await press('.terminal-actions .dropdown > button');
-    assert.equal(await page.eval(`${toggle}.getAttribute('aria-expanded')`), 'true');
-    assert.ok(await page.eval("document.querySelector('[role=menu]:popover-open').getBoundingClientRect().height > 0"));
-  }
+test('the group heading folds and action clicks stay separate', { timeout: 30000 }, async (t) => {
+  const { page, loadShell } = await launch(t);
+  await showHostGroup(page, loadShell);
+  const custom = { id: 'custom:team', kind: 'custom', name: 'Review team' };
+  await page.eval(`setTerminalStatus(${lit(terminals)}, false, 'fixture', ${lit([group, custom])});`);
+  const header = '.group-sidebar-header';
+  const press = (selector) => page.eval(`document.querySelector(${lit(header + ' ' + selector)}).click()`);
+  const toggle = `document.querySelector(${lit(header + ' .terminal-group-toggle')})`;
+  const body = `document.getElementById(${toggle}.getAttribute('aria-controls'))`;
+  await page.until(`${body}.getBoundingClientRect().height > 0`, 'group open');
+  const count = await page.eval(`${toggle}.closest(${lit(header)}).querySelector('.terminal-group-count').getBoundingClientRect().width`);
+  assert.ok(count > 0);
+  await press('.terminal-group-count');
+  await page.until(`${body}.getBoundingClientRect().height === 0`, 'group folds from count click');
+  await page.eval(`${toggle}.focus()`);
+  assert.equal(await page.eval(`document.activeElement === ${toggle}`), true);
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await page.until(`${body}.getBoundingClientRect().height > 0`, 'group unfolds from Enter');
+  const menu = `document.querySelector(${lit(header + ' [role=menu]:popover-open')})`;
+  const f10 = { key: 'F10', code: 'F10', windowsVirtualKeyCode: 121, modifiers: 8 };
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...f10 });
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...f10 });
+  await page.until(`!!${menu} && ${menu}.contains(document.activeElement)`, 'Shift+F10 opens and focuses the group menu');
+  const key = async (name, code, text) => {
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: name, code: name, windowsVirtualKeyCode: code, text });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: name, code: name, windowsVirtualKeyCode: code });
+  };
+  await key('Tab', 9);
+  await page.until("document.activeElement.matches('.submenu-trigger')", 'keyboard reaches the workspace submenu');
+  await key('ArrowRight', 39);
+  await page.until("document.activeElement.matches('.submenu:popover-open .menu-item')", 'keyboard enters the submenu');
+  await key('Enter', 13, '\r');
+  await page.until("bridge.some(m => m.cmd === 'control' && m.request.t === 'terminal-group')", 'Enter applies the submenu choice');
+  assert.deepEqual(await page.eval("bridge.findLast(m => m.cmd === 'control' && m.request.t === 'terminal-group').request.op"),
+    { kind: 'assign', id: 'custom:team', workspace: group.id });
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+  const at = await page.eval(`(() => { const r = ${toggle}.getBoundingClientRect(); return [r.left + 8, (r.top + r.bottom) / 2]; })()`);
+  await touch(page, 'touchStart', [at]);
+  await page.until(`!!${menu}`, 'touch hold opens the group menu');
+  await touch(page, 'touchEnd', []);
+  assert.equal(await page.eval(`${toggle}.getAttribute('aria-expanded')`), 'true');
+  assert.ok(await page.eval("document.querySelector('[role=menu]:popover-open').getBoundingClientRect().height > 0"));
 });
 
 test('terminal status truncates a single text run from the end', { timeout: 30000 }, async (t) => {
-  const { page, load, loadShell } = await launch(t);
+  const { page, loadShell } = await launch(t);
   const sample = { ...terminals[1], status: { plugin: 'Build', state: 'working' } };
-  for (const host of [false, true]) {
-    const selector = host ? '[data-group-terminal="2"]' : '.terminal-group-body .view-row:last-child';
-    if (host) {
-      await showHostGroup(page, loadShell);
-      await page.eval(`setTerminalStatus(${lit([terminals[0], sample])}, false, 'fixture', ${lit([group])})`);
-    } else {
-      await showTerminalGroup(page, load);
-      await page.eval('fixture.enableShellTags(); fixture.openPanel()');
-      await page.eval(`fixture.hostMessage(${lit({ t: 'terminal-list', rev: 2, more: false, groups: [group], terminals: [terminals[0], sample] })})`);
-    }
-    const actual = await page.eval(`(() => {
-      const row = document.querySelector(${lit(selector)});
-      const status = row.querySelector('.terminal-row-status');
-      const run = status.querySelector('.terminal-row-status-text');
-      const style = getComputedStyle(run);
-      const node = run.firstChild;
-      const range = document.createRange();
-      const width = (start, end) => {
-        range.setStart(node, start);
-        range.setEnd(node, end);
-        return range.getBoundingClientRect().width;
-      };
-      const ctx = document.createElement('canvas').getContext('2d');
-      ctx.font = style.fontSize + ' ' + style.fontFamily;
-      const ellipsis = ctx.measureText('…').width;
-      const spaces = Array.from(node.data.matchAll(/ /g), ({ index }) => width(index, index + 1));
-      const cuts = (${lit(host ? ['W', 'Wor'] : ['Build · Working', 'Buil'])}).map((prefix) => {
-        const fit = width(0, prefix.length) + ellipsis;
-        const next = width(0, prefix.length + 1) + ellipsis;
-        status.style.inlineSize = ((fit + next) / 2) + 'px';
-        const box = run.getBoundingClientRect();
-        return { fits: box.width >= fit && box.width < next, overflows: run.scrollWidth > run.clientWidth };
-      });
-      const lines = [...row.querySelector('.terminal-row-content').children];
-      const bounds = lines.map((el) => el.getBoundingClientRect());
-      const lineEnds = bounds.every((box, i) => !i || bounds[i - 1].bottom <= box.top + .5);
-      const align = ${lit(host)} ? '.group-sidebar-terminal .sidebar-app-icon' : '.terminal-group-body .terminal-row-status-text';
-      const columns = [...document.querySelectorAll(align)].map((el) => el.getBoundingClientRect().left);
-      return { aligned: columns.length > 1 && new Set(columns).size === 1, titles: lines.map((el) => el.textContent), lineEnds, children: status.children.length, nodes: run.childNodes.length, text: node.data,
-        title: row.title, ellipsis: style.textOverflow, wrap: style.whiteSpace,
-        space: ctx.measureText(' ').width, spaces, cuts };
-    })()`);
-    assert.equal(actual.aligned, true);
-    assert.equal(actual.titles.length, 3);
-    assert.match(actual.titles[0], /Review console/);
-    assert.match(actual.titles[2], /Review queued changes/);
-    assert.equal(actual.lineEnds, true);
-    assert.equal(actual.children, 1);
-    assert.equal(actual.nodes, 1);
-    assert.equal(actual.text, host ? 'Working' : 'Build · Working · Alex’s laptop is using it');
-    assert.equal(actual.title, 'Build · Working · Alex’s laptop is using it');
-    assert.deepEqual([actual.ellipsis, actual.wrap], ['ellipsis', 'nowrap']);
-    assert.ok(actual.spaces.every((space) => space <= actual.space + .05), JSON.stringify(actual));
-    assert.deepEqual(actual.cuts, [{ fits: true, overflows: true }, { fits: true, overflows: true }]);
-  }
+  const selector = '[data-group-terminal="2"]';
+  await showHostGroup(page, loadShell);
+  await page.eval(`setTerminalStatus(${lit([terminals[0], sample])}, false, 'fixture', ${lit([group])})`);
+  const actual = await page.eval(`(() => {
+    const row = document.querySelector(${lit(selector)});
+    const status = row.querySelector('.terminal-row-status');
+    const run = status.querySelector('.terminal-row-status-text');
+    const style = getComputedStyle(run);
+    const node = run.firstChild;
+    const range = document.createRange();
+    const width = (start, end) => {
+      range.setStart(node, start);
+      range.setEnd(node, end);
+      return range.getBoundingClientRect().width;
+    };
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.font = style.fontSize + ' ' + style.fontFamily;
+    const ellipsis = ctx.measureText('…').width;
+    const spaces = Array.from(node.data.matchAll(/ /g), ({ index }) => width(index, index + 1));
+    const cuts = (${lit(['W', 'Wor'])}).map((prefix) => {
+      const fit = width(0, prefix.length) + ellipsis;
+      const next = width(0, prefix.length + 1) + ellipsis;
+      status.style.inlineSize = ((fit + next) / 2) + 'px';
+      const box = run.getBoundingClientRect();
+      return { fits: box.width >= fit && box.width < next, overflows: run.scrollWidth > run.clientWidth };
+    });
+    const lines = [...row.querySelector('.terminal-row-content').children];
+    const bounds = lines.map((el) => el.getBoundingClientRect());
+    const lineEnds = bounds.every((box, i) => !i || bounds[i - 1].bottom <= box.top + .5);
+    const align = '.group-sidebar-terminal .sidebar-app-icon';
+    const columns = [...document.querySelectorAll(align)].map((el) => el.getBoundingClientRect().left);
+    return { aligned: columns.length > 1 && new Set(columns).size === 1, titles: lines.map((el) => el.textContent), lineEnds, children: status.children.length, nodes: run.childNodes.length, text: node.data,
+      title: row.title, ellipsis: style.textOverflow, wrap: style.whiteSpace,
+      space: ctx.measureText(' ').width, spaces, cuts };
+  })()`);
+  assert.equal(actual.aligned, true);
+  assert.equal(actual.titles.length, 3);
+  assert.match(actual.titles[0], /Review console/);
+  assert.match(actual.titles[2], /Review queued changes/);
+  assert.equal(actual.lineEnds, true);
+  assert.equal(actual.children, 1);
+  assert.equal(actual.nodes, 1);
+  assert.equal(actual.text, 'Working');
+  assert.equal(actual.title, 'Build · Working · Alex’s laptop is using it');
+  assert.deepEqual([actual.ellipsis, actual.wrap], ['ellipsis', 'nowrap']);
+  assert.ok(actual.spaces.every((space) => space <= actual.space + .05), JSON.stringify(actual));
+  assert.deepEqual(actual.cuts, [{ fits: true, overflows: true }, { fits: true, overflows: true }]);
 });

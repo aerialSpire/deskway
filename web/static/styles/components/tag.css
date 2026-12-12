@@ -1,0 +1,10 @@
+/* ---- Tags ---- */
+.tag {
+  display: inline-flex; align-items: center; min-height: 20px; padding: 0 var(--s2); border-radius: var(--r-small);
+  background: var(--hover); color: var(--quiet);
+  font-size: var(--fs-caption); font-weight: 400; line-height: var(--lh-tight); white-space: nowrap;
+}
+.tag.accent { background: var(--accent-soft); color: var(--accent); }
+.tag.ok { background: var(--ok-soft); color: var(--ok); }
+.tag.warn { background: var(--warn-soft); color: var(--warn); }
+.tag.terminal-shell-tag { flex: none; min-height: 0; padding-inline: var(--s1); font-size: var(--fs-tag); }

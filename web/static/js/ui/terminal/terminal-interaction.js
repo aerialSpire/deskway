@@ -1,12 +1,13 @@
-import { copyText, h } from '../../dom.js';
-import { t } from '../../i18n.js';
+import { copyText, h } from '../../core/dom.js';
+import { menuItem } from '../menu.js';
+import { t } from '../../core/i18n.js';
 import { terminalPath, terminalPathActions } from './terminal-path.js';
 
 const THRESHOLD = 6;
 const HOLD_MS = 500;
 const encoder = new TextEncoder();
 
-export function terminalUrl(value) {
+function terminalUrl(value) {
   if (!/^https?:\/\/[^/\\?#]/i.test(value) || /[\u0000-\u0020\u007f-\u009f]/u.test(value) || encoder.encode(value).length > 4096) return null;
   if (value.slice(value.indexOf('://') + 3).split(/[/?#]/, 1)[0].match(/[@\\]/)) return null;
   try {
@@ -16,7 +17,8 @@ export function terminalUrl(value) {
   return null;
 }
 
-function logicalLine(term, y) {
+// A line as written, across its wrapped rows, with where each character stands on the screen.
+export function logicalLine(term, y) {
   const buffer = term.buffer.active;
   let first = y - 1;
   // Include a wrapped logical line through the approved URL bound.
@@ -55,10 +57,10 @@ function links(term, y, activate, hoverHandlers) {
 
 export function installTerminalLinks(term, activate) {
   const previous = term.options.linkHandler;
-  let hovered = false;
+  let hovered = null;
   const hoverHandlers = {
-    hover: (_event, value) => { hovered = terminalUrl(value) !== null; },
-    leave: () => { hovered = false; },
+    hover: (_event, value) => { hovered = terminalUrl(value); },
+    leave: () => { hovered = null; },
   };
   const handler = {
     ...hoverHandlers,
@@ -70,7 +72,9 @@ export function installTerminalLinks(term, activate) {
   term.options.linkHandler = handler;
   const provider = term.registerLinkProvider({ provideLinks: (line, done) => done(links(term, line, activate, hoverHandlers)) });
   return {
-    get hasHoveredLink() { return hovered; },
+    get hasHoveredLink() { return !!hovered; },
+    // The link under the pointer, for a menu of what to do with it.
+    get hoveredLink() { return hovered; },
     dispose() {
       provider.dispose();
       if (term.options.linkHandler === handler) term.options.linkHandler = previous;
@@ -79,8 +83,9 @@ export function installTerminalLinks(term, activate) {
 }
 
 export class TerminalInteraction {
-  constructor({ el, screen, term, font, setFont, openSelection, canUsePaths, usePath, canOpenUrl, openUrl }) {
-    Object.assign(this, { el, term, font, setFont, openSelection, canUsePaths, usePath, canOpenUrl, openUrl });
+  // `linkChoices(url)`: where a web link can open, the usual place first ([{ label, run }]).
+  constructor({ el, screen, term, font, setFont, openSelection, canUsePaths, usePath, linkChoices }) {
+    Object.assign(this, { el, term, font, setFont, openSelection, canUsePaths, usePath, linkChoices });
     this.points = new Map();
     this.listeners = new AbortController();
     this.bottom = h('button', {
@@ -277,19 +282,18 @@ export class TerminalInteraction {
     this.openSelection();
   }
 
+  // A tap opens a web link in its usual place; holding it shows the places and Copy.
   link(event, url, value) {
     if (Date.now() < (this.noLinkUntil ?? 0) || this.drag?.active || this.pinch) return;
     event.preventDefault();
     this.closeMenu();
-    const open = this.canOpenUrl() ? h('button', {
-      type: 'button', class: 'menu-item', role: 'menuitem',
-      onclick: () => { this.closeMenu(); this.openUrl(url); },
-    }, t('terminal.openLink')) : null;
-    const copy = h('button', {
-      type: 'button', class: 'menu-item', role: 'menuitem',
-      onclick: () => { this.closeMenu(); copyText(value); },
-    }, t('terminal.copyLink'));
-    this.showMenu(event, url.href, [open, copy]);
+    const choices = this.linkChoices?.(url) ?? [];
+    if (event.type !== 'pointerdown' && choices.length) {
+      choices[0].run();
+      return;
+    }
+    const item = (label, run) => menuItem(label, () => { this.closeMenu(); run(); });
+    this.showMenu(event, url.href, [...choices.map(({ label, run }) => item(label, run)), item(t('terminal.copyLink'), () => copyText(value))]);
   }
 
   openPathMenu(event, selection) {
@@ -297,13 +301,8 @@ export class TerminalInteraction {
     const path = terminalPath(selection);
     if (!path) return false;
     event.preventDefault();
-    const actions = terminalPathActions.map(([action, key]) => h('button', {
-      type: 'button', class: 'menu-item', role: 'menuitem',
-      onclick: () => { this.closeMenu(); this.usePath(action, path); },
-    }, t(key)));
-    actions.push(h('button', { type: 'button', class: 'menu-item', role: 'menuitem',
-      onclick: () => { this.closeMenu(); copyText(selection); },
-    }, t('common.copy')));
+    const actions = terminalPathActions.map(([action, key]) => menuItem(t(key), () => { this.closeMenu(); this.usePath(action, path); }));
+    actions.push(menuItem(t('common.copy'), () => { this.closeMenu(); copyText(selection); }));
     this.showMenu(event, path, actions);
     return true;
   }

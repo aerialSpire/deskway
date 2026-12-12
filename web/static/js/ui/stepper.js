@@ -1,12 +1,12 @@
-import { h, svg } from '../dom.js';
+import { h, svg } from '../core/dom.js';
 
-const icon = (path) => svg(`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="${path}"/></svg>`);
+import { ICONS } from './controls.js';
 
 export function stepper(min, max, change, labels) {
   const output = h('output');
   const button = (delta, face) => h('button', { type: 'button', onclick: () => change(Number(output.value) + delta) }, face);
-  const smaller = button(-1, labels?.[0] ?? icon('M3 8h10'));
-  const larger = button(1, labels?.[1] ?? icon('M3 8h10M8 3v10'));
+  const smaller = button(-1, labels?.[0] ?? svg(ICONS.minus));
+  const larger = button(1, labels?.[1] ?? svg(ICONS.plus));
   return {
     el: h('span', { class: 'stepper' }, smaller, output, larger),
     update(value, smallerLabel, largerLabel) {

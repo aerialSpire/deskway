@@ -1,8 +1,7 @@
-import { byId as $, h, svg } from '../../../dom.js';
+import { byId as $, h, svg } from '../../../core/dom.js';
 import { ICONS } from '../../controls.js';
-import { appearanceOptions } from '../../../appearance.js';
-import { dialogClose, dialogKeys, showDialog } from '../../confirmation.js';
-import { currentLang as lang, t } from '../../../i18n.js';
+import { appearanceOptions } from '../../../core/appearance.js';
+import { currentLang as lang, t } from '../../../core/i18n.js';
 import { SCROLLBACK_VALUES } from '../terminal-scrollback.js';
 import { MIN_TEXT_SIZE, MAX_TEXT_SIZE } from '../terminal-text-size.js';
 import { terminalFont } from '../terminal-font.js';
@@ -111,9 +110,6 @@ export function shellSettings({ env, prefs, sidebar, preview, hitRegions, applyP
   const groups = shortcutGroups.map(([name, entries]) => [name, entries.map(([action]) => action).filter(supportsShortcut)]);
   const actions = groups.flatMap(([, actions]) => actions);
   const shippedName = 'Maple Mono';
-  const closeSettings = () => settings.close();
-  dialogKeys(settings, { enter: closeSettings, escape: closeSettings });
-  dialogClose(settings.querySelector('.dialog-head'), closeSettings);
 
   const historyPicker = settingsPicker($('history-label'), (lines) => { prefs().scrollback = lines; applyPreferences(); });
   const fontPicker = settingsPicker($('font-label'), (font) => { prefs().family = font; applyPreferences(); });
@@ -143,9 +139,7 @@ export function shellSettings({ env, prefs, sidebar, preview, hitRegions, applyP
     save();
   };
   function renderSettings() {
-    for (const [id, action] of [['add', 'new_tab'], ['gear', 'settings']]) {
-      $(id).title = actionTitle(action);
-    }
+    $('add').title = actionTitle('new_tab');
     updateCloseTab();
     env.settings.render(actionTitle);
     fontPicker([[null, shippedName], ...env.fonts.map((font) => [font,
@@ -179,7 +173,7 @@ export function shellSettings({ env, prefs, sidebar, preview, hitRegions, applyP
     if (active) list.querySelector(`[data-shortcut-action="${active}"]`)?.focus({ preventScroll: true });
   }
   function record(event) {
-    if (!recording || !settings.open) return false;
+    if (!recording || settings.hidden) return false;
     const candidate = chord(event);
     if (!candidate && event.key !== 'Escape') return false;
     event.preventDefault();
@@ -200,29 +194,22 @@ export function shellSettings({ env, prefs, sidebar, preview, hitRegions, applyP
     return true;
   }
 
-  function openSettings() {
+  // The settings are a page of their own (pages/settings.js): shown, they are drawn afresh; left, a shortcut being
+  // recorded is dropped.
+  function shown() {
     closeDropdown();
     preview.dismiss();
+    settings.hidden = false;
     renderSettings();
-    showDialog(settings);
-    hitRegions();
     env.settings.opened();
   }
-  $('gear').onclick = openSettings;
-  // A press outside the dialog closes it. A press on its backdrop is told to the dialog itself.
-  settings.onpointerdown = (event) => {
-    const { left, top, right, bottom } = settings.getBoundingClientRect();
-    if (event.target === settings && (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom)) {
-      event.preventDefault();
-      settings.close();
-    }
-  };
-  settings.onclose = () => {
+  function left() {
     closeDropdown();
-    hitRegions();
+    settings.hidden = true;
     recording = undefined;
     $('shortcut-warning').hidden = true;
-  };
+    hitRegions();
+  }
   $('restore').onclick = () => {
     recording = undefined;
     $('shortcut-warning').hidden = true;
@@ -233,6 +220,6 @@ export function shellSettings({ env, prefs, sidebar, preview, hitRegions, applyP
 
   return {
     render: renderSettings, renderSidebar: renderSidebarSettings, renderTitleMode,
-    show: openSettings, record, sample, get open() { return settings.open; },
+    show: () => env.openSettings(), shown, left, record, sample, get open() { return !settings.hidden; },
   };
 }

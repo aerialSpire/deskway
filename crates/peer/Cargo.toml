@@ -10,6 +10,9 @@ publish = false
 name = "peer"
 doctest = false
 
+[features]
+test-loopback = []
+
 [dependencies]
 deskway-wire = { path = "../wire" }
 anyhow = "1"
@@ -35,3 +38,6 @@ str0m = { workspace = true, features = ["apple-crypto"] }
 # dimpl drives the DTLS handshake using the system OpenSSL already used by native-tls.
 [target.'cfg(target_os = "linux")'.dependencies]
 str0m = { workspace = true, features = ["openssl-dimpl"] }
+
+[dev-dependencies]
+sctp-proto = "=0.10.9"

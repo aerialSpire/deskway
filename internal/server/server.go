@@ -5,11 +5,8 @@ package server
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"net/http"
 	"sync"
@@ -18,7 +15,6 @@ import (
 	"github.com/coder/websocket"
 
 	"deskway/internal/proto"
-	spec "deskway/proto"
 )
 
 const (
@@ -33,8 +29,7 @@ type Server struct {
 	turn   TURNConfig
 	stun   []string
 	relays relayState
-	web    fs.FS
-	build  string // which client files are served: their hash, told to every browser
+	web    *webClient
 	login  *loginLimiter
 	ai     *aiState // AI sign-ins (aiclients.go)
 
@@ -133,8 +128,7 @@ func New(store *Store, turn TURNConfig, stun []string, web fs.FS) *Server {
 		turn:     turn,
 		stun:     stun,
 		relays:   newRelayState(),
-		web:      web,
-		build:    buildOf(web),
+		web:      newWebClient(web),
 		login:    newLoginLimiter(),
 		ai:       newAIState(),
 		ctx:      ctx,
@@ -145,7 +139,7 @@ func New(store *Store, turn TURNConfig, stun []string, web fs.FS) *Server {
 		previews: map[string]map[string]preview{},
 		asked:    map[string]time.Time{},
 	}
-	s.sessions = newSessions(time.Now, s.hostOf, s.sessionICE, s.controllerFor)
+	s.sessions = newSessions(time.Now, s.hostOf, s.sessionICE)
 	go s.sessions.run()
 	return s
 }
@@ -220,9 +214,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/password", s.requireLogin(s.handleKeyPasswordChange))
 	mux.HandleFunc("GET /api/setup", s.handleKeySetupDetails)
 	mux.HandleFunc("POST /api/setup", s.handleKeySetup)
-	mux.HandleFunc("GET /setup", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFileFS(w, r, s.web, "index.html")
-	})
 	mux.HandleFunc("GET /api/members", s.requireAdmin(s.handleMembers))
 	mux.HandleFunc("POST /api/members", s.requireAdmin(s.handleMemberCreate))
 	mux.HandleFunc("POST /api/members/{id}/link", s.requireAdmin(s.handleMemberLink))
@@ -261,31 +252,8 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		http.NotFound(w, r)
 	})
-	mux.Handle("GET /proto/password-unicode.js", http.StripPrefix("/proto/", http.FileServerFS(spec.Files)))
-	mux.Handle("GET /", http.FileServerFS(s.web))
+	mux.Handle("GET /", s.web)
 	return securityHeaders(mux, s.local == nil)
-}
-
-// buildOf names the client files: a hash of every file's path and contents. A browser that was
-// told another one than when its page loaded has an older page.
-func buildOf(web fs.FS) string {
-	h := sha256.New()
-	table, _ := spec.Files.ReadFile("password-unicode.js")
-	fmt.Fprintf(h, "%s\x00%d\x00", "proto/password-unicode.js", len(table))
-	h.Write(table)
-	_ = fs.WalkDir(web, ".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return nil
-		}
-		b, err := fs.ReadFile(web, path)
-		if err != nil {
-			return nil
-		}
-		fmt.Fprintf(h, "%s\x00%d\x00", path, len(b))
-		h.Write(b)
-		return nil
-	})
-	return hex.EncodeToString(h.Sum(nil))[:12]
 }
 
 func securityHeaders(next http.Handler, hsts bool) http.Handler {

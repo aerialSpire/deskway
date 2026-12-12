@@ -1,0 +1,375 @@
+/* Every value the controller's styles use: its fonts, colours, sizes, spacing, radii, shadows and motion, in both
+   appearances. Only this file holds values (docs/design.md; tests/unit/design.test.mjs keeps the others to these names).
+   The host keeps its own copy (host/src/ui/web). */
+@font-face {
+  font-family: Inter;
+  src: url("../fonts/InterVariable-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Deskway Maple Mono";
+  src: url("../fonts/MapleMonoNL-Regular.ttf.woff2") format("woff2");
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "Deskway Maple Mono";
+  src: url("../fonts/MapleMonoNL-Bold.ttf.woff2") format("woff2");
+  font-weight: 700;
+  font-display: block;
+}
+@font-face {
+  font-family: "Deskway Maple Mono";
+  src: url("../fonts/MapleMonoNL-Italic.ttf.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "Deskway Maple Mono";
+  src: url("../fonts/MapleMonoNL-BoldItalic.ttf.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 700;
+  font-display: block;
+}
+/* Windows' Chinese faces by weight: the Light face for light titles (300), the Regular face for
+   all other text, which the Light face draws too thin at small sizes. */
+@font-face {
+  font-family: "Deskway Windows CJK SC";
+  src: local("Microsoft YaHei Light"), local("MicrosoftYaHeiLight");
+  font-weight: 100 300;
+  unicode-range: U+2E80-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF, U+20000-2A6DF;
+}
+@font-face {
+  font-family: "Deskway Windows CJK SC";
+  src: local("Microsoft YaHei"), local("MicrosoftYaHei");
+  font-weight: 301 900;
+  unicode-range: U+2E80-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF, U+20000-2A6DF;
+}
+@font-face {
+  font-family: "Deskway Windows CJK TC";
+  src: local("Microsoft JhengHei Light"), local("MicrosoftJhengHeiLight");
+  font-weight: 100 300;
+  unicode-range: U+2E80-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF, U+20000-2A6DF;
+}
+@font-face {
+  font-family: "Deskway Windows CJK TC";
+  src: local("Microsoft JhengHei"), local("MicrosoftJhengHeiRegular");
+  font-weight: 301 900;
+  unicode-range: U+2E80-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF, U+20000-2A6DF;
+}
+@font-face {
+  font-family: "Deskway Terminal CJK";
+  /* Keep in sync with the regular faces of --font-cjk-zh-hans, then --font-cjk-zh-hant. */
+  src: local("PingFang SC Regular"), local("PingFangSC-Regular"),
+    local("Microsoft YaHei"), local("MicrosoftYaHei"),
+    local("Noto Sans CJK SC Regular"), local("NotoSansCJKsc-Regular"),
+    local("Noto Sans SC Regular"), local("NotoSansSC-Regular"), local("Noto Sans SC"),
+    local("PingFang TC Regular"), local("PingFangTC-Regular"),
+    local("Microsoft JhengHei"), local("MicrosoftJhengHeiRegular"),
+    local("Noto Sans CJK TC Regular"), local("NotoSansCJKtc-Regular"),
+    local("Noto Sans TC Regular"), local("NotoSansTC-Regular"), local("Noto Sans TC");
+  unicode-range: U+1100-11FF, U+2E80-4DBF, U+4E00-9FFF, U+A960-A97F, U+AC00-D7FF, U+F900-FAFF,
+    U+FE10-FE1F, U+FE30-FE4F, U+FF00-FFEF, U+1AFF0-1B16F,
+    U+20000-2A6DF, U+2A700-2EE5F, U+2F800-2FA1F, U+30000-323AF;
+}
+@font-face {
+  font-family: "Deskway Terminal CJK zh-Hans";
+  /* Keep in sync with the regular faces of --font-cjk-zh-hans. */
+  src: local("PingFang SC Regular"), local("PingFangSC-Regular"),
+    local("Microsoft YaHei"), local("MicrosoftYaHei"),
+    local("Noto Sans CJK SC Regular"), local("NotoSansCJKsc-Regular"),
+    local("Noto Sans SC Regular"), local("NotoSansSC-Regular"), local("Noto Sans SC");
+  unicode-range: U+1100-11FF, U+2E80-4DBF, U+4E00-9FFF, U+A960-A97F, U+AC00-D7FF, U+F900-FAFF,
+    U+FE10-FE1F, U+FE30-FE4F, U+FF00-FFEF, U+1AFF0-1B16F,
+    U+20000-2A6DF, U+2A700-2EE5F, U+2F800-2FA1F, U+30000-323AF;
+}
+@font-face {
+  font-family: "Deskway Terminal CJK zh-Hant";
+  /* Keep in sync with the regular faces of --font-cjk-zh-hant. */
+  src: local("PingFang TC Regular"), local("PingFangTC-Regular"),
+    local("Microsoft JhengHei"), local("MicrosoftJhengHeiRegular"),
+    local("Noto Sans CJK TC Regular"), local("NotoSansCJKtc-Regular"),
+    local("Noto Sans TC Regular"), local("NotoSansTC-Regular"), local("Noto Sans TC");
+  unicode-range: U+1100-11FF, U+2E80-4DBF, U+4E00-9FFF, U+A960-A97F, U+AC00-D7FF, U+F900-FAFF,
+    U+FE10-FE1F, U+FE30-FE4F, U+FF00-FFEF, U+1AFF0-1B16F,
+    U+20000-2A6DF, U+2A700-2EE5F, U+2F800-2FA1F, U+30000-323AF;
+}
+:root {
+  --overlay-x: env(titlebar-area-x, 0px);
+  --overlay-y: env(titlebar-area-y, 0px);
+  --overlay-width: env(titlebar-area-width, 100vw);
+  --overlay-height: env(titlebar-area-height, 0px);
+  /* Colour: page */
+  --ground: #F6F7F8;
+  --surface: #FFFFFF;
+  --dialog-ground: #F3F5F8;
+  --field: var(--surface);
+  --frame: #E7E9EC;
+  --screen: #1E2226;
+  --terminal-screen: #0E1116;
+  --shell-black: #131619;
+  --shell-gutter: var(--shell-black);
+  /* The levels a surface stands at, each one colour per theme, lighter the higher: 0 the bar and pages' ground
+     (--frame), 1 carved into it (the view frame of an installed window), 2 a card resting on either, 3 what floats
+     over everything (the layer, dialogs). Shadows follow the level (--shadow-card, --shadow-pop). */
+  --level-well: color-mix(in srgb, var(--frame) 45%, var(--surface));
+  --level-card: var(--surface);
+  --level-float: var(--surface);
+  --shell-group-surface: #F4F5F7;
+  --shell-item-surface: #DDE2E8;
+  --shell-card-stroke: var(--line-strong);
+  --shell-card-shadow-ink: color-mix(in srgb, var(--shell-black) 35%, transparent);
+  --shell-preview-surface: var(--surface);
+  --shell-summary-quiet: #424B56;
+  --shell-spectrum-rose: #F47697;
+  --shell-spectrum-amber: #FFC578;
+  --shell-spectrum-mint: #75DCAC;
+  --shell-spectrum-sky: #6DC5FF;
+  --shell-spectrum-violet: #BB9AF8;
+  /* The seam's light (Seam, below): the spectrum, drifting while it shows. */
+  --pane-spectrum: linear-gradient(115deg, var(--shell-spectrum-rose), var(--shell-spectrum-amber),
+    var(--shell-spectrum-mint), var(--shell-spectrum-sky), var(--shell-spectrum-violet));
+  --pane-prism-motion: pane-prism-drift 11s ease-in-out infinite alternate;
+  /* Colour: text */
+  --ink-on-light: #272B30;
+  --ink: var(--ink-on-light);
+  --quiet: #5C636B;
+  --faint: #9AA0A7;
+  /* Colour: lines and fills */
+  --line: rgba(22, 26, 30, .07);
+  --line-strong: rgba(22, 26, 30, .12);
+  --hover: rgba(22, 26, 30, .07);
+  --press: rgba(22, 26, 30, .12);
+  --scrim: rgba(22, 26, 30, .20);
+  --switch-off: #C9CDD2;
+  /* Scroll depth behind the clipped contents of the Shell's sidebar. */
+  --depth-rim: #526174;
+  --depth-edge: #758496;
+  --depth-near: #96A4B4;
+  --depth-middle: #B7C2CE;
+  --depth-far: #D4DDE5;
+  /* Colour: meaning */
+  --accent-on-dark: #2563EB;
+  --accent: var(--accent-on-dark);
+  --accent-soft: rgba(37, 99, 235, .10);
+  --accent-line: rgba(37, 99, 235, .45);
+  --on-accent: var(--dark-ink);
+  --ok: #2F7D5B;
+  --ok-soft: rgba(47, 125, 91, .12);
+  --warn: #A8612A;
+  --warn-soft: #FBF6F1;
+  --danger: #9A3B2E;
+  --danger-soft: #FBF4F2;
+  --danger-line: rgba(154, 59, 46, .35);
+  /* Colour: over the remote picture */
+  --dark: rgba(28, 32, 36, .88);
+  --dark-base: 28, 32, 36;
+  --dark-solid: rgba(var(--dark-base), .94);
+  --dark-opaque: rgb(var(--dark-base));
+  --dark-ink: #FFFFFF;
+  --dark-quiet: rgba(255, 255, 255, .70);
+  --dark-key: rgba(255, 255, 255, .14);
+  --dark-key-quiet: rgba(255, 255, 255, .08);
+  --dark-key-down: rgba(255, 255, 255, .42);
+  --dark-hover: rgba(255, 255, 255, .18);
+  --dark-press: rgba(255, 255, 255, .26);
+  --dark-accent: rgba(37, 99, 235, .95);
+  --dark-ok: rgba(47, 125, 91, .92);
+  --dark-warn: rgba(168, 97, 42, .95);
+  --warn-on-dark: #F3C37A;
+
+  /* Type */
+  --font-cjk-system: system-ui, sans-serif;
+  /* Keep the regular faces in sync with their Deskway Terminal CJK @font-face sources. */
+  --font-cjk-zh-hans: "PingFang SC", "Deskway Windows CJK SC", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", var(--font-cjk-system);
+  --font-cjk-zh-hant: "PingFang TC", "Deskway Windows CJK TC", "Microsoft JhengHei", "Noto Sans CJK TC", "Noto Sans TC", var(--font-cjk-system);
+  --font-zh-hans: Inter, var(--font-cjk-zh-hans);
+  --font-zh-hant: Inter, var(--font-cjk-zh-hant);
+  --font-en: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", var(--font-cjk-system);
+  --font-body: var(--font-zh-hans);
+  --font-mono-system: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, "Cascadia Mono", Consolas, "Courier New",
+    "DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono", "Roboto Mono", "Droid Sans Mono";
+  --font-mono: var(--font-mono-system), monospace;
+  --font-terminal-cjk: "Deskway Terminal CJK";
+  --font-terminal-tail: var(--font-terminal-cjk), monospace;
+  --font-terminal-system: var(--font-mono-system), var(--font-terminal-tail);
+  --font-terminal: "Deskway Maple Mono", var(--font-terminal-system);
+  --w-text: 350;
+  /* An item of a dense list (a terminal, a file): its name, what is known about it, its marks. The one definition for all of them. */
+  --fs-item: 12px; --fs-item-detail: 11px; --fs-tag: 10px;
+  --fs-mini: 11px;
+  --fs-caption: 12px;
+  --fs-small: 13px;
+  --fs-body: 14px;
+  --fs-page: 15px;
+  --fs-subtitle: 16px;
+  --fs-title: 20px;
+  /* A page's title in portrait: the landscape title (--fs-display) two points smaller. */
+  --fs-display-portrait: 26px;
+  --fs-display: 28px;
+  --lh-body: 1.6;
+  /* Not 1.4: below 17 px a line of 12 px text loses the room above its letters, and they stand a pixel high. */
+  --lh-tight: 1.42;
+  --lh-title: 1.25;
+
+  /* Spacing */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s8: 32px;
+  --s12: 48px;
+
+  /* Shape and size */
+  --r-inline-icon: 3px;
+  --r-small: 4px;
+  --r-control: 6px;
+  --r-box: 8px;
+  --r-card: 10px;
+  /* A key of the on-screen keyboard, and the choices drawn as its keys. */
+  --r-key: 5px;
+  --r-capsule: calc(var(--h-control) / 2);
+  --h-inline-icon: 18px;
+  --h-control: 44px;
+  --h-compact: 32px;
+  --h-row: 40px;
+  --h-mini: 24px;
+  --h-list: 64px;
+  --w-session-note: 300px;
+  /* The longest line of running text on a page. */
+  --w-prose: 720px;
+  --h-session-note: 28px;
+
+  /* Shadow */
+  --shadow-pop: 0 2px 4px rgba(22, 26, 30, .06), 0 24px 60px rgba(22, 26, 30, .18);
+  --shadow-menu: var(--shadow-pop);
+  --shadow-float: 0 2px 10px rgba(0, 0, 0, .28);
+  --shadow-terminal-pop: 0 0 0 1px rgba(255, 255, 255, .18), 0 3px 10px rgba(0, 0, 0, .32), 0 20px 48px rgba(0, 0, 0, .32);
+  /* A selected tab stands above its strip: lit along its top edge, with a tight shadow and a soft one. */
+  --tab-edge: inset 0 1px 0 color-mix(in srgb, var(--dark-ink) 16%, transparent);
+  --shadow-tab: var(--tab-edge), 0 0 2px color-mix(in srgb, var(--shell-black) 42%, transparent),
+    0 -1px 8px color-mix(in srgb, var(--shell-black) 34%, transparent);
+  --shadow-tab-capsule: var(--tab-edge), 0 1px 2px color-mix(in srgb, var(--shell-black) 26%, transparent),
+    0 3px 9px color-mix(in srgb, var(--shell-black) 24%, transparent);
+  /* One of several overlapping circles: a lit edge, and its shadow on the next one. */
+  --shadow-stacked: inset 0 1px 0 color-mix(in srgb, white 22%, transparent), 2px 0 3px color-mix(in srgb, var(--shell-black) 55%, transparent);
+  --shadow-tab-view: inset 0 -2px 5px color-mix(in srgb, var(--shell-black) 48%, transparent);
+  --shadow-dialog: 0 0 0 1px var(--line-strong), 0 2px 7px rgba(22, 26, 30, .14), 0 18px 42px rgba(22, 26, 30, .18);
+  /* Where the keys are (a field's ring, a control reached by Tab, a primary button, one on the dark) and a switch's knob. */
+  --shadow-focus: 0 0 0 3px var(--accent-soft);
+  --shadow-focus-key: 0 0 0 3px var(--accent-line);
+  --shadow-focus-primary: 0 0 0 1px var(--surface), 0 0 0 4px var(--accent-line);
+  --shadow-focus-dark: 0 0 0 2px var(--dark-quiet);
+  --shadow-knob: 0 1px 2px rgba(22, 26, 30, .22);
+  --motion-enter: 120ms;
+  --motion-leave: 150ms;
+  --motion-press: 70ms;
+  /* Something moving from one place to another: the tools' selection. */
+  --motion-slide: 220ms;
+  /* How long a place waits before it says it is waiting (ui/waiting.js WAIT_DELAY). */
+  --wait-delay: 300ms;
+  /* A switch of view coming in (frames/transition.js). */
+  --motion-switch: 200ms;
+  --motion-control-properties: color, background-color, border-color, box-shadow;
+  --motion-pop-in: 160ms ease-out;
+  --motion-pop-out: 110ms ease-in;
+  --motion-offset: 3px;
+  --terminal-opening-delay: 150ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+      --motion-enter: 0s;
+      --motion-leave: 0s;
+      --motion-press: 0s;
+      --motion-slide: 0s;
+      --motion-pop-in: 0s linear;
+      --motion-pop-out: 0s linear;
+      --motion-offset: 0px;
+    }
+}
+:root:lang(en) {
+  --font-body: var(--font-en);
+}
+@media (pointer: coarse) {
+  :root { --fs-item: 14px; --fs-item-detail: 12px; }
+}
+:root:lang(zh-Hans) {
+  --font-terminal-cjk: "Deskway Terminal CJK zh-Hans";
+}
+:root:lang(zh-Hant) {
+  --font-body: var(--font-zh-hant);
+  --font-terminal-cjk: "Deskway Terminal CJK zh-Hant";
+}
+.xterm { font-variant-ligatures: none; }
+/* Depth is the terminal card's everywhere: a flat face, a 1px edge and one tight shadow. --shadow-lit
+   is the glow of a card that opens when pressed, under the pointer or reached by keyboard. */
+:root, [data-surface="dark"] {
+  --shadow-card: 0 1px 2px color-mix(in srgb, var(--shell-card-shadow-ink) 34%, transparent);
+  --shadow-lit: var(--shadow-card), 0 0 5px color-mix(in srgb, var(--accent) 30%, transparent), 0 2px 6px -1px color-mix(in srgb, var(--accent) 34%, transparent);
+  --edge-lit: color-mix(in srgb, var(--accent) 60%, var(--line-strong));
+}
+/* Both clients theme their controls independently of the terminal screen. A card in the terminals' colours
+   takes the same palette in either theme. */
+:root[data-theme="dark"], [data-surface="dark"] {
+  color-scheme: dark;
+  --ground: #292D33;
+  --surface: #2B3037;
+  --dialog-ground: #23272D;
+  --field: #1E2227;
+  --frame: var(--shell-black);
+  --shell-gutter: #36383A;
+  --level-well: color-mix(in srgb, var(--frame) 65%, var(--surface));
+  --level-card: var(--surface);
+  --level-float: color-mix(in srgb, var(--surface) 92%, var(--ink));
+  --ink: #F1F3F6;
+  --quiet: #B9C1CB;
+  --faint: #8994A1;
+  --line: rgba(241, 243, 246, .09);
+  --line-strong: rgba(241, 243, 246, .17);
+  --hover: rgba(241, 243, 246, .11);
+  --press: rgba(241, 243, 246, .19);
+  --scrim: rgba(8, 10, 14, .46);
+  --switch-off: #596370;
+  --depth-rim: #05070A;
+  --depth-edge: #080B0F;
+  --depth-near: #0C1015;
+  --depth-middle: #101318;
+  --depth-far: #121518;
+  --accent: #8BADFF;
+  --accent-soft: rgba(139, 173, 255, .15);
+  --accent-line: rgba(139, 173, 255, .55);
+  --on-accent: #162238;
+  --ok: #71CEA3;
+  --ok-soft: rgba(113, 206, 163, .15);
+  --warn: #F3C37A;
+  --warn-soft: #423522;
+  --danger: #FFA99C;
+  --danger-soft: #442C2A;
+  --danger-line: rgba(255, 169, 156, .50);
+  --dialog-danger-ink: #2C1512;
+  --shadow-dialog: 0 0 0 1px var(--line-strong), 0 3px 10px rgba(0, 0, 0, .32), 0 20px 48px rgba(0, 0, 0, .32);
+  --shell-group-surface: var(--shell-gutter);
+  --shell-item-surface: color-mix(in srgb, var(--screen) 95%, var(--dark-ink));
+  --shell-card-stroke: var(--dark-key-quiet);
+  --shell-card-shadow-ink: var(--shell-black);
+  --shell-preview-surface: var(--shell-gutter);
+  --shell-summary-quiet: #CBD3DE;
+}
+/* Dark pages stand on the terminals' black, so their cards stand out. */
+:root[data-theme="dark"] { --ground: var(--shell-black); }
+/* Where every page's and tool's first line stands under the app bar, and the page's side margin: one place, by the
+   layout (portrait or landscape, the client's choice), never by the screen's orientation. */
+:root { --title-top: var(--s4); --page-gutter: var(--s8); }
+[data-layout="portrait"] { --title-top: var(--s3); --page-gutter: var(--s4); }
+/* The one ground the app bar and the view in sight stand on, decided here only: the page's ground everywhere, the frame
+   in the landscape workspace, whose cards stand on it. Every part of the frame takes it; none paints its own. */
+:root { --view-ground: var(--ground); }
+:root:has(#app > .terminal-tool[data-layout="landscape"]:not([hidden])) { --view-ground: var(--frame); }
+/* A band that stands on the view's ground and reaches the window's sides (a page's title area stuck over what scrolls). */
+:root { --shadow-ground-band: 0 0 0 100vmax var(--view-ground); }

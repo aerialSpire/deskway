@@ -1,0 +1,16 @@
+.stepper {
+  display: inline-flex; align-items: stretch; flex: none; min-height: var(--h-compact);
+  border: 1px solid var(--line-strong); border-radius: var(--r-control); background: var(--surface);
+}
+.stepper button {
+  display: grid; place-items: center; width: var(--h-compact); padding: 0; border: 0;
+  border-radius: var(--r-control); background: transparent; color: var(--quiet);
+}
+:where(:root:not([data-touch])) .stepper button:enabled:hover { background: var(--hover); }
+.stepper button:enabled:active { background: var(--press); }
+.stepper button:disabled { color: var(--faint); cursor: default; }
+.stepper output {
+  display: grid; place-items: center; min-width: var(--s8); padding: 0 var(--s1);
+  border-inline: 1px solid var(--line); color: var(--ink); font-variant-numeric: tabular-nums;
+}
+.setting-row > .stepper output { flex: 1; }

@@ -2,7 +2,7 @@
 // let go under Command on a Mac, characters with modifiers (kc), the computer's key labels on
 // the on-screen keyboard, pointer reports in move order, and Pointer Lock.
 import { sleep, keyboardOf, click, centre } from './harness.mjs';
-import { CAPS, PROTOCOL_VERSION } from '../../web/static/js/proto.js';
+import { CAPS, PROTOCOL_VERSION } from '../../web/static/js/core/proto.js';
 
 export const area = {
   name: 'input',
@@ -111,9 +111,7 @@ export const area = {
       ignored && await a.v(`s.info().pointer.x === 0.25 && s.info().pointer.y === 0.75`));
 
     // ---- Pointer Lock ----
-    h.check('the computer takes relative moves: "Lock pointer" is in the toolbar', await a.v(`!s.el.lockBtn.hidden`));
-    await a.v(`s.showToolbar(true)`);
-    await sleep(300);
+    h.check('the computer takes relative moves: "Lock pointer" is offered', await a.v(`!s.el.lockBtn.hidden`));
     await click(a, await a.v(`(() => { const r = s.el.lockBtn.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`));
     await a.until(`s.info().locked`, 'pointer locked', 3000).catch(() => {});
     const locked = await a.v(`s.info().locked && document.pointerLockElement === s.el.stage.querySelector('.desktop-surface') && s.el.lockBtn.getAttribute('aria-pressed') === 'true'`);
@@ -150,7 +148,6 @@ export const area = {
       await a.until(`!s.info().locked`, 'pointer unlocked', 3000).catch(() => {});
       h.check('leaving Pointer Lock (Esc) ends the mode and hides the drawn pointer', await a.v(`!s.info().locked && s.el.lockBtn.getAttribute('aria-pressed') === 'false' && s.el.cursor.hidden`));
     }
-    await a.v(`s.hideToolbar()`);
     await a.v(`(s.releaseAll(), s.stopRecording())`);
   },
 };

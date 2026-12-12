@@ -1,19 +1,24 @@
 # Design standard
 
 Every Deskway surface uses the same visual language: the browser client (`web/static`) and the
-host's panel, setup window, terminal window and in-session bar (`host/src/ui`).
+host's panel, setup window, terminal window and in-session bar (`host/src/ui`). The host keeps its own
+copy of the web parts it uses (`host/src/ui/web`, frozen); this standard describes the browser client's.
 
-- `web/static/design.css` contains the tokens, fonts and components used by both clients.
-- `web/static/shell.css` styles terminal panes, tabs, groups, settings and the terminal interface.
-- `web/static/style.css` styles the browser pages, including the remote desktop and the terminal tool's page layout.
-- `web/static/design-host.css` styles host pages, including Shell's native caption and resize strips.
-  The host embeds the shared design first through `designed()`.
+The client's styles are `web/static/styles/`, one file per part, loaded lowest first by `styles/app.css`:
 
-When the browser client starts using a host component, move its common rules into `design.css`.
-Browser-only rules live in `style.css`.
-`tests/unit/design.test.mjs` checks that page and component styles use those tokens.
+- `tokens.css`: every value (fonts, colours, sizes, spacing, radii, shadows, motion) in both appearances. Only
+  this file holds values.
+- `base.css`: the elements, pointers and focus.
+- `components/`: one file per component (`button.css`, `menu.css`, `dialog.css`, …). A component draws itself
+  in its own file only.
+- `frames/`: the app bar, the view frame, the workspace's sidebar and layer.
+- `tools/`: the desktop, files, AI, and the terminal's parts (`tools/terminal/`).
+- `pages/`: the pages' own pieces.
+- `frames/layout.css` and `frames/portrait.css` last: what changes by orientation and size, over all of them.
 
-## Tokens (`design.css`, `:root`)
+`tests/unit/design.test.mjs` holds every file but `tokens.css` to the tokens and each component to its file.
+
+## Tokens (`styles/tokens.css`, `:root`)
 
 Component and page styles use only the semantic names below. No colour, size, radius, spacing
 or shadow is written as a literal anywhere else.
@@ -30,7 +35,7 @@ or shadow is written as a literal anywhere else.
 | Radius | `--r-inline-icon` 3 (inline icon buttons), `--r-small` 4 (tags, menu items, thumbnails), `--r-control` 6 (buttons, inputs, steppers), `--r-box` 8 (menus, notices, panels), `--r-card` 10 (cards, lists, dialogs, terminals); `--r-capsule` for floating terminal controls, circles use `50%` |
 | Height | `--h-inline-icon` 18 (inline icon buttons), `--h-mini` 24 (buttons in note cards and the control strip), `--h-compact` 32 (in-row actions, the toolbar with a mouse), `--h-row` 40 (menu items), `--h-control` 44 (actions, inputs and dense rows, touch-sized), `--h-list` 64 (rows on pages), `--h-session-note` 28 (the session's note cards) |
 | Width | `--w-session-note` 300 (the session's note cards, in every language and state) |
-| Shadow | `--shadow-card` (every card that rests on a page or dialog), `--shadow-lit` with `--edge-lit` (a card that opens when pressed, under the pointer or reached by keyboard), `--shadow-pop` (menus, dialogs, the toolbar), `--shadow-float` (anything over the remote picture), `--shadow-terminal-pop` (dialogs and menus over a terminal pane) |
+| Shadow | `--shadow-card` (every card that rests on a page or dialog), `--shadow-lit` with `--edge-lit` (a card that opens when pressed, under the pointer or reached by keyboard), `--shadow-pop` (menus, dialogs, the toolbar), `--shadow-float` (anything over the remote picture), `--shadow-terminal-pop` (dialogs and menus over a terminal pane), `--shadow-focus` (a field's ring), `--shadow-focus-key`, `--shadow-focus-primary` and `--shadow-focus-dark` (a control reached by the keys), `--shadow-knob` (a switch's thumb) |
 
 Depth is the terminal card's everywhere: a flat face, a 1 px edge and one tight shadow. There are no
 gradients, top lights or inset shadows on controls, and a control inside a card casts no shadow of its
@@ -72,9 +77,9 @@ Both emulators disable ligatures. Local CJK fonts keep the 140 MB CJK variant ou
 ## Deskway mark
 
 `host/src/icon.rs` draws a phone 170 units wide and 300 tall with 32-unit corners. A round
-lens with a 150-unit radius sits on the phone's right edge. Beside the name in title
-bars and in setup, `appMark()` shows the same tile as a vector drawn for small sizes: the controller's in the
-browser, the host's in host windows.
+lens with a 150-unit radius sits on the phone's right edge. Beside the name in the app
+bar, `appMark()` shows the same tile as a vector drawn for small sizes; host windows draw the host's from their
+own copy.
 
 Aurora is the controller tile and README logo. Night is the dark host tile for Windows and
 macOS. Both use flat fills at the smallest sizes, heavier rims at intermediate sizes and
@@ -99,16 +104,18 @@ strip's document with a transfer flag.
 
 | Library component | Module under `web/static/js/ui/` |
 |---|---|
-| Icons, buttons, list and setting rows, notice, empty and loading states, copyable code | `controls.js`, `tool-button.js` |
-| Page bar and heading | `page-bar.js` |
-| Dropdown, submenu and point menu, press-and-hold trigger | `menu.js`, `hold-menu.js` |
+| Icons, buttons, list and setting rows, notice, state card, copyable code | `controls.js`, `tool-button.js` |
+| The five ways of waiting | `waiting.js` |
+| Toast | `toast.js` |
+| Page bar and title area | `page-bar.js` |
+| Menu item, dropdown and point menu, press-and-hold trigger | `menu.js`, `hold-menu.js` |
 | Clipped text tip | `tip.js` |
 | Overlay dialog, form and name prompt | `dialogs.js` |
 | Dialog keyboard handling, native questions and host answers | `confirmation.js`, `native-confirmation.js` |
-| Native choice dialog | `choice-dialog.js` |
+| Choice dialog (`chooseOne()`) | `choice-dialog.js` |
 | Stepper, password field, Compose field | `stepper.js`, `password-field.js`, `compose-box.js` |
 | Focus, pointer appearance and DOM updates | `focus.js`, `app-feel.js`, `dom-update.js` |
-| Floating bar and draggable panel, split divider and horizontal scrolling | `floating-bar.js`, `floating.js`, `split-divider.js`, `scroll-sideways.js` |
+| Draggable panel, seam, floating bar and horizontal scrolling | `floating.js`, `split-divider.js`, `floating-bar.js`, `scroll-sideways.js` |
 | Note and progress card | `progress.js` |
 | Shell window, tabs, panes, zoom dock and divider layout | `terminal/shell/view.js`, `terminal/shell/workspace.js`, `terminal/shell/tabs.js`, `terminal/shell/pane.js`, `terminal/shell/zoom.js`, `terminal/shell/pane-layout.js` |
 | Terminal cards, group headings, sidebar, tab previews and settings | `terminal/shell/card.js`, `terminal/terminal-groups.js`, `terminal/shell/sidebar.js`, `terminal/shell/tab-preview.js`, `terminal/shell/settings-view.js` |
@@ -117,41 +124,44 @@ strip's document with a transfer flag.
 
 | Component | Classes and rules | Surfaces | Stylesheet |
 |---|---|---|---|
-| Button | `.btn` is every button. It is secondary (outlined) by default; `.primary` is filled with the accent colour, `.text` has no border or fill, and `.danger` uses the danger colour for its text, or as its fill with `.primary`. Heights: `--h-control` by default, `.compact` (`--h-compact`), `.mini` (`--h-mini`) and `.inline` (`--h-inline-icon`). The default height is for a page's main actions only: sign in, first setup, the AI approval page, the host panel's sign-in, run-here, end and start actions, the password that unlocks a locked computer's workspace, taking over a terminal pane another device holds, the installer's steps, a computer's Terminal and Files, and the action row at the top of a list page. Everything that asks or answers in a dialog or confirmation (`.dialog-actions`), a setting's own button, and the actions of a panel, a note or an overlay are `.compact`; in a dialog a finger still gets 44 high. `.icon` is a square button holding only an icon. `.on-dark` sits on the remote picture, a terminal, the on-screen keyboard or a note card. `.picker` opens a menu and turns its chevron while the menu is open. `.more` is the borderless ⋯ menu button: its dots align with the content's right edge, use `--quiet` at rest, `--ink` on hover and `--accent` while open, and a transparent 40 × 44 px hit area takes no layout space. A container sizes its buttons through `--btn-h`, `--btn-fs` and `--btn-pad`, and colours its text and icon buttons through `--btn-text`. A view or dialog has at most one primary button, placed rightmost among its actions. | All | `design.css` |
-| Selected | One rule for every pressed, selected or open control: `aria-pressed`, `aria-selected` or `.selected` (and an open text or icon button) fill it with `--accent-soft` and colour it `--accent`; a bordered control also takes the accent border, and a dark button the accent fill. Components set the state only. | All | `design.css` |
-| Option | `.option` is a bordered choice among a few: the displays, the ways to add an AI client (a `.card` there). | Browser | `design.css` |
-| Input | `.input` uses `--h-control` and `--r-control`; `.input.on-dark` is a field on a dark layer. `passwordField()` adds the show-password button to a password input. Native `<select>` is not used: a choice among a few options is a menu (`.dropdown`) whose entries are `menuitemradio`, with the current choice checked. | Browser, panel, terminal | `design.css` |
-| Form fields | `.fields` is a column of labelled inputs. `.check` is a checkbox with its label, and `.error` (`role="alert"`) is the line below the fields that says what went wrong. | Browser, panel, setup | `design.css` |
-| Switch | `.switch[aria-checked]`; pressed anywhere in a 44 square around it; a round track and thumb. | Browser, panel | `design.css` |
-| Dialog | `.dialog` and `.dialog-actions` supply the shared surface, padding, scrim and action row. `dialogClose()` in `confirmation.js` puts × at the top corner of every dialog, on the title's line; it does what Cancel does. A dialog that needs an answer (letting a device or an AI client in) has none. Use `.dialog.dialog-wide` with direct children `.dialog-head`, `.dialog-content` and `.dialog-actions`. The wide dialog is 560 px wide and takes its height from its content. It has `--s3` top padding, `--s4` side and bottom padding, and a `--s6` head that centres the compact close button. Put optional status text in `.dialog-status` before the action buttons. A card in the middle of the remote picture (Terminal and Files on a locked computer) uses the dialog's surface. Browser pages create their overlay through `ui/dialogs.js`. Shell and the Host panel bind native `<dialog>` surfaces through `ui/native-confirmation.js`. | Browser, panel, terminal | `design.css` |
-| List | `.list` is a card of rows with a line between them; settings are grouped into lists under small headings; `.list.plain` has no frame (a file list, the servers found). A row is `.list-row`: its `.list-icon`, its `.list-name` over a `.list-sub`, and its `.list-end`; 64 high (`--h-list`) on pages and `.dense` (`--h-control`) in panels, windows and file lists. `listRow()` in `ui/controls.js` builds every page row; a row that opens something is a button ending in the forward icon. | All | `design.css` |
-| Setting row | `.setting-row` is a label (with its `.sub` line) and its control at the end, built by `settingRow()` in `ui/controls.js` on pages. 64 high, `.dense` 44 in host windows and panels. Inside a `.list` the list draws the lines. | All | `design.css` |
-| Callout | `.callout` is a tinted box that explains: accent by default, `.warn` (a step still to take, such as a macOS permission), `.danger`; `.outlined` adds the tone's border. An inline confirmation is `.callout.danger.confirm` with its actions. | All | `design.css`, `design-host.css` |
-| Status row | `.status-row` is a framed line with its dot, its words and its actions; `.bad` when it failed. The panel's AI, terminal, remote access and local service rows. | Panel | `design.css` |
-| Notice | `.notice` is one line of state on a page: a `.dot`, the text and an optional `.btn.compact`. | Browser | `design.css` |
-| Note card | `.note-card` is every note over the remote picture, one under another at the top right: `noteCard()` makes a standing note (connecting, locked, a key hint, the terminal's state), `Progress` one that comes and goes (a transfer, the clipboard), filling it with its progress. Tones `.ok`, `.bad`, `.warn`; buttons from `noteButton()` and `closeButton()` (`ui/progress.js`). | Browser | `design.css` |
-| Empty | `emptyState()` in `ui/controls.js` draws a dashed box where the list would start, with an optional title. | All | `design.css` |
-| Menu | `dropdown()` in `menu.js` shares the menu and its dismissal behavior. Menus fit their contents and follow their triggers. Browser menu items are in the tab order. Host menus opt into Arrow, Home and End navigation and focus the item reached by keyboard. Escape closes the menu and restores focus. A terminal link or path menu uses the same `.menu` and `.menu-item` at the pressed point. | Browser, panel, setup, terminal | `design.css`, `design-host.css`, `style.css` |
-| Session toolbar | `toolButton()` in `ui/tool-button.js` makes the session controls. The same buttons dock in the installed title bar, or float over the desktop in a tab or in full screen. Landscape uses one row and portrait uses two. The floating toolbar follows the window's shape. The bar measures its contents and moves controls into ⋯ as space runs out. Menu entries show the state of the buttons they open. | Browser | `style.css` |
-| Status | `.status` with a `.dot` (`.ok`, `.warn`, `.accent` while someone controls the computer, or neither for off). On computers, the installed host version uses the right edge of the same line. The latency indicator fills four bars below 30 ms, three below 80 ms, two below 150 ms, and one in warning colour from 150 ms. | Browser, panel | `design.css` |
-| Usage gauge | `.gauge` puts the label and percentage above a thin bar. It uses accent below 80%, warning from 80%, and danger from 95%. | Browser | `style.css` |
-| Tag | `.tag` (`.accent`, `.ok`, or plain). | Browser, panel, control strip | `design.css` |
-| Spinner, loading | `.spinner` is the spinner. `.loading` is a spinner together with a description of what is being waited for. | Browser, panel, setup | `design.css` |
-| Window title and buttons | `.window-title`, `.window-buttons` and `window-buttons.js` use the panel’s title text and 32 px icon buttons with 12 px, single-stroke glyphs. Each bar supplies the window margin. The terminal settings header uses the same close button. | Panel, setup, terminal | `design-host.css` |
-| Language picker | `hostLanguage()` supplies the globe and current language label. Each language is written in its own name. | Panel, setup | `design-host.css` |
-| Section headings | `.sec` styles the panel section headings. | Panel | `design-host.css` |
-| Note and warning text | `.note` is small secondary text. Host modifiers apply the status colours and emphasis. | Panel, setup, terminal | `design.css`, `design-host.css` |
-| Stepper | `.stepper` and `stepper.js` pair decrement and increment buttons with a numeric output and explicit limits. | Browser terminal, terminal | `design.css` |
-| Terminal search | `.terminal-search` styles the input and compact actions above a terminal pane. The search state lives in `js/ui/terminal/terminal-search.js`. | Browser terminal, terminal | `shell.css` |
-| Tab and pane | A tab has `aria-selected` and shares its display with the overflow menu. Pane headers use `.btn.on-dark.icon.inline` actions and an accent outline marks the focused pane. | Terminal | `shell.css` |
-| Scrollbar | Dialogs use the shared thin neutral scrollbar. `.thin-scrollbar` and `.menu-scroll` apply it to the host panel and menus. | Browser, panel, setup, terminal | `design.css`, `design-host.css` |
-| Code and text tips | `.tip-text` keeps a label on one line with an ellipsis. `.text-tip` is the shared tip with a clipped line's full text. `.tip-surface` styles supplemental text. `.code` supplies a mono typeface. | All | `design.css` |
-| Icons | `ICONS` in `ui/controls.js` holds content glyphs, including the Shell's thin toolbar icons. `window-buttons.js` supplies the native caption glyphs. Terminal app artwork and state badges live with `js/ui/terminal/shell/card.js` and `terminal-icons/`. | All | — |
-| Keyboard focus | `app-feel.js` marks the page (`html[data-keys]`) when Tab, an arrow, Home or End is pressed, and clears the mark on any pointer press. A field always shows where typing goes (accent border, soft ring). Under the mark, rows and menu items take the hover fill, and buttons, switches, options and cards a 3 px accent ring. In the browser, Tab moves between fields only (`focus.js`), as on a Mac. | All | `design.css` |
-| Hover and press | Hover (`--hover`, `--dark-hover`) is drawn while a mouse, trackpad or pen is in use: `app-feel.js` marks the page (`html[data-touch]`) while a finger is, and every `:hover` rule sits under `:where(:root:not([data-touch]))`, never under a hover media query (a laptop with a touch screen reports no hover to those). Pressed controls take `--press` / `--dark-press`, by finger too. | All | `design.css` |
-| Setup steps | The mark, enrollment information (a callout) and progress steps use the common status tokens. | Setup | `design-host.css` |
-| Control strip | The control strip uses mini buttons: the warning, the folder, and the primary Disconnect, alongside the shared tag. | Control strip | `design-host.css` |
-
+| Button | `.btn` is every button. It is secondary (outlined) by default; `.primary` is filled with the accent colour, `.text` has no border or fill, and `.danger` uses the danger colour for its text, or as its fill with `.primary`. Heights: `--h-control` by default, `.compact` (`--h-compact`), `.mini` (`--h-mini`) and `.inline` (`--h-inline-icon`). The default height is for a page's main actions only: sign in, first setup, the AI approval page, the host panel's sign-in, run-here, end and start actions, the password that unlocks a locked computer's workspace, taking over a terminal pane another device holds, the installer's steps, a computer's Terminal and Files, and the action row at the top of a list page. Everything that asks or answers in a dialog or confirmation (`.dialog-actions`), a setting's own button, and the actions of a panel, a note or an overlay are `.compact`; in a dialog a finger still gets 44 high. `.icon` is a square button holding only an icon. `.on-dark` sits on the remote picture, a terminal, the on-screen keyboard or a note card. `.picker` opens a menu and turns its chevron while the menu is open. `.more` is the borderless ⋯ menu button: its dots align with the content's right edge, use `--quiet` at rest, `--ink` on hover and `--accent` while open, and a transparent 40 × 44 px hit area takes no layout space. A container sizes its buttons through `--btn-h`, `--btn-fs` and `--btn-pad`, and colours its text and icon buttons through `--btn-text`. A view or dialog has at most one primary button, placed rightmost among its actions. | All | `components/button.css` |
+| Selected | One rule for every pressed, selected or open control: `aria-pressed`, `aria-selected` or `.selected` (and an open text or icon button) fill it with `--accent-soft` and colour it `--accent`; a bordered control also takes the accent border, and a dark button the accent fill. Components set the state only. | All | `components/button.css` |
+| Option | `.option` is a bordered choice among a few: the displays, the ways to add an AI client (a `.card` there). | Browser | `components/option.css` |
+| Input | `.input` uses `--h-control` and `--r-control`; `.input.on-dark` is a field on a dark layer. `passwordField()` adds the show-password button to a password input. Native `<select>` is not used: a choice among a few options is a menu (`.dropdown`) whose entries are `menuitemradio`, with the current choice checked. | Browser, panel, terminal | `components/input.css` |
+| Form fields | `.fields` is a column of labelled inputs. `.check` is a checkbox with its label, and `.error` (`role="alert"`) is the line below the fields that says what went wrong. | Browser, panel, setup | `components/input.css` |
+| Switch | `.switch[aria-checked]`; pressed anywhere in a 44 square around it; a round track and thumb. | Browser, panel | `components/switch.css` |
+| Dialog | `.dialog` and `.dialog-actions` supply the shared surface, padding, scrim and action row. `dialogClose()` in `confirmation.js` puts × at the top corner of every dialog, on the title's line; it does what Cancel does. A dialog that needs an answer (letting a device or an AI client in) has none. A card in the middle of the remote picture (Terminal and Files on a locked computer) uses the dialog's surface. Browser pages create their overlay through `ui/dialogs.js`. Shell and the Host panel bind native `<dialog>` surfaces through `ui/native-confirmation.js`. | Browser, panel, terminal | `components/dialog.css` |
+| List | `.list` is a card of rows with a line between them; settings are grouped into lists under small headings; `.list.plain` has no frame (a file list, the servers found). A row is `.list-row`: its `.list-icon`, its `.list-name` over a `.list-sub`, and its `.list-end`; 64 high (`--h-list`) on pages and `.dense` (`--h-control`) in panels, windows and file lists. `listRow()` in `ui/controls.js` builds every page row; a row that opens something is a button ending in the forward icon. A row that is one of several choices has its plain radio or checkbox first (`choice`, `.list-choice`), never in the icon box, and answers a press anywhere on it. | All | `components/list.css` |
+| Setting row | `.setting-row` is a label (with its `.sub` line) and its control at the end, built by `settingRow()` in `ui/controls.js` on pages. 64 high, `.dense` 44 in host windows and panels. Inside a `.list` the list draws the lines. | All | `components/setting-row.css` |
+| Callout | `.callout` is a tinted box that explains: accent by default, `.warn` (a step still to take, such as a macOS permission), `.danger`; `.outlined` adds the tone's border. An inline confirmation is `.callout.danger.confirm` with its actions. | All | `components/callout.css` |
+| Notice | `.notice` is one line of state on a page: a `.dot`, the text and an optional `.btn.compact`. | Browser | `components/notice.css` |
+| Note card | `.note-card` is every note over the remote picture, one under another at the top right: `noteCard()` makes a standing note (connecting, locked, a key hint, the terminal's state), `Progress` one that comes and goes (a transfer, the clipboard), filling it with its progress. Tones `.ok`, `.bad`, `.warn`; buttons from `noteButton()` and `closeButton()` (`ui/progress.js`). | Browser | `components/note-card.css` |
+| State card | `emptyState(text, { title, actions, over })` in `ui/controls.js` is what a place shows when it has nothing to show or could not get it: a title, a line and at most two ways on. Where a list would start it is a card; `over` lays it over a tool's place (a computer it cannot show: offline once with when it was last seen, an update it needs, a link that failed with Reconnect). A page that is only its state (the server out of reach) centres it under the app bar. | Browser | `components/empty.css` |
+| Menu | One item layout for every menu, `menuItem()` in `menu.js`: its icon in a column the whole menu keeps (items without one get the empty column), its words, what it says on the right, its check last; two lines keep its margins. `dropdown()` shares the menu and its dismissal. There is no menu inside a menu: a few related choices are a group under a small label in place (`heading`), and many open a choice dialog from one item (`chooseOne()`). A right click opens what ⋯ opens. Browser menu items are in the tab order; Escape closes the menu and restores focus. A terminal link or path menu and a field's suggestions use the same item. | Browser | `components/menu.css` |
+| App bar | `appBar()` in `frames/app/app-bar.js`, made once and never rebuilt, above every page and the workspace (`frames/app/frame.js`). At the start the logo and wordmark, one unit that goes home, then the four tools (the switch in landscape, the capsule menu in portrait); in the middle the business slot, which shrinks or scrolls and never pushes the rest (a tool's tabs, picker, path, actions and connection); at the end Scan to open, the layout switch, Settings and the account menu; in portrait the Language and Appearance menus take the places of Scan to open and the layout switch. The account menu always holds all of them, with Appearance and Language as labelled groups. As room runs out Settings, then the layout switch (portrait: Appearance), then QR (portrait: Language), then the wordmark give way, and last the four tools fold into the capsule (container widths, never measured). A tool's actions are `toolButton()` icons and fold into ⋯ from the last one. | Browser | `frames/app-bar.css` |
+| Layer | `workspaceLayer()` in `frames/workspace/layer.js` shows a tool's own view over the tool in use: its bar has the view's icon, name and place, Go to and close. One at a time; moved by its bar, resized at its edges and corners (`layer-geometry.js`), at least 480 × 320, its size kept by kind; the whole screen in portrait. A press outside, Back and, for Files, Esc close it. | Browser | `frames/layer.css` |
+| Status | `.status` reads the computer's workspace link. Its state mark is one size in every state: the dot, or while it connects the turning ring of a working terminal's badge (`progressMark()` in `ui/progress.js`). It stands on the words' baseline and rises to the middle of their letters, and is as far from the next mark as every mark of the line is from the following one. The workspace bar's connection status shows Connecting or Reconnecting with a spinner. A busy sidebar heading uses an accessible spinner and tooltip. The installed host version sits at the right edge of the computer's status line. The latency indicator fills four green bars below 100 ms and one fewer for every 80 ms more: three below 180 ms and two below 260 ms in the warning colour, one in the danger colour from 260 ms. Stale latency uses quiet bars without a number. | Browser | `components/status.css` |
+| Usage gauge | `.gauge` puts the label and percentage above a thin bar. It uses accent below 80%, warning from 80%, and danger from 95%. | Browser | `components/gauge.css` |
+| Tag | `.tag` (`.accent`, `.ok`, or plain). | Browser, panel, control strip | `components/tag.css` |
+| Spinner | `.spinner` is the spinner; a busy control shows it before its words. The ways of waiting are in Waiting. | Browser, panel, setup | `components/spinner.css` |
+| Window title and buttons | `.window-title`, `.window-buttons` and `window-buttons.js` use the panel’s title text and 32 px icon buttons with 12 px, single-stroke glyphs. Each bar supplies the window margin. The terminal settings header uses the same close button. | Panel, setup, terminal | the host's copy |
+| Language picker | `hostLanguage()` supplies the globe and current language label. Each language is written in its own name. | Panel, setup | the host's copy |
+| Section headings | `.sec` styles the panel section headings. | Panel | the host's copy |
+| Note and warning text | `.note` is small secondary text. Host modifiers apply the status colours and emphasis. | Panel, setup, terminal | `components/empty.css` |
+| Stepper | `.stepper` and `stepper.js` pair decrement and increment buttons with a numeric output and explicit limits. | Browser terminal, terminal | `components/stepper.css` |
+| Terminal search | `.terminal-search` styles the input and compact actions above a terminal pane. The search state lives in `js/ui/terminal/terminal-search.js`. | Browser terminal, terminal | `tools/terminal/search.css` |
+| Tab and pane | A tab has `aria-selected` and shares its display with the overflow menu. Pane headers use `.btn.on-dark.icon.inline` actions and an accent outline marks the focused pane. | Terminal | `tools/terminal/tabs.css`, `tools/terminal/panes.css` |
+| Scrollbar | Dialogs use the shared thin neutral scrollbar. `.thin-scrollbar` and `.menu-scroll` apply it to the host panel and menus. | Browser, panel, setup, terminal | `pages/page.css`, `components/menu.css` |
+| Code and text tips | `.tip-text` keeps a label on one line with an ellipsis. `.text-tip` is the shared tip with a clipped line's full text. `.tip-surface` styles supplemental text. `.code` supplies a mono typeface. | All | `components/tip.css` |
+| Icons | `ICONS` in `ui/controls.js` holds every glyph, each drawn once (Settings is a gear; Rename, Details and Remove have their own; a terminal's state glyphs too); nothing else draws one. Terminal app artwork lives in `ui/terminal/shell/terminal-icons/`. | All | — |
+| Keyboard focus | `app-feel.js` marks the page (`html[data-keys]`) when Tab, an arrow, Home or End is pressed, and clears the mark on any pointer press. A field always shows where typing goes (accent border, soft ring). Under the mark, rows and menu items take the hover fill, and buttons, switches, options and cards a 3 px accent ring. In the browser, Tab moves between fields only (`focus.js`), as on a Mac. | All | `base.css`, `components/button.css` |
+| Hover and press | Hover (`--hover`, `--dark-hover`) is drawn while a mouse, trackpad or pen is in use: `app-feel.js` marks the page (`html[data-touch]`) while a finger is, and every `:hover` rule sits under `:where(:root:not([data-touch]))`, never under a hover media query (a laptop with a touch screen reports no hover to those). Pressed controls take `--press` / `--dark-press`, by finger too. | All | `base.css` |
+| Setup steps | The mark, enrollment information (a callout) and progress steps use the common status tokens. | Setup | the host's copy |
+| Control strip | The control strip uses mini buttons: the warning, the folder, and the primary Disconnect, alongside the shared tag. | Control strip | the host's copy |
+| Toast | `toast(text, { id })` in `ui/toast.js` is the one way to say something in passing: a line at the bottom of what is shown, over it. A passing line goes after a while or when the next replaces it; a lasting one, named by `id` (the server being reached again), stays until it is taken away. | Browser | `components/toast.css` |
+| Seam | An edge dragged to set a size (`dragDivider()` with an `axis`, `ui/split-divider.js`): a terminal split, the sidebar's edge, a table's column, the layer's sides. A thin line of the spectrum along its middle under the pointer and while held. | Browser | `components/seam.css` |
+| Title area | `titleArea()` in `ui/page-bar.js` under the app bar on every page and the tools' lists: the way back and the title at the start, the page's actions (search, filter) at the end; two steps smaller in portrait. No subtitles. | Browser | `components/title-area.css` |
+| Floating bar | `FloatingBar` in `ui/floating-bar.js` slides the full-screen desktop's strip away after a while and brings it back by a tab under the screen's edge; only there. | Browser | `tools/desktop.css` |
 On the computer list, the name, tags and menu share the first row of the card body. The
 status line and the three-column CPU, memory and system disk gauges use the full card width.
 On a computer's page, the same status line sits under the title. A heading-free vitals card
@@ -162,44 +172,74 @@ computer goes offline.
 
 ## Page structure
 
-Pages place the top bar, title and content in order on the page ground. The home page has a quiet
-computer count below the top bar in place of a title. Content sits directly on the page, with cards
-for individual items or related controls. List and settings pages (**My devices**, **Account**,
-**Preferences**, **Members**, **Relays**) use the page's full content width like every other page,
-and their rows are `.list` cards. A list with nothing in it shows `emptyState()` where it
-would start.
+Every page and the workspace hang from one frame (`frames/app/frame.js`): the app bar above (Components), made once,
+then the page. A page draws its title area (`pageHead()` in `pages/common.js`, built on `titleArea()`) and its content in
+order on the page ground; the four tools draw their lists under the same title area in portrait. The home page shows a
+quiet computer count in place of a title. Content sits directly on the page, with cards for individual items or related
+controls. List and settings pages (**My devices**, **Account**, **Members**, **Relays**, **Settings**) use the page's full
+content width, and their rows are `.list` cards. A list with nothing in it shows its state card where it would start.
 
-Layouts change with the window's orientation only: one for portrait and one for landscape, plus
-tighter spacing in a landscape window lower than 500. Within a layout, components adapt to their
-own width (container queries) and the session toolbar fits itself (Session toolbar). The on-screen
-keyboard keeps its own sizes (Exceptions). Host windows have fixed sizes.
+The layout is portrait or landscape, the client's choice (`html[data-layout]`, `frames/app/layout.js`), switched from the
+app bar or the account menu; the tools switch and the capsule follow it, never the screen's orientation. Within a layout,
+components adapt to their own width (container queries). The on-screen keyboard keeps its own sizes (Exceptions). Host
+windows have fixed sizes.
 
-The browser's top bar (`.topbar`) shows the Deskway mark and `Deskway` on the left. On the right,
-**Scan to open** comes first, then **Appearance** on signed-in pages, the language icon and the
-account menu where available.
-**Scan to open** shows a QR code and copyable address for the site's root. When the local hub
-provides a guide address, the dialog uses it and mentions the one-time certificate install. The
-title (`.heading h1`, `--fs-display`) has a `--s5` top margin. Forms are at most 360 wide and
-pages at most 1280.
+**Scan to open** shows a QR code and copyable address for the site's root. When the local hub provides a guide address,
+the dialog uses it and mentions the one-time certificate install. Forms are at most 360 wide and pages at most 1280.
 
-Signed-in pages share a sticky head (`.page-head`) that holds the top bar and title row. The
-document scrolls. Once the head sticks, it gains a bottom border and shadow and the title uses
-`--fs-title`. On a computer's page the status scrolls with the body. On wide screens the AI
-activity head sticks below the page head, whose measured height sets the offset.
+The title area holds the way back and the title at the start and the page's actions at the end (search, filter); in
+portrait its type and icons are two steps smaller. There are no subtitles. The way back uses browser history when the
+previous entry is a Deskway page, and replaces the current entry with its fallback page otherwise. A line below the title,
+such as a status, starts where the title starts and wraps without shifting anything on the row. A refresh never moves
+anything on the screen: rows and cards keep their place (Rows and cards).
 
-On the browser's sub-pages (a computer, **My devices**), the title begins with a back control: a
-`‹` drawn in the title's own typeface (`.title-back`, sized in `em`, on the baseline). Its
-full-size touch target extends into the margin and never covers the title. Only the mark
-navigates back. It uses browser history when the previous entry is a Deskway page, and replaces
-the current entry with its fallback page otherwise. The title remains plain text. Its tag or ⋯
-sits on the same row. A line below the title, such as a status,
-starts where the title row starts and wraps without shifting anything on the row.
+Settings is a page like the others: its groups follow one another. Opened from the workspace it leaves the workspace and
+its way back returns there. Source and licences open as a plain address in a window of their own.
+
+Feedback has three channels: a toast in the page in sight (Toast), a state card where something is loading, empty or
+failed (State card), and dialogs for what needs an answer. Each thing is said once on a screen.
+
+### Waiting
+
+The controller waits in five ways, each with one look made in `ui/waiting.js`. Pages and tools never draw a wait of
+their own; `tests/unit/frontend-structure.test.mjs` guards this.
+
+| Kind | What waits | Look |
+| --- | --- | --- |
+| 1. Starting and updating | The app itself downloading: the first visit, a new version, a protocol update | The start screen: the mark, a line and a progress bar by bytes. Failure shows the reason and **Retry** on the same screen. Only this kind fills the screen. |
+| 2. A place's content not there yet | A page's data, entering the workspace, the drives' and a folder's listing, a desktop's picture, the AI record, the terminal list | The app bar and the title area show at once. The content's place holds the state card with a spinner and what is waited for. Nothing within 300 ms shows; once shown, the card stays at least 500 ms, then the content fades in. Empty and failed use the same card, failed with **Retry**. |
+| 3. An item's value not there yet | A computer card's preview and readings, a screen's thumbnail, a computer's drives while it connects | The item takes its final size at once. A picture's place says it is coming; a value shows "—". The value replaces it in place, moving nothing else. |
+| 4. An action pressed and running | Signing in, saving, renaming, approving, unlocking, checking the relays | The pressed control turns busy (spinner, not pressable again) until it ends. A failure outside a form is a toast; a form says it under its fields, where the answer is changed. |
+| 5. Something in use, lost and coming back | The server's connection, a computer's link | The content stays, dimmed where it would mislead. The state mark turns. One lasting toast says it is reconnecting and goes once it is back. Not coming back falls to kind 2's failed card. |
+
+The terminal's opening card, shared with the Host, is the terminal's own kind 2 card: its replay progress and its
+**Retry** stay in the terminal.
+
+### Places
+
+Which computer a tool shows follows one rule (`models/place.js`). A tool chosen by hand, and the layout switched,
+show all computers and the tool's list. An entry that carries a computer (the computer page's Terminal or Files) only
+narrows the list to it and chooses nothing in it: no terminal is opened or connected for the person. Only an entry
+with a named target (a screen pressed on the computer page, a terminal on a card, a folder) opens that content.
+
+### Back
+
+Back returns where the person came from. The workspace keeps the place it was entered at from a page; Back from there
+returns to that page, and from deeper it steps back to there first. Moves made inside the workspace are its own steps.
+When the workspace has no step left, every way back leaves it.
+
+### Transitions
+
+Every switch of view comes in the same way, from `frames/transition.js`: a page for another, the workspace entered,
+another tool, a portrait list for its leaf (a terminal, a desktop, the overview) and back, and a layer opened. The view
+coming in fades and rises by `--s1` over `--motion-switch` (200 ms); with reduced motion it is simply there. Only the
+frames call it. Content replacing a kind 2 card comes in the same way, the page's title staying still.
 
 The client suppresses tap highlights. Text selection, dragging and the browser's callout menu
 are available only in editable fields and `.copyable-code`.
 
 The host panel puts the computer's name, language menu and window buttons on the top row.
-The status line beneath them shows presence and measured signaling latency, with the installed
+The status line beneath them shows connection status and measured browser-to-computer latency, with the installed
 version aligned to the content's right edge. On macOS the native traffic lights take the
 window buttons' place. The footer shows the account and server host,
 with the full text on hover, alongside **Sign out**. At the
@@ -259,7 +299,8 @@ In a host pane the emulator stays transparent and focusable while replay is bein
 On failure the host pane offers Retry and Close.
 
 The **Terminal** button on the computers page shows its icon and label in landscape and its icon
-in portrait. The controller tool keeps its computer picker to the left of the tab strip. The
+in portrait. The computers are chosen in the sidebar, never in the app bar: **All computers** carries a filter
+beside it, the same choice as a portrait title area's filter, marked while one computer is chosen. The
 button shows an attention dot when a terminal on another computer is waiting. The expanded
 sidebar shows a heading for each computer when **All computers** is selected.
 Its button starts a terminal there. For a locked computer the new tab asks for the password first; for one
@@ -269,43 +310,31 @@ When more than one computer can take an unscoped action, the native dialog lists
 dense rows. It marks and focuses the suggested computer, scrolls long lists within the dialog,
 and keeps Cancel visible below the rows. Arrow keys move between rows and Enter chooses the focused row.
 
-Find terminal focuses the picker search in landscape and the home search in portrait. Next waiting
+Find terminal focuses the sidebar's search in landscape, opening a folded sidebar, and the home search in portrait. Next waiting
 follows the sidebar order across computers and wraps at the end.
 
-With the window controls overlay on, controller pages and remote sessions have a window-wide
-title bar on `--frame`, above one rounded content view. The browser supplies the insets for
-system controls on either side. The bar is 40 px high and the system draws its buttons in the 32 px at the top. The name and
-what follows it take the middle of the bar; our buttons beside the system's keep to the system's middle. Buttons and menus remain interactive and the rest of the bar
-drags the window, including at least 40 px of empty space in each row. The terminal tool keeps
-its Shell bar and joined tabs. Outside macOS, both bars draw the same 2 px line with a short glow
-below the system buttons. In portrait it sits between the first row and the tools.
-It pauses while the window is unfocused and becomes static with reduced motion.
+With the window controls overlay on (an installed app window), the app bar is drawn in the title bar
+(`html[data-window="caption"]`) on `--frame`, above one rounded content view; page titles never go there. The browser
+supplies the insets for system controls on either side. Buttons and menus remain interactive and the rest of the bar
+drags the window. Outside macOS the bar draws the same 2 px line with a short glow below the system buttons; it pauses
+while the window is unfocused and becomes static with reduced motion.
 
-My computers puts the Deskway mark, page name and Terminal at the start and QR, Appearance,
-Language and the account at the end. A hairline separates Deskway from the page name or parent
-link. Buttons use caption size and page names use small size. Controls beside a page heading
-follow its name in the title bar and move to the end of its status line when space runs out.
-The heading remains available to assistive technology. As space runs out,
-Language, Appearance and QR move into the account menu in that order. Then the page name,
-account name, Deskway wordmark and Terminal label give way. The account's person icon also
-appears in a regular tab when its name has no room.
+A computer's desktop in landscape puts its displays as tabs in the app bar's middle and its actions at the end: picture
+mode, touch and mouse, Keyboard, Clipboard, Sound, Full screen and its own window; what has no room goes under ⋯. Where
+the bar cannot hold them, in portrait and in the layer, one dark strip above the picture holds them all, out of the
+keyboard's way: touch and mouse as one set drawn as keys of the on-screen keyboard, Keyboard and Clipboard, the other
+actions, then the displays; it scrolls sideways on a narrow screen. Full screen is the desktop's own part on the whole
+screen: the strip lies over the picture, slides away after a while and comes back by the tab under the screen's edge
+(Floating bar). The desktop starts on all computers, and the sidebar starts open in every tool.
 
-The remote title shows the computer and any AI client beside it. In landscape a hairline separates
-them from the connection label. The landscape layout has one row.
-Portrait puts the session controls in a second row. The layout switch just before Full screen
-changes the window's saved choice. The toolbar folds latency first, then picture mode, Sound,
-Screen, touch and pointer actions, Keyboard, Clipboard and Full screen. After the AI tag and
-connection are shortened, Disconnect, the view picker and the layout switch can move into ⋯.
-The AI tag folds to its dot before the computer name takes an ellipsis, leaving at least four
-characters. A folded Clipboard still marks new content on ⋯. The remote picture and the panels
-begin below the bar.
-
-The floating portrait toolbar puts the computer name, connection, picture mode and Disconnect
-on the first row. Picture mode stays there while the name has room for six characters. The
-second row starts with the view picker and stretches its compact tools to fill the width.
-When they run out of room, ⋯ takes Sound, Screen, Lock pointer, Full screen, Clipboard, Mouse,
-Touchpad and Keyboard in that order. Full screen folds first in an installed window or while
-the session is in full screen.
+Every signal is one control (`latency()` in `ui/computer-status.js`): on cards, status lines, sidebars, lists and
+pickers alike. Pressed while the computer has a WebRTC connection it opens the one live connection panel beside it
+(`frames/app/connection-panel.js`), under the bar it stands in; otherwise it says the round trip last known in a tip.
+Landscape lists the computers beside the view, each with its signal, so the app bar shows none; under the pointer a
+computer's row keeps its signal and only its round trip gives way to the actions. Where no list shows the signal
+(portrait's layer bar, the terminal's or its overview's, or the tool's) one connection button in that bar does the
+same, or retries a failed link. Pages about all computers have none. Every signal of the
+controller is 7 px high, with its round trip one size below the words beside it.
 
 Ordinary tabs and app windows without the overlay use capsule tabs. A tab shows the focused
 terminal's title and folder. Its close button shows on the current tab and on hover. All four
@@ -320,8 +349,8 @@ The file view is one component: a page in the remote session, a card beside term
 arranges itself by its own width (`data-narrow` below 560 px puts the path above the actions and a file's details
 under its name) and takes larger rows and targets where the main pointer is a finger. Its colours come from the surface it stands on.
 
-Everything beside the tabs (mark, name, picker, **+**) shares the tabs' middle line in every window. Only the
-gear stands with the system's buttons. The sidebar's buttons end on the line where the terminal cards end.
+Everything in the app bar (logo, tools, tabs, **+**) shares the tabs' middle line in every window. In an installed window
+the end's buttons share the system buttons' middle line instead, whatever height the system gives its strip. The sidebar's buttons end on the line where the terminal cards end.
 Every ⋯ menu has one drawing, centred on its row, whose size follows the text beside it: 12 px in a pane heading, 14 px in
 the dense lists of terminals and files, 18 px beside page text and wherever touch is used.
 The tags for a pane's computer and shell are the smallest text of the interface (`--fs-tag`), the same in the
@@ -331,56 +360,71 @@ heading and the sidebar. The selected tab stands out by a lit top edge and its o
 Touch input in landscape gives the focused pane the shared keyboard and
 gestures, with larger targets on tabs and dividers.
 
-A full page has one kind of bar (`ui/page-bar.js`, `.page-bar`): a button and a title in either order, 56 px high, with more
-controls at its end. Home, activity, the terminal, the overview and files use it. Icons in it and in lists are `.btn.icon.plain`:
-they answer with their colour, the whole size is the target and no block is drawn behind them. A floating bar and its tab are
-never shown together. The way back or × stands at the start, on the left edge of what is listed
-below, 8 px before the title, on a computer's page and in every portrait page alike (`titleBack()`).
+A leaf in portrait (a single terminal, a computer's desktop) takes the whole screen with its own bar
+(`ui/page-bar.js`, `.page-bar`): the way back or × at the start, 8 px before its title, and its controls at the end.
+Icons in it and in lists are `.btn.icon.plain`: they answer with their colour, the whole size is the target and no block
+is drawn behind them.
 
 Sizes follow the pointer in use, never the kind of device or its screen. Where the main pointer is a finger, portrait uses
 44 px controls and a 56 px bar. With a mouse or trackpad it uses the compact ones: 32 px controls, a 40 px bar, smaller titles
 and a lower keyboard bar.
 
-In portrait, computer headings and their foldable groups sit above cards of terminal rows. The
-floating controls open Settings, Search, Filter and Activity. A dot marks waiting activity.
-The terminal fills the page, and its title floats over the emulator. It slides away after the
-same delay as the session toolbar and leaves the shared grey reveal tab. The title opens a
-two-column overview with a page per group and a preview from each open terminal's buffer. The
-title bar's switcher sits beside the terminal actions. Its outlined capsule stacks up to four
-round program icons. The current terminal sits first and carries the status badge. The menu
-lists terminals on this computer by recent selection, with the rest in home list order. It
+In portrait, each tool's list stands under the title area: the terminals (computer headings and their foldable groups
+above cards of terminal rows), the desktops, the drives, AI. A list is the landscape sidebar: its filter narrows it in
+place (the computer, and for the terminals their state too) and opens nothing; pressing an item is pressing it in the
+sidebar. Coming to a tool from another shows its list, narrowed to the computer that tool showed. The terminal fills the
+page below its title bar, which stays. The title opens a two-column overview on the terminal's computer, with a page for
+all its groups when it has more than one and a page per group, turned by a swipe; the dots below only say which page is
+shown. Each tile previews an open terminal's buffer. The title bar's switcher sits beside the terminal actions. Its
+outlined capsule stacks up to four round program icons, the front one lit. The current terminal sits first and carries
+the status badge. The menu lists terminals on this computer by recent selection, with the rest in home list order. It
 shows each display number and keeps New terminal at the bottom while the list scrolls.
 Files covers the page and Settings scrolls in one column. All controls respect the safe areas and
 the space left by the system keyboard.
 
-The globe on a browser top bar opens the language menu. In a narrow installed window, find Language in the account menu. Its accessible name includes the
-current language, and the menu lists each language in its own name. Panel and setup pass the host language catalog through `host/src/ui/lang.js` to the shared menu.
-They show the current language beside the globe when space allows.
+Appearance and Language are groups in the account menu (signed out, behind the globe). Each language is written in its
+own name. **Follow system** is the default appearance. **Light** and **Dark** override it for this browser and update its
+open windows. Sign-in, setup and the session use the same choice. Both clients set `data-theme` on the root and use the
+palette in `styles/tokens.css`. Dark controller pages use `--shell-black` for their page ground so cards stand out. The
+browser chrome's theme color follows that ground. Controls on the terminal and remote picture use fixed colors such as
+`--accent-on-dark` and `--ink-on-light` for the on-screen keyboard's active and locked keys.
 
-On signed-in browser pages the sun or moon beside the globe opens the **Appearance** menu.
-**Follow system** is the default. **Light** and **Dark** override it for this browser and update its
-open windows. Sign-in, setup and the session use the same choice. Both clients set `data-theme`
-on the root and use the palette in `design.css`. Dark controller pages use `--shell-black` for
-their page ground so cards stand out. The browser chrome's theme color follows that ground.
-Controls on the terminal and remote picture use fixed colors such as `--accent-on-dark` and
-`--ink-on-light` for the on-screen keyboard's active and locked keys.
-
-The session panel’s **Desktop**, **Terminal** and **Files** tabs stay above the scrolling section.
-The shared on-screen keyboard provides **Compose** and **Images** in its bar. The shell picker
+The shared on-screen keyboard provides **Compose** and **Images** in its bar, the same for the terminals and the desktop,
+and stays at the bottom: its bar is no handle. The shell picker
 uses upward placement in portrait. The shared dropdown clamps it to the visible area.
 
-**This computer needs an update** is a preview placeholder on the computer card and detail page.
-The same placeholder selects among update, offline, no desktop and loading states. The status line
-shows time since last seen when that value is available for an offline computer.
+**This computer needs an update** is said once, on the computer's picture (card and page): the same placeholder
+selects among update, offline, no desktop and loading states. The status line shows time since last seen when that value
+is available for an offline computer.
 
-Page and compact icon buttons use `iconButton()` in `dom.js`. The browser terminal list and
+Page and compact icon buttons use `iconButton()` in `dom.js`. The workspace's sidebar rows and
 the host sidebar use the compact form for add, menu and close actions.
 
 ## Words
 
-Every element that holds text must accept text of any length: nothing that holds words has a
-fixed height, wrapping is allowed, and every view is checked in Simplified Chinese, Traditional
-Chinese and English.
+Every element that holds text must accept text of any length, and every view is checked in Simplified
+Chinese, Traditional Chinese and English. Rows and cards keep one size (Rows and cards, below); dialogs,
+notes and explanations wrap.
+
+### Rows and cards
+
+- A card or a row of a list has one size and every line in it one place, whatever the state and
+  however long or missing its text. Long text ends in …; a line never comes and goes with the state.
+  Only the content area of a page may grow. `tests/browser/controller-pages.test.mjs` measures the computer
+  cards and the device, member and relay rows.
+- Icons come before words: a control that can be an icon is one, with its name in the shared tip. A state
+  is said in words once on a screen; elsewhere it is a dot, a badge or an icon. A program waiting to be
+  handled has the existing name (**To handle**) and badge; no words like "waiting for you".
+- Pointing at a sidebar row shows its actions in the place of its state, without a box around the icon;
+  nothing beside it moves. On a touch screen ⋯ stays.
+
+### Pointers
+
+The hand on everything a press acts on: buttons, tabs, menu items, rows, cards, links, switches,
+checkboxes and the whole label row around them. The arrow on the rest and on anything disabled. The text
+cursor in fields, terminal output and text to select. Resize arrows on dividers, column edges and window
+edges; move on what can be carried; not-allowed over a forbidden drop; the remote shape only on a live
+desktop. The client's rules stand in one place in `styles/base.css`; the Host's windows keep their own. `controller-pages.test.mjs` scans the pages and tools for faults.
 
 A title in a bar or a section heading stays on one line. A name too long
 to fit ends in …, while a count after it (· 12) is always shown in full. Titles should be written

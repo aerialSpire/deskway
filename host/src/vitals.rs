@@ -54,12 +54,11 @@ impl Sample {
         })
     }
 
-    pub(crate) fn message(self, rtt: Option<u64>) -> Signal {
+    pub(crate) fn message(self) -> Signal {
         Signal::Vitals {
             cpu: self.cpu,
             memory: self.memory,
             disks: self.disks,
-            rtt,
         }
     }
 }

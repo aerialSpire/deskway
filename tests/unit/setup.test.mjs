@@ -6,9 +6,9 @@ globalThis.document = { getElementById: () => null, addEventListener() {} };
 globalThis.matchMedia = () => ({ matches: false });
 Object.defineProperty(navigator, 'locks', { value: { request: (_name, action) => action() }, configurable: true });
 
-const { serverIdentity, signInWithPassword } = await import('../../web/static/js/controller-login.js');
-const { api, onUnauthorized, setClientLogin, signedOut } = await import('../../web/static/js/net.js');
-const { captureSetupLink } = await import('../../web/static/js/views/setup.js');
+const { serverIdentity, signInWithPassword } = await import('../../web/static/js/core/controller-login.js');
+const { api, onUnauthorized, setClientLogin, signedOut } = await import('../../web/static/js/core/net.js');
+const { captureSetupLink } = await import('../../web/static/js/pages/setup.js');
 
 const code = 'a'.repeat(43);
 const password = 'my new password';

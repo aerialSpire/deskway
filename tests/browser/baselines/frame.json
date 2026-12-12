@@ -1,0 +1,223 @@
+{
+  "landscape": {
+    ".app-bar": [
+      0,
+      0,
+      1270,
+      48
+    ],
+    ".app-bar-brand": [
+      12,
+      10,
+      91,
+      32
+    ],
+    ".tool-switch": [
+      113,
+      11,
+      118,
+      30
+    ],
+    ".app-bar-capsule": null,
+    ".app-bar-scan": [
+      1122,
+      10,
+      32,
+      32
+    ],
+    ".app-bar-language": null,
+    ".app-bar-layout": [
+      1158,
+      10,
+      32,
+      32
+    ],
+    ".app-bar-theme": null,
+    ".app-bar-settings": [
+      1194,
+      10,
+      32,
+      32
+    ],
+    ".app-bar-account": [
+      1230,
+      10,
+      32,
+      32
+    ],
+    ".page .heading": [
+      32,
+      64,
+      1206,
+      35
+    ],
+    ".page .heading h1": [
+      32,
+      64,
+      118,
+      35
+    ]
+  },
+  "landscape-window": {
+    ".app-bar": [
+      0,
+      0,
+      1280,
+      40
+    ],
+    ".app-bar-brand": [
+      12,
+      4,
+      91,
+      32
+    ],
+    ".tool-switch": [
+      113,
+      5,
+      118,
+      30
+    ],
+    ".app-bar-capsule": null,
+    ".app-bar-scan": [
+      994,
+      4,
+      32,
+      32
+    ],
+    ".app-bar-language": null,
+    ".app-bar-layout": [
+      1030,
+      4,
+      32,
+      32
+    ],
+    ".app-bar-theme": null,
+    ".app-bar-settings": [
+      1066,
+      4,
+      32,
+      32
+    ],
+    ".app-bar-account": [
+      1102,
+      4,
+      32,
+      32
+    ],
+    ".page .heading": [
+      33,
+      56,
+      1199,
+      35
+    ],
+    ".page .heading h1": [
+      33,
+      56,
+      118,
+      35
+    ]
+  },
+  "portrait": {
+    ".app-bar": [
+      0,
+      0,
+      390,
+      48
+    ],
+    ".app-bar-brand": [
+      12,
+      10,
+      91,
+      32
+    ],
+    ".tool-switch": null,
+    ".app-bar-capsule": [
+      113,
+      10,
+      52,
+      32
+    ],
+    ".app-bar-scan": null,
+    ".app-bar-language": [
+      242,
+      10,
+      32,
+      32
+    ],
+    ".app-bar-layout": null,
+    ".app-bar-theme": [
+      278,
+      10,
+      32,
+      32
+    ],
+    ".app-bar-settings": [
+      314,
+      10,
+      32,
+      32
+    ],
+    ".app-bar-account": [
+      350,
+      10,
+      32,
+      32
+    ],
+    ".page .heading": [
+      16,
+      60,
+      358,
+      33
+    ],
+    ".page .heading h1": [
+      16,
+      60,
+      111,
+      33
+    ]
+  },
+  "portrait-window": {
+    ".app-bar": [
+      0,
+      0,
+      390,
+      40
+    ],
+    ".app-bar-brand": [
+      12,
+      4,
+      22,
+      32
+    ],
+    ".tool-switch": null,
+    ".app-bar-capsule": [
+      44,
+      4,
+      52,
+      32
+    ],
+    ".app-bar-scan": null,
+    ".app-bar-language": null,
+    ".app-bar-layout": null,
+    ".app-bar-theme": null,
+    ".app-bar-settings": null,
+    ".app-bar-account": [
+      212,
+      4,
+      32,
+      32
+    ],
+    ".page .heading": [
+      17,
+      52,
+      356,
+      33
+    ],
+    ".page .heading h1": [
+      17,
+      52,
+      111,
+      33
+    ]
+  }
+}

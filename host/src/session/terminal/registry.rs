@@ -104,22 +104,22 @@ impl Registry {
 
     #[cfg(test)]
     pub fn admit(&self, id: String, name: String, cred: String) -> Lease {
-        self.admit_user(id, name, cred, String::new(), WorkspaceState::READY.user.unwrap())
+        self.admit_user(id, name, cred, WorkspaceState::READY.user.unwrap())
     }
 
     #[cfg(test)]
-    pub fn admit_user(&self, id: String, name: String, cred: String, page: String, user: u64) -> Lease {
-        self.admit_browser(BrowserAdmission { id, name, cred, page, user: Some(user) })
+    pub fn admit_user(&self, id: String, name: String, cred: String, user: u64) -> Lease {
+        self.admit_browser(BrowserAdmission { id, name, cred, user: Some(user) })
     }
 
     pub fn admit_browser(&self, admission: BrowserAdmission) -> Lease {
-        let BrowserAdmission { id, name, cred, page, user } = admission;
+        let BrowserAdmission { id, name, cred, user } = admission;
         let mut state = self.shared.state.lock().unwrap();
         let cred = Some(cred).filter(|cred| !cred.is_empty());
         let unlock = cred.clone().map_or_else(|| UnlockKey::Session(id.clone()), UnlockKey::Login);
         let identity = Attacher::Device { name, cred };
         let user = Arc::new(user.map_or_else(Default::default, OnceLock::from));
-        state.browsers.insert(id.clone(), Admitted { page, lost_at: None, user: user.clone(), unlock });
+        state.browsers.insert(id.clone(), Admitted { lost_at: None, user: user.clone(), unlock });
         Lease { shared: self.shared.clone(), holder: Holder::Browser(id), identity, user }
     }
 
@@ -130,23 +130,8 @@ impl Registry {
         }
     }
 
-    pub fn resuming(&self, id: &str, page: &str, now: Instant) -> bool {
-        let state = self.shared.state.lock().unwrap();
-        state.browsers.get(id).is_some_and(|browser| browser.page == page
-            && browser.lost_at.is_some_and(|at| now < at + RETURN_GRACE))
-    }
-
     pub fn contains(&self, id: &str) -> bool {
         self.shared.state.lock().unwrap().browsers.contains_key(id)
-    }
-
-    pub fn resuming_terminal(&self, session: &str, page: &str, cred: &str, id: u64) -> bool {
-        let state = self.shared.state.lock().unwrap();
-        state.browsers.get(session).is_some_and(|browser| browser.page == page)
-            && !page.is_empty() && !cred.is_empty() && state.terminals.get(&id).is_some_and(|kept| {
-                matches!(&kept.place, Place::Attached { holder: Holder::Browser(owner), .. } if owner == session)
-                    && matches!(&kept.last, Attacher::Device { cred: Some(owner), .. } if owner == cred)
-            })
     }
 
     pub fn browser_user(&self, id: &str) -> Option<u64> {
@@ -425,21 +410,14 @@ impl LocalTerminals {
         })
     }
 
-    pub fn status(&self, user: u64) -> Result<(String, Vec<LocalStatus>, Vec<TerminalGroup>), Reason> {
+    pub fn status(&self, user: u64) -> Result<(String, Vec<TerminalPresentation>, Vec<TerminalGroup>), Reason> {
         let state = self.0.state.lock().unwrap();
         if let Some(reason) = self.0.refusal(&state, user) { return Err(reason); }
         let rows = state.ordered_terminals().map(|(id, kept)| {
-            LocalStatus { terminal: kept.present(kept.status(id), None, &state.groups), holder_rev: kept.holder_rev }
+            kept.present(kept.status(id), None, &state.groups)
         }).collect();
         Ok((self.0.epoch.clone(), rows, state.group_definitions(true)))
     }
-}
-
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct LocalStatus {
-    #[serde(flatten)]
-    pub terminal: TerminalPresentation,
-    pub holder_rev: u64,
 }
 
 #[derive(PartialEq)]
@@ -448,6 +426,7 @@ pub(in crate::session) struct PresentationList {
     pub epoch: String,
     pub terminals: Vec<TerminalPresentation>,
     pub groups: Vec<TerminalGroup>,
+    pub holder_version: u64,
 }
 
 #[derive(Clone)]
@@ -695,14 +674,16 @@ impl Lease {
         }
     }
 
-    pub(in crate::session) fn presentation(&self) -> Option<PresentationList> {
+    pub(in crate::session) fn presentation(&self, unchanged_holder: Option<u64>) -> Option<PresentationList> {
         let state = self.shared.state.lock().unwrap();
+        if unchanged_holder == Some(state.holder_version) { return None; }
         if !self.admitted(&state) { return None; }
         let now = Instant::now();
         let terminals = state.ordered_terminals().map(|(id, kept)| {
             kept.present(kept.status(id), Some(kept.closable_by(self.id(), now)), &state.groups)
         }).collect();
-        Some(PresentationList { epoch: self.shared.epoch.clone(), terminals, groups: state.group_definitions(false) })
+        Some(PresentationList { epoch: self.shared.epoch.clone(), terminals, groups: state.group_definitions(false),
+            holder_version: state.holder_version })
     }
 
     pub(in crate::session) fn terminal_cwd(&self, id: u64) -> Option<PathBuf> {
@@ -853,17 +834,20 @@ impl Lease {
         Some(wire::terminal::PaneEvent::Bound { id, number: kept.number, shell: kept.shell.pty.shell_choice().map(|shell| shell.name.clone()) })
     }
 
-    pub(super) fn attach(&self, target: Selection, rows: u16, cols: u16, notify: Notify, gzip: bool, replay_limit: Option<usize>) -> io::Result<Option<Attachment>> {
+    pub(super) fn attach(&self, target: Selection, rows: u16, cols: u16, notify: Notify, gzip: bool, replay_limit: Option<usize>) -> Result<Option<Attachment>, AttachError> {
         let mut state = self.shared.state.lock().unwrap();
         if !self.admitted(&state) {
             return Ok(None);
         }
         let before = state.terminals.len();
-        let (start, assignment) = if let Selection::Group(id) = &target {
-            let Some(start) = state.groups.start(id, state.group_workspace(id)) else { return Ok(None) };
-            start
-        } else {
-            (None, Assignment::Inherit)
+        let (start, assignment) = match &target {
+            Selection::Group(id) => {
+                let Some(start) = state.groups.start(id, state.group_workspace(id)) else { return Ok(None) };
+                start
+            }
+            // A folder the person chose: the shell starts there, or fails to start if it is not one.
+            Selection::In(dir) => (Some(dir.clone()), Assignment::Inherit),
+            _ => (None, Assignment::Inherit),
         };
         let unlocked = self.unlocked_in(&state);
         let info = state.attach(&self.holder, &self.identity, target, (Instant::now(), SystemTime::now()), notify, || {
@@ -887,6 +871,11 @@ impl Lease {
             self.shared.changed();
         }
         info
+    }
+
+    pub(super) fn record_input(&self, key: &AttachmentId, now: Instant) {
+        let mut state = self.shared.state.lock().unwrap();
+        if self.admitted(&state) { state.record_input(key, now); }
     }
 
     pub(super) fn with_shell<T>(&self, key: &AttachmentId, f: impl FnOnce(&mut Shell, &dyn Fn() -> bool) -> (T, Option<Closed>)) -> Option<T> {
@@ -967,7 +956,6 @@ pub struct BrowserAdmission {
     pub id: String,
     pub name: String,
     pub cred: String,
-    pub page: String,
     pub user: Option<u64>,
 }
 
@@ -983,7 +971,6 @@ pub(crate) struct UnlockCheck {
 
 /// An admitted browser session, as the terminals know it.
 struct Admitted {
-    page: String,
     lost_at: Option<Instant>,
     user: Arc<OnceLock<u64>>,
     unlock: UnlockKey,
@@ -1003,6 +990,7 @@ struct State {
     groups: GroupSettings,
     last_id: u64,
     last_join: u64,
+    holder_version: u64,
     #[cfg(any(desktop_host, test))]
     last_pane: u64,
     stopping: bool,
@@ -1032,12 +1020,24 @@ pub(super) struct Attachment {
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Selection {
-    Id { id: u64, take: bool },
-    Take { id: u64, revision: u64 },
-    #[cfg(desktop_host)]
-    Pane { id: u64, revision: Option<u64> },
+    Id { id: u64, mode: OpenMode },
     New,
     Group(String),
+    // A new terminal that starts in this folder.
+    In(PathBuf),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum OpenMode { Return, Choose, Force, Earlier(u64) }
+
+#[derive(Debug)]
+pub(super) enum AttachError {
+    Typing(String),
+    Start(io::Error),
+}
+
+impl From<io::Error> for AttachError {
+    fn from(error: io::Error) -> Self { Self::Start(error) }
 }
 
 struct TerminalSample {
@@ -1079,7 +1079,7 @@ struct PaneBinding {
 }
 
 enum Place {
-    Attached { holder: Holder, key: AttachmentId, notify: Notify },
+    Attached { holder: Holder, key: AttachmentId, notify: Notify, last_input: Option<Instant> },
     Left(Left),
 }
 
@@ -1088,6 +1088,7 @@ struct Left {
     wall: u64,
     reserved_until: Option<Instant>,
     reserved_session: Option<String>,
+    replay_owner: Option<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -1157,37 +1158,30 @@ impl State {
         &mut self, holder: &Holder, identity: &Attacher, selection: Selection,
         (now, wall): (Instant, SystemTime), notify: Notify,
         open: impl FnOnce() -> io::Result<(Shell, Assignment)>,
-    ) -> io::Result<Option<(AttachmentId, &mut Kept, bool)>> {
+    ) -> Result<Option<(AttachmentId, &mut Kept, bool)>, AttachError> {
         if self.stopping || matches!(holder, Holder::Browser(session) if !self.browsers.contains_key(session)) {
             return Ok(None);
         }
         let pane = holder.pane();
-        let (selection, expected_revision): (Selection, Option<u64>) = match selection {
-            Selection::Take { id, revision } => (Selection::Id { id, take: true }, Some(revision)),
-            #[cfg(desktop_host)]
-            Selection::Pane { id, revision } => {
-                let Some(kept) = self.terminals.get(&id) else { return Ok(None) };
-                if kept.pane.as_ref().map(|p| p.id) != pane {
-                    return Ok(None);
-                }
-                (Selection::Id { id, take: revision.is_some() }, revision)
-            }
-            selection => (selection, None),
-        };
         let target = match selection {
-            Selection::Id { id, take } => {
+            Selection::Id { id, mode } => {
                 let Some(kept) = self.terminals.get(&id) else { return Ok(None) };
-                if expected_revision.is_some_and(|rev| rev != kept.holder_rev) {
-                    return Ok(None);
-                }
-                if let Place::Attached { holder: current, .. } = &kept.place {
-                    if !take || current == holder { return Ok(None); }
+                if let Place::Attached { holder: current, last_input, .. } = &kept.place {
+                    if !matches!(mode, OpenMode::Choose | OpenMode::Force) || current == holder { return Ok(None); }
+                    if mode == OpenMode::Choose && last_input.is_some_and(|at| now - at < Duration::from_secs(10)) {
+                        return Err(AttachError::Typing(kept.last.name().into_owned()));
+                    }
                     self.detach(id, Release::Explicit(Reason::Taken), now, wall, Some(Reason::Taken));
                 } else {
-                    let reserved = kept.left().is_some_and(|left| left.reserved_until.is_some_and(|until| now < until));
+                    let left = kept.left().unwrap();
+                    let reserved = left.reserved_until.is_some_and(|until| now < until);
                     let same_device = identity.cred().is_some_and(|cred| kept.last.cred().as_ref() == Some(&cred));
-                    if !take && (reserved && !same_device || !reserved && kept.pane.as_ref().is_some_and(|p| Some(p.id) != pane)) {
-                        return Ok(None);
+                    match mode {
+                        OpenMode::Return if reserved && !same_device
+                            || !reserved && kept.pane.as_ref().is_some_and(|p| Some(p.id) != pane) => return Ok(None),
+                        OpenMode::Earlier(revision) if revision != kept.holder_rev
+                            || !matches!(holder, Holder::Browser(session) if left.replay_owner.as_ref() == Some(session)) => return Ok(None),
+                        _ => {}
                     }
                     if !self.prepare_return(id) {
                         return Ok(None);
@@ -1195,10 +1189,7 @@ impl State {
                 }
                 Some(id)
             }
-            #[cfg(desktop_host)]
-            Selection::Pane { .. } => unreachable!(),
-            Selection::Take { .. } => unreachable!(),
-            Selection::New | Selection::Group(_) => None,
+            Selection::New | Selection::Group(_) | Selection::In(_) => None,
         };
         let id = match target {
             Some(id) => id,
@@ -1210,7 +1201,8 @@ impl State {
                 self.last_join += 1;
                 self.terminals.insert(self.last_id, Kept {
                     number, shell, assignment, joined: self.last_join,
-                    custom_name: None, place: Place::Left(Left { at: now, wall: unix_seconds(wall), reserved_until: None, reserved_session: None }),
+                    custom_name: None, place: Place::Left(Left { at: now, wall: unix_seconds(wall), reserved_until: None,
+                        reserved_session: None, replay_owner: None }),
                     since: unix_seconds(wall), last: identity.clone(), holder_rev: 0, pane: None, send_unavailable: false,
                 });
                 self.last_id
@@ -1222,9 +1214,10 @@ impl State {
         if let Some(id) = pane {
             kept.pane = Some(PaneBinding { id, notify: notify.clone() });
         }
-        kept.place = Place::Attached { holder: holder.clone(), key: key.clone(), notify };
+        kept.place = Place::Attached { holder: holder.clone(), key: key.clone(), notify, last_input: None };
+        self.holder_version += 1;
         kept.last = identity.clone();
-        if !matches!(selection, Selection::Id { take: false, .. } if pane.is_some()) {
+        if !matches!(selection, Selection::Id { mode: OpenMode::Return, .. } if pane.is_some()) {
             kept.shell.clear_alerts();
         }
         kept.shell.pty.set_attached(true);
@@ -1252,6 +1245,12 @@ impl State {
         let kept = self.terminals.get_mut(&key.terminal)?;
         matches!(&kept.place, Place::Attached { key: current, .. } if Arc::ptr_eq(&current.revoked, &key.revoked))
             .then_some(&mut kept.shell)
+    }
+
+    fn record_input(&mut self, key: &AttachmentId, now: Instant) {
+        if let Some(Kept { place: Place::Attached { key: current, last_input, .. }, .. }) = self.terminals.get_mut(&key.terminal) {
+            if Arc::ptr_eq(&current.revoked, &key.revoked) { *last_input = Some(now); }
+        }
     }
 
     fn end_browser(&mut self, session: &str, why: Release, now: Instant, wall: SystemTime) -> bool {
@@ -1284,6 +1283,7 @@ impl State {
                     left.reserved_until = None;
                     left.reserved_session = None;
                     kept.holder_rev += 1;
+                    self.holder_version += 1;
                     kept.wake_pane();
                     changed = true;
                 }
@@ -1302,13 +1302,18 @@ impl State {
             }
             _ => (None, None),
         };
+        let replay_owner = match (&kept.place, why) {
+            (Place::Attached { holder: Holder::Browser(session), .. }, Release::Explicit(Reason::Left)) => Some(session.clone()),
+            _ => None,
+        };
         #[cfg(desktop_host)]
         kept.shell.pty.set_workspace_unlock(false);
         kept.shell.typed = 0;
         kept.shell.pty.set_attached(false);
         eprintln!("{}", tf("terminal.left", &[("name", kept.last.name_for_log()), ("reason", why.reason().as_str().into())]));
-        kept.place = Place::Left(Left { at: now, wall: unix_seconds(wall), reserved_until, reserved_session });
+        kept.place = Place::Left(Left { at: now, wall: unix_seconds(wall), reserved_until, reserved_session, replay_owner });
         kept.holder_rev += 1;
+        self.holder_version += 1;
         if reserved_until.is_none() {
             kept.wake_pane();
         }
@@ -1325,6 +1330,7 @@ impl State {
                     left.reserved_until = None;
                     left.reserved_session = None;
                     kept.holder_rev += 1;
+                    self.holder_version += 1;
                     kept.wake_pane();
                     changed = true;
                 } else {
@@ -1367,6 +1373,7 @@ impl State {
 
     fn close(&mut self, id: u64, why: Closed) {
         if let Some(kept) = self.terminals.remove(&id) {
+            if kept.available().is_none() { self.holder_version += 1; }
             kept.wake_pane();
         }
         why.log();
@@ -1378,6 +1385,7 @@ impl State {
             _ => Reason::Failed,
         };
         for (_, kept) in std::mem::take(&mut self.terminals) {
+            if kept.available().is_none() { self.holder_version += 1; }
             kept.revoke(reason);
             why.log();
         }
@@ -1427,7 +1435,6 @@ impl Kept {
             title: self.shell.presentation.title.clone(),
             custom_name: self.custom_name.clone(),
             closable,
-            holder_rev: closable.map(|_| self.holder_rev),
             last_output: self.shell.presentation.last_output,
             bell: self.shell.presentation.bell.then_some(true),
             notice: self.shell.presentation.notice.clone(),
@@ -1693,6 +1700,26 @@ mod tests {
     }
 
     #[test]
+    fn a_terminal_opened_in_a_folder_starts_its_shell_there_in_that_folder_s_group() {
+        let (updates, _) = Waker::default().channel();
+        let starts = Arc::new(Mutex::new(Vec::<Option<PathBuf>>::new()));
+        let open = starts.clone();
+        let mut ptys = BrowserPtys::testing(|_, _| unreachable!());
+        ptys.open = Arc::new(move |PtyRequest { start, .. }| {
+            let start = start.map(PathBuf::from);
+            open.lock().unwrap().push(start.clone());
+            Ok(OpenedPty { pty: fake_pty(), directory: start.unwrap_or_else(|| std::env::home_dir().unwrap()) })
+        });
+        let registry = Registry::guarded(Arc::new(move |_, _| Some(ptys.clone())), None, Arc::new(|| WorkspaceState::READY),
+            WorkspaceState::READY, false, updates);
+        let lease = registry.admit("live".into(), "Browser".into(), "new".into());
+        let directory = std::env::current_dir().unwrap();
+        assert!(lease.attach(Selection::In(directory.clone()), 24, 80, Arc::new(|| {}), false, None).unwrap().is_some());
+        assert_eq!(*starts.lock().unwrap(), [Some(directory.clone())]);
+        assert_eq!(lease.presentation(None).unwrap().terminals[0].group, Workspace::new(directory).id);
+    }
+
+    #[test]
     fn group_edits_require_workspace_admission_and_launch_in_the_saved_directory() {
         use wire::types::GroupColor;
 
@@ -1723,20 +1750,20 @@ mod tests {
         assert!(lease.attach(Selection::Group("missing".into()), 24, 80, Arc::new(|| {}), false, None).unwrap().is_none());
         assert!(!lease.edit_group(create(&directory.join("Cargo.toml"))));
         assert!(lease.edit_group(create(&directory)));
-        let id = lease.presentation().unwrap().groups[0].id.clone();
+        let id = lease.presentation(None).unwrap().groups[0].id.clone();
         let first = lease.attach(Selection::Group(id.clone()), 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap().key.terminal;
         assert_eq!(*directories.lock().unwrap(), [Some(directory.clone())]);
-        let snapshot = lease.presentation().unwrap();
+        let snapshot = lease.presentation(None).unwrap();
         assert_eq!(snapshot.terminals[0].group, id);
         assert_eq!(snapshot.groups[0].directory.as_deref().map(Path::new), Some(directory.as_path()));
         let workspace_id = Workspace::new(directory.clone()).id;
         let local = registry.local_handle();
         let (_, rows, _) = local.status(local.user().unwrap()).unwrap();
-        assert_eq!(rows[0].terminal.group, id);
-        assert_eq!(rows[0].terminal.workspace_group, workspace_id);
+        assert_eq!(rows[0].group, id);
+        assert_eq!(rows[0].workspace_group, workspace_id);
         let unassign = TerminalGroupOp::Unassign { terminal: first };
         assert!(lease.edit_group(unassign));
-        assert_eq!(lease.presentation().unwrap().terminals[0].group, workspace_id);
+        assert_eq!(lease.presentation(None).unwrap().terminals[0].group, workspace_id);
         let delete = TerminalGroupOp::Delete { id: id.clone() };
         assert!(lease.edit_group(delete));
         assert!(lease.attach(Selection::Group(id), 24, 80, Arc::new(|| {}), false, None).unwrap().is_none());
@@ -1761,19 +1788,19 @@ mod tests {
             id: id.into(), member: GroupMember::Terminal { terminal, before },
         });
         let expect = |group: &str, ids: &[u64]| {
-            assert_eq!(lease.presentation().unwrap().terminals.into_iter()
+            assert_eq!(lease.presentation(None).unwrap().terminals.into_iter()
                 .filter_map(|row| (row.group == group).then_some(row.status.id)).collect::<Vec<_>>(), ids);
             assert_eq!(local.status(user).unwrap().1.into_iter().filter_map(|row|
-                (row.terminal.group == group).then_some(row.terminal.status.id)).collect::<Vec<_>>(), ids);
+                (row.group == group).then_some(row.status.id)).collect::<Vec<_>>(), ids);
         };
         let first = start(Selection::New);
-        let snapshot = lease.presentation().unwrap();
+        let snapshot = lease.presentation(None).unwrap();
         assert_eq!(snapshot.terminals[0].group, Workspace::new(std::env::current_dir().unwrap()).id);
         let second = start(Selection::New);
         assert!(lease.edit_group(TerminalGroupOp::Create {
             name: "Build".into(), color: wire::types::GroupColor::Blue, directory: None, terminal: Some(second),
         }));
-        let group = lease.presentation().unwrap().groups[0].id.clone();
+        let group = lease.presentation(None).unwrap().groups[0].id.clone();
         assert!(assign(&group, first, Some(second)));
         let third = start(Selection::Group(group.clone()));
         expect(&group, &[first, second, third]);
@@ -1814,7 +1841,7 @@ mod tests {
         let first = start(Selection::New);
         let second = start(Selection::New);
         let expect = |workspace: &Workspace, group: &str, ids: &[u64]| {
-            let snapshot = lease.presentation().unwrap();
+            let snapshot = lease.presentation(None).unwrap();
             let row = snapshot.terminals.iter().find(|row| row.status.id == first.terminal).unwrap();
             assert_eq!(row.workspace_group, workspace.id);
             assert_eq!(row.group, group);
@@ -1823,11 +1850,11 @@ mod tests {
             assert!(snapshot.groups.iter().any(|group| group.id == workspace.id));
             assert_eq!(snapshot.terminals.iter().filter_map(|row| (row.group == group).then_some(row.status.id)).collect::<Vec<_>>(), ids);
             let rows = local.status(user).unwrap().1;
-            let local_row = &rows.iter().find(|row| row.terminal.status.id == first.terminal).unwrap().terminal;
+            let local_row = &rows.iter().find(|row| row.status.id == first.terminal).unwrap();
             assert_eq!(local_row.workspace_group, row.workspace_group);
             assert_eq!(local_row.cwd, row.cwd);
             assert_eq!(rows.into_iter().filter_map(|row|
-                (row.terminal.group == group).then_some(row.terminal.status.id)).collect::<Vec<_>>(), ids);
+                (row.group == group).then_some(row.status.id)).collect::<Vec<_>>(), ids);
         };
         let sample = |cwd: Option<&Path>, changed| {
             published.try_iter().for_each(drop);
@@ -1850,7 +1877,7 @@ mod tests {
         assert_eq!(saved()["order"][&initial.id], serde_json::json!([first.terminal]));
         sample(Some(&destination.root), true);
         expect(&destination, &destination.id, &[second.terminal, first.terminal]);
-        assert!(!lease.presentation().unwrap().groups.iter().any(|group| group.id == initial.id));
+        assert!(!lease.presentation(None).unwrap().groups.iter().any(|group| group.id == initial.id));
         assert_eq!(saved()["order"], serde_json::json!({}));
         let joins = registry.shared.state.lock().unwrap().last_join;
         let alias = Path::new(if cfg!(windows) { "c:/Work/destination/" } else { "/Work//destination/" });
@@ -1865,7 +1892,7 @@ mod tests {
         assert!(lease.edit_group(TerminalGroupOp::Create {
             name: "Build".into(), color: wire::types::GroupColor::Blue, directory: None, terminal: Some(second.terminal),
         }));
-        let custom = lease.presentation().unwrap().groups[0].id.clone();
+        let custom = lease.presentation(None).unwrap().groups[0].id.clone();
         assert!(lease.edit_group(TerminalGroupOp::Assign {
             id: custom.clone(), member: GroupMember::Workspace { workspace: destination.id.clone() },
         }));
@@ -1880,7 +1907,7 @@ mod tests {
         assert!(lease.edit_group(TerminalGroupOp::Create {
             name: "Review".into(), color: wire::types::GroupColor::Teal, directory: None, terminal: Some(first.terminal),
         }));
-        let review = lease.presentation().unwrap().groups[1].id.clone();
+        let review = lease.presentation(None).unwrap().groups[1].id.clone();
         let saved_position = saved();
         sample(Some(&initial.root), true);
         expect(&initial, &review, &[first.terminal]);
@@ -1898,7 +1925,7 @@ mod tests {
             shell.workspace = Workspace::new(cwd.clone());
             ((), None)
         }).unwrap();
-        let snapshot = lease.presentation().unwrap();
+        let snapshot = lease.presentation(None).unwrap();
         assert_eq!(snapshot.terminals.len(), 1);
         assert_eq!(snapshot.terminals[0].cwd, None);
         assert_eq!(lease.terminal_cwd(key.terminal), Some(cwd));
@@ -1957,9 +1984,9 @@ mod tests {
 
         pane.rename(key.terminal, "Build");
         other.rename(key.terminal, "Other pane");
-        let browser = desk.presentation().unwrap().terminals.remove(0);
-        assert_eq!(local.status(user).unwrap().1[0].terminal, TerminalPresentation {
-            closable: None, holder_rev: None, ..browser.clone()
+        let browser = desk.presentation(None).unwrap().terminals.remove(0);
+        assert_eq!(local.status(user).unwrap().1[0], TerminalPresentation {
+            closable: None, ..browser.clone()
         });
         let json = serde_json::to_value(&browser).unwrap();
         assert_eq!(json["name"], "Phone");
@@ -1967,7 +1994,7 @@ mod tests {
         assert_eq!(json["custom_name"], "Build");
 
         pane.rename(key.terminal, "");
-        let json = serde_json::to_value(&desk.presentation().unwrap().terminals[0]).unwrap();
+        let json = serde_json::to_value(&desk.presentation(None).unwrap().terminals[0]).unwrap();
         assert_eq!(json["title"], "Program title");
         assert!(json.get("custom_name").is_none());
     }
@@ -2071,7 +2098,7 @@ mod tests {
     }
 
     fn register(state: &mut State, session: &str) {
-        state.browsers.insert(session.into(), Admitted { page: String::new(), lost_at: None,
+        state.browsers.insert(session.into(), Admitted { lost_at: None,
             user: Arc::new(OnceLock::from(0)), unlock: UnlockKey::Session(session.into()) });
     }
 
@@ -2164,71 +2191,47 @@ mod tests {
                 (id, process)
             };
 
-            assert_eq!(viewer.presentation().unwrap().terminals[0].closable, Some(allowed));
+            assert_eq!(viewer.presentation(None).unwrap().terminals[0].closable, Some(allowed));
             assert_eq!(viewer.terminate_by_id(id).map(Result::unwrap), allowed.then_some(true));
             assert_eq!(registry.status().is_empty(), allowed);
             assert_eq!(process.lock().unwrap().drops, usize::from(allowed));
         }
     }
 
+
     #[test]
-    fn a_returning_page_replaces_only_its_exact_terminal_session() {
-        for (session, page, cred, id, allowed) in [
-            ("one", "page", "cred", 1, true),
-            ("other", "page", "cred", 1, false),
-            ("one", "page", "other", 1, false),
-            ("one", "other", "cred", 1, false),
-            ("one", "page", "cred", 2, false),
+    fn recent_input_guards_each_attachment_until_ten_seconds_or_force() {
+        for (elapsed, mode, refused) in [
+            (9_999, OpenMode::Choose, true), (10_000, OpenMode::Choose, false), (100, OpenMode::Force, false),
         ] {
-            let (updates, _) = Waker::default().channel();
-            let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
-            let user = WorkspaceState::READY.user.unwrap();
-            let old = registry.admit_user("one".into(), "Phone".into(), "cred".into(), "page".into(), user);
-            let attach = |lease: &Lease, selection| lease.attach(selection, 24, 80, Arc::new(|| {}), false, None).unwrap();
-            let original = attach(&old, Selection::New).unwrap();
-            let local = registry.local_handle().lease(user).unwrap();
-            let pane = attach(&local, Selection::New).unwrap();
-            assert_eq!(pane.key.terminal, 2);
-
-            assert_eq!(registry.resuming_terminal(session, page, cred, id), allowed);
-            if allowed {
-                registry.end(session, Release::Lost(Instant::now()));
-                assert_eq!(original.key.revoked(), Some(Reason::Failed));
-                let stranger = registry.admit_user("stranger".into(), "Phone".into(), "other".into(), page.into(), user);
-                let reserved = &stranger.presentation().unwrap().terminals[0];
-                assert!(reserved.status.attached);
-                assert_eq!(reserved.closable, Some(false));
-                assert!(attach(&stranger, Selection::Id { id, take: false }).is_none());
-                let next = registry.admit_user("two".into(), "Phone".into(), cred.into(), page.into(), user);
-                let resumed = attach(&next, Selection::Id { id, take: false }).unwrap();
-                assert_eq!(resumed.key.terminal, original.key.terminal);
-                assert!(resumed.replay.is_some());
-            } else {
-                assert!(registry.contains("one"));
-                assert!(original.key.revoked().is_none());
+            let now = Instant::now();
+            let (mut state, _) = opened(now);
+            let key = key(&state, "one");
+            register(&mut state, "two");
+            state.record_input(&key, now);
+            let choose = |state: &mut State, holder: Holder, identity: Attacher, mode, at| {
+                state.attach(&holder, &identity, Selection::Id { id: 1, mode }, (at, UNIX_EPOCH),
+                    Arc::new(|| {}), || panic!("unexpected shell")).map(|attached| attached.map(|(key, _, _)| key))
+            };
+            let at = now + Duration::from_millis(elapsed);
+            let result = choose(&mut state, Holder::Pane(1), Attacher::Here, mode, at);
+            if refused {
+                assert!(matches!(result, Err(AttachError::Typing(name)) if name == "Phone"));
+                assert!(key.revoked().is_none());
+                continue;
             }
-            assert!(pane.key.revoked().is_none());
+            let local = result.unwrap().unwrap();
+            assert_eq!(key.revoked(), Some(Reason::Taken));
+            state.record_input(&key, at);
+            state.record_input(&local, at);
+            assert!(matches!(choose(&mut state, desk("two"), device("Laptop", "cred2"), OpenMode::Choose, at),
+                Err(AttachError::Typing(name)) if name == Attacher::Here.name()));
+            let later = at + Duration::from_secs(10);
+            let browser = choose(&mut state, desk("two"), device("Laptop", "cred2"), OpenMode::Choose, later).unwrap().unwrap();
+            state.record_input(&local, later);
+            assert!(choose(&mut state, Holder::Pane(1), Attacher::Here, OpenMode::Choose, later).unwrap().is_some());
+            assert_eq!(browser.revoked(), Some(Reason::Taken));
         }
-    }
-
-    #[test]
-    fn takeover_requires_the_holder_revision_the_browser_saw() {
-        let (updates, _) = Waker::default().channel();
-        let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
-        let browser = registry.admit("browser".into(), "Phone".into(), "cred".into());
-        let local = registry.local_handle().lease(WorkspaceState::READY.user.unwrap()).unwrap();
-        let attach = |lease: &Lease, selection| lease.attach(selection, 24, 80, Arc::new(|| {}), false, None).unwrap();
-        let first = attach(&local, Selection::New).unwrap();
-        let id = first.key.terminal;
-        let revision = || browser.presentation().unwrap().terminals[0].holder_rev.unwrap();
-        let before = revision();
-        local.detach(&first.key, Release::Explicit(Reason::Left));
-        let current = attach(&local, Selection::Id { id, take: false }).unwrap();
-
-        assert!(attach(&browser, Selection::Take { id, revision: before }).is_none());
-        assert!(current.key.revoked().is_none());
-        assert!(attach(&browser, Selection::Take { id, revision: revision() }).is_some());
-        assert_eq!(current.key.revoked(), Some(Reason::Taken));
     }
 
     #[test]
@@ -2240,15 +2243,15 @@ mod tests {
         let attach = |lease: &Lease, selection| lease.attach(selection, 24, 80, Arc::new(|| {}), false, None).unwrap();
         let pane = attach(&local, Selection::New).unwrap();
         let id = pane.key.terminal;
-        let first = attach(&browser, Selection::Take { id, revision: pane.key.holder_rev }).unwrap();
-        let reopen = Selection::Take { id, revision: first.key.holder_rev + 1 };
+        let first = attach(&browser, Selection::Id { id, mode: OpenMode::Choose }).unwrap();
+        let reopen = Selection::Id { id, mode: OpenMode::Earlier(first.key.holder_rev + 1) };
         browser.detach(&first.key, Release::Explicit(Reason::Left));
-        assert!(attach(&browser, Selection::Id { id, take: false }).is_none());
+        assert!(attach(&browser, Selection::Id { id, mode: OpenMode::Return }).is_none());
         let earlier = attach(&browser, reopen).unwrap();
         assert!(earlier.replay.is_some());
         browser.detach(&earlier.key, Release::Explicit(Reason::Left));
-        let current = attach(&local, Selection::Id { id, take: false }).unwrap();
-        assert!(attach(&browser, Selection::Take { id, revision: earlier.key.holder_rev + 1 }).is_none());
+        let current = attach(&local, Selection::Id { id, mode: OpenMode::Return }).unwrap();
+        assert!(attach(&browser, Selection::Id { id, mode: OpenMode::Earlier(earlier.key.holder_rev + 1) }).is_none());
         assert!(current.key.revoked().is_none());
     }
 
@@ -2309,7 +2312,7 @@ mod tests {
             let id = first.key.terminal;
             assert_eq!(registry.status().iter().filter(|t| t.attached).count(), 2);
             assert_eq!(registry.status().iter().find(|t| t.id == id).unwrap().here, from_here.then_some(true));
-            assert!(local.status(user).unwrap().1.iter().all(|t| t.terminal.status.cred.is_none()));
+            assert!(local.status(user).unwrap().1.iter().all(|t| t.status.cred.is_none()));
 
             if exiting {
                 let process = processes.try_recv().unwrap();
@@ -2317,7 +2320,7 @@ mod tests {
                 process.emit(PtyEvent::Bytes(b"last output".to_vec(), None));
                 process.exit(17);
             }
-            let result = to.attach(Selection::Id { id, take }, 24, 80, Arc::new(|| {}), false, None).unwrap();
+            let result = to.attach(Selection::Id { id, mode: if take { OpenMode::Choose } else { OpenMode::Return } }, 24, 80, Arc::new(|| {}), false, None).unwrap();
             assert_eq!(result.is_some(), take);
             if let Some(result) = result {
                 let status = registry.status();
@@ -2380,7 +2383,7 @@ mod tests {
             );
             let admit = |id: &str, login: &str| {
                 let user = native.lock().unwrap().user.unwrap();
-                registry.admit_user(id.into(), id.into(), login.into(), id.into(), user)
+                registry.admit_user(id.into(), id.into(), login.into(), user)
             };
             let first = admit("first", "phone");
             let connected = admit("connected", "phone");
@@ -2479,7 +2482,7 @@ mod tests {
         terminal.open(24, 80, Selection::New, None);
         let local = registry.local_handle();
         let here = local.lease(local.user().unwrap()).unwrap();
-        assert!(here.attach(Selection::Id { id: 1, take: true }, 24, 80, Arc::new(|| {}), false, None).unwrap().is_some());
+        assert!(here.attach(Selection::Id { id: 1, mode: OpenMode::Choose }, 24, 80, Arc::new(|| {}), false, None).unwrap().is_some());
 
         terminal.message(true, false, br#"{"t":"close"}"#.to_vec());
         let mut port = FakePort::default();
@@ -2517,7 +2520,7 @@ mod tests {
             let status = registry.status();
             assert_eq!(status.len(), 2);
             assert!(status.iter().all(|terminal| !terminal.attached && terminal.left.is_some() && terminal.name == "Phone"));
-            let attachment = new.attach(Selection::Id { id: 2, take: false }, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap();
+            let attachment = new.attach(Selection::Id { id: 2, mode: OpenMode::Return }, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap();
             assert_eq!(attachment.key.terminal, 2);
             state.lock().unwrap().locked = true;
             assert!(new.with_shell(&attachment.key, |_, _| ((), None)).is_none());
@@ -2559,7 +2562,7 @@ mod tests {
         for (id, withhold) in [("live", true), ("replay", true), ("return", false)] {
             locked.store(false, Ordering::Relaxed);
             let mut terminal = Terminal::new(registry.admit(id.into(), "browser".into(), "device".into()), || {});
-            let target = if id == "live" { Selection::New } else { Selection::Id { id: 1, take: false } };
+            let target = if id == "live" { Selection::New } else { Selection::Id { id: 1, mode: OpenMode::Return } };
             terminal.open(24, 80, target, None);
             if id == "live" {
                 process.lock().unwrap().emit(PtyEvent::Bytes(b"kept output".to_vec(), None));
@@ -2637,9 +2640,9 @@ mod tests {
         let (mut state, _) = opened(now);
         open_fake(&mut state, now + Duration::from_secs(1));
         for (step, detached, target, expected) in [
-            (2, None, Selection::Id { id: 2, take: false }, None),
-            (3, Some(1), Selection::Id { id: 1, take: false }, Some(1)),
-            (5, Some(2), Selection::Id { id: 2, take: false }, Some(2)),
+            (2, None, Selection::Id { id: 2, mode: OpenMode::Return }, None),
+            (3, Some(1), Selection::Id { id: 1, mode: OpenMode::Return }, Some(1)),
+            (5, Some(2), Selection::Id { id: 2, mode: OpenMode::Return }, Some(2)),
         ] {
             let at = now + Duration::from_secs(step);
             if let Some(id) = detached {
@@ -2816,7 +2819,7 @@ mod tests {
             let mut terminal = Terminal::new(lease, || {});
             terminal.negotiate(true, gzip);
             terminal.message(true, false, serde_json::to_vec(&Msg::Open {
-                rows: 24, cols: 80, id: Some(id), new: None, take: None, holder_rev: None, group: None, replay_limit,
+                rows: 24, cols: 80, id: Some(id), new: None, take: None, force: None, holder_rev: None, group: None, dir: None, replay_limit,
             }).unwrap());
             if wrapped {
                 let key = terminal.attachment.as_ref().unwrap();
@@ -2880,9 +2883,9 @@ mod tests {
         process.lock().unwrap().redraw_error = true;
 
         register(&mut state, "two");
-        assert!(state.attach(&desk("two"), &device("Laptop", "cred2"), Selection::Id { id: 99, take: false }, (now, UNIX_EPOCH), Arc::new(|| {}), || panic!("unexpected shell"))
+        assert!(state.attach(&desk("two"), &device("Laptop", "cred2"), Selection::Id { id: 99, mode: OpenMode::Return }, (now, UNIX_EPOCH), Arc::new(|| {}), || panic!("unexpected shell"))
             .unwrap().is_none());
-        let (key, kept, returned) = state.attach(&desk("two"), &device("Laptop", "cred2"), Selection::Id { id: 1, take: false }, (now, UNIX_EPOCH), Arc::new(|| {}), || panic!("unexpected shell"))
+        let (key, kept, returned) = state.attach(&desk("two"), &device("Laptop", "cred2"), Selection::Id { id: 1, mode: OpenMode::Return }, (now, UNIX_EPOCH), Arc::new(|| {}), || panic!("unexpected shell"))
             .unwrap().unwrap();
         assert_eq!(key.terminal, 1);
         assert!(returned);

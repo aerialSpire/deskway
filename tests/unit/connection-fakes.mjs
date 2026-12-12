@@ -10,6 +10,7 @@ export class FakePeer {
   constructor(config) {
     this.config = config;
     this.channels = {};
+    this.transceivers = [];
     this.signalingState = 'stable';
     this.connectionState = 'new';
     this.offers = 0;
@@ -19,6 +20,11 @@ export class FakePeer {
     this.closed = false;
   }
   createDataChannel(label) { this.channels[label] = new FakeChannel(label); return this.channels[label]; }
+  addTransceiver(kind, options) {
+    const transceiver = { kind, ...options, receiver: {} };
+    this.transceivers.push(transceiver);
+    return transceiver;
+  }
   async createOffer() { this.offers += 1; return { type: 'offer', sdp: `sdp${this.offers}` }; }
   async setLocalDescription(o) { this.localDescription = o; this.signalingState = 'have-local-offer'; }
   async setRemoteDescription(a) {
@@ -26,6 +32,7 @@ export class FakePeer {
     this.remote.push(a.sdp);
     this.signalingState = 'stable';
   }
+  async getStats() { return this.report ?? new Map(); }
   restartIce() { this.restarts += 1; }
   getConfiguration() { return { ...this.config }; }
   setConfiguration(config) { this.config = config; }
@@ -35,12 +42,31 @@ export class FakePeer {
   candidate(c) { this.onicecandidate({ candidate: { toJSON: () => ({ candidate: c }) } }); }
 }
 
+export function terminalListChange(previous, { epoch, terminals, groups }) {
+  if (previous?.epoch !== epoch) previous = undefined;
+  const old = new Map(previous?.terminals.map((row) => [row.id, row]));
+  const order = terminals.map(({ id }) => id);
+  const removed = [...old.keys()].filter((id) => !order.includes(id));
+  return {
+    terminals: terminals.filter((row) => JSON.stringify(row) !== JSON.stringify(old.get(row.id))),
+    groups: JSON.stringify(groups) === JSON.stringify(previous?.groups) ? undefined : groups,
+    removed: removed.length ? removed : undefined,
+    order: previous && JSON.stringify(order) === JSON.stringify([...old.keys()]) ? undefined : order,
+  };
+}
+
+export function deskReply({ t }) {
+  if (t === 'desk-open') return { t: 'desk-opened' };
+  if (t === 'desk-close') return { t: 'desk-closed', reason: 'held' };
+}
+
 // A clock whose timers run only when it is moved on.
 export function fakeTimers() {
   let now = 0;
   let next = 1;
   const due = new Map();
   return {
+    now: () => now,
     set: (fn, ms) => { due.set(next, { fn, at: now + ms }); return next++; },
     clear: (id) => due.delete(id),
     advance(ms) {

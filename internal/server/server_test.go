@@ -9,7 +9,7 @@ import (
 )
 
 func TestInterStaticFont(t *testing.T) {
-	s := &Server{web: web.Files()}
+	s := &Server{web: newWebClient(web.Files())}
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/fonts/InterVariable-latin.woff2", nil))
 	if got := w.Header().Get("Content-Type"); w.Code != http.StatusOK || got != "font/woff2" {

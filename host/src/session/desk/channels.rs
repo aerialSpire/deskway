@@ -1,4 +1,4 @@
-//! What the session says and hears on the browser's data channels: "input" (reliable,
+//! What the session says and hears on the browser's data channels: "control" (reliable,
 //! ordered: `Control`), "move" (neither: `Move`) and "file" (`File` and the bytes of transfers,
 //! with what waits to be sent on it).
 
@@ -19,7 +19,7 @@ use wire::types::TransferError;
 /// channels, so files never fill it.
 pub const FILE_AHEAD: usize = 256 * 1024;
 
-/// A message on the "input" or "move" channel, read once. Moves come on both: the last move of
+/// A message on the "control" or "move" channel. Moves come on both: the last move of
 /// a motion is repeated on the reliable channel.
 pub enum Incoming {
     Move(Move),

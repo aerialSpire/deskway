@@ -1,0 +1,47 @@
+/* ---- Pages: a top bar, the title, the content, top aligned ---- */
+#app { --page-width: 1280px; }
+/* A page starts right under the app bar: its first line (the title, or My computers' count) at --title-top. */
+.page { max-width: var(--page-width); margin: 0 auto; padding: 0 var(--page-gutter) var(--s12); }
+.home-count { margin-top: var(--title-top); color: var(--quiet); font-size: var(--fs-small); }
+.home-count + .grid { margin-top: var(--s4); }
+.lead { margin-top: var(--s2); max-width: var(--w-prose); color: var(--quiet); }
+.hint { color: var(--quiet); }
+.copy-page-link { margin-block-start: var(--s3); }
+/* What an application asks for, and the answer. */
+.consent { gap: var(--s3); }
+.consent :is(dl, dd, .copy-page-link) { margin: 0; }
+.consent dt { color: var(--quiet); }
+.consent dd { min-width: 0; overflow-wrap: anywhere; }
+.consent > .error:empty { display: none; }
+.page > .notice { margin-top: var(--s3); }
+#client-note { position: fixed; z-index: 10; inset-inline: var(--s4); bottom: max(var(--s4), env(safe-area-inset-bottom));
+  width: fit-content; margin-inline: auto; }
+.version-note > .text { overflow-wrap: anywhere; }
+.actions-row { margin-top: var(--s5); display: flex; gap: var(--s2); flex-wrap: wrap; }
+/* Pages that are one form (sign in, AI approval, choosing passwords, the server
+   unreachable): under the same top bar, the title and the form are one column in the middle,
+   left-aligned inside it, starting a little above the middle of a tall window. */
+@media (orientation: landscape) {
+  .page.single { --heading-top: max(var(--s8), 12vh); }
+  .page.single > * {
+      width: min(100%, 360px); margin-left: auto; margin-right: auto;
+    }
+}
+/* Forms on a page (sign in, AI approval): one column, at most 360 wide. */
+.form { max-width: 360px; margin-top: var(--s5); display: flex; flex-direction: column; }
+.form > .btn.primary { margin-top: var(--s1); }
+.page[data-page="mcp-approval"] dd { overflow-wrap: anywhere; }
+.form > .notice + .fields { margin-top: var(--s5); }
+.field-label { display: flex; flex-direction: column; gap: var(--s2); color: var(--quiet); font-size: var(--fs-small); }
+.dialog .steps { margin: var(--s3) 0 0; padding-left: var(--s5); display: flex; flex-direction: column; gap: var(--s2); }
+.dialog .callout { margin-top: var(--s4); }
+.dialog .qr-lead { margin-top: var(--s3); text-align: center; color: var(--ink); }
+.qr-addr { text-align: center; }
+.form > .callout { margin-bottom: var(--s5); }
+.page .list { margin-top: var(--s3); }
+.form > .btn.text:not(.icon) { align-self: flex-start; margin-top: var(--s3); margin-left: calc(-1 * var(--s3)); }
+/* What floats over the client (dialogs: a password, a question) stands at the float level (tokens.css). */
+:root, :root[data-theme="dark"] { --dialog-ground: var(--level-float); }
+/* Scrollbars in the client: thin, in the accent, as the terminals' own (tools/terminal/panes.css), never the system's. */
+html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
+.terminal-tool .thin-scrollbar { scrollbar-color: inherit; }

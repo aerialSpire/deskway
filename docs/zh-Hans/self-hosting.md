@@ -360,6 +360,7 @@ node scripts/check-mcp.mjs https://desk.example.net/mcp
 建议让 Deskway 直接监听端口 443。如果另一台网页服务器已使用此端口，Deskway 可在它之后运行，并受以下限制。
 
 - 代理必须转发 WebSocket 升级，并设置 `X-Forwarded-Proto: https`。
+- 保留网页资源的 `Cache-Control`、`ETag` 和 `Vary: Accept-Encoding` 响应头。`/v/<version>/` 下的文件内容固定。入口页、应用清单、Service Worker 和 `/client-build.json` 在部署后可能变化，代理须重新验证这些响应。
 - Deskway 会把所有请求视为来自代理。AI 客户端的批准提示显示代理地址。密码失败次数的限制也适用于所有用户，所以一个人反复输错密码，可能暂时阻止其他人登录。
 - Deskway 不使用由代理转发的客户端地址标头，因此按调用方地址计数的 MCP 限额使用代理的套接字地址。
 - 在代理后使用纯 HTTP 监听时，中继仍直接使用端口 3478 和 49160–49359。要在 HTTPS 端口提供 TURN over TLS，TLS 必须由 Deskway 终止。

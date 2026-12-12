@@ -1,26 +1,29 @@
 import { installAppFeel } from '/js/ui/app-feel.js';
-import { setLanguage } from '/js/i18n.js';
-import { CAPS, Control, PROTOCOL_VERSION } from '/js/proto.js';
-import { Clipboard } from '/js/views/session/clipboard.js';
-import { DataView } from '/js/views/session/data-view.js';
-import { Desktop } from '/js/views/session/desktop.js';
+import { setLanguage } from '/js/core/i18n.js';
+import { CAPS, Control, PROTOCOL_VERSION } from '/js/core/proto.js';
+import { Connection } from '/js/session/connection.js';
+import { pageComputers, startComputers } from '/js/session/computers.js';
+import { observeDevices } from '/js/frames/app/state.js';
+import { Clipboard } from '/js/tools/desktop/clipboard.js';
+import { Desktop } from '/js/tools/desktop/desktop.js';
 import { FileManager } from '/js/session/file-manager.js';
 import { FileTransfers } from '/js/session/file-transfers.js';
-import { fileTransferView } from '/js/views/session/transfer-list.js';
-import { FilesView } from '/js/views/session/files-view.js';
-import { MousePad } from '/js/views/session/mouse-pad.js';
-import { Session } from '/js/views/session/session.js';
-import { Toolbar } from '/js/views/session/toolbar.js';
-import { TerminalList } from '/js/views/session/terminal-list.js';
-import { TerminalView } from '/js/views/session/terminal-view.js';
-import { Transfers } from '/js/views/session/transfer.js';
-import { Video } from '/js/views/session/video.js';
+import { fileTransferView } from '/js/ui/transfer-list.js';
+import { FilesView } from '/js/tools/files/files-view.js';
+import { MousePad } from '/js/tools/desktop/mouse-pad.js';
+import { Transfers } from '/js/ui/input/transfer.js';
+import { Video } from '/js/tools/desktop/video.js';
 import { WorkspaceChannel } from '/js/session/workspace-channel.js';
-import { currentSession, state } from '/js/state.js';
-import { socket } from '/js/net.js';
-import { renderList } from '/js/views/list.js';
-import { renderDetail } from '/js/views/detail.js';
-import { renderPreferences } from '/js/views/preferences.js';
+import { liveDesktop, registerPage, state } from '/js/frames/app/state.js';
+import { Keyboard } from '/js/ui/input/keyboard.js';
+import { OnscreenKeyboard } from '/js/ui/input/onscreen-keyboard.js';
+import { TerminalOffers } from '/js/tools/files/terminal-offers.js';
+import { noteCard } from '/js/ui/progress.js';
+import { FixtureTerminal } from './touch-terminal-double.mjs';
+import { socket } from '/js/core/net.js';
+import { renderList } from '/js/pages/list.js';
+import { renderDetail } from '/js/pages/detail.js';
+import { deskReply, terminalListChange } from './connection-fakes.mjs';
 
 const params = new URLSearchParams(location.search);
 await setLanguage(params.get('lang') ?? 'en');
@@ -42,50 +45,57 @@ const frames = [];
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 const attach = params.has('attach');
-// The session shell and the transport are test doubles. Terminal output and input run through
-// the actual view, emulator and keyboard, with the same elements and styles as the session.
+// The page around the parts and the transport are test doubles. Terminal output and input run through the product's
+// emulator and keyboard, with the same elements and styles as the workspace.
 const s = {
-  root, stage, stack, device, connected: true,
-  get caps() { return this.control.caps; }, currentView: 'terminal',
-  notice: stack.firstElementChild, waiting: null,
-  get blocked() { return this.content.blocked; },
-  hasCap: Session.prototype.hasCap,
+  root, stage, stack, device, connected: true, currentView: 'terminal',
+  link: { deskState: 'closed', get ready() { return s.connected && s.control?.allowed; } },
+  get caps() { return this.control.caps; },
+  get blocked() { return this.currentView === 'terminal' ? !terminal.canType : this.content.blocked; },
+  get ready() { return this.connected && !this.blocked; },
+  hasCap(cap) { return !!this.caps?.has(cap); },
   send: (message) => { control.push(message); return true; },
   toolbar: {
-    panels, buttons: {}, builders: {}, openPanelHooks: {},
-    fit() {}, show() {}, hide() {}, route() {},
-    closePanel() { this.panelKind = null; panels.replaceChildren(); },
-    refreshPanel: Toolbar.prototype.refreshPanel,
-    panelExpanded() {}, placePanels() {}, setRemoteAvailable() {}, setTerminalSending() {},
-    addPanel: Toolbar.prototype.addPanel,
-    togglePanel: Toolbar.prototype.togglePanel,
+    addPanel() {}, refreshPanel() {}, setRemoteAvailable() {}, closePanel() {}, togglePanel() {}, drawDisplays() {},
   },
-  updateRemoteControls: Session.prototype.updateRemoteControls,
-  remoteControlsReady: Session.prototype.remoteControlsReady,
-  firstContent: Session.prototype.firstContent,
-  setWaiting: Session.prototype.setWaiting,
-  placeNotice: Session.prototype.placeNotice,
-  showNotice: Session.prototype.showNotice,
-  ready: Session.prototype.ready,
-  note: Session.prototype.note,
-  layout: Session.prototype.layout,
-  onHello: Session.prototype.onHello,
-  leave: Session.prototype.leave,
-  onWorkspace: Session.prototype.onWorkspace,
-  connection: { pc: {}, state: 'active', on() {}, end(reason) { s.endReason = reason; },
-    channels: { input: { readyState: 'open', send: (text) => control.push(JSON.parse(text)) } } }, connectionStats: { start() {} },
-  releaseAll() { this.keyboard.release(); },
+  updateRemoteControls() {
+    const available = this.currentView === 'files' ? false : this.currentView === 'terminal' ? !s.ended
+      : this.content.controlsReady && this.hasCap(CAPS.INPUT);
+    this.osk.setAvailable(available);
+    this.mousePad?.setAvailable(this.currentView === 'desktop' && available);
+    this.osk.keypad?.toggleAttribute('inert', this.blocked);
+    this.osk.refreshActions();
+    this.osk.compose.setSending(this.currentView === 'terminal' && !!terminal.stream?.slowInput);
+    this.content.updateControls?.(available);
+    this.layout();
+  },
+  note(text, ms = 3000, { passive = false } = {}) {
+    const el = noteCard(passive ? 'passive' : '', text);
+    stack.append(el);
+    setTimeout(() => el.remove(), ms);
+    return el;
+  },
+  layout() { this.osk.layout(); this.content.layout?.(); },
+  onWorkspace(event, value) {
+    if (event === 'list') terminal.attachment.update();
+    if (event === Control.TERMINAL_SEND_OFFER) data.offers.terminalSendOffer(value);
+  },
+  connection: { pc: {}, state: 'active', on() {}, end() {},
+    channels: { input: { readyState: 'open', send: (text) => control.push(JSON.parse(text)) } } },
+  releaseAll() { this.osk.release(); this.keyboard.release(); },
 };
 const connectWorkspace = () => new WorkspaceChannel(s.connection, { notify: (event, value) => s.onWorkspace(event, value) });
 s.control = Object.assign(connectWorkspace(), { caps, access: {} });
-s.osk = Session.prototype.createOnscreenKeyboard.call(s);
-const terminal = new TerminalView(s, null, { ended: (id) => data.terminalEnded(id) });
+s.osk = new OnscreenKeyboard({ stage, stack, root: () => root, deviceId: device.id, mac: () => device.os === 'macos',
+  keyboard: () => s.keyboard, content: () => s.content, blocked: () => s.blocked, ready: () => !s.blocked,
+  layout: () => s.layout(), note: (text) => s.note(text), transfers: () => data.transfers });
+const terminal = new FixtureTerminal(s, null);
 const createTerminalChannel = (readyState = attach ? 'connecting' : 'open') => ({
   readyState,
   send(data) {
     if (typeof data !== 'string') {
       sent.push(decoder.decode(data));
-      queueMicrotask(() => this.onmessage?.({ data: JSON.stringify({ t: 'ack', bytes: data.byteLength }) }));
+      if (!window.fixture.holdAcks) queueMicrotask(() => this.onmessage?.({ data: JSON.stringify({ t: 'ack', bytes: data.byteLength }) }));
       return;
     }
     const frame = JSON.parse(data);
@@ -96,28 +106,31 @@ const createTerminalChannel = (readyState = attach ? 'connecting' : 'open') => (
 });
 const receive = (data) => terminal.stream.channel.onmessage({ data: data instanceof ArrayBuffer ? data
   : typeof data === 'string' ? encoder.encode(data).buffer : JSON.stringify(data) });
-const data = Object.assign(Object.create(DataView.prototype), {
-  s, terminal, currentView: 'terminal',
-  viewButton: document.createElement('button'), viewText: document.createElement('span'),
+// What the terminal's keyboard, images and paths reach beside the stream.
+const data = {
   files: { show() {} },
-});
-data.terminalList = new TerminalList(data);
+  keyboardInput: terminal, get keyboardSurface() { return terminal.el; }, get searchFocused() { return terminal.searchFocused; },
+  layout() { terminal.fit(); },
+  get offers() {
+    return this.terminalOffers ??= new TerminalOffers({ blocked: () => false, files: () => this.files, visible: () => s.currentView === 'files',
+      openFiles: (path, options) => { show('files'); return this.files.open(path, options); }, device, here: () => false, stack, note: (message) => s.note(message),
+      numberFor: () => terminal.attachment.number });
+  },
+};
 if (!attach) s.control.snapshot = { rev: 0, groups: [homeGroup], terminals: homeRows(device.terminals) };
 s.content = data;
 s.workspace = data;
 if (!attach) s.osk.showManually(false);
-s.keyboard = Session.prototype.createKeyboard.call(s, terminal.keyboardSink());
+s.keyboard = new Keyboard({ stage, stack, sink: terminal.keyboardSink(), textInput: s.osk.textInput, hardware: () => s.osk.noteHardwareKeyboard(),
+  blocked: () => s.blocked, releaseAll: () => s.releaseAll(), full: () => false });
 s.keyboard.bind();
 terminal.bind();
-Session.prototype.bindPage.call(s);
-// The test page navigates between cases without a connected session to leave.
-window.removeEventListener('beforeunload', s.onLeavePage);
+for (const [target, type] of [[window, 'resize'], [visualViewport, 'resize'], [visualViewport, 'scroll']]) target.addEventListener(type, () => s.layout());
+window.addEventListener('blur', () => s.releaseAll());
+document.addEventListener('visibilitychange', () => { s.releaseAll(); s.keyboard.needSync(); });
 s.connection.pc.createDataChannel = () => createTerminalChannel();
 terminal.resume();
-if (attach) {
-  s.onFirstContent = () => { root.dataset.laidOut = ''; };
-  data.show('terminal');
-}
+if (attach) root.dataset.laidOut = '';
 terminal.loading ??= terminal.load();
 await terminal.loading;
 await document.fonts.ready;
@@ -125,39 +138,35 @@ terminal.fit();
 stage.focus();
 if (!attach) receive({ t: 'opened', id: 1, number: 1 });
 
-function openPanel() {
-  if (s.toolbar.panelKind === 'views') s.toolbar.refreshPanel('views');
-  else s.toolbar.togglePanel('views');
-}
-s.toolbar.s = s;
-s.toolbar.addPanel('views', data.viewButton, () => data.viewPanel(), () => data.openViewPanel());
-
-function show(view, target, take, group) {
-  if (view === s.currentView && target !== undefined) return Session.prototype.showView.call(s, view, target, take, group);
+function show(view) {
   if (view !== s.currentView) {
+    if (s.currentView === 'terminal') terminal.closeTerminalTools();
     s.osk.setAvailable(false);
     s.osk.resetActions();
   }
   s.currentView = root.dataset.view = view;
+  s.link.deskState = view === 'desktop' ? 'open' : 'closed';
   s.content = view === 'desktop' ? s.desktop : data;
-  s.keyboard.sink = s.content.keyboardSink();
+  s.keyboard.sink = view === 'desktop' ? s.desktop.keyboardSink() : terminal.keyboardSink();
   if (s.desktopStage) s.desktopStage.hidden = view !== 'desktop';
-  data.show(view);
+  terminal.el.hidden = view !== 'terminal';
+  stage.hidden = view === 'files';
+  data.files.show(view === 'files');
   s.updateRemoteControls();
 }
-s.showView = show;
 
-// The host names its run in every list. Tests give only what they are about.
-const hostText = (message) => {
+// Tests publish lists as snapshots unless they supply the wire fields for a revision.
+const hostText = (message, { snapshot, offset = 0 }) => {
   if (message.t !== Control.TERMINAL_LIST) return JSON.stringify(message);
-  const workspace = message.groups.find(({ kind }) => kind === 'workspace')?.id ?? homeGroup.id;
-  return JSON.stringify({ epoch: 'fixture', ...message,
-    terminals: message.terminals.map((row) => ({ workspace_group: workspace, number: row.id, ...row })),
-  });
+  const { t, epoch = 'fixture', rev, more, groups, removed, order } = message;
+  const workspace = groups?.find(({ kind }) => kind === 'workspace')?.id ?? homeGroup.id;
+  const terminals = message.terminals.map((row) => ({ workspace_group: workspace, number: row.id, ...row }));
+  const changes = more || removed || order ? { terminals, groups, removed, order }
+    : terminalListChange(snapshot, { epoch, terminals, groups });
+  return JSON.stringify({ t, epoch, rev: rev + offset, more, ...changes });
 };
 
 window.fixture = {
-  enableShellTags() { caps.add(CAPS.SHELLS); },
   showDevices(devices) {
     const canvas = Object.assign(document.createElement('canvas'), { width: 480, height: 300 });
     const context = canvas.getContext('2d');
@@ -237,7 +246,6 @@ window.fixture = {
     data.files.download = (entry, path, stamp, { shareImage } = {}) => events.push(['download', entry.name, path, stamp, shareImage]);
     data.files.previewResolved = ({ row }) => events.push(['preview', row.entry.name]);
     data.files.open = async (path, { reveal }) => events.push(['open', path, reveal?.entry.name]);
-    s.showView = (view) => { data.currentView = view; };
   },
   selectOutput(text) {
     terminal.emulator.select(0, 0, text.length);
@@ -264,20 +272,22 @@ window.fixture = {
       return true;
     };
   },
-  launchFromDetail(terminals, workspaceAccess, view = 'terminal', { displays, fileReply, terminalConnecting = false, unified = true, name = 'Fixture' } = {}) {
+  launchFromDetail(terminals, workspaceAccess, view = 'terminal', { displays, fileReply, terminalConnecting = false, desktop = true, name = 'Fixture' } = {}) {
     const live = { ...device, name, online: true, terminals, workspace_access: workspaceAccess, displays,
-      caps: unified ? [CAPS.DESK, CAPS.INPUT, CAPS.WORKSPACE] : [CAPS.WORKSPACE] };
+      caps: desktop ? [CAPS.DESK, CAPS.INPUT, CAPS.WORKSPACE] : [CAPS.WORKSPACE] };
     state.me = { display: "Fixture account", user: "fixture-user" };
     state.devices = [live];
     state.devicesLoaded = true;
     state.deviceId = live.id;
-    localStorage.setItem('deskway.autofull', '0');
     socket.ws = { readyState: WebSocket.OPEN, send() {} };
     const outgoing = [];
     const terminalInput = [];
     const channels = new Map();
+    const initialList = this.launchInitialList = { t: Control.TERMINAL_LIST, epoch: 'fixture', rev: 1, more: false,
+      groups: terminals.length ? [homeGroup] : [], terminals: homeRows(terminals), order: terminals.map(({ id }) => id) };
     class FixtureChannel extends EventTarget {
       readyState = 'open';
+      bufferedAmount = 0;
       send(data) {
         if (typeof data !== 'string') {
           terminalInput.push([...data]);
@@ -285,6 +295,8 @@ window.fixture = {
         }
         const message = JSON.parse(data);
         outgoing.push({ channel: this.label, message });
+        const desk = this.label === 'control' && deskReply(message);
+        if (desk) queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(desk) })));
         if (this.label !== 'file-manager' || !fileReply) return;
         const reply = fileReply(message);
         if (reply) queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', {
@@ -297,49 +309,41 @@ window.fixture = {
         this.dispatchEvent(new Event('close'));
       }
     }
-    const pc = { createDataChannel(label) {
+    const pc = { close() {}, createDataChannel(label) {
       const ch = new FixtureChannel();
       ch.label = label;
       if (label === 'file-manager' && fileReply || label === 'terminal' && terminalConnecting) ch.readyState = 'connecting';
       channels.set(label, ch);
       return ch;
     } };
-    const original = Session.prototype.connect;
-    Session.prototype.connect = function () {
-      const channels = {
-        input: pc.createDataChannel('input'),
-        move: pc.createDataChannel('move'),
-        file: pc.createDataChannel('file'),
-      };
-      this.connection = { pc, channels, state: 'active', ended: false, on() {}, end(reason) {
-        this.ended = true;
-        this.endReason = reason;
-      } };
-      this.control = new WorkspaceChannel(this.connection, { workspace: !!this.workspace,
-        notify: (event, value) => {
-          if (event === 'access' && this.control.allowed && !this.control.snapshot) {
-            this.control.snapshot = { rev: 0, groups: terminals.length ? [homeGroup] : [], terminals: homeRows(terminals) };
-          }
-          this.onWorkspace(event, value);
-        } });
-      this.useChannels(channels);
+    const original = Connection.prototype.start;
+    Connection.prototype.start = async function () {
+      const input = pc.createDataChannel('control');
+      this.pc = pc;
+      this.channels = { input, move: pc.createDataChannel('move'), file: pc.createDataChannel('file') };
+      this.emit('channels', this.channels);
       queueMicrotask(() => {
-        this.onHostMessage(JSON.stringify({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: live.caps }));
-        this.onHostMessage(JSON.stringify({ t: Control.WORKSPACE_ACCESS, reason: workspaceAccess, account: workspaceAccess === 'locked' ? 'Local User' : undefined }));
+        this.setState('active');
+        const send = (message) => input.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }));
+        send({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: live.caps });
+        send({ t: Control.WORKSPACE_ACCESS, reason: workspaceAccess, account: workspaceAccess === 'locked' ? 'Local User' : undefined });
+        if (!workspaceAccess) send(initialList);
       });
     };
     try {
+      startComputers({ account: state.me.user, observeDevices });
+      registerPage('detail', renderDetail);
+      state.view = 'detail';
       renderDetail();
-      document.querySelector(view === 'desktop' ? '.preview.clickable, .display-tile' : '.computer-actions button').click();
+      document.querySelector(view === 'desktop' ? '.preview.clickable, .display-tile' : `.computer-actions button:nth-child(${view === 'files' ? 2 : 1})`).click();
     } finally {
-      Session.prototype.connect = original;
+      queueMicrotask(() => { Connection.prototype.start = original; });
     }
     this.launchFrames = outgoing;
     this.launchInput = terminalInput;
-    this.launchSession = currentSession();
     this.launchChannels = channels;
   },
-  preparePanel({ view = 'terminal', saved = true, twoDisplays = true, extra = 0, unified = true, name } = {}) {
+  preparePanel({ view = 'terminal', saved = true, twoDisplays = true, extra = 0, desktop = true, name } = {}) {
     const drive = btoa('C:');
     const home = [drive, btoa('Users'), btoa('Fixture')];
     const paths = this.panelPaths = {
@@ -374,15 +378,22 @@ window.fixture = {
         case 'list': return { t: 'listing', dir: dir(message.path ?? home), rows: [], count: 0, roots: false };
       }
     };
-    this.launchFromDetail(terminals, undefined, view, { displays, fileReply, unified, name });
+    this.launchFromDetail(terminals, undefined, view, { displays, fileReply, desktop, name });
   },
+  // The remote desktop the workspace shows, once the press has opened it.
+  get launchSession() { return liveDesktop(); },
+  get launchLink() { return pageComputers.link(device.id); },
   openPanelFileManager() {
     const channel = this.launchChannels.get('file-manager');
     channel.readyState = 'open';
     channel.dispatchEvent(new Event('open'));
   },
   launchMessage(message) {
-    this.launchSession.onHostMessage(hostText(message));
+    const link = pageComputers.link(device.id), { channel } = link;
+    link.receive(hostText(message, { snapshot: channel.snapshot, offset: 1 }));
+    if (message.t === Control.WORKSPACE_ACCESS && channel.allowed && !channel.snapshot) {
+      link.receive(JSON.stringify(this.launchInitialList));
+    }
   },
   launchTerminalMessage(message) {
     this.launchChannels.get('terminal').onmessage({ data: JSON.stringify(message) });
@@ -393,18 +404,11 @@ window.fixture = {
   get term() { return terminal.emulator; },
   sent, sizes, frames, receive,
   get revealed() { return terminal.revealed; },
-  remountDetached() {
-    terminal.el.remove();
-    try { terminal.mountEmulator(); }
-    finally { stage.prepend(terminal.el); }
-    terminal.revealOutput(terminal.attachment);
-  },
   openChannel() {
     const { channel } = terminal.stream;
     channel.readyState = 'open';
     channel.onopen();
   },
-  takeover(allowed) { s.takeover = allowed; },
   returnTo(id) {
     s.connection.pc.createDataChannel = () => createTerminalChannel('open');
     terminal.select(id);
@@ -427,6 +431,9 @@ window.fixture = {
     s.control.replayGzip = negotiated.replayGzip;
   },
   openKeyboard: () => s.osk.toggle(true),
+  openSearch: () => terminal.openSearch(),
+  get canSearch() { return !!terminal.canSearch; },
+  loseTerminal() { terminal.stream.channel.close(); },
   prepareImages() {
     const batches = [];
     this.imageBatches = batches;
@@ -521,13 +528,6 @@ window.fixture = {
   desktopMessage(message) { s.desktop.message(message); },
   desktopFileMessage(message) { this.desktopChannel.onmessage({ data: JSON.stringify(message) }); },
   toggleInputPanel(name) { (name === 'keyboard' ? s.osk : s.mousePad).button.click(); },
-  showDisconnect() {
-    device.name = 'Fixture';
-    s.confirmLeave = Session.prototype.confirmLeave;
-    const toolbar = new Toolbar(s);
-    root.append(toolbar.el);
-    toolbar.show();
-  },
   showFiles(id = 'fixture') {
     device.id = id;
     const files = new FilesView({ device, connected: () => s.connected, hasCap: (cap) => s.hasCap(cap), transfers: { ready: true } });
@@ -552,15 +552,11 @@ window.fixture = {
     root.append(files.el);
     show('files');
   },
-  openPanel,
   control,
-  toggleShellPanel: () => s.toolbar.togglePanel('views'),
-  shellsCap(on) { if (on) s.caps.add(CAPS.SHELLS); else s.caps.delete(CAPS.SHELLS); },
-  hostMessage(message) { Session.prototype.onHostMessage.call(s, hostText(message)); },
-  get endReason() { return s.endReason ?? null; },
+  hostMessage(message) { s.control.receive(hostText(message, s.control)); },
+  get ended() { return !!s.ended; },
   show,
   exit: () => receive({ t: 'exit', code: 0 }),
-  terminate: () => terminal.terminate(),
   afterWrite(callback) {
     const emulator = terminal.emulator, write = emulator.write;
     emulator.write = (bytes, done) => {
@@ -580,9 +576,9 @@ window.fixture = {
       + '└────────┘ done\r\n' + '\r\n'.repeat(this.term.rows));
     this.term.scrollToLine(history + 1);
   },
-  showPreferences() {
-    state.me = { display: 'Test account' };
-    renderPreferences();
+  async showAccount() {
+    state.me = { display: 'Test account', user: 'test' };
+    (await import('/js/pages/account.js')).renderAccount();
   },
   visualViewportHeight(height) {
     if (height === null) delete visualViewport.height;

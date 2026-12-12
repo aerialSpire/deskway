@@ -29,8 +29,7 @@ type Sessions struct {
 	now    func() time.Time
 	hostOf func(device string) *conn
 	// The session's relay configuration (Server.sessionICE).
-	ice      func(user string, host *conn) []proto.ICEServer
-	describe func(c *conn, h *proto.Holder) *proto.Controller
+	ice func(user string, host *conn) []proto.ICEServer
 
 	mu      sync.Mutex
 	records map[string]*record
@@ -74,8 +73,8 @@ const (
 	sweepEvery    = 5 * time.Second
 )
 
-func newSessions(now func() time.Time, hostOf func(string) *conn, ice func(string, *conn) []proto.ICEServer, describe func(*conn, *proto.Holder) *proto.Controller) *Sessions {
-	return &Sessions{now: now, hostOf: hostOf, ice: ice, describe: describe, records: map[string]*record{}, reported: map[string]bool{}, down: map[string]bool{}, stop: make(chan struct{})}
+func newSessions(now func() time.Time, hostOf func(string) *conn, ice func(string, *conn) []proto.ICEServer) *Sessions {
+	return &Sessions{now: now, hostOf: hostOf, ice: ice, records: map[string]*record{}, reported: map[string]bool{}, down: map[string]bool{}, stop: make(chan struct{})}
 }
 
 // holderCredential is the identity the host reports. An AI session holds a grant.
@@ -184,7 +183,7 @@ func (ss *Sessions) FromBrowser(c *conn, m proto.Msg) {
 	switch m.Type {
 	case proto.TypeOffer:
 		ice := ss.ice(r.user, host)
-		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: &ice, View: m.View, Mode: m.Mode, Display: m.Display, Force: m.Force, User: r.user, From: m.From, Auth: m.Auth, Login: c.browser})
+		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: &ice, User: r.user, From: m.From, Auth: m.Auth, Login: c.browser})
 	case proto.TypeRestart:
 		ice := ss.ice(r.user, host)
 		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: &ice, Login: c.browser})
@@ -393,9 +392,6 @@ func (ss *Sessions) FromHost(host *conn, m proto.Msg) {
 		c.send(proto.Msg{Type: m.Type, Session: m.Session, Candidate: m.Candidate})
 	case proto.TypeBye:
 		out := proto.Msg{Type: m.Type, Session: m.Session, Reason: m.Reason, By: m.By, Same: m.Same, HostEnded: m.Reason == "ended"}
-		if m.Holder != nil {
-			out.Controller = ss.describe(c, m.Holder)
-		}
 		c.send(out)
 	}
 }

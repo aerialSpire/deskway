@@ -1,5 +1,5 @@
 import { CAPS, FILE_TRANSFER_FRAME as FRAME, FILE_TRANSFER_HEADER as HEADER,
-  FILE_TRANSFER_WINDOW as WINDOW, validate, CHANNEL } from '../proto.js';
+  FILE_TRANSFER_WINDOW as WINDOW, validate, CHANNEL } from '../core/proto.js';
 import { Credit } from './credit.js';
 import { Sha256 } from './sha256.js';
 

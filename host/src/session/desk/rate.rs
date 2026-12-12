@@ -13,6 +13,40 @@
 //! Pure: it knows nothing of str0m, the platform or the session, so every rule is tested here.
 
 use std::time::{Duration, Instant};
+pub use wire::control::RateStrategy;
+
+mod loss;
+mod round_trip;
+mod standard;
+mod steady;
+
+/// The strategy interprets the estimate and may ask str0m to reset it.
+trait Strategy {
+    fn update(&mut self, sample: Sample<'_>) -> Decision;
+}
+
+struct Sample<'a> {
+    input: &'a Input,
+    now: Instant,
+    trusted: u32,
+    estimate: u32,
+    ceiling: u32,
+    held: bool,
+}
+
+#[derive(Default)]
+struct Decision {
+    trust: Option<u32>,
+    reset: Option<u32>,
+}
+
+fn strategy(kind: RateStrategy, trusted: u32) -> Box<dyn Strategy + Send> {
+    match kind {
+        RateStrategy::Standard => Box::new(standard::Standard),
+        RateStrategy::Steady => Box::new(steady::Guard::new(trusted)),
+        RateStrategy::Loss => Box::new(loss::Loss::default()),
+    }
+}
 
 /// Where bandwidth estimation starts; the estimate takes over from there.
 pub const START: u32 = 6_000_000;
@@ -31,6 +65,8 @@ const REPROBE_GAP: Duration = Duration::from_secs(10);
 pub enum Input {
     /// str0m's TWCC estimate, in bits per second.
     Estimate(u32),
+    Strategy(RateStrategy),
+    Link { loss: Option<f32>, rtt: Option<Duration> },
     /// The person asked to measure again.
     Reprobe,
     /// The most the encoded size can use (`EncodedSize.max_bitrate`).
@@ -68,6 +104,9 @@ pub struct Report {
 
 pub struct Rate {
     estimate: u32,
+    trusted: u32,
+    kind: RateStrategy,
+    strategy: Box<dyn Strategy + Send>,
     ceiling: u32,
     audio: u32,
     video: u32,
@@ -82,7 +121,7 @@ pub struct Rate {
 
 impl Default for Rate {
     fn default() -> Self {
-        Rate { estimate: START, ceiling: START, audio: 0, video: budget(START, START, 0), behind: false, estimated: false, audience: false, reported: None, reprobed: None }
+        Rate { estimate: START, trusted: START, kind: RateStrategy::Standard, strategy: strategy(RateStrategy::Standard, START), ceiling: START, audio: 0, video: budget(START, START, 0), behind: false, estimated: false, audience: false, reported: None, reprobed: None }
     }
 }
 
@@ -102,8 +141,15 @@ impl Rate {
             Input::Estimate(estimate) => {
                 self.estimate = estimate;
                 self.estimated = true;
-                self.rebudget(false).into_iter().collect()
+                Vec::new()
             }
+            Input::Strategy(kind) => {
+                if self.kind == kind { return Vec::new(); }
+                self.kind = kind;
+                self.strategy = strategy(kind, if self.estimated { self.trusted } else { 0 });
+                Vec::new()
+            }
+            Input::Link { .. } => Vec::new(),
             Input::Reprobe => {
                 if self.reprobed.is_some_and(|at| now.duration_since(at) < REPROBE_GAP) {
                     return Vec::new();
@@ -112,12 +158,14 @@ impl Rate {
                 // The seed is not an estimate: the browser hears nothing until str0m's next one.
                 self.reprobed = Some(now);
                 self.estimate = target;
+                self.trusted = target;
+                self.strategy = strategy(self.kind, 0);
                 self.estimated = false;
                 [Action::Reset(target), self.probe()].into_iter().chain(self.rebudget(true)).collect()
             }
             Input::Ceiling(ceiling) => {
                 self.ceiling = ceiling;
-                self.rebudget(false).into_iter().chain([self.probe()]).collect()
+                Vec::new()
             }
             Input::Audio(audio) => {
                 self.audio = audio;
@@ -130,6 +178,17 @@ impl Rate {
                 Vec::new()
             }
         };
+        let decision = self.strategy.update(Sample { input: &input, now, trusted: self.trusted, estimate: self.estimate, ceiling: self.ceiling, held: self.behind });
+        if let Some(trust) = decision.trust {
+            self.trusted = trust;
+        }
+        if decision.trust.is_some() || matches!(input, Input::Estimate(_) | Input::Ceiling(_)) {
+            actions.extend(self.rebudget(false));
+        }
+        if matches!(input, Input::Ceiling(_)) {
+            actions.push(self.probe());
+        }
+        actions.extend(decision.reset.map(|bps| Action::Reset(bps.min(self.ceiling.saturating_add(self.audio)))));
         actions.extend(self.report(now));
         actions
     }
@@ -142,7 +201,7 @@ impl Rate {
     }
 
     fn current(&self) -> Report {
-        Report { congested: self.behind, estimate: self.estimate }
+        Report { congested: self.behind, estimate: self.trusted }
     }
 
     /// The state as it is now, when it changed and the last report is old enough.
@@ -164,7 +223,7 @@ impl Rate {
     /// Reductions apply at once; small rises are let go, so the encoder does not follow every
     /// wobble of the estimate.
     fn rebudget(&mut self, force: bool) -> Option<Action> {
-        let target = budget(self.estimate, self.ceiling, self.audio);
+        let target = budget(self.trusted, self.ceiling, self.audio);
         let rise = target.saturating_sub(self.video) > self.video / 10;
         (force || target < self.video || rise).then(|| {
             self.video = target;

@@ -105,11 +105,11 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
     await tap(m, await keyAt(code), { hold: 40 });
     await sleep(60);
   };
-  h.check('the bar above the keys: grip, then "Input method", and "Hide keyboard" at the right as an icon; the first row is all keys', await m.eval(`(() => {
-    const bar = document.querySelector('.kb-bar'), grip = bar.querySelector('.kb-grip'), ime = bar.querySelector('.kb-ime'), hide = bar.querySelector('.kb-hide');
-    const g = grip.getBoundingClientRect(), i = ime.getBoundingClientRect(), x = hide.getBoundingClientRect(), b = bar.getBoundingClientRect();
+  h.check('the bar above the keys: "Input method" at the left, and "Hide keyboard" at the right as an icon; the first row is all keys', await m.eval(`(() => {
+    const bar = document.querySelector('.kb-bar'), ime = bar.querySelector('.kb-ime'), hide = bar.querySelector('.kb-hide');
+    const i = ime.getBoundingClientRect(), x = hide.getBoundingClientRect(), b = bar.getBoundingClientRect();
     const first = document.querySelector('.kb-row');
-    return ime.textContent === ${q('kb.ime')} && i.left > g.right - 1 && i.left - g.right < 16 && x.right > b.right - 8 && !!hide.querySelector('svg') && hide.textContent.trim() === ''
+    return ime.textContent === ${q('kb.ime')} && !bar.querySelector('.kb-grip') && i.left - b.left < 16 && x.right > b.right - 8 && !!hide.querySelector('svg') && hide.textContent.trim() === ''
       && first.firstElementChild.dataset.code === 'Escape' && first.lastElementChild.dataset.code === 'Delete';
   })()`));
   // Under the mouse, "Input method" explains itself at once; a finger never shows it.
@@ -124,7 +124,7 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
     const has = (c) => !!document.querySelector('.kb-row .kb-key[data-code="' + c + '"]');
     const codes = ['Escape', 'F1', 'F12', 'Delete', 'Backquote', 'Digit1', 'Digit0', 'Minus', 'Equal', 'Backspace', 'Tab', 'KeyQ', 'KeyP', 'BracketLeft', 'Backslash', 'CapsLock', 'KeyA', 'Semicolon', 'Quote', 'Enter', 'ShiftLeft', 'KeyZ', 'Slash', 'ShiftRight', 'ArrowUp', 'ControlLeft', 'MetaLeft', 'AltLeft', 'Space', 'AltRight', 'ControlRight', 'ArrowLeft', 'ArrowDown', 'ArrowRight'];
     const k = document.querySelector('.keypad').getBoundingClientRect();
-    return codes.every(has) && !!document.querySelector('.kb-ime') && !!document.querySelector('.kb-hide') && !!document.querySelector('.kb-grip')
+    return codes.every(has) && !!document.querySelector('.kb-ime') && !!document.querySelector('.kb-hide')
       && Math.abs(k.left) < 2 && Math.abs(k.width - innerWidth) < 2 && Math.abs(k.bottom - innerHeight) < 2
       && !document.querySelector('.combos') && ![...document.querySelectorAll('.keypad button')].some((b) => b.textContent === '⋯');
   })()`));
@@ -278,12 +278,11 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   await m.v(`s.el.kbdBtn.click()`);
   h.check('"Keyboard" in the toolbar expands the bar', await m.eval(`!!document.querySelector('.keypad:not(.collapsed)')`));
 
-  // Moved up by its grip; remembered; the screen does not move and nothing is sent.
+  // The bar is no handle: a swipe on it leaves the keyboard at the bottom, the screen in place, and sends nothing.
   const stageBefore = await m.eval(`JSON.stringify(document.querySelector('.desktop-surface').getBoundingClientRect())`);
-  await swipe(m, await centre(m, '.kb-grip'), [0, -40], 6);
+  await swipe(m, await centre(m, '.kb-bar'), [0, -40], 6);
   await sleep(150);
-  h.check('the keyboard is moved up by its bar, remembered, and the screen stays put', await m.eval(`!!localStorage.getItem('deskway.kb.portrait') && document.querySelector('.keypad').getBoundingClientRect().bottom < innerHeight - 150`) && stageBefore === await m.eval(`JSON.stringify(document.querySelector('.desktop-surface').getBoundingClientRect())`) && await sent() === '[]', await sent());
-  await m.v(`(localStorage.removeItem('deskway.kb.portrait'), s.layout())`);
+  h.check('the keyboard stays at the bottom when its bar is swiped, and the screen stays put', await m.eval(`Math.abs(document.querySelector('.keypad').getBoundingClientRect().bottom - innerHeight) < 2`) && stageBefore === await m.eval(`JSON.stringify(document.querySelector('.desktop-surface').getBoundingClientRect())`) && await sent() === '[]', await sent());
   await m.shot('phone-keyboard', 390, 844);
   await m.v(`s.keyboard(true)`);
   await m.shot('phone-keyboard-landscape', 844, 390);
@@ -471,14 +470,15 @@ async function phoneTaps(h, p) {
 
   await p.v(`d.show('list')`);
   await p.until(`!!document.querySelector('.card')`, 'phone list');
-  await tapOn('account name', `document.querySelector('.topbar .name-btn')`);
-  h.check('phone: tapping the account name opens its menu', await p.eval(`!document.querySelector('.topbar .name-btn + .menu').hidden`));
+  await tapOn('account name', `document.querySelector('.app-bar .app-bar-account')`);
+  h.check('phone: tapping the account name opens its menu', await p.eval(`!document.querySelector('.app-bar .app-bar-account + .menu').hidden`));
   await tapOn('menu My devices', btn('.menu-item', t('devices.title')));
   await p.until(`document.querySelectorAll('.list').length === 2`, 'phone: my devices');
   h.check('phone: My devices opens from the menu', true);
 
   const browserRow = `[...document.querySelectorAll('.list-row')].find((r) => r.textContent.includes(${q('devices.tagThis')}))`;
-  const menus = { 'this device': browserRow, computer: `document.querySelector('.page-head .heading-end')` };
+  // The computer's ⋯ stands at the end of its page's title area.
+  const menus = { 'this device': browserRow, computer: `document.querySelector('[data-page=detail] .heading .heading-end')` };
   const more = (kind) => `${menus[kind]}?.querySelector('.more')`;
   const item = (kind, text) => `[...(${menus[kind]})?.querySelectorAll('.menu-item') || []].find((b) => b.textContent.trim() === ${lit(text)})`;
   for (const [kind, text, title] of [['this device', t('devices.signOut'), t('devices.signOutTitle')], ['computer', t('common.rename'), ''], ['computer', t('computer.removeFromAccount'), fixed('computer.removeTitle')]]) {
@@ -507,20 +507,21 @@ async function phoneTaps(h, p) {
   await tapOn('back to My devices', `document.querySelector('.title-back')`);
   await p.until(`document.querySelectorAll('.list').length === 2`, 'phone: returned to My devices');
 
-  const sw = (label) => `[...document.querySelectorAll('.setting-row')].find((r) => r.textContent.includes(${lit(label)}))?.querySelector('.switch')`;
+  // The Settings page opened from the account menu.
+  const sw = (label) => `[...document.querySelectorAll('[data-page=settings] #settings:not([hidden]) .setting-row')].find((r) => r.textContent.includes(${lit(label)}))?.querySelector('.switch')`;
   await p.eval(`localStorage.setItem('deskway.autofull', '1'); window.__seen = []`);
-  await tapOn('account name', `document.querySelector('.topbar .name-btn')`);
-  await tapOn('menu Preferences', btn('.menu-item', t('prefs.title')));
-  await p.until(`!!(${sw(t('devices.autofull'))})`, 'preferences');
+  await tapOn('account name', `document.querySelector('.app-bar .app-bar-account')`);
+  await tapOn('menu Settings', btn('.menu-item', t('terminal.settings')));
+  await p.until(`!!(${sw(t('devices.autofull'))})`, 'the settings page');
   await scrollToControl(sw(t('devices.autofull')));
   await p.eval(`window.__seen = []`);
   const before = await p.eval(`({ y: scrollY, t: performance.timeOrigin })`);
   await tapOn('Full screen when taking control', sw(t('devices.autofull')));
   const after = await p.eval(`({ y: scrollY, t: performance.timeOrigin })`);
-  h.check('phone Preferences: Full screen when taking control switches off and is remembered', await p.eval(`${sw(t('devices.autofull'))}.getAttribute('aria-checked') === 'false' && localStorage.getItem('deskway.autofull') === '0'`));
-  h.check('phone Preferences: the switch does not reload the page, flash loading or jump', after.t === before.t && Math.abs(after.y - before.y) < 4 && !(await p.eval(`window.__seen.includes(${q('common.loading')})`)), `scroll ${before.y} -> ${after.y}, seen ${await p.eval(`window.__seen.join()`)}`);
+  h.check('phone settings: Full screen when taking control switches off and is remembered', await p.eval(`${sw(t('devices.autofull'))}.getAttribute('aria-checked') === 'false' && localStorage.getItem('deskway.autofull') === '0'`));
+  h.check('phone settings: the switch does not reload the page, flash loading or jump', after.t === before.t && Math.abs(after.y - before.y) < 4 && !(await p.eval(`window.__seen.includes(${q('common.loading')})`)), `scroll ${before.y} -> ${after.y}, seen ${await p.eval(`window.__seen.join()`)}`);
   await tapOn('Full screen when taking control, again', sw(t('devices.autofull')), push);
-  h.check('phone Preferences: and back on, even while the server sends an update', await p.eval(`${sw(t('devices.autofull'))}.getAttribute('aria-checked') === 'true' && localStorage.getItem('deskway.autofull') === '1'`));
+  h.check('phone settings: and back on, even while the server sends an update', await p.eval(`${sw(t('devices.autofull'))}.getAttribute('aria-checked') === 'true' && localStorage.getItem('deskway.autofull') === '1'`));
   await p.eval(`localStorage.setItem('deskway.autofull', '0')`);
 
   await tapOn('back to My devices', `document.querySelector('.title-back')`);
@@ -533,7 +534,7 @@ async function phoneTaps(h, p) {
   await tapOn('back to the computer list', `document.querySelector('.title-back')`);
   h.check('phone My devices: the mark before the title goes back', await p.v(`d.view() === 'list'`));
 
-  await tapOn('account name', `document.querySelector('.topbar .name-btn')`);
+  await tapOn('account name', `document.querySelector('.app-bar .app-bar-account')`);
   await tapOn('menu Account', btn('.menu-item', t('account.title')));
   h.check('phone: Account opens from the menu', await p.v(`d.view() === 'account'`));
   const changeRow = (label) => `[...document.querySelectorAll('.setting-row')].find((r) => r.firstElementChild.firstElementChild.textContent === ${lit(label)})?.querySelector('button')`;

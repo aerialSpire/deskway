@@ -478,15 +478,14 @@ fn serve(p: Params, rx: &Receiver<LinkEvent>, tx: Sender<LinkEvent>) -> Result<O
     let sdp = offer.to_sdp_string();
     let context = wire::host_key::OfferContext {
         account: &account, host: &p.computer, epoch, login: &login, session: &p.session,
-        nonce: &nonce, takeover: false, page: "", mode: "data", ai: &p.key.cred, grant: &grant,
+        nonce: &nonce, page: "", ai: &p.key.cred, grant: &grant,
     };
     let auth = OfferAuth {
         k: AuthKind::AiV3, nonce: nonce.clone(), key_epoch: epoch, page: None, mac: None,
         ai_id: Some(p.key.cred.clone()), grant: Some(grant.clone()), sig: Some(p.key.sign(&context.offer(&sdp))),
     };
     send(&p.out, Client::Offer {
-        session: p.session.clone(), device: p.computer.clone(), epoch: 0, sdp: sdp.clone(), mode: None,
-        view: None, display: None, force: None, auth: Some(auth),
+        session: p.session.clone(), device: p.computer.clone(), epoch: 0, sdp: sdp.clone(), auth: Some(auth),
     });
     let mut l = Link { p, machine: Machine::new(Instant::now()), epoch: 0, pending: Some((pending, sdp)), control, ai, joiner: Joiner::default(), queued: VecDeque::new(), ai_open: false, waiting: HashMap::new(), outbox: Outbox::default(), own, listeners: Vec::new(), opening: HashMap::new(), pipes: Pipes::default(), next_id: 0, restarted: None, refresh: Refresh::Idle, started: Instant::now() };
     for e in early {

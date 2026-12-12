@@ -29,11 +29,14 @@ manifest=$(awk -v BINMODE=3 -v version="$version" '
     END { if (updated != 1) exit 1; printf "." }
 ' Cargo.toml) || { echo "Expected one [workspace.package] version in Cargo.toml." >&2; exit 1; }
 
-# In this workspace every source-less package in Cargo.lock is a workspace member.
+# The workspace members are the source-less packages of Cargo.lock at the workspace's version. A patched
+# dependency under third_party/ has no source either, and keeps its own version.
+previous=$(awk '/^\[/ { workspace = ($0 ~ /^\[workspace\.package\][[:space:]]*$/) }
+    workspace && /^version = "[^"]+"/ { split($0, parts, "\""); print parts[2]; exit }' Cargo.toml)
 # Keep the dependency graph and all registry/git entries exactly as Cargo resolved them.
-lockfile=$(awk -v BINMODE=3 -v version="$version" '
+lockfile=$(awk -v BINMODE=3 -v version="$version" -v previous="$previous" '
     function flush(    i) {
-        if (version_line && !external) {
+        if (version_line && !external && index(lines[version_line], "\"" previous "\"")) {
             sub(/"[^"]+"/, "\"" version "\"", lines[version_line])
             updated++
         }

@@ -1,7 +1,7 @@
-import { byId as $, h, svg } from '../../../dom.js';
+import { byId as $, h, svg } from '../../../core/dom.js';
 import { ICONS } from '../../controls.js';
-import { reducedMotion } from '../../../env.js';
-import { t } from '../../../i18n.js';
+import { reducedMotion } from '../../../core/env.js';
+import { t } from '../../../core/i18n.js';
 import { setAttr, syncChildren } from '../../dom-update.js';
 import { scrollSideways } from '../../scroll-sideways.js';
 import { dropdown } from '../../menu.js';
@@ -86,7 +86,7 @@ export function terminalTabs({ signal, root, displayTitle, numberOf = terminalNu
     const display = tabDisplay();
     const close = h('button', { class: 'btn icon inline tab-close', type: 'button' }, svg(ICONS.closeThin));
     close.onclick = () => {
-      if (selectBeforeClose && layout().selected !== id) select(id);
+      if (selectBeforeClose && layout().selected !== id) select(id, { chosen: false });
       closeTab(layout().tabs.find((tab) => tab.id === id));
     };
     // The tab preview shows the full text of a tab's terminals.

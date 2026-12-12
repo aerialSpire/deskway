@@ -15,6 +15,7 @@ pub const CWD_MAX: usize = FRAME / 2;
 wire_values! {
     pub enum TerminalError {
         "open" => Open,
+        "typing" => Typing,
         "start" => Start,
         "close" => Close,
         "io" => Io,
@@ -45,9 +46,13 @@ wire_enum! {
             #[serde(skip_serializing_if = "Option::is_none")]
             "take" take: Option<bool>,
             #[serde(skip_serializing_if = "Option::is_none")]
+            "force" force: Option<bool>,
+            #[serde(skip_serializing_if = "Option::is_none")]
             "holder_rev" holder_rev: Option<u64>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "group" group: Option<String>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "dir" dir: Option<String>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "replay_limit" replay_limit: Option<usize>,
         },
@@ -72,7 +77,11 @@ wire_enum! {
         "closed" => Closed {},
         "detached" => Detached { "reason" reason: DetachReason },
         "exit" => Exit { "code" code: i32 },
-        "error" => Error { "why" why: TerminalError },
+        "error" => Error {
+            "why" why: TerminalError,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "holder" holder: Option<String>,
+        },
     }
 }
 
@@ -82,7 +91,6 @@ wire_enum! {
 #[serde(tag = "t", rename_all = "kebab-case")]
 pub enum PaneRequest {
     Bind { id: Option<u64>, rows: u16, cols: u16, group: Option<String> },
-    TakePane { id: u64, holder_rev: u64, rows: u16, cols: u16 },
     Rename { name: String },
     Focus,
 }

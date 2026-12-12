@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { FILE_TRANSFER_FRAME as FRAME, FILE_TRANSFER_HEADER as HEADER, FILE_TRANSFER_WINDOW as WINDOW } from '../../web/static/js/proto.js';
-import { chooseDownload, DOWNLOAD_LIMIT } from '../../web/static/js/views/session/download-file.js';
+import { FILE_TRANSFER_FRAME as FRAME, FILE_TRANSFER_HEADER as HEADER, FILE_TRANSFER_WINDOW as WINDOW } from '../../web/static/js/core/proto.js';
+import { chooseDownload, DOWNLOAD_LIMIT } from '../../web/static/js/session/download-file.js';
 import { Sha256 } from '../../web/static/js/session/sha256.js';
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.document = { getElementById: () => null, createElement() {} };
-const { fileTransferView } = await import('../../web/static/js/views/session/transfer-list.js');
+const { fileTransferView } = await import('../../web/static/js/ui/transfer-list.js');
 
 const chunk = FRAME - HEADER;
 const turn = () => new Promise((resolve) => setImmediate(resolve));
