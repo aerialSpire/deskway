@@ -22,6 +22,19 @@ test('computer states across the lists, sidebar, cards, choices and tags', { tim
       await page.eval(`import('/js/frames/workspace/open.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: '${tool}' }))`);
       await page.until(visible(selector), mode + ' ' + tool);
       await page.eval('document.fonts.ready.then(() => true)');
+      if (tool === 'terminal' && !portrait) {
+        await page.until(visible('.pane.focused .pane-title'), 'pane title');
+        const offsets = await page.eval(`(() => {
+          const label = document.querySelector('.pane.focused .pane-label');
+          const middle = el => { const box = el.getBoundingClientRect(); return box.top + box.height / 2; };
+          const close = label.querySelector('[data-pane-action=close_pane]').getBoundingClientRect();
+          const box = label.getBoundingClientRect();
+          return [box.right - close.right - (close.top - box.top),
+            ...[...label.querySelectorAll('[data-pane-action]')].filter(b => b.offsetWidth)
+              .map(b => middle(b) - middle(label.querySelector('.pane-title')))];
+        })()`);
+        assert.ok(offsets.every(n => Math.abs(n) < .5), mode + ' pane offsets ' + offsets);
+      }
       if (tool === 'terminal' && portrait) {
         const gaps = await page.eval(`(() => {
           const [first, next] = document.querySelectorAll('.terminal-portrait-computer');

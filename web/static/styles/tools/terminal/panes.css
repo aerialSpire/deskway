@@ -36,7 +36,7 @@
 }
 .shell-view .terminal-summary-card { --shadow-shell-card-state: var(--shadow-shell-card), var(--shadow-float); }
 .shell-view .pane-label {
-  display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) var(--s2);
+  display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) calc((var(--pane-heading-height) - var(--h-inline-icon)) / 2) var(--s1) var(--s2);
   font-size: var(--fs-item); background: var(--terminal-screen);
 }
 .shell-view .pane {
@@ -131,7 +131,6 @@ html:has(.shell-view) { color-scheme: light; }
 .app-bar-slot :is(#add, .tab-close) { color: var(--caption-icon-ink); }
 .pane-label > .terminal-actions {
   --terminal-action-gap: calc(var(--s1) / 2);
-  position: relative; inset-block-start: .5px;
 }
 .pane-label .terminal-actions > .pane-split-picker { display: none; }
 @container shell-pane (max-width: 280px) {

@@ -257,7 +257,7 @@ and stays steady when selected. Idle tabs have a short divider, including next t
 adjacent tab hides the divider. The selected tab joins the viewport through curved lower corners. A hovered tab
 at the aligned left edge also meets the viewport. Each tab has a close action and contains one shell or a
 split layout. The tab strip and its overflow menu share the title and stacked program icons, with a
-status badge on the front icon. Each terminal card uses one dark surface for its title and canvas,
+status badge on the front icon. Pane actions share the label’s centre line and the close button has equal top and end insets. Each terminal card uses one dark surface for its title and canvas,
 with a recessed edge. A glow at the top and bottom identifies the focused card. Terminal numbers in use
 elsewhere use the warning color.
 
