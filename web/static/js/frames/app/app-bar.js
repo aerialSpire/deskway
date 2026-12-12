@@ -91,4 +91,3 @@ export function appBar(actions) {
   return bar;
 }
 
-export const currentAppBar = () => bar;

@@ -1,4 +1,4 @@
-import { h, svg } from '../dom.js';
+import { h } from '../dom.js';
 import { CONTROLLER_MAC, orientation, tabStore } from '../env.js';
 import { t } from '../i18n.js';
 import { ICONS } from './controls.js';
@@ -15,11 +15,6 @@ export function followCaptionFocus(root, signal) {
   window.addEventListener('focus', sync, { signal });
   window.addEventListener('blur', sync, { signal });
 }
-
-export const dragSpace = () => h('span', { class: 'caption-space', 'aria-hidden': 'true' });
-export const captionDivider = () => h('span', { class: 'caption-divider', 'aria-hidden': 'true' });
-
-export const windowTitle = (row, extra) => h('header', { class: extra }, row, captionLine());
 
 const windowLayouts = new Map();
 
@@ -51,13 +46,6 @@ export function layoutFace(layout) {
     icon: portrait ? ICONS.layoutPortrait : ICONS.layoutLandscape };
 }
 
-export function labelLayoutSwitch(button, layout) {
-  const { label, icon } = layoutFace(layout);
-  button.replaceChildren(svg(icon));
-  button.setAttribute('aria-label', label);
-  button.title = label;
-}
-
 export const fold = (el, folded) => el?.toggleAttribute('data-no-room', folded);
 
 // The row includes its own minimum drag space and is constrained by the available caption area.
@@ -78,11 +66,4 @@ export function fitRow(row, steps) {
     if (fits()) break;
     step(true);
   }
-}
-
-export function watchRows(rows, fit, signal) {
-  const resize = new ResizeObserver(fit);
-  for (const row of rows) resize.observe(row);
-  document.fonts?.addEventListener('loadingdone', fit, { signal });
-  signal.addEventListener('abort', () => resize.disconnect(), { once: true });
 }

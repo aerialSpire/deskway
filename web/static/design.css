@@ -354,6 +354,8 @@
 /* ---- Base ---- */
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+/* A control a bar has no room for (window-title.js fold): its menu holds it. */
+[data-no-room] { display: none !important; }
 html, body { margin: 0; }
 /* Shared page interaction defaults, paired with js/app-feel.js. The page pans but never zooms, as an app's screen: the
    remote picture and the terminal take two fingers themselves (touch-action: none there). */
