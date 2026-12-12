@@ -314,6 +314,8 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
   await activate(page, disclosure);
   await capture(page, 'first-terminal');
 
+  // Find terminal searches the sidebar while it is open (else it opens the picker): wait for it, and for the keyboard.
+  await page.until("document.hasFocus() && !document.querySelector('#group-sidebar').classList.contains('sidebar-compact')", 'the open sidebar');
   const kb = keyboardOf(page);
   await kb.press('ControlLeft', true);
   await kb.press('ShiftLeft', true);
