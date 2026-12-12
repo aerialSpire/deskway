@@ -1,6 +1,7 @@
 // A computer's own menu under its ⋯ (on its card in the list, beside its name on its page): rename it and how it is
 // connected. Taking it off the account, a step not to take by chance, is only on its own page (reached from My
 // devices), also when it is offline for good. Holding its card opens the same menu.
+import { svg } from '../dom.js';
 import { iconButton, ICONS } from '../ui/controls.js';
 import { t } from '../i18n.js';
 import { api, signedOut } from '../net.js';
@@ -14,17 +15,16 @@ import { supportsLink } from '../session/workspace-link.js';
 export function computerMenu(d, { removable = false } = {}) {
   const button = iconButton(ICONS.more, { 'aria-label': t('computer.menu', { name: d.name }) });
   return dropdown(`computer:${d.id}`, button, (item) => [...computerItems(d, item),
-    removable && menuSeparator(), removable && item(t('computer.removeFromAccount'), () => confirmRemoveComputer(d), { danger: true })]);
+    removable && menuSeparator(), removable && item(t('computer.removeFromAccount'), () => confirmRemoveComputer(d), { danger: true, leading: svg(ICONS.remove) })]);
 }
 
 // What every menu of a computer offers, on its card and in the workspace's sidebar.
 export function computerItems(d, item) {
   return [
-    item(t('common.rename'), () => renameComputer(d)),
-    ...(pageComputers && supportsLink(d) ? [
-      item(t('workspace.keepConnected'), () => pageComputers.setKept(d.id, true), { checked: !!pageComputers.link(d.id)?.kept }),
-      item(t('workspace.connectWhenUsed'), () => pageComputers.setKept(d.id, false), { checked: !pageComputers.link(d.id)?.kept }),
-    ] : []),
+    item(t('common.rename'), () => renameComputer(d), { leading: svg(ICONS.rename) }),
+    // Kept connected or connected when used: one switch, its check saying which.
+    pageComputers && supportsLink(d) && item(t('workspace.keepConnected'), () => pageComputers.setKept(d.id, !pageComputers.link(d.id)?.kept),
+      { leading: svg(ICONS.link), pressed: !!pageComputers.link(d.id)?.kept }),
   ];
 }
 

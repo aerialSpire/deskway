@@ -1085,7 +1085,9 @@ html[data-window="caption"] body { background: var(--frame); }
 .side-icon > svg { width: 100%; height: 100%; }
 .side-icon > .sidebar-app-icon { width: calc(var(--s4) + 2px); height: calc(var(--s4) + 2px); }
 .side-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.side-state { display: flex; flex: 0 1 auto; min-width: 0; max-width: 55%; padding-inline: var(--s1) var(--s2); color: var(--quiet); font-size: var(--fs-caption); }
+.side-state { display: flex; flex: 0 1 auto; min-width: 0; max-width: 55%; padding-inline: var(--s1); color: var(--quiet); font-size: var(--fs-caption); }
+/* The state ends where ⋯ stands when it shows: nothing is held for it. */
+.side-state .lat-ms { text-align: end; }
 .side-state-text { display: flex; align-items: center; gap: var(--s1); min-width: 0; }
 .side-state-text > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-row[data-warn] .side-state { color: var(--warn); }

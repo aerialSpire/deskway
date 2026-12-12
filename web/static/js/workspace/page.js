@@ -284,7 +284,7 @@ function workspacePage({ account, source, move }) {
       if (!d) return [];
       return [...TOOLS.filter((tool) => tool !== place.tool).map((tool) => item(toolName(tool), () => go({ type: 'open', tool, computer: id }),
         { leading: toolIcon(tool), disabled: !d.online || (tool === 'desktop' && noDesktop(d)) })),
-      item(t('computer.details'), () => navigate('detail', id)), menuSeparator(), ...computerItems(d, item)];
+      item(t('computer.details'), () => navigate('detail', id), { leading: svg(ICONS.info) }), menuSeparator(), ...computerItems(d, item)];
     } });
   const paneLayers = new WeakMap();
   const workspace = shellWorkspace({ source, env: {

@@ -79,7 +79,6 @@
   "workspace.tools": "Tools",
   "workspace.nothingFound": "Nothing found",
   "workspace.keepConnected": "Keep connected",
-  "workspace.connectWhenUsed": "Connect when used",
   "workspace.locked": "Computer locked",
   "workspace.lockedText": "Enter this computer’s password to use Terminal and Files. It’s valid on this device until the computer is unlocked. The screen stays locked.",
   "workspace.password": "{account}’s sign-in password",
