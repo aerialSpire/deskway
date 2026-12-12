@@ -1120,5 +1120,15 @@
   "xfer.files.one": "{n} file ({name})",
   "xfer.files.other": "{n} files ({name}, …)",
   "xfer.more.one": "{n} more",
-  "xfer.more.other": "{n} more"
+  "xfer.more.other": "{n} more",
+  "tb.saidFull": "Full screen",
+  "tb.saidUnfull": "Left full screen",
+  "tb.saidSwitched": "Switched to {name}",
+  "tb.saidOpened": "{name} shown",
+  "tb.saidClosed": "{name} hidden",
+  "tb.saidLocked": "Pointer locked",
+  "tb.saidUnlocked": "Pointer released",
+  "tb.saidSoundOn": "Sound on",
+  "tb.saidSoundOff": "Sound off",
+  "tb.saidOwnWindow": "Opened in its own window"
 }

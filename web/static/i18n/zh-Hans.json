@@ -1120,5 +1120,15 @@
   "xfer.files.one": "{name} 等 {n} 个",
   "xfer.files.other": "{name} 等 {n} 个",
   "xfer.more.one": "还有 {n} 项",
-  "xfer.more.other": "还有 {n} 项"
+  "xfer.more.other": "还有 {n} 项",
+  "tb.saidFull": "已全屏",
+  "tb.saidUnfull": "已退出全屏",
+  "tb.saidSwitched": "已切换为{name}",
+  "tb.saidOpened": "已打开{name}",
+  "tb.saidClosed": "已关闭{name}",
+  "tb.saidLocked": "已锁定鼠标",
+  "tb.saidUnlocked": "已解除鼠标锁定",
+  "tb.saidSoundOn": "已打开声音",
+  "tb.saidSoundOff": "已关闭声音",
+  "tb.saidOwnWindow": "已在独立窗口中打开"
 }

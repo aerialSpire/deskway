@@ -1120,5 +1120,15 @@
   "xfer.files.one": "{name} 等 {n} 個",
   "xfer.files.other": "{name} 等 {n} 個",
   "xfer.more.one": "還有 {n} 項",
-  "xfer.more.other": "還有 {n} 項"
+  "xfer.more.other": "還有 {n} 項",
+  "tb.saidFull": "已全螢幕",
+  "tb.saidUnfull": "已離開全螢幕",
+  "tb.saidSwitched": "已切換為{name}",
+  "tb.saidOpened": "已開啟{name}",
+  "tb.saidClosed": "已關閉{name}",
+  "tb.saidLocked": "已鎖定滑鼠",
+  "tb.saidUnlocked": "已解除滑鼠鎖定",
+  "tb.saidSoundOn": "已開啟聲音",
+  "tb.saidSoundOff": "已關閉聲音",
+  "tb.saidOwnWindow": "已在獨立視窗中開啟"
 }

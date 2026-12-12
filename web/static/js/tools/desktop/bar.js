@@ -8,6 +8,7 @@ import { nameTool, toolButton } from '../../ui/tool-button.js';
 import { keyedViews, setAttr, setText, syncChildren } from '../../ui/dom-update.js';
 import { aiNames, allAiNames } from '../../ui/ai-names.js';
 import { FloatingBar } from '../../ui/floating-bar.js';
+import { toast } from '../../ui/toast.js';
 
 export class DesktopBar {
   // `root` is the workspace (its layout); `screen()` the desktop's own part, what goes full screen: the picture alone, its
@@ -42,8 +43,28 @@ export class DesktopBar {
     this.actions = [picture, ...this.input, buttons.keyboard, buttons.clipboard, buttons.sound, this.full, this.window].filter(Boolean);
     this.picture = picture;
     this.more = [buttons.pointer, this.shotButton].filter(Boolean);
+    // Every press says what it did, as a toast over the picture: someone new to the bar learns it by using it.
+    for (const [kind, button] of Object.entries({ ...buttons, picture, full: this.full, window: this.window })) {
+      button?.addEventListener('click', () => requestAnimationFrame(() => { const text = this.said(kind, button); if (text) toast(text); }));
+    }
     // Where the workspace's bar cannot hold them (portrait, the layer): all of them in one strip above the picture.
     this.strip = h('div', { class: 'desktop-strip' });
+  }
+
+  // What a press of the bar did, read from the button after it: its pressed state, or its mode in its tip.
+  said(kind, button) {
+    const on = button.getAttribute('aria-pressed') === 'true';
+    switch (kind) {
+      case 'full': return t(this.isFull ? 'tb.saidFull' : 'tb.saidUnfull');
+      case 'picture': case 'touch': return t('tb.saidSwitched', { name: button.dataset.tip });
+      case 'pointer': return t(on ? 'tb.saidLocked' : 'tb.saidUnlocked');
+      case 'sound': return t(button.getAttribute('aria-label') === t('tb.soundOff') ? 'tb.saidSoundOff' : 'tb.saidSoundOn');
+      case 'window': return t('tb.saidOwnWindow');
+      default: {
+        const name = { mouse: t('pad.label'), keyboard: t('tb.keyboard'), clipboard: t('clip.name'), screen: t('tb.screen') }[kind];
+        return name && t(on ? 'tb.saidOpened' : 'tb.saidClosed', { name });
+      }
+    }
   }
 
   // Named for the terminal it goes to, when ⋯ opens; hidden while there is none.
