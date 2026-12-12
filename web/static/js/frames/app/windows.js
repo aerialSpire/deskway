@@ -106,7 +106,12 @@ function present({ id, name, url, view, target, refused }) {
   if (!channel || !open.has(id)) return launch();
   // A window from another tab can answer without opening a duplicate.
   if (waiting.has(id)) return true;
-  const timer = setTimeout(() => { waiting.delete(id); open.delete(id); launch(); }, ANSWER_MS);
+  const timer = setTimeout(() => {
+    waiting.delete(id);
+    open.delete(id);
+    // A successful launch announces the new window. On refusal announce the loss instead.
+    if (!launch()) said();
+  }, ANSWER_MS);
   waiting.set(id, () => {
     clearTimeout(timer);
     waiting.delete(id);

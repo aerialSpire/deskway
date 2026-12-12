@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LANGS, lit, WEB_TEXTS } from '../e2e/harness.mjs';
-import { activate, capture, emulateTitleBar, insets, launch } from './harness.mjs';
+import { activate, capture, clickSteady, emulateTitleBar, insets, launch } from './harness.mjs';
 
 const widths = [1280, 760];
 const ai = ['Claude', 'Codex', 'Cursor', 'Assistant'].map((name, i) => ({ name, since: i + 1 }));
@@ -335,7 +335,7 @@ test('the desktop moves to a window of its own, leaves a placeholder, and comes 
   await page.eval(`(() => {
     window.openedWindows = [];
     window.open = (url, name) => {
-      if (window.blockWindows) return null;
+      if (window.blockWindows) { window.refusals++; return null; }
       const opened = { url, name, closed: false, focused: 0, focus() { this.focused++; }, close() { this.closed = true; } };
       openedWindows.push(opened);
       return opened;
@@ -347,15 +347,17 @@ test('the desktop moves to a window of its own, leaves a placeholder, and comes 
   const id = await page.eval('fixture.launchSession.device.id');
   const button = `document.querySelector('.app-bar-slot .tool-actions button[aria-label=${lit(JSON.stringify(TEXTS['tb.ownWindow']).slice(1, -1))}]')`;
   const placeholder = `document.querySelector('.terminal-tool .empty[data-over] h2')?.textContent === ${lit(TEXTS['windows.elsewhere'])}`;
-  await page.eval(`${button}.click()`);
+  await clickSteady(page, button);
   await page.until(placeholder, 'the placeholder');
   assert.deepEqual(await page.eval('openedWindows.map(({ url, name }) => [new URL(url).searchParams.get("computer"), name])'), [[id, `deskway-computer:${id}`]]);
   assert.equal(await page.eval('fixture.launchSession'), null, 'the desk is given up here');
   // Go to it: the same window comes forward.
-  await page.clickText('.terminal-tool .empty[data-over] .empty-actions button', TEXTS['windows.goTo'], { exact: true });
+  const press = key => clickSteady(page, `[...document.querySelectorAll('.empty[data-over] button')]
+    .find(button => button.innerText === ${lit(TEXTS['windows.' + key])})`);
+  await press('goTo');
   assert.equal(await page.eval('openedWindows.length === 1 && openedWindows[0].focused'), 1);
   // Move it back: the window closes, and once it says so the desktop is here again.
-  await page.clickText('.terminal-tool .empty[data-over] .empty-actions button', TEXTS['windows.moveBack'], { exact: true });
+  await press('moveBack');
   assert.equal(await page.eval('openedWindows[0].closed'), true);
   await page.eval(`otherWindows.postMessage({ t: 'closed', id: ${lit('computer:' + id)} })`);
   await page.until('fixture.launchSession?.connected && fixture.launchSession.live', 'the desktop back here');
@@ -365,8 +367,19 @@ test('the desktop moves to a window of its own, leaves a placeholder, and comes 
   await page.eval(`otherWindows.postMessage({ t: 'closed', id: ${lit('computer:' + id)} })`);
   await page.until('fixture.launchSession?.live', 'the desktop back once it closed');
   // A blocked pop-up keeps the desktop here and says so.
-  await page.eval(`(window.blockWindows = true, ${button}.click())`);
+  await page.eval('window.blockWindows = true; window.refusals = 0');
+  await clickSteady(page, button);
   await page.until(`[...document.querySelectorAll('.note-card')].some((card) => card.textContent.includes(${lit(TEXTS['windows.blocked'])}))`, 'the blocked note');
   assert.equal(await page.eval(`!!fixture.launchSession?.live && !(${placeholder})`), true);
+  // A silent peer leaves no close message. The browser refuses its replacement.
+  await page.eval(`otherWindows.postMessage({ t: 'open', id: ${lit('computer:' + id)} })`);
+  await page.until(placeholder, 'unresponsive peer');
+  await press('goTo');
+  await page.until('refusals === 2', 'one replacement attempted');
+  await page.until('fixture.launchSession?.live', 'desktop back after the unanswered request', 3000);
+  assert.equal(await page.eval(placeholder), false);
+  assert.equal(await page.eval(`[...document.querySelectorAll('.toast')].filter(el =>
+    el.textContent.includes(${lit(TEXTS['windows.blocked'])})).length`), 1);
+  await capture(page, 'peer-refused');
   assert.deepEqual(page.errors, []);
 });
