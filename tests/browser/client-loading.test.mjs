@@ -40,7 +40,9 @@ test('a first load downloads the Go graph, then opens from the complete cache, o
   const expected = new Set([root + 'client-build.json', ...Object.keys({
     ...graph.first, ...graph.later, ...Object.assign({}, ...Object.values(graph.texts)),
   }).map((name) => root + name)]);
-  const received = (await state()).paths;
+  // Chrome also requests the page favicon itself, independently of the download graph.
+  const favicon = await page.eval(`new URL(document.querySelector('link[rel=icon]').href).pathname`);
+  const received = (await state()).paths.filter((path) => path !== favicon || expected.has(favicon));
   assert.deepEqual(new Set(received), expected);
   assert.equal(received.length, expected.size, 'each versioned file is requested once');
 
@@ -53,7 +55,7 @@ test('a first load downloads the Go graph, then opens from the complete cache, o
 
   await page.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   await page.eval('location.reload()');
-  await page.until(`document.querySelector('.heading h1')?.textContent === ${lit(words('unreach.title', {}, { lang: 'zh-Hant' }))}`, 'offline screen from the kept version');
+  await page.until(`document.querySelector('[data-page=unreachable] .empty h2')?.textContent === ${lit(words('unreach.title', {}, { lang: 'zh-Hant' }))}`, 'offline screen from the kept version');
   assert.equal(await page.eval(build(version)), true);
   assert.deepEqual((await state()).paths ?? [], []);
 });
@@ -108,8 +110,8 @@ test('a build from signaling is staged, reload keeps the page, and a newer proto
     location.reload();
   })()`);
   await page.until("!!document.querySelector('[data-page=list]')", 'signed in');
-  await page.eval(`document.querySelector('.name-btn').click();
-    [...document.querySelectorAll('.menu-item')].find((item) => item.textContent === ${q('account.title')}).click();`);
+  await page.eval(`document.querySelector('.app-bar-account').click();
+    [...document.querySelectorAll('.app-bar-account + .menu:popover-open .menu-item-label')].find((label) => label.textContent === ${q('account.title')}).click();`);
   await page.until("!!document.querySelector('[data-page=account]')", 'Account');
   const latest = await setBuild(1);
   const hello = (version, protocol) => `d.serverSays({ type: 'hello', version: ${protocol}, caps: [], build: ${lit(version)} })`;

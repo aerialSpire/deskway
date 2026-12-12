@@ -43,10 +43,10 @@ const measure = (size) => counter.update(size, t('terminal.smaller'), t('termina
 const counter = stepper(8, 10, measure);
 measure(8);
 
-const choices = (item, submenu) => [
+const choices = (item, heading) => [
   item(t('terminal.settings'), record('selected'), { checked: true }),
   item(t('common.loading'), record('disabled'), { disabled: true }),
-  submenu(t('terminal.new'), (entry) => [entry(t('terminal.label'), record('submenu'))]),
+  ...heading(t('terminal.new'), (entry) => [entry(t('terminal.label'), record('group-choice'), { checked: false })]),
 ];
 const trigger = iconButton(ICONS.more, { id: 'menu', 'aria-label': t('terminal.settings') });
 const menu = dropdown('specimen', trigger, choices);
