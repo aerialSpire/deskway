@@ -79,7 +79,7 @@ test('the latest language wins when an earlier catalog fetch finishes last', asy
   const pending = new Promise((resolve) => { finishFetch = resolve; });
   test.mock.method(globalThis, 'fetch', async (url) =>
     url.pathname.endsWith('/en.json') ? response('English') : pending);
-  const { currentLang, setLanguage, t } = await import('../../web/static/js/i18n.js');
+  const { currentLang, setLanguage, t } = await import('../../web/static/js/core/i18n.js');
   await setLanguage('en');
 
   const earlier = setLanguage('zh-Hans', { save: true });
@@ -98,7 +98,7 @@ test('sizes scale from bytes to terabytes in the chosen language', async (test) 
   test.mock.method(globalThis, 'fetch', async (url) => ({
     ok: true, json: async () => JSON.parse(readFileSync(url, 'utf8')),
   }));
-  const { fmtSize, setLanguage } = await import('../../web/static/js/i18n.js');
+  const { fmtSize, setLanguage } = await import('../../web/static/js/core/i18n.js');
   assert.equal(await setLanguage('zh-Hant'), true);
   // Whole kilobytes, then three significant digits, as file managers show them.
   for (const [n, text] of [[0, '0 位元組'], [1023, '1,023 位元組'], [1024, '1 KB'], [999 * 1024, '999 KB'], [1000 * 1024, '0.98 MB'],

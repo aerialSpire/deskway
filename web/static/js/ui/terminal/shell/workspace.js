@@ -11,8 +11,8 @@
 // (false: terminals the layout does not name stay out of it), initialLayout(rows), chooseComputer(request) for a new terminal,
 // sidebar (the list in parts, one per computer), tabTitle and tabNumber, terminalItems and selectionItems for menus,
 // computerTag and labelComputer for headings, and updatePane (true: the pane takes no input), paneMounted, paneRemoved.
-import { byId as $, h } from '../../../dom.js';
-import { t } from '../../../i18n.js';
+import { byId as $, h } from '../../../core/dom.js';
+import { t } from '../../../core/i18n.js';
 import { TerminalSearch } from '../terminal-search.js';
 import { DEFAULT_TEXT_SIZE, textSize } from '../terminal-text-size.js';
 import { recordShownOutput } from '../terminal-groups.js';

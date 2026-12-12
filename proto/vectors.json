@@ -21,7 +21,7 @@
     "Golden vectors for every string the browser and the host both sign, MAC or hash. A change to a format is a new version with new vectors, never an edit of these.",
     "string is exact: \\n separators, no trailing newline unless shown. sha256 is the hex digest of its UTF-8 bytes. sdp, offer and answer inputs appear in strings as their sha256 hex.",
     "keys: P-256 test keys; scalar is the private key (tests only), spki the public key as the wire carries it (SubjectPublicKeyInfo, base64).",
-    "js: the export of web/static/js/auth-messages.js that builds the string from inputs (see docs/protocol.md)."
+    "js: the export of web/static/js/core/auth-messages.js that builds the string from inputs (see docs/protocol.md)."
   ],
   "terminal": [
     { "t": "open", "rows": 24, "cols": 80, "id": 7 },

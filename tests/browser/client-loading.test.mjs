@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { launch } from './harness.mjs';
 import { lit, q, words } from '../e2e/harness.mjs';
-import { PROTOCOL_VERSION } from '../../web/static/js/proto.js';
+import { PROTOCOL_VERSION } from '../../web/static/js/core/proto.js';
 
 const origin = process.env.DESKWAY_PWA_FIXTURE;
 const signIn = '!!document.querySelector("form.login button[type=submit]:enabled")';
@@ -102,7 +102,7 @@ test('a build from signaling is staged, reload keeps the page, and a newer proto
   await page.until(ready, 'the first version is kept');
   await page.eval(`(async () => {
     const binding = await fetch('/fixture/sign-in').then((res) => res.json());
-    const { loginKeys } = await import(${lit('/v/' + first.version + '/js/login-keys.js')});
+    const { loginKeys } = await import(${lit('/v/' + first.version + '/js/core/login-keys.js')});
     const key = await crypto.subtle.generateKey({ name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
     await loginKeys().save(binding, { hostRoot: key, aiRoot: key });
     location.reload();
@@ -114,7 +114,7 @@ test('a build from signaling is staged, reload keeps the page, and a newer proto
   const latest = await setBuild(1);
   const hello = (version, protocol) => `d.serverSays({ type: 'hello', version: ${protocol}, caps: [], build: ${lit(version)} })`;
   await page.eval(`(async () => {
-    window.fixtureSession = await import(${lit('/v/' + first.version + '/js/state.js')});
+    window.fixtureSession = await import(${lit('/v/' + first.version + '/js/frames/app/state.js')});
     fixtureSession.setLiveDesktop({});
     const input = document.createElement('textarea');
     input.id = 'fixture-typing';

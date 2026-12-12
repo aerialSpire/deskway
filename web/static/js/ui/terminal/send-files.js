@@ -1,8 +1,8 @@
 // Files for a terminal: uploaded to the computer's cache, then their paths typed in one go once all have arrived. A
-// touch terminal (touch-terminal.js) and a pane worked with the mouse (terminals/input.js) both send this way.
+// touch terminal (touch-terminal.js) and a pane worked with the mouse (tools/terminal/input.js) both send this way.
 //
 // Public surface: sendFilesTo({ access, os, current, paste }, prepared, { cancel, finish, task, signal }).
-import { t } from '../../i18n.js';
+import { t } from '../../core/i18n.js';
 import { typedPath } from './terminal-path.js';
 
 let namePrefix;

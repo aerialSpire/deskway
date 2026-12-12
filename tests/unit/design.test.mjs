@@ -108,7 +108,7 @@ const REDRAWN = new Map([]);
 const BOXES = new Map(Object.entries({
   'ai-prompt': 'the AI prompt and its bar', 'ai-prompt-bar': 'the AI prompt and its bar', 'ai-steps': 'the steps of adding an AI client',
   'ai-step': 'a step number', 'audit': 'a computer page section', 'vitals-card': 'a computer page section',
-  'view-frame': 'where every tool shows (workspace/view-frame.js)', 'view-card': 'a tool\'s one thing shown, as a terminal pane',
+  'view-frame': 'where every tool shows (frames/workspace/view-frame.js)', 'view-card': 'a tool\'s one thing shown, as a terminal pane',
   'thumb': 'a computer card picture', 'desktop-strip-set': 'the portrait desktop\'s ways of touching, as one set', 'thumb-line': 'what a computer needs, over its picture', 'tool-switch': 'the four tools in one capsule', 'tool-switch-marker': 'the four tools\' selection, sliding to the tool chosen', 'toolbar-tab': 'the tab that brings the full-screen desktop\'s strip back', 'workspace-layer': 'a tool\'s view over the tool in use', 'thumb-alert': 'a program to handle, over its picture',
   'thumb-inner': 'a computer picture', 'thumb-sq': 'a file thumbnail',
   'preview': 'a computer page picture', 'display-tile': 'a display in the picture', 'display-label': 'a display number',

@@ -3,7 +3,7 @@
 // the "Keyboard" button, full screen and the toolbar there, and the video's numbers.
 // Leaves the session open on `h.a`.
 import { sleep, detailPreview, click, t, q, lit, pressTool } from './harness.mjs';
-import { MIN_VERSION } from '../../web/static/js/proto.js';
+import { MIN_VERSION } from '../../web/static/js/core/proto.js';
 
 function decodeBox(view, display) {
   const long = Math.max(view.maxW, view.maxH);

@@ -1,5 +1,5 @@
 import { fileResponse, FILE_PREFIX } from './file-stream-worker.js';
-import { activeClient, assetPath, assetVersion, clientCache, matchAsset, pinClient, pinnedClient, retireClients, unpinClient } from './js/client-cache.js';
+import { activeClient, assetPath, assetVersion, clientCache, matchAsset, pinClient, pinnedClient, retireClients, unpinClient } from './js/core/client-cache.js';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil((async () => {

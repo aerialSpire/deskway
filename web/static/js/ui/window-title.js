@@ -1,6 +1,6 @@
-import { h } from '../dom.js';
-import { CONTROLLER_MAC, orientation, tabStore } from '../env.js';
-import { t } from '../i18n.js';
+import { h } from '../core/dom.js';
+import { CONTROLLER_MAC, orientation, tabStore } from '../core/env.js';
+import { t } from '../core/i18n.js';
 import { ICONS } from './controls.js';
 
 export function captionLine() {

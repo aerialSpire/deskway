@@ -1,8 +1,8 @@
 // The columns of a table: which are shown and how wide, kept in this browser. The header sorts by a press and sets a
 // width by its edge; a right click or the caller's own menu chooses the columns. Rows are grids on --columns.
-import { h, svg } from '../dom.js';
-import { store } from '../env.js';
-import { t } from '../i18n.js';
+import { h, svg } from '../core/dom.js';
+import { store } from '../core/env.js';
+import { t } from '../core/i18n.js';
 import { ICONS } from './controls.js';
 import { dropdown, menuSeparator } from './menu.js';
 import { dragDivider } from './split-divider.js';

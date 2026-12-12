@@ -108,7 +108,7 @@ func TestWebClientGraph(t *testing.T) {
 			t.Errorf("%s should only be in the first group", asset)
 		}
 	}
-	for _, asset := range []string{"js/workspace/page.js", "vendor/xterm.mjs", "vendor/xterm.css", "vendor/addon-webgl.mjs", "fonts/MapleMonoNL-Regular.ttf.woff2"} {
+	for _, asset := range []string{"js/frames/workspace/page.js", "vendor/xterm.mjs", "vendor/xterm.css", "vendor/addon-webgl.mjs", "fonts/MapleMonoNL-Regular.ttf.woff2"} {
 		if graph.Later[asset] == 0 || graph.First[asset] != 0 {
 			t.Errorf("%s should only be in the second group", asset)
 		}
@@ -144,7 +144,7 @@ func TestWebClientBrowser(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		source["js/proto.js"].Data = bytes.Replace(source["js/proto.js"].Data,
+		source["js/core/proto.js"].Data = bytes.Replace(source["js/core/proto.js"].Data,
 			[]byte("PROTOCOL_VERSION = "+strconv.Itoa(proto.Version)), []byte("PROTOCOL_VERSION = "+strconv.Itoa(protocol)), 1)
 		source["index.html"].Data = append(source["index.html"].Data, []byte("<!-- "+marker+" -->")...)
 		client := newWebClient(source)

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { click } from '../browser-input.mjs';
 import { centre, HOST_TEXTS, hover, lit } from '../e2e/harness.mjs';
-import { TERMINAL_FRAME } from '../../web/static/js/proto.js';
+import { TERMINAL_FRAME } from '../../web/static/js/core/proto.js';
 import { launch, assertTypingFocus, capture, mouseReporting, homeGroup, visible, hostWindow } from './harness.mjs';
 
 const hostTerminalTyping = '.pane.focused .xterm-helper-textarea';

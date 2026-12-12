@@ -1,5 +1,5 @@
-import { h, svg } from '../../dom.js';
-import { t } from '../../i18n.js';
+import { h, svg } from '../../core/dom.js';
+import { t } from '../../core/i18n.js';
 import { passwordField } from '../password-field.js';
 
 const LOCK = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>';

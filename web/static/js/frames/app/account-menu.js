@@ -1,16 +1,16 @@
 // The menu at the end of the app bar: everything the bar offers, always, whether or not its icon shows outside. Signed
 // in it opens from the person and adds the account's places; signed out it opens from the globe with the choices a
 // signed-out page has (appearance, language, licences).
-import { h, svg } from '../../dom.js';
+import { h, svg } from '../../core/dom.js';
 import { ICONS } from '../../ui/controls.js';
-import { standalone } from '../../env.js';
-import { currentLang, t } from '../../i18n.js';
-import { LANGS } from '../../language.js';
-import { state, navigate } from '../../state.js';
+import { standalone } from '../../core/env.js';
+import { currentLang, t } from '../../core/i18n.js';
+import { LANGS } from '../../core/language.js';
+import { state, navigate } from './state.js';
 import { dropdown, languageChoices, menuSeparator } from '../../ui/menu.js';
-import { canPromptInstall, promptInstall } from '../../pwa.js';
-import { appearanceOptions, browserAppearance } from '../../appearance.js';
-import { gotIt } from '../../views/page-dialogs.js';
+import { canPromptInstall, promptInstall } from '../../core/pwa.js';
+import { appearanceOptions, browserAppearance } from '../../core/appearance.js';
+import { gotIt } from '../../ui/page-dialogs.js';
 
 const label = (text) => h('div', { class: 'menu-label' }, text);
 

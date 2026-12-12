@@ -1,8 +1,8 @@
 // The frame every page and the workspace stand in: the app bar above them, made once at start, and the attributes the
 // styles read. `data-window` says how the window is drawn: `caption` where an installed window gives its title bar to
 // the page (the bar is drawn there), `page` everywhere else.
-import { windowControlsOverlay } from '../../env.js';
-import { render, state, backTo } from '../../state.js';
+import { windowControlsOverlay } from '../../core/env.js';
+import { render, state, backTo } from './state.js';
 import { followCaptionFocus, layoutFace } from '../../ui/window-title.js';
 import { appBar } from './app-bar.js';
 import { appLayout } from './layout.js';
@@ -10,11 +10,11 @@ import { appLayout } from './layout.js';
 // What the bar's controls open lives above the frame (the workspace, the pages): it loads when a control is used, so
 // the frame depends on nothing above it.
 const later = (path, name) => async (...args) => (await import(path))[name](...args);
-const openWorkspace = later('../../workspace/open.js', 'openWorkspace');
-const openSettings = later('../../workspace/open.js', 'openSettings');
-const scanOpenDialog = later('../../views/scan-open.js', 'scanOpenDialog');
-const chooseLanguage = later('../../views/common.js', 'chooseLanguage');
-const signOut = later('../../views/login.js', 'signOut');
+const openWorkspace = later('../workspace/open.js', 'openWorkspace');
+const openSettings = later('../workspace/open.js', 'openSettings');
+const scanOpenDialog = later('../../pages/scan-open.js', 'scanOpenDialog');
+const chooseLanguage = later('../../pages/common.js', 'chooseLanguage');
+const signOut = later('../../pages/login.js', 'signOut');
 
 let bar, home, redraw = render;
 

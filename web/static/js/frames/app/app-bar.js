@@ -8,14 +8,14 @@
 // or out of it as space runs out: CSS width tiers hide the end's icons in that order, then the word.
 //
 // In an installed window with the title bar overlay the bar is drawn in the title bar; page headings never go there.
-import { h, svg } from '../../dom.js';
+import { h, svg } from '../../core/dom.js';
 import { appMark, ICONS } from '../../ui/controls.js';
-import { t } from '../../i18n.js';
+import { t } from '../../core/i18n.js';
 import { setAttr } from '../../ui/dom-update.js';
 import { captionLine } from '../../ui/window-title.js';
-import { toolMenu } from '../../workspace/tool-menu.js';
-import { TOOLS } from '../../workspace/place.js';
-import { toolIcon, toolName } from '../../workspace/tools.js';
+import { toolMenu } from '../workspace/tool-menu.js';
+import { TOOLS } from '../../models/place.js';
+import { toolIcon, toolName } from '../workspace/tools.js';
 import { accountMenu } from './account-menu.js';
 
 let bar;

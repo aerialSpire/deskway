@@ -1,4 +1,4 @@
-import { byId as $, h } from '../../../dom.js';
+import { byId as $, h } from '../../../core/dom.js';
 import { clampRatio, leaves, paneDivider, paneInDirection } from './layout.js';
 import { dragDivider } from '../../split-divider.js';
 import { playOnce } from './tabs.js';

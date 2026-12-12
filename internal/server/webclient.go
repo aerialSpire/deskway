@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"path"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -99,7 +98,7 @@ func newWebClient(source fs.FS) *webClient {
 func loadBootTexts(files map[string][]byte) []byte {
 	texts := make(map[string]map[string]string)
 	for name, data := range files {
-		if path.Ext(name) != ".json" || !slices.Contains([]string{"i18n", "i18n/shared"}, path.Dir(name)) {
+		if path.Ext(name) != ".json" || path.Dir(name) != "i18n" {
 			continue
 		}
 		var catalog map[string]string
@@ -295,7 +294,7 @@ func (c *webClient) assetGraph(index []byte) clientGraph {
 	}
 	for name := range c.files {
 		lang := strings.TrimSuffix(path.Base(name), ".json")
-		if path.Ext(name) != ".json" || !slices.Contains([]string{"i18n", "i18n/shared"}, path.Dir(name)) {
+		if path.Ext(name) != ".json" || path.Dir(name) != "i18n" {
 			continue
 		}
 		group := graph.Texts[lang]

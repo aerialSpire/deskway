@@ -251,7 +251,7 @@ html:has(.shell-view) { color-scheme: light; }
 .tab-icons > :not(:first-child) > .sidebar-badge { display: none; }
 /* A terminal keeps its width until it is fitted again: neither may take its width from that. */
 #pane-area, #panes { display: flex; flex: 1; min-width: 0; min-height: 0; }
-/* The terminals' tab view; the client's other tools show in the same frame (.view-frame, workspace/view-frame.js). */
+/* The terminals' tab view; the client's other tools show in the same frame (.view-frame, frames/workspace/view-frame.js). */
 #pane-area, .view-frame {
   position: relative; overflow: clip; border-radius: var(--r-card); background: var(--shell-gutter);
   --pane-switch-time: 160ms;
@@ -680,7 +680,7 @@ html:has(.shell-view) { color-scheme: light; }
 .terminal-gutter[data-edge="end"] { inset-inline: 100% calc(100% - 100cqi - var(--terminal-gutter)); }
 #status { padding: var(--s3); }
 #detail { white-space: pre-line; }
-/* Settings (views/settings.js): a page whose groups follow one another, each a card under a small heading, the
+/* Settings (pages/settings.js): a page whose groups follow one another, each a card under a small heading, the
    shortcuts last, then the way to restore them all. */
 .settings-sections, #settings-fields, #shortcuts { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
 .settings-sections { margin-top: var(--s4); max-width: var(--w-prose); }

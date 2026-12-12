@@ -5,7 +5,7 @@ const dialogs = { childElementCount: 0, replaceChildren() { this.childElementCou
 globalThis.document = { getElementById: (id) => id === 'dialog-root' ? dialogs : null, querySelector: () => null, addEventListener() {} };
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.window = { scrollTo() {} };
-const { backTo, navigate, registerPage, render, restorePage, setView, state } = await import('../../web/static/js/state.js');
+const { backTo, navigate, registerPage, render, restorePage, setView, state } = await import('../../web/static/js/frames/app/state.js');
 
 
 test('page history replaces the initial entry, pushes navigation and restores pages on traversal', () => {

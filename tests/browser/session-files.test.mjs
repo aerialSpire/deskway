@@ -65,7 +65,7 @@ test('a Files draft saves after the manager is replaced and asks before overwrit
   await load();
   for (const changed of [false, true]) {
     const result = await page.eval(`(async () => {
-      const { FileEditor } = await import('/js/views/session/file-editor.js');
+      const { FileEditor } = await import('/js/tools/files/file-editor.js');
       const changed = ${lit(changed)};
       const requests = [];
       let text = 'loaded', revision = 'old-revision';
@@ -113,8 +113,8 @@ test('terminal image saving uses the share sheet only for files the device can s
   await load();
   for (const canShare of [true, false]) {
     await page.eval(`(async () => {
-      const { chooseDownload } = await import('/js/views/session/download-file.js');
-      const { TransferList } = await import('/js/views/session/transfer-list.js');
+      const { chooseDownload } = await import('/js/session/download-file.js');
+      const { TransferList } = await import('/js/ui/transfer-list.js');
       window.shareEvents = [];
       const stack = document.createElement('div');
       stack.id = 'share-test';

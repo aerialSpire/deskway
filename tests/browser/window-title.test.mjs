@@ -10,7 +10,7 @@ const TEXTS = WEB_TEXTS.en;
 const longName = 'DESK_WEST_Studio_Workstation01';
 const waitForLayout = (page) => page.eval('document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))))');
 const selectOverlay = (page, enabled) => page.eval(`testOverlay.matches = ${lit(enabled)}; testOverlay.dispatchEvent(new Event('change'))`);
-const setTheme = (page, theme) => page.eval(`import('/js/appearance.js').then(({ browserAppearance }) => browserAppearance().set(${lit(theme)}))`);
+const setTheme = (page, theme) => page.eval(`import('/js/core/appearance.js').then(({ browserAppearance }) => browserAppearance().set(${lit(theme)}))`);
 
 async function rowsFit(page, selector, { left = 0, right = 232, height = 32 } = {}) {
   const report = await page.eval(`(async () => {
@@ -106,8 +106,8 @@ for (const lang of LANGS) {
     }
     await page.metrics(1280, 850);
     await page.eval(`(async () => {
-      const { state } = await import('/js/state.js');
-      const { renderDetail } = await import('/js/views/detail.js');
+      const { state } = await import('/js/frames/app/state.js');
+      const { renderDetail } = await import('/js/pages/detail.js');
       state.deviceId = 'studio';
       renderDetail();
     })()`);
@@ -124,15 +124,15 @@ for (const lang of LANGS) {
       document.querySelector('.page-head .heading').offsetHeight === 0`));
     await page.metrics(1280, 850);
     for (const [path, method, title] of [['login', 'showLogin', 'login.title'], ['login', 'showUnreachable', 'unreach.title']]) {
-      await page.eval(`import('/js/views/' + ${lit(path)} + '.js').then(view => { view[${lit(method)}](); return true; })`);
+      await page.eval(`import('/js/pages/' + ${lit(path)} + '.js').then(view => { view[${lit(method)}](); return true; })`);
       await waitForLayout(page);
       await rowsFit(page, '.topbar .title-row');
       assert.equal(await page.eval("document.querySelector('h1').textContent.trim()"), WEB_TEXTS[lang][title]);
       await capture(page, `window-title-${method}-${lang}`);
     }
     await page.eval(`(async () => {
-      const { state } = await import('/js/state.js');
-      const { renderMcpApproval } = await import('/js/views/mcp-approval.js');
+      const { state } = await import('/js/frames/app/state.js');
+      const { renderMcpApproval } = await import('/js/pages/mcp-approval.js');
       state.view = 'mcp-approval';
       const fetchReal = window.fetch;
       window.fetch = (path, options) => String(path).startsWith('/api/mcp/approval?')
@@ -162,7 +162,7 @@ for (const lang of LANGS) {
     }
     await openDesktop(page, lang === 'en' ? shortName : longName);
     const update = (sessions) => page.eval(`(async () => {
-      const { state, setDevices } = await import('/js/state.js');
+      const { state, setDevices } = await import('/js/frames/app/state.js');
       const before = document.querySelectorAll('.stack .note-card').length;
       setDevices(state.devices.map((device) => ({ ...device, ai: { state: 'on', sessions: ${lit(sessions)} } })));
       const caption = document.querySelector('.desktop-ai');
@@ -225,7 +225,7 @@ test('the Mac title bar leaves room on the left and keeps the sign-in form when 
   await page.metrics(760, 550);
   await load({ touch: false });
   await insets(page, { x: 88, right: 0, height: 32 });
-  await page.eval(`import('/js/views/login.js').then(({ showLogin }) => { showLogin(); })`);
+  await page.eval(`import('/js/pages/login.js').then(({ showLogin }) => { showLogin(); })`);
   await waitForLayout(page);
   await rowsFit(page, '.topbar .title-row', { left: 88, right: 0 });
   assert.equal(await page.eval("getComputedStyle(document.querySelector('.shell-caption-line')).display"), 'none');

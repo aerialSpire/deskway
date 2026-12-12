@@ -1,4 +1,4 @@
-import { h } from '../../dom.js';
+import { h } from '../../core/dom.js';
 import { fitTerminal, mountTerminal, terminalRenderer } from './terminal-emulator.js';
 import { TerminalSearch } from './terminal-search.js';
 

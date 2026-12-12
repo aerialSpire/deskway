@@ -1,5 +1,5 @@
 import { iconButton } from '../../controls.js';
-import { t } from '../../../i18n.js';
+import { t } from '../../../core/i18n.js';
 import { iconOf, terminalAppIcon } from '../shell/card.js';
 
 export const button = (icon, label, action, { class: style = 'plain', ...attrs } = {}) =>

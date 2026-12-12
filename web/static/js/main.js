@@ -1,37 +1,37 @@
 // Startup: wires the pages, the server's messages and the page's own events together, then
 // loads the language and finds out who is signed in.
 import { connections } from './session/connections.js';
-import { stopComputers } from './terminals/computers.js';
-import { store } from './env.js';
-import { browserAppearance } from './appearance.js';
-import { pickLanguage, setLanguage, t } from './i18n.js';
+import { stopComputers } from './session/computers.js';
+import { store } from './core/env.js';
+import { browserAppearance } from './core/appearance.js';
+import { pickLanguage, setLanguage, t } from './core/i18n.js';
 import { checkClientUpdate, finishClient, showClientUpdates } from './client.js';
-import { onUnauthorized, socket } from './net.js';
-import { state, device, setDevices, registerPage, restorePage, render, renderFromServer, updateWatch, liveDesktop, followsServer, rememberUpdatePlace } from './state.js';
-import { onDialogClosed } from './views/page-dialogs.js';
-import { start, signOut, checkSession, showLogin, showUnreachable } from './views/login.js';
-import { currentRoots } from './controller-login.js';
-import { captureSetupLink, showSetup } from './views/setup.js';
-import { renderList, onThumb } from './views/list.js';
-import { renderDetail } from './views/detail.js';
-import { renderDevices } from './views/devices.js';
-import { renderAccount } from './views/account.js';
-import { renderMembers } from './views/members.js';
-import { renderRelays } from './views/relays.js';
-import { closeAiClient, renderAiClient } from './views/ai-client.js';
-import { renderMcpApproval } from './views/mcp-approval.js';
-import { showNextApproval } from './views/approvals.js';
-import './views/settings.js';
-import { nameOwnWindow } from './workspace/open.js';
+import { onUnauthorized, socket } from './core/net.js';
+import { state, device, setDevices, registerPage, restorePage, render, renderFromServer, updateWatch, liveDesktop, followsServer, rememberUpdatePlace } from './frames/app/state.js';
+import { onDialogClosed } from './ui/page-dialogs.js';
+import { start, signOut, checkSession, showLogin, showUnreachable } from './pages/login.js';
+import { currentRoots } from './core/controller-login.js';
+import { captureSetupLink, showSetup } from './pages/setup.js';
+import { renderList, onThumb } from './pages/list.js';
+import { renderDetail } from './pages/detail.js';
+import { renderDevices } from './pages/devices.js';
+import { renderAccount } from './pages/account.js';
+import { renderMembers } from './pages/members.js';
+import { renderRelays } from './pages/relays.js';
+import { closeAiClient, renderAiClient } from './pages/ai-client.js';
+import { renderMcpApproval } from './pages/mcp-approval.js';
+import { showNextApproval } from './pages/approvals.js';
+import './pages/settings.js';
+import { nameOwnWindow } from './frames/workspace/open.js';
 import { mountFrame } from './frames/app/frame.js';
-import { startPwa } from './pwa.js';
-import { locate } from './here.js';
-import { onAudit } from './workspace/ai/record.js';
+import { startPwa } from './core/pwa.js';
+import { locate } from './core/here.js';
+import { onAudit } from './tools/ai/record.js';
 import { installAppFeel } from './ui/app-feel.js';
 import { installFocusRule, isTypingPlace } from './ui/focus.js';
 import { installClipTips } from './ui/tip.js';
-import { Signal } from './proto.js';
-import { finishOwnLaunch, startOwnLaunch } from './own-launch.js';
+import { Signal } from './core/proto.js';
+import { finishOwnLaunch, startOwnLaunch } from './core/own-launch.js';
 import { versionNote } from './ui/version-note.js';
 import { hideToast, toast } from './ui/toast.js';
 
@@ -169,7 +169,7 @@ window.addEventListener('pagehide', (e) => {
 window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 
 // The e2e tests' surface, loaded only when they ask for it (test-api.js).
-const testEntry = './test-api.js';
+const testEntry = './frames/app/test-api.js';
 if (store.get('deskway.test') === '1') (await import(testEntry)).installTestApi();
 // The texts first, so the first screen is already in the right language.
 const texts = setLanguage(pickLanguage());

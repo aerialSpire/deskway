@@ -1,5 +1,5 @@
-import { h } from '../dom.js';
-import { t } from '../i18n.js';
+import { h } from '../core/dom.js';
+import { t } from '../core/i18n.js';
 
 // A bar over the content, with a tab that brings it back after it slides away: the desktop's actions in full screen.
 // `mark` is drawn in the tab; `panelOpen` and focus inside keep it out.

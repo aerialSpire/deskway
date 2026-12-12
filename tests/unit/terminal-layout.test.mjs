@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { emptyLayout, leaves, paneDivider, paneInDirection, reduceLayout } from '../../web/static/js/ui/terminal/shell/layout.js';
 import { chord, defaults, preferences, savedPreferences, shellSelection, shortcutFor } from '../../web/static/js/ui/terminal/shell/settings.js';
 import { toggleFold } from '../../web/static/js/ui/terminal/terminal-groups.js';
-import { firstLayout, sidebarScope, terminalTargets } from '../../web/static/js/terminals/layout.js';
-import { groupId } from '../../web/static/js/terminals/terminal-ids.js';
+import { firstLayout, sidebarScope, terminalTargets } from '../../web/static/js/tools/terminal/layout.js';
+import { groupId } from '../../web/static/js/models/terminal-ids.js';
 
 test('external shells append without focus and busy panes return after their tab closes', () => {
   const ordered = reduceLayout(emptyLayout(), { type: 'reconcile', rows: [{ id: 'zeta' }, { id: 'alpha' }, { id: 'beta' }] });

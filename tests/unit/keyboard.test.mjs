@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CAPS } from '../../web/static/js/proto.js';
+import { CAPS } from '../../web/static/js/core/proto.js';
 import { createElement, Element, dispatch } from './dom.mjs';
 
 globalThis.document = { getElementById: () => null, createElement, addEventListener() {} };
 globalThis.matchMedia = () => ({ matches: false });
 
-const { Desktop } = await import('../../web/static/js/views/session/desktop.js');
-const { RemoteDesktop } = await import('../../web/static/js/workspace/desktop/remote.js');
-const { Keyboard } = await import('../../web/static/js/views/session/keyboard.js');
-const { OnscreenKeyboard } = await import('../../web/static/js/views/session/onscreen-keyboard.js');
+const { Desktop } = await import('../../web/static/js/tools/desktop/desktop.js');
+const { RemoteDesktop } = await import('../../web/static/js/tools/desktop/remote.js');
+const { Keyboard } = await import('../../web/static/js/ui/input/keyboard.js');
+const { OnscreenKeyboard } = await import('../../web/static/js/ui/input/onscreen-keyboard.js');
 
 function desktop(caps) {
   const sent = [];

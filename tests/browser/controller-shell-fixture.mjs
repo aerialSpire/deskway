@@ -1,15 +1,15 @@
 import { Terminal } from '/vendor/xterm.mjs';
 import { installAppFeel } from '/js/ui/app-feel.js';
 import { deskReply, FakePeer, terminalListChange } from './connection-fakes.mjs';
-import { CAPS, CHANNEL, Control, PROTOCOL_VERSION, Signal, TERMINAL_FRAME } from '/js/proto.js';
+import { CAPS, CHANNEL, Control, PROTOCOL_VERSION, Signal, TERMINAL_FRAME } from '/js/core/proto.js';
 import { emptyLayout, reduceLayout } from '/js/ui/terminal/shell/layout.js';
-import { terminalId } from '/js/terminals/terminal-ids.js';
+import { terminalId } from '/js/models/terminal-ids.js';
 import { connections } from '/js/session/connections.js';
-import { browserAppearance } from '/js/appearance.js';
-import { setLanguage } from '/js/i18n.js';
-import { observeDevices, registerPage, restorePage, setDevices, setView, state } from '/js/state.js';
-import { startComputers } from '/js/terminals/computers.js';
-import { openWorkspace, ownPlace, resumesWorkspace } from '/js/workspace/open.js';
+import { browserAppearance } from '/js/core/appearance.js';
+import { setLanguage } from '/js/core/i18n.js';
+import { observeDevices, registerPage, restorePage, setDevices, setView, state } from '/js/frames/app/state.js';
+import { startComputers } from '/js/session/computers.js';
+import { openWorkspace, ownPlace, resumesWorkspace } from '/js/frames/workspace/open.js';
 
 const wire = ({ id, name, os = 'windows', online = true }) =>
   ({ id, name, os, online, version: PROTOCOL_VERSION, caps: [CAPS.WORKSPACE, CAPS.DESK] });
@@ -294,12 +294,12 @@ if (parity) {
   } }));
 }
 const navigating = location.pathname === '/controller-windows.html';
-const { ownComputer, ownTerminals } = await import('/js/windows.js');
+const { ownComputer, ownTerminals } = await import('/js/frames/app/windows.js');
 state.me = { user: account };
 startComputers({ account, observeDevices, deps });
 if (navigating) {
-  const { renderDetail } = await import('/js/views/detail.js');
-  const { renderList } = await import('/js/views/list.js');
+  const { renderDetail } = await import('/js/pages/detail.js');
+  const { renderList } = await import('/js/pages/list.js');
   registerPage('list', renderList);
   registerPage('detail', renderDetail);
   addEventListener('popstate', restorePage);

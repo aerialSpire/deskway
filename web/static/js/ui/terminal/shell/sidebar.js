@@ -1,7 +1,7 @@
-import { byId as $, h, svg } from '../../../dom.js';
+import { byId as $, h, svg } from '../../../core/dom.js';
 import { iconButton, ICONS } from '../../controls.js';
-import { reducedMotion, reducedMotionQuery } from '../../../env.js';
-import { t } from '../../../i18n.js';
+import { reducedMotion, reducedMotionQuery } from '../../../core/env.js';
+import { t } from '../../../core/i18n.js';
 import { closeDropdown, dropdown } from '../../menu.js';
 import { holdToOpen } from '../../hold-menu.js';
 import { placeTip } from '../../tip.js';

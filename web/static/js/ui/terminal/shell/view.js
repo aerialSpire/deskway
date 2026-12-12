@@ -1,6 +1,6 @@
-import { h, svg } from '../../../dom.js';
+import { h, svg } from '../../../core/dom.js';
 import { ICONS } from '../../controls.js';
-import { applyTexts, t } from '../../../i18n.js';
+import { applyTexts, t } from '../../../core/i18n.js';
 
 export const typingQuestion = (holder) => [t('terminal.in_use', { device: holder }),
   t('terminal.typing'), t('terminal.use_here')];

@@ -1,8 +1,8 @@
 // The host grants and revokes the desktop independently of the workspace connection.
 import { sleep, SCREEN_SELECTOR, SCREENS, TAKE_OVER, click, centre, t, q, fixed, lit } from './harness.mjs';
-import { MIN_VERSION } from '../../web/static/js/proto.js';
+import { MIN_VERSION } from '../../web/static/js/core/proto.js';
 
-// What the desktop says in place of its picture, and its buttons (workspace/notice.js).
+// What the desktop says in place of its picture, and its buttons (frames/workspace/notice.js).
 const noticeTitle = `document.querySelector('.terminal-tool .tool-notice-title')?.textContent || ''`;
 const hasButton = (label) => `[...document.querySelectorAll('.terminal-tool .tool-notice-actions button')].some((x) => x.textContent === ${lit(label)})`;
 const pressNotice = (p, label) => p.clickText('.terminal-tool .tool-notice-actions button', label, { exact: true });

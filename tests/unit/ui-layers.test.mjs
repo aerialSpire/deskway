@@ -4,27 +4,30 @@ import { relative } from 'node:path/posix';
 import { test } from 'node:test';
 
 const root = new URL('../../web/static/js/', import.meta.url);
-const foundation = new Set(['appearance.js', 'dom.js', 'env.js', 'i18n.js', 'key-modifiers.js', 'language.js']);
-const technical = new Set(['ai-grants.js', 'auth-messages.js', 'controller-login.js', 'here.js',
-  'host-key.js', 'login-keys.js', 'mcp-approval.js', 'net.js', 'proto.js', 'relay-check.js']);
+// docs/architecture.md, Web client layers: each folder is a layer, and a module imports only its own layer or one below.
+// The wire's own words (proto.js) are data every layer may name.
+const foundation = new Set(['appearance.js', 'dom.js', 'env.js', 'i18n.js', 'key-modifiers.js', 'language.js', 'proto.js'].map((name) => `core/${name}`));
 
 function layer(path) {
   if (path.startsWith('../vendor/')) return 'foundation';
   if (path.startsWith('../../../proto/')) return 'technical';
   if (path.startsWith('../')) return 'external';
+  if (foundation.has(path)) return 'foundation';
+  if (path.startsWith('models/')) return 'models';
+  if (path.startsWith('core/') || path.startsWith('session/')) return 'technical';
   if (path.startsWith('ui/terminal/')) return 'terminal';
   if (path.startsWith('ui/')) return 'ui';
-  if (foundation.has(path)) return 'foundation';
-  if (path.startsWith('session/') || technical.has(path)) return 'technical';
-  return 'page';
+  // The frames, the tools in them, the pages, and the entry modules: what puts the rest together.
+  return 'app';
 }
 
 const imports = {
   foundation: ['foundation'],
-  technical: ['technical', 'foundation'],
-  ui: ['ui', 'foundation'],
-  terminal: ['terminal', 'ui', 'foundation'],
-  page: ['page', 'terminal', 'ui', 'technical', 'foundation'],
+  models: ['models', 'foundation'],
+  technical: ['technical', 'models', 'foundation'],
+  ui: ['ui', 'technical', 'models', 'foundation'],
+  terminal: ['terminal', 'ui', 'technical', 'models', 'foundation'],
+  app: ['app', 'terminal', 'ui', 'models', 'technical', 'foundation'],
 };
 
 test('web modules import only their own layer or a lower layer', async () => {

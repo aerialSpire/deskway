@@ -1,7 +1,7 @@
-import { byId as $, h, svg } from '../../../dom.js';
+import { byId as $, h, svg } from '../../../core/dom.js';
 import { ICONS } from '../../controls.js';
-import { appearanceOptions } from '../../../appearance.js';
-import { currentLang as lang, t } from '../../../i18n.js';
+import { appearanceOptions } from '../../../core/appearance.js';
+import { currentLang as lang, t } from '../../../core/i18n.js';
 import { SCROLLBACK_VALUES } from '../terminal-scrollback.js';
 import { MIN_TEXT_SIZE, MAX_TEXT_SIZE } from '../terminal-text-size.js';
 import { terminalFont } from '../terminal-font.js';
@@ -194,7 +194,7 @@ export function shellSettings({ env, prefs, sidebar, preview, hitRegions, applyP
     return true;
   }
 
-  // The settings are a page of their own (views/settings.js): shown, they are drawn afresh; left, a shortcut being
+  // The settings are a page of their own (pages/settings.js): shown, they are drawn afresh; left, a shortcut being
   // recorded is dropped.
   function shown() {
     closeDropdown();

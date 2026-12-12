@@ -1,4 +1,4 @@
-import { CAPS, Control } from '../proto.js';
+import { CAPS, Control } from '../core/proto.js';
 import { Connection } from './connection.js';
 import { standardMethod } from './connection-methods.js';
 import { ConnectionStats } from './connection-stats.js';

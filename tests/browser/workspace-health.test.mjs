@@ -16,7 +16,7 @@ for (const theme of ['light', 'dark']) {
       assert.equal(await page.eval("!!document.querySelector('.pane .terminal-opening')"), false);
     };
     const recover = () => page.eval(`${link}.connection.setState('active')`);
-    const appearance = () => page.eval(`import('/js/appearance.js').then(({ browserAppearance }) => browserAppearance().set(${lit(theme)}))`);
+    const appearance = () => page.eval(`import('/js/core/appearance.js').then(({ browserAppearance }) => browserAppearance().set(${lit(theme)}))`);
     // The tool draws with WebGL: the output is there once the screen is revealed and nothing covers it.
     const shown = "!!document.querySelector('.pane .emulator:not(.unrendered)') && !document.querySelector('.pane .terminal-opening')";
 

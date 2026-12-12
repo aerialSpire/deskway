@@ -1,4 +1,4 @@
-import { LATENCY_BARS_MS, PROTOCOL_VERSION } from '../proto.js';
+import { LATENCY_BARS_MS, PROTOCOL_VERSION } from '../core/proto.js';
 
 export const TIMING = Object.freeze({
   sample: 1_000,       // Read local WebRTC counters once a second.

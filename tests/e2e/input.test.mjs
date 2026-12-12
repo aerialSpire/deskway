@@ -2,7 +2,7 @@
 // let go under Command on a Mac, characters with modifiers (kc), the computer's key labels on
 // the on-screen keyboard, pointer reports in move order, and Pointer Lock.
 import { sleep, keyboardOf, click, centre } from './harness.mjs';
-import { CAPS, PROTOCOL_VERSION } from '../../web/static/js/proto.js';
+import { CAPS, PROTOCOL_VERSION } from '../../web/static/js/core/proto.js';
 
 export const area = {
   name: 'input',

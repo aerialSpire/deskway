@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { offerMessage, workspaceActions } from '../../web/static/js/views/offer-message.js';
+import { offerMessage, workspaceActions } from '../../web/static/js/models/offer-message.js';
 
 const t = (key) => key;
 const syncing = { action: 'retry', title: 'session.notConnected', text: 'session.syncPending' };

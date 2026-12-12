@@ -1,5 +1,5 @@
-import { h } from '../../dom.js';
-import { t } from '../../i18n.js';
+import { h } from '../../core/dom.js';
+import { t } from '../../core/i18n.js';
 import { terminalReturnNotice } from './terminal-ui.js';
 import { noteButton, noteCard } from '../progress.js';
 import { TerminalOpening } from './terminal-opening.js';

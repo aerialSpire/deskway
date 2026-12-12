@@ -15,7 +15,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { sleep, clipboardStub, t, q, lit, fixed, waitFor } from './harness.mjs';
-import { keyCode } from '../../web/static/js/auth-messages.js';
+import { keyCode } from '../../web/static/js/core/auth-messages.js';
 
 const exeOf = (h) => join(dirname(h.opts.hostExe), process.platform === 'win32' ? 'deskway.exe' : 'deskway');
 

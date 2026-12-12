@@ -49,7 +49,7 @@ test('OSC 52 writes directly on this computer and offers Copy when needed', { ti
     await page.until('terminalCopied.length === ' + lit(before + 1), 'clipboard gesture');
     assert.equal(await page.eval('terminalCopied.at(-1)'), text);
   }
-  await page.eval(`import('/js/state.js').then(({ state, setDevices }) => setDevices(state.devices.map((device) => ({ ...device, here: true }))))`);
+  await page.eval(`import('/js/frames/app/state.js').then(({ state, setDevices }) => setDevices(state.devices.map((device) => ({ ...device, here: true }))))`);
   await output('\x1b]52;c;' + payload + '\x07');
   await page.until('terminalCopied.length === 3', 'direct clipboard write');
   assert.equal(await page.eval('terminalCopied.at(-1)'), text);
@@ -67,7 +67,7 @@ test('a desktop session stops clipboard syncing when the device becomes this com
   await load();
   const session = 'fixture.launchSession';
   const host = (message) => page.eval(`fixture.launchMessage(${lit(message)})`);
-  const here = (id) => page.eval(`import('/js/state.js').then(({ state, setDevices }) => {
+  const here = (id) => page.eval(`import('/js/frames/app/state.js').then(({ state, setDevices }) => {
     const devices = state.devices.concat(state.devices.length === 1 ? [{ id: 'other' }] : []);
     setDevices(devices.map((device) => ({ ...device, here: device.id === ${lit(id)} })));
   })`);

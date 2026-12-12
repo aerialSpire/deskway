@@ -289,7 +289,7 @@ tunnels, and a desktop adds desktop tools. Desktop hosts supply a `Platform` and
 according to the live hello's `desk` capability. Linux, macOS and Windows offer `workspace`
 (terminals and files) through the ordinary user's workspace; view-only hosts omit it. With
 `desk` and `workspace`, terminals can be handed between the browser and the computer. The host status reports why a browser workspace is
-unavailable. The workspace says the refusal in the tool's place (`workspace/notice.js`). A signaling refusal
+unavailable. The workspace says the refusal in the tool's place (`frames/workspace/notice.js`). A signaling refusal
 logs the session ID and reason.
 
 The Windows user worker owns the file manager's indexes, search state and open content.
@@ -764,7 +764,7 @@ blocks while sharing is off. The `NSPasteboardItemDataProvider` in `clipboard/pr
 dispatches Cocoa events while it waits for the browser's answer. A new announcement, or turning
 sharing off, revokes the promise. Large data is carried by `transfer/` under the clipboard's ids
 and generations. On the browser side the clipboard is implemented in
-`web/static/js/views/session/clipboard.js`, with its UI in `clipboard-ui.js`.
+`web/static/js/tools/desktop/clipboard.js`, with its UI in `clipboard-ui.js`.
 
 ## Video
 
@@ -809,7 +809,7 @@ The source of truth is the viewer's constraints.
 - Frame rate: at most 24 frames a second (`video::size::FPS`), and only while the screen is
   changing. A still screen is refined a few times, after which nothing is sent. The browser asks
   for fewer frames in `fps`: its picture setting **Sharper** (the default,
-  `web/static/js/picture.js`) asks for 2, and **Smoother** for as many as it decodes smoothly, up
+  `web/static/js/core/picture.js`) asks for 2, and **Smoother** for as many as it decodes smoothly, up
   to 24. The first change after a pause is sent immediately; only continuing changes wait for the
   next frame.
 - Bitrate: the ceiling is the Kush gauge for the encoded size at the full 24 frames a second
@@ -1044,7 +1044,7 @@ version until it reloads or closes. The worker retires superseded versions after
 leaves. Opening the app and receiving a different build in the signaling hello both check for
 an update. The client stages it before offering **Update now**. A required protocol update
 shows download progress and reloads automatically when the current session or input permits it.
-The page restores its place from browser history. The browser's test surface is `js/test-api.js`.
+The page restores its place from browser history. The browser's test surface is `js/frames/app/test-api.js`.
 
 `main.js` starts the controller, registers pages and routes signaling. `state.js` owns the device
 list, the active view and session, and browser history. `windows.js` uses same-window navigation in installed mobile apps and reuses the controller's
@@ -1053,10 +1053,10 @@ separate terminal and computer windows through a BroadcastChannel.
 With the window controls overlay active, `style.css` supplies caption insets and drag rules.
 `ui/window-title.js` supplies the caption line and measured folding to the page and workspace title bars. The
 workspace shares its caption rules and layout owner. The layout owner retains the window’s choice
-through reload. A window opened from it chooses from its own shape. `views/common.js` fits page
+through reload. A window opened from it chooses from its own shape. `pages/common.js` fits page
 controls, adds folded actions to the account menu and moves heading controls between the caption
 and the status line. The workspace's bar folds a tool's actions into ⋯ with the same measured folding
-(`workspace/page.js`); the desktop's panels open under it (`workspace/desktop/bar.js`). Floating
+(`frames/workspace/page.js`); the desktop's panels open under it (`tools/desktop/bar.js`). Floating
 controls and input placement use the viewport’s real orientation.
 
 `page-head.js` sets the initial theme

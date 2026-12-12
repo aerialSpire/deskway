@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { backStep, portraitSections } from '../../web/static/js/terminals/portrait/model.js';
+import { backStep, portraitSections } from '../../web/static/js/tools/terminal/portrait/model.js';
 
 test('portrait filters keep computer and group order', () => {
   const data = {

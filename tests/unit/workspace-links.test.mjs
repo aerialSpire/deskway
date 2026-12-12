@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CAPS, CHANNEL, Control, PROTOCOL_VERSION, REASONS, Signal } from '../../web/static/js/proto.js';
+import { CAPS, CHANNEL, Control, PROTOCOL_VERSION, REASONS, Signal } from '../../web/static/js/core/proto.js';
 import { terminalProgress } from '../../web/static/js/ui/terminal/terminal-groups.js';
 import { Connection } from '../../web/static/js/session/connection.js';
 import { TerminalStream } from '../../web/static/js/session/terminal-stream.js';
@@ -10,8 +10,8 @@ import { WorkspaceLink } from '../../web/static/js/session/workspace-link.js';
 import { pathHealth, pathProgress, sameStatus, TIMING, workspaceStatus } from '../../web/static/js/session/workspace-state.js';
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.document = { getElementById: () => null, addEventListener() {}, removeEventListener() {} };
-const { Computers, keptComputers } = await import('../../web/static/js/terminals/computers.js');
-import { computerList, groupId, terminalId, terminalIdentity } from '../../web/static/js/terminals/terminal-ids.js';
+const { Computers, keptComputers } = await import('../../web/static/js/session/computers.js');
+import { computerList, groupId, terminalId, terminalIdentity } from '../../web/static/js/models/terminal-ids.js';
 import { FakePeer, fakeTimers, settle } from './connection-fakes.mjs';
 
 const pc = (id, online = true) => ({ id, online, name: id.toUpperCase(), os: 'windows', caps: [CAPS.DESK, CAPS.WORKSPACE] });
@@ -233,7 +233,7 @@ test('a missing workspace reply releases the request at its deadline', async (t)
 });
 
 test('a destination file relay borrows its computer link', async () => {
-  const { openDestination } = await import('../../web/static/js/views/session/file-relay.js');
+  const { openDestination } = await import('../../web/static/js/tools/files/file-relay.js');
   const env = fakeEnvironment();
   const device = pc('destination');
   const source = new Computers({ deps: env.deps, observeDevices: (report) => { report([device]); return () => {}; } });

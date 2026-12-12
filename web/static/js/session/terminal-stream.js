@@ -1,4 +1,4 @@
-import { Control, TerminalMsg as Msg } from '../proto.js';
+import { Control, TerminalMsg as Msg } from '../core/proto.js';
 import { printableInput, TerminalChannel, terminalEvent } from './terminal-channel.js';
 
 const REPLAY_LIMIT = 80 * 1024;

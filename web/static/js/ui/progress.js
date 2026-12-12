@@ -8,9 +8,9 @@
 // Public surface: SHOW_AFTER, percent(done, total), noteCard(cls, ...children),
 // noteButton(attrs, ...children), closeButton(label, run), class Progress: el, draw(card),
 // setPercent(p), remove().
-import { h, keepEvents, svg } from '../dom.js';
+import { h, keepEvents, svg } from '../core/dom.js';
 import { ICONS } from './controls.js';
-import { t } from '../i18n.js';
+import { t } from '../core/i18n.js';
 
 export const SHOW_AFTER = 500;
 

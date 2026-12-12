@@ -110,7 +110,7 @@ export const area = {
           const { signInWithPassword } = await import(${clientModule('controller-login.js')});
           return (await signInWithPassword(${lit(h.opts.user)}, ${lit(h.opts.password)})).binding.login_id;
         })()`);
-        await a.eval(`(async () => (await import(${clientModule('views/login.js')})).start(window.completedLogin))()`);
+        await a.eval(`(async () => (await import(${clientModule('pages/login.js')})).start(window.completedLogin))()`);
         await a.until("!!document.querySelector('form.login')", 'the displaced page returns to sign-in');
         h.check('startup cannot bind to a different completed login', previous !== replacement && await a.eval(
           `fetch('/api/me').then(r => r.json()).then(me => me.login_id === ${lit(replacement)})`));

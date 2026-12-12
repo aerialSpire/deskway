@@ -1,7 +1,7 @@
-import { h, svg } from '../dom.js';
+import { h, svg } from '../core/dom.js';
 import { ICONS } from './controls.js';
-import { store } from '../env.js';
-import { t } from '../i18n.js';
+import { store } from '../core/env.js';
+import { t } from '../core/i18n.js';
 
 const drafts = new Map();
 

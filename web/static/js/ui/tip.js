@@ -1,5 +1,5 @@
 // Floating tips: placement beside an anchor, the name of an icon (`data-tip`), and the full text of clipped one-line text.
-import { h } from '../dom.js';
+import { h } from '../core/dom.js';
 
 export function placeTip(text, tip, viewport, side = 'below') {
   const x = viewport?.offsetLeft ?? 0;

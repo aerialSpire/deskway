@@ -2,7 +2,7 @@
 // over it, never pushing it. A passing line goes after a while or when another replaces it; a lasting one, named by
 // `id` (the server being reached again), stays until it is taken away. Lasting lines stand above the passing one.
 // What needs an answer is a dialog; what a place shows when it has nothing to show is its state card (emptyState).
-import { h } from '../dom.js';
+import { h } from '../core/dom.js';
 
 const PASSING_MS = 4000;
 let region, passing, timer;

@@ -1,4 +1,4 @@
-import { h, svg } from '../dom.js';
+import { h, svg } from '../core/dom.js';
 import { dialogClose, showDialog } from './confirmation.js';
 import { listRow } from './controls.js';
 import { keyedViews, setText, syncChildren } from './dom-update.js';

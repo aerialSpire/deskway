@@ -4,9 +4,9 @@ import { finishClient } from '/js/client.js';
 import { TerminalStream } from '/js/session/terminal-stream.js';
 import { TouchTerminal } from '/js/ui/terminal/touch-terminal.js';
 import { TerminalNotices } from '/js/ui/terminal/terminal-notices.js';
-import { terminalKeyboardSink } from '/js/views/session/keyboard.js';
-import { store } from '/js/env.js';
-import { t } from '/js/i18n.js';
+import { terminalKeyboardSink } from '/js/ui/input/keyboard.js';
+import { store } from '/js/core/env.js';
+import { t } from '/js/core/i18n.js';
 
 export class FixtureTerminal extends TouchTerminal {
   constructor(s, target) {

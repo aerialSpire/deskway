@@ -604,7 +604,7 @@ test('portrait comes back from Settings, the tools and the layer to where it beg
   assert.equal(await page.eval(tools), first, 'the tools do not move');
   // Settings from My computers: a page under the page bar, and Back or its own way back returns there.
   for (const leave of ['history.back()', 'document.querySelector("#settings .settings-page-bar .title-back").click()']) {
-    await page.eval(`import('/js/workspace/open.js').then((m) => m.openSettings())`);
+    await page.eval(`import('/js/frames/workspace/open.js').then((m) => m.openSettings())`);
     await page.until(`!!document.querySelector('#settings[open] .settings-page-bar .title-back')?.getClientRects().length
       && document.querySelector('#settings').getBoundingClientRect().top === 0`, 'the settings page over the whole screen');
     await page.eval(leave);
@@ -635,10 +635,10 @@ test('portrait comes back from Settings, the tools and the layer to where it beg
   assert.equal(await page.eval(keyboard), false, 'no keyboard bar over the files');
   await page.eval(`document.querySelector('.workspace-layer .layer-back').click()`);
   await page.until(`document.querySelector('.workspace-layer').hidden && ${keyboard}`, 'the terminal and its keyboard again');
-  await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: 'files' }))`);
+  await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: 'files' }))`);
   await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'files' && !(${keyboard})`, 'Files without the keyboard bar');
   // A desktop in the layer stays inside it, under its bar.
-  await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first' }))`);
+  await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first' }))`);
   const readme = `[...document.querySelectorAll('[data-tool-area=files] .files-row')].find((row) => row.textContent.includes('README.md'))`;
   await page.until(`!!(${readme})`, 'the folder');
   await page.eval(`(${readme}).querySelector('.more').click()`);
@@ -655,10 +655,10 @@ test('portrait comes back from Settings, the tools and the layer to where it beg
   assert.deepEqual(await strip('.workspace-layer'), { above: true, full: true }, 'the layer\'s desktop');
   await page.eval('history.back()');
   await page.until(`document.querySelector('.workspace-layer').hidden && !!(${readme})`, 'Back to the folder');
-  await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'desktop', computer: 'first' }))`);
+  await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'desktop', computer: 'first' }))`);
   await page.until(`!!document.querySelector('[data-tool-area=desktop] .desktop-strip')?.getClientRects().length`, 'the desktop tool\'s strip');
   assert.deepEqual(await strip('[data-tool-area=desktop]'), { above: true, full: true }, 'the desktop tool');
-  await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first' }))`);
+  await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first' }))`);
   await page.until(`!!(${readme})`, 'the folder again');
   await page.eval('history.back()');
   await page.until(`document.querySelector('.workspace-portrait-bar small')?.textContent === 'All computers'`, 'then all computers');

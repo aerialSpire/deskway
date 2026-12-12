@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Connection, DEADLINE_MS } from '../../web/static/js/session/connection.js';
 import { connectionMethod } from '../../web/static/js/session/connection-methods.js';
-import { CAPS, Control, Signal } from '../../web/static/js/proto.js';
+import { CAPS, Control, Signal } from '../../web/static/js/core/proto.js';
 import { FakePeer, fakeTimers, settle } from './connection-fakes.mjs';
 
 globalThis.matchMedia = () => ({ matches: false });
@@ -17,7 +17,7 @@ globalThis.document = {
   createElement: () => ({ append() {}, addEventListener() {}, replaceChildren() {}, setAttribute() {} }),
 };
 
-const { store } = await import('../../web/static/js/env.js');
+const { store } = await import('../../web/static/js/core/env.js');
 
 let ids = 0;
 // A connection to computer `pc1` and everything it talks to; `verdict` is what checking an

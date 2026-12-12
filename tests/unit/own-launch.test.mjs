@@ -17,7 +17,7 @@ globalThis.document = Object.assign(new EventTarget(), {
   getElementById: (id) => ({ app, 'dialog-root': dialogs, 'own-launch': cover })[id],
 });
 globalThis.matchMedia = (query) => ({ matches: query.includes('prefers-reduced-motion') });
-const { launchTiming } = await import('../../web/static/js/own-launch.js');
+const { launchTiming } = await import('../../web/static/js/core/own-launch.js');
 
 test('launch timing respects the grace period, visible minimum and reduced motion', () => {
   for (const [now, shown, reduced, showIn, revealIn, fade] of [

@@ -1,4 +1,4 @@
-import { h, svg } from '../dom.js';
+import { h, svg } from '../core/dom.js';
 
 export function iconButton(icon, { size = 'page', class: extra = '', ...attrs } = {}) {
   const style = size === 'compact' ? 'btn text icon inline icon-button-compact' : size === 'control' ? 'btn text icon' : 'btn more';

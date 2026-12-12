@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { click, keyboardOf } from '../browser-input.mjs';
 import { centre, HOST_TEXTS, LANGS, lit, q, tap, words } from '../e2e/harness.mjs';
 import { launch, activate, assertTypingFocus, visible } from './harness.mjs';
-import { CAPS, PROTOCOL_VERSION } from '../../web/static/js/proto.js';
+import { CAPS, PROTOCOL_VERSION } from '../../web/static/js/core/proto.js';
 
 const devices = [
   { id: 'online', name: 'Online workstation', online: true, version: PROTOCOL_VERSION, app: '0.2.1' },
@@ -21,7 +21,7 @@ test('browser sign-in and main pages keep focus in typing places', async (t) => 
     await press(code, true, { key: code, windowsVirtualKeyCode: vk });
     await press(code, false, { key: code, windowsVirtualKeyCode: vk });
   };
-  await page.eval(`import('/js/views/login.js').then(({ showLogin }) => { showLogin(); return true; })`);
+  await page.eval(`import('/js/pages/login.js').then(({ showLogin }) => { showLogin(); return true; })`);
   const active = () => page.eval('document.activeElement.autocomplete');
   await page.until(`document.activeElement.autocomplete === 'username'`, 'sign-in account field');
   await key('Tab', 9);
@@ -41,12 +41,12 @@ test('browser sign-in and main pages keep focus in typing places', async (t) => 
   }
 
   await page.eval(`(async () => {
-    const { state } = await import('/js/state.js');
+    const { state } = await import('/js/frames/app/state.js');
     state.me = { display: 'Lin', user: 'lin' };
     return true;
   })()`);
   for (const [view, render] of [['list', 'renderList'], ['account', 'renderAccount']]) {
-    await page.eval(`import('/js/views/${view}.js').then((view) => { view[${lit(render)}](); return true; })`);
+    await page.eval(`import('/js/pages/${view}.js').then((view) => { view[${lit(render)}](); return true; })`);
     await key('Tab', 9);
     await assertTypingFocus(page, 'body');
   }
@@ -59,7 +59,7 @@ test('password visibility in web and host forms', async (t) => {
   const toggle = async (selector, pointer = click) => pointer(page, await centre(page, selector + ' button'));
   await t.test('web sign-in masks its password before submission', async () => {
     await load();
-    await page.eval(`import('/js/views/login.js').then(({ showLogin }) => { showLogin(); })`);
+    await page.eval(`import('/js/pages/login.js').then(({ showLogin }) => { showLogin(); })`);
     const field = '.login .password-field';
     await page.eval('document.querySelector(' + lit(field + ' input') + ').value = ' + lit(value));
     await toggle(field, tap);
@@ -81,7 +81,7 @@ test('password visibility in web and host forms', async (t) => {
   await t.test('web setup reveals the new and repeated passwords independently', async () => {
     await page.metrics(1280, 800);
     await load();
-    await page.eval(`import('/js/views/setup.js').then(({ showSetup }) => showSetup({
+    await page.eval(`import('/js/pages/setup.js').then(({ showSetup }) => showSetup({
       details: async () => Response.json({ kind: 'reset', name: 'lin' }),
     }))`);
     const pass = '.setup .password-field:has(#setup-password)';
@@ -95,8 +95,8 @@ test('password visibility in web and host forms', async (t) => {
   await t.test('web account changes mask passwords when the dialog closes', async () => {
     await load();
     await page.eval(`(async () => {
-      const { state } = await import('/js/state.js');
-      const { renderAccount } = await import('/js/views/account.js');
+      const { state } = await import('/js/frames/app/state.js');
+      const { renderAccount } = await import('/js/pages/account.js');
       state.me = { display: 'Lin', user: 'lin' };
       renderAccount();
     })()`);
@@ -183,9 +183,9 @@ test('a needed update replaces card thumbnails and detail display tiles', { time
     { id: 'right', x: 1280, y: 0, w: 1280, h: 800 },
   ];
   await page.eval(`(async () => {
-    const { state } = await import('/js/state.js');
-    const { renderList } = await import('/js/views/list.js');
-    const { renderDetail } = await import('/js/views/detail.js');
+    const { state } = await import('/js/frames/app/state.js');
+    const { renderList } = await import('/js/pages/list.js');
+    const { renderDetail } = await import('/js/pages/detail.js');
     fixture.showDevices(${lit([online, offline, headless, loading, update,
       { ...update, id: 'update-offline', online: false }, { ...update, id: 'update-headless', caps: [] }])});
     delete state.thumbs.loading;
@@ -319,7 +319,7 @@ test("a computer's page has its AI: permissions, a client to connect and the rec
   await page.metrics(1280, 800);
   await load({ touch: false });
   await page.eval(`fixture.showDevices(${lit(devices)})`);
-  const show = () => page.eval(`(async () => { const { state } = await import('/js/state.js'); state.deviceId = ${lit(devices[0].id)}; (await import('/js/views/detail.js')).renderDetail(); })()`);
+  const show = () => page.eval(`(async () => { const { state } = await import('/js/frames/app/state.js'); state.deviceId = ${lit(devices[0].id)}; (await import('/js/pages/detail.js')).renderDetail(); })()`);
   await show();
   const card = '[data-page=detail] .detail-ai';
   await page.until(visible(card), 'the AI card');
@@ -338,7 +338,7 @@ test('every control shows the pointer of what it does', { timeout: 60000 }, asyn
   const scan = async (where) => assert.deepEqual(await page.eval(pointerFaults), [], where);
   await page.eval(`fixture.showDevices(${lit(devices)})`);
   await scan('home');
-  await page.eval(`(async () => { const { state } = await import('/js/state.js'); state.deviceId = ${lit(devices[0].id)}; (await import('/js/views/detail.js')).renderDetail(); })()`);
+  await page.eval(`(async () => { const { state } = await import('/js/frames/app/state.js'); state.deviceId = ${lit(devices[0].id)}; (await import('/js/pages/detail.js')).renderDetail(); })()`);
   await scan('a computer');
   await loadTerminalTool('en');
   await page.until(visible('.pane .xterm'), 'terminals');
@@ -350,7 +350,7 @@ test('every control shows the pointer of what it does', { timeout: 60000 }, asyn
   for (const tool of ['files', 'ai', 'desktop']) {
     await page.eval(`document.querySelector('.tool-switch [data-tool=${tool}]').click()`);
     if (tool === 'files') {
-      await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'computer', computer: 'first' }))`);
+      await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'computer', computer: 'first' }))`);
       await page.until(visible('.files-row .files-check'), 'a folder with its boxes');
     }
     await scan(tool);
@@ -366,7 +366,7 @@ test('device, member and relay rows keep one height', { timeout: 60000 }, async 
     await load();
     const now = Math.floor(Date.now() / 1000);
     await page.eval(`(async () => {
-      const { state, setDevices } = await import('/js/state.js');
+      const { state, setDevices } = await import('/js/frames/app/state.js');
       state.me = { display: 'Lin', user: 'lin', admin: true };
       const base = { id: 'a', name: 'Workstation', online: true, os: 'windows', caps: ['desk', 'workspace'], version: ${lit(PROTOCOL_VERSION)} };
       setDevices([base, { ...base, id: 'b', name: ${lit(long)}, ai: { state: 'on', sessions: [] } },
@@ -383,8 +383,8 @@ test('device, member and relay rows keep one height', { timeout: 60000 }, async 
         ? Promise.resolve(Response.json(replies[new URL(url, location.href).pathname])) : real(url, options);
     })()`);
     for (const [view, render] of [['devices', 'renderDevices'], ['members', 'renderMembers'], ['relays', 'renderRelays']]) {
-      await page.eval(`(async () => { const { state } = await import('/js/state.js'); state.view = ${lit(view)};
-        await (await import('/js/views/${view}.js'))[${lit(render)}](); })()`);
+      await page.eval(`(async () => { const { state } = await import('/js/frames/app/state.js'); state.view = ${lit(view)};
+        await (await import('/js/pages/${view}.js'))[${lit(render)}](); })()`);
       await page.until(`document.querySelectorAll('[data-page=${view}] .list > .list-row').length > 1`, view);
       // The first row of a list has no line above it.
       const heights = await page.eval(`[...document.querySelectorAll('[data-page=${view}] .list')].flatMap((list) =>
@@ -393,7 +393,7 @@ test('device, member and relay rows keep one height', { timeout: 60000 }, async 
     }
     // A computer's AI permissions: off, on with administrator rights, or stopped at the computer.
     const cards = await page.eval(`(async () => {
-      const { aiControl } = await import('/js/views/ai-control.js');
+      const { aiControl } = await import('/js/pages/ai-control.js');
       const base = { name: 'Workstation', online: true, os: 'windows', caps: ['desk', 'workspace'], tools: ['run'], version: ${lit(PROTOCOL_VERSION)} };
       const box = document.createElement('div');
       box.style.width = 'min(560px, 100%)';

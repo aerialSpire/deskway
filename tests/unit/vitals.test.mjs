@@ -18,10 +18,10 @@ globalThis.matchMedia = () => ({ matches: false });
 globalThis.fetch = async (url) => ({
   ok: true, json: () => JSON.parse(readFileSync(url, 'utf8')),
 });
-const { setLanguage } = await import('../../web/static/js/i18n.js');
-const { statusLine } = await import('../../web/static/js/views/common.js');
-const { latency } = await import('../../web/static/js/views/computer-status.js');
-const { vitalsBars } = await import('../../web/static/js/views/vitals.js');
+const { setLanguage } = await import('../../web/static/js/core/i18n.js');
+const { statusLine } = await import('../../web/static/js/pages/common.js');
+const { latency } = await import('../../web/static/js/ui/computer-status.js');
+const { vitalsBars } = await import('../../web/static/js/ui/vitals.js');
 await setLanguage('en');
 
 const GiB = 1024 ** 3;

@@ -218,7 +218,7 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
 .vitals.large .g-value { font-size: var(--fs-subtitle); }
 .vitals.large .g-track { height: 6px; }
 .g-sub { grid-area: sub; font-size: var(--fs-caption); }
-/* What AI clients did (workspace/ai/record.js): a call is one line on a wide page and a card on a narrow one, and opens
+/* What AI clients did (tools/ai/record.js): a call is one line on a wide page and a card on a narrow one, and opens
    in place to its details. */
 /* A heading that folds what follows it: the whole heading is the button, its arrow points down while open. */
 .heading-toggle { display: inline-flex; align-items: center; gap: var(--s1); min-height: var(--h-mini); padding: 0; border: 0;
@@ -273,7 +273,7 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
 /* Under the detail title, the full status can wrap. */
 .computer-status { display: flow-root; }
 .computer-status .status { display: block; }
-/* The state's box is the spinner's size whatever it holds (views/computer-status.js stateMark): nothing after it moves. */
+/* The state's box is the spinner's size whatever it holds (ui/computer-status.js stateMark): nothing after it moves. */
 .state-mark { display: inline-grid; place-items: center; flex: none; width: 14px; height: 14px; margin-right: var(--s2); vertical-align: -2px; }
 .state-mark > .link-spinner { display: grid; place-items: center; }
 .computer-status .status > :is(.presence, .lat) { margin-right: var(--s1); }
@@ -944,7 +944,7 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
 .app-bar-brand { padding: 0; border: 0; background: none; color: inherit; font-family: inherit; cursor: pointer; }
 .app-bar-slot { display: flex; align-items: center; gap: var(--s1); flex: 0 1 auto; min-width: 0; align-self: stretch; }
 .app-bar-slot:empty { display: none; }
-/* The workspace's parts stand in the slot as its own children (workspace/page.js barParts). */
+/* The workspace's parts stand in the slot as its own children (frames/workspace/page.js barParts). */
 .app-bar-parts { display: contents; }
 /* The terminals' tabs in the terminal tool, another tool's path and actions in that tool. */
 .app-bar-parts:not([data-tool="terminal"]) > :is(.tab-rail, #add, #tab-picker) { display: none; }
@@ -986,7 +986,7 @@ html[data-window="caption"] body { background: var(--frame); }
   overflow: auto; scrollbar-gutter: stable; border-radius: var(--r-box); background: var(--ground);
 }
 .tool-switch .dot { position: absolute; inset-block-start: calc(var(--s1) / 2); inset-inline-end: calc(var(--s1) / 2); width: 5px; height: 5px; }
-/* ---- The view frame (workspace/view-frame.js): where every tool shows. Its look is the terminals' tab view's and its
+/* ---- The view frame (frames/workspace/view-frame.js): where every tool shows. Its look is the terminals' tab view's and its
    card their pane's (shell.css), so a tool draws neither: it fills one card or lists its own. ---- */
 .view-frame { flex: 1; min-width: 0; min-height: 0; }
 .view-frame::after { z-index: 4; }
@@ -1031,7 +1031,7 @@ html[data-window="caption"] body { background: var(--frame); }
   background: none; color: var(--quiet); font: inherit; font-size: var(--fs-caption);
 }
 .display-tab[aria-selected="true"] { border-color: var(--line); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-card); }
-/* The link's mark: one size in every state (views/computer-status.js linkMark). */
+/* The link's mark: one size in every state (ui/computer-status.js linkMark). */
 .link-mark { display: inline-grid; place-items: center; flex: none; width: var(--s3); height: var(--s3); }
 .link-mark .spinner { width: var(--s3); height: var(--s3); }
 /* The controller's signal, small beside the words it goes with: in the bars, on the cards and in the lists. Its round
@@ -1045,7 +1045,7 @@ html[data-window="caption"] body { background: var(--frame); }
 .link-mark > * { grid-area: 1 / 1; }
 .link-mark:not([data-look="busy"]) > .link-spinner, .link-mark[data-look="busy"] > .signal { display: none; }
 .link-mark[data-look="warn"] .signal i.on { background: var(--warn); }
-/* Kept connected: the link's mark, in the accent, after the signal wherever it is shown (views/computer-status.js). */
+/* Kept connected: the link's mark, in the accent, after the signal wherever it is shown (ui/computer-status.js). */
 .kept-mark { display: inline-flex; flex: none; color: var(--accent); }
 .kept-mark > svg { width: var(--s3); height: var(--s3); }
 .kept-mark[hidden] { display: none; }
@@ -1057,7 +1057,7 @@ html[data-window="caption"] body { background: var(--frame); }
   .app-bar > #tab-picker { display: none; }
 }
 .connection-panel { inset-inline: auto var(--s2); }
-/* Where the workspace's one connection button stands in the bar in sight (workspace/page.js placeConnection). */
+/* Where the workspace's one connection button stands in the bar in sight (frames/workspace/page.js placeConnection). */
 .connection-slot { display: contents; }
 
 /* ---- The sidebar's rows: computers, and what a tool has on them ---- */
@@ -1255,7 +1255,7 @@ html:has(#group-sidebar:not(.sidebar-compact, [hidden])) .app-bar-slot :is(.app-
 .drives-table { container: drives / inline-size; }
 
 
-/* ---- The layer: a tool's view over the tool in use (workspace/layer.js) ---- */
+/* ---- The layer: a tool's view over the tool in use (frames/workspace/layer.js) ---- */
 .workspace-layer {
   position: absolute; z-index: 30; inset-inline-start: var(--layer-x); top: var(--layer-y); display: flex; flex-direction: column;
   width: var(--layer-width); height: var(--layer-height);

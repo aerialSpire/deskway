@@ -5,8 +5,8 @@ English · [简体中文](zh-Hans/protocol.md) · [繁體中文](zh-Hant/protoco
 This page is the readable companion to `proto/messages.json`, which defines every message, field
 and type, `proto/version.json`, which defines the current protocol version, and `proto/vectors.json`,
 which defines every signed or MACed string. The Go
-(`internal/proto`), Rust (`crates/wire`) and JS (`web/static/js/proto.js`,
-`web/static/js/host-key.js`) implementations are checked against them by contract tests
+(`internal/proto`), Rust (`crates/wire`) and JS (`web/static/js/core/proto.js`,
+`web/static/js/core/host-key.js`) implementations are checked against them by contract tests
 (`go test ./internal/proto`, `cargo test -p deskway-wire`, `node --test "tests/contract/*.test.mjs"`).
 
 ## Channels

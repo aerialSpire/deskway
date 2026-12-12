@@ -54,7 +54,7 @@ func (ca *LocalCA) GuideHandler(web fs.FS, httpsPort uint16) (http.Handler, erro
 		return nil, err
 	}
 	design := encodeDataURL(bytes.ReplaceAll(css, []byte(fontPath), []byte(font)), "text/css")
-	language, err := dataURL("js/language.js", "text/javascript")
+	language, err := dataURL("js/core/language.js", "text/javascript")
 	if err != nil {
 		return nil, err
 	}

@@ -1,28 +1,28 @@
 import { installAppFeel } from '/js/ui/app-feel.js';
-import { setLanguage } from '/js/i18n.js';
-import { CAPS, Control, PROTOCOL_VERSION } from '/js/proto.js';
+import { setLanguage } from '/js/core/i18n.js';
+import { CAPS, Control, PROTOCOL_VERSION } from '/js/core/proto.js';
 import { Connection } from '/js/session/connection.js';
-import { pageComputers, startComputers } from '/js/terminals/computers.js';
-import { observeDevices } from '/js/state.js';
-import { Clipboard } from '/js/views/session/clipboard.js';
-import { Desktop } from '/js/views/session/desktop.js';
+import { pageComputers, startComputers } from '/js/session/computers.js';
+import { observeDevices } from '/js/frames/app/state.js';
+import { Clipboard } from '/js/tools/desktop/clipboard.js';
+import { Desktop } from '/js/tools/desktop/desktop.js';
 import { FileManager } from '/js/session/file-manager.js';
 import { FileTransfers } from '/js/session/file-transfers.js';
-import { fileTransferView } from '/js/views/session/transfer-list.js';
-import { FilesView } from '/js/views/session/files-view.js';
-import { MousePad } from '/js/views/session/mouse-pad.js';
-import { Transfers } from '/js/views/session/transfer.js';
-import { Video } from '/js/views/session/video.js';
+import { fileTransferView } from '/js/ui/transfer-list.js';
+import { FilesView } from '/js/tools/files/files-view.js';
+import { MousePad } from '/js/tools/desktop/mouse-pad.js';
+import { Transfers } from '/js/ui/input/transfer.js';
+import { Video } from '/js/tools/desktop/video.js';
 import { WorkspaceChannel } from '/js/session/workspace-channel.js';
-import { liveDesktop, registerPage, state } from '/js/state.js';
-import { Keyboard } from '/js/views/session/keyboard.js';
-import { OnscreenKeyboard } from '/js/views/session/onscreen-keyboard.js';
-import { TerminalOffers } from '/js/views/session/terminal-offers.js';
+import { liveDesktop, registerPage, state } from '/js/frames/app/state.js';
+import { Keyboard } from '/js/ui/input/keyboard.js';
+import { OnscreenKeyboard } from '/js/ui/input/onscreen-keyboard.js';
+import { TerminalOffers } from '/js/tools/files/terminal-offers.js';
 import { noteCard } from '/js/ui/progress.js';
 import { FixtureTerminal } from './touch-terminal-double.mjs';
-import { socket } from '/js/net.js';
-import { renderList } from '/js/views/list.js';
-import { renderDetail } from '/js/views/detail.js';
+import { socket } from '/js/core/net.js';
+import { renderList } from '/js/pages/list.js';
+import { renderDetail } from '/js/pages/detail.js';
 import { deskReply, terminalListChange } from './connection-fakes.mjs';
 
 const params = new URLSearchParams(location.search);
@@ -578,7 +578,7 @@ window.fixture = {
   },
   async showAccount() {
     state.me = { display: 'Test account', user: 'test' };
-    (await import('/js/views/account.js')).renderAccount();
+    (await import('/js/pages/account.js')).renderAccount();
   },
   visualViewportHeight(height) {
     if (height === null) delete visualViewport.height;

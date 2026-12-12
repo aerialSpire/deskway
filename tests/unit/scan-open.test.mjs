@@ -42,10 +42,10 @@ globalThis.IntersectionObserver = globalThis.ResizeObserver = globalThis.Mutatio
 globalThis.location = new URL('https://desk.example:18492/page?filter=online#details');
 
 globalThis.history = { state: null };
-const { setLanguage } = await import('../../web/static/js/i18n.js');
-const { state } = await import('../../web/static/js/state.js');
-const { showLogin } = await import('../../web/static/js/views/login.js');
-const { renderList } = await import('../../web/static/js/views/list.js');
+const { setLanguage } = await import('../../web/static/js/core/i18n.js');
+const { state } = await import('../../web/static/js/frames/app/state.js');
+const { showLogin } = await import('../../web/static/js/pages/login.js');
+const { renderList } = await import('../../web/static/js/pages/list.js');
 
 const english = JSON.parse(readFileSync(new URL('../../web/static/i18n/en.json', import.meta.url), 'utf8'));
 

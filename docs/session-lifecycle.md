@@ -247,7 +247,7 @@ and the applicable notice.
 A browser or AI client may be running on one of the account's own computers. That computer is
 marked as such before anything connects, and connecting to it works exactly as for any other
 computer: the mark is a hint, never a rule. This is a separate module (`peer::here`,
-`internal/server/here.go`, `web/static/js/here.js`), and nothing else depends on its result.
+`internal/server/here.go`, `web/static/js/core/here.js`), and nothing else depends on its result.
 
 - **Where a controller runs.** On every socket, the controller sends `locate{where}`. A browser
   cannot see its own addresses, but WebRTC can name them: a peer connection configured with no
@@ -277,8 +277,8 @@ The reasons on the wire form a single list in `proto/messages.json`, used by bot
 control channel's `end`: `left`, `taken`, `ended`, `failed`, `gone`, `offline`, `auth`,
 `sync_pending`, `forbidden`, `permissions`, `no_desktop`, `no_terminal`, `locked`,
 `no_user_session`, `user_changed`, `view_only`, `denied`, `full`, `ai_off`, `idle`, `remote_off`.
-The workspace says them in the tool's place (`workspace/notice.js` and the desktop tool), with
-connection end messages in `views/offer-message.js`. The page also has its own reasons, which never travel on the wire:
+The workspace says them in the tool's place (`frames/workspace/notice.js` and the desktop tool), with
+connection end messages in `models/offer-message.js`. The page also has its own reasons, which never travel on the wire:
 missing sign-in keys, an unreachable server, an older Host, and failed answer verification
 (`forged`).
 

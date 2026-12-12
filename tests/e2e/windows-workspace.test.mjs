@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { keyboardOf, lit, q, issueAdminLink, redeemSetup, sleep, t, waitFor, clickLabel, startProgram, freshServer } from './harness.mjs';
 import { TerminalChannel } from '../../web/static/js/session/terminal-channel.js';
-import { Control, PaneMsg, TerminalMsg } from '../../web/static/js/proto.js';
+import { Control, PaneMsg, TerminalMsg } from '../../web/static/js/core/proto.js';
 
 const command = promisify(execFile);
 const user = 'workspace-trial';

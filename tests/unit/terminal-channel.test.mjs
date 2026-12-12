@@ -4,7 +4,7 @@ import { EventEmitter, once } from 'node:events';
 import { registerHooks } from 'node:module';
 import { gzipSync } from 'node:zlib';
 import { supportsReplayGzip, TerminalChannel } from '../../web/static/js/session/terminal-channel.js';
-import { TERMINAL_FRAME, TERMINAL_INPUT_WINDOW, TERMINAL_OUTPUT_WINDOW, TERMINAL_REPLAY_MAX } from '../../web/static/js/proto.js';
+import { TERMINAL_FRAME, TERMINAL_INPUT_WINDOW, TERMINAL_OUTPUT_WINDOW, TERMINAL_REPLAY_MAX } from '../../web/static/js/core/proto.js';
 
 function setup(target = null, { release = false, gzip = false, readyState = 'open' } = {}) {
   const sent = [], output = [], status = [];
@@ -118,7 +118,8 @@ test('the host bridge replays shown panes first and loads background panes one a
   globalThis.window = {};
   t.after(() => { delete globalThis.matchMedia; delete globalThis.window; });
   const bridgeUrl = new URL('../../host/src/ui/shell-bridge.js', import.meta.url);
-  const assets = new URL('../../web/static/', import.meta.url);
+  // The host serves its own copy of the web parts it uses (host/src/ui/web), as its window loads them.
+  const assets = new URL('../../host/src/ui/web/', import.meta.url);
   const hook = registerHooks({
     resolve(specifier, context, next) {
       return next(context.parentURL === bridgeUrl.href && specifier.startsWith('./js/')

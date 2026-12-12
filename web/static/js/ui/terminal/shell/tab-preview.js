@@ -1,4 +1,4 @@
-import { h } from '../../../dom.js';
+import { h } from '../../../core/dom.js';
 import { placeTip } from '../../tip.js';
 import { keyedViews, setText, syncChildren } from '../../dom-update.js';
 

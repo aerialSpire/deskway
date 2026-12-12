@@ -1,6 +1,6 @@
 {
   "notes": [
-    "The single definition of every Deskway message. Go (internal/proto), Rust (crates/wire) and JS (web/static/js/proto.js) are checked against it by contract tests. docs/protocol.md is the readable version.",
+    "The single definition of every Deskway message. Go (internal/proto), Rust (crates/wire) and JS (web/static/js/core/proto.js) are checked against it by contract tests. docs/protocol.md is the readable version.",
     "version.json defines the current protocol version. Every peer speaks exactly that version: there is no compatibility with another (docs/protocol.md, Versions and capabilities).",
     "Field types: string, integer, number, boolean, object, array (with items), map (object with arbitrary keys, with values), any, or the name of an entry in types. enum restricts a string.",
     "status: current = on the wire today (possibly with new fields, which carry their own status); new = introduced in the version named by since.",

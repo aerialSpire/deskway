@@ -1,6 +1,6 @@
 // The shared harness of the end-to-end tests: a headless browser driven over the Chrome
 // DevTools Protocol, pages of the client, the test host's tools, and the checks' results.
-// Tests read and drive the client through `window.__deskway` (web/static/js/test-api.js) and
+// Tests read and drive the client through `window.__deskway` (web/static/js/frames/app/test-api.js) and
 // its elements. Reports video metrics only; it never saves screen frames.
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
@@ -57,7 +57,7 @@ export async function freshServer(serverExe, url, stateFile) {
 export const LANGS = ['en', 'zh-Hans', 'zh-Hant'];
 
 // The catalogs of the web client and of the host, each language as the programs load it: over
-// English, which fills what it lacks (web/static/js/i18n.js, host/src/i18n.rs).
+// English, which fills what it lacks (web/static/js/core/i18n.js, host/src/i18n.rs).
 const readJson = (path) => JSON.parse(readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8'));
 const catalogs = (dir) => Object.fromEntries(LANGS.map((l) => [l, {
   ...readJson(`${dir}/en.json`), ...readJson(`${dir}/${l}.json`),
@@ -65,7 +65,7 @@ const catalogs = (dir) => Object.fromEntries(LANGS.map((l) => [l, {
 export const WEB_TEXTS = catalogs('web/static/i18n');
 export const HOST_TEXTS = catalogs('host/i18n');
 
-// The words for `key` in `lang` of `texts`, made the way web/static/js/i18n.js makes them: a
+// The words for `key` in `lang` of `texts`, made the way web/static/js/core/i18n.js makes them: a
 // numeric `params.n` picks the plural form, and `params` fill the {name} placeholders. A key no
 // catalog has is the test's mistake, so it throws.
 export function words(key, params, { lang = 'en', texts = WEB_TEXTS } = {}) {

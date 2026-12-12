@@ -2,7 +2,7 @@
 // answering on it; quick and slow transfers, dropping, cancelling, stalled transfers. (What
 // the shared clipboard does with the file channel is in clipboard.test.mjs.)
 import { sleep, fakeFileChannel, imageFile, lit, q } from './harness.mjs';
-import { PROTOCOL_VERSION } from '../../web/static/js/proto.js';
+import { PROTOCOL_VERSION } from '../../web/static/js/core/proto.js';
 
 export const area = {
   name: 'transfer',

@@ -23,7 +23,7 @@
 //   connection.epoch
 //
 // With a missing login key or a failed answer proof the page ends its attempt.
-import { Control, Signal, REASONS } from '../proto.js';
+import { Control, Signal, REASONS } from '../core/proto.js';
 import { TIMING } from './workspace-state.js';
 import { connections } from './connections.js';
 import { connectionMethod, connectionMethods, standardMethod } from './connection-methods.js';

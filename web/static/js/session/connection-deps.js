@@ -1,8 +1,8 @@
-import { proveOffer, checkAnswer, currentRoots } from '../controller-login.js';
+import { proveOffer, checkAnswer, currentRoots } from '../core/controller-login.js';
 import { connectionMethod, standardMethod } from './connection-methods.js';
-import { randomId, store } from '../env.js';
-import { updateID } from '../host-key.js';
-import { socket } from '../net.js';
+import { randomId, store } from '../core/env.js';
+import { updateID } from '../core/host-key.js';
+import { socket } from '../core/net.js';
 
 export function connectionDeps(desktop) {
   return {

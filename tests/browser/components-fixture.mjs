@@ -1,6 +1,6 @@
-import { browserAppearance } from '/js/appearance.js';
-import { h, svg } from '/js/dom.js';
-import { setLanguage, t } from '/js/i18n.js';
+import { browserAppearance } from '/js/core/appearance.js';
+import { h, svg } from '/js/core/dom.js';
+import { setLanguage, t } from '/js/core/i18n.js';
 import { installAppFeel } from '/js/ui/app-feel.js';
 import { ComposeBox } from '/js/ui/compose-box.js';
 import { ICONS, copyableCode, emptyState, iconButton, listRow, loading, notice, settingRow } from '/js/ui/controls.js';

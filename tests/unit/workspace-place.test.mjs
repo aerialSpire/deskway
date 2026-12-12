@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { firstPlace, movePlace, placeAt, restorePlace, scopeOf } from '../../web/static/js/workspace/place.js';
+import { firstPlace, movePlace, placeAt, restorePlace, scopeOf } from '../../web/static/js/models/place.js';
 
 const walk = (...moves) => moves.reduce(movePlace, firstPlace());
 

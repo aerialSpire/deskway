@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validate } from '../../web/static/js/proto.js';
+import { validate } from '../../web/static/js/core/proto.js';
 import * as input from '../../web/static/js/session/input-messages.js';
 
 

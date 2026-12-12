@@ -1,8 +1,8 @@
 // One terminal as the Shell shows it: an app icon followed by its summary lines. Sidebar rows,
 // the compact rail's hover card, tab previews, the zoom dock and the drag card all use these views,
 // so a terminal reads the same wherever it appears.
-import { h, svg } from '../../../dom.js';
-import { agoText, t } from '../../../i18n.js';
+import { h, svg } from '../../../core/dom.js';
+import { agoText, t } from '../../../core/i18n.js';
 import { placeTip } from '../../tip.js';
 import { setAttr, setText, syncChildren } from '../../dom-update.js';
 import { groupMark, terminalProgress, terminalProgressMark, terminalRowDetails, terminalStatus, terminalStatuses } from '../terminal-groups.js';

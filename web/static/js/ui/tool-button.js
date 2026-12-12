@@ -2,7 +2,7 @@
 // small mark, like a count. The name is also what ⋯ calls it when the bar has no room.
 //
 // Public surface: toolButton({ icon, label, ... }, ...marks), nameTool(button, label, tip).
-import { h, svg } from '../dom.js';
+import { h, svg } from '../core/dom.js';
 
 export function toolButton({ icon, label, tip, ...attrs }, ...marks) {
   const button = h('button', { type: 'button', 'data-keyboard-focus': true, ...attrs,

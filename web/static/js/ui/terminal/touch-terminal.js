@@ -1,10 +1,10 @@
-import { h } from '../../dom.js';
-import { CONTROLLER_MAC, store } from '../../env.js';
-import { t } from '../../i18n.js';
+import { h } from '../../core/dom.js';
+import { CONTROLLER_MAC, store } from '../../core/env.js';
+import { t } from '../../core/i18n.js';
 import { DEFAULT_SCROLLBACK } from './terminal-scrollback.js';
 import { DEFAULT_TEXT_SIZE, MAX_TEXT_SIZE, MIN_TEXT_SIZE, textSize } from './terminal-text-size.js';
 import { stepper } from '../stepper.js';
-import { MODIFIERS, eventModifiers, isModifier, modsOfCodes } from '../../key-modifiers.js';
+import { MODIFIERS, eventModifiers, isModifier, modsOfCodes } from '../../core/key-modifiers.js';
 import { terminalKey, terminalNativeKey } from './terminal-keys.js';
 import { TerminalInteraction } from './terminal-interaction.js';
 import { TerminalSelection } from './terminal-selection.js';

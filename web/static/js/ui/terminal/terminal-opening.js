@@ -1,5 +1,5 @@
-import { h } from '../../dom.js';
-import { fmtSize, t } from '../../i18n.js';
+import { h } from '../../core/dom.js';
+import { fmtSize, t } from '../../core/i18n.js';
 import { spinner } from '../controls.js';
 import { noteButton, noteCard } from '../progress.js';
 

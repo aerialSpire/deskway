@@ -1,4 +1,4 @@
-import { CAPS, CHANNEL, Control, MIN_VERSION, PROTOCOL_VERSION, validate } from '../proto.js';
+import { CAPS, CHANNEL, Control, MIN_VERSION, PROTOCOL_VERSION, validate } from '../core/proto.js';
 import { supportsReplayGzip } from './terminal-channel.js';
 import { applyTerminalList } from './terminal-list.js';
 

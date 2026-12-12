@@ -1,7 +1,7 @@
-import { byId as $, h, svg } from '../../../dom.js';
+import { byId as $, h, svg } from '../../../core/dom.js';
 import { ICONS } from '../../controls.js';
-import { reducedMotion } from '../../../env.js';
-import { t } from '../../../i18n.js';
+import { reducedMotion } from '../../../core/env.js';
+import { t } from '../../../core/i18n.js';
 import { setAttr, syncChildren } from '../../dom-update.js';
 import { scrollSideways } from '../../scroll-sideways.js';
 import { dropdown } from '../../menu.js';

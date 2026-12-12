@@ -1,6 +1,6 @@
-import { h, svg } from '../../../dom.js';
+import { h, svg } from '../../../core/dom.js';
 import { computerIcon, ICONS } from '../../controls.js';
-import { t } from '../../../i18n.js';
+import { t } from '../../../core/i18n.js';
 import { groupSections } from '../terminal-groups.js';
 import { barBack, pageBar } from '../../page-bar.js';
 import { dropdown } from '../../menu.js';

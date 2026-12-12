@@ -1,11 +1,11 @@
-// Contract test: web/static/js/proto.js against the shared message and version definitions.
+// Contract test: web/static/js/core/proto.js against the shared message and version definitions.
 // Run: node --test tests/contract/proto.test.mjs (no dependencies).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import * as proto from '../../web/static/js/proto.js';
+import * as proto from '../../web/static/js/core/proto.js';
 
 const def = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../proto/messages.json', import.meta.url)), 'utf8'));
 // The channels the browser speaks; signaling.host and ipc are the host's and the server's.

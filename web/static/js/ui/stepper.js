@@ -1,4 +1,4 @@
-import { h, svg } from '../dom.js';
+import { h, svg } from '../core/dom.js';
 
 const icon = (path) => svg(`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="${path}"/></svg>`);
 

@@ -1,8 +1,8 @@
 // The input messages and the decisions behind them, pure (no page state), so they are tested
 // on their own (tests/unit/input.test.mjs) against proto/messages.json.
-import { Control, Move } from '../proto.js';
+import { Control, Move } from '../core/proto.js';
 
-import { eventModifiers, isModifier, modifierOn, modsOfCodes } from '../key-modifiers.js';
+import { eventModifiers, isModifier, modifierOn, modsOfCodes } from '../core/key-modifiers.js';
 
 // `sync` from an event's modifier state (KeyboardEvent, PointerEvent: getModifierState), with
 // the modifiers this page holds down itself (the on-screen keyboard) added: those are down there

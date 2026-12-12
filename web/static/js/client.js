@@ -1,5 +1,5 @@
-import { activeClient, activateClient, assetPath, assetVersion, clientCache, isComplete, markComplete } from './client-cache.js';
-import { pickLanguage } from './language.js';
+import { activeClient, activateClient, assetPath, assetVersion, clientCache, isComplete, markComplete } from './core/client-cache.js';
+import { pickLanguage } from './core/language.js';
 import { preparePage } from './page-head.js';
 
 const version = assetVersion(new URL(import.meta.url));

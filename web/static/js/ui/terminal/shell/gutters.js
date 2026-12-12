@@ -1,7 +1,7 @@
 // The side gutters beside a terminal's text, painted with the background of each row's first and
 // last cell so full-width backgrounds reach the pane edge. This reads the DOM renderer's row
 // element and palette classes; it does nothing with a renderer that has no `.xterm-rows`.
-import { h } from '../../../dom.js';
+import { h } from '../../../core/dom.js';
 
 function terminalGutterColor(slot, cell) {
   const inverse = cell?.isInverse();

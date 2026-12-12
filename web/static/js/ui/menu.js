@@ -1,7 +1,7 @@
 // Menus: one layout for every item (its icon in a column every item of the menu keeps, its words, what it says on
 // the right, its check last) and no menu inside a menu. A few related choices are a labelled group in place
 // (`heading`); many choices open a choice dialog from one item (choice-dialog.js).
-import { h, svg, visibleArea } from '../dom.js';
+import { h, svg, visibleArea } from '../core/dom.js';
 import { ICONS } from './controls.js';
 import { moveChild } from './dom-update.js';
 

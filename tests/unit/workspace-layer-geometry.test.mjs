@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dragged, filled, kept, MIN, placed } from '../../web/static/js/workspace/layer-geometry.js';
+import { dragged, filled, kept, MIN, placed } from '../../web/static/js/models/layer-geometry.js';
 
 const area = { width: 1200, height: 800 };
 const start = { x: 200, y: 100, width: 600, height: 400 };

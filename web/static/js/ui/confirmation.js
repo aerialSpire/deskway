@@ -1,5 +1,5 @@
-import { h, svg } from '../dom.js';
-import { t } from '../i18n.js';
+import { h, svg } from '../core/dom.js';
+import { t } from '../core/i18n.js';
 import { ICONS } from './controls.js';
 import { activeDialog, isTypingPlace } from './focus.js';
 

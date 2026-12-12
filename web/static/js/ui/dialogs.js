@@ -1,8 +1,8 @@
 // Dialogs: one at a time, in the dialog layer over the page (or over the session in full
 // screen). When one closes, whatever waits for the layer (an approval) gets its turn.
-import { h } from '../dom.js';
-import { reducedMotion } from '../env.js';
-import { t } from '../i18n.js';
+import { h } from '../core/dom.js';
+import { reducedMotion } from '../core/env.js';
+import { t } from '../core/i18n.js';
 import { dialogClose, dialogKeys } from './confirmation.js';
 import { isTextField, isTypingPlace } from './focus.js';
 

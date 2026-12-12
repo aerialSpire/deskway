@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { crumbs, decodeName, displayName, entryActions, permissions, typedLocation } from '../../web/static/js/views/session/file-listing.js';
+import { crumbs, decodeName, displayName, entryActions, permissions, typedLocation } from '../../web/static/js/models/file-listing.js';
 
 const key = (name) => Buffer.from(name).toString('base64url');
 
@@ -9,8 +9,8 @@ globalThis.document = {
   createElement: () => ({ append() {}, addEventListener() {}, setAttribute() {} }),
 };
 globalThis.matchMedia = () => ({ matches: false });
-const { FilesView } = await import('../../web/static/js/views/session/files-view.js');
-const { FileEditor } = await import('../../web/static/js/views/session/file-editor.js');
+const { FilesView } = await import('../../web/static/js/tools/files/files-view.js');
+const { FileEditor } = await import('../../web/static/js/tools/files/file-editor.js');
 
 function filesView() {
   const entries = [];

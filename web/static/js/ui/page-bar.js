@@ -1,5 +1,5 @@
-import { h, svg } from '../dom.js';
-import { t } from '../i18n.js';
+import { h, svg } from '../core/dom.js';
+import { t } from '../core/i18n.js';
 import { ICONS } from './controls.js';
 
 // The way back beside a title: its mark stands on the content's left edge, the room to press around it is unseen.

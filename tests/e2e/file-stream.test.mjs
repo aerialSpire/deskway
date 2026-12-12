@@ -59,7 +59,7 @@ export const area = {
     for (let i = 0; i < size; ++i) expected[i] = (i * 31 + (i >>> 16)) & 255;
     const digest = createHash('sha256').update(expected).digest('hex');
     await page.eval(`(async () => {
-      const { fileTransferView } = await import(${clientModule('views/session/transfer-list.js')});
+      const { fileTransferView } = await import(${clientModule('ui/transfer-list.js')});
       const { FILE_TRANSFER_HEADER: header, FILE_TRANSFER_FRAME: frame, FILE_TRANSFER_WINDOW: windowBytes } =
         await import(${clientModule('proto.js')});
       Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true });
@@ -166,7 +166,7 @@ export const area = {
         rows: [{ entry, stamp: 'file', preview: 'text' }], volume: { label: 'C:', free: 123, total: 456 } }),
     };
     await page.eval(`(async () => {
-      const { FilesView } = await import(${clientModule('views/session/files-view.js')});
+      const { FilesView } = await import(${clientModule('tools/files/files-view.js')});
       const replies = ${lit(replies)};
       class Channel extends EventTarget {
         constructor(label) { super(); this.label = label; this.readyState = 'open'; }

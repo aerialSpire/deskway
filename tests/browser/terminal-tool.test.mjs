@@ -644,10 +644,10 @@ test('installed portrait headers drag within the Windows and Mac title bar areas
     }
     await checkHeader(home);
     // Another tool's bar in portrait is a title bar too.
-    await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: 'files' }))`);
+    await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: 'files' }))`);
     await page.until(visible('.workspace-portrait-bar'), 'the files bar');
     await checkHeader('.workspace-portrait-bar');
-    await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: 'terminal' }))`);
+    await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: 'terminal' }))`);
     await page.until(visible('.terminal-portrait-row .list-row'), 'portrait home rows');
     assert.equal(await page.clickText('.terminal-portrait-row .list-row', 'Build'), true);
     await page.until(visible(terminal), 'terminal title');
@@ -671,7 +671,7 @@ test('the home page keeps its tools menu open while it redraws', { timeout: 3000
   await loadControllerWindows();
   await activate(page, '[data-page=list] .tool-menu');
   await page.until(visible('.tool-menu-list:not([hidden])'), 'the tools menu');
-  await page.eval(`import('/js/state.js').then(({ render }) => { render(); render(); })`);
+  await page.eval(`import('/js/frames/app/state.js').then(({ render }) => { render(); render(); })`);
   await new Promise((resolve) => setTimeout(resolve, 300));
   assert.equal(await page.eval(visible('.tool-menu-list:not([hidden])')), true, 'still open after the redraws');
   // On the home page the menu has the four tools and the settings: the layout is the workspace's own.
@@ -844,10 +844,10 @@ test('installed mobile apps open the tool and computers in one window', { timeou
       await loadControllerWindows();
       await page.eval(`(async () => {
         localStorage.setItem('deskway.windows', '1');
-        const { openWindow } = await import('/js/windows.js');
-        const { setView, state } = await import('/js/state.js');
+        const { openWindow } = await import('/js/frames/app/windows.js');
+        const { setView, state } = await import('/js/frames/app/state.js');
         if (openWindow(state.devices[0])) throw new Error('the window preference took effect');
-        await (await import('/js/workspace/open.js')).openSettings();
+        await (await import('/js/frames/workspace/open.js')).openSettings();
       })()`);
       await page.until(`!!document.querySelector('#settings[open]')`, 'the settings page');
       assert.equal(await page.eval(`!!document.querySelector('${windowSetting}')`), false, 'an installed phone app offers no windows');
@@ -925,7 +925,7 @@ test('installed mobile apps open the tool and computers in one window', { timeou
   await page.until(`performance.timeOrigin > ${lit(opened)} && ${desktop}`, 'the desktop tool after reload');
   await back();
   await page.until(visible(list), 'Back leaves the workspace for My computers');
-  await page.eval("import('/js/views/login.js').then(({ signOut }) => signOut())");
+  await page.eval("import('/js/pages/login.js').then(({ signOut }) => signOut())");
   await page.until(visible('.login'), 'sign-out shows the login form');
   assert.deepEqual(page.errors, []);
 });
@@ -941,9 +941,9 @@ test('desktop installed apps still open separate windows', { timeout: 30000 }, a
   }` });
   await loadControllerWindows();
   await page.eval(`(async () => {
-    const { setView, state } = await import('/js/state.js');
-    const { openWindow } = await import('/js/windows.js');
-    await (await import('/js/workspace/open.js')).openSettings();
+    const { setView, state } = await import('/js/frames/app/state.js');
+    const { openWindow } = await import('/js/frames/app/windows.js');
+    await (await import('/js/frames/workspace/open.js')).openSettings();
     document.querySelector('#setting-windows-label').parentElement.querySelector('[role=switch]').click();
     if (!openWindow(state.devices[0])) throw new Error('the window preference was ignored');
   })()`);
@@ -968,7 +968,7 @@ test('files dropped on a place in the Files sidebar go into it and the open fold
   await page.metrics(1280, 800);
   await loadTerminalTool();
   await page.until(visible('.pane .xterm'), 'terminal');
-  await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first' }))`);
+  await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first' }))`);
   await page.until('document.querySelector("[data-tool-area=files] .files-list")?.textContent.includes("README.md")', 'the folder');
   const home = `[...document.querySelectorAll('#group-sidebar .side-row[data-item]')].find((row) => row.textContent.includes('Home'))`;
   await page.until(`!!(${home})`, 'Home under the computer');
@@ -989,7 +989,7 @@ test('Files lists every computer\'s drives with their kind, file system and spac
   await page.metrics(1280, 800);
   await loadTerminalTool();
   await page.until(visible('.pane .xterm'), 'terminal');
-  await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: 'files' }))`);
+  await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: 'files' }))`);
   const rows = `[...document.querySelectorAll('.drives-table .drive-row')].map((row) => [...row.children].map((cell) => cell.textContent.trim()))`;
   assert.equal(await pressSidebar(page, 'All computers'), true);
   await page.until(`${rows}.length === 3`, 'the drives of both computers');
@@ -1075,7 +1075,7 @@ test('a terminal link opens where it belongs, or asks; on the computer its deskt
   await page.metrics(1280, 800);
   await loadTerminalTool();
   const result = await page.eval(`(async () => {
-    const { terminalLinks } = await import('/js/terminals/links.js');
+    const { terminalLinks } = await import('/js/tools/terminal/links.js');
     const sent = [], shown = [], opened = [], listeners = new Set();
     window.open = (url) => { opened.push(url); };
     const link = { device: { id: 'pc', name: 'Workstation' }, on: (event, fn) => { listeners.add(fn); return () => listeners.delete(fn); },
@@ -1104,7 +1104,7 @@ test('Open on computer shows the computer\'s desktop in the layer, and Go to tak
   await page.metrics(1280, 800);
   await loadTerminalTool();
   await page.until(visible('.pane .xterm'), 'terminal');
-  await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first' }))`);
+  await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first' }))`);
   const readme = `[...document.querySelectorAll('[data-tool-area=files] .files-row')].find((row) => row.textContent.includes('README.md'))`;
   await page.until(`!!(${readme})`, 'the folder');
   await page.eval(`(${readme}).querySelector('button[aria-label^="Actions"], .more')?.click()`);
@@ -1128,7 +1128,7 @@ test('Files opens a terminal in a folder and puts a path into the terminal in si
   await page.metrics(1280, 800);
   await loadTerminalTool();
   await page.until(visible('.pane .xterm'), 'terminal');
-  await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first' }))`);
+  await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first' }))`);
   const readme = `[...document.querySelectorAll('[data-tool-area=files] .files-row')].find((row) => row.textContent.includes('README.md'))`;
   await page.until(`!!(${readme})`, 'the folder');
   // A file's path goes into the terminal in sight on that computer, quoted as the shell takes it.
@@ -1163,7 +1163,7 @@ test('a finished upload card offers Show in Files where it can be shown', { time
   const { page, loadTerminalTool } = await launch(t);
   await loadTerminalTool();
   const cards = await page.eval(`(async () => {
-    const { TransferList } = await import('/js/views/session/transfer-list.js');
+    const { TransferList } = await import('/js/ui/transfer-list.js');
     const shown = [];
     const job = { phase: 'ended', size: 5, request: { direction: 'upload', name: 'notes.txt', path: ['cHJvamVjdHM'] } };
     const card = (reveal) => new TransferList(null, { dismiss() {} }, reveal).card(job);
@@ -1180,9 +1180,9 @@ test('the desktop sends a screenshot to the terminal in sight on that computer',
   await page.metrics(1280, 800);
   await loadTerminalTool();
   await page.until(visible('.pane .xterm'), 'terminal');
-  await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'desktop', computer: 'first' }))`);
-  await page.until(`import('/js/state.js').then(({ liveDesktop }) => !!liveDesktop())`, 'the desktop');
-  await page.eval(`import('/js/state.js').then(({ liveDesktop }) => { liveDesktop().video.snapshot = async () => new Blob(['picture'], { type: 'image/png' }); })`);
+  await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'desktop', computer: 'first' }))`);
+  await page.until(`import('/js/frames/app/state.js').then(({ liveDesktop }) => !!liveDesktop())`, 'the desktop');
+  await page.eval(`import('/js/frames/app/state.js').then(({ liveDesktop }) => { liveDesktop().video.snapshot = async () => new Blob(['picture'], { type: 'image/png' }); })`);
   await page.eval(`document.querySelector('.terminal-tool .tool-more button, .terminal-tool .tool-more').click()`);
   await page.until(visible('.menu:not([hidden]) .menu-item'), 'the ⋯ menu');
   assert.equal(await page.clickText('.menu:not([hidden]) .menu-item', 'Send a screenshot to Build', { exact: true }), true);
@@ -1195,7 +1195,7 @@ test('files dropped on a desktop go to the computer\'s Downloads through the Fil
   await page.metrics(1280, 800);
   await loadTerminalTool();
   await page.until(visible('.pane .xterm'), 'terminal');
-  await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'desktop', computer: 'first' }))`);
+  await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'desktop', computer: 'first' }))`);
   await page.until(visible('[data-tool-area=desktop] .desktop-surface'), 'the desktop');
   await page.eval(`(() => {
     const dt = new DataTransfer();
@@ -1212,7 +1212,7 @@ test('paths the computer finds in a terminal become links to their preview or fo
   const { page, loadTerminalTool } = await launch(t);
   await loadTerminalTool();
   const result = await page.eval(`(async () => {
-    const { installPathLinks } = await import('/js/terminals/path-links.js');
+    const { installPathLinks } = await import('/js/tools/terminal/path-links.js');
     // A terminal of one line: "see ./build/app.log and ~/missing.txt or plain words".
     const line = 'see ./build/app.log and ~/missing.txt or plain words';
     const cell = (ch) => ({ getWidth: () => 1, getChars: () => ch });
@@ -1265,7 +1265,7 @@ test('a locked computer asks for its password over its files, as over its termin
   await page.metrics(1280, 800);
   await loadTerminalTool();
   await page.until(visible('.pane .xterm'), 'terminal');
-  await page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'second' }))`);
+  await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'second' }))`);
   await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'files'`, 'Files on build-box');
   await page.eval('controllerShell.lock("second")');
   const card = '[data-tool-area=files] > .workspace-access:not([hidden])';
@@ -1283,7 +1283,7 @@ test('portrait tools keep search and filter at the lower right, the filter choos
   await page.metrics(390, 780, true, 1);
   await loadTerminalTool('en', { portrait: true });
   await page.until(`!!window.controllerShell`, 'workspace');
-  const openAt = (move) => page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace(${lit(move)}))`);
+  const openAt = (move) => page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace(${lit(move)}))`);
   const controls = '.workspace-portrait-controls';
   const state = () => page.eval(`JSON.stringify({ shown: !!document.querySelector('${controls}').getClientRects().length,
     search: !!document.querySelector('${controls} [aria-label=Search]')?.getClientRects().length })`).then(JSON.parse);
@@ -1323,7 +1323,7 @@ test('the AI record opens and folds by its heading, folded again on every visit'
   const { page, loadTerminalTool } = await launch(t);
   await loadTerminalTool('en');
   await page.until(`!!window.controllerShell`, 'workspace');
-  const openTool = (tool) => page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: '${tool}' }))`);
+  const openTool = (tool) => page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: '${tool}' }))`);
   const record = '[data-tool-area=ai] [data-section=record]';
   const state = () => page.eval(`[document.querySelector('${record} .heading-toggle').getAttribute('aria-expanded'), document.querySelector('${record} .audit-body').hidden].join()`);
   await openTool('ai');
@@ -1342,10 +1342,10 @@ test('the AI record opens and folds by its heading, folded again on every visit'
 });
 
 // Every tool shows in the one view frame, in its one card or its set of cards; the frame and cards follow the layout,
-// never the tool (workspace/view-frame.js). A tool that draws its own frame, or shows outside the two, fails here.
+// never the tool (frames/workspace/view-frame.js). A tool that draws its own frame, or shows outside the two, fails here.
 test('every tool shows in the view frame: carved only when installed, cards in landscape, full screen in portrait', { timeout: 120000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
-  const openAt = (move) => page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace(${lit(move)}))`);
+  const openAt = (move) => page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace(${lit(move)}))`);
   const views = [
     ['files', { type: 'open', tool: 'files', computer: 'first' }, 'single'], ['files', { type: 'all' }, 'single'],
     ['desktop', { type: 'open', tool: 'desktop', computer: 'first' }, 'single'], ['desktop', { type: 'all' }, 'set'],

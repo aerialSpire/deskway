@@ -1,7 +1,7 @@
 import { fitTerminal, mountTerminal, terminalRenderer } from '../terminal-emulator.js';
-import { h, svg } from '../../../dom.js';
+import { h, svg } from '../../../core/dom.js';
 import { ICONS } from '../../controls.js';
-import { t } from '../../../i18n.js';
+import { t } from '../../../core/i18n.js';
 import { terminalFont } from '../terminal-font.js';
 import { terminalKeyOverride } from '../terminal-keys.js';
 import { TerminalOpening } from '../terminal-opening.js';

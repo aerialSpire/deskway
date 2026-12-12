@@ -1,4 +1,4 @@
-import { h } from '../dom.js';
+import { h } from '../core/dom.js';
 import { notice } from './controls.js';
 
 export function versionNote(text, { action, label, warning = false } = {}) {

@@ -1,10 +1,10 @@
-// The shared clipboard in the browser (web/static/js/views/session/clipboard.js and clipboard-ui.js),
+// The shared clipboard in the browser (web/static/js/tools/desktop/clipboard.js and clipboard-ui.js),
 // through the test API: messages as if from the computer, what the page sends recorded, a
 // simulated computer on the file channel, and this device's clipboard stubbed (it is never
 // touched). The protocol
 // against the real host and its real clipboard is the opt-in area `clipboard-host`.
 import { sleep, clipboardStub, fakeFileChannel, imageFile, lit, q, returnToPage } from './harness.mjs';
-import { PROTOCOL_VERSION } from '../../web/static/js/proto.js';
+import { PROTOCOL_VERSION } from '../../web/static/js/core/proto.js';
 
 export const area = {
   name: 'clipboard',

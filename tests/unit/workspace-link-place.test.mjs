@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { linkPlace } from '../../web/static/js/workspace/link-place.js';
+import { linkPlace } from '../../web/static/js/models/link-place.js';
 
 test('a terminal link opens on the computer when only it reaches the address, else on this device', () => {
   for (const [url, place] of [

@@ -1,6 +1,6 @@
 // Terminal framing and credit for the browser and host window. The transport supplies an
 // ordered channel with string and ArrayBuffer messages. The renderer acknowledges each write.
-import { TerminalMsg as Msg, TERMINAL_FRAME, TERMINAL_INPUT_WINDOW, TERMINAL_OUTPUT_WINDOW, TERMINAL_REPLAY_MAX, validate } from '../proto.js';
+import { TerminalMsg as Msg, TERMINAL_FRAME, TERMINAL_INPUT_WINDOW, TERMINAL_OUTPUT_WINDOW, TERMINAL_REPLAY_MAX, validate } from '../core/proto.js';
 import { Credit } from './credit.js';
 
 const SLOW_INPUT_AFTER = 500;
