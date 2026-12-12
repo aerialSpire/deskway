@@ -780,3 +780,24 @@ test('the account layout choice returns keyboard focus to its trigger', async t 
     if (layout === 'portrait') await clickSteady(page, `document.querySelector('${focus}')`);
   }
 });
+
+test('the mounted desktop and text input follow the app language', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1480, 844);
+  await loadTerminalTool();
+  const press = selector => clickSteady(page, `document.querySelector('${selector}')`);
+  await page.eval("import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'open', tool: 'desktop', computer: 'first' }))");
+  await page.until(visible('.session .stage'), 'desktop');
+  await page.eval("window.screenView = document.querySelector('.session .stage').closest('.session')");
+  for (const lang of ['zh-Hans', 'en']) {
+    await press('.app-bar-language');
+    await press('.menu:popover-open [lang=' + lang + ']');
+    await page.until(`document.documentElement.lang === '${lang}'`, lang);
+    await capture(page, 'mounted-desktop-' + lang);
+    assert.ok(await page.eval(`import('/js/core/i18n.js').then(({ t }) =>
+      screenView.isConnected && screenView.ariaLabel === t('terminal.desktop') &&
+      screenView.querySelector('.stage').ariaLabel === t('session.screen') &&
+      screenView.querySelector('.text-box').ariaLabel === t('session.textBox'))`), 'mounted desktop and text input');
+  }
+  assert.deepEqual(page.errors, []);
+});

@@ -25,7 +25,7 @@ export class RemoteDesktop {
     this.buttonsDown = new Set();
     this.stack = h('div', { class: 'stack' });
     this.desktopStage = h('div', { class: 'desktop-surface' });
-    this.stage = h('div', { class: 'stage', tabindex: '0', 'data-typing-target': true, 'aria-label': t('session.screen') }, this.desktopStage, this.stack);
+    this.stage = h('div', { class: 'stage', tabindex: '0', 'data-typing-target': true, 'aria-label': t('session.screen'), 'data-i18n-attr': 'aria-label=session.screen' }, this.desktopStage, this.stack);
     this.toolbar = new DesktopBar({ root, screen: () => this.el, stage: this.stage, changed, moveOut, shot, end, layered });
     this.osk = new OnscreenKeyboard({ stage: this.stage, stack: this.stack, root: () => this.el, deviceId: this.device.id,
       mac: () => this.device.os === 'macos', keyboard: () => this.keyboard, content: () => this.desktop, blocked: () => this.blocked,
@@ -35,7 +35,7 @@ export class RemoteDesktop {
       hardware: () => this.osk.noteHardwareKeyboard(), blocked: () => this.blocked, releaseAll: () => this.releaseAll(),
       full: () => this.toolbar.isFull, enabled: () => this.shown });
     this.toolbar.use({ displays: this.displays, buttons: this.desktop.buttons, picture: this.desktop.picture });
-    this.el = h('section', { class: 'session', 'data-view': 'desktop', 'aria-label': t('terminal.desktop') }, this.stage, this.toolbar.strip, this.toolbar.panels);
+    this.el = h('section', { class: 'session', 'data-view': 'desktop', 'aria-label': t('terminal.desktop'), 'data-i18n-attr': 'aria-label=terminal.desktop' }, this.stage, this.toolbar.strip, this.toolbar.panels);
     area.append(this.el);
     this.keyboard.bind();
     this.desktop.bind();
