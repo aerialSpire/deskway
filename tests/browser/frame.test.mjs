@@ -14,6 +14,36 @@ const openPage = (page, module, render, setup = '') => page.eval(`(async () => {
 const workspace = (page, move) => page.eval(`import('/js/frames/workspace/open.js').then(({ openWorkspace }) => openWorkspace(${lit(move)}))`);
 const settle = () => new Promise((resolve) => setTimeout(resolve, 400));
 
+test('Back from a portrait desktop returns to the computer that opened it', { timeout: 90000 }, async (t) => {
+  const { page, loadControllerWindows } = await launch(t);
+  await page.metrics(390, 844, true, 1);
+  for (const overlay of [false, true]) for (const theme of ['light', 'dark']) {
+    const clear = await emulateTitleBar(page, { overlay });
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    await loadControllerWindows();
+    if (overlay) await insets(page, { x: 0, right: 138, height: 40 });
+    const press = async selector => {
+      await page.until(`!!document.querySelector(${lit(selector)})?.getClientRects().length`, selector);
+      await settle();
+      await tap(page, await centre(page, selector));
+    };
+    await press('.card .card-open');
+    const preview = '[data-page=detail] :is(button.preview, .display-tile)';
+    for (const back of ['bar', 'history']) {
+      await press(preview);
+      const leaf = '.terminal-tool[data-tool=desktop][data-leaf] .workspace-portrait-bar .title-back';
+      await page.until(`!!document.querySelector(${lit(leaf)})?.getClientRects().length`, 'portrait desktop');
+      await page.eval("import('/js/session/computers.js').then(({ pageComputers }) => pageComputers.notify())");
+      await capture(page, ['leaf', overlay ? 'caption' : 'page', theme, back].join('-'));
+      if (back === 'bar') await press(leaf);
+      else await page.eval('history.back()');
+      await page.until(visible(preview), 'back to the computer');
+      assert.equal(await page.eval("document.querySelector('[data-page=detail] .title-text').textContent"), 'Workstation');
+    }
+    await clear();
+  }
+});
+
 test('phone drags keep the bar and title in sight', { timeout: 120000 }, async (t) => {
   const { page, loadControllerWindows } = await launch(t);
   await page.metrics(390, 620, true, 1);

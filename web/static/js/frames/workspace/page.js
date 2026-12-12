@@ -475,7 +475,8 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
 
   // Every move goes through here: the place changes, is kept, and the page follows it.
   function go(next) {
-    if (next?.type !== 'at') entry = undefined;
+    // Link and inventory refreshes do not add a navigation step.
+    if (next?.type !== 'at' && next?.type !== 'computers') entry = undefined;
     const before = place;
     place = movePlace(place, next);
     if (place !== before) {
