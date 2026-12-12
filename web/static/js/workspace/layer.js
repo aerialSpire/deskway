@@ -17,7 +17,7 @@ import { setText } from '../ui/dom-update.js';
 import { barBack } from '../ui/page-bar.js';
 import { dragDivider } from '../ui/split-divider.js';
 import { belowBars } from './below-bars.js';
-import { toolName } from './lead.js';
+import { toolName } from './tools.js';
 import { dragged, filled, kept, placed } from './layer-geometry.js';
 
 const EDGES = ['n', 'e', 's', 'w', 'ne', 'nw', 'se', 'sw'];
@@ -29,7 +29,7 @@ const OWN = '.menu, .dialog, [popover], .tip-card, .text-tip';
 export function workspaceLayer({ root, signal, changed }) {
   const icon = h('span', { class: 'layer-icon', 'aria-hidden': 'true' });
   const name = h('bdi', { class: 'layer-name' }), place = h('small', { class: 'layer-place' });
-  const goTo = iconButton(ICONS.forward, { size: 'compact', class: 'layer-go', 'data-keyboard-focus': true, onclick: () => go() });
+  const goTo = iconButton(ICONS.goTo, { size: 'compact', class: 'layer-go', 'data-keyboard-focus': true, onclick: () => go() });
   const close = iconButton(ICONS.close, { size: 'compact', 'data-keyboard-focus': true, onclick: () => shut() });
   const back = barBack(() => shut(), { class: 'title-back layer-back' });
   const title = h('span', { class: 'layer-title' }, name, place);

@@ -10,7 +10,9 @@ for (const theme of ['light', 'dark']) {
     const link = 'fixture.launchLink';
     const lost = async () => {
       await page.eval(`${link}.connection.setState('recovering')`);
-      await page.until(`document.querySelector('.connection-status').textContent.includes(${lit(words('route.reconnecting'))})`, 'reconnecting in the bar');
+      // The bar's mark turns, at its one size, and names the state.
+      await page.until(`document.querySelector('.connection-status').getAttribute('aria-label') === ${lit(words('route.reconnecting'))}
+        && document.querySelector('.connection-status .link-mark').dataset.look === 'busy'`, 'reconnecting in the bar');
       assert.equal(await page.eval("!!document.querySelector('.pane .terminal-opening')"), false);
     };
     const recover = () => page.eval(`${link}.connection.setState('active')`);
@@ -27,7 +29,11 @@ for (const theme of ['light', 'dark']) {
     await page.eval(`fixture.launchTerminalMessage(${lit({ t: 'opened', id: 1, number: 1 })});
       fixture.launchTerminalOutput(${lit('Previous terminal output\r\n')});`);
     await page.until(shown, 'output drawn');
+    // The mark keeps its place and size whatever the state, so nothing in the bar moves.
+    const box = () => page.eval(`JSON.stringify(document.querySelector('.connection-status').getBoundingClientRect())`);
+    const ready = await box();
     await lost();
+    assert.equal(await box(), ready, 'the bar does not move while reconnecting');
     await page.eval("document.querySelector('.pane .xterm-helper-textarea').focus()");
     await page.send('Input.insertText', { text: 'queued' });
     assert.equal(await page.eval('fixture.launchInput.length'), 0);

@@ -1,20 +1,17 @@
-// How the shown computer is reached: one button in the bar, the same in every tool, and the details under it.
-import { h, svg } from '../dom.js';
-import { ICONS, spinner } from '../ui/controls.js';
-import { t } from '../i18n.js';
+// How the shown computer is reached: one button in the bar, the same in every tool, and the details under it. The button
+// is the link's mark alone (views/computer-status.js), one size in every state, so the bar around it never moves; its
+// words are its name and tip.
+import { h } from '../dom.js';
 import { CAPS, Control } from '../proto.js';
-import { busy } from '../session/workspace-state.js';
-import { setAttr, setText } from '../ui/dom-update.js';
-import { computerState, latencyText } from '../views/computer-status.js';
+import { setAttr } from '../ui/dom-update.js';
+import { linkMark } from '../views/computer-status.js';
 import { ConnectionDetails } from '../views/session/connection-details.js';
 import { belowBars } from './below-bars.js';
 
 export function connectionStatus({ link, signal }) {
-  const text = h('span', { class: 'connection-text', 'aria-live': 'polite' }), latency = h('span', { class: 'connection-latency' });
-  const dot = h('span', { class: 'dot', 'aria-hidden': 'true' }), turning = h('span', { 'aria-hidden': 'true' }, spinner());
-  const arrow = svg(ICONS.chevron);
-  const button = h('button', { class: 'btn text compact connection-status', type: 'button', 'data-keyboard-focus': true,
-    'aria-expanded': 'false', 'aria-controls': 'connection-details', onclick: press }, dot, turning, text, latency, arrow);
+  const mark = linkMark();
+  const button = h('button', { class: 'btn icon compact connection-status', type: 'button', 'data-keyboard-focus': true,
+    'aria-expanded': 'false', 'aria-controls': 'connection-details', onclick: press }, mark.el);
   const panel = h('div', { class: 'panels connection-panel' });
   let current, computer, details, unbind;
 
@@ -66,14 +63,9 @@ export function connectionStatus({ link, signal }) {
     const { status } = current;
     const ready = status.state === 'ready';
     if (!ready) close();
-    const round = ready ? latencyText(status) : '';
-    setText(text, ready && status.route ? t(`route.${status.route}`) : computerState(status, computer));
-    setText(latency, round);
-    latency.hidden = !round;
-    turning.hidden = !busy(status);
-    dot.hidden = busy(status);
-    setAttr(dot, 'class', `dot ${status.stale ? '' : ready ? 'ok' : ['failed', 'blocked', 'locked'].includes(status.state) ? 'warn' : ''}`);
-    arrow.toggleAttribute('hidden', !ready);
+    const text = mark.update(status, computer);
+    setAttr(button, 'aria-label', text);
+    setAttr(button, 'data-tip', text);
     button.disabled = !ready && status.state !== 'failed';
   } };
 }

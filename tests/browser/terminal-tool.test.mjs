@@ -690,6 +690,15 @@ test('the home page opens the terminals in place, its capsule fitting portrait',
   await page.until(visible('[data-page="list"]'), 'the brand goes home');
   await page.metrics(390, 844, true);
   assert.equal(await page.eval('document.documentElement.scrollWidth'), 390);
+  // Portrait: the four tools behind one capsule, and the bar keeps its own buttons.
+  const shown = (selector) => `!!document.querySelector(${lit(selector)})?.getClientRects().length`;
+  await page.until(shown('.page-head .lead-tools .tool-menu'), 'one capsule in portrait');
+  assert.equal(await page.eval(shown('.page-head .tool-switch')), false);
+  for (const button of ['.caption-qr', '.theme-btn', '.lang-btn', '.name-btn']) assert.equal(await page.eval(shown(`.page-head ${button}`)), true, button);
+  await activate(page, '.page-head .lead-tools .tool-menu');
+  assert.equal(await page.clickText('.tool-menu-list:popover-open .menu-item', 'Terminal'), true);
+  await page.until(visible('.terminal-tool:not([hidden])'), 'the terminals from the capsule');
+  await activate(page, '.terminal-portrait-home .title-back, .shell-brand').catch(() => {});
   await capture(page, 'computers-portrait');
   assert.deepEqual(page.errors, []);
 });
@@ -805,7 +814,16 @@ test('installed mobile apps open the tool and computers in one window', { timeou
   const windowSetting = '#setting-windows-label';
   const historyIndex = async () => (await page.send('Page.getNavigationHistory')).result.currentIndex;
   const back = () => page.eval('history.back()');
-  const openTool = async () => tap(page, await centre(page, '.tool-switch [data-tool=terminal]'));
+  // Portrait: the four tools behind one capsule; landscape: the four themselves.
+  const openTool = async () => {
+    if (!await page.eval(`!!document.querySelector('.page-head .lead-tools')?.getClientRects().length`)) {
+      await tap(page, await centre(page, '.page-head .tool-switch [data-tool=terminal]'));
+      return;
+    }
+    await tap(page, await centre(page, '.page-head .lead-tools .tool-menu'));
+    await page.until(`!!document.querySelector('.tool-menu-list:popover-open')`, 'the tools');
+    await tap(page, await centre(page, '.tool-menu-list:popover-open .menu-item:first-child'));
+  };
   const userAgents = [
     ['Android', 'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 Chrome/143.0 Mobile Safari/537.36', 'Linux armv8l'],
     ['iPad', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) AppleWebKit/605.1.15 Safari/605.1.15', 'MacIntel'],
@@ -971,9 +989,10 @@ test('Files lists every computer\'s drives with their kind, file system and spac
     [['first', false, 2], ['second', false, 1], ['offline', true, 0]]);
   // By name: its own label and letter, or its kind when it has no label; sizes as the platform says them.
   const [removable, system, root] = await page.eval(rows);
-  assert.deepEqual(system.slice(0, 6), ['System (C:)', 'Local disk', 'NTFS', '20.0 GB', '476 GB', '96%']);
-  assert.deepEqual(removable.slice(0, 3), ['Removable disk (D:)', 'Removable disk', 'exFAT']);
-  assert.deepEqual(root.slice(0, 3), ['/', 'Local disk', 'ext4']);
+  // The space first (used, total, free), then the kind and the file system.
+  assert.deepEqual(system.slice(0, 6), ['System (C:)', '96%', '476 GB', '20.0 GB', 'Local disk', 'NTFS']);
+  assert.deepEqual([removable[0], ...removable.slice(4, 6)], ['Removable disk (D:)', 'Removable disk', 'exFAT']);
+  assert.deepEqual([root[0], ...root.slice(4, 6)], ['/', 'Local disk', 'ext4']);
   assert.equal(await page.eval(`document.querySelectorAll('.drives-table .drive-used.warn, .drives-table .drive-used.high').length`), 1, 'a nearly full drive is marked');
   // Free space, least first, inside each computer.
   assert.equal(await page.clickText('.drives-table .column-sort', 'Free'), true);
@@ -1245,5 +1264,48 @@ test('a locked computer asks for its password over its files, as over its termin
   await page.eval(`const field = document.querySelector('${card} input'); field.value = 'fixture'; field.form.requestSubmit()`);
   await page.until(`!document.querySelector('${card}')`, 'unlocked');
   assert.equal(await page.eval('controllerShell.events.filter(([, m]) => m.t === "workspace-unlock").map(([pc]) => pc).join()'), 'second');
+  assert.deepEqual(page.errors, []);
+});
+
+// Every tool shows in the one view frame, in its one card or its set of cards; the frame and cards follow the layout,
+// never the tool (workspace/view-frame.js). A tool that draws its own frame, or shows outside the two, fails here.
+test('every tool shows in the view frame: carved only when installed, cards in landscape, full screen in portrait', { timeout: 120000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  const openAt = (move) => page.eval(`import('/js/workspace/page.js').then(({ openWorkspace }) => openWorkspace(${lit(move)}))`);
+  const views = [
+    ['files', { type: 'open', tool: 'files', computer: 'first' }, 'single'], ['files', { type: 'all' }, 'single'],
+    ['desktop', { type: 'open', tool: 'desktop', computer: 'first' }, 'single'], ['desktop', { type: 'all' }, 'set'],
+    ['ai', { type: 'tool', tool: 'ai' }, 'set'],
+  ];
+  const measure = (tool) => page.eval(`JSON.stringify((() => {
+    const area = document.querySelector('[data-tool-area=${tool}]'), frame = getComputedStyle(area), around = getComputedStyle(area.parentElement);
+    const shown = [...area.children].filter((el) => !el.hidden && getComputedStyle(el).display !== 'none');
+    const card = area.querySelector(':scope > .view-single:not([hidden]) > .view-card');
+    return {
+      kinds: shown.map((el) => ['view-single', 'view-set', 'workspace-access'].find((name) => el.classList.contains(name)) ?? el.className),
+      plain: shown.filter((el) => !el.classList.contains('workspace-access')).every((el) => { const s = getComputedStyle(el); return s.backgroundColor === 'rgba(0, 0, 0, 0)' && s.borderTopWidth === '0px'; }),
+      carved: parseFloat(frame.borderTopLeftRadius) > 0 && frame.backgroundColor !== around.backgroundColor,
+      card: card && parseFloat(getComputedStyle(card).borderTopLeftRadius) > 0 && getComputedStyle(card).borderTopWidth === '1px',
+    };
+  })())`);
+  for (const [mode, setup, carved, cards] of [
+    ['portrait', async () => { await page.metrics(390, 780, true, 1); await loadTerminalTool('en', { portrait: true }); }, false, false],
+    ['in a page', async () => { await page.metrics(1280, 720, false, 1); await loadTerminalTool(); }, false, true],
+    ['installed', async () => { await emulateTitleBar(page, { overlay: true }); await page.metrics(1280, 720, false, 1); await loadTerminalTool(); await insets(page, { right: 140, height: 32 }); }, true, true],
+  ]) {
+    await setup();
+    await page.until(`!!window.controllerShell`, 'workspace');
+    for (const [tool, move, kind] of views) {
+      await openAt(move);
+      await page.until(`!document.querySelector('[data-tool-area=${tool}]').hidden`, `${tool} in ${mode}`);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      const seen = JSON.parse(await measure(tool));
+      const label = `${mode}: ${tool} ${JSON.stringify(move)}`;
+      assert.deepEqual(seen.kinds.filter((name) => name !== 'workspace-access'), [`view-${kind}`], label);
+      assert.equal(seen.plain, true, `${label}: the tool draws no frame of its own`);
+      assert.equal(seen.carved, carved, `${label}: carved`);
+      if (kind === 'single') assert.equal(seen.card, cards, `${label}: its card`);
+    }
+  }
   assert.deepEqual(page.errors, []);
 });

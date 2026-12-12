@@ -20,7 +20,8 @@ import { chooseLanguage, noDesktop } from '../views/common.js';
 import { belowBars } from './below-bars.js';
 import { aiTool } from './ai/tool.js';
 import { toHandle } from './ai/attention.js';
-import { toolIcon, toolName, workspaceLead } from './lead.js';
+import { workspaceLead } from './lead.js';
+import { toolIcon, toolName } from './tools.js';
 import { workspaceSidebar } from './sidebar.js';
 import { toolMenu } from './tool-menu.js';
 import { portraitBar } from './portrait-bar.js';
@@ -37,12 +38,12 @@ import { pageComputers } from '../terminals/computers.js';
 import { firstLayout, latestTerminal, sidebarScope, terminalTargets } from '../terminals/layout.js';
 import { computerPicker, computerTag, labelComputerTag } from '../terminals/picker.js';
 import { computerItems } from '../views/computer.js';
-import { computerState, latencyText } from '../views/computer-status.js';
 import { terminalFiles } from '../terminals/files.js';
 import { terminalSettings } from '../terminals/settings.js';
 import { terminalInput } from '../terminals/input.js';
 import { portraitPages } from '../terminals/portrait/page.js';
 import { barBack, pageBar } from '../ui/page-bar.js';
+import { viewFrame } from './view-frame.js';
 
 let mounted;
 registerPage('terminals', drawWorkspace, () => mounted?.leave());
@@ -152,7 +153,9 @@ function workspacePage({ account, source, move }) {
   $('settings').prepend(pageBar({ class: 'settings-page-bar', leading: barBack(() => $('settings').close()), title: t('terminal.settings') }));
   const getComputer = (id) => source.computers.find((computer) => computer.id === id);
   const layer = workspaceLayer({ root, signal, changed: () => portrait.refresh() });
-  // The settings are one page over the tools, below the bar: the terminal settings dialog, shown in place.
+  // The settings are one page over the tools, below the bar: the terminal settings dialog, shown in place, in the tools'
+  // frame (view-frame.js), its sections its cards.
+  $('settings').classList.add('view-frame');
   const settingsPage = {
     home: false,
     show() {
@@ -354,8 +357,8 @@ function workspacePage({ account, source, move }) {
       chooseComputer: (run) => chooseComputer({ creatingGroup: true, run }),
       partitions: (rows, groups, all) => sidebarScope(all ? null : selection(), source.computers, rows, groups),
       lead: side.lead, heading: side.heading, content: side.content,
-      // The desktop starts with its picture as large as it can be.
-      expansion: { get: () => unfolded[place.tool] ?? (place.tool === 'desktop' ? false : undefined), set: (expanded) => { unfolded[place.tool] = expanded; } },
+      // One computer's desktop starts with its picture as large as it can be; all of them list their screens beside the wall.
+      expansion: { get: () => unfolded[place.tool] ?? (place.tool === 'desktop' && selection() !== null ? false : undefined), set: (expanded) => { unfolded[place.tool] = expanded; } },
     },
     terminalItems,
     selectionItems(pane, item) {
@@ -404,7 +407,7 @@ function workspacePage({ account, source, move }) {
 
   const areas = {};
   for (const tool of ['desktop', 'files', 'ai']) {
-    areas[tool] = h('main', { class: 'tool-area', 'data-tool-area': tool, hidden: true });
+    areas[tool] = viewFrame(tool);
     $('pane-area').after(areas[tool]);
   }
   const openTerminal = (row) => { go({ type: 'open', tool: 'terminal', computer: row.computer }); workspace.selectTerminal(row); };
@@ -471,8 +474,7 @@ function workspacePage({ account, source, move }) {
     lent.show(computer);
   }
   const tools = {
-    desktop: desktopTool({ source, area: areas.desktop, root, go, changed: () => drawBar(), problem, isPortrait, shot: screenshotFor, dropFiles: toDownloads,
-      connectionText: (id) => { const host = getComputer(id); return host && (host.status.state === 'ready' ? [host.status.route && t(`route.${host.status.route}`), latencyText(host.status)].filter(Boolean).join(' ') : computerState(host.status, host)); } }),
+    desktop: desktopTool({ source, area: areas.desktop, root, go, changed: () => drawBar(), problem, isPortrait, shot: screenshotFor, dropFiles: toDownloads }),
     ai: aiTool({ source, area: areas.ai, go, openTerminal, openDesktop: desktopInLayer }),
     files: filesTool({ source, area: areas.files, files, go, problem, isPortrait, computerName: (id) => getComputer(id)?.name ?? '', changed: () => { drawBar(); workspace.refresh(); } }),
   };
@@ -568,7 +570,7 @@ function workspacePage({ account, source, move }) {
     const waiting = toHandle(source.rows).length > 0;
     lead.update({ tool: place.tool, waiting });
     for (const menu of [terminalTools, portraitTop.tools]) menu.update({ tool: place.tool, waiting });
-    if (isPortrait() && tools[place.tool]) portraitTop.update(tools[place.tool].portrait());
+    if (isPortrait() && tools[place.tool]) portraitTop.update({ ...tools[place.tool].portrait(), computer: selection() === null ? undefined : getComputer(selection()) });
     connection.update(getComputer(selection() ?? (place.tool === 'terminal' ? focus?.computer : undefined)));
     choice.refresh();
     align();

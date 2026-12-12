@@ -3,6 +3,7 @@ import { agoText, t } from '../i18n.js';
 import { spinner } from '../ui/controls.js';
 import { busy, workspaceStatus } from '../session/workspace-state.js';
 import { offerMessage } from './offer-message.js';
+import { setAttr } from '../ui/dom-update.js';
 
 export const computerState = ({ state, reason, account }, { last_seen } = {}) => {
   if (state === 'offline' && last_seen) return t('status.offlineSince', { ago: agoText(last_seen) });
@@ -33,6 +34,27 @@ export function latency(status) {
     h('span', { class: 'signal', 'aria-hidden': 'true' },
       Array.from({ length: 4 }, (_, i) => h('i', { class: i < status.bars ? 'on' : '' }))),
     latencyText(status));
+}
+
+// The way to a computer as one mark of one size, whatever its state, so nothing beside it moves: the signal when ready,
+// a spinner while it connects, grey when it is away, the warning colour when it needs the person. Its words (the route
+// and round trip, or the state) are its name and its tip.
+export function linkMark() {
+  const signal = h('span', { class: 'signal', 'aria-hidden': 'true' }, Array.from({ length: 4 }, () => h('i')));
+  const turning = h('span', { class: 'link-spinner', 'aria-hidden': 'true' }, spinner());
+  const el = h('span', { class: 'link-mark', role: 'img' }, signal, turning);
+  return { el, update(status, computer) {
+    const ready = status.state === 'ready';
+    const text = ready ? [status.route && t(`route.${status.route}`), latencyText(status)].filter(Boolean).join(' · ') || t('route.connected')
+      : computerState(status, computer);
+    const look = busy(status) ? 'busy' : ['failed', 'blocked', 'locked'].includes(status.state) || (ready && status.bars === 1) ? 'warn'
+      : ready && !status.stale ? 'ok' : 'off';
+    setAttr(el, 'data-look', look);
+    setAttr(el, 'aria-label', text);
+    setAttr(el, 'title', text);
+    signal.querySelectorAll('i').forEach((bar, i) => bar.classList.toggle('on', look === 'warn' ? !ready || i < status.bars : look === 'ok' && i < (status.bars ?? 4)));
+    return text;
+  } };
 }
 
 export function drawLinkStatus(el, device, retry) {

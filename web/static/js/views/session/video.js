@@ -6,7 +6,7 @@
 // refit(), zoomEnded(), constraints(), startView(), sendView(), statsMode, pictureButton(), captureState (null | 'no-display' |
 // 'recovering'), onCapture(status), reset().
 import { h, svg } from '../../dom.js';
-import { ICONS } from '../../ui/controls.js';
+import { ICONS, spinner } from '../../ui/controls.js';
 import { t } from '../../i18n.js';
 import { Control } from '../../proto.js';
 import { decodeLimit, viewport, viewMessage, watchPixelRatio } from '../../session/constraints.js';
@@ -21,6 +21,9 @@ export class Video {
     this.el.muted = true;
     this.held = h('canvas', { class: 'held-video', hidden: true, 'aria-hidden': 'true' });
     this.note = h('div', { class: 'capture-note', hidden: true, role: 'status' });
+    // Until the first frame, the picture's place says it is coming; a frame shown once stays, dimmed, while the link
+    // comes back.
+    this.wait = h('div', { class: 'picture-wait', role: 'status' }, spinner(), h('span', {}, t('common.loading')));
     this.zoom = { s: 1, x: 0, y: 0 };
     // The stage and picture sizes the zoom was last set against.
     this.fitted = null;
@@ -30,11 +33,14 @@ export class Video {
     this.limit = decodeLimit(navigator.mediaCapabilities).catch(() => null);
     this.lastView = null;
     this.resizes = null;
-    const available = () => { if (this.s.connected) this.held.hidden = true; };
+    const available = () => { if (this.s.connected) this.held.hidden = true; this.framed(); };
     this.el.onplaying = available;
     this.el.onloadeddata = available;
-    this.el.addEventListener('resize', () => this.refit());
+    this.el.addEventListener('emptied', () => this.framed());
+    this.el.addEventListener('resize', () => { this.framed(); this.refit(); });
   }
+
+  framed() { this.wait.hidden = this.el.videoWidth > 0; }
 
   show(stream) {
     this.el.srcObject = stream;

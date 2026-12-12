@@ -34,11 +34,10 @@
 .qr svg { width: 100%; height: 100%; display: block; }
 
 .bar-btn > .bar-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.name-btn > svg { flex: none; }
-.bar-person { display: none; }
+/* The account is a person, named when there is room for the name. */
+.bar-person { display: block; flex: none; }
 .bar-person > svg { display: block; width: var(--h-inline-icon); height: var(--h-inline-icon); }
-.name-btn[data-icon-only] > .bar-person { display: block; }
-.name-btn[data-icon-only] > :is(.bar-name, svg) { display: none; }
+.name-btn[data-icon-only] > .bar-name, .bar-name:empty { display: none; }
 /* Keep the account visible when its display name is clipped to nothing. */
 .topbar:not(.window-caption) .name-btn { min-inline-size: var(--h-compact); }
 
@@ -222,6 +221,10 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .form > .callout { margin-bottom: var(--s5); }
 .page .list { margin-top: var(--s3); }
 .form > .btn.text:not(.icon) { align-self: flex-start; margin-top: var(--s3); margin-left: calc(-1 * var(--s3)); }
+
+/* Scrollbars in the client: thin, in the accent, as the terminals' own (shell.css), never the system's. */
+html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
+.terminal-tool .thin-scrollbar { scrollbar-color: inherit; }
 
 /* ---- My computers ---- */
 .grid { margin-top: var(--s8); display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--s6); }
@@ -468,7 +471,7 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 }
 @media (pointer: coarse) {
   .files-surface {
-    --files-icon-size: var(--s5); --files-check-size: var(--s5); --files-row-height: var(--h-control); --files-bar-height: var(--h-row);
+    --files-icon-size: var(--s5); --files-check-size: var(--s4); --files-row-height: var(--h-control); --files-bar-height: var(--h-compact);
     --more-icon: initial;
   }
 }
@@ -588,6 +591,8 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .terminal-tool[data-layout="portrait"] .files-surface { --files-sel-align: start; --editor-title-basis: 100%; }
 .files-selbar { align-items: var(--files-sel-align, center); }
 .editor-bar strong { flex-basis: var(--editor-title-basis, 0%); }
+.picture-wait { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; gap: var(--s2); color: var(--dark-quiet); font-size: var(--fs-small); pointer-events: none; }
+.picture-wait[hidden] { display: none; }
 .capture-note { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; padding: var(--s5); background: var(--screen); color: var(--dark-ink); text-align: center; pointer-events: none; }
 .desktop-surface.dropping::after {
   content: attr(data-drop); position: absolute; inset: var(--s2); z-index: 7; display: grid; place-items: center;
@@ -859,7 +864,6 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 @media (pointer: fine) {
   .terminal-tool[data-layout="portrait"] { --h-control: var(--h-compact); }
   .terminal-tool[data-layout="portrait"] .page-bar { min-height: calc(var(--h-control) + var(--s2)); }
-  .terminal-tool[data-layout="portrait"] .page-bar-title { font-size: var(--fs-subtitle); font-weight: 400; }
   .terminal-tool[data-layout="portrait"] .terminal-portrait-overview-footer { padding-block: var(--s1); }
   .terminal-tool[data-layout="portrait"] .keypad.collapsed { padding-block: var(--s1) calc(var(--s1) + env(safe-area-inset-bottom)); }
   .terminal-tool[data-layout="portrait"] .keypad.collapsed .kb-bar { height: var(--h-mini); --btn-h: var(--h-mini); }
@@ -882,8 +886,9 @@ body:has(.topbar.window-caption) { background: var(--frame); }
 .terminal-portrait-group[hidden] { display: none; }
 .terminal-portrait-computer-icon { display: flex; flex: none; }
 .terminal-portrait-computer-title h2 { margin: 0; font-size: var(--fs-subtitle); font-weight: 400; line-height: var(--lh-tight); overflow-wrap: anywhere; }
+/* A computer's state stands at the end of its name's line, centred on it. */
 .terminal-portrait-computer-title small {
-  display: flex; align-items: center; gap: var(--s1); color: var(--quiet); font-size: var(--fs-caption);
+  display: flex; align-items: center; gap: var(--s1); margin-inline-start: auto; color: var(--quiet); font-size: var(--fs-caption); line-height: var(--lh-tight); text-align: end;
 }
 .terminal-portrait-computer[data-state="blocked"] .terminal-portrait-computer-title { flex-wrap: wrap; }
 .terminal-portrait-computer[data-state="blocked"] .terminal-portrait-computer-title small { order: 1; flex-basis: 100%; }
@@ -983,6 +988,8 @@ body:has(.topbar.window-caption) { background: var(--frame); }
   padding-left: calc(var(--overlay-x) + var(--page-bar-start, var(--s1)));
   padding-right: calc(var(--caption-end) + var(--s1));
 }
+/* Every portrait page names itself in one size, with its place under it in the caption size (workspace-portrait-title). */
+.terminal-tool[data-layout="portrait"] .page-bar-title { font-size: var(--fs-page); font-weight: 400; }
 .terminal-tool[data-layout="portrait"][data-tab-style="window"] .page-bar-title { font-size: var(--fs-body); }
 .terminal-tool[data-tab-style="window"] .terminal-portrait-identity {
   flex: 0 1 auto; font-size: var(--fs-small); line-height: var(--lh-title);
@@ -1023,35 +1030,56 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
 :where(:root:not([data-touch])) .tool-switch > button:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .tool-switch > button[aria-pressed="true"] { border-color: var(--line-strong); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-card); }
 .tool-switch .dot { position: absolute; inset-block-start: calc(var(--s1) / 2); inset-inline-end: calc(var(--s1) / 2); width: 5px; height: 5px; }
-/* My computers on a portrait screen used with a finger: the full size. It stays beside the brand, where it does not
-   move when the bar folds its other buttons into the menu. */
+/* The four tools: a capsule of four where the bar is wide, one capsule with their menu in portrait, where the bar
+   keeps its other buttons. */
+.workspace-lead > .lead-tools { display: none; }
+@media (orientation: portrait) {
+  .workspace-lead > .tool-switch { display: none; }
+  .workspace-lead > .lead-tools { display: block; }
+}
+/* My computers on a portrait screen used with a finger. */
 @media (orientation: portrait) and (pointer: coarse) {
-  .page-head .tool-switch { height: var(--h-control); padding: calc(var(--s1) - 1px); }
-  .page-head .tool-switch > button { width: calc(var(--h-control) - 4px); }
-  .page-head .tool-switch > button > svg { width: calc(var(--s4) + 2px); height: calc(var(--s4) + 2px); }
-  .page-head .tool-switch .dot { inset-block-start: 7px; inset-inline-end: 8px; width: 6px; height: 6px; }
+  /* The bar a step down from the screen's top, its count close under it. */
+  .page-head:has(.workspace-lead) > .topbar:not(.window-caption) > .title-row { height: auto; padding-block: var(--s4) 0; }
+  .page-head:has(.workspace-lead) + .home-count, .page:has(> .page-head .workspace-lead) .home-count { margin-top: var(--s1); }
+  .page-head .workspace-lead > .shell-brand > img { width: calc(var(--s4) + var(--s1)); height: calc(var(--s4) + var(--s1)); }
 }
 /* ---- The workspace's tools stand where the terminals do ---- */
 .terminal-tool:not([data-tool="terminal"]) .hbar > :is(.tab-rail, #add, #tab-picker) { display: none; }
 .terminal-tool[data-tool="terminal"] .hbar > :is(.tool-middle, .tool-actions) { display: none; }
-.tool-area { position: relative; flex: 1; min-width: 0; min-height: 0; background: var(--ground); }
-.tool-slot { position: absolute; inset: 0; }
+/* ---- The view frame (workspace/view-frame.js): where every tool shows. Its look is the terminals' tab view's and its
+   card their pane's (shell.css), so a tool draws neither: it fills one card or lists its own. ---- */
+.view-frame { flex: 1; min-width: 0; min-height: 0; }
+.view-frame::after { z-index: 4; }
+.view-single { position: absolute; inset: 0; display: flex; padding: var(--terminal-card-gap); }
+.view-single[hidden] { display: none; }
+.view-card { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: clip; --shell-card-base-fill: var(--surface); }
+.view-set { position: absolute; inset: 0; overflow: auto; padding: var(--s4) var(--s5) var(--s6); }
+.view-set > section + section { margin-block-start: var(--s5); }
+.view-set > [data-off] { opacity: .6; }
+/* Carved in an installed window: its well is the theme's, the terminals' stays dark for their panes (shell.css). */
+.terminal-tool[data-layout="landscape"][data-tab-style="window"] .view-frame { background: var(--view-well); }
+/* Portrait shows a tool full screen: no frame, no card. */
+.terminal-tool[data-layout="portrait"] .view-frame { margin: 0; overflow: visible; border-radius: 0; background: var(--ground); }
+.terminal-tool[data-layout="portrait"] .view-frame::after { display: none; }
+.terminal-tool[data-layout="portrait"] .view-single { padding: 0; }
+/* Above the pane card's rule (shell.css, loaded after this sheet in the workspace). */
+.terminal-tool[data-layout="portrait"] .view-single > .view-card { border: 0; border-radius: 0; box-shadow: none; --shell-card-base-fill: var(--ground); }
+.terminal-tool[data-layout="portrait"] .view-set { padding: var(--s3); }
 /* A locked computer's password over what its tool shows. */
-.tool-area > .workspace-access { z-index: 3; background: var(--ground); }
+.view-frame > .workspace-access { z-index: 5; background: var(--ground); }
 /* A desktop in the Desktop tool or in the layer: inside its place, never the whole window. */
 .layer-desktop { position: relative; }
-:is(.tool-area, .layer-desktop) .session { position: absolute; inset: 0; padding: 0; }
-.tool-page { position: absolute; inset: 0; overflow: auto; padding: var(--s4) var(--s5) var(--s6); }
-.tool-page > section + section { margin-block-start: var(--s5); }
-.tool-page > [data-off] { opacity: .6; }
-.tool-page-heading { display: flex; align-items: center; gap: var(--s2); margin: 0 0 var(--s3); font-size: var(--fs-small); font-weight: 400; }
+:is(.view-card, .layer-desktop) > .session { position: absolute; inset: 0; padding: 0; }
+.tool-page-heading { display: flex; align-items: center; gap: var(--s2); margin: 0 0 var(--s3); font-size: var(--fs-small); font-weight: 400; line-height: var(--lh-tight); }
 .tool-page-heading > svg { flex: none; width: var(--s4); height: var(--s4); }
-.tool-page-heading > small { color: var(--quiet); font-size: var(--fs-caption); }
+.tool-page-heading > bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-page-heading > small { flex: none; margin-inline-start: auto; color: var(--quiet); font-size: var(--fs-caption); }
 .screens { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--s4); }
 .screens .card-body { padding-block: var(--s2) var(--s3); }
 .screens .card-open { font-size: var(--fs-small); }
 .screen-size { color: var(--quiet); font-size: var(--fs-caption); }
-.tool-notice { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: var(--s2); padding: var(--s4); background: var(--ground); text-align: center; }
+.tool-notice { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: var(--s2); padding: var(--s4); background: inherit; text-align: center; }
 .tool-notice > p { margin: 0; max-width: 46ch; color: var(--quiet); font-size: var(--fs-small); }
 .tool-notice > .tool-notice-title { color: var(--ink); font-size: var(--fs-body); }
 .tool-notice-actions { display: flex; gap: var(--s2); margin-block-start: var(--s2); }
@@ -1066,15 +1094,12 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
   background: none; color: var(--quiet); font: inherit; font-size: var(--fs-caption);
 }
 .display-tab[aria-selected="true"] { border-color: var(--line); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-card); }
-.connection-status { --btn-fs: var(--fs-caption); gap: var(--s1); color: var(--ink); }
-.connection-latency { color: var(--quiet); font-variant-numeric: tabular-nums; }
-/* A narrow bar keeps the state's dot, then nothing more: the words stay for screen readers and in the details. */
-@container terminal-title (max-width: 640px) {
-  .connection-status > .connection-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-}
-@container terminal-title (max-width: 440px) {
-  .connection-status > :is(.connection-latency, svg) { display: none; }
-}
+/* The link's mark: one size in every state (views/computer-status.js linkMark). */
+.link-mark { display: inline-grid; place-items: center; flex: none; width: var(--s4); height: var(--s4); }
+.link-mark > * { grid-area: 1 / 1; }
+.link-mark:not([data-look="busy"]) > .link-spinner, .link-mark[data-look="busy"] > .signal { display: none; }
+.link-mark[data-look="warn"] .signal i.on { background: var(--warn); }
+.connection-status:disabled { opacity: 1; }
 /* Narrower still, the terminals are chosen from the sidebar's icons: the list of tabs gives way. */
 @container terminal-title (max-width: 400px) {
   .terminal-tool .hbar > #tab-picker { display: none; }
@@ -1148,7 +1173,8 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
 .column[data-direction="asc"] > .column-sort > svg { rotate: 180deg; }
 .column-edge { position: absolute; inset-block: 25%; inset-inline-start: calc(-1 * var(--s3) / 2 - 3px); width: 7px; background: linear-gradient(var(--line-strong), var(--line-strong)) center / 1px 100% no-repeat; cursor: ew-resize; touch-action: none; }
 .cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--quiet); font-size: var(--fs-item-detail); font-variant-numeric: tabular-nums; }
-.drives-table { --table-ground: var(--ground); padding-block-start: 0; }
+.drives-table { position: absolute; inset: 0; overflow: auto; padding: 0 var(--s4) var(--s4); --table-ground: var(--surface); }
+.terminal-tool[data-layout="portrait"] .drives-table { padding: 0 var(--s3) var(--s3); --table-ground: var(--ground); }
 .drives-table > .table-head { inset-block-start: 0; grid-template-columns: var(--columns); }
 .drives > section + section { margin-block-start: var(--s3); }
 .drives > [data-off] { opacity: .6; }
@@ -1163,9 +1189,8 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
 .drive-used > .g-track { flex: 1; }
 .drive-used > span:last-child { flex: none; width: 4ch; text-align: end; }
 /* The files tool fills its place; its path and actions stand in the bar. */
-.tool-area .files-surface { width: 100%; height: 100%; margin: 0; border-radius: 0; }
+.view-card > .files-surface { width: 100%; height: 100%; margin: 0; border-radius: 0; background: transparent; }
 /* In portrait the folder lies on the page, as the drives do. */
-.terminal-tool[data-layout="portrait"] .tool-area .files-surface { background: var(--ground); }
 .tool-middle .files-path { --btn-fs: var(--fs-small); }
 .terminal-tool:has(#group-sidebar:not(.sidebar-compact, [hidden])) :is(.workspace-lead + .dropdown, .tool-middle .files-places, .tool-middle .files-places + span) { display: none; }
 .terminal-tool .workspace-lead + .dropdown + .tool-middle { margin-inline-start: 0; }
@@ -1185,41 +1210,61 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
 }
 .terminal-tool[data-layout="portrait"]:not([data-tool="terminal"]) > :is(.terminal-portrait-home, .terminal-portrait-overview, .terminal-portrait-title, .toolbar-tab) { display: none !important; }
 .terminal-tool[data-layout="portrait"]:not([data-tool="terminal"]) { display: flex; flex-direction: column; }
-.workspace-portrait-title { display: grid; min-width: 0; line-height: var(--lh-tight); }
-.workspace-portrait-title > small { color: var(--quiet); font-size: var(--fs-caption); font-weight: 400; }
-.tool-menu { gap: var(--s1); position: relative; }
+.workspace-portrait-title { display: flex; align-items: center; gap: calc(var(--s2) + var(--s1) / 2); min-width: 0; }
+.workspace-portrait-title > span { display: grid; min-width: 0; line-height: var(--lh-tight); }
+.workspace-portrait-title small { display: flex; align-items: center; gap: calc(var(--s1) + var(--s1) / 2); min-width: 0; color: var(--quiet); font-size: var(--fs-caption); font-weight: 400; }
+.workspace-portrait-title :is(bdi, small > span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-portrait-os { display: flex; flex: none; color: var(--ink); }
+.workspace-portrait-os > svg { width: calc(var(--s4) + 3px); height: calc(var(--s4) + 3px); }
+.workspace-portrait-os[hidden] { display: none; }
+/* The four tools behind one capsule in portrait: the tool's icon and a chevron, edged, a step above the ground. */
+.tool-menu { position: relative; gap: calc(var(--s1) + var(--s1) / 2); --btn-pad: calc(var(--s2) + var(--s1) / 2); --btn-face: var(--surface); }
+:root[data-theme="dark"] .tool-menu { --btn-face: color-mix(in srgb, var(--ink) 12%, var(--ground)); }
 .tool-menu-icon { display: flex; }
 .tool-menu-icon > svg { width: var(--s4); height: var(--s4); }
-.tool-menu > .dot { position: absolute; inset-block-start: calc(var(--s1) / 2); inset-inline-start: calc(var(--s4) + var(--s1)); width: 6px; height: 6px; }
-.tool-menu > svg:last-child { width: 8px; height: 8px; }
-/* A tool's icon, then its name; the check or the dot at the end. */
-.tool-menu-list .menu-item { justify-content: flex-start; gap: var(--s2); }
+.tool-menu > .dot { position: absolute; inset-block-start: calc(var(--s1) / 2); inset-inline-start: calc(var(--s4) + var(--s2)); width: 6px; height: 6px; }
+.tool-menu > svg:last-child { width: 8px; height: 8px; color: var(--quiet); }
+/* Its list, and the bar's ⋯: a compact menu in the caption's neighbour size, a tool's icon, then its name, the check or
+   the dot at the end. */
+/* Every portrait menu: the terminals' and the tools'. */
+:is(.workspace-portrait-menu, .terminal-portrait-menu) { min-width: 210px; font-size: var(--fs-small); }
+:is(.workspace-portrait-menu, .terminal-portrait-menu) .menu-item { display: flex; align-items: center; gap: calc(var(--s2) + var(--s1) / 2); min-height: calc(var(--h-compact) + 2px); padding: 0 calc(var(--s2) + var(--s1) / 2); }
 .tool-menu-list .menu-item > span:not(.dot) { flex: 1; text-align: start; }
-.tool-menu-list .menu-item > svg:first-child { flex: none; width: var(--s4); height: var(--s4); }
+.tool-menu-list .menu-item > svg:first-child { flex: none; width: var(--s4); height: var(--s4); color: var(--quiet); }
+.tool-menu-list .menu-item[aria-checked="true"] > svg:last-child { color: var(--accent); }
 .desktop-strip { display: none; }
+/* Portrait: a dark strip under the picture, the ways of touching as one set on the left, the clipboard and keyboard on
+   the right. */
 .terminal-tool[data-layout="portrait"] .desktop-strip:not(:empty) {
-  position: relative; z-index: 2; display: flex; justify-content: space-between; flex: none;
-  padding: var(--s1) var(--s3) calc(var(--s1) + env(safe-area-inset-bottom)); background: var(--frame);
+  position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; flex: none; min-height: var(--h-control);
+  padding: 0 calc(var(--s2) + var(--s1) / 2) env(safe-area-inset-bottom); background: var(--dark-solid); color: var(--dark-ink);
 }
-.desktop-strip > div { display: flex; gap: var(--s1); }
-.terminal-tool[data-layout="portrait"] :is(.tool-area, .layer-desktop) .session { display: flex; flex-direction: column; }
-.terminal-tool[data-layout="portrait"] :is(.tool-area, .layer-desktop) .session > .stage { position: relative; flex: 1; min-height: 0; }
-.terminal-tool[data-layout="portrait"] .tool-page { padding: var(--s3); }
+.desktop-strip > div { display: flex; align-items: center; gap: var(--s1); --btn-h: calc(var(--h-compact) - 2px); }
+.desktop-strip > .desktop-strip-set { gap: calc(var(--s1) / 2); padding: calc(var(--s1) / 2); border-radius: var(--r-control); background: color-mix(in srgb, var(--dark-ink) 7%, transparent); }
+.desktop-strip-set > .btn { width: calc(var(--s8) + var(--s2)); }
+.terminal-tool[data-layout="portrait"] :is(.view-card, .layer-desktop) > .session { display: flex; flex-direction: column; }
+.terminal-tool[data-layout="portrait"] :is(.view-card, .layer-desktop) > .session > .stage { position: relative; flex: 1; min-height: 0; }
 .terminal-tool[data-layout="portrait"] .screens { grid-template-columns: minmax(0, 1fr); }
-/* Narrow drive tables say a drive in two lines: its name and bar, then its space. */
+/* Narrow drive tables say a drive beside its mark in three lines: its name, its bar, then its space. */
 @container drives (max-width: 560px) {
   .drives-table > .table-head, .drive-row > .cell:not([data-column="used"]) { display: none; }
-  .drive-row { grid-template-columns: minmax(0, 1fr); row-gap: var(--s1); padding-block: var(--s2); }
-  .drive-row > [data-column="used"] > span:last-child { display: none; }
-  .drive-row > .files-meta { display: block; }
+  .drive-row { grid-template-columns: calc(var(--s5) - 2px) minmax(0, 1fr); column-gap: calc(var(--s2) + var(--s1) / 2); row-gap: calc(var(--s1) + var(--s1) / 2); padding-block: var(--s2); }
+  .drive-row > .files-label { display: contents; }
+  .drive-row > .files-label > svg { grid-area: 1 / 1 / 4 / 2; align-self: center; width: calc(var(--s4) + 2px); height: calc(var(--s4) + 2px); }
+  .drive-row .drive-name { grid-area: 1 / 2; font-size: var(--fs-body); }
+  .drive-row > [data-column="used"] { grid-area: 2 / 2; }
+  .drive-row .drive-used > span:last-child { display: none; }
+  .drive-row > .files-meta { display: block; grid-area: 3 / 2; color: var(--quiet); font-size: var(--fs-caption); }
 }
 .drives-table { container: drives / inline-size; }
 
 /* ---- The one settings page: the terminal settings dialog in place, over the tools and below the bar ---- */
 .terminal-tool[data-settings] #settings {
   position: absolute; z-index: 25; inset: var(--settings-top, 0) 0 0; display: grid; width: auto; max-width: none; height: auto; max-height: none;
-  margin: 0; border-radius: 0; box-shadow: none; background: var(--ground);
+  margin: 0; box-shadow: none;
 }
+/* The frame's edge in an installed window, as below the terminals' tab view (shell.css .terminal-workspace). */
+.terminal-tool[data-layout="landscape"][data-tab-style="window"][data-settings] #settings { inset: var(--settings-top, 0) 1px 1px 0; }
 .terminal-tool[data-settings] #settings .settings-columns > * { max-height: none; }
 /* In portrait they are a page like the others: the whole screen, under the same page bar in place of the dialog's head. */
 #settings > .settings-page-bar { display: none; }
@@ -1235,7 +1280,8 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
 .workspace-layer {
   position: absolute; z-index: 30; inset-inline-start: var(--layer-x); top: var(--layer-y); display: flex; flex-direction: column;
   width: var(--layer-width); height: var(--layer-height);
-  border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-pop);
+  /* The tools' content card (view-frame.js), raised above them. */
+  border: 1px solid var(--shell-card-stroke); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-pop);
 }
 .workspace-layer[hidden] { display: none; }
 .workspace-layer:focus { outline: none; }
@@ -1270,9 +1316,12 @@ button.shell-brand { padding: 0; border: 0; background: none; color: inherit; fo
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 .layer-bar.page-bar { flex: none; }
-.layer-bar.page-bar .layer-title { flex: 1; }
+.layer-bar.page-bar .layer-title { flex: 1; display: grid; gap: 0; line-height: var(--lh-tight); }
+.layer-bar.page-bar .layer-place { color: var(--quiet); font-size: var(--fs-caption); }
 .layer-bar.page-bar :is(.layer-name, .layer-place) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layer-bar.page-bar > :is(.layer-icon, .layer-go + .btn) { display: none; }
+.layer-bar.page-bar > .layer-go { --btn-h: var(--h-control); }
+.layer-bar.page-bar > .layer-go > svg { width: calc(var(--s4) + 3px); height: calc(var(--s4) + 3px); }
 .layer-bar:not(.page-bar) > .layer-back { display: none; }
 .terminal-tool[data-layout="portrait"] .layer-edge { display: none; }
 

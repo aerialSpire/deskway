@@ -377,4 +377,20 @@ window.controllerShell = {
     host.published = undefined;
     host.control.message({ t: Control.WORKSPACE_ACCESS, reason: 'locked', account: account ?? undefined });
   },
+  // The link reports a chosen path and its round trip, as a browser's statistics do: `route` is direct or relay.
+  health(id, { rtt = 12, route = 'direct' } = {}) {
+    const { peer } = hosts.find(({ device }) => device.id === id);
+    let packets = 0;
+    const local = route === 'relay' ? 'relay' : 'srflx';
+    peer.getStats = async () => {
+      packets += 10;
+      return new Map([
+        ['transport', { id: 'transport', type: 'transport', selectedCandidatePairId: 'pair', packetsReceived: packets }],
+        ['pair', { id: 'pair', type: 'candidate-pair', localCandidateId: 'local', remoteCandidateId: 'remote', state: 'succeeded',
+          nominated: true, currentRoundTripTime: rtt / 1000, packetsReceived: packets, responsesReceived: packets }],
+        ['local', { id: 'local', type: 'local-candidate', candidateType: local, ...(route === 'relay' && { url: 'turn:relay.example:3478' }) }],
+        ['remote', { id: 'remote', type: 'remote-candidate', candidateType: 'srflx' }],
+      ]);
+    };
+  },
 };

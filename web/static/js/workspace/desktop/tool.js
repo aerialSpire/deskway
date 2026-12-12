@@ -5,16 +5,18 @@ import { computerIcon, ICONS } from '../../ui/controls.js';
 import { currentLang, t } from '../../i18n.js';
 import { state, updateWatch } from '../../state.js';
 import { computerState } from '../../views/computer-status.js';
-import { noDesktop } from '../../views/common.js';
+import { noDesktop, thumbFor } from '../../views/common.js';
 import { orderedDisplays, rememberDisplay } from '../../views/session/displays.js';
-import { toolName } from '../lead.js';
+import { toolName } from '../tools.js';
 import { desktopPlace } from './place.js';
 import { canOpenWindows, openWindow } from '../../windows.js';
+import { setView, singleView } from '../view-frame.js';
 
-export function desktopTool({ source, area, root, go, changed, problem: linkProblem, isPortrait, connectionText, shot, dropFiles }) {
-  const wall = h('div', { class: 'tool-page screen-wall' });
-  const slot = h('div', { class: 'tool-slot' });
-  area.append(wall, slot);
+export function desktopTool({ source, area, root, go, changed, problem: linkProblem, isPortrait, shot, dropFiles }) {
+  // All computers' screens are several cards; one computer's desktop is one (view-frame.js).
+  const wall = setView('screen-wall');
+  const single = singleView(), slot = single.card;
+  area.append(wall, single.el);
   const place = desktopPlace({ source, root, slot, changed, linkProblem, shot, dropFiles });
   let shown, visible = false;
   const device = (id) => state.devices.find((d) => d.id === id);
@@ -31,9 +33,11 @@ export function desktopTool({ source, area, root, go, changed, problem: linkProb
     const key = JSON.stringify([currentLang(), computers.map(({ d, off, screens }) => [d.id, d.name, d.os, off, screens])]);
     if (key === drawn) return;
     drawn = key;
+    // A computer without screens to show keeps its place with the card the home page shows it with.
     wall.replaceChildren(...computers.map(({ d, off, screens }) => h('section', { 'data-computer': d.id, 'data-off': off ? '' : null },
       h('h3', { class: 'tool-page-heading' }, svg(computerIcon(d)), h('bdi', {}, d.name), off && h('small', {}, off)),
-      off ? null : h('div', { class: 'screens' }, screens.map((screen, i) => screenCard(d, screen, i, screens.length === 1))))));
+      h('div', { class: 'screens' }, screens.length ? screens.map((screen, i) => screenCard(d, screen, i, screens.length === 1))
+        : h('div', { class: 'card' }, h('div', { class: 'thumb' }, thumbFor(d)))))));
   }
 
   function openScreen(id, screen) {
@@ -57,7 +61,7 @@ export function desktopTool({ source, area, root, go, changed, problem: linkProb
   function refresh() {
     if (!visible) return;
     wall.hidden = !!shown;
-    slot.hidden = !shown;
+    single.el.hidden = !shown;
     if (!shown) drawWall();
     else place.refresh();
   }
@@ -79,7 +83,7 @@ export function desktopTool({ source, area, root, go, changed, problem: linkProb
       }
       watch(!computer);
       wall.hidden = !!shown;
-      slot.hidden = !shown;
+      single.el.hidden = !shown;
       if (shown) place.show(shown);
       else {
         place.show(null);
@@ -94,7 +98,8 @@ export function desktopTool({ source, area, root, go, changed, problem: linkProb
     refresh,
     middle: () => (live() ? [live().toolbar.middle] : []),
     actions: () => (live() ? live().toolbar.placed(isPortrait()).filter(Boolean) : []),
-    portrait: () => shown ? { title: device(shown)?.name ?? '', sub: [toolName('desktop'), connectionText(shown)].filter(Boolean).join(' · '),
+    // The computer is named with its mark; the bar adds how it is reached (workspace/portrait-bar.js).
+    portrait: () => shown ? { title: device(shown)?.name ?? '', sub: toolName('desktop'), named: true,
       menu: live() ? (item) => live().toolbar.portraitItems(item) : null }
       : { title: toolName('desktop'), sub: t('terminal.allComputers') },
     more: () => {

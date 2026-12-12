@@ -13,14 +13,16 @@ import { aiSessions } from '../../views/common.js';
 import { gotIt } from '../../views/page-dialogs.js';
 import { atWork, programs, toHandle } from './attention.js';
 import { aiRecord } from './record.js';
-import { toolName } from '../lead.js';
+import { toolName } from '../tools.js';
+import { setView } from '../view-frame.js';
 
 const timeText = (at) => new Intl.DateTimeFormat(currentLang(), { hour: '2-digit', minute: '2-digit' }).format(at * 1000);
 
 export function aiTool({ source, area, go, openTerminal, openDesktop }) {
   const record = aiRecord({ devices: () => devices() });
   const now = h('div', { class: 'ai-now-list' }), permissions = h('section', { class: 'ai-permissions', 'data-section': 'permissions' });
-  const el = h('div', { class: 'tool-page ai-page' }, now, record.el, permissions);
+  // Its sections are several things, each its own cards (view-frame.js).
+  const el = setView('ai-page', now, record.el, permissions);
   area.append(el);
   let shown = null, visible = false, drawnNow, drawnPermissions;
   const devices = () => state.devices.filter(({ id }) => !shown || id === shown);
@@ -29,7 +31,7 @@ export function aiTool({ source, area, go, openTerminal, openDesktop }) {
   const icons = keyedViews(() => terminalAppIcon()), sidebarIcons = keyedViews(() => terminalAppIcon());
   const button = (label, run, attrs) => h('button', { class: 'btn compact', type: 'button', onclick: run, ...attrs }, label);
 
-  const section = (id, title, rows) => rows.length ? h('section', { 'data-section': id }, h('h3', { class: 'tool-page-heading' }, title), h('div', { class: 'list' }, rows)) : null;
+  const section = (id, title, rows) => rows.length ? h('section', { 'data-section': id }, h('h3', { class: 'form-heading' }, title), h('div', { class: 'list' }, rows)) : null;
 
   async function stop(id) {
     try {
@@ -65,7 +67,7 @@ export function aiTool({ source, area, go, openTerminal, openDesktop }) {
     const key = JSON.stringify([currentLang(), list.map(({ id, name, online, tools, ai }) => [id, name, online, tools?.length, ai?.state, ai?.admin])]);
     if (key === drawnPermissions) return;
     drawnPermissions = key;
-    permissions.replaceChildren(h('h3', { class: 'tool-page-heading' }, t('ai.permissions')), ...list.map((d) => aiControl(d)), h('div', { class: 'list' }, addAiClientRow('ai.addSub')));
+    permissions.replaceChildren(h('h3', { class: 'form-heading' }, t('ai.permissions')), ...list.map((d) => aiControl(d)), h('div', { class: 'list' }, addAiClientRow('ai.addSub')));
   }
 
   return {

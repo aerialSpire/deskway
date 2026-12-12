@@ -75,12 +75,12 @@
   .tab-dragging .tabs > .tab { transition: none; }
 }
 .shell-view.pane-dragging :is(.group-sidebar-row, .group-sidebar-heading, .group-sidebar-terminal) { transition: none; }
-.shell-view :is(.pane, .group-sidebar-heading, .group-sidebar-chip, .terminal-summary-card, .group-sidebar-row:has(> .group-sidebar-terminal)) {
+.shell-view :is(.pane, .view-card, .group-sidebar-heading, .group-sidebar-chip, .terminal-summary-card, .group-sidebar-row:has(> .group-sidebar-terminal)) {
   --shadow-shell-card: 0 1px 2px color-mix(in srgb, var(--shell-card-shadow-ink) 34%, transparent);
   border: 1px solid var(--shell-card-outline, transparent); border-radius: var(--r-card);
   background: var(--shell-card-fill, transparent); box-shadow: var(--shadow-shell-card-state);
 }
-.shell-view :where(.pane, #tab-preview .group-sidebar-row, .terminal-summary-card, .group-sidebar-chip[aria-current="true"],
+.shell-view :where(.pane, .view-card, #tab-preview .group-sidebar-row, .terminal-summary-card, .group-sidebar-chip[aria-current="true"],
     .group-sidebar-row:has(> .group-sidebar-terminal[aria-current="true"]),
     .group-sidebar-header[data-folded]),
 :where(:root:not([data-touch])) .shell-view :is(.group-sidebar-row:has(> .group-sidebar-terminal), .group-sidebar-chip):hover,
@@ -254,7 +254,8 @@ html:has(.shell-view) { color-scheme: light; }
 .tab-icons > :not(:first-child) > .sidebar-badge { display: none; }
 /* A terminal keeps its width until it is fitted again: neither may take its width from that. */
 #pane-area, #panes { display: flex; flex: 1; min-width: 0; min-height: 0; }
-#pane-area {
+/* The terminals' tab view; the client's other tools show in the same frame (.view-frame, workspace/view-frame.js). */
+#pane-area, .view-frame {
   position: relative; overflow: clip; border-radius: var(--r-card); background: var(--shell-gutter);
   --pane-switch-time: 160ms;
   /* Cover the fractional device pixel at the title bar seam. */
@@ -264,7 +265,7 @@ html:has(.shell-view) { color-scheme: light; }
 :where(:root:not([data-touch])) .shell-view:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child:hover) #pane-area {
   border-start-start-radius: 0;
 }
-#pane-area::after {
+#pane-area::after, .view-frame::after {
   content: ""; position: absolute; inset: 0; border-radius: var(--r-card); pointer-events: none;
   box-shadow: var(--shadow-tab-view); clip-path: inset(var(--r-card) 0 0);
 }
@@ -705,7 +706,7 @@ html:has(.shell-view) { color-scheme: light; }
   gap: var(--s4) var(--s2); min-height: 0; margin-inline-end: calc(-1 * var(--s3));
 }
 .settings-columns > * { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--s4); min-height: 0; max-height: min(560px, 66vh); overflow-y: auto; padding-inline-end: var(--s3); padding-block-end: 1px; }
-.settings-columns h3 { margin: 0 0 var(--s2); font-size: var(--fs-caption); line-height: var(--lh-tight); color: var(--quiet); }
+.settings-columns h3, .form-heading { margin: 0 0 var(--s2); font-size: var(--fs-caption); line-height: var(--lh-tight); color: var(--quiet); }
 .settings-columns section:not(:has(.setting-row:not([hidden]))) { display: none; }
 .setting-row > .dropdown, .setting-row > .stepper { flex: none; width: 132px; }
 .setting-row > .stepper output { flex: 1; }
@@ -824,8 +825,8 @@ html:has(.shell-view) { color-scheme: light; }
 :where(:root:not([data-touch])) [data-tab-style="capsule"] .tab[aria-selected="false"]:hover .tab-close { visibility: visible; }
 [data-tab-style="capsule"] .hbar:has(.tab) > #add { align-self: center; margin: 0; }
 [data-tab-style="capsule"] .terminal-workspace { --workspace-top-overlap: 0px; border: 0; }
-[data-tab-style="capsule"] #pane-area { overflow: visible; border-radius: 0; }
-[data-tab-style="capsule"] #pane-area::after { display: none; }
+[data-tab-style="capsule"] :is(#pane-area, .view-frame) { overflow: visible; border-radius: 0; }
+[data-tab-style="capsule"] :is(#pane-area, .view-frame)::after { display: none; }
 [data-tab-style="capsule"] #panes:has(.pane) { mask-image: none; }
 
 @container terminal-title (max-width: 480px) {

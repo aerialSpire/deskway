@@ -38,7 +38,7 @@ export function aiRecord({ devices }) {
   let pages = new Map(), open = new Set(), asked = new Map(), timer, shown = [];
   const filters = h('div', { class: 'audit-filters' }), list = h('div', { class: 'list audit-list' }), none = emptyState('');
   const earlier = h('button', { class: 'btn compact', type: 'button', onclick: () => { for (const id of merged().older) ask(id, pages.get(id).next); } }, t('audit.earlier'));
-  const el = h('section', { class: 'audit', 'data-section': 'record' }, h('h3', { class: 'tool-page-heading' }, t('audit.title')), filters, list, none, earlier);
+  const el = h('section', { class: 'audit', 'data-section': 'record' }, h('h3', { class: 'form-heading' }, t('audit.title')), filters, list, none, earlier);
   const merged = () => mergeCalls(shown.map(({ id }) => ({ computer: id, loaded: pages.get(id) })));
 
   function ask(device, offset = 0) {

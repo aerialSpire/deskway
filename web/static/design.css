@@ -118,6 +118,8 @@
   --terminal-screen: #0E1116;
   --shell-black: #131619;
   --shell-gutter: var(--shell-black);
+  /* The tools' view frame, carved in an installed window: a step lighter than the bar, as the terminals' in dark. */
+  --view-well: var(--ground);
   --shell-group-surface: #F4F5F7;
   --shell-item-surface: #DDE2E8;
   --shell-card-stroke: var(--line-strong);
@@ -199,6 +201,7 @@
   --fs-caption: 12px;
   --fs-small: 13px;
   --fs-body: 14px;
+  --fs-page: 15px;
   --fs-subtitle: 16px;
   --fs-title: 20px;
   --fs-display: 28px;
@@ -303,6 +306,7 @@
   --field: #1E2227;
   --frame: var(--shell-black);
   --shell-gutter: #36383A;
+  --view-well: var(--shell-gutter);
   --ink: #F1F3F6;
   --quiet: #B9C1CB;
   --faint: #8994A1;
@@ -428,6 +432,8 @@ button { cursor: pointer; }
 }
 :is(.btn:not(.text):not(.icon), .option, .card):is([aria-pressed="true"], [aria-selected="true"], .selected) { border-color: var(--accent); }
 .btn.on-dark:is([aria-pressed="true"], [aria-expanded="true"], .selected) { background: var(--accent); color: var(--on-accent); }
+/* One of a set of choices on the dark (the portrait desktop's ways of touching): the chosen one is lit, not filled. */
+.btn.on-dark.seg[aria-pressed="true"] { background: var(--dark-key); color: var(--dark-ink); }
 /* In a floating capsule: round, and filled when chosen. A dot only shows which page is open. */
 .btn.capsule { border-radius: var(--r-capsule); }
 .btn.capsule[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
@@ -454,6 +460,8 @@ button { cursor: pointer; }
 .setting-row.dense { min-height: var(--h-control); padding: var(--s2) 0; gap: var(--s3); }
 .setting-row > :first-child { min-width: 0; }
 .setting-row .sub { display: block; margin-top: var(--s1); color: var(--quiet); font-size: var(--fs-small); }
+/* The gap is for words under a setting's name; standing in the row itself, they keep its padding even above and below. */
+.setting-row > .sub { margin-top: 0; }
 .list .setting-row { padding-inline: var(--s4); border-bottom: 0; }
 
 /* ---- Lists: a card of rows. A row is an icon, a name over a line of detail, and its end.

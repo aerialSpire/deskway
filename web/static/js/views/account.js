@@ -23,7 +23,7 @@ import { settingRow } from '../ui/controls.js';
 // Members and Relays.
 export function accountMenu() {
   const button = h('button', { class: 'btn text bar-btn name-btn', 'aria-label': state.me.display },
-    h('span', { class: 'bar-person' }, svg(ICONS.person)), h('span', { class: 'bar-name' }, state.me.display), svg(ICONS.chevron));
+    h('span', { class: 'bar-person' }, svg(ICONS.person)), h('span', { class: 'bar-name' }, state.me.display));
   let extras = () => [];
   const menu = dropdown('account', button, (item, submenu) => {
     const install = installItem(item);

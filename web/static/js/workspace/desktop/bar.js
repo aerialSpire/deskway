@@ -52,8 +52,11 @@ export class DesktopBar {
 
   // The controls the bar shows now: in portrait the strip holds the ones for the hand.
   placed(portrait) {
+    // On the strip's dark the buttons take the dark's look, the ways of touching as one set of choices.
+    for (const button of this.input) button.classList.toggle('seg', portrait);
+    for (const button of [...this.input, ...this.hands]) button?.classList.toggle('on-dark', portrait);
     if (portrait) {
-      this.strip.replaceChildren(h('div', {}, ...this.input), h('div', {}, ...this.hands));
+      this.strip.replaceChildren(h('div', { class: 'desktop-strip-set' }, ...this.input), h('div', {}, ...this.hands));
       return [];
     }
     this.strip.replaceChildren();

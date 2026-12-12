@@ -34,7 +34,7 @@ export class Desktop {
     this.lockNote = noteCard('warn', t('session.locked'));
     this.lockNote.hidden = true;
     s.stack.append(this.lockNote);
-    (s.desktopStage ?? s.stage).prepend(s.video.el, s.video.held, this.sound.el, s.pointer.img, s.video.note);
+    (s.desktopStage ?? s.stage).prepend(s.video.el, s.video.held, this.sound.el, s.pointer.img, s.video.note, s.video.wait);
     (s.desktopStage ?? s.stage).setAttribute('data-drop', t('session.drop'));
     this.buttons = { screen: s.displays.button, touch: s.touch.modeBtn, mouse: s.mousePad.button,
       keyboard: s.osk.button, pointer: s.pointer.lockBtn, clipboard: s.clip.ui.button, sound: this.sound.button };

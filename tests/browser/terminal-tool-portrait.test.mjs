@@ -575,7 +575,7 @@ test('portrait comes back from Settings, the tools and the layer to where it beg
     && document.documentElement.scrollWidth === innerWidth`;
   assert.equal(await page.eval(home), true, 'My computers in two columns');
   // The tools stand still while the bar folds what does not fit into its menu (measured in the brand's own face).
-  const tools = `document.fonts.ready.then(() => JSON.stringify(document.querySelector('.page-head .tool-switch').getBoundingClientRect()))`;
+  const tools = `document.fonts.ready.then(() => JSON.stringify(document.querySelector('.page-head .lead-tools').getBoundingClientRect()))`;
   const first = await page.eval(tools);
   await new Promise((resolve) => setTimeout(resolve, 1000));
   assert.equal(await page.eval(tools), first, 'the tools do not move');
@@ -588,13 +588,15 @@ test('portrait comes back from Settings, the tools and the layer to where it beg
     await page.until(home, 'My computers as it was after ' + leave);
   }
   // A tool showing all computers: one Back.
-  await activate(page, '.tool-switch [data-tool=files]');
+  await activate(page, '.page-head .lead-tools .tool-menu');
+  assert.equal(await page.clickText('.tool-menu-list:popover-open .menu-item', 'Files'), true);
   await page.until(visible('.workspace-portrait-bar'), 'Files');
   await page.eval('history.back()');
   await page.until(home, 'My computers after Files');
 
   // Over the terminal: the keyboard bar only while the terminal is in sight.
-  await activate(page, '.tool-switch [data-tool=terminal]');
+  await activate(page, '.page-head .lead-tools .tool-menu');
+  assert.equal(await page.clickText('.tool-menu-list:popover-open .menu-item', 'Terminal'), true);
   assert.equal(await page.clickText('.terminal-portrait-row .list-row', 'Build'), true);
   await page.until(visible('.pane.focused .xterm'), 'the terminal');
   const keyboard = `!!document.querySelector('.keypad')?.getClientRects().length && !document.querySelector('.keypad').hidden`;
