@@ -8,7 +8,7 @@ test('computer states across the lists, sidebar, cards, choices and tags', { tim
   const { page, loadTerminalTool } = await launch(t);
   for (const portrait of [false, true]) for (const overlay of [false, true]) for (const theme of ['light', 'dark']) {
     const clear = await emulateTitleBar(page, { overlay });
-    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
     await page.metrics(...(portrait ? [390, 844] : [1280, 800]), portrait, 1);
     await loadTerminalTool('en', { portrait });
     if (overlay) await insets(page, { x: 0, right: 138, height: 40 });
@@ -91,6 +91,18 @@ test('computer states across the lists, sidebar, cards, choices and tags', { tim
     await capture(page, 'folder-' + mode);
     await (portrait ? tap : click)(page, await centre(page, bar + ' [aria-label=Search]'));
     await page.until(visible('.view-card .files-search'), 'search in the folder');
+    await page.eval(`(() => {
+      const dialog = document.querySelector('#confirm');
+      dialog.querySelector('#question').textContent = 'End terminal?';
+      const action = dialog.querySelector('#confirm-action');
+      action.className = 'btn primary danger';
+      action.textContent = 'End';
+      dialog.showModal();
+    })()`);
+    assert.equal(await page.eval("new Set([...document.querySelectorAll('#confirm .dialog-actions button')].map(b => b.offsetHeight)).size"), 1);
+    assert.equal(await page.eval("document.querySelector('#confirm-action').offsetHeight"), 32);
+    await page.eval("Promise.all(document.querySelector('#confirm').getAnimations().map(a => a.finished)).then(() => true)");
+    await capture(page, 'answers-' + mode);
     await clear();
   }
 });

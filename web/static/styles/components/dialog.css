@@ -46,6 +46,8 @@ dialog.dialog::backdrop { background: var(--scrim); }
    page's main action. A finger still gets 44 high. */
 .dialog-actions { margin-top: var(--s4); display: flex; justify-content: flex-end; gap: var(--s2); flex-wrap: wrap; }
 .dialog-actions > .btn {
+  --btn-h: var(--h-compact);
+  min-height: var(--btn-h);
   --dialog-button-fill: var(--surface);
   --dialog-button-hover: color-mix(in srgb, var(--dialog-button-fill) 94%, var(--ink));
   --dialog-button-press: color-mix(in srgb, var(--dialog-button-fill) 88%, var(--ink));

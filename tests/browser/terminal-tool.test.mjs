@@ -268,6 +268,7 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
   await activate(page, '#group-sidebar .group-sidebar-row .terminal-actions button');
   assert.equal(await clickText('.menu:not([hidden]) .menu-item', 'End terminal'), true);
   await capture(page, 'end-confirmation');
+  assert.equal(await page.eval("document.querySelector('#confirm-cancel').offsetHeight - document.querySelector('#confirm-action').offsetHeight"), 0);
   assert.equal(await page.eval(visible('#confirm[open] #confirm-action.danger')), true);
   await activate(page, '#confirm-action');
   await page.until('!document.querySelector("#group-sidebar [data-group-terminal]")', 'terminal ended');
