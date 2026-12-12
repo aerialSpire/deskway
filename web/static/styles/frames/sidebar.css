@@ -3,7 +3,7 @@
   position: relative; display: flex; align-items: center; flex: none; min-width: 0; height: calc(var(--h-compact) + 2px);
   border: 1px solid transparent; border-radius: var(--r-card);
 }
-.side-row:not([data-item]) { margin-block-start: var(--s2); }
+.side-row:not([data-item]) { margin-block-start: var(--list-group); }
 /* Files dragged over a place that takes them. */
 .side-row[data-drop-over] { border-color: var(--accent-line); background: var(--accent-soft); }
 /* The whole row takes the press, and shows the focus. */

@@ -223,6 +223,9 @@
   --s4: 16px;
   --s5: 20px;
   --s6: 24px;
+  --list-heading: var(--s2);
+  --list-group: var(--s3);
+  --list-section: var(--s6);
   --s8: 32px;
   --s12: 48px;
 

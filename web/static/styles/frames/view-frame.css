@@ -8,7 +8,7 @@
 /* A set starts as far under the bar as My computers' count does (--title-top), whatever its first thing's own margin. */
 .view-set { position: absolute; inset: 0; overflow: auto; padding: var(--title-top) var(--s5) var(--s6); }
 .view-set > :first-child, .view-set > :first-child > :first-child { margin-block-start: 0; }
-.view-set > section + section { margin-block-start: var(--s5); }
+.view-set > section + section { margin-block-start: var(--list-section); }
 .view-set > [data-off] { opacity: .6; }
 /* Carved in an installed window: its well is the theme's, the terminals' stays dark for their panes (tools/terminal/panes.css). */
 [data-window="caption"] .terminal-tool[data-layout="landscape"] .view-frame { background: var(--level-well); }
@@ -25,7 +25,7 @@
 /* A desktop in the Desktop tool or in the layer: inside its place, never the whole window. */
 .layer-desktop { position: relative; }
 :is(.view-card, .layer-desktop) > .session { position: absolute; inset: 0; padding: 0; }
-.tool-page-heading { display: flex; align-items: center; gap: var(--s2); margin: 0 0 var(--s3); font-size: var(--fs-small); font-weight: 400; line-height: var(--lh-tight); }
+.tool-page-heading { display: flex; align-items: center; gap: var(--s2); margin: 0 0 var(--list-heading); font-size: var(--fs-small); font-weight: 400; line-height: var(--lh-tight); }
 .tool-page-heading > svg { flex: none; width: var(--s4); height: var(--s4); }
 .tool-page-heading > bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tool-page-heading > small { display: flex; min-width: 0; max-width: 55%; margin-inline-start: auto; color: var(--quiet); font-size: var(--fs-caption); }

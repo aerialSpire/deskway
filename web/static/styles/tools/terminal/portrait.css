@@ -7,23 +7,16 @@
   flex: 1; overflow: auto; padding: 0 var(--page-gutter) calc(var(--h-control) + 2 * var(--s4));
   overscroll-behavior: contain;
 }
-/* Three distances, each larger than the one inside it: a group's name to its own card (half its row), a card to the next
-   group's name (that and --s3), and a card to the next computer (that and --s4). */
-.terminal-portrait-computer + .terminal-portrait-computer { margin-block-start: var(--s4); }
-.terminal-portrait-computer > section:has(> .list:not([hidden])) + section { margin-block-start: var(--s3); }
-/* The first name close under the bar; after a group's own row, whose height already leaves room under its words, the
-   next name keeps the same distance as after a card. */
-.terminal-portrait-computer:first-child > .terminal-portrait-computer-title { padding-block-start: var(--s1); }
-.terminal-portrait-computer:has(> section:last-child > .list[hidden]) + .terminal-portrait-computer { margin-block-start: 0; }
-.terminal-portrait-computer:has(> section:last-child > .list[hidden]) + .terminal-portrait-computer > .terminal-portrait-computer-title { padding-block-start: var(--s1); }
+/* The group row already leaves half its spare height above and below its label. */
+.terminal-portrait-scroll { padding-block-start: var(--list-group); }
+.terminal-portrait-computer + .terminal-portrait-computer { margin-block-start: var(--list-section); }
+.terminal-portrait-computer > section + section { margin-block-start: var(--list-group); }
 .terminal-portrait-computer-title, .terminal-portrait-group {
   /* In line with what stands in the rows of a list below: its border and their padding. */
   display: flex; align-items: center; gap: var(--s2); min-height: var(--h-control); padding-inline: calc(var(--s3) + 1px) 1px;
 }
-/* A name stands as far above its groups as a group above its terminals. */
-.terminal-portrait-computer-title { min-height: 0; padding-block-start: var(--portrait-name-gap); }
-.terminal-portrait-scroll { --portrait-name-gap: calc((var(--h-control) - var(--fs-item) * var(--lh-body)) / 2); }
-.terminal-portrait-computer-title + :is(.list, .workspace-access) { margin-block-start: var(--portrait-name-gap); }
+.terminal-portrait-computer-title { min-height: var(--h-mini); }
+.terminal-portrait-computer-title + :is(.list, .workspace-access) { margin-block-start: var(--list-heading); }
 .terminal-portrait-group[hidden] { display: none; }
 .terminal-portrait-computer-icon { display: flex; flex: none; }
 .terminal-portrait-computer-title h2 { margin: 0; font-size: var(--fs-subtitle); font-weight: 400; line-height: var(--lh-tight); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -19,6 +19,20 @@ test('computer states across the lists, sidebar, cards, choices and tags', { tim
     ]) {
       await page.eval(`import('/js/frames/workspace/open.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: '${tool}' }))`);
       await page.until(visible(selector), mode + ' ' + tool);
+      await page.eval('document.fonts.ready.then(() => true)');
+      if (tool === 'terminal' && portrait) {
+        const gaps = await page.eval(`(() => {
+          const [first, next] = document.querySelectorAll('.terminal-portrait-computer');
+          const [a, b] = first.querySelectorAll(':scope > section');
+          const rect = el => el.getBoundingClientRect();
+          const label = group => rect(group.querySelector('.terminal-portrait-group bdi'));
+          return [rect(first).top - rect(first.parentElement).top,
+            rect(a.querySelector('.list')).top - label(a).bottom,
+            label(b).top - rect(a).bottom, rect(next).top - rect(first).bottom];
+        })()`);
+        const [top, heading, group, computer] = gaps;
+        assert.ok(top >= heading && heading <= group && group <= computer, mode + ' gaps ' + gaps);
+      }
       await capture(page, 'state-' + mode + '-' + tool);
       if (overlay || theme === 'dark') continue;
       const failures = await page.eval(`(async () => {

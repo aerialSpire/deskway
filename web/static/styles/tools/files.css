@@ -155,8 +155,8 @@
 /* The drives stand in from their computer's heading, as an item does in the sidebar; the head's columns with them. */
 .drives-table { --drive-indent: calc(var(--s4) + var(--s2)); }
 .drives-table > .table-head { inset-block-start: 0; grid-template-columns: var(--columns); padding-inline: var(--drive-indent) var(--s2); }
-.drives > section + section { margin-block-start: var(--s3); }
-.drives .tool-page-heading { margin-block: var(--s3) var(--s1); }
+.drives > section + section { margin-block-start: var(--list-section); }
+.drives { padding-block-start: var(--list-group); }
 .drive-row { position: relative; display: grid; grid-template-columns: var(--columns); column-gap: var(--s3); align-items: center; min-height: var(--h-control); padding-inline: var(--drive-indent) var(--s2); border-radius: var(--r-control); font-size: var(--fs-small); }
 :where(:root:not([data-touch])) .drive-row:not(.drive-away):hover { background: var(--hover); }
 .drive-row .files-label > svg { flex: none; width: var(--s4); height: var(--s4); color: var(--accent); }
