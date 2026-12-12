@@ -131,7 +131,7 @@ strip's document with a transfer flag.
 | Form fields | `.fields` is a column of labelled inputs. `.check` is a checkbox with its label, and `.error` (`role="alert"`) is the line below the fields that says what went wrong. | Browser, panel, setup | `components/input.css` |
 | Switch | `.switch[aria-checked]`; pressed anywhere in a 44 square around it; a round track and thumb. | Browser, panel | `components/switch.css` |
 | Dialog | `.dialog` and `.dialog-actions` supply the shared surface, padding, scrim and action row. All answers use the same compact height, including Cancel and destructive actions. `dialogClose()` in `confirmation.js` puts × at the top corner of every dialog, on the title's line; it does what Cancel does. A dialog that needs an answer (letting a device or an AI client in) has none. A card in the middle of the remote picture (Terminal and Files on a locked computer) uses the dialog's surface. Browser pages create their overlay through `ui/dialogs.js`. Shell and the Host panel bind native `<dialog>` surfaces through `ui/native-confirmation.js`. | Browser, panel, terminal | `components/dialog.css` |
-| List | `.list` is a card of rows with a line between them; settings are grouped into lists with headings aligned to the row labels. Restore defaults beside Shortcuts resets only key bindings; `.list.plain` has no frame (a file list, the servers found). A row is `.list-row`: its `.list-icon`, its `.list-name` over a `.list-sub`, and its `.list-end`; 64 high (`--h-list`) on pages and `.dense` (`--h-control`) in panels, windows and file lists. `listRow()` in `ui/controls.js` builds every page row; a row that opens something is a button ending in the forward icon. A row that is one of several choices has its plain radio or checkbox first (`choice`, `.list-choice`), never in the icon box, and answers a press anywhere on it. | All | `components/list.css` |
+| List | `.list` is a card of rows with a line between them; settings are grouped into lists with headings aligned to the row labels. Restore defaults beside Shortcuts resets only key bindings. A `.list.plain` has no frame (a file list, the servers found). A row is `.list-row`: its `.list-icon`, its `.list-name` over a `.list-sub`, and its `.list-end`; 64 high (`--h-list`) on pages and `.dense` (`--h-control`) in panels, windows and file lists. `listRow()` in `ui/controls.js` builds every page row; a row that opens something is a button ending in the forward icon. A row that is one of several choices has its plain radio or checkbox first (`choice`, `.list-choice`), never in the icon box, and answers a press anywhere on it. | All | `components/list.css` |
 | Setting row | `.setting-row` is a label (with its `.sub` line) and its control at the end, built by `settingRow()` in `ui/controls.js` on pages. 64 high, `.dense` 44 in host windows and panels. Inside a `.list` the list draws the lines. | All | `components/setting-row.css` |
 | Callout | `.callout` is a tinted box that explains: accent by default, `.warn` (a step still to take, such as a macOS permission), `.danger`; `.outlined` adds the tone's border. An inline confirmation is `.callout.danger.confirm` with its actions. | All | `components/callout.css` |
 | Notice | `.notice` is one line of state on a page: a `.dot`, the text and an optional `.btn.compact`. | Browser | `components/notice.css` |
@@ -171,6 +171,8 @@ gauge gets its own row. Latency and gauges appear as measurements arrive and dis
 computer goes offline.
 
 ## Page structure
+
+Open menus follow changes in their own width as well as the size of the button. A late font load keeps the menu beside its button.
 
 Every page and the workspace hang from one frame (`frames/app/frame.js`): the app bar above (Components), made once,
 then the page. A page draws its title area (`pageHead()` in `pages/common.js`, built on `titleArea()`) and its content in
@@ -261,7 +263,7 @@ and stays steady when selected. Idle tabs have a short divider, including next t
 adjacent tab hides the divider. The selected tab joins the viewport through curved lower corners. A hovered tab
 at the aligned left edge also meets the viewport. Each tab has a close action and contains one shell or a
 split layout. The tab strip and its overflow menu share the title and stacked program icons, with a
-status badge on the front icon. Pane actions share the label’s centre line and the close button has equal top and end insets. Each terminal card uses one dark surface for its title and canvas,
+status badge on the front icon. Terminal tabs describe the focused computer and its state to assistive technology. Pane tags show the same description on hover. Pane actions share the label’s centre line and the close button has equal top and end insets. Each terminal card uses one dark surface for its title and canvas,
 with a recessed edge. A glow at the top and bottom identifies the focused card. Terminal numbers in use
 elsewhere use the warning color.
 
@@ -470,5 +472,3 @@ the on-screen keyboard's key sizes (which follow a real keyboard's proportions),
 pointer, the drawn icon of the clipboard ball, dialogs and menus over a terminal pane (an outlined
 shadow on the dark pane), and the mirrored hover of the Windows maximize button (Snap Layouts take
 the pointer from the page).
-
-Open menus follow changes in their own width as well as the size of the button. A late font load keeps the menu beside its button. Terminal tabs describe the focused computer and its state to assistive technology. Pane tags show the same description on hover.

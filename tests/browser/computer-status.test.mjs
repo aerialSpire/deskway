@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { click } from '../browser-input.mjs';
 import { centre, tap } from '../e2e/harness.mjs';
-import { capture, emulateTitleBar, insets, launch } from './harness.mjs';
+import { capture, clickSteady, emulateTitleBar, insets, launch } from './harness.mjs';
 
 const visible = selector => '!!document.querySelector(' + JSON.stringify(selector) + ')?.getClientRects().length';
 
@@ -64,6 +64,7 @@ test('computer states and workspace controls in both layouts, themes and windows
           [{ state: 'connecting' }, 'route.connecting'], [{ state: 'reconnecting' }, 'route.reconnecting'],
           [{ state: 'locked' }, 'workspace.locked'], [{ state: 'locked', account: 'user' }, 'workspace.locked'],
           [{ state: 'blocked', reason: 'old' }, 'update.required'], [{ state: 'blocked', reason: 'auth' }, 'status.signInNeeded'],
+          [{ state: 'blocked', reason: 'permissions' }, 'session.permissionsText'],
           [{ state: 'failed' }, 'session.cantConnect'], [{ state: 'ready' }, 'route.connected'],
           [{ state: 'ready', rtt: 12, bars: 4 }], [{ state: 'ready', stale: true }], [{ state: 'ready', kept: true }],
         ]) {
@@ -89,7 +90,7 @@ test('computer states and workspace controls in both layouts, themes and windows
     const bar = '.view-card .files-bar';
     await page.until(visible('.view-card .files-row'), 'folder contents');
     assert.equal(await page.eval("!!document.querySelector('.app-bar .files-path, .app-bar .files-menu')"), false);
-    for (const part of ['.files-path', '[aria-label=Search]', '[aria-label=Refresh]', '[aria-label="File list zoom"]'])
+    for (const part of ['.files-path', '[aria-label=Upload]', '[aria-label=Search]', '[aria-label=Refresh]', '[aria-label="File list zoom"]'])
       assert.ok(await page.eval(visible(bar + ' ' + part)), mode + ' ' + part);
     await page.eval('new Promise(requestAnimationFrame)');
     const marks = await page.eval(`['folder', 'file'].map(kind => {
@@ -99,7 +100,11 @@ test('computer states and workspace controls in both layouts, themes and windows
     })`);
     assert.ok(marks.every(size => size >= .95 && size <= 1.01), mode + ' marks ' + marks);
     await capture(page, 'folder-' + mode);
-    await (portrait ? tap : click)(page, await centre(page, bar + ' [aria-label=Search]'));
+    const press = portrait ? tap : click;
+    await press(page, await centre(page, bar + ' [aria-label="File list zoom"]'));
+    await clickSteady(page, "[...document.querySelectorAll('.menu:popover-open .menu-item')].find(el => el.textContent === '125%')", press);
+    await page.until("getComputedStyle(document.querySelector('.view-card .files-list')).zoom === '1.25'", 'zoom file rows');
+    await press(page, await centre(page, bar + ' [aria-label=Search]'));
     await page.until(visible('.view-card .files-search'), 'search in the folder');
     await page.eval(`(() => {
       const dialog = document.querySelector('#confirm');
