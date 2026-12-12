@@ -180,7 +180,8 @@ class Peer extends FakePeer {
           if (t === 'places') channel.message({ t: 'places', r, items: [{ kind: 'home', path: [btoa('projects')] },
             { kind: 'downloads', path: [btoa('projects'), btoa('Downloads')] }, ...drives[host.device.os] ?? []] });
           if (t === 'resolve-terminal-path') channel.message({ t: 'resolved-terminal-path', r, path: '/projects/deskway', kind: 'folder', size: 0, dir: directory });
-          if (t === 'list') channel.message({ t: 'listing', r, dir: message.folders_only ? { path: message.path, stamp: 'place' } : directory, rows: files, count: files.length, roots: false });
+          // The folder asked for is the one listed (with the same entries); none asked for is the start folder.
+          if (t === 'list') channel.message({ t: 'listing', r, dir: message.path?.length ? { path: message.path, stamp: message.folders_only ? 'place' : 'directory' } : directory, rows: files, count: files.length, roots: false });
         }
       });
     };

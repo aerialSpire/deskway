@@ -827,11 +827,9 @@ impl Manager {
         if (options.folders_only && entry.kind != FileKind::Folder) || (!options.hidden && hidden) {
             return Ok(None);
         }
-        let file = match native::pin(&dir.path.join(name)) {
-            Ok(file) => file,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(error),
-        };
+        // What the computer will not let it open (Windows' own files at a drive's top, in use or closed to people) cannot
+        // be acted on: it is left out, and the rest of the folder lists.
+        let Ok(file) = native::pin(&dir.path.join(name)) else { return Ok(None) };
         entry.size = entry.size.min(JS_MAX);
         let stamp = self.entry_stamp(dir, &entry.name, &file)?;
         let preview = (entry.kind == FileKind::File)
@@ -935,7 +933,7 @@ impl Manager {
         let parent = resolved.parent().ok_or(Error::NoDirectory)?;
         let name = resolved.file_name().ok_or(Error::NotFound)?;
         let dir = self.open_dir(parent)?;
-        let options = Options { sort: FileSort { by: SortBy::Name, direction: SortDirection::Asc }, hidden: true, folders_only: false };
+        let options = Options { sort: FileSort { by: wire::file_manager::SortBy::Name, direction: wire::file_manager::SortDirection::Asc }, hidden: true, folders_only: false };
         let row = self.row(&dir, name, &options, &mut native::Owners::default()).map_err(io_error)?.ok_or(Error::NotFound)?;
         if row.entry.kind != FileKind::File { return Err(Error::NotRegular); }
         Ok(Reply::ResolvedTerminalPath { r, path, kind: FileKind::File, size: row.entry.size, dir: dir.wire, row: Some(row) })
@@ -1282,6 +1280,20 @@ where K: Eq + std::hash::Hash + Send + 'static, T: Send + 'static, F: FnOnce() -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // The top of the system drive holds what Windows keeps to itself (System Volume Information, the paging file):
+    // the folder lists without them.
+    #[cfg(windows)]
+    #[test]
+    fn the_system_drive_lists_without_what_windows_will_not_open() {
+        let mut fixture = Fixture::new();
+        let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+        for hidden in [false, true] {
+            let options = Options { sort: FileSort { by: wire::file_manager::SortBy::Name, direction: wire::file_manager::SortDirection::Asc }, hidden, folders_only: false };
+            let listed = fixture.manager.list(1, Some(&[encode(OsStr::new(&drive))]), options, None, &|| true);
+            assert!(matches!(listed, Ok(Reply::Listing { .. })), "hidden {hidden}: {listed:?}");
+        }
+    }
 
     #[test]
     fn a_drive_that_does_not_answer_in_time_is_left_out() {

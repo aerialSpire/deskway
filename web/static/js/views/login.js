@@ -150,7 +150,7 @@ export function showUnreachable(expected) {
   const redraw = () => {
     framePage({ redraw });
     $app.replaceChildren(h('div', { class: 'page page-state', 'data-page': 'unreachable' },
-      emptyState(t('unreach.text'), { title: t('unreach.title'), action: { label: t('common.retry'), run: () => location.reload() } })));
+      emptyState(t('unreach.text'), { title: t('unreach.title'), actions: [{ label: t('common.retry'), run: () => location.reload(), primary: true }] })));
   };
   redraw();
   finishOwnLaunch();

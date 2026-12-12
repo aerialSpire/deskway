@@ -156,7 +156,7 @@ export class FilesView {
     if (!ready) {
       if (this.connected()) this.fail();
       if (!this.el.hidden) this.onContent();
-    } else if (this.started) this.open(this.path, { restore: true });
+    } else if (this.started) this.open(this.takeWanted() ?? this.path, { restore: true });
     this.update();
     this.transfers.next();
     this.onControls();
@@ -435,7 +435,7 @@ export class FilesView {
     this.menu.el.querySelector('button').disabled = !ready;
     if (!ready) this.observer.disconnect();
     if (this.el.hidden || !ready || this.queue) return;
-    if (!this.started) this.open(this.savedFolder(), { restore: true });
+    if (!this.started) this.open(this.takeWanted() ?? this.savedFolder(), { restore: true });
     else if (this.cursor) this.observer.observe(this.tail);
   }
 
@@ -453,9 +453,21 @@ export class FilesView {
       if (hidden !== null) this.hidden = hidden === '1';
       this.columns.draw();
       // A pending folder request takes precedence over the saved location on entry.
-      if (this.started && this.ready && !this.pendingFolderOpen) this.open(this.savedFolder() ?? this.path, { restore: true });
+      if (this.started && this.ready && (this.wanted || !this.pendingFolderOpen)) this.open(this.takeWanted() ?? this.savedFolder() ?? this.path, { restore: true });
     }
     this.update();
+  }
+
+  // A folder to show: now when the view can list, else as soon as it can, in place of the one it showed last.
+  want(path) {
+    if (this.ready && !this.el.hidden && this.started) return this.open(path);
+    this.wanted = path;
+  }
+
+  takeWanted() {
+    const path = this.wanted;
+    this.wanted = undefined;
+    return path;
   }
 
   savedFolder() {

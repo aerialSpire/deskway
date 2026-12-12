@@ -32,6 +32,14 @@ test('each tool remembers its place on each computer', () => {
   assert.equal(movePlace(left, { type: 'computers', ids: ['b', 'c'] }), left, 'nothing to forget changes nothing');
 });
 
+test('in Files a computer chosen shows its drives, the other tools keep what they showed there', () => {
+  const opened = walk({ type: 'open', tool: 'files', computer: 'a', at: ['C:'] }, { type: 'at', tool: 'desktop', computer: 'a', at: 'left' });
+  const chosen = movePlace(opened, { type: 'computer', computer: 'a' });
+  assert.deepEqual([placeAt(chosen, 'files', 'a'), placeAt(chosen, 'desktop', 'a')], [undefined, 'left']);
+  const desktop = movePlace({ ...opened, tool: 'desktop' }, { type: 'computer', computer: 'a' });
+  assert.deepEqual(placeAt(desktop, 'files', 'a'), ['C:']);
+});
+
 test('a saved place is restored, anything else starts fresh', () => {
   const place = walk({ type: 'open', tool: 'files', computer: 'a', at: 'x' });
   assert.deepEqual(restorePlace(JSON.parse(JSON.stringify(place))), place);

@@ -21,8 +21,9 @@ export function restoreColumns(columns, saved) {
   };
 }
 
+// A growing column shares the room left by the others, by its weight (`grows`: true is 1).
 export const columnTemplate = (columns, { shown, widths }) => columns.filter(({ id }) => shown.includes(id))
-  .map(({ id, width, min, grows }) => grows ? `minmax(${min}px, 1fr)` : `${widths[id] ?? width}px`).join(' ');
+  .map(({ id, width, min, grows }) => grows ? `minmax(${min}px, ${grows === true ? 1 : grows}fr)` : `${widths[id] ?? width}px`).join(' ');
 
 // columns: { id, label(), width, min, grows?, fixed?, optional?, numeric?, sortable? }. `table` carries the template.
 export function tableColumns({ key, table, columns, sort, onSort }) {

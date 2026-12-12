@@ -37,7 +37,9 @@ function moved(place, move) {
   switch (type) {
     // The computer stays. Without one, a tool that shows a single computer starts with all of them.
     case 'tool': return place.tool === tool ? place : { ...place, tool };
-    case 'computer': return { ...place, computer, all: { ...place.all, [place.tool]: false } };
+    // In Files a computer chosen shows what it holds (its drives); a folder shows once one is opened.
+    case 'computer': return { ...place, computer, all: { ...place.all, [place.tool]: false },
+      at: place.tool === 'files' && placeAt(place, 'files', computer) !== undefined ? remember(place.at, 'files', computer, undefined) : place.at };
     case 'all': return place.all[place.tool] ? place : { ...place, all: { ...place.all, [place.tool]: true } };
     // Something in a tool that shows all computers was chosen: its computer is the current one for the other tools.
     // A tool showing one computer keeps it, whatever else stands in its tabs.

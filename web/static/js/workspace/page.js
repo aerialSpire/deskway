@@ -269,11 +269,10 @@ function workspacePage({ account, source, move }) {
       if (['ready', 'locked'].includes(await source.link(id).settled(signal))) run();
     } finally { release?.(); }
   }
+  // A computer pressed is chosen in the tool, away or not: the tool says why it cannot show it; its page is under ⋯.
   function pressComputer(id) {
-    const { state: reached } = getComputer(id).status;
-    if (reached === 'offline' || reached === 'blocked') { navigate('detail', id); return; }
     go({ type: 'computer', computer: id });
-    if (reached === 'failed') source.link(id).retry();
+    if (getComputer(id).status.state === 'failed') source.link(id).retry();
   }
   const side = workspaceSidebar({ source, scope: selection, tool: () => tools[place.tool]?.slot ?? terminalSlot, pressComputer,
     choose: () => go({ type: 'all' }), selectTerminal: (row) => openTerminal(row),

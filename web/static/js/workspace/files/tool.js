@@ -1,4 +1,4 @@
-// The files tool: the folders of one computer, or the drives of all of them in one table.
+// The files tool: what the computers hold, their drives in one table (all of them or the one chosen), or a folder of one.
 import { h, svg } from '../../dom.js';
 import { cell, tableColumns } from '../../ui/columns.js';
 import { computerIcon, ICONS } from '../../ui/controls.js';
@@ -18,13 +18,14 @@ export function filesTool({ source, area, files, go, problem, changed, isPortrai
   const drives = singleView(), folders = singleView(), slot = folders.card;
   drives.card.append(table);
   area.append(drives.el, folders.el);
-  let sort = { by: 'name', direction: 'asc' }, shown, entry, visible = false, drawn;
+  // `shown`: the computer whose folder is open; `chosen`: the one the table is narrowed to, or null for all.
+  let sort = { by: 'name', direction: 'asc' }, shown, chosen = null, asked, entry, visible = false, drawn;
   const column = (id, label, width, options) => ({ id, label: () => t(label), width, min: 64, fixed: true, ...options });
   const columns = tableColumns({ key: 'deskway.drives.columns', table, sort: () => sort, onSort(next) { sort = next; drawn = undefined; drawDrives(); },
     columns: [
-      // The space first, then what kind of drive it is.
-      column('name', 'files.sort.name', 0, { min: 160, grows: true, sortable: true }),
-      column('used', 'files.column.used', 220, { sortable: true }),
+      // The space first, then what kind of drive it is. Name and use share what the measured columns leave, 4 to 6.
+      column('name', 'files.sort.name', 0, { min: 140, grows: 4, sortable: true }),
+      column('used', 'files.column.used', 0, { min: 160, grows: 6, sortable: true }),
       column('total', 'files.column.total', 100, { numeric: true, sortable: true }),
       column('free', 'files.column.free', 100, { numeric: true, sortable: true }),
       column('type', 'files.column.type', 110), column('system', 'files.column.system', 100),
@@ -40,7 +41,7 @@ export function filesTool({ source, area, files, go, problem, changed, isPortrai
   const filter = listFilter({ computers: () => source.computers, changed: () => { drawDrives(); changed(); } });
 
   function drawDrives() {
-    const computers = source.computers.filter(({ id }) => filter.shows(id)).map((computer) => {
+    const computers = source.computers.filter(({ id }) => (chosen ? id === chosen : filter.shows(id))).map((computer) => {
       const off = computer.status.state === 'ready' ? '' : computerState(computer.status, computer);
       const by = value[sort.by], turn = sort.direction === 'asc' ? 1 : -1;
       const drives = off ? [] : placesOf(computer.id).filter(({ kind }) => kind === 'drive')
@@ -50,9 +51,10 @@ export function filesTool({ source, area, files, go, problem, changed, isPortrai
     const key = JSON.stringify([currentLang(), computers.map(({ computer: { id, name, os }, off, drives }) => [id, name, os, off, drives])]);
     if (key === drawn) return;
     drawn = key;
+    // A computer that is away keeps its heading and one empty row, so its place in the table does not change.
     body.replaceChildren(...computers.map(({ computer, off, drives }) => h('section', { 'data-computer': computer.id, 'data-off': off ? '' : null },
-      h('h3', { class: 'tool-page-heading' }, svg(computerIcon(computer)), h('bdi', {}, computer.name), off && h('small', {}, off)),
-      drives.map((drive) => driveRow(computer, drive)))));
+      h('h3', { class: 'tool-page-heading', title: off || null }, svg(computerIcon(computer)), h('bdi', {}, computer.name)),
+      off ? h('div', { class: 'drive-row drive-away', role: 'row', 'aria-hidden': 'true' }) : drives.map((drive) => driveRow(computer, drive)))));
   }
 
   function driveRow(computer, drive) {
@@ -70,14 +72,16 @@ export function filesTool({ source, area, files, go, problem, changed, isPortrai
       h('div', { class: 'files-meta' }, space));
   }
 
+  // A computer alone shows its drives; a folder of it, once asked for.
   function show(computer, at) {
     visible = true;
-    const same = computer === shown;
-    shown = computer;
-    if (!same) leave();
+    const next = computer && at ? computer : undefined;
+    if (next !== shown) leave();
+    shown = next;
+    chosen = computer ?? null;
+    drawn = undefined;
+    asked = at && JSON.stringify(at) !== JSON.stringify(entry?.files.path) ? at : undefined;
     refresh();
-    const path = at && JSON.stringify(at);
-    if (entry && path && path !== JSON.stringify(entry.files.path)) void files.showFolder(entry, at);
   }
 
   function leave() {
@@ -95,12 +99,15 @@ export function filesTool({ source, area, files, go, problem, changed, isPortrai
     const trouble = problem(shown);
     const next = trouble ? entry : files.access(shown);
     if (entry && entry !== next) leave();
-    if (next && !entry) {
-      entry = next;
+    // The folder asked for goes to the view once there is one (before it shows, so it lists that one first).
+    const placing = next && !entry;
+    if (placing) entry = next;
+    if (entry && asked) { entry.files.want(asked); asked = undefined; }
+    if (placing) {
       entry.files.dock(true);
       files.put(entry, slot);
     }
-    slot.querySelector('.tool-notice')?.remove();
+    slot.querySelector('.empty[data-over]')?.remove();
     if (trouble) slot.append(toolNotice(trouble));
     changed();
   }
@@ -114,7 +121,7 @@ export function filesTool({ source, area, files, go, problem, changed, isPortrai
     // Portrait: the drives are a list under the title area with its filter; a folder is a page of its own, named by
     // the folder (the computer at its top), with its search, its actions under ⋯ and how the computer is reached.
     portrait: () => {
-      if (!shown) return { title: toolName('files'), filter };
+      if (!shown) return chosen ? { title: computerName(chosen), back: true } : { title: toolName('files'), filter };
       const path = entry?.files.path ?? [];
       const find = entry?.files.searchButton;
       return { title: path.length ? displayName(path.at(-1)) : computerName(shown), back: true, connection: true,

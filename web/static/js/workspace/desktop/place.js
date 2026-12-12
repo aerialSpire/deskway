@@ -79,7 +79,7 @@ export function desktopPlace({ source, root, slot, changed, linkProblem, layered
     }
     blocked = undefined;
     if (remote) remote.el.hidden = !!trouble;
-    slot.querySelector('.tool-notice')?.remove();
+    slot.querySelector('.empty[data-over]')?.remove();
     if (trouble) slot.append(toolNotice(trouble));
   }
 
@@ -108,7 +108,7 @@ export function desktopPlace({ source, root, slot, changed, linkProblem, layered
     destroy() {
       unwatch();
       drop();
-      slot.querySelector('.tool-notice')?.remove();
+      slot.querySelector('.empty[data-over]')?.remove();
     },
   };
 }
