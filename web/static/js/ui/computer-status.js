@@ -31,6 +31,9 @@ export function latencyText({ rtt }) {
   return rtt === undefined ? '' : t(rtt ? 'vitals.ms' : 'vitals.subMs', { rtt });
 }
 
+// How the round trip looks: all four bars green, two or three yellow, one red (proto LATENCY_BARS_MS sets the bars).
+const signalTone = ({ bars }) => bars === undefined || bars >= 4 ? 'good' : bars >= 2 ? 'fair' : 'poor';
+
 // A computer kept connected shows the link's mark after its signal, wherever its signal is shown.
 const keptMark = (status) => status.kept ? h('span', { class: 'kept-mark', title: t('workspace.keepConnected'), role: 'img',
   'aria-label': t('workspace.keepConnected') }, svg(ICONS.link)) : null;
@@ -39,7 +42,7 @@ export function latency(status) {
   if (status.state !== 'ready' || (!status.stale && status.rtt === undefined && !status.kept)) return null;
   const signal = !status.stale && status.rtt === undefined ? null : h('span', { class: 'signal', 'aria-hidden': 'true' },
     Array.from({ length: 4 }, (_, i) => h('i', { class: i < status.bars ? 'on' : '' })));
-  return h('span', { class: status.bars === 1 ? 'lat warn' : 'lat', title: t(status.stale ? 'status.latencyStale' : 'vitals.latency'),
+  return h('span', { class: 'lat', 'data-signal': signalTone(status), title: t(status.stale ? 'status.latencyStale' : 'vitals.latency'),
     ...(status.stale && { role: 'img', 'aria-label': t('status.latencyStale') }) },
     signal, keptMark(status), h('span', { class: 'lat-ms' }, latencyText(status)));
 }
@@ -57,9 +60,10 @@ export function linkMark() {
     const text = ready ? [status.route && t(`route.${status.route}`), latencyText(status), status.kept && t('workspace.keepConnected')]
       .filter(Boolean).join(' · ') || t('route.connected') : computerState(status, computer);
     kept.hidden = !(ready && status.kept);
-    const look = busy(status) ? 'busy' : ['failed', 'blocked', 'locked'].includes(status.state) || (ready && status.bars === 1) ? 'warn'
+    const look = busy(status) ? 'busy' : ['failed', 'blocked', 'locked'].includes(status.state) ? 'warn'
       : ready && !status.stale ? 'ok' : 'off';
     setAttr(el, 'data-look', look);
+    setAttr(el, 'data-signal', look === 'ok' ? signalTone(status) : null);
     setAttr(el, 'aria-label', text);
     setAttr(el, 'title', text);
     signal.querySelectorAll('i').forEach((bar, i) => bar.classList.toggle('on', look === 'warn' ? !ready || i < status.bars : look === 'ok' && i < (status.bars ?? 4)));

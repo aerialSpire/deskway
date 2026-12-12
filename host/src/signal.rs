@@ -2497,12 +2497,12 @@ mod tests {
     #[test]
     fn the_first_round_trip_and_changes_in_signal_bars_are_reported() {
         let mut test = Test::with_features("latency", false, false, Features::default());
-        for ms in [0, 29, 30, 79, 80, 149, 150, 151, 20] {
+        for ms in [0, 99, 100, 179, 180, 259, 260, 261, 20] {
             test.host.update_rtt(Some(ms));
             assert_eq!(test.host.rtt, Some(ms));
         }
         let reported: Vec<_> = test.shown.lock().unwrap().iter().filter_map(|s| s.rtt).collect();
-        assert_eq!(reported, [0, 30, 80, 150, 20]);
+        assert_eq!(reported, [0, 100, 180, 260, 20]);
     }
 
     #[test]
@@ -2564,7 +2564,7 @@ mod tests {
 
     #[test]
     fn latency_bars_follow_the_shared_bounds() {
-        for (ms, bars) in [(0, 4), (29, 4), (30, 3), (79, 3), (80, 2), (149, 2), (150, 1), (5000, 1)] {
+        for (ms, bars) in [(0, 4), (99, 4), (100, 3), (179, 3), (180, 2), (259, 2), (260, 1), (5000, 1)] {
             assert_eq!(latency_bars(ms), bars, "{ms} ms");
         }
     }

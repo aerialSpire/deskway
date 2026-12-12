@@ -322,7 +322,7 @@ export const DATA_CHUNK = 16 * 1024;
 // Clipboard text and HTML up to this size travel inline; larger data goes on the file channel.
 export const CLIPBOARD_INLINE = 48 * 1024;
 // Signaling round trips below each bound show 4, 3 and 2 of 4 bars; slower ones show 1.
-export const LATENCY_BARS_MS = Object.freeze([30, 80, 150]);
+export const LATENCY_BARS_MS = Object.freeze([100, 180, 260]);
 export const TERMINAL_FRAME = DATA_CHUNK;
 export const TERMINAL_REPLAY_HISTORY = 1024 * 1024;
 export const TERMINAL_REPLAY_MAX = TERMINAL_REPLAY_HISTORY + 4096;

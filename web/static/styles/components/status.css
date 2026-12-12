@@ -19,7 +19,7 @@
 /* Signaling latency, with a visible value at every level. */
 .link-spinner { display: inline-flex; align-items: center; }
 .lat { display: inline-flex; align-items: center; gap: var(--s1); flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.lat.warn { color: var(--warn); }
+.lat[data-signal="poor"] { color: var(--danger); }
 /* The round trip keeps the width of its longest usual value, so a new reading never moves what follows. */
 .lat-ms { display: inline-block; min-width: 6ch; }
 .lat-ms:empty { display: none; }
@@ -30,4 +30,6 @@
 .signal i:nth-child(3) { height: 7px; }
 .signal i:nth-child(4) { height: 9px; }
 .signal i.on { background: var(--ok); }
-.lat.warn .signal i.on { background: var(--warn); }
+/* All four green, two or three yellow, one red. */
+:is(.lat, .link-mark)[data-signal="fair"] .signal i.on { background: var(--warn); }
+:is(.lat, .link-mark)[data-signal="poor"] .signal i.on { background: var(--danger); }

@@ -82,15 +82,16 @@ test('a change of the kept choice is a change of status', () => {
 test('path health uses both receive counters, quiet latency and per-bound hysteresis', () => {
   let health, progress;
   for (const [now, counters, rtt, pendingSince, want] of [
-    [0, [4, 9, 1], 25, undefined, [25, 4, false]],
-    [1000, [4, 9, 2], 40, undefined, [25, 4, false]],
-    [2000, [4, 10, 2], 160, undefined, [160, 4, false]],
-    [4000, [4, 11, 2], 43, undefined, [43, 3, false]],
-    [6000, [4, 11, 2], 42, undefined, [42, 3, false]],
-    [7000, [4, 11, 2], 100, 5000, [42, 3, true]],
-    [8000, [4, 11, 2], 100, undefined, [42, 3, true]],
-    [9000, [5, 11, 2], 100, undefined, [100, 3, false]],
-    [11000, [5, 11, 3], 100, undefined, [100, 2, false]],
+    // The bounds are 100, 180 and 260 ms (proto LATENCY_BARS_MS).
+    [0, [4, 9, 1], 80, undefined, [80, 4, false]],
+    [1000, [4, 9, 2], 120, undefined, [80, 4, false]],
+    [2000, [4, 10, 2], 300, undefined, [300, 4, false]],
+    [4000, [4, 11, 2], 130, undefined, [130, 3, false]],
+    [6000, [4, 11, 2], 125, undefined, [125, 3, false]],
+    [7000, [4, 11, 2], 200, 5000, [125, 3, true]],
+    [8000, [4, 11, 2], 200, undefined, [125, 3, true]],
+    [9000, [5, 11, 2], 200, undefined, [200, 3, false]],
+    [11000, [5, 11, 3], 200, undefined, [200, 2, false]],
   ]) {
     progress = pathProgress(progress, { pair: 'pair', counters }, now);
     health = pathHealth(health, { route: 'direct', rtt, progress, pendingSince }, now);
