@@ -561,6 +561,7 @@
   "files.transfer.limit": "This browser can download files up to {limit} MiB here.",
   "files.transfer.notRegular": "Only regular files can be transferred or replaced.",
   "files.transfer.size": "The uploaded size didn’t match the file size.",
+  "files.zoom": "File list zoom",
   "files.label": "Files",
   "files.pathSuggestions": "Folder suggestions",
   "files.path": "Folder path",

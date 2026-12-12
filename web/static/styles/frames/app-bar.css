@@ -16,7 +16,7 @@
 .app-bar-slot:empty { display: none; }
 /* The workspace's parts stand in the slot as its own children (frames/workspace/page.js barParts). */
 .app-bar-parts { display: contents; }
-/* The terminals' tabs in the terminal tool, another tool's path and actions in that tool. */
+/* The terminals' tabs in the terminal tool, the desktop controls in Desktop. */
 .app-bar-parts:not([data-tool="terminal"]) > :is(.tab-rail, #add, #tab-picker) { display: none; }
 .app-bar-parts[data-tool="terminal"] > :is(.tool-middle, .tool-actions) { display: none; }
 .app-bar-drag { flex: 1 0 var(--s4); align-self: stretch; }

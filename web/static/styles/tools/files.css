@@ -170,10 +170,8 @@
 .drive-used { display: flex; align-items: center; gap: var(--s3); }
 .drive-used > .g-track { flex: 1; }
 .drive-used > span:last-child { flex: none; width: 4ch; text-align: end; }
-/* The files tool fills its place; its path and actions stand in the bar. */
+/* The files tool fills its place; its path and actions stay inside the card. */
 .view-card > .files-surface { width: 100%; height: 100%; margin: 0; border-radius: 0; background: transparent; }
-/* In portrait the folder lies on the page, as the drives do. */
-.tool-middle .files-path { --btn-fs: var(--fs-small); }
 @container drives (max-width: 560px) {
   .drives-table > .table-head, .drive-row > .cell:not([data-column="used"]) { display: none; }
   .drive-row { grid-template-columns: calc(var(--s5) - 2px) minmax(0, 1fr); column-gap: calc(var(--s2) + var(--s1) / 2); row-gap: calc(var(--s1) + var(--s1) / 2); padding-block: var(--s2); }

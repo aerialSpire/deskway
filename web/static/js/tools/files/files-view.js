@@ -94,13 +94,21 @@ export class FilesView {
     this.empty.setAttribute('role', 'status');
     this.list = h('div', { class: 'files-list' }, this.rows, this.tail, this.empty);
     this.loading = waitSlot(this.list);
-    this.bar = h('div', { class: 'files-bar' });
+    const zoom = button('100%', null);
+    zoom.setAttribute('aria-label', t('files.zoom'));
+    let scale = 100;
+    const sizes = dropdown('files:zoom', zoom, (item) => [75, 90, 100, 110, 125, 150].map((size) =>
+      item(size + '%', () => {
+        scale = size;
+        zoom.textContent = size + '%';
+        this.list.style.zoom = size + '%';
+      }, { checked: size === scale })), { floating: 'top-layer' });
+    this.bar = h('div', { class: 'files-bar' }, this.breadcrumbs, this.upload, this.refresh, sizes.el, this.menu.el);
     this.el = h('section', { class: 'files-surface', 'aria-label': t('files.label'), hidden: true },
       this.bar, this.picker, this.selection, this.notice, this.list);
     this.columns = tableColumns({ key: 'deskway.files.columns', table: this.list, columns: this.columnsOf(device), sort: () => this.sort,
       onSort: (sort) => this.sortBy(sort) });
     this.list.prepend(this.columns.head);
-    this.dock(false);
     // The view arranges itself by its own width, wherever it stands.
     this.size = new ResizeObserver(([{ contentRect }]) => this.el.toggleAttribute('data-narrow', contentRect.width < NARROW));
     this.size.observe(this.el);
@@ -195,20 +203,10 @@ export class FilesView {
         openFilePicker(this.folderPicker);
       }),
     ]);
-    this.placesMenu.el.classList.add('files-places');
+    this.upload.before(this.searchButton, this.uploadMenu.el);
     this.el.insertBefore(this.searchBar, this.notice);
     this.el.append(this.folderPicker, this.footer, this.preview.el);
-    this.dock(this.docked);
   }
-
-  // The path and the actions stand in this view's own bar, or where the place that shows it puts them.
-  dock(docked) {
-    this.docked = docked;
-    this.bar.hidden = docked;
-    if (!docked) this.bar.replaceChildren(this.breadcrumbs, ...this.tools);
-  }
-
-  get tools() { return [this.searchButton, this.uploadMenu?.el, this.upload, this.refresh, this.menu.el].filter(Boolean); }
 
   sortBy(sort) {
     this.sort = sort;

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { click } from '../browser-input.mjs';
+import { centre, tap } from '../e2e/harness.mjs';
 import { capture, emulateTitleBar, insets, launch, visible } from './harness.mjs';
 
 test('computer states across the lists, sidebar, cards, choices and tags', { timeout: 120000 }, async (t) => {
@@ -66,6 +68,16 @@ test('computer states across the lists, sidebar, cards, choices and tags', { tim
       })()`);
       assert.deepEqual(failures, [], mode + ' ' + tool + ' ' + JSON.stringify(failures));
     }
+    await page.eval(`import('/js/frames/workspace/page.js').then(m =>
+      m.openWorkspace({ type: 'open', tool: 'files', computer: 'first', at: [btoa('projects')] }))`);
+    const bar = '.view-card .files-bar';
+    await page.until(visible('.view-card .files-row'), 'folder contents');
+    assert.equal(await page.eval("!!document.querySelector('.app-bar .files-path, .app-bar .files-menu')"), false);
+    for (const part of ['.files-path', '[aria-label=Search]', '[aria-label=Refresh]', '[aria-label="File list zoom"]'])
+      assert.ok(await page.eval(visible(bar + ' ' + part)), mode + ' ' + part);
+    await capture(page, 'folder-' + mode);
+    await (portrait ? tap : click)(page, await centre(page, bar + ' [aria-label=Search]'));
+    await page.until(visible('.view-card .files-search'), 'search in the folder');
     await clear();
   }
 });

@@ -448,7 +448,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const tools = {
     desktop: desktopTool({ source, area: areas.desktop, root, go, changed: () => drawBar(), problem, shot: screenshotFor, dropFiles: toDownloads }),
     ai: aiTool({ source, area: areas.ai, go, openTerminal, openDesktop: desktopInLayer }),
-    files: filesTool({ source, area: areas.files, files, go, problem, isPortrait, computerName: (id) => getComputer(id)?.name ?? '', changed: () => { drawBar(); workspace.refresh(); } }),
+    files: filesTool({ source, area: areas.files, files, go, problem, computerName: (id) => getComputer(id)?.name ?? '', changed: () => { drawBar(); workspace.refresh(); } }),
   };
   const filesAccess = new WorkspaceAccessCard({ id: 'files-tool', unlock: (password) => source.link(selection()).unlock(password) });
   areas.files.append(filesAccess.el);
@@ -536,9 +536,9 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
 
   function drawBar() {
     const tool = tools[place.tool];
-    // Left in place when they stay: a menu open from them (Files' sort, upload) would close if they left the page.
-    syncChildren(toolMiddle, tool?.middle() ?? []);
-    syncChildren(toolActions, tool?.actions() ?? []);
+    // Keep the desktop controls mounted while their menus are open.
+    syncChildren(toolMiddle, tool?.middle?.() ?? []);
+    syncChildren(toolActions, tool?.actions?.() ?? []);
     fitBar();
   }
 

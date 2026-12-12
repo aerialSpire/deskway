@@ -14,7 +14,7 @@ import { singleView } from '../../frames/workspace/view-frame.js';
 import { listFilter } from '../../frames/workspace/list-filter.js';
 import { pendingPicture } from '../../ui/waiting.js';
 
-export function filesTool({ source, area, files, go, problem, changed, isPortrait, computerName }) {
+export function filesTool({ source, area, files, go, problem, changed, computerName }) {
   // The drives are one table, a computer's folders one view: each one card (view-frame.js).
   const table = h('div', { class: 'drives-table', role: 'table', 'aria-label': t('files.label') });
   const drives = singleView(), folders = singleView(), slot = folders.card;
@@ -98,7 +98,6 @@ export function filesTool({ source, area, files, go, problem, changed, isPortrai
   function leave() {
     if (!entry) return;
     files.put(entry, null);
-    entry.files.dock(false);
     entry = undefined;
   }
 
@@ -114,10 +113,7 @@ export function filesTool({ source, area, files, go, problem, changed, isPortrai
     const placing = next && !entry;
     if (placing) entry = next;
     if (entry && asked) { entry.files.want(asked); asked = undefined; }
-    if (placing) {
-      entry.files.dock(true);
-      files.put(entry, slot);
-    }
+    if (placing) files.put(entry, slot);
     slot.querySelector('.empty[data-over]')?.remove();
     if (trouble) slot.append(toolNotice(trouble));
     changed();
@@ -126,20 +122,11 @@ export function filesTool({ source, area, files, go, problem, changed, isPortrai
   return {
     show, refresh,
     hide() { visible = false; leave(); },
-    middle: () => (entry && !isPortrait() ? [entry.files.breadcrumbs] : []),
-    actions: () => (entry && !isPortrait() ? entry.files.tools : []),
     get path() { return entry?.files.path; },
-    // Portrait: the drives are a list under the title area with its filter; a folder is a page of its own, named by
-    // the folder (the computer at its top), with its search, its actions under ⋯ and how the computer is reached.
     portrait: () => {
       if (!shown) return chosen ? { title: computerName(chosen), back: true } : { title: toolName('files'), filter };
       const path = entry?.files.path ?? [];
-      const find = entry?.files.searchButton;
-      return { title: path.length ? displayName(path.at(-1)) : computerName(shown), back: true, connection: true,
-        search: find && !find.hidden ? () => find.click() : null,
-        menu: entry ? (item) => entry.files.tools.flatMap((tool) => tool.matches('.dropdown') ? [tool.querySelector('button')] : [tool])
-          .filter((button) => button && button !== find && !button.hidden && button.getAttribute('aria-label'))
-          .map((button) => item(button.getAttribute('aria-label'), () => button.click(), { disabled: button.disabled })) : null };
+      return { title: path.length ? displayName(path.at(-1)) : computerName(shown), back: true, connection: true };
     },
     slot: {
       items(computer) {

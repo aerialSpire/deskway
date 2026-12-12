@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { swipe } from '../browser-input.mjs';
-import { activate, capture, emulateTitleBar, insets, launch, visible } from './harness.mjs';
+import { centre, tap } from '../e2e/harness.mjs';
+import { capture, emulateTitleBar, insets, launch, visible } from './harness.mjs';
 
 const lit = JSON.stringify;
 const openPage = (page, module, render, setup = '') => page.eval(`(async () => { ${setup}
@@ -36,7 +37,7 @@ test('phone drags keep the bar and title in sight', { timeout: 120000 }, async (
       if (name === 'terminal') {
         const bounds = () => page.eval("['.workspace-heading', '.terminal-portrait-home'].map(s => document.querySelector(s).getBoundingClientRect().toJSON())");
         const before = await bounds();
-        await activate(page, '.workspace-heading [aria-label=Search]');
+        await tap(page, await centre(page, '.workspace-heading [aria-label=Search]'));
         await page.until(visible('.terminal-portrait-home input'), 'terminal search');
         assert.deepEqual(await bounds(), before);
       }

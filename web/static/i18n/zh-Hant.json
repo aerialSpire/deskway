@@ -561,6 +561,7 @@
   "files.transfer.limit": "此瀏覽器在這裡最多可下載 {limit} MiB 的檔案。",
   "files.transfer.notRegular": "只能傳輸或取代一般檔案。",
   "files.transfer.size": "上傳的資料大小與檔案大小不符。",
+  "files.zoom": "縮放檔案清單",
   "files.label": "檔案",
   "files.pathSuggestions": "建議的資料夾",
   "files.path": "資料夾路徑",

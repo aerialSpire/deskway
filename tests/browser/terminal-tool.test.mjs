@@ -1017,8 +1017,7 @@ test('Files opens a terminal in a folder and puts a path into the terminal in si
   assert.equal(await page.clickText('.menu:not([hidden]) .menu-item', 'Insert the path into Build', { exact: true }), true);
   await page.until(`controllerShell.keys.join('').includes('C:\\\\projects\\\\deskway\\\\README.md')`, 'the path typed');
   // The folder's menu opens a terminal there.
-  // Docked in the Files tool, its folder menu stands in the bar.
-  await page.eval(`document.querySelector('.app-bar button[aria-label="Folder actions"]').click()`);
+  await click(page, await centre(page, '.files-bar button[aria-label="Folder actions"]'));
   await page.until(visible('.menu:not([hidden]) .menu-item'), 'the folder menu');
   assert.equal(await page.clickText('.menu:not([hidden]) .menu-item', 'Open a terminal here', { exact: true }), true);
   await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'terminal' && controllerShell.events.some(([id, m]) => id === 'first' && m.t === 'open' && m.new && m.dir === 'C:\\\\projects\\\\deskway')`, 'a new terminal in the folder');
@@ -1218,7 +1217,7 @@ test('portrait tool headings offer search and filters without opening a computer
   assert.equal(await page.eval(visible('[data-tool-area=files] .files-row')), false);
   await activate(page, '.drives-table .drive-name');
   await page.until(visible('[data-tool-area=files] .files-row'), 'pressing the drive opens the folder');
-  await page.until(`!!document.querySelector(${lit(search)})?.getClientRects().length`, 'search in the folder heading');
+  await page.until(visible('.files-bar [aria-label=Search]'), 'search on the folder card');
   // A tool chosen by hand shows all computers (docs/design.md, Places): the filter set in Files does not follow.
   await openAt({ type: 'tool', tool: 'terminal' });
   await page.until(visible('.terminal-tool[data-portrait-view=home] .terminal-portrait-row'), 'switching from Files shows the terminal list');

@@ -42,7 +42,6 @@
 .sidebar-compact .side-row { justify-content: center; width: var(--sidebar-chip-size); height: var(--sidebar-chip-size); margin-inline: auto; border-radius: var(--r-box); }
 .sidebar-compact .side-press { flex: none; width: 100%; padding: 0; justify-content: center; }
 .sidebar-compact .side-row > :is(.side-state, .side-actions), .sidebar-compact .side-name { display: none; }
-html:has(#group-sidebar:not(.sidebar-compact, [hidden])) .app-bar-slot :is(.tool-middle .files-places, .tool-middle .files-places + span) { display: none; }
 .shell-view.pane-dragging :is(.group-sidebar-row, .group-sidebar-heading, .group-sidebar-terminal) { transition: none; }
 :where(:root:not([data-touch])) .shell-view :is(.group-sidebar-row:has(> .group-sidebar-terminal), .group-sidebar-chip):hover,
 :where(:root:not([data-touch])) .shell-view .group-sidebar-header[data-folded]:hover,
