@@ -24,12 +24,14 @@ async function loadCatalog(l) {
   return catalogs[l];
 }
 
-// Loads `l` (and English). Returns true if this is still the latest choice and was applied.
+// Returns true for the latest choice. A failed change keeps the working language
+// and its saved preference so the caller can explain the failure in that language.
 export async function setLanguage(l, { save = false } = {}) {
   const request = ++latestRequest;
   if (!LANGS.includes(l)) l = 'en';
   const [en, cur] = await Promise.all([loadCatalog('en').catch(() => null), loadCatalog(l).catch(() => null)]);
   if (request !== latestRequest) return false;
+  if (save && !cur) return true;
   useCatalog({ lang: cur ? l : 'en', dict: cur || en || {} }, en || {});
   if (save) store.set('deskway.lang', lang);
   return true;

@@ -161,6 +161,10 @@ for (const [action, message] of [
     await press('.app-bar-account');
     await choose('menu.install');
   } else if (action === 'language') {
+    await page.eval(`import('/js/core/i18n.js').then(async m => {
+      await m.setLanguage('zh-Hant', { save: true });
+      (await import('/js/frames/app/frame.js')).frameBar().relabel();
+    })`);
     await page.eval(`const request = fetch;
       window.fetch = (url, ...args) => {
         if (String(url).endsWith('/zh-Hans.json')) { attempts++; return Promise.reject(Error()); }
@@ -195,6 +199,8 @@ for (const [action, message] of [
   await page.until('attempts === 1', action + ' refused', 3000);
   await settle(page);
   await capture(page, 'refused-' + action);
+  if (action === 'language') assert.deepEqual(await page.eval("[document.documentElement.lang, localStorage.getItem('deskway.lang')]"),
+    ['zh-Hant', 'zh-Hant']);
   assert.ok(await page.eval(`document.querySelectorAll('.toast').length === 1 &&
     document.querySelector('.toast').innerText === translate('${message}')`), message);
 });
