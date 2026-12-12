@@ -66,9 +66,8 @@ export const area = {
     await p.send('Network.enable');
     await p.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     await p.eval(`location.reload()`);
-    // TODO(structure): Assert the offline title and Retry inside the unreachable page’s state card.
-    await p.until(`document.querySelector('.heading h1')?.textContent === ${q('unreach.title')}`, 'offline page', 15000);
-    h.check('offline, the kept shell shows the same page as an unreachable server, with Retry', await p.eval(`!!document.querySelector('.app-bar .app-bar-brand') && [...document.querySelectorAll('.btn')].some((b) => b.textContent === ${q('common.retry')})`));
+    await p.until(`document.querySelector('[data-page=unreachable] .empty h2')?.textContent === ${q('unreach.title')}`, 'offline page', 15000);
+    h.check('offline, the kept shell shows the same page as an unreachable server, with Retry', await p.eval(`!!document.querySelector('.app-bar .app-bar-brand') && [...document.querySelectorAll('[data-page=unreachable] .empty-actions .btn')].some((b) => b.textContent === ${q('common.retry')})`));
     await p.shot('pwa-offline-phone', 390, 844);
     await p.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     await h.closePage(p);

@@ -282,17 +282,16 @@ export const area = {
 
     // ---- full screen ----
     // requestFullscreen needs a user gesture, which only this evaluate flag can supply here.
-    const fullClick = `document.querySelector('.terminal-tool .tool-actions button[aria-pressed][aria-label=${JSON.stringify(t('tb.full')).slice(1, -1)}]').click()`;
+    const fullClick = `document.querySelector('.app-bar-slot .tool-actions button[aria-pressed][aria-label=${JSON.stringify(t('tb.full')).slice(1, -1)}]').click()`;
     await a.send('Runtime.evaluate', { expression: fullClick, userGesture: true, awaitPromise: true });
     await a.until(`document.fullscreenElement && s.info().full`, 'fullscreen on');
-    // The workspace fills the screen; its bar and connection stay in sight.
-    // TODO(structure): Check the full-screen desktop strip, its reveal tab and panel placement.
-    h.check('fullscreen: the workspace fills the screen, its bar in sight', await a.eval(`(() => { const w = document.fullscreenElement, b = document.querySelector('.terminal-tool .hbar').getBoundingClientRect(); return w?.matches('.terminal-tool') && b.top >= 0 && b.height > 0; })()`));
+    // The desktop alone fills the screen: its actions in the strip over the picture, which slides away and comes back by its tab.
+    h.check('fullscreen: the desktop fills the screen with its strip', await a.eval(`(() => { const w = document.fullscreenElement; return !!w?.matches('.session[data-full]') && !!w.querySelector('.desktop-strip button') && !!w.querySelector('.toolbar-tab'); })()`));
     h.check('fullscreen: session stays connected', await a.v(`s.info().connection === 'connected' && s.info().w > 0`));
     await a.shot('session-fullscreen', 1440, 900);
     await pressTool(a, t('clip.name'));
     await sleep(300);
-    h.check('fullscreen: panels open under the bar', await a.v(`(() => { const r = s.el.panels.getBoundingClientRect(), b = document.querySelector('.terminal-tool .hbar').getBoundingClientRect(); return r.width > 0 && r.top >= b.bottom - 0.5; })()`));
+    h.check('fullscreen: panels open under the strip', await a.v(`(() => { const r = s.el.panels.getBoundingClientRect(), b = document.querySelector('.session[data-full] .desktop-strip').getBoundingClientRect(); return r.width > 0 && r.top >= b.bottom - 0.5; })()`));
     await pressTool(a, t('clip.name'));
     await a.eval(`document.exitFullscreen()`);
     await a.until(`!document.fullscreenElement && !s.info().full`, 'browser exit leaves full mode');

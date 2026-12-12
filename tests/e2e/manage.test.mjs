@@ -11,8 +11,8 @@ const pick = (text) => `[...document.querySelectorAll('.page .menu:not([hidden])
 // The title row of a computer's page: where the way back, the name, the ⋯ and the status are.
 const TITLE_ROW = `(() => {
   const r = (s) => document.querySelector(s)?.getBoundingClientRect();
-  // TODO(structure): Measure the title area and the separate computer status line in the detail page.
-  const back = r('.heading .title-back'), name = r('.heading h1'), more = r('.heading .more'), status = r('.page-head + .computer-status > .status');
+  // The title area, then the computer's status line under it (pages/common.js pageHead with its sub line).
+  const back = r('.heading .title-back'), name = r('.heading h1'), more = r('.heading .more'), status = r('.heading + .computer-status > .status');
   const page = document.querySelector('.page');
   return {
     back: back && [back.left, back.top, back.bottom], name: [name.left, name.top, name.bottom],

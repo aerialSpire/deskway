@@ -43,8 +43,7 @@ export const area = {
     await a.v(redraw);
     for (const [width, rows] of [[1280, 1], [750, 5], [390, 5]]) {
       await a.shot(`vitals-detail-${width}`, width, 1050);
-      // TODO(structure): Locate the version in the computer status line below the new title area.
-      h.check(`detail at ${width}px: version uses the right edge of the status line below the page head`, await rightAligned('.page-head + .computer-status .status'));
+      h.check(`detail at ${width}px: version uses the right edge of the status line below the title area`, await rightAligned('.heading + .computer-status .status'));
       h.check(`detail at ${width}px: five gauges use ${rows} row(s), then AI control and AI activity follow`, await a.eval(`(() => {
         const card = document.querySelector('.vitals-card');
         const ai = card.nextElementSibling;

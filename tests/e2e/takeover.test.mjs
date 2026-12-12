@@ -2,11 +2,11 @@
 import { sleep, SCREEN_SELECTOR, SCREENS, TAKE_OVER, click, centre, t, q, fixed, lit } from './harness.mjs';
 import { MIN_VERSION } from '../../web/static/js/core/proto.js';
 
-// What the desktop says in place of its picture, and its buttons (frames/workspace/notice.js).
-// TODO(structure): Scope takeover state and its actions to the desktop’s state card over the picture.
-const noticeTitle = `document.querySelector('.terminal-tool .tool-notice-title')?.textContent || ''`;
-const hasButton = (label) => `[...document.querySelectorAll('.terminal-tool .tool-notice-actions button')].some((x) => x.textContent === ${lit(label)})`;
-const pressNotice = (p, label) => p.clickText('.terminal-tool .tool-notice-actions button', label, { exact: true });
+// What the desktop says in place of its picture, and its buttons: its state card over the tool's place
+// (frames/workspace/notice.js).
+const noticeTitle = `document.querySelector('.terminal-tool .empty[data-over] h2')?.textContent || ''`;
+const hasButton = (label) => `[...document.querySelectorAll('.terminal-tool .empty[data-over] .empty-actions button')].some((x) => x.textContent === ${lit(label)})`;
+const pressNotice = (p, label) => p.clickText('.terminal-tool .empty[data-over] .empty-actions button', label, { exact: true });
 const coverVisible = `document.querySelector('#own-launch')?.getClientRects().length > 0`;
 
 async function checkOwnLaunch(h, url, { offline = false } = {}) {

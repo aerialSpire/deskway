@@ -44,10 +44,13 @@ async function pickTerminal(page, id) {
   await page.eval(`(${terminalRow(id)}).click()`);
 }
 
-// One of the four tools, from the buttons at the start of the bar.
+// One of the four tools, from the app bar: the switch in landscape, the capsule's menu in portrait.
 async function switchView(page, view) {
-  // TODO(structure): Use the landscape tool switch or the portrait capsule according to the window layout.
-  await page.eval(`document.querySelector('.workspace-lead [data-tool=${view}]').click()`);
+  await page.eval(`(() => {
+    if (document.documentElement.dataset.layout !== 'portrait') return document.querySelector('.app-bar .tool-switch [data-tool=${view}]').click();
+    document.querySelector('.app-bar-capsule .tool-menu').click();
+    [...document.querySelectorAll('.tool-menu-list:popover-open .menu-item')][${lit(['terminal', 'desktop', 'files', 'ai'])}.indexOf(${lit(view)})].click();
+  })()`);
   await page.until(`${workspace}?.dataset.tool === ${lit(view)}`, view);
 }
 

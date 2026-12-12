@@ -50,8 +50,13 @@ export const area = {
     const password = 'member own password1';
     const again = 'not the same2';
     const title = `document.querySelector('[data-page="setup"] h1')?.textContent`;
-    // TODO(structure): Check that signed-out setup exposes Language in the shared account menu.
-    h.check('the setup page has a language picker in its top bar', await m.eval(`!!document.querySelector('[data-page="setup"] .topbar .lang-btn')`));
+    h.check('the setup page has the languages in the app bar\'s menu', await m.eval(`(() => {
+      const button = document.querySelector('.app-bar .app-bar-account');
+      button.click();
+      const languages = button.nextElementSibling.querySelectorAll('[role=menuitemradio][lang]').length;
+      button.click();
+      return languages === 3;
+    })()`));
     await m.eval(`(() => {
       const form = document.querySelector('form.setup');
       form.querySelector('input[autocomplete=nickname]').value = ${lit(display)};
@@ -79,8 +84,8 @@ export const area = {
       const title = empty.querySelector('h2').getBoundingClientRect();
       const text = empty.querySelector('p').getBoundingClientRect();
       const page = empty.parentElement;
-      // TODO(structure): Measure the title area below the app bar.
-      const controls = page.querySelector('.page-head').getBoundingClientRect();
+      // Centred in the room under the app bar.
+      const controls = document.querySelector('.app-bar').getBoundingClientRect();
       const bottom = page.getBoundingClientRect().bottom - parseFloat(getComputedStyle(page).paddingBottom);
       return !document.querySelector('.card') && empty.querySelector('p').textContent === ${q('list.emptyText')}
         && Math.abs(text.left + text.width / 2 - innerWidth / 2) < 1

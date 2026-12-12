@@ -477,8 +477,8 @@ async function phoneTaps(h, p) {
   h.check('phone: My devices opens from the menu', true);
 
   const browserRow = `[...document.querySelectorAll('.list-row')].find((r) => r.textContent.includes(${q('devices.tagThis')}))`;
-  // TODO(structure): Locate the computer menu in the computer page’s title area.
-  const menus = { 'this device': browserRow, computer: `document.querySelector('.page-head .heading-end')` };
+  // The computer's ⋯ stands at the end of its page's title area.
+  const menus = { 'this device': browserRow, computer: `document.querySelector('[data-page=detail] .heading .heading-end')` };
   const more = (kind) => `${menus[kind]}?.querySelector('.more')`;
   const item = (kind, text) => `[...(${menus[kind]})?.querySelectorAll('.menu-item') || []].find((b) => b.textContent.trim() === ${lit(text)})`;
   for (const [kind, text, title] of [['this device', t('devices.signOut'), t('devices.signOutTitle')], ['computer', t('common.rename'), ''], ['computer', t('computer.removeFromAccount'), fixed('computer.removeTitle')]]) {
