@@ -25,7 +25,7 @@ export function appBar(actions) {
   if (bar) return bar;
   const word = h('span', { class: 'app-bar-word' }, 'Deskway');
   const brand = h('button', { class: 'app-bar-brand', type: 'button', 'data-keyboard-focus': true, onclick: () => actions.home() },
-    appMark('controller'), word);
+    appMark(), word);
   const alert = h('span', { class: 'dot warn', 'aria-hidden': 'true', hidden: true });
   const buttons = new Map(TOOLS.map((tool) => [tool, h('button', { type: 'button', 'data-tool': tool, 'data-keyboard-focus': true,
     onclick: () => actions.select(tool) }, toolIcon(tool), tool === 'ai' && alert)]));

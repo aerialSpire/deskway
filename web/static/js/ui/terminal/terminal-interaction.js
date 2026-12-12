@@ -1,4 +1,5 @@
 import { copyText, h } from '../../core/dom.js';
+import { menuItem } from '../menu.js';
 import { t } from '../../core/i18n.js';
 import { terminalPath, terminalPathActions } from './terminal-path.js';
 
@@ -291,7 +292,7 @@ export class TerminalInteraction {
       choices[0].run();
       return;
     }
-    const item = (label, run) => h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: () => { this.closeMenu(); run(); } }, label);
+    const item = (label, run) => menuItem(label, () => { this.closeMenu(); run(); });
     this.showMenu(event, url.href, [...choices.map(({ label, run }) => item(label, run)), item(t('terminal.copyLink'), () => copyText(value))]);
   }
 
@@ -300,13 +301,8 @@ export class TerminalInteraction {
     const path = terminalPath(selection);
     if (!path) return false;
     event.preventDefault();
-    const actions = terminalPathActions.map(([action, key]) => h('button', {
-      type: 'button', class: 'menu-item', role: 'menuitem',
-      onclick: () => { this.closeMenu(); this.usePath(action, path); },
-    }, t(key)));
-    actions.push(h('button', { type: 'button', class: 'menu-item', role: 'menuitem',
-      onclick: () => { this.closeMenu(); copyText(selection); },
-    }, t('common.copy')));
+    const actions = terminalPathActions.map(([action, key]) => menuItem(t(key), () => { this.closeMenu(); this.usePath(action, path); }));
+    actions.push(menuItem(t('common.copy'), () => { this.closeMenu(); copyText(selection); }));
     this.showMenu(event, path, actions);
     return true;
   }

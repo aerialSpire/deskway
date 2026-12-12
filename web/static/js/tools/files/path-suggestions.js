@@ -1,4 +1,5 @@
 import { h } from '../../core/dom.js';
+import { menuItem } from '../../ui/menu.js';
 import { t } from '../../core/i18n.js';
 import { decodeName, displayName, pathPrefix } from '../../models/file-listing.js';
 import { imeTakes } from '../../ui/input/keyboard.js';
@@ -110,11 +111,8 @@ export function pathSuggestions(input, getManager, os) {
           const matches = await matchingFolders(manager, path, os === 'windows', current);
           if (!current() || !matches.length) return;
           folders = matches;
-          list.replaceChildren(...folders.map(({ label }, index) => h('button', {
-            type: 'button', class: 'menu-item', role: 'option', id: list.id + '-' + index, tabindex: -1,
-            'aria-selected': 'false', onpointerdown: (event) => event.preventDefault(),
-            onclick: () => complete(index),
-          }, h('bdi', {}, label))));
+          list.replaceChildren(...folders.map(({ label }, index) => menuItem(h('bdi', {}, label), () => complete(index), { role: 'option',
+            attrs: { id: list.id + '-' + index, tabindex: -1, 'aria-selected': 'false', onpointerdown: (event) => event.preventDefault() } })));
           list.hidden = false;
           input.setAttribute('aria-expanded', 'true');
         } catch { /* Keep the input usable for a path whose parent is unavailable. */ }

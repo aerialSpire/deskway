@@ -7,6 +7,26 @@ import { moveChild } from './dom-update.js';
 
 export const menuSeparator = () => h('div', { class: 'menu-sep' });
 
+// The one item of every menu (docs/design.md, Menus): its icon (`leading`), its words, what it says on the right
+// (`hint`), its check last. `why`: an item not available now still answers a press, with what it says (the reason),
+// instead of nothing. `role` and `attrs` serve a list that is not a menu (a field's suggestions) drawn as one.
+export function menuItem(label, run, { danger = false, disabled = false, why, checked = null, pressed = null, lang = null, hint, leading,
+  keyboard = false, role, attrs = {} } = {}) {
+  return h('button', {
+    class: danger ? 'menu-item danger' : 'menu-item',
+    type: 'button',
+    role: role ?? (pressed !== null ? 'menuitemcheckbox' : checked === null ? 'menuitem' : 'menuitemradio'),
+    'data-keyboard-focus': keyboard,
+    'aria-checked': (pressed ?? checked) === null ? null : String(pressed ?? checked),
+    lang,
+    disabled: disabled && !why,
+    'aria-disabled': disabled && why ? 'true' : null,
+    ...attrs,
+    onclick: () => (disabled ? why() : run()),
+  }, leading ? h('span', { class: 'menu-item-icon' }, leading) : null, h('span', { class: 'menu-item-label' }, label),
+  hint ? h('span', { class: 'menu-item-hint' }, hint) : null, (pressed ?? checked) ? svg(ICONS.check) : null);
+}
+
 let current = null;
 export const closeDropdown = () => current?.close();
 
@@ -29,23 +49,9 @@ export function dropdown(key, button, items, {
   const menu = h('div', { class: classes.filter(Boolean).join(' '),
     role: 'menu', hidden: true, popover: topLayer ? 'manual' : null });
   const wrap = button ? h('div', { class: 'dropdown' }, button, menu) : menu;
-  // `why`: an item not available now still answers a press, with what it says (the reason), instead of nothing.
-  const entry = (label, run, { danger = false, disabled = false, why, checked = null, pressed = null, lang = null, hint, leading } = {}) => h('button', {
-    class: danger ? 'menu-item danger' : 'menu-item',
-    type: 'button',
-    role: pressed !== null ? 'menuitemcheckbox' : checked === null ? 'menuitem' : 'menuitemradio',
-    'data-keyboard-focus': keyboard,
-    'aria-checked': (pressed ?? checked) === null ? null : String(pressed ?? checked),
-    lang,
-    disabled: disabled && !why,
-    'aria-disabled': disabled && why ? 'true' : null,
-    onclick: () => {
-      close();
-      if (disabled) why();
-      else run();
-    },
-  }, leading ? h('span', { class: 'menu-item-icon' }, leading) : null, h('span', { class: 'menu-item-label' }, label),
-  hint ? h('span', { class: 'menu-item-hint' }, hint) : null, (pressed ?? checked) ? svg(ICONS.check) : null);
+  // An item closes its menu, then does what it does (or says why it cannot).
+  const entry = (label, run, options = {}) => menuItem(label, () => { close(); run(); },
+    { ...options, keyboard, why: options.why && (() => { close(); options.why(); }) });
   // A few related choices under a small heading, in the menu itself.
   const heading = (label, choices) => [h('div', { class: 'menu-label' }, label), ...choices(entry)];
 

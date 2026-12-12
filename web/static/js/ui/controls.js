@@ -6,13 +6,9 @@ export function iconButton(icon, { size = 'page', class: extra = '', ...attrs } 
     typeof icon === 'string' ? svg(icon) : icon);
 }
 
-// The app's tile beside its name: icons/mark-controller.svg here, icons/mark-host.svg in the host's windows. They are
-// host/src/icon.rs's tiles as vectors, drawn for small sizes.
-const marks = {
-  controller: new URL('../../icons/mark-controller.svg', import.meta.url),
-  host: new URL('../../icons/mark-host.svg', import.meta.url),
-};
-export const appMark = (app, attrs) => h('img', { src: marks[app], alt: '', draggable: 'false', ...attrs });
+// The app's tile beside its name (the app bar's logo): host/src/icon.rs's tile as a vector, drawn for small sizes.
+const mark = new URL('../../icons/mark-controller.svg', import.meta.url);
+export const appMark = (attrs) => h('img', { src: mark, alt: '', draggable: 'false', ...attrs });
 
 export const copyableCode = (text) => h('code', { class: 'copyable-code' }, text);
 
@@ -52,6 +48,15 @@ export const ICONS = {
   laptop: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="4" y="4.5" width="12" height="8" rx="1"/><path d="M2.5 15.5h15"/></svg>',
   person: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="10" cy="7" r="3.2"/><path d="M3.5 17c.8-3.3 3.3-5 6.5-5s5.7 1.7 6.5 5"/></svg>',
   plus: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>',
+  minus: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 10h12"/></svg>',
+  eye: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="1.8"/></svg>',
+  eyeOff: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.7A5.6 5.6 0 0 1 8 3.5c4 0 6.5 4.5 6.5 4.5a12 12 0 0 1-2.1 2.5M10 12.1a5.5 5.5 0 0 1-2 .4c-4 0-6.5-4.5-6.5-4.5a12 12 0 0 1 2.4-2.8M2.5 2.5l11 11"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>',
+  // A terminal's state on its program's icon: idle, waiting, done, new output.
+  stateIdle: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.3 8h9.4" stroke-width="2.25"/></svg>',
+  stateWarn: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3.55v5" stroke-width="2.5"/><circle cx="8" cy="12" r="1.2" fill="currentColor" stroke="none"/></svg>',
+  stateDone: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8 2.8 2.85 5.95-5.75" stroke-width="2.15"/></svg>',
+  stateNew: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3" fill="currentColor" stroke="none"/></svg>',
   screen: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="10" rx="1"/><path d="M10 13.5v3M7 16.5h6"/></svg>',
   // A computer by its system, as solid marks beside the programs' own (Apple and Linux from Simple Icons, CC0).
   windows: '<svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="6.6" height="6.6" rx=".35"/><rect x="3" y="10.4" width="6.6" height="6.6" rx=".35"/><rect x="10.4" y="3" width="6.6" height="6.6" rx=".35"/><rect x="10.4" y="10.4" width="6.6" height="6.6" rx=".35"/></svg>',
