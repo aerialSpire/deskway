@@ -202,7 +202,12 @@ windows have fixed sizes.
 
 Language in the bar and Language in Settings update the same mounted workspace. The current folder, open terminals,
 selections and text in progress stay in place. A running search changes language along with its controls.
+Settings keeps the same scrolling page when its language changes. Closing a search clears its query and restores
+the folder listing and count. Transfers stays above the Files card or layer and uses an opaque button in both themes.
 Workspace progress sits above the bottom edge or keyboard so the title and toolbar remain reachable.
+
+AI activity asks each computer for one page at a time. Changing a filter discards any outstanding result before
+requesting the new first page. A periodic refresh waits for the current page to finish.
 
 **Scan to open** shows a QR code and copyable address for the site's root. When the local hub provides a guide address,
 the dialog uses it and mentions the one-time certificate install. Forms are at most 360 wide and pages at most 1280.
@@ -300,7 +305,7 @@ card and uses the sidebar hover color. When the sidebar is expanded in group vie
 follows the last group. Compact mode shows the pane heading on a single line, with the row menu at the end.
 A desktop opened from a computer page returns there on Back, even after the computer list refreshes.
 
-Sending a screenshot to a terminal requires permission before capture. Only visible desktop pixels enter the preview. The person draws a rectangle or tabs to the preview and uses Shift with the arrow keys to resize the selection and the arrows to move it. The preview reports the origin and dimensions in pixels. Only Send confirms the selection. A change of destination cancels the transfer.
+Sending a screenshot to a terminal requires permission before capture. Only visible desktop pixels enter the preview. The person draws a rectangle or tabs to the preview and uses Shift with the arrow keys to resize the selection and the arrows to move it. The preview reports the origin and dimensions in pixels. Only Send confirms the selection. A change of destination cancels the transfer. If the browser cannot draw or encode the crop, the same notice as for a failed capture appears and nothing is sent.
 
 The footer and Shell settings share the saved grouping, row density, and collapsed sidebar preferences.
 Double-clicking a pane heading switches the saved title display between the program title and working directory.
@@ -363,7 +368,8 @@ Landscape lists the computers beside the view, each with its signal, so the app 
 computer's row reserves space for actions beside the signal and its round trip. Where no list shows the signal
 (portrait's layer bar, the terminal's or its overview's, or the tool's) one connection button in that bar does the
 same, or retries a failed link. Stale signals stay pressable and explain the age of the reading.
-Closing a menu dismisses its tips. If a signal disappears while its panel is open, the panel closes
+Tab stays in Connection details while it is open. Arrow keys select a connection method and Escape returns to the signal.
+Closing a menu dismisses its tips. If the link ends, goes stale or loses its signal, the panel closes
 and keyboard focus returns to the computer choice or the filter button.
 Retry on a list heading uses the page's button colours. Pages about all computers have no connection button. Every signal of the
 controller is 7 px high, with its round trip one size below the words beside it.
@@ -372,6 +378,10 @@ Ordinary tabs and app windows without the overlay use capsule tabs. A tab shows 
 terminal's title and folder. Its close button shows on the current tab and on hover. All four
 sides of the pane area use the same padding and make room for the focus glow. A disconnected
 pane dims its last screen and shows **Retry now**.
+
+A web link in a terminal on this device opens in this browser. Its menu offers opening here and copying the link.
+For other computers, a link meant for the terminal's computer opens there and shows its desktop after confirmation
+from the computer. A modified press, right click or held touch offers both destinations when available.
 
 The files beside the terminals are one more card among the panes, with the same surface, corners, gap and
 heading in both themes: `data-surface="dark"` gives a part of a page the dark palette whatever the theme.

@@ -357,6 +357,7 @@ export class FilesView {
     try {
       this.cursor = undefined;
       this.rows.replaceChildren();
+      this.footer.hidden = true;
       this.preview.reset();
       this.loading.start();
       ({ job: search.job } = await manager.request('job_start', { op: {

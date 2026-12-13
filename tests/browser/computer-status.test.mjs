@@ -454,6 +454,7 @@ for (const layer of [false, true]) test('search and Transfers in the Files ' + (
     await page.send('Input.insertText', { text: 'draft' });
     await page.until(visible('.transfer-list .x-name'), 'running search');
     await settle(page);
+    assert.ok(!await page.eval(visible(root + '.files-foot')), 'no folder count during search');
     const toggle = '.transfer-list > button';
     const [x, y] = await centre(page, toggle);
     assert.ok(await page.eval(`document.querySelector('${toggle}').contains(document.elementFromPoint(${x}, ${y}))`), 'Transfers reachable');
