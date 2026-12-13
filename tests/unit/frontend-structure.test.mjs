@@ -12,6 +12,16 @@ const code = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\
 const offenders = (pattern, allowed) => modules.filter(([path, text]) => !allowed.includes(path) && pattern.test(code(text)))
   .map(([path]) => path);
 
+test('all controller modules are reachable from the page or boot guard', () => {
+  const sources = new Map(modules.map(([path, text]) => [new URL(path, root).href, text]));
+  const reachable = new Set(['client.js', 'boot-guard.js'].map(path => new URL(path, root).href));
+  for (const url of reachable) {
+    const text = code(sources.get(url) ?? '');
+    for (const [, path] of text.matchAll(/['"](\.\.?\/[^'"\s]+\.js)['"]/g)) reachable.add(new URL(path, url).href);
+  }
+  assert.deepEqual(modules.map(([path]) => path).filter(path => !reachable.has(new URL(path, root).href)), []);
+});
+
 test('named imports are referenced outside their import declarations', () => {
   const unused = [];
   for (const [path, source] of modules) {
