@@ -54,7 +54,7 @@ function localTerminalLinks(screen, term, env) {
   });
   // Where the page can ask what to do with a link, the right button asks.
   if (env.askLink) screen.addEventListener('contextmenu', (event) => {
-    const url = provider.hoveredLink;
+    const url = provider.linkAt(event);
     if (!url) return;
     event.preventDefault();
     event.stopPropagation();

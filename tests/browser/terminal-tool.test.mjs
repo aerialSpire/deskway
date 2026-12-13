@@ -981,11 +981,8 @@ for (const phone of [false, true]) test('pressing a terminal URL here and elsewh
     })()`);
     const hoverLink = () => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
     if (phone) await touch(page, 'touchStart', [[x, y]]);
-    else {
-      await hoverLink();
-      await page.until(visible('.pane.focused .xterm-cursor-pointer'), 'hovered URL', 2500);
-      await click(page, [x, y], 'right');
-    }
+    // A right press can arrive without a preceding move (e.g. after a redraw).
+    else await click(page, [x, y], 'right');
     await page.until(visible(menu), 'URL choices', 3000);
     if (phone) await touch(page, 'touchEnd', []);
     const labels = await page.eval(`[...document.querySelectorAll('${menu} .menu-item-label')].map(el => el.textContent)`);
@@ -994,7 +991,10 @@ for (const phone of [false, true]) test('pressing a terminal URL here and elsewh
     const keyboard = keyboardOf(page);
     for (const down of [true, false]) await keyboard.press('Escape', down);
     await page.until('!(' + visible(menu) + ')', 'closed choices', 3000);
-    if (!phone) await hoverLink();
+    if (!phone) {
+      await hoverLink();
+      await page.until(visible('.pane.focused .xterm-cursor-pointer'), 'hovered URL', 2500);
+    }
     await (phone ? tap : click)(page, [x, y]);
     const desktop = '.workspace-layer[data-kind=desktop]:not([hidden]) .session';
     if (here) {

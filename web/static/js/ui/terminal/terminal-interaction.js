@@ -39,7 +39,7 @@ export function logicalLine(term, y) {
   return { text, positions };
 }
 
-function links(term, y, activate, hoverHandlers) {
+function links(term, y) {
   const { text, positions } = logicalLine(term, y);
   const found = [];
   for (const match of text.matchAll(/https?:\/\/[^\s<>"'`]+/gi)) {
@@ -49,10 +49,25 @@ function links(term, y, activate, hoverHandlers) {
     const start = positions[match.index];
     const end = positions[match.index + value.length - 1];
     if (start.y <= y && y <= end.y) found.push({
-      text: value, range: { start, end }, activate: (event) => activate(event, url, value), ...hoverHandlers,
+      text: value, range: { start, end }, url,
     });
   }
   return found;
+}
+
+// A held touch and a right press can both arrive without a hover.
+function terminalHit(term, x, y) {
+  const screen = term.element.querySelector('.xterm-screen')?.getBoundingClientRect();
+  if (!screen?.width || !screen.height) return;
+  const position = (x - screen.left) / screen.width;
+  const row = Math.floor((y - screen.top) / screen.height * term.rows);
+  if (position < 0 || position >= 1 || row < 0 || row >= term.rows) return;
+  const col = 1 + Math.floor(position * term.cols);
+  const line = 1 + row + term.buffer.active.viewportY;
+  const cell = line * term.cols + col;
+  const link = links(term, line).find(({ range: { start, end } }) =>
+    start.y * term.cols + start.x <= cell && cell <= end.y * term.cols + end.x);
+  return { line, cell, link };
 }
 
 export function installTerminalLinks(term, activate) {
@@ -70,11 +85,13 @@ export function installTerminalLinks(term, activate) {
     },
   };
   term.options.linkHandler = handler;
-  const provider = term.registerLinkProvider({ provideLinks: (line, done) => done(links(term, line, activate, hoverHandlers)) });
+  const provider = term.registerLinkProvider({ provideLinks: (line, done) => done(links(term, line).map(({ text, range, url }) => ({
+    text, range, activate: event => activate(event, url, text), ...hoverHandlers,
+  }))) });
   return {
     get hasHoveredLink() { return !!hovered; },
     // The link under the pointer, for a menu of what to do with it.
-    get hoveredLink() { return hovered; },
+    linkAt(event) { return hovered ?? terminalHit(term, event.clientX, event.clientY)?.link?.url; },
     dispose() {
       provider.dispose();
       if (term.options.linkHandler === handler) term.options.linkHandler = previous;
@@ -257,20 +274,13 @@ export class TerminalInteraction {
   cancelHold() { clearTimeout(this.hold); }
 
   longPress(event) {
-    const screen = this.el.querySelector('.xterm-screen')?.getBoundingClientRect();
-    if (!screen?.width || !screen.height) return;
     const { x, y } = this.points.get(event.pointerId);
-    const position = (x - screen.left) / screen.width;
-    const row = Math.floor((y - screen.top) / screen.height * this.term.rows);
-    if (position < 0 || position >= 1 || row < 0 || row >= this.term.rows) return;
-    const col = 1 + Math.floor(position * this.term.cols);
-    const line = 1 + row + this.term.buffer.active.viewportY;
-    const cell = line * this.term.cols + col;
+    const hit = terminalHit(this.term, x, y);
+    if (!hit) return;
+    const { line, cell, link } = hit;
     this.drag = null;
     this.held = event.pointerId;
-    const link = links(this.term, line, (...args) => this.link(...args)).find(({ range: { start, end } }) =>
-      start.y * this.term.cols + start.x <= cell && cell <= end.y * this.term.cols + end.x);
-    if (link) { link.activate(event); return; }
+    if (link) { this.link(event, link.url, link.text); return; }
     if (this.canUsePaths()) {
       const { text, positions } = logicalLine(this.term, line);
       const under = [...text.matchAll(/\S+/g)].find(({ 0: word, index }) => {
