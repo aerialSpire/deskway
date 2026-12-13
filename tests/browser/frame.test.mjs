@@ -9,9 +9,21 @@ import { centre, LANGS, tap } from '../e2e/harness.mjs';
 import { workspaceModes, capture, controlsOf, settle, emulateTitleBar, insets, launch, present, visible } from './harness.mjs';
 
 const lit = JSON.stringify;
-const openPage = (page, module, render, setup = '') => page.eval(`(async () => { ${setup}
-  (await import('/js/pages/${module}.js'))[${lit(render)}](); })()`);
-const workspace = (page, move) => page.eval(`import('/js/frames/workspace/open.js').then(({ openWorkspace }) => openWorkspace(${lit(move)}))`);
+const openPage = (page, module, render, admin = false) => page.eval(async (name, entry, asAdmin) => {
+  if (asAdmin || name === 'detail') {
+    const { state } = await import('/js/frames/app/state.js');
+    if (asAdmin) {
+      state.me.admin = true;
+      state.view = name;
+    }
+    state.deviceId = state.devices[0].id;
+  }
+  (await import('/js/pages/' + name + '.js'))[entry]();
+}, module, render, admin);
+const workspace = (page, move) => page.eval(async (target) => {
+  const { openWorkspace } = await import('/js/frames/workspace/open.js');
+  return openWorkspace(target);
+}, move);
 
 test('Back from a portrait desktop returns to the computer that opened it', { timeout: 90000 }, async (t) => {
   const { page, loadControllerWindows } = await launch(t);
@@ -126,8 +138,7 @@ test('phone drags keep the bar and title in sight', { timeout: 120000 }, async (
       const tool = ['terminal', 'desktop', 'files', 'ai'].includes(name);
       if (tool) await workspace(page, { type: 'tool', tool: name });
       else if (name === 'settings') await page.eval("import('/js/frames/workspace/open.js').then(m => m.openSettings())");
-      else if (name !== 'list') await openPage(page, name, 'render' + name.replace(/(^|-)(.)/g, (_, prefix, ch) => ch.toUpperCase()),
-        `const { state } = await import('/js/frames/app/state.js'); state.me.admin = true; state.view = '${name}'; state.deviceId = state.devices[0].id;`);
+      else if (name !== 'list') await openPage(page, name, 'render' + name.replace(/(^|-)(.)/g, (_, prefix, ch) => ch.toUpperCase()), true);
       if (name === 'settings') await page.until(present('#shortcuts'), 'settings loaded');
       await settle(page);
       await page.eval(`(() => {
@@ -283,7 +294,7 @@ test('the app bar and the view stand on one ground, decided by the layout alone'
     await page.metrics(390, 844, true, 1);
     await page.eval(`history.replaceState(null, '', '/')`).catch(() => {});
     await loadControllerWindows({ portrait: true });
-    for (const [name, open] of [['home', () => null], ['detail', () => openPage(page, 'detail', 'renderDetail', `const { state } = await import('/js/frames/app/state.js'); state.deviceId = state.devices[0].id;`)],
+    for (const [name, open] of [['home', () => null], ['detail', () => openPage(page, 'detail', 'renderDetail')],
       ...['terminal', 'files'].map((tool) => [tool, () => workspace(page, { type: 'tool', tool })])]) {
       await open();
       await settle(page);
@@ -432,7 +443,7 @@ test('a page scrolled to where its title sticks stays still', { timeout: 90000 }
   for (const [width, height, touch] of [[390, 420, true], [1280, 420, false]]) {
     await page.metrics(width, height, touch, 1);
     await loadControllerWindows({ portrait: touch });
-    await openPage(page, 'detail', 'renderDetail', `const { state } = await import('/js/frames/app/state.js'); state.deviceId = state.devices[0].id;`);
+    await openPage(page, 'detail', 'renderDetail');
     await settle(page);
     const report = await page.eval(`(async () => {
       const heading = document.querySelector('.page > .heading'), room = parseFloat(getComputedStyle(heading).marginTop);
@@ -462,8 +473,7 @@ for (const lang of LANGS) test('page headings leave the same gap before content 
       else if (name === 'settings') {
         await page.eval("import('/js/frames/workspace/open.js').then(m => m.openSettings())");
         await page.until(present('#shortcuts'), 'settings loaded');
-      } else if (name !== 'list') await openPage(page, name, 'render' + name.replace(/(^|-)(.)/g, (_, prefix, ch) => ch.toUpperCase()),
-        `const { state } = await import('/js/frames/app/state.js'); state.me.admin = true; state.view = '${name}'; state.deviceId = state.devices[0].id;`);
+      } else if (name !== 'list') await openPage(page, name, 'render' + name.replace(/(^|-)(.)/g, (_, prefix, ch) => ch.toUpperCase()), true);
       await settle(page);
       await page.eval(`(() => {
         const heading = [...document.querySelectorAll('#app .heading')].find(e => e.offsetHeight);

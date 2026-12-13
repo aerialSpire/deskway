@@ -130,7 +130,7 @@ function showCommand(command, copyFailed = false) {
 
 function rename(relay) {
   nameDialog(t('common.rename'), t('common.name'), relay.name, async (name) => {
-    const res = await api('PATCH', `/api/relays/${relay.id}`, { name });
+    const res = await api('PATCH', `/api/relays/${encodeURIComponent(relay.id)}`, { name });
     if (res.ok && state.view === 'relays') renderRelays();
     return res.ok;
   });
@@ -141,7 +141,7 @@ function remove(relay) {
     { label: t('common.cancel') },
     { label: t('common.remove'), primary: true, run: async () => {
       try {
-        const res = await api('DELETE', `/api/relays/${relay.id}`);
+        const res = await api('DELETE', `/api/relays/${encodeURIComponent(relay.id)}`);
         if (!res.ok) throw new Error(String(res.status));
         if (state.view === 'relays') renderRelays();
       } catch (e) {

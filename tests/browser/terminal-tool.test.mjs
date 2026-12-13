@@ -1392,8 +1392,10 @@ test('a terminal is the same item in every sidebar, its group actions only where
   await loadTerminalTool('en');
   await page.until(present('.group-sidebar-row .group-sidebar-terminal'), 'terminal items');
   const menuOf = async (title) => {
-    await page.eval(`(() => { const row = [...document.querySelectorAll('.group-sidebar-row')].find((r) => r.textContent.includes(${JSON.stringify(title)}));
-      row.querySelector('.terminal-actions button[aria-label], .icon-button-compact[aria-label]').click(); })()`);
+    await page.eval((name) => {
+      const row = [...document.querySelectorAll('.group-sidebar-row')].find((r) => r.textContent.includes(name));
+      row.querySelector('.terminal-actions button[aria-label], .icon-button-compact[aria-label]').click();
+    }, title);
     await page.until(`!!document.querySelector('.menu:popover-open .menu-item, .menu:not([hidden]) .menu-item')`, 'its menu');
     const items = await page.eval(`[...document.querySelectorAll('.menu:popover-open .menu-item, .menu:not([hidden]) .menu-item')].map((e) => e.textContent)`);
     await page.eval(`import('/js/ui/menu.js').then(({ closeDropdown }) => closeDropdown())`);

@@ -32,7 +32,7 @@ export function computerItems(d, item) {
 
 function renameComputer(d) {
   nameDialog(t('computer.renameTitle'), t('computer.nameLabel'), d.name, async (name) => {
-    const res = await api('PATCH', `/api/computers/${d.id}`, { name });
+    const res = await api('PATCH', `/api/computers/${encodeURIComponent(d.id)}`, { name });
     if (res.ok) render();
     return res.ok;
   });
@@ -43,7 +43,7 @@ function confirmRemoveComputer(d) {
     { label: t('common.cancel') },
     { label: t('common.remove'), primary: true, run: async () => {
       try {
-        const res = await api('DELETE', `/api/computers/${d.id}`);
+        const res = await api('DELETE', `/api/computers/${encodeURIComponent(d.id)}`);
         if (!res.ok) throw new Error(String(res.status));
       } catch (e) {
         if (!signedOut(e)) gotIt(t('devices.notRemoved'), t('err.checkNetwork'));

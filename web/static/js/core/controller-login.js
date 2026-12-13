@@ -46,7 +46,7 @@ export function serverIdentity({ local_origin }, address = location) {
 }
 
 export async function signInWithPassword(user, password) {
-  const result = await api('GET', `/api/login/salt?${new URLSearchParams({ user })}`);
+  const result = await api('GET', `/api/login/salt?user=${encodeURIComponent(user)}`);
   if (!result.ok) return result;
   const details = await result.json();
   const keys = await passwordKeys(password, details.salt, serverIdentity(details));

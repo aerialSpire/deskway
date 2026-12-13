@@ -113,7 +113,10 @@ export async function waitFor(read, label, ms = 30000) {
   throw new Error(`timed out waiting for ${label}`);
 }
 
-export const centre = (p, selector) => p.eval(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+export const centre = (p, selector) => p.eval((target) => {
+  const r = document.querySelector(target).getBoundingClientRect();
+  return [r.left + r.width / 2, r.top + r.height / 2];
+}, selector);
 
 // The mouse moved, no button down, to a point [x, y] or the middle of the element matching a
 // selector. Returns the point.

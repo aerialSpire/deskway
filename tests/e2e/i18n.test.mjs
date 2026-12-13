@@ -8,7 +8,7 @@ import { sleep, LANGS, WEB_TEXTS, clipboardStub, detailPreview, endTransferCard,
 
 
 
-const CJK = /[⺀-⿿　-ヿ㐀-䶿一-鿿豈-﫿︰-﹏＀-￯]/g;
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303f\ufe30-\ufe4f\uff00-\uffef]/gu;
 
 // Characters written differently in the two scripts: one script's never belong on the other's page.
 

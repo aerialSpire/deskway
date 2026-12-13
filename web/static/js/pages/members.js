@@ -84,7 +84,7 @@ function showCreate() {
 
 async function updateLink(m, method) {
   try {
-    const res = await api(method, '/api/members/' + m.id + '/link');
+    const res = await api(method, '/api/members/' + encodeURIComponent(m.id) + '/link');
     if (!res.ok) throw new Error(String(res.status));
     if (method === 'POST') {
       const { name, link } = await res.json();
@@ -101,7 +101,7 @@ function confirmRemove(m) {
     { label: t('common.cancel') },
     { label: t('common.remove'), primary: true, run: async () => {
       try {
-        const res = await api('DELETE', `/api/members/${m.id}`);
+        const res = await api('DELETE', `/api/members/${encodeURIComponent(m.id)}`);
         if (!res.ok) throw new Error(String(res.status));
       } catch (e) {
         if (!signedOut(e)) gotIt(t('members.notRemoved'), t('err.checkNetwork'));

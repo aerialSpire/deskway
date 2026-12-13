@@ -32,6 +32,25 @@ test('the hub identity maps TLS aliases on the matching port', () => {
   assert.equal(serverIdentity({ local_origin: hub.origin + '/login' }, loopback), loopback.origin);
 });
 
+test('the login header is confined to same-origin API paths without redirects', async (t) => {
+  const send = t.mock.method(globalThis, 'fetch', () => new Response());
+  setClientLogin('current');
+  t.after(() => setClientLogin());
+  for (const path of ['https://desk.example/api/me', '//other.example/api/me', '/setup', 'api/me',
+    '/api/../me', '/api/members/../me', '/api/.%2E/me', '/api/%2e', '/api/..\\me',
+    '/api/.\t./me', '/api/me#other', new URL('https://other.example/api/me')]) {
+    await assert.rejects(api('GET', path), /Invalid API path/);
+  }
+  assert.equal(send.mock.callCount(), 0);
+  const path = '/api/login/salt?user=a%2Fb%26c';
+  await api('GET', path);
+  const [url, options] = send.mock.calls[0].arguments;
+  assert.equal(url, path);
+  assert.equal(options.mode, 'same-origin');
+  assert.equal(options.redirect, 'error');
+  assert.equal(options.headers.get('X-Deskway-Login'), 'current');
+});
+
 test('a delayed unauthorized response cannot sign out the replacement login', async (t) => {
   const stale = Promise.withResolvers();
   const handled = [];

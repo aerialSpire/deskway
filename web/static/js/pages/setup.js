@@ -23,7 +23,7 @@ export function captureSetupLink(derive = passwordKeys, save = saveLogin) {
     async details() {
       if (!code) return new Response(null, { status: 410 });
       const digest = hexOf(await sha256(code));
-      const response = await api('GET', '/api/setup?c=' + digest);
+      const response = await api('GET', '/api/setup?c=' + encodeURIComponent(digest));
       if (response.ok) setup = await response.clone().json();
       return response;
     },

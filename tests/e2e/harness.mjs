@@ -162,8 +162,9 @@ export class Page {
     });
   }
 
-  // Runs `code` in the page as it is.
-  async eval(code) {
+  // Page functions run without their Node closure. Pass data as a single JSON argument list.
+  async eval(code, ...args) {
+    if (typeof code === 'function') code = `(${code})(...${lit(args)})`;
     const r = await this.send('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true });
     if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails));
     return r.result?.result?.value;
@@ -217,7 +218,12 @@ export const ALL_CAPS = JSON.parse(readFileSync(new URL('../../proto/messages.js
 const startScript = (lang) => `try { localStorage.setItem('deskway.test', '1'); localStorage.setItem('deskway.test.caps', ${JSON.stringify(JSON.stringify(ALL_CAPS))}); ${lang ? `localStorage.setItem('deskway.lang', ${JSON.stringify(lang)});` : ''} } catch {}`;
 
 // Presses a desktop tool in the workspace's bar by the name in its tip (an icon has no words).
-export const pressTool = (p, label) => p.eval(`(() => { const b = document.querySelector('.terminal-tool .tool-actions button[aria-label=${JSON.stringify(JSON.stringify(label)).slice(1, -1)}]'); b?.click(); return !!b; })()`);
+export const pressTool = (p, label) => p.eval((name) => {
+  const button = [...document.querySelectorAll('.terminal-tool .tool-actions button[aria-label]')]
+    .find((item) => item.getAttribute('aria-label') === name);
+  button?.click();
+  return !!button;
+}, label);
 
 // The browser sees a mouse, whatever this machine has (a touch screen makes hover rules vanish);
 // touch emulation turns it into a touch screen where a test wants one. Blink's pointer types:

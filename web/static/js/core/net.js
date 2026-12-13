@@ -13,11 +13,18 @@ const signedOutError = () => Object.assign(new Error('unauthorized'), { signedOu
 export const signedOut = (err) => !!(err && err.signedOut);
 
 export async function api(method, path, body) {
+  // URL parsing resolves even percent-encoded dot segments before sending the request.
+  if (typeof path !== 'string' || !path.startsWith('/api/') || /[\\#\x00-\x20]/.test(path)
+      || /\/(?:\.|%2e){1,2}(?:\/|$)/i.test(path.split('?', 1)[0])) {
+    throw new TypeError('Invalid API path');
+  }
   const sentAs = loginId;
   const headers = new Headers();
   if (body) headers.set('Content-Type', 'application/json');
   if (sentAs) headers.set('X-Deskway-Login', sentAs);
-  const res = await fetch(path, {
+  const res = await fetch('/api/' + path.slice(5), {
+    mode: 'same-origin',
+    redirect: 'error',
     method,
     headers,
     body: body ? JSON.stringify(body) : undefined,

@@ -62,7 +62,7 @@ export async function renderDevices() {
     const menu = dropdown(`browser:${r.id}`, button,
       (item) => [
         item(t('common.rename'), () => nameDialog(t('devices.renameTitle'), t('devices.nameLabel'), name, async (n) => {
-          const ok = (await api('PATCH', `/api/browsers/${r.id}`, { name: n })).ok;
+          const ok = (await api('PATCH', `/api/browsers/${encodeURIComponent(r.id)}`, { name: n })).ok;
           if (ok) renderDevices();
           return ok;
         })),
@@ -97,7 +97,7 @@ function confirmRemove(r, name) {
     let ok = false;
     try {
       const updates = r.approval ? await withdrawAI(r.approval) : undefined;
-      ok = (await api('DELETE', `/api/browsers/${r.id}`, updates)).ok;
+      ok = (await api('DELETE', `/api/browsers/${encodeURIComponent(r.id)}`, updates)).ok;
     } catch (e) {
       if (signedOut(e)) return;
     }
