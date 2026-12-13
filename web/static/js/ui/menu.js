@@ -210,7 +210,8 @@ export function dropdown(key, button, items, {
   function refresh() {
     if (menu.hidden) return;
     if (!placeable()) { close(); return; }
-    const focused = menu.contains(document.activeElement) ? document.activeElement.closest('.menu-item') : null;
+    const active = document.activeElement;
+    const focused = menu.contains(active) ? active.closest('.menu-item') ?? active.closest('.menu-choice')?.querySelector('.menu-item') : null;
     const label = focused?.querySelector('.menu-item-label')?.textContent;
     if (!build()) { close(); return; }
     place();
@@ -221,6 +222,7 @@ export function dropdown(key, button, items, {
     }
   }
 
+  if (keyboard) button?.setAttribute('data-keyboard-focus', '');
   button?.setAttribute('aria-haspopup', 'menu');
   button?.setAttribute('aria-expanded', 'false');
   button?.addEventListener('click', () => menu.hidden ? open() : close());

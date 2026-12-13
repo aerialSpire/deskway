@@ -21,13 +21,13 @@ import { FileActions } from './file-actions.js';
 import { FileEditor } from './file-editor.js';
 import { sendToComputer } from './file-relay.js';
 import { carriesFiles, dropped, droppedTree, folderTargets, pickedTree } from '../../session/folder-upload.js';
-import { entryIcon, readPlaces } from '../../ui/folder-picker.js';
+import { entryIcon, fileButton, readPlaces } from '../../ui/folder-picker.js';
 import { rememberFolder } from '../../models/recent-folders.js';
 import { placeName } from './places.js';
 import { toast } from '../../ui/toast.js';
 import { loadingText, waitSlot } from '../../ui/waiting.js';
 
-const button = (label, action) => h('button', { class: 'btn compact', type: 'button', onclick: action }, label);
+const toolbarMenu = (key, button, items) => dropdown(key, button, items, { keyboard: true, floating: 'top-layer' });
 const NARROW = 560;
 const SORT_KEY = 'deskway.files.sort';
 const HIDDEN_KEY = 'deskway.files.hidden';
@@ -68,7 +68,7 @@ export class FilesView {
     } });
     this.refresh = toolButton({ icon: ICONS.refresh, label: 'files.refresh', onclick: () => this.open(this.path) });
     const actions = iconButton(ICONS.more);
-    this.menu = dropdown('files:bar', actions, (item, heading) => [
+    this.menu = toolbarMenu('files:bar', actions, (item, heading) => [
       item(t('files.home'), () => this.open()),
       this.listed && !this.roots && item(t('files.mkdir'), () => this.enqueue(() => this.nameDialog(this.path))),
       this.dir && this.terminals && item(t('files.terminalHere'), () => this.withPath(this.dir, null, this.terminals.openIn)),
@@ -83,7 +83,7 @@ export class FilesView {
       heading(t('table.columns'), (item) => this.columns.choices(item)),
       this.dir && this.transferable(this.selectedRows()) && item(t('files.compress'), () => this.actions.zip(this.selectedRows())),
       this.content?.ready && this.transferable(this.selectedRows()) && item(t('files.send'), () => sendToComputer(this, this.selectedRows())),
-    ], { floating: 'top-layer' });
+    ]);
     this.menu.el.classList.add('files-menu');
     this.rows = h('div', { class: 'list plain', role: 'list' });
     this.tail = h('div', { 'aria-hidden': 'true' });
@@ -91,15 +91,15 @@ export class FilesView {
     this.empty.setAttribute('role', 'status');
     this.list = h('div', { class: 'files-list' }, this.rows, this.tail, this.empty);
     this.loading = waitSlot(this.list);
-    const zoom = button('100%', null);
+    const zoom = fileButton('100%', null);
     zoom.classList.add('files-zoom');
     let scale = 100;
-    const sizes = dropdown('files:zoom', zoom, (item) => [75, 90, 100, 110, 125, 150].map((size) =>
+    const sizes = toolbarMenu('files:zoom', zoom, (item) => [75, 90, 100, 110, 125, 150].map((size) =>
       item(size + '%', () => {
         scale = size;
         zoom.textContent = size + '%';
         this.list.style.zoom = size + '%';
-      }, { checked: size === scale })), { floating: 'top-layer' });
+      }, { checked: size === scale })));
     this.bar = h('div', { class: 'files-bar' }, this.breadcrumbs, this.refresh, sizes.el, this.menu.el);
     this.el = h('section', { class: 'files-surface', hidden: true },
       this.bar, this.picker, this.selection, this.notice, this.list);
@@ -200,16 +200,16 @@ export class FilesView {
     this.searchInput = h('input', { class: 'input', type: 'search' });
     this.searchInput.addEventListener('input', () => this.searchInputChanged());
     this.searchBar = h('div', { class: 'files-search', hidden: true }, this.searchInput,
-      button('', () => this.open(this.path)));
+      fileButton('', () => this.open(this.path)));
     this.searchButton = toolButton({ icon: ICONS.search, label: 'files.search', onclick: () => {
       this.searchBar.hidden = false;
       this.searchPlaceholder();
       this.searchInput.focus();
     } });
-    this.placesMenu = dropdown('files:places', button('', null), (item) => [
+    this.placesMenu = toolbarMenu('files:places', fileButton('', null), (item) => [
       ...this.placeChoices().map(({ label, path }) => item(label, () => this.open(path))),
       item(t('files.enterPath'), () => this.pathDialog()),
-    ], { floating: true });
+    ]);
     this.folderPicker = h('input', { type: 'file', multiple: true, webkitdirectory: '', hidden: true, onchange: () => {
       const dir = this.folderUploadDir;
       const files = Array.from(this.folderPicker.files);
@@ -217,7 +217,7 @@ export class FilesView {
       if (dir && files.length) this.uploadFolder(dir, () => pickedTree(files));
     } });
     this.upload = toolButton({ icon: ICONS.upload, label: 'files.upload' });
-    const uploadMenu = dropdown('files:upload', this.upload, (item) => [
+    const uploadMenu = toolbarMenu('files:upload', this.upload, (item) => [
       item(t('files.uploadFiles'), () => {
         this.uploadPath = this.path;
         this.uploadStamp = this.dir?.stamp;
@@ -335,7 +335,12 @@ export class FilesView {
     this.cancelSearch();
     this.clearSelection();
     const query = this.searchInput.value.trim();
-    if (!query) { this.open(this.path); return; }
+    if (!query) {
+      // This is still the same folder. Keep its directory handle for the next
+      // keystroke, even if the first page has not returned by then.
+      void this.loadFolder(this.path, { editing: true });
+      return;
+    }
     const search = { dir: this.dir, query };
     this.generation++;
     this.search = search;
@@ -526,13 +531,17 @@ export class FilesView {
     });
   }
 
-  async loadFolder(path, { keepContent = false, restore = false, reveal } = {}) {
+  async loadFolder(path, { keepContent = false, restore = false, reveal, editing = false } = {}) {
     this.revealEntry = reveal;
     this.started = true;
     this.generation++;
     this.path = path;
     this.listed = false;
-    this.dir = undefined;
+    if (!editing) {
+      this.dir = undefined;
+      this.searchBar.hidden = true;
+      this.searchInput.value = '';
+    }
     this.cancelSearch();
     this.clearSelection();
     if (keepContent) this.preview.resetThumbnails();
@@ -540,8 +549,6 @@ export class FilesView {
       this.editor.close();
       this.preview.reset();
     }
-    this.searchBar.hidden = true;
-    this.searchInput.value = '';
     this.footer.hidden = true;
     this.upload.disabled = true;
     this.cursor = undefined;

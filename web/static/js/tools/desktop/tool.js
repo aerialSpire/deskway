@@ -4,7 +4,7 @@ import { h, svg } from '../../core/dom.js';
 import { computerIcon, ICONS } from '../../ui/controls.js';
 import { t } from '../../core/i18n.js';
 import { state, updateWatch } from '../../frames/app/state.js';
-import { computerRows, rowState } from '../../ui/computer-status.js';
+import { computerRows, offline } from '../../ui/computer-status.js';
 import { noDesktop, thumbFor, thumbPlaceholder } from '../../pages/common.js';
 import { orderedDisplays, rememberDisplay } from './displays.js';
 import { toolName } from '../../frames/workspace/tools.js';
@@ -36,7 +36,7 @@ export function desktopTool({ source, area, root, go, changed, problem: linkProb
   function drawWall() {
     screensFor(source.computers.filter(({ id }) => filter.shows(id)).map(host => {
       const d = device(host.id);
-      const off = rowState(host).off || noDesktop(d);
+      const off = offline(host.status) || noDesktop(d);
       return { computer: { ...d, status: host.status }, content: { off, screens: off ? [] : orderedDisplays(d.displays), placeholder: thumbPlaceholder(d) } };
     }));
   }

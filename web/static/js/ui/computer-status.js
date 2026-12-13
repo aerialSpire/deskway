@@ -24,6 +24,7 @@ export const computerState = ({ state, reason }, { last_seen } = {}) => {
 export const statusFor = (source, device) => source?.link(device.id)?.status ?? workspaceStatus({ device });
 const statusSpinner = (label) => h('span', { class: 'link-spinner', title: label, role: 'img', 'aria-label': label }, spinner());
 
+export const offline = ({ state }) => state === 'offline';
 const warning = ({ state }) => ['failed', 'blocked', 'locked'].includes(state);
 
 export function statusDot(status, active) {
@@ -38,10 +39,10 @@ export function rowState(computer) {
   const key = [status.state, text, status.bars, status.stale, status.kept].join(' ');
   const brief = status.state === 'blocked' && !['old', 'auth'].includes(status.reason)
     ? t(status.reason === 'permissions' ? 'status.permissions' : 'status.blocked')
-    : status.state === 'offline' ? t('status.offline') : text;
+    : offline(status) ? t('status.offline') : text;
   const node = previous => latency(status, computer.id, previous) ?? h('span', { class: 'computer-state',
     'data-tip': brief !== text ? text : null }, busy(status) ? statusSpinner(text) : null, h('span', {}, brief));
-  return { text, key, off: status.state === 'offline', warn: warning(status), node };
+  return { text, key, off: offline(status), warn: warning(status), node };
 }
 
 // A reading can arrive between pointer down and up. Only the state changes, even in a list

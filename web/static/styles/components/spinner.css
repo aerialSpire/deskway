@@ -7,5 +7,7 @@
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation-duration: 2.4s; }
 }
-/* A control busy with what it started (ui/waiting.js busy): its spinner before its words. */
-.btn[aria-busy="true"] > .spinner { width: 1em; height: 1em; border-top-color: currentColor; }
+/* A control busy with what it started (ui/waiting.js busy): the original label keeps its space. */
+.btn[aria-busy="true"] { position: relative; -webkit-text-fill-color: transparent; }
+.btn[aria-busy="true"] > :not(.spinner) { visibility: hidden; }
+.btn[aria-busy="true"] > .spinner { position: absolute; inset: 0; margin: auto; width: 1em; height: 1em; border-top-color: currentColor; }

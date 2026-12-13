@@ -1,5 +1,6 @@
+import { copyToClipboard } from '../../ui/clipboard.js';
 import { $app } from '../../core/page-roots.js';
-import { byId as $, copyText, h, svg, visibleArea } from '../../core/dom.js';
+import { byId as $, h, svg, visibleArea } from '../../core/dom.js';
 import { computerIcon, iconButton, ICONS } from '../../ui/controls.js';
 import { choiceDialog } from '../../ui/choice-dialog.js';
 import { CONTROLLER_MAC, standalone, store, windowControlsOverlay } from '../../core/env.js';
@@ -286,7 +287,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     chrome, root, settings, fonts: [], mac: CONTROLLER_MAC, webgl: true,
     terminalOS: (pane) => pane.terminal.link?.device.os,
     restore: () => layoutState, save: (value) => { layoutState = value; save(); },
-    copy: async (text) => { if (!await copyText(text)) note('clip.denied'); },
+    copy: copyToClipboard,
     paste: async (_terminal, insert) => {
       try { insert(await navigator.clipboard.readText()); } catch { note('clip.denied'); }
     },

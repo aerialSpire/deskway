@@ -27,7 +27,9 @@
 .menu-item-label { min-width: 0; }
 .menu-choice { display: flex; align-items: center; padding-inline-end: var(--s3); }
 .menu-choice > .menu-item { flex: 1; min-width: 0; }
-.menu-choice > .menu-hint { max-width: 55%; }
+.menu-choice .menu-item-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Keep enough space for the longest short state, independent of the current reading. */
+.menu-choice > .menu-hint { display: flex; justify-content: end; width: min(10em, 42vw); }
 .menu-item-hint { justify-self: end; color: var(--quiet); font-size: var(--fs-caption); white-space: nowrap; }
 .menu-item > svg:last-child:not(.menu-item-icon *) { width: var(--s4); height: var(--s4); color: var(--accent); }
 :where(:root:not([data-touch])) .menu-item:enabled:hover { background: var(--hover); }

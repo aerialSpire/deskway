@@ -4,7 +4,7 @@
 //
 // Public surface: terminalLinks({ root, source, showDesktop, note }) → { choices(url, row), open(url, { row, ask, at }) }.
 // A touch terminal shows the choices in its own menu (terminal-interaction.js).
-import { copyText } from '../../core/dom.js';
+import { copyToClipboard } from '../../ui/clipboard.js';
 import { t } from '../../core/i18n.js';
 import { CAPS, Control } from '../../core/proto.js';
 import { dropdown } from '../../ui/menu.js';
@@ -18,7 +18,7 @@ export function terminalLinks({ root, source, showDesktop, note }) {
   let target;
   const sheet = dropdown('terminal-link', null, (item) => target ? [
     ...target.choices.map(({ label, run }) => item(label, run)),
-    item(t('terminal.copyLink'), () => copyText(target.url.href)),
+    item(t('terminal.copyLink'), () => copyToClipboard(target.url.href)),
   ] : []);
   root.append(sheet.el);
 
