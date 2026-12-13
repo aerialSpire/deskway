@@ -304,19 +304,20 @@ test("the bar's menus open beside their buttons", { timeout: 90000 }, async (t) 
       const press = () => clickSteady(page, `document.querySelector(${lit(button)})`, portrait ? tap : click);
       await press();
       await page.until(visible(button + ' + .menu:popover-open'), button + ' opens');
-      // A late font can change the popover width without moving its button.
-      await page.eval(`(() => {
-        const menu = document.querySelector('.menu:popover-open');
-        menu.style.width = (menu.offsetWidth + 12) + 'px';
-      })()`);
-      await settle(page);
-      const [gap, inside] = await page.eval(`(() => {
+      // Finish the button observer's initial placement before changing only the menu.
+      const measure = () => page.eval(`(() => {
         const b = document.querySelector(${lit(button)}).getBoundingClientRect();
         const m = document.querySelector('.menu:popover-open').getBoundingClientRect();
-        return [Math.round(m.top - b.bottom), m.left >= 0 && m.right <= innerWidth &&
-          Math.abs(m.right - b.right) <= 1 && m.bottom <= innerHeight];
+        return { width: m.width, error: m.right - b.right, gap: m.top - b.bottom,
+          inside: m.left >= 0 && m.right <= innerWidth && m.bottom <= innerHeight };
       })()`);
-      assert.ok(gap >= 0 && gap <= 8 && inside, button + ' gap ' + gap);
+      await settle(page);
+      const before = await measure();
+      await page.eval(`document.querySelector('.menu:popover-open').style.width = '${before.width + 12}px'`);
+      await settle(page);
+      const after = await measure();
+      assert.ok(after.width > before.width && [before, after].every(({ gap, inside, error }) =>
+        gap >= 0 && gap <= 8 && inside && Math.abs(error) <= 1), button + ' ' + lit({ before, after }));
       await page.eval("document.querySelector('.menu:popover-open').style.removeProperty('width')");
       await settle(page);
       await capture(page, [button.slice(1), portrait ? 'portrait' : 'landscape', overlay ? 'caption' : 'page', theme].join('-'));
