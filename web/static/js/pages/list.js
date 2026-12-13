@@ -1,7 +1,7 @@
 // Home: the account's computers, with their previews and vitals.
 import { $app } from '../core/page-roots.js';
 import { h } from '../core/dom.js';
-import { iconButton, emptyState, ICONS } from '../ui/controls.js';
+import { emptyState } from '../ui/controls.js';
 import { holdToOpen } from '../ui/hold-menu.js';
 import { t } from '../core/i18n.js';
 import { state, navigate } from '../frames/app/state.js';
@@ -36,14 +36,12 @@ export function renderList() {
 
 // A computer's card has one size and every line its place, whatever the computer is doing: text that does not fit
 // ends in an ellipsis, and what is special about it is one line on the picture. The picture opens the tool last gone to
-// on a computer (the desktop until one was: cardTool), the icons their tool, anywhere else its details (the name is that
+// on a computer (the desktop until one was: cardTool), anywhere else its details (the name is that
 // button, stretched over the card).
 function card(d) {
   const menu = computerMenu(d);
   const placeholder = thumbPlaceholder(d);
   const open = (tool, at) => openWorkspace({ type: 'open', tool, computer: d.id, at });
-  const tool = (icon, label, view) => iconButton(icon, { size: 'compact', class: 'card-tool', title: t(label),
-    'aria-label': `${t(label)}: ${d.name}`, disabled: !d.online, onclick: () => open(view) });
   const picture = h('div', { class: placeholder ? 'thumb offline' : 'thumb' }, thumbFor(d, placeholder), placeholder ? null : pictureLine(d),
     d.online && !placeholder ? h('button', { class: 'card-picture', type: 'button', 'aria-label': `${toolName(cardTool())}: ${d.name}`,
       title: allAiNames(aiSessions(d)) || null,
@@ -54,7 +52,7 @@ function card(d) {
       h('div', { class: 'card-head' },
         h('div', { class: 'card-name' },
           name, hereTag(d)),
-        tool(ICONS.terminal, 'terminal.label', 'terminal'), tool(ICONS.folder, 'files.label', 'files'), menu.el),
+        menu.el),
       statusLine(d, (status) => name.setAttribute('aria-label', t('list.card', { name: d.name, status }))),
       vitalsBars(d)));
   holdToOpen(el, menu);

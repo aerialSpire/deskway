@@ -65,8 +65,6 @@
   font-size: var(--fs-subtitle); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .card-open::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-card); }
-.card-tool { position: relative; color: var(--quiet); }
-.btn.card-tool > svg { width: var(--s4); height: var(--s4); }
 .card-body .computer-status { font-size: var(--fs-small); }
 /* A computer's status, on its card and under its page's title alike: one line, never wrapping. The state's mark first,
    one size in every state (a dot or the spinner), then the state, the round trip and the version at the end. The state

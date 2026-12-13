@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { click, keyboardOf } from '../browser-input.mjs';
 import { centre, HOST_TEXTS, LANGS, lit, q, tap, words } from '../e2e/harness.mjs';
-import { launch, activate, assertTypingFocus, present } from './harness.mjs';
+import { capture, launch, activate, assertTypingFocus, present } from './harness.mjs';
 import { CAPS, PROTOCOL_VERSION } from '../../web/static/js/core/proto.js';
 
 const devices = [
@@ -280,13 +280,20 @@ test('a computer card keeps its size and every line its place whatever the compu
     if (width === 1280) await load({ lang });
     await page.metrics(width, height, touch);
     await page.eval(`fixture.showDevices(${lit(states)})`);
+    assert.ok(await page.eval(`[...document.querySelectorAll('.card-head')].every(head => {
+      const actions = head.querySelectorAll('button:not(.card-open, .menu-item)');
+      const more = head.querySelector('.dropdown > button');
+      return actions.length === 1 && actions[0] === more &&
+        Math.abs(more.getBoundingClientRect().right - head.getBoundingClientRect().right) < .5;
+    })`), 'only the menu follows the name');
     const shapes = await page.eval(`[...document.querySelectorAll('.card')].map((card) => {
       const top = card.getBoundingClientRect().top;
-      return JSON.stringify([card, ...card.querySelectorAll('.card-name, .status, .ver, .vitals')].map((el) => {
+      return JSON.stringify([card, ...card.querySelectorAll('.card-name, .card-head .dropdown, .status, .ver, .vitals')].map((el) => {
         const box = el.getBoundingClientRect();
         return [el.className, Math.round(box.top - top), Math.round(box.height)];
       }).filter(([name]) => !name.split(' ').includes('ver')));
     })`);
+    await capture(page, 'home-lines-' + lang + '-' + width);
     assert.equal(new Set(shapes).size, 1, `${lang} at ${width}: ${[...new Set(shapes)].join(' | ')}`);
     assert.equal(await page.eval(`[...document.querySelectorAll('.card .ver')].every((el) => Math.abs(
       el.closest('.status').getBoundingClientRect().right - el.getBoundingClientRect().right) < 1)`), true, 'the version stands at the right edge');
