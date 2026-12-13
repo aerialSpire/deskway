@@ -31,7 +31,7 @@ export function showConnection(computer, anchor) {
   if (!link || !liveLink(link.status)) return;
   const details = new ConnectionDetails(() => close(true), { useMethod: (id) => link.useMethod(id),
     reprobe: () => link.channel?.send({ t: Control.REPROBE }) });
-  const panel = h('div', { class: 'connection-panel', popover: 'manual' }, details.el);
+  const panel = h('div', { class: 'connection-panel', popover: 'manual', role: 'dialog', 'aria-labelledby': 'connection-details-title' }, details.el);
   // Under the signal; a signal in a bar opens it under the whole bar, which it never covers.
   const bar = anchor.closest('.app-bar, .workspace-portrait-bar, .terminal-portrait-title, .layer-bar, .page-bar');
   const under = { getBoundingClientRect: () => {
@@ -47,15 +47,16 @@ export function showConnection(computer, anchor) {
   const place = () => placeTip(under, panel, area(), 'below');
   const methods = (received) => link.connection && details.updateMethods(link.connection.methodStatus(), link.connection.method.id, received);
   const outside = (event) => { if (!panel.contains(event.target) && !anchor.contains(event.target)) close(); };
-  const ended = () => { if (!liveLink(link.status)) close(); };
   const choice = anchor.closest('.menu-choice')?.querySelector('.menu-item');
   const trigger = anchor.closest('.dropdown')?.querySelector(':scope > button');
+  const lost = () => {
+    const active = document.activeElement;
+    const restore = active === document.body || anchor.contains(active) || panel.contains(active);
+    close();
+    if (restore) (choice?.getClientRects().length ? choice : trigger)?.focus({ preventScroll: true });
+  };
   const off = [
-    watchAnchor(anchor, () => {
-      const restore = document.activeElement === document.body || panel.contains(document.activeElement);
-      close();
-      if (restore) (choice?.getClientRects().length ? choice : trigger)?.focus({ preventScroll: true });
-    }),
+    watchAnchor(anchor, lost),
     onEscape(panel, () => close(true)),
     link.on('method', () => methods()),
     link.on('stats', ({ sample, received }) => {
@@ -63,7 +64,7 @@ export function showConnection(computer, anchor) {
       details.update({ ...sample, current: { ...sample.current, rtt: link.status.rtt },
         reprobe: link.channel?.caps?.has(CAPS.REPROBE) && link.deskState === 'open' });
     }),
-    pageComputers.onChange(ended),
+    pageComputers.onChange(() => { if (!liveLink(link.status)) lost(); }),
   ];
   document.addEventListener('pointerdown', outside, true);
   window.addEventListener('resize', place);

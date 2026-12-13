@@ -27,7 +27,7 @@ export class ConnectionDetails {
   constructor(close, { useMethod, reprobe }) {
     const id = 'connection-details';
     const heading = h('h2', { id: `${id}-title` }, t('connectionDetails.title'));
-    const dismiss = h('button', { type: 'button', class: 'btn compact icon', 'aria-label': t('common.close'), onclick: close }, '×');
+    const dismiss = h('button', { type: 'button', 'data-keyboard-focus': true, class: 'btn compact icon', 'aria-label': t('common.close'), onclick: close }, '×');
     this.pathRows = ['path', 'computerRelay', 'browserRelay', 'sending'].map((key) => {
       const value = h('td');
       const label = h('th', { scope: 'row' }, t(`connectionDetails.${key}`));
@@ -42,7 +42,7 @@ export class ConnectionDetails {
       const info = h('span', { id: `method-${id}-info` }, t(`${prefix}.info`));
       const reason = h('span', { id: `method-${id}-reason`, class: 'method-reason', hidden: true });
       const best = h('span');
-      const input = h('input', { type: 'radio', name: 'connection-method', value: id,
+      const input = h('input', { type: 'radio', 'data-keyboard-focus': true, name: 'connection-method', value: id,
         'aria-labelledby': name.id, 'aria-describedby': `${info.id} ${reason.id}`,
         onchange: async () => {
           try { await useMethod(id); }
@@ -53,7 +53,7 @@ export class ConnectionDetails {
     });
     const methods = h('fieldset', { class: 'connection-methods' },
       h('legend', {}, t('connectionDetails.method')), h('div', { class: 'list' }, this.methods.map(({ row }) => row)));
-    this.reprobeButton = h('button', { type: 'button', class: 'btn compact', onclick: reprobe }, t('connectionDetails.reprobe'));
+    this.reprobeButton = h('button', { type: 'button', 'data-keyboard-focus': true, class: 'btn compact', onclick: reprobe }, t('connectionDetails.reprobe'));
     const actions = h('div', { class: 'connection-actions', hidden: true }, this.reprobeButton);
     this.previous = h('th', { scope: 'col' }, t('connectionDetails.previous'));
     this.header = h('thead', {}, h('tr', {}, h('th', { scope: 'col', 'aria-label': t('connectionDetails.metric') }),

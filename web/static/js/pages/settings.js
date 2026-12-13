@@ -21,7 +21,7 @@ function show(...content) {
 async function drawSettings() {
   if (lent?.el.isConnected) {
     lent.relabel();
-    show(lent.el);
+    $app.querySelector('.title-text').textContent = t('terminal.settings');
     return;
   }
   lent = undefined;

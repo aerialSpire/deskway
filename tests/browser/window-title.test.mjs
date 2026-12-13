@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LANGS, lit, WEB_TEXTS } from '../e2e/harness.mjs';
-import { activate, capture, clickSteady, emulateTitleBar, insets, launch } from './harness.mjs';
+import { keyboardOf } from '../browser-input.mjs';
+import { LANGS, lit, tap, WEB_TEXTS } from '../e2e/harness.mjs';
+import { activate, capture, clickSteady, emulateTitleBar, insets, launch, settle } from './harness.mjs';
 
 const widths = [1280, 760];
 const ai = ['Claude', 'Codex', 'Cursor', 'Assistant'].map((name, i) => ({ name, since: i + 1 }));
@@ -276,12 +277,13 @@ test('connection method panel fits both orientations and presents each language'
     ['zh-Hant', '連線方案', ['標準', '抗抖動', '依封包遺失調速', 'UDP 中繼', 'TLS 中繼']],
   ]) {
     for (const [width, height] of [[390, 844], [844, 390]]) {
-      await page.metrics(width, height, true);
-      await load({ lang });
+      await page.metrics(width, height, width < height);
+      await load({ lang, touch: width < height });
       await openDesktop(page);
       // A folded sidebar shows no signal: it is opened first, as a person would.
-      await page.eval(`(() => { const sidebar = document.querySelector('#group-sidebar');
-        if (sidebar?.classList.contains('sidebar-compact')) [...sidebar.querySelectorAll('button[aria-expanded="false"]')].find((b) => b.getClientRects().length)?.click(); })()`);
+      if (await page.eval("!!document.querySelector('#group-sidebar.sidebar-compact')")) {
+        await clickSteady(page, `[...document.querySelectorAll('#group-sidebar button[aria-expanded="false"]')].find(b => b.getClientRects().length)`);
+      }
       const ownSignal = `[...document.querySelectorAll('.connection-status, #group-sidebar .side-row[data-computer="' + fixture.launchSession.device.id + '"] .lat')].find((el) => el.getClientRects().length)`;
       await page.until(`!!(${ownSignal})`, 'the desktop\'s own signal in sight');
       await page.eval(`(() => {
@@ -290,8 +292,9 @@ test('connection method panel fits both orientations and presents each language'
         s.link.stats.stop();
         s.connection.iceServers = [{ urls: 'turn:relay.example.test?transport=udp' }];
         s.caps.add('reprobe');
-        (${ownSignal}).click();
       })()`);
+      await settle(page);
+      await clickSteady(page, ownSignal, width < height ? tap : undefined);
       // The panel loads with its first use: the reading goes once it is open.
       await page.until('document.querySelector("#connection-details")?.getClientRects().length > 0', 'connection details');
       await page.eval(`fixture.launchSession.link.stats.publish({ path: { route: 'direct' }, current: { bitrate: 2_000_000, rtt: 12 },
@@ -319,10 +322,21 @@ test('connection method panel fits both orientations and presents each language'
         [[true, false, false], [false, false, false], [false, false, false], [false, false, false], [false, true, true]]);
       assert.ok(result.rows.every((row) => row.info.length) && result.measure && result.fits, `${lang} ${width}: ${lit(result)}`);
       assert.match(result.best, /2 Mbps/);
-      await page.eval("document.querySelector('#connection-details input[value=steady]').click()");
+      const keyboard = keyboardOf(page);
+      const key = async (code, vk) => {
+        for (const down of [true, false]) await keyboard.press(code, down, { key: code, windowsVirtualKeyCode: vk });
+      };
+      await key('Tab', 9);
+      assert.ok(await page.eval("document.activeElement.matches('.connection-details-head button')"));
+      await key('Tab', 9);
+      assert.ok(await page.eval("document.activeElement.matches('.connection-methods input:checked')"));
+      await key('ArrowDown', 40);
       await page.until('fixture.launchSession.connection.method.id === "steady"', 'steady method selected');
       assert.equal(await page.eval("fixture.launchFrames.findLast(frame => frame.message.t === 'rate-strategy').message.strategy"), 'steady');
-      await page.eval("localStorage.removeItem('deskway.method.' + fixture.launchSession.device.id)");
+      await key('Escape', 27);
+      assert.ok(await page.eval("!document.querySelector('.connection-panel')"));
+      // A real press enables the browser's leave-page question on a live desktop.
+      await page.eval("localStorage.removeItem('deskway.method.' + fixture.launchSession.device.id); fixture.launchSession.hide()");
     }
   }
 });
