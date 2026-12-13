@@ -121,6 +121,7 @@
   "audit.failedOnly": "只看失败",
   "audit.none": "没有记录",
   "audit.offline": "电脑离线",
+  "audit.timeout": "电脑暂未响应。",
   "audit.loading": "正在读取",
   "audit.when": "时间",
   "audit.client": "AI 客户端",

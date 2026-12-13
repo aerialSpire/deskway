@@ -121,6 +121,7 @@
   "audit.failedOnly": "Failures only",
   "audit.none": "Nothing recorded",
   "audit.offline": "The computer is offline",
+  "audit.timeout": "No reply from the computer yet.",
   "audit.loading": "Loading",
   "audit.when": "Time",
   "audit.client": "AI client",

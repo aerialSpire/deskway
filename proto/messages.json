@@ -478,7 +478,8 @@
           "meaning": "Asks a computer of this account for a page of its recorded AI calls. Not from an AI client's login.",
           "fields": {
             "device": { "type": "string", "optional": false, "meaning": "the computer" },
-            "query": { "type": "AuditQuery", "optional": false, "meaning": "which calls" }
+            "query": { "type": "AuditQuery", "optional": false, "meaning": "which calls" },
+            "probe": { "type": "string", "optional": true, "meaning": "browser request identifier echoed with the answer" }
           }
         },
         {
@@ -486,7 +487,8 @@
           "meaning": "A computer's answer to auditreq.",
           "fields": {
             "device": { "type": "string", "optional": false, "meaning": "the computer" },
-            "page": { "type": "AuditPage", "optional": false, "meaning": "the calls asked for" }
+            "page": { "type": "AuditPage", "optional": false, "meaning": "the calls asked for" },
+            "probe": { "type": "string", "optional": true, "meaning": "browser request identifier echoed with the answer" }
           }
         },
         {

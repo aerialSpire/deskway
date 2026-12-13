@@ -339,7 +339,7 @@ func (s *Server) fromClient(c *conn, m proto.Msg) {
 		s.onLocate(c, m.Where)
 		return
 	case proto.TypeAuditReq:
-		s.onAuditReq(c, m.Device, m.Query)
+		s.onAuditReq(c, m.Device, m.Probe, m.Query)
 		return
 	}
 	if m.Session == "" || len(m.Session) > 64 || len(m.Auth) > proto.MaxAuth {

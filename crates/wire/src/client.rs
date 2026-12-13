@@ -33,8 +33,18 @@ wire_enum! {
         },
         "watch" => Watch { "on" on: bool },
         "locate" => Locate { "where" place: Vec<String> },
-        "auditreq" => AuditRequest { "device" device: String, "query" query: Value },
-        "audit" => Audit { "device" device: String, "page" page: Value },
+        "auditreq" => AuditRequest {
+            "device" device: String,
+            "query" query: Value,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "probe" probe: Option<String>,
+        },
+        "audit" => Audit {
+            "device" device: String,
+            "page" page: Value,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "probe" probe: Option<String>,
+        },
         "thumb" => Thumb {
             "device" device: String,
             #[serde(skip_serializing_if = "Option::is_none")]

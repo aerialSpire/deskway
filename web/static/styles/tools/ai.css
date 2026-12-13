@@ -2,6 +2,7 @@
 .audit-filters { margin-block-end: var(--s3); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); --input-h: var(--h-compact); }
 .audit-filters > :is(.input, .dropdown) { width: auto; flex: 0 1 auto; }
 .audit-filter { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--h-control); font-size: var(--fs-small); color: var(--quiet); }
+.audit-retry { display: flex; align-items: center; gap: var(--s3); font-size: var(--fs-small); }
 .audit-list { display: flex; flex-direction: column; }
 .audit-line { width: 100%; display: grid; grid-template-columns: 10em 9em 9em 8em minmax(0, 1fr) 12em 5em; gap: var(--s3); align-items: center; padding: var(--s2) var(--s4); border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--fs-small); text-align: left; }
 .audit[data-one] .audit-line { grid-template-columns: 10em 9em 8em minmax(0, 1fr) 12em 5em; }

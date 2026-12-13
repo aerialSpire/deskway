@@ -17,14 +17,9 @@ const EVERY = 15000;
 const keeps = (d) => Array.isArray(d.tools) && d.tools.includes('audit_read');
 
 let listener;
-// Replies identify only the computer. Keep one request per computer across folds
-// and page changes. A new socket cannot deliver the old socket's replies.
-const asked = new Map();
-export function onAudit({ device, page }) {
-  const request = asked.get(device);
-  if (!request) return;
-  asked.delete(device);
-  listener?.(device, page, request);
+let sequence = 0;
+export function onAudit(message) {
+  listener?.(message);
 }
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -45,6 +40,7 @@ function outcome(r) {
 const took = (ms) => (ms == null ? '' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 
 export function aiRecord({ devices }) {
+  const asked = new Map(), expired = new Set();
   const choice = { range: 'all', from: '', to: '', client: '', tool: '', failed: false };
   let pages = new Map(), open = new Set(), timer, shown = [];
   const filters = h('div', { class: 'audit-filters' }), list = h('div', { class: 'list audit-list' }), none = emptyState(''), loading = waitingCard(t('audit.loading'));
@@ -52,7 +48,11 @@ export function aiRecord({ devices }) {
   const earlier = h('button', { class: 'btn compact', type: 'button', 'data-i18n': 'audit.earlier', onclick: () => { for (const id of merged().older) ask(id, pages.get(id).next); } }, t('audit.earlier'));
   const fold = h('button', { class: 'heading-toggle', type: 'button', 'aria-expanded': 'false', onclick: () => setOpen(!opened) },
     h('span', { 'data-i18n': 'audit.title' }, t('audit.title')), svg(ICONS.chevron));
-  const body = h('div', { class: 'audit-body', hidden: true }, filters, list, none, loading, earlier);
+  const retry = h('div', { class: 'audit-retry', role: 'status', hidden: true },
+    h('span', { 'data-i18n': 'audit.timeout' }, t('audit.timeout')),
+    h('button', { class: 'btn compact', type: 'button', 'data-keyboard-focus': true, 'data-i18n': 'common.retry',
+      onclick: () => { for (const id of expired) resend(id); } }, t('common.retry')));
+  const body = h('div', { class: 'audit-body', hidden: true }, filters, list, none, loading, retry, earlier);
   const el = h('section', { class: 'audit', 'data-section': 'record' }, h('h3', { class: 'form-heading' }, fold), body);
   let active = false, opened = false;
   const merged = () => mergeCalls(shown.map(({ id }) => ({ computer: id, loaded: pages.get(id) })));
@@ -64,12 +64,37 @@ export function aiRecord({ devices }) {
       if (offset && pending.pages === pages && !pending.offset) pending.earlier = offset;
       return;
     }
-    asked.set(device, { pages, offset, socket: socket.ws });
-    socket.sendNow({ type: Signal.AUDIT_REQ, device, query: { ...auditQuery(choice), offset } });
+    const probe = String(++sequence);
+    asked.set(device, { pages, offset, socket: socket.ws, probe });
+    socket.sendNow({ type: Signal.AUDIT_REQ, device, probe, query: { ...auditQuery(choice), offset } });
   }
 
-  function receive(device, page, request) {
-    if (!shown.some(d => d.id === device)) return;
+  function resend(device) {
+    const pending = asked.get(device);
+    asked.delete(device);
+    ask(device, pending?.pages === pages ? pending.earlier ?? pending.offset : 0);
+  }
+
+  // A request made just before a poll gets at least one full polling interval.
+  function poll() {
+    if (!el.isConnected) return stopAsking();
+    for (const { id } of shown) {
+      const pending = asked.get(id);
+      if (!pending) ask(id);
+      else if (!pending.polled) pending.polled = true;
+      else {
+        expired.add(id);
+        resend(id);
+      }
+    }
+    draw();
+  }
+
+  function receive({ device, page, probe }) {
+    const request = asked.get(device);
+    if (!request || request.probe !== probe) return;
+    asked.delete(device);
+    expired.delete(device);
     if (request.pages !== pages) return ask(device);
     pages.set(device, addPage(pages.get(device), page, request.offset));
     if (request.earlier) ask(device, request.earlier);
@@ -78,6 +103,7 @@ export function aiRecord({ devices }) {
 
   function choose(change) {
     Object.assign(choice, change);
+    expired.clear();
     pages = new Map();
     open = new Set();
     for (const { id } of shown) ask(id);
@@ -148,8 +174,9 @@ export function aiRecord({ devices }) {
     el.toggleAttribute('data-one', shown.length < 2);
     earlier.hidden = !all.older.length;
     list.hidden = !all.calls.length;
-    none.hidden = !list.hidden || waiting;
-    loading.hidden = !list.hidden || !waiting;
+    retry.hidden = !expired.size;
+    none.hidden = !list.hidden || waiting || !retry.hidden;
+    loading.hidden = !list.hidden || !waiting || !retry.hidden;
     // Computers that are online but keep no record have nothing to show; only all of them offline is said so.
     none.lastElementChild.textContent = t(devices().some(({ online }) => online) ? 'audit.none' : 'audit.offline');
     filters.hidden = !shown.length;
@@ -166,12 +193,14 @@ export function aiRecord({ devices }) {
     listener = receive;
     refresh();
     // A page gone (a computer's page left) stops asking with it.
-    timer = setInterval(() => { if (el.isConnected) for (const { id } of shown) ask(id); else stopAsking(); }, EVERY);
+    timer = setInterval(poll, EVERY);
   }
 
   function stopAsking() {
     clearInterval(timer);
     if (listener === receive) listener = undefined;
+    asked.clear();
+    expired.clear();
     shown = [];
   }
 
@@ -185,7 +214,10 @@ export function aiRecord({ devices }) {
     const next = devices().filter((d) => d.online && keeps(d));
     const before = new Set(shown.map(({ id }) => id));
     // A disconnected computer can no longer answer its outstanding request.
-    for (const id of before) if (!next.some(d => d.id === id)) asked.delete(id);
+    for (const id of before) if (!next.some(d => d.id === id)) {
+      asked.delete(id);
+      expired.delete(id);
+    }
     shown = next;
     for (const { id } of next) if (!before.has(id) || !pages.has(id)) ask(id);
     draw();
