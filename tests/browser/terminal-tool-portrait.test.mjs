@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { keyboardOf, swipe, touch } from '../browser-input.mjs';
+import { keyboardOf, touchDrag, touch } from '../browser-input.mjs';
 import { centre, tap, LANGS, lit, WEB_TEXTS } from '../e2e/harness.mjs';
 import { controlsOf, launch, capture, activate, clickSteady, settle, present, emulateTitleBar, insets, fromAccountMenu } from './harness.mjs';
 
@@ -107,9 +107,9 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   assert.equal(await page.eval('document.querySelectorAll(".terminal-portrait-tile").length'), 2, 'every terminal of the computer');
   // A swipe over the tiles turns the groups too.
   const [tileX, tileY] = await centre(page, '.terminal-portrait-tiles');
-  await swipe(page, [tileX, tileY], [-80, 0], 8);
+  await touchDrag(page, [tileX, tileY], [tileX - 80, tileY]);
   await page.until(`${shownGroup} === "Deskway"`, 'swipe advances one group');
-  await swipe(page, [tileX, tileY], [80, 0], 8);
+  await touchDrag(page, [tileX, tileY], [tileX + 80, tileY]);
   await page.until(`${shownGroup} === "All groups"`, 'swipe returns to all groups');
   await capture(page, 'portrait-overview-light');
   await page.eval('controllerShell.theme("dark")');
@@ -117,33 +117,32 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   await page.eval('controllerShell.theme("light")');
   await page.eval('history.back()');
   await page.until(present(view('terminal')), 'back from overview');
-  await activate(page, '.keypad .kb-expand');
+  await settle(page);
+  const press = controlsOf(page, true);
+  await press('.keypad .kb-expand');
   await page.until(present('.terminal-tool[data-keyboard-open]'), 'keyboard opens');
   await capture(page, 'portrait-keyboard-light');
   await page.eval('controllerShell.theme("dark")');
   await capture(page, 'portrait-keyboard-dark');
   await page.eval('controllerShell.theme("light")');
-  await page.eval(`(() => {
-    const key = document.querySelector('.keypad [data-code="KeyA"]');
-    key.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 2, pointerType: 'touch' }));
-    key.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 2, pointerType: 'touch' }));
-  })()`);
+  await press('.keypad [data-code="KeyA"]');
   await page.until('controllerShell.keys.includes("a")', 'key reaches terminal');
   await page.eval('history.back()');
   await page.until('!document.querySelector(".terminal-tool").hasAttribute("data-keyboard-open")', 'Back hides keyboard');
 
-  await controlsOf(page, true)('.terminal-portrait-title [aria-label="Terminal actions"]');
+  await settle(page);
+  await press('.terminal-portrait-title [aria-label="Terminal actions"]');
   await page.until(present('.terminal-portrait-title .menu:not([hidden])'), 'terminal menu');
   await capture(page, 'portrait-terminal-menu');
   await page.eval('history.back()');
   await page.until('!document.querySelector(".terminal-portrait-title .menu:not([hidden])")', 'Back hides menu');
-  await controlsOf(page, true)('.terminal-portrait-title [aria-label="Terminal actions"]');
+  await press('.terminal-portrait-title [aria-label="Terminal actions"]');
   await page.clickText('.terminal-portrait-title .menu-item', 'View files');
   await page.until(present('.workspace-layer:not([hidden]) .files-surface'), 'full-screen files');
   await capture(page, 'portrait-files');
   await page.eval('history.back()');
   await page.until('!document.querySelector(".workspace-layer:not([hidden])")', 'Back hides files');
-  await controlsOf(page, true)('.terminal-portrait-title [aria-label="Terminal actions"]');
+  await press('.terminal-portrait-title [aria-label="Terminal actions"]');
   await page.clickText('.terminal-portrait-title .menu-item', 'Search', { exact: true });
   assert.equal(await page.eval('document.activeElement.matches(".pane .terminal-search input")'), true);
   await activate(page, '.terminal-search button[aria-label=Close]');
@@ -245,6 +244,7 @@ test('portrait forgets cached pictures when their terminal, computer or run is g
     assert.equal(await page.eval(present(tile + ' pre')), true, 'the opened terminal has a picture');
     await back();
     await page.until(present('[data-portrait-view="terminal"]'), 'back from overview');
+  await settle(page);
     await back();
     await page.until(present(home), 'Back from Run tests');
     await page.eval(change);
@@ -256,6 +256,7 @@ test('portrait forgets cached pictures when their terminal, computer or run is g
     assert.equal(await page.eval(present(tile + ' pre')), false, change);
     await back();
     await page.until(present('[data-portrait-view="terminal"]'), 'back from overview');
+  await settle(page);
     await back();
     await page.until(present(home), 'back to portrait home');
   }
