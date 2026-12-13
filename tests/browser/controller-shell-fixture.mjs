@@ -86,7 +86,7 @@ function dropAttachments(host) {
   host.attachments.clear();
 }
 
-let holdManager = false, managerChannel;
+let holdManager = false, managerChannel, pendingOpen;
 class Peer extends FakePeer {
   constructor(config) { super(config); peers.push(this); }
   createDataChannel(label) {
@@ -142,6 +142,10 @@ class Peer extends FakePeer {
             for (let at = 0; at < replay.length; at += TERMINAL_FRAME) {
               channel.message(replay.slice(at, at + TERMINAL_FRAME).buffer);
             }
+            return;
+          }
+          if (query.get('example') === 'deferred') {
+            pendingOpen = () => channel.message({ t: 'opened', id, number });
             return;
           }
           channel.message({ t: 'opened', id, number });
@@ -327,6 +331,7 @@ window.controllerShell = {
     return buffer.getLine(buffer.viewportY).translateToString(true);
   },
   get terminalChannels() { return terminalChannels.length; },
+  get pendingOpen() { return pendingOpen; },
   expireOpening() {
     const next = openingTimers.entries().next().value;
     if (!next) return false;

@@ -820,7 +820,8 @@ test('the account layout choice returns keyboard focus to its trigger', async t 
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 844);
   await emulateTitleBar(page, { overlay: true });
-  await loadTerminalTool();
+  await loadTerminalTool('en', { example: 'deferred' });
+  await page.until("!!controllerShell.pendingOpen && !!document.querySelector('.pane .terminal-opening')", 'terminal opening');
   await insets(page, { right: 138, height: 40 });
   const keyboard = keyboardOf(page);
   for (const layout of ['portrait', 'landscape']) {
@@ -832,6 +833,13 @@ test('the account layout choice returns keyboard focus to its trigger', async t 
       for (const down of [true, false]) await keyboard.press('Tab', down);
     }
     assert.ok(await page.eval(choice), 'Tab reaches the layout choice');
+    if (layout === 'portrait') {
+      await page.eval('controllerShell.pendingOpen()');
+      await page.until("!document.querySelector('.pane .terminal-opening')", 'terminal attached');
+      await settle(page);
+      assert.ok(await page.eval(choice), 'the opening terminal leaves focus in the account menu');
+      await capture(page, 'layout-attached');
+    }
     for (const down of [true, false]) await keyboard.press('Space', down, { windowsVirtualKeyCode: 32 });
     await page.until(`document.documentElement.dataset.layout === '${layout}'`, layout, 3000);
     const focus = layout === 'portrait' ? '.terminal-portrait-title .title-back' : '.app-bar-account';

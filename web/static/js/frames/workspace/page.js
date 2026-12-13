@@ -309,7 +309,8 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       emptyAccess.show(locked ? link.status : null, locked);
     },
     canOpen,
-    canFocus: () => !root.querySelector('.menu:not([hidden]), .workspace-access:not([hidden]) :focus'),
+    // An attachment can finish while the person is using a menu outside the workspace, in the app bar.
+    canFocus: () => !document.querySelector('.menu:not([hidden]), .workspace-access:not([hidden]) :focus'),
     tabDescription: row => computerHint(getComputer(row.computer)),
     tabTitle: (row) => windowControlsOverlay.matches ? null : {
       name: terminalTitle(row),

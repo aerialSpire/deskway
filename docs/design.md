@@ -179,6 +179,7 @@ Floating menus and right-click menus use viewport coordinates even inside a zoom
 The Folder actions menu scrolls within the space beside its button, in both the Files card and the floating layer.
 Places reserves the width of its longest label so changing language leaves the path in place.
 Escape closes the front panel first and restores focus to its signal. A second Escape closes the filter.
+A terminal that finishes opening leaves keyboard focus in an open menu, including the app bar's menus.
 Keyboard focus returns to the menu button, or to Back if a portrait leaf takes the bar's place.
 
 Every page and the workspace hang from one frame (`frames/app/frame.js`): the app bar above (Components), made once,
