@@ -20,18 +20,6 @@
 .layer-body > * { flex: 1; min-height: 0; }
 /* Dragged, the view keeps its size until the drag ends. */
 .workspace-layer[data-dragging] > .layer-body > * { flex: none; width: var(--held-width); height: var(--held-height); pointer-events: none; }
-.layer-edge { position: absolute; z-index: 1; touch-action: none; }
-.layer-edge:is([data-edge="n"], [data-edge="s"]) { inset-inline: var(--s3); height: 6px; cursor: ns-resize; }
-.layer-edge:is([data-edge="e"], [data-edge="w"]) { inset-block: var(--s3); width: 6px; cursor: ew-resize; }
-.layer-edge[data-edge="n"] { top: -3px; }
-.layer-edge[data-edge="s"] { bottom: -3px; }
-.layer-edge[data-edge="e"] { inset-inline-end: -3px; }
-.layer-edge[data-edge="w"] { inset-inline-start: -3px; }
-.layer-edge:is([data-edge="ne"], [data-edge="nw"], [data-edge="se"], [data-edge="sw"]) { width: var(--s3); height: var(--s3); }
-.layer-edge[data-edge="nw"] { top: -3px; inset-inline-start: -3px; cursor: nwse-resize; }
-.layer-edge[data-edge="se"] { bottom: -3px; inset-inline-end: -3px; cursor: nwse-resize; }
-.layer-edge[data-edge="ne"] { top: -3px; inset-inline-end: -3px; cursor: nesw-resize; }
-.layer-edge[data-edge="sw"] { bottom: -3px; inset-inline-start: -3px; cursor: nesw-resize; }
 /* Portrait: the whole screen, nothing to move. */
 .terminal-tool[data-layout="portrait"] .workspace-layer {
   inset: 0; width: auto; height: auto; border: 0; border-radius: 0; box-shadow: none;
@@ -45,4 +33,4 @@
 .layer-bar.page-bar > .layer-go { --btn-h: var(--h-control); }
 .layer-bar.page-bar > .layer-go > svg { width: calc(var(--s4) + 3px); height: calc(var(--s4) + 3px); }
 .layer-bar:not(.page-bar) > .layer-back { display: none; }
-.terminal-tool[data-layout="portrait"] .layer-edge { display: none; }
+.terminal-tool[data-layout="portrait"] .window-edge { display: none; }

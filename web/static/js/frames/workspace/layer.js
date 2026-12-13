@@ -16,13 +16,12 @@ import { bindTexts, t } from '../../core/i18n.js';
 import { store } from '../../core/env.js';
 import { setText } from '../../ui/dom-update.js';
 import { barBack } from '../../ui/page-bar.js';
-import { dragDivider } from '../../ui/split-divider.js';
+import { windowEdges } from '../../ui/window-edges.js';
 import { belowBars } from './below-bars.js';
 import { toolName } from './tools.js';
 import { dragged, filled, kept, placed } from '../../models/layer-geometry.js';
 import { arrived } from '../transition.js';
 
-const EDGES = ['n', 'e', 's', 'w', 'ne', 'nw', 'se', 'sw'];
 const sizeKey = (kind) => `deskway.layer.${kind}`;
 // What stands outside the layer yet belongs to it: its menus, questions and tips.
 const KEEP_OPEN = '.shell-notes, .menu, .dialog, [popover], .tip-card, .text-tip, .connection-panel, #group-toggle';
@@ -39,9 +38,8 @@ export function workspaceLayer({ root, signal, changed }) {
   const slot = h('span', { class: 'connection-slot' });
   const bar = h('header', { class: 'layer-bar' }, back, icon, title, slot, goTo, close);
   const body = h('div', { class: 'layer-body' });
-  const edges = EDGES.map((edge) => h('div', { class: 'layer-edge', 'data-edge': edge, 'aria-hidden': 'true' }));
   // It takes the focus itself, so a press on its bar keeps the keyboard in it.
-  const el = h('section', { class: 'workspace-layer', role: 'dialog', tabindex: '-1', hidden: true }, bar, body, ...edges);
+  const el = h('section', { class: 'workspace-layer', role: 'dialog', tabindex: '-1', hidden: true }, bar, body);
   root.append(el);
   let view, rect, unfilled, returnTo;
 
@@ -55,12 +53,10 @@ export function workspaceLayer({ root, signal, changed }) {
   }
 
   // The view keeps its size while the layer is dragged, and takes the new one once at the end.
-  function drag(target, handle) {
+  windowEdges(el, bar, (handle) => {
     let from, x, y;
-    dragDivider(target, {
-      // Its sides are seams; its corners and its bar only move.
-      axis: { n: 'y', s: 'y', e: 'x', w: 'x' }[handle],
-      accepts: (event) => !event.target.closest('button'),
+    return {
+      accepts: (event) => root.dataset.layout !== 'portrait' && !event.target.closest('button'),
       start(event) {
         from = rect;
         [x, y] = [event.clientX, event.clientY];
@@ -74,16 +70,13 @@ export function workspaceLayer({ root, signal, changed }) {
         draw();
         return rect;
       },
+      release: () => el.removeAttribute('data-dragging'),
       finish() {
-        el.removeAttribute('data-dragging');
         unfilled = undefined;
         if (handle !== 'move') settled();
       },
-    });
-    target.addEventListener('lostpointercapture', () => el.removeAttribute('data-dragging'), { signal });
-  }
-  drag(bar, 'move');
-  edges.forEach((edge) => drag(edge, edge.dataset.edge));
+    };
+  });
 
   function settled() {
     store.set(sizeKey(view.kind), JSON.stringify({ width: rect.width, height: rect.height }));

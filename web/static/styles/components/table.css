@@ -10,7 +10,7 @@
 .column[data-direction] > .column-sort { color: var(--ink); }
 .column-sort > svg { flex: none; width: 8px; height: 8px; }
 .column[data-direction="asc"] > .column-sort > svg { rotate: 180deg; }
-.column-edge { position: absolute; inset-block: 25%; inset-inline-start: calc(-1 * var(--s3) / 2 - 3px); width: 7px; background: linear-gradient(var(--line-strong), var(--line-strong)) center / 1px 100% no-repeat; cursor: ew-resize; touch-action: none; }
+.column-edge { position: absolute; inset-block: 25%; inset-inline-start: calc(-1 * var(--s3) / 2 - 3px); width: 7px; background: linear-gradient(var(--line-strong), var(--line-strong)) center / 1px 100% no-repeat; }
 .cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--quiet); font-size: var(--fs-item-detail); font-variant-numeric: tabular-nums; }
 .ai-now-list > section + section { margin-block-start: var(--list-group); }
 .row-actions { display: flex; gap: var(--s2); }

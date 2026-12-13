@@ -1,5 +1,4 @@
-/* ---- Seam: an edge dragged to set a size (ui/split-divider.js, `axis`): a thin line of the spectrum along its middle,
-   shown under the pointer and while held; a terminal split, the sidebar's edge, a table's column, the layer's sides ---- */
+/* The spectrum marks a divider between adjacent parts on hover and while held. */
 [data-seam] { touch-action: none; }
 [data-seam="x"] { cursor: ew-resize; }
 [data-seam="y"] { cursor: ns-resize; }

@@ -79,7 +79,7 @@ progress.draw({ label: t('terminal.settings'), detail: t('common.loading'), pct:
   actions: [{ text: t('common.retry'), run: record('retry') }], close: { label: t('common.close'), run: () => progress.remove() } });
 
 const divider = button('divider', svg(ICONS.grip), null, 'btn text icon');
-dragDivider(divider, { move: (event) => event.clientX, finish: (x) => events.push(['split', x]) });
+dragDivider(divider, { axis: 'x', move: (event) => event.clientX, finish: (x) => events.push(['split', x]) });
 const strip = h('div', { id: 'split' }, divider, t('workspace.lockedText').repeat(8));
 scrollSideways(strip);
 const compose = new ComposeBox({ deviceId: 'components', target: () => ({ composeContext: 'terminal',

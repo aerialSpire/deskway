@@ -1,0 +1,19 @@
+/* A transparent hit area straddles the frame. Each side ends where the corner starts. */
+.window-edge {
+  --reach: 3px;
+  --corner: var(--s3);
+  position: absolute; z-index: 1; touch-action: none;
+  width: var(--corner); height: var(--corner);
+}
+.window-edge:is([data-edge="n"], [data-edge="s"]) {
+  inset-inline: calc(var(--corner) - var(--reach)); width: auto; height: calc(2 * var(--reach)); cursor: ns-resize;
+}
+.window-edge:is([data-edge="e"], [data-edge="w"]) {
+  inset-block: calc(var(--corner) - var(--reach)); height: auto; width: calc(2 * var(--reach)); cursor: ew-resize;
+}
+.window-edge[data-edge^="n"] { top: calc(-1 * var(--reach)); }
+.window-edge[data-edge^="s"] { bottom: calc(-1 * var(--reach)); }
+.window-edge[data-edge$="e"] { right: calc(-1 * var(--reach)); }
+.window-edge[data-edge$="w"] { left: calc(-1 * var(--reach)); }
+.window-edge:is([data-edge="nw"], [data-edge="se"]) { cursor: nwse-resize; }
+.window-edge:is([data-edge="ne"], [data-edge="sw"]) { cursor: nesw-resize; }
