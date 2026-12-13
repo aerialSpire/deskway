@@ -6,7 +6,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { swipe, wheel, touchDrag } from '../browser-input.mjs';
 import { centre, LANGS, tap } from '../e2e/harness.mjs';
-import { workspaceModes, capture, controlsOf, settle, emulateTitleBar, insets, launch, present } from './harness.mjs';
+import { workspaceModes, capture, controlsOf, settle, emulateTitleBar, insets, launch, present, visible } from './harness.mjs';
 
 const lit = JSON.stringify;
 const openPage = (page, module, render, setup = '') => page.eval(`(async () => { ${setup}
@@ -38,6 +38,51 @@ test('Back from a portrait desktop returns to the computer that opened it', { ti
     }
     await clear();
   }
+});
+
+test('desktop shortcuts visit this computer and Back returns to its desktop', { timeout: 90000 }, async t => {
+  await workspaceModes(t, async ({ page, phone, press }) => {
+    await workspace(page, { type: 'open', tool: 'desktop', computer: 'first' });
+    const bar = '.workspace-portrait-bar';
+    const more = phone ? bar + ' .dropdown > button' : '.app-bar .tool-more';
+    const desktop = '.terminal-tool[data-tool=desktop] [data-tool-area=desktop] .view-single';
+    await page.until(visible(desktop + ' .desktop-surface'), 'Workstation desktop');
+    if (phone) {
+      const [back, signal, menu] = await page.eval(`['.title-back', '.connection-status', '.dropdown > button'].map(selector => {
+        const box = document.querySelector('${bar} ' + selector).getBoundingClientRect();
+        return { left: box.left, right: box.right, middle: box.y + box.height / 2 };
+      })`);
+      assert.ok(signal.right <= menu.left);
+      for (const button of [back, signal]) assert.ok(Math.abs(menu.middle - button.middle) < 1);
+    }
+    const items = '.menu:popover-open .menu-item';
+    for (const label of ['View terminals', 'View files']) {
+      await press(more);
+      const labels = await page.eval(`[...document.querySelectorAll('${items} .menu-item-label')].map(el => el.textContent)`);
+      if (phone) assert.deepEqual(labels, ['View terminals', 'View files']);
+      assert.ok(labels.includes(label));
+      await press(items + ':nth-child(' + (labels.indexOf(label) + 1) + ')');
+      if (label === 'View terminals') {
+        const list = phone ? '.terminal-portrait-computer' : '#group-sidebar-list .side-row[data-computer=first]';
+        await page.until(visible(list), 'terminal list');
+        await page.until(visible((phone ? '.workspace-heading' : '#group-sidebar') +
+          ' .computer-filter[data-filtered][aria-label=Workstation]'), 'only Workstation');
+      } else {
+        await page.until(visible('[data-tool-area=files] .files-row'), 'Workstation files');
+      }
+      if (phone) await press('.workspace-heading .title-back');
+      else await page.eval('history.back()');
+      await page.until(visible(desktop + ' .desktop-surface'), 'Back to Workstation desktop');
+    }
+    await page.eval("controllerShell.online('first', false)");
+    await press(more);
+    const disabled = items + '[aria-disabled=true]';
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('${disabled} .menu-item-label')].map(el => el.textContent)`),
+      ['View terminals', 'View files']);
+    await press(disabled);
+    await page.until(`document.querySelector('.toast')?.textContent.includes('Offline')`, 'reason for disabled shortcut');
+    await workspace(page, { type: 'tool', tool: 'terminal' });
+  });
 });
 
 test('both ways Back keep a portrait list subset until the tool changes', async t => {

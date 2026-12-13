@@ -66,11 +66,17 @@ const remember = (at, tool, computer, value) => ({ ...at, [tool]: { ...at[tool],
 export function workspaceTransition({ place, entry, portrait, shows, fromPage, mounting, atEntry }, event) {
   const type = event?.type ?? 'restore';
   const back = type === 'back';
+  // A desktop shortcut visits a tool on this computer. Keep the desktop's own way back to its opening page.
+  if (back && atEntry && entry?.fromDesktop) {
+    const move = { type: 'open', tool: 'desktop', computer: place.computer, windowChecked: true };
+    return { place: movePlace(place, move), move, entry: entry.previous, filter: null };
+  }
   if (back && (atEntry || !portrait || place.tool === 'terminal' || place.computer === null)) return { leave: true };
   const move = back || type === 'layout' ? { type: 'all' } : event;
   const next = move ? movePlace(place, move) : place;
-  const terminalList = portrait && next.tool === 'terminal' && event?.at === undefined;
-  const origin = fromPage && move ? { tool: next.tool, computer: next.computer,
+  const terminalList = (portrait || event?.fromDesktop) && next.tool === 'terminal' && event?.at === undefined;
+  const origin = (fromPage || event?.fromDesktop) && move ? { tool: next.tool, computer: next.computer,
+    ...(event.fromDesktop && { fromDesktop: true, previous: entry }),
     view: next.tool !== 'terminal' ? 'tool' : move.at === undefined ? 'list' : 'terminal' } : undefined;
   const list = next.tool === 'terminal' && (place.tool !== next.tool || place.computer !== next.computer);
   const result = { place: next, entry: origin, move, list };

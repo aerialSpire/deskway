@@ -37,6 +37,8 @@ import { filesTool } from '../../tools/files/tool.js';
 import { linkProblem } from './notice.js';
 import { recentFolders } from '../../models/recent-folders.js';
 import { pageComputers } from '../../session/computers.js';
+import { supportsWorkspace } from '../../session/workspace-link.js';
+import { computerState } from '../../ui/computer-status.js';
 import { firstLayout, sidebarScope, terminalTargets } from '../../tools/terminal/layout.js';
 import { computerHint, computerTag, labelComputerTag } from '../../ui/terminal/picker.js';
 import { computerItems } from '../../pages/computer.js';
@@ -178,23 +180,24 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const headingConnection = h('span', { class: 'connection-slot' });
   let portraitView;
   root.append(heading.el);
-  const portraitTop = portraitBar({ back: onBack });
+  const portraitTop = portraitBar({ back: onBack, items: desktopItems });
   root.append(portraitTop.el);
   // The bars are placed once all of them exist (placeConnection).
   let barsBuilt = false;
   const portrait = portraitPages({ root, source, computerFilter: filter, files, getWorkspace: () => workspace,
-    input, isPortrait, covered: () => place.tool !== 'terminal' || !!layer.view, tell: (text) => toast(text), barChanged: () => { if (barsBuilt) { drawPortrait(); placeConnection(); } }, folded, save, entered: atEntry, onBack, rowActions: { view: viewItems, end: endItem }, rename, signal });
+    input, isPortrait, covered: () => place.tool !== 'terminal' || !!layer.view, tell: (text) => toast(text), barChanged: () => { if (barsBuilt) { drawPortrait(); placeConnection(); } }, folded, save, entered: atEntry, onBack, rowActions: { view: terminalViews, end: endItem }, rename, signal });
   input.button.classList.add('terminal-tool-keyboard');
   const toolMiddle = h('div', { class: 'tool-middle' }), toolActions = h('div', { class: 'tool-actions' });
   const connection = connectionStatus({ link: (id) => source.link(id), signal });
   // What the bar has no room for, and what a tool keeps out of it, is under ⋯ (toolMore).
   const moreButton = toolButton({ icon: ICONS.more, class: 'tool-more' });
+  const hasDesktop = () => place.tool === 'desktop' && selection() !== null;
   const toolMore = dropdown('tool-more', moreButton, (item) => [...toolActions.children, ...(tools[place.tool]?.more?.() ?? [])]
     .filter((button) => button.hasAttribute('data-no-room') || !toolActions.contains(button))
     .map((button) => item(button.getAttribute('aria-label'), () => button.click(), {
       disabled: button.disabled, pressed: button.hasAttribute('aria-pressed') ? button.getAttribute('aria-pressed') === 'true' : null,
       leading: button.querySelector('svg')?.cloneNode(true),
-    })), { compact: true });
+    })).concat(hasDesktop() ? desktopItems(item) : []), { compact: true });
   // The link's one button stands in the bar in sight (placeConnection): here in landscape.
   const landscapeSlot = h('span', { class: 'connection-slot' }, connection.button);
   barParts.append(toolMiddle, toolActions, toolMore.el, landscapeSlot, input.button);
@@ -256,17 +259,31 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     }, { danger: true, disabled: !isReady(row) || !row?.closable });
   }
 
-  function viewItems(row, item) {
-    const d = state.devices.find(({ id }) => id === row?.computer);
-    return [
-      item(t('terminal.viewFiles'), () => files.open(row), { disabled: !isReady(row) }),
-      item(t('terminal.viewDesktop'), () => openDesktop(row.computer), { disabled: !d || noDesktop(d) }),
-    ];
+  function desktopItems(item) { return viewItems({ computer: selection() }, item); }
+
+  // A terminal opens Files at its working directory in a layer. The desktop visits the tool itself.
+  function viewItems({ computer, row }, item) {
+    const d = state.devices.find(({ id }) => id === computer);
+    const host = getComputer(computer);
+    function view(tool, label) {
+      if (tool === 'desktop') return item(t(label), () => openDesktop(computer), { disabled: !d || noDesktop(d) });
+      if (row) return item(t(label), () => files.open(row), { disabled: !isReady(row) });
+      const reason = !host || !d ? t('status.offline') : host.status.state !== 'ready' ? computerState(host.status, host)
+        : !supportsWorkspace(d) ? t(tool === 'terminal' ? 'terminal.unavailable' : 'files.relayUnsupported') : null;
+      return item(t(label), () => go({ type: 'open', tool, computer, fromDesktop: true }),
+        { disabled: !!reason, why: () => toast(reason) });
+    }
+    const viewFiles = view('files', 'terminal.viewFiles');
+    return row ? [viewFiles, view('desktop', 'terminal.viewDesktop')] : [view('terminal', 'terminal.viewTerminals'), viewFiles];
+  }
+
+  function terminalViews(row, item) {
+    return row ? viewItems({ computer: row.computer, row }, item) : [];
   }
 
   function terminalItems(row, item, pane, release) {
     if (!row) return [];
-    const [viewFiles, viewDesktop] = viewItems(row, item);
+    const [viewFiles, viewDesktop] = terminalViews(row, item);
     return [menuSeparator(), viewDesktop, viewFiles, menuSeparator(),
       pane?.terminal.attached ? item(t('terminal.putBack'), release) : null, endItem(row, item)];
   }
@@ -521,7 +538,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     const extra = tools[place.tool]?.more?.() ?? [];
     toolMore.el.hidden = false;
     fitRow(bar.el, [...toolActions.children].reverse().map((button) => (hide) => fold(button, hide)));
-    toolMore.el.hidden = !extra.length && ![...toolActions.children].some((button) => button.hasAttribute('data-no-room'));
+    toolMore.el.hidden = !hasDesktop() && !extra.length && ![...toolActions.children].some((button) => button.hasAttribute('data-no-room'));
     toolMore.refresh();
   }
 

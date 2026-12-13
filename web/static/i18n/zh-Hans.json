@@ -906,6 +906,7 @@
   "terminal.retryNow": "立即重试",
   "terminal.viewDesktop": "查看桌面",
   "terminal.viewFiles": "查看文件",
+  "terminal.viewTerminals": "查看终端",
   "terminal.putBack": "放回电脑",
   "terminal.windowBlocked": "请允许弹出窗口，以便在单独的窗口中打开桌面。",
   "ai.names.two": "{name} 和 {other}",

@@ -906,6 +906,7 @@
   "terminal.retryNow": "Retry now",
   "terminal.viewDesktop": "View desktop",
   "terminal.viewFiles": "View files",
+  "terminal.viewTerminals": "View terminals",
   "terminal.putBack": "Put back",
   "terminal.windowBlocked": "Allow pop-ups to open the desktop in its own window.",
   "ai.names.two": "{name} and {other}",

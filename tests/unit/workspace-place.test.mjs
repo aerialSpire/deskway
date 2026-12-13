@@ -62,6 +62,25 @@ test('a place already remembered changes nothing', () => {
   assert.notEqual(movePlace(place, { type: 'at', tool: 'files', computer: 'a', at: ['C:'] }), place);
 });
 
+test('a desktop shortcut returns to the same desktop and preserves its page origin', () => {
+  const place = walk({ type: 'open', tool: 'terminal', computer: 'a', at: 2 },
+    { type: 'open', tool: 'desktop', computer: 'a', at: 'left' });
+  const entry = { tool: 'desktop', computer: 'a', view: 'tool' };
+  for (const portrait of [true, false]) for (const tool of ['terminal', 'files']) {
+    const visit = workspaceTransition({ place, entry, portrait }, { type: 'open', tool, computer: 'a', fromDesktop: true });
+    assert.equal(visit.place.computer, 'a');
+    if (tool === 'terminal') {
+      assert.equal(visit.entry.view, 'list');
+      assert.equal(visit.filter, 'a');
+      assert.equal(visit.move.at, undefined);
+    }
+    const back = workspaceTransition({ ...visit, portrait, atEntry: true }, { type: 'back' });
+    assert.deepEqual(back.place, place);
+    assert.deepEqual(back.entry, entry);
+    assert.ok(workspaceTransition({ ...back, portrait, atEntry: true }, { type: 'back' }).leave);
+  }
+});
+
 test('workspace entries, tool changes and Back share one subset policy', () => {
   const place = walk({ type: 'open', tool: 'desktop', computer: 'a' });
   const open = (tool, computer = 'a') => ({ type: 'open', tool, computer });
