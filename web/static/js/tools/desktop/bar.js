@@ -13,17 +13,15 @@ import { toast } from '../../ui/toast.js';
 export class DesktopBar {
   // `root` is the workspace (its layout); `screen()` the desktop's own part, what goes full screen: the picture alone, its
   // actions in the strip over it, sliding away and back by a tab. `changed` asks the workspace to lay the bar out again.
-  // `moveOut`, where windows can be opened, moves the desktop to a window of its own. `shot()` → { label, run } or
-  // nothing: a screenshot sent to the terminal in sight. `end()` ends this desktop here: its desk is given up and the
+  // `moveOut`, where windows can be opened, moves the desktop to a window of its own.
+  // `end()` ends this desktop here: its desk is given up and the
   // place goes back to what it showed before (the screens, or the layer closes); terminals and files go on.
   // `layered`: in the workspace's layer, which has no bar of the workspace for the actions.
-  constructor({ root, screen, stage, changed, moveOut, shot, end, layered = false }) {
+  constructor({ root, screen, stage, changed, moveOut, end, layered = false }) {
     Object.assign(this, { root, screen, stage, changed, layered, docked: true, isFull: false, panelKind: null, builders: {}, buttons: {} });
     this.panels = h('div', { class: 'panels' });
     this.full = toolButton({ icon: ICONS.fullScreen, label: 'tb.full', 'aria-pressed': 'false', onclick: () => this.toggleFullscreen() });
     this.window = moveOut && toolButton({ icon: ICONS.ownWindow, label: 'tb.ownWindow', onclick: moveOut });
-    this.shot = shot;
-    this.shotButton = shot && toolButton({ icon: ICONS.picture, label: 'tb.screenshot', onclick: () => this.shot()?.run() });
     this.end = end && toolButton({ icon: ICONS.unlink, label: 'tb.disconnect', onclick: () => {
       if (this.isFull) this.applyFull(false);
       toast(t('tb.saidDisconnected'));
@@ -48,7 +46,7 @@ export class DesktopBar {
     this.hands = [buttons.clipboard, buttons.keyboard];
     this.actions = [picture, ...this.input, buttons.keyboard, buttons.clipboard, buttons.sound, this.full, this.window, this.end].filter(Boolean);
     this.picture = picture;
-    this.more = [buttons.pointer, this.shotButton].filter(Boolean);
+    this.more = [buttons.pointer].filter(Boolean);
     // Every press says what it did, as a toast over the picture: someone new to the bar learns it by using it.
     for (const [kind, button] of Object.entries({ ...buttons, picture })) {
       button?.addEventListener('click', () => requestAnimationFrame(() => { const text = this.said(kind, button); if (text) toast(text); }));
@@ -70,14 +68,6 @@ export class DesktopBar {
     }
   }
 
-  // Named for the terminal it goes to, when ⋯ opens; hidden while there is none.
-  nameShot() {
-    if (!this.shotButton) return;
-    const target = this.shot();
-    this.shotButton.hidden = !target;
-    if (target) nameTool(this.shotButton, () => target.label);
-  }
-
   // Whether the actions stand in the strip above the picture: in portrait, in the layer and in full screen.
   get stripped() { return this.layered || this.isFull || this.root.dataset.layout === 'portrait'; }
 
@@ -87,7 +77,6 @@ export class DesktopBar {
   placed() {
     const stripped = this.stripped, rest = [this.picture, ...this.actions, ...this.more]
       .filter((button) => button && !this.input.includes(button) && !this.hands.includes(button));
-    this.nameShot();
     // Placed again only when that changes: a button moved in the document would lose the focus.
     if (stripped === this.wasStripped) return stripped ? [] : this.actions;
     this.wasStripped = stripped;

@@ -77,13 +77,11 @@ icons with the button at its foot; it starts open in every tool, and Desktop sta
   before showing the computer you're using. **Open in its own window** moves a desktop to a window of its own;
   its place in the workspace offers **Go to it** and **Move it back**. With **Open each computer in its own window**
   turned on, a desktop always opens in its window. If the browser blocks the window, the desktop stays put.
-  **Send a screenshot to** a terminal (under ⋯) sends the picture on screen to the terminal in sight on that
-  computer, as a file, and switches to it.
 - **Files** lists the drives of all computers with their kind, file system and free space, or one computer's
   folders. A network drive that does not answer at once is left out. Press a column
   heading to sort, drag its edge to resize, and choose columns from ⋯. Drop files or folders on a place in the
   sidebar to upload them there; the open folder stays. **Open a terminal here** starts a terminal in a folder, and
-  **Insert the path into** a terminal types a file's or folder's path into the terminal in sight on that computer.
+  **Copy path** copies the full path to the clipboard.
 - **AI** lists programs to handle and programs at work, AI clients controlling a computer with **View desktop**
   and **Stop**, the record of AI calls by time, and each computer's permissions.
 
@@ -95,7 +93,7 @@ Language, Appearance, QR and then the four tools move into the account menu.
 **Keyboard** opens the same on-screen keyboard in Desktop and Terminal. The quick row has modifier keys, **Esc**, **Tab**, **Shift+Tab**, **Ctrl+C**, a directional joystick and **Enter**. **Hide keyboard** collapses it to the bar. **Expand keyboard** opens the keys again. **Input method** uses the device’s own input method.
 
 - **Compose** edits text before sending. In Terminal, **Paste only** pastes the draft and **Send** pastes it and presses Enter. In Desktop, **Insert** sends the text without an Enter keystroke.
-- **Send files** in Terminal uploads any files to the computer's cache and pastes their paths; files pasted into or dropped on a terminal do the same. In Desktop, **Images** pastes pictures through the computer's clipboard when you're using that computer or clipboard sharing is enabled. Files dropped on a desktop go to the computer's Downloads through the Files upload, of any size.
+- **Images** in Terminal uploads picked, pasted or dropped images and pastes their paths. In Desktop, **Images** pastes pictures through the computer's clipboard when you're using that computer or clipboard sharing is enabled. Files dropped on a desktop go to the computer's Downloads through the Files upload, of any size.
   If **Compose** is open in Terminal, the paths are inserted into the draft.
 - Terminal input awaiting acknowledgement from the computer shows **Sending…**. The Compose draft stays in the box until the paste is acknowledged.
 

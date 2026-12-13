@@ -94,7 +94,7 @@ for (const phone of [false, true]) {
     const press = controlsOf(page, phone);
     await page.metrics(phone ? 390 : 1280, 844, phone, 1);
     await loadTerminalTool('en', { portrait: phone });
-    const trigger = phone ? '.workspace-heading .heading-end .dropdown > button' : '.side-filter-button';
+    const trigger = phone ? '.workspace-heading .computer-filter' : '#group-sidebar .computer-filter';
     await page.eval(`(async () => {
       (await import('/js/ui/focus.js')).installFocusRule();
       const { pageComputers } = await import('/js/session/computers.js');
@@ -156,10 +156,10 @@ for (const phone of [false, true]) {
     assert.ok(await page.eval("choice === document.activeElement && !document.querySelector('.connection-panel')"));
     await capture(page, 'ended-' + mode);
     await key('Enter');
-    await page.until("document.activeElement.matches('.menu:popover-open .menu-choice [aria-checked=false]')", 'second computer unticked');
+    await page.until("document.activeElement.matches('.menu:popover-open .menu-choice [aria-checked=true]')", 'second computer selected');
     await page.eval(`import('/js/frames/app/state.js').then(({ state, setDevices }) =>
       setDevices(state.devices.map(d => d.id === 'second' ? { ...d, name: 'Renamed' } : d)))`);
-    assert.equal(await page.eval("document.querySelector('.menu:popover-open .menu-choice [aria-checked=false] .menu-item-label').textContent"), 'Renamed');
+    assert.equal(await page.eval("document.querySelector('.menu:popover-open .menu-choice [aria-checked=true] .menu-item-label').textContent"), 'Renamed');
     await key('Escape');
     assert.ok(await page.eval('trigger === document.activeElement'));
   });

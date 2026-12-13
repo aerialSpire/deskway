@@ -3,7 +3,9 @@
 /* A page starts right under the app bar: its first line (the title, or My computers' count) at --title-top. */
 .page { max-width: var(--page-width); margin: 0 auto; padding: 0 var(--page-gutter) var(--s12); }
 .home-count { color: var(--quiet); font-size: var(--fs-small); }
-.home-count + .grid { margin-top: var(--s4); }
+.page > .heading + *, .page[data-page="detail"] > * + * {
+  margin-block-start: var(--title-gap);
+}
 .lead { margin-top: var(--s2); max-width: var(--w-prose); color: var(--quiet); }
 .hint { color: var(--quiet); }
 .copy-page-link { margin-block-start: var(--s3); }

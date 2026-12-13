@@ -25,11 +25,9 @@ export class FilePreview {
     }, { root: view.list, rootMargin: '72px' });
   }
 
-  marker(row) {
-    if (!this.view.content?.ready || !row) return null;
-    if (row.preview === 'video') return h('span', { class: 'thumb-sq vid', 'aria-hidden': 'true' }, '▶');
-    if (row.preview !== 'image' || row.entry.size > 4 * 1024 * 1024) return null;
-    const target = h('span', { class: 'thumb-sq', 'aria-hidden': 'true' });
+  marker(row, mark) {
+    if (!this.view.content?.ready || row?.preview !== 'image' || row.entry.size > 4 * 1024 * 1024) return mark;
+    const target = h('span', { class: 'thumb-sq', 'aria-hidden': 'true' }, mark);
     target.fileRow = row;
     this.observer.observe(target);
     return target;

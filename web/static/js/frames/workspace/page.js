@@ -1,7 +1,8 @@
+import { toolButton } from '../../ui/tool-button.js';
 import { copyToClipboard } from '../../ui/clipboard.js';
 import { $app } from '../../core/page-roots.js';
 import { byId as $, h, svg, visibleArea } from '../../core/dom.js';
-import { computerIcon, iconButton, ICONS } from '../../ui/controls.js';
+import { computerIcon, ICONS } from '../../ui/controls.js';
 import { choiceDialog } from '../../ui/choice-dialog.js';
 import { CONTROLLER_MAC, standalone, store, windowControlsOverlay } from '../../core/env.js';
 import { nameDialog } from '../../ui/page-dialogs.js';
@@ -9,7 +10,7 @@ import { applyTexts, currentLang, t } from '../../core/i18n.js';
 import { backTo, navigate, ownWindowHistory, registerPage, state, terminalToolGuard } from '../app/state.js';
 import { WorkspaceAccessCard } from '../../ui/terminal/workspace-access.js';
 import { foldedIds } from '../../ui/terminal/terminal-groups.js';
-import { terminalPath, terminalPathActions, typedPath } from '../../ui/terminal/terminal-path.js';
+import { terminalPath, terminalPathActions } from '../../ui/terminal/terminal-path.js';
 import { shellWorkspace } from '../../ui/terminal/shell/workspace.js';
 import { endTerminalQuestion, shellView } from '../../ui/terminal/shell/view.js';
 import { alignTabs } from '../../ui/terminal/shell/tabs.js';
@@ -24,7 +25,7 @@ import { aiTool } from '../../tools/ai/tool.js';
 import { toHandle } from '../../tools/ai/attention.js';
 import { toolIcon, toolName } from './tools.js';
 import { workspaceSidebar } from './sidebar.js';
-import { listFilter, portraitMenu } from './list-filter.js';
+import { listFilter, computerFilterRow } from './list-filter.js';
 import { portraitBar } from './portrait-bar.js';
 import { workspaceLayer } from './layer.js';
 import { desktopPlace } from '../../tools/desktop/place.js';
@@ -45,7 +46,6 @@ import { terminalInput } from '../../tools/terminal/input.js';
 import { portraitPages } from '../../tools/terminal/portrait/page.js';
 import { headingAction, titleArea } from '../../ui/page-bar.js';
 import { failedCard } from '../../ui/waiting.js';
-import { screenshot } from '../../tools/desktop/screenshot.js';
 import { toast } from '../../ui/toast.js';
 import { viewFrame } from './view-frame.js';
 import { arrived } from '../transition.js';
@@ -151,7 +151,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const getComputer = (id) => source.computers.find((computer) => computer.id === id);
   const layer = workspaceLayer({ root, signal, changed: () => portrait.refresh() });
   const files = terminalFiles({ source, root, signal, layer, go: (next) => go(next), computer: getComputer, showDesktop: (id) => desktopInLayer(id),
-    terminals: { openIn: (id, dir) => openTerminalIn(id, dir), insert: (id) => pathTarget(id) },
+    terminals: { openIn: (id, dir) => openTerminalIn(id, dir) },
     changed: () => { portrait.refresh(); tools[place.tool]?.refresh(); } });
   const links = terminalLinks({ root, source, showDesktop: (computer) => desktopInLayer(computer), note: (text) => toast(text) });
   // The terminal a press in a pane was in.
@@ -164,8 +164,8 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   heading.el.classList.add('workspace-heading');
   const headingButton = (icon, label, run) => headingAction(icon, label, { onclick: run });
   const searchButton = headingButton(ICONS.search, t('terminal.search'), () => portraitView?.search?.());
-  const filterMenu = dropdown('workspace-filter', headingButton(ICONS.filter, t('terminal.portrait.filter')),
-    (item, heading, separator) => portraitView?.filter?.items(item, heading, separator) ?? [], portraitMenu);
+  const filterMenu = computerFilterRow(filter,
+    (item, heading, separator) => portraitView?.filter?.items(item, heading, separator) ?? []);
   const headingConnection = h('span', { class: 'connection-slot' });
   let portraitView;
   root.append(heading.el);
@@ -179,7 +179,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const toolMiddle = h('div', { class: 'tool-middle' }), toolActions = h('div', { class: 'tool-actions' });
   const connection = connectionStatus({ link: (id) => source.link(id), signal });
   // What the bar has no room for, and what a tool keeps out of it, is under ⋯ (toolMore).
-  const moreButton = iconButton(ICONS.more, { size: 'compact', class: 'tool-more', 'data-keyboard-focus': true });
+  const moreButton = toolButton({ icon: ICONS.more, class: 'tool-more' });
   const toolMore = dropdown('tool-more', moreButton, (item) => [...toolActions.children, ...(tools[place.tool]?.more?.() ?? [])]
     .filter((button) => button.hasAttribute('data-no-room') || !toolActions.contains(button))
     .map((button) => item(button.getAttribute('aria-label'), () => button.click(), {
@@ -279,7 +279,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     if (getComputer(id).status.state === 'failed') source.link(id).retry();
   }
   const side = workspaceSidebar({ source, filter, scope: selection, tool: () => tools[place.tool]?.slot ?? terminalSlot, pressComputer,
-    choose: () => { filter.reset(); showList(); }, selectTerminal: (row) => openTerminal(row),
+    selectTerminal: (row) => openTerminal(row),
     openFolder: (computer, at) => go({ type: 'open', tool: 'files', computer, at }), recentFolders: () => recentFolders(source.computers),
     lastShown: (id) => layoutState?.lastShown?.[id], refresh: () => workspace.refresh(),
     computerMenu(id, item) {
@@ -400,41 +400,6 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     workspace.startTerminal(computer, { dir });
   }
 
-  // The terminal in sight on a computer: the focused pane there, or the first one running.
-  function terminalInSight(computer) {
-    const panes = workspace.openPanes().filter((pane) => pane.terminal?.link?.device.id === computer && pane.terminal.running);
-    const pane = panes.find((candidate) => candidate.el.classList.contains('focused')) ?? panes[0];
-    const row = pane && source.rows.find(({ id }) => id === pane.id);
-    return row && { pane, row, name: terminalTitle(row) };
-  }
-
-  // The terminal a path from Files goes into, typed as the shell takes it.
-  function pathTarget(computer) {
-    const sight = terminalInSight(computer);
-    return sight && { label: t('files.insertPath', { terminal: sight.name }), run: (path) => {
-      sight.pane.term.paste(typedPath(path));
-      toast(t('files.pathInserted', { terminal: sight.name }));
-    } };
-  }
-
-  // Keep both ends of the transfer fixed while the person chooses the region.
-  function screenshotFor(computer) {
-    const sight = terminalInSight(computer);
-    if (!sight) return;
-    const label = t('tb.screenshotTo', { terminal: sight.name });
-    return { label, run() {
-      const remote = tools.desktop.remote;
-      const current = () => !signal.aborted && remote && remote === tools.desktop.remote && remote.device.id === computer;
-      screenshot(label, () => current() && remote.video.snapshot(), async (picture) => {
-        if (!current() || !workspace.openPanes().includes(sight.pane) || sight.pane.id !== sight.row.id) return note('tb.targetGone');
-        openTerminal(sight.row);
-        for (let frame = 0; frame < 120 && !signal.aborted && !input.filesReady(sight.pane); frame++) await new Promise(requestAnimationFrame);
-        if (signal.aborted || !input.filesReady(sight.pane) || sight.pane.id !== sight.row.id) return note('tb.targetGone');
-        input.sendFiles([new File([picture], 'screenshot.png', { type: 'image/png' })]);
-      });
-    } };
-  }
-
   // Files dropped on a desktop go to the computer's Downloads, uploaded as Files uploads them, of any size.
   async function toDownloads(computer, dropped) {
     const view = await files.whenReady(computer);
@@ -460,7 +425,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     lent.show(computer);
   }
   const tools = {
-    desktop: desktopTool({ source, filter, area: areas.desktop, root, go, changed: () => drawBar(), problem, shot: screenshotFor, dropFiles: toDownloads }),
+    desktop: desktopTool({ source, filter, area: areas.desktop, root, go, changed: () => drawBar(), problem, dropFiles: toDownloads }),
     ai: aiTool({ source, filter, area: areas.ai, go, openTerminal, openDesktop: desktopInLayer }),
     files: filesTool({ source, filter, area: areas.files, files, go, problem, computerName: (id) => getComputer(id)?.name ?? '', changed: () => { drawBar(); workspace.refresh(); } }),
   };
@@ -614,9 +579,8 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     }
     if (!view || view.leaf) return;
     searchButton.setAttribute('aria-pressed', String(!!view.searching));
-    filterMenu.el.querySelector('button').toggleAttribute('data-filtered', !!view.filter?.active());
     heading.set({ title: view.title, end: [view.connection && headingConnection, view.search && searchButton, view.filter && filterMenu.el] });
-    filterMenu.refresh();
+    filterMenu.update();
   }
 
   // Where no list beside it shows the computer's signal, the bar in sight does, by one button (connection.js): in
@@ -694,7 +658,6 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     // The bar and Settings can be outside the workspace root. Relabel them in place too.
     applyTexts();
     searchButton.ariaLabel = t('terminal.search');
-    filterMenu.el.querySelector('button').ariaLabel = t('terminal.portrait.filter');
     files.relabel();
     for (const tool of Object.values(tools)) tool.relabel?.();
     workspace.relabel();

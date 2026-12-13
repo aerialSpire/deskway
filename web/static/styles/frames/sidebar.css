@@ -9,7 +9,8 @@
   margin: 0; height: calc(var(--h-compact) + 2px); border: 1px solid transparent; border-radius: var(--r-card);
   padding-inline-end: var(--sidebar-action-inset);
 }
-.side-row:not([data-item]) { margin-block-start: var(--list-group); }
+.side-row[data-computer] { margin-block-start: var(--list-group); }
+.side-row[data-computer] + :is([data-item], section) { margin-block-start: var(--list-heading); }
 /* Files dragged over a place that takes them. */
 .side-row[data-drop-over] { border-color: var(--accent-line); background: var(--accent-soft); }
 /* The whole row takes the press, and shows the focus. */
@@ -47,6 +48,12 @@
 .side-results-title { margin: 0 0 var(--s1); padding-inline: var(--s2); color: var(--quiet); font-size: var(--fs-caption); font-weight: 400; }
 .side-results .side-row { margin: 0; }
 .side-none { margin: 0; padding-inline: var(--s2); color: var(--quiet); font-size: var(--fs-small); }
-/* All computers' filter, always beside it (frames/workspace/sidebar.js): the accent while the list is filtered. */
-.side-filter { flex: none; display: flex; align-items: center; }
-.sidebar-compact .side-row > .side-filter { display: none; }
+.filter-row.side-row { padding: 0; }
+.heading-end .filter-row.side-row { margin: 0; max-width: 42vw; }
+.computer-filter { width: 100%; }
+.filter-marks { display: flex; flex: none; align-items: center; }
+.filter-marks svg { width: var(--s4); height: var(--s4); }
+.filter-marks svg + svg { margin-inline-start: calc(-1 * var(--s1)); }
+.computer-filter[data-filtered] { background: var(--accent-soft); color: var(--accent); }
+.filter-count { margin-inline-start: auto; font-weight: 600; }
+.sidebar-compact .computer-filter .filter-count, .sidebar-compact .filter-marks svg + svg { display: none; }

@@ -1,3 +1,4 @@
+import { entryOpen } from '../../ui/controls.js';
 import { fileErrorText } from '../../models/file-error.js';
 import { h } from '../../core/dom.js';
 import { dialog } from '../../ui/page-dialogs.js';
@@ -26,9 +27,8 @@ function computerPicker(source, signal) {
       const status = statusFor(pageComputers, device);
       const supported = supportsWorkspace(device);
       return h('div', { class: 'list-row dense folder-choice', role: 'listitem' },
-        h('button', { class: 'btn text files-name', type: 'button', disabled: !supported || ['offline', 'blocked', 'locked'].includes(status.state),
-          onclick: () => finish(device),
-        }, h('bdi', {}, device.name || device.machine?.name || device.id)),
+        entryOpen(device.name || device.machine?.name || device.id, () => finish(device),
+          !supported || ['offline', 'blocked', 'locked'].includes(status.state)),
         h('span', {}, !supported && status.state !== 'offline' ? t('files.relayUnsupported') : computerState(status, device)));
     }));
     const overlay = dialog(t('files.send'), h('div', {},

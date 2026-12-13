@@ -43,7 +43,7 @@
 .detail-ai-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); margin-bottom: var(--s3); }
 .detail-ai-head > h2 { margin: 0; font-size: var(--fs-subtitle); font-weight: 400; }
 .detail-ai-now { display: inline-flex; align-items: center; gap: var(--s2); color: var(--accent); font-size: var(--fs-small); overflow-wrap: anywhere; }
-.vitals-card { margin-top: var(--s5); padding: var(--s4) var(--s5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow-card); }
+.vitals-card { padding: var(--s4) var(--s5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow-card); }
 .vitals.large { margin: 0; display: flex; flex-wrap: wrap; gap: var(--s4) var(--s6); }
 .vitals.large .gauge { flex: 1 1 100%; grid-template-areas: "label value" "track track" "sub sub"; align-content: start; row-gap: var(--s2); font-size: var(--fs-small); }
 @supports (flex-basis: round(up, 1px, 100%)) {

@@ -14,8 +14,7 @@ import { computerRow } from '../../ui/computer-row.js';
 import { rowState } from '../../ui/computer-status.js';
 import { findTargets } from './find.js';
 import { carriesFiles, dropped } from '../../session/folder-upload.js';
-import { dropdown } from '../../ui/menu.js';
-import { portraitMenu } from './list-filter.js';
+import { computerFilterRow } from './list-filter.js';
 
 // One row of the sidebar: an icon, a name and a state beside the actions.
 function sideRow(id) {
@@ -61,12 +60,9 @@ function sideRow(id) {
   } };
 }
 
-export function workspaceSidebar({ source, filter, scope, tool, choose, pressComputer, computerMenu, selectTerminal, openFolder, recentFolders, lastShown, refresh }) {
+export function workspaceSidebar({ source, filter, scope, tool, pressComputer, computerMenu, selectTerminal, openFolder, recentFolders, lastShown, refresh }) {
   const computerRows = keyedViews(sideRow), itemRows = keyedViews(sideRow);
-  const all = sideRow('all');
-  const filterButton = iconButton(ICONS.filter, { size: 'compact', class: 'side-filter-button', 'data-keyboard-focus': true });
-  const menu = dropdown('side-all-filter', filterButton, filter.items, portraitMenu);
-  all.el.append(h('div', { class: 'side-filter' }, menu.el));
+  const all = computerFilterRow(filter);
   const search = sidebarSearch({ source, filter, pressComputer, selectTerminal, openFolder, recentFolders, lastShown, refresh });
 
   function describe(computer) {
@@ -96,11 +92,7 @@ export function workspaceSidebar({ source, filter, scope, tool, choose, pressCom
     lead(expanded) {
       gatherItems(expanded);
       if (expanded && search.open) return [search.el];
-      all.update({ name: t('terminal.allComputers'), icon: computerIcon(), current: scope() === null, press: choose }, { expanded });
-      setAttr(filterButton, 'aria-label', t('terminal.portrait.filter'));
-      setAttr(filterButton, 'data-tip', t('terminal.portrait.filter'));
-      filterButton.toggleAttribute('data-filtered', filter.active());
-      menu.refresh();
+      all.update();
       rows = computerRows(filter.shown().map(({ id }) => id));
       return [all.el];
     },

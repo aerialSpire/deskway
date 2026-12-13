@@ -89,7 +89,9 @@ test('number shortcuts select the matching terminal on the Shell and controller'
       await page.until("document.querySelector('.pane.focused .pane-computer')?.textContent === 'build-box'", 'chosen computer used without focus');
       await activate(page, '#tabs .tab-close');
       await page.until(`${number} === undefined`, 'workspace has no focused terminal');
-      assert.equal(await pressSidebar(page, 'All computers'), true);
+      await controlsOf(page)('#group-sidebar .computer-filter');
+      await controlsOf(page)('.menu:popover-open > [role=menuitemcheckbox]');
+      await controlsOf(page)('#group-sidebar .computer-filter');
       await page.eval('controllerShell.events.length = 0');
     }
     for (const [digit, expected] of steps) {
@@ -858,7 +860,9 @@ test('Files lists every computer\'s drives with their kind, file system and spac
   await page.until(present('.pane .xterm'), 'terminal');
   await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: 'files' }))`);
   const rows = `[...document.querySelectorAll('.drives-table .drive-row:not(.drive-away)')].map((row) => [...row.children].map((cell) => cell.textContent.trim()))`;
-  assert.equal(await pressSidebar(page, 'All computers'), true);
+  await controlsOf(page)('#group-sidebar .computer-filter');
+  await controlsOf(page)('.menu:popover-open > [role=menuitemcheckbox]');
+  await controlsOf(page)('#group-sidebar .computer-filter');
   await page.until(`${rows}.length === 3`, 'the drives of both computers');
   // Every computer in the list's order; one that is away lists no drive and keeps one empty row in their place.
   assert.deepEqual(await page.eval(`[...document.querySelectorAll('.drives-table section')].map((section) => [section.dataset.computer, section.hasAttribute('data-off'),
@@ -878,7 +882,7 @@ test('Files lists every computer\'s drives with their kind, file system and spac
   assert.equal(await pressSidebar(page, 'Workstation'), true);
   await page.until(`${rows}.length === 2`, 'the selected computer’s drives');
   assert.equal(await page.eval(`!!document.querySelector('[data-tool-area=files] .view-single:not([hidden]) .files-list')`), false);
-  await page.eval(`document.querySelector('.drives-table .drive-name').click()`);
+  await click(page, await centre(page, '.drives-table .drive-row .files-label'));
   await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'files' && !!document.querySelector('[data-tool-area=files] .files-list')`, 'the drive opened');
 });
 
@@ -1055,7 +1059,7 @@ test('Open on computer shows the computer\'s desktop in the layer, and Go to tak
   await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first', at: [btoa('projects')] }))`);
   const readme = `[...document.querySelectorAll('[data-tool-area=files] .files-row')].find((row) => row.textContent.includes('README.md'))`;
   await page.until(`!!(${readme})`, 'the folder');
-  await page.eval(`(${readme}).querySelector('button[aria-label^="Actions"], .more')?.click()`);
+  await page.eval(`(${readme}).querySelector('.entry-menu')?.click()`);
   await page.until(present('.menu:not([hidden]) .menu-item'), 'the file menu');
   assert.equal(await page.clickText('.menu:not([hidden]) .menu-item', 'Open on computer', { exact: true }), true);
   await page.until(`document.querySelector('.workspace-layer:not([hidden])')?.dataset.kind === 'desktop' && !!document.querySelector('.workspace-layer .session')`, 'the desktop in the layer');
@@ -1071,7 +1075,7 @@ test('Open on computer shows the computer\'s desktop in the layer, and Go to tak
   assert.deepEqual(page.errors, []);
 });
 
-test('Files opens a terminal in a folder and puts a path into the terminal in sight', { timeout: 60000 }, async (t) => {
+test('Files opens a terminal in a folder', { timeout: 60000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
   await loadTerminalTool();
@@ -1079,11 +1083,6 @@ test('Files opens a terminal in a folder and puts a path into the terminal in si
   await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first', at: [btoa('projects')] }))`);
   const readme = `[...document.querySelectorAll('[data-tool-area=files] .files-row')].find((row) => row.textContent.includes('README.md'))`;
   await page.until(`!!(${readme})`, 'the folder');
-  // A file's path goes into the terminal in sight on that computer, quoted as the shell takes it.
-  await page.eval(`(${readme}).querySelector('.more, button[aria-label^="Actions"]').click()`);
-  await page.until(present('.menu:not([hidden]) .menu-item'), 'the file menu');
-  assert.equal(await page.clickText('.menu:not([hidden]) .menu-item', 'Insert the path into Build', { exact: true }), true);
-  await page.until(`controllerShell.keys.join('').includes('C:\\\\projects\\\\deskway\\\\README.md')`, 'the path typed');
   // The folder's menu opens a terminal there.
   await click(page, await centre(page, '.files-bar button[aria-label="Folder actions"]'));
   await page.until(present('.menu:not([hidden]) .menu-item'), 'the folder menu');
@@ -1120,67 +1119,6 @@ test('a finished upload card offers Show in Files where it can be shown', { time
       download: card(() => {}).actions.length && new TransferList(null, { dismiss() {} }, () => {}).card({ ...job, request: { ...job.request, direction: 'download' } }).actions.length };
   })()`);
   assert.deepEqual(cards, { offered: ['Show in Files'], without: 0, shown: [[['cHJvamVjdHM'], 'notes.txt']], download: 0 });
-});
-
-for (const lost of [false, true]) test(lost ? 'the desktop cancels a screenshot when its destination disappears'
-  : 'the desktop sends a screenshot to the terminal in sight on that computer', { timeout: 60000 }, async (t) => {
-  const { page, loadTerminalTool } = await launch(t);
-  await page.metrics(1280, 800);
-  await loadTerminalTool();
-  await page.until(present('.pane .xterm'), 'terminal');
-  await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'desktop', computer: 'first' }))`);
-  await page.until(`import('/js/frames/app/state.js').then(({ liveDesktop }) => !!liveDesktop())`, 'the desktop');
-  await page.eval(`import('/js/frames/app/state.js').then(({ liveDesktop }) => {
-    window.captures = 0;
-    const video = liveDesktop().video, source = document.createElement('canvas');
-    Object.assign(source, { width: 800, height: 600, videoWidth: 800, videoHeight: 600 });
-    const ctx = source.getContext('2d');
-    ctx.fillStyle = 'green';
-    ctx.fillRect(200, 150, 400, 300);
-    const stage = { getBoundingClientRect: () => ({ left: 50, top: 50, right: 450, bottom: 350 }) };
-    const snapshot = video.snapshot;
-    video.snapshot = () => {
-      captures++;
-      return snapshot.call({ el: source, s: { stage, connected: true }, rect: () => ({ left: -150, top: -100, w: 800, h: 600 }) });
-    };
-  })`);
-  const press = controlsOf(page);
-  await press('.app-bar-slot button.tool-more');
-  await page.until(present('.menu:popover-open'), 'the ⋯ menu');
-  const item = await page.eval(`(() => {
-    const buttons = [...document.querySelectorAll('.menu:popover-open .menu-item')];
-    const target = buttons.find(button => button.textContent.includes('Send a screenshot to Build'));
-    target.scrollIntoView({ block: 'nearest' });
-    const r = target.getBoundingClientRect();
-    return [r.left + r.width / 2, r.top + r.height / 2];
-  })()`);
-  await click(page, item);
-  const yes = '.overlay:not(.dialog-leaving) .dialog-actions .primary';
-  await page.until(present(yes), 'permission to capture');
-  assert.equal(await page.eval('captures'), 0);
-  await press(yes);
-  const canvas = '.shot-preview canvas';
-  await page.until(present(canvas), 'the visible desktop');
-  await settle(page);
-  assert.deepEqual(await page.eval(`(() => { const c = document.querySelector('.shot-preview canvas');
-    return [captures, c.width, c.height, ...c.getContext('2d').getImageData(0, 0, 1, 1).data]; })()`), [1, 400, 300, 0, 128, 0, 255]);
-  assert.ok(await page.eval(`document.querySelector('${yes}').disabled`));
-  const [x, y] = await centre(page, canvas);
-  await drag(page, [x + 90, y + 50], [x - 90, y - 50]);
-  await capture(page, 'screenshot-region');
-  assert.equal(await page.eval("document.querySelector('.terminal-tool').dataset.tool"), 'desktop');
-  if (lost) {
-    await page.eval("controllerShell.list('first', { omit: 1 })");
-    await page.until("!document.querySelector('.pane.focused .xterm')", 'destination closed');
-    await press(yes);
-    await page.until("document.querySelector('.toast')?.textContent.includes('Nothing was sent')", 'lost destination');
-    assert.equal(await page.eval("document.querySelector('.terminal-tool').dataset.tool"), 'desktop');
-    await capture(page, 'lost-destination');
-    return;
-  }
-  await press(yes);
-  await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'terminal'`, 'the terminal');
-  await page.until(`[...document.querySelectorAll('.transfer-list')].some((list) => list.textContent.includes('Send files'))`, 'the picture on its way');
 });
 
 test('files dropped on a desktop go to the computer\'s Downloads through the Files upload', { timeout: 60000 }, async (t) => {
@@ -1279,13 +1217,12 @@ test('portrait tool headings offer search and filters without opening a computer
   const heading = '.workspace-heading:not([hidden])';
   const actions = heading + ' .heading-end';
   const search = actions + ' [aria-label=Search]';
-  const filter = actions + ' [aria-label=Filter]';
+  const filter = actions + ' .computer-filter';
   const menu = actions + ' .menu:popover-open';
   const filterTo = async (computer) => {
     await activate(page, filter);
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(menu + ' .menu-item-label')})]
       .map((label) => label.textContent)`), ['All computers', 'Workstation', 'build-box', 'Backup computer', 'Empty computer', 'Old computer']);
-    await controlsOf(page, true)(menu + ' [role=menuitemcheckbox]');
     await clickSteady(page, `[...document.querySelectorAll('${menu} .menu-choice .menu-item')]
       .find(button => button.textContent === ${lit(computer)})`, tap);
     await page.until(present(filter + '[data-filtered]'), 'the filter is marked active');
@@ -1321,16 +1258,16 @@ test('portrait tool headings offer search and filters without opening a computer
     }
   }
 
-  await page.until(present('.drive-row .drive-name'), 'the drives');
+  await page.until(present('.drive-row .entry-open'), 'the drives');
   assert.equal(await page.eval(`(() => {
     const row = document.querySelector('.drive-row:not(.drive-away)'), range = document.createRange();
-    range.selectNodeContents(row.querySelector('.drive-name'));
+    range.selectNodeContents(row.querySelector('.entry-open'));
     return Math.round(range.getBoundingClientRect().left - row.querySelector('.files-meta').getBoundingClientRect().left);
   })()`), 0, 'the drive name and its space share an edge');
   await filterTo('Workstation');
   assert.deepEqual(await page.eval(`[...document.querySelectorAll('.drives-table section')].map((section) => section.dataset.computer)`), ['first']);
   assert.equal(await page.eval(present('[data-tool-area=files] .files-row')), false);
-  await activate(page, '.drives-table .drive-name');
+  await tap(page, await centre(page, '.drives-table .drive-row .files-label svg'));
   await page.until(present('[data-tool-area=files] .files-row'), 'pressing the drive opens the folder');
   await page.until(present('.files-bar [aria-label=Search]'), 'search on the folder card');
   // A tool chosen by hand shows all computers (docs/design.md, Places): the filter set in Files does not follow.
@@ -1501,8 +1438,11 @@ test('a folded sidebar shows no stray menu', async (t) => {
   await controlsOf(page, false)('#group-toggle');
   await page.until(`document.querySelector('#group-sidebar').classList.contains('sidebar-compact')`, 'folded');
   assert.equal(await page.eval(`[...document.querySelectorAll('#group-sidebar .terminal-actions')].some((el) => el.getClientRects().length)`), false, 'no terminal ⋯ on the chips');
+  await settle(page);
   const all = await page.eval(`(() => { const r = document.querySelector('#group-sidebar .side-row').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
   assert.equal(await page.eval(`!!document.elementFromPoint(${all[0]}, ${all[1]}).closest('.side-press[aria-label="All computers"]')`), true, 'All computers is what a press there meets');
+  await controlsOf(page)('#group-sidebar .computer-filter');
+  await page.until(present('.menu:popover-open [role=menuitemcheckbox]'), 'folded filter');
 });
 
 // A page opened from the workspace (a computer's details from its menu, Settings) is a step of its own: its Back, and

@@ -10,7 +10,7 @@ import { displayName, encodeName, pathText } from '../../models/file-listing.js'
 import { toast } from '../../ui/toast.js';
 import { TerminalOffers } from './terminal-offers.js';
 
-// `terminals`: { openIn(computer, path), insert(computer) } for the Files menus.
+// `terminals`: { openIn(computer, path) } for the Files menus.
 export function terminalFiles({ source, root, layer, go, computer, showDesktop, terminals, signal, changed }) {
   const stack = h('div', { class: 'stack shell-notes' });
   root.append(stack);
@@ -28,7 +28,7 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
       reopen: () => sync(entry), uploadManager: () => files.manager?.ready ? files.manager : undefined });
     files = new FilesView({ device: link.device, transfers, connected, hasCap: (cap) => link.channel?.caps?.has(cap),
       showDesktop: () => showDesktop(link.device.id),
-      terminals: { openIn: (path) => terminals.openIn(link.device.id, path), insert: () => terminals.insert(link.device.id) },
+      terminals: { openIn: (path) => terminals.openIn(link.device.id, path) },
       onControls: () => changed(), onPath: () => { if (entry && active === entry) layer.describe(where(entry)); } });
     entry = { link, files, transfers };
     entry.offers = new TerminalOffers({ blocked: () => !connected(), files: () => files, device: link.device, stack, note: toast,

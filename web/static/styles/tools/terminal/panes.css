@@ -36,7 +36,7 @@
 }
 .shell-view .terminal-summary-card { --shadow-shell-card-state: var(--shadow-shell-card), var(--shadow-float); }
 .shell-view .pane-label {
-  display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) calc((var(--pane-heading-height) - var(--h-inline-icon)) / 2) var(--s1) var(--s2);
+  display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) calc((var(--pane-heading-height) - var(--h-compact)) / 2) var(--s1) var(--s2);
   font-size: var(--fs-item); background: var(--terminal-screen);
 }
 .shell-view .pane {
@@ -77,7 +77,7 @@ html:has(.shell-view), .shell-view { height: 100%; }
 html:has(.shell-view) { color-scheme: light; }
 .shell-view {
   display: flex; flex-direction: column; margin: 0; background: var(--surface);
-  --pane-heading-height: calc(max(var(--h-inline-icon), var(--fs-item) * var(--lh-body)) + 2 * var(--s1));
+  --pane-heading-height: calc(max(var(--h-compact), var(--fs-item) * var(--lh-body)) + 2 * var(--s1));
   --terminal-row-hover: color-mix(in srgb, var(--frame) 94%, var(--accent));
   --terminal-item-inset: calc(var(--s1) * 1.5);
   --terminal-item-min-height: 60px;
@@ -143,12 +143,12 @@ html:has(.shell-view) { color-scheme: light; }
     .pane-label .terminal-actions > .pane-split-picker { display: none; }
   .pane-label > .terminal-actions { --pane-actions-overflow: 1; margin-inline-start: auto; }
 }
-:is(.pane-label, .tab) .btn.icon.inline {
+.tab .btn.icon.inline {
   width: var(--h-inline-icon); height: var(--h-inline-icon); min-width: 0; min-height: 0; padding: 0;
 }
-:is(.pane-label, .tab) .btn.icon.inline svg { width: var(--s3); height: var(--s3); }
+.tab .btn.icon.inline svg { width: var(--s3); height: var(--s3); }
 .tab > .tab-close { align-self: flex-start; margin-block-start: var(--tab-close-inset); margin-inline-start: var(--s1); }
-.tab-close svg > path, .pane-label [data-pane-action="close_pane"] svg > path {
+.tab-close svg > path {
   scale: .84; transform-origin: center; vector-effect: non-scaling-stroke;
 }
 .tab-title, .pane-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

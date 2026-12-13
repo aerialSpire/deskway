@@ -1,9 +1,3 @@
-.dialog:has(.shot-preview) { max-width: min(90vw, 960px); }
-.shot-preview { position: relative; width: fit-content; max-width: 100%; margin: var(--s3) auto 0; overflow: hidden; }
-.shot-preview canvas { display: block; max-width: 100%; max-height: 55dvh; cursor: crosshair; touch-action: none; }
-.shot-preview canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.shot-preview + output { display: block; min-height: 1.6em; text-align: center; font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
-.shot-preview > span { position: absolute; pointer-events: none; outline: 2px solid var(--accent); box-shadow: var(--shadow-selection); }
 /* ---- Session: the remote screen fills the window; toolbar, panels and notes float above ---- */
 .session { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--screen); padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
 .stage {
@@ -50,7 +44,6 @@
 .transfer-list.expanded > div { max-height: 35dvh; overflow-y: auto; }
 .tool-more { position: relative; }
 .tool-more > .dot { position: absolute; inset: var(--s1) var(--s1) auto auto; }
-.tool { min-width: var(--btn-h); white-space: nowrap; }
 .tool-count { margin-left: var(--s1); font-size: var(--fs-caption); opacity: .7; font-variant-numeric: tabular-nums; }
 .tool-badge {
   display: inline-block; vertical-align: middle; margin-left: var(--s1); min-width: var(--s4); height: var(--s4); padding: 0 var(--s1);
@@ -167,7 +160,6 @@
 .desktop-strip .display-tab[aria-selected="true"] { border-color: transparent; background: var(--accent); color: var(--on-accent); box-shadow: none; }
 .desktop-strip > div { display: flex; align-items: center; gap: var(--s1); --btn-h: calc(var(--h-compact) - 2px); }
 .desktop-strip > .desktop-strip-set { gap: var(--s1); }
-.desktop-strip-set > .btn { width: var(--h-control); --btn-h: var(--h-compact); }
 .desktop-strip > div:not(:has(> :not([hidden]))) { display: none; }
 /* The picture's wait (ui/waiting.js) lies over the dark stage, letting presses through to it. */
 .desktop-surface > .empty[data-over] { z-index: 2; pointer-events: none; }

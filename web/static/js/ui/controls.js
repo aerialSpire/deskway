@@ -31,7 +31,6 @@ export const ICONS = {
   // A cog with its teeth: never a sun (the appearance's mark).
   settings: '<svg width="20" height="20" viewBox="-0.35 -0.35 16.7 16.7" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true"><path d="M6.64 3.19 L6.87 1.50 L9.13 1.50 L9.36 3.19 L10.44 3.63 L11.80 2.60 L13.40 4.20 L12.37 5.56 L12.81 6.64 L14.50 6.87 L14.50 9.13 L12.81 9.36 L12.37 10.44 L13.40 11.80 L11.80 13.40 L10.44 12.37 L9.36 12.81 L9.13 14.50 L6.87 14.50 L6.64 12.81 L5.56 12.37 L4.20 13.40 L2.60 11.80 L3.63 10.44 L3.19 9.36 L1.50 9.13 L1.50 6.87 L3.19 6.64 L3.63 5.56 L2.60 4.20 L4.20 2.60 L5.56 3.63Z"/><circle cx="8" cy="8" r="2.1"/></svg>',
   search: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="8.5" cy="8.5" r="4.5"/><path d="m12 12 4 4"/></svg>',
-  filter: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M4 6h12M6 10h8M8 14h4"/></svg>',
   terminal: '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="14" height="12" rx="1.6"/><path d="m5 7 2.4 2.1L5 11.2m4.4.2H13"/></svg>',
   newTerminal: thinIcon('<path d="M10.8 5V3a1 1 0 0 0-1-1H2.2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1H6M3.2 4.1l1.5 1.4-1.5 1.4M8.9 6.6v4M6.9 8.6h4"/>'),
   newGroup: thinIcon('<path d="M10.6 5.4V4.2a.9.9 0 0 0-.9-.9H5.5L4.4 2.2H2.3a.9.9 0 0 0-.9.9v5.5a.9.9 0 0 0 .9.9h3.6M8.8 6.6v4m-2-2h4"/>'),
@@ -91,7 +90,6 @@ export const ICONS = {
   drive: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><rect x="1.800" y="4.500" width="12.400" height="7" rx="1.500"/><path d="M4.300 8.900h2.200"/></svg>',
   ai: '<svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true"><path d="M8 2c.5 3.600 2.400 5.500 6 6-3.600.5-5.500 2.400-6 6-.5-3.600-2.400-5.500-6-6 3.600-.5 5.500-2.400 6-6z"/></svg>',
   folder: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5.5a1 1 0 0 1 1-1h4l1.6 1.8h7.4a1 1 0 0 1 1 1v8.2a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1z"/></svg>',
-  file: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5h6.5l3.5 3.5v11.5H5z"/><path d="M11.5 2.5V6H15"/></svg>',
   link: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><path d="M8.5 11.5l3-3"/><path d="M9.5 6.5l1.2-1.2a2.6 2.6 0 0 1 3.7 3.7l-1.2 1.2"/><path d="M10.5 13.5l-1.2 1.2a2.6 2.6 0 0 1-3.7-3.7l1.2-1.2"/></svg>',
   unlink: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><path d="M9.5 6.5l1.2-1.2a2.6 2.6 0 0 1 3.7 3.7l-1.2 1.2"/><path d="M10.5 13.5l-1.2 1.2a2.6 2.6 0 0 1-3.7-3.7l1.2-1.2"/><path d="M5 5l1.4 1.4M15 15l-1.4-1.4M8 3.5v1.6M3.5 8h1.6M12 16.5v-1.6M16.5 12h-1.6"/></svg>',
   rename: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.8 3.7l3.5 3.5L7.6 15.9l-4.1.6.6-4.1z"/><path d="M11 5.5l3.5 3.5"/></svg>',
@@ -139,3 +137,33 @@ export const settingRow = (label, sub, control) => h('div', { class: 'setting-ro
 
 export const notice = (children, { tag = 'div', ...attrs } = {}) =>
   h(tag, { class: 'notice', role: 'status', ...attrs }, children);
+
+// The label names the single button whose press area covers the entry or drive.
+export const entryOpen = (name, onclick, disabled = false) => h('button', {
+  class: 'entry-open', type: 'button', disabled, title: name, 'data-keyboard-focus': true, onclick,
+}, h('bdi', {}, name));
+
+// File marks share the thumbnail box. Only known extensions choose a tint and a cutout.
+const kinds = {
+  image: ['png jpg jpeg webp gif bmp svg heic tif tiff avif', 'M5 17l4-5 3 3 3-4 4 6zM9 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0'],
+  video: ['mp4 mov mkv avi webm m4v wmv', 'M9 7v11l8-5.5z'],
+  audio: ['mp3 wav flac m4a ogg aac opus', 'M11 7l6-1v3l-4 1v5a3 3 0 1 1-2-2.8z'],
+  archive: ['zip gz tgz tar rar 7z bz2 xz zst', 'M10 3h2v2h-2zm2 2h2v2h-2zm-2 2h2v2h-2zm2 2h2v2h-2zm-2 3h4v6h-4z'],
+  pdf: ['pdf', 'M5 10h4v5H7v3H5zM7 12v1h1v-1zM10 10h3l1 1v6l-1 1h-3zM11.5 12v4h1v-4zM15 10h4v2h-2v1h2v2h-2v3h-2z'],
+  document: ['txt md rtf doc docx odt pages log', 'M6 9h9v2H6zm0 4h11v2H6zm0 4h8v2H6z'],
+  sheet: ['csv tsv xls xlsx ods numbers', 'M6 9h5v4H6zm7 0h5v4h-5zM6 15h5v4H6zm7 0h5v4h-5z'],
+  slides: ['ppt pptx odp key', 'M6 9h12v7h-5v3h-2v-3H6z'],
+  code: ['js jsx ts tsx mjs py go rs java html css json xml yaml yml c cpp h rb php sh sql toml', 'M10 8v3l-3 2 3 2v3l-6-5zm4 0 6 5-6 5v-3l3-2-3-2z'],
+  installer: ['exe msi dmg pkg deb rpm apk app bat cmd', 'M11 7h2v6h4l-5 5-5-5h4z'],
+  link: ['lnk url webloc', 'M8 8h9v9l-3-3-6 6-2-2 6-6z'],
+  other: ['', ''],
+};
+const extensions = new Map(Object.entries(kinds).flatMap(([kind, [list]]) => list.split(' ').map(ext => [ext, kind])));
+
+export function entryIcon(type, name = '') {
+  const kind = type === 'file' ? extensions.get(/\.([^.]+)$/.exec(name)?.[1].toLowerCase()) ?? 'other' : type;
+  const path = kind === 'folder' ? 'M0 5q0-2 2-2h7l3 3h10q2 0 2 2v11q0 2-2 2H2q-2 0-2-2z'
+    : 'M3 2Q3 0 5 0h10l6 6v16q0 2-2 2H5q-2 0-2-2zM15 1v5h5z' + (kinds[kind] ?? kinds.other)[1];
+  const mark = svg('<svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" stroke-width="0"><path d="' + path + '"/></svg>');
+  return h('span', { class: 'files-icon ' + type, 'data-kind': kind, 'aria-hidden': 'true' }, mark);
+}

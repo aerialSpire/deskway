@@ -378,3 +378,47 @@ test('a page scrolled to where its title sticks stays still', { timeout: 90000 }
     assert.equal(report, '[]', `${width}: ${report}`);
   }
 });
+
+// A sticky title translates over the list. Compare the original content position at the same scroll offset.
+test('page headings leave the same gap before content at rest and while stuck', { timeout: 300000 }, t =>
+  workspaceModes(t, async ({ page, mode, phone }) => {
+    for (const name of ['list', 'detail', 'account', 'devices', 'members', 'relays', 'ai-client', 'settings',
+      ...(phone ? ['terminal', 'desktop', 'files', 'ai'] : [])]) {
+      const tool = ['terminal', 'desktop', 'files', 'ai'].includes(name);
+      if (tool) await workspace(page, { type: 'tool', tool: name });
+      else if (name === 'settings') {
+        await page.eval("import('/js/frames/workspace/open.js').then(m => m.openSettings())");
+        await page.until(present('#shortcuts'), 'settings loaded');
+      } else if (name !== 'list') await openPage(page, name, 'render' + name.replace(/(^|-)(.)/g, (_, prefix, ch) => ch.toUpperCase()),
+        `const { state } = await import('/js/frames/app/state.js'); state.me.admin = true; state.view = '${name}'; state.deviceId = state.devices[0].id;`);
+      await settle(page);
+      await page.eval(`(() => {
+        const heading = [...document.querySelectorAll('#app .heading')].find(e => e.offsetHeight);
+        const surface = [...document.querySelectorAll('#app > .page, .terminal-portrait-scroll, .view-set, .drives-table')].find(e => e.offsetHeight);
+        const content = heading.closest('.page') ? heading.nextElementSibling :
+          [...surface.querySelectorAll(':scope > *, .drives > section')].find(el => el.offsetHeight && !el.matches('.drives'));
+        const scroller = getComputedStyle(surface).overflowY === 'auto' ? surface : document.scrollingElement;
+        const rect = el => el.getBoundingClientRect();
+        const top = rect(heading).top;
+        window.titleTest = { heading, scroller, measure: () => {
+          const gap = rect(content).top + scroller.scrollTop - top - rect(heading).height;
+          const cards = [...document.querySelectorAll('[data-page=detail] > :not(.heading)')].filter(el => el.offsetHeight);
+          return [gap, ...cards.slice(1).map((el, i) => rect(el).top - rect(cards[i]).bottom)];
+        } };
+        surface.append(Object.assign(document.createElement('div'), { style: 'height:1800px;flex:none' }));
+      })()`);
+      for (const stuck of [false, true]) {
+        if (stuck) {
+          await page.eval('titleTest.scroller.scrollTop = 80');
+          await page.until("titleTest.heading.hasAttribute('data-stuck')", name + ' sticks');
+          await settle(page);
+        }
+        const gaps = await page.eval('titleTest.measure()');
+        assert.ok(gaps.every(gap => Math.abs(gap - 12) <= .5), mode + name + stuck + JSON.stringify(gaps));
+        if (!stuck || name === 'detail') await capture(page, ['title', name, stuck, mode].join('-'));
+      }
+      await page.eval('titleTest.scroller.scrollTop = 0');
+      await settle(page);
+    }
+    await page.eval("history.replaceState(null, '', '/')");
+  }, { home: true }));

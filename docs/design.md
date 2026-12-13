@@ -313,7 +313,6 @@ card and uses the sidebar hover color. When the sidebar is expanded in group vie
 follows the last group. Compact mode shows the pane heading on a single line, with the row menu at the end.
 A desktop opened from a computer page returns there on Back, even after the computer list refreshes.
 
-Sending a screenshot to a terminal requires permission before capture. Only visible desktop pixels enter the preview. The person draws a rectangle or tabs to the preview and uses Shift with the arrow keys to resize the selection and the arrows to move it. The preview reports the origin and dimensions in pixels. Only Send confirms the selection. A change of destination cancels the transfer. If the browser cannot draw or encode the crop, the same notice as for a failed capture appears and nothing is sent.
 
 The footer and Shell settings share the saved grouping, row density, and collapsed sidebar preferences.
 Double-clicking a pane heading switches the saved title display between the program title and working directory.
@@ -341,11 +340,10 @@ In a host pane the emulator stays transparent and focusable while replay is bein
 On failure the host pane offers Retry and Close.
 
 The **Terminal** button on the computers page shows its icon and label in landscape and its icon
-in portrait. The computers are chosen in the sidebar, never in the app bar: **All computers** carries a filter
-beside it. The portrait title uses the same filter. Each checkbox toggles one computer and leaves the menu open.
-All computers selects every computer, or clears the list when all are selected. The filter takes the accent
-while any computer is hidden. Filtering leaves the terminals and their saved splits intact. The
-button shows an attention dot when a terminal on another computer is waiting. The expanded
+in portrait. The computers are chosen in the sidebar, never in the app bar: the whole **All computers** row opens the same checkbox menu as the portrait title.
+Choosing one computer starts a subset. Further presses add or remove computers without closing the menu.
+Choosing All or clearing the final choice restores the full list. The row shows the selected marks, names and
+count on the accent background. Hidden terminal panes keep their saved splits. The expanded
 sidebar shows a heading for each computer when **All computers** is selected.
 Its button starts a terminal there. For a locked computer the new tab asks for the password first; for one
 that cannot be reached the button is disabled. In a pane heading,
@@ -509,3 +507,10 @@ the on-screen keyboard's key sizes (which follow a real keyboard's proportions),
 pointer, the drawn icon of the clipboard ball, dialogs and menus over a terminal pane (an outlined
 shadow on the dark pane), and the mirrored hover of the Windows maximize button (Snap Layouts take
 the pointer from the page).
+
+### Files navigation
+
+Each Files view keeps a local Back stack of folders, loaded entries, scroll offsets and selections.
+A row opens its folder, preview or default application. The checkbox column and menu take their own presses.
+Shift extends a range from the last toggle. Control or Command toggles a row, Control or Command with A selects
+the loaded list, and Escape clears it. Copy path writes the computer's absolute path to the clipboard.

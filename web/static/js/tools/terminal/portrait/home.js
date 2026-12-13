@@ -28,7 +28,6 @@ export function portraitHome({ source, computerFilter, folded, save, select, sta
   let status;
   const label = (text) => h('div', { class: 'menu-label' }, text);
   const filter = {
-    active: () => computerFilter.active() || !!status,
     items: (item) => [
       label(t('terminal.portrait.computer')),
       ...computerFilter.items(item),

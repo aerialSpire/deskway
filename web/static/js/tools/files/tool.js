@@ -1,7 +1,7 @@
 // The files tool: what the computers hold, their drives in one table (all of them or the one chosen), or a folder of one.
 import { h, svg } from '../../core/dom.js';
 import { cell, tableColumns } from '../../ui/columns.js';
-import { ICONS } from '../../ui/controls.js';
+import { entryOpen, ICONS } from '../../ui/controls.js';
 import { fmtSize, numberText, t } from '../../core/i18n.js';
 import { computerRows } from '../../ui/computer-row.js';
 import { busy } from '../../session/workspace-state.js';
@@ -11,7 +11,6 @@ import { listedPlaces, placeIcon, placeName, placeOf, usedPercent } from './plac
 import { toolName } from '../../frames/workspace/tools.js';
 import { displayName } from '../../models/file-listing.js';
 import { singleView } from '../../frames/workspace/view-frame.js';
-import { pendingPicture } from '../../ui/waiting.js';
 
 export function filesTool({ source, filter, area, files, go, problem, changed, computerName }) {
   // The drives are one table, a computer's folders one view: each one card (view-frame.js).
@@ -40,14 +39,11 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
   const value = { name: placeName, free: ({ volume }) => volume?.free ?? -1, total: ({ volume }) => volume?.total ?? -1, used: ({ volume }) => usedPercent(volume) ?? -1 };
 
 
-  // Each computer's heading says how it is reached, as its row in the sidebar does (ui/computer-row.js). One
-  // that is away keeps one row saying its drives come once it is reached; one still coming, that they are on the way
-  // (ui/waiting.js, an item's value not there yet): its place in the table never changes.
+  // The heading reports state. Reserve a drive row until the volumes are known.
   const driveSections = computerRows(body, (computer, { off, coming, drives }, heading) =>
     h('section', { 'data-computer': computer.id, 'data-off': off && !coming ? '' : null },
       heading,
-      coming ? h('div', { class: 'drive-row drive-away drive-coming', role: 'row' }, pendingPicture(t('common.loading')))
-        : off ? h('div', { class: 'drive-row drive-away drive-coming', role: 'row' }, h('span', { class: 'drives-away' }, t('files.drivesAway')))
+      coming || off ? h('div', { class: 'drive-row drive-away', 'aria-hidden': 'true' })
         : drives.map((drive) => driveRow(computer, drive))));
 
   function drawDrives() {
@@ -67,8 +63,7 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
     const space = volume.free === undefined ? '' : t('files.freeOf', { free: fmtSize(volume.free), total: fmtSize(volume.total ?? 0) });
     return h('div', { class: 'drive-row', role: 'row', 'data-cells': '' },
       h('div', { class: 'files-label', role: 'cell', 'data-column': 'name' }, svg(ICONS.drive),
-        h('button', { class: 'drive-name', type: 'button', 'data-keyboard-focus': true, onclick: () => go({ type: 'open', tool: 'files', computer: computer.id, at: drive.path }) },
-          h('bdi', {}, placeName(drive)))),
+        entryOpen(placeName(drive), () => go({ type: 'open', tool: 'files', computer: computer.id, at: drive.path }))),
       cell('used', percent === undefined ? '' : h('div', { class: `gauge${usageLevel(percent)} drive-used` },
         usageBar(percent), h('span', {}, `${numberText(percent)}%`)), { title: space }),
       cell('total', volume.total === undefined ? '' : fmtSize(volume.total), { numeric: true }),

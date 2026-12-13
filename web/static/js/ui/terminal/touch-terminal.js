@@ -8,7 +8,7 @@ import { MODIFIERS, eventModifiers, isModifier, modsOfCodes } from '../../core/k
 import { terminalKey, terminalNativeKey } from './terminal-keys.js';
 import { TerminalInteraction } from './terminal-interaction.js';
 import { TerminalSelection } from './terminal-selection.js';
-import { sendFilesTo } from './send-files.js';
+import { sendImagesTo } from './send-files.js';
 
 const encoder = new TextEncoder();
 const COPY_OUTPUT_LIMIT = 16 * 1024 * 1024;
@@ -74,12 +74,8 @@ export class TouchTerminal {
   }
   get imagesSupported() { return this.options.imageAccess(); }
   get imageDropSurface() { return this.el; }
-  // Any file goes to the computer, and its path into the terminal.
-  get sendsFiles() { return true; }
-  // It takes files while it is the terminal in use and in sight, worked by touch or with the mouse.
-  get takesFiles() { return !this.el.hidden && !!(this.options.takesFiles ?? this.options.visible)(); }
   get imagesReady() {
-    if (!this.imagesSupported || !this.takesFiles || this.options.blocked()) return false;
+    if (!this.imagesSupported || !this.terminalVisible || this.options.blocked()) return false;
     const access = this.options.files();
     return access?.files?.manager?.ready && access.transfers?.ready;
   }
@@ -243,10 +239,10 @@ export class TouchTerminal {
   sendImages(prepared, preparation) {
     const context = this.options.context();
     const current = () => this.imagesReady && this.options.context() === context;
-    return sendFilesTo({ access: this.options.files(), os: this.options.os(), current, paste: (paths) => {
+    return sendImagesTo({ access: this.options.files(), os: this.options.os(), current, paste: (paths) => {
       const { compose } = this.options.osk();
       if (compose.opened) compose.insert(paths);
-      else this.emulator.paste(paths);
+      else this.paste(paths);
     } }, prepared, preparation);
   }
 

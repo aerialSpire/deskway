@@ -86,7 +86,7 @@ function dropAttachments(host) {
   host.attachments.clear();
 }
 
-let holdManager = false, managerChannel, pendingOpen;
+let pageSize, holdManager = false, managerChannel, pendingOpen;
 class Peer extends FakePeer {
   constructor(config) { super(config); peers.push(this); }
   createDataChannel(label) {
@@ -179,6 +179,9 @@ class Peer extends FakePeer {
         }
         if (label === CHANNEL.FILE_MANAGER) {
           const { r, t } = message;
+          if (t === 'job_start' && message.op.query === 'README') channel.message({ t: 'job_started', r, job: 10 });
+          if (t === 'job_next' && message.job === 10) channel.message({ t: 'job_update', r, job: message.job, state: 'done',
+            counts: { items: 1, bytes: files[2].entry.size, checked: files.length, failed: 0, skipped: 0 }, hits: [{ dir: directory, row: files[2] }] });
           if (t === 'open_default') channel.message({ t: 'ok', r });
           if (t === 'resolve_dir') channel.message({ t: 'directory', r, dir: message.dir ?? directory,
             absolute: host.device.os === 'windows' ? 'C:\\projects\\deskway' : '/projects/deskway' });
@@ -186,7 +189,11 @@ class Peer extends FakePeer {
             { kind: 'downloads', path: [btoa('projects'), btoa('Downloads')] }, ...drives[host.device.os] ?? []] });
           if (t === 'resolve-terminal-path') channel.message({ t: 'resolved-terminal-path', r, path: '/projects/deskway', kind: 'folder', size: 0, dir: directory });
           // The folder asked for is the one listed (with the same entries); none asked for is the start folder.
-          if (t === 'list') channel.message({ t: 'listing', r, dir: message.path?.length ? { path: message.path, stamp: message.folders_only ? 'place' : 'directory' } : directory, rows: files, count: files.length, roots: false });
+          if (t === 'list') {
+            const split = pageSize;
+            const rows = split ? message.cursor ? files.slice(split) : files.slice(0, split) : files;
+            channel.message({ t: 'listing', r, cursor: split && !message.cursor ? 'next' : undefined, dir: message.path?.length ? { path: message.path, stamp: message.folders_only ? 'place' : 'directory' } : directory, rows, count: files.length, roots: false });
+          }
         }
       });
     };
@@ -321,6 +328,7 @@ if (!navigating || ownTerminals || ownComputer || resumesWorkspace()) await open
 else setView('list');
 if (navigating) addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
 window.controllerShell = {
+  set pageSize(size) { pageSize = size; },
   events, keys,
   holdManager() { holdManager = true; managerChannel?.close(); },
   resumeManager() { holdManager = false; managerChannel.open(); },

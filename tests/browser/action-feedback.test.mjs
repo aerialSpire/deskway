@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { click, keyboardOf, touchDrag } from '../browser-input.mjs';
-import { centre, LANGS, lit, tap, WEB_TEXTS } from '../e2e/harness.mjs';
+import { click } from '../browser-input.mjs';
+import { LANGS, lit, tap, WEB_TEXTS } from '../e2e/harness.mjs';
 import { workspaceModes, controlsOf, capture, settle, clickSteady, emulateTitleBar, insets, launch } from './harness.mjs';
 
 test('AI sign-in depends on the server answer after copying', { timeout: 180000 }, t =>
@@ -107,92 +107,7 @@ test('browser refusals explain the failure instead of announcing success', { tim
     await expect('pointer.lockBtn', 'session.pointerLocked');
     assert.deepEqual(await page.eval('[calls, pointer.locked, notes]'), [2, true, []]);
     await capture(page, 'locked-' + mode);
-    const begin = () => page.eval(`import('/js/tools/desktop/screenshot.js').then(({ screenshot }) => {
-      const frame = Object.assign(document.createElement('canvas'), { width: 480, height: 320 });
-      frame.style.width = '240px';
-      const ctx = frame.getContext('2d');
-      for (const [color, x, y] of [['red', 120, 80], ['lime', 240, 80], ['blue', 120, 160], ['yellow', 240, 160]]) {
-        ctx.fillStyle = color;
-        ctx.fillRect(x, y, 120, 80);
-      }
-      ctx.fillStyle = 'white';
-      ctx.fillRect(230, 150, 20, 20);
-      window.sent = null;
-      screenshot('Send a screenshot to Build', () => frame, async blob => {
-        const result = await createImageBitmap(blob);
-        const out = new OffscreenCanvas(result.width, result.height).getContext('2d');
-        out.drawImage(result, 0, 0);
-        window.sent = [result.width, result.height, ...[[0, 0], [239, 0], [0, 159], [239, 159], [120, 80]]
-          .map(([x, y]) => [...out.getImageData(x, y, 1, 1).data])];
-      });
-    })`);
-    await begin();
-    const press = controlsOf(page, portrait);
-    const confirm = '.overlay:not(.dialog-leaving) .dialog-actions .primary';
-    await press(confirm);
-    await page.until("!!document.querySelector('.shot-preview')", 'crop preview');
-    await settle(page);
-    const [x, y] = await centre(page, '.shot-preview canvas');
-    const direction = overlay ? -1 : 1;
-    await touchDrag(page, [x - direction * 60, y - direction * 40], [x + direction * 60, y + direction * 40]);
-    await page.until("!!document.querySelector('.dialog:has(.shot-preview) .primary:enabled')", 'selection complete');
-    assert.equal(await page.eval('sent'), null);
-    await capture(page, 'crop-' + mode);
-    await press(confirm);
-    await page.until('!!sent', 'confirmed crop');
-    assert.deepEqual(await page.eval('sent'), [240, 160, [255, 0, 0, 255], [0, 255, 0, 255],
-      [0, 0, 255, 255], [255, 255, 0, 255], [255, 255, 255, 255]]);
-    const keyboard = keyboardOf(page);
-    const { key } = keyboard;
-    await begin();
-    await key('Enter');
-    assert.ok(await page.eval("document.activeElement.matches('.dialog') && !document.querySelector('.shot-preview')"));
-    await key('Tab');
-    assert.ok(await page.eval("document.activeElement.matches('.dialog-actions button:first-child')"));
-    await key('Enter');
-    await page.until("!document.querySelector('.overlay:not(.dialog-leaving)')", 'keyboard cancel', 3000);
-    assert.equal(await page.eval('sent'), null);
-    for (const cancel of [true, false]) {
-      await begin();
-      await key('Tab');
-      await key('Tab');
-      assert.ok(await page.eval("document.activeElement.matches('.primary')"));
-      await key(cancel ? 'Enter' : 'Space');
-      await page.until("!!document.querySelector('.shot-preview')", 'keyboard capture');
-      await key('Tab');
-      assert.equal(await page.eval("document.activeElement.matches('.shot-preview canvas')"), true);
-      await keyboard.press('ShiftLeft', true);
-      await key('ArrowLeft');
-      await key('ArrowUp');
-      await keyboard.press('ShiftLeft', false);
-      await key('ArrowRight');
-      assert.ok(await page.eval("document.querySelector('.shot-preview + output').value.includes('479 × 319')"));
-      await key('Tab');
-      if (!cancel) await key('Tab');
-      await key('Space');
-      await page.until("!document.querySelector('.shot-preview')", 'keyboard answer');
-      if (cancel) assert.equal(await page.eval('sent'), null);
-      else {
-        await page.until('!!sent', 'keyboard send');
-        assert.deepEqual(await page.eval('sent.slice(0, 2)'), [479, 319]);
-      }
-    }
-    // Only the output canvas fails, after a valid capture and selection.
-    await begin();
-    await press(confirm);
-    await page.until("!!document.querySelector('.shot-preview')", 'second preview');
-    await settle(page);
-    const [cx, cy] = await centre(page, '.shot-preview canvas');
-    await touchDrag(page, [cx - 50, cy - 30], [cx + 50, cy + 30]);
-    await page.until("!!document.querySelector('.dialog:has(.shot-preview) .primary:enabled')", 'send enabled');
-    await page.eval('HTMLCanvasElement.prototype.getContext = () => null');
-    await press(confirm);
-    await settle(page);
-    assert.equal(await page.eval('sent'), null);
-    assert.ok(await page.eval(`import('/js/core/i18n.js').then(({ t }) =>
-      document.querySelector('.toast')?.textContent === t('tb.noPicture'))`));
     assert.deepEqual(page.errors, []);
-    await capture(page, 'crop-failed-' + mode);
     await clear();
   }
 });

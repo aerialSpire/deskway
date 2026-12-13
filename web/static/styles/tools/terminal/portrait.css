@@ -8,15 +8,11 @@
   overscroll-behavior: contain;
 }
 /* The group row already leaves half its spare height above and below its label. */
-.terminal-portrait-scroll { padding-block-start: var(--list-group); }
-.terminal-portrait-computer + .terminal-portrait-computer { margin-block-start: var(--list-section); }
 .terminal-portrait-computer > section + section { margin-block-start: var(--list-group); }
 .terminal-portrait-group {
   /* In line with what stands in the rows of a list below: its border and their padding. */
   display: flex; align-items: center; gap: var(--s2); min-height: var(--h-control); padding-inline: calc(var(--s3) + 1px) 1px;
 }
-.terminal-portrait-computer > .computer-row { margin-bottom: 0; }
-.terminal-portrait-computer > .computer-row + :is(.list, .workspace-access) { margin-block-start: var(--list-heading); }
 .terminal-portrait-group[hidden] { display: none; }
 .terminal-portrait-group { color: var(--quiet); font-size: var(--fs-item); gap: 0; }
 .terminal-portrait-group > bdi { flex: 1; }

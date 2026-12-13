@@ -6,7 +6,8 @@ import { iconOf, terminalIconStack, terminalNumber, terminalTitle as titleOf } f
 import { groupSections } from '../../../ui/terminal/terminal-groups.js';
 import { barBack, pageBar } from '../../../ui/page-bar.js';
 import { closeDropdown, dropdown, menuSeparator } from '../../../ui/menu.js';
-import { button, programIcon } from '../../../ui/terminal/portrait/controls.js';
+import { toolButton } from '../../../ui/tool-button.js';
+import { programIcon } from '../../../ui/terminal/portrait/controls.js';
 import { portraitHome } from './home.js';
 import { backStep } from './model.js';
 import { portraitOverview } from '../../../ui/terminal/portrait/overview.js';
@@ -34,8 +35,7 @@ export function portraitPages({ root, source, computerFilter, files, getWorkspac
       refresh();
     } });
   const menuOptions = portraitMenu;
-  const actionButton = button(ICONS.more, t('terminal.portrait.actions'), null,
-    { 'data-i18n-attr': 'aria-label=terminal.portrait.actions,title=terminal.portrait.actions' });
+  const actionButton = toolButton({ icon: ICONS.more, label: 'terminal.portrait.actions' });
   const menu = dropdown('portrait-terminal', actionButton, (item) => [
     ...rowActions.view(row, item),
     item(t('terminal.search'), () => focused.touch.openSearch(), { disabled: !focused?.touch?.canSearch,

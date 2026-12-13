@@ -1,16 +1,12 @@
 import { fileErrorText } from '../models/file-error.js';
-import { h, svg } from '../core/dom.js';
-import { ICONS } from './controls.js';
+import { entryIcon, entryOpen } from './controls.js';
+import { h } from '../core/dom.js';
 import { toast } from './toast.js';
 import { dialog } from './page-dialogs.js';
 import { t } from '../core/i18n.js';
 import { dropdown } from './menu.js';
 import { crumbs, displayName } from '../models/file-listing.js';
 import { waitingCard } from './waiting.js';
-
-// An entry's icon by its kind: a folder in the accent, a link, any other file (the file list too).
-export const entryIcon = (kind) => h('span', { class: `files-icon ${kind}`, 'aria-hidden': 'true' },
-  svg(ICONS[kind === 'folder' ? 'folder' : kind === 'link' ? 'link' : 'file']));
 
 export function fileButton(label, onclick, primary = false) {
   return h('button', { class: primary ? 'btn primary compact' : 'btn compact', type: 'button', onclick }, label);
@@ -105,8 +101,7 @@ export function folderPicker(manager, { title, accept, path, space, signal }) {
           const path = [...(dir?.path || []), entry.name];
           list.append(h('div', { class: 'list-row dense folder-choice', role: 'listitem' },
             entryIcon('folder'),
-            h('button', { class: 'btn text files-name', type: 'button', onclick: () => load(path) },
-              h('bdi', {}, displayName(entry.name)))));
+            entryOpen(displayName(entry.name), () => load(path))));
         }
         status.textContent = [space(result.volume), t('files.pickerConflicts')].filter(Boolean).join(' · ');
         choose.disabled = create.disabled = !dir;

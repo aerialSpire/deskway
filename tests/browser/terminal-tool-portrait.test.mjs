@@ -562,11 +562,11 @@ test('portrait keeps group folding and shows terminal and computer states', { ti
   assert.equal(await find('Check logs'), true);
   assert.equal(await find('Build'), false);
   await activate(page, '.workspace-heading .heading-end button[aria-label=Search]');
-  await activate(page, '.workspace-heading .heading-end button[aria-label=Filter]');
+  await activate(page, '.workspace-heading .computer-filter');
   await page.clickText('.workspace-heading .menu:not([hidden]) .menu-item', 'Waiting', { exact: true });
   assert.equal(await find('Run tests'), true);
   assert.equal(await find('Build'), true); // A notice marks a working terminal as waiting.
-  await activate(page, '.workspace-heading .heading-end button[aria-label=Filter]');
+  await activate(page, '.workspace-heading .computer-filter');
   await page.clickText('.workspace-heading .menu:not([hidden]) .menu-item', 'All states', { exact: true });
 
   const logs = `document.querySelector(${lit(rows + '[aria-label="Check logs"]')})`;
@@ -670,7 +670,7 @@ test('portrait comes back from Settings, the tools and the layer to where it beg
   await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first', at: [btoa('projects')] }))`);
   const readme = `[...document.querySelectorAll('[data-tool-area=files] .files-row')].find((row) => row.textContent.includes('README.md'))`;
   await page.until(`!!(${readme})`, 'the folder');
-  await page.eval(`(${readme}).querySelector('.more').click()`);
+  await page.eval(`(${readme}).querySelector('.entry-menu').click()`);
   assert.equal(await page.clickText('.menu:not([hidden]) .menu-item', 'Open on computer', { exact: true }), true);
   await page.until(`${layerPage} && !!document.querySelector('.workspace-layer .session')`, 'the desktop as a page');
   assert.equal(await page.eval(`document.querySelector('.workspace-layer .session').getBoundingClientRect().top
@@ -702,7 +702,7 @@ test('the portrait filter menu stays open while the computers change', { timeout
   await page.metrics(390, 844, true, 1);
   await loadTerminalTool('en', { portrait: true });
   await page.until(present('[data-portrait-view="home"] .terminal-portrait-row'), 'portrait home');
-  await activate(page, '.workspace-heading .heading-end button[aria-label=Filter]');
+  await activate(page, '.workspace-heading .computer-filter');
   await page.until(`!!document.querySelector('.workspace-heading .menu:popover-open')`, 'the filter menu');
   await page.eval(`controllerShell.online('second', false)`);
   await page.until(`[...document.querySelectorAll('.workspace-heading .menu:popover-open .menu-choice')]

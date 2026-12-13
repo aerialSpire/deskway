@@ -15,7 +15,7 @@ const { FileEditor } = await import('../../web/static/js/tools/files/file-editor
 function filesView() {
   const entries = [];
   const view = Object.assign(Object.create(FilesView.prototype), {
-    selected: new Map(),
+    selected: new Map(), history: [],
     device: { id: 'computer' },
     selection: {},
     generation: 0,

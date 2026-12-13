@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { click, drag, wheel, keyboardOf, touchDrag } from '../browser-input.mjs';
+import { click, pointer, drag, wheel, keyboardOf, touchDrag } from '../browser-input.mjs';
 import { centre, LANGS, lit, tap, WEB_TEXTS } from '../e2e/harness.mjs';
 import { openFolder, workspaceModes, controlsOf, visible, capture, settle, clickSteady, paintedContrast, launch } from './harness.mjs';
 
@@ -19,6 +19,11 @@ test('file and folder marks fill their boxes', { timeout: 180000 }, t => workspa
     return (Math.max(box.width, box.height) + parseFloat(getComputedStyle(svg).strokeWidth)) * unit / icon.offsetWidth;
   })`);
   assert.ok(marks.every(size => size >= .95 && size <= 1.01), mode + ' marks ' + marks);
+  const samples = { image: 'JPG', video: 'mov', audio: 'ogg', archive: 'zip', pdf: 'pdf', document: 'txt',
+    sheet: 'xlsx', slides: 'pptx', code: 'js', installer: 'msi', link: 'lnk', other: 'unknown' };
+  const kinds = await page.eval(`import('/js/ui/controls.js').then(({ entryIcon }) =>
+    Object.values(${lit(samples)}).map(ext => entryIcon('file', 'example.' + ext).dataset.kind))`);
+  assert.deepEqual(kinds, Object.keys(samples), mode);
   await capture(page, 'folder-' + mode);
 }));
 
@@ -268,6 +273,35 @@ async function filesOwners(t, layer, check, languages = ['en']) {
 
 for (const layer of [false, true]) {
   const owner = layer ? 'layer' : 'card';
+  test('Copy path uses the hit directory and reports refusal in the ' + owner, t =>
+    filesOwners(t, layer, async ({ page, root, phone, press }) => {
+      await page.eval("Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copied = text; } } })");
+      for (const search of [false, true]) {
+        if (search) {
+          await press(root + ' .files-bar [aria-label=Search]');
+          await page.until(`document.activeElement.matches('${root} .files-search input')`, 'search focused', 2000);
+          await page.send('Input.insertText', { text: 'README' });
+          await page.until("controllerShell.events.some(([, m]) => m.t === 'job_start' && m.op.query === 'README')", 'search started', 3000);
+          await page.until(`document.querySelectorAll('${root} .files-row').length === 1`, 'search hit');
+        }
+        const row = `[...document.querySelectorAll('${root} .files-row')].find(el => el.textContent.includes('README.md'))`;
+        for (const denied of [false, true]) {
+          await page.eval(`window.copied = null; navigator.clipboard.writeText = async text => {
+            if (${denied}) throw new Error(); window.copied = text;
+          }`);
+          await clickSteady(page, row + ".querySelector('.entry-menu')", phone ? tap : click);
+          const menu = '.menu:popover-open .menu-item';
+          const labels = await page.eval(`[...document.querySelectorAll('${menu}')].map(el => el.textContent)`);
+          assert.equal(labels.filter(text => text === 'Copy path').length, 1);
+          assert.ok(!labels.some(text => text.includes('Insert the path')));
+          await capture(page, ['copy-path', owner, phone, search, denied].join('-'));
+          await clickSteady(page, `[...document.querySelectorAll('${menu}')].find(b => b.textContent === 'Copy path')`, phone ? tap : click);
+          await page.until(denied ? "document.querySelector('.toast')?.textContent.includes('clipboard permissions')" :
+            "window.copied === 'C:\\\\projects\\\\deskway\\\\README.md'", 'copy result');
+        }
+      }
+    }));
+
   test('keyboard reaches all Files toolbar menus in the ' + owner, t =>
     filesOwners(t, layer, async ({ page, root, lang, phone, press, keyboard }) => {
       const { key } = keyboard;
@@ -325,3 +359,96 @@ for (const layer of [false, true]) {
       assert.ok(!await page.eval(visible(root + ' .files-search')));
     }));
 }
+
+test('Files aligns actions, selects through the column and opens rows with local Back', { timeout: 240000 }, t =>
+  workspaceModes(t, async ({ page, phone, mode, press }) => {
+    await page.eval("import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'tool', tool: 'terminal' }))");
+    await page.until(visible(phone ? '.terminal-portrait-row' : '.pane.focused'), 'terminal');
+    await page.eval('controllerShell.pageSize = 2');
+    const root = await openFolder(page, mode.endsWith('dark'), phone);
+    const row = root + ' .files-row';
+    const bar = root + ' .files-bar';
+    const first = row + ':first-child';
+    const selected = () => page.eval(`[...document.querySelectorAll('${row}')].map(r => r.querySelector('input').checked)`);
+    await page.until(`document.querySelectorAll('${row}').length === 5`, 'automatic next page');
+    // Exercise the same tracks with native scrollbar space as well as in a full-height view.
+    if (mode.endsWith('dark')) await page.eval(`document.querySelector('${root} .files-list').style.maxHeight = '200px'`);
+    for (const size of [100, 75, 150]) {
+      if (size !== 100) {
+        await press(bar + ' .files-zoom');
+        await chooseZoom(page, size, phone);
+      }
+      await settle(page);
+      const geometry = await page.eval(`(() => {
+        const rect = el => el.getBoundingClientRect();
+        const x = el => rect(el).left + rect(el).width / 2;
+        const head = document.querySelector('${bar} .files-menu button');
+        const columns = [...document.querySelectorAll('${root} .table-head .column')].filter(c => c.offsetWidth);
+        return [...document.querySelectorAll('${row}')].map(r => {
+          const more = r.querySelector('.dropdown button');
+          return [x(more) - x(head), columns.every(c => {
+            const cell = r.querySelector('[data-column="' + c.dataset.column + '"]');
+            return Math.abs(rect(c).right - rect(cell).right) <= .5 && rect(cell).right < rect(more).left;
+          }), r.querySelector('input').offsetWidth];
+        });
+      })()`);
+      assert.ok(geometry.every(([dx, fits, box]) => Math.abs(dx) <= .5 && fits && [12, 16].includes(box)),
+        mode + size + JSON.stringify(geometry));
+      for (const [fx, fy] of [[.5, 0], [.5, 1], [0, .5], [1, .5]]) {
+        const at = await page.eval(`(() => {
+          const r = document.querySelector('${first} .files-select').getBoundingClientRect();
+          return [r.left + 2 + ${fx} * (r.width - 4), r.top + 2 + ${fy} * (r.height - 4)];
+        })()`);
+        const before = (await selected())[0];
+        await (phone ? tap : click)(page, at);
+        await settle(page);
+        assert.equal((await selected())[0], !before, mode + size + ' column edge ' + [fx, fy, at]);
+      }
+      await capture(page, 'entries-' + mode + '-' + size);
+    }
+    if (!phone) {
+      const modified = (index, modifiers) => clickSteady(page, `document.querySelectorAll('${row} .entry-open')[${index}]`,
+        async (p, at) => { for (const type of ['mousePressed', 'mouseReleased']) await pointer(p, type, at, 1, 'left', 'mouse', modifiers); });
+      await modified(1, 2);
+      await modified(4, 8);
+      assert.deepEqual(await selected(), [false, true, true, true, true]);
+      await modified(0, 8);
+      assert.deepEqual(await selected(), [true, true, false, false, false]);
+      const { key } = keyboardOf(page);
+      await key('ArrowDown', { modifiers: 8 });
+      assert.deepEqual(await selected(), [false, true, false, false, false]);
+      await key('ArrowUp', { modifiers: 8 });
+      assert.deepEqual(await selected(), [true, true, false, false, false]);
+      await key('KeyA', { modifiers: 2 });
+      assert.ok((await selected()).every(Boolean));
+      await key('Escape');
+      assert.ok(!(await selected()).some(Boolean));
+      await press(bar + ' .files-zoom');
+      await chooseZoom(page, 75);
+      const sort = root + ' .column[data-column=name] .column-sort';
+      if (await page.eval(visible(sort))) {
+        await modified(0, 2);
+        await press(sort);
+        await page.until(`document.querySelectorAll('${row}').length === 5`, 'next page after sort');
+        await modified(3, 8);
+        assert.deepEqual(await selected(), [false, false, false, true, false]);
+        await key('Escape');
+      }
+    }
+    await press(first + ' .files-select');
+    await settle(page);
+    assert.equal((await selected())[0], true, mode + ' before opening');
+    for (const target of ['.files-icon', '.files-label', '.cell[data-column=modified]', '.files-meta']) {
+      if (!await page.eval(visible(first + ' ' + target))) continue;
+      const point = await centre(page, first + ' ' + target);
+      await capture(page, 'open-' + mode);
+      assert.ok(await page.eval(`document.elementFromPoint(...${lit(point)}).matches('.entry-open')`),
+        mode + target + await page.eval(`document.elementFromPoint(...${lit(point)}).outerHTML.slice(0, 140)`));
+      await (phone ? tap : click)(page, point);
+      await page.until(`document.querySelector('${bar} [aria-current=location]')?.textContent === 'components'`, mode + ' folder opens from ' + target);
+      await page.until(visible(bar + ' .files-back:enabled'), 'Back enabled');
+      await press(bar + ' .files-back');
+      await page.until(visible(first + ' input:checked'), mode + ' Back restores selection after ' + target);
+      await settle(page);
+    }
+  }));

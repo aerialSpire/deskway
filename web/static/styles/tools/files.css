@@ -1,5 +1,5 @@
 .preview {
-  margin-top: var(--s6); padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r-card);
+  padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r-card);
   background: var(--frame); box-shadow: var(--shadow-card);
 }
 .preview .thumb-inner { aspect-ratio: 16 / 10; height: auto; width: min(100%, calc(var(--preview-h) * 1.6)); margin: 0 auto; }
@@ -18,25 +18,24 @@
   /* Every entry's picture is one box, a thumbnail's: a folder, a file, a picture or a video; every row one height. */
   --files-thumb: var(--s8);
   --files-check-size: var(--s3); --files-row-height: var(--h-row); --files-bar-height: var(--h-mini);
-  --more-icon: 14px; --quiet: var(--shell-summary-quiet);
+  --quiet: var(--shell-summary-quiet);
 }
 @media (pointer: coarse) {
   .files-surface {
       --files-check-size: var(--s4); --files-row-height: var(--h-control); --files-bar-height: var(--h-compact);
-      --more-icon: initial;
     }
 }
 /* Quiet text, one line where the view is wide, the path above the actions where it is narrow ([data-narrow], set
    from the view's own width): the same file view is a page, a card beside terminals and a page in portrait. */
 .files-bar {
   --btn-fs: var(--fs-item-detail); --btn-h: var(--files-bar-height); --btn-pad: var(--s2); --line-strong: transparent;
-  display: flex; align-items: center; gap: var(--s1); padding: var(--s1) var(--s2) var(--s1) 0;
+  display: flex; align-items: center; gap: var(--s1); padding: var(--s1) var(--files-end, var(--row-action-inset)) var(--s1) 0;
   border-bottom: 1px solid var(--line);
 }
 [data-narrow] > .files-bar { flex-wrap: wrap; }
 /* Narrow, the path is a line of its own as tight as the bar's edges, so the space above the path matches the space
    under the actions. */
-[data-narrow] > .files-bar > .files-path { flex: 1 0 100%; --btn-h: var(--h-mini); }
+[data-narrow] > .files-bar > .files-path { flex: 1 0 calc(100% - var(--h-compact) - var(--s1)); --btn-h: var(--h-mini); }
 .files-zoom { inline-size: calc(5ch + 2 * var(--s2)); font-variant-numeric: tabular-nums; }
 .files-menu { margin-inline-start: auto; }
 .files-path { display: flex; align-items: center; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
@@ -45,29 +44,45 @@
 /* Places reserves four full-width characters in every language. */
 .files-path .dropdown > .btn { min-inline-size: calc(4em + 2 * var(--btn-pad) + 2px); }
 .files-path [aria-current] { --btn-text: var(--ink); }
-.files-path .btn, .files-name, .files-beside { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-path .btn, .entry-open, .files-beside { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .files-surface > .notice { margin: var(--s2) var(--s3); }
 .files-list {
   --btn-text: var(--ink); --line: transparent;
-  flex: 1; min-height: 0; overflow: hidden auto; padding: var(--s1) var(--s2) var(--s1) var(--s1); font-size: var(--fs-item);
+  flex: 1; min-height: 0; overflow: hidden auto; padding: var(--s1) calc(var(--row-action-inset) / var(--file-scale)) var(--s1) var(--row-action-inset);
+  --file-scale: 1; zoom: var(--file-scale);
+  --file-tracks: var(--h-compact) var(--columns) calc(var(--h-compact) / var(--file-scale)); font-size: var(--fs-item);
 }
 .files-row {
-  display: grid; grid-template-columns: var(--columns) var(--h-compact); align-items: center;
+  position: relative; display: grid; align-items: center;
   border-radius: var(--r-control);
 }
 .files-row.dense { min-height: var(--files-row-height); }
 .files-measure { height: 0; overflow: clip; }
 .files-minimum { display: grid; width: min-content; }
-.files-minimum, .files-row.dense { padding: 0 var(--s2) 0 var(--s1); gap: 0 var(--s3); }
+.files-list > .table-head, .files-minimum, .files-row.dense {
+  grid-template-columns: var(--file-tracks); padding: 0; gap: 0 var(--s3);
+}
+.files-list .files-row > .dropdown { justify-self: center; zoom: calc(1 / var(--file-scale)); }
+.files-select { cursor: pointer; position: relative; align-self: stretch; display: grid; place-items: center; }
+.files-select, .files-row > .dropdown { z-index: 2; }
+.files-list > .table-head { z-index: 3; }
 :where(:root:not([data-touch])) .files-row:hover, .files-row.selected { background: var(--hover); }
 .files-label { min-width: 0; display: flex; align-items: center; gap: var(--s2); }
-.files-icon { flex: none; display: grid; place-items: center; width: var(--files-thumb); height: var(--files-thumb); color: var(--quiet); }
+.files-icon { flex: none; display: grid; place-items: center; width: var(--files-thumb, var(--s8)); height: var(--files-thumb, var(--s8)); color: var(--quiet); }
 /* A folder's or a file's mark fills the picture's box, as a thumbnail does: the same size seen, not only the same room. */
-/* The drawings span 16.3 of their 20 units including the stroke. Scale the ink inside the reserved square. */
-.files-icon > svg { width: 100%; height: 100%; scale: 1.22; }
+.files-icon > svg { width: 100%; height: 100%; }
 .files-icon.folder { color: var(--accent); }
-.files-name { min-width: 0; font-weight: 400; font-size: inherit; }
-.files-name.btn { --w-text: 400; --btn-fs: var(--fs-item); display: block; min-height: 0; padding: 0; }
+.files-icon[data-kind="image"] { color: var(--file-image); }
+.files-icon[data-kind="video"] { color: var(--file-video); }
+.files-icon[data-kind="audio"] { color: var(--file-audio); }
+.files-icon[data-kind="archive"] { color: var(--file-archive); }
+.files-icon[data-kind="pdf"] { color: var(--file-pdf); }
+.files-icon[data-kind="document"] { color: var(--file-document); }
+.files-icon[data-kind="sheet"] { color: var(--file-sheet); }
+.files-icon[data-kind="slides"] { color: var(--file-slides); }
+.files-icon[data-kind="code"] { color: var(--file-code); }
+.files-icon[data-kind="installer"] { color: var(--file-installer); }
+.files-icon[data-kind="link"] { color: var(--file-link); }
 .files-beside, .files-meta { min-width: 0; color: var(--quiet); font-size: var(--fs-item-detail); }
 .files-foot, .files-search, .preview-top, .preview-nav {
   display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3);
@@ -93,23 +108,20 @@
 .thumb-sq { display: grid; place-items: center; width: var(--files-thumb); height: var(--files-thumb); flex: none; background: var(--line); border-radius: var(--r-control); overflow: hidden; }
 .thumb-sq img { width: 100%; height: 100%; object-fit: cover; }
 .files-surface :is(.files-search, .files-foot, .preview-pane)[hidden] { display: none; }
-.files-path .btn, .files-name, .files-beside, .files-delete-items li { white-space-collapse: preserve; }
-.files-minimum, .files-row.sel { grid-template-columns: var(--files-check-size) var(--columns) var(--h-compact); }
+.files-path .btn, .entry-open, .files-beside, .files-delete-items li { white-space-collapse: preserve; }
 .files-list:not([data-stacked]) .files-row > .files-meta { display: none; }
 .files-list[data-stacked] :is(.table-head, .cell) { display: none; }
 .files-check { inline-size: var(--files-check-size); block-size: var(--files-check-size); margin: 0; accent-color: var(--accent); }
 /* With a mouse the boxes come forward for the row under it and for a choice. */
-:where(:root:not([data-touch])) .files-row:not(:hover, :focus-within) > .files-check:not(:checked) { opacity: .35; }
+:where(:root:not([data-touch])) .files-row:not(:hover, :focus-within) .files-check:not(:checked) { opacity: .35; }
 /* Narrow: the name, then what is known about it on a second line. */
-[data-stacked] .files-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 var(--s2); line-height: var(--lh-tight); }
-[data-stacked] .files-row.dense { padding-block: var(--s1); }
+[data-stacked] .files-row { --file-tracks: var(--h-compact) minmax(0, 1fr) calc(var(--h-compact) / var(--file-scale)); line-height: var(--lh-tight); }
 /* The icon stands in the middle of both lines, as the box and the menu do. */
 [data-stacked] .files-label > :first-child { translate: 0 calc(var(--fs-item-detail) * var(--lh-tight) / 2); }
-[data-stacked] .files-row.sel { grid-template-columns: auto auto minmax(0, 1fr) auto; }
 [data-stacked] .files-label { grid-column: 1 / -2; }
 [data-stacked] .files-row.sel > .files-label { grid-column: 2 / -2; }
-[data-stacked] .files-row > .files-check { grid-area: 1 / 1 / 3 / 2; }
-[data-stacked] .files-row > .files-meta { grid-area: 2 / -4 / 3 / -2; padding-inline-start: calc(var(--files-thumb) + var(--s2)); overflow-wrap: anywhere; }
+[data-stacked] .files-row > .files-select { grid-area: 1 / 1 / 3 / 2; }
+[data-stacked] .files-row > .files-meta { grid-area: 2 / 2 / 3 / -2; padding-inline-start: calc(var(--files-thumb) + var(--s2)); overflow-wrap: anywhere; }
 [data-stacked] .files-row > .dropdown { grid-area: 1 / -2 / 3 / -1; }
 .files-selbar, .files-sel-actions, .files-picker-actions, .files-picker-new {
   display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2);
@@ -124,7 +136,7 @@
 .files-picker-actions { justify-content: space-between; }
 .files-picker-new .input, .editor-search .input { flex: 1; min-width: 0; }
 .folder-list { min-height: 3rem; max-height: min(35vh, 18rem); overflow: auto; margin-block: var(--s2); }
-.folder-choice { overflow-wrap: anywhere; }
+.folder-choice { position: relative; overflow-wrap: anywhere; }
 .files-picker-status, .folder-choice > span:last-child { font-size: var(--fs-caption); color: var(--quiet); }
 .files-delete-items { max-height: 10rem; overflow: auto; overflow-wrap: anywhere; }
 .files-surface.editing > :not(.editor) { display: none; }
@@ -156,25 +168,19 @@
   .preview { margin-top: var(--s2); max-width: 420px; }
 }
 .layer-body .files-surface { width: 100%; margin: 0; border-radius: 0; background: transparent; }
-.files-list > .table-head { grid-template-columns: var(--files-check-size) var(--columns) var(--h-compact); padding-inline: var(--s1); }
 .files-list > .table-head::before { content: ""; }
 .drives-table { position: absolute; inset: 0; overflow: auto; padding: 0 calc(var(--s5) - var(--terminal-card-gap) - 1px) var(--s4); --table-ground: var(--surface); }
 .terminal-tool[data-layout="portrait"] .drives-table { padding: 0 var(--page-gutter) var(--s3); --table-ground: var(--ground); }
 /* The drives stand in from their computer's heading, as an item does in the sidebar; the head's columns with them. */
 .drives-table { --drive-indent: calc(var(--s4) + var(--s2)); }
-.drives-table > .table-head { inset-block-start: 0; grid-template-columns: var(--columns); padding-inline: var(--drive-indent) var(--s2); }
-.drives > section + section { margin-block-start: var(--list-section); }
-.drives { padding-block-start: var(--list-group); }
-.drive-row { position: relative; display: grid; grid-template-columns: var(--columns); column-gap: var(--s3); align-items: center; min-height: var(--h-control); padding-inline: var(--drive-indent) var(--s2); border-radius: var(--r-control); font-size: var(--fs-small); }
+.drives-table > .table-head { inset-block-start: 0; margin-block-end: 0; }
+.drives-table > .table-head, .drive-row { grid-template-columns: var(--columns); column-gap: var(--s3); padding-inline: var(--drive-indent) var(--row-action-inset); }
+.drive-row { position: relative; display: grid; align-items: center; min-height: var(--h-control); border-radius: var(--r-control); font-size: var(--fs-small); }
 :where(:root:not([data-touch])) .drive-row:not(.drive-away):hover { background: var(--hover); }
 .drive-row .files-label > svg { flex: none; width: var(--s4); height: var(--s4); color: var(--accent); }
-.drive-name { min-width: 0; padding: 0; border: 0; overflow: hidden; background: none; color: var(--ink); font: inherit; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
-.drive-name::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-control); }
+.entry-open { min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: start; }
+.entry-open::after { content: ""; position: absolute; z-index: 1; inset: 0; border-radius: var(--r-control); }
 .drive-row > .files-meta { display: none; }
-/* A computer still coming says so across the whole row, whatever the columns are (narrow, its first is the mark's). */
-.drive-coming > * { grid-column: 1 / -1; }
-/* An away computer's row says what Files waits for; its state is at the end of its heading (view-frame.css). */
-.drives-away { color: var(--quiet); font-size: var(--fs-small); }
 .drive-used { display: flex; align-items: center; gap: var(--s3); }
 .drive-used > .g-track { flex: 1; }
 .drive-used > span:last-child { flex: none; width: 4ch; text-align: end; }
@@ -182,12 +188,17 @@
 .view-card > .files-surface { width: 100%; height: 100%; margin: 0; border-radius: 0; background: transparent; }
 @container drives (max-width: 560px) {
   .drives-table > .table-head, .drive-row > .cell:not([data-column="used"]) { display: none; }
-  .drive-row { grid-template-columns: calc(var(--s5) - 2px) minmax(0, 1fr); column-gap: calc(var(--s2) + var(--s1) / 2); row-gap: calc(var(--s1) + var(--s1) / 2); padding-block: var(--s2); }
+  .drive-row {
+    grid-template-rows: calc(var(--fs-body) * var(--lh-body)) var(--s1) calc(var(--fs-caption) * var(--lh-body));
+    grid-template-columns: calc(var(--s5) - 2px) minmax(0, 1fr); column-gap: calc(var(--s2) + var(--s1) / 2); row-gap: calc(var(--s1) + var(--s1) / 2); padding-block: var(--s2);
+  }
   .drive-row > .files-label { display: contents; }
   .drive-row > .files-label > svg { grid-area: 1 / 1 / 4 / 2; align-self: center; width: calc(var(--s4) + 2px); height: calc(var(--s4) + 2px); }
-  .drive-row .drive-name { grid-area: 1 / 2; font-size: var(--fs-body); }
+  .drive-row .entry-open { grid-area: 1 / 2; font-size: var(--fs-body); }
   .drive-row > [data-column="used"] { grid-area: 2 / 2; }
   .drive-row .drive-used > span:last-child { display: none; }
   .drive-row > .files-meta { display: block; grid-area: 3 / 2; color: var(--quiet); font-size: var(--fs-caption); }
 }
 .drives-table { container: drives / inline-size; }
+
+.terminal-tool[data-layout="portrait"] .drives-table > .table-head { margin-block-start: var(--title-gap); }

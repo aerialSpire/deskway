@@ -228,7 +228,7 @@ test('file names preserve spaces in breadcrumbs, rows, link targets and confirma
   const selectors = rules(read('web/static/styles/tools/files.css'))
     .filter(({ prop, value }) => prop === 'white-space-collapse' && value === 'preserve')
     .flatMap(({ selector }) => selector.split(',').map((part) => part.trim()));
-  for (const selector of ['.files-path .btn', '.files-name', '.files-beside', '.files-delete-items li']) {
+  for (const selector of ['.files-path .btn', '.entry-open', '.files-beside', '.files-delete-items li']) {
     assert.ok(selectors.includes(selector), selector);
   }
 });

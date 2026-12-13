@@ -5,10 +5,12 @@
 .view-single { position: absolute; inset: 0; display: flex; padding: var(--terminal-card-gap); }
 .view-single[hidden] { display: none; }
 .view-card { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: clip; --shell-card-base-fill: var(--level-card); }
-/* A set starts as far under the bar as My computers' count does (--title-top), whatever its first thing's own margin. */
-.view-set { position: absolute; inset: 0; overflow: auto; padding: var(--title-top) var(--s5) var(--s6); }
-.view-set > :first-child, .view-set > :first-child > :first-child { margin-block-start: 0; }
-.view-set > section + section { margin-block-start: var(--list-section); }
+.view-set { position: absolute; inset: 0; overflow: auto; padding: 0 var(--s5) var(--s6); }
+:is(.view-set, .terminal-portrait-scroll, .drives) { display: flow-root; }
+:is(.view-set, .terminal-portrait-scroll) > :first-child { margin-block-start: var(--title-gap); }
+:is(.screen-wall, .terminal-portrait-scroll) > section + section,
+:is(.drives, .ai-permissions) > section { margin-block-start: var(--list-group); }
+.ai-page > * + section { margin-block-start: var(--list-section); }
 .view-set > [data-off] { opacity: .6; }
 /* Carved in an installed window: its well is the theme's, the terminals' stays dark for their panes (tools/terminal/panes.css). */
 [data-window="caption"] .terminal-tool[data-layout="landscape"] .view-frame { background: var(--level-well); }
@@ -19,13 +21,13 @@
 /* Above the pane card's rule (tools/terminal/panes.css, loaded after the frames). */
 .terminal-tool[data-layout="portrait"] .view-single > .view-card { border: 0; border-radius: 0; box-shadow: none; --shell-card-base-fill: var(--ground); }
 /* Its cards end where the title area's icons do: the page's side margin. */
-.terminal-tool[data-layout="portrait"] .view-set { padding: var(--title-top) var(--page-gutter) var(--s3); }
+.terminal-tool[data-layout="portrait"] .view-set { padding: 0 var(--page-gutter) var(--s3); }
 /* A locked computer's password over what its tool shows. */
 .view-frame > .workspace-access { z-index: 5; background: var(--ground); }
 /* A desktop in the Desktop tool or in the layer: inside its place, never the whole window. */
 .layer-desktop { position: relative; }
 :is(.view-card, .layer-desktop) > .session { position: absolute; inset: 0; padding: 0; }
-.screens { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--s4); }
+.screens { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--list-group); }
 .screens .card-body { padding-block: var(--s2) var(--s3); }
 .screens .card-open { font-size: var(--fs-small); }
 .screen-size { color: var(--quiet); font-size: var(--fs-caption); }

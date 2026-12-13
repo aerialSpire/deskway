@@ -1,3 +1,4 @@
+import { toolButton } from '../../ui/tool-button.js';
 // The layer: what a link, a path, a file card or an AI row opens, over the tool in use, which stays as it is. One at a
 // time, and no way back through them: opening another replaces it. It shows a tool's own view on the computer's one
 // link, moved here while it is open, never a second connection. Its bar: the view's icon, name and place, Go to (that
@@ -10,7 +11,7 @@
 // get view, slot }. A view: { kind, icon, name, place, computer, content, goTo, closed?, holds?, escapes?, resized?, focus? }; opened, the
 // keyboard is in it: its own focus(), or the layer.
 import { h, svg } from '../../core/dom.js';
-import { iconButton, ICONS } from '../../ui/controls.js';
+import { ICONS } from '../../ui/controls.js';
 import { bindTexts, t } from '../../core/i18n.js';
 import { store } from '../../core/env.js';
 import { setText } from '../../ui/dom-update.js';
@@ -30,8 +31,8 @@ const KEEP_OPEN = '.shell-notes, .menu, .dialog, [popover], .tip-card, .text-tip
 export function workspaceLayer({ root, signal, changed }) {
   const icon = h('span', { class: 'layer-icon', 'aria-hidden': 'true' });
   const name = h('bdi', { class: 'layer-name' }), place = h('small', { class: 'layer-place' });
-  const goTo = iconButton(ICONS.goTo, { size: 'compact', class: 'layer-go', 'data-keyboard-focus': true, onclick: () => go() });
-  const close = iconButton(ICONS.close, { size: 'compact', 'data-keyboard-focus': true, onclick: () => shut() });
+  const goTo = toolButton({ icon: ICONS.goTo, class: 'layer-go', 'data-keyboard-focus': true, onclick: () => go() });
+  const close = toolButton({ icon: ICONS.close, 'data-keyboard-focus': true, onclick: () => shut() });
   const back = barBack(() => shut(), { class: 'title-back layer-back' });
   const title = h('span', { class: 'layer-title' }, name, place);
   // In portrait, where the link of the computer shown stands (the workspace places its connection button).

@@ -223,7 +223,9 @@
   --s4: 16px;
   --s5: 20px;
   --s6: 24px;
+  --row-action-inset: var(--s2);
   --list-heading: var(--s2);
+  --title-gap: var(--list-group);
   --list-group: var(--s3);
   --list-section: var(--s6);
   --s8: 32px;
@@ -252,7 +254,6 @@
   /* Shadow */
   --shadow-pop: 0 2px 4px rgba(22, 26, 30, .06), 0 24px 60px rgba(22, 26, 30, .18);
   --shadow-menu: var(--shadow-pop);
-  --shadow-selection: 0 0 0 100vmax var(--scrim);
   --shadow-float: 0 2px 10px rgba(0, 0, 0, .28);
   --shadow-terminal-pop: 0 0 0 1px rgba(255, 255, 255, .18), 0 3px 10px rgba(0, 0, 0, .32), 0 20px 48px rgba(0, 0, 0, .32);
   /* A selected tab stands above its strip: lit along its top edge, with a tight shadow and a soft one. */
@@ -380,3 +381,31 @@
   /* The same with a line under it, a stuck title's: shadows take no room, so the page never widens. */
   --shadow-ground-band-line: 0 0 0 100vmax var(--view-ground), 0 1px 0 100vmax var(--line);
   --shadow-line-below: 0 1px 0 var(--line); }
+
+:root {
+  --file-image: #146ba6;
+  --file-video: #8340ac;
+  --file-audio: #b62b71;
+  --file-archive: #966000;
+  --file-pdf: #c32a31;
+  --file-document: #2559ae;
+  --file-sheet: #13724c;
+  --file-slides: #b14310;
+  --file-code: #07717b;
+  --file-installer: #5d52b6;
+  --file-link: #175bcb;
+}
+
+:root[data-theme="dark"], [data-surface="dark"] {
+  --file-image: #72bef6;
+  --file-video: #d698fb;
+  --file-audio: #ff92cb;
+  --file-archive: #ffc365;
+  --file-pdf: #ff8a87;
+  --file-document: #8ab5ff;
+  --file-sheet: #73dbaa;
+  --file-slides: #ffa47b;
+  --file-code: #5ddae2;
+  --file-installer: #aaa4ff;
+  --file-link: #90caff;
+}

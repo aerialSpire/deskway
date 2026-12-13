@@ -1,7 +1,8 @@
 import { fileErrorText } from '../../models/file-error.js';
 // A paged directory in the data-only session.
+import { copyToClipboard } from '../../ui/clipboard.js';
 import { h, openFilePicker } from '../../core/dom.js';
-import { iconButton, ICONS, emptyState, notice } from '../../ui/controls.js';
+import { entryIcon, entryOpen, ICONS, emptyState, notice } from '../../ui/controls.js';
 import { formDialog } from '../../ui/page-dialogs.js';
 import { shownError } from '../../ui/dialogs.js';
 import { store } from '../../core/env.js';
@@ -21,7 +22,7 @@ import { FileActions } from './file-actions.js';
 import { FileEditor } from './file-editor.js';
 import { sendToComputer } from './file-relay.js';
 import { carriesFiles, dropped, droppedTree, folderTargets, pickedTree } from '../../session/folder-upload.js';
-import { entryIcon, fileButton, readPlaces } from '../../ui/folder-picker.js';
+import { fileButton, readPlaces } from '../../ui/folder-picker.js';
 import { rememberFolder } from '../../models/recent-folders.js';
 import { placeName } from './places.js';
 import { toast } from '../../ui/toast.js';
@@ -41,10 +42,16 @@ function savedSort(fallback = { by: 'name', direction: 'asc' }) {
 
 export class FilesView {
   // `showDesktop` shows the computer's desktop once a file was opened there. `terminals`: { openIn(path) } starts a
-  // terminal in a folder, insert() → { label, run(path) } or nothing, for the terminal a path can go into.
+  // terminal in a folder.
   constructor({ device, transfers, connected, hasCap, onControls = () => {}, onPath = () => {}, showDesktop, terminals }) {
     Object.assign(this, { device, transfers, connected, hasCap, onControls, onPath, showDesktop, terminals });
     this.selected = new Map();
+    this.history = [];
+    this.back = toolButton({ icon: ICONS.titleBack, label: 'nav.back', class: 'files-back', disabled: true,
+      onclick: () => {
+        const previous = this.history.at(-1);
+        if (previous) this.open(previous.path, { previous });
+      } });
     this.actions = new FileActions(this);
     this.editor = new FileEditor(this);
     this.selection = h('div', { class: 'files-selbar', hidden: true });
@@ -67,7 +74,7 @@ export class FilesView {
       this.picker.value = '';
     } });
     this.refresh = toolButton({ icon: ICONS.refresh, label: 'files.refresh', onclick: () => this.open(this.path) });
-    const actions = iconButton(ICONS.more);
+    const actions = toolButton({ icon: ICONS.more, label: 'files.actions' });
     this.menu = toolbarMenu('files:bar', actions, (item, heading) => [
       item(t('files.home'), () => this.open()),
       this.listed && !this.roots && item(t('files.mkdir'), () => this.enqueue(() => this.nameDialog(this.path))),
@@ -98,9 +105,9 @@ export class FilesView {
       item(size + '%', () => {
         scale = size;
         zoom.textContent = size + '%';
-        this.list.style.zoom = size + '%';
+        this.list.style.setProperty('--file-scale', size / 100);
       }, { checked: size === scale })));
-    this.bar = h('div', { class: 'files-bar' }, this.breadcrumbs, this.refresh, sizes.el, this.menu.el);
+    this.bar = h('div', { class: 'files-bar' }, this.back, this.breadcrumbs, this.refresh, sizes.el, this.menu.el);
     this.el = h('section', { class: 'files-surface', hidden: true },
       this.bar, this.picker, this.selection, this.notice, this.list);
     this.columns = tableColumns({ key: 'deskway.files.columns', table: this.list, columns: this.columnsOf(device), sort: () => this.sort,
@@ -111,17 +118,22 @@ export class FilesView {
     this.size = new ResizeObserver(() => {
       this.el.toggleAttribute('data-narrow', this.el.clientWidth < NARROW);
       this.list.toggleAttribute('data-stacked', this.rows.clientWidth < minimum.offsetWidth);
+      // Follow the grid edge even when a native scrollbar takes space at the end of the list.
+      if (this.rows.offsetWidth) {
+        const inset = this.list.getBoundingClientRect().right - this.rows.getBoundingClientRect().right;
+        this.bar.style.setProperty('--files-end', Math.round(inset) + 'px');
+      }
     });
     for (const target of [this.el, this.rows, minimum]) this.size.observe(target);
     this.observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) this.next();
     }, { root: this.list, rootMargin: '120px' });
     this.list.addEventListener('scroll', () => this.entryMenu?.close(), { passive: true });
+    this.el.addEventListener('keydown', event => this.selectionKey(event));
     this.installManagerControls();
     this.relabel = () => {
       this.el.ariaLabel = t('files.label');
       this.breadcrumbs.ariaLabel = t('files.path');
-      actions.ariaLabel = t('files.actions');
       zoom.ariaLabel = t('files.zoom');
       this.placesMenu.el.querySelector('button').textContent = t('files.places');
       this.searchInput.ariaLabel = t('files.search');
@@ -461,6 +473,7 @@ export class FilesView {
   update() {
     const ready = this.ready;
     this.upload.disabled = !this.canUpload || !this.hasCap(CAPS.WORKSPACE);
+    this.back.disabled = !ready || !this.history.length || !!this.queue;
     this.refresh.disabled = !ready;
     this.searchButton.disabled = !ready || !this.dir;
     this.placesMenu.el.querySelector('button').disabled = !ready;
@@ -526,8 +539,21 @@ export class FilesView {
 
   open(path, options) {
     this.cancelSearch();
-    const request = this.enqueue(() => {
-      if (!options?.signal?.aborted) return this.loadFolder(path, options);
+    const request = this.enqueue(async () => {
+      if (options?.signal?.aborted) return;
+      const from = this.listed && !options?.restore && {
+        path: this.path, top: this.list.scrollTop, count: this.rows.childElementCount,
+        names: new Set(this.selectedRows().map(row => row.entry.name)),
+      };
+      await this.loadFolder(path, options);
+      if (!this.listed) return;
+      const previous = options?.previous;
+      if (previous) {
+        this.history.pop();
+        while (this.cursor && this.rows.childElementCount < previous.count) await this.load(this.cursor);
+        this.replaceSelection(this.entries().filter(box => previous.names.has(box.managed.entry.name)));
+        this.list.scrollTop = previous.top;
+      } else if (from && JSON.stringify(from.path) !== JSON.stringify(this.path)) this.history.push(from);
     });
     this.pendingFolderOpen = request;
     return request.finally(() => {
@@ -623,7 +649,7 @@ export class FilesView {
     const preview = managed?.preview && this.workspace;
     if (managed && dir) managed.ref = { dir, entry: entry.name, stamp: managed.stamp };
     const open = () => this.open([...path, entry.name]);
-    const button = iconButton(ICONS.more);
+    const button = toolButton({ icon: ICONS.more, class: 'entry-menu' });
     const menu = dropdown(Symbol(), button, (item) => {
       this.entryMenu = menu;
       const ref = managed?.ref;
@@ -637,10 +663,7 @@ export class FilesView {
         downloadable && item(t('files.download'), () => this.actions.download([managed])),
         this.openable(managed) && item(t('files.openDefault'), () => this.openDefault(ref)),
         ref && entry.kind === 'folder' && this.terminals && item(t('files.terminalHere'), () => this.withPath(dir ?? this.dir, entry.name, this.terminals.openIn)),
-        ...(() => {
-          const insert = ref && valid && this.terminals?.insert();
-          return insert ? [item(insert.label, () => this.withPath(dir ?? this.dir, entry.name, insert.run))] : [];
-        })(),
+        ref && item(t('files.copyPath'), () => this.withPath(ref.dir, entry.name, copyToClipboard)),
         actions.includes('rename') && item(t('common.rename'), () => this.nameDialog(path, entry, ref)),
         ref && valid && item(t('files.moveTo'), () => this.actions.pick('move', [managed])),
         ref && valid && item(t('files.copyTo'), () => this.actions.pick('copy', [managed])),
@@ -650,26 +673,23 @@ export class FilesView {
         ref && actions.includes('delete') && item(t('files.delete'), () => this.actions.remove([managed]), { danger: true }),
       ];
     });
-    const nameText = h('bdi', {}, name);
-    const label = actions.includes('open') || preview
-      ? h('button', { class: 'btn text files-name', type: 'button', title: name, onclick: preview ? () => this.preview.show(managed) : open }, nameText)
-      : h('span', { class: 'files-name', title: name }, nameText);
+    const activate = preview ? () => this.preview.show(managed) : actions.includes('open') ? open
+      : this.openable(managed) ? () => this.openDefault(managed.ref) : null;
+    const label = entryOpen(name, event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey) this.toggle(checkbox, event.shiftKey);
+      else activate?.();
+    });
     // Beside the name: where a link leads, or where a search found it.
     const beside = search ? crumbs(path).map(({ label }) => label).join(' › ') : entry.target === undefined ? '' : `→ ${displayName(entry.target)}`;
     const drive = this.roots && !search;
     const checkbox = managed && h('input', { class: 'files-check', type: 'checkbox',
-      disabled: !managed.ref,
-      onchange: () => {
-        if (checkbox.checked) this.selected.set(managed.ref.stamp, { row: managed, checkbox });
-        else this.selected.delete(managed.ref.stamp);
-        row.classList.toggle('selected', checkbox.checked);
-        this.renderSelection();
-      } });
+      disabled: !managed.ref, onclick: event => this.toggle(checkbox, event.shiftKey) });
+    if (checkbox) checkbox.managed = managed;
     const modified = cell('modified'), created = cell('created'), type = cell('type');
     const size = cell('size', '', { numeric: true }), attributes = cell('attributes'), meta = h('div', { class: 'files-meta' });
     const row = h('div', { class: managed ? 'list-row dense files-row sel' : 'list-row dense files-row', role: 'listitem', 'data-cells': '' },
-      checkbox,
-      h('div', { class: 'files-label', 'data-column': 'name' }, this.preview.marker(managed) || entryIcon(entry.kind), label,
+      checkbox && h('label', { class: 'files-select' }, checkbox),
+      h('div', { class: 'files-label', 'data-column': 'name' }, this.preview.marker(managed, entryIcon(entry.kind, name)), label,
         beside ? h('span', { class: 'files-beside', title: beside }, h('bdi', {}, beside)) : null),
       modified, created, type, size, attributes,
       cell('mode', entry.mode === undefined ? '' : permissions(entry)), cell('owner', entry.owner === undefined ? '' : safeText(entry.owner)),
@@ -688,15 +708,57 @@ export class FilesView {
     return row;
   }
 
-  selectedRows() { return Array.from(this.selected.values(), ({ row }) => row); }
+  selectedRows() { return [...this.selected.values()]; }
+
+  entries() { return [...this.rows.querySelectorAll('.files-check:enabled')]; }
+
+  select(box, checked) {
+    box.checked = checked;
+    box.closest('.files-row')?.classList.toggle('selected', checked);
+    if (checked) this.selected.set(box, box.managed);
+    else this.selected.delete(box);
+  }
+
+  replaceSelection(boxes) {
+    for (const box of this.selected.keys()) this.select(box, false);
+    for (const box of boxes) this.select(box, true);
+    this.renderSelection();
+  }
+
+  toggle(box, range) {
+    if (!box || box.disabled) return;
+    if (range && this.anchor && this.rows.contains(this.anchor)) {
+      const boxes = this.entries(), a = boxes.indexOf(this.anchor), b = boxes.indexOf(box);
+      this.replaceSelection(boxes.slice(Math.min(a, b), Math.max(a, b) + 1));
+    } else {
+      this.anchor = box;
+      this.select(box, !this.selected.has(box));
+      this.renderSelection();
+    }
+  }
+
+  selectionKey(event) {
+    if (event.target.closest('.menu, textarea, input:not(.files-check), [contenteditable]')) return;
+    const { key, target } = event;
+    if ((event.ctrlKey || event.metaKey) && key.toLowerCase() === 'a') this.replaceSelection(this.entries());
+    else if (key === 'Escape' && this.selected.size) this.clearSelection();
+    else if (event.shiftKey && ['ArrowUp', 'ArrowDown'].includes(key)) {
+      const box = target.closest('.files-row')?.querySelector('.files-check:enabled');
+      if (!box) return;
+      const boxes = this.entries();
+      const next = boxes[boxes.indexOf(box) + (key === 'ArrowDown' ? 1 : -1)];
+      if (!next) return;
+      this.anchor ??= box;
+      this.toggle(next, true);
+      next.closest('.files-row').querySelector('.entry-open').focus();
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
 
   clearSelection() {
-    for (const { checkbox } of this.selected.values()) {
-      checkbox.checked = false;
-      checkbox.parentElement?.classList.remove('selected');
-    }
-    this.selected.clear();
-    this.renderSelection();
+    this.anchor = null;
+    this.replaceSelection([]);
   }
 
   transferable(rows) {

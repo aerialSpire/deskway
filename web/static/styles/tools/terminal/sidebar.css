@@ -72,7 +72,7 @@
   --sidebar-toggle-size: 28px;
   --sidebar-list-inset: calc(var(--s2) - 1px);
   --sidebar-item-inset: calc(var(--terminal-item-inset) - 1px);
-  --sidebar-action-inset: calc(var(--sidebar-item-inset) + var(--s1) / 2 + 1px);
+  --sidebar-action-inset: var(--row-action-inset);
   --group-fold: .22s cubic-bezier(.2, .7, .25, 1);
   --sidebar-focus: color-mix(in srgb, var(--accent) 90%, var(--ink));
   position: relative; display: flex; flex-direction: column; flex: none; min-width: 0;

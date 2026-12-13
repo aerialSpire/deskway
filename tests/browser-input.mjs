@@ -28,9 +28,9 @@ export function keyboardOf(p) {
 }
 
 // Real pointer input through DevTools, at points [x, y] in the page.
-export function pointer(page, type, [x, y], clickCount = 1, button = 'left', pointerType = 'mouse') {
+export function pointer(page, type, [x, y], clickCount = 1, button = 'left', pointerType = 'mouse', modifiers = 0) {
   const buttons = type === 'mouseReleased' ? 0 : { left: 1, right: 2, middle: 4, none: 0 }[button];
-  return page.send('Input.dispatchMouseEvent', { type, x, y, button, buttons, clickCount, pointerType });
+  return page.send('Input.dispatchMouseEvent', { type, x, y, button, buttons, clickCount, pointerType, modifiers });
 }
 
 export const wheel = (page, [x, y], deltaY, deltaX = 0) =>

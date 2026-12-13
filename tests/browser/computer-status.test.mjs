@@ -36,7 +36,7 @@ for (const place of ['Home', 'detail', 'terminal', 'desktop', 'files', 'ai']) {
     if (place === 'detail') await press('.card-open');
     if (!home) await page.eval(`import('/js/frames/workspace/open.js').then(m => m.openWorkspace({ type: 'tool', tool: '${place}' }))`);
     await page.until(visible(selector), mode + ' ' + place, 3000);
-    if (place === 'terminal') await press(phone ? '.workspace-heading .heading-end .dropdown > button' : '.side-filter-button');
+    if (place === 'terminal') await press(phone ? '.workspace-heading .computer-filter' : '#group-sidebar .computer-filter');
     const failures = await page.eval(`(async () => {
       const { t, agoText } = await import('/js/core/i18n.js');
       const failures = [];
@@ -87,7 +87,7 @@ test('a reading during a press preserves the control and the computer heading', 
       ['terminal', phone ? '.terminal-portrait-computer > .computer-row' : '.side-row[data-computer=first]', '.lat'],
       ['desktop', '.screen-wall [data-computer=first]', '.card-open'],
       ['ai', '.ai-control[data-computer=first]', '.switch'],
-      ['files', '.drives [data-computer=first]', '.drive-name'],
+      ['files', '.drives [data-computer=first]', '.drive-row .entry-open'],
     ]) {
       await page.eval(`import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'tool', tool: '${tool}' }))`);
       if (phone && tool === 'desktop') {
@@ -164,8 +164,8 @@ for (const filter of [true, false]) test('a signal press survives a reading in t
       link.readStatus = () => link.status;
       link.setStatus({ state: 'ready', rtt: 12, bars: 4 });
     })`);
-    if (filter) await clickSteady(page, phone ? "document.querySelector('.workspace-heading .heading-end .dropdown > button')"
-      : "document.querySelector('.side-filter-button')", phone ? tap : click);
+    if (filter) await clickSteady(page, phone ? "document.querySelector('.workspace-heading .computer-filter')"
+      : "document.querySelector('#group-sidebar .computer-filter')", phone ? tap : click);
     const root = filter ? '.menu:popover-open' : '.side-row[data-computer=first]';
     await page.eval(`window.signal = document.querySelector('${root} .lat'); signal.focus()`);
     if (filter) {
@@ -272,7 +272,7 @@ for (const stale of [true, false]) test('the filter shows the ' + (stale ? 'stal
     await loadTerminalTool('en', { portrait: phone });
     const press = controlsOf(page, phone);
     await page.eval("import('/js/ui/tip.js').then(m => m.installClipTips('.tip-text'))");
-    await press(phone ? '.workspace-heading .heading-end .dropdown > button' : '.side-filter-button');
+    await press(phone ? '.workspace-heading .computer-filter' : '#group-sidebar .computer-filter');
     await page.eval(`import('/js/session/computers.js').then(({ pageComputers }) => {
       const link = pageComputers.link('first');
       link.readStatus = () => link.status;

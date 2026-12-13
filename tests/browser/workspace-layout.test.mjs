@@ -78,7 +78,7 @@ test('headings sit closer to their lists than groups and computers do', async t 
     await terminal();
     await capture(page, phone ? 'fold-phone' : 'fold-wide');
     await open('files');
-    await page.until(visible('.drive-name'), 'drives');
+    await page.until(visible('.drive-row .entry-open'), 'drives');
     await check('drives', '.drives .drive-row + .drive-row', '.drives .computer-row + .drive-row', '.drives > section + section');
     await page.eval(`import('/js/frames/app/state.js').then(({ state, setDevices }) => {
       const displays = Array.from({ length: 5 }, (_, x) => ({ id: String(x), w: 800, h: 600, x, y: 0 }));
@@ -216,7 +216,7 @@ for (const [tool, list] of [['terminal', '.terminal-portrait-computer'], ['files
   test(tool + ' filter toggles several computers without closing', { timeout: 180000 }, t =>
     workspaceModes(t, async ({ page, mode, phone, press }) => {
       await page.eval(`import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'tool', tool: '${tool}' }))`);
-      const trigger = phone ? '.workspace-heading .heading-end .dropdown > button' : '.side-filter-button';
+      const trigger = phone ? '.workspace-heading .computer-filter' : '#group-sidebar .computer-filter';
       const menu = '.menu:popover-open';
       const all = menu + ' > [role=menuitemcheckbox]';
       const choice = n => menu + ' > :nth-child(' + n + ' of .menu-choice) > [role=menuitemcheckbox]';
@@ -234,24 +234,21 @@ for (const [tool, list] of [['terminal', '.terminal-portrait-computer'], ['files
         assert.deepEqual(await page.eval(`[...document.querySelectorAll('${menu} .menu-choice')].map(row => {
           const button = row.querySelector('[role=menuitemcheckbox]');
           return [button.ariaChecked, !!button.querySelector('.menu-item-icon svg'), !!row.querySelector('.menu-hint > *')];
-        })`), initial.map(name => [String(expected.includes(name)), true, true]));
+        })`), initial.map(name => [String(!complete && expected.includes(name)), true, true]));
         assert.equal(await page.eval(`document.querySelector('${all}').ariaChecked`), String(complete));
         assert.equal(await page.eval(`document.querySelector('${trigger}').hasAttribute('data-filtered')`), !complete);
-        if (!complete) assert.ok(await page.eval(`(() => {
+        const [name, count, offset] = await page.eval(`(() => {
           const button = document.querySelector('${trigger}');
-          const accent = document.createElement('span');
-          accent.style.color = 'var(--accent)';
-          button.append(accent);
-          const matches = getComputedStyle(button.querySelector('svg')).color === getComputedStyle(accent).color;
-          accent.remove();
-          return matches;
-        })()`), mode + ' filtered icon uses accent');
+          const y = el => { const r = el.getBoundingClientRect(); return r.y + r.height / 2; };
+          return [button.querySelector('.side-name').textContent, button.querySelector('.filter-count').textContent,
+            Math.max(...[...button.children].filter(el => !el.hidden).map(el => Math.abs(y(el) - y(button))))];
+        })()`);
+        if (!complete) assert.deepEqual([name, count], [expected.join(', '), String(expected.length)]);
+        assert.ok(offset <= .5, mode + ' centred');
       }
       await check(initial);
-      await press(all);
-      await check([]);
-      if (!phone && tool === 'terminal') assert.ok(!await page.eval(visible('.pane, .tab')));
       await press(choice(1));
+      await check([initial[0]]);
       await press(choice(3));
       await check([initial[0], initial[2]]);
       await capture(page, 'filter-' + tool + '-' + mode);
@@ -261,5 +258,65 @@ for (const [tool, list] of [['terminal', '.terminal-portrait-computer'], ['files
       await check(initial);
       await press(trigger);
       if (!phone && tool === 'terminal') await page.until(visible('.pane.focused .xterm'), 'terminal restored');
-    }));
+    }, { languages: ['en', 'zh-Hans', 'zh-Hant'] }));
 }
+
+test('computer groups and tool action rows share their geometry', { timeout: 240000 }, t =>
+  workspaceModes(t, async ({ page, phone, mode }) => {
+    const open = async (tool, computer) => {
+      await page.eval(`import('/js/frames/workspace/page.js').then(m => m.openWorkspace(${lit({ type: computer ? 'open' : 'tool', tool, computer })}))`);
+      await settle(page);
+    };
+    const actions = async (name, selector) => {
+      const boxes = await page.eval(`[...document.querySelectorAll('${selector}')].filter(b => b.offsetWidth).map(b => {
+        const r = b.getBoundingClientRect(), icon = b.querySelector('svg:not([hidden])')?.getBoundingClientRect();
+        // A narrow Files view gives Back and the breadcrumbs their own line above the actions.
+        const line = b.matches('[data-narrow] > .files-bar > .files-back')
+          ? b.nextElementSibling : b.closest('.files-bar')?.querySelector('.files-menu button')
+            ?? [...document.querySelectorAll('${selector}')].find(el => el.offsetWidth);
+        const ref = line.getBoundingClientRect();
+        return [r.width, r.height, icon?.width, icon?.height, r.y + r.height / 2 - ref.y - ref.height / 2];
+      })`);
+      assert.ok(boxes.length && boxes.every(box => box.every((v, i) => Math.abs(v - (i === 4 ? 0 : boxes[0][i])) <= .5)),
+        mode + name + JSON.stringify(boxes));
+      await capture(page, 'tools-' + name + '-' + mode);
+    };
+    for (const [tool, selector] of [['terminal', '.terminal-portrait-computer'], ['desktop', '.screen-wall > section'],
+      ['files', '.drives > section'], ['ai', '.ai-control']]) {
+      await open(tool);
+      if (!phone && tool === 'terminal') await actions('terminal', '.pane.focused [data-pane-action]');
+      for (const group of [...(phone ? [] : ['#group-sidebar-list > .side-row[data-computer]']),
+        ...(phone || tool !== 'terminal' ? [selector] : [])]) {
+        await page.until(visible(group), group);
+        const gaps = await page.eval(`(() => {
+          const rect = el => el.getBoundingClientRect();
+          return [...document.querySelectorAll('${group}')].map(el => {
+            const prev = el.previousElementSibling;
+            const heading = el.matches('.side-row') ? el : el.querySelector('.computer-row');
+            const content = heading.nextElementSibling;
+            return [rect(el).top - (prev ? rect(prev).bottom : rect(el.parentElement).top),
+              content && !content.matches('[data-computer]') ? rect(content).top - rect(heading).bottom : null];
+          });
+        })()`);
+        assert.ok(gaps.length >= 2 && gaps.every(([before, inside]) => Math.abs(before - 12) <= .5 &&
+          (inside === null || Math.abs(inside - 8) <= .5)), mode + tool + group + JSON.stringify(gaps));
+      }
+      if (tool === 'files') {
+        await page.until(visible('.drive-row .entry-open'), 'ready drive');
+        assert.ok(await page.eval(`[...document.querySelectorAll('.drive-away')].every(r =>
+          !r.innerText && r.offsetHeight === document.querySelector('.drive-row:not(.drive-away)').offsetHeight)`), mode);
+      }
+      await capture(page, 'groups-' + tool + '-' + mode);
+    }
+    await open('desktop', 'first');
+    await page.until(visible('.desktop-surface'), 'desktop');
+    await settle(page);
+    await actions('desktop', phone ? '.desktop-strip .tool' : '.tool-actions .tool, .tool-more');
+    await open('terminal');
+    await page.until(visible(phone ? '.terminal-portrait-row' : '.pane.focused'), 'terminal');
+    const layer = mode.endsWith('dark');
+    const root = await openFolder(page, layer, phone);
+    await settle(page);
+    if (layer) await actions('layer', root + ' .layer-bar .tool');
+    await actions('files', root + ' .files-bar .tool');
+  }));

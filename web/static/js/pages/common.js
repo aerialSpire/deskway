@@ -88,7 +88,8 @@ export function pageHead(title, { redraw = render, sub = null, back: parent, bes
   framePage({ redraw });
   const back = parent === true ? ['list'] : parent;
   const heading = title == null ? null : pageHeading(title, { onBack: back ? () => backTo(...back) : null, beside, end });
-  return [heading, sub].filter(Boolean);
+  if (sub) heading.append(sub);
+  return heading ? [heading] : [];
 }
 
 export function redrawSinglePage(name, title, redraw, drawBody, { fallbackFocus } = {}) {

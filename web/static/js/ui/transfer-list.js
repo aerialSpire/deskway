@@ -1,6 +1,6 @@
 import { dialog } from './page-dialogs.js';
 import { h, keepEvents, svg } from '../core/dom.js';
-import { ICONS } from './controls.js';
+import { entryIcon, ICONS } from './controls.js';
 import { dateText, fmtSize, numberText, t, timeText } from '../core/i18n.js';
 import { HAS_TOUCH } from '../core/env.js';
 import { chooseDownload, DOWNLOAD_LIMIT } from '../session/download-file.js';
@@ -69,7 +69,7 @@ export class TransferList {
     }
     for (const job of visible) {
       if (!this.rows.has(job)) this.rows.set(job, new Progress(this.items));
-      this.rows.get(job).draw(this.card(job));
+      this.rows.get(job).draw({ thumbnail: job.operation ? null : entryIcon('file', job.request.name), ...this.card(job) });
     }
   }
 

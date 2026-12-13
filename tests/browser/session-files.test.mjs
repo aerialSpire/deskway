@@ -168,7 +168,7 @@ test('file controls keep focus through the folder picker, uploads, and Extract',
   const { page, load } = await launch(t);
   await load();
   await page.eval('fixture.showFiles()');
-  await page.until("!!document.querySelector('.files-row .more')", 'file listing');
+  await page.until("!!document.querySelector('.files-row .entry-menu')", 'file listing');
   const pressAt = controlsOf(page);
   const pressText = (selector, label) => clickSteady(page,
     `[...document.querySelectorAll(${lit(selector)})].find((el) => el.textContent === ${q(label)})`);
@@ -182,7 +182,7 @@ test('file controls keep focus through the folder picker, uploads, and Extract',
   await pressTool('files.search');
   await assertTypingFocus(page, activeSearch);
 
-  await pressAt('.files-row .more');
+  await pressAt('.files-row .entry-menu');
   await rowMenu('files.copyTo');
   await assertTypingFocus(page, dialog);
   await page.until("!document.querySelector('.files-picker-actions button').disabled", 'folder picker is ready');
@@ -210,7 +210,7 @@ test('file controls keep focus through the folder picker, uploads, and Extract',
   }
   assert.deepEqual(await page.eval('uploads'), [false, true]);
 
-  await pressAt('.files-row .more');
+  await pressAt('.files-row .entry-menu');
   await rowMenu('files.extract');
   await page.until(`!!document.querySelector(${lit(dialog + ' input:not([type])')})`, 'Extract dialog');
   await assertTypingFocus(page, dialog + ' input:not([type])');

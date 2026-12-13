@@ -2,7 +2,7 @@
 // another window, taken, ended). The desktop tool has one place and the layer may have another; a computer's desktop is
 // live in one of them at a time.
 //
-// Public surface: desktopPlace({ source, root, slot, changed, linkProblem, layered, shot, end }) → { show(computer), hide(),
+// Public surface: desktopPlace({ source, root, slot, changed, linkProblem, layered, end }) → { show(computer), hide(),
 // refresh(), drop(), destroy(), get computer, get remote, problem(), blocked(computer) }.
 import { toast } from '../../ui/toast.js';
 import { t } from '../../core/i18n.js';
@@ -17,9 +17,8 @@ const device = (id) => state.devices.find((d) => d.id === id);
 // The computer's desktop is in a window of its own: this place stands in for it.
 const elsewhere = (id) => canOpenWindows() && windowOpen(id);
 
-// `shot(computer)` → { label, run } or nothing: the bar's screenshot for the terminal in sight there.
 // `dropFiles(computer, dropped)`: files dropped on its picture. `end()`: the bar's Disconnect, what its owner goes back to.
-export function desktopPlace({ source, root, slot, changed, linkProblem, layered = false, shot, end, dropFiles }) {
+export function desktopPlace({ source, root, slot, changed, linkProblem, layered = false, end, dropFiles }) {
   let computer, remote, said, asked, blocked, visible = false;
   const notice = toolNotice(slot);
   const unwatch = onWindows(() => { if (visible) refresh(); changed(); });
@@ -72,7 +71,7 @@ export function desktopPlace({ source, root, slot, changed, linkProblem, layered
     if (!trouble && link && !remote) {
       remote = new RemoteDesktop({ link, root, area: slot, use: (id) => source.use(id), changed, layered,
         moveOut: canOpenWindows() && !layered ? moveOut : undefined,
-        shot: shot && (() => shot(computer)), end,
+        end,
         dropFiles: dropFiles && ((files) => dropFiles(computer, files)),
         notice: (next) => { said = next ?? undefined; refresh(); changed(); } });
       remote.show();
