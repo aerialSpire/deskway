@@ -4,7 +4,7 @@
 // press on a computer) are the app's own, never the browser's.
 //
 // Focus is drawn as native apps draw it: only after the keyboard moved it. A navigation key marks
-// the page (html[data-keys]); any pointer press clears the mark. design.css draws each control's
+// the page (html[data-keys]); any pointer press clears the mark. styles/components/button.css draws each control's
 // focus under that mark, so a click or a tap never leaves a ring behind.
 //
 // Hover is drawn only while a mouse, trackpad or pen is in use: a finger marks the page
@@ -12,7 +12,10 @@
 // a control lit. Decided by the input, not by the machine: a laptop with a touch screen still
 // reports no hover to CSS media queries while its trackpad hovers.
 //
-// One place for the whole page, with design.css (`user-select`, `-webkit-touch-callout`, focus, hover):
+// Two fingers never zoom the page (styles/base.css `touch-action`; Safari also needs its gesture events held): pictures
+// that zoom do it themselves.
+//
+// One place for the whole page, with styles/base.css (`user-select`, `-webkit-touch-callout`, focus, hover):
 // components do not repeat it.
 //
 // Public surface: installAppFeel().
@@ -34,6 +37,7 @@ export function installAppFeel() {
   for (const kind of ['selectstart', 'dragstart', 'contextmenu']) {
     document.addEventListener(kind, (e) => { if (!selectable(e.target)) e.preventDefault(); }, true);
   }
+  document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
   const root = document.documentElement;
   document.addEventListener('keydown', (e) => { if (NAVIGATION_KEYS.has(e.key)) root.dataset.keys = ''; }, true);
   document.addEventListener('pointerdown', () => { delete root.dataset.keys; }, true);

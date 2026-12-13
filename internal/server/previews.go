@@ -81,7 +81,7 @@ func (s *Server) onVitals(host *conn, m proto.Msg) {
 		return
 	}
 	host.vitalsRequested = false
-	host.vitals = &proto.Vitals{CPU: *m.CPU, Memory: *m.Memory, Disks: *m.Disks, RTT: m.RTT}
+	host.vitals = &proto.Vitals{CPU: *m.CPU, Memory: *m.Memory, Disks: *m.Disks}
 	s.mu.Unlock()
 	s.broadcastDevicesTo(func(c *conn) bool {
 		return c.watching && s.store.CanAccess(c.user, host.deviceID)

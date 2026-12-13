@@ -1,8 +1,8 @@
 // Zooming a pane: the tab's focused pane fills its area while the split layout is kept. The panes it
 // hides wait in a small dock that can be dragged aside, opened as a preview, or restored.
-import { h, svg } from '../../../dom.js';
+import { h, svg } from '../../../core/dom.js';
 import { ICONS } from '../../controls.js';
-import { reducedMotion } from '../../../env.js';
+import { reducedMotion } from '../../../core/env.js';
 import { draggable } from '../../floating.js';
 import { terminalIconStack } from './card.js';
 import { isSplit, leaves } from './layout.js';

@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyLayout, leaves, paneDivider, paneInDirection, reduceLayout } from '../../web/static/js/ui/terminal/shell/layout.js';
+import { dividerPath, emptyLayout, filteredLayout, leaves, paneDivider, paneInDirection, reduceLayout } from '../../web/static/js/ui/terminal/shell/layout.js';
 import { chord, defaults, preferences, savedPreferences, shellSelection, shortcutFor } from '../../web/static/js/ui/terminal/shell/settings.js';
 import { toggleFold } from '../../web/static/js/ui/terminal/terminal-groups.js';
-import { firstLayout, sidebarScope, terminalTargets } from '../../web/static/js/terminals/layout.js';
-import { groupId } from '../../web/static/js/terminals/terminal-ids.js';
+import { firstLayout, sidebarScope, terminalTargets } from '../../web/static/js/tools/terminal/layout.js';
+import { groupId } from '../../web/static/js/models/terminal-ids.js';
 
 test('external shells append without focus and busy panes return after their tab closes', () => {
   const ordered = reduceLayout(emptyLayout(), { type: 'reconcile', rows: [{ id: 'zeta' }, { id: 'alpha' }, { id: 'beta' }] });
@@ -205,7 +205,7 @@ test('the controller starts with the most recently used free terminal and does n
 
 test('new terminals can target ready computers in scope or the computer named by an action', () => {
   const computers = ['a', 'b', 'off', 'locked', 'loading'].map((id, i) => ({
-    id, state: { state: ['ready', 'ready', 'offline', 'locked', 'connecting'][i] },
+    id, status: { state: ['ready', 'ready', 'offline', 'locked', 'connecting'][i] },
   }));
   const pane = { computer: 'a' };
   const group = { computer: 'b', id: groupId('b', 'group') };
@@ -224,6 +224,22 @@ test('new terminals can target ready computers in scope or the computer named by
   ]) {
     assert.deepEqual(terminalTargets({ computers, ...request }).map(({ id }) => id), expected);
   }
-  assert.deepEqual(sidebarScope('b', computers, [pane], [group]), [{ id: 'b', rows: [], groups: [group] }]);
+  // One computer chosen: the others keep their place, without what they run.
+  assert.deepEqual(sidebarScope('b', computers, [pane], [group]), computers.map(({ id }) => ({ id, rows: [], groups: id === 'b' ? [group] : [] })));
+  assert.deepEqual(sidebarScope(null, computers, [pane], [group])[0], { id: 'a', rows: [pane], groups: [] });
   assert.deepEqual(sidebarScope(null, computers, [pane], [group]).map(({ id }) => id), computers.map(({ id }) => id));
+});
+
+test('filtering terminals keeps hidden tabs and maps a lifted divider to its saved split', () => {
+  const split = (first, second) => ({ direction: 'right', first, second, ratio: .5 });
+  const tree = split('a', split('b', 'c'));
+  const layout = { selected: 'd', waiting: [], tabs: [{ id: 'a', focus: 'a', tree }, { id: 'd', focus: 'd', tree: 'd' }] };
+  const shown = filteredLayout(layout, id => id === 'b' || id === 'c');
+  assert.equal(shown.selected, 'a');
+  assert.deepEqual(shown.tabs, [{ id: 'a', focus: 'b', tree: split('b', 'c') }]);
+  assert.deepEqual(dividerPath(tree, shown.tabs[0].tree, []), ['second']);
+  assert.deepEqual(filteredLayout(layout, () => false), emptyLayout());
+  assert.equal(filteredLayout(layout, () => true), layout);
+  assert.equal(layout.selected, 'd');
+  assert.deepEqual(leaves(layout.tabs[0].tree), ['a', 'b', 'c']);
 });

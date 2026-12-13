@@ -11,6 +11,14 @@ export function pickedTree(files) {
   });
 }
 
+// What a drop carries, read while its event lasts: the folders and files as entries, and the files alone.
+export function dropped(transfer) {
+  const roots = [...transfer.items].filter((item) => item.kind === 'file').map((item) => item.webkitGetAsEntry?.()).filter(Boolean);
+  return { roots, files: [...transfer.files] };
+}
+
+export const carriesFiles = (event) => !!event.dataTransfer && [...event.dataTransfer.types].includes('Files');
+
 export async function droppedTree(roots, files) {
   if (!roots.length) return Array.from(files, (file) => ({ file, parts: [] }));
   const entries = [];

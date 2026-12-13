@@ -81,7 +81,7 @@ func TestVitalsLiveOnTheHostConnectionAndAppIsSaved(t *testing.T) {
 	report := decodeVitals(t, `12.3`, `{"used":4000000000,"total":16000000000}`, `[{"name":"D:","used":0,"total":10,"system":true}]`)
 	s.fromHost(host, report, nil)
 
-	want := &proto.Vitals{CPU: *report.CPU, Memory: *report.Memory, Disks: *report.Disks, RTT: report.RTT}
+	want := &proto.Vitals{CPU: *report.CPU, Memory: *report.Memory, Disks: *report.Disks}
 	msg := one(t, viewer)
 	if msg.Type != proto.TypeDevices || len(msg.Devices) != 1 {
 		t.Fatalf("device list: %+v", msg)
@@ -127,7 +127,7 @@ func TestVitalsLiveOnTheHostConnectionAndAppIsSaved(t *testing.T) {
 func decodeVitals(t *testing.T, cpu, memory, disks string) proto.Msg {
 	t.Helper()
 	var m proto.Msg
-	raw := `{"type":"vitals","cpu":` + cpu + `,"memory":` + memory + `,"disks":` + disks + `,"rtt":0}`
+	raw := `{"type":"vitals","cpu":` + cpu + `,"memory":` + memory + `,"disks":` + disks + `}`
 	if err := json.Unmarshal([]byte(raw), &m); err != nil {
 		t.Fatal(err)
 	}

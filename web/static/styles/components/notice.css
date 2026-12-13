@@ -1,0 +1,5 @@
+/* ---- Notice: one line of state, its dot, an optional action ---- */
+.notice { display: flex; align-items: center; gap: var(--s2); color: var(--quiet); font-size: var(--fs-small); line-height: var(--lh-tight); }
+.notice > .text { flex: 1; min-width: 0; }
+.notice > .btn { flex: none; }
+/* Its buttons' words end where the page's content ends, as the title's ⋯ does (.heading-end). */

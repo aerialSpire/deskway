@@ -64,7 +64,7 @@ sudo journalctl -u deskway-host.service -f
 
 电脑登录后即可在网页的电脑列表中看到。若需重新登录，请先停止服务，再以服务账号在相同的状态目录中执行注册命令，然后重启服务。
 
-要让已批准的 [AI 客户端](ai-clients.md)使用这台电脑，在该电脑的页面打开「允许 AI 控制」。
+要让已批准的 [AI 客户端](ai-clients.md)使用这台电脑，在浏览器「AI」工具的「权限」中为它打开「允许 AI 控制」。
 
 <a name="terminal-and-files"></a>
 
@@ -82,7 +82,7 @@ Deskway 不限制上传大小。若同名项目是普通文件，比较两份文
 
 主机会在目标路径旁暂存上传，保留文件名格式 `.deskway-upload-<32 lowercase hex digits>.partial`。文件视图会列出仍在使用的临时文件，并阻止重命名或删除。取消上传或所属会话已无法继续时，主机会移除临时文件。主机意外停止后遗留的临时文件满 1 小时才会清理，检查时机为启动时扫描主机用户的主目录，以及列出任意文件夹时。每次传输在日志中记录一次设备、方向、路径、大小、结果以及是否替换原文件。
 
-在电脑详情页选择「终端」，可打开已有 shell 或启动一个。在会话中，通过[会话面板](overview.md#session-panel)选择终端或切换视图。Shell 选择、起始目录和终端控件见[终端](overview.md#terminal)。搜索和路径建议见[文件](overview.md#files)。
+在电脑详情页选择「终端」，可打开已有 shell 或启动一个。[侧栏](overview.md#workspace)列出这台电脑的终端，顶部的四个图标可切换到桌面、文件和 AI。Shell 选择、起始目录和终端控件见[终端](overview.md#terminal)。搜索和路径建议见[文件](overview.md#files)。
 
 「断开」会让终端及其程序继续运行。其他设备或标签页正在使用电脑时，Deskway 会在接管前询问。返回终端时，如果较早的输出已被丢弃，终端会以浏览器语言显示提示。回放会恢复括号粘贴、备用屏幕等私有模式。丢弃旧输出后，颜色、非全屏程序的光标位置、滚动区域和字符集可能丢失。全屏程序收到终端尺寸后会重绘，shell 则会重绘提示符。
 
@@ -104,7 +104,7 @@ AI 命令使用 `$SHELL -lc`，未设置 `SHELL` 时用 `/bin/sh -lc`。Deskway 
 sudo -H -u deskway-host /usr/local/bin/deskway-host stop-ai
 ```
 
-此命令结束正在进行的 AI 会话，直到已登录的浏览器在该电脑的页面重新允许 AI 控制。服务未运行时也可以执行，此时使用电脑保存的 AI 设置。命令会报告已经停止 AI 控制，或 AI 控制本来就未启用。无法确认结果时返回非零退出状态。
+此命令结束正在进行的 AI 会话，直到已登录的浏览器在「AI」工具中重新允许 AI 控制。服务未运行时也可以执行，此时使用电脑保存的 AI 设置。命令会报告已经停止 AI 控制，或 AI 控制本来就未启用。无法确认结果时返回非零退出状态。
 
 能运行命令的 AI 客户端和主机使用同一个系统用户。要确保中断行为异常的客户端，请停止服务。这也会结束 AI 客户端启动的所有程序。命令为 `sudo systemctl stop deskway-host.service`。
 
@@ -128,7 +128,7 @@ sudo systemctl start deskway-host.service
 
 ## 卸载
 
-打开 Linux 电脑的页面，从菜单中选择「从账号中移除」，再停用并移除服务。
+在「我的设备」中打开 Linux 电脑的页面，从菜单中选择「从账号中移除」，再停用并移除服务。
 
 ```sh
 sudo systemctl disable --now deskway-host.service

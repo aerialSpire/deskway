@@ -360,6 +360,7 @@ node scripts/check-mcp.mjs https://desk.example.net/mcp
 建議讓 Deskway 直接監聽連接埠 443。如果另一台網頁伺服器已使用此連接埠，Deskway 可在它之後執行，並受以下限制。
 
 - 代理必須轉發 WebSocket 升級，並設定 `X-Forwarded-Proto: https`。
+- 保留網頁資源的 `Cache-Control`、`ETag` 和 `Vary: Accept-Encoding` 回應標頭。`/v/<version>/` 下的檔案內容固定。入口頁、應用程式資訊清單、Service Worker 和 `/client-build.json` 部署後可能變更，代理須重新驗證這些回應。
 - Deskway 會把所有請求視為來自代理。AI 用戶端的核准提示顯示代理位址。密碼失敗次數的限制也適用於所有使用者，所以一個人反覆輸錯密碼，可能暫時阻止其他人登入。
 - Deskway 不使用由代理轉發的用戶端位址標頭，因此按呼叫方位址計數的 MCP 上限使用代理的套接字位址。
 - 在代理後使用純 HTTP 監聽時，中繼仍直接使用連接埠 3478 和 49160–49359。要在 HTTPS 連接埠提供 TURN over TLS，TLS 必須由 Deskway 終止。

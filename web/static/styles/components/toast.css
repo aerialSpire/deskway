@@ -1,0 +1,10 @@
+/* Lines said in passing (ui/toast.js): at the bottom of what is shown, over it, above the keyboard bar's room. */
+.toasts {
+  position: fixed; z-index: 40; inset-inline: var(--s4); bottom: calc(max(var(--s4), env(safe-area-inset-bottom)) + var(--toast-lift, 0px));
+  display: flex; flex-direction: column; align-items: center; gap: var(--s2); pointer-events: none;
+}
+.toasts:empty { display: none; }
+.toast {
+  max-width: min(32em, 100%); padding: var(--s2) var(--s4); border-radius: var(--r-capsule); background: var(--level-float);
+  color: var(--ink); font-size: var(--fs-small); line-height: var(--lh-tight); box-shadow: var(--shadow-pop); text-align: center;
+}

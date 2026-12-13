@@ -1,5 +1,5 @@
-import { h, svg } from '../dom.js';
-import { t } from '../i18n.js';
+import { h, svg } from '../core/dom.js';
+import { t } from '../core/i18n.js';
 import { ICONS } from './controls.js';
 import { activeDialog, isTypingPlace } from './focus.js';
 
@@ -19,8 +19,8 @@ export function dialogClose(parent, close) {
 const bindings = new WeakMap();
 let listening = false;
 
-export function dialogKeys(surface, { enter, escape }) {
-  bindings.set(surface, { enter, escape });
+export function dialogKeys(surface, escape = null) {
+  bindings.set(surface, escape);
   if (surface.tagName === 'DIALOG') surface.addEventListener('cancel', (event) => {
     event.preventDefault();
     escape?.();
@@ -29,12 +29,12 @@ export function dialogKeys(surface, { enter, escape }) {
   listening = true;
   document.addEventListener('keydown', (event) => {
     if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
-    const surface = activeDialog() ?? document.body;
-    const actions = bindings.get(surface);
-    if (!actions || (event.key !== 'Enter' && event.key !== 'Escape')) return;
-    if (event.key === 'Enter' && surface.contains(event.target) && isTypingPlace(event.target)) return;
+    if (event.key !== 'Enter' && event.key !== 'Escape') return;
+    const surface = activeDialog();
+    if (!bindings.has(surface)) return;
+    if (event.key === 'Enter' && surface.contains(event.target) && (isTypingPlace(event.target) || event.target.matches('button'))) return;
     event.preventDefault();
     event.stopPropagation();
-    actions[event.key === 'Enter' ? 'enter' : 'escape']?.();
+    if (event.key === 'Escape') bindings.get(surface)?.();
   }, true);
 }

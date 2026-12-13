@@ -86,6 +86,33 @@ function withTree(tab, tree) {
   return { ...tab, tree, focus: ids.includes(tab.focus) ? tab.focus : ids[0] };
 }
 
+// Only the view loses hidden panes. Keep the original tree for moves, saves and restoring the filter.
+export function filteredLayout(layout, shows) {
+  const tabs = layout.tabs.flatMap(tab => {
+    const tree = replaceLeaves(tab.tree, id => shows(id) ? id : null);
+    return tree === tab.tree ? [tab] : tree === null ? [] : [withTree(tab, tree)];
+  });
+  if (tabs.length === layout.tabs.length && tabs.every((tab, i) => tab === layout.tabs[i])) return layout;
+  const selected = tabs.some(tab => tab.id === layout.selected) ? layout.selected : tabs[0]?.id ?? null;
+  return { ...layout, tabs, selected };
+}
+
+// Pruning can lift a split. Its two sides still meet at the same fork in the saved tree.
+export function dividerPath(tree, visible, path) {
+  if (tree === visible) return path;
+  const divider = path.reduce((node, side) => node[side], visible);
+  const a = leaves(divider.first)[0], b = leaves(divider.second)[0];
+  const result = [];
+  while (typeof tree !== 'string') {
+    const left = leaves(tree.first);
+    if (left.includes(a) !== left.includes(b)) break;
+    const side = left.includes(a) ? 'first' : 'second';
+    result.push(side);
+    tree = tree[side];
+  }
+  return result;
+}
+
 function movePane(layout, event) {
   const { id } = event;
   const source = paneTab(layout, id);

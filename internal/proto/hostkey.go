@@ -154,25 +154,38 @@ func ComputerKey(hostRoot []byte, account, host string) []byte {
 
 // OfferContext is the authenticated context common to the offer and its answer.
 // AI and Grant are empty for controller offers, and identify the AI client and approval
-// on AI offers. The session mode is bound along with the type of controller.
+// on AI offers.
 type OfferContext struct {
-	Account, Host, Login, Session, Nonce, Page, Mode, AI, Grant string
-	Epoch                                                       uint64
-	Takeover                                                    bool
+	Account, Host, Login, Session, Nonce, Page, AI, Grant string
+	Epoch                                                 uint64
 }
 
 func (c OfferContext) transcript(label, offer string, extra ...string) []byte {
 	offerHash := sha256.Sum256([]byte(offer))
 	fields := []string{label, c.Account, c.Host, strconv.FormatUint(c.Epoch, 10),
-		c.Login, c.Session, c.Nonce, bit(c.Takeover), c.Page, c.Mode, c.AI, c.Grant, string(offerHash[:])}
+		c.Login, c.Session, c.Nonce}
+	if c.AI == "" {
+		fields = append(fields, c.Page)
+	} else {
+		fields = append(fields, "0", "", "data", c.AI, c.Grant)
+	}
+	fields = append(fields, string(offerHash[:]))
 	return Fields(append(fields, extra...)...)
 }
 
-func (c OfferContext) Offer(sdp string) []byte { return c.transcript("offer-v3", sdp) }
+func (c OfferContext) Offer(sdp string) []byte {
+	if c.AI != "" {
+		return c.transcript("offer-v3", sdp)
+	}
+	return c.transcript("offer-v4", sdp)
+}
 
 func (c OfferContext) Answer(offer, answer string) []byte {
 	answerHash := sha256.Sum256([]byte(answer))
-	return c.transcript("answer-v3", offer, string(answerHash[:]))
+	if c.AI != "" {
+		return c.transcript("answer-v3", offer, string(answerHash[:]))
+	}
+	return c.transcript("answer-v4", offer, string(answerHash[:]))
 }
 
 func bit(value bool) string {

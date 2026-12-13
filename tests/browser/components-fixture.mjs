@@ -1,11 +1,13 @@
-import { browserAppearance } from '/js/appearance.js';
-import { h, svg } from '/js/dom.js';
-import { setLanguage, t } from '/js/i18n.js';
+import { browserAppearance } from '/js/core/appearance.js';
+import { h, svg } from '/js/core/dom.js';
+import { setLanguage, t } from '/js/core/i18n.js';
 import { installAppFeel } from '/js/ui/app-feel.js';
 import { ComposeBox } from '/js/ui/compose-box.js';
-import { ICONS, copyableCode, emptyState, iconButton, listRow, loading, notice, settingRow } from '/js/ui/controls.js';
+import { ICONS, copyableCode, emptyState, iconButton, listRow, notice, settingRow } from '/js/ui/controls.js';
+import { busy, failedCard, pendingPicture, waitingCard } from '/js/ui/waiting.js';
+import { rowState } from '/js/ui/computer-status.js';
+import { toast } from '/js/ui/toast.js';
 import { createDialogs } from '/js/ui/dialogs.js';
-import { FloatingBar } from '/js/ui/floating-bar.js';
 import { installFocusRule } from '/js/ui/focus.js';
 import { holdToOpen } from '/js/ui/hold-menu.js';
 import { dropdown } from '/js/ui/menu.js';
@@ -44,15 +46,15 @@ const measure = (size) => counter.update(size, t('terminal.smaller'), t('termina
 const counter = stepper(8, 10, measure);
 measure(8);
 
-const choices = (item, submenu) => [
+const choices = (item, heading) => [
   item(t('terminal.settings'), record('selected'), { checked: true }),
   item(t('common.loading'), record('disabled'), { disabled: true }),
-  submenu(t('terminal.new'), (entry) => [entry(t('terminal.label'), record('submenu'))]),
+  ...heading(t('terminal.new'), (entry) => [entry(t('terminal.label'), record('group-choice'), { checked: false })]),
 ];
 const trigger = iconButton(ICONS.more, { id: 'menu', 'aria-label': t('terminal.settings') });
 const menu = dropdown('specimen', trigger, choices);
 const keyboardMenu = dropdown('keyboard', button('keyboard-menu', t('terminal.settings')), choices,
-  { floating: 'top-layer', keyboard: true });
+  { keyboard: true });
 const pointMenu = dropdown('point', null, choices);
 const row = listRow({ icon: ICONS.terminal, name: t('terminal.label'), sub: t('terminal.settings'),
   onclick: record('row'), attrs: { id: 'row' } });
@@ -71,14 +73,13 @@ const question = () => dialogs.dialog(t('terminal.window_close_title', { id: 1 }
 const form = () => dialogs.formDialog(t('common.name'), null, [edit], t('common.save'), () => { events.push('form'); });
 
 const controls = h('div', { id: 'bar' }, toolButton({ onclick: record('tool') }, t('terminal.settings')));
-const floating = new FloatingBar({ el: controls, mark: svg(ICONS.chevron) });
-const frame = h('div', { id: 'bar-frame' }, controls, floating.tab);
+const frame = h('div', { id: 'bar-frame' }, controls);
 const progress = new Progress(h('div', {}, noteCard('warn', t('common.loading'))));
 progress.draw({ label: t('terminal.settings'), detail: t('common.loading'), pct: 40,
   actions: [{ text: t('common.retry'), run: record('retry') }], close: { label: t('common.close'), run: () => progress.remove() } });
 
 const divider = button('divider', svg(ICONS.grip), null, 'btn text icon');
-dragDivider(divider, { move: (event) => event.clientX, finish: (x) => events.push(['split', x]) });
+dragDivider(divider, { axis: 'x', move: (event) => event.clientX, finish: (x) => events.push(['split', x]) });
 const strip = h('div', { id: 'split' }, divider, t('workspace.lockedText').repeat(8));
 scrollSideways(strip);
 const compose = new ComposeBox({ deviceId: 'components', target: () => ({ composeContext: 'terminal',
@@ -107,12 +108,35 @@ root.append(pageBar({ title: t('terminal.label') }), pageHeading(t('terminal.set
     button('native', t('terminal.settings'), () => ask(t('terminal.settings'), t('terminal.label'), t('common.save'), record('native'))),
     button('compose', t('terminal.compose'), () => compose.open()),
     button('search', t('terminal.search'), () => search.open(term, screen))), native,
-  notice(t('common.loading')), loading(t('common.loading')), emptyState(t('list.emptyText')), copyableCode('deskway'),
+  notice(t('common.loading')), waitingCard(), emptyState(t('list.emptyText')), copyableCode('deskway'),
   progress.stack, strip, frame, h('div', { id: 'composition' }, compose.el), icons.el, terminal.el, screen,
   h('div', { style: 'position: relative; min-height: 18rem' }, access.el), overview.el);
+
+const query = new URLSearchParams(location.search);
+if (query.has('gallery')) {
+  const doc = document.documentElement;
+  doc.dataset.layout = matchMedia('(orientation: portrait)').matches ? 'portrait' : 'landscape';
+  doc.dataset.window = query.get('gallery') === 'caption' ? 'caption' : 'page';
+  root.classList.add('gallery');
+  const save = button('save', t('common.save'), () => toast(t('common.save')), 'btn primary');
+  const retry = () => toast(t('route.reconnecting'));
+  const states = [{ state: 'idle' }, { state: 'connecting' }, { state: 'ready', bars: 4, rtt: 12 },
+    { state: 'ready', bars: 2, rtt: 220, kept: true }, { state: 'ready', stale: true }, { state: 'locked' }];
+  const card = h('div', { class: 'card' }, h('div', { class: 'thumb' }, pendingPicture()),
+    h('div', { class: 'card-body' }, h('bdi', {}, 'Workstation')));
+  const work = button('busy', t('files.upload'), () => busy(work, () => new Promise(resolve => {
+    window.components.finishUpload = resolve;
+  })));
+  root.prepend(h('section', {}, pageHeading(t('nav.myComputers')), grid(save, work, menu.el, keyboardMenu.el),
+    h('div', { class: 'list' }, states.map((status, i) => listRow({ icon: ICONS.laptop, name: 'Workstation ' + (i + 1),
+      end: rowState({ id: i, status }).node() })))),
+    h('section', {}, grid(...['question', 'form', 'native'].map(id => document.getElementById(id))),
+      card, waitingCard(), failedCard(t('err.noServer'), retry), emptyState(t('list.emptyText'))));
+  toast(t('route.reconnecting'), { id: 'example' });
+}
 
 const { term, fitter } = mountTerminal(screen, { ...(await terminalRenderer(false)), size: 12, scrollback: 1000 });
 fitTerminal(screen, fitter);
 term.write('Build ready\r\nBuild complete');
-window.components = { events, dialogs, field, compose, floating, search, term, access, overview, menu, keyboardMenu,
+window.components = { events, dialogs, field, compose, search, term, access, overview, menu, keyboardMenu,
   notices, stream };

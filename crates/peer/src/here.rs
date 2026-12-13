@@ -2,10 +2,8 @@
 //! "The computer you are using"): a hint the controller shows before connecting, never a rule;
 //! connecting works the same either way.
 //!
-//! A controller says where it is with locators, and each computer of its account answers
-//! whether one of them is itself (`is_here`). A browser cannot know its own addresses, so it
-//! gives the mDNS host names WebRTC uses for them (`<uuid>.local`): only the computer they
-//! resolve to one of its own addresses on is it. An AI client gives its machine (`machine`).
+//! A direct session can identify a local peer from its existing sockets. Before a session,
+//! the computer can also recognize a browser's WebRTC names or an AI client's machine.
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::sync::Mutex;
@@ -18,6 +16,14 @@ pub const LONGEST: usize = 128;
 /// Whether `ip` is this computer's own: loopback, or an address of one of its interfaces.
 pub fn own(ip: IpAddr) -> bool {
     ip.is_loopback() || if_addrs::get_if_addrs().is_ok_and(|list| list.iter().any(|i| i.ip() == ip))
+}
+
+/// RFC 7983: 20..=63 identifies DTLS. The source must be a bound socket (not
+/// a TURN allocation). The browser can use a different local interface.
+pub(crate) fn local_dtls(first: Option<u8>, source: SocketAddr, peer: IpAddr, mut bound: impl Iterator<Item = SocketAddr> + Clone) -> bool {
+    matches!(first, Some(20..=63))
+        && bound.clone().any(|addr| addr == source)
+        && bound.any(|addr| addr.ip() == peer)
 }
 
 /// Whether one of `locators` is this computer. Name lookups wait for the network: call it off
@@ -40,17 +46,18 @@ pub fn is_here(locator: &str) -> bool {
     }
     // Responders answer one question once a second at most: a name asked again (the page's
     // socket back) is answered from here. A name is a page's own, and stays where it is.
-    static ANSWERED: Mutex<Vec<(String, bool)>> = Mutex::new(Vec::new());
-    if let Some((_, here)) = ANSWERED.lock().unwrap().iter().find(|(n, _)| n == locator) {
-        return *here;
+    static ANSWERED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    if ANSWERED.lock().unwrap().iter().any(|name| name == locator) {
+        return true;
     }
-    let here = resolve(locator).into_iter().any(own);
+    // A lost multicast reply must not pin a miss across reconnects.
+    if !resolve(locator).into_iter().any(own) { return false; }
     let mut answered = ANSWERED.lock().unwrap();
     if answered.len() >= 256 {
         answered.remove(0);
     }
-    answered.push((locator.to_string(), here));
-    here
+    answered.push(locator.to_string());
+    true
 }
 
 /// How long an mDNS question waits for its answer. A browser on this computer answers at once.
@@ -219,6 +226,25 @@ fn machine_id() -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_selected_direct_local_paths_mark_the_page() {
+        let a: SocketAddr = "192.0.2.1:1234".parse().unwrap();
+        let b: SocketAddr = "[2001:db8::2]:5678".parse().unwrap();
+        let other: SocketAddr = "192.0.2.3:9999".parse().unwrap();
+        for (packet, source, peer, want) in [
+            (Some(22), a, a.ip(), true),
+            (Some(23), b, b.ip(), true),
+            (Some(23), a, b.ip(), true),
+            (Some(0), a, a.ip(), false),
+            (Some(128), a, a.ip(), false),
+            (None, a, a.ip(), false),
+            (Some(22), a, other.ip(), false),
+            (Some(22), other, a.ip(), false),
+        ] {
+            assert_eq!(local_dtls(packet, source, peer, [a, b].into_iter()), want, "{packet:?} {source} {peer}");
+        }
+    }
 
     #[test]
     fn this_computers_own_addresses_are_loopback_and_its_interfaces() {

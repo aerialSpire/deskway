@@ -124,9 +124,7 @@ pub struct OfferContext<'a> {
     pub login: &'a str,
     pub session: &'a str,
     pub nonce: &'a str,
-    pub takeover: bool,
     pub page: &'a str,
-    pub mode: &'a str,
     #[serde(default)]
     pub ai: &'a str,
     #[serde(default)]
@@ -218,13 +216,14 @@ impl OfferContext<'_> {
             self.login.as_bytes(),
             self.session.as_bytes(),
             self.nonce.as_bytes(),
-            bit(self.takeover),
-            self.page.as_bytes(),
-            self.mode.as_bytes(),
-            self.ai.as_bytes(),
-            self.grant.as_bytes(),
-            &offer_hash,
         ];
+        if self.ai.is_empty() {
+            values.push(self.page.as_bytes());
+        } else {
+            // AI clients use their own signed admission transcript.
+            values.extend([b"0".as_slice(), b"", b"data", self.ai.as_bytes(), self.grant.as_bytes()]);
+        }
+        values.push(&offer_hash);
         if let Some(hash) = &answer_hash {
             values.push(hash);
         }
@@ -232,11 +231,11 @@ impl OfferContext<'_> {
     }
 
     pub fn offer(&self, sdp: &str) -> Vec<u8> {
-        self.transcript(b"offer-v3", sdp, None)
+        self.transcript(if self.ai.is_empty() { b"offer-v4" } else { b"offer-v3" }, sdp, None)
     }
 
     pub fn answer(&self, offer: &str, answer: &str) -> Vec<u8> {
-        self.transcript(b"answer-v3", offer, Some(answer))
+        self.transcript(if self.ai.is_empty() { b"answer-v4" } else { b"answer-v3" }, offer, Some(answer))
     }
 }
 

@@ -2,15 +2,15 @@
 // the progress filling it, saying how a file transfer or a clipboard exchange goes or how it
 // ended. For transfers in progress, a card appears only after SHOW_AFTER.
 //
-// Every note over the picture is one of these cards (design.css .note-card): noteCard() makes a
+// Every note over the picture is one of these cards (styles/components/note-card.css): noteCard() makes a
 // standing one that its owner shows, hides and fills; Progress draws one that comes and goes.
 //
 // Public surface: SHOW_AFTER, percent(done, total), noteCard(cls, ...children),
 // noteButton(attrs, ...children), closeButton(label, run), class Progress: el, draw(card),
 // setPercent(p), remove().
-import { h, keepEvents, svg } from '../dom.js';
+import { h, keepEvents, svg } from '../core/dom.js';
 import { ICONS } from './controls.js';
-import { t } from '../i18n.js';
+import { t } from '../core/i18n.js';
 
 export const SHOW_AFTER = 500;
 
@@ -75,4 +75,18 @@ export class Progress {
   remove() {
     if (this.el) { this.el.remove(); this.el = null; }
   }
+}
+
+// A small mark of how something goes, one size: the turning ring while it works, else a dot of its tone. A terminal's
+// badge shows it, and so does a computer's state while it connects.
+export function progressMark(tone, slot = h('span', { class: 'terminal-progress', 'aria-hidden': 'true' })) {
+  if (slot.dataset.tone !== tone) {
+    slot.dataset.tone = tone;
+    const working = tone === 'working';
+    const className = working ? 'terminal-progress-ring' : `dot ${tone}`.trimEnd();
+    const mark = slot.firstElementChild;
+    if (mark && mark.classList.contains('terminal-progress-ring') === working) mark.className = className;
+    else slot.replaceChildren(h('span', { class: className }));
+  }
+  return slot;
 }

@@ -1,0 +1,28 @@
+.input:focus, .password-field:has(> input:focus) { border-color: var(--accent); box-shadow: var(--shadow-focus); }
+.password-field > .input:focus { box-shadow: none; }
+/* ---- Inputs ----
+   A container sets its fields' height through --input-h: a page's own form keeps --h-control, a
+   dialog (and a row of filters) uses --h-compact, the height of its buttons. */
+.input {
+  width: 100%; height: var(--input-h, var(--h-control)); padding: 0 var(--s3); border: 1px solid var(--line-strong); border-radius: var(--r-control);
+  background: var(--field); color: var(--ink); user-select: text;
+}
+/* A field on a dark layer (the terminal's compose box). */
+.input.on-dark { border-color: transparent; background: var(--dark-key); color: var(--dark-ink); }
+.input.on-dark::placeholder { color: var(--dark-quiet); }
+/* Give the eye its own space beside the input, leaving its autofill controls room. */
+.password-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding-inline: 0 var(--s1); }
+.password-field > .input { height: 100%; min-width: 0; border: 0; background: transparent; outline: none; }
+.password-field > input::-ms-reveal { display: none; }
+/* In a compact field the eye button is the small one, inside the field's border; it still takes a
+   compact square of presses. */
+.dialog .password-toggle { --btn-h: var(--h-mini); position: relative; }
+.dialog .password-toggle::after { content: ""; position: absolute; inset: calc((var(--h-mini) - var(--h-compact)) / 2 - 1px); }
+.password-entry { display: grid; gap: var(--s1); }
+/* ---- Form fields: a column of labelled inputs, a checkbox with its words, the error line ---- */
+.fields { display: flex; flex-direction: column; gap: var(--s4); }
+.fields label { display: flex; flex-direction: column; gap: var(--s1); font-size: var(--fs-small); }
+.check { display: flex; align-items: center; gap: var(--s2); color: var(--quiet); }
+.fields label.check { flex-direction: row; align-items: center; font-size: var(--fs-body); }
+.check input[type="checkbox"] { flex: none; width: 16px; height: 16px; margin: 0; }
+.error { min-height: var(--s5); margin-top: var(--s2); color: var(--danger); font-size: var(--fs-small); }

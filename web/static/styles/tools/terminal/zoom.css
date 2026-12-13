@@ -1,0 +1,8 @@
+#terminal-zoom-dock {
+  position: absolute; z-index: 2; inset: auto var(--s4) var(--s4) auto;
+  display: flex; align-items: center; gap: var(--s1); padding: var(--s1);
+  border: 1px solid var(--line-strong); touch-action: none; cursor: move;
+}
+#terminal-zoom-dock:not([hidden]) { animation: zoom-dock-in var(--motion-pop-in) both; }
+.terminal-zoom-grip { display: grid; place-items: center; width: var(--s3); color: var(--quiet); }
+.terminal-zoom-peek { --btn-pad: 0; }

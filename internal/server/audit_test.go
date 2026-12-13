@@ -19,7 +19,7 @@ func TestARecordedPageGoesOnlyToThePageThatAsked(t *testing.T) {
 
 	friend.send(proto.Msg{Type: proto.TypeAuditReq, Device: "pc1", Query: query})
 	pc1.none(proto.TypeAuditReq, "")
-	b.send(proto.Msg{Type: proto.TypeAuditReq, Device: "pc1", Query: query})
+	b.send(proto.Msg{Type: proto.TypeAuditReq, Probe: "attempt:2", Device: "pc1", Query: query})
 	ask := pc1.next(proto.TypeAuditReq)
 	if ask.Probe == "" || string(ask.Query) != string(query) {
 		t.Fatalf("asked: %+v", ask)
@@ -27,7 +27,7 @@ func TestARecordedPageGoesOnlyToThePageThatAsked(t *testing.T) {
 	page := json.RawMessage(`{"calls":[],"total":0,"clients":[],"tools":[]}`)
 	pc1.send(proto.Msg{Type: proto.TypeAudit, Probe: "forged", Page: page})
 	pc1.send(proto.Msg{Type: proto.TypeAudit, Probe: ask.Probe, Page: page})
-	if got := b.next(proto.TypeAudit); got.Device != "pc1" || string(got.Page) != string(page) {
+	if got := b.next(proto.TypeAudit); got.Probe != "attempt:2" || got.Device != "pc1" || string(got.Page) != string(page) {
 		t.Fatalf("answered: %+v", got)
 	}
 	other.none(proto.TypeAudit, "")

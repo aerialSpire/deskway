@@ -11,12 +11,12 @@ import (
 // Version is the protocol version required on both signaling sockets. MinVersion is in
 // lockstep with it (docs/protocol.md, "Versions and capabilities").
 const (
-	Version    = 16
+	Version    = 17
 	MinVersion = Version
 )
 
-// MaxWorkspaces is the number of data-only sessions a host can admit.
-const MaxWorkspaces = 8
+// MaxWorkspaces is the number of browser sessions a host can admit.
+const MaxWorkspaces = 16
 
 // MaxAISessions is the number of AI device sessions a host can admit.
 const MaxAISessions = 8
@@ -30,7 +30,7 @@ const (
 	TypeICE             = "ice"              // a session's ICE configuration, or a refresh request before an ICE restart
 	TypeWatch           = "watch"            // browser -> server: overview open or closed
 	TypeThumbs          = "thumbs"           // server -> host: capture previews and optionally sample vitals
-	TypeVitals          = "vitals"           // host -> server: requested load and latency
+	TypeVitals          = "vitals"           // host -> server: requested load
 	TypeThumb           = "thumb"            // host -> browser, via server
 	TypeStatus          = "status"           // host -> server: the session holding it, its displays
 	TypeHostRevocation  = "host-revocation"
@@ -84,7 +84,7 @@ type Approval struct {
 	Device json.RawMessage `json:"device,omitempty"`
 }
 
-// View is the browser's viewer constraints, carried with an offer.
+// View is the browser's viewer constraints.
 type View struct {
 	W    int `json:"w"`
 	H    int `json:"h"`
@@ -108,7 +108,7 @@ type Device struct {
 	OS         string      `json:"os"`
 	Online     bool        `json:"online"`
 	LastSeen   int64       `json:"last_seen,omitempty"`
-	Controller *Controller `json:"controller,omitempty"` // who holds it now; absent: nobody
+	Controller *Controller `json:"controller,omitempty"` // who holds the desk seat; absent: nobody
 	// Displays attached to the computer while it is online: id, x, y, w, h, primary.
 	Displays json.RawMessage `json:"displays,omitempty"`
 	// The terminal that is running without a browser attached, while online.
@@ -152,7 +152,6 @@ type Vitals struct {
 	CPU    float64     `json:"cpu"`
 	Memory Usage       `json:"memory"`
 	Disks  []DiskUsage `json:"disks"`
-	RTT    *uint64     `json:"rtt,omitempty"`
 }
 
 // The states of AiView.
@@ -217,38 +216,35 @@ type Hello struct {
 
 // Msg is the single signaling envelope.
 type Msg struct {
-	Type       string          `json:"type"`
-	Version    int             `json:"version,omitempty"` // hello
-	Caps       []string        `json:"caps,omitempty"`    // hello
-	Tools      []string        `json:"tools,omitempty"`   // a host's hello: the AI tools it carries out
-	App        string          `json:"app,omitempty"`     // host hello
-	Machine    *Machine        `json:"machine,omitempty"` // host hello
-	Vitals     bool            `json:"vitals,omitempty"`  // thumbs: request load and latency
-	CPU        *float64        `json:"cpu,omitempty"`     // vitals
-	Memory     *Usage          `json:"memory,omitempty"`  // vitals
-	Disks      *[]DiskUsage    `json:"disks,omitempty"`   // vitals, including an empty list
-	RTT        *uint64         `json:"rtt,omitempty"`     // vitals
-	Build      string          `json:"build,omitempty"`   // hello, to browsers
+	Type    string       `json:"type"`
+	Version int          `json:"version,omitempty"` // hello
+	Caps    []string     `json:"caps,omitempty"`    // hello
+	Tools   []string     `json:"tools,omitempty"`   // a host's hello: the AI tools it carries out
+	App     string       `json:"app,omitempty"`     // host hello
+	Machine *Machine     `json:"machine,omitempty"` // host hello
+	Vitals  bool         `json:"vitals,omitempty"`  // thumbs: request load
+	CPU     *float64     `json:"cpu,omitempty"`     // vitals
+	Memory  *Usage       `json:"memory,omitempty"`  // vitals
+	Disks   *[]DiskUsage `json:"disks,omitempty"`   // vitals, including an empty list
+
+	Build      string          `json:"build,omitempty"` // hello, to browsers
 	Session    string          `json:"session,omitempty"`
 	Device     string          `json:"device,omitempty"`
 	Epoch      *int            `json:"epoch,omitempty"` // ICE, offer, restart, answer: a pointer, so 0 is sent
 	SDP        string          `json:"sdp,omitempty"`
 	Candidate  json.RawMessage `json:"candidate,omitempty"`
-	ICE        *[]ICEServer    `json:"ice,omitempty"`  // the session's configuration (empty: none); absent in a refresh request
-	View       *View           `json:"view,omitempty"` // offer
-	Mode       string          `json:"mode,omitempty"` // offer: unified desktop and workspace
+	ICE        *[]ICEServer    `json:"ice,omitempty"` // the session's configuration (empty: none); absent in a refresh request
 	Devices    []Device        `json:"devices,omitempty"`
 	Approvals  []Approval      `json:"approvals,omitempty"`
 	HostEnded  bool            `json:"host_ended,omitempty"`
 	Reason     string          `json:"reason,omitempty"`      // why a bye
 	By         string          `json:"by,omitempty"`          // taken: the taker's device name
 	Same       bool            `json:"same,omitempty"`        // taken: the taker is the same device
-	Holder     *Holder         `json:"holder,omitempty"`      // status, and a host's busy bye
+	Holder     *Holder         `json:"holder,omitempty"`      // status
 	AISessions []Holder        `json:"ai_sessions,omitempty"` // status: AI sessions admitted alongside the desk holder
-	Workspaces []Holder        `json:"workspaces,omitempty"`  // status: data-only browser sessions
+	Workspaces []Holder        `json:"workspaces,omitempty"`  // status: browser sessions
 	AIState    string          `json:"ai_state,omitempty"`    // status: off, on or stopped
 	AIResume   string          `json:"ai_resume,omitempty"`   // status: nonce from the computer's local AI Stop
-	Controller *Controller     `json:"controller,omitempty"`  // a busy bye to a browser
 	Host       string          `json:"host,omitempty"`        // attached, presence: online or away
 	Login      string          `json:"login_id,omitempty"`    // the authenticated login for an offer or restart
 	Logins     []string        `json:"logins,omitempty"`      // host-revocation
@@ -257,8 +253,7 @@ type Msg struct {
 	Reset      bool            `json:"reset,omitempty"`       // host-revocation
 	From       string          `json:"from,omitempty"`        // login label, set by the server
 	User       string          `json:"user,omitempty"`        // the browser's account, set by the server; account: the sign-in name
-	Display    string          `json:"display,omitempty"`     // offer: initial display id; account: the name others see
-	Force      bool            `json:"force,omitempty"`       // take over the session holding the computer
+	Display    string          `json:"display,omitempty"`     // account: the name others see
 	On         bool            `json:"on,omitempty"`
 	Data       string          `json:"data,omitempty"` // base64 JPEG thumbnail
 	Nonce      string          `json:"nonce,omitempty"`

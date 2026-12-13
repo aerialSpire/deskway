@@ -82,3 +82,41 @@ func TestTheComputerABrowserRunsOnIsMarkedForThatBrowserOnly(t *testing.T) {
 	for marked(b, "pc1") { // lists sent before it may still be on their way; none after
 	}
 }
+
+func TestDirectHereFollowsOnlyTheAttachedBrowser(t *testing.T) {
+	f := signalingFixture(t)
+	s := f.s
+	page := func() *conn { return &conn{user: f.id("me"), browser: "login", out: make(chan []byte, 20)} }
+	a, b := page(), page()
+	h := &conn{deviceID: "pc1", out: make(chan []byte, 8), cancel: func() {}}
+	s.mu.Lock()
+	s.hosts[h.deviceID] = h
+	s.mu.Unlock()
+	s.sessions.mu.Lock()
+	s.sessions.records["one"] = &record{client: a, device: "pc1", user: a.user, browser: a.browser}
+	s.sessions.mu.Unlock()
+	direct := []string{"direct"}
+	for _, step := range []struct {
+		name          string
+		run           func()
+		first, second bool
+	}{
+		{"enabled before connection", func() { s.onLocate(a, direct) }, false, false},
+		{"other session", func() { s.onHere(h, "session:other") }, false, false},
+		{"other computer", func() { s.onHere(&conn{deviceID: "pc2"}, "session:one") }, false, false},
+		{"superseded socket", func() { s.onHere(&conn{deviceID: "pc1"}, "session:one") }, false, false},
+		{"direct path", func() { s.onHere(h, "session:one") }, true, false},
+		{"off", func() { s.onLocate(a, nil) }, false, false},
+		{"disabled", func() { s.onHere(h, "session:one") }, false, false},
+		{"no names", func() { s.onLocate(a, direct) }, true, false},
+		{"late names", func() { s.onLocate(a, []string{"direct", "a.local"}) }, true, false},
+		{"opt out", func() { s.onLocate(a, nil) }, false, false},
+		{"other page", func() { s.onLocate(b, direct) }, false, false},
+		{"reattached", func() { s.fromClient(b, proto.Msg{Type: proto.TypeAttach, Session: "one", Device: "pc1"}) }, false, true},
+	} {
+		step.run()
+		if s.deviceList(a)[0].Here != step.first || s.deviceList(b)[0].Here != step.second {
+			t.Fatal(step.name)
+		}
+	}
+}

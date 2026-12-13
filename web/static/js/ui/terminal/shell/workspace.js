@@ -1,8 +1,8 @@
-// source is one computer: rows (opaque id and display number), groups, epoch, locked, onChange.
+// source is one computer: rows (opaque id and display number), groups, epoch, locked. Its owner calls `refresh` when it changes.
 // open({ id, group, shown, size }) returns a terminal. size prepares the renderer and returns rows/cols.
 // On connect, size({ current }) waits for fonts and mounts only while the connection is current.
-// A terminal sends bytes, resizes, takes a holder revision, terminates, renames, reports seen,
-// retries or closes. Its on() handlers receive bound, attached, output(bytes, done), taken,
+// A terminal sends bytes, resizes, follows a person's choice, terminates, renames, reports seen,
+// retries or closes. Its on() handlers receive bound, attached, output(bytes, done), typing, taken,
 // ended, disconnected, failed(why) and sendUnavailable. control(request) returns a promise.
 // env restores and saves state, supplies fonts, clipboard and link actions (programCopy: what a program in a pane
 // copies itself), confirmation text,
@@ -11,8 +11,8 @@
 // (false: terminals the layout does not name stay out of it), initialLayout(rows), chooseComputer(request) for a new terminal,
 // sidebar (the list in parts, one per computer), tabTitle and tabNumber, terminalItems and selectionItems for menus,
 // computerTag and labelComputer for headings, and updatePane (true: the pane takes no input), paneMounted, paneRemoved.
-import { byId as $, h } from '../../../dom.js';
-import { t } from '../../../i18n.js';
+import { byId as $, h } from '../../../core/dom.js';
+import { t } from '../../../core/i18n.js';
 import { TerminalSearch } from '../terminal-search.js';
 import { DEFAULT_TEXT_SIZE, textSize } from '../terminal-text-size.js';
 import { recordShownOutput } from '../terminal-groups.js';
@@ -20,7 +20,7 @@ import { closeDropdown } from '../../menu.js';
 import { modalQuestion } from '../../native-confirmation.js';
 import { busy, terminalCards } from './card.js';
 import { terminalDrag } from './drag.js';
-import { emptyLayout, isSplit, leaves, paneTab, reduceLayout } from './layout.js';
+import { dividerPath, emptyLayout, filteredLayout, isSplit, leaves, paneTab, reduceLayout } from './layout.js';
 import { paneLayout } from './pane-layout.js';
 import { searchLabels, terminalPanes } from './pane.js';
 import { defaults, preferences, savedPreferences, shortcutFor } from './settings.js';
@@ -29,6 +29,7 @@ import { terminalSidebar } from './sidebar.js';
 import { terminalTabs } from './tabs.js';
 import { paneTitle } from './title.js';
 import { paneZoom } from './zoom.js';
+import { typingQuestion } from './view.js';
 
 export function shellWorkspace({ source, env }) {
   const lifetime = new AbortController();
@@ -43,8 +44,10 @@ export function shellWorkspace({ source, env }) {
   let restored, restoredLayout, prefs;
   const nextProvisionalId = () => 'pane:' + ++provisional;
   const status = (id) => source.rows?.find((row) => row.id === id);
-  const currentLayout = () => layout;
-  const selected = () => layout.tabs.find(({ id }) => id === (drag.current?.tab ?? layout.selected));
+  // Filtering is a view of the open tabs. The saved splits and live terminals stay intact.
+  let filtered;
+  const currentLayout = () => filtered ?? layout;
+  const selected = () => currentLayout().tabs.find(({ id }) => id === (drag.current?.tab ?? currentLayout().selected));
   const focused = () => panes.get(selected()?.focus);
   const describe = (id, shell) => status(id) ?? { id, number: panes.get(id)?.number, shell: panes.get(id)?.shell ?? shell };
   const describeTitle = (row) => paneTitle(row, prefs.titleMode, env.home, env.windows);
@@ -53,18 +56,18 @@ export function shellWorkspace({ source, env }) {
   const { actionTitle, actionItem } = shortcutLabels(() => prefs, () => env.mac, env.shortcutWorks);
   const supportsShortcut = (action) => action !== 'find_terminal' || !!env.findTerminal;
   const cards = terminalCards({ groups: () => source.groups, lastShown: (id) => lastShown[id], describeTitle,
-    statusView: () => prefs.groupSidebarMode === 'status' });
+    statusView: () => !!env.sidebar?.byStatus?.() || prefs.groupSidebarMode === 'status' });
   const dragCard = cards.dragCard(root);
   const ask = modalQuestion({ surface: confirm, title: $('question'), detail: $('detail'),
     cancel: $('confirm-cancel'), action: $('confirm-action'), beforeOpen: () => preview.dismiss(), onChange: hitRegions });
   const sidebar = terminalSidebar({
-    source, root, signal, scope: env.sidebar, extraItems: env.terminalItems, hitRegions, holdPaneWidth: (held) => deck.holdPaneWidth(held), ask, save, preferences: () => prefs,
+    source, root, workspace: root.querySelector('.terminal-workspace'), signal, scope: env.sidebar, extraItems: env.terminalItems, hitRegions, ask, save, preferences: () => prefs,
     onViewChange: () => settings.renderSidebar(), focusedId: () => focused()?.id, cards, dragCard,
     open, select: selectGroupTerminal,
     drag: (event, id) => drag.startSidebar(event, id),
   });
   const tabs = terminalTabs({
-    signal, root, displayTitle: env.tabTitle, numberOf: env.tabNumber, selectBeforeClose: !env.releaseOnClose, layout: currentLayout, focusedId: () => focused()?.id, describe, cards, canCloseTab, actionTitle, select, closeTab,
+    signal, root, displayTitle: env.tabTitle, tabDescription: env.tabDescription, numberOf: env.tabNumber, selectBeforeClose: !env.releaseOnClose, layout: currentLayout, focusedId: () => focused()?.id, describe, cards, canCloseTab, actionTitle, select, closeTab,
     selectGroupTerminal, hidden: (tab) => zoom.hidden(tab), canDrag: () => !drag.current, hitRegions, dropTab,
   });
   const preview = tabs.preview;
@@ -84,15 +87,15 @@ export function shellWorkspace({ source, env }) {
   });
   const settings = shellSettings({
     env, prefs: () => prefs, sidebar, preview, hitRegions, applyPreferences, save, supportsShortcut,
-    restore: () => { prefs = defaults(env.mac); }, setTitleMode, setSize, actionTitle,
+    restore: () => { prefs.bindings = defaults(env.mac).bindings; }, setTitleMode, setSize, actionTitle,
     updateCloseTab: tabs.updateCloseTab, shippedFont: () => focused()?.shippedFont,
   });
   const paneView = terminalPanes({
     source, env, root, sample: settings.sample, prefs: () => prefs, rowOf: status, describeTitle, cards, search,
     actions: {
-      open, select: selectPane, focused, close: closePane, take, retry,
+      open, select: selectPane, focused, close: closePane, retry,
       drag: drag.startPane, zoom: togglePaneZoom, isZoomed: (pane) => zoom.pane === pane.id,
-      tabs: () => layout.tabs, tabOf: (pane) => paneTab(layout, pane.id), tabLabel: tabs.tabLabel, move: movePane,
+      tabs: () => currentLayout().tabs, tabOf: (pane) => paneTab(currentLayout(), pane.id), tabLabel: tabs.tabLabel, move: movePane,
       name: actionName, title: actionTitle, item: actionItem, run: (action, pane) => shortcutActions[action](pane),
       toggleTitleMode: () => setTitleMode(prefs.titleMode === 'program' ? 'cwd' : 'program'),
     },
@@ -109,26 +112,22 @@ export function shellWorkspace({ source, env }) {
   function closeWindow() { checkpoint(); env.chrome.close(); }
 
   function recordPaneOutput(pane, row) {
-    if (document.hidden || !pane.terminal.running || (pane.touch && !pane.touch.revealed) || !row || busy(row)) return false;
+    if (document.hidden || !pane.terminal.running || (pane.touch && !pane.touch.revealed) || !row) return false;
     if (!recordShownOutput(lastShown, row)) return false;
     shownOutputDirty = true;
     return true;
   }
 
   function change(event, options) {
+    if (filtered && event.type === 'resize') {
+      const full = layout.tabs.find(tab => tab.id === event.id);
+      const shown = currentLayout().tabs.find(tab => tab.id === event.id);
+      if (!full || !shown) return;
+      event = { ...event, path: dividerPath(full.tree, shown.tree, event.path) };
+    }
     layout = reduceLayout(layout, event);
     render(options);
     save();
-  }
-
-  function take(pane) {
-    const row = status(pane.id);
-    if (!busy(row)) return;
-    const terminal = pane.terminal;
-    if (!terminal.bound) { pane.takeOnBind = true; return; }
-    ask(...env.text.take(row), () => {
-      if (!pane.closed && row.holder_rev === status(pane.id)?.holder_rev) terminal.take(row.holder_rev);
-    });
   }
 
   function closePane(pane) {
@@ -137,19 +136,17 @@ export function shellWorkspace({ source, env }) {
       change({ type: 'replace-pane', id: pane.id, replacement: null });
       return;
     }
-    if (pane.errorNotice) {
+    if (pane.errorNotice || pane.terminal.held) {
       if (status(pane.id) || created.delete(pane.id)) dismissed.add(pane.id);
       layout = reduceLayout(layout, { type: 'replace-pane', id: pane.id, replacement: null });
       reconcile();
       save();
       return;
     }
-    if (!pane?.terminal.attached || busy(status(pane.id))) return;
+    if (!pane.terminal.attached) return;
     const attachment = pane.terminal.attachment;
-    const revision = status(pane.id)?.holder_rev;
     confirmClose(env.text.closePane(pane), () => {
-      if (pane.terminal.attachment === attachment && !busy(status(pane.id))
-          && status(pane.id)?.holder_rev === revision) pane.terminal.terminate();
+      if (pane.terminal.attachment === attachment && pane.terminal.attached) pane.terminal.terminate();
     }, true);
   }
 
@@ -169,18 +166,18 @@ export function shellWorkspace({ source, env }) {
     if (!tab || !canCloseTab(tab)) return;
     const ids = leaves(tab.tree);
     if (env.releaseOnClose) {
-      change({ type: 'dismiss', id: tab.id, busy: [] });
+      for (const id of ids) layout = reduceLayout(layout, { type: 'replace-pane', id, replacement: null });
+      render();
+      save();
       return;
     }
     const held = ids.map((id) => {
       const terminal = panes.get(id)?.terminal;
       return { id, terminal, attachment: terminal?.attachment };
-    }).filter(({ id, terminal }) => terminal?.attached && !busy(status(id)));
-    const occupied = ids.map(status).filter(busy);
-    const revision = ids.map((id) => status(id)?.holder_rev);
+    }).filter(({ terminal }) => terminal?.attached);
+    const occupied = ids.filter((id) => !panes.get(id)?.terminal.attached).map(status).filter(busy);
     confirmClose(env.text.closeTab(held.length, occupied), () => {
-      if (layout.tabs.find(({ id }) => id === tab.id)?.tree !== tab.tree
-          || ids.some((id, i) => status(id)?.holder_rev !== revision[i])) return;
+      if (layout.tabs.find(({ id }) => id === tab.id)?.tree !== tab.tree) return;
       for (const { id, terminal, attachment } of held) {
         if (panes.get(id)?.terminal === terminal && terminal.attachment === attachment && terminal.terminate()) closing.add(id);
       }
@@ -192,6 +189,11 @@ export function shellWorkspace({ source, env }) {
   }
 
   const paneEvents = {
+    typing(pane, holder, useHere) {
+      if (focused() === pane) ask(...typingQuestion(holder), () => {
+        if (!pane.closed && focused() === pane) useHere();
+      });
+    },
     bound(pane, id) {
       if (pane.id === id) {
         if (pane.errorNotice && busy(status(id))) pane.retryButton.disabled = false;
@@ -266,13 +268,13 @@ export function shellWorkspace({ source, env }) {
 
   // One terminal opens at a time. A pane waiting for its computer's password does not count.
   const opening = () => pending && !pending.blocked;
-  function open({ direction, pane = focused(), group, computer } = {}) {
+  function open({ direction, pane = focused(), group, dir, computer } = {}) {
     if (!source.rows || opening()) return;
     function start(computer) {
       if (!source.rows || opening() || (direction && pane?.closed)) return;
       if (direction && zoom.pane !== undefined) { zoom.clear(); render(); }
       const tab = pane ? paneTab(layout, pane.id) : selected();
-      const target = { tab: tab?.id, focus: pane?.id ?? tab?.focus, direction, group, computer };
+      const target = { tab: tab?.id, focus: pane?.id ?? tab?.focus, direction, group, dir, computer };
       if (!env.paneTree) { pending = paneView.create(null, target, paneEvents); return; }
       const id = nextProvisionalId();
       pending = paneView.create(id, target, paneEvents);
@@ -284,7 +286,7 @@ export function shellWorkspace({ source, env }) {
     else start();
   }
 
-  function selectGroupTerminal(row, { takeIfHeld = true } = {}) {
+  function selectGroupTerminal(row) {
     env.beforeSelectTerminal?.();
     dismissed.delete(row.id);
     closeDropdown();
@@ -292,23 +294,23 @@ export function shellWorkspace({ source, env }) {
     const tab = paneTab(layout, row.id);
     if (tab) {
       layout = reduceLayout(layout, { type: 'select', id: tab.id });
-      change({ type: 'focus', id: row.id });
-    } else change({ type: 'open', id: row.id });
-    const pane = panes.get(row.id);
-    if (busy(row) && takeIfHeld) take(pane);
-    else pane?.term?.focus();
+      change({ type: 'focus', id: row.id }, { chosen: row.id });
+    } else change({ type: 'open', id: row.id }, { chosen: row.id });
+    focused()?.term?.focus();
   }
 
-  function select(id) {
+  function select(id, { chosen = true } = {}) {
     closeDropdown();
     search.close();
-    if (layout.selected !== id) change({ type: 'select', id });
+    if (layout.selected !== id) change({ type: 'select', id }, { chosen: chosen ? currentLayout().tabs.find((tab) => tab.id === id)?.focus : undefined });
+    else if (chosen) focused()?.terminal.choose();
     focused()?.term?.focus();
   }
 
   function selectPane(pane) {
     if (!pane.id || drag.current?.active || focused() === pane) return;
-    if (zoom.pane !== undefined) change({ type: 'focus', id: pane.id });
+    if (currentLayout().selected !== layout.selected) layout = reduceLayout(layout, { type: 'select', id: currentLayout().selected });
+    if (zoom.pane !== undefined || filtered) change({ type: 'focus', id: pane.id });
     else {
       layout = reduceLayout(layout, { type: 'focus', id: pane.id });
       if (env.tabTitle) tabs.render(selected());
@@ -321,11 +323,16 @@ export function shellWorkspace({ source, env }) {
   function showFocus() {
     const pane = focused();
     env.focusChanged?.({ row: status(pane?.id), pane });
-    if (search.term && (search.term !== pane?.term || busy(status(pane.id)))) search.close();
+    if (search.term && (search.term !== pane?.term || pane.terminal.held)) search.close();
     for (const item of panes.values()) item.el.classList.toggle('focused', item === pane);
   }
 
-  function render({ revealTab = true } = {}) {
+  function render({ revealTab = true, chosen } = {}) {
+    filtered = env.showsTerminal && filteredLayout(layout, id => {
+      const row = status(id);
+      return !row || env.showsTerminal(row);
+    });
+    if (filtered === layout) filtered = undefined;
     const tab = selected();
     const { tree, zoomChange } = deck.begin(tab);
     const shown = env.paneTree ? env.paneTree(tree, tab?.focus) : tree;
@@ -344,6 +351,7 @@ export function shellWorkspace({ source, env }) {
       if (!panes.has(id) && (!env.paneTree || visible.has(id))) panes.set(id, paneView.create(id, undefined, paneEvents));
       const pane = panes.get(id), row = status(id);
       if (!pane) continue;
+      if (id === chosen) pane.terminal.choose();
       if (visible.has(id)) recordPaneOutput(pane, row);
       if (paneView.update(pane, row, visible.has(id)) && id === tab?.focus) untaken = pane;
     }
@@ -440,6 +448,7 @@ export function shellWorkspace({ source, env }) {
       return;
     }
     reconcile();
+    paneView.prunePictures(live);
     if (first && !layout.tabs.length) open();
     first = false;
   }
@@ -477,21 +486,22 @@ export function shellWorkspace({ source, env }) {
   }
 
   function moveSelectedTab(offset) {
-    const { tabs, selected } = layout;
+    const { tabs, selected } = currentLayout();
     const index = tabs.findIndex(({ id }) => id === selected);
     if (index < 0 || !tabs[index + offset]) return;
     change({ type: 'move-tab', id: selected, before: tabs[index + (offset < 0 ? -1 : 2)]?.id });
   }
 
   function togglePaneZoom(pane = focused()) {
-    const tab = paneTab(layout, pane?.id);
-    if (!isSplit(tab) || layout.selected !== tab.id) return;
+    const tab = paneTab(currentLayout(), pane?.id);
+    if (!isSplit(tab) || currentLayout().selected !== tab.id) return;
     const previous = layout;
+    if (layout.selected !== tab.id) layout = reduceLayout(layout, { type: 'select', id: tab.id });
     if (tab.focus !== pane.id) layout = reduceLayout(layout, { type: 'focus', id: pane.id });
     zoom.toggle(pane.id);
     render();
     if (layout !== previous) save();
-    if (pane.screen.inert) pane.button.focus();
+    if (pane.screen.inert) pane.holderCard.button.focus();
     else pane.term?.focus();
   }
 
@@ -501,7 +511,8 @@ export function shellWorkspace({ source, env }) {
     const pane = deck.neighbor(tab, direction);
     if (pane) {
       selectPane(pane);
-      if (pane.screen.inert) pane.button.focus();
+      pane.terminal.choose();
+      if (pane.screen.inert) pane.holderCard.button.focus();
       else pane.term?.focus();
     }
   }
@@ -563,7 +574,6 @@ export function shellWorkspace({ source, env }) {
   }, { capture: true, signal });
 
   $('add').onclick = () => open();
-  source.onChange(sourceChanged);
   const size = new ResizeObserver(() => { for (const pane of panes.values()) paneView.fit(pane); });
   size.observe($('panes'));
   window.addEventListener('blur', checkpoint, { signal });
@@ -573,10 +583,13 @@ export function shellWorkspace({ source, env }) {
   }, { signal });
   return {
     close: closeWindow, checkpoint, selectTerminal: selectGroupTerminal,
-    startTerminal: (computer, { group } = {}) => open({ computer, group }),
+    // A new terminal on `computer`, in `group` or starting in the folder `dir`.
+    startTerminal: (computer, { group, dir } = {}) => open({ computer, group, dir }),
     release: (pane) => { if (pending && !panes.has(pending.id)) disconnect(pending); closePane(pane); },
+    park: disconnect,
+    picture: (id) => paneView.picture(id, panes.get(id)),
     openPanes: () => layout.tabs.flatMap(({ tree }) => leaves(tree)).map((id) => panes.get(id)).filter(Boolean),
-    ask, setSize, showSettings: settings.show, render,
+    ask, setSize, render, showSettings: settings.show, settingsShown: settings.shown, settingsLeft: settings.left,
     refresh: sourceChanged,
     destroy() {
       checkpoint();

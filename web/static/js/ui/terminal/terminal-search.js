@@ -1,4 +1,4 @@
-import { h, keepEvents } from '../../dom.js';
+import { h, keepEvents } from '../../core/dom.js';
 import { SearchAddon } from '../../../vendor/addon-search.mjs';
 
 export class TerminalSearch {

@@ -1,0 +1,61 @@
+/* AI permissions on the computer page. */
+/* ---- Add an AI client ---- */
+.ai-scope { margin-top: var(--s3); max-width: var(--w-prose); }
+.ai-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); margin-top: var(--s5); }
+.ai-choice .card-body, .ai-progress .card-body, .ai-progress-status { gap: var(--s2); }
+.ai-progress .card-body, .ai-progress-status { display: grid; }
+.ai-choice h2, .ai-progress h2 { font-size: var(--fs-subtitle); font-weight: 400; }
+.ai-choice .card-open { font: inherit; white-space: normal; }
+/* Side by side the two cards are as high as the taller one: each one's button sits at its foot. */
+.ai-choice { display: flex; }
+.ai-choice .card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ai-choice .tag, .ai-choice .btn { align-self: flex-start; }
+.ai-choice .card-body > .btn { margin-top: auto; }
+.ai-progress .btn { justify-self: start; }
+.ai-choice .hint { font-size: var(--fs-small); }
+.ai-choice .btn, .ai-choice code { position: relative; z-index: 1; }
+.ai-choice code { -webkit-user-select: all; user-select: all; }
+.ai-choice .error:empty, .ai-progress .error:empty { display: none; }
+.ai-progress { margin-top: var(--s5); overflow-wrap: anywhere; }
+:is(.ai-progress, .consent) dl { display: grid; grid-template-columns: auto 1fr; gap: var(--s1) var(--s3); font-size: var(--fs-small); }
+.ai-progress dt { color: var(--quiet); }
+.ai-progress dd { margin: 0; }
+@media (orientation: portrait) {
+  .ai-choices { grid-template-columns: 1fr; }
+}
+.ai-steps { margin-top: var(--s5); padding: 0 var(--s6); list-style: none; counter-reset: step; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-card); }
+.ai-step { position: relative; padding: var(--s5) 0 var(--s5) calc(var(--s8) + var(--s3)); counter-increment: step; }
+.ai-step + .ai-step { border-top: 1px solid var(--line); }
+.ai-step::before {
+  content: counter(step); position: absolute; left: 0; top: var(--s5); width: var(--s6); height: var(--s6); display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: var(--fs-small);
+}
+.ai-step h2 { font-size: var(--fs-subtitle); font-weight: 400; line-height: var(--lh-tight); }
+.ai-step > .hint { margin-top: var(--s1); font-size: var(--fs-small); }
+.ai-prompt { margin-top: var(--s3); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--ground); }
+.ai-prompt-text { max-height: 240px; overflow: hidden; margin: 0; padding: var(--s3) var(--s4); font: 400 var(--fs-small)/var(--lh-body) var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere;
+  mask-image: linear-gradient(to bottom, var(--ink) calc(100% - var(--s8)), transparent); }
+.ai-prompt.open .ai-prompt-text { max-height: none; mask-image: none; }
+.ai-prompt-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s2) var(--s2) var(--s2) var(--s3); border-top: 1px solid var(--line); border-radius: 0 0 var(--r-box) var(--r-box); background: var(--surface); }
+.ai-prompt-bar { --btn-text: var(--accent); }
+.ai-prompt .error { padding: 0 var(--s3) var(--s2); }
+.ai-note { margin-top: var(--s3); font-size: var(--fs-small); }
+.ai-wait { margin-top: var(--s3); display: flex; align-items: center; gap: var(--s2); color: var(--quiet); font-size: var(--fs-small); }
+.ai-step .ai-wait + .hint { margin-top: var(--s1); font-size: var(--fs-caption); }
+.ai-request { margin-top: var(--s3); }
+/* The request's lines under its title: small, like the other help text of this page, and apart from the field. */
+.ai-request .hint { font-size: var(--fs-small); }
+.ai-request .field-label { margin-top: var(--s3); }
+.ai-request .field-label + .hint { margin-top: var(--s2); }
+.ai-request-bar { margin-top: var(--s3); display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2); }
+.ai-state { flex: none; display: inline-flex; align-items: center; color: var(--quiet); font-size: var(--fs-small); white-space: nowrap; --btn-text: var(--accent); }
+.ai-state.ok { color: var(--ok); }
+.ai-manual { margin-top: var(--s5); }
+.ai-manual summary { color: var(--accent); }
+.ai-manual h3 { margin-top: var(--s4); color: var(--quiet); font-size: var(--fs-small); font-weight: 400; }
+@media (orientation: portrait) {
+  .ai-steps { padding: 0 var(--s3); }
+  .ai-step { padding-left: calc(var(--s6) + var(--s3)); }
+  .ai-prompt-text { max-height: 180px; }
+}
+.add-hint { margin-top: var(--s3); font-size: var(--fs-small); }

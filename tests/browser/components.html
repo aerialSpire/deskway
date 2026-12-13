@@ -3,8 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="/design.css">
-  <link rel="stylesheet" href="/shell.css">
+  <link rel="stylesheet" href="/styles/app.css">
   <link rel="stylesheet" href="/vendor/xterm.css">
   <style>
     main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); padding: var(--s3); max-width: 720px; }
@@ -17,6 +16,12 @@
     #split { display: flex; min-width: 0; white-space: nowrap; overflow: auto; line-height: var(--lh-body); }
     #divider { flex: none; width: var(--h-compact); touch-action: none; }
     #composition { position: relative; min-height: 9rem; }
+    main.gallery { margin: auto; gap: var(--s5); padding-bottom: var(--s12); max-width: 1100px; }
+    .gallery .fixture-controls { margin-block: var(--s3); }
+    .gallery > section { min-width: 0; }
+    .gallery .card { max-width: 240px; }
+    [data-layout="landscape"] main.gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    [data-window="caption"]:has(main.gallery) { overflow: auto; }
   </style>
 </head>
 <body>

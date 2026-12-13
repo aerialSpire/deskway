@@ -1,0 +1,55 @@
+/* Receives the phone keyboard's typing; it has to be focusable, so it is see-through, not hidden. */
+.typer { position: absolute; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; font-size: var(--fs-subtitle); }
+.session :is(.keypad, .mousepad)[inert] { opacity: .55; }
+/* The on-screen keyboard: a whole computer keyboard across the bottom. A documented exception
+   (docs/design.md): it keeps a keyboard's own proportions. */
+.keypad { position: fixed; z-index: 30; display: flex; flex-direction: column; gap: 4px; padding: 5px 4px calc(5px + env(safe-area-inset-bottom)); box-shadow: 0 -2px 10px rgba(0, 0, 0, .25); touch-action: none; }
+.keypad { background: rgb(var(--dark-base)); }
+.kb-row { display: flex; gap: 4px; }
+/* The compact keyboard stays above the system input method. */
+.keypad:is(.ime, .collapsed) .kb-row { display: none; }
+.kb-quick { display: none; gap: 4px; }
+.keypad.ime-shortcuts .kb-quick { display: flex; }
+.kb-quick .kb-key { height: var(--h-compact); white-space: nowrap; }
+.kb-key { flex: 1 1 0; min-width: 0; height: 40px; padding: 0; border: 0; border-radius: 5px; background: var(--dark-key); color: var(--dark-ink); font-size: 15px; line-height: 1; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; overflow: hidden; touch-action: none; }
+.kb-row:first-child .kb-key { height: 30px; font-size: 12px; background: var(--dark-key-quiet); }
+.kb-key.down { background: var(--dark-key-down); }
+.kb-key.mod, .kb-key[data-code="Tab"], .kb-key[data-code="CapsLock"], .kb-key[data-code="Enter"], .kb-key[data-code="Backspace"] { background: var(--dark-key-quiet); font-size: 13px; }
+.kb-key.mod[aria-pressed="true"] { background: var(--accent-on-dark); }
+.kb-key.mod.locked { background: var(--dark-ink); color: var(--ink-on-light); }
+.kb-key.mod.down { background: var(--dark-key-down); }
+.kb-alt { font-size: 10px; color: var(--dark-quiet); }
+.keypad.shift .kb-alt { font-size: 15px; color: var(--dark-ink); }
+.keypad.shift .kb-alt + .kb-main { font-size: 10px; color: var(--dark-quiet); }
+/* The bar above the keys: the whole bar moves the keyboard */
+.kb-bar { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 2px; }
+.keypad.collapsed .typer, .keypad.collapsed .kb-bar > :is(.kb-ime-wrap, .kb-preview) { display: none; }
+.kb-ime-wrap { position: relative; flex: none; }
+.kb-action { flex: none; }
+.kb-action > svg { width: 22px; height: 22px; }
+.kb-tip { position: absolute; left: 0; bottom: calc(100% + 8px); padding: 6px 10px; white-space: nowrap; pointer-events: none; }
+.kb-tip[hidden] { display: none; }
+.kb-preview { flex: 1; min-width: 0; padding: 0 4px; overflow: hidden; color: var(--dark-ink); text-overflow: ellipsis; white-space: nowrap; }
+.kb-preview[hidden] { display: block; visibility: hidden; }
+:is(.kb-hide, .kb-expand) { margin-left: auto; }
+.kb-expand svg path:last-child { transform: scaleY(-1); transform-box: fill-box; transform-origin: center; }
+@media (max-width: 500px) {
+  .keypad, .kb-row { gap: 3px; }
+  .kb-key { height: 38px; font-size: 13px; border-radius: 4px; }
+  .kb-key.mod, .kb-key[data-code="Tab"], .kb-key[data-code="CapsLock"], .kb-key[data-code="Enter"], .kb-key[data-code="Backspace"] { font-size: 11px; }
+  .kb-row:first-child { gap: 2px; }
+  .kb-row:first-child .kb-key { height: 28px; font-size: 10px; }
+  .kb-alt { display: none; }
+  .keypad.shift .kb-alt { display: block; }
+  .keypad.shift .kb-alt + .kb-main { display: none; }
+}
+@media (max-height: 500px) {
+  .keypad, .kb-row { gap: 3px; }
+  .kb-key { height: 28px; }
+  .kb-row:first-child .kb-key { height: 22px; }
+  .kb-bar { height: 26px; --btn-h: var(--h-mini); }
+}
+@media (pointer: fine) {
+  .terminal-tool[data-layout="portrait"] .keypad.collapsed { padding-block: var(--s1) calc(var(--s1) + env(safe-area-inset-bottom)); }
+  .terminal-tool[data-layout="portrait"] .keypad.collapsed .kb-bar { height: var(--h-mini); --btn-h: var(--h-mini); }
+}

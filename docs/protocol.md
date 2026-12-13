@@ -5,8 +5,8 @@ English · [简体中文](zh-Hans/protocol.md) · [繁體中文](zh-Hant/protoco
 This page is the readable companion to `proto/messages.json`, which defines every message, field
 and type, `proto/version.json`, which defines the current protocol version, and `proto/vectors.json`,
 which defines every signed or MACed string. The Go
-(`internal/proto`), Rust (`crates/wire`) and JS (`web/static/js/proto.js`,
-`web/static/js/host-key.js`) implementations are checked against them by contract tests
+(`internal/proto`), Rust (`crates/wire`) and JS (`web/static/js/core/proto.js`,
+`web/static/js/core/host-key.js`) implementations are checked against them by contract tests
 (`go test ./internal/proto`, `cargo test -p deskway-wire`, `node --test "tests/contract/*.test.mjs"`).
 
 ## Channels
@@ -15,7 +15,7 @@ which defines every signed or MACed string. The Go
 |---|---|---|---|
 | `signaling.browser` | browser and server | WebSocket `/ws/client` (login cookie) | `type` |
 | `signaling.host` | host and server | WebSocket `/ws/host?id=` (device token) | `type` |
-| `control` | browser and host | reliable, ordered data channel `input` for a picture, `control` for a data-only browser session | `t` |
+| `control` | browser and host | reliable, ordered data channel `control` | `t` |
 | `move` | browser and host | data channel `move`: unordered, no retransmits | `t` |
 | `file` | browser and host | data channel `file`: reliable; text = messages, binary = bytes of the one transfer active in that direction | `t` |
 | `file-transfer` | browser and host | reliable, ordered data channel `file-transfer` for regular file uploads and downloads | `t` |
@@ -37,7 +37,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
 
 ## Versions and capabilities
 
-- **Protocol 16, in lockstep.** The server requires the current version on both signaling
+- **Protocol 17, in lockstep.** The server requires the current version on both signaling
   sockets, the host requires it during session negotiation, and the web client comes from the
   server. No peer carries code for another protocol version: no fallback, no compatibility
   field, no migration. A change an older peer cannot follow raises the protocol version, and
@@ -62,11 +62,11 @@ A type name has the same meaning everywhere. When the same name appears on two c
   | `input` | host | view only: no input or files are sent, input controls are hidden |
   | `desk` | host | no desktop: no picture, shared clipboard, display switching or lock-screen note |
   | `audio` | host | no audio transceiver offered, sound control hidden |
-  | `workspace` | host | no browser terminal or Files. With `desk`, one unified session carries the desktop and workspace views, including a workspace refusal when access is restricted |
+  | `workspace` | host | no browser Terminal or Files. Desktop-capable hosts also grant a desktop seat on the same control channel |
   | `shells` | host and browser | both live control hellos must advertise it to exchange shell settings and include the shell display name in terminal rows |
   | `replay-gzip` | host and browser | both live control hellos must advertise it for gzip terminal replay |
   | `vitals` | host | the server omits `vitals` on preview requests |
-  | `reprobe` | host | no **Measure bandwidth again** in connection details |
+  | `reprobe` | host | no **Measure speed again** in connection details |
 - `shells` and `replay-gzip` are advertised only in live control hellos. `workspace` is also advertised in signaling.
 - A capability exists only while some current peer may leave it out. When every current peer
   has a feature, its capability and the checks for it are removed. Receivers ignore unknown
@@ -89,14 +89,14 @@ least 30 seconds old. The same check applies when a host sends its hello. The se
 `thumbs {on:true}` at most once every 30 seconds on a host connection. It adds `vitals:true`
 for hosts with the capability. A headless host with that capability answers with vitals alone.
 
-The host sends `vitals {cpu, memory, disks, rtt?}`. CPU is a percentage rounded to one decimal
+The host sends `vitals {cpu, memory, disks}`. CPU is a percentage rounded to one decimal
 place. Memory is `{used,total}` in bytes, and each disk is `{name,used,total,system?}`, with
 capacities in bytes and the name taken from its mount point or drive letter. The host marks
-the operating system's disk with `system:true`. The optional `rtt` is the latest
-host-to-server WebSocket keepalive round trip in milliseconds. It first appears after the host
-receives a matching pong. The server accepts one valid sample per request, includes it in
+the operating system's disk with `system:true`. The server accepts one valid sample per request, includes it in
 `devices`, and sends the updated list to watching browsers of the account. Going offline
 clears the sample, previews, and request cooldown.
+
+The browser measures round trips to the computer locally from WebRTC statistics.
 
 ## The computer you are using
 
@@ -117,7 +117,10 @@ The client opens signaling with its authenticated login and asks the computer fo
 
 An AI offer includes a client and grant ID with a P-256 signature over the transcript. The computer requires the corresponding local grant and an enabled AI switch. It replies with its MCP transport-key signature, which the AI client verifies using its first-contact pin.
 
-The client verifies the answer before applying SDP. ICE restart keeps both existing DTLS fingerprints. A new connection always uses a fresh offer proof. A recognized page handle allows automatic readmission for retained transfers. On a terminal reconnect, the signed page proof `=handle/previous_session/terminal_id` identifies the exact attachment to resume. The host checks the page, login, preceding desk session, and terminal attachment before ending that session as lost. This happens at offer admission, before the replacement connection can open its terminal channel. The existing 60-second reservation and the local pane's priority after it expires still apply.
+The client verifies the answer before applying SDP. ICE restart keeps both DTLS fingerprints.
+A replacement connection uses a fresh proof and can reuse the signed page handle for retained
+transfers. Terminal channels reopen their attachments under the terminal registry's existing
+60-second transport-loss reservation.
 
 ## Session lifecycle
 
@@ -144,22 +147,8 @@ section lists its messages.
   `view_only`, `denied`, `full`, `ai_off`, `idle`, `remote_off`.
   Admission returns `auth` when the proof or enrollment fails validation, `sync_pending`
   while the computer synchronizes its keys, and `ai_off` when AI control is disabled.
-  A data-only browser offer uses one of eight workspace slots and may replace the session
-  of the same login and page. The host refuses a ninth workspace session with `full` and
-  a forced data-only offer with `forbidden`. The host logs refusals with the reason and session
-  ID. The terminal tool displays the refusal reason at the computer's status.
-  An installed Windows host uses `no_user_session` when nobody is signed in at the console,
-  `panel_unavailable` when the signed-in user's panel is disconnected, and `user_changed` to
-  end all remote sessions on a console user change. `panel_unavailable` is used only in `bye` and
-  `end`. Older browsers show their generic connection message.
-- **End.** Every end goes through the server (`bye{reason}`), in both directions and in every
-  state, and is also sent on the control channel (`end{reason}`) while that channel is open.
-  Whichever arrives first ends the session. A deadline, a failed peer connection and a closed
-  control channel are ends like any other, and the other side is told about them. On `taken`
-  and `ended` the host closes the controller’s page binding, so the
-  browser does not reconnect on its own.
-- Held keys and buttons are released on every transition out of Active, and input that arrives
-  outside Active is not applied.
+  A browser takes one of sixteen workspace slots, including while connecting. The same
+  login and page handle can replace their own session. Desk requests travel on the control channel.
 
 ## Signaling loss and server restart
 
@@ -174,7 +163,7 @@ host                       server (restarted)                 browser
 ```
 
 - A host's `status` names the desk session in `holder`, AI sessions in `ai_sessions`, and
-  data-only browser sessions in `workspaces`. Each holder gives the session ID, device credential,
+  browser sessions in `workspaces`. Each holder gives the session ID, device credential,
   device name, account and establishment state. The host sends status after each connect and
   when its status changes. The server keeps the session records (`internal/server/sessions.go`).
   Every session it names is live and can be routed after a server restart. A live session
@@ -298,7 +287,7 @@ Get it here (host owns): browser -> cbreq{gen:7, format:"image"|"files", id, i?}
   Shift. It is sent at session start and when the active layout changes (detected at the next
   key press). The on-screen keyboard draws these labels, and draws a US keyboard until they
   arrive.
-- The host admits authenticated unified or data-only sessions while the workspace is locked.
+- The host admits authenticated browser sessions while the workspace is locked.
   After the control hello, it sends `workspace-access{reason?, account?}`
   and sends it again when access changes. An absent reason means Terminal and Files are ready.
   Reasons are `locked`, `no_user_session`, and `view_only`. A locked console account
@@ -377,35 +366,23 @@ data, credit or a reply times out after 30 seconds and interrupts the channel at
 
 ## Unified browser sessions
 
-A host that announces both `desk` and `workspace` accepts `mode: "unified"` on the initial
-offer. The offer and answer bind this mode in their authenticated transcripts. Each fresh offer
-uses a fresh host nonce. The host checks desktop and workspace access before admission. ICE
-restart keeps the media shape and admitted mode.
+All browser offers carry the same receive-only video and audio sections and the `control`,
+`move` and `file` data channels. Terminal and file management channels open when needed.
+A Host without a desktop answers with inactive media.
 
-The offer has one receive-only video transceiver and a receive-only audio transceiver when the
-host advertises `audio`. The reliable ordered `input` channel carries
-control, `move` carries lossy pointer data, and `file` handles desktop clipboard and drop.
-The same peer opens `terminal`, `file-transfer`, `file-manager`, and `file-content` as a
-data-only peer does. Capture starts paused. A `desktop-video{seq, show}` request
-starts or pauses desktop capture and encoding while the desk seat stays admitted. Sound follows
-the same request when it is negotiated and enabled by both sides. The host acknowledges with
-`desktop-video-state{seq, state}` using `paused`, `starting`, `ready`, or `no-display`.
-The host and browser ignore superseded sequences. Resuming begins with a keyframe.
+An authenticated, active browser requests the desktop with `desk-open{display?, view, force?}`.
+The host replies with `desk-opened` or `desk-refused{why, holder?}`. A holder with input in the
+last ten seconds or recovering causes `active`; a confirmed request sends `force: true`.
+A displaced holder receives `desk-closed{reason: "taken", by}` and keeps its peer. The current
+holder's `desk-close` releases input, pauses capture and sound and returns
+`desk-closed{reason: "held"}`. The held seat expires after 30 seconds with reason `left`.
+A fresh grant or resume starts with an IDR. Local Disconnect sends reason `ended`.
 
-While the picture is shown the host sends `send-rate{state, estimate}`: `congested` while
-encoding waits for what was sent to drain, `ok` otherwise, and its bandwidth estimate in bits
-per second. It is sent when either changes, at most once a second, and again when the control
-channel opens and when the picture is shown. The browser shows it in the connection details.
-When the host advertises `reprobe`, the browser may send `reprobe{}` to start the bandwidth
-estimate afresh. The host accepts a request at most once every 10 seconds.
-
-The host sends authenticated `terminal-list{epoch, rev, more, terminals, groups}` frames below 16 KiB. The epoch
-identifies the run of the host's terminal registry. Terminal IDs start over with a new epoch. The display number is the smallest positive number
-free when the terminal starts and stays with it until it ends. A browser applies a revision when
-its final batch arrives. Rows may include a shell title, last output time in Unix seconds and
-a bell flag. Shell titles and directories stay within authenticated control and the local
-pane status. Signaling carries only the attachment status fields of each terminal. With `shells` in both live
-control hellos, a row may also include `shell`, the display name assigned to that terminal at launch.
+The host sends the full `terminal-list` once per control channel. Later revisions include
+whole added or changed rows, removed IDs, and replacement order and groups when changed.
+Each revision can span frames. Concatenate the fields for that revision and apply when
+`more` is false. Revisions are sent at most once per second except when a terminal holder
+changes. A last-output-time-only change can send at most once per ten seconds.
 
 Each row has a `group` ID. An entire revision carries the ordered definitions
 `{id, name, kind, color?, directory?}`, including empty custom groups. Custom groups appear first,
@@ -542,12 +519,13 @@ folder. When the host's two filesystem workers are occupied, requests answer `bu
 The browser offers a terminal when the live host advertises `workspace`, verifies the answer as
 usual, and waits for the control hello to confirm the capability.
 
-The browser sends `open{rows, cols, id?, new?, take?, holder_rev?, group?, replay_limit?}` the first time the Terminal view is shown and can
+The browser sends `open{rows, cols, id?, new?, take?, force?, holder_rev?, group?, replay_limit?}` when a Terminal view needs an attachment and can
 size the emulator. An `id` returns to that shell. `new: true` starts a login shell. The host sends `error{why: "open"}` when the requested terminal is unavailable,
 for example if it ended or is attached elsewhere without `take: true`. It sends
 `error{why: "start"}` when a system error prevents starting the shell or opening its PTY.
-The frame requires either `id` or `new: true`. Sending both, `take` without `id`, or
-`holder_rev` without `take: true` yields `error{why: "protocol"}`. The host assigns IDs in increasing
+The frame requires either `id` or `new: true`. `take` requires `id`. `force` and `holder_rev`
+each require `take: true`, and they are mutually exclusive. An invalid combination yields
+`error{why: "protocol"}`. The host assigns IDs in increasing
 order for its lifetime and sends `opened` before any binary output. Each channel has one
 attachment. The controller uses the terminal channel state and the announced replay byte count
 for opening progress. With gzip, the count is encoded bytes on the wire. Its rendering phase starts
@@ -560,7 +538,8 @@ starts at that interval's entry when retained, or uses all retained history if t
 evicted. This may exceed `replay_limit`. The host includes `truncated: true` in `opened` only if
 the resulting start leaves out earlier retained bytes, along with the attachment's `holder_rev`.
 To request all retained history, the controller releases that attachment and reopens without
-`replay_limit`, with `take: true` and the attachment revision plus one for the release.
+`replay_limit`, with `take: true` and the attachment revision plus one for the release. This
+revision identifies the same session's released attachment.
 To switch, the browser sends `close`, closes that channel and opens a fresh `terminal` channel on the
 same connection, within the per-session limit above.
 Binary messages carry raw bytes in both directions. `resize{rows, cols}`
@@ -571,13 +550,14 @@ attachment and credit.
 The host waits for the browser's control hello before sending its own. `opened` always
 carries the terminal's `id` and display `number`.
 
-A browser admitted to a `workspace` can send `open{id, take: true}` to take a shell from another
-browser. Handing a terminal between a browser and a pane at the computer also needs `desk`.
+A browser admitted to a `workspace` sends `open{id, take: true}` when the person chooses a
+terminal. A bound pane in Deskway Shell uses the same request. If the current attachment sent
+input bytes in the last ten seconds, the host replies `error{why: "typing", holder}`. The
+person can confirm with a fresh `open{id, take: true, force: true}` request.
 The displaced attachment receives `detached{reason: "taken"}`. The session, Files and active
 transfers continue. The new attachment receives any pending PTY output and exit code.
-The authenticated terminal list includes each row's `holder_rev`. A take request after a refused
-return supplies the revision shown to the browser. A changed revision yields `error{why: "open"}`
-without displacing the current holder.
+The authenticated terminal list is published as soon as a holder changes. Other presentation
+updates are limited to one list per second.
 
 An `open{new:true, group}` or local `bind{id:null, group}` asks the host to start a shell in that
 group. A workspace group starts in its folder. A custom group starts in its saved folder if set,
@@ -699,7 +679,7 @@ design is described in [architecture.md](architecture.md), "AI control".
   call allowed.
 - **Admission.** A host admits eight AI sessions, including sessions still connecting. The
   same device replaces its own session even at capacity. A ninth AI device gets `bye{full}`.
-  Offers with media or `force` get `forbidden`. AI offers use the current grant and a fresh nonce.
+  Offers with media get `forbidden`. AI offers use the current grant and a fresh nonce.
 - **Reasons.** `ai_off` means AI is disabled or was stopped at the computer. `idle` means no
   call was awaiting its reply and no tool call, reply or tunnel traffic passed for 10 minutes.
   The proxy connects again on the next call.
@@ -737,7 +717,11 @@ capability needs one call, one event and two implementations. The host's proto t
 
 ## Authenticated transcripts
 
-The offer transcript starts with `offer-v3`, followed in order by the account ID, computer ID, source password epoch as decimal text, login ID, session ID, host nonce, takeover bit (`0` or `1`), page handle, mode, AI client ID, AI grant ID, and the raw SHA-256 digest of the offer SDP. Browser controller offers encode both AI fields as empty byte strings. AI offers fill both fields. The answer transcript starts with `answer-v3`, repeats the same fields in the same order, and appends the raw SHA-256 digest of the answer SDP. Each field is prefixed with its 32-bit big-endian byte length. The shared Go, Rust and browser vectors contain the encoded results. [Host key vectors](../proto/host-key-vectors.json)
+The browser offer transcript starts with `offer-v4`, followed by account ID, computer ID,
+password epoch as decimal text, login ID, session ID, host nonce, signed page handle and
+the raw SHA-256 digest of the offer SDP. The answer uses `answer-v4` and appends the answer
+digest. The AI `offer-v3` transcript keeps its existing fields. Each field is prefixed with its
+32-bit big-endian byte length. [Host key vectors](../proto/host-key-vectors.json)
 
 Updates use distinct domains for rekey, AI approval, AI grant, AI removal and the AI switch. Rekey wraps the new computer key with AES-GCM using a random 96-bit nonce. HKDF-SHA256 takes the old computer key and length-prefixed `rekey`, account ID, computer ID, and source epoch as info. Associated data encodes the same four fields followed by the update ID and destination epoch. Both epochs use decimal text. Hosts acknowledge applied updates after writing them durably.
 

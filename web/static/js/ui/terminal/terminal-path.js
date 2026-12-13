@@ -5,6 +5,9 @@ export const terminalPathActions = [
   ['reveal', 'terminal.pathReveal'],
 ];
 
+// A path as it is typed into a shell: quoted when it has a space.
+export const typedPath = (path) => path.includes(' ') ? `"${path}"` : path;
+
 export function terminalPath(value) {
   const path = value.trim().replace(/^["'\x60([{<]+|["'\x60)\]}>.,;:!?]+$/g, '');
   if (!path || path.length > 2048 || Array.from(path).length > 1024

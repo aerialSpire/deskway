@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { test } from 'node:test';
-import { computerKey, passwordKeys, rekeyUpdate } from '../../web/static/js/host-key.js';
+import { computerKey, passwordKeys, rekeyUpdate } from '../../web/static/js/core/host-key.js';
 
 const exec = promisify(execFile);
 const [serverExe, hostExe] = ['DESKWAY_TEST_SERVER', 'DESKWAY_TEST_HOST'].map((name) => process.env[name]);

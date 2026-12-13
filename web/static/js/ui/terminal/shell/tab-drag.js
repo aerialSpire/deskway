@@ -1,4 +1,4 @@
-import { reducedMotion } from '../../../env.js';
+import { reducedMotion } from '../../../core/env.js';
 import { pointerDrag } from './drag.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
@@ -26,7 +26,7 @@ export function tabDrag(strip, { canStart, select, dismissPreview, hitRegions, r
         settle(!!event);
       } });
     hitRegions();
-    select(tab.dataset.tabId);
+    select(tab.dataset.tabId, { chosen: false });
   });
 
   function startDrag() {

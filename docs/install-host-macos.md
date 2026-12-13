@@ -146,8 +146,8 @@ The host panel has an optional **Open Full Disk Access settings** button. The sh
 Deskway Host’s privacy permissions, which can differ from the Terminal app’s permissions.
 
 Open **Terminal** on the computer’s page to choose a running shell or start one.
-During a session, open the [session panel](overview.md#session-panel) to choose a terminal or
-switch views. See [Terminal](overview.md#terminal) for shell selection and the starting folder.
+The [sidebar](overview.md#the-workspace) lists the computer's terminals; the four icons at the top
+switch to Desktop, Files and AI. See [Terminal](overview.md#terminal) for shell selection and the starting folder.
 While the screen is locked, enter the signed-in local macOS account’s password in Terminal
 or Files. The screen stays locked. This device can reconnect with the same Deskway login
 without entering the password again until the Mac is unlocked. Kept terminals
@@ -206,7 +206,7 @@ the hub's data and sign the Mac out of the hub, select **Also delete the local s
 By default the data stays in `~/Library/Application Support/Deskway/local-server/`.
 
 Click **Sign out** in the Host panel. If this Mac ran its own hub, approve any macOS prompt
-to remove the root Deskway Host added. Then choose **Remove from account** from the Mac's menu in the browser,
+to remove the root Deskway Host added. Then, in the browser, open the Mac's page from **My devices** and choose **Remove from account** from its menu,
 quit Deskway Host, and move `Deskway.app` from Applications to the Trash. To remove its
 settings too, delete `~/Library/Application Support/Deskway`.
 

@@ -1,22 +1,25 @@
-import { copyText, h } from '../../dom.js';
-import { t } from '../../i18n.js';
+import { copyToClipboard } from '../clipboard.js';
+import { h } from '../../core/dom.js';
+import { dropdown } from '../menu.js';
+import { t } from '../../core/i18n.js';
 import { terminalPath, terminalPathActions } from './terminal-path.js';
 
 const THRESHOLD = 6;
 const HOLD_MS = 500;
 const encoder = new TextEncoder();
 
-export function terminalUrl(value) {
+function terminalUrl(value) {
   if (!/^https?:\/\/[^/\\?#]/i.test(value) || /[\u0000-\u0020\u007f-\u009f]/u.test(value) || encoder.encode(value).length > 4096) return null;
   if (value.slice(value.indexOf('://') + 3).split(/[/?#]/, 1)[0].match(/[@\\]/)) return null;
   try {
     const url = new URL(value);
-    if (url.hostname && !url.username && !url.password) return url;
+    if (url.hostname && !url.username && !url.password) return { url, text: value };
   } catch { /* invalid URI */ }
   return null;
 }
 
-function logicalLine(term, y) {
+// A line as written, across its wrapped rows, with where each character stands on the screen.
+export function logicalLine(term, y) {
   const buffer = term.buffer.active;
   let first = y - 1;
   // Include a wrapped logical line through the approved URL bound.
@@ -37,40 +40,59 @@ function logicalLine(term, y) {
   return { text, positions };
 }
 
-function links(term, y, activate, hoverHandlers) {
+function links(term, y) {
   const { text, positions } = logicalLine(term, y);
   const found = [];
   for (const match of text.matchAll(/https?:\/\/[^\s<>"'`]+/gi)) {
     const value = match[0].replace(/[.,;!?)]*$/, '');
-    const url = terminalUrl(value);
-    if (!url) continue;
+    const link = terminalUrl(value);
+    if (!link) continue;
     const start = positions[match.index];
     const end = positions[match.index + value.length - 1];
     if (start.y <= y && y <= end.y) found.push({
-      text: value, range: { start, end }, activate: (event) => activate(event, url, value), ...hoverHandlers,
+      ...link, range: { start, end },
     });
   }
   return found;
 }
 
+// A held touch and a right press can both arrive without a hover.
+function terminalHit(term, x, y) {
+  const screen = term.element.querySelector('.xterm-screen')?.getBoundingClientRect();
+  if (!screen?.width || !screen.height) return;
+  const position = (x - screen.left) / screen.width;
+  const row = Math.floor((y - screen.top) / screen.height * term.rows);
+  if (position < 0 || position >= 1 || row < 0 || row >= term.rows) return;
+  const col = 1 + Math.floor(position * term.cols);
+  const line = 1 + row + term.buffer.active.viewportY;
+  const cell = line * term.cols + col;
+  const link = links(term, line).find(({ range: { start, end } }) =>
+    start.y * term.cols + start.x <= cell && cell <= end.y * term.cols + end.x);
+  return { line, cell, link };
+}
+
 export function installTerminalLinks(term, activate) {
   const previous = term.options.linkHandler;
-  let hovered = false;
+  let hovered = null;
   const hoverHandlers = {
-    hover: (_event, value) => { hovered = terminalUrl(value) !== null; },
-    leave: () => { hovered = false; },
+    hover: (_event, value) => { hovered = terminalUrl(value); },
+    leave: () => { hovered = null; },
   };
   const handler = {
     ...hoverHandlers,
     activate: (event, value) => {
-      const url = terminalUrl(value);
-      if (url) activate(event, url, value);
+      const link = terminalUrl(value);
+      if (link) activate(event, link);
     },
   };
   term.options.linkHandler = handler;
-  const provider = term.registerLinkProvider({ provideLinks: (line, done) => done(links(term, line, activate, hoverHandlers)) });
+  const provider = term.registerLinkProvider({ provideLinks: (line, done) => done(links(term, line).map(link => ({
+    text: link.text, range: link.range, activate: event => activate(event, link), ...hoverHandlers,
+  }))) });
   return {
-    get hasHoveredLink() { return hovered; },
+    get hasHoveredLink() { return !!hovered; },
+    // The link under the pointer, for a menu of what to do with it.
+    linkAt(event) { return hovered ?? terminalHit(term, event.clientX, event.clientY)?.link; },
     dispose() {
       provider.dispose();
       if (term.options.linkHandler === handler) term.options.linkHandler = previous;
@@ -79,8 +101,9 @@ export function installTerminalLinks(term, activate) {
 }
 
 export class TerminalInteraction {
-  constructor({ el, screen, term, font, setFont, openSelection, canUsePaths, usePath, canOpenUrl, openUrl }) {
-    Object.assign(this, { el, term, font, setFont, openSelection, canUsePaths, usePath, canOpenUrl, openUrl });
+  // `linkChoices(link)`: destinations and Copy link, the usual place first ([{ label, run }]).
+  constructor({ el, screen, term, font, setFont, openSelection, canUsePaths, usePath, linkChoices }) {
+    Object.assign(this, { el, term, font, setFont, openSelection, canUsePaths, usePath, linkChoices });
     this.points = new Map();
     this.listeners = new AbortController();
     this.bottom = h('button', {
@@ -90,7 +113,7 @@ export class TerminalInteraction {
     this.el.append(this.bottom);
     this.subscriptions = [
       term.onScroll(() => this.scrollPosition()), term.onRender(() => this.scrollPosition()),
-      installTerminalLinks(term, (event, url, value) => this.link(event, url, value)),
+      installTerminalLinks(term, (event, link) => this.link(event, link)),
     ];
     const options = { signal: this.listeners.signal, passive: false };
     const capture = { ...options, capture: true };
@@ -113,15 +136,6 @@ export class TerminalInteraction {
       ['pointerdown', this.down], ['pointermove', this.move], ['pointerup', this.up],
       ['pointercancel', this.cancel], ['lostpointercapture', this.lostCapture],
     ]) this.el.addEventListener(type, (event) => callback.call(this, event), options);
-    document.addEventListener('pointerdown', (event) => {
-      if (!this.menu?.contains(event.target)) this.closeMenu();
-    }, { signal: this.listeners.signal });
-    window.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape' || !this.menu) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      this.closeMenu();
-    }, { capture: true, signal: this.listeners.signal });
   }
 
   scrollPosition() {
@@ -246,26 +260,19 @@ export class TerminalInteraction {
     this.cancelHold();
     this.points.clear();
     this.drag = this.pinch = null;
-    this.closeMenu();
+    this.menu?.close();
   }
 
   cancelHold() { clearTimeout(this.hold); }
 
   longPress(event) {
-    const screen = this.el.querySelector('.xterm-screen')?.getBoundingClientRect();
-    if (!screen?.width || !screen.height) return;
     const { x, y } = this.points.get(event.pointerId);
-    const position = (x - screen.left) / screen.width;
-    const row = Math.floor((y - screen.top) / screen.height * this.term.rows);
-    if (position < 0 || position >= 1 || row < 0 || row >= this.term.rows) return;
-    const col = 1 + Math.floor(position * this.term.cols);
-    const line = 1 + row + this.term.buffer.active.viewportY;
-    const cell = line * this.term.cols + col;
+    const hit = terminalHit(this.term, x, y);
+    if (!hit) return;
+    const { line, cell, link } = hit;
     this.drag = null;
     this.held = event.pointerId;
-    const link = links(this.term, line, (...args) => this.link(...args)).find(({ range: { start, end } }) =>
-      start.y * this.term.cols + start.x <= cell && cell <= end.y * this.term.cols + end.x);
-    if (link) { link.activate(event); return; }
+    if (link) { this.link(event, link); return; }
     if (this.canUsePaths()) {
       const { text, positions } = logicalLine(this.term, line);
       const under = [...text.matchAll(/\S+/g)].find(({ 0: word, index }) => {
@@ -277,19 +284,17 @@ export class TerminalInteraction {
     this.openSelection();
   }
 
-  link(event, url, value) {
+  // A tap opens a web link in its usual place; holding it shows the places and Copy.
+  link(event, link) {
     if (Date.now() < (this.noLinkUntil ?? 0) || this.drag?.active || this.pinch) return;
     event.preventDefault();
-    this.closeMenu();
-    const open = this.canOpenUrl() ? h('button', {
-      type: 'button', class: 'menu-item', role: 'menuitem',
-      onclick: () => { this.closeMenu(); this.openUrl(url); },
-    }, t('terminal.openLink')) : null;
-    const copy = h('button', {
-      type: 'button', class: 'menu-item', role: 'menuitem',
-      onclick: () => { this.closeMenu(); copyText(value); },
-    }, t('terminal.copyLink'));
-    this.showMenu(event, url.href, [open, copy]);
+    this.menu?.close();
+    const choices = this.linkChoices?.(link) ?? [];
+    if (event.type !== 'pointerdown' && choices.length) {
+      choices[0].run();
+      return;
+    }
+    this.showMenu(event, link.url.href, choices);
   }
 
   openPathMenu(event, selection) {
@@ -297,30 +302,23 @@ export class TerminalInteraction {
     const path = terminalPath(selection);
     if (!path) return false;
     event.preventDefault();
-    const actions = terminalPathActions.map(([action, key]) => h('button', {
-      type: 'button', class: 'menu-item', role: 'menuitem',
-      onclick: () => { this.closeMenu(); this.usePath(action, path); },
-    }, t(key)));
-    actions.push(h('button', { type: 'button', class: 'menu-item', role: 'menuitem',
-      onclick: () => { this.closeMenu(); copyText(selection); },
-    }, t('common.copy')));
+    const actions = terminalPathActions.map(([action, key]) => ({ label: t(key), run: () => this.usePath(action, path) }));
+    actions.push({ label: t('common.copy'), run: () => copyToClipboard(selection) });
     this.showMenu(event, path, actions);
     return true;
   }
 
   showMenu(event, destination, actions) {
-    this.closeMenu();
-    this.menu = h('div', { class: 'menu terminal-url-menu', role: 'menu' },
-      h('div', { class: 'terminal-url-destination' }, destination), ...actions);
-    this.el.append(this.menu);
-    const rect = this.el.getBoundingClientRect();
-    this.menu.style.left = Math.max(0, Math.min(event.clientX - rect.left, rect.width - this.menu.offsetWidth)) + 'px';
-    this.menu.style.top = Math.max(0, Math.min(event.clientY - rect.top, rect.height - this.menu.offsetHeight)) + 'px';
-  }
-
-  closeMenu() {
-    this.menu?.remove();
-    this.menu = null;
+    this.menu?.close();
+    this.menu = dropdown(Symbol(), null, item => [
+      h('div', { class: 'terminal-url-destination' }, destination),
+      ...actions.map(({ label, run }) => item(label, run)),
+    ], { className: 'terminal-url-menu', onClose: () => {
+      this.menu.el.remove();
+      this.menu = null;
+    } });
+    this.el.append(this.menu.el);
+    this.menu.open({ x: event.clientX, y: event.clientY });
   }
 
   destroy() {

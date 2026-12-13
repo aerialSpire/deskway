@@ -1,0 +1,5 @@
+/* ---- Members: the members, and one-time account links ---- */
+.actions-row + .list { margin-top: var(--s6); }
+.credentials { margin-top: var(--s4); border-top: 1px solid var(--line); }
+.credentials .setting-row > :last-child { min-width: 0; }
+.credential { font-family: var(--font-mono); text-align: right; overflow-wrap: anywhere; }

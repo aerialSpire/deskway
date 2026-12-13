@@ -23,6 +23,8 @@ wire_struct! {
         #[serde(skip_serializing_if = "Option::is_none")]
         "modified" modified: Option<i64>,
         #[serde(skip_serializing_if = "Option::is_none")]
+        "created" created: Option<i64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         "mode" mode: Option<u32>,
         #[serde(skip_serializing_if = "Option::is_none")]
         "owner" owner: Option<String>,
@@ -58,6 +60,15 @@ wire_values! {
     pub enum SortDirection {
         "asc" => Asc,
         "desc" => Desc,
+    }
+}
+
+wire_values! {
+    pub enum VolumeKind {
+        "local" => Local,
+        "removable" => Removable,
+        "network" => Network,
+        "optical" => Optical,
     }
 }
 
@@ -193,6 +204,12 @@ wire_struct! {
         "free" free: Option<u64>,
         #[serde(skip_serializing_if = "Option::is_none")]
         "total" total: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        "name" name: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        "system" system: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        "kind" kind: Option<VolumeKind>,
     }
 }
 

@@ -6,9 +6,9 @@ globalThis.document = { getElementById: () => null, addEventListener() {} };
 globalThis.matchMedia = () => ({ matches: false });
 Object.defineProperty(navigator, 'locks', { value: { request: (_name, action) => action() }, configurable: true });
 
-const { serverIdentity, signInWithPassword } = await import('../../web/static/js/controller-login.js');
-const { api, onUnauthorized, setClientLogin, signedOut } = await import('../../web/static/js/net.js');
-const { captureSetupLink } = await import('../../web/static/js/views/setup.js');
+const { serverIdentity, signInWithPassword } = await import('../../web/static/js/core/controller-login.js');
+const { api, onUnauthorized, setClientLogin, signedOut } = await import('../../web/static/js/core/net.js');
+const { captureSetupLink } = await import('../../web/static/js/pages/setup.js');
 
 const code = 'a'.repeat(43);
 const password = 'my new password';
@@ -30,6 +30,25 @@ test('the hub identity maps TLS aliases on the matching port', () => {
   const loopback = new URL('https://localhost:8443');
   assert.equal(serverIdentity({ local_ca: claim.local_ca }, loopback), loopback.origin);
   assert.equal(serverIdentity({ local_origin: hub.origin + '/login' }, loopback), loopback.origin);
+});
+
+test('the login header is confined to same-origin API paths without redirects', async (t) => {
+  const send = t.mock.method(globalThis, 'fetch', () => new Response());
+  setClientLogin('current');
+  t.after(() => setClientLogin());
+  for (const path of ['https://desk.example/api/me', '//other.example/api/me', '/setup', 'api/me',
+    '/api/../me', '/api/members/../me', '/api/.%2E/me', '/api/%2e', '/api/..\\me',
+    '/api/.\t./me', '/api/me#other', new URL('https://other.example/api/me')]) {
+    await assert.rejects(api('GET', path), /Invalid API path/);
+  }
+  assert.equal(send.mock.callCount(), 0);
+  const path = '/api/login/salt?user=a%2Fb%26c';
+  await api('GET', path);
+  const [url, options] = send.mock.calls[0].arguments;
+  assert.equal(url, path);
+  assert.equal(options.mode, 'same-origin');
+  assert.equal(options.redirect, 'error');
+  assert.equal(options.headers.get('X-Deskway-Login'), 'current');
 });
 
 test('a delayed unauthorized response cannot sign out the replacement login', async (t) => {

@@ -1,8 +1,8 @@
 // Input as the browser sends it, recorded on the first device's session: lock and modifier sync, keys
 // let go under Command on a Mac, characters with modifiers (kc), the computer's key labels on
 // the on-screen keyboard, pointer reports in move order, and Pointer Lock.
-import { sleep, keyboardOf, click, centre } from './harness.mjs';
-import { CAPS, PROTOCOL_VERSION } from '../../web/static/js/proto.js';
+import { hover, sleep, keyboardOf, click, centre } from './harness.mjs';
+import { CAPS, PROTOCOL_VERSION } from '../../web/static/js/core/proto.js';
 
 export const area = {
   name: 'input',
@@ -86,7 +86,7 @@ export const area = {
     // ---- pointer reports ----
     await a.v(`s.focus()`);
     const box = await a.v(`(() => { const r = s.el.stage.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-    await a.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
+    await hover(a, [box.x, box.y]);
     await sleep(100);
     const seq = await a.v(`s.info().moveSeq`);
     const moves = await a.v(`JSON.stringify(s.recordedMoves().slice(-1))`);
@@ -94,7 +94,7 @@ export const area = {
     h.check('when the motion stops, its last move goes once more on the reliable channel, same sequence', await a.v(`JSON.stringify(s.recorded().filter((e) => e.t === 'm'))`) === JSON.stringify(JSON.parse(moves)), await a.v(`JSON.stringify(s.recorded().filter((e) => e.t === 'm'))`));
     // The move channel loses the last move of a motion.
     await a.v(`(s.dropMoves(true), s.clearRecorded())`);
-    await a.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x + 40, y: box.y + 20 });
+    await hover(a, [box.x + 40, box.y + 20]);
     await sleep(150);
     const lost = await a.v(`s.info().moveSeq`);
     const again = await a.v(`JSON.stringify(s.recorded().filter((e) => e.t === 'm'))`);
@@ -111,9 +111,7 @@ export const area = {
       ignored && await a.v(`s.info().pointer.x === 0.25 && s.info().pointer.y === 0.75`));
 
     // ---- Pointer Lock ----
-    h.check('the computer takes relative moves: "Lock pointer" is in the toolbar', await a.v(`!s.el.lockBtn.hidden`));
-    await a.v(`s.showToolbar(true)`);
-    await sleep(300);
+    h.check('the computer takes relative moves: "Lock pointer" is offered', await a.v(`!s.el.lockBtn.hidden`));
     await click(a, await a.v(`(() => { const r = s.el.lockBtn.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`));
     await a.until(`s.info().locked`, 'pointer locked', 3000).catch(() => {});
     const locked = await a.v(`s.info().locked && document.pointerLockElement === s.el.stage.querySelector('.desktop-surface') && s.el.lockBtn.getAttribute('aria-pressed') === 'true'`);
@@ -121,7 +119,7 @@ export const area = {
     if (locked) {
       await a.v(`s.clearRecorded()`);
       for (const [dx, dy] of [[20, 10], [50, 30], [70, 40], [90, 60]]) {
-        await a.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x + dx, y: box.y + dy });
+        await hover(a, [box.x + dx, box.y + dy]);
         await sleep(40);
       }
       const rel = JSON.parse(await a.v(`JSON.stringify(s.recordedMoves())`));
@@ -150,7 +148,6 @@ export const area = {
       await a.until(`!s.info().locked`, 'pointer unlocked', 3000).catch(() => {});
       h.check('leaving Pointer Lock (Esc) ends the mode and hides the drawn pointer', await a.v(`!s.info().locked && s.el.lockBtn.getAttribute('aria-pressed') === 'false' && s.el.cursor.hidden`));
     }
-    await a.v(`s.hideToolbar()`);
     await a.v(`(s.releaseAll(), s.stopRecording())`);
   },
 };

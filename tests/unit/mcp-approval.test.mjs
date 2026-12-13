@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { aiDeviceTag, mcpDecision, mcpRequest, remoteDiagnostics, remotePending, remoteStageKey } from '../../web/static/js/mcp-approval.js';
+import { aiDeviceTag, mcpDecision, mcpRequest, remoteDiagnostics, remotePending, remoteStageKey } from '../../web/static/js/core/mcp-approval.js';
 
 const en = JSON.parse(readFileSync(new URL('../../web/static/i18n/en.json', import.meta.url), 'utf8'));
 
@@ -115,7 +115,7 @@ test('the remote copy button copies exactly the MCP address and only selects the
   try {
     Object.assign(globalThis, globals);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => writes.push(text) } });
-    const { openAiRemote } = await import('../../web/static/js/views/ai-remote.js');
+    const { openAiRemote } = await import('../../web/static/js/pages/ai-remote.js');
     const view = openAiRemote({ remote_mcp: address }, () => {});
     let selected = false;
     const [, , button] = view.card(() => { selected = true; });

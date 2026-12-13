@@ -1,16 +1,7 @@
-export function dragDivider(seam, { start, move, finish }) {
-  let value;
-  seam.onpointerdown = (event) => {
-    if (event.button !== 0 || !event.isPrimary) return;
-    seam.setPointerCapture(event.pointerId);
-    start?.(event);
-  };
-  seam.onpointermove = (event) => {
-    if (seam.hasPointerCapture(event.pointerId)) value = move(event);
-  };
-  seam.onlostpointercapture = () => {
-    const final = value;
-    value = undefined;
-    if (final !== undefined) finish(final);
-  };
+import { pointerDrag } from './pointer-drag.js';
+
+// Only boundaries between adjacent parts get a spectrum line.
+export function dragDivider(divider, { axis, ...drag }) {
+  divider.dataset.seam = axis;
+  pointerDrag(divider, drag);
 }

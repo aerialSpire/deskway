@@ -37,7 +37,7 @@ export function groupCounts(h, t) {
   } };
 }
 
-export const terminalAlert = (row) => Boolean(row?.bell || row?.notice || row?.status?.state === 'waiting');
+const terminalAlert = (row) => Boolean(row?.bell || row?.notice || row?.status?.state === 'waiting');
 
 export const terminalStatuses = new Map([
   ['working', 'terminal.groupStatus.working'],
@@ -63,18 +63,6 @@ export function terminalProgress(row, t, lastShown = 0) {
   };
 }
 
-export function terminalProgressMark(h, tone, slot = h('span', { class: 'terminal-progress', 'aria-hidden': 'true' })) {
-  if (slot.dataset.tone !== tone) {
-    slot.dataset.tone = tone;
-    const working = tone === 'working';
-    const className = working ? 'terminal-progress-ring' : `dot ${tone}`.trimEnd();
-    const mark = slot.firstElementChild;
-    if (mark && mark.classList.contains('terminal-progress-ring') === working) mark.className = className;
-    else slot.replaceChildren(h('span', { class: className }));
-  }
-  return slot;
-}
-
 export function terminalRowDetails(row, t, ago, { lastShown, useHere = false } = {}) {
   const { number, name, attached, here, left, custom_name, title, last_output, bell, shell, notice } = row;
   const key = useHere ? 'terminal.here' : attached ? 'terminal.attached'
@@ -89,10 +77,6 @@ export function terminalRowDetails(row, t, ago, { lastShown, useHere = false } =
   const holder = attached ? (here ? t('terminal.here') : name ? status : t('terminal.groupInUse')) : left ? status : '';
   return { ...progress, heading: number === undefined ? t('terminal.label') : t('terminal.numbered', { id: number }), status, state, holder,
     name: custom_name, title, shell, lastOutput, bell: bellText, notice: notice?.text };
-}
-
-export function outputTimes(saved) {
-  return Object.fromEntries(Object.entries(saved ?? {}).filter(([id, time]) => /^\d+$/.test(id) && Number.isFinite(time)));
 }
 
 // The output timestamp of the newest row shown on this surface uses the host's clock.
@@ -149,37 +133,41 @@ export function groupHeaderName(h, extraClass = '', { showMark = true } = {}) {
   } };
 }
 
-export function groupActions({ h, t, groups, edit, open, input, directory, confirm, showMoveMarks = true }) {
+// `choose({ heading, rows })` asks for one of many (choice-dialog.js chooseOne), as `input`, `directory` and `confirm` ask theirs.
+export function groupActions({ h, t, groups, edit, open, input, directory, confirm, choose, showMoveMarks = true }) {
   const create = (terminal) => input(undefined,
     (name) => edit({ kind: 'create', color: groupColors[0], name, terminal }));
   const custom = groups.filter((group) => group.kind === 'custom');
-  const backLabel = t('common.back');
   const assign = (id, member) => edit({ kind: 'assign', id, ...member });
   const unassign = (terminal) => edit({ kind: 'unassign', terminal });
-  const move = (submenu, key, member, current) => submenu(t(key), (item) => [
-    ...custom.filter(({ id }) => id !== current).map(({ id, name, color }) =>
-      item(name, () => assign(id, member), showMoveMarks ? { leading: groupMark(h, color) } : undefined)),
-    member.terminal === undefined ? null : item(t('terminal.groupCreateMenu'), () => create(member.terminal)),
-  ], { backLabel });
+  // A group to move into is one of possibly many: chosen in a dialog, with a new group among them for a terminal.
+  const fresh = Symbol('new group');
+  const move = (item, key, member, current) => item(t(key), () => void choose({ heading: t(key), rows: () => [
+    ...custom.filter(({ id }) => id !== current).map(({ id, name, color }) => ({ id, name, ...(showMoveMarks && { leading: groupMark(h, color) }) })),
+    ...member.terminal === undefined ? [] : [{ id: fresh, name: t('terminal.groupCreateMenu') }],
+  ] }).then((id) => {
+    if (id === fresh) create(member.terminal);
+    else if (id !== undefined) assign(id, member);
+  }), { disabled: !custom.some(({ id }) => id !== current) && member.terminal === undefined });
   return {
     create, open, assign, unassign,
-    row: (row, group) => (item, submenu, separator) => [
-      move(submenu, 'terminal.groupMove', { terminal: row.id }, group.id),
+    row: (row, group) => (item, heading, separator) => [
+      move(item, 'terminal.groupMove', { terminal: row.id }, group.id),
       group.kind === 'custom' ? separator() : null,
       group.kind === 'custom' ? item(t('terminal.groupUnassign'), () => unassign(row.id)) : null,
     ],
-    section: (group) => (item, submenu, separator) => {
+    section: (group) => (item, heading, separator) => {
       const commands = [item(t('terminal.groupNewTerminal'), () => open(group.id))];
       if (group.kind === 'workspace' && custom.length) {
-        commands.push(separator(), move(submenu, 'terminal.groupJoin', { workspace: group.id }));
+        commands.push(separator(), move(item, 'terminal.groupJoin', { workspace: group.id }));
       }
       if (group.kind === 'custom') {
         commands.push(separator(),
           item(t('terminal.groupRenameMenu'), () => input(group,
             (name) => edit({ kind: 'update', id: group.id, name }))),
-          submenu(t('terminal.groupColor'), (choice) => groupColors.map((color) =>
+          ...heading(t('terminal.groupColor'), (choice) => groupColors.map((color) =>
             choice(t('terminal.groupColor.' + color), () => edit({ kind: 'update', id: group.id, color }),
-              { leading: groupMark(h, color), checked: color === group.color })), { backLabel }),
+              { leading: groupMark(h, color), checked: color === group.color }))),
           item(t('terminal.groupDirectoryMenu'), () => directory(group,
             (directory) => edit({ kind: 'update', id: group.id, directory }))),
           separator(),

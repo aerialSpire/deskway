@@ -1,15 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CAPS, CHANNEL, Control, PROTOCOL_VERSION, REASONS, Signal } from '../../web/static/js/proto.js';
+import { CAPS, CHANNEL, Control, PROTOCOL_VERSION, REASONS, Signal } from '../../web/static/js/core/proto.js';
 import { terminalProgress } from '../../web/static/js/ui/terminal/terminal-groups.js';
 import { Connection } from '../../web/static/js/session/connection.js';
 import { TerminalStream } from '../../web/static/js/session/terminal-stream.js';
 import { WorkspaceChannel } from '../../web/static/js/session/workspace-channel.js';
 import { connections } from '../../web/static/js/session/connections.js';
 import { WorkspaceLink } from '../../web/static/js/session/workspace-link.js';
-import { endStates, workspaceState } from '../../web/static/js/session/workspace-state.js';
-import { Computers } from '../../web/static/js/terminals/computers.js';
-import { computerList, groupId, terminalId, terminalIdentity } from '../../web/static/js/terminals/terminal-ids.js';
+import { pathHealth, pathProgress, sameStatus, TIMING, workspaceStatus } from '../../web/static/js/session/workspace-state.js';
+globalThis.matchMedia = () => ({ matches: false });
+globalThis.document = { getElementById: () => null, addEventListener() {}, removeEventListener() {} };
+const { Computers, keptComputers } = await import('../../web/static/js/session/computers.js');
+import { computerList, groupId, terminalId, terminalIdentity } from '../../web/static/js/models/terminal-ids.js';
 import { FakePeer, fakeTimers, settle } from './connection-fakes.mjs';
 
 const pc = (id, online = true) => ({ id, online, name: id.toUpperCase(), os: 'windows', caps: [CAPS.DESK, CAPS.WORKSPACE] });
@@ -38,25 +40,63 @@ function fakeEnvironment() {
   return { deps, timers, sent, signal, open, list };
 }
 
-test('workspace state maps every wire and page end reason', () => {
+test('workspace status classifies every end reason and each presentation state', () => {
+  const blocked = ['auth', 'nokey', 'old', 'forged', 'forbidden', 'permissions', 'no_user_session', 'panel_unavailable',
+    'user_changed', 'remote_off', 'full', 'no_desktop', 'no_terminal', 'view_only', 'denied', 'ai_off'];
   const page = ['unreachable', 'old', 'nokey', 'forged'];
-  assert.deepEqual(Object.keys(endStates).sort(), [...REASONS, ...page].sort());
   for (const end of [...REASONS, ...page]) {
-    const state = ['failed', 'gone'].includes(end) ? 'reconnecting' : end === 'offline' ? 'offline' : 'unavailable';
-    assert.deepEqual(workspaceState({ online: true, end }), { state, reason: end }, end);
+    const state = blocked.includes(end) ? 'blocked' : end === 'offline' ? 'offline' : end === 'locked' ? 'locked' : 'failed';
+    assert.deepEqual(workspaceStatus({ device: pc('state'), running: true, end }),
+      state === 'offline' ? { state } : { state, reason: end }, end);
   }
   for (const [input, want] of [
+    [{ running: false }, { state: 'idle' }],
     [{ connection: 'connecting' }, { state: 'connecting' }],
     [{ connection: 'connecting', retrying: true }, { state: 'reconnecting' }],
     [{ connection: 'recovering' }, { state: 'reconnecting' }],
     [{ connection: 'active' }, { state: 'connecting' }],
     [{ connection: 'active', access: {} }, { state: 'ready' }],
-    [{ connection: 'active', access: { reason: 'locked', account: 'Alice' } }, { state: 'locked', account: 'Alice' }],
-    [{ connection: 'active', access: { reason: 'locked' } }, { state: 'unavailable', reason: 'locked' }],
-    [{ connection: 'active', access: { reason: 'no_user_session' } }, { state: 'unavailable', reason: 'no_user_session' }],
-    [{ connection: 'active', access: { reason: 'view_only' } }, { state: 'unavailable', reason: 'view_only' }],
-    [{ online: false, connection: 'recovering' }, { state: 'offline' }],
-  ]) assert.deepEqual(workspaceState({ online: true, ...input }), want);
+    [{ connection: 'active', access: { reason: 'locked', account: 'Alice' } }, { state: 'locked', reason: 'locked', account: 'Alice' }],
+    [{ connection: 'active', access: { reason: 'locked' } }, { state: 'locked', reason: 'locked' }],
+    [{ connection: 'active', access: { reason: 'no_user_session' } }, { state: 'blocked', reason: 'no_user_session' }],
+    [{ connection: 'active', access: { reason: 'view_only' } }, { state: 'blocked', reason: 'view_only' }],
+    [{ device: { online: false }, connection: 'recovering' }, { state: 'offline' }],
+    [{ device: { online: true, version: PROTOCOL_VERSION - 1 } }, { state: 'blocked', reason: 'old' }],
+    [{ device: { online: true, key_status: 'sign_in_again' } }, { state: 'blocked', reason: 'auth' }],
+    [{ connection: 'active', access: {}, health: { stale: true, rtt: 12, bars: 4 } }, { state: 'ready', stale: true }],
+    // Kept connected is said with the link ready, and only then.
+    [{ connection: 'active', access: {}, kept: true }, { state: 'ready', kept: true }],
+    [{ connection: 'connecting', kept: true }, { state: 'connecting' }],
+  ]) {
+    const status = workspaceStatus({ device: pc('state'), running: true, ...input });
+    assert.deepEqual(status, want);
+    assert.equal(Object.isFrozen(status), true);
+  }
+});
+
+test('a change of the kept choice is a change of status', () => {
+  assert.equal(sameStatus({ state: 'ready', rtt: 12 }, { state: 'ready', rtt: 12, kept: true }), false);
+  assert.equal(sameStatus({ state: 'ready', kept: true }, { state: 'ready', kept: true }), true);
+});
+
+test('path health uses both receive counters, quiet latency and per-bound hysteresis', () => {
+  let health, progress;
+  for (const [now, counters, rtt, pendingSince, want] of [
+    // The bounds are 100, 180 and 260 ms (proto LATENCY_BARS_MS).
+    [0, [4, 9, 1], 80, undefined, [80, 4, false]],
+    [1000, [4, 9, 2], 120, undefined, [80, 4, false]],
+    [2000, [4, 10, 2], 300, undefined, [300, 4, false]],
+    [4000, [4, 11, 2], 130, undefined, [130, 3, false]],
+    [6000, [4, 11, 2], 125, undefined, [125, 3, false]],
+    [7000, [4, 11, 2], 200, 5000, [125, 3, true]],
+    [8000, [4, 11, 2], 200, undefined, [125, 3, true]],
+    [9000, [5, 11, 2], 200, undefined, [200, 3, false]],
+    [11000, [5, 11, 3], 200, undefined, [200, 2, false]],
+  ]) {
+    progress = pathProgress(progress, { pair: 'pair', counters }, now);
+    health = pathHealth(health, { route: 'direct', rtt, progress, pendingSince }, now);
+    assert.deepEqual([health.rtt, health.bars, health.stale], want);
+  }
 });
 
 test('registry routes signaling and socket changes while each connection lives', async () => {
@@ -103,7 +143,7 @@ test('workspace retries on schedule and cancels or accelerates a pending retry',
   link.updateDevice({ ...device, online: false });
   env.timers.advance(120000);
   assert.equal(link.connection, undefined);
-  assert.equal(link.state.state, 'offline');
+  assert.equal(link.status.state, 'offline');
   link.updateDevice(device);
   await env.open(link.connection);
   link.connection.end('gone');
@@ -117,7 +157,7 @@ test('workspace retries on schedule and cancels or accelerates a pending retry',
   link.updateDevice({ ...device, online: false });
   link.updateDevice(device);
   env.timers.advance(120000);
-  assert.deepEqual(link.state, { state: 'unavailable', reason: 'remote_off' });
+  assert.deepEqual(link.status, { state: 'blocked', reason: 'remote_off' });
   assert.equal(link.connection, undefined);
   link.retry();
   link.connection.end('failed');
@@ -131,7 +171,7 @@ test('workspace requests match their replies and settle on connection end', asyn
   const link = new WorkspaceLink({ device: pc('requests'), deps: env.deps });
   link.start();
   const input = await env.open(link.connection, { reason: 'locked', account: 'Alice' });
-  assert.deepEqual(link.state, { state: 'locked', account: 'Alice' });
+  assert.deepEqual(link.status, { state: 'locked', reason: 'locked', account: 'Alice' });
   const unlock = link.unlock('password');
   assert.deepEqual(input.sent.at(-1), { t: Control.WORKSPACE_UNLOCK, password: 'password' });
   input.message({ t: Control.WORKSPACE_UNLOCK_RESULT, result: 'ok' });
@@ -148,6 +188,29 @@ test('workspace requests match their replies and settle on connection end', asyn
   link.connection.end('left');
   assert.deepEqual(await Promise.all(pending), [null, null, null, null]);
   link.stop();
+});
+
+test('a stopped retry waits for a deliberate retry or a server online transition', (t) => {
+  const env = fakeEnvironment();
+  const device = pc('manual');
+  const link = new WorkspaceLink({ device, deps: env.deps, reconnect: false });
+  t.after(() => link.stop());
+  link.start();
+  const first = link.connection;
+  first.end('failed');
+  assert.deepEqual(link.status, { state: 'failed', reason: 'failed' });
+  link.networkChanged();
+  env.timers.advance(TIMING.retry.at(-1));
+  assert.equal(link.connection, undefined);
+  link.retry();
+  assert.notEqual(link.connection, first);
+  link.connection.end('offline');
+  link.networkChanged();
+  assert.deepEqual(link.status, { state: 'offline' });
+  assert.equal(link.connection, undefined);
+  link.updateDevice({ ...device, online: false });
+  link.updateDevice(device);
+  assert.ok(link.connection);
 });
 
 test('a missing workspace reply releases the request at its deadline', async (t) => {
@@ -170,32 +233,276 @@ test('a missing workspace reply releases the request at its deadline', async (t)
   assert.deepEqual(await retry, { t: Control.SHELL_SETTINGS, shells: [] });
 });
 
-test('file relays open independent data links without readmission', async () => {
-  globalThis.matchMedia = () => ({ matches: false });
-  globalThis.document = { getElementById: () => null, addEventListener() {} };
-  const { openDestination } = await import('../../web/static/js/views/session/file-relay.js');
+test('a destination file relay borrows its computer link', async () => {
+  const { openDestination } = await import('../../web/static/js/tools/files/file-relay.js');
   const env = fakeEnvironment();
   const device = pc('destination');
-  const ready = [];
-  const ended = [];
-  const open = () => openDestination({ device, deps: env.deps, transfersReady: (result) => ready.push(result),
+  const source = new Computers({ deps: env.deps, observeDevices: (report) => { report([device]); return () => {}; } });
+  source.start();
+  const link = source.link(device.id);
+  const ready = [], ended = [];
+  const stop = openDestination({ device, computers: source, transfersReady: (result) => ready.push(result),
     ended: (reason) => ended.push(reason) });
-  const first = open(), second = open();
-  assert.notEqual(first.page, second.page);
-  const input = await env.open(first.connection);
-  assert.equal(input.label, 'control');
-  assert.equal(env.sent.find(({ type }) => type === Signal.OFFER).mode, undefined);
-  const peer = first.connection.pc;
+  await env.open(link.connection);
+  const peer = link.connection.pc;
   peer.channels[CHANNEL.FILE_MANAGER].open();
   peer.channels[CHANNEL.FILE_TRANSFER].open();
   assert.equal(ready.length, 1);
-  first.connection.end('failed');
-  assert.equal(first.connection, undefined);
-  assert.deepEqual(ended, ['failed']);
-  await env.open(second.connection, { reason: 'locked', account: 'Alice' });
-  assert.deepEqual(ended, ['failed', 'locked']);
-  env.timers.advance(30000);
-  assert.equal(first.connection, undefined);
+  stop();
+  assert.equal(link.connection.pc, peer);
+  assert.equal(env.sent.filter(({ type }) => type === Signal.OFFER).length, 1);
+  assert.deepEqual(ended, []);
+  source.stop();
+});
+
+test('keep-connected defaults follow recent use and explicit choices', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+  const prefs = Object.fromEntries(ids.map((id, used) => [id, { used }]));
+  prefs.a.keep = true;
+  prefs.f.keep = false;
+  assert.deepEqual([...keptComputers(ids, prefs)], ['a', 'c', 'd', 'e', 'g']);
+});
+
+test('returning to the foreground retries kept links and links open on demand', (t) => {
+  const env = fakeEnvironment();
+  const document = new EventTarget();
+  t.mock.method(globalThis.document, 'addEventListener', document.addEventListener.bind(document));
+  t.mock.method(globalThis.document, 'removeEventListener', document.removeEventListener.bind(document));
+  const source = new Computers({ deps: env.deps, observeDevices: (update) => {
+    update(['kept', 'open', 'unused'].map((id) => pc(id)));
+    return () => {};
+  } });
+  source.preferences.open = source.preferences.unused = { keep: false };
+  source.start();
+  const release = source.use('open');
+  const kept = source.link('kept'), open = source.link('open'), unused = source.link('unused');
+  kept.connection.end('failed');
+  open.connection.end('failed');
+  assert.equal(kept.connection, undefined);
+  assert.equal(open.connection, undefined);
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.ok(kept.connection);
+  assert.ok(open.connection);
+  assert.equal(unused.connection, undefined);
+  release();
+  source.stop();
+});
+
+const received = (packets, rtt = .012) => new Map([
+  ['transport', { type: 'transport', selectedCandidatePairId: 'pair', packetsReceived: packets }],
+  ['pair', { id: 'pair', type: 'candidate-pair', currentRoundTripTime: rtt, responsesReceived: packets }],
+]);
+
+test('only a busy state that lasts 300 ms is published', async (t) => {
+  for (const [duration, connecting, reconnecting] of [
+    [299, [], []], [300, ['connecting'], ['reconnecting']],
+  ]) await t.test(String(duration), async () => {
+    const env = fakeEnvironment();
+    const link = new WorkspaceLink({ device: pc('flap'), deps: env.deps });
+    t.after(() => link.stop());
+    const states = [];
+    link.on('status', ({ state }) => states.push(state));
+    link.start();
+    env.timers.advance(duration);
+    await env.open(link.connection);
+    assert.deepEqual(states.splice(0), [...connecting, 'ready']);
+    link.connection.pc.set('disconnected');
+    env.timers.advance(duration);
+    link.connection.pc.set('connected');
+    assert.deepEqual(states, reconnecting.length ? [...reconnecting, 'ready'] : []);
+  });
+});
+
+test('network changes and waking check every kept and in-use peer in parallel', async (t) => {
+  for (const event of ['online', 'change', 'visibilitychange', 'sleep']) await t.test(event, async (t) => {
+    const env = fakeEnvironment();
+    const document = new EventTarget(), window = new EventTarget(), network = new EventTarget();
+    const source = new Computers({ deps: env.deps, document, window, network, observeDevices: (update) => {
+      update(['live', 'dead', 'waiting', 'blocked'].map((id) => pc(id)));
+      return () => {};
+    } });
+    t.after(() => source.stop());
+    source.preferences.dead = { keep: false };
+    source.start();
+    source.use('dead');
+    const live = source.link('live'), dead = source.link('dead');
+    const waiting = source.link('waiting'), blocked = source.link('blocked');
+    const peers = [live, dead].map((link) => link.connection);
+    await Promise.all(peers.map((connection) => env.open(connection)));
+    for (const connection of peers) connection.pc.report = received(1);
+    env.timers.advance(TIMING.sample);
+    await settle();
+    blocked.connection.end('permissions');
+    const attempts = event === 'sleep' ? TIMING.retry.slice(0, -1) : [];
+    for (const delay of attempts) {
+      waiting.connection.end('failed');
+      env.timers.advance(delay);
+    }
+    waiting.connection.end('failed');
+    assert.equal(waiting.connection, undefined);
+    await settle();
+    if (event === 'sleep') {
+      env.timers.advance(TIMING.sleep + TIMING.sample + 1);
+    } else {
+      ({ online: window, change: network, visibilitychange: document })[event].dispatchEvent(new Event(event));
+    }
+    assert.ok(waiting.connection);
+    peers[0].pc.report = received(2);
+    env.timers.advance(TIMING.wakeProbe);
+    await settle();
+    assert.equal(live.connection.state, 'active');
+    assert.equal(dead.connection.state, 'recovering');
+    assert.equal(dead.connection, peers[1]);
+    assert.equal(blocked.connection, undefined);
+    assert.equal(blocked.status.state, 'blocked');
+  });
+});
+
+test('hidden links stop local sampling and live samples expire after receive counters stop', async (t) => {
+  const env = fakeEnvironment();
+  const calls = [];
+  env.deps.Peer = class extends FakePeer {
+    async getStats() { calls.push(env.timers.now()); return received(1); }
+  };
+  const link = new WorkspaceLink({ device: pc('hidden'), deps: env.deps });
+  t.after(() => link.stop());
+  link.setHidden(true);
+  link.start();
+  await env.open(link.connection);
+  env.timers.advance(TIMING.window);
+  assert.deepEqual(calls, []);
+  link.setHidden(false);
+  await settle();
+  assert.equal(link.status.rtt, 12);
+  for (let delay = 0; delay < TIMING.stale; delay += TIMING.sample) {
+    env.timers.advance(TIMING.sample);
+    await settle();
+  }
+  assert.equal(calls.length, 5);
+  assert.deepEqual(link.status, { state: 'ready', route: 'connected', stale: true });
+  link.setHidden(true);
+  env.timers.advance(TIMING.window);
+  assert.equal(calls.length, 5);
+});
+
+test('input that stalls on a live path measures the speed again, then looks for another path', async (t) => {
+  const { deps, timers, open } = fakeEnvironment();
+  for (const desktop of [false, true]) {
+    const link = new WorkspaceLink({ device: pc('stall'), deps });
+    t.after(() => link.stop());
+    link.setKept(true);
+    const input = await open(link.connection);
+    const peer = link.connection.pc;
+    peer.set('connected');
+    await settle();
+    if (desktop) {
+      link.openDesk({ view: {} });
+      input.message({ t: Control.DESK_OPENED });
+    }
+    link.channel.watchTerminalInput({ running: true, inputQueued: 5, inputAcknowledged: 1 });
+    const offers = peer.offers;
+    for (let second = 1; second <= 10; second++) {
+      // The path answers its checks all the while.
+      peer.report = new Map([
+        ['t', { type: 'transport', id: 't', selectedCandidatePairId: 'p', packetsReceived: second }],
+        ['p', { type: 'candidate-pair', id: 'p', currentRoundTripTime: 0.02, responsesReceived: second }],
+      ]);
+      timers.advance(TIMING.sample);
+      await settle();
+    }
+    assert.equal(link.status.state, 'ready', 'the working path carries on');
+    assert.equal(input.sent.some((message) => message.t === Control.REPROBE), desktop, 'only a desktop has a speed to measure');
+    assert.ok(peer.offers > offers, 'another path is looked for');
+  }
+});
+
+test('terminal input resumes on the same peer and goes to the draft on readmission', async (t) => {
+  const env = fakeEnvironment();
+  const link = new WorkspaceLink({ device: pc('input'), deps: env.deps });
+  link.start();
+  t.after(() => link.stop());
+  await env.open(link.connection);
+  const draft = [];
+  const terminal = new TerminalStream({ workspace: () => link.channel, connected: () => link.ready,
+    wanted: () => true, target: 1, events: { prepare: () => ({ rows: 24, cols: 80 }),
+      output: (_, done) => done(), inputLost: (text) => draft.push(text) } });
+  link.on('transport', () => terminal.update());
+  link.on('ended', () => terminal.update());
+  link.on('workspace', ({ event }) => { if (event === 'access') terminal.update(); });
+  terminal.update();
+  const channel = link.connection.pc.channels[CHANNEL.TERMINAL];
+  channel.open();
+  channel.message({ t: 'opened', id: 1, number: 1 });
+  const bytes = (text) => new TextEncoder().encode(text);
+  const sent = (channel) => channel.sent.filter((data) => data instanceof Uint8Array).map((data) => new TextDecoder().decode(data));
+  const connection = link.connection;
+  connection.pc.set('disconnected');
+  terminal.send(bytes('same peer'));
+  assert.deepEqual(sent(channel), []);
+  connection.pc.set('connected');
+  assert.deepEqual(sent(channel), ['same peer']);
+  channel.message({ t: 'ack', bytes: bytes('same peer').length });
+  terminal.send(bytes('abc'));
+  channel.message({ t: 'ack', bytes: 1 });
+  connection.pc.set('disconnected');
+  terminal.send(bytes('\u001b[Atyped'));
+  connection.end('failed');
+  assert.deepEqual(draft, ['bctyped']);
+  env.timers.advance(TIMING.retry[0]);
+  await env.open(link.connection);
+  const replacement = link.connection.pc.channels[CHANNEL.TERMINAL];
+  replacement.open();
+  replacement.message({ t: 'opened', id: 1, number: 1 });
+  assert.deepEqual(sent(replacement), []);
+  terminal.close();
+});
+
+test('a terminal revision that orders a missing row leaves the last list intact', async () => {
+  const env = fakeEnvironment();
+  const link = new WorkspaceLink({ device: pc('order'), deps: env.deps });
+  link.start();
+  const input = await env.open(link.connection);
+  env.list(input, [row(1), row(2)]);
+  const before = link.channel.snapshot;
+  input.message({ t: Control.TERMINAL_LIST, epoch: 'run', rev: 2, more: true, terminals: [], removed: [1] });
+  input.message({ t: Control.TERMINAL_LIST, epoch: 'run', rev: 2, more: false, terminals: [], order: [2, 3] });
+  assert.equal(link.channel.snapshot, before);
+  input.message({ t: Control.TERMINAL_LIST, epoch: 'run', rev: 3, more: false, terminals: [row(3)], order: [3, 1, 2] });
+  assert.deepEqual(link.channel.rows.map(({ id }) => id), [3, 1, 2]);
+  link.stop();
+});
+
+test('one browser peer carries desktop, terminals and files and remains after a desk handoff', async () => {
+  const env = fakeEnvironment();
+  const device = pc('combined');
+  const link = new WorkspaceLink({ device, deps: env.deps });
+  const release = link.use();
+  const connection = link.connection;
+  const input = await env.open(connection);
+  const terminal = link.channel.openTerminal();
+  const fileManager = link.channel.openFileManager();
+  const view = { w: 640, h: 400, maxW: 640, maxH: 400, fps: 30 };
+  link.openDesk({ view, display: 'secondary' });
+  assert.deepEqual(input.sent.at(-1), { t: Control.DESK_OPEN, view, display: 'secondary' });
+  input.message({ t: Control.DESK_OPENED });
+  assert.equal(link.deskState, 'open');
+  link.closeDesk();
+  assert.equal(input.sent.at(-1).t, Control.DESK_CLOSE);
+  input.message({ t: Control.DESK_CLOSED, reason: 'held' });
+  assert.equal(link.deskState, 'held');
+  link.openDesk({ view });
+  input.message({ t: Control.DESK_OPENED });
+  input.message({ t: Control.DESK_CLOSED, reason: 'taken', by: 'Phone' });
+  assert.equal(link.deskState, 'closed');
+  assert.equal(link.connection, connection);
+  assert.equal(connection.pc.channels[CHANNEL.TERMINAL], terminal);
+  assert.equal(connection.pc.channels[CHANNEL.FILE_MANAGER], fileManager);
+  assert.equal(env.sent.filter(({ type }) => type === Signal.OFFER).length, 1);
+  release();
+  env.timers.advance(119999);
+  assert.equal(link.connection, connection);
+  env.timers.advance(1);
+  assert.equal(link.connection, undefined);
 });
 
 test('aggregate maps computer rows, retains saved panes, and replaces each list on return', async () => {
@@ -235,12 +542,12 @@ test('aggregate maps computer rows, retains saved panes, and replaces each list 
   assert.equal(await end, true);
   report([{ ...one, online: false, caps: undefined }, two]);
   assert.deepEqual(source.rows.map(({ away }) => away), [true, true, undefined]);
-  assert.deepEqual(source.computers[0], { id: 'one', name: 'ONE', os: 'windows', state: { state: 'offline' }, terminals: 2 });
+  assert.deepEqual(source.computers[0], { id: 'one', name: 'ONE', os: 'windows', status: { state: 'offline' }, terminals: 2 });
   a.connection.end('gone');
   report([{ ...one, caps: undefined }, two]);
-  const connection = a.connection;
+  assert.equal(a.connection, undefined);
   report([one, two]);
-  assert.equal(a.connection, connection);
+  assert.ok(a.connection);
   const returned = await env.open(a.connection);
   assert.deepEqual(source.rows.map(({ away }) => away), [true, true, undefined]);
   const oldId = terminalId('one', 'run', 2);
@@ -285,7 +592,7 @@ test('a shown terminal binds while occupied, takes on request, and reattaches wh
   source.start();
   const link = source.entries.get(device.id).link;
   const input = await env.open(link.connection);
-  env.list(input, [row(5, { attached: true, holder_rev: 7 })]);
+  env.list(input, [row(5, { attached: true, name: 'Phone' })]);
   const messages = [];
   const id = source.rows[0].id;
   const size = () => ({ rows: 24, cols: 80 });
@@ -295,18 +602,19 @@ test('a shown terminal binds while occupied, takes on request, and reattaches wh
   });
   const terminal = () => link.connection.pc.channels[CHANNEL.TERMINAL];
   await settle();
-  assert.deepEqual(messages, [['bound', id], 'taken']);
-  stream.take(6);
+  assert.deepEqual(messages, [['bound', id]]);
+  assert.equal(stream.holder, 'Phone');
   assert.equal(terminal(), undefined);
-  stream.take(7);
+  stream.choose();
   terminal().open();
   await settle();
-  assert.deepEqual(terminal().sent, [{ t: 'open', id: 5, rows: 24, cols: 80, replay_limit: 80 * 1024, take: true, holder_rev: 7 }]);
+  assert.deepEqual(terminal().sent, [{ t: 'open', id: 5, rows: 24, cols: 80, replay_limit: 80 * 1024, take: true }]);
   terminal().message({ t: 'opened', id: 5, number: 5 });
   assert.equal(stream.running, true);
+  assert.equal(stream.holder, undefined);
   terminal().message({ t: 'detached', reason: 'taken' });
   assert.equal(messages.at(-1), 'taken');
-  env.list(input, [row(5, { attached: true, holder_rev: 9 })], 2);
+  env.list(input, [row(5, { attached: true })], 2);
   assert.equal(terminal().readyState, 'closed');
   env.list(input, [row(5)], 3);
   terminal().open();
@@ -318,7 +626,7 @@ test('a shown terminal binds while occupied, takes on request, and reattaches wh
   assert.equal(stream.running, false);
   env.timers.advance(1000);
   const returned = await env.open(link.connection);
-  env.list(returned, [row(5, { attached: true, holder_rev: 12 })]);
+  env.list(returned, [row(5, { attached: true })]);
   terminal().open();
   await settle();
   assert.deepEqual(terminal().sent, [{ t: 'open', id: 5, rows: 24, cols: 80, replay_limit: 80 * 1024 }]);
@@ -326,20 +634,20 @@ test('a shown terminal binds while occupied, takes on request, and reattaches wh
   link.connection.end('failed');
   env.timers.advance(1000);
   const occupied = await env.open(link.connection);
-  env.list(occupied, [row(5, { attached: true, holder_rev: 15 })]);
+  env.list(occupied, [row(5, { attached: true })]);
   const attempt = terminal();
   attempt.open();
   assert.deepEqual(attempt.sent, [{ t: 'open', id: 5, rows: 24, cols: 80, replay_limit: 80 * 1024 }]);
   attempt.message({ t: 'error', why: 'open' });
   assert.equal(stream.refused, 5);
   stream.update();
-  env.list(occupied, [row(5, { attached: true, holder_rev: 15 })], 2);
+  env.list(occupied, [row(5, { attached: true })], 2);
   assert.equal(terminal(), attempt);
-  assert.equal(messages.at(-1), 'taken');
+  assert.equal(stream.held, true);
   env.list(occupied, [row(5)], 3);
-  assert.equal(terminal(), attempt);
+  assert.notEqual(terminal(), attempt);
   stream.close();
-  assert.deepEqual(messages, [['bound', id], 'taken', 'attached', 'taken', 'attached', 'io', 'attached', 'taken']);
+  assert.deepEqual(messages, [['bound', id], 'attached', 'taken', 'attached', 'io', 'attached']);
   source.stop();
 });
 
@@ -391,14 +699,14 @@ test('gzip replay requires both workspace hellos', (t) => {
   }
 });
 
-test('unified and data links share replay, opening phases, retry, and readmission', async (t) => {
-  for (const mode of ['unified', 'data']) await t.test(mode, async () => {
+test('listed and unlisted terminal views share replay, opening phases, retry, and readmission', async (t) => {
+  for (const listed of [false, true]) await t.test(listed ? 'listed' : 'unlisted', async () => {
     const env = fakeEnvironment();
-    const device = pc(mode);
+    const device = pc(listed ? 'listed' : 'unlisted');
     let workspace, connection;
     const terminals = [];
     async function admit() {
-      connection = new Connection({ id: env.deps.randomId(), device, mode, deps: env.deps });
+      connection = new Connection({ id: env.deps.randomId(), device, deps: env.deps });
       workspace = new WorkspaceChannel(connection);
       connection.on('channels', ({ input }) => input.addEventListener('message', ({ data }) => workspace.receive(data)));
       void connection.start();
@@ -415,7 +723,7 @@ test('unified and data links share replay, opening phases, retry, and readmissio
     const phases = [];
     let anchor;
     const stream = new TerminalStream({ workspace: () => workspace, connected: () => connection.state === 'active',
-      wanted: () => true, listed: mode === 'data', target: 5, timers: env.timers,
+      wanted: () => true, listed, target: 5, timers: env.timers,
       events: {
         prepare: () => ({ rows: 24, cols: 80 }), output: (_, done) => done(),
         changed: () => phases.push(stream.openingPhase),

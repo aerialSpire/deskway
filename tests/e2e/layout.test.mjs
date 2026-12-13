@@ -1,13 +1,14 @@
-// Layout of the session at a phone's, a tablet's and a wide width (390, 768, 1440), in English,
-// the longest words: the toolbar and its panels, then, with something copied waiting, also the
-// clipboard panel, the keyboard bar, the ball menu, the transfer card and the disconnect question.
-import { sleep, toolbarLayout, toolbarFits, transferCard, endTransferCard, t, q, lit } from './harness.mjs';
+// Layout of a desktop at a phone's, a tablet's and a wide width, in English, the longest words: the
+// AI client named in the bar, the panels under it, sound, then, with something copied waiting, the
+// clipboard panel, the keyboard bar and the transfer card. How the bar folds its tools into ⋯ is
+// checked in the browser tests (terminal-tool.test.mjs).
+import { sleep, transferCard, endTransferCard, q, lit } from './harness.mjs';
 
 const SIZES = [[320, 640, true], [390, 844, true], [768, 1024, true], [900, 700, false], [1024, 768, false], [1440, 900, false]];
-// An AI client controlling the computer too: the bar says who along its bottom.
+// An AI client controlling the computer too: the bar says who, on one line.
 const AI_NAME = 'Claude Code with a long device name';
 const AI_ON = `d.serverSays({ type: 'devices', devices: d.devices().map((x) => ({ ...x, ai: { state: 'on', admin: false, ts: 1, sessions: ${lit([{ name: AI_NAME, since: 1 }])} } })) })`;
-const AI_LINE = `(() => { const a = document.querySelector('.toolbar .tool-ai'), x = a.querySelector('.text'); return !a.hidden && x.title.includes('${AI_NAME}') && getComputedStyle(x).whiteSpace === 'nowrap'; })()`;
+const AI_LINE = `(() => { const a = document.querySelector('.desktop-ai'); return !!a && !a.hidden && a.textContent.includes('${AI_NAME}') && getComputedStyle(a).whiteSpace === 'nowrap' && a.scrollHeight <= a.clientHeight + 1; })()`;
 
 export const area = {
   name: 'layout',
@@ -18,34 +19,18 @@ export const area = {
     await h.sessionOn(b);
     await b.v(AI_ON);
     await b.metrics(1440, 900);
-    h.check('toolbar: one way out, no separate back button', await b.eval(`!document.querySelector('.toolbar .tool.icon') && [...document.querySelectorAll('.toolbar button')].filter((x) => x.textContent === ${q('tb.disconnect')}).length === 1`));
-    // An AI client working there: said once over the picture, and on the tab while the bar is away.
+    // An AI client working there: said once over the picture, and in the bar.
     h.check('an AI client starting to control it is said over the picture', await b.eval(`[...document.querySelectorAll('.note-card')].some((n) => n.textContent.includes('${AI_NAME}'))`));
-    // The toolbar floats and stays out of the way; shown, it fits any window and nothing overlaps.
-    await b.v(`s.hideToolbar()`);
-    await sleep(350);
-    h.check('the tab in sight while the bar is away says which AI client controls it', await b.eval(`(() => { const t = document.querySelector('.toolbar-tab'), m = t.querySelector('.tab-ai'), r = t.getBoundingClientRect(); return t.classList.contains('ai') && !m.hidden && m.title.includes('${AI_NAME}') && r.top >= 0 && r.bottom > 0 && r.left >= 0 && r.right <= innerWidth; })()`));
-    for (const [w, hgt, mobile] of [[390, 844, true], [1440, 900, false]]) {
-      await b.metrics(w, hgt, mobile);
-      await b.shot(`session-ai-tab-${w}`, w, hgt);
-    }
-    await b.metrics(1440, 900);
-    await sleep(350);
-    h.check('toolbar: hidden above the screen until wanted, not drawn at all (no strip under a camera cutout), and the screen fills the window', await b.v(`(() => { const t = s.el.toolbar.getBoundingClientRect(), st = s.el.stage.getBoundingClientRect(); return t.bottom <= 0 && getComputedStyle(s.el.toolbar).visibility === 'hidden' && st.top <= 1 && Math.abs(st.height - innerHeight) <= 1; })()`), await b.v(`JSON.stringify({ bar: s.el.toolbar.getBoundingClientRect(), stage: s.el.stage.getBoundingClientRect(), h: innerHeight, w: innerWidth })`));
     for (const [w, hgt, mobile] of SIZES) {
       await b.metrics(w, hgt, mobile);
-      await b.v(`s.showToolbar(true)`);
       await sleep(350);
-      const layout = await b.v(toolbarLayout);
-      const narrow = w <= 860;
-      h.check(`toolbar at ${w}×${hgt}: name, route, controls and AI line fit`,
-        toolbarFits(layout, narrow) && await b.eval(AI_LINE), JSON.stringify(layout));
-      await b.shot(`toolbar-${w}x${hgt}`, w, hgt);
+      const portrait = await b.eval(`matchMedia('(orientation: portrait)').matches`);
+      if (!portrait) h.check(`bar at ${w}×${hgt}: the AI client named on one line`, await b.eval(AI_LINE));
+      await b.shot(`desktop-${w}x${hgt}`, w, hgt);
       await b.v(`s.togglePanel('clip')`);
-      h.check(`toolbar at ${w}×${hgt}: an open panel starts below the whole toolbar`, await b.v(`s.el.panels.getBoundingClientRect().top >= s.el.toolbar.getBoundingClientRect().bottom`), await b.v(`JSON.stringify([s.el.panels.getBoundingClientRect().top, s.el.toolbar.getBoundingClientRect().bottom])`));
+      if (!portrait) h.check(`desktop at ${w}×${hgt}: an open panel starts below the bar`, await b.v(`s.el.panels.getBoundingClientRect().top >= s.el.toolbar.getBoundingClientRect().bottom - 0.5`), await b.v(`JSON.stringify([s.el.panels.getBoundingClientRect().top, s.el.toolbar.getBoundingClientRect().bottom])`));
       await b.v(`s.togglePanel('clip')`);
     }
-    await b.v(`s.hideToolbar()`);
     await b.metrics(1440, 900);
     await b.v(`s.leave()`);
 
@@ -64,28 +49,28 @@ export const area = {
       };
     })()`);
     await h.sessionOn(L);
-    const sound = `s.el.clipBtn.nextElementSibling`;
+    const sound = `s.el.soundBtn`;
     const paused = `${sound}.getAttribute('aria-label') === ${q('tb.soundPaused')}`;
     const playing = `${sound}.getAttribute('aria-label') === ${q('tb.soundOn')} && !!${sound}.querySelector('.dot.ok')`;
     const card = `[...s.el.stack.querySelectorAll('.note-card')].find((e) => e.querySelector('.x-name')?.textContent === ${q('sound.paused')})`;
     if (await L.v(`s.info().caps.includes('audio')`)) {
       await L.until(`(${paused}) && !!(${card})`, 'autoplay rejection shows the sound card');
-      h.check('sound follows Clipboard and stays on when autoplay is blocked', await L.v(`
-        ${sound}.textContent === ${q('tb.sound')} && !${sound}.hidden
+      h.check('sound is offered and stays on when autoplay is blocked', await L.v(`
+        !${sound}.hidden
         && ${sound}.getAttribute('aria-pressed') === 'true' && !!${sound}.querySelector('.dot.warn')`));
       await L.v(`(${card}).querySelector('.btn[aria-label]').click()`);
       await sleep(150);
       h.check('closing the autoplay card keeps the warning and does not retry', await L.v(`
         !(${card}) && (${paused}) && window.soundPlayback.attempts === 1`));
       await L.v(`(window.soundPlayback.blocked = false, ${sound}.click())`);
-      await L.until(playing, 'toolbar gesture resumes blocked sound');
+      await L.until(playing, 'pressing Sound resumes blocked sound');
       for (const gesture of [
         `s.el.stage.querySelector('.desktop-surface').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }))`,
         `s.el.stage.querySelector('.desktop-surface').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }))`,
         `(${card}).querySelector('.btn.primary').click()`,
       ]) {
         await L.v(`${sound}.click()`);
-        h.check('toolbar turns sound off and saves the browser setting', await L.v(`
+        h.check('Sound turns sound off and saves the browser setting', await L.v(`
           localStorage.getItem('deskway.sound') === '0' && ${sound}.getAttribute('aria-pressed') === 'false'
           && !${sound}.querySelector('.dot.ok, .dot.warn')`));
         await L.v(`(window.soundPlayback.blocked = true, ${sound}.click())`);
@@ -94,7 +79,7 @@ export const area = {
         await L.v(gesture);
         await L.until(`(${playing}) && !(${card})`, 'gesture starts sound and clears the card');
       }
-      h.check('toolbar, screen press and Play each retry blocked autoplay', true);
+      h.check('Sound, a screen press and Play each retry blocked autoplay', true);
     } else {
       h.skip('autoplay sound card', 'host did not offer desktop audio');
     }
@@ -102,15 +87,9 @@ export const area = {
     await L.v(`(s.fromHost({ t: 'clipshare', on: true }), s.fromHost({ t: 'cb', gen: 1, owner: 'host', formats: [{ kind: 'files', items: [{ n: 'Q3 Report.PDF', s: 40000 }, { n: 'Notes.TXT', s: 10 }] }] }))`);
     for (const [w, hgt, mobile] of SIZES) {
       await L.metrics(w, hgt, mobile);
-      await L.v(`s.showToolbar(true)`);
       await sleep(350);
-      const layout = await L.v(toolbarLayout);
-      if (w === 390) {
-        h.check('390 px English touch toolbar wraps with every button visible and no horizontal scroll',
-          layout.rows > 2 && layout.allVisible && await L.eval('document.scrollingElement.scrollWidth <= innerWidth'),
-          JSON.stringify(layout));
-      }
-      await L.shot(`i18n-en-toolbar-${w}`, w, hgt);
+      h.check(`en at ${w}: the page does not scroll sideways`, await L.eval('document.scrollingElement.scrollWidth <= innerWidth'));
+      await L.shot(`i18n-en-desktop-${w}`, w, hgt);
       await L.metrics(w, hgt, mobile);
       await L.v(`s.togglePanel('clip')`);
       const clip = await L.eval(`(() => {
@@ -123,7 +102,7 @@ export const area = {
       await L.v(`(s.keyboard(true), document.querySelector('.kb-tip').hidden = false)`);
       const kb = await L.eval(`(() => {
         const bar = document.querySelector('.kb-bar'), ime = bar.querySelector('.kb-ime'), tip = bar.querySelector('.kb-tip');
-        const parts = [bar.querySelector('.kb-grip'), bar.querySelector('.kb-ime-wrap'), bar.querySelector('.kb-hide')].map((e) => e.getBoundingClientRect());
+        const parts = [bar.querySelector('.kb-ime-wrap'), bar.querySelector('.kb-hide')].map((e) => e.getBoundingClientRect());
         const overlap = parts.some((a, i) => parts.some((b, j) => j > i && a.left < b.right - 0.5 && b.left < a.right - 0.5));
         const t = tip.getBoundingClientRect(), b = bar.getBoundingClientRect();
         return { ime: ime.scrollWidth <= ime.clientWidth + 1, overlap, tip: t.left >= 0 && t.right <= innerWidth && t.top >= 0, inBar: parts.every((r) => r.left >= b.left - 0.5 && r.right <= b.right + 0.5) };
@@ -134,15 +113,10 @@ export const area = {
       await L.v(`(document.querySelector('.kb-tip').hidden = true, s.keyboard(false))`);
       await transferCard(h, L, 'en', `(${w} wide)`);
       await endTransferCard(L);
-      await L.v(`s.confirmLeave()`);
-      const dlg = await L.eval(`(() => { const d = document.querySelector('.dialog').getBoundingClientRect(); return [...document.querySelectorAll('.dialog button')].every((b) => { const r = b.getBoundingClientRect(); return r.left >= d.left && r.right <= d.right && b.scrollWidth <= b.clientWidth + 1; }) && d.left >= 0 && d.right <= innerWidth; })()`);
-      h.check(`en, the disconnect question at ${w}: inside the window, buttons fit`, dlg);
-      await L.clickText('.dialog button', t('common.cancel'));
     }
-    await L.v(`s.hideToolbar()`);
     await L.metrics(1440, 900);
     await L.v(`s.leave()`);
-    await L.until(`d.view() === 'detail' && !s`, 'en: left the session');
+    await L.until(`d.view() !== 'terminals' && !s`, 'en: left the desktop');
     await h.closePage(L);
     // The English page shares this browser's storage: back to the language the other checks read.
     await h.a.eval(`localStorage.setItem('deskway.lang', 'en')`);
