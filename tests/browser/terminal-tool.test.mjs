@@ -1543,3 +1543,43 @@ test('menus have no stray line and rows without a menu show no ⋯', { timeout: 
   await hover(page, box);
   assert.equal(await page.eval(`[...(${row}).querySelectorAll('.side-actions button')].some((button) => button.getClientRects().length && !button.closest('[hidden]'))`), false, 'no ⋯ on a screen');
 });
+test('split pane label icons match main and Host Shell', { timeout: 90000 }, async t => {
+  const { page, loadShell, loadTerminalTool } = await launch(t);
+  const measure = async () => {
+    await page.until(present('.pane.focused [data-pane-action=zoom_pane]'), 'split heading');
+    await settle(page);
+    return page.eval(`['right','down','pane_more','zoom_pane','close_pane'].map(action => {
+      const button = document.querySelector('.pane.focused [data-pane-action=' + action + ']');
+      const size = el => { const { width, height } = el.getBoundingClientRect(); return [width, height]; };
+      return [...size(button), ...size([...button.querySelectorAll('svg')].find(svg => size(svg)[0]))];
+    })`);
+  };
+  const rows = [1, 2].map(id => ({ id, number: id, attached: true, here: true, group: 'ws:home' }));
+  const layout = { selected: '1', waiting: [], tabs: [
+    { id: '1', focus: '1', tree: { direction: 'right', ratio: .5, first: '1', second: '2' } },
+  ] };
+  for (const appearance of ['light', 'dark']) {
+    await loadShell({ width: 1280, height: 800, rows, shell: { appearance, saved: { version: 1, epoch: 'epoch', layout } } });
+    const host = await measure();
+    for (const overlay of [false, true]) {
+      const clear = await emulateTitleBar(page, { overlay });
+      await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: appearance }] });
+      await page.metrics(1280, 800);
+;
+      await loadTerminalTool();
+      if (overlay) await insets(page, { right: 138, height: 40 });
+      await page.until(present('.pane.focused .xterm'), 'terminal');
+      await activate(page, '.pane.focused [data-pane-action=right]');
+      await page.until(present('#terminal-computer-dialog[open] .list-row'), 'choose computer');
+      await activate(page, '#terminal-computer-dialog[open] .list-row');
+      const actual = await measure();
+      // main web/static/shell.css uses design.css --h-inline-icon and --s3.
+      actual.forEach((sizes, i) => sizes.forEach((size, j) => {
+        for (const expected of [j < 2 ? 18 : 12, host[i][j]])
+          assert.ok(Math.abs(size - expected) <= .5, JSON.stringify({ appearance, overlay, actual, host }));
+      }));
+      await clear();
+    }
+  }
+  assert.deepEqual(page.errors, []);
+});
