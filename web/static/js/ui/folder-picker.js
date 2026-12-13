@@ -64,7 +64,7 @@ export function folderPicker(manager, { title, accept, path, space, signal }) {
       ...places.map(({ kind, path, volume }) => item(
         kind === 'drive' ? space(volume) || displayName(path[0])
           : t(kind === 'home' ? 'files.home' : 'files.place.' + kind), () => load(path))),
-    ], { floating: true });
+    ]);
     const finish = (value) => {
       if (closed) return;
       closed = true;

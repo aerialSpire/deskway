@@ -174,7 +174,7 @@ returns. A new page of calls leaves the call being pressed or read in place.
 
 ## Page structure
 
-Open menus follow changes in their own width as well as the size of the button. A late font load keeps the menu beside its button.
+Every dropdown opens in the top layer so a sticky title or scroll container cannot clip it. Open menus follow changes in their own width as well as the size of the button. A late font load keeps the menu beside its button.
 Floating menus and right-click menus use viewport coordinates even inside a zoomed table. Tips appear above the menu.
 The Folder actions menu scrolls within the space beside its button, in both the Files card and the floating layer.
 Places reserves the width of its longest label so changing language leaves the path in place.

@@ -114,7 +114,7 @@ export function aiRecord({ devices }) {
     const button = h('button', { class: 'btn compact picker', type: 'button', 'aria-label': label },
       options().find(([id]) => id === choice[key])?.[1] ?? choice[key], svg(ICONS.chevron));
     return dropdown(`audit-${key}`, button, (item) => options().map(([id, text]) => item(text, () => choose({ [key]: id }), { checked: id === choice[key] })),
-      { floating: true, align: 'start' }).el;
+      { align: 'start' }).el;
   }
 
   function date(label, key) {

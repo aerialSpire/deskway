@@ -17,7 +17,7 @@ function settingsPicker({ id: label, parentElement }, choose) {
   let choices, current;
   const { el, refresh } = dropdown(label, button, (item) => choices.map(([id, name]) =>
     item(name, () => choose(id), { checked: id === current })),
-  { floating: 'top-layer', align: 'start', compact: true, minAnchorWidth: true, className: 'menu-scroll' });
+  { align: 'start', compact: true, minAnchorWidth: true, className: 'menu-scroll' });
   parentElement.append(el);
   return (nextChoices, nextValue, disabled = false) => {
     choices = nextChoices;

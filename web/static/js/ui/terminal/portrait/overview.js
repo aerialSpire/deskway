@@ -29,12 +29,12 @@ export function portraitOverview({ source, pictures, select, back }) {
       svg(ICONS.groups)),
     (item) => sections.map((entry) => item(entry.group.name, () => { group = entry.group.id; tiles.scrollTop = 0; refresh(); },
       { checked: entry.group.id === group })),
-    { floating: 'top-layer', className: 'menu-scroll terminal-portrait-menu', keyboard: true, preferAbove: () => true });
+    { className: 'menu-scroll terminal-portrait-menu', keyboard: true, preferAbove: () => true });
   const choice = h('button', { class: 'btn text picker', type: 'button', 'data-keyboard-focus': true });
   const menu = dropdown('portrait-overview-computer', choice, (item) => source.computers.map((host) =>
     item(host.name, () => { computer = host.id; group = undefined; refresh(); },
       { leading: svg(computerIcon(host)), checked: host.id === computer })),
-    { floating: 'top-layer', className: 'menu-scroll terminal-portrait-menu', keyboard: true, preferAbove: () => true });
+    { className: 'menu-scroll terminal-portrait-menu', keyboard: true, preferAbove: () => true });
   const el = h('section', { class: 'terminal-portrait-overview', hidden: true }, header, tiles,
     h('footer', { class: 'terminal-portrait-overview-footer' }, menu.el, groupName, groupMenu.el));
   let computer, group, current;

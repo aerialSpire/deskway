@@ -398,7 +398,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     const zoom = button('zoom_pane', 'zoomPane', () => actions.zoom(pane));
     zoom.append(svg(ICONS.restorePane));
     const close = button('close_pane', 'closeThin', () => actions.close(pane));
-    const options = { floating: 'top-layer', className: 'menu-scroll', keyboard: true };
+    const options = { className: 'menu-scroll', keyboard: true };
     const directions = dropdown('pane-split:' + pane.id, split, (item) => paneSplitItems(item, pane), options);
     directions.el.classList.add('pane-split-picker');
     const extra = dropdown('pane-more:' + pane.id, more, (item, heading) =>

@@ -1,6 +1,6 @@
 import { copyToClipboard } from '../clipboard.js';
 import { h } from '../../core/dom.js';
-import { menuItem } from '../menu.js';
+import { dropdown } from '../menu.js';
 import { t } from '../../core/i18n.js';
 import { terminalPath, terminalPathActions } from './terminal-path.js';
 
@@ -136,15 +136,6 @@ export class TerminalInteraction {
       ['pointerdown', this.down], ['pointermove', this.move], ['pointerup', this.up],
       ['pointercancel', this.cancel], ['lostpointercapture', this.lostCapture],
     ]) this.el.addEventListener(type, (event) => callback.call(this, event), options);
-    document.addEventListener('pointerdown', (event) => {
-      if (!this.menu?.contains(event.target)) this.closeMenu();
-    }, { signal: this.listeners.signal });
-    window.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape' || !this.menu) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      this.closeMenu();
-    }, { capture: true, signal: this.listeners.signal });
   }
 
   scrollPosition() {
@@ -269,7 +260,7 @@ export class TerminalInteraction {
     this.cancelHold();
     this.points.clear();
     this.drag = this.pinch = null;
-    this.closeMenu();
+    this.menu?.close();
   }
 
   cancelHold() { clearTimeout(this.hold); }
@@ -297,14 +288,13 @@ export class TerminalInteraction {
   link(event, link) {
     if (Date.now() < (this.noLinkUntil ?? 0) || this.drag?.active || this.pinch) return;
     event.preventDefault();
-    this.closeMenu();
+    this.menu?.close();
     const choices = this.linkChoices?.(link) ?? [];
     if (event.type !== 'pointerdown' && choices.length) {
       choices[0].run();
       return;
     }
-    const item = (label, run) => menuItem(label, () => { this.closeMenu(); run(); });
-    this.showMenu(event, link.url.href, choices.map(({ label, run }) => item(label, run)));
+    this.showMenu(event, link.url.href, choices);
   }
 
   openPathMenu(event, selection) {
@@ -312,25 +302,23 @@ export class TerminalInteraction {
     const path = terminalPath(selection);
     if (!path) return false;
     event.preventDefault();
-    const actions = terminalPathActions.map(([action, key]) => menuItem(t(key), () => { this.closeMenu(); this.usePath(action, path); }));
-    actions.push(menuItem(t('common.copy'), () => { this.closeMenu(); copyToClipboard(selection); }));
+    const actions = terminalPathActions.map(([action, key]) => ({ label: t(key), run: () => this.usePath(action, path) }));
+    actions.push({ label: t('common.copy'), run: () => copyToClipboard(selection) });
     this.showMenu(event, path, actions);
     return true;
   }
 
   showMenu(event, destination, actions) {
-    this.closeMenu();
-    this.menu = h('div', { class: 'menu terminal-url-menu', role: 'menu' },
-      h('div', { class: 'terminal-url-destination' }, destination), ...actions);
-    this.el.append(this.menu);
-    const rect = this.el.getBoundingClientRect();
-    this.menu.style.left = Math.max(0, Math.min(event.clientX - rect.left, rect.width - this.menu.offsetWidth)) + 'px';
-    this.menu.style.top = Math.max(0, Math.min(event.clientY - rect.top, rect.height - this.menu.offsetHeight)) + 'px';
-  }
-
-  closeMenu() {
-    this.menu?.remove();
-    this.menu = null;
+    this.menu?.close();
+    this.menu = dropdown(Symbol(), null, item => [
+      h('div', { class: 'terminal-url-destination' }, destination),
+      ...actions.map(({ label, run }) => item(label, run)),
+    ], { className: 'terminal-url-menu', onClose: () => {
+      this.menu.el.remove();
+      this.menu = null;
+    } });
+    this.el.append(this.menu.el);
+    this.menu.open({ x: event.clientX, y: event.clientY });
   }
 
   destroy() {

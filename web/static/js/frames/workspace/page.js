@@ -178,7 +178,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     .map((button) => item(button.getAttribute('aria-label'), () => button.click(), {
       disabled: button.disabled, pressed: button.hasAttribute('aria-pressed') ? button.getAttribute('aria-pressed') === 'true' : null,
       leading: button.querySelector('svg')?.cloneNode(true),
-    })), { floating: 'top-layer', compact: true });
+    })), { compact: true });
   // The link's one button stands in the bar in sight (placeConnection): here in landscape.
   const landscapeSlot = h('span', { class: 'connection-slot' }, connection.button);
   barParts.append(toolMiddle, toolActions, toolMore.el, landscapeSlot, input.button);

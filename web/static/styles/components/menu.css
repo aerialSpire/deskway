@@ -1,19 +1,13 @@
 /* Beside page text, and smaller beside the dense text of terminals and files. The drawing ends 1.15 of its 12 units early. */
 .dropdown:has(> .btn.more) { display: flex; align-items: center; }
 .terminal-actions > .dropdown { display: flex; }
-/* ---- Menu: drops from the button that opens it, aligned to its right edge ---- */
-.dropdown { position: relative; }
 .menu {
-  position: absolute; z-index: 20; top: calc(100% + var(--s1)); right: 0;
+  position: fixed; inset: auto; margin: 0;
   width: max-content; min-width: min(var(--menu-anchor-width, 0px), var(--menu-viewport-width, 100vw));
   max-width: min(320px, calc(100vw - var(--s8)), var(--menu-viewport-width, 100vw));
   overflow-wrap: anywhere;
   padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-menu);
 }
-/* Every menu in the top layer stands where it is placed (ui/menu.js), beside what opened it: none of the browser's
-   centring of a popover. */
-.menu[popover] { position: fixed; inset: auto; margin: 0; }
-.menu.point-menu { overflow: auto; }
 /* One layout for every item (ui/menu.js): its icon in a column the whole menu keeps, its words, what it says on the
    right, its check last. Words that take two lines keep the item's margins. */
 .menu-item {
@@ -65,7 +59,6 @@
 .menu-scroll.compact .menu-item { min-height: var(--h-compact); padding-block: var(--s1); }
 .menu-hint { flex: none; color: var(--quiet); font-size: var(--fs-caption); white-space: nowrap; }
 /* ---- A bar's menus (the language, the account): text buttons in the ink ---- */
-.menu.floating-menu { position: fixed; inset: auto; overflow: auto; }
 .menu-head { padding: var(--s2) var(--s3); display: flex; flex-direction: column; font-weight: 400; line-height: var(--lh-tight); }
 .menu-head span { color: var(--quiet); font-size: var(--fs-caption); font-weight: var(--w-text); }
 .menu-label { padding: var(--s2) var(--s3) var(--s1); color: var(--quiet); font-size: var(--fs-caption); line-height: var(--lh-tight); }
@@ -90,5 +83,5 @@
 }
 .group-sidebar-heading-actions > .dropdown { display: flex; }
 .setting-row > .dropdown, .setting-row > .stepper { flex: none; width: 132px; }
-.menu.terminal-url-menu { z-index: 3; top: auto; right: auto; max-width: min(22rem, 100%); }
+.menu.terminal-url-menu { max-width: min(22rem, 100%); }
 .terminal-portrait-overview-footer > .dropdown { flex: 0 1 auto; min-width: 0; max-width: 45%; }

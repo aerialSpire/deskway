@@ -54,7 +54,7 @@ const choices = (item, heading) => [
 const trigger = iconButton(ICONS.more, { id: 'menu', 'aria-label': t('terminal.settings') });
 const menu = dropdown('specimen', trigger, choices);
 const keyboardMenu = dropdown('keyboard', button('keyboard-menu', t('terminal.settings')), choices,
-  { floating: 'top-layer', keyboard: true });
+  { keyboard: true });
 const pointMenu = dropdown('point', null, choices);
 const row = listRow({ icon: ICONS.terminal, name: t('terminal.label'), sub: t('terminal.settings'),
   onclick: record('row'), attrs: { id: 'row' } });

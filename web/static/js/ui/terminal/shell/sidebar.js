@@ -22,7 +22,7 @@ const MAX_WIDTH = 480;
 // A tool may show the terminals its own way: byStatus() true lists them by status only (no groups, so no group
 // actions and no dragging into one), shows(row) keeps only its own (the AI tool's programs). A heading may bring rows
 // of its own under it (an array).
-const menuOptions = { floating: 'top-layer', className: 'menu-scroll', align: 'start', compact: true };
+const menuOptions = { className: 'menu-scroll', align: 'start', compact: true };
 
 // A ⋯ button for the surface's menu, which a right-click on the surface opens as well. The button
 // goes `into` a heading's actions, or into actions of its own on a row. A heading's menu also

@@ -45,7 +45,7 @@ export function accountMenu(actions) {
       item(t('menu.licenses'), () => window.open('/legal/THIRD-PARTY-NOTICES.txt', '_blank', 'noopener')),
       me && item(t('menu.signOut'), () => actions.signOut()),
     ];
-  }, { floating: 'top-layer', keyboard: true });
+  }, { keyboard: true });
   return {
     el: menu.el,
     relabel() {
@@ -67,7 +67,7 @@ export const languageItems = (item, actions) =>
 // Language and appearance at the end of the bar in both layouts.
 export function barChoice(key, icon, items) {
   const button = h('button', { class: `btn icon compact app-bar-${key}`, type: 'button' }, svg(icon));
-  const menu = dropdown(`app-bar-${key}`, button, items, { floating: 'top-layer', keyboard: true });
+  const menu = dropdown(`app-bar-${key}`, button, items, { keyboard: true });
   return { el: menu.el, button, refresh: () => menu.refresh() };
 }
 

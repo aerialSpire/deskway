@@ -37,7 +37,7 @@ export function tableColumns({ key, table, columns, sort, onSort }) {
     ...columns.filter(({ fixed }) => !fixed).map(({ id, label }) => item(label(), () => toggle(id), { pressed: state.shown.includes(id) })),
     menuSeparator(), item(t('table.defaultColumns'), () => set(restoreColumns(columns))),
   ];
-  const menu = columns.some(({ fixed }) => !fixed) && dropdown(Symbol(), null, choices, { floating: 'top-layer', compact: true });
+  const menu = columns.some(({ fixed }) => !fixed) && dropdown(Symbol(), null, choices, { compact: true });
 
   function resizer({ id, width, min, label }) {
     const edge = h('span', { class: 'column-edge', role: 'separator', tabindex: 0, 'aria-orientation': 'vertical', 'aria-label': t('table.columnWidth', { name: label() }) });

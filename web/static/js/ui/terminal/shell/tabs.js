@@ -74,7 +74,7 @@ export function terminalTabs({ signal, root, displayTitle, tabDescription, numbe
   const drag = tabDrag(tabStrip, { canStart: canDrag, select, dismissPreview: tabPreview.dismiss, hitRegions,
     reveal: overflow, finish: dropTab, signal });
   const tabMenu = dropdown('tab-list', tabList, (item) => layout().tabs.map((tab) => tabPickerItem(item, tab)),
-    { floating: 'top-layer', verticalAnchor: titleBar, className: 'menu-scroll', compact: true });
+    { verticalAnchor: titleBar, className: 'menu-scroll', compact: true });
   tabMenu.el.id = 'tab-picker';
   tabMenu.el.hidden = true;
   tabMenu.el.querySelector('[role="menu"]').addEventListener('beforetoggle', (event) => {

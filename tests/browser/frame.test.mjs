@@ -4,9 +4,9 @@
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { swipe } from '../browser-input.mjs';
+import { swipe, wheel, touchDrag } from '../browser-input.mjs';
 import { centre, tap } from '../e2e/harness.mjs';
-import { capture, controlsOf, settle, emulateTitleBar, insets, launch, present } from './harness.mjs';
+import { workspaceModes, capture, controlsOf, settle, emulateTitleBar, insets, launch, present } from './harness.mjs';
 
 const lit = JSON.stringify;
 const openPage = (page, module, render, setup = '') => page.eval(`(async () => { ${setup}
@@ -324,6 +324,33 @@ test("the bar's menus open beside their buttons", { timeout: 90000 }, async (t) 
     await clear();
   }
 });
+
+test('computer menu stays beside the title before and after it sticks', { timeout: 180000 }, t =>
+  workspaceModes(t, async ({ page, phone, mode, press }) => {
+    await press('.card .card-open');
+    const button = '[data-page=detail] > .heading .dropdown > button';
+    await page.until(present(button), 'computer menu button');
+    await page.metrics(await page.eval('innerWidth'), phone ? 580 : 420, phone, 1);
+    await settle(page);
+    for (const stuck of [false, true]) {
+      if (stuck) {
+        if (phone) await touchDrag(page, [190, 490], [190, 180]);
+        else await wheel(page, [640, 355], 220);
+      }
+      await page.until(`document.querySelector('.page > .heading').hasAttribute('data-stuck') === ${stuck}`, 'title position');
+      await press(button);
+      await settle(page);
+      assert.ok(await page.eval(`(() => {
+        const b = document.querySelector(${lit(button)}), menu = b.nextElementSibling;
+        const anchor = b.getBoundingClientRect(), box = menu.getBoundingClientRect();
+        const item = menu.querySelector('.menu-item:enabled'), r = item.getBoundingClientRect();
+        return box.top >= anchor.bottom && box.top <= anchor.bottom + 8 && Math.abs(box.right - anchor.right) < 1
+          && item.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      })()`), mode + ' stuck=' + stuck);
+      await capture(page, 'computer-menu-' + stuck + '-' + mode);
+      await press(button);
+    }
+  }, { home: true, languages: ['en', 'zh-Hans', 'zh-Hant'] }));
 
 // Scrolled to the edge where the title sticks, nothing moves by itself: the title's change of size moves neither the
 // page nor the title back (no anchoring, no flip-flop), on a computer's page in portrait and landscape.

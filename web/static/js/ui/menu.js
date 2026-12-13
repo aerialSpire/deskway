@@ -48,17 +48,14 @@ document.defaultView?.addEventListener('keydown', (event) => {
   dismissTips();
 }, true);
 
-// A key identifies the same menu across redraws. Floating menus can escape a scroll container,
-// or use the top layer to appear inside a modal dialog. With no button, open({ x, y }) places the menu at that point.
-// A floating menu can choose upward placement each time it is positioned.
+// Every menu opens in the top layer, beside its button or at open({ x, y }). A key survives redraws.
 export function dropdown(key, button, items, {
-  floating = false, align = 'end', compact = false, minAnchorWidth = false, verticalAnchor, preferAbove, className = '', keyboard = false,
+  align = 'end', compact = false, minAnchorWidth = false, verticalAnchor, preferAbove, className = '', keyboard = false, onClose,
 } = {}) {
-  const topLayer = !button || floating === 'top-layer';
-  const viewport = floating ? window.visualViewport : null;
-  const classes = ['menu', !button && 'point-menu', floating === true && 'floating-menu', compact && 'compact', className];
+  const viewport = window.visualViewport;
+  const classes = ['menu', !button && 'point-menu', compact && 'compact', className];
   const menu = h('div', { class: classes.filter(Boolean).join(' '),
-    role: 'menu', hidden: true, popover: topLayer ? 'manual' : null });
+    role: 'menu', hidden: true, popover: 'manual' });
   const wrap = button ? h('div', { class: 'dropdown' }, button, menu) : menu;
   // An item closes its menu, then does what it does (or says why it cannot).
   // Keep unchanged choices mounted through a refresh. A second control beside the
@@ -87,11 +84,11 @@ export function dropdown(key, button, items, {
     for (const surface of surfaces.keys()) if (surface.contains(event.target)) return;
     close();
   };
-  function placeRoot(event) {
+  function place(event) {
     if (event?.target === menu) return;
     if (!placeable()) { close(); return; }
     // Floating and point menus both use viewport coordinates, even inside a zoomed table.
-    if (floating || point) menu.style.zoom = 1 / (menu.parentElement.currentCSSZoom || 1);
+    menu.style.zoom = 1 / (menu.parentElement.currentCSSZoom || 1);
     if (point) {
       menu.style.maxHeight = `${innerHeight}px`;
       menu.style.left = `${Math.max(0, Math.min(point.x, innerWidth - menu.offsetWidth))}px`;
@@ -100,14 +97,6 @@ export function dropdown(key, button, items, {
     }
     const anchor = pinned?.anchor ?? button.getBoundingClientRect();
     if (minAnchorWidth) menu.style.setProperty('--menu-anchor-width', `${anchor.width}px`);
-    if (!floating) {
-      // A menu in the left column of a narrow grid can be wider than its right-aligned anchor.
-      const right = wrap.getBoundingClientRect().right;
-      const width = menu.getBoundingClientRect().width;
-      const edge = Math.max(width, Math.min(right, document.documentElement.clientWidth));
-      menu.style.right = `${right - edge}px`;
-      return;
-    }
     const gap = parseFloat(getComputedStyle(menu).getPropertyValue('--s1'));
     const vertical = verticalAnchor?.getBoundingClientRect() ?? anchor;
     const { x, y, w, h: height } = visibleArea();
@@ -120,13 +109,11 @@ export function dropdown(key, button, items, {
     const aboveButton = preferAbove?.() || (below < menu.scrollHeight && above > below);
     menu.style.maxHeight = `${Math.max(0, aboveButton ? above : below)}px`;
     const width = menu.getBoundingClientRect().width;
-    const left = align === 'start' || (!topLayer && anchor.right - x < width) ? anchor.left : anchor.right - width;
+    const left = align === 'start' ? anchor.left : anchor.right - width;
     const menuHeight = menu.offsetHeight;
     menu.style.left = `${Math.max(x, Math.min(left, x + w - width))}px`;
     menu.style.top = `${Math.max(y, Math.min(aboveButton ? bottom - menuHeight : top, viewportBottom - menuHeight))}px`;
   }
-
-  const place = (event) => placeRoot(event);
 
   const placeable = () => pinned ? menu.isConnected && pinned.live() :
     wrap.isConnected && (!button || (!button.disabled && button.getClientRects().length));
@@ -134,7 +121,7 @@ export function dropdown(key, button, items, {
 
   // Keep an open popover at its last anchor when its row moves into a folded group.
   function keepOpenIn(root, live) {
-    if (menu.hidden || !topLayer || pinned) return;
+    if (menu.hidden || pinned) return;
     pinned = { parent: menu.parentElement, anchor: button?.getBoundingClientRect(), live };
     moveChild(root, menu);
   }
@@ -142,7 +129,7 @@ export function dropdown(key, button, items, {
   function close() {
     if (menu.hidden) return;
     const restore = menu.contains(document.activeElement);
-    if (topLayer && menu.matches(':popover-open')) menu.hidePopover();
+    if (menu.matches(':popover-open')) menu.hidePopover();
     menu.hidden = true;
     if (pinned) {
       pinned.parent.append(menu);
@@ -159,6 +146,7 @@ export function dropdown(key, button, items, {
     if (restore) button?.focus({ preventScroll: true });
     offEscape();
     current = null;
+    onClose?.();
   }
 
   // Every item of a menu with icons keeps the icons' column, so their words start on one line.
@@ -186,7 +174,7 @@ export function dropdown(key, button, items, {
     current = { key, wrap, close };
     offEscape = onEscape(menu, close);
     menu.hidden = false;
-    if (topLayer) menu.showPopover();
+    menu.showPopover();
     button?.setAttribute('aria-expanded', 'true');
     place();
     document.addEventListener('pointerdown', outside, true);
@@ -197,7 +185,7 @@ export function dropdown(key, button, items, {
     if (button) {
       resize = new ResizeObserver(() => place());
       resize.observe(button);
-      if (floating) resize.observe(menu);
+      resize.observe(menu);
       if (verticalAnchor) resize.observe(verticalAnchor);
     }
     redraw = new MutationObserver(() => {

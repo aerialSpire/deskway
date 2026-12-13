@@ -27,7 +27,7 @@ import { placeName } from './places.js';
 import { toast } from '../../ui/toast.js';
 import { loadingText, waitSlot } from '../../ui/waiting.js';
 
-const toolbarMenu = (key, button, items) => dropdown(key, button, items, { keyboard: true, floating: 'top-layer' });
+const toolbarMenu = (key, button, items) => dropdown(key, button, items, { keyboard: true });
 const NARROW = 560;
 const SORT_KEY = 'deskway.files.sort';
 const HIDDEN_KEY = 'deskway.files.hidden';
@@ -649,7 +649,7 @@ export class FilesView {
         ref && valid && this.content?.ready && item(t('files.send'), () => sendToComputer(this, [managed])),
         ref && actions.includes('delete') && item(t('files.delete'), () => this.actions.remove([managed]), { danger: true }),
       ];
-    }, { floating: true });
+    });
     const nameText = h('bdi', {}, name);
     const label = actions.includes('open') || preview
       ? h('button', { class: 'btn text files-name', type: 'button', title: name, onclick: preview ? () => this.preview.show(managed) : open }, nameText)

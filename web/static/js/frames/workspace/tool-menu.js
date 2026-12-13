@@ -20,7 +20,7 @@ export function toolMenu({ key, select }) {
       leading: toolIcon(tool), checked: tool === current,
       hint: tool === 'ai' && waiting ? h('span', { class: 'dot warn', 'aria-label': t('terminal.groupStatus.waiting') }) : null,
     })),
-  ], { floating: 'top-layer', className: 'menu-scroll tool-menu-list', keyboard: true });
+  ], { className: 'menu-scroll tool-menu-list', keyboard: true });
   return { el: menu.el, update({ tool, waiting: alert }) {
     if (tool !== current || !glyph.firstChild) glyph.replaceChildren(tool ? toolIcon(tool) : svg(ICONS.tools));
     current = tool;

@@ -2,7 +2,7 @@
 // landscape sidebar, and pressing one of its items opens it, as in the sidebar (docs/design.md, The frame).
 import { allComputersItem, computerItem } from '../../ui/terminal/picker.js';
 
-export const portraitMenu = { floating: 'top-layer', className: 'menu-scroll terminal-portrait-menu', keyboard: true };
+export const portraitMenu = { className: 'menu-scroll terminal-portrait-menu', keyboard: true };
 
 // The computer as a choice: all of them or one, each with its mark and how it is reached.
 export const computerChoices = (choice, computers, current, choose) => [
