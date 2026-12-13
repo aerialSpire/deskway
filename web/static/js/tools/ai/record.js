@@ -7,6 +7,7 @@ import { applyTexts, currentLang, t } from '../../core/i18n.js';
 import { socket } from '../../core/net.js';
 import { Signal } from '../../core/proto.js';
 import { dropdown } from '../../ui/menu.js';
+import { keyedViews, setAttr, setText, syncChildren } from '../../ui/dom-update.js';
 import { RANGES, auditQuery } from './record-query.js';
 import { addPage, callKey, mergeCalls } from './record-pages.js';
 import { waitingCard } from '../../ui/waiting.js';
@@ -97,20 +98,32 @@ export function aiRecord({ devices }) {
   }
 
   // One call: its line (a card on a narrow page), opening in place to all that was recorded.
-  function row(call) {
-    const key = `${call.computer}|${callKey(call)}`, expanded = open.has(key);
+  const idOf = call => `${call.computer}|${callKey(call)}`;
+  const rows = keyedViews(key => {
+    const toggle = () => {
+      if (open.has(key)) open.delete(key);
+      else open.add(key);
+      draw();
+    };
+    const line = h('button', { class: 'audit-line', type: 'button', onclick: toggle },
+      ['when', 'client', 'computer', 'tool mono', 'args', 'result', 'took'].map(name => h('span', { class: 'col-' + name })));
+    return { line, el: h('div', { class: 'audit-call', 'data-call': key }, line) };
+  });
+  function row(call, { el, line }) {
+    const expanded = open.has(idOf(call));
     const computer = shown.find(({ id }) => id === call.computer)?.name ?? '';
-    const toggle = () => { if (expanded) open.delete(key); else open.add(key); draw(); list.querySelector(`[data-call="${CSS.escape(key)}"] > button`)?.focus({ preventScroll: true }); };
-    const line = h('button', { class: 'audit-line', type: 'button', 'aria-expanded': String(expanded), onclick: toggle },
-      h('span', { class: 'col-when' }, when(call.at)), h('span', { class: 'col-client' }, call.client), h('span', { class: 'col-computer' }, computer),
-      h('span', { class: 'col-tool mono' }, call.tool), h('span', { class: 'col-args' }, call.args),
-      h('span', { class: `col-result ${ok(call.result) ? '' : 'failed'}` }, outcome(call.result)), h('span', { class: 'col-took' }, took(call.ms)));
+    el.classList.toggle('open', expanded);
+    setAttr(line, 'aria-expanded', expanded);
+    const values = [when(call.at), call.client, computer, call.tool, call.args, outcome(call.result), took(call.ms)];
+    values.forEach((value, i) => setText(line.children[i], value));
+    line.querySelector('.col-result').classList.toggle('failed', !ok(call.result));
     const item = (label, value, cls = '') => (value === '' || value == null ? null : [h('dt', {}, label), h('dd', { class: cls }, value)]);
-    return h('div', { class: expanded ? 'audit-call open' : 'audit-call', 'data-call': key }, line, expanded ? h('dl', { class: 'audit-detail' },
+    syncChildren(el, [line, expanded ? h('dl', { class: 'audit-detail' },
       item(t('audit.when'), when(call.at)), item(t('audit.client'), call.client), item(t('audit.computer'), computer), item(t('audit.tool'), call.tool, 'mono'),
       item(t('audit.args'), call.args, 'mono wrap'),
       item(t('audit.result'), ok(call.result) ? outcome(call.result) : `${outcome(call.result)} (${call.result})`, ok(call.result) ? '' : 'failed'),
-      item(t('audit.detail'), call.detail, 'wrap'), item(t('audit.took'), took(call.ms)), item(t('audit.session'), call.session, 'mono')) : null);
+      item(t('audit.detail'), call.detail, 'wrap'), item(t('audit.took'), took(call.ms)), item(t('audit.session'), call.session, 'mono')) : null]);
+    return el;
   }
 
   function draw() {
@@ -124,7 +137,8 @@ export function aiRecord({ devices }) {
     // Computers that are online but keep no record have nothing to show; only all of them offline is said so.
     none.lastElementChild.textContent = t(devices().some(({ online }) => online) ? 'audit.none' : 'audit.offline');
     filters.hidden = !shown.length;
-    list.replaceChildren(...all.calls.map(row));
+    const views = rows(all.calls.map(idOf));
+    syncChildren(list, all.calls.map(call => row(call, views.get(idOf(call)))));
   }
 
   function setOpen(next) {

@@ -46,7 +46,7 @@ export function desktopPlace({ source, root, slot, changed, linkProblem, layered
     if (trouble || !d) return trouble;
     if (noDesktop(d)) return { title: t('thumb.noDesktop') };
     if (elsewhere(computer)) return { title: t('windows.elsewhere'), actions: [
-      { label: t('windows.goTo'), primary: true, run: () => openComputerWindow(d, { refused: () => toast(t('windows.blocked')) }) },
+      { label: t('windows.goTo'), primary: true, run: () => openComputerWindow(d) },
       { label: t('windows.moveBack'), run: () => closeComputerWindow(computer) }] };
     // Its own picture in itself: asked once.
     if (d.here && !remote && asked !== computer) return { title: t('here.confirmTitle'), text: t('here.confirmText'), actions: [{ label: t('here.confirmGo'), primary: true, run: () => { asked = computer; refresh(); } }] };

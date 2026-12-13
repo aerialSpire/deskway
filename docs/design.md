@@ -168,12 +168,16 @@ On a computer's page, the same status line sits under the title. A heading-free 
 between the computer actions and AI control uses the AI activity frame, with wider gauges and
 hardware or capacity details. All gauges share a row when they fit. On a narrower card, each
 gauge gets its own row. Latency and gauges appear as measurements arrive and disappear when the
-computer goes offline.
+computer goes offline. The AI activity record belongs to the computer. Changing language or
+replacing the preview keeps the disclosure open and its loaded calls available when the computer
+returns. A new page of calls leaves the call being pressed or read in place.
 
 ## Page structure
 
 Open menus follow changes in their own width as well as the size of the button. A late font load keeps the menu beside its button.
 Floating menus and right-click menus use viewport coordinates even inside a zoomed table. Tips appear above the menu.
+The Folder actions menu scrolls within the space beside its button, in both the Files card and the floating layer.
+Places reserves the width of its longest label so changing language leaves the path in place.
 Escape closes the front panel first and restores focus to its signal. A second Escape closes the filter.
 Keyboard focus returns to the menu button, or to Back if a portrait leaf takes the bar's place.
 
@@ -213,6 +217,7 @@ its way back returns there. Source and licences open as a plain address in a win
 
 A failed action explains the problem under the field in a form, or in a toast when the action has no other feedback. Desktop controls report the result after the browser answers.
 If another window stops answering **Go to it** and the browser blocks a replacement, the desktop returns here with a single explanation.
+The same refusal from a Home picture or computer preview leaves the page in place and shows a toast.
 Repeated reports leave an unchanged state card and its buttons in place.
 
 Feedback has three channels: a toast in the page in sight (Toast), a state card where something is loading, empty or
@@ -357,6 +362,8 @@ Landscape lists the computers beside the view, each with its signal, so the app 
 computer's row reserves space for actions beside the signal and its round trip. Where no list shows the signal
 (portrait's layer bar, the terminal's or its overview's, or the tool's) one connection button in that bar does the
 same, or retries a failed link. Stale signals stay pressable and explain the age of the reading.
+Closing a menu dismisses its tips. If a signal disappears while its panel is open, the panel closes
+and keyboard focus returns to the computer choice or the filter button.
 Retry on a list heading uses the page's button colours. Pages about all computers have no connection button. Every signal of the
 controller is 7 px high, with its round trip one size below the words beside it.
 

@@ -89,11 +89,11 @@ export function openComputerWindow(d, { view = 'desktop', target, refused } = {}
 
 const pageUrl = () => new URL(location.pathname, location.origin);
 
-function present({ id, name, url, view, target, refused }) {
+function present({ id, name, url, view, target, refused = () => toast(t('windows.blocked')) }) {
   const front = () => channel?.postMessage({ t: 'front', id, view, target });
-  const launch = (onBlocked) => {
+  const launch = () => {
     const openedWindow = window.open(url.href, 'deskway-' + id);
-    if (!openedWindow) { onBlocked?.(); return false; }
+    if (!openedWindow) { refused(); return false; }
     opened.set(id, openedWindow);
     said();
     return true;
@@ -105,14 +105,14 @@ function present({ id, name, url, view, target, refused }) {
     return true;
   }
   // Immediate refusal returns control to the caller, which can open locally.
-  if (!channel || !open.has(id)) return launch(refused);
+  if (!channel || !open.has(id)) return launch();
   // A window from another tab can answer without opening a duplicate.
   if (waiting.has(id)) return true;
   const timer = setTimeout(() => {
     waiting.delete(id);
     open.delete(id);
     // A successful launch announces the new window. On refusal announce the loss instead.
-    if (!launch(refused ?? (() => toast(t('windows.blocked'))))) said();
+    if (!launch()) said();
   }, ANSWER_MS);
   waiting.set(id, () => {
     clearTimeout(timer);

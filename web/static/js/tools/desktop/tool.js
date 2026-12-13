@@ -75,12 +75,12 @@ export function desktopTool({ source, area, root, go, changed, problem: linkProb
 
   return {
     relabel() { live()?.toolbar.drawDisplays(); },
-    show(computer) {
+    show(computer, at, move) {
       visible = true;
       if (computer !== shown) {
         shown = computer;
         // Chosen by a press with "each computer in its own window": the desktop opens there.
-        const d = computer && navigator.userActivation?.isActive && canOpenWindows() ? device(computer) : undefined;
+        const d = computer && !move?.windowChecked && navigator.userActivation?.isActive && canOpenWindows() ? device(computer) : undefined;
         if (d) openWindow(d, 'desktop', undefined, () => place.blocked(computer));
       }
       watch(!computer);

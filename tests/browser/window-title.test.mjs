@@ -348,6 +348,21 @@ for (const detail of [false, true]) test('a silent peer and blocked replacement 
   await capture(page, 'blocked-' + (detail ? 'detail' : 'home'));
 });
 
+test('an immediately blocked desktop opens locally after one attempt and explains once', async t => {
+  const { page, loadControllerWindows } = await launch(t);
+  await page.metrics(1280, 844);
+  await loadControllerWindows();
+  await page.eval(`localStorage.setItem('deskway.windows', '1');
+    window.attempts = 0;
+    window.open = () => { attempts++; return null; }`);
+  await clickSteady(page, "document.querySelector('.card-picture')");
+  await page.until("!!document.querySelector('.terminal-tool[data-tool=desktop] .desktop-surface')", 'local desktop');
+  assert.equal(await page.eval('attempts'), 1);
+  assert.equal(await page.eval(`[...document.querySelectorAll('.toast, .note-card')].filter(el =>
+    el.getClientRects().length && el.innerText.includes(${lit(TEXTS['windows.blocked'])})).length`), 1);
+  await capture(page, 'blocked-local');
+});
+
 test('detail keeps the loaded AI activity in the selected language', async t => {
   const { page, loadControllerWindows } = await launch(t);
   await page.metrics(1280, 844);
@@ -376,9 +391,34 @@ test('detail keeps the loaded AI activity in the selected language', async t => 
     await page.until(`document.querySelector('.preview-hint')?.textContent === ${lit(WEB_TEXTS[lang]['detail.hint'])}`, 'detail redrawn');
     assert.deepEqual(await page.eval(`[fold.isConnected, fold.ariaExpanded, fold.textContent,
       document.querySelector('.audit-body > button').textContent, document.querySelector('.audit-line .col-args').innerText]`),
-    [true, 'true', WEB_TEXTS[lang]['audit.title'], WEB_TEXTS[lang]['audit.earlier'], 'project.txt']);
+      [true, 'true', WEB_TEXTS[lang]['audit.title'], WEB_TEXTS[lang]['audit.earlier'], 'project.txt']);
     await capture(page, 'detail-record-' + lang);
   }
+  // The next page of results arrives between pressing the first call and releasing it.
+  await page.eval("document.querySelector('.audit').scrollIntoView({ block: 'end' })");
+  await clickSteady(page, "document.querySelector('.audit-body > button')");
+  await clickSteady(page, "document.querySelector('.audit-line')", async (p, [x, y]) => {
+    const point = type => p.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    await point('mousePressed');
+    await p.eval(`import('/js/tools/ai/record.js').then(({ onAudit }) => onAudit({ device: 'first',
+      page: { total: 2, clients: ['Editor'], tools: ['read'], calls: [
+        { at: 900, session: 'one', client: 'Editor', tool: 'read', args: 'earlier.txt', result: 'ok' }
+      ] }
+    }))`);
+    await point('mouseReleased');
+  });
+  assert.ok(await page.eval("document.activeElement.matches('.audit-line[aria-expanded=true]')"), 'the pressed call keeps focus and opens');
+  // An offline placeholder replaces the preview, then the computer returns.
+  for (const online of [false, true]) {
+    await page.eval(`import('/js/frames/app/state.js').then(({ state, render }) => {
+      state.devices[0].online = ${online};
+      render();
+    })`);
+    await page.until(`!!document.querySelector('.preview.${online ? 'clickable' : 'offline'}')`, 'preview changed');
+    await capture(page, 'record-online-' + online);
+  }
+  assert.deepEqual(await page.eval(`[fold.isConnected, fold.ariaExpanded, document.querySelectorAll('.audit-line').length,
+    document.querySelector('.audit-line')?.ariaExpanded]`), [true, 'true', 2, 'true'], 'activity survives the change of preview');
 });
 
 test('the desktop moves to a window of its own, leaves a placeholder, and comes back', { timeout: 60000 }, async (t) => {

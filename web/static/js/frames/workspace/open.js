@@ -31,6 +31,8 @@ export async function openWorkspace(move) {
   if (move?.type === 'open' && move.tool === 'desktop') {
     const d = state.devices.find(({ id }) => id === move.computer);
     if (d && openWindow(d, move.tool)) return;
+    // The desktop tool receives this same move. It must not retry a refused popup.
+    move = { ...move, windowChecked: true };
   }
   const fromPage = state.view !== 'terminals';
   await entry(async current => {

@@ -1,6 +1,7 @@
 // The two AI permissions of one computer: in the workspace's AI tool, and with what AI does there on the computer's
 // own page (aiCard).
 import { h, svg } from '../core/dom.js';
+import { syncChildren } from '../ui/dom-update.js';
 import { t } from '../core/i18n.js';
 import { signedOut } from '../core/net.js';
 import { AiSignInRequired, setAi } from '../core/ai-grants.js';
@@ -24,11 +25,15 @@ export function aiControl(d, status) {
 // AI did there (tools/ai/record.js, kept by the page).
 export function aiCard(d, record) {
   const title = t('workspace.ai'), using = aiUsing(d);
-  return h('section', { class: 'vitals-card detail-ai', 'aria-label': title },
+  const card = record.parentElement ?? h('section', { class: 'vitals-card detail-ai' });
+  card.ariaLabel = title;
+  syncChildren(card, [
     h('div', { class: 'detail-ai-head' }, h('h2', {}, title), stoppedTag(d),
       using ? h('span', { class: 'detail-ai-now', title: allAiNames(aiSessions(d)) }, h('span', { class: 'dot accent', 'aria-hidden': 'true' }), using) : null),
     h('div', { class: 'list' }, permissions(d), addAiClientRow('aiControl.addSub')),
-    record);
+    record,
+  ]);
+  return card;
 }
 
 // A line about the permissions, in the place of a setting.

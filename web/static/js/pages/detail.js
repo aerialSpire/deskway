@@ -2,6 +2,7 @@
 // displays, where they sit), followed by the available actions, vitals, and AI: the permissions and the record.
 import { $app } from '../core/page-roots.js';
 import { h } from '../core/dom.js';
+import { syncChildren } from '../ui/dom-update.js';
 import { notice as statusNotice } from '../ui/controls.js';
 import { currentLang, t } from '../core/i18n.js';
 import { state, device, setView } from '../frames/app/state.js';
@@ -47,19 +48,13 @@ export function renderDetail() {
       : null,
     vitalsBars(d, { detail: true }),
   ].filter(Boolean);
-  const record = recordFor(preview.parentElement, d);
+  // The record belongs to this computer, even when a placeholder replaces its preview.
+  const previous = $app.firstElementChild;
+  const record = recordFor(previous, d);
   below.push(aiCard(d, record.el));
-  let page = preview.parentElement;
-  if (page) {
-    // Keep the preview attached so its images, hover and focus survive the redraw.
-    while (preview.previousSibling) preview.previousSibling.remove();
-    while (preview.nextSibling) preview.nextSibling.remove();
-    preview.before(...above);
-    preview.after(...below);
-  } else {
-    page = h('div', { class: 'page', 'data-page': 'detail' }, above, preview, below);
-    $app.replaceChildren(page);
-  }
+  const page = records.get(previous) === record ? previous : h('div', { class: 'page', 'data-page': 'detail' });
+  syncChildren(page, [...above, preview, ...below]);
+  if (page !== previous) $app.replaceChildren(page);
   previews.set(page, cached);
   records.set(page, record);
   record.refresh();
