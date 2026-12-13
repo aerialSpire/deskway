@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { hover, heldPress, keyboardOf } from '../browser-input.mjs';
 import { LANGS, lit, tap, WEB_TEXTS } from '../e2e/harness.mjs';
-import { enterDetailTool, activate, capture, clickSteady, emulateTitleBar, insets, launch, settle } from './harness.mjs';
+import { checkToast, checkToolbar, enterDetailTool, activate, capture, clickSteady, emulateTitleBar, insets, launch, settle } from './harness.mjs';
 
 const widths = [1280, 760];
 const ai = ['Claude', 'Codex', 'Cursor', 'Assistant'].map((name, i) => ({ name, since: i + 1 }));
@@ -59,7 +59,7 @@ async function openDesktop(page, name = shortName) {
   await page.until('fixture.launchSession?.connected && fixture.launchSession.live', 'connected desktop');
 }
 
-// The desktop's actions in the workspace's bar: each one shown, or under ⋯, never both and never lost; nothing overlaps.
+// The desktop's actions stay on the picture even when the title runs out of space.
 async function barFits(page) {
   return page.eval(`(async () => {
     await new Promise(requestAnimationFrame);
@@ -70,16 +70,8 @@ async function barFits(page) {
     const items = [...bar.children].filter(placed).map((el) => el.getBoundingClientRect()).sort((a, b) => a.left - b.left);
     const overlap = items.some((box, i) => i && items[i - 1].right > box.left + 0.5);
     const inside = items.every((box) => box.left >= 0 && box.right <= innerWidth + 0.5);
-    const more = document.querySelector('.tool-more');
-    let entries = [];
-    if (shown(more)) {
-      more.click();
-      entries = [...document.querySelectorAll('.menu:not([hidden]) .menu-item-label')].map((el) => el.textContent.trim());
-      more.click();
-    }
-    const actions = [...document.querySelectorAll('.tool-actions > button')].filter((button) => !button.hidden);
-    const paths = actions.map((button) => Number(shown(button)) + Number(entries.includes(button.getAttribute('aria-label'))));
-    return { overlap, inside, reachable: paths.every((n) => n === 1), actions: actions.length };
+    const actions = [...document.querySelectorAll('.session .toolbar button.tool')].filter((button) => !button.hidden);
+    return { overlap, inside, reachable: actions.every(shown), actions: actions.length };
   })()`);
 }
 
@@ -219,7 +211,7 @@ test('the app bar fits beside the system controls in a 420 px landscape window, 
   assert.deepEqual(await page.eval(`['.tool-switch', '.app-bar-capsule'].map((s) => getComputedStyle(document.querySelector(s)).display)`), ['none', 'block']);
 });
 
-for (const lang of LANGS) test('connection details stay anchored across overlay changes and the desktop gets its full-screen strip in ' + lang,
+for (const lang of LANGS) test('connection details stay anchored across overlay changes and the desktop keeps one toolbar in ' + lang,
   { timeout: 180000 }, async t => {
     const { page, load } = await launch(t);
     for (const phone of [false, true]) for (const caption of [false, true]) for (const theme of ['light', 'dark']) {
@@ -243,26 +235,34 @@ for (const lang of LANGS) test('connection details stay anchored across overlay 
       }
       await keyboardOf(page).key('Escape');
       await page.until("!document.querySelector('#connection-details')", 'details dismissed');
-      const { result } = await page.send('Runtime.evaluate', { expression: `${s}.toolbar.toggleFullscreen()`, userGesture: true, awaitPromise: true });
-      assert.ok(result);
+      await checkToolbar(page);
+      await clickSteady(page, s + '.toolbar.full', phone ? tap : undefined);
       await page.until(`document.fullscreenElement === ${s}.el && document.fullscreenElement.matches('.session[data-full]')`,
         'the desktop fills the screen');
-      const strip = '.session[data-full] .desktop-strip';
-      assert.ok(await page.eval(`!!document.querySelector(${lit(strip + ' button[aria-label="' + WEB_TEXTS[lang]['tb.exitFull'] + '"]')})?.getClientRects().length`));
+      const toolbar = '.session[data-full] .toolbar';
+      assert.ok(await page.eval(`!!document.querySelector(${lit(toolbar + ' button[aria-label="' + WEB_TEXTS[lang]['tb.exitFull'] + '"]')})?.getClientRects().length`));
+      await checkToolbar(page);
+      await checkToast(page);
       await hover(page, [180, 400]);
-      await page.until(`!document.querySelector(${lit(strip)}).classList.contains('shown')`, mode + ' the strip slides away', 6000);
+      await page.until(`!document.querySelector(${lit(toolbar)}).classList.contains('shown')`, mode + ' the toolbar slides away', 6000);
+      await checkToolbar(page, '.session', '.toolbar-tab');
       const edge = () => page.eval(`(() => { const r = ${s}.stage.getBoundingClientRect(); return [r.left + 90, r.top + 1] })()`);
       await hover(page, await edge());
-      await page.until(`!!document.querySelector(${lit(strip + '.shown')})`, 'stage edge reveals strip');
-      await settle(page);
+      await page.until(`!!document.querySelector(${lit(toolbar + '.shown')})`, 'stage edge reveals toolbar');
+      await checkToolbar(page);
       await capture(page, 'edge-' + mode);
       const lock = locked => page.eval(`Object.defineProperty(document, 'pointerLockElement', { configurable: true,
         value: ${locked ? s + '.desktopStage ?? ' + s + '.stage' : 'null'} }); document.dispatchEvent(new Event('pointerlockchange'))`);
       await lock(true);
-      await page.until(`!document.querySelector(${lit(strip + '.shown')})`, 'lock hides strip');
+      await page.until(`!document.querySelector(${lit(toolbar + '.shown')})`, 'lock hides toolbar');
       await lock(false);
-      await clickSteady(page, "document.querySelector('.session[data-full] .toolbar-tab')", phone ? tap : undefined);
-      await page.until(`!!document.querySelector(${lit(strip + '.shown')})`, 'the tab brings the strip back');
+      await checkToolbar(page, '.session', '.toolbar-tab');
+      await capture(page, 'handle-' + mode);
+      const handle = "document.querySelector('.session[data-full] .toolbar-tab')";
+      if (phone) await clickSteady(page, handle, tap);
+      else await hover(page, '.session[data-full] .toolbar-tab');
+      await page.until(`!!document.querySelector(${lit(toolbar + '.shown')})`, 'the tab brings the toolbar back');
+      await checkToolbar(page);
       await clickSteady(page, s + '.toolbar.full', phone ? tap : undefined);
       await page.until(`!document.fullscreenElement && !${s}.toolbar.isFull`, 'back from full screen');
       await hover(page, await edge());
@@ -383,6 +383,7 @@ for (const detail of [false, true]) test('a silent peer and blocked replacement 
   await page.until("attempts && !windowsApi.windowOpen('first')", 'peer timeout and blocked popup', 3000);
   assert.equal(await page.eval('attempts'), 1);
   assert.deepEqual(await page.eval("[...document.querySelectorAll('.toast')].map(el => el.innerText)"), [TEXTS['windows.blocked']]);
+  await checkToast(page);
   await capture(page, 'blocked-' + (detail ? 'detail' : 'home'));
 });
 
@@ -472,7 +473,7 @@ test('the desktop moves to a window of its own, leaves a placeholder, and comes 
   })()`);
   await openDesktop(page);
   const id = await page.eval('fixture.launchSession.device.id');
-  const button = `document.querySelector('.app-bar-slot .tool-actions button[aria-label=${lit(JSON.stringify(TEXTS['tb.ownWindow']).slice(1, -1))}]')`;
+  const button = `document.querySelector('.session .toolbar button[aria-label=${lit(JSON.stringify(TEXTS['tb.ownWindow']).slice(1, -1))}]')`;
   const placeholder = `document.querySelector('.terminal-tool .empty[data-over] h2')?.textContent === ${lit(TEXTS['windows.elsewhere'])}`;
   await clickSteady(page, button);
   await page.until(placeholder, 'the placeholder');

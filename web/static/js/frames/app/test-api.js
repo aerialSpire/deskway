@@ -90,7 +90,7 @@ function sessionHandle(s) {
     el: {
       get stage() { return s.stage; },
       get video() { return v; },
-      get toolbar() { return document.querySelector('.terminal-tool .hbar'); },
+      get toolbar() { return s.toolbar.el; },
       get panels() { return s.toolbar.panels; },
       get route() { return document.querySelector('.connection-status'); },
       get routeDot() { return document.querySelector('.connection-status > .dot'); },

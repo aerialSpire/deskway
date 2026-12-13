@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { keyboardOf, touchDrag, touch } from '../browser-input.mjs';
 import { centre, tap, LANGS, lit, WEB_TEXTS } from '../e2e/harness.mjs';
-import { controlsOf, launch, capture, activate, clickSteady, settle, present, emulateTitleBar, insets, fromAccountMenu } from './harness.mjs';
+import { checkToolbar, controlsOf, launch, capture, activate, clickSteady, settle, present, emulateTitleBar, insets, fromAccountMenu } from './harness.mjs';
 
 test('portrait home explains that the workspace slots are full', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
@@ -675,18 +675,13 @@ test('portrait comes back from Settings, the tools and the layer to where it beg
   await page.until(`${layerPage} && !!document.querySelector('.workspace-layer .session')`, 'the desktop as a page');
   assert.equal(await page.eval(`document.querySelector('.workspace-layer .session').getBoundingClientRect().top
     >= document.querySelector('.workspace-layer .layer-bar').getBoundingClientRect().bottom`), true, 'the desktop under the bar');
-  // The desktop's actions in one strip above its picture, where the keyboard bar never covers them: in the layer too.
-  const strip = (scope) => page.eval(`(() => {
-    const strip = document.querySelector('${scope} .desktop-strip'), stage = document.querySelector('${scope} .session > .stage');
-    return { above: !!strip?.getClientRects().length && strip.getBoundingClientRect().bottom <= stage.getBoundingClientRect().top,
-      full: !!strip?.querySelector('[aria-label="Full screen"]') };
-  })()`);
-  assert.deepEqual(await strip('.workspace-layer'), { above: true, full: true }, 'the layer\'s desktop');
+  await checkToolbar(page, '.workspace-layer');
+  await capture(page, 'desktop-layer-portrait');
   await page.eval('history.back()');
   await page.until(`document.querySelector('.workspace-layer').hidden && !!(${readme})`, 'Back to the folder');
   await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'desktop', computer: 'first' }))`);
-  await page.until(`!!document.querySelector('[data-tool-area=desktop] .desktop-strip')?.getClientRects().length`, 'the desktop tool\'s strip');
-  assert.deepEqual(await strip('[data-tool-area=desktop]'), { above: true, full: true }, 'the desktop tool');
+  await page.until(`!!document.querySelector('[data-tool-area=desktop] .toolbar')?.getClientRects().length`, 'the desktop tool\'s toolbar');
+  await checkToolbar(page, '[data-tool-area=desktop]');
   await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first', at: [btoa('projects')] }))`);
   await page.until(`!!(${readme})`, 'the folder again');
   await page.eval('history.back()');

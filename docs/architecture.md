@@ -60,8 +60,8 @@ while another page shows. It places its tabs, path and actions in the app bar's 
 is: the tool, one computer or all of them, and what each tool last showed on each computer; every move goes through it
 and is kept per account. `frames/workspace/sidebar.js` draws each computer's row and state and the search; the terminals'
 own sidebar (`ui/terminal/shell/sidebar.js`) gives it the frame through optional entries. A tool module under
-`js/tools/` gives its middle and actions for the bar, its sidebar items and its portrait list: `desktop/` (the remote
-desktop on the computer's workspace link, its bar and strip, the wall of screens), `files/` (the folder view and the
+`js/tools/` gives its sidebar items and its portrait list: `desktop/` (the remote
+desktop on the computer's workspace link, its toolbar, the wall of screens), `files/` (the folder view and the
 drives table on `ui/columns.js`), `ai/` (programs, AI clients, the record merged by `record-pages.js`, and the
 permissions) and `terminal/` (input, links and the portrait pages). The installed app's Terminal shortcut opens the
 workspace at `?terminals` in a window of its own, and `?computer=<id>` opens one computer's desktop. Browser history
@@ -110,7 +110,7 @@ Both browser surfaces use it and `ui/terminal/terminal-notices.js` for opening, 
 loading earlier output. The remote session wraps them with session controls. The tool wraps them with Shell
 tabs and panes in landscape and its own title and menu in portrait. Mouse input in a Shell pane
 uses the native xterm controls and the Shell's context menu. The host Shell uses the native
-bridge and full replay. `ui/floating-bar.js` owns the full-screen desktop strip's reveal tab and its delay.
+bridge and full replay. `ui/floating-bar.js` owns the full-screen desktop toolbar's reveal tab and its delay.
 
 The browser's terminals use `terminal-offers.js` for live OSC 52 writes. If the device
 list marks the terminal's computer as `here`, it tries the browser clipboard immediately.
@@ -1055,8 +1055,8 @@ installed mobile apps and reuses the controller's separate terminal and computer
 `frames/app/frame.js` mounts the app bar once and gives pages and the workspace their part of it: a page's title area
 (`pageHead()` in `pages/common.js`), the workspace's slot. With the window controls overlay active it marks the document
 `data-window="caption"` and the bar is drawn in the title bar; titles never go there. The bar gives way by container
-widths, never by measuring. The workspace's bar folds a tool's actions into ⋯ (`frames/workspace/page.js`); the
-desktop's panels open under it (`tools/desktop/bar.js`). Floating controls and input placement use the viewport's real
+widths, never by measuring. The desktop owns its toolbar and the panels that open under it
+(`tools/desktop/bar.js`). Floating controls and input placement use the viewport's real
 orientation.
 
 `page-head.js` sets the initial theme

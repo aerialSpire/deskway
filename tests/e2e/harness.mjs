@@ -217,9 +217,9 @@ export class Page {
 export const ALL_CAPS = JSON.parse(readFileSync(new URL('../../proto/messages.json', import.meta.url), 'utf8')).capabilities.filter((c) => c.who === 'host').map((c) => c.name);
 const startScript = (lang) => `try { localStorage.setItem('deskway.test', '1'); localStorage.setItem('deskway.test.caps', ${JSON.stringify(JSON.stringify(ALL_CAPS))}); ${lang ? `localStorage.setItem('deskway.lang', ${JSON.stringify(lang)});` : ''} } catch {}`;
 
-// Presses a desktop tool in the workspace's bar by the name in its tip (an icon has no words).
+// Presses a desktop tool on the picture by the name in its tip (an icon has no words).
 export const pressTool = (p, label) => p.eval((name) => {
-  const button = [...document.querySelectorAll('.terminal-tool .tool-actions button[aria-label]')]
+  const button = [...document.querySelectorAll('.terminal-tool .toolbar button[aria-label]')]
     .find((item) => item.getAttribute('aria-label') === name);
   button?.click();
   return !!button;

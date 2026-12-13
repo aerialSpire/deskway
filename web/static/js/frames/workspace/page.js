@@ -15,9 +15,8 @@ import { shellWorkspace } from '../../ui/terminal/shell/workspace.js';
 import { endTerminalQuestion, shellView } from '../../ui/terminal/shell/view.js';
 import { alignTabs } from '../../ui/terminal/shell/tabs.js';
 import { terminalNumber, terminalTitle } from '../../ui/terminal/shell/card.js';
-import { moveChild, setAttr, syncChildren } from '../../ui/dom-update.js';
+import { moveChild, setAttr } from '../../ui/dom-update.js';
 import { closeDropdown, dropdown, menuSeparator } from '../../ui/menu.js';
-import { fitRow, fold } from '../../ui/window-title.js';
 import { appLayout, onLayout } from '../app/layout.js';
 import { frameBar, stickTitle } from '../app/frame.js';
 import { chooseLanguage, noDesktop } from '../../pages/common.js';
@@ -187,20 +186,12 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const portrait = portraitPages({ root, source, computerFilter: filter, files, getWorkspace: () => workspace,
     input, isPortrait, covered: () => place.tool !== 'terminal' || !!layer.view, tell: (text) => toast(text), barChanged: () => { if (barsBuilt) { drawPortrait(); placeConnection(); } }, folded, save, entered: atEntry, onBack, rowActions: { view: terminalViews, end: endItem }, rename, signal });
   input.button.classList.add('terminal-tool-keyboard');
-  const toolMiddle = h('div', { class: 'tool-middle' }), toolActions = h('div', { class: 'tool-actions' });
   const connection = connectionStatus({ link: (id) => source.link(id), signal });
-  // What the bar has no room for, and what a tool keeps out of it, is under ⋯ (toolMore).
   const moreButton = toolButton({ icon: ICONS.more, class: 'tool-more' });
-  const hasDesktop = () => place.tool === 'desktop' && selection() !== null;
-  const toolMore = dropdown('tool-more', moreButton, (item) => [...toolActions.children, ...(tools[place.tool]?.more?.() ?? [])]
-    .filter((button) => button.hasAttribute('data-no-room') || !toolActions.contains(button))
-    .map((button) => item(button.getAttribute('aria-label'), () => button.click(), {
-      disabled: button.disabled, pressed: button.hasAttribute('aria-pressed') ? button.getAttribute('aria-pressed') === 'true' : null,
-      leading: button.querySelector('svg')?.cloneNode(true),
-    })).concat(hasDesktop() ? desktopItems(item) : []), { compact: true });
+  const toolMore = dropdown('tool-more', moreButton, desktopItems, { compact: true });
   // The link's one button stands in the bar in sight (placeConnection): here in landscape.
   const landscapeSlot = h('span', { class: 'connection-slot' }, connection.button);
-  barParts.append(toolMiddle, toolActions, toolMore.el, landscapeSlot, input.button);
+  barParts.append(toolMore.el, landscapeSlot, input.button);
   const emptyAccess = new WorkspaceAccessCard({ id: 'terminal-tool', unlock: (password) => source.link(selection()).unlock(password) });
   $('pane-area').append(emptyAccess.el);
   const choice = choiceDialog(root, { id: 'terminal-computer-dialog', cancelLabel: t('common.cancel'), signal });
@@ -239,7 +230,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const align = () => alignTabs(rail, sidebar, windowControlsOverlay.matches);
   const chrome = { close: leaveForHome, hitRegions: align };
   align();
-  const barSize = new ResizeObserver(() => { align(); workspace.refreshTabs(); fitBar(); });
+  const barSize = new ResizeObserver(() => { align(); workspace.refreshTabs(); });
   barSize.observe(bar.el);
   barSize.observe(sidebar);
 
@@ -443,7 +434,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     if (place.tool === 'desktop' && selection() === computer) return;
     tools.desktop.lend(computer);
     const content = h('div', { class: 'layer-desktop' });
-    const lent = desktopPlace({ source, root, slot: content, changed: () => lent.remote?.layout(), linkProblem: problem, layered: true, dropFiles: toDownloads,
+    const lent = desktopPlace({ source, slot: content, changed: () => lent.remote?.layout(), linkProblem: problem, layered: true, dropFiles: toDownloads,
       end: () => layer.close() });
     layer.open({ kind: 'desktop', icon: ICONS.screen, computer, name: getComputer(computer)?.name ?? '', place: toolName('desktop'), content,
       goTo: () => go({ type: 'open', tool: 'desktop', computer }), holds: () => !!lent.remote?.holds,
@@ -451,7 +442,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     lent.show(computer);
   }
   const tools = {
-    desktop: desktopTool({ source, filter, area: areas.desktop, root, go, changed: () => drawBar(), problem, dropFiles: toDownloads }),
+    desktop: desktopTool({ source, filter, area: areas.desktop, go, problem, dropFiles: toDownloads }),
     ai: aiTool({ source, filter, area: areas.ai, go, openTerminal, openDesktop: desktopInLayer }),
     files: filesTool({ source, filter, area: areas.files, files, go, problem, computerName: (id) => getComputer(id)?.name ?? '', changed: () => { drawBar(); workspace.refresh(); } }),
   };
@@ -526,19 +517,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   }
 
   function drawBar() {
-    const tool = tools[place.tool];
-    // Keep the desktop controls mounted while their menus are open.
-    syncChildren(toolMiddle, tool?.middle?.() ?? []);
-    syncChildren(toolActions, tool?.actions?.() ?? []);
-    fitBar();
-  }
-
-  // The tool's actions fold into ⋯ from the last one while the bar has no room.
-  function fitBar() {
-    const extra = tools[place.tool]?.more?.() ?? [];
-    toolMore.el.hidden = false;
-    fitRow(bar.el, [...toolActions.children].reverse().map((button) => (hide) => fold(button, hide)));
-    toolMore.el.hidden = !hasDesktop() && !extra.length && ![...toolActions.children].some((button) => button.hasAttribute('data-no-room'));
+    toolMore.el.hidden = place.tool !== 'desktop' || selection() === null;
     toolMore.refresh();
   }
 

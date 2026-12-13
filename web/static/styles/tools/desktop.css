@@ -51,7 +51,7 @@
 }
 /* Floating panels: under the top of what they float over, and above the on-screen keyboard. */
 .panels {
-  --panels-top: calc(var(--panels-above, 0px) + var(--s1));
+  --panels-top: calc(var(--toolbar-top, 0px) + var(--h-control) + var(--s1));
   position: absolute; z-index: 9; top: var(--panels-top); inset-inline: 0; margin-inline: auto;
   width: min(440px, calc(100vw - var(--s4))); max-height: max(0px, calc(var(--keyboard-top, 100%) - var(--panels-top) - var(--s2))); overflow-y: auto;
 }
@@ -139,28 +139,41 @@
   height: var(--ime-picture-height);
 }
 .session:not([data-view="desktop"]) .mousepad { display: none; }
-.desktop-strip { display: none; }
-.desktop-strip > * { flex: none; }
-.session[data-full] > .desktop-strip { position: absolute; inset: env(safe-area-inset-top) 0 auto; translate: 0 -100%; visibility: hidden;
+.session[data-full] {
+  --toolbar-top: env(safe-area-inset-top);
+  position: fixed; inset: 0; z-index: 50; padding-top: var(--toolbar-top); padding-bottom: env(safe-area-inset-bottom);
+}
+.toolbar, .toolbar-tab {
+  position: absolute; z-index: 8; top: var(--toolbar-top, 0px); inset-inline: 0; margin-inline: auto;
+  border-radius: 0 0 var(--r-box) var(--r-box);
+}
+.toolbar {
+  anchor-name: --desktop-toolbar;
+  display: flex; align-items: center; gap: var(--s3); width: max-content; max-width: 100%; height: var(--h-control);
+  padding-inline: var(--s2); overflow-x: auto; scrollbar-width: none; background: var(--dark-solid); color: var(--dark-ink);
+}
+.toolbar > * { flex: none; }
+.toolbar > div { display: flex; align-items: center; gap: var(--s1); }
+.toolbar > div:not(:has(> :not([hidden]))) { display: none; }
+.display-tab {
+  flex: none; height: var(--h-compact); padding: 0 var(--s3); border: 1px solid transparent; border-radius: var(--r-capsule);
+  background: none; color: var(--dark-quiet); font: inherit; font-size: var(--fs-caption);
+}
+.display-tab[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
+.session[data-full] > .toolbar { translate: 0 -100%; visibility: hidden;
   transition: translate var(--motion-slide) ease, visibility 0s var(--motion-slide); }
-.session[data-full] > .desktop-strip.shown { translate: none; visibility: visible; transition: translate var(--motion-slide) ease; }
+.session[data-full] > .toolbar.shown { translate: none; visibility: visible; transition: translate var(--motion-slide) ease; }
 .toolbar-tab {
-  position: absolute; z-index: 8; top: env(safe-area-inset-top); left: 50%; display: grid; place-items: center; width: 64px; height: var(--s4);
-  translate: -50% 0; padding: 0; border: 0; border-radius: 0 0 var(--r-box) var(--r-box); background: var(--dark-key-down); color: var(--dark-quiet); cursor: pointer;
+  display: grid; place-items: center; width: 64px; height: var(--s4); padding: 0; border: 0;
+  background: var(--dark-key-down); color: var(--dark-quiet); cursor: pointer;
 }
 .toolbar-tab > svg { width: 10px; height: 10px; }
-/* The strip or its tab: never both. */
+/* The toolbar or its tab: never both. */
 .shown + .toolbar-tab { visibility: hidden; }
 :where(:root:not([data-touch])) .toolbar-tab:hover { background: var(--dark-quiet); color: var(--dark-ink); }
 @media (pointer: coarse) {
   .toolbar-tab::after { content: ""; position: absolute; inset: 0 -10px auto; height: var(--h-control); }
 }
-.desktop-strip > .display-tabs:empty { display: none; }
-.desktop-strip .display-tab { color: var(--dark-quiet); }
-.desktop-strip .display-tab[aria-selected="true"] { border-color: transparent; background: var(--accent); color: var(--on-accent); box-shadow: none; }
-.desktop-strip > div { display: flex; align-items: center; gap: var(--s1); --btn-h: calc(var(--h-compact) - 2px); }
-.desktop-strip > .desktop-strip-set { gap: var(--s1); }
-.desktop-strip > div:not(:has(> :not([hidden]))) { display: none; }
 /* The picture's wait (ui/waiting.js) lies over the dark stage, letting presses through to it. */
 .desktop-surface > .empty[data-over] { z-index: 2; pointer-events: none; }
 .desktop-surface > .empty[data-over] p { color: var(--dark-quiet); }

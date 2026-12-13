@@ -3,7 +3,7 @@
 //
 // Start: the mark with the word (one unit, home from anywhere) and the four tools: buttons in landscape, one capsule
 // menu in portrait. Middle, in landscape only: what the business in view places there (the terminals' tabs or
-// the desktop's actions), which shrinks and scrolls, never pushing the rest. End, in every layout alike: the
+// the desktop's view shortcuts), which shrinks and scrolls, never pushing the rest. End, in every layout alike: the
 // language, the appearance and the settings, then the account menu, which always holds all of them as well as Scan to
 // open and the layout switch, so nothing moves into it or out of it as space runs out: CSS width tiers keep the direct
 // actions ahead of optional wording.

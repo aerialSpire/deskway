@@ -194,11 +194,12 @@ export async function launch(t, { webgl = false } = {}) {
       await page.send('Page.navigate', { url: visit.href });
       await page.until('location.href === ' + lit(visit.href) + ' && !!window.components', 'component fixture');
     },
-    async loadTerminalTool(lang = 'en', { allHeld = false, portrait, touch = portrait ?? false, example } = {}) {
+    async loadTerminalTool(lang = 'en', { allHeld = false, portrait, touch = portrait ?? false, example, computer } = {}) {
       const visit = new URL('controller-shell.html', url);
       visit.searchParams.set('lang', lang);
       if (allHeld) visit.searchParams.set('held', '1');
       if (portrait) visit.searchParams.set('portrait', '1');
+      if (computer) visit.searchParams.set('computer', computer);
       if (example) visit.searchParams.set('example', example);
       visit.searchParams.set('run', ++loadNumber);
       await page.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
@@ -546,4 +547,34 @@ export async function flushInputTimers(page, input) {
   })()`);
   try { await input(); }
   finally { await page.eval('flushInput()'); }
+}
+
+export async function checkToolbar(page, scope = '.session', part = '.toolbar') {
+  await settle(page);
+  const result = await page.eval((scope, part) => {
+    const root = [...document.querySelectorAll(scope)].find(el => el.querySelector('.toolbar')?.offsetWidth);
+    const surface = root.querySelector('.desktop-surface').getBoundingClientRect();
+    const el = root.querySelector(part);
+    const box = el.getBoundingClientRect();
+    return {
+      visible: el.checkVisibility({ visibilityProperty: true }) && box.width > 0,
+      count: root.querySelectorAll('.toolbar').length,
+      inTitle: !!document.querySelector('.app-bar .toolbar, .workspace-portrait-bar .toolbar') ||
+        [...el.querySelectorAll('button.tool')].some(button => [...document.querySelectorAll('.app-bar button')]
+          .some(title => title.ariaLabel === button.ariaLabel && title.offsetWidth)),
+      dx: (box.left + box.right - surface.left - surface.right) / 2, dy: box.top - surface.top,
+    };
+  }, scope, part);
+  assert.ok(result.visible && !result.inTitle && result.count === 1 && Math.abs(result.dx) <= .5 && Math.abs(result.dy) <= .5,
+    scope + ' ' + part + ' ' + JSON.stringify(result));
+}
+
+export async function checkToast(page) {
+  await page.until(visible('.toast'), 'toast in sight');
+  await settle(page);
+  const [actual, expected] = await page.eval(() => {
+    const bars = [...document.querySelectorAll('.app-bar, .session > .toolbar')].map(el => el.getBoundingClientRect().bottom + 8);
+    return [document.querySelector('.toast').getBoundingClientRect().top, Math.max(innerHeight * 108 / 844, ...bars)];
+  });
+  assert.ok(Math.abs(actual - expected) <= .5, 'toast at ' + actual + ', expected ' + expected);
 }

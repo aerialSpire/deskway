@@ -63,10 +63,11 @@ test('browser refusals explain the failure instead of announcing success', { tim
       const pointer = window.pointer = new Pointer({ stage: surface, toolbar: { hide() {} }, note: text => notes.push(text) });
       pointer.bind(() => {});
       surface.requestPointerLock = refuse;
-      const bar = window.bar = new DesktopBar({ root: stage, screen: () => stage, stage, changed() {} });
+      stage.style.position = 'relative';
+      const bar = window.bar = new DesktopBar({ screen: () => stage, stage });
       bar.use({ buttons: { pointer: pointer.lockBtn } });
       pointer.lockBtn.hidden = false;
-      stage.append(pointer.lockBtn, bar.full, bar.strip);
+      stage.append(bar.el);
       document.querySelector('#app').replaceChildren(stage);
       window.refused = () => [bar.isFull, stage.hasAttribute('data-full'), !!bar.floating,
         bar.full.ariaPressed, bar.full.ariaLabel === t('tb.full'), document.querySelector('#dialog-root').parentNode === document.body];
@@ -162,9 +163,10 @@ for (const [action, message] of [
       const stage = document.createElement('div');
       stage.requestFullscreen = async () => Object.defineProperty(document, 'fullscreenElement', { value: stage });
       Object.defineProperty(navigator, 'keyboard', { value: { lock: async () => { attempts++; throw Error(); } } });
-      const bar = window.bar = new DesktopBar({ root: stage, screen: () => stage, stage, changed() {} });
+      stage.style.position = 'relative';
+      const bar = window.bar = new DesktopBar({ screen: () => stage, stage });
       bar.use({ buttons: {} });
-      stage.append(bar.full, bar.strip);
+      stage.append(bar.el);
       document.querySelector('#app').replaceChildren(stage);
     })`);
     await clickSteady(page, 'bar.full');

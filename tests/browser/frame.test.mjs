@@ -6,7 +6,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { swipe, wheel, touchDrag } from '../browser-input.mjs';
 import { centre, LANGS, tap } from '../e2e/harness.mjs';
-import { workspaceModes, capture, controlsOf, settle, emulateTitleBar, insets, launch, present, visible } from './harness.mjs';
+import { checkToolbar, checkToast, workspaceModes, capture, controlsOf, settle, emulateTitleBar, insets, launch, present, visible } from './harness.mjs';
 
 const lit = JSON.stringify;
 const openPage = (page, module, render, admin = false) => page.eval(async (name, entry, asAdmin) => {
@@ -53,12 +53,14 @@ test('Back from a portrait desktop returns to the computer that opened it', { ti
 });
 
 test('desktop shortcuts visit this computer and Back returns to its desktop', { timeout: 90000 }, async t => {
-  await workspaceModes(t, async ({ page, phone, press }) => {
+  await workspaceModes(t, async ({ page, phone, press, mode }) => {
     await workspace(page, { type: 'open', tool: 'desktop', computer: 'first' });
     const bar = '.workspace-portrait-bar';
     const more = phone ? bar + ' .dropdown > button' : '.app-bar .tool-more';
     const desktop = '.terminal-tool[data-tool=desktop] [data-tool-area=desktop] .view-single';
     await page.until(visible(desktop + ' .desktop-surface'), 'Workstation desktop');
+    await checkToolbar(page, desktop);
+    await capture(page, 'desktop-' + mode);
     if (phone) {
       const [back, signal, menu] = await page.eval(`['.title-back', '.connection-status', '.dropdown > button'].map(selector => {
         const box = document.querySelector('${bar} ' + selector).getBoundingClientRect();
@@ -71,7 +73,7 @@ test('desktop shortcuts visit this computer and Back returns to its desktop', { 
     for (const label of ['View terminals', 'View files']) {
       await press(more);
       const labels = await page.eval(`[...document.querySelectorAll('${items} .menu-item-label')].map(el => el.textContent)`);
-      if (phone) assert.deepEqual(labels, ['View terminals', 'View files']);
+      assert.deepEqual(labels, ['View terminals', 'View files']);
       assert.ok(labels.includes(label));
       await press(items + ':nth-child(' + (labels.indexOf(label) + 1) + ')');
       if (label === 'View terminals') {
@@ -94,6 +96,7 @@ test('desktop shortcuts visit this computer and Back returns to its desktop', { 
       ['View terminals', 'View files']);
     await press(disabled);
     await page.until(`document.querySelector('.toast')?.textContent.includes('Offline')`, 'reason for disabled shortcut');
+    await checkToast(page);
     await workspace(page, { type: 'tool', tool: 'terminal' });
   });
 });

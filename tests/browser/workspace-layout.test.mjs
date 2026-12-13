@@ -333,7 +333,7 @@ test('computer groups and tool action rows share their geometry', { timeout: 600
         const rect = el => el.getBoundingClientRect();
         const mid = el => rect(el).top + rect(el).height / 2;
         const controls = [...line.querySelectorAll('button, [role=button]')].filter(el =>
-          el.offsetWidth && !el.closest('.menu, [role=tablist], .tool-middle, .tab-rail') && !el.matches('.list-row'));
+          el.offsetWidth && !el.closest('.menu, [role=tablist], .tab-rail') && !el.matches('.list-row'));
         const reference = line.querySelector('.files-menu > button') ?? line;
         return controls.map(el => {
           const box = rect(el);
@@ -388,7 +388,7 @@ test('computer groups and tool action rows share their geometry', { timeout: 600
     await open('desktop', 'first');
     await page.until(visible('.desktop-surface'), 'desktop');
     await settle(page);
-    await actions('desktop', phone ? '.desktop-strip' : '.app-bar-slot', 2);
+    await actions('desktop', '.session .toolbar', 2);
     await open('terminal');
     await page.until(visible(phone ? '.terminal-portrait-row' : '.pane.focused'), 'terminal');
     const root = await openFolder(page, layer, phone);

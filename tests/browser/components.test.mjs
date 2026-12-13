@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { heldPress, touchDrag } from '../browser-input.mjs';
 import { lit, WEB_TEXTS } from '../e2e/harness.mjs';
-import { componentInput, capture, settle, paintedContrast, launch } from './harness.mjs';
+import { checkToast, componentInput, capture, settle, paintedContrast, launch } from './harness.mjs';
 
 test('the component gallery fits both layouts, windows and themes', { timeout: 90000 }, async t => {
   const { page, loadComponents } = await launch(t);
@@ -25,6 +25,9 @@ test('the component gallery fits both layouts, windows and themes', { timeout: 9
     const { scrollAndPress, key } = componentInput(page, touch);
     const bounds = () => page.eval("document.querySelector('#busy').getBoundingClientRect().toJSON()");
     const before = await bounds();
+    await scrollAndPress('#save');
+    await page.until("document.querySelectorAll('.toast').length === 2", 'saved');
+    await checkToast(page);
     await scrollAndPress('#busy');
     await page.until("document.querySelector('#busy:disabled')?.ariaBusy === 'true'", 'upload pending');
     assert.deepEqual(await bounds(), before);

@@ -1,5 +1,4 @@
-// A tool in the workspace's bar: an icon with its name in the shared tip (tip.js). Beside the icon it can carry a
-// small mark, like a count. The name is also what ⋯ calls it when the bar has no room.
+// An icon button with its name in the shared tip (tip.js) and optional marks beside the icon.
 //
 // Public surface: toolButton({ icon, label, ... }, ...marks), nameTool(button, label, tip). Names are keys or formatters.
 import { bindTexts, t } from '../core/i18n.js';
