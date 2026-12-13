@@ -431,6 +431,7 @@ palette in `styles/tokens.css`. Dark controller pages use `--shell-black` for th
 browser chrome's theme color follows that ground. Controls on the terminal and remote picture use fixed colors such as
 `--accent-on-dark` and `--ink-on-light` for the on-screen keyboard's active and locked keys.
 
+The collapsed keyboard bar stays within the stage horizontally so the sidebar footer remains reachable.
 The shared on-screen keyboard provides **Compose** and **Images** in its bar, the same for the terminals and the desktop,
 and stays at the bottom: its bar is no handle. The shell picker
 uses upward placement in portrait. The shared dropdown clamps it to the visible area.

@@ -96,7 +96,11 @@ export class OnscreenKeyboard extends PortraitPanel {
       this.keypad = this.pad ??= this.build();
       this.keypad.toggleAttribute('inert', !this.ready());
       this.root().append(this.keypad);
+      // Folding or resizing the sidebar changes the stage without a window resize.
+      this.stageSize ??= new ResizeObserver(() => this.layout());
+      this.stageSize.observe(this.stage);
     } else if (!visible) {
+      this.stageSize?.disconnect();
       this.keypad?.remove();
       this.keypad = null;
     }
@@ -455,8 +459,13 @@ export class OnscreenKeyboard extends PortraitPanel {
       if (this.imeKey.textContent !== label) this.imeKey.textContent = label;
       if (this.imeTip.textContent !== tip) this.imeTip.textContent = tip;
       const v = area || view;
-      pad.style.left = `${v.x}px`;
-      pad.style.width = `${v.w}px`;
+      // The collapsed action bar belongs to the stage. Leave the sidebar
+      // footer reachable even when the window is short.
+      const stage = this.stage.getBoundingClientRect();
+      const left = Math.max(v.x, stage.left), right = Math.min(v.x + v.w, stage.right);
+      const dock = !this.expanded && right > left;
+      pad.style.left = `${dock ? left : v.x}px`;
+      pad.style.width = `${dock ? right - left : v.w}px`;
       const height = pad.getBoundingClientRect().height;
       const room = Math.max(0, v.h - height);
       // At the bottom of the room it has: the view's, or above the system's keyboard.

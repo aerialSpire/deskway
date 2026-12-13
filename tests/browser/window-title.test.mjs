@@ -281,8 +281,9 @@ test('connection method panel fits both orientations and presents each language'
       await load({ lang, touch: width < height });
       await openDesktop(page);
       // A folded sidebar shows no signal: it is opened first, as a person would.
-      if (await page.eval("!!document.querySelector('#group-sidebar.sidebar-compact')")) {
-        await clickSteady(page, `[...document.querySelectorAll('#group-sidebar button[aria-expanded="false"]')].find(b => b.getClientRects().length)`);
+      if (width > height && await page.eval("!!document.querySelector('#group-sidebar.sidebar-compact')")) {
+        await clickSteady(page, "document.querySelector('#group-toggle')");
+        await page.until("!document.querySelector('#group-sidebar.sidebar-compact')", 'sidebar opened');
       }
       const ownSignal = `[...document.querySelectorAll('.connection-status, #group-sidebar .side-row[data-computer="' + fixture.launchSession.device.id + '"] .lat')].find((el) => el.getClientRects().length)`;
       await page.until(`!!(${ownSignal})`, 'the desktop\'s own signal in sight');
@@ -294,6 +295,11 @@ test('connection method panel fits both orientations and presents each language'
         s.caps.add('reprobe');
       })()`);
       await settle(page);
+      if (width > height) assert.ok(await page.eval(`(() => {
+        const bar = document.querySelector('.keypad.collapsed')?.getBoundingClientRect();
+        const stage = fixture.launchSession.stage.getBoundingClientRect();
+        return bar && Math.abs(bar.left - stage.left) < 1 && Math.abs(bar.right - stage.right) < 1;
+      })()`), 'the collapsed keyboard follows the stage when the sidebar opens');
       await clickSteady(page, ownSignal, width < height ? tap : undefined);
       // The panel loads with its first use: the reading goes once it is open.
       await page.until('document.querySelector("#connection-details")?.getClientRects().length > 0', 'connection details');
