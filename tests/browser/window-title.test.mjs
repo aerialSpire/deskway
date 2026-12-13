@@ -226,7 +226,7 @@ for (const lang of LANGS) test('connection details stay anchored across overlay 
       const mode = [lang, phone ? 'portrait' : 'landscape', caption ? 'caption' : 'page', theme].join('-');
       const clear = await emulateTitleBar(page, { overlay: caption });
       await page.metrics(phone ? 560 : 1280, 850, phone, 1);
-      await load({ lang, touch: phone });
+      await load({ lang, touch: phone, portrait: phone });
       await setTheme(page, theme);
       await insets(page, { x: phone ? 0 : 20, right: phone ? 138 : 232, height: 32 });
       await openDesktop(page);
@@ -300,7 +300,7 @@ test('connection method panel fits both orientations and presents each language'
   ]) {
     for (const [width, height] of [[390, 844], [844, 390]]) {
       await page.metrics(width, height, width < height);
-      await load({ lang, touch: width < height });
+      await load({ lang, touch: width < height, portrait: width < height });
       await openDesktop(page);
       // A folded sidebar shows no signal: it is opened first, as a person would.
       if (width > height && await page.eval("!!document.querySelector('#group-sidebar.sidebar-compact')")) {

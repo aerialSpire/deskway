@@ -1,5 +1,5 @@
 import { h } from '../core/dom.js';
-import { CONTROLLER_MAC, orientation, tabStore } from '../core/env.js';
+import { CONTROLLER_MAC, store } from '../core/env.js';
 import { t } from '../core/i18n.js';
 import { ICONS } from './controls.js';
 
@@ -16,22 +16,23 @@ export function followCaptionFocus(root, signal) {
   window.addEventListener('blur', sync, { signal });
 }
 
-const windowLayouts = new Map();
+export function firstLayout(width, height) {
+  return height * 2 > width * 3 ? 'portrait' : 'landscape';
+}
 
-// Session storage can be copied from an opener. A fresh navigation chooses its own shape.
-export function windowLayout(root, key, { returning, change }) {
-  const saved = windowLayouts.get(key) ?? (returning && tabStore.get(key));
-  let layout;
+export function windowLayout(root, change) {
+  const key = 'deskway.layout';
+  const saved = store.get(key);
+  let layout = saved === 'portrait' || saved === 'landscape' ? saved : firstLayout(innerWidth, innerHeight);
+  root.dataset.layout = layout;
+  if (layout !== saved) store.set(key, layout);
   function select(next) {
     if (next === layout) return;
-    const previous = layout;
     layout = next;
     root.dataset.layout = next;
-    windowLayouts.set(key, next);
-    tabStore.set(key, next);
-    if (previous) change(next);
+    store.set(key, next);
+    change(next);
   }
-  select(saved === 'portrait' || saved === 'landscape' ? saved : orientation());
   return {
     get: () => layout,
     select,

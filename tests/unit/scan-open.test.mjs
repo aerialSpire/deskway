@@ -34,6 +34,8 @@ globalThis.document = {
   removeEventListener() {},
 };
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
+globalThis.innerWidth = 1280;
+globalThis.innerHeight = 800;
 globalThis.window = { addEventListener() {} };
 globalThis.IntersectionObserver = globalThis.ResizeObserver = globalThis.MutationObserver = class {
   observe() {}

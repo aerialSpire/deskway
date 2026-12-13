@@ -215,8 +215,8 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   const beforeReload = await page.eval('performance.timeOrigin');
   await page.send('Page.reload');
   await page.until(`performance.timeOrigin > ${lit(beforeReload)} && ${present('[data-layout="portrait"]')}`, 'reload keeps portrait in a wide window');
-  await loadTerminalTool('en', { portrait: true });
-  assert.equal(await page.eval(present('[data-layout="landscape"]')), true, 'a fresh entry chooses by shape even with stored state');
+  await loadTerminalTool('en', { touch: true });
+  assert.equal(await page.eval(present(':root[data-layout="portrait"]')), true, 'a fresh entry keeps the saved choice');
 });
 
 test('portrait forgets cached pictures when their terminal, computer or run is gone', { timeout: 60000 }, async (t) => {
@@ -458,7 +458,7 @@ test('portrait takes compact sizes with a mouse and full ones with a finger, and
     .map((selector) => document.querySelector(selector).offsetHeight)`);
   for (const [finger, expected] of [[true, [48, 44, 56]], [false, [48, 32, 44]]]) {
     await page.metrics(560, 900, finger);
-    await loadTerminalTool('en', { portrait: finger });
+    await loadTerminalTool('en', { portrait: true, touch: finger });
     await page.until(present('.terminal-portrait-row'), 'portrait home');
     assert.deepEqual(await sizes(), expected);
   }

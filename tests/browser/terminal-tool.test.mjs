@@ -478,7 +478,7 @@ test('installed portrait lists share the draggable app bar and leaves keep their
     await page.metrics(width, 800);
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     const clear = await emulateTitleBar(page, { overlay: true, mac });
-    await loadTerminalTool();
+    await loadTerminalTool('en', { portrait: true, touch: false });
     await clear();
     await insets(page, { x, right, height });
     const home = '.app-bar';
@@ -574,7 +574,7 @@ test('the home page opens the terminals in place, its capsule fitting portrait',
 test('landscape exposes the shared keyboard only for touch input', { timeout: 45000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(844, 390, true, 1);
-  await loadTerminalTool('en', { portrait: true });
+  await loadTerminalTool('en', { touch: true });
   await page.until(present('.pane.focused .xterm'), 'focused landscape terminal');
   const button = '.app-bar-slot .terminal-tool-keyboard';
   await page.eval('document.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse" }))');
@@ -767,9 +767,8 @@ test('installed mobile apps open the tool and computers in one window', { timeou
 
   await page.send('Emulation.setUserAgentOverride', { userAgent: userAgents[0][1], platform: userAgents[0][2] });
   await page.metrics(900, 550, true, 1);
-  await loadControllerWindows();
+  await loadControllerWindows({ portrait: false });
   await openTool();
-  // A new page chooses its layout by its shape.
   await page.until(present('.group-sidebar-terminal'), 'landscape tool rows at a wider size');
   assert.equal(await page.clickText('.group-sidebar-terminal', 'Run tests'), true);
   await page.until(present('.pane.focused .xterm'), 'saved terminal pane');
@@ -1340,8 +1339,8 @@ test('every tool shows in the view frame: carved only when installed, cards in l
   })())`);
   for (const [mode, setup, carved, cards] of [
     ['portrait', async () => { await page.metrics(390, 780, true, 1); await loadTerminalTool('en', { portrait: true }); }, false, false],
-    ['in a page', async () => { await page.metrics(1280, 720, false, 1); await loadTerminalTool(); }, false, true],
-    ['installed', async () => { await emulateTitleBar(page, { overlay: true }); await page.metrics(1280, 720, false, 1); await loadTerminalTool(); await insets(page, { right: 140, height: 32 }); }, true, true],
+    ['in a page', async () => { await page.metrics(1280, 720, false, 1); await loadTerminalTool('en', { portrait: false }); }, false, true],
+    ['installed', async () => { await emulateTitleBar(page, { overlay: true }); await page.metrics(1280, 720, false, 1); await loadTerminalTool('en', { portrait: false }); await insets(page, { right: 140, height: 32 }); }, true, true],
   ]) {
     await setup();
     await page.until(`!!window.controllerShell`, 'workspace');

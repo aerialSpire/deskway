@@ -11,7 +11,7 @@ for (const phone of [false, true]) {
     const { page, loadControllerWindows } = await launch(t);
     const press = controlsOf(page, phone);
     await page.metrics(phone ? 390 : 1280, 844, phone, 1);
-    await loadControllerWindows();
+    await loadControllerWindows({ portrait: phone });
     await page.eval(`(async () => {
       const { socket } = await import('/js/core/net.js');
       window.requests = [];

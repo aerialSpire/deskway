@@ -48,7 +48,7 @@ test('browser refusals explain the failure instead of announcing success', { tim
     const clear = await emulateTitleBar(page, { overlay });
     await page.metrics(portrait ? 390 : 1280, 844, portrait, 1);
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
-    await loadControllerWindows();
+    await loadControllerWindows({ portrait });
     if (overlay) await insets(page, { x: 0, right: 138, height: 40 });
     await page.eval(`(async () => {
       (await import('/js/ui/focus.js')).installFocusRule();

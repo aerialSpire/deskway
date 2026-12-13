@@ -1,5 +1,5 @@
-/* ---- Only orientation and size change the layout; flows are the same everywhere ---- */
-@media (orientation: portrait) {
+/* Home keeps the same card minimum as the window changes shape. */
+:where(:root[data-layout="portrait"]) {
   .grid { margin-top: var(--s5); grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--s3); }
   .card { --thumb-pad: var(--s2); }
   /* With a signal the word goes, and its place with it, so the dot stands from the signal as the signal from the link. */
@@ -13,7 +13,7 @@
 }
 @media (orientation: landscape) and (max-height: 500px) {
   .page { padding-bottom: var(--s5); }
-  .grid { margin-top: var(--s2); grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+  .grid { margin-top: var(--s2); }
 }
 .desktop-surface { position: absolute; inset: 0; }
 .desktop-surface[data-link-lost] { cursor: default !important; }

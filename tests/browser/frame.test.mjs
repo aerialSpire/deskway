@@ -195,7 +195,7 @@ test('a refresh moves nothing on the home page or in the workspace', { timeout: 
     .map((el) => { const r = el.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; }))`);
   for (const [width, height, touch] of [[1280, 800, false], [390, 844, true]]) {
     await page.metrics(width, height, touch, 1);
-    await loadControllerWindows();
+    await loadControllerWindows({ portrait: touch });
     await settle(page);
     const home = '.app-bar *, .page .heading, .card, .card *';
     const before = await places(home);
@@ -204,7 +204,7 @@ test('a refresh moves nothing on the home page or in the workspace', { timeout: 
     assert.equal(await places(home), before, `home ${width}`);
   }
   await page.metrics(1280, 800, false, 1);
-  await loadTerminalTool('en');
+  await loadTerminalTool('en', { portrait: false });
   await settle(page);
   const sidebar = '.app-bar *, #group-sidebar .side-row, #group-sidebar .group-sidebar-row';
   const before = await places(sidebar);
@@ -238,7 +238,7 @@ test('the frame stands where its baseline says in the four modes', { timeout: 12
     ['portrait', [390, 844, true], false], ['portrait-window', [390, 844, true], true]]) {
     const clear = await emulateTitleBar(page, { overlay });
     await page.metrics(width, height, touch, 1);
-    await loadControllerWindows();
+    await loadControllerWindows({ portrait: touch });
     if (overlay) await insets(page, { x: 0, right: 138, height: 40 });
     await openPage(page, 'account', 'renderAccount');
     await settle(page);
@@ -282,7 +282,7 @@ test('the app bar and the view stand on one ground, decided by the layout alone'
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
     await page.metrics(390, 844, true, 1);
     await page.eval(`history.replaceState(null, '', '/')`).catch(() => {});
-    await loadControllerWindows();
+    await loadControllerWindows({ portrait: true });
     for (const [name, open] of [['home', () => null], ['detail', () => openPage(page, 'detail', 'renderDetail', `const { state } = await import('/js/frames/app/state.js'); state.deviceId = state.devices[0].id;`)],
       ...['terminal', 'files'].map((tool) => [tool, () => workspace(page, { type: 'tool', tool })])]) {
       await open();
@@ -293,7 +293,7 @@ test('the app bar and the view stand on one ground, decided by the layout alone'
     await page.metrics(1280, 800, false, 1);
     // Loaded afresh on My computers, not back into the workspace it was left in.
     await page.eval(`history.replaceState(null, '', '/')`);
-    await loadControllerWindows();
+    await loadControllerWindows({ portrait: false });
     await workspace(page, { type: 'tool', tool: 'terminal' });
     await settle(page);
     const seen = JSON.parse(await grounds());
@@ -320,7 +320,7 @@ test('the title area sticks under the bar and shrinks while its page or list scr
   for (const [mode, [width, height, touch], overlay] of [['landscape', [1280, 600, false], false], ['landscape-window', [1280, 600, false], true], ['portrait', [390, 600, true], false]]) {
     const clear = await emulateTitleBar(page, { overlay });
     await page.metrics(width, height, touch, 1);
-    await loadControllerWindows();
+    await loadControllerWindows({ portrait: touch });
     if (overlay) await insets(page, { x: 0, right: 138, height: 40 });
     await page.eval(`import('/js/frames/workspace/open.js').then(({ openSettings }) => openSettings())`);
     await page.until(present('#shortcuts'), 'settings loaded');
@@ -368,7 +368,7 @@ test("the bar's menus open beside their buttons", { timeout: 90000 }, async (t) 
     const clear = await emulateTitleBar(page, { overlay });
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
     await page.metrics(portrait ? (overlay ? 560 : 390) : 1280, 844, portrait, 1);
-    await loadControllerWindows();
+    await loadControllerWindows({ portrait });
     if (overlay) await insets(page, { x: 0, right: 138, height: 40 });
     for (const button of ['.app-bar-language', '.app-bar-theme', '.app-bar-account']) {
       const press = controlsOf(page, portrait);
@@ -431,7 +431,7 @@ test('a page scrolled to where its title sticks stays still', { timeout: 90000 }
   const { page, loadControllerWindows } = await launch(t);
   for (const [width, height, touch] of [[390, 420, true], [1280, 420, false]]) {
     await page.metrics(width, height, touch, 1);
-    await loadControllerWindows();
+    await loadControllerWindows({ portrait: touch });
     await openPage(page, 'detail', 'renderDetail', `const { state } = await import('/js/frames/app/state.js'); state.deviceId = state.devices[0].id;`);
     await settle(page);
     const report = await page.eval(`(async () => {

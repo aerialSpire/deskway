@@ -133,6 +133,15 @@ export async function launch(t, { webgl = false } = {}) {
   pages.push(page);
   await page.metrics(390, 844, true);
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  // Mode matrices share a browser context. Seed only the requested document, leaving reloads alone.
+  async function navigateController(url, portrait) {
+    if (portrait === undefined) return page.send('Page.navigate', { url });
+    const { result: { identifier } } = await page.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: "localStorage.setItem('deskway.layout', '" + (portrait ? 'portrait' : 'landscape') + "')",
+    });
+    try { return await page.send('Page.navigate', { url }); }
+    finally { await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier }); }
+  }
   let loadNumber = 0;
   const loadHost = async (name, lang, w, h, scale = 1) => {
     // A Preferences tab opened by an earlier test leaves this one in the background, where Chrome
@@ -164,10 +173,10 @@ export async function launch(t, { webgl = false } = {}) {
   };
   return {
     page, loadHost,
-    async loadControllerWindows() {
+    async loadControllerWindows({ portrait } = {}) {
       await page.send('Page.bringToFront');
       const visit = new URL('controller-windows.html', url).href;
-      const { result } = await page.send('Page.navigate', { url: visit });
+      const { result } = await navigateController(visit, portrait);
       assert.equal(result.errorText, undefined, result.errorText);
       await page.until(`location.href === ${lit(visit)} && !!document.querySelector('[data-page=list]')`, 'My computers', 30000);
     },
@@ -185,15 +194,15 @@ export async function launch(t, { webgl = false } = {}) {
       await page.send('Page.navigate', { url: visit.href });
       await page.until('location.href === ' + lit(visit.href) + ' && !!window.components', 'component fixture');
     },
-    async loadTerminalTool(lang = 'en', { allHeld = false, portrait = false, example } = {}) {
+    async loadTerminalTool(lang = 'en', { allHeld = false, portrait, touch = portrait ?? false, example } = {}) {
       const visit = new URL('controller-shell.html', url);
       visit.searchParams.set('lang', lang);
       if (allHeld) visit.searchParams.set('held', '1');
       if (portrait) visit.searchParams.set('portrait', '1');
       if (example) visit.searchParams.set('example', example);
       visit.searchParams.set('run', ++loadNumber);
-      await page.send('Emulation.setTouchEmulationEnabled', { enabled: portrait, maxTouchPoints: portrait ? 5 : 1 });
-      await page.send('Page.navigate', { url: visit.href });
+      await page.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
+      await navigateController(visit.href, portrait);
       await page.until('location.href === ' + lit(visit.href) + ' && !!window.controllerShell', 'controller terminal fixture');
     },
     // The Shell window, started with `initShell(shell)`, showing `rows` in `groups` when given.
@@ -206,7 +215,7 @@ export async function launch(t, { webgl = false } = {}) {
       await loadHost('terminal', lang, w, h, scale);
       await page.eval(`initShell({ fonts: ${lit(['Consolas', 'Cascadia Mono'])} })`);
     },
-    async load({ attach = false, lang = 'en', os = 'windows', touch = true } = {}) {
+    async load({ attach = false, lang = 'en', os = 'windows', touch = true, portrait } = {}) {
       // A real press arms the live desktop's beforeunload question. Retire the
       // previous fixture before navigating to the next case.
       if (loadNumber) await page.eval('window.fixture?.launchSession?.hide()');
@@ -218,7 +227,7 @@ export async function launch(t, { webgl = false } = {}) {
       if (lang !== 'en') visit.searchParams.set('lang', lang);
       if (attach) visit.searchParams.set('attach', '1');
       if (os !== 'windows') visit.searchParams.set('os', os);
-      await page.send('Page.navigate', { url: visit.href });
+      await navigateController(visit.href, portrait);
       await page.until(`location.href === ${lit(visit.href)} && !!window.fixture?.${attach ? 'term' : 'revealed'}`, 'terminal fixture');
     },
     // A second tab of the same browser, on the Account page.
@@ -459,7 +468,7 @@ export async function workspaceModes(t, visit, { languages = ['en'], home = fals
     ] });
     await page.metrics(phone ? (overlay ? 560 : 390) : 1280, 844, phone, 1);
     if (home) {
-      await loadControllerWindows();
+      await loadControllerWindows({ portrait: phone });
       await page.eval(`import('/js/core/i18n.js').then(m => m.setLanguage('${lang}'))`);
     } else await loadTerminalTool(lang, { portrait: phone });
     if (overlay) await insets(page, { right: 138, height: 40 });
