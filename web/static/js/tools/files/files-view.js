@@ -42,8 +42,8 @@ function savedSort(fallback = { by: 'name', direction: 'asc' }) {
 export class FilesView {
   // `showDesktop` shows the computer's desktop once a file was opened there. `terminals`: { openIn(path) } starts a
   // terminal in a folder, insert() → { label, run(path) } or nothing, for the terminal a path can go into.
-  constructor({ device, transfers, connected, hasCap, onContent = () => {}, onControls = () => {}, onPath = () => {}, showDesktop, terminals }) {
-    Object.assign(this, { device, transfers, connected, hasCap, onContent, onControls, onPath, showDesktop, terminals });
+  constructor({ device, transfers, connected, hasCap, onControls = () => {}, onPath = () => {}, showDesktop, terminals }) {
+    Object.assign(this, { device, transfers, connected, hasCap, onControls, onPath, showDesktop, terminals });
     this.selected = new Map();
     this.actions = new FileActions(this);
     this.editor = new FileEditor(this);
@@ -184,7 +184,6 @@ export class FilesView {
     this.drawPath();
     if (!ready) {
       if (this.connected()) this.fail();
-      if (!this.el.hidden) this.onContent();
     } else if (this.started) this.open(this.takeWanted() ?? this.path, { restore: true });
     this.update();
     this.transfers.next();
@@ -541,6 +540,7 @@ export class FilesView {
       this.preview.reset();
     }
     this.searchBar.hidden = true;
+    this.searchInput.value = '';
     this.footer.hidden = true;
     this.upload.disabled = true;
     this.cursor = undefined;
@@ -602,7 +602,6 @@ export class FilesView {
       }
       this.showNotice(fileErrorText(error));
     }
-    if (!this.el.hidden) this.onContent();
   }
 
   row(entry, managed, dir, search = false) {

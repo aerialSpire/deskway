@@ -20,10 +20,10 @@ function filesView() {
     selection: {},
     generation: 0,
     editor: { close() {} },
-    onContent() {}, onControls() {}, connected: () => true,
+    onControls() {}, connected: () => true,
     el: { hidden: false },
     list: {},
-    upload: {}, searchBar: {}, preview: { reset() {}, resetThumbnails() {} },
+    upload: {}, searchBar: {}, searchInput: {}, preview: { reset() {}, resetThumbnails() {} },
     footer: { replaceChildren() {} },
     observer: { disconnect() {} },
     rows: {
@@ -59,8 +59,6 @@ test('a listing keeps the returned path and appends the next page using its curs
   const { view, entries } = filesView();
   Object.assign(view, { sort, hidden: false });
   const { requests, listing } = manager(view);
-  let firstContent = false;
-  view.onContent = () => { firstContent = true; };
   const flush = () => new Promise(setImmediate);
 
   const first = view.load();
@@ -68,7 +66,8 @@ test('a listing keeps the returned path and appends the next page using its curs
   assert.deepEqual(requests[0].message, list(undefined, undefined));
   listing(path, ['a'], 'next');
   await first;
-  assert.equal(firstContent, true);
+  assert.deepEqual(entries, ['a']);
+  assert.equal(view.cursor, 'next');
   assert.deepEqual(view.path, path);
   const second = view.load(view.cursor);
   await flush();

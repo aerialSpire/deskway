@@ -24,7 +24,7 @@ import { arrived } from '../transition.js';
 const EDGES = ['n', 'e', 's', 'w', 'ne', 'nw', 'se', 'sw'];
 const sizeKey = (kind) => `deskway.layer.${kind}`;
 // What stands outside the layer yet belongs to it: its menus, questions and tips.
-const OWN = '.menu, .dialog, [popover], .tip-card, .text-tip, .connection-panel';
+const OWN = '.shell-notes, .menu, .dialog, [popover], .tip-card, .text-tip, .connection-panel';
 
 // `changed()` follows its opening and closing.
 export function workspaceLayer({ root, signal, changed }) {

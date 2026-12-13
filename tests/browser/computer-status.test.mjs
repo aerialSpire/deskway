@@ -438,6 +438,38 @@ async function openFolder(page) {
   await page.until(visible('.view-card .files-row'), 'folder rows');
 }
 
+for (const layer of [false, true]) test('search and Transfers in the Files ' + (layer ? 'layer' : 'card'), async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  for (const phone of [true, false]) for (const theme of ['light', 'dark']) {
+    await page.metrics(phone ? 390 : 1280, 844, phone, 1);
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    await loadTerminalTool('en', { portrait: phone });
+    if (layer) await openFilesLayer(page, phone);
+    else await openFolder(page);
+    const root = layer ? '.workspace-layer ' : '.view-card ';
+    await page.until(visible(root + '.files-row'), 'listing');
+    const press = selector => clickSteady(page, `document.querySelector('${selector}')`, phone ? tap : click);
+    const search = root + '.files-bar [aria-label=Search]';
+    await press(search);
+    await page.send('Input.insertText', { text: 'draft' });
+    await page.until(visible('.transfer-list .x-name'), 'running search');
+    await settle(page);
+    const toggle = '.transfer-list > button';
+    const [x, y] = await centre(page, toggle);
+    assert.ok(await page.eval(`document.querySelector('${toggle}').contains(document.elementFromPoint(${x}, ${y}))`), 'Transfers reachable');
+    assert.ok((await paintedContrast(page, [toggle]))[0] > 80, 'Transfers legible');
+    await press(toggle);
+    await page.until(visible('.transfer-list.expanded'), 'Transfers expanded', 3000);
+    assert.ok(await page.eval(visible(root + '.files-search')));
+    await capture(page, ['transfers', layer, phone, theme].join('-'));
+    await press(toggle);
+    await press(root + '.files-search button');
+    await page.until(visible(root + '.files-row'), 'folder after cancellation');
+    await press(search);
+    assert.equal(await page.eval(`document.querySelector('${root}.files-search input').value`), '');
+  }
+});
+
 for (const layer of [false, true]) test('scroll to Restore default columns in the Files ' + (layer ? 'layer' : 'card'), async t => {
   const { page, loadTerminalTool } = await launch(t);
   for (const phone of [false, true]) {

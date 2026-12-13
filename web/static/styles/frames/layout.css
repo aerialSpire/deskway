@@ -22,7 +22,8 @@
 .terminal-create { display: flex; align-items: center; gap: var(--s2); }
 .terminal-create > .btn { flex: 1; }
 /* Workspace progress leaves the title, signal and tool controls reachable. */
-.shell-notes {
+.stack.shell-notes {
+  z-index: 31; /* Above the workspace layer. */
   --stack-origin: calc(var(--h-row) + var(--s2));
   top: auto; bottom: calc(var(--tool-keyboard-room, 0px) + var(--s2));
 }
