@@ -1,4 +1,5 @@
 import { h, svg } from '../core/dom.js';
+import { iconButton, ICONS } from './controls.js';
 import { currentLang } from '../core/i18n.js';
 import { keyedViews, setAttr, setText, syncChildren } from './dom-update.js';
 import { computerModel, updateState } from './computer-status.js';
@@ -28,15 +29,44 @@ export function computerRow({ onPress, level = 3, actions, tag } = {}) {
   } };
 }
 
+// Keep the fold on the mounted row, separate from navigation and saved group preferences.
+let nextFold = 0;
+export function computerFold(heading) {
+  const members = h('div', { class: 'computer-members' });
+  const body = h('div', { class: 'fold-body computer-body', id: 'computer-body-' + ++nextFold }, members);
+  const closed = new Set();
+  let key;
+  const toggle = iconButton(ICONS.chevron, { size: 'compact', class: 'computer-fold',
+    'data-keyboard-focus': true, 'aria-controls': body.id, onclick() {
+      if (closed.has(key)) closed.delete(key);
+      else closed.add(key);
+      draw();
+    } });
+  heading.insertBefore(toggle, heading.querySelector('.side-actions'));
+  function draw() {
+    const folded = !toggle.hidden && closed.has(key);
+    setAttr(toggle, 'aria-expanded', !folded);
+    setAttr(body, 'inert', folded ? '' : null);
+  }
+  return { body, members, update(name, enabled, slot) {
+    key = slot;
+    toggle.hidden = !enabled;
+    setAttr(toggle, 'aria-label', name);
+    draw();
+  } };
+}
+
 // The heading stays mounted through renames and body updates. The owner
 // supplies the fields that affect its own cards and the nodes to show.
 export function computerRows(parent, render, { level, tag, className = '' } = {}) {
   const views = keyedViews(id => {
     const heading = computerRow({ level, tag });
-    const el = h('section', { class: className, 'data-computer': id }, heading.el);
-    return { heading, el };
+    const fold = computerFold(heading.el);
+    const el = h('section', { class: className, 'data-computer': id }, heading.el, fold.body);
+    return { heading, el, fold };
   });
   return (rows, before, after) => {
+    const portrait = !!parent.closest('[data-layout="portrait"]');
     const shown = views(rows.map(({ computer }) => computer.id));
     syncChildren(parent, [before, ...rows.map(({ computer, content, fields, off }) => {
       const view = shown.get(computer.id);
@@ -46,8 +76,9 @@ export function computerRows(parent, render, { level, tag, className = '' } = {}
       const next = [currentLang(), ...fields];
       if (view.fields?.length !== next.length || next.some((value, i) => value !== view.fields[i])) {
         view.fields = next;
-        syncChildren(view.el, [view.heading.el, ...render(computer, content)]);
+        syncChildren(view.fold.members, render(computer, content));
       }
+      view.fold.update(computer.name, portrait && !!view.fold.members.childElementCount);
       return view.el;
     }), after]);
   };

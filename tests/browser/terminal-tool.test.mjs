@@ -167,7 +167,8 @@ test('landscape terminal shortcuts open the search, scroll, select and cycle thr
   await page.eval(`controllerShell.list('first', { rows: ${lit([
     row(1, 'Build', 'deskway'), row(2, 'Run tests', 'deskway', waiting),
   ])} }); controllerShell.list('second', { rows: ${lit([row(1, 'Check logs', 'ws:home', waiting)])} });`);
-  await page.until("document.querySelector('#group-sidebar').textContent.includes('Waiting')", 'waiting status listed');
+  await page.until(`[...document.querySelectorAll('#group-sidebar .terminal-row-status-text')]
+    .filter(label => label.textContent === 'Waiting').length === 2`, 'both waiting terminals listed');
   const focus = (host, number) => `document.querySelector('.pane.focused .pane-computer')?.textContent === ${lit(host)}
     && document.querySelector('.pane.focused .pane-number')?.textContent === ${lit(number)}`;
   for (const [host, number] of [['Workstation', '#2'], ['build-box', '#1'], ['Workstation', '#2']]) {
@@ -181,7 +182,7 @@ test('landscape terminal shortcuts open the search, scroll, select and cycle thr
   assert.deepEqual(page.errors, []);
 });
 
-test('terminal tool scopes its sidebar, preserves disconnected panes, opens Files, and releases on close', { timeout: 90000 }, async (t) => {
+test('terminal tool keeps other computers visible, preserves disconnected panes, opens Files, and releases on close', { timeout: 90000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   const clickText = (selector, text) => page.clickText(selector, text.trim());
   await page.metrics(1280, 800);
@@ -216,7 +217,7 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
     [['first', 1], ['second', 1]]);
   await page.until(present('.pane .xterm'), 'second emulator');
   assert.equal(await pressSidebar(page, 'build-box'), true);
-  assert.equal(await page.eval('document.querySelectorAll("#group-sidebar [data-group-terminal]").length'), 1);
+  assert.equal(await page.eval('document.querySelectorAll("#group-sidebar [data-group-terminal]").length'), 3);
   assert.equal(await page.eval('document.querySelectorAll(".tab").length'), 2);
 
   const paneId = await page.eval('document.querySelector(".pane").dataset.paneId');
@@ -288,11 +289,11 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
   await page.until('document.querySelectorAll(".tab").length === 1', 'tab released');
   assert.equal(await page.eval('controllerShell.events.some(([, m]) => m.t === "end-terminal" || m.t === "terminate")'), false);
   assert.equal(await page.eval('controllerShell.events.some(([pc, m]) => pc === "second" && m.t === "close")'), true);
-  await activate(page, '#group-sidebar .group-sidebar-row .terminal-actions button');
+  await activate(page, sidebarComputer('second') + ' + .computer-body .group-sidebar-row .terminal-actions button');
   assert.equal(await clickText('.menu:not([hidden]) .menu-item', 'End terminal'), true);
   assert.equal(await page.eval(present('#confirm[open] #confirm-action.danger')), true);
   await activate(page, '#confirm-action');
-  await page.until('!document.querySelector("#group-sidebar [data-group-terminal]")', 'terminal ended');
+  await page.until('document.querySelectorAll("#group-sidebar [data-group-terminal]").length === 2', 'only the second computer’s terminal ended');
   assert.equal(await page.eval('controllerShell.events.some(([pc, m]) => pc === "second" && m.t === "end-terminal" && m.id === 1)'), true);
   await activate(page, '.pane [data-pane-action="right"]');
   await page.until('document.querySelectorAll("#panes .xterm").length === 2', 'split on the scoped computer');
@@ -1543,6 +1544,7 @@ test('menus have no stray line and rows without a menu show no ⋯', { timeout: 
   await hover(page, box);
   assert.equal(await page.eval(`[...(${row}).querySelectorAll('.side-actions button')].some((button) => button.getClientRects().length && !button.closest('[hidden]'))`), false, 'no ⋯ on a screen');
 });
+
 test('split pane label icons match main and Host Shell', { timeout: 90000 }, async t => {
   const { page, loadShell, loadTerminalTool } = await launch(t);
   const measure = async () => {
@@ -1565,7 +1567,6 @@ test('split pane label icons match main and Host Shell', { timeout: 90000 }, asy
       const clear = await emulateTitleBar(page, { overlay });
       await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: appearance }] });
       await page.metrics(1280, 800);
-;
       await loadTerminalTool();
       if (overlay) await insets(page, { right: 138, height: 40 });
       await page.until(present('.pane.focused .xterm'), 'terminal');

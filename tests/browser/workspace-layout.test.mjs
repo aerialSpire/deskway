@@ -60,12 +60,12 @@ test('headings sit closer to their lists than groups and computers do', async t 
     const fold = phone ? '.terminal-portrait-disclosure' : '.group-sidebar-toggle';
     await page.until(visible(fold), 'populated groups');
     const terminal = () => phone
-      ? check('portrait', '.terminal-portrait-group + .list', '.terminal-portrait-computer > section + section', '.terminal-portrait-computer + section')
-      : check('sidebar', '.group-sidebar-header + .group-sidebar-body', '#group-sidebar-list > section + section', '#group-sidebar-list > section + .side-row');
+      ? check('portrait', '.terminal-portrait-group + .fold-body', '.terminal-portrait-computer .computer-members > section + section', '.terminal-portrait-computer + section')
+      : check('sidebar', '.group-sidebar-header + .group-sidebar-body', '#group-sidebar-list .computer-members > section + section', '#group-sidebar-list > .computer-body + .side-row');
     if (phone) {
       const [top, heading] = await page.eval(`(() => {
         const first = document.querySelector('.terminal-portrait-computer');
-        const group = first.querySelector(':scope > section');
+        const group = first.querySelector('.computer-members > section');
         const rect = el => el.getBoundingClientRect();
         return [rect(first).top - rect(first.parentElement).top,
           rect(group.querySelector('.list')).top - rect(group.querySelector('.terminal-portrait-group bdi')).bottom];
@@ -79,16 +79,16 @@ test('headings sit closer to their lists than groups and computers do', async t 
     await capture(page, phone ? 'fold-phone' : 'fold-wide');
     await open('files');
     await page.until(visible('.drive-row .entry-open'), 'drives');
-    await check('drives', '.drives .drive-row + .drive-row', '.drives .computer-row + .drive-row', '.drives > section + section');
+    await check('drives', '.drives .drive-row + .drive-row', '.drives .computer-row + .computer-body', '.drives > section + section');
     await page.eval(`import('/js/frames/app/state.js').then(({ state, setDevices }) => {
       const displays = Array.from({ length: 5 }, (_, x) => ({ id: String(x), w: 800, h: 600, x, y: 0 }));
       setDevices(state.devices.map(d => d.id === 'first' ? { ...d, displays } : d));
     })`);
     await open('desktop');
-    await check('wall', '.screen-wall .computer-row + .screens', '.screens .card + .card', '.screen-wall > section + section');
+    await check('wall', '.screen-wall .computer-row + .computer-body', '.screens .card + .card', '.screen-wall > section + section');
     await capture(page, phone ? 'wall-phone' : 'wall-wide');
     await open('ai');
-    await check('permissions', '.ai-control .computer-row + .list', '.ai-control + .ai-control', '.ai-page > .ai-permissions');
+    await check('permissions', '.ai-control .computer-row + .computer-body', '.ai-control + .ai-control', '.ai-page > .ai-permissions');
     await page.eval("import('/js/frames/workspace/open.js').then(m => m.openSettings())");
     await page.until(visible('#restore'), 'settings');
     await check('settings', '#shortcuts h3 + .list', '#shortcuts > section + section', '.settings-sections > :last-child');
@@ -370,9 +370,9 @@ test('computer groups and tool action rows share their geometry', { timeout: 600
           return [...document.querySelectorAll('${group}')].map(el => {
             const prev = el.previousElementSibling;
             const heading = el.matches('.side-row') ? el : el.querySelector('.computer-row');
-            const content = heading.nextElementSibling;
+            const content = heading.nextElementSibling?.querySelector(':scope > .computer-members > :first-child');
             return [rect(el).top - (prev ? rect(prev).bottom : rect(el.parentElement).top),
-              content && !content.matches('[data-computer]') ? rect(content).top - rect(heading).bottom : null];
+              content ? rect(content).top - rect(heading).bottom : null];
           });
         })()`);
         assert.ok(gaps.length >= 2 && gaps.every(([before, inside]) => Math.abs(before - 12) <= .5 &&

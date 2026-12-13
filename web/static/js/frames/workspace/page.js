@@ -387,7 +387,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       selectedComputer: selection,
       canCreate: canOpen,
       chooseComputer: (run) => chooseComputer({ creatingGroup: true, run }),
-      partitions: (rows, groups, all) => sidebarScope(all ? null : selection(), filter.shown(), rows, groups),
+      partitions: (rows, groups) => sidebarScope(filter.shown(), rows, groups),
       // A tool listing terminals its own way (tools/ai/tool.js): by status, only its own.
       byStatus: () => !!(tools[place.tool]?.slot ?? terminalSlot).byStatus,
       shows: (row) => (tools[place.tool]?.slot ?? terminalSlot).shows?.(row) ?? true,

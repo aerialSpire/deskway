@@ -443,7 +443,7 @@ test('the portrait home sets a group name nearer its terminals than the card bef
   await loadTerminalTool('en', { portrait: true });
   await page.until(present('.terminal-portrait-row'), 'portrait home');
   const [inside, between] = await page.eval(`(() => {
-    const [first, second] = [...document.querySelector('.terminal-portrait-computer').querySelectorAll(':scope > section')];
+    const [first, second] = [...document.querySelector('.terminal-portrait-computer').querySelectorAll('.computer-members > section')];
     const text = (section) => section.querySelector('.terminal-portrait-group > bdi').getBoundingClientRect();
     const card = first.querySelector('.list').getBoundingClientRect();
     return [card.top - text(first).bottom, text(second).top - card.bottom].map(Math.round);
@@ -543,7 +543,7 @@ test('portrait keeps group folding and shows terminal and computer states', { ti
   const list = '.terminal-portrait-scroll';
   const rows = list + ' .list-row';
   await page.until('document.querySelector(' + lit(list) + ').textContent.includes("Run tests")', 'computer groups');
-  const find = (title) => page.eval('[...document.querySelectorAll(' + lit(rows) + ')].some(e => e.getClientRects().length && e.getAttribute("aria-label") === ' + lit(title) + ')');
+  const find = (title) => page.eval('[...document.querySelectorAll(' + lit(rows) + ')].some(e => !e.closest("[inert]") && e.getClientRects().length && e.getAttribute("aria-label") === ' + lit(title) + ')');
   assert.equal(await page.eval('document.querySelectorAll(".terminal-portrait-computer[data-state=offline]").length'), 1);
   assert.equal(await page.eval('document.querySelectorAll(".terminal-portrait-computer[data-state=blocked]").length'), 1);
   assert.equal(await page.eval('document.querySelectorAll(".terminal-portrait-new").length'), 1);

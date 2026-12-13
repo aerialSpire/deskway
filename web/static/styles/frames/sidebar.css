@@ -10,7 +10,26 @@
   padding-inline-end: var(--sidebar-action-inset);
 }
 .side-row[data-computer] { margin-block-start: var(--list-group); }
-.side-row[data-computer] + :is([data-item], section) { margin-block-start: var(--list-heading); }
+/* A single intrinsic-height transition for computer, group and status contents.
+   The inner grid item can shrink to zero even with a long list inside. */
+.fold-body {
+  display: grid; grid-template-rows: 1fr; grid-template-columns: minmax(0, 1fr);
+  transition: grid-template-rows var(--motion-slide) cubic-bezier(.2, .7, .25, 1), opacity var(--motion-enter);
+}
+.fold-body > div { min-height: 0; overflow: clip; overflow-clip-margin: var(--s1); }
+.fold-body[inert] { grid-template-rows: 0fr; opacity: 0; transition-duration: var(--motion-slide), var(--motion-leave); }
+.computer-fold { position: relative; flex: none; }
+#group-sidebar:not(.sidebar-compact) .side-row[data-computer] .side-press { padding-inline-end: calc(var(--s1) / 2); }
+#group-sidebar:not(.sidebar-compact) .computer-fold { width: var(--h-inline-icon); }
+#group-sidebar:not(.sidebar-compact) .computer-fold[hidden] + .side-actions {
+  margin-inline-start: calc(var(--s1) + var(--h-inline-icon));
+}
+.computer-fold[aria-expanded="false"] > svg { transform: rotate(-90deg); }
+.computer-row:not(.side-row) > .computer-fold { width: var(--h-compact); height: var(--h-compact); }
+.side-row[data-computer] + .computer-body > .computer-members > :first-child { margin-block-start: var(--list-heading); }
+.sidebar-compact .side-row:has(.computer-fold:not([hidden])) { flex-direction: column; height: auto; }
+.sidebar-compact .side-row:has(.computer-fold:not([hidden])) .side-press { height: var(--sidebar-chip-size); position: relative; }
+
 /* Files dragged over a place that takes them. */
 .side-row[data-drop-over] { border-color: var(--accent-line); background: var(--accent-soft); }
 /* The whole row takes the press, and shows the focus. */
