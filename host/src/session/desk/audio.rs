@@ -331,6 +331,7 @@ mod tests {
             lost_at: None,
         };
         let session = Session {
+            reported_here: false,
             id: "desk".into(),
             offer: text,
             answered: Answered {

@@ -45,6 +45,7 @@ type Sessions struct {
 
 // record tracks one connection during setup and while it is running.
 type record struct {
+	here   bool // The host observed this session on a local direct path.
 	device string
 	// The browser's account: from its login, or from the host's status after a server restart.
 	user string

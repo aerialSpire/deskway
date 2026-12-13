@@ -244,26 +244,31 @@ and the applicable notice.
 
 ## The computer you are using
 
-A browser or AI client may be running on one of the account's own computers. That computer is
-marked as such before anything connects, and connecting to it works exactly as for any other
-computer: the mark is a hint, never a rule. This is a separate module (`peer::here`,
-`internal/server/here.go`, `web/static/js/core/here.js`), and nothing else depends on its result.
+A browser or AI client may be running on one of the account's own computers. The device list
+carries one `here` hint for the card, takeover question, clipboard, Files and terminal links.
+The mark never grants access or changes who can connect.
 
-- **Where a controller runs.** On every socket, the controller sends `locate{where}`. A browser
-  cannot see its own addresses, but WebRTC can name them: a peer connection configured with no
-  servers gathers the browser's mDNS host names (`<uuid>.local`), and it is kept open for the
-  life of the page so that the names continue to resolve. An AI client identifies its machine
-  instead, as `machine:` followed by the SHA-256 of the system's machine id (`MachineGuid` on
-  Windows, `IOPlatformUUID` on a Mac); the id itself never leaves the computer.
-- **Who answers.** The server asks each online computer of the account, and each one that comes
-  online later, using an opaque probe id. A computer answers `here{probe}` only when one of the
-  locators refers to itself: the machine locator equals its own, or an mDNS name resolves to one
-  of its own addresses (loopback or an interface address). Resolution uses mDNS on the local link
-  and never a DNS server. Responders answer the same question at most once a second, so a
-  computer caches each name's answer.
+- **Direct session.** On each socket the page sends `locate{where: ["direct"]}` immediately.
+  The host checks the direct WebRTC path it already uses. A DTLS record from a bound socket
+  to an address of one of its own bound sockets identifies a local peer. ICE checks can go to
+  unselected candidates, so they do not count. Neither a relay allocation nor a shared public
+  address establishes locality. No additional listener or address disclosure is needed.
+  The host reports `here{probe: "session:<id>"}` once. The server checks the current host and
+  the session's computer, and applies the result only to the attached, opted-in page.
+  The session remembers the result across signaling reconnects.
+- **Before a connection or on a relay.** The page also gathers WebRTC host names without ICE
+  servers and keeps their peer connection open. It adds the names to the direct marker in
+  a second locate. Numeric candidates stay private. An AI client instead sends `machine:`
+  followed by the SHA-256 of its system machine id (`MachineGuid` on Windows or
+  `IOPlatformUUID` on Mac). The id itself stays local.
+- **Name and machine probes.** The server asks the account's accessible online computers,
+  including those joining later, with an opaque probe id. The host matches its machine
+  locator or a browser name resolving to loopback or one of its interface addresses.
+  It queries mDNS only and remembers positive answers. Missing candidates, lost multicast
+  replies and relay-only paths can leave the page unmarked.
 - **What shows.** The server marks that computer as `here` only in the device list of the socket
-  that sent the locators; other pages of the account are not marked, and a new `locate` clears
-  any earlier mark. The page shows **This computer** next to the computer's name in the list and
+  that sent the locators; other pages of the account are not marked, and an empty `locate` clears
+  the mark. Adding names preserves a direct session match. The page shows **This computer** next to the computer's name in the list and
   on the computer's page. Opening its desktop first asks **This is the computer you are using** in the
   desktop's place, once while the desktop tool shows that computer; a desktop already shown is
   not interrupted when the mark arrives. The AI client's `computers` lists the computer with `this_computer: true`.

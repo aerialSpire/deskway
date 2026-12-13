@@ -388,6 +388,8 @@ sides of the pane area use the same padding and make room for the focus glow. A 
 pane dims its last screen and shows **Retry now**.
 
 A web link in a terminal on this device opens in this browser. Its menu offers opening here and copying the link.
+The computer mark can arrive while a menu is open. A pending choice then opens locally, and an outstanding
+reply cannot bring up the desktop.
 For other computers, a link meant for the terminal's computer opens there and shows its desktop after confirmation
 from the computer. A modified press, right click or held touch offers both destinations when available.
 

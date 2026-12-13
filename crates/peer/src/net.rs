@@ -145,6 +145,12 @@ impl<E: From<NetEvent> + Send + 'static> Net<E> {
         self.relays.iter().map(|(r, _)| r.queued()).sum()
     }
 
+    /// A DTLS record on the selected direct path, with both endpoints on this machine.
+    /// ICE also sends checks to candidates it never selects. Those must not count.
+    pub fn carries_local_dtls(&self, t: &Transmit) -> bool {
+        crate::here::local_dtls(t.contents.first().copied(), t.source, t.destination.ip(), self.sockets.iter().map(|b| b.addr))
+    }
+
     /// Sends what str0m wants sent, from the socket or relay it names.
     pub fn transmit(&self, t: &Transmit) {
         #[cfg(feature = "test-loopback")]

@@ -90,9 +90,10 @@ type conn struct {
 	terminals       []proto.TerminalStatus
 	// Browsers and AI clients: where they run (locate), the id computers answer it and auditreq
 	// by, and the computers that said they are where it runs (here.go, audit.go).
-	where []string
-	probe string
-	here  map[string]bool
+	direct bool // Accept local path reports from this page’s sessions.
+	where  []string
+	probe  string
+	here   map[string]bool
 }
 
 func (c *conn) send(m any) {

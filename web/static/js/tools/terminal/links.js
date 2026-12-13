@@ -26,8 +26,8 @@ export function terminalLinks({ root, source, showDesktop, note }) {
     const off = link.on('workspace', ({ event, value }) => {
       if (event !== Control.OPEN_TERMINAL_URL_RESULT || value.seq !== mine) return;
       stop();
-      if (value.ok) showDesktop(link.device.id);
-      else failed();
+      if (!value.ok) failed();
+      else if (!link.device.here) showDesktop(link.device.id);
     });
     const timer = setTimeout(() => { stop(); failed(); }, ANSWER_MS);
     function stop() { off(); clearTimeout(timer); }
@@ -39,7 +39,9 @@ export function terminalLinks({ root, source, showDesktop, note }) {
     const here = { label: t('terminal.openHere'), run: () => window.open(url.href, '_blank', 'noopener,noreferrer') };
     const link = row && source.link(row.computer);
     if (link?.device.here || !link?.channel?.caps?.has(CAPS.DESK) || row.wire === undefined) return [here, copy];
-    const there = { label: t('terminal.openOnComputer', { name: link.device.name }), run: () => openThere(link, row.wire, url) };
+    // The host can identify this page while the menu is open or a reply is in flight.
+    const there = { label: t('terminal.openOnComputer', { name: link.device.name }),
+      run: () => link.device.here ? here.run() : openThere(link, row.wire, url) };
     return linkPlace(url) === 'computer' ? [there, here, copy] : [here, there, copy];
   }
 

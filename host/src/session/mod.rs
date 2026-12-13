@@ -395,6 +395,7 @@ impl Answered {
 
 /// Everything the session loop keeps between events, besides str0m and the network paths.
 struct Session<R> {
+    reported_here: bool,
     id: String,
     /// The offer this session was started from; restarts must belong to it.
     offer: String,
@@ -607,7 +608,7 @@ fn start<R: Role>(p: Params, role: R, tx: &Sender<SessionEvent>) -> Result<(Sess
 
     let release = role.releaser();
     let peer = Peer { session: session.clone(), out: out.clone(), updates, established: false, machine: Machine::new(Instant::now()), control: None, release, started: Instant::now(), lost_at: None };
-    let mut s = Session { id: session, offer: sdp, answered: Answered { epoch: 0, text: String::new() }, out, sign, greeting, peer, role };
+    let mut s = Session { reported_here: false, id: session, offer: sdp, answered: Answered { epoch: 0, text: String::new() }, out, sign, greeting, peer, role };
     let offer = parse_offer(&s.offer, s.role.accepts_media()).context("parse offer")?;
     let answer = rtc.sdp_api().accept_offer(offer).context("accept offer")?.to_sdp_string();
     s.peer.log(format_args!("answering session {}", s.id));
@@ -641,7 +642,13 @@ fn drain<R: Role>(s: &mut Session<R>, rtc: &mut Rtc, net: &mut Net<SessionEvent>
     loop {
         match rtc.poll_output().context("poll rtc")? {
             Output::Timeout(deadline) => return Ok(Drained::Until { deadline, heard }),
-            Output::Transmit(t) => net.transmit(&t),
+            Output::Transmit(t) => {
+                if !s.reported_here && net.carries_local_dtls(&t) {
+                    let probe = format!("session:{}", s.id);
+                    s.reported_here = s.out.send(signal_text(&Wire::Here { probe })).is_ok();
+                }
+                net.transmit(&t);
+            }
             Output::Event(e) => {
                 heard = true;
                 if s.on_rtc(rtc, e) {
@@ -879,6 +886,7 @@ mod tests {
         };
         let _session = spawn(p, role);
         let mut pending = Some(pending);
+        let mut reported_here = false;
         let end = Instant::now() + within;
         while Instant::now() < end {
             for m in sent.try_iter() {
@@ -889,6 +897,11 @@ mod tests {
                             rtc.sdp_api().accept_answer(p, SdpAnswer::from_sdp_string(m["sdp"].as_str().unwrap()).unwrap()).unwrap();
                         }
                     }
+                    Some("here") => {
+                        assert_eq!(m["probe"], "session:s1");
+                        assert!(!reported_here, "one report for this session");
+                        reported_here = true;
+                    }
                     Some("bye") => return m["reason"].as_str().map(String::from),
                     _ => {}
                 }
@@ -898,7 +911,10 @@ mod tests {
                     Output::Timeout(t) => break t,
                     Output::Transmit(t) => net.transmit(&t),
                     Output::Event(event) => {
-                        if done(&mut rtc, event) { return None; }
+                        if done(&mut rtc, event) {
+                            assert!(reported_here, "the loopback session identified its peer");
+                            return None;
+                        }
                     }
                 }
             };

@@ -365,6 +365,7 @@ func (s *Server) fromClient(c *conn, m proto.Msg) {
 			return
 		}
 		s.sessions.Attach(c, m.Session, m.Device)
+		s.restoreHere(c, m.Session)
 	case proto.TypeOffer, proto.TypeRestart, proto.TypeCandidate, proto.TypeBye:
 		s.sessions.FromBrowser(c, m)
 	case proto.TypeICE:
