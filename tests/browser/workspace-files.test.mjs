@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { click, drag, wheel, keyboardOf, touchDrag } from '../browser-input.mjs';
-import { centre, tap } from '../e2e/harness.mjs';
+import { centre, LANGS, lit, tap, WEB_TEXTS } from '../e2e/harness.mjs';
 import { openFolder, workspaceModes, controlsOf, visible, capture, settle, clickSteady, paintedContrast, launch } from './harness.mjs';
 
 async function chooseZoom(page, size, phone = false) {
@@ -251,36 +251,37 @@ test('the last column opens a usable point menu at every file zoom', async t => 
   }
 });
 
-async function filesOwners(t, layer, check) {
+async function filesOwners(t, layer, check, languages = ['en']) {
   const { page, loadTerminalTool } = await launch(t);
-  for (const phone of [false, true]) {
+  for (const lang of languages) for (const phone of [false, true]) {
     await page.metrics(phone ? 390 : 1280, 844, phone, 1);
-    await loadTerminalTool('en', { portrait: phone });
+    await loadTerminalTool(lang, { portrait: phone });
     const root = await openFolder(page, layer, phone);
     await page.eval("import('/js/ui/focus.js').then(m => m.installFocusRule())");
-    await check({ page, root, phone, press: controlsOf(page, phone), keyboard: keyboardOf(page) });
+    await check({ page, root, phone, lang, press: controlsOf(page, phone), keyboard: keyboardOf(page) });
   }
 }
 
 for (const layer of [false, true]) {
   const owner = layer ? 'layer' : 'card';
   test('keyboard reaches all Files toolbar menus in the ' + owner, t =>
-    filesOwners(t, layer, async ({ page, root, phone, press, keyboard }) => {
+    filesOwners(t, layer, async ({ page, root, lang, phone, press, keyboard }) => {
       const { key } = keyboard;
-      for (const selector of ['[aria-label=Upload]', '.files-path .dropdown > button', '.files-zoom', '.files-menu > button']) {
+      const upload = `[aria-label="${WEB_TEXTS[lang]['files.upload']}"]`;
+      for (const selector of [upload, '.files-path .dropdown > button', '.files-zoom', '.files-menu > button']) {
         const trigger = root + ' .files-bar ' + selector;
         await press(trigger);
-        await page.eval(`window.openerButton = document.querySelector('${trigger}'); openerButton.focus()`);
+        await page.eval(`window.openerButton = document.querySelector(${lit(trigger)}); openerButton.focus()`);
         await page.until("openerButton.ariaExpanded === 'true'", trigger);
         await key('Tab');
         assert.ok(await page.eval("document.activeElement === openerButton.nextElementSibling.querySelector('.menu-item:enabled')"), trigger);
-        await capture(page, 'files-tab-' + owner + '-' + phone + '-' + selector.replace(/\W/g, ''));
+        await capture(page, 'files-tab-' + owner + '-' + lang + '-' + phone + '-' + selector.replace(/\W/g, ''));
         await key('Escape');
         assert.ok(await page.eval("document.activeElement === openerButton && openerButton.ariaExpanded === 'false'"), trigger);
         await key('Enter');
         assert.ok(await page.eval("openerButton.ariaExpanded === 'true'"), trigger);
         await key('Tab');
-        if (selector === '[aria-label=Upload]') {
+        if (selector === upload) {
           await page.eval(`window.picked = false;
             document.querySelector('${root} input[type=file]:not([webkitdirectory])').addEventListener('click', event => {
               event.preventDefault();
@@ -293,7 +294,7 @@ for (const layer of [false, true]) {
           assert.equal(await page.eval('openerButton.textContent'), '75%');
         } else await key('Escape');
       }
-    }));
+    }, LANGS));
 
   test('replacing a running search keeps the input in the Files ' + owner, t =>
     filesOwners(t, layer, async ({ page, root, phone, press, keyboard }) => {

@@ -332,8 +332,6 @@ export class FilesView {
   }
 
   searchInputChanged() {
-    this.cancelSearch();
-    this.clearSelection();
     const query = this.searchInput.value.trim();
     if (!query) {
       // This is still the same folder. Keep its directory handle for the next
@@ -341,6 +339,8 @@ export class FilesView {
       void this.loadFolder(this.path, { editing: true });
       return;
     }
+    this.cancelSearch();
+    this.clearSelection();
     const search = { dir: this.dir, query };
     this.generation++;
     this.search = search;

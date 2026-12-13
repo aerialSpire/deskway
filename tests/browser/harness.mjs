@@ -443,7 +443,8 @@ export async function workspaceModes(t, visit, { languages = ['en'], home = fals
 async function openFilesLayer(page, phone) {
   const more = phone ? '.terminal-portrait-row .dropdown > button' : '.pane.focused [data-pane-action=pane_more]';
   await pressSelector(page, more, phone ? tap : click);
-  const item = "[...document.querySelectorAll('.menu:popover-open .menu-item')].find(b => b.textContent.includes('View files'))";
+  const label = await page.eval("import('/js/core/i18n.js').then(({ t }) => t('terminal.viewFiles'))");
+  const item = `[...document.querySelectorAll('.menu:popover-open .menu-item')].find(b => b.textContent.includes(${lit(label)}))`;
   await page.eval(item + ".scrollIntoView({ block: 'nearest' })");
   await clickSteady(page, item, phone ? tap : click);
 }
