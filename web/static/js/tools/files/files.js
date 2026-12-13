@@ -24,7 +24,7 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
     // The view speaks as it is made, before its entry is complete.
     let files, entry;
     const transfers = fileTransferView(stack, { connected, update: () => files.update(), uploaded: (path) => files.uploaded(path),
-      reveal: (path, name) => { show(entry); void files.open(path, { reveal: { entry: { name: encodeName(name) } } }); },
+      reveal: (path, name) => { show(entry); void files.open(path, { reveal: { entry: encodeName(name) } }); },
       reopen: () => sync(entry), uploadManager: () => files.manager?.ready ? files.manager : undefined });
     files = new FilesView({ device: link.device, transfers, connected, hasCap: (cap) => link.channel?.caps?.has(cap),
       showDesktop: () => showDesktop(link.device.id),

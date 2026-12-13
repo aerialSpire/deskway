@@ -59,3 +59,29 @@ function moved(place, move) {
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const remember = (at, tool, computer, value) => ({ ...at, [tool]: { ...at[tool], [computer]: value } });
+
+// The page owns browser history. Here both Back sources ask for the same
+// destination after transient controls have had their turn. An omitted filter
+// keeps the live subset, null means all computers.
+export function workspaceTransition({ place, entry, portrait, shows, fromPage, mounting, atEntry }, event) {
+  const type = event?.type ?? 'restore';
+  const back = type === 'back';
+  if (back && (atEntry || !portrait || place.tool === 'terminal' || place.computer === null)) return { leave: true };
+  const move = back || type === 'layout' ? { type: 'all' } : event;
+  const next = move ? movePlace(place, move) : place;
+  const terminalList = portrait && next.tool === 'terminal' && event?.at === undefined;
+  const origin = fromPage && move ? { tool: next.tool, computer: next.computer,
+    view: next.tool !== 'terminal' ? 'tool' : move.at === undefined ? 'list' : 'terminal' } : undefined;
+  const list = next.tool === 'terminal' && (place.tool !== next.tool || place.computer !== next.computer);
+  const result = { place: next, entry: origin, move, list };
+  switch (type) {
+    case 'at': case 'computers': return { ...result, entry };
+    case 'layout': case 'tool': return { ...result, filter: null, list: true };
+    case 'restore': return { ...result, filter: terminalList ? next.computer : null };
+    case 'open':
+      if (terminalList) return { ...result, filter: next.computer, list: true };
+      if (mounting || place.tool !== next.tool || !shows(next.computer)) return { ...result, filter: null };
+      break;
+  }
+  return result;
+}

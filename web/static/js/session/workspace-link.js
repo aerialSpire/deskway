@@ -290,6 +290,22 @@ export class WorkspaceLink {
     }
   }
 
+  subscribeDetails({ methods, readings }) {
+    const update = received => {
+      if (this.connection) methods(this.connection.methodStatus(), this.connection.method.id, received);
+    };
+    const offMethod = this.on('method', () => update());
+    const offStats = this.on('stats', ({ sample, received }) => {
+      update(received);
+      readings({ ...sample, current: { ...sample.current, rtt: this.status.rtt },
+        reprobe: this.channel?.caps?.has(CAPS.REPROBE) && this.deskState === 'open' });
+    });
+    update();
+    return () => { offMethod(); offStats(); };
+  }
+
+  reprobe() { this.channel?.send({ t: Control.REPROBE }); }
+
   async useMethod(id) {
     if (await this.connection?.useMethod(id)) this.deps.rememberMethod?.(this.device.id, id);
   }
@@ -321,7 +337,7 @@ export class WorkspaceLink {
       if (terminal.running && terminal.inputQueued > terminal.inputAcknowledged) inputs.push({ id: terminal, progress: terminal.inputAcknowledged });
     }
     const action = this.stall.update({ now, desktop, inputs, received, estimate, unmet });
-    if (action === 'reprobe') this.channel.send({ t: Control.REPROBE });
+    if (action === 'reprobe') this.reprobe();
     // The working path carries on while another is looked for.
     if (action === 'restart') void connection.restart().catch(() => connection.end('failed'));
   }

@@ -4,6 +4,7 @@ import { shownError } from '../../ui/dialogs.js';
 import { validate } from '../../core/proto.js';
 import { copyText, h } from '../../core/dom.js';
 import { fmtSize, t } from '../../core/i18n.js';
+import { entryReference } from './selection.js';
 import { Progress } from '../../ui/progress.js';
 
 const terminalName = (number) => number == null ? t('terminal.label') : t('terminal.numbered', { id: number });
@@ -104,7 +105,7 @@ export class TerminalOffers {
         this.files().download(item.row.entry, item.dir.path, item.row.stamp, { signal });
       } else {
         if (action === 'preview' && !item.row?.preview) throw shownError('files.previewUnavailable');
-        await this.openFiles(item.dir.path, { reveal: action === 'reveal' ? item.row : undefined, signal });
+        await this.openFiles(item.dir.path, { reveal: action === 'reveal' && item.row ? entryReference(item.dir, item.row) : undefined, signal });
         if (!signal.aborted && action === 'preview' && this.visible()) this.files().previewResolved(item);
       }
     } catch (error) {

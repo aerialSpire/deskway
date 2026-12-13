@@ -1,8 +1,8 @@
-// source is one computer: rows (opaque id and display number), groups, epoch, locked. Its owner calls `refresh` when it changes.
+// source is one computer: rows (opaque id and display number), groups, epoch, locked, onChange.
 // open({ id, group, shown, size }) returns a terminal. size prepares the renderer and returns rows/cols.
 // On connect, size({ current }) waits for fonts and mounts only while the connection is current.
-// A terminal sends bytes, resizes, follows a person's choice, terminates, renames, reports seen,
-// retries or closes. Its on() handlers receive bound, attached, output(bytes, done), typing, taken,
+// A terminal sends bytes, resizes, takes a holder revision, terminates, renames, reports seen,
+// retries or closes. Its on() handlers receive bound, attached, output(bytes, done), taken,
 // ended, disconnected, failed(why) and sendUnavailable. control(request) returns a promise.
 // env restores and saves state, supplies fonts, clipboard and link actions (programCopy: what a program in a pane
 // copies itself), confirmation text,
@@ -29,7 +29,6 @@ import { terminalSidebar } from './sidebar.js';
 import { terminalTabs } from './tabs.js';
 import { paneTitle } from './title.js';
 import { paneZoom } from './zoom.js';
-import { typingQuestion } from './view.js';
 
 export function shellWorkspace({ source, env }) {
   const lifetime = new AbortController();
@@ -91,7 +90,7 @@ export function shellWorkspace({ source, env }) {
   const paneView = terminalPanes({
     source, env, root, sample: settings.sample, prefs: () => prefs, rowOf: status, describeTitle, cards, search,
     actions: {
-      open, select: selectPane, focused, close: closePane, retry,
+      open, select: selectPane, focused, close: closePane, take, retry,
       drag: drag.startPane, zoom: togglePaneZoom, isZoomed: (pane) => zoom.pane === pane.id,
       tabs: () => layout.tabs, tabOf: (pane) => paneTab(layout, pane.id), tabLabel: tabs.tabLabel, move: movePane,
       name: actionName, title: actionTitle, item: actionItem, run: (action, pane) => shortcutActions[action](pane),
@@ -110,7 +109,7 @@ export function shellWorkspace({ source, env }) {
   function closeWindow() { checkpoint(); env.chrome.close(); }
 
   function recordPaneOutput(pane, row) {
-    if (document.hidden || !pane.terminal.running || (pane.touch && !pane.touch.revealed) || !row) return false;
+    if (document.hidden || !pane.terminal.running || (pane.touch && !pane.touch.revealed) || !row || busy(row)) return false;
     if (!recordShownOutput(lastShown, row)) return false;
     shownOutputDirty = true;
     return true;
@@ -122,23 +121,35 @@ export function shellWorkspace({ source, env }) {
     save();
   }
 
+  function take(pane) {
+    const row = status(pane.id);
+    if (!busy(row)) return;
+    const terminal = pane.terminal;
+    if (!terminal.bound) { pane.takeOnBind = true; return; }
+    ask(...env.text.take(row), () => {
+      if (!pane.closed && row.holder_rev === status(pane.id)?.holder_rev) terminal.take(row.holder_rev);
+    });
+  }
+
   function closePane(pane) {
     if (!pane) return;
     if (env.releaseOnClose) {
       change({ type: 'replace-pane', id: pane.id, replacement: null });
       return;
     }
-    if (pane.errorNotice || pane.terminal.held) {
+    if (pane.errorNotice) {
       if (status(pane.id) || created.delete(pane.id)) dismissed.add(pane.id);
       layout = reduceLayout(layout, { type: 'replace-pane', id: pane.id, replacement: null });
       reconcile();
       save();
       return;
     }
-    if (!pane.terminal.attached) return;
+    if (!pane?.terminal.attached || busy(status(pane.id))) return;
     const attachment = pane.terminal.attachment;
+    const revision = status(pane.id)?.holder_rev;
     confirmClose(env.text.closePane(pane), () => {
-      if (pane.terminal.attachment === attachment && pane.terminal.attached) pane.terminal.terminate();
+      if (pane.terminal.attachment === attachment && !busy(status(pane.id))
+          && status(pane.id)?.holder_rev === revision) pane.terminal.terminate();
     }, true);
   }
 
@@ -164,10 +175,12 @@ export function shellWorkspace({ source, env }) {
     const held = ids.map((id) => {
       const terminal = panes.get(id)?.terminal;
       return { id, terminal, attachment: terminal?.attachment };
-    }).filter(({ terminal }) => terminal?.attached);
-    const occupied = ids.filter((id) => !panes.get(id)?.terminal.attached).map(status).filter(busy);
+    }).filter(({ id, terminal }) => terminal?.attached && !busy(status(id)));
+    const occupied = ids.map(status).filter(busy);
+    const revision = ids.map((id) => status(id)?.holder_rev);
     confirmClose(env.text.closeTab(held.length, occupied), () => {
-      if (layout.tabs.find(({ id }) => id === tab.id)?.tree !== tab.tree) return;
+      if (layout.tabs.find(({ id }) => id === tab.id)?.tree !== tab.tree
+          || ids.some((id, i) => status(id)?.holder_rev !== revision[i])) return;
       for (const { id, terminal, attachment } of held) {
         if (panes.get(id)?.terminal === terminal && terminal.attachment === attachment && terminal.terminate()) closing.add(id);
       }
@@ -179,11 +192,6 @@ export function shellWorkspace({ source, env }) {
   }
 
   const paneEvents = {
-    typing(pane, holder, useHere) {
-      if (focused() === pane) ask(...typingQuestion(holder), () => {
-        if (!pane.closed && focused() === pane) useHere();
-      });
-    },
     bound(pane, id) {
       if (pane.id === id) {
         if (pane.errorNotice && busy(status(id))) pane.retryButton.disabled = false;
@@ -258,13 +266,13 @@ export function shellWorkspace({ source, env }) {
 
   // One terminal opens at a time. A pane waiting for its computer's password does not count.
   const opening = () => pending && !pending.blocked;
-  function open({ direction, pane = focused(), group, dir, computer } = {}) {
+  function open({ direction, pane = focused(), group, computer } = {}) {
     if (!source.rows || opening()) return;
     function start(computer) {
       if (!source.rows || opening() || (direction && pane?.closed)) return;
       if (direction && zoom.pane !== undefined) { zoom.clear(); render(); }
       const tab = pane ? paneTab(layout, pane.id) : selected();
-      const target = { tab: tab?.id, focus: pane?.id ?? tab?.focus, direction, group, dir, computer };
+      const target = { tab: tab?.id, focus: pane?.id ?? tab?.focus, direction, group, computer };
       if (!env.paneTree) { pending = paneView.create(null, target, paneEvents); return; }
       const id = nextProvisionalId();
       pending = paneView.create(id, target, paneEvents);
@@ -276,7 +284,7 @@ export function shellWorkspace({ source, env }) {
     else start();
   }
 
-  function selectGroupTerminal(row) {
+  function selectGroupTerminal(row, { takeIfHeld = true } = {}) {
     env.beforeSelectTerminal?.();
     dismissed.delete(row.id);
     closeDropdown();
@@ -284,16 +292,17 @@ export function shellWorkspace({ source, env }) {
     const tab = paneTab(layout, row.id);
     if (tab) {
       layout = reduceLayout(layout, { type: 'select', id: tab.id });
-      change({ type: 'focus', id: row.id }, { chosen: row.id });
-    } else change({ type: 'open', id: row.id }, { chosen: row.id });
-    focused()?.term?.focus();
+      change({ type: 'focus', id: row.id });
+    } else change({ type: 'open', id: row.id });
+    const pane = panes.get(row.id);
+    if (busy(row) && takeIfHeld) take(pane);
+    else pane?.term?.focus();
   }
 
-  function select(id, { chosen = true } = {}) {
+  function select(id) {
     closeDropdown();
     search.close();
-    if (layout.selected !== id) change({ type: 'select', id }, { chosen: chosen ? layout.tabs.find((tab) => tab.id === id)?.focus : undefined });
-    else if (chosen) focused()?.terminal.choose();
+    if (layout.selected !== id) change({ type: 'select', id });
     focused()?.term?.focus();
   }
 
@@ -312,11 +321,11 @@ export function shellWorkspace({ source, env }) {
   function showFocus() {
     const pane = focused();
     env.focusChanged?.({ row: status(pane?.id), pane });
-    if (search.term && (search.term !== pane?.term || pane.terminal.held)) search.close();
+    if (search.term && (search.term !== pane?.term || busy(status(pane.id)))) search.close();
     for (const item of panes.values()) item.el.classList.toggle('focused', item === pane);
   }
 
-  function render({ revealTab = true, chosen } = {}) {
+  function render({ revealTab = true } = {}) {
     const tab = selected();
     const { tree, zoomChange } = deck.begin(tab);
     const shown = env.paneTree ? env.paneTree(tree, tab?.focus) : tree;
@@ -335,7 +344,6 @@ export function shellWorkspace({ source, env }) {
       if (!panes.has(id) && (!env.paneTree || visible.has(id))) panes.set(id, paneView.create(id, undefined, paneEvents));
       const pane = panes.get(id), row = status(id);
       if (!pane) continue;
-      if (id === chosen) pane.terminal.choose();
       if (visible.has(id)) recordPaneOutput(pane, row);
       if (paneView.update(pane, row, visible.has(id)) && id === tab?.focus) untaken = pane;
     }
@@ -432,7 +440,6 @@ export function shellWorkspace({ source, env }) {
       return;
     }
     reconcile();
-    paneView.prunePictures(live);
     if (first && !layout.tabs.length) open();
     first = false;
   }
@@ -484,7 +491,7 @@ export function shellWorkspace({ source, env }) {
     zoom.toggle(pane.id);
     render();
     if (layout !== previous) save();
-    if (pane.screen.inert) pane.holderCard.button.focus();
+    if (pane.screen.inert) pane.button.focus();
     else pane.term?.focus();
   }
 
@@ -494,8 +501,7 @@ export function shellWorkspace({ source, env }) {
     const pane = deck.neighbor(tab, direction);
     if (pane) {
       selectPane(pane);
-      pane.terminal.choose();
-      if (pane.screen.inert) pane.holderCard.button.focus();
+      if (pane.screen.inert) pane.button.focus();
       else pane.term?.focus();
     }
   }
@@ -557,6 +563,7 @@ export function shellWorkspace({ source, env }) {
   }, { capture: true, signal });
 
   $('add').onclick = () => open();
+  source.onChange(sourceChanged);
   const size = new ResizeObserver(() => { for (const pane of panes.values()) paneView.fit(pane); });
   size.observe($('panes'));
   window.addEventListener('blur', checkpoint, { signal });
@@ -566,13 +573,10 @@ export function shellWorkspace({ source, env }) {
   }, { signal });
   return {
     close: closeWindow, checkpoint, selectTerminal: selectGroupTerminal,
-    // A new terminal on `computer`, in `group` or starting in the folder `dir`.
-    startTerminal: (computer, { group, dir } = {}) => open({ computer, group, dir }),
+    startTerminal: (computer, { group } = {}) => open({ computer, group }),
     release: (pane) => { if (pending && !panes.has(pending.id)) disconnect(pending); closePane(pane); },
-    park: disconnect,
-    picture: (id) => paneView.picture(id, panes.get(id)),
     openPanes: () => layout.tabs.flatMap(({ tree }) => leaves(tree)).map((id) => panes.get(id)).filter(Boolean),
-    ask, setSize, render,
+    ask, setSize, showSettings: settings.show, render,
     refresh: sourceChanged,
     destroy() {
       checkpoint();

@@ -16,8 +16,7 @@ export function terminalUrl(value) {
   return null;
 }
 
-// A line as written, across its wrapped rows, with where each character stands on the screen.
-export function logicalLine(term, y) {
+function logicalLine(term, y) {
   const buffer = term.buffer.active;
   let first = y - 1;
   // Include a wrapped logical line through the approved URL bound.
@@ -56,10 +55,10 @@ function links(term, y, activate, hoverHandlers) {
 
 export function installTerminalLinks(term, activate) {
   const previous = term.options.linkHandler;
-  let hovered = null;
+  let hovered = false;
   const hoverHandlers = {
-    hover: (_event, value) => { hovered = terminalUrl(value); },
-    leave: () => { hovered = null; },
+    hover: (_event, value) => { hovered = terminalUrl(value) !== null; },
+    leave: () => { hovered = false; },
   };
   const handler = {
     ...hoverHandlers,
@@ -71,9 +70,7 @@ export function installTerminalLinks(term, activate) {
   term.options.linkHandler = handler;
   const provider = term.registerLinkProvider({ provideLinks: (line, done) => done(links(term, line, activate, hoverHandlers)) });
   return {
-    get hasHoveredLink() { return !!hovered; },
-    // The link under the pointer, for a menu of what to do with it.
-    get hoveredLink() { return hovered; },
+    get hasHoveredLink() { return hovered; },
     dispose() {
       provider.dispose();
       if (term.options.linkHandler === handler) term.options.linkHandler = previous;
@@ -82,9 +79,8 @@ export function installTerminalLinks(term, activate) {
 }
 
 export class TerminalInteraction {
-  // `linkChoices(url)`: where a web link can open, the usual place first ([{ label, run }]).
-  constructor({ el, screen, term, font, setFont, openSelection, canUsePaths, usePath, linkChoices }) {
-    Object.assign(this, { el, term, font, setFont, openSelection, canUsePaths, usePath, linkChoices });
+  constructor({ el, screen, term, font, setFont, openSelection, canUsePaths, usePath, canOpenUrl, openUrl }) {
+    Object.assign(this, { el, term, font, setFont, openSelection, canUsePaths, usePath, canOpenUrl, openUrl });
     this.points = new Map();
     this.listeners = new AbortController();
     this.bottom = h('button', {
@@ -281,18 +277,19 @@ export class TerminalInteraction {
     this.openSelection();
   }
 
-  // A tap opens a web link in its usual place; holding it shows the places and Copy.
   link(event, url, value) {
     if (Date.now() < (this.noLinkUntil ?? 0) || this.drag?.active || this.pinch) return;
     event.preventDefault();
     this.closeMenu();
-    const choices = this.linkChoices?.(url) ?? [];
-    if (event.type !== 'pointerdown' && choices.length) {
-      choices[0].run();
-      return;
-    }
-    const item = (label, run) => h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: () => { this.closeMenu(); run(); } }, label);
-    this.showMenu(event, url.href, [...choices.map(({ label, run }) => item(label, run)), item(t('terminal.copyLink'), () => copyText(value))]);
+    const open = this.canOpenUrl() ? h('button', {
+      type: 'button', class: 'menu-item', role: 'menuitem',
+      onclick: () => { this.closeMenu(); this.openUrl(url); },
+    }, t('terminal.openLink')) : null;
+    const copy = h('button', {
+      type: 'button', class: 'menu-item', role: 'menuitem',
+      onclick: () => { this.closeMenu(); copyText(value); },
+    }, t('terminal.copyLink'));
+    this.showMenu(event, url.href, [open, copy]);
   }
 
   openPathMenu(event, selection) {

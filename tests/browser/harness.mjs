@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { after } from 'node:test';
 import { centre, click, clickSteady, controlsOf, pressSelector, drag, heldPress, hover, keyboardOf, tap, waitFor } from '../browser-input.mjs';
 export { clickSteady, controlsOf, pressSelector } from '../browser-input.mjs';
-import { lit, Page, spawnHeadlessChrome } from '../e2e/harness.mjs';
+import { LANGS, lit, Page, spawnHeadlessChrome } from '../e2e/harness.mjs';
 import { serveFixtures } from './fixtures.mjs';
 
 const chrome = process.env.CHROME || {
@@ -86,10 +86,10 @@ export async function emulateTitleBar(page, { overlay, mac = false }) {
 }
 
 export async function insets(page, { x = 0, right, height }) {
-  await page.eval('const root = document.documentElement; ' +
+  await page.eval('{ const root = document.documentElement; ' +
     'root.style.setProperty("--overlay-x", ' + lit(x + 'px') + '); ' +
     'root.style.setProperty("--overlay-height", ' + lit(height + 'px') + '); ' +
-    'root.style.setProperty("--overlay-width", "calc(100vw - " + ' + lit((x + right) + 'px') + ' + ")");');
+    'root.style.setProperty("--overlay-width", "calc(100vw - " + ' + lit((x + right) + 'px') + ' + ")"); }');
 }
 
 export async function paintedContrast(page, selectors) {
@@ -450,9 +450,9 @@ export function componentInput(page, finger) {
 }
 
 // Mount each case in a fresh document. The caption needs room for the window buttons.
-export async function workspaceModes(t, visit, { languages = ['en'], home = false } = {}) {
+export async function workspaceModes(t, visit, { languages = ['en'], home = false, owners = [null] } = {}) {
   const { page, loadControllerWindows, loadTerminalTool } = await launch(t);
-  for (const lang of languages) for (const phone of [false, true]) for (const overlay of [false, true]) for (const theme of ['light', 'dark']) {
+  for (const lang of languages) for (const phone of [false, true]) for (const overlay of [false, true]) for (const theme of ['light', 'dark']) for (const owner of owners) {
     const clear = await emulateTitleBar(page, { overlay });
     await page.send('Emulation.setEmulatedMedia', { features: [
       { name: 'prefers-color-scheme', value: theme }, { name: 'prefers-reduced-motion', value: 'reduce' },
@@ -465,10 +465,20 @@ export async function workspaceModes(t, visit, { languages = ['en'], home = fals
     if (overlay) await insets(page, { right: 138, height: 40 });
     await settle(page);
     const mode = [lang, phone ? 'portrait' : 'landscape', overlay ? 'caption' : 'page', theme].join('-');
-    await visit({ page, lang, phone, mode, press: controlsOf(page, phone) });
+    const label = owner ? mode + '-' + owner : mode;
+    try {
+      await visit({ page, lang, phone, mode: label, owner, layer: owner === 'layer', press: controlsOf(page, phone) });
+    } catch (error) {
+      error.message = label + ' ' + await page.eval("innerWidth + 'x' + innerHeight").catch(() => '') +
+        ' caption reservation ' + (overlay ? 138 : 0) + ' ' + error.message;
+      throw error;
+    }
     await clear();
   }
 }
+
+export const fileOwners = ['card', 'layer'];
+export const fileModes = (t, visit) => workspaceModes(t, visit, { languages: LANGS, owners: fileOwners });
 
 async function openFilesLayer(page, phone) {
   const more = phone ? '.terminal-portrait-row .dropdown > button' : '.pane.focused [data-pane-action=pane_more]';

@@ -54,6 +54,14 @@ pub(crate) fn latency_bars(ms: u64) -> u8 {
     4 - wire::LATENCY_BARS_MS.iter().filter(|&&bound| ms >= bound).count() as u8
 }
 
+/// Only the local Shell needs the revision for a confirmed takeover.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct PanelTerminal {
+    #[serde(flatten)]
+    pub row: wire::types::TerminalPresentation,
+    pub holder_rev: u64,
+}
+
 /// What the panel shows, wherever the host runs.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(default)]
@@ -93,7 +101,7 @@ pub struct Status {
     pub prevent_sleep: bool,
     /// Available only to the panel of the terminal workspace user.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub terminals: Option<Vec<wire::types::TerminalPresentation>>,
+    pub terminals: Option<Vec<PanelTerminal>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub terminal_groups: Option<Vec<wire::types::TerminalGroup>>,
     #[serde(skip_serializing_if = "Option::is_none")]

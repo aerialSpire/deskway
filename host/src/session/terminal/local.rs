@@ -241,6 +241,12 @@ pub(crate) fn connect(lease: Lease) -> io::Result<Connection> {
                             continue;
                         }
                     }
+                    (Some(bound), Some(PaneRequest::TakePane { id, holder_rev, rows, cols }))
+                        if bound == id && rows > 0 && cols > 0 => {
+                        if terminal.stream.is_none() {
+                            terminal.open(rows, cols, Selection::Id { id, mode: super::OpenMode::Confirmed(holder_rev) }, None);
+                        }
+                    }
                     (Some(bound), Some(PaneRequest::Rename { name })) => lease.rename(bound, &name),
                     (Some(bound), Some(PaneRequest::Focus)) => lease.seen(bound),
                     (Some(bound), None) => {
@@ -358,7 +364,14 @@ mod tests {
         send(serde_json::json!({"t": "open", "id": id, "take": true, "rows": 24, "cols": 80}));
         assert_eq!(receive(), serde_json::json!({"t": "error", "why": "typing", "holder": "Browser"}));
         assert!(attachment.key.revoked().is_none());
-        send(serde_json::json!({"t": "open", "id": id, "take": true, "force": true, "rows": 24, "cols": 80}));
+        let rev = local.status(user).unwrap().1[0].holder_rev;
+        let confirm = |holder_rev: u64| send(serde_json::json!({
+            "t": "take-pane", "id": id, "holder_rev": holder_rev, "rows": 24, "cols": 80
+        }));
+        confirm(rev + 1);
+        assert_eq!(receive()["why"], "open");
+        assert!(attachment.key.revoked().is_none());
+        confirm(rev);
         let opened = receive();
         assert_eq!(opened["t"], "opened");
         assert_eq!(opened["id"], id);

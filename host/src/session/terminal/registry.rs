@@ -410,11 +410,11 @@ impl LocalTerminals {
         })
     }
 
-    pub fn status(&self, user: u64) -> Result<(String, Vec<TerminalPresentation>, Vec<TerminalGroup>), Reason> {
+    pub fn status(&self, user: u64) -> Result<(String, Vec<crate::signal::PanelTerminal>, Vec<TerminalGroup>), Reason> {
         let state = self.0.state.lock().unwrap();
         if let Some(reason) = self.0.refusal(&state, user) { return Err(reason); }
         let rows = state.ordered_terminals().map(|(id, kept)| {
-            kept.present(kept.status(id), None, &state.groups)
+            crate::signal::PanelTerminal { row: kept.present(kept.status(id), None, &state.groups), holder_rev: kept.holder_rev }
         }).collect();
         Ok((self.0.epoch.clone(), rows, state.group_definitions(true)))
     }
@@ -1028,7 +1028,7 @@ pub(super) enum Selection {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum OpenMode { Return, Choose, Force, Earlier(u64) }
+pub(super) enum OpenMode { Return, Choose, Force, Earlier(u64), #[cfg(desktop_host)] Confirmed(u64) }
 
 #[derive(Debug)]
 pub(super) enum AttachError {
@@ -1166,6 +1166,13 @@ impl State {
         let target = match selection {
             Selection::Id { id, mode } => {
                 let Some(kept) = self.terminals.get(&id) else { return Ok(None) };
+                #[cfg(desktop_host)]
+                let mode = match mode {
+                    OpenMode::Confirmed(rev) if pane.is_some() && kept.pane.as_ref().map(|p| p.id) == pane
+                        && kept.holder_rev == rev => OpenMode::Force,
+                    OpenMode::Confirmed(_) => return Ok(None),
+                    other => other,
+                };
                 if let Place::Attached { holder: current, last_input, .. } = &kept.place {
                     if !matches!(mode, OpenMode::Choose | OpenMode::Force) || current == holder { return Ok(None); }
                     if mode == OpenMode::Choose && last_input.is_some_and(|at| now - at < Duration::from_secs(10)) {
@@ -1758,7 +1765,8 @@ mod tests {
         assert_eq!(snapshot.groups[0].directory.as_deref().map(Path::new), Some(directory.as_path()));
         let workspace_id = Workspace::new(directory.clone()).id;
         let local = registry.local_handle();
-        let (_, rows, _) = local.status(local.user().unwrap()).unwrap();
+        let (_, terminals, _) = local.status(local.user().unwrap()).unwrap();
+        let rows: Vec<_> = terminals.into_iter().map(|t| t.row).collect();
         assert_eq!(rows[0].group, id);
         assert_eq!(rows[0].workspace_group, workspace_id);
         let unassign = TerminalGroupOp::Unassign { terminal: first };
@@ -1790,7 +1798,7 @@ mod tests {
         let expect = |group: &str, ids: &[u64]| {
             assert_eq!(lease.presentation(None).unwrap().terminals.into_iter()
                 .filter_map(|row| (row.group == group).then_some(row.status.id)).collect::<Vec<_>>(), ids);
-            assert_eq!(local.status(user).unwrap().1.into_iter().filter_map(|row|
+            assert_eq!(local.status(user).unwrap().1.into_iter().map(|t| t.row).filter_map(|row|
                 (row.group == group).then_some(row.status.id)).collect::<Vec<_>>(), ids);
         };
         let first = start(Selection::New);
@@ -1849,7 +1857,7 @@ mod tests {
             assert!(row.last_output.is_none());
             assert!(snapshot.groups.iter().any(|group| group.id == workspace.id));
             assert_eq!(snapshot.terminals.iter().filter_map(|row| (row.group == group).then_some(row.status.id)).collect::<Vec<_>>(), ids);
-            let rows = local.status(user).unwrap().1;
+            let rows: Vec<_> = local.status(user).unwrap().1.into_iter().map(|t| t.row).collect();
             let local_row = &rows.iter().find(|row| row.status.id == first.terminal).unwrap();
             assert_eq!(local_row.workspace_group, row.workspace_group);
             assert_eq!(local_row.cwd, row.cwd);
@@ -1985,7 +1993,7 @@ mod tests {
         pane.rename(key.terminal, "Build");
         other.rename(key.terminal, "Other pane");
         let browser = desk.presentation(None).unwrap().terminals.remove(0);
-        assert_eq!(local.status(user).unwrap().1[0], TerminalPresentation {
+        assert_eq!(local.status(user).unwrap().1[0].row, TerminalPresentation {
             closable: None, ..browser.clone()
         });
         let json = serde_json::to_value(&browser).unwrap();
@@ -2312,7 +2320,7 @@ mod tests {
             let id = first.key.terminal;
             assert_eq!(registry.status().iter().filter(|t| t.attached).count(), 2);
             assert_eq!(registry.status().iter().find(|t| t.id == id).unwrap().here, from_here.then_some(true));
-            assert!(local.status(user).unwrap().1.iter().all(|t| t.status.cred.is_none()));
+            assert!(local.status(user).unwrap().1.iter().all(|t| t.row.status.cred.is_none()));
 
             if exiting {
                 let process = processes.try_recv().unwrap();

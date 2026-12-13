@@ -4,6 +4,7 @@
 import { windowControlsOverlay } from '../../core/env.js';
 import { navigate, render, state } from './state.js';
 import { followCaptionFocus, layoutFace } from '../../ui/window-title.js';
+import { pageScroller } from './page-scroll.js';
 import { appBar } from './app-bar.js';
 import { appLayout } from './layout.js';
 import { setLivePanel } from '../../ui/computer-status.js';
@@ -63,7 +64,7 @@ export function stickTitle() {
   const heading = [...document.querySelectorAll('#app .heading')].find((el) => el.getClientRects().length);
   if (!heading) return;
   const page = heading.closest('.page');
-  const scroller = page ? (page.scrollHeight > page.clientHeight && getComputedStyle(page).overflowY !== 'visible' ? page : document.scrollingElement)
+  const scroller = page ? pageScroller(page)
     : [...heading.parentElement.querySelectorAll('.view-set, .terminal-portrait-scroll, .drives-table')].find((el) => el.getClientRects().length);
   const room = page ? parseFloat(getComputedStyle(heading).marginTop) : 0;
   // Stuck once past the room above the title, back only at the very top: between the two it stays as it is, so the

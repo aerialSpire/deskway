@@ -1,6 +1,7 @@
 // The two AI permissions of one computer: in the workspace's AI tool, and with what AI does there on the computer's
 // own page (aiCard).
 import { h } from '../core/dom.js';
+import { computerRows } from '../ui/computer-row.js';
 import { syncChildren } from '../ui/dom-update.js';
 import { t } from '../core/i18n.js';
 import { signedOut } from '../core/net.js';
@@ -12,13 +13,15 @@ import { settingRow } from '../ui/controls.js';
 import { addAiClientRow } from './ai-client.js';
 
 // Stopped at the computer: said beside its name, so the card keeps its size.
-export const stoppedTag = (d) => d.ai?.state === 'stopped' && aiSupported(d) ? h('span', { class: 'tag warn' }, t('devices.aiStopped')) : null;
+const stoppedTag = (d) => d.ai?.state === 'stopped' && aiSupported(d) ? h('span', { class: 'tag warn' }, t('devices.aiStopped')) : null;
 const permissions = (d) => aiSupported(d) ? aiSettings(d) : note(t('devices.aiOld'));
 
-export function aiControl(d, heading) {
-  return h('section', { class: 'ai-control', 'aria-label': d.name, 'data-computer': d.id },
-    heading,
-    h('div', { class: 'list' }, permissions(d)));
+export function aiControls(parent) {
+  const render = computerRows(parent, d => [h('div', { class: 'list' }, permissions(d))],
+    { className: 'ai-control', level: 4, tag: stoppedTag });
+  return (devices, before, after) => render(devices.map(computer => ({
+    computer, fields: [computer.name, aiSupported(computer), computer.ai?.state, computer.ai?.admin],
+  })), before, after);
 }
 
 // AI on a computer's page: who works there now, the permissions, the way to connect a client, and the record of what

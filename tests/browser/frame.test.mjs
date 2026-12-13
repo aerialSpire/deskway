@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { swipe, wheel, touchDrag } from '../browser-input.mjs';
-import { centre, tap } from '../e2e/harness.mjs';
+import { centre, LANGS, tap } from '../e2e/harness.mjs';
 import { workspaceModes, capture, controlsOf, settle, emulateTitleBar, insets, launch, present } from './harness.mjs';
 
 const lit = JSON.stringify;
@@ -38,6 +38,34 @@ test('Back from a portrait desktop returns to the computer that opened it', { ti
     }
     await clear();
   }
+});
+
+test('both ways Back keep a portrait list subset until the tool changes', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(390, 844, true, 1);
+  await loadTerminalTool('en', { portrait: true });
+  const press = controlsOf(page, true);
+  await page.eval(`import('/js/frames/app/state.js').then(({ state, setDevices }) =>
+    setDevices(state.devices.map(d => d.id === 'first' ? { ...d, displays: [{ id: '1', w: 800, h: 600 }] } : d)))`);
+  await workspace(page, { type: 'tool', tool: 'desktop' });
+  const trigger = '.workspace-heading .computer-filter';
+  await press(trigger);
+  await press('.menu:popover-open .menu-choice [role=menuitemcheckbox]');
+  await press(trigger);
+  const subset = "document.querySelectorAll('.screen-wall > section').length === 1 && document.querySelector('.screen-wall [data-computer=first]')";
+  for (const back of ['bar', 'history']) {
+    await page.until('!!(' + subset + ')', 'filtered desktop');
+    await press('.screen-wall .card-open');
+    const leaf = '.terminal-tool[data-tool=desktop][data-leaf] .workspace-portrait-bar .title-back';
+    await page.until(present(leaf), 'filtered leaf');
+    if (back === 'bar') await press(leaf);
+    else await page.eval('history.back()');
+    await page.until(present(trigger + '[data-filtered]'), back + ' retains filter');
+    assert.ok(await page.eval('!!(' + subset + ')'), back);
+  }
+  await workspace(page, { type: 'tool', tool: 'files' });
+  await page.until("document.querySelectorAll('.drives > section').length > 1", 'new tool shows the whole inventory');
+  assert.equal(await page.eval(present(trigger + '[data-filtered]')), false);
 });
 
 test('phone drags keep the bar and title in sight', { timeout: 120000 }, async (t) => {
@@ -175,9 +203,7 @@ test('the frame stands where its baseline says in the four modes', { timeout: 12
     const portrait = mode.startsWith('portrait');
     assert.ok(seen[mode][portrait ? '.app-bar-capsule' : '.tool-switch'], mode);
     assert.equal(seen[mode][portrait ? '.tool-switch' : '.app-bar-capsule'], null, mode);
-    if (!portrait || !overlay) {
-      for (const part of ['language', 'theme', 'settings']) assert.ok(seen[mode]['.app-bar-' + part], mode + ' ' + part);
-    }
+    for (const part of ['language', 'theme', 'settings']) assert.ok(seen[mode]['.app-bar-' + part], mode + ' ' + part);
     for (const theme of ['light', 'dark']) {
       await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
       await settle(page);
@@ -380,7 +406,7 @@ test('a page scrolled to where its title sticks stays still', { timeout: 90000 }
 });
 
 // A sticky title translates over the list. Compare the original content position at the same scroll offset.
-test('page headings leave the same gap before content at rest and while stuck', { timeout: 300000 }, t =>
+for (const lang of LANGS) test('page headings leave the same gap before content at rest and while stuck in ' + lang, { timeout: 300000 }, t =>
   workspaceModes(t, async ({ page, mode, phone }) => {
     for (const name of ['list', 'detail', 'account', 'devices', 'members', 'relays', 'ai-client', 'settings',
       ...(phone ? ['terminal', 'desktop', 'files', 'ai'] : [])]) {
@@ -413,6 +439,15 @@ test('page headings leave the same gap before content at rest and while stuck', 
           await page.until("titleTest.heading.hasAttribute('data-stuck')", name + ' sticks');
           await settle(page);
         }
+        if (tool || name === 'detail') {
+          const centres = await page.eval(`(() => {
+            const mid = el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+            const heading = titleTest.heading;
+            return [...heading.querySelectorAll('.heading-end button')].filter(el => el.offsetWidth)
+              .map(el => mid(el) - mid(heading.querySelector('.title-text')));
+          })()`);
+          assert.ok(centres.length && centres.every(d => Math.abs(d) <= .5), mode + name + stuck + ' centres ' + centres);
+        }
         const gaps = await page.eval('titleTest.measure()');
         assert.ok(gaps.every(gap => Math.abs(gap - 12) <= .5), mode + name + stuck + JSON.stringify(gaps));
         if (!stuck || name === 'detail') await capture(page, ['title', name, stuck, mode].join('-'));
@@ -421,4 +456,97 @@ test('page headings leave the same gap before content at rest and while stuck', 
       await settle(page);
     }
     await page.eval("history.replaceState(null, '', '/')");
-  }, { home: true }));
+  }, { home: true, languages: [lang] }));
+
+test('direct controls fit beside native buttons at narrow caption widths', { timeout: 180000 }, t =>
+  workspaceModes(t, async ({ page, phone, mode }) => {
+    if (!phone || !mode.includes('caption')) return;
+    for (const right of [120, 138, 156, 157, 192, 193]) {
+      await page.metrics(390, 844, true, 1);
+      await insets(page, { right, height: 40 });
+      await settle(page);
+      const boxes = await page.eval(`['brand','capsule','language','theme','settings','account'].map(part => {
+        const { left, right, width } = document.querySelector('.app-bar-' + part).getBoundingClientRect();
+        return [left, right, width];
+      })`);
+      const shown = boxes.filter(box => box[2]);
+      assert.equal(shown.length, right <= 156 ? 6 : right <= 192 ? 5 : 4, mode + right + JSON.stringify(boxes));
+      assert.ok(shown.every(([x, end], i) => x >= (shown[i-1]?.[1] ?? 0) && end <= 390 - right), mode + right + JSON.stringify(boxes));
+      if (right === 138) await capture(page, 'narrow-' + mode);
+    }
+  }, { home: true, languages: LANGS }));
+
+test('inventory refresh retains scroll and row focus, new navigation starts at the top', { timeout: 180000 }, t =>
+  workspaceModes(t, async ({ page, mode, press }) => {
+    await page.eval(`(async () => {
+      const { state } = await import('/js/frames/app/state.js');
+      const { renderDevices } = await import('/js/pages/devices.js');
+      const fetch = window.fetch;
+      const rows = Array.from({ length: 22 }, (_, id) => ({ id, label: 'Device ' + id, last_seen: 1 }));
+      window.fetch = (url, options) => url === '/api/devices' ? Promise.resolve(Response.json(rows)) : fetch(url, options);
+      state.view = 'devices';
+      await renderDevices();
+      window.refreshInventory = () => { rows[0].label = 'Updated'; return renderDevices(); };
+      window.pageTop = () => document.documentElement.dataset.window === 'caption' ? document.querySelector('#app > .page') : document.scrollingElement;
+    })()`);
+    await page.until(present('[data-page-focus="controller-8"]'), 'device loaded');
+    await page.eval(`pageTop().scrollTop = 380; document.querySelector('[data-page-focus="controller-8"]').focus({ preventScroll: true })`);
+    await settle(page);
+    await page.eval('refreshInventory()');
+    await settle(page);
+    assert.deepEqual(await page.eval('[pageTop().scrollTop, document.activeElement.dataset.pageFocus]'), [380, 'controller-8'], mode);
+    await capture(page, 'devices-refresh-' + mode);
+    await press('.app-bar-brand');
+    await page.until(present('[data-page=list]'), 'home');
+    assert.equal(await page.eval('pageTop().scrollTop'), 0, mode);
+  }, { home: true, languages: LANGS }));
+
+test('device removal handles refusal, rejection, signed out and success for both destinations', { timeout: 240000 }, t =>
+  workspaceModes(t, async ({ page, mode, press }) => {
+    await page.eval(`(async () => {
+      const { state } = await import('/js/frames/app/state.js');
+      const { renderDevices } = await import('/js/pages/devices.js');
+      const { t } = await import('/js/core/i18n.js');
+      const { setClientLogin, onUnauthorized } = await import('/js/core/net.js');
+      setClientLogin('fixture');
+      onUnauthorized(() => { window.loggedOut = true; });
+      window.notRemoved = t('devices.notRemoved');
+      const fetch = window.fetch;
+      window.calls = [];
+      window.fetch = async (path, options) => {
+        if (path === '/api/devices') {
+          calls.push('inventory');
+          return Response.json([false, true].map((current, id) => ({ current, id, label: 'Browser ' + id, last_seen: 1 })));
+        }
+        if (options?.method !== 'DELETE') return fetch(path, options);
+        calls.push(path);
+        if (window.outcome === 'rejected') throw new TypeError('fixture offline');
+        return new Response(null, { status: { success: 204, refused: 503, expired: 401 }[window.outcome] });
+      };
+      state.view = 'devices';
+      await renderDevices();
+    })()`);
+    for (const id of [0, 1]) for (const outcome of ['refused', 'rejected', 'expired', 'success']) {
+      const label = [mode, id, outcome].join('-');
+      const button = '[data-page-focus="controller-' + id + '"]';
+      await page.until(present(button), label);
+      await page.eval(`window.outcome = '${outcome}'; window.loggedOut = false; calls.length = 0`);
+      await press(button);
+      await press('.menu:popover-open .danger');
+      await press('.dialog-actions .primary');
+      if (id && outcome === 'success') {
+        await page.until(present('[data-page=list]'), label + ' reload');
+        continue;
+      }
+      await page.until('window.calls?.length', label + ' request');
+      if (outcome === 'expired') await page.until('window.loggedOut', label + ' unauthorized');
+      else if (outcome === 'success') await page.until("calls.includes('inventory')", label + ' refreshed');
+      else {
+        await page.until("document.querySelector('.dialog h2')?.textContent === notRemoved", label + ' failure');
+        if (id) await capture(page, 'signout-' + label);
+        await press('.dialog-actions button');
+      }
+      assert.deepEqual(await page.eval('calls'), ['/api/browsers/' + id, ...(outcome === 'success' ? ['inventory'] : [])], label);
+      assert.ok(await page.eval("!document.querySelector('.dialog') && !!document.querySelector('[data-page=devices]')"), label);
+    }
+  }, { home: true, languages: LANGS }));

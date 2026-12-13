@@ -91,6 +91,7 @@ wire_enum! {
 #[serde(tag = "t", rename_all = "kebab-case")]
 pub enum PaneRequest {
     Bind { id: Option<u64>, rows: u16, cols: u16, group: Option<String> },
+    TakePane { id: u64, holder_rev: u64, rows: u16, cols: u16 },
     Rename { name: String },
     Focus,
 }

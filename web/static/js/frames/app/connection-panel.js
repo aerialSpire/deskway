@@ -3,12 +3,11 @@
 // the computer is reached, its methods and its readings, and closes on a press elsewhere, Esc, its close button, or
 // when the connection ends.
 import { h } from '../../core/dom.js';
-import { CAPS, Control } from '../../core/proto.js';
 import { liveLink } from '../../ui/computer-status.js';
 import { onEscape } from '../../ui/menu.js';
 import { placeTip, watchAnchor } from '../../ui/tip.js';
 import { pageComputers } from '../../session/computers.js';
-import { ConnectionDetails } from '../../tools/desktop/connection-details.js';
+import { ConnectionDetails } from '../../ui/connection-details.js';
 
 let shown;
 
@@ -23,14 +22,14 @@ function close(focus) {
   if (focus && anchor.isConnected) anchor.focus({ preventScroll: true });
 }
 
-export function showConnection(computer, anchor) {
+export function showConnection(computer, anchor, fallback) {
   const again = shown?.anchor === anchor;
   close();
   if (again) return;
   const link = pageComputers?.link(computer);
   if (!link || !liveLink(link.status)) return;
   const details = new ConnectionDetails(() => close(true), { useMethod: (id) => link.useMethod(id),
-    reprobe: () => link.channel?.send({ t: Control.REPROBE }) });
+    reprobe: () => link.reprobe() });
   const panel = h('div', { class: 'connection-panel', popover: 'manual', role: 'dialog', 'aria-labelledby': 'connection-details-title' }, details.el);
   // Under the signal; a signal in a bar opens it under the whole bar, which it never covers.
   const bar = anchor.closest('.app-bar, .workspace-portrait-bar, .terminal-portrait-title, .layer-bar, .page-bar');
@@ -45,40 +44,39 @@ export function showConnection(computer, anchor) {
       height: (view?.height ?? innerHeight) - Math.max(0, top - (view?.offsetTop ?? 0)) };
   };
   const place = () => placeTip(under, panel, area(), 'below');
-  const methods = (received) => link.connection && details.updateMethods(link.connection.methodStatus(), link.connection.method.id, received);
   const outside = (event) => { if (!panel.contains(event.target) && !anchor.contains(event.target)) close(); };
-  const choice = anchor.closest('.menu-choice')?.querySelector('.menu-item');
-  const trigger = anchor.closest('.dropdown')?.querySelector(':scope > button');
   const lost = () => {
     const active = document.activeElement;
     const restore = active === document.body || anchor.contains(active) || panel.contains(active);
     close();
-    if (restore) (choice?.getClientRects().length ? choice : trigger)?.focus({ preventScroll: true });
+    if (restore) fallback?.()?.focus({ preventScroll: true });
   };
   const off = [
     watchAnchor(anchor, lost),
     onEscape(panel, () => close(true)),
-    link.on('method', () => methods()),
-    link.on('stats', ({ sample, received }) => {
-      methods(received);
-      details.update({ ...sample, current: { ...sample.current, rtt: link.status.rtt },
-        reprobe: link.channel?.caps?.has(CAPS.REPROBE) && link.deskState === 'open' });
-    }),
+    link.subscribeDetails({ methods: (...args) => details.updateMethods(...args), readings: sample => details.update(sample) }),
     pageComputers.onChange(() => { if (!liveLink(link.status)) lost(); }),
   ];
   document.addEventListener('pointerdown', outside, true);
+  window.addEventListener('scroll', place, true);
   window.addEventListener('resize', place);
+  window.visualViewport?.addEventListener('scroll', place);
+  window.visualViewport?.addEventListener('resize', place);
   const resize = new ResizeObserver(place);
   resize.observe(panel);
+  resize.observe(anchor);
+  if (bar) resize.observe(bar);
   shown = { panel, anchor, stop: () => {
     for (const stop of off) stop();
     document.removeEventListener('pointerdown', outside, true);
+    window.removeEventListener('scroll', place, true);
     window.removeEventListener('resize', place);
+    window.visualViewport?.removeEventListener('scroll', place);
+    window.visualViewport?.removeEventListener('resize', place);
     resize.disconnect();
   } };
   document.body.append(panel);
   panel.showPopover();
-  methods();
   place();
   anchor.setAttribute?.('aria-expanded', 'true');
 }

@@ -1,6 +1,6 @@
 import { h, svg } from '../core/dom.js';
 import { agoText, t } from '../core/i18n.js';
-import { ICONS, spinner } from './controls.js';
+import { computerIcon, ICONS, spinner } from './controls.js';
 import { busy, workspaceStatus } from '../session/workspace-state.js';
 import { offerMessage } from '../models/offer-message.js';
 import { setAttr, setText, syncChildren } from './dom-update.js';
@@ -33,14 +33,19 @@ export function statusDot(status, active) {
 }
 
 // A list keeps one line for a signal or the words that stand in its place.
-export function rowState(computer, { compact = true } = {}) {
+export function computerModel(computer, { equivalentLock = false } = {}) {
+  const state = equivalentLock && computer.status.state === 'locked' ? null : rowState(computer);
+  return { device: computer, name: computer.name, icon: computerIcon(computer), state };
+}
+
+export function rowState(computer, { compact = true, fallback } = {}) {
   const { status } = computer;
   const text = status.state === 'ready' ? signalDescription(status) : computerState(status, computer);
   const key = [status.state, text, status.bars, status.stale, status.kept].join(' ');
   const brief = status.state === 'blocked' && !['old', 'auth'].includes(status.reason)
     ? t(status.reason === 'permissions' ? 'status.permissions' : 'status.blocked')
     : offline(status) ? t('status.offline') : text;
-  const node = previous => latency(status, computer.id, previous, compact) ?? h('span', { class: 'computer-state',
+  const node = previous => latency(status, computer.id, previous, compact, fallback) ?? h('span', { class: 'computer-state',
     'data-tip': brief !== text ? text : null }, busy(status) ? statusSpinner(text) : null, h('span', {}, brief));
   return { text, key, off: offline(status), warn: warning(status), node };
 }
@@ -83,21 +88,21 @@ export const liveLink = (status) => status?.state === 'ready' && !status.stale;
 let livePanel;
 export const setLivePanel = (open) => { livePanel = open; };
 
-export function pressSignal(status, computer, anchor) {
-  if (liveLink(status) && livePanel && computer) livePanel(computer, anchor);
+export function pressSignal(status, computer, anchor, fallback) {
+  if (liveLink(status) && livePanel && computer) livePanel(computer, anchor, fallback);
   else pressTip(anchor, signalDescription(status));
 }
 
 // A computer's signal, one control wherever it shows (cards, status lines, sidebars, lists, pickers): its bars, the link
 // mark when kept connected, its round trip. A press says how the computer is reached by itself, whatever is shown
 // beside it: live, the live connection panel; otherwise the round trip last known, in a tip.
-export function latency(status, computer, previous, compact = false) {
+export function latency(status, computer, previous, compact = false, fallback) {
   if (status.state !== 'ready' || (!status.stale && status.rtt === undefined && !status.kept)) return null;
   const said = signalDescription(status);
   const press = (event) => {
     event.preventDefault();
     event.stopPropagation();
-    pressSignal(status, computer, el);
+    pressSignal(status, computer, el, fallback);
   };
   const el = previous?.matches('.lat') ? previous : h('span', { class: 'lat', role: 'button', tabindex: '0', 'data-keyboard-focus': true });
   setAttr(el, 'data-signal', signalTone(status));

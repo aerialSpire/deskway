@@ -6,12 +6,12 @@
 // drop(dropped) takes files dragged onto it (session/folder-upload.js reads them).
 import { h, svg } from '../../core/dom.js';
 import { t } from '../../core/i18n.js';
-import { computerIcon, iconButton, ICONS } from '../../ui/controls.js';
+import { iconButton, ICONS } from '../../ui/controls.js';
 import { keyedViews, setAttr, setText, syncChildren } from '../../ui/dom-update.js';
 import { rowMenu } from '../../ui/terminal/shell/sidebar.js';
 import { iconOf, terminalAppIcon, terminalNumber, terminalTitle } from '../../ui/terminal/shell/card.js';
 import { computerRow } from '../../ui/computer-row.js';
-import { rowState } from '../../ui/computer-status.js';
+import { computerModel } from '../../ui/computer-status.js';
 import { findTargets } from './find.js';
 import { carriesFiles, dropped } from '../../session/folder-upload.js';
 import { computerFilterRow } from './list-filter.js';
@@ -67,7 +67,7 @@ export function workspaceSidebar({ source, filter, scope, tool, pressComputer, c
 
   function describe(computer) {
     const slot = tool();
-    return { computer: computer.id, name: computer.name, icon: computerIcon(computer), state: rowState(computer),
+    return { computer: computer.id, ...computerModel(computer),
       current: scope() === computer.id && !slot.items(computer).some(({ current }) => current),
       press: () => pressComputer(computer.id), action: computer.status.state === 'offline' ? null : slot.action?.(computer),
       menu: (item, heading) => computerMenu(computer.id, item, heading) };
@@ -167,8 +167,7 @@ function sidebarSearch({ source, filter, pressComputer, selectTerminal, openFold
         folders: recentFolders().filter(folder => filter.shows(folder.computer)) });
       const icons = appIcons(found.terminals.map(({ id }) => id));
       const sections = [
-        ['computers', 'nav.computers', found.computers.map((computer) => ({ id: `c ${computer.id}`, name: computer.name, icon: computerIcon(computer),
-          state: rowState(computer), press: chosen(() => pressComputer(computer.id)) }))],
+        ['computers', 'nav.computers', found.computers.map((computer) => ({ id: `c ${computer.id}`, ...computerModel(computer), press: chosen(() => pressComputer(computer.id)) }))],
         ['terminals', 'terminal.label', found.terminals.map((row) => {
           const icon = icons.get(row.id);
           const { program, tone } = iconOf(row, lastShown(row.id));

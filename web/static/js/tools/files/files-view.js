@@ -1,3 +1,4 @@
+import { entryId, entryReference, FileSelection } from './selection.js';
 import { fileErrorText } from '../../models/file-error.js';
 // A paged directory in the data-only session.
 import { copyToClipboard } from '../../ui/clipboard.js';
@@ -45,7 +46,7 @@ export class FilesView {
   // terminal in a folder.
   constructor({ device, transfers, connected, hasCap, onControls = () => {}, onPath = () => {}, showDesktop, terminals }) {
     Object.assign(this, { device, transfers, connected, hasCap, onControls, onPath, showDesktop, terminals });
-    this.selected = new Map();
+    this.entries = new FileSelection();
     this.history = [];
     this.back = toolButton({ icon: ICONS.titleBack, label: 'nav.back', class: 'files-back', disabled: true,
       onclick: () => {
@@ -80,9 +81,7 @@ export class FilesView {
       this.listed && !this.roots && item(t('files.mkdir'), () => this.enqueue(() => this.nameDialog(this.path))),
       this.dir && this.terminals && item(t('files.terminalHere'), () => this.withPath(this.dir, null, this.terminals.openIn)),
       this.manager?.ready && item(t('files.showHidden'), () => {
-        this.hidden = !this.hidden;
-        store.set(HIDDEN_KEY, this.hidden ? '1' : '0');
-        this.open(this.path);
+        this.open(this.path, { hidden: !this.hidden });
       }, { checked: this.hidden }),
       this.manager?.ready && heading(t('files.sort'), (item) => SORT_FIELDS.flatMap((by) => SORT_DIRECTIONS.map((direction) =>
         item(`${t(`files.sort.${by}`)} ${direction === 'asc' ? '↑' : '↓'}`, () => this.sortBy({ by, direction }),
@@ -139,7 +138,7 @@ export class FilesView {
       this.searchInput.ariaLabel = t('files.search');
       this.searchBar.querySelector('button').textContent = t('common.close');
       if (!this.searchBar.hidden) this.searchPlaceholder();
-      if (this.search?.status) this.notice.textContent = this.search.status();
+      if (this.searchStatus) this.notice.textContent = this.searchStatus();
       this.empty.querySelector('p').textContent = t('files.empty');
       this.columns.draw();
       if (!this.el.isConnected) applyTexts(this.el);
@@ -250,10 +249,7 @@ export class FilesView {
   }
 
   sortBy(sort) {
-    this.sort = sort;
-    store.set(SORT_KEY, `${sort.by}:${sort.direction}`);
-    this.columns.draw();
-    this.open(this.path);
+    this.open(this.path, { sort });
   }
 
   columnsOf({ os }) {
@@ -349,18 +345,17 @@ export class FilesView {
 
   searchInputChanged() {
     const query = this.searchInput.value.trim();
+    this.cancelSearch();
     if (!query) {
-      // This is still the same folder. Keep its directory handle for the next
-      // keystroke, even if the first page has not returned by then.
       void this.loadFolder(this.path, { editing: true });
       return;
     }
-    this.cancelSearch();
-    this.clearSelection();
-    const search = { dir: this.dir, query };
+    const search = this.search = { dir: this.dir, query, hidden: this.hidden };
     this.generation++;
-    this.search = search;
-    search.timer = setTimeout(() => this.runSearch(search), 250);
+    search.timer = setTimeout(() => {
+      this.beginListing();
+      void this.runSearch(search);
+    }, 250);
   }
 
   cancelSearch() {
@@ -368,21 +363,19 @@ export class FilesView {
     this.search = null;
     if (!search) return;
     clearTimeout(search.timer);
+    this.finishListing();
     search.task?.finish(() => t('files.transfer.cancelled'));
-    if (search.job !== undefined) void this.manager.request('job_cancel', { job: search.job }).catch(() => {});
+    if (search.job !== undefined) void this.manager?.request('job_cancel', { job: search.job }).catch(() => {});
   }
 
-  async runSearch(search) {
+  async runSearch(search, previous) {
     const manager = this.manager;
+    const hits = [];
+    let committed = false;
     search.task = this.transfers.operation(() => t('files.search'), () => this.open(this.path), loadingText);
     try {
-      this.cursor = undefined;
-      this.rows.replaceChildren();
-      this.footer.hidden = true;
-      this.preview.reset();
-      this.loading.start();
       ({ job: search.job } = await manager.request('job_start', { op: {
-        kind: 'search', dir: search.dir, query: search.query, hidden: this.hidden,
+        kind: 'search', dir: search.dir, query: search.query, hidden: search.hidden,
       } }, 'job_started'));
       if (this.search !== search) {
         void manager.request('job_cancel', { job: search.job }).catch(() => {});
@@ -391,14 +384,27 @@ export class FilesView {
       for (;;) {
         const update = await manager.request('job_next', { job: search.job }, 'job_update');
         if (this.search !== search) return;
-        for (const { dir, row } of update.hits || []) this.rows.append(this.row(row.entry, row, dir, true));
+        if (update.state === 'failed' || update.state === 'cancelled') {
+          throw shownError(update.why ? 'files.error.' + update.why : 'files.error.io');
+        }
+        if (update.state === 'queued') continue;
+        hits.push(...(update.hits ?? []));
+        // Back replays the search through the old extent before exposing any selection.
+        if (!committed && previous && hits.length < previous.count && update.state === 'running') continue;
+        if (!committed) this.commit(search.dir, { previous, query: search.query });
+        for (const { dir, row } of hits) this.rows.append(this.row(row.entry, row, dir, true));
+        this.count += hits.length;
+        hits.length = 0;
+
         const { counts, stop } = update;
         const status = () => {
           const progress = t('files.searchCount', { found: numberText(counts.items), checked: numberText(counts.checked) });
           return stop ? `${progress} · ${t(`files.searchStop.${stop}`)}` : progress;
         };
-        search.status = status;
+        this.searchStatus = status;
         this.showNotice(status());
+        if (!committed) this.restoreSelection(previous);
+        committed = true;
         if (update.state !== 'running') {
           search.task.finish(status);
           break;
@@ -406,14 +412,17 @@ export class FilesView {
         search.task.update(status);
       }
       search.job = undefined;
+      this.search = null;
     } catch (error) {
-      search.status = () => fileErrorText(error);
-      search.task.finish(search.status, 'bad');
-      if (this.search === search) this.showNotice(search.status());
+      if (this.search !== search) return;
+      this.search = null;
+      search.task.finish(() => fileErrorText(error), 'bad');
+      this.listingError(error);
     }
   }
 
   detach({ reconnecting = false } = {}) {
+    this.generation++;
     this.cancelSearch();
     this.clearSelection();
     this.editor.close();
@@ -493,12 +502,10 @@ export class FilesView {
       this.menu.close();
     }
     if (entering) {
-      this.sort = savedSort(this.sort);
-      const hidden = store.get(HIDDEN_KEY);
-      if (hidden !== null) this.hidden = hidden === '1';
-      this.columns.draw();
+      const sort = savedSort(this.sort);
+      const hidden = store.get(HIDDEN_KEY) === '1';
       // A pending folder request takes precedence over the saved location on entry.
-      if (this.started && this.ready && (this.wanted || !this.pendingFolderOpen)) this.open(this.takeWanted() ?? this.savedFolder() ?? this.path, { restore: true });
+      if (this.started && this.ready && (this.wanted || !this.pendingFolderOpen)) this.open(this.takeWanted() ?? this.savedFolder() ?? this.path, { restore: true, sort, hidden });
     }
     this.update();
   }
@@ -539,21 +546,8 @@ export class FilesView {
 
   open(path, options) {
     this.cancelSearch();
-    const request = this.enqueue(async () => {
-      if (options?.signal?.aborted) return;
-      const from = this.listed && !options?.restore && {
-        path: this.path, top: this.list.scrollTop, count: this.rows.childElementCount,
-        names: new Set(this.selectedRows().map(row => row.entry.name)),
-      };
-      await this.loadFolder(path, options);
-      if (!this.listed) return;
-      const previous = options?.previous;
-      if (previous) {
-        this.history.pop();
-        while (this.cursor && this.rows.childElementCount < previous.count) await this.load(this.cursor);
-        this.replaceSelection(this.entries().filter(box => previous.names.has(box.managed.entry.name)));
-        this.list.scrollTop = previous.top;
-      } else if (from && JSON.stringify(from.path) !== JSON.stringify(this.path)) this.history.push(from);
+    const request = this.enqueue(() => {
+      if (!options?.signal?.aborted) return this.loadFolder(path, options);
     });
     this.pendingFolderOpen = request;
     return request.finally(() => {
@@ -561,85 +555,152 @@ export class FilesView {
     });
   }
 
-  async loadFolder(path, { keepContent = false, restore = false, reveal, editing = false } = {}) {
-    this.revealEntry = reveal;
-    this.started = true;
-    this.generation++;
-    this.path = path;
-    this.listed = false;
-    if (!editing) {
-      this.dir = undefined;
-      this.searchBar.hidden = true;
-      this.searchInput.value = '';
+  beginListing() {
+    if (!this.loading.waiting) this.savedTop = this.list.scrollTop;
+    this.loading.start();
+    this.footer.hidden = true;
+    this.entryMenu?.close();
+  }
+
+  finishListing(after) {
+    this.footer.hidden = !this.listed || !!this.query;
+    this.loading.end(after);
+  }
+
+  listingError(error) {
+    this.searchInput.value = this.query ?? '';
+    this.searchStatus = null;
+    this.showNotice(fileErrorText(error));
+    this.finishListing(() => { this.list.scrollTop = this.savedTop; });
+  }
+
+  // Only a successful listing changes the path, controls, selection and history.
+  commit(dir, { previous, query, sort, hidden, keepContent, restore, editing, roots } = {}) {
+    const path = dir?.path ?? [];
+    if (previous) this.history.pop();
+    else if (this.listed && !restore && JSON.stringify(path) !== JSON.stringify(this.path)) {
+      this.history.push({ path: this.path, query: this.query, sort: this.sort, hidden: this.hidden,
+        top: this.savedTop, count: this.count, ...this.entries.snapshot() });
     }
-    this.cancelSearch();
-    this.clearSelection();
+    this.sort = previous?.sort ?? sort ?? this.sort;
+    this.hidden = previous?.hidden ?? hidden ?? this.hidden;
+    if (sort) store.set(SORT_KEY, this.sort.by + ':' + this.sort.direction);
+    if (hidden !== undefined) store.set(HIDDEN_KEY, this.hidden ? '1' : '0');
+    this.columns.draw();
+    this.revealed = null;
+    this.dir = dir;
+    this.path = path;
+    this.roots = !!roots;
+    this.listed = true;
+    this.query = query;
+    this.searchStatus = null;
+    this.searchBar.hidden = !query && !editing;
+    if (!editing) this.searchInput.value = query ?? '';
+    if (query) this.searchPlaceholder();
+    this.entries = new FileSelection();
+    this.count = 0;
+    this.renderSelection();
     if (keepContent) this.preview.resetThumbnails();
     else {
       this.editor.close();
       this.preview.reset();
     }
-    this.footer.hidden = true;
-    this.upload.disabled = true;
     this.cursor = undefined;
-    this.entryMenu?.close();
-    this.list.scrollTop = 0;
     this.rows.replaceChildren();
+    store.set(this.dirKey, JSON.stringify(path));
+    rememberFolder(this.device.id, path);
     this.drawPath();
     this.update();
-    this.loading.start();
-    await this.load(undefined, restore);
+  }
+
+  restoreSelection(previous) {
+    if (previous) {
+      this.entries.replace(previous.selected, previous.anchor);
+      this.renderSelection();
+    }
+    this.finishListing(() => {
+      this.list.scrollTop = previous?.top ?? 0;
+      this.revealed?.scrollIntoView({ block: 'nearest' });
+      this.revealed = null;
+    });
+  }
+
+  async loadFolder(path, options = {}) {
+    this.started = true;
+    this.cancelSearch();
+    this.beginListing();
+    const generation = ++this.generation;
+    const { previous, restore, signal, reveal } = options;
+    const { sort = this.sort, hidden = this.hidden } = previous ?? options;
+    const current = () => generation === this.generation && !signal?.aborted;
+    try {
+      const result = await this.page({ path, sort, hidden });
+      if (!current()) return;
+      if (previous?.query) {
+        if (!result.dir) throw shownError('files.error.stale');
+        this.search = { dir: result.dir, query: previous.query, hidden };
+        return this.runSearch(this.search, previous);
+      }
+      // Locate an offered file in the fresh listing, including later pages.
+      const matches = row => row.entry.name === reveal.entry;
+      let target = reveal ? result.rows.find(matches) : undefined;
+      while (result.cursor && (result.rows.length < previous?.count || (reveal && !target))) {
+        const more = await this.page({ path, sort, hidden, cursor: result.cursor });
+        if (!current()) return;
+        if (reveal) target ??= more.rows.find(matches);
+        result.rows.push(...more.rows);
+        result.cursor = more.cursor;
+      }
+      this.commit(result.dir, { ...options, roots: result.roots });
+      this.appendPage(result, target, reveal);
+      this.restoreSelection(previous);
+    } catch (error) {
+      if (!current()) return;
+      if (restore && path?.length && ['not_found', 'invalid_path', 'not_regular'].includes(error.why)) return this.loadFolder([]);
+      this.listingError(error);
+    } finally {
+      if (generation === this.generation && signal?.aborted) this.finishListing();
+    }
+  }
+
+  page(fields) {
+    if (!this.manager?.ready) throw shownError('files.disconnected');
+    return this.manager.request('list', { ...fields, folders_only: false }, 'listing');
   }
 
   next() {
-    if (this.ready && !this.queue && !this.search && this.cursor && !this.el.hidden) return this.enqueue(() => this.load(this.cursor), true);
+    if (!this.ready || this.queue || this.search || !this.cursor || this.el.hidden) return;
+    return this.enqueue(async () => {
+      const generation = this.generation;
+      try {
+        const result = await this.page({ path: this.path, cursor: this.cursor, sort: this.sort, hidden: this.hidden });
+        if (generation === this.generation) this.appendPage(result);
+      } catch (error) {
+        if (generation !== this.generation) return;
+        this.cursor = undefined;
+        if (error.why === 'stale') return this.loadFolder(this.path);
+        this.showNotice(fileErrorText(error));
+      }
+    }, true);
   }
 
-  async load(cursor, restore = false) {
-    const generation = this.generation;
-    try {
-      // A reconnect drops the manager until the new one opens.
-      if (!this.manager?.ready) throw shownError('files.disconnected');
-      const result = await this.manager.request('list', { path: this.path, cursor, sort: this.sort, hidden: this.hidden, folders_only: false }, 'listing');
-      if (generation !== this.generation) return;
-      if (!cursor) {
-        this.path = result.dir?.path || [];
-        store.set(this.dirKey, JSON.stringify(this.path));
-        rememberFolder(this.device.id, this.path);
-        this.dir = result.dir;
-        this.listed = true;
-        this.roots = result.roots === true;
-        this.drawPath();
-      }
-      this.cursor = result.cursor;
-      const revealed = this.revealEntry;
-      const sameEntry = (row) => row.entry.name === revealed?.entry.name;
-      const rows = cursor && revealed ? result.rows.filter((row) => !sameEntry(row)) : result.rows;
-      // A row it was given is shown even when the page does not have it; a name alone only picks it out.
-      if (!cursor && revealed?.stamp && !rows.some(sameEntry)) rows.unshift(revealed);
-      const rendered = rows.map((row) => this.row(row.entry, row, result.dir));
-      this.rows.append(...rendered);
-      if (!cursor && revealed) {
-        const target = rendered[rows.findIndex(sameEntry)];
-        target?.querySelector('.files-check')?.click();
-        target?.scrollIntoView({ block: 'nearest' });
-      }
-      const { volume, count } = result;
-      this.drawFooter = () => this.footer.replaceChildren(h('span', { class: 'space' }, this.space(volume)),
-        t('files.items', { n: numberText(count) }));
-      this.drawFooter();
-      this.footer.hidden = false;
-      this.showNotice('', { empty: !this.cursor && !this.rows.childElementCount });
-    } catch (error) {
-      if (generation !== this.generation) return;
-      this.cursor = undefined;
-      if (cursor && error.why === 'stale') { await this.loadFolder(this.path); return; }
-      if (restore && this.path?.length && ['not_found', 'invalid_path', 'not_regular'].includes(error.why)) {
-        await this.loadFolder([]);
-        return;
-      }
-      this.showNotice(fileErrorText(error));
+  appendPage(result, target, reveal) {
+    this.cursor = result.cursor;
+    const rendered = result.rows.map(row => this.row(row.entry, row, result.dir));
+    this.rows.append(...rendered);
+    this.count += rendered.length;
+    if (target) {
+      // A name alone can locate an upload, but cannot establish a selection.
+      this.revealed = rendered[result.rows.indexOf(target)];
+      const id = entryId(reveal);
+      this.entries.replace([id], id);
+      this.renderSelection();
     }
+    const { volume, count } = result;
+    this.drawFooter = () => this.footer.replaceChildren(h('span', { class: 'space' }, this.space(volume)),
+      t('files.items', { n: numberText(count) }));
+    this.drawFooter();
+    this.showNotice('', { empty: !this.cursor && !this.count });
   }
 
   row(entry, managed, dir, search = false) {
@@ -647,7 +708,7 @@ export class FilesView {
     const actions = this.roots && !search ? ['open'] : entryActions(entry);
     const path = dir?.path || this.path;
     const preview = managed?.preview && this.workspace;
-    if (managed && dir) managed.ref = { dir, entry: entry.name, stamp: managed.stamp };
+    if (managed) managed.ref = entryReference(dir, managed);
     const open = () => this.open([...path, entry.name]);
     const button = toolButton({ icon: ICONS.more, class: 'entry-menu' });
     const menu = dropdown(Symbol(), button, (item) => {
@@ -684,7 +745,7 @@ export class FilesView {
     const drive = this.roots && !search;
     const checkbox = managed && h('input', { class: 'files-check', type: 'checkbox',
       disabled: !managed.ref, onclick: event => this.toggle(checkbox, event.shiftKey) });
-    if (checkbox) checkbox.managed = managed;
+    if (checkbox && !checkbox.disabled) this.entries.add(managed, checkbox);
     const modified = cell('modified'), created = cell('created'), type = cell('type');
     const size = cell('size', '', { numeric: true }), attributes = cell('attributes'), meta = h('div', { class: 'files-meta' });
     const row = h('div', { class: managed ? 'list-row dense files-row sel' : 'list-row dense files-row', role: 'listitem', 'data-cells': '' },
@@ -708,57 +769,38 @@ export class FilesView {
     return row;
   }
 
-  selectedRows() { return [...this.selected.values()]; }
-
-  entries() { return [...this.rows.querySelectorAll('.files-check:enabled')]; }
-
-  select(box, checked) {
-    box.checked = checked;
-    box.closest('.files-row')?.classList.toggle('selected', checked);
-    if (checked) this.selected.set(box, box.managed);
-    else this.selected.delete(box);
-  }
-
-  replaceSelection(boxes) {
-    for (const box of this.selected.keys()) this.select(box, false);
-    for (const box of boxes) this.select(box, true);
-    this.renderSelection();
-  }
+  selectedRows() { return this.entries.rows; }
 
   toggle(box, range) {
     if (!box || box.disabled) return;
-    if (range && this.anchor && this.rows.contains(this.anchor)) {
-      const boxes = this.entries(), a = boxes.indexOf(this.anchor), b = boxes.indexOf(box);
-      this.replaceSelection(boxes.slice(Math.min(a, b), Math.max(a, b) + 1));
-    } else {
-      this.anchor = box;
-      this.select(box, !this.selected.has(box));
-      this.renderSelection();
-    }
+    this.entries.toggle(box.entryId, range);
+    this.renderSelection();
   }
 
   selectionKey(event) {
     if (event.target.closest('.menu, textarea, input:not(.files-check), [contenteditable]')) return;
     const { key, target } = event;
-    if ((event.ctrlKey || event.metaKey) && key.toLowerCase() === 'a') this.replaceSelection(this.entries());
-    else if (key === 'Escape' && this.selected.size) this.clearSelection();
+    const entries = this.entries;
+    if ((event.ctrlKey || event.metaKey) && key.toLowerCase() === 'a') entries.replace(entries.ids);
+    else if (key === 'Escape' && entries.selected.size) entries.replace([]);
     else if (event.shiftKey && ['ArrowUp', 'ArrowDown'].includes(key)) {
       const box = target.closest('.files-row')?.querySelector('.files-check:enabled');
       if (!box) return;
-      const boxes = this.entries();
-      const next = boxes[boxes.indexOf(box) + (key === 'ArrowDown' ? 1 : -1)];
+      const ids = entries.ids;
+      const next = ids[ids.indexOf(box.entryId) + (key === 'ArrowDown' ? 1 : -1)];
       if (!next) return;
-      this.anchor ??= box;
-      this.toggle(next, true);
-      next.closest('.files-row').querySelector('.entry-open').focus();
+      entries.anchor ??= box.entryId;
+      entries.toggle(next, true);
+      entries.shown.get(next).box.closest('.files-row').querySelector('.entry-open').focus();
     } else return;
+    this.renderSelection();
     event.preventDefault();
     event.stopPropagation();
   }
 
   clearSelection() {
-    this.anchor = null;
-    this.replaceSelection([]);
+    this.entries.replace([]);
+    this.renderSelection();
   }
 
   transferable(rows) {
@@ -799,7 +841,7 @@ export class FilesView {
   }
 
   previewResolved({ dir, row }) {
-    row.ref = { dir, entry: row.entry.name, stamp: row.stamp };
+    row.ref = entryReference(dir, row);
     return this.preview.show(row);
   }
 
@@ -858,13 +900,13 @@ export class FilesView {
   }
 
   showNotice(text, { empty = false } = {}) {
-    this.loading.end();
     this.notice.textContent = text;
     this.notice.hidden = !text;
     this.empty.hidden = !empty;
   }
 
   fail() {
+    this.finishListing();
     this.showNotice(t('files.disconnected'));
     this.update();
   }

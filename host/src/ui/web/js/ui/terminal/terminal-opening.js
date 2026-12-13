@@ -13,21 +13,31 @@ const OPEN_PHASE = {
   drawing: ['terminal.openDraw', 'terminal.openAwaitRender'],
 };
 
+const paneNotice = {
+  show(content, parent, { busy, notice = noteCard('terminal-opening') }) {
+    notice.replaceChildren(...(busy ? [spinner(), content] : [content]));
+    if (notice.parentElement !== parent) parent.append(notice);
+    return notice;
+  },
+  current: (notice) => !!notice.parentElement,
+  place: (parent, notice) => parent.append(notice),
+  hide: (notice) => notice.remove(),
+};
+
 export class TerminalOpening {
-  constructor({ parent, retry, choose }) {
-    Object.assign(this, { parent, retry, choose });
+  constructor({ parent, retry, choose, ...surface }) {
+    Object.assign(this, { parent, retry, choose, surface: { ...paneNotice, ...surface } });
   }
 
   show(stream) {
     const parent = this.parent();
     const phase = parent && stream.openingPhase;
-    if (!phase) {
-      this.hide();
-      return false;
-    }
+    if (!phase) return false;
     const [key, detailKey] = OPEN_PHASE[phase];
+    const { surface } = this;
     let card = this.card;
-    if (card?.phase !== phase) {
+    const current = card && surface.current(card.notice) ? card.notice : undefined;
+    if (card?.phase !== phase || !current) {
       clearTimeout(card?.timer);
       const label = h('span');
       const detail = detailKey ? h('small', { hidden: true, 'data-i18n': detailKey }, t(detailKey)) : null;
@@ -36,13 +46,11 @@ export class TerminalOpening {
         noteButton({ class: 'primary', onclick: this.retry }, t('common.retry')),
         noteButton({ onclick: this.choose }, t('terminal.chooseAnother'))) : null;
       const content = h('div', { class: 'terminal-opening-body' }, label, bar, detail, actions);
-      const notice = card?.notice ?? noteCard('terminal-opening');
-      notice.replaceChildren(...(phase === 'failed' ? [content] : [spinner(), content]));
-      if (notice.parentElement !== parent) parent.append(notice);
-      const timer = detail && setTimeout(() => { detail.hidden = false; }, 5000);
+      const notice = surface.show(content, parent, { busy: phase !== 'failed', notice: current });
+      const timer = detail && setTimeout(() => { if (surface.current(notice)) detail.hidden = false; }, 5000);
       card = this.card = { phase, notice, timer, label, bar, parent };
     } else if (card.parent !== parent) {
-      parent.append(card.notice);
+      surface.place(parent, card.notice);
       card.parent = parent;
     }
     const number = stream.number;
@@ -65,6 +73,6 @@ export class TerminalOpening {
     const { notice, timer } = this.card;
     this.card = null;
     clearTimeout(timer);
-    notice.remove();
+    this.surface.hide(notice);
   }
 }

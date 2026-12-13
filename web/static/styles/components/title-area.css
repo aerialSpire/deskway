@@ -12,15 +12,14 @@
 .page > .heading { position: sticky; z-index: 22; top: var(--app-bar-height, 0px); background: var(--view-ground);
   box-shadow: var(--shadow-ground-band); clip-path: inset(0 -100vmax); }
 [data-window="caption"] .page > .heading { top: 0; }
-.heading-row { display: flex; align-items: baseline; gap: var(--s4); }
+.heading-row { display: flex; align-items: center; gap: var(--s4); }
 .heading { --fs-heading: var(--fs-display); }
-.heading h1 { min-height: calc(var(--fs-heading) * var(--lh-title)); min-width: 0; display: flex; align-items: baseline; font-size: var(--fs-heading); line-height: var(--lh-title); letter-spacing: -.01em; }
+.heading h1 { min-height: calc(var(--fs-heading) * var(--lh-title)); min-width: 0; display: flex; align-items: center; font-size: var(--fs-heading); line-height: var(--lh-title); letter-spacing: -.01em; }
 /* One line (docs/design.md, Words): a name too long ends in …; the way back before it stays whole. */
 .heading .title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.heading-end { flex: none; margin-left: auto; align-self: center; }
-/* The way back sits on the title's baseline. Its hit area extends into the left gutter. */
-.title-back { position: relative; display: inline-block; margin-right: var(--s2); padding: 0; border: 0; background: transparent; color: inherit; vertical-align: baseline; }
-/* Its foot stands on the line; the middle of the capitals is a little higher than its own. */
+.heading-end { flex: none; margin-left: auto; }
+/* The way back and title share one line. Its hit area extends into the left gutter. */
+.title-back { position: relative; display: inline-block; margin-right: var(--s2); padding: 0; border: 0; background: transparent; color: inherit; }
 .title-back svg { display: block; width: .4em; height: .66em; translate: 0 -.04em; }
 /* Its room to press is a finger's, reaching into the page's margin before it; the title's words go back too. */
 .title-back::after { content: ""; position: absolute; right: calc(-1 * var(--s2)); top: 50%; width: calc(var(--h-control) + var(--s4)); height: var(--h-control); transform: translateY(-50%); }

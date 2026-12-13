@@ -9,31 +9,31 @@ globalThis.document = {
   createElement: () => ({ append() {}, addEventListener() {}, setAttribute() {} }),
 };
 globalThis.matchMedia = () => ({ matches: false });
+const { entryReference, FileSelection } = await import('../../web/static/js/tools/files/selection.js');
 const { FilesView } = await import('../../web/static/js/tools/files/files-view.js');
 const { FileEditor } = await import('../../web/static/js/tools/files/file-editor.js');
 
 function filesView() {
   const entries = [];
   const view = Object.assign(Object.create(FilesView.prototype), {
-    selected: new Map(), history: [],
+    entries: new FileSelection(), history: [], columns: { draw() {} }, count: 0,
     device: { id: 'computer' },
     selection: {},
     generation: 0,
     editor: { close() {} },
     onControls() {}, connected: () => true,
     el: { hidden: false },
-    list: {},
+    list: { scrollTop: 0 },
     upload: {}, searchBar: {}, searchInput: {}, preview: { reset() {}, resetThumbnails() {} },
     footer: { replaceChildren() {} },
     observer: { disconnect() {} },
     rows: {
       append: (...rows) => entries.push(...rows),
       replaceChildren: () => { entries.length = 0; },
-      get childElementCount() { return entries.length; },
     },
     drawPath() {},
     showNotice() {},
-    loading: { start() {}, end() {} },
+    loading: { start() {}, end(done) { done?.(); } },
     update() {},
     row: ({ name }) => displayName(name),
   });
@@ -45,14 +45,14 @@ function manager(view) {
   const requests = [];
   view.manager = {
     ready: true,
-    request: (t, fields) => new Promise((resolve) => requests.push({ message: { t, ...fields }, resolve })),
+    request: (t, fields) => new Promise((resolve, reject) => requests.push({ message: { t, ...fields }, resolve, reject })),
   };
   const listing = (path, rows, cursor) => requests.shift().resolve({ dir: { path, stamp: 's' }, rows: rows.map((name) => ({ entry: { name: key(name) } })), count: rows.length, cursor });
   return { requests, listing };
 }
 
 const sort = { by: 'name', direction: 'asc' };
-const list = (path, cursor) => ({ t: 'list', path, cursor, sort, hidden: false, folders_only: false });
+const list = (path, cursor) => ({ t: 'list', path, ...(cursor && { cursor }), sort, hidden: false, folders_only: false });
 
 test('a listing keeps the returned path and appends the next page using its cursor', async () => {
   const path = [key('home')];
@@ -61,7 +61,7 @@ test('a listing keeps the returned path and appends the next page using its curs
   const { requests, listing } = manager(view);
   const flush = () => new Promise(setImmediate);
 
-  const first = view.load();
+  const first = view.open();
   await flush();
   assert.deepEqual(requests[0].message, list(undefined, undefined));
   listing(path, ['a'], 'next');
@@ -69,7 +69,7 @@ test('a listing keeps the returned path and appends the next page using its curs
   assert.deepEqual(entries, ['a']);
   assert.equal(view.cursor, 'next');
   assert.deepEqual(view.path, path);
-  const second = view.load(view.cursor);
+  const second = view.next();
   await flush();
   assert.deepEqual(requests[0].message, list(path, 'next'));
   listing(path, ['b']);
@@ -246,4 +246,89 @@ test('a path is typed without Windows\' verbatim prefix unless a part needs it',
     ['\\\\?\\C:\\x\\trailing \\y', '\\\\?\\C:\\x\\trailing \\y'],
     ['/home/lin/Downloads', '/home/lin/Downloads'],
   ]) assert.equal(typedLocation(absolute), typed, absolute);
+});
+
+test('history and actions use the same fresh directory and entry reference', () => {
+  const entries = (path, directory, stamp) => {
+    const model = new FileSelection();
+    const box = { closest: () => ({ classList: { toggle() {} } }) };
+    const row = { entry: { name: key('README.md') }, stamp };
+    row.ref = entryReference({ path, stamp: directory }, row);
+    model.add(row, box);
+    return { model, row, box };
+  };
+  const path = [key('projects'), key('deskway')];
+  const before = entries(path, 'dir', 'file');
+  before.model.toggle(before.box.entryId);
+  const { selected, anchor } = before.model.snapshot();
+  for (const [where, directory, stamp, matches] of [
+    [path, 'dir', 'file', true], [path.slice(0, 1), 'dir', 'file', false],
+    [path, 'changed', 'file', false], [path, 'dir', 'changed', false], [path, 'dir', '', false], [path, '', 'file', false],
+  ]) {
+    const { model, row, box } = entries(where, directory, stamp);
+    model.replace(selected, anchor);
+    assert.equal(box.checked, matches);
+    assert.equal(model.anchor, matches ? box.entryId : undefined);
+    assert.equal(model.rows[0], matches ? row : undefined);
+  }
+});
+
+test('Back stages every saved page and retains the current folder on failure', async () => {
+  const { view, entries } = filesView();
+  const { requests, listing } = manager(view);
+  const path = [key('one')], other = [key('two')];
+  const flush = () => new Promise(setImmediate);
+  Object.assign(view, { sort, hidden: true });
+  const first = view.open(path);
+  await flush();
+  listing(path, ['a', 'b', 'c']);
+  await first;
+  view.list.scrollTop = 57;
+  const second = view.open(other, { sort: { ...sort, direction: 'desc' }, hidden: false });
+  await flush();
+  listing(other, ['d']);
+  await second;
+  const previous = view.history.at(-1);
+  for (const fail of [true, false]) {
+    const back = view.open(previous.path, { previous });
+    await flush();
+    assert.equal(requests[0].message.hidden, true);
+    assert.deepEqual(requests[0].message.sort, sort);
+    listing(path, ['a'], 'more');
+    await flush();
+    assert.deepEqual(entries, ['d']);
+    assert.equal(view.history.at(-1), previous);
+    if (fail) requests.shift().reject({ why: 'denied' });
+    else listing(path, ['b', 'c']);
+    await back;
+    assert.deepEqual(view.path, fail ? other : path);
+    assert.equal(view.history.length, fail ? 1 : 0);
+    assert.deepEqual(entries, fail ? ['d'] : ['a', 'b', 'c']);
+  }
+  assert.equal(view.list.scrollTop, 57);
+});
+
+test('reveal finds a later page and selects only the offered entry', async () => {
+  const path = [key('home')], name = key('item');
+  for (const [dirStamp, stamp, expected] of [['s', 'old', true], ['s', 'new', false], ['changed', 'old', false], ['', '', false]]) {
+    const { view } = filesView();
+    const { requests, listing } = manager(view);
+    const dir = { path, stamp: 's' };
+    const fresh = { entry: { name }, stamp: 'old' };
+    let scrolled;
+    view.row = (entry, row, parent) => {
+      row.ref = entryReference(parent, row);
+      view.entries.add(row, { closest: () => ({ classList: { toggle() {} } }) });
+      return { scrollIntoView() { scrolled = row; } };
+    };
+    view.renderSelection = () => {};
+    const open = view.open(path, { reveal: { dir: { path, stamp: dirStamp }, entry: name, stamp } });
+    await new Promise(setImmediate);
+    listing(path, ['other'], 'more');
+    await new Promise(setImmediate);
+    requests.shift().resolve({ dir, rows: [fresh], count: 2 });
+    await open;
+    assert.equal(scrolled, fresh);
+    assert.deepEqual(view.selectedRows(), expected ? [fresh] : []);
+  }
 });

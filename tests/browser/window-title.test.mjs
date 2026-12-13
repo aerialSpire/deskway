@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { heldPress, keyboardOf } from '../browser-input.mjs';
+import { hover, heldPress, keyboardOf } from '../browser-input.mjs';
 import { LANGS, lit, tap, WEB_TEXTS } from '../e2e/harness.mjs';
 import { enterDetailTool, activate, capture, clickSteady, emulateTitleBar, insets, launch, settle } from './harness.mjs';
 
@@ -219,37 +219,59 @@ test('the app bar fits beside the system controls in a 420 px landscape window, 
   assert.deepEqual(await page.eval(`['.tool-switch', '.app-bar-capsule'].map((s) => getComputedStyle(document.querySelector(s)).display)`), ['none', 'block']);
 });
 
-test('connection details stay anchored across overlay changes and the desktop gets its full-screen strip', { timeout: 60000 }, async (t) => {
-  const { page, load } = await launch(t);
-  await emulateTitleBar(page, { overlay: true });
-  await page.metrics(1280, 850);
-  await load({ touch: false });
-  await insets(page, { x: 20, right: 232, height: 32 });
-  await openDesktop(page);
-  const s = 'fixture.launchSession';
-  await page.until(`!!(${signalInSight})`, 'the desktop\'s signal');
-  await page.eval(`(${signalInSight}).click()`);
-  await page.until(`document.querySelector('#connection-details')?.getClientRects().length > 0`, 'connection details');
-  const under = `document.querySelector('#connection-details').parentElement.getBoundingClientRect().top >= document.querySelector('.app-bar').getBoundingClientRect().bottom`;
-  assert.equal(await page.eval(under), true, 'the details open under the bar');
-  for (const overlay of [false, true]) {
-    await selectOverlay(page, overlay);
-    assert.equal(await page.eval(`!!document.querySelector('#connection-details')`), true, 'the details stay open');
-    assert.ok(await page.eval(`document.querySelector('.app-bar').getBoundingClientRect().bottom <= ${s}.stage.getBoundingClientRect().top`));
-  }
-  const { result } = await page.send('Runtime.evaluate', { expression: `${s}.toolbar.toggleFullscreen()`, userGesture: true, awaitPromise: true });
-  assert.ok(result);
-  await page.until(`document.fullscreenElement === ${s}.el && document.fullscreenElement.matches('.session[data-full]')`,
-    'the desktop fills the screen');
-  const strip = '.session[data-full] .desktop-strip';
-  assert.ok(await page.eval(`!!document.querySelector(${lit(strip + ' button[aria-label="Exit full screen"]')})?.getClientRects().length`));
-  await page.until(`!document.querySelector(${lit(strip)}).classList.contains('shown')`, 'the strip slides away');
-  await activate(page, '.session[data-full] .toolbar-tab');
-  await page.until(`!!document.querySelector(${lit(strip + '.shown')})`, 'the tab brings the strip back');
-  await page.eval('document.exitFullscreen().then(() => true)');
-  await page.until(`!document.fullscreenElement && !${s}.toolbar.isFull`, 'back from full screen');
-  assert.deepEqual(page.errors, []);
-});
+for (const lang of LANGS) test('connection details stay anchored across overlay changes and the desktop gets its full-screen strip in ' + lang,
+  { timeout: 180000 }, async t => {
+    const { page, load } = await launch(t);
+    for (const phone of [false, true]) for (const caption of [false, true]) for (const theme of ['light', 'dark']) {
+      const mode = [lang, phone ? 'portrait' : 'landscape', caption ? 'caption' : 'page', theme].join('-');
+      const clear = await emulateTitleBar(page, { overlay: caption });
+      await page.metrics(phone ? 560 : 1280, 850, phone, 1);
+      await load({ lang, touch: phone });
+      await setTheme(page, theme);
+      await insets(page, { x: phone ? 0 : 20, right: phone ? 138 : 232, height: 32 });
+      await openDesktop(page);
+      const s = 'fixture.launchSession';
+      await page.until(`!!(${signalInSight})`, 'the desktop\'s signal');
+      await clickSteady(page, signalInSight, phone ? tap : undefined);
+      await page.until(`document.querySelector('#connection-details')?.getClientRects().length > 0`, 'connection details');
+      const under = `document.querySelector('#connection-details').parentElement.getBoundingClientRect().top >= document.querySelector('.app-bar').getBoundingClientRect().bottom`;
+      assert.equal(await page.eval(under), true, 'the details open under the bar');
+      for (const overlay of [!caption, caption]) {
+        await selectOverlay(page, overlay);
+        assert.equal(await page.eval(`!!document.querySelector('#connection-details')`), true, 'the details stay open');
+        assert.ok(await page.eval(`document.querySelector('.app-bar').getBoundingClientRect().bottom <= ${s}.stage.getBoundingClientRect().top`));
+      }
+      await keyboardOf(page).key('Escape');
+      await page.until("!document.querySelector('#connection-details')", 'details dismissed');
+      const { result } = await page.send('Runtime.evaluate', { expression: `${s}.toolbar.toggleFullscreen()`, userGesture: true, awaitPromise: true });
+      assert.ok(result);
+      await page.until(`document.fullscreenElement === ${s}.el && document.fullscreenElement.matches('.session[data-full]')`,
+        'the desktop fills the screen');
+      const strip = '.session[data-full] .desktop-strip';
+      assert.ok(await page.eval(`!!document.querySelector(${lit(strip + ' button[aria-label="' + WEB_TEXTS[lang]['tb.exitFull'] + '"]')})?.getClientRects().length`));
+      await hover(page, [180, 400]);
+      await page.until(`!document.querySelector(${lit(strip)}).classList.contains('shown')`, mode + ' the strip slides away', 6000);
+      const edge = () => page.eval(`(() => { const r = ${s}.stage.getBoundingClientRect(); return [r.left + 90, r.top + 1] })()`);
+      await hover(page, await edge());
+      await page.until(`!!document.querySelector(${lit(strip + '.shown')})`, 'stage edge reveals strip');
+      await settle(page);
+      await capture(page, 'edge-' + mode);
+      const lock = locked => page.eval(`Object.defineProperty(document, 'pointerLockElement', { configurable: true,
+        value: ${locked ? s + '.desktopStage ?? ' + s + '.stage' : 'null'} }); document.dispatchEvent(new Event('pointerlockchange'))`);
+      await lock(true);
+      await page.until(`!document.querySelector(${lit(strip + '.shown')})`, 'lock hides strip');
+      await lock(false);
+      await clickSteady(page, "document.querySelector('.session[data-full] .toolbar-tab')", phone ? tap : undefined);
+      await page.until(`!!document.querySelector(${lit(strip + '.shown')})`, 'the tab brings the strip back');
+      await clickSteady(page, s + '.toolbar.full', phone ? tap : undefined);
+      await page.until(`!document.fullscreenElement && !${s}.toolbar.isFull`, 'back from full screen');
+      await hover(page, await edge());
+      await lock(true);
+      await lock(false);
+      assert.deepEqual(page.errors, [], mode);
+      await clear();
+    }
+  });
 
 test('the Mac title bar leaves room on the left and keeps the sign-in form when toggled', async (t) => {
   const { page, load } = await launch(t);

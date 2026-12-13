@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { firstPlace, movePlace, placeAt, restorePlace, scopeOf } from '../../web/static/js/models/place.js';
+import { workspaceTransition, firstPlace, movePlace, placeAt, restorePlace, scopeOf } from '../../web/static/js/models/place.js';
 
 const walk = (...moves) => moves.reduce(movePlace, firstPlace());
 
@@ -60,4 +60,24 @@ test('a place already remembered changes nothing', () => {
   const place = movePlace(firstPlace(), { type: 'at', tool: 'files', computer: 'a', at: ['C:', 'Users'] });
   assert.equal(movePlace(place, { type: 'at', tool: 'files', computer: 'a', at: ['C:', 'Users'] }), place);
   assert.notEqual(movePlace(place, { type: 'at', tool: 'files', computer: 'a', at: ['C:'] }), place);
+});
+
+test('workspace entries, tool changes and Back share one subset policy', () => {
+  const place = walk({ type: 'open', tool: 'desktop', computer: 'a' });
+  const open = (tool, computer = 'a') => ({ type: 'open', tool, computer });
+  for (const [name, event, options, expected] of [
+    ['detail', open('desktop'), { fromPage: true }, ['desktop', 'a', 'tool', undefined]],
+    ['direct', open('desktop'), {}, ['desktop', 'a', undefined, undefined]],
+    ['outside subset', open('desktop', 'b'), {}, ['desktop', 'b', undefined, null]],
+    ['switch', { type: 'tool', tool: 'ai' }, {}, ['ai', null, undefined, null]],
+    ['terminal list', open('terminal'), { fromPage: true }, ['terminal', 'a', 'list', 'a']],
+    ['terminal leaf', { ...open('terminal'), at: 2 }, { fromPage: true }, ['terminal', 'a', 'terminal', null]],
+    ['layout', { type: 'layout' }, {}, ['desktop', null, undefined, null]],
+    ['inventory', { type: 'computers', ids: ['a'] }, { entry: { view: 'tool' } }, ['desktop', 'a', 'tool', undefined]],
+    ['Back to subset', { type: 'back' }, {}, ['desktop', null, undefined, undefined]],
+    ['Back to origin', { type: 'back' }, { atEntry: true }, 'leave'],
+  ]) {
+    const result = workspaceTransition({ place, portrait: true, shows: id => id === 'a', ...options }, event);
+    assert.deepEqual(result.leave ? 'leave' : [result.place.tool, result.place.computer, result.entry?.view, result.filter], expected, name);
+  }
 });

@@ -1,3 +1,4 @@
+import { pageScroller } from './page-scroll.js';
 // What the page knows (the account, its computers) and which view is showing. The pages that
 // follow the server (list, detail, devices) and the account's own (account, members) register here
 // and are redrawn by `render`; the other views ('login', 'waiting', 'setup', 'session') draw themselves.
@@ -56,7 +57,6 @@ export function restoreUpdatePlace() {
   replacePage(entry.view, entry.id, entry.back);
   return true;
 }
-const scrollPageToTop = () => (document.querySelector('#app > .page:has(.topbar.window-caption)') ?? window).scrollTo(0, 0);
 
 function replacePage(view, id, back) {
   const entry = pageEntry(view, id);
@@ -74,14 +74,14 @@ export function navigate(view, id = null) {
     history.pushState({ ...pageEntry(view, id), back: true }, '');
   }
   setView(view, id);
-  scrollPageToTop();
+  pageScroller().scrollTop = 0;
 }
 
 export function backTo(view, id = null) {
   if (isPageEntry(history.state) && history.state.back) history.back();
   else {
     setView(view, id);
-    scrollPageToTop();
+    pageScroller().scrollTop = 0;
   }
 }
 

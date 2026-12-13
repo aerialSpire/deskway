@@ -3,7 +3,7 @@
 // (`heading`); many choices open a choice dialog from one item (choice-dialog.js).
 import { h, svg, visibleArea } from '../core/dom.js';
 import { ICONS } from './controls.js';
-import { moveChild, syncChildren } from './dom-update.js';
+import { moveChild, setAttr, setText, syncChildren } from './dom-update.js';
 import { dismissTips } from './tip.js';
 
 export const menuSeparator = () => h('div', { class: 'menu-sep' });
@@ -12,8 +12,8 @@ export const menuSeparator = () => h('div', { class: 'menu-sep' });
 // (`hint`), its check last. `why`: an item not available now still answers a press, with what it says (the reason),
 // instead of nothing. `role` and `attrs` serve a list that is not a menu (a field's suggestions) drawn as one.
 export function menuItem(label, run, { danger = false, disabled = false, why, checked = null, pressed = null, lang = null, hint, leading,
-  keyboard = false, role, attrs = {} } = {}) {
-  return h('button', {
+  keyboard = false, role, attrs = {} } = {}, button = h('button')) {
+  const properties = {
     class: danger ? 'menu-item danger' : 'menu-item',
     type: 'button',
     role: role ?? (pressed !== null ? 'menuitemcheckbox' : checked === null ? 'menuitem' : 'menuitemradio'),
@@ -23,9 +23,20 @@ export function menuItem(label, run, { danger = false, disabled = false, why, ch
     disabled: disabled && !why,
     'aria-disabled': disabled && why ? 'true' : null,
     ...attrs,
-    onclick: () => (disabled ? why() : run()),
-  }, leading ? h('span', { class: 'menu-item-icon' }, leading) : null, h('span', { class: 'menu-item-label' }, label),
-  hint ? h('span', { class: 'menu-item-hint' }, hint) : null, (pressed ?? checked) ? svg(ICONS.check) : null);
+  };
+  for (const name of button.getAttributeNames()) if (!(name in properties)) button.removeAttribute(name);
+  for (const [name, value] of Object.entries(properties)) setAttr(button, name, value === false ? null : value === true ? '' : value);
+  button.onclick = disabled ? why ?? null : run;
+  const column = (name, value) => {
+    if (!value && name !== 'label') return;
+    const el = button.querySelector('.menu-item-' + name) ?? h('span', { class: 'menu-item-' + name });
+    if (typeof value === 'string') setText(el, value);
+    else if (el.firstChild !== value) el.replaceChildren(value);
+    return el;
+  };
+  syncChildren(button, [column('icon', leading), column('label', label), column('hint', hint),
+    (pressed ?? checked) && (button.querySelector(':scope > svg') ?? svg(ICONS.check))]);
+  return button;
 }
 
 let current = null;
@@ -48,6 +59,19 @@ document.defaultView?.addEventListener('keydown', (event) => {
   dismissTips();
 }, true);
 
+function placeMenu(menu, anchor, { x, y, w, h }, { vertical, gap, start, preferAbove }) {
+  const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+  const top = clamp(vertical.bottom + gap, y + gap, y + h - gap);
+  const bottom = clamp(vertical.top - gap, y + gap, y + h - gap);
+  const below = y + h - top - gap, above = bottom - y - gap;
+  menu.style.setProperty('--menu-viewport-width', `${w}px`);
+  const up = preferAbove || (below < menu.scrollHeight && above > below);
+  menu.style.maxHeight = `${Math.max(0, up ? above : below)}px`;
+  const { width, height } = menu.getBoundingClientRect();
+  menu.style.left = `${clamp(start ? anchor.left : anchor.right - width, x, x + w - width)}px`;
+  menu.style.top = `${clamp(up ? bottom - height : top, y, y + h - height)}px`;
+}
+
 // Every menu opens in the top layer, beside its button or at open({ x, y }). A key survives redraws.
 export function dropdown(key, button, items, {
   align = 'end', compact = false, minAnchorWidth = false, verticalAnchor, preferAbove, className = '', keyboard = false, onClose,
@@ -64,16 +88,12 @@ export function dropdown(key, button, items, {
   const entry = (label, run, { key = label, side, stayOpen = false, ...options } = {}) => {
     const row = nextRows.has(key) ? {} : rows.get(key) ?? {};
     nextRows.set(key, row);
-    row.run = run;
-    row.stayOpen = stayOpen;
-    row.why = options.why;
-    const choice = menuItem(label, () => { if (!row.stayOpen) close(); row.run(); },
-      { ...options, keyboard, why: options.why && (() => { close(); row.why(); }) });
-    if (!choice.isEqualNode(row.choice ?? null)) row.choice = choice;
+    row.choice = menuItem(label, () => { if (!stayOpen) close(); run(); },
+      { ...options, keyboard, why: options.why && (() => { close(); options.why(); }) }, row.choice);
     if (!side) return row.choice;
     row.slot ??= h('small', { class: 'menu-hint' });
     row.el ??= h('div', { class: 'menu-choice' });
-    side(row.slot);
+    side(row.slot, () => row.choice.getClientRects().length ? row.choice : button);
     syncChildren(row.el, [row.choice, row.slot]);
     return row.el;
   };
@@ -90,30 +110,13 @@ export function dropdown(key, button, items, {
     if (!placeable()) { close(); return; }
     // Floating and point menus both use viewport coordinates, even inside a zoomed table.
     menu.style.zoom = 1 / (menu.parentElement.currentCSSZoom || 1);
-    if (point) {
-      menu.style.maxHeight = `${innerHeight}px`;
-      menu.style.left = `${Math.max(0, Math.min(point.x, innerWidth - menu.offsetWidth))}px`;
-      menu.style.top = `${Math.max(0, Math.min(point.y, innerHeight - menu.offsetHeight))}px`;
-      return;
-    }
-    const anchor = pinned?.anchor ?? button.getBoundingClientRect();
+    const anchor = point ? { left: point.x, right: point.x, top: point.y, bottom: point.y, width: 0 }
+      : pinned?.anchor ?? button.getBoundingClientRect();
     if (minAnchorWidth) menu.style.setProperty('--menu-anchor-width', `${anchor.width}px`);
-    const gap = parseFloat(getComputedStyle(menu).getPropertyValue('--s1'));
-    const vertical = verticalAnchor?.getBoundingClientRect() ?? anchor;
-    const { x, y, w, h: height } = visibleArea();
-    const viewportBottom = y + height;
-    const top = Math.max(y + gap, vertical.bottom + gap);
-    const bottom = Math.min(viewportBottom - gap, vertical.top - gap);
-    const below = viewportBottom - top - gap;
-    const above = bottom - y - gap;
-    menu.style.setProperty('--menu-viewport-width', `${w}px`);
-    const aboveButton = preferAbove?.() || (below < menu.scrollHeight && above > below);
-    menu.style.maxHeight = `${Math.max(0, aboveButton ? above : below)}px`;
-    const width = menu.getBoundingClientRect().width;
-    const left = align === 'start' ? anchor.left : anchor.right - width;
-    const menuHeight = menu.offsetHeight;
-    menu.style.left = `${Math.max(x, Math.min(left, x + w - width))}px`;
-    menu.style.top = `${Math.max(y, Math.min(aboveButton ? bottom - menuHeight : top, viewportBottom - menuHeight))}px`;
+    placeMenu(menu, anchor, visibleArea(), {
+      vertical: verticalAnchor?.getBoundingClientRect() ?? anchor, start: !!point || align === 'start',
+      gap: point ? 0 : parseFloat(getComputedStyle(menu).getPropertyValue('--s1')), preferAbove: preferAbove?.(),
+    });
   }
 
   const placeable = () => pinned ? menu.isConnected && pinned.live() :
@@ -183,12 +186,10 @@ export function dropdown(key, button, items, {
     window.addEventListener('scroll', place, true);
     viewport?.addEventListener('resize', place);
     viewport?.addEventListener('scroll', place);
-    if (button) {
-      resize = new ResizeObserver(() => place());
-      resize.observe(button);
-      resize.observe(menu);
-      if (verticalAnchor) resize.observe(verticalAnchor);
-    }
+    resize = new ResizeObserver(() => place());
+    if (button) resize.observe(button);
+    resize.observe(menu);
+    if (verticalAnchor) resize.observe(verticalAnchor);
     redraw = new MutationObserver(() => {
       // Let a replacement created during the redraw inherit the open menu first.
       queueMicrotask(() => { if (!menu.hidden) place(); });

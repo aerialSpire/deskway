@@ -1,12 +1,12 @@
-// The toolbar's connection details show the path, how the computer is sending, and readings,
+// The live panel's connection details show the path, how the computer is sending, and readings,
 // with the previous window when available. The same panel stays mounted while values change,
 // so focus is preserved.
-import { h } from '../../core/dom.js';
-import { currentLang, t } from '../../core/i18n.js';
-import { listRow } from '../../ui/controls.js';
-import { connectionMethods, standardMethod } from '../../session/connection-methods.js';
-import { SHARP_FPS } from '../../session/constraints.js';
-import { PENDING } from '../../ui/waiting.js';
+import { h } from '../core/dom.js';
+import { currentLang, t } from '../core/i18n.js';
+import { listRow } from './controls.js';
+import { connectionMethods, standardMethod } from '../session/connection-methods.js';
+import { SHARP_FPS } from '../session/constraints.js';
+import { PENDING } from './waiting.js';
 
 const ms = (n, f) => `${f(n, 0)} ms`;
 const number = (value, maximumFractionDigits, minimumFractionDigits = 0) =>

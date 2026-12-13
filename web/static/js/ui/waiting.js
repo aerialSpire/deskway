@@ -68,14 +68,15 @@ export function showWhenSettled(place, show) {
 // end() takes the card away once it may go and shows the content, coming in.
 export function waitSlot(content, text) {
   let card = null, timer;
-  const end = () => {
+  const end = (after) => {
     clearTimeout(timer);
     const wait = left(card);
-    if (wait) { timer = setTimeout(end, wait); return; }
+    if (wait) { timer = setTimeout(() => end(after), wait); return; }
     if (card) content.toggleAttribute('data-arriving', true);
     card?.remove();
     card = null;
     content.hidden = false;
+    after?.();
   };
   return {
     start() { clearTimeout(timer); card?.remove(); card = waitingCard(text); content.before(card); content.hidden = true; },

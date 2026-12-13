@@ -71,7 +71,7 @@ export async function renderMcpApproval() {
   const visible = () => current === view && state.view === 'mcp-approval';
   const redraw = () => {
     if (!visible()) return;
-    view.page = redrawSinglePage('mcp-approval', 'mcp.title', redraw, () => h('div', { class: 'form consent' }, drawBody()), { sticky: true });
+    view.page = redrawSinglePage('mcp-approval', 'mcp.title', redraw, () => h('div', { class: 'form consent' }, drawBody()));
   };
   const view = { redraw };
   current = view;

@@ -1,6 +1,7 @@
 // My devices: every device on the account, in two groups: the ones used to control (this phone,
 // a laptop) and the computers being controlled, each group one card. A device's actions are
 // under its ⋯. Each computer row opens its page.
+import { redrawPage } from '../frames/app/page-scroll.js';
 import { $app } from '../core/page-roots.js';
 import { h, svg } from '../core/dom.js';
 import { computerIcon, iconButton, ICONS, emptyState, listRow } from '../ui/controls.js';
@@ -26,9 +27,10 @@ export async function renderDevices() {
   const mine = ++seq;
   const showing = !!$app.querySelector('.page[data-page="devices"]');
   const page = (...body) => {
-    const y = scrollY;
-    $app.replaceChildren(h('div', { class: 'page', 'data-page': 'devices' }, pageHead(t('devices.title'), { back: true }), ...body));
-    if (showing) scrollTo(0, y);
+    const draw = () => $app.replaceChildren(h('div', { class: 'page', 'data-page': 'devices' },
+      pageHead(t('devices.title'), { back: true }), ...body));
+    if (showing) redrawPage(draw);
+    else draw();
   };
   if (!showing) { shown = ''; page(waitingCard()); }
   let rows;
@@ -56,7 +58,7 @@ export async function renderDevices() {
     const name = (r.device && r.device.name) || r.label;
     const ai = aiDeviceTag(r);
     const label = r.current ? t('devices.signOut') : t('common.remove');
-    const button = iconButton(ICONS.more, { 'aria-label': t('computer.menu', { name }) });
+    const button = iconButton(ICONS.more, { 'data-page-focus': 'controller-' + r.id, 'aria-label': t('computer.menu', { name }) });
     const menu = dropdown(`browser:${r.id}`, button,
       (item) => [
         item(t('common.rename'), () => nameDialog(t('devices.renameTitle'), t('devices.nameLabel'), name, async (n) => {
@@ -77,7 +79,7 @@ export async function renderDevices() {
     bindComputerStatus(status, d, (_, { text, dot }) => {
       status.replaceChildren(h('span', { class: `dot ${dot}`, 'aria-hidden': 'true' }), text);
     });
-    return listRow({ icon: computerIcon(d), name: d.name, sub: [tag, status], onclick: () => navigate('detail', d.id) });
+    return listRow({ attrs: { 'data-page-focus': 'computer-' + d.id }, icon: computerIcon(d), name: d.name, sub: [tag, status], onclick: () => navigate('detail', d.id) });
   });
 
   showWhenSettled($app, () => page(
@@ -99,9 +101,9 @@ function confirmRemove(r, name) {
     } catch (e) {
       if (signedOut(e)) return;
     }
-    if (r.current) { location.reload(); return; }
-    if (ok) renderDevices();
-    else gotIt(t('devices.notRemoved'), t('err.checkNetwork'));
+    if (!ok) return gotIt(t('devices.notRemoved'), t('err.checkNetwork'));
+    if (r.current) location.reload();
+    else renderDevices();
   };
   dialog(r.current ? t('devices.signOutTitle') : t('devices.removeTitle', { name }),
     r.current ? t('devices.signOutText') : t('devices.removeText'), [

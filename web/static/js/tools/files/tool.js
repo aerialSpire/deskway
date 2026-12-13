@@ -40,11 +40,9 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
 
 
   // The heading reports state. Reserve a drive row until the volumes are known.
-  const driveSections = computerRows(body, (computer, { off, coming, drives }, heading) =>
-    h('section', { 'data-computer': computer.id, 'data-off': off && !coming ? '' : null },
-      heading,
-      coming || off ? h('div', { class: 'drive-row drive-away', 'aria-hidden': 'true' })
-        : drives.map((drive) => driveRow(computer, drive))));
+  const driveSections = computerRows(body, (computer, { off, coming, drives }) =>
+    coming || off ? [h('div', { class: 'drive-row drive-away', 'aria-hidden': 'true' })]
+      : drives.map(drive => driveRow(computer, drive)));
 
   function drawDrives() {
     const computers = filter.shown().filter(({ id }) => !chosen || id === chosen).map((computer) => {
@@ -53,7 +51,9 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
       const by = value[sort.by], turn = sort.direction === 'asc' ? 1 : -1;
       const drives = off ? [] : placesOf(computer.id).filter(({ kind }) => kind === 'drive')
         .sort((a, b) => turn * (sort.by === 'name' ? by(a).localeCompare(by(b)) : by(a) - by(b)));
-      return { computer, content: { off, coming, drives } };
+      return { computer, off: off && !coming, content: { off, coming, drives },
+        fields: [off, coming, ...drives.flatMap(({ path, volume }) =>
+          [path.join('/'), volume?.name, volume?.label, volume?.kind, volume?.system, volume?.free, volume?.total])] };
     });
     driveSections(computers);
   }

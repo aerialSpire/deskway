@@ -9,6 +9,7 @@ import { chooseOne } from '../../../ui/choice-dialog.js';
 import { WorkspaceAccessCard } from '../../../ui/terminal/workspace-access.js';
 import { dropdown, menuSeparator } from '../../../ui/menu.js';
 import { holdToOpen } from '../../../ui/hold-menu.js';
+import { computerModel } from '../../../ui/computer-status.js';
 import { computerRow } from '../../../ui/computer-row.js';
 import { portraitSections } from './model.js';
 import { button } from '../../../ui/terminal/portrait/controls.js';
@@ -128,10 +129,10 @@ export function portraitHome({ source, computerFilter, folded, save, select, sta
     const title = computerRow({ level: 2, actions: retry });
     return { el, update({ host, sections: groups, empty }) {
       const state = host.status.state;
-      title.update(host);
       retry.hidden = state !== 'failed';
       setAttr(el, 'data-state', state);
       card.show(state === 'locked' ? host.status : null, state === 'locked');
+      title.update(computerModel(host, { equivalentLock: !card.el.hidden }));
       const lists = [];
       const headings = groups.map(({ group, rows }) => {
         const view = shownSections.get(id + '/' + group.id);

@@ -5,14 +5,16 @@ import { centre, LANGS, lit, tap } from '../e2e/harness.mjs';
 import { workspaceModes, controlsOf, visible, capture, settle, clickSteady, paintedContrast, launch } from './harness.mjs';
 
 const states = [
-  [{ state: 'offline' }, 'status.offline'], [{ state: 'idle' }, 'status.idle'],
-  [{ state: 'connecting' }, 'route.connecting'], [{ state: 'reconnecting' }, 'route.reconnecting'],
-  [{ state: 'locked' }, 'workspace.locked'], [{ state: 'locked', account: 'user' }, 'workspace.locked'],
-  [{ state: 'blocked', reason: 'old' }, 'update.required'], [{ state: 'blocked', reason: 'auth' }, 'status.signInNeeded'],
-  [{ state: 'blocked', reason: 'permissions' }, 'session.permissionsText'],
-  [{ state: 'failed' }, 'session.cantConnect'], [{ state: 'ready' }, 'route.connected'],
-  [{ state: 'ready', rtt: 12, bars: 4 }], [{ state: 'ready', stale: true }], [{ state: 'ready', kept: true }],
-  [{ state: 'ready', kept: true, rtt: 12, bars: 4 }],
+  [{ device: { online: false } }, 'status.offline'], [{ running: false }, 'status.idle'],
+  [{ connection: 'opening' }, 'route.connecting'], [{ connection: 'recovering' }, 'route.reconnecting'],
+  [{ access: { reason: 'locked' } }, 'workspace.locked'], [{ access: { reason: 'locked', account: 'user' } }, 'workspace.locked'],
+  [{ device: { online: true, version: 1 } }, 'update.required'],
+  [{ device: { online: true, key_status: 'sign_in_again' } }, 'status.signInNeeded'],
+  [{ access: { reason: 'permissions' } }, 'session.permissionsText'],
+  [{ access: { reason: 'no_user_session' } }], [{ access: { reason: 'view_only' } }],
+  [{ end: 'failed' }, 'session.cantConnect'], [{}, 'route.connected'],
+  [{ health: { rtt: 12, bars: 4 } }], [{ health: { stale: true } }], [{ kept: true }],
+  [{ kept: true, health: { rtt: 12, bars: 4 } }],
 ];
 
 for (const place of ['Home', 'detail', 'terminal', 'desktop', 'files', 'ai']) {
@@ -36,18 +38,26 @@ for (const place of ['Home', 'detail', 'terminal', 'desktop', 'files', 'ai']) {
     if (place === 'detail') await press('.card-open');
     if (!home) await page.eval(`import('/js/frames/workspace/open.js').then(m => m.openWorkspace({ type: 'tool', tool: '${place}' }))`);
     await page.until(visible(selector), mode + ' ' + place, 3000);
-    if (place === 'terminal') await press(phone ? '.workspace-heading .computer-filter' : '#group-sidebar .computer-filter');
-    const failures = await page.eval(`(async () => {
+    await page.eval(`import('/js/session/workspace-state.js').then(({ workspaceStatus }) =>
+      link.setStatus(workspaceStatus({ device: { online: true }, running: true, connection: 'active', access: { reason: 'locked' } })))`);
+    await settle(page);
+    await capture(page, 'lock-' + place + '-' + mode);
+    if (!home) await press(phone ? '.workspace-heading .computer-filter' : '#group-sidebar .computer-filter');
+    const check = compact => page.eval(`(async () => {
       const { t, agoText } = await import('/js/core/i18n.js');
       const failures = [];
-      for (const [status, key] of ${lit(states)}) {
+      const { workspaceStatus } = await import('/js/session/workspace-state.js');
+      const { computerState } = await import('/js/ui/computer-status.js');
+      for (const [input, key] of ${lit(states)}) {
+        const status = workspaceStatus({ device: { online: true }, running: true, connection: 'active', access: {}, ...input });
         link.setStatus(status);
         const expected = status.state === 'offline' ? t('status.offlineSince', { ago: agoText(seen) })
-          : key ? t(key) : [status.rtt && t('vitals.ms', { rtt: status.rtt }), status.stale && t('status.latencyStale'),
+          : key ? t(key) : status.reason ? computerState(status) : [status.rtt && t('vitals.ms', { rtt: status.rtt }), status.stale && t('status.latencyStale'),
             status.kept && t('workspace.keepConnected')].filter(Boolean).join(' · ');
-        const places = [document.querySelector('${selector}')];
-        if ('${place}' === 'terminal') {
-          places.push(document.querySelector('.menu:popover-open .menu-choice .menu-hint'));
+        const unlock = ${phone && place === 'terminal'} && status.state === 'locked';
+        const places = ${compact} ? [] : [document.querySelector(unlock ? '.terminal-portrait-computer .workspace-access h2' : '${selector}')];
+        if (!${home}) places.push(document.querySelector('.menu:popover-open .menu-choice .menu-hint'));
+        if (!${compact} && '${place}' === 'terminal') {
           if (!${phone}) places.push(document.querySelector('.tab[aria-selected=true]'), document.querySelector('.pane.focused .pane-computer'));
         }
         for (const node of places) {
@@ -56,11 +66,22 @@ for (const place of ['Home', 'detail', 'terminal', 'desktop', 'files', 'ai']) {
           const tag = node?.matches('.tab, .pane-computer');
           const signal = node?.querySelector('.lat[role=button]');
           if (!node?.getClientRects().length || !words.some(word => word?.includes(expected))
-            || (!key && !tag && !signal?.getClientRects().length)) failures.push([node?.className, expected, ...words]);
+            || (!key && !status.reason && !tag && !signal?.getClientRects().length)) failures.push([node?.className, expected, ...words]);
         }
       }
       return failures;
     })()`);
+    const failures = await check(false);
+    if (!phone && !home) {
+      await press('#group-sidebar .computer-filter');
+      await press('#group-toggle');
+      await page.until(visible('#group-sidebar.sidebar-compact .computer-filter'), 'compact filter');
+      await press('#group-sidebar .computer-filter');
+      failures.push(...(await check(true)).map(row => ['compact', ...row]));
+      await press('#group-sidebar .computer-filter');
+      await press('#group-toggle');
+      await page.until(visible('#group-sidebar:not(.sidebar-compact) .computer-filter'), 'expanded filter');
+    }
     await capture(page, 'state-' + place + '-' + mode);
     assert.deepEqual(failures, [], mode + ' ' + place + ' ' + JSON.stringify(failures));
   }, { languages: LANGS, home }));
@@ -126,6 +147,13 @@ test('a reading during a press preserves the control and the computer heading', 
       assert.ok(await page.eval('targetControl.isConnected && targetControl === document.activeElement'), target);
       assert.ok(await page.eval(`document.querySelector('${root} .lat').ariaLabel.includes('37')`), 'reading updated in ' + tool);
       await page.until('hits === 1', target + ' activated once', 3000);
+      assert.ok(await page.eval(`(async () => {
+        const signal = document.querySelector('${root} .lat');
+        signal.focus();
+        const { state, setDevices } = await import('/js/frames/app/state.js');
+        setDevices(state.devices.map(d => d.id === 'first' ? { ...d, name: d.name + ' renamed' } : d));
+        return signal === document.activeElement && signal.isConnected;
+      })()`), tool + ' rename');
       await page.eval('reading(125)');
       await capture(page, 'long-' + tool + '-' + (phone ? 'phone' : 'wide'));
     }

@@ -31,38 +31,34 @@
 /* Signed out there are no tools and no settings; the account's own globe then holds the language. */
 .app-bar:not([data-signed-in]) :is(.tool-switch, .app-bar-capsule, .app-bar-settings) { display: none; }
 .app-bar:not([data-signed-in]) .dropdown:has(> .app-bar-language) { display: none; }
-/* As room runs out the end's icons go, in every layout alike: settings first, then the appearance, then the language
-   (the menu holds them all), then the word, and last the four tools fold into the capsule. The icons and the mark have
-   one width in every language, so the tiers are exact. */
-@container app-bar (max-width: 560px) {
-  .app-bar-settings { display: none; }
-}
-@container app-bar (max-width: 520px) {
-  .app-bar .dropdown:has(> .app-bar-theme) { display: none; }
-}
-@container app-bar (max-width: 480px) {
-  .app-bar .dropdown:has(> .app-bar-language) { display: none; }
-}
+/* Container width excludes the native controls and padding. Give up the word,
+   then fold the switch before removing direct actions. The compact row needs
+   22 + 4 + 40 for the mark and capsule, two gaps and four 32px actions. */
 @container app-bar (max-width: 440px) {
-  .app-bar-word { display: none; }
+  [data-layout="landscape"] .app-bar-word { display: none; }
 }
-/* Then, signed in, the four tools fold into the capsule portrait uses: the mark, the capsule and the account stay. */
-@container app-bar (max-width: 210px) {
+@container app-bar (max-width: 360px) {
   .app-bar[data-signed-in] .tool-switch { display: none; }
   .app-bar[data-signed-in] .app-bar-capsule { display: block; }
+  .app-bar-slot { display: none; }
 }
-[data-layout="portrait"] .app-bar { container-name: app-bar-portrait; }
-@container app-bar-portrait (max-width: 360px) {
+@container app-bar (max-width: 330px) {
+  .app-bar-word { display: none; }
+}
+@container app-bar (max-width: 249px) {
+  .app-bar-start { gap: var(--s1); }
+  .app-bar-drag { flex-basis: 0; }
+  .app-bar .tool-menu { --btn-pad: var(--s1); }
+  .app-bar .tool-menu > .dot { inset-inline-start: var(--s4); }
+}
+@container app-bar (max-width: 213px) {
   .app-bar-settings { display: none; }
 }
-@container app-bar-portrait (max-width: 320px) {
+@container app-bar (max-width: 177px) {
   .app-bar .dropdown:has(> .app-bar-theme) { display: none; }
 }
-@container app-bar-portrait (max-width: 280px) {
+@container app-bar (max-width: 141px) {
   .app-bar .dropdown:has(> .app-bar-language) { display: none; }
-}
-@container app-bar-portrait (max-width: 240px) {
-  .app-bar-word { display: none; }
 }
 /* An installed window gives the bar its title bar: the bar stands there, the page and the workspace below it, one
    pixel inside the window's edge. */

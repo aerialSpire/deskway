@@ -1,9 +1,9 @@
 // Language and texts (docs/i18n.md). Fetch the web and shared texts in the chosen language
 // and English. The choice is kept in this browser only.
 import { store } from './env.js';
-import { LANGS } from './language.js';
+import { browserLanguage } from './language.js';
 
-export { LANGS, pickLanguage } from './language.js';
+export const LANGS = ['en', 'zh-Hans', 'zh-Hant'];
 // For dates and times; Traditional Chinese follows Taiwan.
 const LOCALES = { en: 'en', 'zh-Hans': 'zh-CN', 'zh-Hant': 'zh-TW' };
 let lang = 'en';
@@ -15,10 +15,16 @@ let latestRequest = 0;
 
 export const currentLang = () => lang;
 
+// A saved choice, else the browser's preferred language.
+export function pickLanguage() {
+  const saved = store.get('deskway.lang');
+  return LANGS.includes(saved) ? saved : browserLanguage();
+}
+
 async function loadCatalog(l) {
   if (!catalogs[l]) {
     const [web, shared] = await Promise.all([`i18n/${l}.json`, `i18n/shared/${l}.json`].map(async (path) => {
-      const res = await fetch(new URL('../' + path, import.meta.url));
+      const res = await fetch(path);
       if (!res.ok) throw new Error(String(res.status));
       return res.json();
     }));
@@ -87,14 +93,12 @@ export function agoText(unix, { seen = true, language = lang, now } = {}) {
 }
 
 // A size in bytes, KB, MB, GB or TB.
-// Sizes as file managers say them: whole kilobytes, then three significant digits (9.53 MB, 20.0 GB, 476 GB).
 export function fmtSize(n) {
   if (n < 1024) return t('size.bytes', { size: numberText(Math.max(0, Math.round(n))) });
   const units = ['KB', 'MB', 'GB', 'TB'];
   let i = 0;
-  for (n /= 1024; n >= 999.5 && i < units.length - 1; i++) n /= 1024;
-  const digits = i === 0 || n >= 99.95 ? 0 : n >= 9.995 ? 1 : 2;
-  return `${n.toLocaleString(LOCALES[lang], { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${units[i]}`;
+  for (n /= 1024; n >= 1024 && i < units.length - 1; i++) n /= 1024;
+  return i ? `${n.toFixed(1)} ${units[i]}` : `${Math.round(n)} KB`;
 }
 
 export const numberText = (n) => n.toLocaleString(LOCALES[lang]);

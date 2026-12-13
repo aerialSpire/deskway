@@ -245,7 +245,7 @@ window.fixture = {
     } };
     data.files.download = (entry, path, stamp, { shareImage } = {}) => events.push(['download', entry.name, path, stamp, shareImage]);
     data.files.previewResolved = ({ row }) => events.push(['preview', row.entry.name]);
-    data.files.open = async (path, { reveal }) => events.push(['open', path, reveal?.entry.name]);
+    data.files.open = async (path, { reveal }) => events.push(['open', path, reveal?.entry]);
   },
   selectOutput(text) {
     terminal.emulator.select(0, 0, text.length);

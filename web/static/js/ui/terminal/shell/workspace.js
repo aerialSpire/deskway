@@ -61,7 +61,7 @@ export function shellWorkspace({ source, env }) {
   const ask = modalQuestion({ surface: confirm, title: $('question'), detail: $('detail'),
     cancel: $('confirm-cancel'), action: $('confirm-action'), beforeOpen: () => preview.dismiss(), onChange: hitRegions });
   const sidebar = terminalSidebar({
-    source, root, signal, scope: env.sidebar, extraItems: env.terminalItems, hitRegions, ask, save, preferences: () => prefs,
+    source, root, workspace: root.querySelector('.terminal-workspace'), signal, scope: env.sidebar, extraItems: env.terminalItems, hitRegions, ask, save, preferences: () => prefs,
     onViewChange: () => settings.renderSidebar(), focusedId: () => focused()?.id, cards, dragCard,
     open, select: selectGroupTerminal,
     drag: (event, id) => drag.startSidebar(event, id),

@@ -18,7 +18,7 @@ const RECENT_TERMINALS = 4;
 // `covered()`: something stands over the terminals (another tool, the layer, the settings), so the keyboard is not theirs.
 // `entered()`: what shows is where the workspace was entered from a page. back() says false where it has no step of its
 // own left there or on the list; the workspace then leaves (frames/workspace/page.js stepBack).
-export function portraitPages({ root, source, computerFilter, files, getWorkspace, input, isPortrait, covered, tell, barChanged, folded, save, entered, rowActions, rename, signal }) {
+export function portraitPages({ root, source, computerFilter, files, getWorkspace, input, isPortrait, covered, tell, barChanged, folded, save, entered, onBack, rowActions, rename, signal }) {
   let page = 'home';
   let focused, row, recent = [];
   let trimScheduled = false;
@@ -60,7 +60,7 @@ export function portraitPages({ root, source, computerFilter, files, getWorkspac
   ], { ...menuOptions, className: menuOptions.className + ' terminal-portrait-switch-menu' });
   // Where the link of the terminal's computer shows (frames/workspace/connection.js places it).
   const slot = h('span', { class: 'connection-slot' });
-  const header = pageBar({ class: 'terminal-portrait-title', leading: barBack(back), title: identity, trailing: [slot, switcher.el, menu.el] });
+  const header = pageBar({ class: 'terminal-portrait-title', leading: barBack(onBack), title: identity, trailing: [slot, switcher.el, menu.el] });
   // The bar stays over the terminal, never sliding away: the terminal starts below it (--terminal-bar-bottom).
   const barSize = new ResizeObserver(() => {
     if (!header.hidden) root.style.setProperty('--terminal-bar-bottom', `${header.getBoundingClientRect().bottom - root.getBoundingClientRect().top}px`);

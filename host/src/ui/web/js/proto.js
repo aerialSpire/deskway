@@ -5,7 +5,7 @@
 // [T] array of T, {T} map of T, a type name, s:x|y a string limited to those values; a
 // trailing ? marks an optional field.
 
-export const PROTOCOL_VERSION = 17;
+export const PROTOCOL_VERSION = 16;
 export const MIN_VERSION = PROTOCOL_VERSION;
 
 // Capabilities. One exists only while some peer of the current protocol may leave it out.
@@ -34,7 +34,7 @@ export const CHANNEL = Object.freeze({
 
 const FORMAT = 's:text|html|image|files';
 // The one list of reasons a session ends or is refused for, on bye and on the control channel's end.
-export const REASONS = Object.freeze(['left', 'taken', 'ended', 'failed', 'gone', 'offline', 'auth', 'sync_pending', 'forbidden', 'permissions', 'no_desktop', 'no_terminal', 'locked', 'no_user_session', 'panel_unavailable', 'user_changed', 'view_only', 'denied', 'full', 'ai_off', 'idle', 'remote_off']);
+export const REASONS = Object.freeze(['left', 'taken', 'ended', 'busy', 'failed', 'gone', 'offline', 'auth', 'sync_pending', 'forbidden', 'permissions', 'no_desktop', 'no_terminal', 'locked', 'no_user_session', 'panel_unavailable', 'user_changed', 'view_only', 'denied', 'full', 'ai_off', 'idle', 'remote_off']);
 const REASON = `s:${REASONS.join('|')}`;
 const HOST = 's:online|away';
 const CBERR = 's:cancelled|gone|denied|big|unsupported|io';
@@ -44,7 +44,7 @@ export const TYPES = Object.freeze({
   FileRef: { dir: 'FileDir', entry: 's', stamp: 's' },
   FileRow: { entry: 'FileEntry', stamp: 's', preview: 's:image|text|pdf|video|audio?', open_default: 'b?' },
   FileSort: { by: 's:name|size|modified', direction: 's:asc|desc' },
-  FileVolume: { label: 's', free: 'i?', total: 'i?', name: 's?', system: 's?', kind: 's:local|removable|network|optical?' },
+  FileVolume: { label: 's', free: 'i?', total: 'i?' },
   FilePlace: { kind: 's:home|desktop|downloads|documents|drive', path: '[s]', volume: 'FileVolume?' },
   SearchHit: { dir: 'FileDir', row: 'FileRow' },
   FileHint: { entry: 'FileRef', trash: 'b', open_default: 'b' },
@@ -59,17 +59,17 @@ export const TYPES = Object.freeze({
   Machine: { cpu: 's', cores: 'i', threads: 'i', memory: 'i' },
   Usage: { used: 'i', total: 'i' },
   DiskUsage: { name: 's', used: 'i', total: 'i', system: 'b?' },
-  Vitals: { cpu: 'n', memory: 'Usage', disks: '[DiskUsage]' },
+  Vitals: { cpu: 'n', memory: 'Usage', disks: '[DiskUsage]', rtt: 'i?' },
   AiView: { state: 's:off|on|stopped', admin: 'b', ts: 'i', sessions: '[AiSession]' },
   AiSession: { name: 's', since: 'i' },
   Controller: { device: 'b', name: 's', connecting: 'b' },
   AuditQuery: { since: 'i?', until: 'i?', tool: 's?', client: 's?', failed: 'b?', offset: 'i?', limit: 'i' },
   AuditCall: { at: 'i', client: 's', device: 's', session: 's', tool: 's', args: 's', result: 's', detail: 's', ms: 'i?' },
   AuditPage: { calls: '[AuditCall]', total: 'i', clients: '[s]', tools: '[s]' },
-  FileEntry: { name: 's', kind: 's:folder|file|link|special', size: 'i', modified: 'i?', created: 'i?', mode: 'i?', owner: 's?', attributes: '[s]?', target: 's?', opens: 'b?' },
+  FileEntry: { name: 's', kind: 's:folder|file|link|special', size: 'i', modified: 'i?', mode: 'i?', owner: 's?', attributes: '[s]?', target: 's?', opens: 'b?' },
   // here identifies the last holder at the computer, attached says whether it still holds the terminal.
   TerminalStatus: { id: 'i', number: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?' },
-  TerminalPresentation: { id: 'i', number: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', program: 's?', cwd: 's?', custom_name: 's?', last_output: 'i?', bell: 'b?', shell: 's?', closable: 'b?', group: 's', workspace_group: 's', status: 'TerminalProgress?', notice: 'TerminalNotice?' },
+  TerminalPresentation: { id: 'i', number: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', program: 's?', cwd: 's?', custom_name: 's?', last_output: 'i?', bell: 'b?', shell: 's?', closable: 'b?', holder_rev: 'i?', group: 's', workspace_group: 's', status: 'TerminalProgress?', notice: 'TerminalNotice?' },
   TerminalGroupOp: { discriminator: 'kind', variants: {
     create: [{ name: 's', color: 's:blue|teal|green|amber|rose|violet', directory: 's?', terminal: 'i?' }],
     update: [{ id: 's', name: 's?', color: 's:blue|teal|green|amber|rose|violet?', directory: 's?' }],
@@ -112,14 +112,14 @@ export const CHANNELS = Object.freeze({
       thumb: msg(S2B, { device: 's', screen: 's?', data: 's' }),
       challenge: msg(B2S, { session: 's', device: 's' }),
       nonce: msg(S2B, { session: 's', nonce: 's', user: 's?', login_id: 's?', auth: 'a?' }),
-      offer: msg(B2S, { session: 's', device: 's', epoch: 'i', sdp: 's', auth: 'OfferAuth?' }),
+      offer: msg(B2S, { session: 's', device: 's', epoch: 'i', sdp: 's', mode: 's:unified?', view: 'View?', display: 's?', force: 'b?', auth: 'OfferAuth?' }),
       answer: msg(S2B, { session: 's', epoch: 'i', sdp: 's', auth: 'AnswerAuth' }),
       restart: msg(B2S, { session: 's', epoch: 'i', sdp: 's' }),
       candidate: msg(`${B2S},${S2B}`, { session: 's', candidate: 'IceCandidate' }),
       attach: msg(B2S, { session: 's', device: 's' }),
       attached: msg(S2B, { session: 's', host: HOST }),
       presence: msg(S2B, { session: 's', host: HOST }),
-      bye: msg(`${B2S},${S2B}`, { session: 's', reason: REASON, by: 's?', same: 'b?', host_ended: 'b?' }),
+      bye: msg(`${B2S},${S2B}`, { session: 's', reason: REASON, by: 's?', same: 'b?', controller: 'Controller?', host_ended: 'b?' }),
     }),
   },
   control: {
@@ -144,13 +144,9 @@ export const CHANNELS = Object.freeze({
       'workspace-access': msg(H2B, { reason: 's:locked|no_user_session|view_only?', account: 's?' }),
       'workspace-unlock': msg(B2H, { password: 's' }),
       'workspace-unlock-result': msg(H2B, { result: 's:ok|wrong|wait|unavailable', tries: 'i?', seconds: 'i?' }),
-      'desk-open': msg(B2H, { display: 's?', view: 'View', force: 'b?' }),
-      'desk-close': msg(B2H, {}),
-      'desk-opened': msg(H2B, {}),
-      'desk-closed': msg(H2B, { reason: 's:held|left|taken|ended', by: 's?' }),
-      'desk-refused': msg(H2B, { why: 's:active|no_desktop|permissions|no_user_session', holder: 'Holder?' }),
+      'desktop-video': msg(B2H, { seq: 'i', show: 'b' }),
+      'desktop-video-state': msg(H2B, { seq: 'i', state: 's:paused|starting|ready|no-display' }),
       'send-rate': msg(H2B, { state: 's:ok|congested', estimate: 'i' }),
-      'rate-strategy': msg(B2H, { strategy: 's:standard|steady|loss' }),
       reprobe: msg(B2H),
       'open-terminal-url': msg(B2H, { seq: 'i', id: 'i', url: 's' }),
       'open-terminal-url-result': msg(H2B, { seq: 'i', ok: 'b' }),
@@ -158,7 +154,7 @@ export const CHANNELS = Object.freeze({
       'shell-settings': msg(H2B, { shells: '[ShellChoice]', current: 'ShellChoice?', directory: 's?' }),
       'set-shell': msg(B2H, { seq: 'i', id: 's' }),
       'set-shell-result': msg(H2B, { seq: 'i', ok: 'b' }),
-      'terminal-list': msg(H2B, { epoch: 's', rev: 'i', more: 'b', terminals: '[TerminalPresentation]', removed: '[i]?', order: '[i]?', groups: '[TerminalGroup]?' }),
+      'terminal-list': msg(H2B, { epoch: 's', rev: 'i', more: 'b', terminals: '[TerminalPresentation]', groups: '[TerminalGroup]' }),
       'terminal-group': msg(B2H, { seq: 'i', op: 'TerminalGroupOp' }),
       'terminal-group-result': msg(H2B, { seq: 'i', ok: 'b' }),
       'terminal-send-offer': msg(H2B, { id: 'i', paths: '[s]' }),
@@ -271,7 +267,7 @@ export const CHANNELS = Object.freeze({
   terminal: {
     discriminator: 't',
     messages: Object.freeze({
-      open: msg(B2H + ',panel->host', { rows: 'i', cols: 'i', id: 'i?', new: 'b?', take: 'b?', force: 'b?', holder_rev: 'i?', group: 's?', dir: 's?', replay_limit: 'i?' }),
+      open: msg(B2H, { rows: 'i', cols: 'i', id: 'i?', new: 'b?', take: 'b?', holder_rev: 'i?', group: 's?', replay_limit: 'i?' }),
       opened: msg(H2B, { id: 'i?', number: 'i', replay: 'i?', encoding: 's:gzip?', truncated: 'b?', holder_rev: 'i?' }),
       resize: msg(B2H, { rows: 'i', cols: 'i' }),
       ack: msg(`${B2H},${H2B}`, { bytes: 'i' }),
@@ -281,7 +277,7 @@ export const CHANNELS = Object.freeze({
       closed: msg(H2B),
       detached: msg(H2B, { reason: 's:taken' }),
       exit: msg(H2B, { code: 'i' }),
-      error: msg(H2B, { why: 's:open|typing|start|close|io|protocol', holder: 's?' }),
+      error: msg(H2B, { why: 's:open|start|close|io|protocol' }),
     }),
   },
 });
@@ -300,7 +296,7 @@ export const Control = Object.freeze({
   OPEN_TERMINAL_URL: 'open-terminal-url', OPEN_TERMINAL_URL_RESULT: 'open-terminal-url-result',
   SHELLS: 'shells', SHELL_SETTINGS: 'shell-settings', SET_SHELL: 'set-shell', SET_SHELL_RESULT: 'set-shell-result',
   WORKSPACE_ACCESS: 'workspace-access', WORKSPACE_UNLOCK: 'workspace-unlock', WORKSPACE_UNLOCK_RESULT: 'workspace-unlock-result',
-  TERMINAL_LIST: 'terminal-list', DESK_OPEN: 'desk-open', DESK_CLOSE: 'desk-close', DESK_OPENED: 'desk-opened', DESK_CLOSED: 'desk-closed', DESK_REFUSED: 'desk-refused', SEND_RATE: 'send-rate', RATE_STRATEGY: 'rate-strategy', REPROBE: 'reprobe',
+  TERMINAL_LIST: 'terminal-list', DESKTOP_VIDEO: 'desktop-video', DESKTOP_VIDEO_STATE: 'desktop-video-state', SEND_RATE: 'send-rate', REPROBE: 'reprobe',
   TERMINAL_GROUP: 'terminal-group', TERMINAL_GROUP_RESULT: 'terminal-group-result', TERMINAL_SEND_OFFER: 'terminal-send-offer',
   TERMINAL_RENAME: 'terminal-rename', TERMINAL_SEEN: 'terminal-seen',
   END_TERMINAL: 'end-terminal', END_TERMINAL_RESULT: 'end-terminal-result',
@@ -312,7 +308,7 @@ export const Move = Object.freeze({ TO: 'm', BY: 'mr', CURSOR_POS: 'cp' });
 export const FileMsg = Object.freeze({ PUT: 'put', READY: 'ready', DONE: 'done', META: 'meta', FIN: 'fin', CANCEL: 'cancel', ERR: 'err' });
 export const FILE_MANAGER_MAX_BYTES = 64 * 1024;
 export const PaneMsg = Object.freeze({
-  BIND: 'bind', BOUND: 'bound', ATTACH_READY: 'attach-ready', SEND_UNAVAILABLE: 'send-unavailable', RENAME: 'rename',
+  BIND: 'bind', BOUND: 'bound', ATTACH_READY: 'attach-ready', SEND_UNAVAILABLE: 'send-unavailable', TAKE: 'take-pane', RENAME: 'rename',
   FOCUS: 'focus',
 });
 export const TerminalMsg = Object.freeze({
@@ -322,7 +318,7 @@ export const DATA_CHUNK = 16 * 1024;
 // Clipboard text and HTML up to this size travel inline; larger data goes on the file channel.
 export const CLIPBOARD_INLINE = 48 * 1024;
 // Signaling round trips below each bound show 4, 3 and 2 of 4 bars; slower ones show 1.
-export const LATENCY_BARS_MS = Object.freeze([100, 180, 260]);
+export const LATENCY_BARS_MS = Object.freeze([30, 80, 150]);
 export const TERMINAL_FRAME = DATA_CHUNK;
 export const TERMINAL_REPLAY_HISTORY = 1024 * 1024;
 export const TERMINAL_REPLAY_MAX = TERMINAL_REPLAY_HISTORY + 4096;

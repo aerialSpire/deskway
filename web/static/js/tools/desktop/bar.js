@@ -156,6 +156,10 @@ export class DesktopBar {
     else if (this.panelKind === kind) this.panels.replaceChildren(this.builders[kind]());
   }
 
+  // Docked controls are always visible. Only a floating strip can slide away.
+  show() { this.floating?.show(); }
+  hide() { this.floating?.hide(); }
+
   async toggleFullscreen() {
     const root = this.screen();
     if (this.isFull) {

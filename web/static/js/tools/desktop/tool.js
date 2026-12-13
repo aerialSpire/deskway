@@ -25,17 +25,18 @@ export function desktopTool({ source, filter, area, root, go, changed, problem: 
   const live = () => (place.remote && !place.problem() ? place.remote : undefined);
 
   // Drawn again only when a computer or a screen changes: the pictures come in by themselves (pages/list.js).
-  const screensFor = computerRows(wall, (d, { off, screens, placeholder }, heading) =>
-    h('section', { 'data-computer': d.id, 'data-off': off ? '' : null },
-      heading,
-      h('div', { class: 'screens' }, screens.length ? screens.map((screen, i) => screenCard(d, screen, i, screens.length === 1))
-        : h('div', { class: 'card' }, h('div', { class: 'thumb' }, thumbFor(d, placeholder))))));
+  const screensFor = computerRows(wall, (d, { screens, placeholder }) => [
+    h('div', { class: 'screens' }, screens.length ? screens.map((screen, i) => screenCard(d, screen, i, screens.length === 1))
+      : h('div', { class: 'card' }, h('div', { class: 'thumb' }, thumbFor(d, placeholder)))),
+  ]);
 
   function drawWall() {
     screensFor(filter.shown().map(host => {
       const d = device(host.id);
       const off = offline(host.status) || noDesktop(d);
-      return { computer: { ...d, status: host.status }, content: { off, screens: off ? [] : orderedDisplays(d.displays), placeholder: thumbPlaceholder(d) } };
+      const screens = off ? [] : orderedDisplays(d.displays), placeholder = thumbPlaceholder(d);
+      return { computer: { ...d, status: host.status }, off, content: { screens, placeholder },
+        fields: [d.name, placeholder, ...screens.flatMap(s => [s.id, s.w, s.h, s.primary])] };
     }));
   }
 

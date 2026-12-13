@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { click, keyboardOf } from '../browser-input.mjs';
 import { hover, lit, WEB_TEXTS, tap } from '../e2e/harness.mjs';
-import { openAllComputers, openFolder, workspaceModes, visible, capture, settle, clickSteady, launch } from './harness.mjs';
+import { fileModes, openAllComputers, openFolder, workspaceModes, visible, capture, settle, clickSteady, launch } from './harness.mjs';
 
 test('pane controls align with the label and the corner', { timeout: 180000 }, t => workspaceModes(t, async ({ page, phone, mode }) => {
   if (phone) return;
@@ -269,30 +269,52 @@ for (const [tool, list] of [['terminal', '.terminal-portrait-computer'], ['files
     }, { languages: ['en', 'zh-Hans', 'zh-Hant'] }));
 }
 
-test('computer groups and tool action rows share their geometry', { timeout: 240000 }, t =>
-  workspaceModes(t, async ({ page, phone, mode }) => {
+test('computer groups and tool action rows share their geometry', { timeout: 600000 }, t =>
+  fileModes(t, async ({ page, phone, mode, layer }) => {
+    await page.eval(`import('/js/frames/app/state.js').then(({ state, setDevices }) =>
+      setDevices(state.devices.map(d => d.id === 'first' ? { ...d, ai: { state: 'on', sessions: [{ name: 'Assistant', since: 1 }] } } : d)))`);
     const open = async (tool, computer) => {
       await page.eval(`import('/js/frames/workspace/page.js').then(m => m.openWorkspace(${lit({ type: computer ? 'open' : 'tool', tool, computer })}))`);
       await settle(page);
     };
-    const actions = async (name, selector) => {
-      const boxes = await page.eval(`[...document.querySelectorAll('${selector}')].filter(b => b.offsetWidth).map(b => {
-        const r = b.getBoundingClientRect(), icon = b.querySelector('svg:not([hidden])')?.getBoundingClientRect();
-        // A narrow Files view gives Back and the breadcrumbs their own line above the actions.
-        const line = b.matches('[data-narrow] > .files-bar > .files-back')
-          ? b.nextElementSibling : b.closest('.files-bar')?.querySelector('.files-menu button')
-            ?? [...document.querySelectorAll('${selector}')].find(el => el.offsetWidth);
-        const ref = line.getBoundingClientRect();
-        return [r.width, r.height, icon?.width, icon?.height, r.y + r.height / 2 - ref.y - ref.height / 2];
+    // Find actions by their surface and role, including buttons supplied by
+    // other factories. Text actions share height, icons also share their box.
+    const actions = async (name, selector, minimum = 1) => {
+      const lines = await page.eval(`[...document.querySelectorAll('${selector}')].filter(el => el.offsetWidth).map(line => {
+        const rect = el => el.getBoundingClientRect();
+        const mid = el => rect(el).top + rect(el).height / 2;
+        const controls = [...line.querySelectorAll('button, [role=button]')].filter(el =>
+          el.offsetWidth && !el.closest('.menu, [role=tablist], .tool-middle, .tab-rail') && !el.matches('.list-row'));
+        const reference = line.querySelector('.files-menu > button') ?? line;
+        return controls.map(el => {
+          const box = rect(el);
+          const icon = [...el.querySelectorAll('svg')].find(svg => rect(svg).width);
+          const path = line.querySelector('.files-path');
+          const breadcrumb = el.closest('.files-path');
+          const anchor = path && line.parentElement.hasAttribute('data-narrow') &&
+            (breadcrumb || el.matches('.files-back')) ? path : reference;
+          const role = el.matches('.title-back') ? 'back' : el.closest('.connection-slot') ? 'connection'
+            : breadcrumb ? 'path' : icon && !el.innerText.trim() ? 'icon' : 'text';
+          return [role, mid(el) - mid(anchor), box.height, box.width, icon && rect(icon).width, icon && rect(icon).height];
+        });
       })`);
-      assert.ok(boxes.length && boxes.every(box => box.every((v, i) => Math.abs(v - (i === 4 ? 0 : boxes[0][i])) <= .5)),
-        mode + name + JSON.stringify(boxes));
+      const context = mode + ' ' + name + ' ' + JSON.stringify(lines);
+      assert.ok(lines.length && lines.every(line => line.length >= minimum), context);
+      const samples = new Map();
+      for (const [role, dy, height, width, iw, ih] of lines.flat()) {
+        assert.ok(height > 0 && width > 0 && Math.abs(dy) <= .5, context);
+        const sizes = role === 'icon' ? [height, width, iw, ih] : [height];
+        if (!samples.has(role)) samples.set(role, sizes);
+        assert.ok(sizes.every((size, i) => size > 0 && Math.abs(size - samples.get(role)[i]) <= .5), context);
+      }
       await capture(page, 'tools-' + name + '-' + mode);
     };
     for (const [tool, selector] of [['terminal', '.terminal-portrait-computer'], ['desktop', '.screen-wall > section'],
       ['files', '.drives > section'], ['ai', '.ai-control']]) {
       await open(tool);
-      if (!phone && tool === 'terminal') await actions('terminal', '.pane.focused [data-pane-action]');
+      if (phone) await actions(tool + '-title', '.workspace-heading .heading-end');
+      if (tool === 'terminal') await actions('terminal', phone ? '.terminal-portrait-row' : '.pane.focused .terminal-actions', phone ? 1 : 2);
+      if (tool === 'ai') await actions('ai', '.ai-now-list .row-actions', 2);
       for (const group of [...(phone ? [] : ['#group-sidebar-list > .side-row[data-computer]']),
         ...(phone || tool !== 'terminal' ? [selector] : [])]) {
         await page.until(visible(group), group);
@@ -319,12 +341,11 @@ test('computer groups and tool action rows share their geometry', { timeout: 240
     await open('desktop', 'first');
     await page.until(visible('.desktop-surface'), 'desktop');
     await settle(page);
-    await actions('desktop', phone ? '.desktop-strip .tool' : '.tool-actions .tool, .tool-more');
+    await actions('desktop', phone ? '.desktop-strip' : '.app-bar-slot', 2);
     await open('terminal');
     await page.until(visible(phone ? '.terminal-portrait-row' : '.pane.focused'), 'terminal');
-    const layer = mode.endsWith('dark');
     const root = await openFolder(page, layer, phone);
     await settle(page);
-    if (layer) await actions('layer', root + ' .layer-bar .tool');
-    await actions('files', root + ' .files-bar .tool');
+    if (layer) await actions('layer', root + ' .layer-bar', 2);
+    await actions('files', root + ' .files-bar', 6);
   }));

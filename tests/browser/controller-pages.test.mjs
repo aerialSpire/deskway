@@ -404,12 +404,14 @@ test('device, member and relay rows keep one height', { timeout: 60000 }, async 
     }
     // A computer's AI permissions: off, on with administrator rights, or stopped at the computer.
     const cards = await page.eval(`(async () => {
-      const { aiControl } = await import('/js/pages/ai-control.js');
+      const { aiControls } = await import('/js/pages/ai-control.js');
+      const { workspaceStatus } = await import('/js/session/workspace-state.js');
       const base = { name: 'Workstation', online: true, os: 'windows', caps: ['desk', 'workspace'], tools: ['run'], version: ${lit(PROTOCOL_VERSION)} };
       const box = document.createElement('div');
       box.style.width = 'min(560px, 100%)';
-      box.append(...[{ id: 'p' }, { id: 'q', name: ${lit(long)}, ai: { state: 'on', admin: true } }, { id: 'r', ai: { state: 'stopped' } }]
-        .map((d) => aiControl({ ...base, ...d })));
+      const render = aiControls(box);
+      render([{ id: 'p' }, { id: 'q', name: ${lit(long)}, ai: { state: 'on', admin: true } }, { id: 'r', ai: { state: 'stopped' } }]
+        .map(d => ({ ...base, ...d, status: workspaceStatus({ device: base }) })));
       document.body.append(box);
       if (box.querySelectorAll('[data-ai-admin]').length !== 3) return 'no permissions drawn';
       const heights = [...box.children].map((card) => Math.round(card.getBoundingClientRect().height));

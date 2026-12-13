@@ -1,3 +1,4 @@
+import { sidebarMotion } from '../../sidebar-motion.js';
 import { byId as $, h, svg } from '../../../core/dom.js';
 import { iconButton, ICONS } from '../../controls.js';
 import { reducedMotion, reducedMotionQuery } from '../../../core/env.js';
@@ -73,16 +74,14 @@ export function rowMenu(surface, key, items, { into, hold = false } = {}) {
   };
 }
 
-export function terminalSidebar({ source, root, signal, scope, extraItems, hitRegions, ask, save, preferences, onViewChange, focusedId, cards, dragCard, open, select, drag }) {
+export function terminalSidebar({ source, root, workspace, signal, scope, extraItems, hitRegions, ask, save, preferences, onViewChange, focusedId, cards, dragCard, open, select, drag }) {
   let groupRequest, groupFailed = false, editing;
   let minimumPaneWidth = 0, dragWidth, startX, startWidth;
   const sidebar = $('group-sidebar');
-  const workspace = sidebar.parentElement;
   const divider = $('group-sidebar-divider');
   const scrollBox = $('group-sidebar-scroll');
   const viewport = scrollBox.parentElement;
   const sidebarList = $('group-sidebar-list');
-  let widthMotion, controlMotions = [];
   const toggle = iconButton(svg(ICONS.sidebar), {
     size: 'compact',
     id: 'group-toggle', class: 'terminal-group-toggle', 'aria-controls': sidebarList.id, 'data-keyboard-focus': true,
@@ -106,6 +105,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     onclick: () => setView('groupSidebarSingleLine', !preferences().groupSidebarSingleLine),
   });
   const controls = [create, mode, density, toggle];
+  const motion = sidebarMotion(workspace, sidebar, controls);
   sidebar.querySelector('.group-sidebar-footer').append(...controls);
   const rowViews = keyedViews(createRow);
   const groupViews = keyedViews(createGroup);
@@ -153,7 +153,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
   dragDivider(divider, {
     axis: 'x',
     start(event) {
-      finishWidthMotion();
+      motion.finish();
       startX = event.clientX;
       startWidth = sidebar.getBoundingClientRect().width;
     },
@@ -439,20 +439,6 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
       })].filter(Boolean));
   }
 
-  function stopControlMotions() {
-    for (const motion of controlMotions) motion.cancel();
-    controlMotions = [];
-  }
-
-  function finishWidthMotion() {
-    const motion = widthMotion;
-    widthMotion = undefined;
-    motion?.cancel();
-    stopControlMotions();
-    workspace.style.removeProperty('--held-sidebar-width');
-    workspace.removeAttribute('data-sidebar-motion');
-  }
-
   function toggleSidebar() {
     if (canExpand()) setExpanded(!isExpanded());
   }
@@ -460,24 +446,10 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
   function setExpanded(expanded) {
     if (expansion.get() === expanded) return;
     const animated = !reducedMotion() && !sidebar.hidden && canExpand() && expanded !== isExpanded();
-    const start = animated && getComputedStyle(sidebar).flexBasis;
-    // Keep the original allocation even when a second press reverses the motion.
-    if (animated && !widthMotion) {
-      workspace.style.setProperty('--held-sidebar-width', start);
-      workspace.setAttribute('data-sidebar-motion', '');
-    }
-    widthMotion?.cancel();
-    stopControlMotions();
-    expansion.set(expanded);
-    renderSidebar();
-    if (animated) {
-      const end = getComputedStyle(sidebar).flexBasis;
-      const timing = { duration: 240, easing: 'cubic-bezier(.2, .7, .25, 1)' };
-      const motion = widthMotion = sidebar.animate({ flexBasis: [start, end] }, timing);
-      controlMotions = controls.filter((button) => !button.hidden).map((button) => button.animate({ opacity: [1, .35, 1] }, timing));
-      const finish = () => { if (widthMotion === motion) finishWidthMotion(); };
-      motion.finished.then(finish, finish);
-    } else finishWidthMotion();
+    motion.change(animated, () => {
+      expansion.set(expanded);
+      renderSidebar();
+    });
     onViewChange();
     save();
   }
@@ -507,7 +479,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     tipRows.clear();
     if (sidebar.hidden) hoveredRow = undefined;
     if (sidebar.hidden) {
-      finishWidthMotion();
+      motion.finish();
       if (wasVisible) closeDropdown();
       updateRowTip();
       return;
@@ -568,15 +540,15 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
   window.addEventListener('resize', () => {
     if (preferences()) onViewChange();
     if (sidebar.hidden) return;
-    finishWidthMotion();
+    motion.finish();
     if (sidebar.classList.contains('sidebar-compact') === isExpanded()) renderSidebar();
     else { updateWidth(); positionRowTip(); }
   }, { signal });
   // A motion already running stops when the person asks for less motion.
   reducedMotionQuery.addEventListener('change', () => {
-    if (reducedMotion()) finishWidthMotion();
+    if (reducedMotion()) motion.finish();
   }, { signal });
-  signal.addEventListener('abort', () => { scrollSize.disconnect(); finishWidthMotion(); }, { once: true });
+  signal.addEventListener('abort', () => { scrollSize.disconnect(); motion.finish(); }, { once: true });
 
   return {
     get expanded() { return isExpanded(); },

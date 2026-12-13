@@ -1,9 +1,9 @@
-import { h, svg } from '../../../dom.js';
+import { svg } from '../../../dom.js';
 import { ICONS } from '../../controls.js';
 import { applyTexts, t } from '../../../i18n.js';
 
-export const typingQuestion = (holder) => [t('terminal.in_use', { device: holder }),
-  t('terminal.typing'), t('terminal.use_here')];
+export const takeQuestion = ({ number, name }) => [t('terminal.window_take_title', { id: number }),
+  t('terminal.window_take_detail', { device: name }), t('terminal.window_take')];
 export const endTerminalQuestion = ({ number }) => [t('terminal.window_close_title', { id: number }),
   t('terminal.window_close_detail'), t('terminal.end_terminal')];
 
@@ -137,11 +137,7 @@ export function shellView({ bar, afterTabs, afterSettings, settingsRows, setting
   mount(afterSettings, get('gear'));
   if (settingsRows) {
     get('settings-appearance').append(...settingsRows.appearance);
-    get('settings-appearance').parentElement.hidden = !settingsRows.appearance.length;
     get('settings-shell').prepend(settingsRows.shell);
-    // Sections of the environment's own, first: { title (a text key), rows }.
-    get('settings-fields').prepend(...(settingsRows.sections ?? []).map(({ title, rows }) =>
-      h('section', {}, h('h3', { 'data-i18n': title }), h('div', { class: 'list' }, ...rows))));
   }
   const warnings = get('settings').querySelector('.dialog-status');
   if (settingsWarnings?.before) warnings.prepend(settingsWarnings.before);

@@ -2,11 +2,26 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { click, pointer, drag, wheel, keyboardOf, touchDrag } from '../browser-input.mjs';
 import { centre, LANGS, lit, tap, WEB_TEXTS } from '../e2e/harness.mjs';
-import { openFolder, workspaceModes, controlsOf, visible, capture, settle, clickSteady, paintedContrast, launch } from './harness.mjs';
+import { fileModes, fileOwners, openFolder, workspaceModes, controlsOf, visible, capture, settle, clickSteady, paintedContrast, launch } from './harness.mjs';
 
-async function chooseZoom(page, size, phone = false) {
+async function chooseZoom(page, size, phone = false, bar = '.view-card .files-bar') {
+  await controlsOf(page, phone)(bar + ' .files-zoom');
   await clickSteady(page, `[...document.querySelectorAll('.menu:popover-open .menu-item')].find(b => b.textContent === '${size}%')`, phone ? tap : click);
   await settle(page);
+}
+
+function fileRows(page, root, phone) {
+  const row = root + ' .files-row';
+  const first = row + ':first-child';
+  const press = controlsOf(page, phone);
+  const select = () => press(first + ' .files-select');
+  const selected = () => page.eval(`[...document.querySelectorAll('${row}')].map(r => r.querySelector('input').checked)`);
+  const hit = async target => {
+    const point = await centre(page, first + ' ' + target);
+    assert.ok(await page.eval(`document.elementFromPoint(...${lit(point)}).matches('.entry-open')`), root + ' ' + target);
+    await (phone ? tap : click)(page, point);
+  };
+  return { row, first, select, selected, hit };
 }
 
 test('file and folder marks fill their boxes', { timeout: 180000 }, t => workspaceModes(t, async ({ page, mode }) => {
@@ -29,7 +44,8 @@ test('file and folder marks fill their boxes', { timeout: 180000 }, t => workspa
 
 test('Files keeps toolbar positions and a working signal through manager changes and zoom in the card and layer', async t => {
   const { page, loadTerminalTool } = await launch(t);
-  for (const phone of [false, true]) for (const layer of [false, true]) {
+  for (const phone of [false, true]) for (const owner of fileOwners) {
+    const layer = owner === 'layer';
     await page.metrics(phone ? 360 : 980, 844, phone, 1);
     await loadTerminalTool('en', { portrait: phone });
     await page.eval("import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'tool', tool: 'terminal' }))");
@@ -56,10 +72,7 @@ test('Files keeps toolbar positions and a working signal through manager changes
     const original = await mark();
     assert.ok(original > 0);
     for (const size of [100, 75, 150]) {
-      if (size !== 100) {
-        await press(bar + ' .files-zoom');
-        await chooseZoom(page, size, phone);
-      }
+      if (size !== 100) await chooseZoom(page, size, phone, bar);
       assert.deepEqual(await positions(false), initial);
       assert.equal(await page.eval(`document.querySelector('${bar} .files-zoom').textContent`), size + '%');
       assert.ok(Math.abs(await mark() - original * size / 100) < .5, list + ' folder at ' + size + '%');
@@ -101,7 +114,8 @@ test('Files keeps toolbar positions and a working signal through manager changes
   }
 });
 
-for (const layer of [false, true]) test('search and Transfers in the Files ' + (layer ? 'layer' : 'card'), async t => {
+for (const owner of fileOwners) test('search and Transfers in the Files ' + owner, async t => {
+  const layer = owner === 'layer';
   const { page, loadTerminalTool } = await launch(t);
   for (const phone of [true, false]) for (const theme of ['light', 'dark']) {
     await page.metrics(phone ? 390 : 1280, 844, phone, 1);
@@ -131,7 +145,8 @@ for (const layer of [false, true]) test('search and Transfers in the Files ' + (
   }
 });
 
-for (const layer of [false, true]) test('scroll to Restore default columns in the Files ' + (layer ? 'layer' : 'card'), async t => {
+for (const owner of fileOwners) test('scroll to Restore default columns in the Files ' + owner, async t => {
+  const layer = owner === 'layer';
   const { page, loadTerminalTool } = await launch(t);
   for (const phone of [false, true]) {
     // The layer starts higher than the card. Use a shorter phone so both need to scroll.
@@ -184,7 +199,6 @@ test('column edges follow a viewport drag at each file zoom', async t => {
   await loadTerminalTool();
   await openFolder(page);
   for (const size of [100, 75, 150]) {
-    await clickSteady(page, "document.querySelector('.view-card .files-zoom')");
     await chooseZoom(page, size);
     const edge = '.view-card .files-list .column-edge';
     const [x, y] = await centre(page, edge);
@@ -236,14 +250,34 @@ test('upload reports a disconnect while choosing files and allows another attemp
   }
 });
 
+async function checkMenuResize(page, label) {
+  const rect = await page.eval(`(() => {
+    const viewport = window.visualViewport;
+    const size = { offsetLeft: 90, offsetTop: 60, width: 430, height: 320 };
+    for (const [key, value] of Object.entries(size)) Object.defineProperty(viewport, key, { configurable: true, value });
+    try {
+      viewport.dispatchEvent(new Event('resize'));
+      const { left, right, top, bottom } = document.querySelector('.menu:popover-open').getBoundingClientRect();
+      return [left, right, top, bottom];
+    } finally {
+      for (const key in size) delete viewport[key];
+      viewport.dispatchEvent(new Event('resize'));
+    }
+  })()`);
+  const [left, right, top, bottom] = rect;
+  assert.ok(left >= 89 && right <= 521 && top >= 59 && bottom <= 381 && right > left && bottom > top, label + ' ' + rect);
+}
+
 test('the last column opens a usable point menu at every file zoom', async t => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1480, 780, false, 1);
   await loadTerminalTool();
   await openFolder(page);
   for (const size of [100, 75, 150]) {
-    await clickSteady(page, "document.querySelector('.view-card .files-zoom')");
     await chooseZoom(page, size);
+    await clickSteady(page, "document.querySelector('.view-card .files-zoom')");
+    await checkMenuResize(page, 'anchored ' + size);
+    await keyboardOf(page).key('Escape');
     const point = await centre(page, '.view-card .files-list .column[data-column=size]');
     await click(page, point, 'right');
     await page.until(visible('.point-menu:popover-open'), 'column choices');
@@ -254,13 +288,14 @@ test('the last column opens a usable point menu at every file zoom', async t => 
     const [left, top, right, bottom] = bounds;
     assert.ok(left >= 0 && right <= 1481 && bottom <= 781 && left <= point[0] + 1 && right >= point[0] - 1
       && Math.abs(top - point[1]) <= 1, size + '% ' + bounds);
+    await checkMenuResize(page, 'point ' + size);
     await capture(page, 'column-' + size);
     await clickSteady(page, "[...document.querySelectorAll('.point-menu:popover-open .menu-item')].find(b => b.textContent === 'Created')");
     assert.equal(await page.eval("!!document.querySelector('.view-card .column[data-column=created]')"), size !== 75);
   }
 });
 
-async function filesOwners(t, layer, check, languages = ['en']) {
+async function inFolder(t, layer, check, languages = ['en']) {
   const { page, loadTerminalTool } = await launch(t);
   for (const lang of languages) for (const phone of [false, true]) {
     await page.metrics(phone ? 390 : 1280, 844, phone, 1);
@@ -271,10 +306,58 @@ async function filesOwners(t, layer, check, languages = ['en']) {
   }
 }
 
-for (const layer of [false, true]) {
-  const owner = layer ? 'layer' : 'card';
+for (const owner of fileOwners) {
+  const layer = owner === 'layer';
+  test('Back proves entry identity and commits only successful visits in the ' + owner, t =>
+    inFolder(t, layer, async ({ page, root, phone, press }) => {
+      const path = root + ' .files-path';
+      const { row, select, hit: openRow } = fileRows(page, root, phone);
+      const back = root + ' .files-back';
+      const location = `document.querySelector('${path} [aria-current]')?.textContent`;
+      const checked = `[...document.querySelectorAll('${row} input:checked')].map(box => box.closest('.files-row').innerText)`;
+      const fail = async (selector, method = 'failListing') => {
+        await page.eval(`controllerShell.${method}()`);
+        await press(selector);
+        await page.until(visible(root + ' .files-surface > .notice:not([hidden])'), 'listing error');
+        await settle(page);
+      };
+      if (await page.eval(location) !== 'projects') await press(path + ' > button:nth-of-type(2)');
+      await page.until(location + " === 'projects'", 'parent with duplicate names');
+      await select();
+      await fail(row + ' .entry-open');
+      assert.equal(await page.eval(location), 'projects');
+      assert.equal((await page.eval(checked)).length, 1);
+      await openRow('.files-label');
+      await page.until(location + " === 'components'", 'retry forward');
+      await fail(back);
+      assert.equal(await page.eval(location), 'components');
+      await press(back);
+      await page.until(location + " === 'projects'", 'retry Back');
+      await press(root + ' .files-bar [aria-label=Search]');
+      await page.send('Input.insertText', { text: 'README' });
+      const hit = `document.querySelectorAll('${row}').length === 1 && document.querySelector('${row} .files-beside')?.textContent.includes('deskway')`;
+      await page.until(hit, 'nested result');
+      await select();
+      for (const replace of [false, true]) {
+        await press(path + ' > button:first-of-type');
+        await page.until(location + " !== 'projects'", 'leave search');
+        if (replace) await page.eval('controllerShell.replaceHit()');
+        else {
+          const parent = await page.eval(location);
+          await fail(back, 'failSearch');
+          assert.equal(await page.eval(location), parent);
+          assert.equal(await page.eval(visible(back + ':enabled')), true);
+        }
+        await press(back);
+        await page.until(hit, 'restored nested result');
+        const selection = await page.eval(checked);
+        if (replace) assert.deepEqual(selection, []);
+        else assert.match(selection.join(' '), /README.md[\s\S]*deskway/);
+      }
+    }));
+
   test('Copy path uses the hit directory and reports refusal in the ' + owner, t =>
-    filesOwners(t, layer, async ({ page, root, phone, press }) => {
+    inFolder(t, layer, async ({ page, root, phone, press }) => {
       await page.eval("Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copied = text; } } })");
       for (const search of [false, true]) {
         if (search) {
@@ -303,7 +386,7 @@ for (const layer of [false, true]) {
     }));
 
   test('keyboard reaches all Files toolbar menus in the ' + owner, t =>
-    filesOwners(t, layer, async ({ page, root, lang, phone, press, keyboard }) => {
+    inFolder(t, layer, async ({ page, root, lang, phone, press, keyboard }) => {
       const { key } = keyboard;
       const upload = `[aria-label="${WEB_TEXTS[lang]['files.upload']}"]`;
       for (const selector of [upload, '.files-path .dropdown > button', '.files-zoom', '.files-menu > button']) {
@@ -335,7 +418,7 @@ for (const layer of [false, true]) {
     }, LANGS));
 
   test('replacing a running search keeps the input in the Files ' + owner, t =>
-    filesOwners(t, layer, async ({ page, root, phone, press, keyboard }) => {
+    inFolder(t, layer, async ({ page, root, phone, press, keyboard }) => {
       const search = root + ' .files-bar [aria-label=Search]';
       await press(search);
       const { key } = keyboard;
@@ -360,24 +443,19 @@ for (const layer of [false, true]) {
     }));
 }
 
-test('Files aligns actions, selects through the column and opens rows with local Back', { timeout: 240000 }, t =>
-  workspaceModes(t, async ({ page, phone, mode, press }) => {
+test('Files aligns actions, selects through the column and opens rows with local Back', { timeout: 600000 }, t =>
+  fileModes(t, async ({ page, phone, mode, press, layer }) => {
     await page.eval("import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'tool', tool: 'terminal' }))");
     await page.until(visible(phone ? '.terminal-portrait-row' : '.pane.focused'), 'terminal');
     await page.eval('controllerShell.pageSize = 2');
-    const root = await openFolder(page, mode.endsWith('dark'), phone);
-    const row = root + ' .files-row';
+    const root = await openFolder(page, layer, phone);
+    const { row, first, selected, select, hit } = fileRows(page, root, phone);
     const bar = root + ' .files-bar';
-    const first = row + ':first-child';
-    const selected = () => page.eval(`[...document.querySelectorAll('${row}')].map(r => r.querySelector('input').checked)`);
     await page.until(`document.querySelectorAll('${row}').length === 5`, 'automatic next page');
     // Exercise the same tracks with native scrollbar space as well as in a full-height view.
-    if (mode.endsWith('dark')) await page.eval(`document.querySelector('${root} .files-list').style.maxHeight = '200px'`);
+    if (layer) await page.eval(`document.querySelector('${root} .files-list').style.maxHeight = '200px'`);
     for (const size of [100, 75, 150]) {
-      if (size !== 100) {
-        await press(bar + ' .files-zoom');
-        await chooseZoom(page, size, phone);
-      }
+      if (size !== 100) await chooseZoom(page, size, phone, bar);
       await settle(page);
       const geometry = await page.eval(`(() => {
         const rect = el => el.getBoundingClientRect();
@@ -425,8 +503,7 @@ test('Files aligns actions, selects through the column and opens rows with local
       assert.ok((await selected()).every(Boolean));
       await key('Escape');
       assert.ok(!(await selected()).some(Boolean));
-      await press(bar + ' .files-zoom');
-      await chooseZoom(page, 75);
+      await chooseZoom(page, 75, phone, bar);
       const sort = root + ' .column[data-column=name] .column-sort';
       if (await page.eval(visible(sort))) {
         await modified(0, 2);
@@ -437,20 +514,21 @@ test('Files aligns actions, selects through the column and opens rows with local
         await key('Escape');
       }
     }
-    await press(first + ' .files-select');
+    await select();
     await settle(page);
     assert.equal((await selected())[0], true, mode + ' before opening');
+    const identity = () => page.eval(`document.querySelector('${first} input:checked')?.entryId`);
+    const beforeBack = await identity();
+    assert.equal(JSON.parse(beforeBack)[2], btoa('components'), mode);
     for (const target of ['.files-icon', '.files-label', '.cell[data-column=modified]', '.files-meta']) {
       if (!await page.eval(visible(first + ' ' + target))) continue;
-      const point = await centre(page, first + ' ' + target);
       await capture(page, 'open-' + mode);
-      assert.ok(await page.eval(`document.elementFromPoint(...${lit(point)}).matches('.entry-open')`),
-        mode + target + await page.eval(`document.elementFromPoint(...${lit(point)}).outerHTML.slice(0, 140)`));
-      await (phone ? tap : click)(page, point);
+      await hit(target);
       await page.until(`document.querySelector('${bar} [aria-current=location]')?.textContent === 'components'`, mode + ' folder opens from ' + target);
       await page.until(visible(bar + ' .files-back:enabled'), 'Back enabled');
       await press(bar + ' .files-back');
       await page.until(visible(first + ' input:checked'), mode + ' Back restores selection after ' + target);
+      assert.equal(await identity(), beforeBack, mode + ' same stamped entry after ' + target);
       await settle(page);
     }
   }));

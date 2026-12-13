@@ -31,7 +31,7 @@ export function listFilter({ computers, changed }) {
       const choice = (key, name, computer) => item(name, () => toggle(key), {
         key, stayOpen: true, attrs: { 'data-filter-choice': true }, pressed: computer ? subset && shows(key) : !subset,
         leading: svg(computerIcon(computer)),
-        side: computer && (slot => updateState(slot, rowState(computer, { compact: false }))),
+        side: computer && ((slot, fallback) => updateState(slot, rowState(computer, { compact: false, fallback }))),
       });
       return [choice(all, t('terminal.allComputers')), ...computers().map(c => choice(c.id, c.name, c))];
     },

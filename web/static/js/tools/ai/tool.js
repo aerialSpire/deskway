@@ -7,9 +7,8 @@ import { iconOf, terminalAppIcon, terminalTitle } from '../../ui/terminal/shell/
 import { signedOut } from '../../core/net.js';
 import { setAi } from '../../core/ai-grants.js';
 import { state } from '../../frames/app/state.js';
-import { computerRows } from '../../ui/computer-row.js';
 import { statusFor } from '../../ui/computer-status.js';
-import { aiControl, stoppedTag } from '../../pages/ai-control.js';
+import { aiControls } from '../../pages/ai-control.js';
 import { addAiClientRow } from '../../pages/ai-client.js';
 import { aiSessions } from '../../pages/common.js';
 import { gotIt } from '../../ui/page-dialogs.js';
@@ -65,12 +64,11 @@ export function aiTool({ source, filter, area, go, openTerminal, openDesktop }) 
     now.replaceChildren(...(sections.length ? sections : [emptyState(t('ai.quiet'))]));
   }
 
-  const controls = computerRows(permissions, (d, _, heading) => aiControl(d, heading), { level: 4, tag: stoppedTag });
+  const controls = aiControls(permissions);
   const title = h('h3', { class: 'form-heading' }, t('ai.permissions'));
   const add = h('div', { class: 'list' }, addAiClientRow('ai.addSub'));
   function drawPermissions() {
-    controls(devices().map(d => ({ computer: { ...d, status: statusFor(source, d) },
-      content: [d.tools?.length, d.ai?.state, d.ai?.admin] })), title, add);
+    controls(devices().map(d => ({ ...d, status: statusFor(source, d) })), title, add);
   }
 
   function refresh() {

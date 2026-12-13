@@ -185,14 +185,29 @@
     ],
     ".tool-switch": null,
     ".app-bar-capsule": [
-      44,
+      38,
       4,
-      52,
+      40,
       32
     ],
-    ".app-bar-language": null,
-    ".app-bar-theme": null,
-    ".app-bar-settings": null,
+    ".app-bar-language": [
+      104,
+      4,
+      32,
+      32
+    ],
+    ".app-bar-theme": [
+      140,
+      4,
+      32,
+      32
+    ],
+    ".app-bar-settings": [
+      176,
+      4,
+      32,
+      32
+    ],
     ".app-bar-account": [
       212,
       4,
