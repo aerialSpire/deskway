@@ -18,5 +18,5 @@ export function labelComputerTag(tag, computer) {
 export const allComputersItem = (item, checked, run) => item(t('terminal.allComputers'), run, { leading: svg(computerIcon()), checked });
 export function computerItem(item, computer, checked, run) {
   return item(computer.name, run, { leading: svg(computerIcon(computer)), checked,
-    key: computer.id, side: slot => updateState(slot, rowState(computer)) });
+    key: computer.id, side: slot => updateState(slot, rowState(computer, { compact: false })) });
 }

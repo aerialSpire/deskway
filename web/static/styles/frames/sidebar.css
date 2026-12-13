@@ -22,7 +22,6 @@
 /* Reserve the action space before hover so the whole signal stays pressable. */
 .side-row:has(> .side-state .lat) > .side-actions { position: static; }
 .side-state:has(.lat) { flex: none; max-width: none; }
-.side-state .lat-ms { text-align: end; }
 .side-row[data-warn] .side-state { color: var(--warn); }
 .side-row[data-off] :is(.side-icon, .side-name, .side-state) { opacity: .6; }
 /* Actions replace text on hover. A pressable signal keeps its own space beside them. */

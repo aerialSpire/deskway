@@ -22,7 +22,8 @@
 .link-spinner { display: inline-flex; align-items: center; }
 /* Keep the hit area of bars, link and reading even when only one remains. */
 .lat > * { pointer-events: none; }
-.lat { min-inline-size: calc(11px + var(--s3) + 2 * var(--s1) + 6ch); min-block-size: 1lh; font-size: var(--fs-caption); display: inline-flex; align-items: center; gap: var(--s1); flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lat:has(.lat-ms) { min-inline-size: calc(11px + var(--s3) + 2 * var(--s1) + 6ch); }
+.lat { min-block-size: 1lh; font-size: var(--fs-caption); display: inline-flex; align-items: center; gap: var(--s1); flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* A signal is pressed for itself wherever it stands (ui/computer-status.js latency): above a row's or a card's own press,
    which covers the row or card. */
 .lat[role="button"] { position: relative; z-index: 1; cursor: pointer; }

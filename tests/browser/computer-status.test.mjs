@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { click, heldPress, keyboardOf } from '../browser-input.mjs';
+import { hover, click, heldPress, keyboardOf } from '../browser-input.mjs';
 import { centre, LANGS, lit, tap } from '../e2e/harness.mjs';
 import { workspaceModes, controlsOf, visible, capture, settle, clickSteady, paintedContrast, launch } from './harness.mjs';
 
@@ -124,7 +124,7 @@ test('a reading during a press preserves the control and the computer heading', 
         targetControl.addEventListener('click', e => { hits++; e.stopImmediatePropagation(); e.preventDefault(); }, { capture: true, once: true })`);
       await clickSteady(page, 'targetControl', heldPress(phone, p => p.eval('reading(37)')));
       assert.ok(await page.eval('targetControl.isConnected && targetControl === document.activeElement'), target);
-      assert.ok(await page.eval(`document.querySelector('${root} .lat-ms').textContent.includes('37')`), 'reading updated in ' + tool);
+      assert.ok(await page.eval(`document.querySelector('${root} .lat').ariaLabel.includes('37')`), 'reading updated in ' + tool);
       await page.until('hits === 1', target + ' activated once', 3000);
       await page.eval('reading(125)');
       await capture(page, 'long-' + tool + '-' + (phone ? 'phone' : 'wide'));
@@ -297,3 +297,31 @@ for (const stale of [true, false]) test('the filter shows the ' + (stale ? 'stal
     assert.deepEqual(await page.eval("[...document.querySelectorAll('.menu:popover-open, .text-tip:popover-open')].map(el => el.innerText)"), []);
   }
 });
+
+test('a long computer name keeps its room and signal on hover', { timeout: 180000 }, t =>
+  workspaceModes(t, async ({ page, mode, phone }) => {
+    await page.eval(`(async () => {
+      const { setDevices, state } = await import('/js/frames/app/state.js');
+      setDevices(state.devices.map(d => d.id === 'first' ? { ...d, name: 'Developer Workstation '.repeat(5) } : d));
+      const link = (await import('/js/session/computers.js')).pageComputers.link('first');
+      link.readStatus = () => link.status;
+      link.setStatus({ state: 'ready', kept: true, rtt: 123, bars: 4 });
+    })()`);
+    const row = phone ? '.terminal-portrait-computer-title' : '.side-row[data-computer=first]';
+    await page.until(visible(row + ' .kept-mark'), 'kept signal');
+    const measure = () => page.eval(`(() => {
+      const el = document.querySelector('${row}');
+      const signal = el.querySelector('.signal').getBoundingClientRect();
+      return [el.querySelector('.side-name, h2').getBoundingClientRect().width, signal.x,
+        el.querySelectorAll('.lat-ms').length, el.querySelector('.lat').ariaLabel.includes('123'),
+        el.querySelector('.lat').contains(document.elementFromPoint(signal.x + 4, signal.y + 4))];
+    })()`);
+    await hover(page, [2, 2]);
+    const before = await measure();
+    await hover(page, row);
+    await settle(page);
+    assert.deepEqual(await measure(), before, mode);
+    assert.ok(before[0] >= 85, mode + ' ' + before);
+    assert.deepEqual(before.slice(2), [0, true, true]);
+    await capture(page, 'long-name-' + mode);
+  }, { languages: LANGS }));

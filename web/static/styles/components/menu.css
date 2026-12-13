@@ -1,4 +1,6 @@
 /* Beside page text, and smaller beside the dense text of terminals and files. The drawing ends 1.15 of its 12 units early. */
+/* Keep the trigger above the stretched press target of its row. */
+.dropdown { position: relative; }
 .dropdown:has(> .btn.more) { display: flex; align-items: center; }
 .terminal-actions > .dropdown { display: flex; }
 .menu {
