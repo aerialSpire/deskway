@@ -17,19 +17,16 @@ import { atWork, programs, toHandle } from './attention.js';
 import { aiRecord } from './record.js';
 import { toolName } from '../../frames/workspace/tools.js';
 import { setView } from '../../frames/workspace/view-frame.js';
-import { listFilter } from '../../frames/workspace/list-filter.js';
 
 const timeText = (at) => new Intl.DateTimeFormat(currentLang(), { hour: '2-digit', minute: '2-digit' }).format(at * 1000);
 
-export function aiTool({ source, area, go, openTerminal, openDesktop }) {
+export function aiTool({ source, filter, area, go, openTerminal, openDesktop }) {
   const record = aiRecord({ devices: () => devices() });
   const now = h('div', { class: 'ai-now-list' }), permissions = h('section', { class: 'ai-permissions', 'data-section': 'permissions' });
   // Its sections are several things, each its own cards (view-frame.js).
   const el = setView('ai-page', now, record.el, permissions);
   area.append(el);
   let shown = null, visible = false, drawnNow;
-  // The portrait list narrows to one computer in place (list-filter.js); landscape's sidebar shows one computer.
-  const filter = listFilter({ computers: () => source.computers, changed: () => { drawnNow = undefined; refresh(); } });
   const here = (id) => (!shown || id === shown) && filter.shows(id);
   const devices = () => state.devices.filter(({ id }) => here(id));
   const rowsHere = () => source.rows.filter(({ computer }) => here(computer));

@@ -47,7 +47,6 @@
 .side-results-title { margin: 0 0 var(--s1); padding-inline: var(--s2); color: var(--quiet); font-size: var(--fs-caption); font-weight: 400; }
 .side-results .side-row { margin: 0; }
 .side-none { margin: 0; padding-inline: var(--s2); color: var(--quiet); font-size: var(--fs-small); }
-/* All computers' filter, always beside it (frames/workspace/sidebar.js): the accent while one computer is chosen. */
+/* All computers' filter, always beside it (frames/workspace/sidebar.js): the accent while the list is filtered. */
 .side-filter { flex: none; display: flex; align-items: center; }
-.side-filter-button[data-filtered] { --btn-text: var(--accent); color: var(--accent); }
 .sidebar-compact .side-row > .side-filter { display: none; }

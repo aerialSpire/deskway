@@ -16,8 +16,8 @@ test('portrait filters keep computer and group order', () => {
   const find = (options) => portraitSections({ ...data, query: '', ...options })
     .map(({ host, sections }) => [host.id, sections.map(({ rows }) => rows.map(({ id }) => id))]);
   assert.deepEqual(find({}), [['a', [[1, 2], [3]]], ['b', [[4]]], ['c', []]]);
-  assert.deepEqual(find({ status: 'waiting', computer: 'a' }), [['a', [[2]]]]);
-  assert.deepEqual(find({ status: 'done', computer: 'a' }), []);
+  assert.deepEqual(find({ status: 'waiting', computers: data.computers.slice(0, 2) }), [['a', [[2]]]]);
+  assert.deepEqual(find({ status: 'done', computers: data.computers.slice(0, 1) }), []);
   assert.deepEqual(find({ query: 'BACKEND' }), [['a', [[1]]]]);
   assert.deepEqual(find({ query: 'build box' }), [['b', [[4]]]]);
   assert.deepEqual(find({ query: 'publish' }), [['b', [[4]]]]);

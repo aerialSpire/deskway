@@ -1,8 +1,8 @@
 import { groupSections, terminalStatus } from '../../../ui/terminal/terminal-groups.js';
 
-export function portraitSections({ computers, rows, groups, computer, status, query }) {
+export function portraitSections({ computers, rows, groups, status, query }) {
   const search = query.trim().toLocaleLowerCase();
-  return computers.filter(({ id }) => !computer || id === computer).flatMap((host) => {
+  return computers.flatMap((host) => {
     const own = rows.filter((row) => row.computer === host.id);
     const matches = (value) => value?.toLocaleLowerCase().includes(search);
     const hostMatches = !search || matches(host.name);

@@ -57,16 +57,17 @@ export function dropdown(key, button, items, {
   const menu = h('div', { class: classes.filter(Boolean).join(' '),
     role: 'menu', hidden: true, popover: 'manual' });
   const wrap = button ? h('div', { class: 'dropdown' }, button, menu) : menu;
-  // An item closes its menu, then does what it does (or says why it cannot).
+  // A filter can keep its menu open between choices. Other actions dismiss it first.
   // Keep unchanged choices mounted through a refresh. A second control beside the
   // choice gets its own slot, outside the button, and updates independently.
   let rows = new Map(), nextRows;
-  const entry = (label, run, { key = label, side, ...options } = {}) => {
+  const entry = (label, run, { key = label, side, stayOpen = false, ...options } = {}) => {
     const row = nextRows.has(key) ? {} : rows.get(key) ?? {};
     nextRows.set(key, row);
     row.run = run;
+    row.stayOpen = stayOpen;
     row.why = options.why;
-    const choice = menuItem(label, () => { close(); row.run(); },
+    const choice = menuItem(label, () => { if (!row.stayOpen) close(); row.run(); },
       { ...options, keyboard, why: options.why && (() => { close(); row.why(); }) });
     if (!choice.isEqualNode(row.choice ?? null)) row.choice = choice;
     if (!side) return row.choice;

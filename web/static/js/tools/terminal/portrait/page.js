@@ -17,14 +17,14 @@ const RECENT_TERMINALS = 4;
 // `covered()`: something stands over the terminals (another tool, the layer, the settings), so the keyboard is not theirs.
 // `entered()`: what shows is where the workspace was entered from a page. back() says false where it has no step of its
 // own left there or on the list; the workspace then leaves (frames/workspace/page.js stepBack).
-export function portraitPages({ root, source, files, getWorkspace, input, isPortrait, covered, tell, barChanged, folded, save, entered, rowActions, rename, signal }) {
+export function portraitPages({ root, source, computerFilter, files, getWorkspace, input, isPortrait, covered, tell, barChanged, folded, save, entered, rowActions, rename, signal }) {
   let page = 'home';
   let focused, row, recent = [];
   let trimScheduled = false;
   const groupOf = (row) => source.groups.find(({ id }) => id === row?.group);
   const computerOf = (row) => source.computers.find(({ id }) => id === row?.computer);
   const hasMenu = () => root.querySelector('.menu:not([hidden])');
-  const home = portraitHome({ source, folded, save, select, start, rowActions, rename, changed: () => barChanged() });
+  const home = portraitHome({ source, computerFilter, folded, save, select, start, rowActions, rename, changed: () => barChanged() });
   const overview = portraitOverview({ source, back, select, pictures: (id) => getWorkspace().picture(id) });
   const identity = h('button', { class: 'btn text terminal-portrait-identity', type: 'button', 'data-keyboard-focus': true,
     'aria-label': t('terminal.portrait.overview'), 'data-i18n-attr': 'aria-label=terminal.portrait.overview', onclick: () => {
@@ -151,11 +151,9 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
     if (root.querySelector('dialog[open]')) { root.querySelector('dialog[open]').close(); return true; }
     if (dialogOpen()) { closeDialogs(); return true; }
     const portrait = isPortrait();
-    const local = focused?.touch;
-    const menu = hasMenu() || (portrait && local?.interaction?.menu);
-    switch (backStep({ menu, keyboard: input.keyboardOpen, files: files.openPanel,
+    switch (backStep({ menu: hasMenu(), keyboard: input.keyboardOpen, files: files.openPanel,
       page: portrait ? page : 'home', searching: portrait && home.searching })) {
-      case 'menu': closeDropdown(); local?.interaction?.closeMenu(); break;
+      case 'menu': closeDropdown(); break;
       case 'keyboard': input.closeKeyboard(); break;
       case 'files': files.hide(); refresh(); break;
       case 'overview': page = 'terminal'; getWorkspace().render(); refresh(); break;
@@ -168,10 +166,8 @@ export function portraitPages({ root, source, files, getWorkspace, input, isPort
 
   header.hidden = true;
   return { back, refresh, choose, opening,
-    // Come to from another tool: the list, of the computer that tool showed (all of them when it showed all), never a
-    // terminal on its own.
-    toList(computer) {
-      home.showComputer(computer);
+    // Enter the list without choosing a terminal.
+    toList() {
       if (page === 'home') return;
       page = 'home';
       refresh();

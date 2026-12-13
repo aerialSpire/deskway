@@ -342,7 +342,9 @@ On failure the host pane offers Retry and Close.
 
 The **Terminal** button on the computers page shows its icon and label in landscape and its icon
 in portrait. The computers are chosen in the sidebar, never in the app bar: **All computers** carries a filter
-beside it, the same choice as a portrait title area's filter, marked while one computer is chosen. The
+beside it. The portrait title uses the same filter. Each checkbox toggles one computer and leaves the menu open.
+All computers selects every computer, or clears the list when all are selected. The filter takes the accent
+while any computer is hidden. Filtering leaves the terminals and their saved splits intact. The
 button shows an attention dot when a terminal on another computer is waiting. The expanded
 sidebar shows a heading for each computer when **All computers** is selected.
 Its button starts a terminal there. For a locked computer the new tab asks for the password first; for one
@@ -373,7 +375,7 @@ Every signal uses the same press action (`pressSignal()` in `ui/computer-status.
 sidebars, lists, compact bars and pickers. Pressed while the computer has a WebRTC connection it opens the one live connection panel beside it
 (`frames/app/connection-panel.js`), under the bar it stands in; otherwise it says the round trip last known in a tip.
 Landscape lists the computers beside the view, each with its signal, so the app bar shows none; under the pointer a
-computer's row reserves space for actions beside the signal and its round trip. Where no list shows the signal
+computer's row reserves space for actions beside the signal and kept mark. Where no list shows the signal
 (portrait's layer bar, the terminal's or its overview's, or the tool's) one connection button in that bar does the
 same, or retries a failed link. Stale signals stay pressable and explain the age of the reading.
 Tab stays in Connection details while it is open. Arrow keys select a connection method and Escape returns to the signal.
@@ -421,7 +423,7 @@ and a lower keyboard bar.
 
 In portrait, each tool's list stands under the title area: the terminals (computer headings and their foldable groups
 above cards of terminal rows), the desktops, the drives, AI. A list is the landscape sidebar: its filter narrows it in
-place (the computer, and for the terminals their state too) and opens nothing; pressing an item is pressing it in the
+place (the checked computers, and for the terminals their state too) and opens nothing; pressing an item is pressing it in the
 sidebar. Coming to a tool from another shows its list, narrowed to the computer that tool showed. The terminal fills the
 page below its title bar, which stays. The title opens a two-column overview on the terminal's computer, with a page for
 all its groups when it has more than one and a page per group, turned by a swipe; the dots below only say which page is
@@ -465,7 +467,7 @@ notes and explanations wrap.
 - Icons come before words: a control that can be an icon is one, with its name in the shared tip. A state
   is said in words once on a screen; elsewhere it is a dot, a badge or an icon. A program waiting to be
   handled has the existing name (**To handle**) and badge; no words like "waiting for you".
-- Pointing at a sidebar row reveals actions beside a signal or in place of a text state. The signal and number stay pressable. On a touch screen ⋯ stays.
+- Pointing at a sidebar row reveals actions beside the state. The signal stays pressable and gives the round trip. On a touch screen ⋯ stays.
 
 ### Pointers
 

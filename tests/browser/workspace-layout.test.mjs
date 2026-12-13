@@ -169,10 +169,10 @@ test('computer columns line up across tools and with row menus', { timeout: 1800
       const box = s => el.querySelector(s).getBoundingClientRect();
       return [box('.side-icon').x, box('.side-name').x, box('.side-state').right];
     })()`);
-    const menu = async selector => {
+    const menu = async (selector, action = '.dropdown > button') => {
       await point(selector);
       const x = await page.eval(`(() => {
-        const button = document.querySelector('${selector} .dropdown > button');
+        const button = document.querySelector('${selector} ${action}');
         const r = button.getBoundingClientRect(), x = r.x + r.width / 2;
         return button.contains(document.elementFromPoint(x, r.y + r.height / 2)) ? x : -1;
       })()`);
@@ -186,9 +186,13 @@ test('computer columns line up across tools and with row menus', { timeout: 1800
       if (!phone) {
         await menu(row);
         compare('sidebar', await columns(row));
-        if (tool === 'terminal') await menu('#group-sidebar .group-sidebar-row');
-        const item = '.side-row[data-item]:has(.dropdown:not([hidden]))';
-        if (await page.eval(visible(item))) await menu(item);
+        if (tool === 'terminal') {
+          await menu('#group-sidebar .group-sidebar-row');
+          await menu('#group-sidebar .group-sidebar-heading:has(.dropdown:not([hidden]))');
+        }
+      } else if (tool === 'terminal') {
+        await menu('.terminal-portrait-row');
+        await menu('.terminal-portrait-group', '.terminal-portrait-disclosure');
       }
       for (const folded of phone ? [false] : [false, true]) {
         if (folded) {
@@ -206,3 +210,56 @@ test('computer columns line up across tools and with row menus', { timeout: 1800
       if (!phone) await press('#group-toggle');
     }
   }));
+
+for (const [tool, list] of [['terminal', '.terminal-portrait-computer'], ['files', '.drives > section'],
+  ['desktop', '.screen-wall > section'], ['ai', '.ai-control']]) {
+  test(tool + ' filter toggles several computers without closing', { timeout: 180000 }, t =>
+    workspaceModes(t, async ({ page, mode, phone, press }) => {
+      await page.eval(`import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'tool', tool: '${tool}' }))`);
+      const trigger = phone ? '.workspace-heading .heading-end .dropdown > button' : '.side-filter-button';
+      const menu = '.menu:popover-open';
+      const all = menu + ' > [role=menuitemcheckbox]';
+      const choice = n => menu + ' > :nth-child(' + n + ' of .menu-choice) > [role=menuitemcheckbox]';
+      const selectors = [...(phone ? [] : ['.side-row[data-computer]']), ...(phone || tool !== 'terminal' ? [list] : [])];
+      const names = async () => page.eval(`${lit(selectors)}.map(s => [...document.querySelectorAll(s)]
+        .map(row => row.querySelector('.side-name').textContent))`);
+      await page.until(visible(selectors[0] + ' .side-name'), 'computers');
+      const [initial] = await names();
+      assert.ok(initial.length >= 3);
+      await press(trigger);
+      async function check(expected) {
+        const complete = expected.length === initial.length;
+        await settle(page);
+        assert.deepEqual(await names(), selectors.map(() => expected), mode);
+        assert.deepEqual(await page.eval(`[...document.querySelectorAll('${menu} .menu-choice')].map(row => {
+          const button = row.querySelector('[role=menuitemcheckbox]');
+          return [button.ariaChecked, !!button.querySelector('.menu-item-icon svg'), !!row.querySelector('.menu-hint > *')];
+        })`), initial.map(name => [String(expected.includes(name)), true, true]));
+        assert.equal(await page.eval(`document.querySelector('${all}').ariaChecked`), String(complete));
+        assert.equal(await page.eval(`document.querySelector('${trigger}').hasAttribute('data-filtered')`), !complete);
+        if (!complete) assert.ok(await page.eval(`(() => {
+          const button = document.querySelector('${trigger}');
+          const accent = document.createElement('span');
+          accent.style.color = 'var(--accent)';
+          button.append(accent);
+          const matches = getComputedStyle(button.querySelector('svg')).color === getComputedStyle(accent).color;
+          accent.remove();
+          return matches;
+        })()`), mode + ' filtered icon uses accent');
+      }
+      await check(initial);
+      await press(all);
+      await check([]);
+      if (!phone && tool === 'terminal') assert.ok(!await page.eval(visible('.pane, .tab')));
+      await press(choice(1));
+      await press(choice(3));
+      await check([initial[0], initial[2]]);
+      await capture(page, 'filter-' + tool + '-' + mode);
+      await press(choice(1));
+      await check([initial[2]]);
+      await press(all);
+      await check(initial);
+      await press(trigger);
+      if (!phone && tool === 'terminal') await page.until(visible('.pane.focused .xterm'), 'terminal restored');
+    }));
+}

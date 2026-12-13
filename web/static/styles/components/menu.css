@@ -18,6 +18,14 @@
   background: transparent; color: inherit; text-align: start; line-height: var(--lh-tight); overflow-wrap: anywhere;
 }
 .menu[data-icons] .menu-item { grid-template-columns: var(--s4) minmax(0, 1fr) auto auto; }
+/* Repeated choices keep the box in front of the mark even when unchecked. */
+.menu[data-icons] .menu-item[data-filter-choice] { grid-template-columns: var(--s4) var(--s4) minmax(0, 1fr); }
+.menu-item[data-filter-choice]::before, .menu-item[data-filter-choice] > svg { grid-area: 1 / 1; }
+.menu-item[data-filter-choice]::before {
+  content: ""; width: var(--s4); height: var(--s4); border-radius: var(--r-small);
+  border: 1px solid var(--line-strong); box-sizing: border-box;
+}
+.menu-item[data-filter-choice][aria-checked="true"]::before { border-color: var(--accent); }
 .menu-item-icon { display: grid; place-items: center; width: var(--s4); height: var(--s4); color: var(--quiet); }
 .menu-item-icon > :is(svg, img) { width: var(--s4); height: var(--s4); }
 .menu-item-label { min-width: 0; }

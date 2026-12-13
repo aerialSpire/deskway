@@ -12,26 +12,26 @@ import { holdToOpen } from '../../../ui/hold-menu.js';
 import { computerRow } from '../../../ui/computer-row.js';
 import { portraitSections } from './model.js';
 import { button } from '../../../ui/terminal/portrait/controls.js';
-import { computerChoices, portraitMenu } from '../../../frames/workspace/list-filter.js';
+import { portraitMenu } from '../../../frames/workspace/list-filter.js';
 import { waitingCard } from '../../../ui/waiting.js';
 
 const stateLabel = (state) => t('terminal.groupStatus.' + state);
 
 // The terminals' list in portrait: the workspace's title area above it names it and holds its search and filter
 // (frames/workspace/page.js); the filter narrows the list by computer and state, in one menu of two groups.
-export function portraitHome({ source, folded, save, select, start, rowActions, rename, changed }) {
+export function portraitHome({ source, computerFilter, folded, save, select, start, rowActions, rename, changed }) {
   const scroll = h('div', { class: 'terminal-portrait-scroll thin-scrollbar' });
   const search = h('input', { type: 'search', class: 'input', 'aria-label': t('terminal.portrait.search'),
     'data-i18n-attr': 'aria-label=terminal.portrait.search,placeholder=terminal.portrait.search',
     placeholder: t('terminal.portrait.search'), hidden: true, oninput: () => refresh() });
   const access = new Map();
-  let computer, status;
+  let status;
   const label = (text) => h('div', { class: 'menu-label' }, text);
   const filter = {
-    active: () => !!(computer || status),
+    active: () => computerFilter.active() || !!status,
     items: (item) => [
       label(t('terminal.portrait.computer')),
-      ...computerChoices(item, source.computers, computer, (id) => setComputer(id ?? undefined)),
+      ...computerFilter.items(item),
       label(t('terminal.portrait.state')),
       item(t('terminal.portrait.allStates'), () => setStatus(undefined), { checked: !status }),
       ...['waiting', 'working', 'done', 'idle'].map((state) => item(stateLabel(state), () => setStatus(state), { checked: status === state })),
@@ -39,7 +39,6 @@ export function portraitHome({ source, folded, save, select, start, rowActions, 
   };
   const el = h('section', { class: 'terminal-portrait-home', hidden: true }, search, scroll);
 
-  function setComputer(value) { computer = value; refresh(); changed(); }
   function setStatus(value) { status = value; refresh(); changed(); }
   function openSearch() {
     search.hidden = false;
@@ -148,8 +147,8 @@ export function portraitHome({ source, folded, save, select, start, rowActions, 
   const nothing = emptyState(''), loading = waitingCard();
   function refresh() {
     if (el.hidden) return;
-    const hosts = portraitSections({ computers: source.computers, rows: source.rows, groups: source.groups,
-      computer, status, query: search.value });
+    const hosts = portraitSections({ computers: computerFilter.shown(), rows: source.rows, groups: source.groups,
+      status, query: search.value });
     shownRows = rows(hosts.flatMap(({ sections }) => sections.flatMap(({ rows }) => rows.map(({ id }) => id))));
     shownSections = sections(hosts.flatMap(({ host, sections }) => sections.map(({ group }) => host.id + '/' + group.id)));
     const shownComputers = computers(hosts.map(({ host }) => host.id));
@@ -164,8 +163,6 @@ export function portraitHome({ source, folded, save, select, start, rowActions, 
   }
 
   return { el, refresh, openSearch, closeSearch, filter, get searching() { return !search.hidden; },
-    // Narrowed to one computer (or none for all), as its filter would.
-    showComputer(id) { if (id !== computer) setComputer(id ?? undefined); },
     toggleSearch() { if (search.hidden) openSearch(); else closeSearch(); },
     show(next) {
       el.hidden = next !== 'home';

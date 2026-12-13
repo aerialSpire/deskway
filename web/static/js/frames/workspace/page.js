@@ -24,7 +24,7 @@ import { aiTool } from '../../tools/ai/tool.js';
 import { toHandle } from '../../tools/ai/attention.js';
 import { toolIcon, toolName } from './tools.js';
 import { workspaceSidebar } from './sidebar.js';
-import { portraitMenu } from './list-filter.js';
+import { listFilter, portraitMenu } from './list-filter.js';
 import { portraitBar } from './portrait-bar.js';
 import { workspaceLayer } from './layer.js';
 import { desktopPlace } from '../../tools/desktop/place.js';
@@ -132,6 +132,13 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   // The layout is the client's (frames/app/layout.js); the workspace's styles read it on its root too.
   const toolLayout = appLayout.get;
   const isPortrait = () => toolLayout() === 'portrait';
+  // A filter edits the list. Leave a single computer's view without opening another.
+  function showList() {
+    if (selection() !== null) go({ type: 'all' });
+    else refresh();
+  }
+  const filter = listFilter({ computers: () => source.computers, changed: showList });
+  if (isPortrait() && place.tool === 'terminal') filter.reset(selection());
   root.dataset.layout = toolLayout();
   signal.addEventListener('abort', onLayout(() => { root.dataset.layout = toolLayout(); layoutChanged(); }), { once: true });
   $app.replaceChildren(root);
@@ -166,7 +173,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   root.append(portraitTop.el);
   // The bars are placed once all of them exist (placeConnection).
   let barsBuilt = false;
-  const portrait = portraitPages({ root, source, files, getWorkspace: () => workspace,
+  const portrait = portraitPages({ root, source, computerFilter: filter, files, getWorkspace: () => workspace,
     input, isPortrait, covered: () => place.tool !== 'terminal' || !!layer.view, tell: (text) => toast(text), barChanged: () => { if (barsBuilt) { drawPortrait(); placeConnection(); } }, folded, save, entered: () => atEntry(), rowActions: { view: viewItems, end: endItem }, rename, signal });
   input.button.classList.add('terminal-tool-keyboard');
   const toolMiddle = h('div', { class: 'tool-middle' }), toolActions = h('div', { class: 'tool-actions' });
@@ -185,7 +192,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const emptyAccess = new WorkspaceAccessCard({ id: 'terminal-tool', unlock: (password) => source.link(selection()).unlock(password) });
   $('pane-area').append(emptyAccess.el);
   const choice = choiceDialog(root, { id: 'terminal-computer-dialog', cancelLabel: t('common.cancel'), signal });
-  const targets = (request) => terminalTargets({ ...request, scope: selection(), computers: source.computers });
+  const targets = (request) => terminalTargets({ ...request, scope: selection(), computers: filter.shown() });
   const canOpen = () => targets().length > 0;
   let focus, releaseSelection, held;
   function chooseComputer({ computer, group, pane = focus, creatingGroup = false, run }) {
@@ -271,8 +278,8 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     go({ type: 'computer', computer: id });
     if (getComputer(id).status.state === 'failed') source.link(id).retry();
   }
-  const side = workspaceSidebar({ source, scope: selection, tool: () => tools[place.tool]?.slot ?? terminalSlot, pressComputer,
-    choose: () => go({ type: 'all' }), selectTerminal: (row) => openTerminal(row),
+  const side = workspaceSidebar({ source, filter, scope: selection, tool: () => tools[place.tool]?.slot ?? terminalSlot, pressComputer,
+    choose: () => { filter.reset(); showList(); }, selectTerminal: (row) => openTerminal(row),
     openFolder: (computer, at) => go({ type: 'open', tool: 'files', computer, at }), recentFolders: () => recentFolders(source.computers),
     lastShown: (id) => layoutState?.lastShown?.[id], refresh: () => workspace.refresh(),
     computerMenu(id, item) {
@@ -326,7 +333,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       selectedComputer: selection,
       canCreate: canOpen,
       chooseComputer: (run) => chooseComputer({ creatingGroup: true, run }),
-      partitions: (rows, groups, all) => sidebarScope(all ? null : selection(), source.computers, rows, groups),
+      partitions: (rows, groups, all) => sidebarScope(all ? null : selection(), filter.shown(), rows, groups),
       // A tool listing terminals its own way (tools/ai/tool.js): by status, only its own.
       byStatus: () => !!(tools[place.tool]?.slot ?? terminalSlot).byStatus,
       shows: (row) => (tools[place.tool]?.slot ?? terminalSlot).shows?.(row) ?? true,
@@ -358,6 +365,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     },
     programCopy: ({ terminal }, text) => files.clipboardOffer(terminal.link, terminal.number, text),
     paneTree: portrait.paneTree,
+    showsTerminal: row => place.tool !== 'terminal' || isPortrait() || filter.shows(row.computer),
     chooseTerminal(pane) {
       if (isPortrait()) portrait.choose(pane);
       else {
@@ -452,9 +460,9 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     lent.show(computer);
   }
   const tools = {
-    desktop: desktopTool({ source, area: areas.desktop, root, go, changed: () => drawBar(), problem, shot: screenshotFor, dropFiles: toDownloads }),
-    ai: aiTool({ source, area: areas.ai, go, openTerminal, openDesktop: desktopInLayer }),
-    files: filesTool({ source, area: areas.files, files, go, problem, computerName: (id) => getComputer(id)?.name ?? '', changed: () => { drawBar(); workspace.refresh(); } }),
+    desktop: desktopTool({ source, filter, area: areas.desktop, root, go, changed: () => drawBar(), problem, shot: screenshotFor, dropFiles: toDownloads }),
+    ai: aiTool({ source, filter, area: areas.ai, go, openTerminal, openDesktop: desktopInLayer }),
+    files: filesTool({ source, filter, area: areas.files, files, go, problem, computerName: (id) => getComputer(id)?.name ?? '', changed: () => { drawBar(); workspace.refresh(); } }),
   };
   const filesAccess = new WorkspaceAccessCard({ id: 'files-tool', unlock: (password) => source.link(selection()).unlock(password) });
   areas.files.append(filesAccess.el);
@@ -479,6 +487,11 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     if (next?.type !== 'at' && next?.type !== 'computers') entry = undefined;
     const before = place;
     place = movePlace(place, next);
+    if (next.type === 'tool' || (next.type === 'open' && (before.tool !== place.tool || !filter.shows(next.computer)))) {
+      filter.reset();
+      if (place === before) refresh();
+    }
+    if (next.type === 'open' && place.tool === 'terminal' && isPortrait() && next.at === undefined) filter.reset(next.computer);
     if (place !== before) {
       save();
       apply(before, next);
@@ -491,7 +504,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   function want(move) {
     if (move?.type !== 'open' || move.tool !== 'terminal') return;
     wanted = undefined;
-    if (move.at === undefined) { portrait.toList(move.computer); return; }
+    if (move.at === undefined) { portrait.toList(); return; }
     wanted = { computer: move.computer, at: move.at };
     showWanted();
   }
@@ -504,7 +517,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     if (at === null) { workspace.startTerminal(computer); return; }
     const row = source.rows.find((candidate) => candidate.computer === computer && !candidate.away && candidate.wire === at);
     if (row) workspace.selectTerminal(row);
-    else portrait.toList(computer);
+    else portrait.toList();
   }
 
   // Back in a tool other than the terminals, in portrait: an open menu closes, one computer gives way to all of them,
@@ -530,7 +543,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     }
     if (before && before.tool !== tool) tools[before.tool]?.hide();
     // The terminals' list shows the place's computer, or all of them; a change of either brings the list back.
-    if (before && tool === 'terminal' && (before.tool !== tool || before.computer !== place.computer)) portrait.toList(selection() ?? undefined);
+    if (before && tool === 'terminal' && (before.tool !== tool || before.computer !== place.computer)) portrait.toList();
     // Leaving the terminals closes what was open on them: a selection, a search.
     if (before?.tool === 'terminal' && tool !== 'terminal') for (const pane of workspace.openPanes()) pane.touch?.closeTerminalTools();
     for (const [name, area] of Object.entries(areas)) area.hidden = name !== tool;
@@ -621,6 +634,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   }
 
   function layoutChanged() {
+    filter.reset();
     // The other layout starts on all computers and the tool's list, as a tool chosen by hand does.
     go({ type: 'all' });
     portrait.toList();

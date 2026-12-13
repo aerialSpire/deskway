@@ -1,21 +1,36 @@
-// What a portrait list shows: all computers or one. It narrows the list in place and opens nothing: the list is the
-// landscape sidebar, and pressing one of its items opens it, as in the sidebar (docs/design.md, The frame).
-import { allComputersItem, computerItem } from '../../ui/terminal/picker.js';
+import { svg } from '../../core/dom.js';
+import { t } from '../../core/i18n.js';
+import { computerIcon } from '../../ui/controls.js';
+import { rowState, updateState } from '../../ui/computer-status.js';
 
 export const portraitMenu = { className: 'menu-scroll terminal-portrait-menu', keyboard: true };
 
-// The computer as a choice: all of them or one, each with its mark and how it is reached.
-export const computerChoices = (choice, computers, current, choose) => [
-  allComputersItem(choice, !current, () => choose(null)),
-  ...computers.map((computer) => computerItem(choice, computer, computer.id === current, () => choose(computer.id))),
-];
-
+// null follows the whole inventory, including arrivals. An empty selection shows nothing.
 export function listFilter({ computers, changed }) {
-  let chosen = null;
-  const known = () => chosen !== null && computers().some(({ id }) => id === chosen);
+  let selected = null;
+  const shows = id => !selected || selected.has(id);
+  const shown = () => computers().filter(({ id }) => shows(id));
+  const active = () => computers().some(({ id }) => !shows(id));
+  const all = Symbol();
+  function toggle(id) {
+    if (id === all) selected = active() ? null : new Set();
+    else {
+      selected = new Set(shown().map(computer => computer.id));
+      if (selected.has(id)) selected.delete(id);
+      else selected.add(id);
+      if (!active()) selected = null;
+    }
+    changed();
+  }
   return {
-    active: known,
-    shows: (id) => !known() || id === chosen,
-    items: (item) => computerChoices(item, computers(), known() ? chosen : null, (id) => { chosen = id; changed(); }),
+    shows, shown, active,
+    reset(id) { selected = id == null ? null : new Set([id]); },
+    items(item) {
+      const choice = (key, name, computer) => item(name, () => toggle(key), {
+        key, stayOpen: true, attrs: { 'data-filter-choice': true }, pressed: computer ? shows(key) : !active(), leading: svg(computerIcon(computer)),
+        side: computer && (slot => updateState(slot, rowState(computer, { compact: false }))),
+      });
+      return [choice(all, t('terminal.allComputers')), ...computers().map(c => choice(c.id, c.name, c))];
+    },
   };
 }

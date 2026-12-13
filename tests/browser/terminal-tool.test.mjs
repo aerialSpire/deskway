@@ -1285,9 +1285,10 @@ test('portrait tool headings offer search and filters without opening a computer
     await activate(page, filter);
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(menu + ' .menu-item-label')})]
       .map((label) => label.textContent)`), ['All computers', 'Workstation', 'build-box', 'Backup computer', 'Empty computer', 'Old computer']);
-    assert.equal(await page.clickText(menu + ' .menu-item-label', computer, { exact: true }), true);
+    await controlsOf(page, true)(menu + ' [role=menuitemcheckbox]');
+    await clickSteady(page, `[...document.querySelectorAll('${menu} .menu-choice .menu-item')]
+      .find(button => button.textContent === ${lit(computer)})`, tap);
     await page.until(present(filter + '[data-filtered]'), 'the filter is marked active');
-    await activate(page, filter);
     assert.equal(await page.eval(`document.querySelector(${lit(menu + ' [aria-checked=true] .menu-item-label')}).textContent`), computer);
     await activate(page, filter);
   };
@@ -1493,24 +1494,11 @@ test('every signal in sight answers a real press, in both layouts and every tool
 
 const settleFrames = (page) => page.eval('new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
 
-// All computers in the sidebar carries the computers' filter, the same choice as a portrait title area's: one computer
-// or all, marked while one is chosen. Folded, the sidebar's chips show no terminal's ⋯ over All computers.
-test('All computers in the sidebar filters the computers, and a folded sidebar shows no stray menu', { timeout: 90000 }, async (t) => {
+test('a folded sidebar shows no stray menu', async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800, false, 1);
   await loadTerminalTool('en');
-  const filter = '#group-sidebar .side-filter-button';
-  await page.until(present(filter), 'the filter beside All computers');
-  await activate(page, filter);
-  const menu = '.menu:popover-open .menu-item-label';
-  assert.deepEqual((await page.eval(`[...document.querySelectorAll(${lit(menu)})].map((e) => e.textContent)`)).slice(0, 2), ['All computers', 'Workstation']);
-  assert.equal(await page.clickText(menu, 'Workstation', { exact: true }), true);
-  await page.until(`document.querySelector(${lit(filter)}).hasAttribute('data-filtered')`, 'marked while one computer is chosen');
-  await activate(page, filter);
-  assert.equal(await page.clickText(menu, 'All computers', { exact: true }), true);
-  await page.until(`!document.querySelector(${lit(filter)}).hasAttribute('data-filtered')`, 'all computers again');
-
-  await page.eval(`[...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Collapse group sidebar' || b.getAttribute('aria-label') === ${lit(WEB_TEXTS.en['terminal.collapse_groups'])})?.click()`);
+  await controlsOf(page, false)('#group-toggle');
   await page.until(`document.querySelector('#group-sidebar').classList.contains('sidebar-compact')`, 'folded');
   assert.equal(await page.eval(`[...document.querySelectorAll('#group-sidebar .terminal-actions')].some((el) => el.getClientRects().length)`), false, 'no terminal ⋯ on the chips');
   const all = await page.eval(`(() => { const r = document.querySelector('#group-sidebar .side-row').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);

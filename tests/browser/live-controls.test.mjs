@@ -156,11 +156,10 @@ for (const phone of [false, true]) {
     assert.ok(await page.eval("choice === document.activeElement && !document.querySelector('.connection-panel')"));
     await capture(page, 'ended-' + mode);
     await key('Enter');
-    await page.until("!document.querySelector('.menu:popover-open')", 'filter applied');
+    await page.until("document.activeElement.matches('.menu:popover-open .menu-choice [aria-checked=false]')", 'second computer unticked');
     await page.eval(`import('/js/frames/app/state.js').then(({ state, setDevices }) =>
       setDevices(state.devices.map(d => d.id === 'second' ? { ...d, name: 'Renamed' } : d)))`);
-    await press(trigger);
-    assert.equal(await page.eval("document.querySelector('.menu:popover-open [aria-checked=true] .menu-item-label').textContent"), 'Renamed');
+    assert.equal(await page.eval("document.querySelector('.menu:popover-open .menu-choice [aria-checked=false] .menu-item-label').textContent"), 'Renamed');
     await key('Escape');
     assert.ok(await page.eval('trigger === document.activeElement'));
   });

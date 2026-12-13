@@ -2,20 +2,20 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { keyboardOf, swipe, touch } from '../browser-input.mjs';
 import { centre, tap, LANGS, lit, WEB_TEXTS } from '../e2e/harness.mjs';
-import { launch, capture, activate, clickSteady, settle, present, emulateTitleBar, insets, fromAccountMenu } from './harness.mjs';
+import { controlsOf, launch, capture, activate, clickSteady, settle, present, emulateTitleBar, insets, fromAccountMenu } from './harness.mjs';
 
 test('portrait home explains that the workspace slots are full', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(390, 844, true, 1);
   await loadTerminalTool('en', { portrait: true, example: 'full' });
-  const refused = '.terminal-portrait-computer[data-state="blocked"] .terminal-portrait-computer > .computer-row small';
+  const refused = '.terminal-portrait-computer[data-state="blocked"] > .computer-row small';
   await page.until(present(refused), 'computer explains the refusal');
   assert.equal(await page.eval(`document.querySelector(${lit(refused)}).firstChild.dataset.tip`), WEB_TEXTS.en['workspace.full']);
   await capture(page, 'portrait-workspace-refusal');
   const attempts = await page.eval('controllerShell.admissions');
   await page.eval("window.dispatchEvent(new Event('online'))");
   assert.equal(await page.eval('controllerShell.admissions'), attempts);
-  assert.equal(await page.eval(present('.terminal-portrait-computer[data-state="blocked"] .terminal-portrait-computer > .computer-row button:not([hidden])')), false);
+  assert.equal(await page.eval(present('.terminal-portrait-computer[data-state="blocked"] > .computer-row button:not([hidden])')), false);
 });
 
 test('portrait Find terminal returns from the terminal to the focused home search', { timeout: 30000 }, async (t) => {
@@ -132,18 +132,18 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   await page.eval('history.back()');
   await page.until('!document.querySelector(".terminal-tool").hasAttribute("data-keyboard-open")', 'Back hides keyboard');
 
-  await activate(page, '.terminal-portrait-title [aria-label="Terminal actions"]');
+  await controlsOf(page, true)('.terminal-portrait-title [aria-label="Terminal actions"]');
   await page.until(present('.terminal-portrait-title .menu:not([hidden])'), 'terminal menu');
   await capture(page, 'portrait-terminal-menu');
   await page.eval('history.back()');
   await page.until('!document.querySelector(".terminal-portrait-title .menu:not([hidden])")', 'Back hides menu');
-  await activate(page, '.terminal-portrait-title [aria-label="Terminal actions"]');
+  await controlsOf(page, true)('.terminal-portrait-title [aria-label="Terminal actions"]');
   await page.clickText('.terminal-portrait-title .menu-item', 'View files');
   await page.until(present('.workspace-layer:not([hidden]) .files-surface'), 'full-screen files');
   await capture(page, 'portrait-files');
   await page.eval('history.back()');
   await page.until('!document.querySelector(".workspace-layer:not([hidden])")', 'Back hides files');
-  await activate(page, '.terminal-portrait-title [aria-label="Terminal actions"]');
+  await controlsOf(page, true)('.terminal-portrait-title [aria-label="Terminal actions"]');
   await page.clickText('.terminal-portrait-title .menu-item', 'Search', { exact: true });
   assert.equal(await page.eval('document.activeElement.matches(".pane .terminal-search input")'), true);
   await activate(page, '.terminal-search button[aria-label=Close]');
@@ -269,12 +269,12 @@ test('portrait ends the selected terminal after confirmation', { timeout: 45000 
   await page.eval('controllerShell.take("first", 1)');
   await page.clickText('.terminal-portrait-row .list-row', 'Build');
   await page.until(present('.pane.focused .emulator:not(.unrendered) .xterm'), 'terminal opens on selection');
-  await activate(page, '.terminal-portrait-title [aria-label="Terminal actions"]');
+  await controlsOf(page, true)('.terminal-portrait-title [aria-label="Terminal actions"]');
   await page.clickText('.terminal-portrait-title .menu-item', 'End terminal');
   assert.equal(await page.eval(present('#confirm[open] #confirm-action.danger')), true);
   await activate(page, '#confirm-cancel');
   assert.equal(await page.eval('controllerShell.events.some(([, event]) => event.t === "end-terminal")'), false);
-  await activate(page, '.terminal-portrait-title [aria-label="Terminal actions"]');
+  await controlsOf(page, true)('.terminal-portrait-title [aria-label="Terminal actions"]');
   await page.clickText('.terminal-portrait-title .menu-item', 'End terminal');
   await page.clickText('#confirm-action', 'End terminal');
   await page.until('controllerShell.events.some(([, event]) => event.t === "end-terminal" && event.id === 1)', 'end reaches the host');
@@ -655,7 +655,7 @@ test('portrait comes back from Settings, the tools and the layer to where it beg
   // The terminal's computer shows its link in the terminal's bar, small, also while connected.
   assert.equal(await page.eval(`!!document.querySelector('.terminal-portrait-title .connection-status:not([hidden]) .link-mark')?.getClientRects().length`), true,
     'the link in the terminal\'s bar');
-  await activate(page, '.terminal-portrait-title [aria-label="Terminal actions"]');
+  await controlsOf(page, true)('.terminal-portrait-title [aria-label="Terminal actions"]');
   await page.clickText('.terminal-portrait-title .menu-item', 'View files');
   const layerPage = `(() => { const bar = document.querySelector('.workspace-layer:not([hidden]) > .layer-bar.page-bar');
     return !!bar && bar.querySelector('.layer-back').getClientRects().length === 1 && bar.getBoundingClientRect().top === 0; })()`;

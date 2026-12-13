@@ -65,7 +65,8 @@
 .btn.plain:is(:enabled, :enabled:active, [aria-expanded="true"]) { background: transparent; }
 :where(:root:not([data-touch])) .btn.icon.plain:enabled:hover { background: transparent; color: var(--ink); }
 .btn.icon.plain:is(:enabled:active, [aria-expanded="true"]:not(.terminal-group-toggle)) { color: var(--accent); }
-.btn.icon-button-compact[aria-expanded="true"] { color: var(--quiet); }
+.btn.icon-button-compact[aria-expanded="true"] { color: var(--btn-text, var(--quiet)); }
+.btn.icon[data-filtered] { --btn-text: var(--accent); color: var(--accent); }
 .btn.icon-button-compact > svg { width: var(--s3); height: var(--s3); }
 .btn.icon-button-compact > svg:has(> .more-dots) { width: 14px; height: 14px; }
 .btn.icon-button-compact > svg > path { vector-effect: non-scaling-stroke; stroke-width: 1.2; }

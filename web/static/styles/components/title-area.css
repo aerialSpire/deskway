@@ -54,7 +54,6 @@
    edge too. */
 .heading-end .btn.icon.heading-action > svg:has(> .more-dots) { width: var(--heading-icon); height: var(--heading-icon); translate: calc(var(--heading-icon) * 1.15 / 12) 0; }
 .heading-end .connection-slot > button { min-width: var(--heading-action); min-height: var(--heading-action); }
-.heading-end [data-filtered] { --btn-text: var(--accent); color: var(--accent); }
 /* Stuck: a step smaller in every layout, so after the layouts' sizes. */
 /* The title shrinks inside its original line so the scroll range stays constant. */
 .page > .heading[data-stuck] { box-shadow: var(--shadow-ground-band-line); clip-path: inset(0 -100vmax -1px); }

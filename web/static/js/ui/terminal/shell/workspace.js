@@ -20,7 +20,7 @@ import { closeDropdown } from '../../menu.js';
 import { modalQuestion } from '../../native-confirmation.js';
 import { busy, terminalCards } from './card.js';
 import { terminalDrag } from './drag.js';
-import { emptyLayout, isSplit, leaves, paneTab, reduceLayout } from './layout.js';
+import { dividerPath, emptyLayout, filteredLayout, isSplit, leaves, paneTab, reduceLayout } from './layout.js';
 import { paneLayout } from './pane-layout.js';
 import { searchLabels, terminalPanes } from './pane.js';
 import { defaults, preferences, savedPreferences, shortcutFor } from './settings.js';
@@ -44,8 +44,10 @@ export function shellWorkspace({ source, env }) {
   let restored, restoredLayout, prefs;
   const nextProvisionalId = () => 'pane:' + ++provisional;
   const status = (id) => source.rows?.find((row) => row.id === id);
-  const currentLayout = () => layout;
-  const selected = () => layout.tabs.find(({ id }) => id === (drag.current?.tab ?? layout.selected));
+  // Filtering is a view of the open tabs. The saved splits and live terminals stay intact.
+  let filtered;
+  const currentLayout = () => filtered ?? layout;
+  const selected = () => currentLayout().tabs.find(({ id }) => id === (drag.current?.tab ?? currentLayout().selected));
   const focused = () => panes.get(selected()?.focus);
   const describe = (id, shell) => status(id) ?? { id, number: panes.get(id)?.number, shell: panes.get(id)?.shell ?? shell };
   const describeTitle = (row) => paneTitle(row, prefs.titleMode, env.home, env.windows);
@@ -93,7 +95,7 @@ export function shellWorkspace({ source, env }) {
     actions: {
       open, select: selectPane, focused, close: closePane, retry,
       drag: drag.startPane, zoom: togglePaneZoom, isZoomed: (pane) => zoom.pane === pane.id,
-      tabs: () => layout.tabs, tabOf: (pane) => paneTab(layout, pane.id), tabLabel: tabs.tabLabel, move: movePane,
+      tabs: () => currentLayout().tabs, tabOf: (pane) => paneTab(currentLayout(), pane.id), tabLabel: tabs.tabLabel, move: movePane,
       name: actionName, title: actionTitle, item: actionItem, run: (action, pane) => shortcutActions[action](pane),
       toggleTitleMode: () => setTitleMode(prefs.titleMode === 'program' ? 'cwd' : 'program'),
     },
@@ -117,6 +119,12 @@ export function shellWorkspace({ source, env }) {
   }
 
   function change(event, options) {
+    if (filtered && event.type === 'resize') {
+      const full = layout.tabs.find(tab => tab.id === event.id);
+      const shown = currentLayout().tabs.find(tab => tab.id === event.id);
+      if (!full || !shown) return;
+      event = { ...event, path: dividerPath(full.tree, shown.tree, event.path) };
+    }
     layout = reduceLayout(layout, event);
     render(options);
     save();
@@ -158,7 +166,9 @@ export function shellWorkspace({ source, env }) {
     if (!tab || !canCloseTab(tab)) return;
     const ids = leaves(tab.tree);
     if (env.releaseOnClose) {
-      change({ type: 'dismiss', id: tab.id, busy: [] });
+      for (const id of ids) layout = reduceLayout(layout, { type: 'replace-pane', id, replacement: null });
+      render();
+      save();
       return;
     }
     const held = ids.map((id) => {
@@ -292,14 +302,15 @@ export function shellWorkspace({ source, env }) {
   function select(id, { chosen = true } = {}) {
     closeDropdown();
     search.close();
-    if (layout.selected !== id) change({ type: 'select', id }, { chosen: chosen ? layout.tabs.find((tab) => tab.id === id)?.focus : undefined });
+    if (layout.selected !== id) change({ type: 'select', id }, { chosen: chosen ? currentLayout().tabs.find((tab) => tab.id === id)?.focus : undefined });
     else if (chosen) focused()?.terminal.choose();
     focused()?.term?.focus();
   }
 
   function selectPane(pane) {
     if (!pane.id || drag.current?.active || focused() === pane) return;
-    if (zoom.pane !== undefined) change({ type: 'focus', id: pane.id });
+    if (currentLayout().selected !== layout.selected) layout = reduceLayout(layout, { type: 'select', id: currentLayout().selected });
+    if (zoom.pane !== undefined || filtered) change({ type: 'focus', id: pane.id });
     else {
       layout = reduceLayout(layout, { type: 'focus', id: pane.id });
       if (env.tabTitle) tabs.render(selected());
@@ -317,6 +328,11 @@ export function shellWorkspace({ source, env }) {
   }
 
   function render({ revealTab = true, chosen } = {}) {
+    filtered = env.showsTerminal && filteredLayout(layout, id => {
+      const row = status(id);
+      return !row || env.showsTerminal(row);
+    });
+    if (filtered === layout) filtered = undefined;
     const tab = selected();
     const { tree, zoomChange } = deck.begin(tab);
     const shown = env.paneTree ? env.paneTree(tree, tab?.focus) : tree;
@@ -470,16 +486,17 @@ export function shellWorkspace({ source, env }) {
   }
 
   function moveSelectedTab(offset) {
-    const { tabs, selected } = layout;
+    const { tabs, selected } = currentLayout();
     const index = tabs.findIndex(({ id }) => id === selected);
     if (index < 0 || !tabs[index + offset]) return;
     change({ type: 'move-tab', id: selected, before: tabs[index + (offset < 0 ? -1 : 2)]?.id });
   }
 
   function togglePaneZoom(pane = focused()) {
-    const tab = paneTab(layout, pane?.id);
-    if (!isSplit(tab) || layout.selected !== tab.id) return;
+    const tab = paneTab(currentLayout(), pane?.id);
+    if (!isSplit(tab) || currentLayout().selected !== tab.id) return;
     const previous = layout;
+    if (layout.selected !== tab.id) layout = reduceLayout(layout, { type: 'select', id: tab.id });
     if (tab.focus !== pane.id) layout = reduceLayout(layout, { type: 'focus', id: pane.id });
     zoom.toggle(pane.id);
     render();

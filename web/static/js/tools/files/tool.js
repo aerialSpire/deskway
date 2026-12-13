@@ -11,10 +11,9 @@ import { listedPlaces, placeIcon, placeName, placeOf, usedPercent } from './plac
 import { toolName } from '../../frames/workspace/tools.js';
 import { displayName } from '../../models/file-listing.js';
 import { singleView } from '../../frames/workspace/view-frame.js';
-import { listFilter } from '../../frames/workspace/list-filter.js';
 import { pendingPicture } from '../../ui/waiting.js';
 
-export function filesTool({ source, area, files, go, problem, changed, computerName }) {
+export function filesTool({ source, filter, area, files, go, problem, changed, computerName }) {
   // The drives are one table, a computer's folders one view: each one card (view-frame.js).
   const table = h('div', { class: 'drives-table', role: 'table', 'aria-label': t('files.label') });
   const drives = singleView(), folders = singleView(), slot = folders.card;
@@ -40,8 +39,6 @@ export function filesTool({ source, area, files, go, problem, changed, computerN
   const placesOf = (id) => listedPlaces(access(id)?.files.places);
   const value = { name: placeName, free: ({ volume }) => volume?.free ?? -1, total: ({ volume }) => volume?.total ?? -1, used: ({ volume }) => usedPercent(volume) ?? -1 };
 
-  // The drives' list in portrait narrows to one computer without opening it: a drive or a place opens it.
-  const filter = listFilter({ computers: () => source.computers, changed: () => { drawDrives(); changed(); } });
 
   // Each computer's heading says how it is reached, as its row in the sidebar does (ui/computer-row.js). One
   // that is away keeps one row saying its drives come once it is reached; one still coming, that they are on the way
@@ -54,7 +51,7 @@ export function filesTool({ source, area, files, go, problem, changed, computerN
         : drives.map((drive) => driveRow(computer, drive))));
 
   function drawDrives() {
-    const computers = source.computers.filter(({ id }) => (chosen ? id === chosen : filter.shows(id))).map((computer) => {
+    const computers = filter.shown().filter(({ id }) => !chosen || id === chosen).map((computer) => {
       const off = computer.status.state !== 'ready';
       const coming = busy(computer.status) || (!off && !access(computer.id)?.files.places);
       const by = value[sort.by], turn = sort.direction === 'asc' ? 1 : -1;

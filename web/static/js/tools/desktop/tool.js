@@ -12,9 +12,8 @@ import { toolName } from '../../frames/workspace/tools.js';
 import { desktopPlace } from './place.js';
 import { canOpenWindows, openWindow } from '../../frames/app/windows.js';
 import { setView, singleView } from '../../frames/workspace/view-frame.js';
-import { listFilter } from '../../frames/workspace/list-filter.js';
 
-export function desktopTool({ source, area, root, go, changed, problem: linkProblem, shot, dropFiles }) {
+export function desktopTool({ source, filter, area, root, go, changed, problem: linkProblem, shot, dropFiles }) {
   // All computers' screens are several cards; one computer's desktop is one (view-frame.js).
   const wall = setView('screen-wall');
   const single = singleView(), slot = single.card;
@@ -25,8 +24,6 @@ export function desktopTool({ source, area, root, go, changed, problem: linkProb
   const device = (id) => state.devices.find((d) => d.id === id);
   const live = () => (place.remote && !place.problem() ? place.remote : undefined);
 
-  // The wall's list in portrait narrows to one computer without opening it: its screen opens it.
-  const filter = listFilter({ computers: () => source.computers, changed: () => { drawWall(); changed(); } });
   // Drawn again only when a computer or a screen changes: the pictures come in by themselves (pages/list.js).
   const screensFor = computerRows(wall, (d, { off, screens, placeholder }, heading) =>
     h('section', { 'data-computer': d.id, 'data-off': off ? '' : null },
@@ -35,7 +32,7 @@ export function desktopTool({ source, area, root, go, changed, problem: linkProb
         : h('div', { class: 'card' }, h('div', { class: 'thumb' }, thumbFor(d, placeholder))))));
 
   function drawWall() {
-    screensFor(source.computers.filter(({ id }) => filter.shows(id)).map(host => {
+    screensFor(filter.shown().map(host => {
       const d = device(host.id);
       const off = offline(host.status) || noDesktop(d);
       return { computer: { ...d, status: host.status }, content: { off, screens: off ? [] : orderedDisplays(d.displays), placeholder: thumbPlaceholder(d) } };

@@ -15,7 +15,7 @@ import { rowState } from '../../ui/computer-status.js';
 import { findTargets } from './find.js';
 import { carriesFiles, dropped } from '../../session/folder-upload.js';
 import { dropdown } from '../../ui/menu.js';
-import { computerChoices, portraitMenu } from './list-filter.js';
+import { portraitMenu } from './list-filter.js';
 
 // One row of the sidebar: an icon, a name and a state beside the actions.
 function sideRow(id) {
@@ -61,16 +61,13 @@ function sideRow(id) {
   } };
 }
 
-export function workspaceSidebar({ source, scope, tool, choose, pressComputer, computerMenu, selectTerminal, openFolder, recentFolders, lastShown, refresh }) {
+export function workspaceSidebar({ source, filter, scope, tool, choose, pressComputer, computerMenu, selectTerminal, openFolder, recentFolders, lastShown, refresh }) {
   const computerRows = keyedViews(sideRow), itemRows = keyedViews(sideRow);
   const all = sideRow('all');
-  // All computers' filter: the computers to show, all of them or one, the same choice as a portrait title area's filter
-  // (list-filter.js computerChoices). Marked while one is chosen.
   const filterButton = iconButton(ICONS.filter, { size: 'compact', class: 'side-filter-button', 'data-keyboard-focus': true });
-  const filter = dropdown('side-all-filter', filterButton, (item) => computerChoices(item, source.computers, scope(),
-    (id) => (id === null ? choose(null) : pressComputer(id))), portraitMenu);
-  all.el.append(h('div', { class: 'side-filter' }, filter.el));
-  const search = sidebarSearch({ source, pressComputer, selectTerminal, openFolder, recentFolders, lastShown, refresh });
+  const menu = dropdown('side-all-filter', filterButton, filter.items, portraitMenu);
+  all.el.append(h('div', { class: 'side-filter' }, menu.el));
+  const search = sidebarSearch({ source, filter, pressComputer, selectTerminal, openFolder, recentFolders, lastShown, refresh });
 
   function describe(computer) {
     const slot = tool();
@@ -84,7 +81,7 @@ export function workspaceSidebar({ source, scope, tool, choose, pressComputer, c
   // and id.
   let items = new Map(), itemViews = new Map();
   function gatherItems(expanded) {
-    items = new Map(source.computers.map((computer) => [computer.id, expanded ? tool().items?.(computer) ?? [] : []]));
+    items = new Map(filter.shown().map((computer) => [computer.id, expanded ? tool().items?.(computer) ?? [] : []]));
     itemViews = itemRows([...items].flatMap(([computer, list]) => list.map(({ id }) => `${computer}\n${id}`)));
   }
   const itemsOf = (computer, expanded) => (items.get(computer.id) ?? []).map((row) => {
@@ -99,12 +96,12 @@ export function workspaceSidebar({ source, scope, tool, choose, pressComputer, c
     lead(expanded) {
       gatherItems(expanded);
       if (expanded && search.open) return [search.el];
-      all.update({ name: t('terminal.allComputers'), icon: computerIcon(), current: scope() === null, press: () => choose(null) }, { expanded });
+      all.update({ name: t('terminal.allComputers'), icon: computerIcon(), current: scope() === null, press: choose }, { expanded });
       setAttr(filterButton, 'aria-label', t('terminal.portrait.filter'));
       setAttr(filterButton, 'data-tip', t('terminal.portrait.filter'));
-      filterButton.toggleAttribute('data-filtered', scope() !== null);
-      filter.refresh();
-      rows = computerRows(source.computers.map(({ id }) => id));
+      filterButton.toggleAttribute('data-filtered', filter.active());
+      menu.refresh();
+      rows = computerRows(filter.shown().map(({ id }) => id));
       return [all.el];
     },
     // A computer's row, and under it the tool's items there; where the terminals are listed (they come after it), the
@@ -119,13 +116,13 @@ export function workspaceSidebar({ source, scope, tool, choose, pressComputer, c
     content(expanded) {
       if (expanded && search.open) return search.results();
       if (tool().terminals) return null;
-      return source.computers.flatMap((computer) => [this.heading(computer.id, expanded), ...itemsOf(computer, expanded)]);
+      return filter.shown().flatMap((computer) => [this.heading(computer.id, expanded), ...itemsOf(computer, expanded)]);
     },
   };
 }
 
 // Finds a computer, a terminal or a folder visited lately, in the sidebar itself.
-function sidebarSearch({ source, pressComputer, selectTerminal, openFolder, recentFolders, lastShown, refresh }) {
+function sidebarSearch({ source, filter, pressComputer, selectTerminal, openFolder, recentFolders, lastShown, refresh }) {
   let open = false, returnTo;
   const field = h('input', { type: 'search', class: 'input', autocomplete: 'off', spellcheck: 'false' });
   const el = h('div', { class: 'side-search' }, svg(ICONS.search), field);
@@ -174,7 +171,8 @@ function sidebarSearch({ source, pressComputer, selectTerminal, openFolder, rece
       setAttr(field, 'placeholder', t('terminal.filterComputers'));
       const name = (id) => source.computers.find((computer) => computer.id === id)?.name ?? '';
       const at = (computer) => ({ key: name(computer), text: name(computer), node: () => h('span', { class: 'computer-state' }, name(computer)) });
-      const found = findTargets(field.value, { source, folders: recentFolders() });
+      const found = findTargets(field.value, { source: { computers: filter.shown(), rows: source.rows.filter(row => filter.shows(row.computer)) },
+        folders: recentFolders().filter(folder => filter.shows(folder.computer)) });
       const icons = appIcons(found.terminals.map(({ id }) => id));
       const sections = [
         ['computers', 'nav.computers', found.computers.map((computer) => ({ id: `c ${computer.id}`, name: computer.name, icon: computerIcon(computer),
