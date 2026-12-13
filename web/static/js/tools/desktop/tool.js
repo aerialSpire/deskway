@@ -1,10 +1,11 @@
 // The desktop tool: one computer's desktop, or the screens of all of them. The desktop itself is a place
 // (desktop/place.js); the layer can show one more, and lend() gives it the computer's desk.
-import { h, svg } from '../../core/dom.js';
-import { computerIcon, ICONS } from '../../ui/controls.js';
+import { h } from '../../core/dom.js';
+import { ICONS } from '../../ui/controls.js';
 import { t } from '../../core/i18n.js';
 import { state, updateWatch } from '../../frames/app/state.js';
-import { computerRows, offline } from '../../ui/computer-status.js';
+import { computerRows } from '../../ui/computer-row.js';
+import { offline } from '../../ui/computer-status.js';
 import { noDesktop, thumbFor, thumbPlaceholder } from '../../pages/common.js';
 import { orderedDisplays, rememberDisplay } from './displays.js';
 import { toolName } from '../../frames/workspace/tools.js';
@@ -27,9 +28,9 @@ export function desktopTool({ source, area, root, go, changed, problem: linkProb
   // The wall's list in portrait narrows to one computer without opening it: its screen opens it.
   const filter = listFilter({ computers: () => source.computers, changed: () => { drawWall(); changed(); } });
   // Drawn again only when a computer or a screen changes: the pictures come in by themselves (pages/list.js).
-  const screensFor = computerRows(wall, (d, { off, screens, placeholder }, status) =>
+  const screensFor = computerRows(wall, (d, { off, screens, placeholder }, heading) =>
     h('section', { 'data-computer': d.id, 'data-off': off ? '' : null },
-      h('h3', { class: 'tool-page-heading' }, svg(computerIcon(d)), h('bdi', {}, d.name), status),
+      heading,
       h('div', { class: 'screens' }, screens.length ? screens.map((screen, i) => screenCard(d, screen, i, screens.length === 1))
         : h('div', { class: 'card' }, h('div', { class: 'thumb' }, thumbFor(d, placeholder))))));
 

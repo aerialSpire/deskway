@@ -1,15 +1,21 @@
-/* ---- The sidebar's rows: computers, and what a tool has on them ---- */
+/* Computer headings and sidebar rows share one mark, name, state and action line. */
+.computer-row {
+  position: relative; display: flex; align-items: center; flex: none; min-width: 0; min-height: var(--h-mini);
+  margin: 0 0 var(--list-heading); font-size: var(--fs-small); font-weight: 400; line-height: var(--lh-tight);
+}
+.computer-row > button:not(.side-press) { flex: none; white-space: nowrap; }
+.computer-identity { display: flex; align-items: center; flex: 1; gap: var(--s2); min-width: 0; }
 .side-row {
-  position: relative; display: flex; align-items: center; flex: none; min-width: 0; height: calc(var(--h-compact) + 2px);
-  border: 1px solid transparent; border-radius: var(--r-card);
+  margin: 0; height: calc(var(--h-compact) + 2px); border: 1px solid transparent; border-radius: var(--r-card);
+  padding-inline-end: var(--sidebar-action-inset);
 }
 .side-row:not([data-item]) { margin-block-start: var(--list-group); }
 /* Files dragged over a place that takes them. */
 .side-row[data-drop-over] { border-color: var(--accent-line); background: var(--accent-soft); }
 /* The whole row takes the press, and shows the focus. */
 .side-press {
-  display: flex; align-items: center; flex: 1; gap: var(--s2); min-width: 0; height: 100%; padding: 0 var(--s2);
-  border: 0; border-radius: var(--r-card); background: none; color: var(--ink); font: inherit; font-size: var(--fs-small); text-align: start;
+  height: 100%; padding: 0 var(--s2);
+  border: 0; border-radius: var(--r-card); background: none; color: var(--ink); font: inherit; text-align: start;
 }
 .side-press::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-card); }
 .side-row[data-item] .side-press { padding-inline-start: calc(var(--s5) + var(--s1)); color: var(--quiet); }
@@ -18,19 +24,21 @@
 .side-icon { display: grid; place-items: center; flex: none; width: var(--s4); height: var(--s4); }
 .side-icon > svg { width: 100%; height: 100%; }
 .side-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.side-state { display: flex; flex: 0 1 auto; min-width: 0; max-width: 55%; padding-inline: var(--s1); color: var(--quiet); font-size: var(--fs-caption); }
+.side-state { display: flex; flex: 0 1 auto; min-width: 0; max-width: 55%; align-items: center; gap: var(--s1); color: var(--quiet); font-size: var(--fs-caption); }
 /* Reserve the action space before hover so the whole signal stays pressable. */
-.side-row:has(> .side-state .lat) > .side-actions { position: static; }
+.side-row[data-computer] > .side-actions {
+  position: static; flex: none; justify-content: end; margin-inline-start: var(--s1);
+  min-width: calc(2 * var(--group-action-size) + var(--s1));
+}
 .side-state:has(.lat) { flex: none; max-width: none; }
-.side-row[data-warn] .side-state { color: var(--warn); }
-.side-row[data-off] :is(.side-icon, .side-name, .side-state) { opacity: .6; }
-/* Actions replace text on hover. A pressable signal keeps its own space beside them. */
-.side-actions { position: absolute; z-index: 1; inset-block: 0; inset-inline-end: var(--s1); display: flex; align-items: center; gap: var(--s1); opacity: 0; pointer-events: none; }
+.computer-row[data-warn] .side-state { color: var(--warn); }
+.computer-row[data-off] :is(.side-icon, .side-name, .side-state) { opacity: .6; }
+/* Computer actions keep their space when the pointer leaves. */
+.side-actions { position: absolute; z-index: 1; inset-block: 0; inset-inline-end: var(--sidebar-action-inset); display: flex; align-items: center; gap: var(--s1); opacity: 0; pointer-events: none; }
 :where(:root:not([data-touch])) .side-row:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 :where(:root:not([data-touch])) .side-row:hover:has([aria-current="true"]) { background: color-mix(in srgb, var(--shell-item-surface) 90%, var(--ink)); }
 :where(:root:not([data-touch])) .side-row:hover > .side-actions, .side-row:focus-within > .side-actions:has(:focus-visible, [aria-expanded="true"]) { opacity: 1; pointer-events: auto; }
-:where(:root:not([data-touch])) .side-row:hover:not(:has(.lat)):has(.side-actions button:not([hidden])) > .side-state, .side-row:focus-within:not(:has(.lat)):has(.side-actions :is(:focus-visible, [aria-expanded="true"])) > .side-state { visibility: hidden; }
-:root[data-touch] .side-actions { position: static; opacity: 1; pointer-events: auto; padding-inline-end: var(--s1); }
+:root[data-touch] .side-actions { position: static; opacity: 1; pointer-events: auto; }
 :root[data-touch] .side-row { height: var(--h-control); }
 .side-search { position: relative; flex: none; }
 .side-search > svg { position: absolute; inset-block: 0; inset-inline-start: var(--s2); width: var(--s4); height: 100%; color: var(--quiet); pointer-events: none; }
@@ -40,6 +48,6 @@
 .side-results .side-row { margin: 0; }
 .side-none { margin: 0; padding-inline: var(--s2); color: var(--quiet); font-size: var(--fs-small); }
 /* All computers' filter, always beside it (frames/workspace/sidebar.js): the accent while one computer is chosen. */
-.side-filter { flex: none; display: flex; align-items: center; padding-inline-end: var(--s1); }
+.side-filter { flex: none; display: flex; align-items: center; }
 .side-filter-button[data-filtered] { --btn-text: var(--accent); color: var(--accent); }
 .sidebar-compact .side-row > .side-filter { display: none; }

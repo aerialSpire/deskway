@@ -10,7 +10,8 @@ import { computerIcon, iconButton, ICONS } from '../../ui/controls.js';
 import { keyedViews, setAttr, setText, syncChildren } from '../../ui/dom-update.js';
 import { rowMenu } from '../../ui/terminal/shell/sidebar.js';
 import { iconOf, terminalAppIcon, terminalNumber, terminalTitle } from '../../ui/terminal/shell/card.js';
-import { rowState, updateState } from '../../ui/computer-status.js';
+import { computerRow } from '../../ui/computer-row.js';
+import { rowState } from '../../ui/computer-status.js';
 import { findTargets } from './find.js';
 import { carriesFiles, dropped } from '../../session/folder-upload.js';
 import { dropdown } from '../../ui/menu.js';
@@ -18,13 +19,10 @@ import { computerChoices, portraitMenu } from './list-filter.js';
 
 // One row of the sidebar: an icon, a name and a state beside the actions.
 function sideRow(id) {
-  let row, icon, shownAction;
-  const glyph = h('span', { class: 'side-icon', 'aria-hidden': 'true' }), name = h('bdi', { class: 'side-name' });
-  const press = h('button', { class: 'side-press', type: 'button', 'data-keyboard-focus': true, onclick: () => row.press() }, glyph, name);
-  const end = h('span', { class: 'side-state' });
+  let row, shownAction;
   const act = iconButton(ICONS.forward, { size: 'compact', class: 'side-action', 'data-keyboard-focus': true, onclick: () => row.action.run() });
   const actions = h('div', { class: 'side-actions' }, act);
-  const el = h('div', { class: 'side-row' }, press, end, actions);
+  const { el, press, update } = computerRow({ onPress: () => row.press(), actions });
   const over = (on) => setAttr(el, 'data-drop-over', on ? '' : null);
   el.addEventListener('dragover', (e) => {
     if (!row?.drop || !carriesFiles(e)) return;
@@ -42,14 +40,7 @@ function sideRow(id) {
   const menu = rowMenu(el, `side:${id}`, (...args) => row.menu?.(...args) ?? [], { into: actions, hold: true });
   return { el, press, update(next, { expanded }) {
     row = next;
-    if (icon !== row.icon) {
-      icon = row.icon;
-      glyph.replaceChildren(typeof icon === 'string' ? svg(icon) : icon);
-    }
-    setText(name, row.name);
-    updateState(end, row.state);
-    setAttr(el, 'data-warn', row.state?.warn ? '' : null);
-    setAttr(el, 'data-off', row.state?.off ? '' : null);
+    update(row);
     setAttr(el, 'data-item', row.item ? '' : null);
     setAttr(el, 'data-computer', row.computer ?? null);
     setAttr(press, 'aria-current', row.current ? 'true' : null);

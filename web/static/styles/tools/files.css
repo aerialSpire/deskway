@@ -158,8 +158,8 @@
 .layer-body .files-surface { width: 100%; margin: 0; border-radius: 0; background: transparent; }
 .files-list > .table-head { grid-template-columns: var(--files-check-size) var(--columns) var(--h-compact); padding-inline: var(--s1); }
 .files-list > .table-head::before { content: ""; }
-.drives-table { position: absolute; inset: 0; overflow: auto; padding: 0 var(--s4) var(--s4); --table-ground: var(--surface); }
-.terminal-tool[data-layout="portrait"] .drives-table { padding: 0 var(--s3) var(--s3); --table-ground: var(--ground); }
+.drives-table { position: absolute; inset: 0; overflow: auto; padding: 0 calc(var(--s5) - var(--terminal-card-gap) - 1px) var(--s4); --table-ground: var(--surface); }
+.terminal-tool[data-layout="portrait"] .drives-table { padding: 0 var(--page-gutter) var(--s3); --table-ground: var(--ground); }
 /* The drives stand in from their computer's heading, as an item does in the sidebar; the head's columns with them. */
 .drives-table { --drive-indent: calc(var(--s4) + var(--s2)); }
 .drives-table > .table-head { inset-block-start: 0; grid-template-columns: var(--columns); padding-inline: var(--drive-indent) var(--s2); }

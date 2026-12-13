@@ -1,9 +1,9 @@
 // The files tool: what the computers hold, their drives in one table (all of them or the one chosen), or a folder of one.
 import { h, svg } from '../../core/dom.js';
 import { cell, tableColumns } from '../../ui/columns.js';
-import { computerIcon, ICONS } from '../../ui/controls.js';
+import { ICONS } from '../../ui/controls.js';
 import { fmtSize, numberText, t } from '../../core/i18n.js';
-import { computerRows } from '../../ui/computer-status.js';
+import { computerRows } from '../../ui/computer-row.js';
 import { busy } from '../../session/workspace-state.js';
 import { usageBar, usageLevel } from '../../ui/vitals.js';
 import { toolNotice } from '../../frames/workspace/notice.js';
@@ -43,13 +43,12 @@ export function filesTool({ source, area, files, go, problem, changed, computerN
   // The drives' list in portrait narrows to one computer without opening it: a drive or a place opens it.
   const filter = listFilter({ computers: () => source.computers, changed: () => { drawDrives(); changed(); } });
 
-  // Each computer's heading says how it is reached, as its row in the sidebar does (ui/computer-status.js). One
+  // Each computer's heading says how it is reached, as its row in the sidebar does (ui/computer-row.js). One
   // that is away keeps one row saying its drives come once it is reached; one still coming, that they are on the way
   // (ui/waiting.js, an item's value not there yet): its place in the table never changes.
-  const driveSections = computerRows(body, (computer, { off, coming, drives }, status) =>
+  const driveSections = computerRows(body, (computer, { off, coming, drives }, heading) =>
     h('section', { 'data-computer': computer.id, 'data-off': off && !coming ? '' : null },
-      h('h3', { class: 'tool-page-heading' }, svg(computerIcon(computer)), h('bdi', {}, computer.name),
-        status),
+      heading,
       coming ? h('div', { class: 'drive-row drive-away drive-coming', role: 'row' }, pendingPicture(t('common.loading')))
         : off ? h('div', { class: 'drive-row drive-away drive-coming', role: 'row' }, h('span', { class: 'drives-away' }, t('files.drivesAway')))
         : drives.map((drive) => driveRow(computer, drive))));

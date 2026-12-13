@@ -1,6 +1,6 @@
 // The two AI permissions of one computer: in the workspace's AI tool, and with what AI does there on the computer's
 // own page (aiCard).
-import { h, svg } from '../core/dom.js';
+import { h } from '../core/dom.js';
 import { syncChildren } from '../ui/dom-update.js';
 import { t } from '../core/i18n.js';
 import { signedOut } from '../core/net.js';
@@ -8,16 +8,16 @@ import { AiSignInRequired, setAi } from '../core/ai-grants.js';
 import { dialog, gotIt } from '../ui/page-dialogs.js';
 import { aiSessions, aiSupported, aiUsing } from './common.js';
 import { allAiNames } from '../ui/ai-names.js';
-import { computerIcon, settingRow } from '../ui/controls.js';
+import { settingRow } from '../ui/controls.js';
 import { addAiClientRow } from './ai-client.js';
 
 // Stopped at the computer: said beside its name, so the card keeps its size.
-const stoppedTag = (d) => d.ai?.state === 'stopped' && aiSupported(d) ? h('span', { class: 'tag warn' }, t('devices.aiStopped')) : null;
+export const stoppedTag = (d) => d.ai?.state === 'stopped' && aiSupported(d) ? h('span', { class: 'tag warn' }, t('devices.aiStopped')) : null;
 const permissions = (d) => aiSupported(d) ? aiSettings(d) : note(t('devices.aiOld'));
 
-export function aiControl(d, status) {
+export function aiControl(d, heading) {
   return h('section', { class: 'ai-control', 'aria-label': d.name, 'data-computer': d.id },
-    h('h4', { class: 'tool-page-heading' }, svg(computerIcon(d)), h('bdi', {}, d.name), stoppedTag(d), status),
+    heading,
     h('div', { class: 'list' }, permissions(d)));
 }
 

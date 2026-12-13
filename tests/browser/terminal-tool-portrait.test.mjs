@@ -8,14 +8,14 @@ test('portrait home explains that the workspace slots are full', { timeout: 3000
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(390, 844, true, 1);
   await loadTerminalTool('en', { portrait: true, example: 'full' });
-  const refused = '.terminal-portrait-computer[data-state="blocked"] .terminal-portrait-computer-title small';
+  const refused = '.terminal-portrait-computer[data-state="blocked"] .terminal-portrait-computer > .computer-row small';
   await page.until(present(refused), 'computer explains the refusal');
   assert.equal(await page.eval(`document.querySelector(${lit(refused)}).firstChild.dataset.tip`), WEB_TEXTS.en['workspace.full']);
   await capture(page, 'portrait-workspace-refusal');
   const attempts = await page.eval('controllerShell.admissions');
   await page.eval("window.dispatchEvent(new Event('online'))");
   assert.equal(await page.eval('controllerShell.admissions'), attempts);
-  assert.equal(await page.eval(present('.terminal-portrait-computer[data-state="blocked"] .terminal-portrait-computer-title button:not([hidden])')), false);
+  assert.equal(await page.eval(present('.terminal-portrait-computer[data-state="blocked"] .terminal-portrait-computer > .computer-row button:not([hidden])')), false);
 });
 
 test('portrait Find terminal returns from the terminal to the focused home search', { timeout: 30000 }, async (t) => {
@@ -724,8 +724,8 @@ test('a computer page opens its terminals as its own list and its files, and Bac
   await toDetail();
   assert.equal(await page.clickText('.computer-actions .btn', 'Terminal', { exact: true }), true);
   await page.until(present('[data-portrait-view="home"]'), 'the terminal list');
-  await page.until("!!document.querySelector('[data-portrait-view=home] .terminal-portrait-computer-title')?.offsetWidth", 'computer heading');
-  assert.deepEqual(await page.eval(`[...document.querySelectorAll('[data-portrait-view="home"] .terminal-portrait-computer-title')]
+  await page.until("!!document.querySelector('[data-portrait-view=home] .terminal-portrait-computer > .computer-row')?.offsetWidth", 'computer heading');
+  assert.deepEqual(await page.eval(`[...document.querySelectorAll('[data-portrait-view="home"] .terminal-portrait-computer > .computer-row')]
     .filter((el) => el.getClientRects().length).map((el) => el.querySelector('bdi, .name')?.textContent ?? el.textContent)`).then((names) => names.map((text) => text.startsWith(name))), [true], 'narrowed to the computer');
   assert.equal(await page.eval(present('[data-portrait-view="terminal"]')), false, 'no terminal chosen');
   await page.eval('history.back()');

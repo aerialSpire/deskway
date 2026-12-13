@@ -1,9 +1,9 @@
 import { h, svg } from '../core/dom.js';
-import { agoText, currentLang, t } from '../core/i18n.js';
+import { agoText, t } from '../core/i18n.js';
 import { ICONS, spinner } from './controls.js';
 import { busy, workspaceStatus } from '../session/workspace-state.js';
 import { offerMessage } from '../models/offer-message.js';
-import { keyedViews, setAttr, setText, syncChildren } from './dom-update.js';
+import { setAttr, setText, syncChildren } from './dom-update.js';
 import { progressMark } from './progress.js';
 import { pressTip } from './tip.js';
 
@@ -53,24 +53,6 @@ export function updateState(slot, state) {
   displayed.set(slot, state?.key);
   const next = state?.node(slot.firstElementChild);
   if (next !== slot.firstElementChild) slot.replaceChildren(...(next ? [next] : []));
-}
-
-export function computerRows(parent, render) {
-  const views = keyedViews(() => ({}));
-  return (rows, before, after) => {
-    const shown = views(rows.map(({ computer }) => computer.id));
-    syncChildren(parent, [before, ...rows.map(({ computer, content }) => {
-      const view = shown.get(computer.id);
-      const key = JSON.stringify([currentLang(), computer.name, computer.os, content]);
-      if (key !== view.key) {
-        view.key = key;
-        view.slot = h('small');
-        view.el = render(computer, content, view.slot);
-      }
-      updateState(view.slot, rowState(computer));
-      return view.el;
-    }), after]);
-  };
 }
 
 // The state before a computer's words, one size in every state: its dot, or while it connects the turning ring a

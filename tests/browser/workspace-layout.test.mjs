@@ -79,16 +79,16 @@ test('headings sit closer to their lists than groups and computers do', async t 
     await capture(page, phone ? 'fold-phone' : 'fold-wide');
     await open('files');
     await page.until(visible('.drive-name'), 'drives');
-    await check('drives', '.drives .drive-row + .drive-row', '.drives .tool-page-heading + .drive-row', '.drives > section + section');
+    await check('drives', '.drives .drive-row + .drive-row', '.drives .computer-row + .drive-row', '.drives > section + section');
     await page.eval(`import('/js/frames/app/state.js').then(({ state, setDevices }) => {
       const displays = Array.from({ length: 5 }, (_, x) => ({ id: String(x), w: 800, h: 600, x, y: 0 }));
       setDevices(state.devices.map(d => d.id === 'first' ? { ...d, displays } : d));
     })`);
     await open('desktop');
-    await check('wall', '.screen-wall .tool-page-heading + .screens', '.screens .card + .card', '.screen-wall > section + section');
+    await check('wall', '.screen-wall .computer-row + .screens', '.screens .card + .card', '.screen-wall > section + section');
     await capture(page, phone ? 'wall-phone' : 'wall-wide');
     await open('ai');
-    await check('permissions', '.ai-control .tool-page-heading + .list', '.ai-control + .ai-control', '.ai-page > .ai-permissions');
+    await check('permissions', '.ai-control .computer-row + .list', '.ai-control + .ai-control', '.ai-page > .ai-permissions');
     await page.eval("import('/js/frames/workspace/open.js').then(m => m.openSettings())");
     await page.until(visible('#restore'), 'settings');
     await check('settings', '#shortcuts h3 + .list', '#shortcuts > section + section', '.settings-sections > :last-child');
@@ -148,4 +148,61 @@ test('sidebar motion lays out the active tool once at the end', { timeout: 18000
     await check('folder', '.view-card .files-list');
     await open('ai');
     await check('ai', '.ai-page');
+  }));
+
+test('computer columns line up across tools and with row menus', { timeout: 180000 }, t =>
+  workspaceModes(t, async ({ page, mode, phone, press }) => {
+    const lines = new Map();
+    const compare = (key, values) => {
+      if (!lines.has(key)) lines.set(key, values);
+      const expected = lines.get(key);
+      assert.ok(values.every((n, i) => Math.abs(n - expected[i]) <= .5), mode + ' ' + key + ' ' + values + ' vs ' + expected);
+    };
+    const point = async selector => {
+      await page.until(visible(selector), selector);
+      await page.eval(`document.querySelector('${selector}').scrollIntoView({ block: 'nearest' })`);
+      await hover(page, selector);
+      await settle(page);
+    };
+    const columns = selector => page.eval(`(() => {
+      const el = document.querySelector('${selector}');
+      const box = s => el.querySelector(s).getBoundingClientRect();
+      return [box('.side-icon').x, box('.side-name').x, box('.side-state').right];
+    })()`);
+    const menu = async selector => {
+      await point(selector);
+      const x = await page.eval(`(() => {
+        const button = document.querySelector('${selector} .dropdown > button');
+        const r = button.getBoundingClientRect(), x = r.x + r.width / 2;
+        return button.contains(document.elementFromPoint(x, r.y + r.height / 2)) ? x : -1;
+      })()`);
+      assert.ok(x > 0, selector + ' menu');
+      compare('actions', [x]);
+    };
+    for (const [tool, root] of [['terminal', '.terminal-portrait-computer'], ['desktop', '.screen-wall'],
+      ['files', '.drives'], ['ai', '.ai-control']]) {
+      await page.eval(`import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'tool', tool: '${tool}' }))`);
+      const row = '.side-row[data-computer=first]';
+      if (!phone) {
+        await menu(row);
+        compare('sidebar', await columns(row));
+        if (tool === 'terminal') await menu('#group-sidebar .group-sidebar-row');
+        const item = '.side-row[data-item]:has(.dropdown:not([hidden]))';
+        if (await page.eval(visible(item))) await menu(item);
+      }
+      for (const folded of phone ? [false] : [false, true]) {
+        if (folded) {
+          await press('#group-toggle');
+          await point(row);
+          compare('rail', await columns(row));
+        }
+        if (phone || tool !== 'terminal') {
+          const title = root + ' .computer-row';
+          await point(title);
+          compare('headings ' + folded, await columns(title));
+        }
+        await capture(page, ['columns', tool, folded, mode].join('-'));
+      }
+      if (!phone) await press('#group-toggle');
+    }
   }));

@@ -176,7 +176,7 @@ returns. A new page of calls leaves the call being pressed or read in place.
 
 On Home the name opens the computer page and the picture opens the last tool. Only the computer menu follows the name.
 
-Computer rows show signal bars and the kept mark. Press the signal for the round trip.
+The sidebar, terminal list, desktop wall, drives and AI permissions use the same computer row and action columns. Computer rows show signal bars and the kept mark. Press the signal for the round trip.
 
 During a sidebar fold or unfold the current tool keeps its width and right edge until the motion finishes.
 

@@ -20,7 +20,7 @@ for (const place of ['Home', 'detail', 'terminal', 'desktop', 'files', 'ai']) {
   test('mounted computer states in ' + place, { timeout: 180000 }, t => workspaceModes(t, async ({ page, phone, mode, press }) => {
     const selector = {
       Home: '[data-page=list] .card .computer-status', detail: '[data-page=detail] .computer-status',
-      terminal: phone ? '.terminal-portrait-computer-title small' : '.side-row[data-computer=first] .side-state',
+      terminal: phone ? '.terminal-portrait-computer > .computer-row small' : '.side-row[data-computer=first] .side-state',
       desktop: '.screen-wall [data-computer=first] small', files: '.drives [data-computer=first] small',
       ai: '.ai-control[data-computer=first] small',
     }[place];
@@ -84,7 +84,7 @@ test('a reading during a press preserves the control and the computer heading', 
       reading(125);
     })()`);
     for (const [tool, root, control] of [
-      ['terminal', phone ? '.terminal-portrait-computer-title' : '.side-row[data-computer=first]', '.lat'],
+      ['terminal', phone ? '.terminal-portrait-computer > .computer-row' : '.side-row[data-computer=first]', '.lat'],
       ['desktop', '.screen-wall [data-computer=first]', '.card-open'],
       ['ai', '.ai-control[data-computer=first]', '.switch'],
       ['files', '.drives [data-computer=first]', '.drive-name'],
@@ -116,7 +116,7 @@ test('a reading during a press preserves the control and the computer heading', 
           assert.deepEqual(await measure(), steady, state.state);
           await capture(page, state.state);
         }
-        await clickSteady(page, "document.querySelector('.terminal-portrait-computer-title .computer-state[data-tip]')", tap);
+        await clickSteady(page, "document.querySelector('.terminal-portrait-computer > .computer-row .computer-state[data-tip]')", tap);
         await page.until("document.querySelector('#clip-tip:not([hidden])')?.textContent.includes('Open Deskway')", 'permission details');
       }
       await page.eval(`reading(12); window.targetControl = document.querySelector('${target}');
@@ -253,7 +253,7 @@ test('portrait Retry is legible and retries the failed computer', async t => {
     link.retry = () => retries++;
     link.setStatus({ state: 'failed' });
   })`);
-  const retry = '.terminal-portrait-computer-title button:not([hidden])';
+  const retry = '.terminal-portrait-computer > .computer-row button:not([hidden])';
   for (const theme of ['light', 'dark']) {
     await page.eval(`import('/js/core/appearance.js').then(m => m.browserAppearance().set('${theme}'))`);
     await settle(page);
@@ -307,12 +307,12 @@ test('a long computer name keeps its room and signal on hover', { timeout: 18000
       link.readStatus = () => link.status;
       link.setStatus({ state: 'ready', kept: true, rtt: 123, bars: 4 });
     })()`);
-    const row = phone ? '.terminal-portrait-computer-title' : '.side-row[data-computer=first]';
+    const row = phone ? '.terminal-portrait-computer > .computer-row' : '.side-row[data-computer=first]';
     await page.until(visible(row + ' .kept-mark'), 'kept signal');
     const measure = () => page.eval(`(() => {
       const el = document.querySelector('${row}');
       const signal = el.querySelector('.signal').getBoundingClientRect();
-      return [el.querySelector('.side-name, h2').getBoundingClientRect().width, signal.x,
+      return [el.querySelector('.side-name').getBoundingClientRect().width, signal.x,
         el.querySelectorAll('.lat-ms').length, el.querySelector('.lat').ariaLabel.includes('123'),
         el.querySelector('.lat').contains(document.elementFromPoint(signal.x + 4, signal.y + 4))];
     })()`);
