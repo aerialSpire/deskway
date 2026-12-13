@@ -12,6 +12,22 @@ const code = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\
 const offenders = (pattern, allowed) => modules.filter(([path, text]) => !allowed.includes(path) && pattern.test(code(text)))
   .map(([path]) => path);
 
+test('named imports are referenced outside their import declarations', () => {
+  const unused = [];
+  for (const [path, source] of modules) {
+    const text = code(source);
+    const declarations = /^import\s*\{([^}]+)\}\s*from\s*['"][^'"]+['"];?/gm;
+    const words = new Set(text.replace(declarations, '').match(/[\w$]+/g));
+    for (const [, names] of text.matchAll(declarations)) {
+      for (const name of names.split(',')) {
+        const local = name.trim().split(/\s+as\s+/).at(-1);
+        if (local && !words.has(local)) unused.push(path + ' ' + local);
+      }
+    }
+  }
+  assert.deepEqual(unused, []);
+});
+
 test('menu items are made by ui/menu.js only, so every menu has one layout', () => {
   assert.deepEqual(offenders(/class:\s*['"`][^'"`]*\bmenu-item\b/, ['ui/menu.js']), []);
 });
