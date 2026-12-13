@@ -1,10 +1,11 @@
 // Dialogs: one at a time, in the dialog layer over the page (or over the session in full
 // screen). When one closes, whatever waits for the layer (an approval) gets its turn.
-import { h } from '../dom.js';
-import { reducedMotion } from '../env.js';
-import { t } from '../i18n.js';
+import { h } from '../core/dom.js';
+import { reducedMotion } from '../core/env.js';
+import { t } from '../core/i18n.js';
 import { dialogClose, dialogKeys } from './confirmation.js';
 import { isTextField, isTypingPlace } from './focus.js';
+import { busy } from './waiting.js';
 
 // An error whose message is meant for the person, as opposed to one from the browser.
 export const shownError = (key) => Object.assign(new Error(t(key)), { shown: true });
@@ -91,7 +92,7 @@ export function createDialogs(root, errorText) {
   function dialog(title, text, actions, { mustAnswer = !actions.length } = {}) {
     const buttons = actions.filter(Boolean).map((a) => h('button', {
       class: ['btn compact', a.primary && 'primary', a.danger && 'danger'].filter(Boolean).join(' '),
-      disabled: a.disabled,
+      disabled: a.disabled, 'data-keyboard-focus': true,
       onclick: () => { closeDialogs(); if (a.run) a.run(); afterClose(); },
     }, a.label));
     const surface = h('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
@@ -99,7 +100,7 @@ export function createDialogs(root, errorText) {
       typeof text === 'string' ? h('p', {}, text) : text,
       buttons.length ? h('div', { class: 'dialog-actions' }, buttons) : null);
     if (!mustAnswer) dialogClose(surface, () => buttons[0].click());
-    dialogKeys(surface, { enter: null, escape: null });
+    dialogKeys(surface);
     return openDialog(surface);
   }
 
@@ -120,19 +121,18 @@ export function createDialogs(root, errorText) {
       onsubmit: async (e) => {
         e.preventDefault();
         error.textContent = '';
-        go.disabled = true;
-        try {
-          const done = await submit();
-          closeDialogs();
-          if (typeof done === 'function') done();
-          else if (done) gotIt(done.title, done.text);
-          else afterClose();
-        } catch (err) {
-          const text = errorText(err);
-          if (text === null) return;
-          error.textContent = text;
-        }
-        go.disabled = false;
+        await busy(go, async () => {
+          try {
+            const done = await submit();
+            closeDialogs();
+            if (typeof done === 'function') done();
+            else if (done) gotIt(done.title, done.text);
+            else afterClose();
+          } catch (err) {
+            const text = errorText(err);
+            if (text !== null) error.textContent = text;
+          }
+        });
       },
     },
     h('h2', {}, title),

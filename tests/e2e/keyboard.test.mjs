@@ -71,9 +71,9 @@ export const area = {
     const texts = () => a.v(`JSON.stringify(s.recorded().filter((e) => e.t === 'x').map((e) => e.v))`);
     await fresh('windows');
     h.check('after a physical key, the screen keeps the focus in its text box, with no system keyboard', await a.v(`document.activeElement === s.el.box && s.el.box.getAttribute('inputmode') === 'none'`));
-    await a.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', code: 'KeyN', key: 'Process', windowsVirtualKeyCode: 229 });
+    await press('KeyN', true, { key: 'Process', windowsVirtualKeyCode: 229 });
     await a.send('Input.imeSetComposition', { text: 'ni', selectionStart: 2, selectionEnd: 2 });
-    await a.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyN', key: 'n', windowsVirtualKeyCode: 78 });
+    await press('KeyN', false, { key: 'n', windowsVirtualKeyCode: 78 });
     h.check('a key the input method here takes is not sent, and the word being composed shows on the screen', await recorded() === '[]' && await a.v(`s.el.box.classList.contains('composing')`), await recorded());
     await a.send('Input.insertText', { text: '你' });
     await sleep(100);

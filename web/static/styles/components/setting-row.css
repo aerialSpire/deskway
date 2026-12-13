@@ -1,0 +1,14 @@
+/* ---- Setting rows: the label (and its .sub line), then the control. 64 high on pages, .dense 44
+   in windows and panels. Inside a .list the list draws the lines. A label marked .tip-text stays
+   on one line; its .sub or .note line wraps. ---- */
+.setting-row {
+  min-height: var(--h-list); padding: var(--s3) 0; display: flex; align-items: center; justify-content: space-between; gap: var(--s4);
+  border-bottom: 1px solid var(--line); line-height: var(--lh-tight);
+}
+.setting-row:last-of-type { border-bottom: 0; }
+.setting-row.dense { min-height: var(--h-control); padding: var(--s2) 0; gap: var(--s3); }
+.setting-row > :first-child { min-width: 0; }
+.setting-row .sub { display: block; margin-top: var(--s1); color: var(--quiet); font-size: var(--fs-small); }
+/* The gap is for words under a setting's name; standing in the row itself, they keep its padding even above and below. */
+.setting-row > .sub { margin-top: 0; }
+.list .setting-row { padding-inline: var(--s4); border-bottom: 0; }

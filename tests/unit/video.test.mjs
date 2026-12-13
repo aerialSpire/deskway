@@ -4,7 +4,7 @@ import { test } from 'node:test';
 globalThis.document = { getElementById: () => null };
 globalThis.matchMedia = () => ({ matches: false });
 
-const { Video } = await import('../../web/static/js/views/session/video.js');
+const { Video } = await import('../../web/static/js/tools/desktop/video.js');
 
 test('a hidden desktop keeps its fitted scale and zoom when shown again', () => {
   let box = { left: 0, top: 0, width: 800, height: 450 };

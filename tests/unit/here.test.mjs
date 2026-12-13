@@ -1,0 +1,76 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { locate, locating } from '../../web/static/js/core/here.js';
+import { socket } from '../../web/static/js/core/net.js';
+import { CAPS, Control, Signal } from '../../web/static/js/core/proto.js';
+
+test('a socket can use the direct path before ICE, with or without names', async () => {
+  const sent = [];
+  socket.sendNow = message => sent.push(message);
+  let candidates;
+  globalThis.RTCPeerConnection = class {
+    createDataChannel() {}
+    createOffer() {}
+    close() {}
+    setLocalDescription() {
+      for (const candidate of candidates) this.onicecandidate({ candidate });
+      this.onicecandidate({ candidate: null });
+    }
+  };
+  for (const [input, names] of [
+    [[], []],
+    [[{ address: '192.0.2.7' }, { address: '2001:db8::2' }], []],
+    [[{ type: 'relay', address: 'x.local' }, { address: 'bad.example.local' }], []],
+    [[{ address: 'ABC.LOCAL.' }, { address: 'abc.local' }, { candidate: 'candidate:a 1 udp 1 b.local 123 typ host' }], ['abc.local', 'b.local']],
+  ]) {
+    candidates = input;
+    const pending = locate();
+    assert.deepEqual(sent.shift(), { type: Signal.LOCATE, where: ['direct'] });
+    await pending;
+    assert.deepEqual(sent.splice(0), names.length ? [{ type: Signal.LOCATE, where: ['direct', ...names] }] : []);
+  }
+  const pending = locate();
+  locating(false);
+  await pending;
+  await locate();
+  assert.deepEqual(sent.map(m => m.where), [['direct'], []]);
+});
+
+test('a here terminal offers only local actions and never requests a desktop', async () => {
+  const opened = [], requests = [], desktops = [];
+  globalThis.window = { open: url => opened.push(url) };
+  globalThis.document = {
+    getElementById: () => null, addEventListener() {},
+    createElement: () => ({ append() {}, addEventListener() {}, setAttribute() {} }),
+  };
+  globalThis.matchMedia = () => ({ matches: false });
+  const { terminalLinks } = await import('../../web/static/js/tools/terminal/links.js');
+  const channel = { caps: new Set([CAPS.DESK]), send: m => requests.push(m.t) };
+  let reply;
+  const device = { here: true };
+  const source = { link: () => ({ device, channel, on: (_, fn) => { reply = fn; return () => {}; } }) };
+  const links = terminalLinks({ root: document.createElement(), source, showDesktop: id => desktops.push(id) });
+  const row = { computer: 'first', wire: 1 };
+  for (const text of ['http://localhost:3000', 'http://[::1]', 'http://printer.local', 'https://example.com']) {
+    const link = { url: new URL(text), text };
+    assert.deepEqual(links.choices(link, row).map(c => c.label), ['terminal.openHere', 'terminal.copyLink']);
+    links.open(link, { row });
+    assert.deepEqual(opened.splice(0), [link.url.href]);
+    assert.equal(requests.includes(Control.OPEN_TERMINAL_URL), false);
+    assert.deepEqual(desktops, []);
+  }
+
+  const link = { url: new URL('http://localhost'), text: 'http://localhost' };
+  device.here = false;
+  const [remote] = links.choices(link, row);
+  device.here = true;
+  remote.run();
+  assert.deepEqual(opened, [link.url.href]);
+  assert.deepEqual(requests, []);
+  device.here = false;
+  channel.send = message => { requests.push(message); return true; };
+  links.open(link, { row });
+  device.here = true;
+  reply({ event: Control.OPEN_TERMINAL_URL_RESULT, value: { seq: requests[0].seq, ok: true } });
+  assert.deepEqual(desktops, []);
+});

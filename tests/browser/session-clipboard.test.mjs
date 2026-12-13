@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { click, keyboardOf } from '../browser-input.mjs';
-import { centre, lit, q, t as tText } from '../e2e/harness.mjs';
-import { launch } from './harness.mjs';
+import { LANGS, WEB_TEXTS, centre, lit, q, t as tText } from '../e2e/harness.mjs';
+import { workspaceModes, markHere, enterDetailTool, launch, pressSelector, capture } from './harness.mjs';
 
 const pickKeyboardImage = (page) => page.eval(`(async () => {
   const picker = document.querySelector('.stage input[type=file][accept^=".png"]');
@@ -18,6 +18,24 @@ const pickKeyboardImage = (page) => page.eval(`(async () => {
   picker.dispatchEvent(new Event('change'));
 })()`);
 
+test('the device mark follows the card into detail and asks before takeover', { timeout: 150000 }, t =>
+  workspaceModes(t, async ({ page, press, lang, mode }) => {
+    await markHere(page, 'first');
+    for (const [selector, key, next] of [
+      ['.card-name .tag', 'here.tag', '.card-open'],
+      ['.heading .tag', 'here.tag', '.preview.clickable'],
+      ['.terminal-tool .empty h2', 'here.confirmTitle'],
+    ]) {
+      await page.until(`document.querySelector('${selector}')?.textContent === ${lit(WEB_TEXTS[lang][key])}`, mode + ' ' + key);
+      assert.equal(await page.eval(`document.querySelectorAll('${selector}').length`), 1);
+      if (next) await press(next);
+    }
+    await capture(page, 'takeover-' + mode);
+    // A reload on a workspace history entry would restore it in the next case.
+    await page.eval('history.back()');
+    await page.until("!!document.querySelector('[data-page=detail] .heading .tag')", 'back to detail');
+  }, { home: true, languages: LANGS }));
+
 test('OSC 52 writes directly on this computer and offers Copy when needed', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   const text = 'Clipboard sample 文';
@@ -29,9 +47,13 @@ test('OSC 52 writes directly on this computer and offers Copy when needed', { ti
       terminalCopied.push(text);
     } } });
     fixture.launchFromDetail([]);`);
+  await enterDetailTool(page);
+  // A computer without terminals offers a new one.
+  await page.until("[...document.querySelectorAll('#pane-area button')].some((button) => button.textContent.includes('New terminal'))", 'empty terminal tool');
+  await page.eval("[...document.querySelectorAll('#pane-area button')].find((button) => button.textContent.includes('New terminal')).click()");
   await page.until("fixture.launchFrames.some(({ message }) => message.t === 'open')", 'terminal opening');
   await page.eval(`fixture.launchTerminalMessage(${lit({ t: 'opened', id: 1, number: 1 })})`);
-  await page.until('fixture.launchSession.workspace.terminal.controlsReady', 'terminal attached');
+  await page.until("!!document.querySelector('.pane .xterm') && !document.querySelector('.terminal-opening')", 'terminal attached');
   const card = "document.querySelector('.clip-note')";
   const offer = () => page.until(`(${card})?.querySelector('.x-detail').textContent === ${lit(text)}`, 'clipboard offer');
   const output = (data) => page.eval(`fixture.launchTerminalOutput(${lit(data)})`);
@@ -46,7 +68,7 @@ test('OSC 52 writes directly on this computer and offers Copy when needed', { ti
     await page.until('terminalCopied.length === ' + lit(before + 1), 'clipboard gesture');
     assert.equal(await page.eval('terminalCopied.at(-1)'), text);
   }
-  await page.eval(`import('/js/state.js').then(({ state, setDevices }) => setDevices(state.devices.map((device) => ({ ...device, here: true }))))`);
+  await markHere(page, 'fixture');
   await output('\x1b]52;c;' + payload + '\x07');
   await page.until('terminalCopied.length === 3', 'direct clipboard write');
   assert.equal(await page.eval('terminalCopied.at(-1)'), text);
@@ -55,7 +77,11 @@ test('OSC 52 writes directly on this computer and offers Copy when needed', { ti
   await output('\x1b]52;c;' + payload + '\x07');
   await offer();
   assert.equal(await page.eval('terminalCopied.length'), 3);
-  await page.eval(`window.refuseWrite = false; (${card}).querySelector('button').click()`);
+  await pressSelector(page, '.clip-note button');
+  await page.until(`document.querySelector('.toast')?.innerText === ${q('clip.writeDenied')}`, 'manual Copy refused', 3000);
+  await capture(page, 'denied-offer');
+  await page.eval('window.refuseWrite = false');
+  await pressSelector(page, '.clip-note button');
   await page.until(`terminalCopied.length === 4 && !${card}`, 'fallback Copy succeeds');
 });
 
@@ -64,10 +90,7 @@ test('a desktop session stops clipboard syncing when the device becomes this com
   await load();
   const session = 'fixture.launchSession';
   const host = (message) => page.eval(`fixture.launchMessage(${lit(message)})`);
-  const here = (id) => page.eval(`import('/js/state.js').then(({ state, setDevices }) => {
-    const devices = state.devices.concat(state.devices.length === 1 ? [{ id: 'other' }] : []);
-    setDevices(devices.map((device) => ({ ...device, here: device.id === ${lit(id)} })));
-  })`);
+  const here = id => markHere(page, id);
   const messages = (type) => page.eval(`fixture.launchFrames.map(({ message }) => message).filter(({ t }) => t === ${lit(type)})`);
   const image = { kind: 'image', size: 4 };
   await page.eval(`window.clipReads = 0; window.clipWrites = [];
@@ -83,7 +106,9 @@ test('a desktop session stops clipboard syncing when the device becomes this com
       writeText: async (text) => clipWrites.push(text),
     }) });
     fixture.launchFromDetail([], undefined, 'desktop');`);
-  await page.until(`${session}.caps?.has('desk')`, 'desktop ready');
+  await enterDetailTool(page);
+  await page.until(`${session}?.caps?.has('desk') && ${session}.live`, 'desktop ready');
+  await page.eval(`import('/js/frames/app/state.js').then(({ state, setDevices }) => setDevices([...state.devices, { id: 'other' }]))`);
   await here('other');
   await host({ t: 'clipshare', on: true });
   await page.until("fixture.launchFrames.some(({ message }) => message.t === 'cb')", 'another computer still syncs');
@@ -100,7 +125,7 @@ test('a desktop session stops clipboard syncing when the device becomes this com
   await here('other');
   await page.until("fixture.launchFrames.filter(({ message }) => message.t === 'cb').length === 2", 'sharing resumes');
   await host({ t: 'cb', gen: 2, owner: 'host', formats: [image] });
-  await page.until("document.querySelector('.tool-clip .tool-badge')?.textContent === '1'", 'incoming offer');
+  await page.until("document.querySelector('.tool .tool-badge')?.textContent === '1'", 'incoming offer');
   await page.eval(`window.denyRead = true; ${session}.clip.check()`);
   assert.equal(await page.eval(`document.querySelector('.stack').textContent.includes(${q('clip.readDenied')})`), true);
   await here('fixture');
@@ -111,7 +136,7 @@ test('a desktop session stops clipboard syncing when the device becomes this com
   await page.eval(`window.dispatchEvent(new Event('focus')); navigator.clipboard.dispatchEvent(new Event('clipboardchange')); ${session}.clip.check()`);
   assert.equal(await page.eval('clipReads'), reads);
   assert.deepEqual(await page.eval('clipWrites'), []);
-  assert.equal(await page.eval(`!document.querySelector('.clip-note, .tool-clip .tool-badge') &&
+  assert.equal(await page.eval(`!document.querySelector('.clip-note, .tool .tool-badge') &&
     !document.querySelector('.stack').textContent.includes(${q('clip.readDenied')}) && ${session}.clip.remote === null`), true);
   for (const type of ['clipshare', 'cbreq', 'cberr']) assert.deepEqual(await messages(type), []);
   assert.equal((await messages('cb')).length, 2);
@@ -445,11 +470,11 @@ test('the four native pickers suppress only their own clipboard return', { timeo
   await page.eval('fixture.showFiles()');
   for (const label of ['files.uploadFiles', 'files.uploadFolder']) {
     assert.equal(await page.eval(`(() => {
-      const bar = document.querySelector('.files-bar');
+      const bar = document.querySelector('.files-surface');
       const picker = bar.querySelector(${lit(label === 'files.uploadFiles' ? 'input[type=file]:not([webkitdirectory])' : 'input[webkitdirectory]')});
       let opened = false;
       picker.click = () => { opened = true; };
-      [...bar.querySelectorAll('button')].find((button) => button.getClientRects().length && button.textContent === ${q('files.upload')}).click();
+      [...bar.querySelectorAll('button')].find((button) => button.getClientRects().length && button.getAttribute('aria-label') === ${q('files.upload')}).click();
       [...document.querySelectorAll('.menu button')].find((button) => button.textContent === ${q(label)}).click();
       ${returned} picker.dispatchEvent(new Event('cancel'));
       return opened;
@@ -506,6 +531,7 @@ test('selected images show preparation, resize before upload, then show upload p
   assert.equal(await page.eval(`document.querySelector(${lit(detail)}).textContent`), tText('terminal.imagePreparing'));
   await page.eval('resumeImageResize()');
   await page.until('fixture.imageBatches.length === 1', 'resized images queued');
+  await capture(page, 'terminal-images');
   assert.deepEqual(await page.eval(`Promise.all(fixture.imageBatches[0].items.map(async ({ file }, index) => {
     if (index < 3) {
       const bitmap = await createImageBitmap(file);
@@ -556,24 +582,4 @@ test('the shared transfer and clipboard stack ends above the keyboard', { timeou
     await page.eval(`document.querySelector('.transfer-list > button').click()`);
     assert.equal(await page.eval(`document.querySelectorAll('.transfer-list .note-card').length`), 1);
   }
-
-  await page.metrics(390, 844, true);
-  await load();
-  await page.eval(`fixture.launchFromDetail([], undefined, 'desktop')`);
-  await page.until("fixture.launchSession.caps?.has('workspace')", 'unified workspace');
-  await page.eval(`fixture.launchSession.showView('files'); fixture.launchSession.note('Transfer', 8000)`);
-  const belowToolbar = `(() => {
-    const toolbar = document.querySelector('.files-session > .toolbar').getBoundingClientRect();
-    const stack = document.querySelector('.files-session > .stack').getBoundingClientRect();
-    return toolbar.height > 0 && stack.height > 0 && stack.top > toolbar.bottom;
-  })()`;
-  assert.equal(await page.eval(belowToolbar), true, 'the portrait Files stack starts below the toolbar');
-  await page.eval(`(() => {
-    const { toolbar, device } = fixture.launchSession;
-    toolbar.isFull = true;
-    toolbar.applyFull();
-    toolbar.showAi({ ...device, ai: { sessions: [{ name: 'Fixture AI', since: 1 }] } });
-  })()`);
-  assert.equal(await page.eval("fixture.launchSession.toolbar.el.classList.contains('shown')"), false);
-  assert.equal(await page.eval(belowToolbar), true, 'the Files stack stays below the added AI row');
 });

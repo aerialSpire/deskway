@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { click, keyboardOf, swipe } from '../browser-input.mjs';
+import { heldPress, drag, pointer, wheel, click, keyboardOf, swipe } from '../browser-input.mjs';
 import { centre, HOST_TEXTS, hover, lit } from '../e2e/harness.mjs';
 import { launch, homeGroup, COMPACT_RAIL, screenshotPixel, dropShots, saveDropShot, hostWindow } from './harness.mjs';
 
@@ -23,32 +23,25 @@ test('Shell tabs follow the pointer, slide aside and save their order after rele
   const selected = "$('tabs').querySelector('[aria-selected=true]').dataset.tabId";
   const moving = "document.body.classList.contains('tab-dragging')";
   const saveCount = () => page.eval("bridge.filter(m => m.cmd === 'save').length");
-  const mouse = (type, x, y, pointerType = 'mouse') => page.send('Input.dispatchMouseEvent', {
-    type, x, y, pointerType, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1,
-  });
   const keys = keyboardOf(page);
-  const escape = async () => {
-    await keys.press('Escape', true);
-    await keys.press('Escape', false);
-  };
 
   const first = await bounds(1);
   const neighbour = await bounds(3);
   const [x, y] = [first.left + 36, first.top + first.height / 2];
-  await mouse('mousePressed', x, y);
+  await pointer(page, 'mousePressed', [x, y]);
   assert.equal(await page.eval(selected), '1');
-  await mouse('mouseMoved', x + 4, y + 32);
+  await pointer(page, 'mouseMoved', [x + 4, y + 32]);
   assert.equal(await page.eval(moving), false, 'only horizontal movement beyond four pixels starts the drag');
   const beforeDrop = await saveCount();
   const targetX = neighbour.left + neighbour.width / 2 - first.width / 2 + 36 + 16;
-  await mouse('mouseMoved', targetX, y + 32);
+  await pointer(page, 'mouseMoved', [targetX, y + 32]);
   const dragged = await bounds(1);
   assert.ok(Math.abs(dragged.left - targetX + 36) < 1 && Math.abs(dragged.top - first.top) <= 1);
   await page.until(`document.querySelector(${lit(tab(3))}).getBoundingClientRect().left < ${neighbour.left - 5}`,
     'the neighbour makes room before release');
   assert.equal(await page.eval(ids), '1,3,4,5');
   assert.equal(await saveCount(), beforeDrop);
-  await mouse('mouseReleased', targetX, y + 32);
+  await pointer(page, 'mouseReleased', [targetX, y + 32]);
   await page.until(`${ids} === '3,1,4,5'`, 'the drag settles in the new order');
   assert.equal(await page.eval(saved), '3,1,4,5');
   assert.ok(Math.abs((await bounds(3)).left - first.left) < 1, 'the split tab leaves exactly its space');
@@ -56,12 +49,12 @@ test('Shell tabs follow the pointer, slide aside and save their order after rele
   const [startX, startY] = await centre(page, tab(1));
   const [endX] = await centre(page, tab(5));
   const beforeEscape = await saveCount();
-  await mouse('mousePressed', startX, startY, 'pen');
-  await mouse('mouseMoved', endX, startY, 'pen');
+  await pointer(page, 'mousePressed', [startX, startY], 1, 'left', 'pen');
+  await pointer(page, 'mouseMoved', [endX, startY], 1, 'left', 'pen');
   await page.until(moving, 'the pen drag starts');
-  await escape();
+  await keys.key('Escape');
   await page.until(`!${moving}`, 'Escape lets the tab settle back');
-  await mouse('mouseReleased', endX, startY, 'pen');
+  await pointer(page, 'mouseReleased', [endX, startY], 1, 'left', 'pen');
   assert.equal(await page.eval(ids), '3,1,4,5');
   assert.equal(await saveCount(), beforeEscape);
 
@@ -80,12 +73,12 @@ test('Shell tabs follow the pointer, slide aside and save their order after rele
     $('tabs').scrollLeft = 0;`);
   const [leftX, stripY] = await centre(page, tab(3));
   const edgeX = await page.eval("$('tabs').getBoundingClientRect().right - 4");
-  await mouse('mousePressed', leftX, stripY);
-  await mouse('mouseMoved', edgeX, stripY);
+  await pointer(page, 'mousePressed', [leftX, stripY]);
+  await pointer(page, 'mouseMoved', [edgeX, stripY]);
   await page.until("$('tabs').scrollLeft > 180", 'holding the tab at the edge scrolls the strip');
   const overscrolledOrder = await page.eval(ids);
   assert.ok(overscrolledOrder.startsWith('3,4,1,'));
-  await mouse('mouseReleased', edgeX, stripY);
+  await pointer(page, 'mouseReleased', [edgeX, stripY]);
   assert.equal(await page.eval(moving), false, 'reduced motion settles the drop immediately');
   assert.notEqual(await page.eval(ids), overscrolledOrder);
   assert.equal(await page.eval(ids), await page.eval(saved));
@@ -100,18 +93,18 @@ test('Shell tabs follow the pointer, slide aside and save their order after rele
 
   await page.eval("$('tabs').scrollLeft = 0");
   const [listX, listY] = await centre(page, tab(4));
-  await mouse('mousePressed', listX, listY);
-  await mouse('mouseMoved', listX + 30, listY);
+  await pointer(page, 'mousePressed', [listX, listY]);
+  await pointer(page, 'mouseMoved', [listX + 30, listY]);
   await page.until(moving, 'the drag starts before a list update');
   await page.eval(`setTerminalStatus(${lit(rows.filter(({ id }) => id !== 4))}, false, 'epoch', ${lit([homeGroup])});`);
   assert.equal(await page.eval(moving), false);
   assert.equal(await page.eval(`document.querySelector(${lit(tab(4))}) === null`), true);
-  await mouse('mouseReleased', listX + 30, listY);
+  await pointer(page, 'mouseReleased', [listX + 30, listY]);
   assert.deepEqual(page.errors, []);
 });
 
 test('the host group sidebar resizes with aligned tabs and remembers its width', { timeout: 30000 }, async (t) => {
-  const { page, loadHost, loadShell } = await launch(t);
+  const { page, loadHost, loadShell, saves } = await hostWindow(t);
   const sidebar = '#group-sidebar';
   const divider = '#group-sidebar-divider';
   const release = { id: 'custom:release', name: 'Release verification checklist', kind: 'custom', color: 'teal' };
@@ -137,10 +130,7 @@ test('the host group sidebar resizes with aligned tabs and remembers its width',
     assert.equal(bounds.tab, bounds.edge);
     assert.ok(bounds.pane >= minPaneWidth, JSON.stringify(bounds));
   };
-  const pointer = (type, [x, y], clickCount = 1) => page.send('Input.dispatchMouseEvent', { type, x, y,
-    button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount });
   const savedState = () => page.eval("bridge.findLast(({ cmd }) => cmd === 'save').state");
-  const saves = () => page.eval("bridge.filter(({ cmd }) => cmd === 'save').length");
 
   await mount(1280);
   await aligned(240);
@@ -162,11 +152,11 @@ test('the host group sidebar resizes with aligned tabs and remembers its width',
   await hover(page, [x, y]);
   await page.until(`document.querySelector('${divider}').matches(':hover')`, 'resize pointer is over the divider');
   assert.deepEqual(await page.eval(handleStyle), ['ew-resize', 'rgba(0, 0, 0, 0)', 'none']);
-  await pointer('mousePressed', [x, y]);
+  await pointer(page, 'mousePressed', [x, y]);
   assert.deepEqual(await page.eval(handleStyle), ['ew-resize', 'rgba(0, 0, 0, 0)', 'none']);
   const beforeDrag = await saves();
   for (const [delta, width] of [[160, 400], [-150, 180], [400, 480]]) {
-    await pointer('mouseMoved', [x + delta, y]);
+    await pointer(page, 'mouseMoved', [x + delta, y]);
     await page.until(`sidebarFrames.some((frame) => frame.width === ${width})`, `captured drag frame at ${width}px`);
     const frame = await page.eval('sidebarFrames.at(-1)');
     assert.equal(frame.width, width);
@@ -196,7 +186,7 @@ test('the host group sidebar resizes with aligned tabs and remembers its width',
     }
   }
   assert.equal(await saves(), beforeDrag);
-  await pointer('mouseReleased', [x + 400, y]);
+  await pointer(page, 'mouseReleased', [x + 400, y]);
   await aligned(480);
   await page.until("bridge.findLast(({ cmd }) => cmd === 'save').state.prefs.groupSidebarWidth === 480", 'sidebar width saved on release');
   const saved = await savedState();
@@ -216,8 +206,8 @@ test('the host group sidebar resizes with aligned tabs and remembers its width',
 
   const seam = await centre(page, divider);
   for (const clickCount of [1, 2]) {
-    await pointer('mousePressed', seam, clickCount);
-    await pointer('mouseReleased', seam, clickCount);
+    await pointer(page, 'mousePressed', seam, clickCount);
+    await pointer(page, 'mouseReleased', seam, clickCount);
   }
   await aligned(240);
   assert.equal((await savedState()).prefs.groupSidebarWidth, null);
@@ -232,10 +222,10 @@ test('the host group sidebar resizes with aligned tabs and remembers its width',
     const { left, width } = document.querySelector('${split}').getBoundingClientRect();
     return left + width * .65;
   })()`);
-  await pointer('mousePressed', [paneX, paneY]);
-  await pointer('mouseMoved', [targetX, paneY]);
+  await pointer(page, 'mousePressed', [paneX, paneY]);
+  await pointer(page, 'mouseMoved', [targetX, paneY]);
   await page.until(`document.querySelector('${split} > .gap').getBoundingClientRect().left > ${paneX + 50}`, 'the pane divider moves during capture');
-  await pointer('mouseReleased', [targetX, paneY]);
+  await pointer(page, 'mouseReleased', [targetX, paneY]);
   await page.until("bridge.findLast(({ cmd }) => cmd === 'save')?.state.layout.tabs[0]?.tree.ratio > .64", 'the pane ratio is saved');
   assert.ok((await savedState()).layout.tabs[0].tree.ratio < .66);
   await page.eval("setTerminalStatus(null, false, 'epoch', null)");
@@ -261,9 +251,7 @@ test('host pane drop zones use thirds, label the outcome and explain refused dro
   const pane = (id) => `#panes [data-pane-id="${id}"]`;
   const heading = pane(1) + ' .pane-label .pane-number';
   const sidebar = '[data-group-terminal="1"]';
-  const pointer = (type, [x, y]) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left',
-    buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
-  const begin = async (selector = heading) => pointer('mousePressed', await centre(page, selector));
+  const begin = async (selector = heading) => pointer(page, 'mousePressed', await centre(page, selector));
   const currentSplit = () => page.eval(`(() => {
     const split = document.querySelector('#panes > .split');
     return { direction: split.classList.contains('down') ? 'down' : 'right', ratio: Number(split.firstElementChild.style.flexGrow),
@@ -276,7 +264,7 @@ test('host pane drop zones use thirds, label the outcome and explain refused dro
       const box = document.querySelector(${lit(pane(id))}).getBoundingClientRect();
       return [box.left + box.width * ${fx}, box.top + box.height * ${fy}];
     })()`);
-    await pointer('mouseMoved', at);
+    await pointer(page, 'mouseMoved', at);
     const info = await page.eval(`(() => {
       const preview = $('pane-drop-preview');
       const original = document.querySelector(${lit(pane(id))});
@@ -331,7 +319,7 @@ test('host pane drop zones use thirds, label the outcome and explain refused dro
       check(drop, zone, key);
     }
     await shot(zone === 'center' ? 'swap' : key.toLowerCase(), drop.info);
-    await pointer('mouseReleased', drop.at);
+    await pointer(page, 'mouseReleased', drop.at);
     assert.equal(await clear(), true);
     assert.deepEqual(await currentSplit(), { direction, ids, ratio: zone === 'center' ? .58 : .5 });
   }
@@ -345,17 +333,17 @@ test('host pane drop zones use thirds, label the outcome and explain refused dro
     [0, null, null, false, 'pointer', true]);
   assert.deepEqual(self.info.overlay, self.info.pane);
   await shot('self', self.info);
-  await pointer('mouseReleased', self.at);
+  await pointer(page, 'mouseReleased', self.at);
   assert.equal(await clear(), true);
   assert.deepEqual(await currentSplit(), original);
 
   await begin();
-  await pointer('mouseMoved', await centre(page, '[data-tab-id="3"]'));
+  await pointer(page, 'mouseMoved', await centre(page, '[data-tab-id="3"]'));
   await page.until(`!!document.querySelector(${lit(pane(3))})`, 'other tab preview');
   const across = await hoverPane(3, [.50, .50]);
   check(across, 'center', null, 'AcrossTabs');
   await shot('across-tabs-refused', across.info);
-  await pointer('mouseReleased', across.at);
+  await pointer(page, 'mouseReleased', across.at);
   assert.equal(await clear(), true);
   assert.deepEqual(await currentSplit(), original);
 
@@ -364,7 +352,7 @@ test('host pane drop zones use thirds, label the outcome and explain refused dro
   const rowCenter = await hoverPane(2, [.50, .50]);
   check(rowCenter, 'center', null, 'Sidebar');
   await shot('sidebar-refused', rowCenter.info);
-  await pointer('mouseReleased', rowCenter.at);
+  await pointer(page, 'mouseReleased', rowCenter.at);
   assert.equal(await clear(), true);
   assert.deepEqual(await currentSplit(), original);
   assert.deepEqual(page.errors, []);
@@ -440,9 +428,7 @@ test('the host uses grouped shortcuts and keeps the split layout when zooming a 
     const [gripX, gripY] = await centre(page, dock + ' .terminal-zoom-grip');
     const dockOffset = () => page.eval(`document.querySelector(${lit(dock)}).offsetLeft`);
     const beforeDrag = await dockOffset();
-    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', x: gripX, y: gripY, clickCount: 1 });
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', button: 'left', buttons: 1, x: gripX - 50, y: gripY - 30 });
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', x: gripX - 50, y: gripY - 30, clickCount: 1 });
+    await drag(page, [gripX, gripY], [gripX - 50, gripY - 30]);
     assert.equal(await dockOffset(), beforeDrag - 50);
     await click(page, await centre(page, dock + ' .terminal-zoom-peek'));
     assert.deepEqual(await page.eval(`[...document.querySelectorAll('#tab-preview:popover-open [data-group-terminal]')]
@@ -611,12 +597,11 @@ test('the terminal view has a gray frame and only joins the left corner to the f
 });
 
 test('Native Shell tab layout', { timeout: 90000 }, async (t) => {
-  const { page, loadSettings, tabsSettled, mouseClick, key, openLink, connected, rows, status, bindTerminal } = await hostWindow(t);
+  const { page, loadSettings, tabsSettled, mouseClick, key, openLink, connected, status, paneStatus, bindTerminal } = await hostWindow(t);
   await t.test('rapid tab clicks and inactive tab actions survive status updates', async () => {
     await loadSettings('en', 800, 500);
     const rows = [1, 2].map((id) => ({ id, here: true, attached: true }));
-    const update = () => page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch')`);
-    await update();
+    await status(rows);
     const links = await page.eval("bridge.filter((m) => m.cmd === 'connect').map(({ id }) => id)");
     for (const [i, link] of links.entries()) await bindTerminal(link, i + 1);
     await tabsSettled();
@@ -628,10 +613,7 @@ test('Native Shell tab layout', { timeout: 90000 }, async (t) => {
     const points = [null, await centre(page, tab(1) + ' .tab-title'), await centre(page, tab(2) + ' .tab-title')];
     for (const id of [2, 1, 2, 1, 2, 1, 2, 1]) {
       const [x, y] = points[id];
-      const mouse = { x, y, button: 'left', clickCount: 1 };
-      await page.send('Input.dispatchMouseEvent', { ...mouse, type: 'mousePressed' });
-      await update();
-      await page.send('Input.dispatchMouseEvent', { ...mouse, type: 'mouseReleased' });
+      await heldPress(false, () => status(rows))(page, [x, y]);
       assert.equal(await selectedTab(), String(id));
       assert.equal(await page.eval("document.querySelector('#panes .pane.focused').dataset.paneId"), String(id));
       assert.deepEqual(await measurements(), initial);
@@ -651,7 +633,6 @@ test('Native Shell tab layout', { timeout: 90000 }, async (t) => {
       await connected(link);
       await page.eval(`terminalMessage(${lit(link)}, false, ${lit(lit({ t: 'bound', id, number: id }))})`);
     };
-    const status = (...ids) => page.eval(`setTerminalStatus(${lit(ids.map((id) => ({ id, here: true, attached: true, since: 1, name: 'x' })))}, false, ${lit('epoch')})`);
     const cardLayout = () => page.eval(`(() => {
       const root = $('panes');
       const style = getComputedStyle(root);
@@ -664,11 +645,11 @@ test('Native Shell tab layout', { timeout: 90000 }, async (t) => {
         focused: cards.filter((pane) => getComputedStyle(pane).getPropertyValue('--pane-glow').trim() !== 'transparent').length,
         borders: [...new Set(cards.map((pane) => getComputedStyle(pane).borderTopColor))].length };
     })()`);
-    await status();
+    await paneStatus();
     await openPane(1, `document.getElementById(${lit('add')}).click()`);
-    await status(1);
+    await paneStatus(1);
     await openPane(2, `document.dispatchEvent(new KeyboardEvent(${lit('keydown')}, { bubbles: true, code: ${lit('KeyD')}, altKey: true, shiftKey: true }))`);
-    await status(1, 2);
+    await paneStatus(1, 2);
     const split = await cardLayout();
     assert.ok(split.widths.every((width) => Math.abs(width - split.available / 2) < .1));
     assert.ok(Math.abs(split.seam - split.inset) < .05);
@@ -676,7 +657,7 @@ test('Native Shell tab layout', { timeout: 90000 }, async (t) => {
     assert.equal(split.focused, 1);
     assert.equal(split.borders, 1);
     assert.ok(split.inset > 0 && split.radius > 0);
-    await status(1);
+    await paneStatus(1);
     const single = await cardLayout();
     assert.ok(Math.abs(single.widths[0] - single.available) < .05);
     // A pane alone has nothing to tell apart from: no focus glow.
@@ -694,10 +675,9 @@ test('Native Shell tab layout', { timeout: 90000 }, async (t) => {
       ...rows.slice(2).map(({ id }) => String(id)).map((id) => ({ id, focus: id, tree: id })),
     ] };
     await page.eval(`initShell({ saved: ${lit({ version: 1, epoch: 'epoch', layout })} })`);
-    const status = () => page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch')`);
     const overflow = '#tab-picker > button';
     const entries = '#tab-picker [role=menuitem]';
-    await status();
+    await status(rows);
     await page.until(`document.querySelector(${lit(overflow)}).getBoundingClientRect().height > 0`, 'visible tab overflow');
     await tabsSettled();
     assert.equal(await page.eval("document.querySelector('.tab[aria-selected=true]').offsetHeight - document.querySelector('.tab[aria-selected=false]').offsetHeight"), 1);
@@ -759,29 +739,28 @@ test('Native Shell tab layout', { timeout: 90000 }, async (t) => {
         });
     })()`), true);
     const [x, y] = await centre(page, '#tabs');
-    const scroll = (deltaY) => page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY });
     const checkTrailingDivider = async () => {
       const point = await page.eval(`(() => {
         const rail = $('tab-rail').getBoundingClientRect();
         const tab = $('tabs').querySelector('[data-trailing-tab]').getBoundingClientRect();
         return { x: Math.min(tab.right, rail.right) - 2, y: tab.top + tab.height / 2 };
       })()`);
-      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
+      await hover(page, [point.x, point.y]);
       assert.equal(await page.eval("getComputedStyle($('add'), '::before').opacity"), '0');
       const [awayX, awayY] = await hover(page, '#gear');
       const trailingSelected = await page.eval(`$('tabs').querySelector('[data-trailing-tab]').ariaSelected === 'true'`);
       assert.equal(await page.eval("getComputedStyle($('add'), '::before').opacity"), trailingSelected ? '0' : '1');
     };
     await checkTrailingDivider();
-    await scroll(4000);
+    await wheel(page, [x, y], 4000);
     await page.until("$('tab-rail').matches('[data-before]:not([data-after])')", 'a left edge hint at the end of the tabs');
     await checkTrailingDivider();
-    await status();
+    await status(rows);
     assert.equal(await page.eval("$('tab-rail').matches('[data-before]:not([data-after])')"), true);
-    await scroll(-4000);
+    await wheel(page, [x, y], -4000);
     await page.until("$('tab-rail').matches('[data-after]:not([data-before])')", 'the wheel returns the tabs to their start');
     await mouseClick(overflow);
-    await status();
+    await status(rows);
     assert.equal(await page.eval(`document.querySelectorAll(${lit(entries)}).length`), layout.tabs.length);
     assert.deepEqual(await page.eval(`(() => {
       const entry = document.querySelector(${lit(entries)});
@@ -814,7 +793,7 @@ test('Native Shell tab layout', { timeout: 90000 }, async (t) => {
     await mouseClick(overflow);
     await mouseClick(entries + ':nth-child(7)');
     await tabsSettled();
-    await page.eval(`setTerminalStatus(${lit(rows.slice(4))}, false, 'epoch')`);
+    await status(rows.slice(4));
     assert.equal(await page.eval(`(() => {
       const strip = $('tabs').getBoundingClientRect();
       const current = $('tabs').querySelector('[aria-selected=true]').getBoundingClientRect();

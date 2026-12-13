@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { importMAC } from '../../web/static/js/host-key.js';
-import { loginKeys, scopedLogout } from '../../web/static/js/login-keys.js';
+import { importMAC } from '../../web/static/js/core/host-key.js';
+import { loginKeys, scopedLogout } from '../../web/static/js/core/login-keys.js';
 
 function storage() {
   const marker = new Map();

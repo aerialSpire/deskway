@@ -1,0 +1,5 @@
+/* ---- An option: a bordered choice among a few (displays, ways to add an AI client) ---- */
+.option {
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--s1); padding: var(--s2) var(--s3);
+  border: 1px solid var(--line-strong); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-card); color: var(--ink); text-align: start;
+}

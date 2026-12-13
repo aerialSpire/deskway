@@ -9,18 +9,45 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Deskway">
-<link rel="manifest" href="manifest.json">
+<style>
+html { color-scheme: light dark; background: var(--ground, Canvas); color: var(--ink, CanvasText); }
+html[data-theme="light"] { color-scheme: light; }
+html[data-theme="dark"] { color-scheme: dark; }
+#client-progress { position: fixed; inset: 0; z-index: 10000; margin: 0; padding: 0; border: 0;
+  max-inline-size: none; max-block-size: none; inline-size: 100%; block-size: 100%;
+  background: var(--ground, Canvas); color: var(--ink, CanvasText); font: var(--w-text, 400) var(--fs-subtitle, 1rem)/1.5 system-ui; }
+#client-progress > div { min-block-size: 100%; box-sizing: border-box; display: grid; place-content: center;
+  justify-items: center; gap: var(--s3, .75rem); padding: var(--s4, 1rem); text-align: center; }
+#client-progress img { width: var(--h-control, 44px); height: auto; }
+#client-progress progress { accent-color: var(--accent, AccentColor); inline-size: 12rem; max-inline-size: 100%; }
+#client-progress button { font: inherit; }
+</style>
+<!--import-map-->
+<script type="application/json" id="client-texts"><!--client-texts--></script>
+<!--boot-guard-->
+<link rel="preload" href="<!--build-path-->" as="fetch" crossorigin="anonymous">
+<script type="module" src="js/client.js" id="client-entry"></script>
+<template id="client-head">
+<link rel="manifest" href="/manifest.json">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="design.css">
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="shell.css">
-<script src="js/page-head.js" blocking="render"></script>
+<link rel="stylesheet" href="styles/app.css">
+</template>
 </head>
 <body>
-<div id="app"><div class="loading page-loading" role="status"><span class="spinner" aria-hidden="true"></span></div></div>
+<div id="app-bar-root"></div>
+<div id="app"></div>
 <div id="dialog-root"></div>
 <div id="own-launch"></div>
-<script type="module" src="js/main.js"></script>
+<div id="client-note" class="callout" hidden></div>
+<dialog id="client-progress" aria-labelledby="client-progress-title">
+  <div>
+    <img src="<!--app-mark-->" alt="">
+    <span id="client-progress-title"></span>
+    <progress max="100" value="0" aria-labelledby="client-progress-title"></progress>
+    <output></output>
+    <button type="button" class="btn" hidden></button>
+  </div>
+</dialog>
 </body>
 </html>

@@ -5,7 +5,7 @@
 // Public surface: FPS, LADDER, rungConfig(rung), decodeLimit(mediaCapabilities),
 // viewport(rect, dpr, zoom), watchPixelRatio(window, changed), viewMessage(viewport, limit, sharp),
 // SHARP_FPS.
-import { Control } from '../proto.js';
+import { Control } from '../core/proto.js';
 
 // The host's most frames a second; probing faster would promise what is never sent.
 export const FPS = 24;

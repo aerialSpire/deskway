@@ -26,11 +26,8 @@ func fakeConn(user, browser string) *conn {
 func newSessionsTest(t *testing.T) *sessionsTest {
 	st := &sessionsTest{t: t, now: time.Unix(1000, 0), hosts: map[string]*conn{"pc1": fakeConn("", "")}}
 	st.hosts["pc1"].deviceID = "pc1"
-	describe := func(c *conn, h *proto.Holder) *proto.Controller {
-		return &proto.Controller{Name: h.Name, Connecting: !h.Established}
-	}
 	ice := func(user string, _ *conn) []proto.ICEServer { return []proto.ICEServer{{Username: user}} }
-	st.ss = newSessions(func() time.Time { return st.now }, func(d string) *conn { return st.hosts[d] }, ice, describe)
+	st.ss = newSessions(func() time.Time { return st.now }, func(d string) *conn { return st.hosts[d] }, ice)
 	return st
 }
 
@@ -212,15 +209,14 @@ func TestSessionsRouteOnlyTheOwnBrowsersMessagesAndDropThemWhileTheHostIsAway(t 
 	got(host)
 	st.ss.FromBrowser(other, proto.Msg{Type: proto.TypeOffer, Session: "S1", SDP: "x"})
 	nothing(t, host)
-	// The offer keeps the browser's display and gains the session's account and relay credentials.
-	const display = "secondary"
-	st.ss.FromBrowser(page, proto.Msg{Type: proto.TypeOffer, Session: "S1", Epoch: epoch(0), SDP: "o", Display: display, Mode: "unified", User: "forged"})
+	// The offer gains the authenticated account, login and relay credentials.
+	st.ss.FromBrowser(page, proto.Msg{Type: proto.TypeOffer, Session: "S1", Epoch: epoch(0), SDP: "o", Display: "secondary", User: "forged"})
 	m := one(t, host)
-	if m.Type != proto.TypeOffer || *m.Epoch != 0 || m.Mode != "unified" || m.User != "u1" || m.ICE == nil || len(*m.ICE) != 1 || (*m.ICE)[0].Username != "u1" {
+	if m.Type != proto.TypeOffer || *m.Epoch != 0 || m.SDP != "o" || m.User != "u1" || m.Login != "b1" || m.ICE == nil || len(*m.ICE) != 1 || (*m.ICE)[0].Username != "u1" {
 		t.Fatalf("%+v", m)
 	}
-	if m.Display != display {
-		t.Fatalf("offer display = %q, want %q", m.Display, display)
+	if m.Display != "" {
+		t.Fatalf("offer carried an initial display: %q", m.Display)
 	}
 	// While the computer is away nothing is answered for it: the page sends again later.
 	delete(st.hosts, "pc1")
@@ -462,23 +458,16 @@ func TestSessionsANeverLiveSessionExpiresWithItsNonceAndALiveOneNever(t *testing
 	}
 }
 
-func TestSessionsABusyByeTellsThePageWhoHoldsTheComputer(t *testing.T) {
+func TestSessionsATakenByeNamesTheOtherAIClient(t *testing.T) {
 	st := newSessionsTest(t)
 	page := fakeConn("u1", "b1")
 	st.challenge(page, "S1")
-	st.ss.FromHost(st.hosts["pc1"], proto.Msg{Type: proto.TypeBye, Session: "S1", Reason: "busy", Holder: &proto.Holder{Session: "S0", Name: "Laptop", User: "u1"}})
-	m := one(t, page)
-	if m.Reason != "busy" || m.Controller == nil || m.Controller.Name != "Laptop" || !m.Controller.Connecting || m.Holder != nil {
+	st.ss.FromHost(st.hosts["pc1"], proto.Msg{Type: proto.TypeBye, Session: "S1", Reason: "taken", By: "Phone", Same: true})
+	if m := one(t, page); m.By != "Phone" || !m.Same || m.Reason != "taken" {
 		t.Fatalf("%+v", m)
 	}
 	if st.ss.records["S1"] != nil {
 		t.Fatal("a bye from the host ends the record")
-	}
-	// A taken bye passes who took it and whether it was the same device.
-	st.challenge(page, "S2")
-	st.ss.FromHost(st.hosts["pc1"], proto.Msg{Type: proto.TypeBye, Session: "S2", Reason: "taken", By: "Phone", Same: true})
-	if m := one(t, page); m.By != "Phone" || !m.Same || m.Controller != nil {
-		t.Fatalf("%+v", m)
 	}
 }
 

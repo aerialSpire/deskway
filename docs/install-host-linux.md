@@ -75,8 +75,8 @@ sudo journalctl -u deskway-host.service -f
 
 The computer appears after you sign in. For local sign-in again, stop the service, run the enrollment command as the service user with the same state directory, then restart the service.
 
-To let an approved [AI client](ai-clients.md) use the computer, turn on **Allow AI control** on
-the computer's page.
+To let an approved [AI client](ai-clients.md) use the computer, turn on **Allow AI control** for it
+under **Permissions** in the browser's **AI** tool.
 
 ## Terminal and Files
 
@@ -121,7 +121,7 @@ startup in the host user's home and when any folder is listed.
 The journal records the device, direction, path, file size, outcome and any replacement once per transfer.
 
 Choose **Terminal** on the computer’s page to open an existing shell or start one. The
-[session panel](overview.md#session-panel) lists terminals and files. See [Terminal](overview.md#terminal)
+[sidebar](overview.md#the-workspace) lists its terminals, places and drives. See [Terminal](overview.md#terminal)
 for shell selection, the starting folder and terminal controls.
 
 **Disconnect** leaves the terminal and its programs running. If another device or tab holds the
@@ -155,7 +155,7 @@ sudo -H -u deskway-host /usr/local/bin/deskway-host stop-ai
 ```
 
 The command ends an active AI session and keeps AI control stopped until a signed-in browser
-turns it on again on the computer's page. It also works while the service is down, using the
+turns it on again in the **AI** tool. It also works while the service is down, using the
 computer's saved AI setting. It reports whether AI control stopped or was already inactive.
 A failure to confirm the result gives a nonzero exit status.
 
@@ -181,7 +181,7 @@ ends the commands and programs AI clients started on this computer.
 
 ## Uninstalling
 
-Open the Linux computer's page and choose **Remove from account** from its menu, then disable and remove the service.
+In **My devices**, open the Linux computer's page and choose **Remove from account** from its menu, then disable and remove the service.
 
 ```sh
 sudo systemctl disable --now deskway-host.service

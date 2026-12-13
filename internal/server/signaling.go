@@ -198,7 +198,7 @@ func (s *Server) handleClientWS(w http.ResponseWriter, r *http.Request) {
 		ws.CloseNow()
 		return
 	}
-	c.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: []string{}, Build: s.build})
+	c.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: []string{}, Build: s.web.version})
 	c.send(proto.Msg{Type: proto.TypeDevices, Devices: s.deviceList(c)})
 	if !c.ai {
 		c.send(proto.Msg{Type: proto.TypeApprovals, Approvals: s.store.Approvals(c.user, pendingBrowserTTL)})
@@ -339,7 +339,7 @@ func (s *Server) fromClient(c *conn, m proto.Msg) {
 		s.onLocate(c, m.Where)
 		return
 	case proto.TypeAuditReq:
-		s.onAuditReq(c, m.Device, m.Query)
+		s.onAuditReq(c, m.Device, m.Probe, m.Query)
 		return
 	}
 	if m.Session == "" || len(m.Session) > 64 || len(m.Auth) > proto.MaxAuth {
@@ -365,6 +365,7 @@ func (s *Server) fromClient(c *conn, m proto.Msg) {
 			return
 		}
 		s.sessions.Attach(c, m.Session, m.Device)
+		s.restoreHere(c, m.Session)
 	case proto.TypeOffer, proto.TypeRestart, proto.TypeCandidate, proto.TypeBye:
 		s.sessions.FromBrowser(c, m)
 	case proto.TypeICE:
@@ -524,7 +525,7 @@ func (s *Server) fromHost(c *conn, m proto.Msg, watchRelays func()) {
 		s.forwardThumb(c, m.Data, m.Screen)
 		return
 	}
-	if len(m.Auth) > proto.MaxAuth || (m.Holder != nil && !validHolder(m.Holder)) {
+	if len(m.Auth) > proto.MaxAuth {
 		return
 	}
 	s.sessions.FromHost(c, m)

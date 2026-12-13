@@ -6,7 +6,7 @@ export function confirmation(dialog, no, yes, answer) {
   no.addEventListener('click', () => answer(false));
   yes.addEventListener('click', () => answer(true));
   const decline = () => no.click();
-  dialogKeys(dialog, { enter: decline, escape: decline });
+  dialogKeys(dialog, decline);
   dialogClose(dialog, decline);
   return (open) => {
     if (open && !dialog.open) {

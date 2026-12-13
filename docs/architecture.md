@@ -33,11 +33,12 @@ reservation. The host UI persists split geometry and shell IDs with the registry
 and stores font and shortcut preferences in the interactive user's configuration. The WebView
 holds output scrollback while its renderer is alive.
 
-The Shell window embeds the package in `web/static/js/ui/terminal/shell/` and its `shell.css`.
+The Shell window embeds its own copy of the package (`host/src/ui/web`: `js/ui/terminal/shell/` and `shell.css`), kept as it
+was when the host and the controller parted; the controller's (`web/static/js/ui/terminal/shell/`) changes on its own.
 `workspace.js` owns tab and pane selection, focus, and confirmation. It composes the tab strip,
 pane renderers, sidebar, drag previews, and settings. `layout.js` operates on opaque tab and
-pane IDs and uses the source's terminal order. `card.js` also supplies the terminal row in
-the browser's session panel. `js/ui/terminal/terminal-groups.js` supplies group headings and actions.
+pane IDs and uses the source's terminal order. `card.js` also supplies the terminal rows of the
+browser workspace's sidebar and search. `ui/terminal/terminal-groups.js` supplies group headings and actions.
 
 `host/src/ui/terminal.js` starts the package with one source for this computer. `shell-bridge.js`
 translates source operations to native messages. It binds all panes and schedules replay for the
@@ -46,21 +47,29 @@ selecting a waiting pane starts its replay immediately. User-created shells, ret
 takeovers start immediately. The window supplies caption controls, saved state, clipboard access,
 links, appearance, and installed fonts. The Shell and browser use the same translation function and merge the
 shared texts with their own catalogs. The shared terminal emulator supplies the font, palette, Unicode support,
-fitting and IME anchor for the Shell workspace and the remote session's Terminal.
+fitting and IME anchor for the Shell workspace and the browser's terminals.
 Interactive PTYs advertise `COLORTERM=truecolor`. The initial foreground, background and cursor
-colours come from `design.css`. The host checks its reply defaults against the same tokens.
-The tool, the local Shell and the remote Terminal share `--terminal-screen` for their emulator
+colours come from the host's `design.css`. The host checks its reply defaults against the same tokens.
+The browser's terminals and the local Shell share `--terminal-screen` for their emulator
 and the space around it.
 
-The browser terminal tool opens at `?terminals` from the computer list or the installed app's
-Terminal shortcut. On an installed Android
-or iOS app, the tool and the desktop it opens use the same window. The tool checkpoints its
-layout on departure, and browser history returns to it from the computer or to the list from
-the tool. The other browsers open a separate tab or window.
-The page owns its workspace links, saved panes, preferences and group folding. The shared
-`ui/window-title.js` chooses the landscape or portrait layout from the window’s shape when the tool first opens.
-The title bar or portrait home button and the Layout setting change that choice. It stays in
-the same window through resizing, reload and a trip to a computer. The landscape workspace and
+The browser workspace (`js/frames/workspace/`) opens in the page of **My computers**: `open.js` loads it with the
+rest of the client, and `page.js` mounts the four tools in one root that stays in the document, hidden,
+while another page shows. It places its tabs, path and actions in the app bar's middle
+(`frames/app/app-bar.js`) and takes them back when it leaves. `models/place.js` is the pure state of where the person
+is: the tool, one computer or all of them, and what each tool last showed on each computer; every move goes through it
+and is kept per account. `frames/workspace/sidebar.js` draws each computer's row and state and the search; the terminals'
+own sidebar (`ui/terminal/shell/sidebar.js`) gives it the frame through optional entries. A tool module under
+`js/tools/` gives its middle and actions for the bar, its sidebar items and its portrait list: `desktop/` (the remote
+desktop on the computer's workspace link, its bar and strip, the wall of screens), `files/` (the folder view and the
+drives table on `ui/columns.js`), `ai/` (programs, AI clients, the record merged by `record-pages.js`, and the
+permissions) and `terminal/` (input, links and the portrait pages). The installed app's Terminal shortcut opens the
+workspace at `?terminals` in a window of its own, and `?computer=<id>` opens one computer's desktop. Browser history
+holds one guard entry: Back closes what is open, then leaves for the page before.
+The workspace owns its saved panes and group folding. The page-wide computer registry owns workspace links. The layout
+(portrait or landscape) is the client's (`frames/app/layout.js` over `ui/window-title.js`): chosen from the window's
+shape the first time, then changed only by the app bar's switch or the account menu, and kept in the same window through
+resizing, reload and a trip to a computer. The landscape workspace and
 portrait pages share the links, live panes and input. Each terminal ID
 includes the computer and registry run. The registry gives each shell the smallest free
 positive display number at creation. Requests and saved panes use the wire ID. The Shell and
@@ -68,12 +77,13 @@ controller tool use display numbers for keyboard selection through the sidebar's
 path. The portrait page owns recent selections for its title switcher. It lists terminals on
 the focused computer and uses home group order for terminals the window has yet to select.
 A group ID includes the computer and outlives the run. A lost connection keeps its pane and last rendered
-screen until the link returns. Putting a terminal back releases its attachment. The portrait
-overview reads open panes' emulator buffers and caches pictures of put-back panes while their
-terminal remains listed. The Files view uses the terminal's connection in
-either orientation. Browser Back dismisses one overlay or page at a time through `state.js`.
+screen until the link returns. Putting a terminal back releases its attachment. The shared pane
+renderer keeps each terminal's last picture while it remains listed. Reopening uses that picture
+until the next output draws, and the portrait overview reads it through the workspace.
+The Files view uses the terminal's connection in
+either orientation. Browser Back dismisses one overlay or page at a time through `frames/app/state.js`.
 
-`session/terminal-stream.js` opens a terminal over either workspace connection when its pane
+`session/terminal-stream.js` opens a terminal over its computer's workspace link when its pane
 or page first appears. The terminal lists render from the computer's snapshots, including
 activity and output time. The registry starts each terminal's workspace at the actual launch
 folder. The workspace supplies both the displayed folder and the folder group. On Windows it
@@ -86,7 +96,8 @@ the terminal changes folders. A terminal that changes groups joins after existin
 registry publishes the change through the same terminal presentation as a group edit and saves
 only changes to saved positions. The stream requests 80 KiB of history, requests the retained history
 when asked, and reopens the same shell after readmission. A shown landscape pane keeps its
-attachment until closed. Returning from a portrait terminal page puts that terminal back.
+attachment until closed. Portrait keeps its four most recent terminals attached when returning to
+the list and releases the least recently used attachment on the fifth choice.
 Workspace control requests time out after 30 seconds. Shell settings show a failure when a
 read or change is unanswered.
 
@@ -99,23 +110,23 @@ Both browser surfaces use it and `ui/terminal/terminal-notices.js` for opening, 
 loading earlier output. The remote session wraps them with session controls. The tool wraps them with Shell
 tabs and panes in landscape and its own title and menu in portrait. Mouse input in a Shell pane
 uses the native xterm controls and the Shell's context menu. The host Shell uses the native
-bridge and full replay. `ui/floating-bar.js` owns the reveal tab and the delay shared by
-the desktop toolbar and the portrait terminal title.
+bridge and full replay. `ui/floating-bar.js` owns the full-screen desktop strip's reveal tab and its delay.
 
-The session and terminal tool use `terminal-offers.js` for live OSC 52 writes. If the device
+The browser's terminals use `terminal-offers.js` for live OSC 52 writes. If the device
 list marks the terminal's computer as `here`, it tries the browser clipboard immediately.
 If the write is refused or the terminal runs on another computer, it shows a Copy card.
 
-A unified peer composes the desktop and workspace handlers under one desk seat. The session
-retains the desk lease when capture is paused. A data-only browser takes a workspace slot.
-Both modes share workspace access, terminal channels, file jobs and content streams. The browser keeps the Files
+Each browser peer takes one workspace slot. A desktop-capable host grants one desk lease
+after admission. The lease owns desktop capture, audio, input, clipboard, privacy, the
+indicator and keep-awake. Closing the desktop stops capture and reserves the seat for 30 seconds.
+The peer continues to serve its terminal and file channels during seat changes. The browser keeps the Files
 view and transfer strip mounted as it switches views. Capture updates carry the session and generation
 through the platform and Windows agent, so the desk role can discard stale updates. Shell
 presentation is produced from the PTY output scanner and published to the local pane and
 authenticated control channel. The shell routes scanned signals to its status tracker and
 pending file offers. Signaling and server state carry each terminal's status fields only.
 The local Shell window receives the terminal registry's incarnation. The browser's terminal
-list carries a revision scoped to its control channel. Both presentations carry the matched rule ID
+list starts with a full revision and sends changed rows, removals, order and groups as needed. Both presentations carry the matched rule ID
 while its program runs, independently of the rule's progress.
 
 Each surface keeps its own list of folded groups. `terminal-groups.js` keeps the 256 most
@@ -210,14 +221,15 @@ session/
                    restarts on the same connection, the state machine (peer::state) and its
                    deadlines, the greeting on the control channel, the end; trait Role for
                    what the session is for
-  desk.rs          the desk role, a person's browser: the picture, input, clipboard and files
-                   on the browser's channels (input, move, file)
-  desk/            channels.rs: those channels' messages, read once and routed; rate.rs:
+  browser.rs       the authenticated browser peer and its workspace and desktop dispatch
+  desk.rs          the optional desktop lease with capture, sound, input and clipboard on
+                   control, move and file
+  desk/            channels.rs: those channels' messages, read once and routed; rate.rs and rate/:
                    the send rate (video budget, probing, encoding waits while the queue is
                    full, what the browser is told); media.rs: the picture's track (payload,
                    mid, keyframes); audio.rs: the sound track (payload, mid, sample clock)
                    and the capture decision
-  data.rs          shared workspace dispatch for data-only and unified desk sessions
+  data.rs          workspace dispatch for the browser peer
   file_manager.rs  bounded request dispatch for indexed listings and jobs
   file_transfer.rs admitted page's transfer record and shared download pump for regular and ranged reads
   credit.rs        byte credit shared by terminal and file transfers
@@ -249,7 +261,7 @@ transfer/          file transfer (ids, offers, chunks) on the file channel
 power.rs           keep-awake policy
 signal.rs          server connection and host status. signal/registry.rs owns the desk seat.
                    signal/workspaces.rs provides the bounded registries for AI devices and
-                   data-only browser pages.
+                   browser pages.
 vitals.rs          startup hardware and a short-lived worker for requested CPU, RAM and disk samples
 wake.rs            channel senders that wake the receiving thread's poller
 service/           Windows services, agent, IPC; the machine-wide folder; worker.rs, the user
@@ -277,9 +289,8 @@ tunnels, and a desktop adds desktop tools. Desktop hosts supply a `Platform` and
 `host/build.rs` sets `desktop_host` for Windows and macOS. The browser offers desktop control
 according to the live hello's `desk` capability. Linux, macOS and Windows offer `workspace`
 (terminals and files) through the ordinary user's workspace; view-only hosts omit it. With
-`desk` and `workspace`, terminals can be handed between the browser and the computer and the
-browser can open one unified session. The host status reports why a browser workspace is
-unavailable. The terminal tool uses the session view's refusal messages. A signaling refusal
+`desk` and `workspace`, terminals can be handed between the browser and the computer. The host status reports why a browser workspace is
+unavailable. The workspace says the refusal in the tool's place (`frames/workspace/notice.js`). A signaling refusal
 logs the session ID and reason.
 
 The Windows user worker owns the file manager's indexes, search state and open content.
@@ -289,11 +300,9 @@ verified file transfers to the existing service worker under `/__deskway_file/v1
 responses bypass the shell cache. Reusable media URLs are scoped to the page that registered
 them. Attachment and PDF navigation use one-shot tokens, and attachments hold the final chunk
 until verification. The service worker receives bytes from the page over a message port.
-Verified picture offers use the desk seat. A computer can also admit up to eight data-only
-browser sessions, counting those still connecting. A page can replace its own session by
-proving the same login and page handle. A picture offer to a Linux host receives `no_desktop`.
-A data-only browser offer to a host without terminal support receives `no_terminal`.
-AI sessions use the same device proofs and signed AI switch on all hosts.
+Every authenticated browser page uses one of 16 workspace slots. Connecting sessions count.
+A page can replace its own session by proving the same login and page handle. Linux accepts
+the browser SDP with inactive media. AI sessions use their own admission slots and proofs.
 
 The workspace role runs one file manager request and one transfer per session at a time, with at
 most two filesystem workers across the host. Before calling the workspace a worker checks the
@@ -321,8 +330,10 @@ SHA-256 blocks incrementally as it sends or writes each chunk. Web Crypto's dige
 the entire input.
 
 The host's terminal registry owns each PTY and its replay by terminal ID. A browser session
-can open up to 32 terminal channels. Each PTY has one attachment at a time. Taking a terminal
-revokes the old attachment ID and wakes its driver. Each attachment uses
+can open up to 32 terminal channels. Each PTY has one attachment at a time. A person can choose a
+held terminal, and input within ten seconds of the choice requires confirmation. The registry
+records input with the attachment. Taking a terminal revokes its attachment ID and wakes the
+displaced driver. Each attachment uses
 a fresh stream with its own input queue and credit. The process that owns a PTY uses a
 blocking reader to deliver output followed by exit.
 The registry scans each read before handing it to the attachment. It removes answered colour
@@ -568,7 +579,7 @@ call may have taken effect.
 
 A computer admits up to eight AI devices alongside its desk seat and workspace sessions.
 Connecting sessions count toward the limit. A device can replace its own session at capacity.
-A ninth device receives `full`. Offers with media or `force` are refused.
+A ninth device receives `full`. Offers with media are refused.
 
 The status reports `holder`, `ai_sessions` and `workspaces`. The device list shows AI session
 names and start times in `ai.sessions` alongside the desk `controller`. The panel can disconnect
@@ -754,7 +765,7 @@ blocks while sharing is off. The `NSPasteboardItemDataProvider` in `clipboard/pr
 dispatches Cocoa events while it waits for the browser's answer. A new announcement, or turning
 sharing off, revokes the promise. Large data is carried by `transfer/` under the clipboard's ids
 and generations. On the browser side the clipboard is implemented in
-`web/static/js/views/session/clipboard.js`, with its UI in `clipboard-ui.js`.
+`web/static/js/tools/desktop/clipboard.js`, with its UI in `clipboard-ui.js`.
 
 ## Video
 
@@ -799,7 +810,7 @@ The source of truth is the viewer's constraints.
 - Frame rate: at most 24 frames a second (`video::size::FPS`), and only while the screen is
   changing. A still screen is refined a few times, after which nothing is sent. The browser asks
   for fewer frames in `fps`: its picture setting **Sharper** (the default,
-  `web/static/js/picture.js`) asks for 2, and **Smoother** for as many as it decodes smoothly, up
+  `web/static/js/core/picture.js`) asks for 2, and **Smoother** for as many as it decodes smoothly, up
   to 24. The first change after a pause is sent immediately; only continuing changes wait for the
   next frame.
 - Bitrate: the ceiling is the Kush gauge for the encoded size at the full 24 frames a second
@@ -808,10 +819,16 @@ The source of truth is the viewer's constraints.
   stream gets the full gauge; at 2 frames a second each frame gets about six times as many bits as
   at 24 (up to about 410 KB for a 3840x2160 frame), which keeps text sharp. The agent reports the
   ceiling (`EncodedSize`).
-- Send rate (`session/desk/rate.rs`): one controller makes every rate decision; the desk role
-  feeds it and carries out what it says. It hears str0m's bandwidth estimate (TWCC), the
-  ceiling, what sound takes and what waits to be sent. Video may spend four fifths of the
-  estimate less sound, never less than half of those four fifths, up to the ceiling; reductions
+- Send rate (`session/desk/rate.rs` and `rate/`): the desk role passes str0m's estimate and one-second peer
+  statistics, the ceiling, sound and queue readings to one controller. Standard uses the
+  estimate as given. Steady restores half of the highest estimate held while healthy if the
+  estimate falls below it, with longer waits after a harmful reset. Steady and Loss use the
+  second-lowest of the last eight round trips and the lowest such floor seen. Loss treats
+  a floor more than 150 ms above that baseline as congestion and increases the rate only
+  while the floor is within Steady's healthy limit and the send queue is not growing.
+  Loss resets str0m's pacer when it strays. A switch starts at
+  the current trusted rate. Video may spend four fifths of that rate less sound, never less
+  than half of those four fifths, up to the ceiling. Reductions
   apply at once, rises only past a tenth. Probing aims at the ceiling plus sound. Real time takes
   priority over completeness: a TCP relay never drops data, so on a slow or proxied link what
   the computer sends could queue up for seconds. The system send buffer is kept small
@@ -954,7 +971,7 @@ A failed read or registration is treated as external power. Deskway logs a regis
 once per enable. Deskway reissues the request when external power returns because Windows can end
 it on battery on Modern Standby devices. The display may still turn off, and the OS handles lid close.
 
-A desk session keeps the system and display awake, and an AI session keeps the system awake.
+A desktop lease keeps the system and display awake, and an AI session keeps the system awake.
 The battery rule applies only to the setting and is table-tested in `power.rs`. Each process
 holds one native request using `PowerCreateRequest` on Windows or IOPM assertions on macOS.
 
@@ -1002,11 +1019,12 @@ The web client uses native ES modules, with no build step:
 
 | Layer | Modules | Dependencies |
 |---|---|---|
-| Pages | Controller startup and history, `js/views/`, `js/views/session/`, `js/terminals/` and `host/src/ui/` | The interface library and transport adapters |
-| Terminal interface | `js/ui/terminal/` covers Shell tabs, panes, groups and settings, the emulator, terminal input and notices, workspace access and buffer previews | The generic interface and browser primitives |
-| Generic interface | `js/ui/` covers controls, fields, menus, dialogs, tips, floating bars, dividers and child updates | The generic interface and browser primitives |
-| Browser primitives | `dom.js` builds and queries elements, `env.js` describes the browser and its storage, `key-modifiers.js` reads keyboard modifier state, and `i18n.js` and `language.js` resolve the language | Other browser primitives |
-| Transport | `js/session/` holds peer connections, workspace admission and channels, terminal streams, file requests, content and transfers. `net.js` provides HTTP and signaling. `proto.js` supplies the wire definitions. | Other technical modules and browser primitives |
+| App | `js/frames/app/` (the app bar, its frame, the page state and routing, windows), `js/frames/workspace/` (the workspace, its layer, sidebar and connection), `js/tools/{terminal,desktop,files,ai}/`, `js/pages/`, and the entry modules (`client.js`, `main.js`, `page-head.js`) | Every layer below |
+| Terminal interface | `js/ui/terminal/`: Shell tabs, panes, groups and settings, the emulator, terminal input and notices, workspace access, buffer previews and the computer picker | The interface, transport, models and foundation |
+| Interface | `js/ui/`: controls, fields, menus, dialogs, tips, the toast, seams, the floating bar and child updates; `js/ui/input/`: the on-screen and physical keyboards, the text box, image sending and transfers | Transport, models and foundation |
+| Transport | `js/core/` (the server's HTTP API and signaling, sign-in and keys, the client cache) and `js/session/` (peer connections, workspace admission and channels, terminal streams, file requests, content and transfers, the computer registry) | Models and foundation |
+| Models | `js/models/`: pure data (the workspace's place, the layer's geometry, where a link opens, file names and kinds, transfer and offer texts, terminal IDs) | Foundation |
+| Foundation | `core/dom.js`, `core/env.js`, `core/i18n.js`, `core/language.js`, `core/appearance.js`, `core/key-modifiers.js`, and `core/proto.js` (the wire's words) | Foundation only |
 
 The controller owns the application and overlay roots in `page-roots.js`. File requests return
 codes and the view supplies the words. File transfer queues publish their state and solicit
@@ -1014,28 +1032,35 @@ decisions through the view that owns the transfer list. Browser keyboard sinks t
 messages into local key events for the terminal interface. `tests/unit/ui-layers.test.mjs` checks
 static and dynamic imports among web modules.
 
-`design.css` supplies tokens and generic controls, `shell.css` supplies the terminal interface,
-and `style.css` and `design-host.css` supply browser and host page rules. The Host embeds its
-assets from explicit lists in `host/src/ui/mod.rs` and `host/src/ui/terminal.rs`. The server embeds
-`web/static`. The browser uses the service worker in `sw.js` and the test surface in
-`js/test-api.js`.
+`styles/app.css` loads the client's styles, one file per part (docs/design.md, Styles). The Host embeds its own
+copy of the web parts it uses (`host/src/ui/web`) from explicit lists in `host/src/ui/mod.rs` and
+`host/src/ui/terminal.rs`; `tests/unit/host-independence.test.mjs` keeps it from using `web/static`. The server embeds
+`web/static`. At startup `webclient.go` hashes the files, prepares their gzip representations
+and follows the page's imports, styles (with their `@import`s) and asset URLs to build the download list. `client.js`
+downloads the first screen and its language in parallel and shows progress by encoded size.
+It downloads the terminal renderer, fonts and remaining views after the first screen.
 
-`main.js` starts the controller, registers pages and routes signaling. `state.js` owns the device
-list, the active view and session, and browser history. `windows.js` uses same-window navigation in installed mobile apps and reuses the controller's
-separate terminal and computer windows through a BroadcastChannel.
+`sw.js` serves versioned assets from Cache Storage and opens the active version's document, including
+offline. A version becomes active after both groups are complete. Each open page keeps its
+version until it reloads or closes. The worker retires superseded versions after their last page
+leaves. Opening the app and receiving a different build in the signaling hello both check for
+an update. The client stages it before offering **Update now**. A required protocol update
+shows download progress and reloads automatically when the current session or input permits it.
+The page restores its place from browser history. The browser's test surface is `js/frames/app/test-api.js`.
 
-With the window controls overlay active, `style.css` supplies caption insets and drag rules.
-`ui/window-title.js` supplies the caption line and measured folding to the page and remote title bars. The terminal
-tool shares its caption rules and layout owner. The layout owner retains the window’s choice
-through reload. A window opened from it chooses from its own shape. `views/common.js` fits page
-controls, adds folded actions to the account menu and moves heading controls between the caption
-and the status line. `views/session/toolbar.js` places the same
-buttons and panels in the installed bar and the floating toolbar, including during live overlay
-changes and full screen. The video observes the reduced stage below the installed bar. Floating
-controls and input placement use the viewport’s real orientation.
+`main.js` starts the controller, mounts the app frame, registers pages and routes signaling. `frames/app/state.js` owns
+the device list, the active view and session, and browser history. `frames/app/windows.js` uses same-window navigation in
+installed mobile apps and reuses the controller's separate terminal and computer windows through a BroadcastChannel.
+
+`frames/app/frame.js` mounts the app bar once and gives pages and the workspace their part of it: a page's title area
+(`pageHead()` in `pages/common.js`), the workspace's slot. With the window controls overlay active it marks the document
+`data-window="caption"` and the bar is drawn in the title bar; titles never go there. The bar gives way by container
+widths, never by measuring. The workspace's bar folds a tool's actions into ⋯ (`frames/workspace/page.js`); the
+desktop's panels open under it (`tools/desktop/bar.js`). Floating controls and input placement use the viewport's real
+orientation.
 
 `page-head.js` sets the initial theme
-and window markers before paint. `own-launch.js` covers a computer window while admission runs.
+and window markers before paint. `own-launch.js` covers a computer's own window until its workspace is mounted.
 The controller stores its appearance preference in the browser. The Host supplies its own preference.
 
 `controller-login.js` and `login-keys.js` own browser sign-in and per-login keys. `host-key.js`
@@ -1043,21 +1068,22 @@ derives computer keys and authenticates computer messages with the transcripts i
 `here.js` matches this browser to a computer by mDNS. `ai-grants.js` signs grants and withdrawals.
 `relay-check.js` probes a relay from the browser.
 
-The shared session views assemble a desktop, terminal, and file browser over one authenticated
-connection. Files keep their listing and selection in `files-view.js`, jobs in `file-actions.js`,
+The workspace's tools share one authenticated connection per computer. Files keep their listing and selection in `files-view.js`, jobs in `file-actions.js`,
 previews and drafts in `file-preview.js` and `file-editor.js`, and transfer presentation in
-`transfer-list.js`. The terminal tool owns computer selection, preferences, layout restoration and
-its portrait page stack in `js/terminals/`. It supplies the ready computers to `ui/choice-dialog.js`
-when the destination is ambiguous and checks the answer against current readiness. The session and tool share terminal input, rendering,
+`transfer-list.js`. The terminals keep their preferences, layout restoration and portrait page stack
+in `js/tools/terminal/`. It supplies the ready computers to `ui/choice-dialog.js`
+when the destination is ambiguous and checks the answer against current readiness. The terminals and the Shell share terminal input, rendering,
 and terminal cards through the interface library.
 
 On the technical side, `connections.js` routes signaling and socket updates by connection.
-`connection.js` owns the peer, negotiation, deadlines, relay routing and restart. `workspace-channel.js`
-owns the greeting, snapshots and control requests. `workspace-link.js` and `workspace-state.js`
-handle data-only admission and readmission. `terminal-stream.js` owns terminal opening and replay
-over either kind of connection. `file-manager.js`, `file-content.js`, and `file-transfers.js` own
-their request and transfer lifetimes. `virtual-file.js` publishes verified streams through the
-service worker.
+`connection.js` owns the peer, negotiation, deadlines and ICE restart.
+`WorkspaceLink` owns the browser's desktop state, remembered connection method, stall watch and published computer status.
+`Computers` keeps one link per computer for the signed-in page. The default keeps the five most
+recently used computers connected. The other links open when used and close after two idle
+minutes. `Computers` checks running links concurrently after a network change, foreground return or wake.
+`workspace-channel.js` applies each terminal-list revision after its last frame.
+Terminal and file channels use the same peer as the desktop. `virtual-file.js` publishes verified
+streams through the service worker.
 
 ## Tests
 

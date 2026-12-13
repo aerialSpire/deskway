@@ -17,9 +17,7 @@ globalThis.document = Object.assign(new EventTarget(), {
   getElementById: (id) => ({ app, 'dialog-root': dialogs, 'own-launch': cover })[id],
 });
 globalThis.matchMedia = (query) => ({ matches: query.includes('prefers-reduced-motion') });
-const { finishOwnLaunch, launchTiming, startOwnLaunch } = await import('../../web/static/js/own-launch.js');
-const { Connection } = await import('../../web/static/js/session/connection.js');
-const { Session } = await import('../../web/static/js/views/session/session.js');
+const { launchTiming } = await import('../../web/static/js/core/own-launch.js');
 
 test('launch timing respects the grace period, visible minimum and reduced motion', () => {
   for (const [now, shown, reduced, showIn, revealIn, fade] of [
@@ -36,35 +34,4 @@ test('the minimum is 500 ms from when the launch screen actually appeared', () =
   assert.equal(launchTiming(1099, 100, 600).revealIn, 1);
   assert.equal(launchTiming(1100, 100, 600).revealIn, 0);
   assert.equal(launchTiming(1500, 100, 600).revealIn, 0);
-});
-
-test('an open control channel reveals the own window after 30 s without a first frame', (test) => {
-  test.mock.timers.enable({ apis: ['setTimeout'] });
-  startOwnLaunch(Promise.resolve());
-  const session = Object.assign(Object.create(Session.prototype), {
-    onFirstContent: finishOwnLaunch,
-    inputChannel: { readyState: 'connecting' },
-    waiting: 'session.connecting',
-    content: { waiting: 'session.waitingPicture', active() {} },
-    toolbar: { route() {} },
-    connectionStats: { start() {} },
-    setWaiting(text) { this.waiting = text; },
-    updateRemoteControls() {},
-    control: { hello() {} },
-  });
-  const connection = session.connection = new Connection({
-    id: 'own-window', device: { id: 'computer' }, deps: { timers: { clear() {} }, socket: {} },
-  });
-  connection.on('state', (status) => session.onState(status));
-
-  test.mock.timers.tick(5_000);
-  session.inputChannel.readyState = 'open';
-  connection.onChannelOpen();
-  test.mock.timers.tick(29_999);
-  assert.equal(app.inert, true);
-  test.mock.timers.tick(1);
-  assert.equal(app.inert, false);
-  assert.equal(root.hasAttribute('data-own-launch'), false);
-  assert.equal(session.connected, true);
-  assert.equal(session.waiting, 'session.waitingPicture');
 });

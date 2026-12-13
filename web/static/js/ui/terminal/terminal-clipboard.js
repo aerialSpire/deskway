@@ -1,5 +1,5 @@
 // A program in a terminal copies with OSC 52, a write request with a base64 UTF-8 value. Reads are ignored.
-export function terminalClipboardText(data) {
+function terminalClipboardText(data) {
   const match = /^(?:c)?;([A-Za-z0-9+/]*={0,2})$/.exec(data);
   if (!match || match[1].length > 64 * 1024) return null;
   try {

@@ -247,7 +247,7 @@ def workspace_release_crates():
                 continue
             seen.add(key)
             package = packages[key]
-            if package["source"]:
+            if package["source"] or (ROOT / "third_party") in Path(package["manifest_path"]).parents:
                 selected[key] = package
             pending.extend(dependency["pkg"] for dependency in nodes[key]["deps"]
                            if any(kind["kind"] != "dev" for kind in dependency["dep_kinds"]))
@@ -317,7 +317,8 @@ def vendored_rust_notices(archive, release_crates, templates, fetched):
     sources = Notices()
     vendor = archive / "vendor-rust"
     seen = set()
-    for root in sorted(vendor.iterdir()):
+    patched = (root.parent for root in (archive / "third_party").glob("*/Cargo.toml"))
+    for root in sorted([*vendor.iterdir(), *patched]):
         package = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))["package"]
         key = package["name"], package["version"]
         if key in seen:
@@ -328,10 +329,10 @@ def vendored_rust_notices(archive, release_crates, templates, fetched):
     if not seen:
         raise ValueError("the source archive has no vendored Rust crates")
     if missing := release_crates - seen:
-        raise ValueError(f"missing release crates in vendor-rust: {sorted(missing)}")
+        raise ValueError(f"missing release crates in the Rust source archive: {sorted(missing)}")
     sources.write(archive / "VENDORED-RUST-NOTICES.txt", [
         "Notices for additional Rust crates redistributed in vendor-rust",
-        f"This file covers {len(seen - release_crates)} of the {len(seen)} locked crates in the archive. "
+        f"This file covers {len(seen - release_crates)} of the {len(seen)} locked third-party crates in the archive. "
         f"See THIRD-PARTY-NOTICES.txt for the other {len(release_crates)} crates used in the release build.",
     ])
 

@@ -18,9 +18,14 @@ use wire::types::{ClipboardError, FormatKind, Item, Labels, Locks, Mods};
 use crate::display::DisplayInfo;
 
 mod features;
-pub use features::{BrowserSession, DeskParams, WorkspaceSession, DesktopFeatures, Features, WorkspaceState};
+#[cfg(desktop_host)]
+pub(crate) use features::DeskParams;
+pub use features::{WorkspaceSession, DesktopFeatures, Features, WorkspaceState};
 pub(crate) mod pty;
 pub(crate) mod shells;
+// Linux and macOS name their volumes' kinds; tests cover it everywhere.
+#[cfg(any(unix, test))]
+pub(crate) mod volume;
 pub use pty::Pty;
 
 #[cfg(all(test, desktop_host))]
@@ -30,12 +35,11 @@ pub const TEST_DESKTOP: DesktopFeatures = DESKTOP;
 pub const TEST_DESKTOP: DesktopFeatures = DesktopFeatures {
     // Desktop-independent signaling tests use a stand-in for the session thread.
     caps: |_| vec![wire::caps::DESK.into()],
-    spawn: |_, _| std::sync::mpsc::channel().0,
     ai_awake: |_| {},
 };
 
 #[cfg(desktop_host)]
-pub const DESKTOP: DesktopFeatures = DesktopFeatures { caps: crate::session::desk::caps, spawn: crate::session::desk::spawn, ai_awake: crate::power::ai_active };
+pub const DESKTOP: DesktopFeatures = DesktopFeatures { caps: crate::session::desk::caps, ai_awake: crate::power::ai_active };
 
 #[cfg(desktop_host)]
 pub use crate::power::prevent_sleep;

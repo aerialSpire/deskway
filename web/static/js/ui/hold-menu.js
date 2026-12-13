@@ -1,4 +1,4 @@
-import { buzz } from '../env.js';
+import { buzz } from '../core/env.js';
 
 // A press that opens a menu does not also activate the row or card. Presses on the ⋯ or in the menu are theirs.
 export function holdToOpen(el, menu, { allows = () => true, touchOnly = false } = {}) {

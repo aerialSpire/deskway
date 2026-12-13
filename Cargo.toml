@@ -12,3 +12,6 @@ rust-version = "1.95"
 
 [workspace.dependencies]
 str0m = { version = "0.26", default-features = false }
+
+[patch.crates-io]
+sctp-proto = { path = "third_party/sctp-proto-0.10.9" }

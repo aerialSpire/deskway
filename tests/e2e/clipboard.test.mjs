@@ -1,10 +1,10 @@
-// The shared clipboard in the browser (web/static/js/views/session/clipboard.js and clipboard-ui.js),
+// The shared clipboard in the browser (web/static/js/tools/desktop/clipboard.js and clipboard-ui.js),
 // through the test API: messages as if from the computer, what the page sends recorded, a
 // simulated computer on the file channel, and this device's clipboard stubbed (it is never
 // touched). The protocol
 // against the real host and its real clipboard is the opt-in area `clipboard-host`.
 import { sleep, clipboardStub, fakeFileChannel, imageFile, lit, q, returnToPage } from './harness.mjs';
-import { PROTOCOL_VERSION } from '../../web/static/js/proto.js';
+import { PROTOCOL_VERSION } from '../../web/static/js/core/proto.js';
 
 export const area = {
   name: 'clipboard',
@@ -24,14 +24,8 @@ export const area = {
     };
     const lastId = async (t) => (await sent(t)).at(-1)?.id;
 
-    // The toolbar: one word and a dot for the state, also on a narrow screen.
-    h.check('the toolbar says Clipboard with a dot that is not lit while sharing is off', await a.v(`s.el.clipBtn.textContent === ${q('clip.name')} && !!s.el.clipBtn.querySelector('.dot') && !s.el.clipBtn.querySelector('.dot.ok')`), await a.v(`s.el.clipBtn.textContent`));
-    await a.metrics(390, 844, true);
-    await a.v(`s.showToolbar(true)`);
-    await sleep(350);
-    h.check('on a narrow screen the clipboard button stays one line', await a.v(`(() => { const b = s.el.clipBtn, l = b.querySelector('.tool-clip-label'); return l.getBoundingClientRect().height < 24 && b.scrollWidth <= b.clientWidth + 1; })()`));
-    await a.v(`s.hideToolbar()`);
-    await a.metrics(1440, 900);
+    // The bar: an icon with its name in the tip, not lit while sharing is off.
+    h.check('the clipboard is an icon named in its tip, not lit while sharing is off', await a.v(`s.el.clipBtn.dataset.tip === ${q('clip.name')} && !!s.el.clipBtn.querySelector('svg') && !s.el.clipBtn.hasAttribute('data-on')`), await a.v(`s.el.clipBtn.outerHTML.slice(0, 200)`));
 
     // Sharing off: nothing of this device's clipboard is read or announced.
     await a.v(`(window.__clip.items = [['text/plain', 'hello']], s.checkClipboard())`);

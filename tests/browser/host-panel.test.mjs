@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { click } from '../browser-input.mjs';
 import { HOST_TEXTS, hover, LANGS, lit } from '../e2e/harness.mjs';
-import { launch, assertTypingFocus, visible, hostWindow } from './harness.mjs';
+import { textSelection, launch, assertTypingFocus, hostWindow } from './harness.mjs';
 
 test('host panel privacy mode follows the local setting during a session', { timeout: 30000 }, async (t) => {
   const { page, loadHost } = await launch(t);
@@ -51,31 +51,7 @@ test('Native panel, setup and overlay', { timeout: 90000 }, async (t) => {
     await status();
     return bindTerminal(await openLink(), 1);
   };
-  const selectAll = async () => {
-    // Specify Chrome's editing command so the same shortcut is exercised on every test OS.
-    await page.send('Input.dispatchKeyEvent', {
-      type: 'rawKeyDown', code: 'KeyA', key: 'a', windowsVirtualKeyCode: 65, modifiers: 2, commands: ['SelectAll'],
-    });
-    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyA', key: 'a', modifiers: 2 });
-  };
-  const selection = () => page.eval('getSelection().toString()');
-  const selectionEvents = (selector) => page.eval(`['selectstart', 'dragstart'].map((type) =>
-    document.querySelector(${lit(selector)}).dispatchEvent(new Event(type, { bubbles: true, cancelable: true })))`);
-  const dragText = async (selector) => {
-    const [left, right, y] = await page.eval(`(() => {
-      const text = document.querySelector(${lit(selector)});
-      text.scrollIntoView({ block: 'nearest' });
-      const range = document.createRange();
-      range.selectNodeContents(text);
-      const rect = range.getClientRects()[0];
-      return [rect.left + 1, rect.right - 1, rect.top + rect.height / 2];
-    })()`);
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: left, y });
-    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: left, y, button: 'left', buttons: 1, clickCount: 1 });
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: (left + right) / 2, y, button: 'left', buttons: 1 });
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: right, y, button: 'left', buttons: 1 });
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: right, y, button: 'left', clickCount: 1 });
-  };
+  const { selectAll, selection, selectionEvents, dragText } = textSelection(page);
   const assertUiText = async (selector) => {
     await page.until("document.readyState === 'complete'", 'host page modules');
     assert.deepEqual(await selectionEvents(selector), [false, false], selector);
@@ -319,13 +295,13 @@ test('Native panel, setup and overlay', { timeout: 90000 }, async (t) => {
   await t.test('panel local-service dialog cancels with Enter and Escape', async () => {
     await loadHost('panel', 'en', 380, 700);
     await mountPanel({ local: { state: { phase: 'off', available: true } } });
-    const visible = () => page.eval("!document.getElementById('local-overlay').hidden");
+    const overlayVisible = () => page.eval("!document.getElementById('local-overlay').hidden");
     for (const dismiss of ['Enter', 'Escape']) {
       await mouseClick('#local-start');
-      assert.equal(await visible(), true);
+      assert.equal(await overlayVisible(), true);
       await assertTypingFocus(page, 'body');
       await key(dismiss);
-      assert.equal(await visible(), false);
+      assert.equal(await overlayVisible(), false);
       await assertTypingFocus(page, 'body');
     }
   });

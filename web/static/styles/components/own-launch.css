@@ -1,0 +1,15 @@
+/* A computer's window paints this background while its session is getting ready. */
+html[data-own-launch]:not([data-own-revealing]),
+html[data-own-launch]:not([data-own-revealing]) body { background: var(--screen); }
+#own-launch { display: none; }
+html[data-own-launch] #own-launch {
+  position: fixed; inset: 0; z-index: 41; display: grid; place-items: center;
+  padding: var(--s4); background: var(--screen); color: var(--dark-ink);
+}
+.own-launch-message { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 100%; justify-items: center; gap: var(--s2); text-align: center; }
+.own-launch-message img { width: var(--s12); height: var(--s12); margin-bottom: var(--s2); }
+.own-launch-name {
+  max-width: 100%; min-height: 1lh; font-size: var(--fs-subtitle); font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.own-launch-status { color: var(--dark-quiet); font-size: var(--fs-small); }

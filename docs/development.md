@@ -54,6 +54,18 @@ Go code is formatted with gofmt. Rust code is not run through rustfmt: the code 
 dense style, and a whole-tree reformat would bury the history of every line. Match the style of
 the file you edit.
 The [end-to-end tests](../tests/e2e/run.mjs) drive a real browser against a running server and host.
+
+The client uses native ES modules and the server prepares its asset graph and gzip responses
+when it starts. `go build ./cmd/deskway-server` includes the client. After changing asset paths,
+run the Go tests and the Chromium loading suite against the loopback Go fixture.
+
+```sh
+DESKWAY_TEST_WEB_BROWSER=1 go test ./internal/server -run '^TestWebClient' -v
+```
+
+In PowerShell set `$env:DESKWAY_TEST_WEB_BROWSER = '1'` before running the Go command. The suite
+checks actual requests against the server's graph and simulates a deployment, a newer protocol,
+a failed download and offline startup.
 To try the whole system on one Windows computer, run [`scripts/try-local.ps1`](../scripts/try-local.ps1).
 
 ## Releases

@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { lit, sleep, waitFor } from './harness.mjs';
+import { clientModule, lit, sleep, waitFor } from './harness.mjs';
 
 const hex = (value) => Buffer.from(value, 'hex');
 
@@ -50,7 +50,6 @@ export const area = {
     const missing = await waitFor(() => fetch(virtual).catch(() => null), 'the server', 45_000);
     h.check('the server excludes virtual file URLs from the shell', missing.status === 404 && missing.headers.get('Cache-Control') === 'no-store');
     const page = await h.newPage();
-    await page.eval('navigator.serviceWorker.register("/sw.js").then(() => true)');
     await page.until('!!navigator.serviceWorker.controller', 'file stream worker');
     await (await h.browserPage()).send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath });
 
@@ -60,9 +59,9 @@ export const area = {
     for (let i = 0; i < size; ++i) expected[i] = (i * 31 + (i >>> 16)) & 255;
     const digest = createHash('sha256').update(expected).digest('hex');
     await page.eval(`(async () => {
-      const { fileTransferView } = await import('/js/views/session/transfer-list.js');
+      const { fileTransferView } = await import(${clientModule('ui/transfer-list.js')});
       const { FILE_TRANSFER_HEADER: header, FILE_TRANSFER_FRAME: frame, FILE_TRANSFER_WINDOW: windowBytes } =
-        await import('/js/proto.js');
+        await import(${clientModule('proto.js')});
       Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true });
       const size = ${lit(size)};
       const digest = ${lit(digest)};
@@ -122,7 +121,7 @@ export const area = {
     if (start < 0) throw new Error('Chromium did not encode a VP8 frame');
     const video = webm(riff.subarray(start + 8, start + 8 + riff.readUInt32LE(start + 4)));
     const media = await page.eval(`(async () => {
-      const { virtualFile } = await import('/js/session/virtual-file.js');
+      const { virtualFile } = await import(${clientModule('session/virtual-file.js')});
       const data = Uint8Array.from(atob(${lit(video.toString('base64'))}), c => c.charCodeAt(0));
       const ranges = [];
       const token = await virtualFile({ size: data.length, mime: 'video/webm' }, (offset, length) => {
@@ -152,7 +151,8 @@ export const area = {
     await other.until('!!navigator.serviceWorker.controller', 'second controlled page');
     const denied = await other.eval(`fetch(${lit(media.url)}).then(r => r.status)`);
     h.check('a different client cannot fetch a media token', denied === 404);
-    const keys = await page.eval('caches.open("deskway-shell").then(c => c.keys()).then(keys => keys.map(k => k.url))');
+    const keys = await page.eval(`caches.keys().then(names => Promise.all(names.filter(name => name.startsWith('deskway-client-'))
+      .map(name => caches.open(name).then(c => c.keys())))).then(groups => groups.flat().map(k => k.url))`);
     h.check('the shell cache excludes streamed files', !keys.some((key) => key.includes('/__deskway_file/')));
     await page.eval('window.__fileMedia.token.revoke()');
     await h.closePage(other);
@@ -166,7 +166,7 @@ export const area = {
         rows: [{ entry, stamp: 'file', preview: 'text' }], volume: { label: 'C:', free: 123, total: 456 } }),
     };
     await page.eval(`(async () => {
-      const { FilesView } = await import('/js/views/session/files-view.js');
+      const { FilesView } = await import(${clientModule('tools/files/files-view.js')});
       const replies = ${lit(replies)};
       class Channel extends EventTarget {
         constructor(label) { super(); this.label = label; this.readyState = 'open'; }

@@ -39,9 +39,14 @@ export function installFocusRule() {
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Tab' || event.ctrlKey || event.altKey || event.metaKey) return;
     const active = document.activeElement;
-    if (active?.matches(ownTab)) return;
+    const surface = activeDialog() ?? document.querySelector('[role="dialog"]:popover-open');
+    if (active?.matches(ownTab)) {
+      if (!surface) return;
+      // The foreground panel owns this key even if the terminal or desktop still has focus.
+      event.stopPropagation();
+    }
     event.preventDefault();
-    const fields = [...(activeDialog() ?? document).querySelectorAll(focusPlaces)]
+    const fields = [...(surface ?? document).querySelectorAll(focusPlaces)]
       .filter((el) => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert], [hidden]') && el.getClientRects().length && getComputedStyle(el).visibility === 'visible');
     const index = fields.indexOf(active);
     const next = index < 0 ? (event.shiftKey ? fields.at(-1) : fields[0])

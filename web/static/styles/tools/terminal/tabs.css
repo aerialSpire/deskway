@@ -1,0 +1,52 @@
+/* ---- Deskway Shell tabs. The selected tab and viewport share one surface. ---- */
+.tab {
+  --tab-close-inset: calc((var(--current-tab-height) - var(--h-inline-icon)) / 2 - 1px);
+  position: relative; display: inline-flex; align-items: center; align-self: flex-end; flex: none;
+  min-width: calc(4 * var(--h-compact) + var(--tab-stack-width, 0px)); max-width: calc(7 * var(--h-compact));
+  padding-inline: calc(var(--s3) - 1px) var(--tab-close-inset);
+  border: 1px solid transparent;
+  background: var(--tab-face, transparent); white-space: nowrap; font-size: var(--fs-small);
+}
+.tab:has(.tab-icon-tile:nth-child(2)) { --tab-stack-width: var(--s2); }
+.tab:has(.tab-icon-tile:nth-child(3)) { --tab-stack-width: calc(2 * var(--s2)); }
+.tab.entering > .tab-display { animation: tab-in .18s ease-out; }
+@keyframes tab-in { from { opacity: 0; transform: translateY(var(--s1)); } }
+.tab[aria-selected="true"] {
+  --tab-face: var(--tab-page);
+  --tab-feet: "";
+  z-index: 1; height: var(--current-tab-height);
+  border-radius: var(--r-card) var(--r-card) 0 0; color: var(--tab-page-ink);
+  box-shadow: var(--shadow-tab); clip-path: inset(-10px calc(-1 * var(--r-card)) 0 calc(-1 * var(--r-card)));
+}
+.tab[aria-selected="false"] {
+  height: calc(var(--current-tab-height) - 1px); margin-block-end: 1px; color: var(--ink);
+  border-radius: var(--r-card) var(--r-card) 0 0;
+}
+.tab[aria-selected="false"] + .tab[aria-selected="false"]::before,
+.app-bar-parts:has(.tab) > #add::before {
+  content: ""; position: absolute; inset-block-start: 50%;
+  width: 1px; height: var(--s4); translate: 0 -50%; border-radius: var(--r-inline-icon);
+  pointer-events: none; background: var(--line-strong);
+}
+.tab[aria-selected="false"] + .tab[aria-selected="false"]::before { inset-inline-start: calc(-1px - var(--s1) / 2); }
+.tab::after {
+  --foot: transparent calc(var(--r-card) - .5px), var(--tab-face) var(--r-card);
+  content: var(--tab-feet, none); position: absolute; inset: auto calc(-1 * var(--r-card)) -1px;
+  height: var(--r-card); pointer-events: none;
+  background: var(--tab-left-foot, radial-gradient(circle at 0 0, var(--foot))) left / var(--r-card) 100% no-repeat,
+    radial-gradient(circle at 100% 0, var(--foot)) right / var(--r-card) 100% no-repeat;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab { transition: none; }
+  .tab.entering > .tab-display { animation: none; }
+}
+:where(:root:not([data-touch])) .tab[aria-selected="false"]:hover {
+  --tab-face: var(--tab-hover-face);
+  --tab-feet: "";
+}
+:where(:root:not([data-touch])) .tab[aria-selected="false"]:hover::before,
+:where(:root:not([data-touch])) .tab[aria-selected="false"]:hover + .tab[aria-selected="false"]::before { opacity: 0; }
+:where(.shell-view) .dialog.compact { font-size: var(--fs-small); }
+.tab-title .warn, .shell-view .note.warn { color: var(--warn); }
+.shell-view .note.warn { line-height: var(--lh-tight); }
+:where(.shell-view) :where(summary, [role="button"], [role="tab"]) { cursor: pointer; }

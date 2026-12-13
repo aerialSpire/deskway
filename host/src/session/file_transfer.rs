@@ -36,12 +36,6 @@ pub(crate) struct Page {
 }
 
 impl Registry {
-    pub(crate) fn is_returning(&self, device: &str, owner: &str, session: &str) -> bool {
-        self.0.iter().any(|page| {
-            let page = page.lock().unwrap();
-            page.owns(device, owner) && page.session == session && page.record.is_some()
-        })
-    }
 
     pub(crate) fn admit(&mut self, device: &str, owner: &str, session: &str, expires: Instant) -> Arc<Mutex<Page>> {
         self.expire(Instant::now());

@@ -1,6 +1,6 @@
 // The shared harness of the end-to-end tests: a headless browser driven over the Chrome
 // DevTools Protocol, pages of the client, the test host's tools, and the checks' results.
-// Tests read and drive the client through `window.__deskway` (web/static/js/test-api.js) and
+// Tests read and drive the client through `window.__deskway` (web/static/js/frames/app/test-api.js) and
 // its elements. Reports video metrics only; it never saves screen frames.
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
@@ -9,25 +9,12 @@ import { createHash } from 'node:crypto';
 import { connect as pipeConnect } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { touch } from '../browser-input.mjs';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { waitFor } from '../browser-input.mjs';
 
-export { click, keyboardOf, swipe, touch } from '../browser-input.mjs';
+export { centre, click, hover, keyboardOf, pickLang, settled, swipe, tap, touch, waitFor } from '../browser-input.mjs';
 
-export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-// ---- words ----
-
-// The client's languages.
-// Polls `read` until it gives something truthy, and returns that.
-export async function waitFor(read, label, ms = 30000) {
-  const end = Date.now() + ms;
-  do {
-    const value = await read();
-    if (value) return value;
-    await sleep(100);
-  } while (Date.now() < end);
-  throw new Error(`timed out waiting for ${label}`);
-}
+export { sleep };
 
 // Clicks the element under `selector` whose text is exactly `label`.
 export async function clickLabel(p, selector, label) {
@@ -57,16 +44,15 @@ export async function freshServer(serverExe, url, stateFile) {
 export const LANGS = ['en', 'zh-Hans', 'zh-Hant'];
 
 // The catalogs of the web client and of the host, each language as the programs load it: over
-// English, which fills what it lacks (web/static/js/i18n.js, host/src/i18n.rs).
+// English, which fills what it lacks (web/static/js/core/i18n.js, host/src/i18n.rs).
 const readJson = (path) => JSON.parse(readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8'));
 const catalogs = (dir) => Object.fromEntries(LANGS.map((l) => [l, {
-  ...readJson(`${dir}/en.json`), ...readJson('web/static/i18n/shared/en.json'),
-  ...readJson(`${dir}/${l}.json`), ...readJson(`web/static/i18n/shared/${l}.json`),
+  ...readJson(`${dir}/en.json`), ...readJson(`${dir}/${l}.json`),
 }]));
 export const WEB_TEXTS = catalogs('web/static/i18n');
 export const HOST_TEXTS = catalogs('host/i18n');
 
-// The words for `key` in `lang` of `texts`, made the way web/static/js/i18n.js makes them: a
+// The words for `key` in `lang` of `texts`, made the way web/static/js/core/i18n.js makes them: a
 // numeric `params.n` picks the plural form, and `params` fill the {name} placeholders. A key no
 // catalog has is the test's mistake, so it throws.
 export function words(key, params, { lang = 'en', texts = WEB_TEXTS } = {}) {
@@ -85,6 +71,7 @@ export function words(key, params, { lang = 'en', texts = WEB_TEXTS } = {}) {
 // in English, and `q` the same as a literal for the page (`lit` below).
 export const t = (key, params) => words(key, params);
 export const q = (key, params) => lit(t(key, params));
+export const clientModule = (name) => `new URL(${lit(name)}, document.querySelector('script[src$="/js/client.js"]').src).href`;
 // A value from outside the test (a computer's id or name) as a literal in an expression evaluated on the page:
 // JSON, with every character that could end a script or a line written as its escape.
 export const lit = (value) => JSON.stringify(value).replace(/[<>\/\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
@@ -175,8 +162,9 @@ export class Page {
     });
   }
 
-  // Runs `code` in the page as it is.
-  async eval(code) {
+  // Page functions run without their Node closure. Pass data as a single JSON argument list.
+  async eval(code, ...args) {
+    if (typeof code === 'function') code = `(${code})(...${lit(args)})`;
     const r = await this.send('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true });
     if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails));
     return r.result?.result?.value;
@@ -188,13 +176,10 @@ export class Page {
   }
 
   async until(expr, label, ms = 15000) {
-    const end = Date.now() + ms;
-    while (Date.now() < end) {
-      if (await this.v(expr).catch(() => false)) return;
-      await sleep(150);
-    }
-    const body = await this.eval('document.body.innerText.slice(0, 300)');
-    throw new Error(`timed out waiting for: ${label}\npage: ${body}\nerrors: ${this.errors.join(' | ')}`);
+    await waitFor(() => this.v(expr).catch(() => false), async () => {
+      const body = await this.eval('document.body.innerText.slice(0, 300)');
+      return `${label}\npage: ${body}\nerrors: ${this.errors.join(' | ')}`;
+    }, ms);
   }
 
   // Clicks the first `sel` whose text contains `text` (`exact`: is `text`). False when none.
@@ -232,40 +217,13 @@ export class Page {
 export const ALL_CAPS = JSON.parse(readFileSync(new URL('../../proto/messages.json', import.meta.url), 'utf8')).capabilities.filter((c) => c.who === 'host').map((c) => c.name);
 const startScript = (lang) => `try { localStorage.setItem('deskway.test', '1'); localStorage.setItem('deskway.test.caps', ${JSON.stringify(JSON.stringify(ALL_CAPS))}); ${lang ? `localStorage.setItem('deskway.lang', ${JSON.stringify(lang)});` : ''} } catch {}`;
 
-// The toolbar's layout, in the session open on the page: everything inside the window, nothing
-// overlapping or cut off; how many rows; whether the buttons share their row evenly.
-// The toolbar's buttons are words on one line, never wrapped; a narrow window's row of them
-// wraps when the controls need more room (style.css, Toolbar).
-export const toolbarLayout = `(() => {
-  const bar = s.el.toolbar, main = bar.querySelector('.tool-main'), group = bar.querySelector('.tool-group');
-  const items = [...main.children, ...group.children].filter((e) => e.offsetParent && e.getBoundingClientRect().width > 0 && !e.classList.contains('tool-sep') && !e.classList.contains('tool-group'));
-  const r = items.map((e) => e.getBoundingClientRect());
-  const t = bar.getBoundingClientRect();
-  const inside = t.left >= 0 && t.right <= innerWidth && t.top >= 0;
-  const overlap = r.some((a, i) => r.some((b, j) => j > i && a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5));
-  const cut = items.filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1);
-  const fits = !cut.length;
-  const rows = new Set(r.map((x) => Math.round(x.top + x.height / 2))).size;
-  // Each button's words on one line.
-  const tools = [...group.children].filter((e) => e.offsetParent);
-  const oneLine = tools.every((e) => { const g = document.createRange(); g.selectNodeContents(e); const m = [...g.getClientRects()].filter((x) => x.width > 0).map((x) => x.top + x.height / 2); return Math.max(...m) - Math.min(...m) < 8; });
-  const grouped = getComputedStyle(group).display !== 'contents';
-  const bounds = group.getBoundingClientRect();
-  const allVisible = !grouped || (group.scrollWidth <= group.clientWidth + 1
-    && tools.every((e) => {
-      const x = e.getBoundingClientRect();
-      return x.left >= bounds.left - 0.5 && x.right <= bounds.right + 0.5
-        && x.top >= bounds.top - 0.5 && x.bottom <= bounds.bottom + 0.5;
-    }));
-  // An AI client controlling too: said in a line of its own, under everything else, inside the bar.
-  const a = bar.querySelector('.tool-ai'), ar = a.getBoundingClientRect();
-  const aiLine = a.hidden || (ar.top >= Math.max(...r.map((x) => x.bottom)) - 0.5 && ar.left >= t.left - 0.5 && ar.right <= t.right + 0.5);
-  // The computer's name and how it is connected are readable, not squeezed away or hidden.
-  const shown = (e) => { const r = e.getBoundingClientRect(); return r.width >= 12 && getComputedStyle(e).clipPath === 'none' && e.scrollWidth <= e.clientWidth + 1; };
-  const named = shown(bar.querySelector('.tool-name')) && shown(s.el.route);
-  return { inside, overlap, fits, rows, oneLine, allVisible, aiLine, named, cut: cut.map((e) => e.textContent.trim() + ' ' + e.scrollWidth + 'x' + e.scrollHeight + ' in ' + e.clientWidth + 'x' + e.clientHeight) };
-})()`;
-export const toolbarFits = (l, narrow) => l.inside && !l.overlap && l.fits && l.named && l.oneLine && l.allVisible && l.aiLine && (narrow ? l.rows >= 2 : l.rows === 1);
+// Presses a desktop tool in the workspace's bar by the name in its tip (an icon has no words).
+export const pressTool = (p, label) => p.eval((name) => {
+  const button = [...document.querySelectorAll('.terminal-tool .tool-actions button[aria-label]')]
+    .find((item) => item.getAttribute('aria-label') === name);
+  button?.click();
+  return !!button;
+}, label);
 
 // The browser sees a mouse, whatever this machine has (a touch screen makes hover rules vanish);
 // touch emulation turns it into a touch screen where a test wants one. Blink's pointer types:
@@ -279,46 +237,10 @@ export function spawnHeadlessChrome(chrome, profile, port, args = []) {
   ], { stdio: 'ignore', windowsHide: true });
 }
 
-// ---- real pointer input on page `p`, at points [x, y] ----
-
-// The middle of the first element matching `selector`, as [x, y].
-export const centre = (p, selector) => p.eval(`(() => { const r = document.querySelector(${lit(selector)}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
-
-// The mouse moved, no button down, to a point [x, y] or the middle of the element matching a
-// selector. Returns the point.
-export async function hover(p, at) {
-  const [x, y] = typeof at === 'string' ? await centre(p, at) : at;
-  await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-  return [x, y];
-}
-
-// Resolves once the animations and transitions of the element matching `selector` have finished.
-export const settled = (p, selector) => p.eval(`(() => {
-  const node = document.querySelector(${lit(selector)});
-  node.getBoundingClientRect();
-  return Promise.allSettled(node.getAnimations().map(({ finished }) => finished)).then(() => true);
-})()`);
-
-// One finger down at `at` and up again after `hold` ms. `during`: an expression (with `d` and
-// `s`, as Page.v) the page runs while the finger is down, as if the server spoke meanwhile.
-export async function tap(p, at, { hold = 0, during = null } = {}) {
-  await touch(p, 'touchStart', [at]);
-  if (during) { await sleep(40); await p.v(during); }
-  if (hold) await sleep(hold);
-  await touch(p, 'touchEnd', []);
-}
-
 // `deskway-host pair` prints cli.pair_code, in any language; the code follows its fixed start.
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // ---- signing in ----
-
-// Picks a language from the top bar's language menu, as a person would: open it, choose.
-export const pickLang = (p, lang, scope = '') => p.eval(`(() => {
-  const b = document.querySelector(${JSON.stringify(`${scope} .lang-btn`.trim())});
-  b.click();
-  b.parentElement.querySelector('.menu-item[lang=${JSON.stringify(lang)}]').click();
-})()`);
 
 // The sign-in page of `p`: the account name and password typed, then "Sign in".
 export const signIn = (p, { user, password }) => p.eval(`(() => {
@@ -372,7 +294,7 @@ export async function submitSetup(p, { user, password, again = password }) {
 export async function redeemSetup(p, url, account) {
   await openSetup(p, url);
   await submitSetup(p, account);
-  await p.until("!!document.querySelector('.page .name-btn')", 'signed in through the account link');
+  await p.until("!!document.querySelector('.app-bar[data-signed-in] .app-bar-account')", 'signed in through the account link');
 }
 
 // ---- test doubles in the page, for the session open on `p` ----
@@ -756,7 +678,7 @@ export class Harness {
     if (await p.v(`!!s && s.info().connection === 'connected'`)) return;
     for (const o of this.pages.filter((x) => !x.gone && x !== p)) await o.v('s && s.leave()').catch(() => {});
     await p.until(`d.devices().length > 0`, 'computers listed');
-    await p.v(`d.open(d.devices()[0].id, { force: true })`);
+    await p.v(`d.open(d.devices()[0].id)`);
     await p.until(`!!s && s.info().connection === 'connected' && s.info().w > 0 && s.info().input === 'open'`, 'session up', 30000);
   }
 }

@@ -3,8 +3,9 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after } from 'node:test';
-import { click, keyboardOf, touch } from '../browser-input.mjs';
-import { centre, lit, Page, spawnHeadlessChrome, tap, waitFor } from '../e2e/harness.mjs';
+import { centre, click, clickSteady, controlsOf, pressSelector, drag, heldPress, hover, keyboardOf, tap, waitFor } from '../browser-input.mjs';
+export { clickSteady, controlsOf, pressSelector } from '../browser-input.mjs';
+import { LANGS, lit, Page, spawnHeadlessChrome } from '../e2e/harness.mjs';
 import { serveFixtures } from './fixtures.mjs';
 
 const chrome = process.env.CHROME || {
@@ -28,7 +29,10 @@ after(async () => {
 // WebGL in headless Chrome needs SwiftShader, which slows every page: only WebGL tests ask for it.
 async function startBrowser(webgl) {
   const profile = await mkdtemp(join(await realpath(tmpdir()), 'deskway-browser-'));
-  const browser = spawnHeadlessChrome(chrome, profile, 0, webgl ? ['--enable-unsafe-swiftshader'] : []);
+  const local = ['--remote-debugging-address=127.0.0.1', '--disable-background-networking',
+    '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost',
+    '--proxy-server=http://127.0.0.1:1', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'];
+  const browser = spawnHeadlessChrome(chrome, profile, 0, webgl ? [...local, '--enable-unsafe-swiftshader'] : local);
   let launchError, root;
   browser.on('error', (error) => { launchError = error; });
   const exited = new Promise((resolve) => browser.once('close', resolve));
@@ -82,10 +86,35 @@ export async function emulateTitleBar(page, { overlay, mac = false }) {
 }
 
 export async function insets(page, { x = 0, right, height }) {
-  await page.eval('const root = document.documentElement; ' +
+  await page.eval('{ const root = document.documentElement; ' +
     'root.style.setProperty("--overlay-x", ' + lit(x + 'px') + '); ' +
     'root.style.setProperty("--overlay-height", ' + lit(height + 'px') + '); ' +
-    'root.style.setProperty("--overlay-width", "calc(100vw - " + ' + lit((x + right) + 'px') + ' + ")");');
+    'root.style.setProperty("--overlay-width", "calc(100vw - " + ' + lit((x + right) + 'px') + ' + ")"); }');
+}
+
+export async function paintedContrast(page, selectors) {
+  const { result } = await page.send('Page.captureScreenshot', { format: 'png' });
+  return page.eval(`(async () => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,${result.data}';
+    await image.decode();
+    const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d');
+    ctx.drawImage(image, 0, 0);
+    return ${JSON.stringify(selectors)}.map(selector => {
+      const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect();
+      if (x < 0 || y < 0 || x + width > image.width || y + height > image.height) return -1;
+      // Compare the painted text and its background inside the component, excluding borders.
+      const pad = selector.endsWith('.signal') ? 0 : 4;
+      const pixels = ctx.getImageData(x + pad, y + pad, width - 2 * pad, height - 2 * pad).data;
+      let low = 255, high = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const value = (pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3;
+        low = Math.min(low, value);
+        high = Math.max(high, value);
+      }
+      return high - low;
+    });
+  })()`);
 }
 
 export async function launch(t, { webgl = false } = {}) {
@@ -104,6 +133,15 @@ export async function launch(t, { webgl = false } = {}) {
   pages.push(page);
   await page.metrics(390, 844, true);
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  // Mode matrices share a browser context. Seed only the requested document, leaving reloads alone.
+  async function navigateController(url, portrait) {
+    if (portrait === undefined) return page.send('Page.navigate', { url });
+    const { result: { identifier } } = await page.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: "localStorage.setItem('deskway.layout', '" + (portrait ? 'portrait' : 'landscape') + "')",
+    });
+    try { return await page.send('Page.navigate', { url }); }
+    finally { await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier }); }
+  }
   let loadNumber = 0;
   const loadHost = async (name, lang, w, h, scale = 1) => {
     // A Preferences tab opened by an earlier test leaves this one in the background, where Chrome
@@ -135,15 +173,16 @@ export async function launch(t, { webgl = false } = {}) {
   };
   return {
     page, loadHost,
-    async loadControllerWindows() {
+    async loadControllerWindows({ portrait } = {}) {
       await page.send('Page.bringToFront');
       const visit = new URL('controller-windows.html', url).href;
-      const { result } = await page.send('Page.navigate', { url: visit });
+      const { result } = await navigateController(visit, portrait);
       assert.equal(result.errorText, undefined, result.errorText);
       await page.until(`location.href === ${lit(visit)} && !!document.querySelector('[data-page=list]')`, 'My computers', 30000);
     },
-    async loadComponents({ lang, theme, width, height, touch }) {
+    async loadComponents({ lang, theme, width, height, touch, gallery }) {
       const visit = new URL('components.html', url);
+      if (gallery) visit.searchParams.set('gallery', gallery);
       visit.searchParams.set('lang', lang);
       visit.searchParams.set('run', ++loadNumber);
       await page.send('Emulation.setEmulatedMedia', { features: [
@@ -155,15 +194,15 @@ export async function launch(t, { webgl = false } = {}) {
       await page.send('Page.navigate', { url: visit.href });
       await page.until('location.href === ' + lit(visit.href) + ' && !!window.components', 'component fixture');
     },
-    async loadTerminalTool(lang = 'en', { allHeld = false, portrait = false, example } = {}) {
+    async loadTerminalTool(lang = 'en', { allHeld = false, portrait, touch = portrait ?? false, example } = {}) {
       const visit = new URL('controller-shell.html', url);
       visit.searchParams.set('lang', lang);
       if (allHeld) visit.searchParams.set('held', '1');
       if (portrait) visit.searchParams.set('portrait', '1');
       if (example) visit.searchParams.set('example', example);
       visit.searchParams.set('run', ++loadNumber);
-      await page.send('Emulation.setTouchEmulationEnabled', { enabled: portrait, maxTouchPoints: portrait ? 5 : 1 });
-      await page.send('Page.navigate', { url: visit.href });
+      await page.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
+      await navigateController(visit.href, portrait);
       await page.until('location.href === ' + lit(visit.href) + ' && !!window.controllerShell', 'controller terminal fixture');
     },
     // The Shell window, started with `initShell(shell)`, showing `rows` in `groups` when given.
@@ -176,7 +215,10 @@ export async function launch(t, { webgl = false } = {}) {
       await loadHost('terminal', lang, w, h, scale);
       await page.eval(`initShell({ fonts: ${lit(['Consolas', 'Cascadia Mono'])} })`);
     },
-    async load({ attach = false, lang = 'en', os = 'windows', touch = true } = {}) {
+    async load({ attach = false, lang = 'en', os = 'windows', touch = true, portrait } = {}) {
+      // A real press arms the live desktop's beforeunload question. Retire the
+      // previous fixture before navigating to the next case.
+      if (loadNumber) await page.eval('window.fixture?.launchSession?.hide()');
       // A new Preferences tab can leave this one hidden and xterm waiting to render.
       await page.send('Page.bringToFront');
       await page.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
@@ -185,36 +227,30 @@ export async function launch(t, { webgl = false } = {}) {
       if (lang !== 'en') visit.searchParams.set('lang', lang);
       if (attach) visit.searchParams.set('attach', '1');
       if (os !== 'windows') visit.searchParams.set('os', os);
-      await page.send('Page.navigate', { url: visit.href });
+      await navigateController(visit.href, portrait);
       await page.until(`location.href === ${lit(visit.href)} && !!window.fixture?.${attach ? 'term' : 'revealed'}`, 'terminal fixture');
     },
-    async openPreferences() {
+    // A second tab of the same browser, on the Account page.
+    async openOtherTab() {
       const tab = await newPage(browserContextId, url);
       pages.push(tab);
-      await tab.until('!!window.fixture?.term', 'preferences fixture');
-      await tab.eval('fixture.showPreferences()');
+      await tab.until('!!window.fixture?.term', 'second tab fixture');
+      await tab.eval('fixture.showAccount()');
       return tab;
     },
   };
 }
 
-// Clicks the element that the expression `find` gives, once it stands still and nothing covers it.
-export async function clickSteady(page, find) {
-  const at = await page.eval(`(async () => {
-    let last;
-    for (const end = performance.now() + 10_000; performance.now() < end;) {
-      // Both measures are taken in a frame: size observers arrange the page between two of them.
-      await new Promise(requestAnimationFrame);
-      const el = ${find};
-      const { x, y, width, height } = el?.getBoundingClientRect() ?? {};
-      const at = [x + width / 2, y + height / 2];
-      if (width && String(at) === last && el.contains(document.elementFromPoint(...at))) return at;
-      last = String(at);
-    }
-  })()`);
-  assert.ok(at, `nothing to click at ${find}`);
-  await click(page, at);
-}
+// Let fonts, resize observers and finite transitions finish before measuring.
+export const settle = page => page.eval(`(async () => {
+  await document.fonts.ready;
+  const frame = () => new Promise(requestAnimationFrame);
+  await frame();
+  await Promise.allSettled(document.getAnimations().filter(a =>
+    a.playState === 'running' && Number.isFinite(a.effect.getComputedTiming().endTime)).map(a => a.finished));
+  await frame();
+  await frame();
+})()`);
 
 export async function assertTypingFocus(page, expected) {
   const state = await page.eval(`(() => {
@@ -240,9 +276,7 @@ export const overlay = '.terminal-selection';
 
 export const search = '.terminal-search';
 
-export const searchRow = `document.querySelector('.terminal-tools')`;
 
-export const searchButton = `${searchRow}.querySelector(':scope > button')`;
 
 export const chineseGlyph = "[...document.querySelectorAll('.xterm-rows span')].find((span) => span.textContent === '中')";
 
@@ -290,9 +324,6 @@ export async function saveDropShot(page, name, width, height, measurements) {
   console.log('Drop shot', JSON.stringify({ name, width, height, measurements }));
 }
 
-export const pickTab = (page, tab) => page.eval(`Array.from(document.querySelectorAll('[data-session-target]'))
-  .find((button) => button.dataset.sessionTarget === ${lit(tab)}).click()`);
-
 export const captureDirectory = process.env.DESKWAY_TERMINAL_SHOTS;
 
 export async function capture(page, name) {
@@ -303,22 +334,52 @@ export async function capture(page, name) {
 }
 
 export const activate = (page, selector) => page.eval('document.querySelector(' + lit(selector) + ').click()');
+// An item of the account menu at the app bar's end, which holds everything the bar offers (Scan to open, the layout).
+export async function fromAccountMenu(page, label) {
+  await activate(page, '.app-bar-account');
+  return page.clickText('.app-bar-account + .menu:popover-open .menu-item', label, { exact: true });
+}
 
-export const visible = (selector) => '!!document.querySelector(' + lit(selector) + ')';
+// The workspace's sidebar: a computer's row, or All computers.
+export const sidebarComputer = (id) => `#group-sidebar .side-row[data-computer=${id}]`;
+// Load the lazy workspace graph before pressing. Import failures surface here instead
+// of being caught by the UI and turning into a timeout waiting for a connection.
+export async function enterDetailTool(page) {
+  const target = await page.eval("import('/js/frames/workspace/page.js').then(() => fixture.detailTarget)");
+  await controlsOf(page)(target);
+  await page.until("document.querySelector('.terminal-tool:not([hidden])')", 'workspace entry');
+}
+
+// Replace the device list as a signaling update would, including the live links.
+export const markHere = (page, id) => page.eval(`import('/js/frames/app/state.js').then(({ state, setDevices, renderFromServer }) => {
+  setDevices(state.devices.map(device => ({ ...device, here: device.id === ${lit(id)} })));
+  renderFromServer();
+})`);
+
+// Press the centre of the entire row, including when it folds to a chip.
+export async function openAllComputers(page, phone, label) {
+  // The compact class changes before the flex-basis animation even starts.
+  // Its first two frames can have the same centre while the rail is still wide.
+  await page.until("!document.querySelector('[data-sidebar-motion]')", 'sidebar width released');
+  const root = phone ? '.workspace-heading' : '#group-sidebar';
+  await controlsOf(page, phone)(root + ' .computer-filter[aria-label=' + lit(label) + ']');
+  await page.until(present('.menu:popover-open [role=menuitemcheckbox]'), 'computer choices');
+}
+
+export const pressSidebar = (page, name) => page.clickText('#group-sidebar .side-press', name, { exact: true });
+
+export const present = selector => '!!document.querySelector(' + lit(selector) + ')';
+export const visible = selector => '!!document.querySelector(' + lit(selector) + ')?.getClientRects().length';
+export const atCentre = (page, input = click) => async selector => input(page, await centre(page, selector));
 
 export async function sessionTerminal(t) {
-  const { page, load, openPreferences } = await launch(t);
+  const { page, load, openOtherTab } = await launch(t);
   const write = (text) => page.eval(`fixture.write(${lit(text)})`);
   const cell = (col, row) => page.eval(`fixture.cell(${lit(col)}, ${lit(row)})`);
-  const exists = (selector) => `!!document.querySelector(${lit(selector)})`;
   const output = () => page.eval('fixture.sent.join("")');
   const buffer = 'fixture.term.buffer.active';
   const scrollRows = (n) => Array.from({ length: n }, (_, i) => `line ${i}\r\n`).join('');
-  const { press } = keyboardOf(page);
-  const key = async (code, options) => {
-    await press(code, true, options);
-    await press(code, false, options);
-  };
+  const { press, key } = keyboardOf(page);
   const searchKey = async () => {
     await press('ControlLeft', true);
     await press('ShiftLeft', true);
@@ -326,19 +387,11 @@ export async function sessionTerminal(t) {
     await press('ShiftLeft', false);
     await press('ControlLeft', false);
   };
-  const mouseClick = async (selector) => click(page, await centre(page, selector));
-  const tapElement = async (selector) => tap(page, await centre(page, selector));
-  const tapSearch = async () => tap(page, await page.eval(`(() => {
-    const { x, y, width, height } = ${searchButton}.getBoundingClientRect();
-    return [x + width / 2, y + height / 2];
-  })()`));
-  const hold = async (at, selector) => {
-    await touch(page, 'touchStart', [at]);
-    try { await page.until(exists(selector), selector); }
-    finally { await touch(page, 'touchEnd', []); }
-  };
+  const mouseClick = atCentre(page);
+  const tapElement = atCentre(page, tap);
+  const hold = (at, selector) => heldPress(true, () => page.until(present(selector), selector))(page, at);
   const run = async (name, body) => t.test(name, async () => { await load(); await body(); });
-  return { page, load, openPreferences, write, cell, exists, output, buffer, scrollRows, press, key, searchKey, mouseClick, tapElement, tapSearch, hold, run };
+  return { page, load, openOtherTab, write, cell, output, buffer, scrollRows, press, key, searchKey, mouseClick, tapElement, hold, run };
 }
 
 export async function hostWindow(t) {
@@ -348,15 +401,10 @@ export async function hostWindow(t) {
     .some((animation) => animation instanceof CSSTransition || animation.animationName === 'tab-in')`, 'tabs and title buttons at rest');
   const controls = () => page.eval(`[...document.querySelectorAll(${lit('#settings-fields .setting-row > .tip-text:first-child, #sample, #shortcuts')})]
     .map((control) => control.id)`);
-  const mouseClick = async (selector) => click(page, await centre(page, selector));
-  const { press } = keyboardOf(page);
+  const mouseClick = atCentre(page);
+  const { press, key } = keyboardOf(page);
   const paneMenuButton = '.pane.focused .pane-label [data-pane-action=pane_more]';
   const paneMenuPanel = '.pane.focused .pane-label [data-pane-action=pane_more] + .menu';
-  const key = async (code) => {
-    const options = { key: code === 'Space' ? ' ' : code, windowsVirtualKeyCode: { Tab: 9, Enter: 13, Space: 32, Escape: 27, ArrowDown: 40, ArrowUp: 38, Home: 36, End: 35 }[code] };
-    await press(code, true, options);
-    await press(code, false, options);
-  };
   const picker = (name) => `#${name}-label + .dropdown`;
   const button = (name) => `${picker(name)} > button`;
   const menu = (name) => `${picker(name)} .menu`;
@@ -387,6 +435,115 @@ export async function hostWindow(t) {
   const mountPanel = (state = {}) => page.eval(`render(${lit({ ...panel, ...state })})`);
   const setup = { page: 'welcome', mode: 'install' };
   const rows = [{ id: 1, name: 'Office PC', here: true, attached: true }];
-  const status = () => page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch')`);
-  return { page, loadHost, loadSettings, loadShell, bindTerminal, controls, mouseClick, press, paneMenuButton, key, button, frames, openLink, connected, macPanel, mountPanel, setup, status, evalClick, menu, shown, watchSettingsClose, shownValue, saved, controlRequests, controlId, shells, snapshot, reply, choose, rows, tabsSettled, paneMenuPanel };
+  const status = (list = rows, groups = []) => page.eval(`setTerminalStatus(${lit(list)}, false, 'epoch', ${lit(groups)})`);
+  const paneStatus = (...ids) => status(ids.map(id => ({ id, here: true, attached: true, since: 1, name: 'x' })));
+  const paneIds = (scope = 'body') => page.eval(`[...document.querySelector(${lit(scope)}).querySelectorAll('[data-pane-id]')].map(el => Number(el.dataset.paneId))`);
+  const saves = () => page.eval("bridge.filter(({ cmd }) => cmd === 'save').length");
+  return { page, loadHost, loadSettings, loadShell, bindTerminal, controls, mouseClick, press, paneMenuButton, key, button, frames, openLink, connected, macPanel, mountPanel, setup, status, paneStatus, paneIds, saves, evalClick, menu, shown, watchSettingsClose, shownValue, saved, controlRequests, controlId, shells, snapshot, reply, choose, rows, tabsSettled, paneMenuPanel };
+}
+
+export function componentInput(page, finger) {
+  const point = async selector => {
+    await page.eval(`document.querySelector(${lit(selector)}).scrollIntoView({ block: 'center', inline: 'nearest' })`);
+    return centre(page, selector);
+  };
+  const scrollAndPress = async (selector) => {
+    const at = await point(selector);
+    if (!finger) return click(page, at);
+    // The browser sends the click after the touch command has returned.
+    await page.eval(`tapped = false; document.addEventListener('click', () => { tapped = true; }, { capture: true, once: true })`);
+    await tap(page, at);
+    await page.until('tapped', 'tap clicks ' + selector);
+  };
+  return { point, scrollAndPress, key: keyboardOf(page).key };
+}
+
+// Mount each case in a fresh document. The caption needs room for the window buttons.
+export async function workspaceModes(t, visit, { languages = ['en'], home = false, owners = [null] } = {}) {
+  const { page, loadControllerWindows, loadTerminalTool } = await launch(t);
+  for (const lang of languages) for (const phone of [false, true]) for (const overlay of [false, true]) for (const theme of ['light', 'dark']) for (const owner of owners) {
+    const clear = await emulateTitleBar(page, { overlay });
+    await page.send('Emulation.setEmulatedMedia', { features: [
+      { name: 'prefers-color-scheme', value: theme }, { name: 'prefers-reduced-motion', value: 'reduce' },
+    ] });
+    await page.metrics(phone ? (overlay ? 560 : 390) : 1280, 844, phone, 1);
+    if (home) {
+      await loadControllerWindows({ portrait: phone });
+      await page.eval(`import('/js/core/i18n.js').then(m => m.setLanguage('${lang}'))`);
+    } else await loadTerminalTool(lang, { portrait: phone });
+    if (overlay) await insets(page, { right: 138, height: 40 });
+    await settle(page);
+    const mode = [lang, phone ? 'portrait' : 'landscape', overlay ? 'caption' : 'page', theme].join('-');
+    const label = owner ? mode + '-' + owner : mode;
+    try {
+      await visit({ page, lang, phone, mode: label, owner, layer: owner === 'layer', press: controlsOf(page, phone) });
+    } catch (error) {
+      error.message = label + ' ' + await page.eval("innerWidth + 'x' + innerHeight").catch(() => '') +
+        ' caption reservation ' + (overlay ? 138 : 0) + ' ' + error.message;
+      throw error;
+    }
+    await clear();
+  }
+}
+
+export const fileOwners = ['card', 'layer'];
+export const fileModes = (t, visit) => workspaceModes(t, visit, { languages: LANGS, owners: fileOwners });
+
+async function openFilesLayer(page, phone) {
+  const more = phone ? '.terminal-portrait-row .dropdown > button' : '.pane.focused [data-pane-action=pane_more]';
+  await pressSelector(page, more, phone ? tap : click);
+  const label = await page.eval("import('/js/core/i18n.js').then(({ t }) => t('terminal.viewFiles'))");
+  const item = `[...document.querySelectorAll('.menu:popover-open .menu-item')].find(b => b.textContent.includes(${lit(label)}))`;
+  await page.eval(item + ".scrollIntoView({ block: 'nearest' })");
+  await clickSteady(page, item, phone ? tap : click);
+}
+
+export async function openFolder(page, layer = false, phone = false, held = false) {
+  const root = layer ? '.workspace-layer' : '.view-card';
+  if (layer) await openFilesLayer(page, phone);
+  else await page.eval("import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'open', tool: 'files', computer: 'first', at: [btoa('projects')] }))");
+  await page.until(visible(root + (held ? ' .files-bar' : ' .files-row')), 'folder');
+  return root;
+}
+
+export function textSelection(page) {
+  const selectAll = () => keyboardOf(page).key('KeyA', { modifiers: 2, commands: ['SelectAll'] });
+  const selection = () => page.eval('getSelection().toString()');
+  const selectionEvents = (selector) => page.eval(`['selectstart', 'dragstart'].map((type) =>
+    document.querySelector(${lit(selector)}).dispatchEvent(new Event(type, { bubbles: true, cancelable: true })))`);
+  const dragText = async (selector) => {
+    const [left, right, y] = await page.eval(`(() => {
+      const text = document.querySelector(${lit(selector)});
+      text.scrollIntoView({ block: 'nearest' });
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const rect = range.getClientRects()[0];
+      return [rect.left + 1, rect.right - 1, rect.top + rect.height / 2];
+    })()`);
+    await hover(page, [left, y]);
+    await drag(page, [left, y], [(left + right) / 2, y], [right, y]);
+  };
+  return { selectAll, selection, selectionEvents, dragText };
+}
+
+// Run the timers scheduled by one synchronous input, respecting cancellations.
+// Restore the clock before callbacks start any unrelated work.
+export async function flushInputTimers(page, input) {
+  await page.eval(`(() => {
+    const pending = new Map();
+    const { setTimeout, clearTimeout } = window;
+    let id = 0;
+    window.setTimeout = (fn, delay, ...args) => {
+      pending.set(--id, () => fn(...args));
+      return id;
+    };
+    window.clearTimeout = timer => pending.delete(timer) || clearTimeout(timer);
+    window.flushInput = () => {
+      Object.assign(window, { setTimeout, clearTimeout });
+      for (const run of pending.values()) run();
+      delete window.flushInput;
+    };
+  })()`);
+  try { await input(); }
+  finally { await page.eval('flushInput()'); }
 }

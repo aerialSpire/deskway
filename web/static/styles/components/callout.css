@@ -1,0 +1,11 @@
+/* ---- Callouts: a tinted box that explains; accent by default, .warn, .danger; .outlined adds the
+   tone's border ---- */
+.callout {
+  padding: var(--s3) var(--s4); border: 1px solid transparent; border-radius: var(--r-box);
+  background: var(--accent-soft); color: var(--ink); font-size: var(--fs-small); line-height: var(--lh-body); overflow-wrap: anywhere;
+}
+.callout.outlined { border-color: var(--accent); }
+.callout.warn { background: var(--warn-soft); }
+.callout.danger { border-color: var(--danger-line); background: var(--danger-soft); }
+.callout :is(b, .title) { display: block; font-weight: 400; }
+.callout p { margin-top: var(--s1); color: var(--quiet); font-size: var(--fs-caption); }

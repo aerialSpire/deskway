@@ -1,5 +1,5 @@
-import { byId as $, h } from '../../../dom.js';
-import { t } from '../../../i18n.js';
+import { byId as $, h } from '../../../core/dom.js';
+import { t } from '../../../core/i18n.js';
 import { setAttr, setText } from '../../dom-update.js';
 import { closeDropdown } from '../../menu.js';
 import { placeTip } from '../../tip.js';

@@ -10,6 +10,10 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use wire::file_manager::{FileVolume, PlaceKind, JS_MAX};
+#[cfg(target_os = "linux")]
+use crate::platform::linux::file_metadata::volume_type;
+#[cfg(target_os = "macos")]
+use crate::platform::macos::file_metadata::volume_type;
 
 pub fn volume_info(path: &Path) -> io::Result<FileVolume> {
     let path = CString::new(path.as_os_str().as_bytes())?;
@@ -20,7 +24,8 @@ pub fn volume_info(path: &Path) -> io::Result<FileVolume> {
     }
     let stats = unsafe { stats.assume_init() };
     let bytes = |blocks| (u128::from(stats.f_frsize) * u128::from(blocks)).min(u128::from(JS_MAX)) as u64;
-    Ok(FileVolume { label: "/".into(), free: Some(bytes(stats.f_bavail)), total: Some(bytes(stats.f_blocks)) })
+    let (system, kind) = volume_type(path.as_c_str());
+    Ok(FileVolume { label: "/".into(), free: Some(bytes(stats.f_bavail)), total: Some(bytes(stats.f_blocks)), name: None, system, kind: Some(kind) })
 }
 
 pub fn places() -> Vec<(PlaceKind, PathBuf)> {

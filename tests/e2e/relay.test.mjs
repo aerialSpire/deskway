@@ -5,7 +5,16 @@
 // main relay and the nearest node, and the TLS check counts the host's relay candidates): set
 // up a member with a password, enroll the host, and have the admin issue a fresh reset link.
 // Pass the link and password in files.
-import { sleep, SCREENS, TAKE_OVER, lit, redeemSetup, t } from './harness.mjs';
+import { clickSteady } from '../browser-input.mjs';
+import { SCREENS, SCREEN_SELECTOR, lit, redeemSetup } from './harness.mjs';
+
+export async function openRelayComputer(p) {
+  // The enrolled host may already be connected by the time its card appears.
+  const name = "document.querySelector('.card:has(.card-picture:enabled) .card-open:enabled')";
+  await p.until(`!!${name}`, 'computer with a desktop');
+  await clickSteady(p, name);
+  await p.until(SCREENS, 'detail');
+}
 
 export const area = {
   name: 'relay',
@@ -35,15 +44,12 @@ export const area = {
     }` });
     if (!setupLink) throw new Error('relay requires --setup-link-file for its member account');
     await redeemSetup(p, setupLink, { password });
-    await p.until(`!!document.querySelector('.card')`, 'card');
-    await p.until(`document.querySelector('.card .status')?.textContent.includes(${lit(t('status.online'))})`, 'computer online');
-    await p.eval(`document.querySelector('.card-open').click()`);
-    await p.until(SCREENS, 'detail');
+    await openRelayComputer(p);
     const t0 = Date.now();
-    await p.eval(TAKE_OVER);
+    await clickSteady(p, `document.querySelector(${lit(SCREEN_SELECTOR)})`);
     await p.until(`!!s && s.info().connection === 'connected' && s.info().w > 0`, 'video over the relay', 20000);
     h.check('video over the relay', true, `first frame in ${Date.now() - t0} ms`);
-    await sleep(6000);
+    await p.until('s.stats().then(st => st.decoded > 0 && st.input === "open" && st.local && st.remote)', 'video, input and selected route');
     const st = await p.v(`s.stats()`);
     console.log(`      ${JSON.stringify(st)}`);
     h.check('the browser really used a relay', st.local === 'relay');

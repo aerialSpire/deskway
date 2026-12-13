@@ -32,6 +32,13 @@ python3 scripts/release-notices.py --output "$out/THIRD-PARTY-NOTICES.txt" \
     --source-url "https://github.com/$repo/releases/download/$tag/$name.tar.gz" \
     --commit "$revision"
 test -s "$src/VENDORED-RUST-NOTICES.txt"
+for patch in "$src"/third_party/*/Cargo.toml; do
+    test -f "$patch" || continue
+    dir=${patch%/*}
+    test -s "$dir/LICENSE-APACHE"
+    test -s "$dir/LICENSE-MIT"
+    test -s "$dir/README.deskway.md"
+done
 test -s "$src/third_party/debian/SOURCE-INDEX.txt"
 install -m 644 "$out/THIRD-PARTY-NOTICES.txt" "$src/web/static/legal/THIRD-PARTY-NOTICES.txt"
 install -m 644 "$out/THIRD-PARTY-NOTICES.txt" "$src/"

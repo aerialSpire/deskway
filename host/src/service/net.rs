@@ -649,7 +649,7 @@ fn serve_terminal(pipe: Pipe) {
         eprintln!("terminal open refused: workspace unavailable");
         TerminalError::Open
     };
-    let _ = pipe.send_json(&wire::terminal::Terminal::Error { why });
+    let _ = pipe.send_json(&wire::terminal::Terminal::Error { why, holder: None });
 }
 
 fn serve_clients(
