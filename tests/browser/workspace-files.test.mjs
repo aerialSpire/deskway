@@ -406,6 +406,8 @@ test('Files aligns actions, selects through the column and opens rows with local
       }
       await capture(page, 'entries-' + mode + '-' + size);
     }
+    await page.eval(`document.querySelector('${root} .files-list').style.maxHeight = ''`);
+    await settle(page);
     if (!phone) {
       const modified = (index, modifiers) => clickSteady(page, `document.querySelectorAll('${row} .entry-open')[${index}]`,
         async (p, at) => { for (const type of ['mousePressed', 'mouseReleased']) await pointer(p, type, at, 1, 'left', 'mouse', modifiers); });
