@@ -5,13 +5,14 @@ import { toast } from '../../ui/toast.js';
 
 // Ask before reading a frame. The preview and the uploaded crop use the same frozen pixels.
 export function screenshot(label, capture, send) {
+  const failed = () => toast(t('tb.noPicture'));
   const cancel = { label: t('common.cancel') };
   dialog(label, t('tb.captureVisible'), [cancel, { label: t('tb.capture'), primary: true, run() {
     try {
       const frame = capture();
-      if (!frame) return toast(t('tb.noPicture'));
+      if (!frame) return failed();
       select(frame);
-    } catch { toast(t('tb.noPicture')); }
+    } catch { failed(); }
   } }]);
 
   function select(frame) {
@@ -27,9 +28,13 @@ export function screenshot(label, capture, send) {
     const overlay = dialog(label, body, [cancel, { label: t('terminal.sendCompose'), primary: true, disabled: true, run() {
       if (!region || start) return;
       const { x, y, width, height } = region;
-      const crop = h('canvas', { width, height });
-      crop.getContext('2d').drawImage(frame, x, y, width, height, 0, 0, width, height);
-      crop.toBlob(blob => blob ? send(blob) : toast(t('tb.noPicture')), 'image/png');
+      try {
+        const crop = h('canvas', { width, height });
+        const context = crop.getContext('2d');
+        if (!context) return failed();
+        context.drawImage(frame, x, y, width, height, 0, 0, width, height);
+        crop.toBlob(blob => blob ? send(blob) : failed(), 'image/png');
+      } catch { failed(); }
     } }]);
     const confirm = overlay.querySelector('.dialog-actions .primary');
     const point = event => {

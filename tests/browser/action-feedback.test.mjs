@@ -135,6 +135,22 @@ test('browser refusals explain the failure instead of announcing success', { tim
         assert.deepEqual(await page.eval('sent.slice(0, 2)'), [479, 319]);
       }
     }
+    // Only the output canvas fails, after a valid capture and selection.
+    await begin();
+    await press();
+    await page.until("!!document.querySelector('.shot-preview')", 'second preview');
+    await settle(page);
+    const [cx, cy] = await centre(page, '.shot-preview canvas');
+    await touchDrag(page, [cx - 50, cy - 30], [cx + 50, cy + 30]);
+    await page.until("!!document.querySelector('.dialog:has(.shot-preview) .primary:enabled')", 'send enabled');
+    await page.eval('HTMLCanvasElement.prototype.getContext = () => null');
+    await press();
+    await settle(page);
+    assert.equal(await page.eval('sent'), null);
+    assert.ok(await page.eval(`import('/js/core/i18n.js').then(({ t }) =>
+      document.querySelector('.toast')?.textContent === t('tb.noPicture'))`));
+    assert.deepEqual(page.errors, []);
+    await capture(page, 'crop-failed-' + mode);
     await clear();
   }
 });
