@@ -754,8 +754,8 @@ size, and their full paths as text).
   sessions from other devices. When the device list marks the session's computer as `here`,
   the browser stops syncing and clears its clipboard offers. Both sides use the same system
   clipboard, and the host setting stays as it is. The usual paste keys still go to the desktop.
-  **Images** puts a selected PNG on the computer's clipboard through the file channel and
-  sends the paste shortcut when the upload is acknowledged.
+- Desktop **Images** uses the same transfer as **Send files or images** with sharing on or off.
+  It sends the paste shortcut automatically when the computer acknowledges the upload.
 
 The state machine (`Sync`), `RenderWait`, the format model and the `Native` trait live in
 `host/src/clipboard/`. Windows uses an owner window and a format listener in

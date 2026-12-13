@@ -4,19 +4,25 @@ import { click, keyboardOf } from '../browser-input.mjs';
 import { LANGS, WEB_TEXTS, centre, lit, q, t as tText } from '../e2e/harness.mjs';
 import { workspaceModes, markHere, enterDetailTool, launch, pressSelector, capture } from './harness.mjs';
 
-const pickKeyboardImage = (page) => page.eval(`(async () => {
-  const picker = document.querySelector('.stage input[type=file][accept^=".png"]');
-  picker.click = () => {};
-  document.querySelector('.kb-action:nth-last-child(2)').click();
-  const canvas = document.createElement('canvas');
-  canvas.width = 2200;
-  canvas.height = 100;
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve));
-  const files = new DataTransfer();
-  files.items.add(new File([blob], 'screen.png', { type: 'image/png' }));
-  picker.files = files.files;
-  picker.dispatchEvent(new Event('change'));
-})()`);
+async function openKeyboardImages(page, press = selector => pressSelector(page, selector)) {
+  await page.eval(`window.imagePicker = document.querySelector('.stage input[type=file][accept^=".png"]');
+    imagePicker.click = () => {};`);
+  await press('.kb-bar .kb-action:nth-last-child(2)');
+}
+
+async function pickKeyboardImage(page, press) {
+  await openKeyboardImages(page, press);
+  await page.eval(`(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 2200;
+    canvas.height = 100;
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve));
+    const files = new DataTransfer();
+    files.items.add(new File([blob], 'screen.png', { type: 'image/png' }));
+    imagePicker.files = files.files;
+    imagePicker.dispatchEvent(new Event('change'));
+  })()`);
+}
 
 test('the device mark follows the card into detail and asks before takeover', { timeout: 150000 }, t =>
   workspaceModes(t, async ({ page, press, lang, mode }) => {
@@ -149,17 +155,9 @@ test('a desktop session stops clipboard syncing when the device becomes this com
 
   await host({ t: 'clipshare', on: false });
   assert.equal(await page.eval(`${session}.desktop.imagesReady`), true);
-  await page.eval(`window.imagePlaced = ${session}.clip.pasteImage(new Blob(['image'], { type: 'image/png' }), new AbortController().signal); null`);
-  const [put] = await messages('put');
-  assert.deepEqual(put, { t: 'put', kind: 'image', id: put.id, items: [{ n: 'image.png', s: 5 }] });
-  assert.equal((await messages('k')).length, 4);
-  await page.eval(`fixture.launchChannels.get('file').onmessage({ data: ${lit(JSON.stringify({ t: 'done', id: put.id }))} })`);
-  assert.equal(await page.eval('imagePlaced'), true);
-  assert.equal((await messages('k')).length, 8);
-  assert.equal((await messages('cb')).length, 2);
 });
 
-test('desktop keyboard actions follow clipboard, file channel, and capture readiness without resizing', async (t) => {
+test('desktop keyboard actions follow file channel and capture readiness without resizing', async (t) => {
   const { page, load } = await launch(t);
   await load();
   const state = () => page.eval(`[...document.querySelectorAll('.kb-action')].map((button) => !button.disabled)
@@ -168,7 +166,7 @@ test('desktop keyboard actions follow clipboard, file channel, and capture readi
   await page.eval("fixture.showDesktop(); fixture.prepareDesktopImages(); document.querySelector('.kb-action').click()");
   assert.deepEqual(await state(), [true, true, true]);
   await host({ t: 'clipshare', on: false });
-  assert.deepEqual(await state(), [true, false, true]);
+  assert.deepEqual(await state(), [true, true, true]);
   await host({ t: 'clipshare', on: true });
   assert.deepEqual(await state(), [true, true, true]);
   await page.eval('fixture.desktopFileOpen(false)');
@@ -183,85 +181,7 @@ test('desktop keyboard actions follow clipboard, file channel, and capture readi
   assert.deepEqual(await state(), [true, true, true]);
 });
 
-test('a picked image survives an in-flight host copy until its own generation is acknowledged', async (t) => {
-  const { page, load } = await launch(t);
-  await load();
-  await page.eval(`fixture.showDesktop(); fixture.prepareDesktopImages();
-    window.clipChecks = 0;
-    fixture.clipboard.check = () => { clipChecks++; };
-    window.picked = [];
-    window.pickImage = () => {
-      const controller = new AbortController();
-      picked.push({ controller, sent: fixture.clipboard.pasteImage(new Blob(['image']), controller.signal) });
-    };
-    pickImage();`);
-  const announcements = () => page.eval("fixture.control.filter(({ t }) => t === 'cb')");
-  await page.until("fixture.control.some(({ t }) => t === 'cb')", 'first clipboard announcement');
-  const [first] = await announcements();
-  const host = (m) => page.eval(`fixture.clipboard.onHostMessage(${lit(m)})`);
-  await host({ t: 'cb', gen: 1, owner: 'browser', formats: first.formats });
-  assert.equal(await page.eval('fixture.clipboard.gen'), 0);
-  assert.equal(await page.eval("fixture.control.some(({ t }) => t === 'k')"), false);
-  await host({ t: 'cb', gen: 1, owner: 'host', formats: [] });
-  assert.equal(await page.eval('fixture.clipboard.announcing?.id'), first.id);
-  assert.equal(await page.eval("fixture.control.some(({ t }) => t === 'k')"), false);
-  await host({ ...first, gen: 2, owner: 'browser' });
-  assert.equal(await page.eval('fixture.clipboard.local?.gen'), 2);
-  assert.equal(await page.eval("fixture.control.some(({ t }) => t === 'k')"), true);
-  await host({ t: 'cb', gen: 3, owner: 'host', formats: [] });
-  assert.equal(await page.eval('picked[0].sent'), false);
-  assert.ok(await page.eval('clipChecks > 0'));
-  await page.eval('pickImage()');
-  await page.until("fixture.control.filter(({ t }) => t === 'cb').length === 2", 'replacement clipboard announcement');
-  const [, second] = await announcements();
-  await host({ ...first, gen: 4, owner: 'browser' });
-  assert.equal(await page.eval('fixture.clipboard.gen'), 3);
-  assert.equal(await page.eval('fixture.clipboard.announcing?.id'), second.id);
-  await host({ ...second, gen: 4, owner: 'browser' });
-  await host({ t: 'cbreq', id: 'render', format: 'image', gen: 4 });
-  assert.equal(await page.eval('fixture.clipboardFiles[0]?.id'), 'render');
-  await page.eval('picked[1].controller.abort()');
-  assert.equal(await page.eval('picked[1].sent'), false);
-  assert.equal(await page.eval('fixture.clipboard.serving'), null);
-  assert.ok(await page.eval("fixture.control.some(({ t, id, why }) => t === 'cberr' && id === 'render' && why === 'cancelled')"));
-  assert.ok(await page.eval("fixture.clipboardFiles.some(({ t, id }) => t === 'cancel' && id === 'render')"));
-});
-
-test('a cancelled or failed picked image restores the displaced clipboard announcement', async (t) => {
-  const { page, load } = await launch(t);
-  const host = (message) => page.eval(`fixture.desktopMessage(${lit(message)})`);
-  const announcement = () => page.eval("fixture.control.findLast(({ t }) => t === 'cb')");
-  for (const reason of ['cancelled', 'gone']) {
-    await load();
-    await page.eval(`fixture.showDesktop(); fixture.prepareDesktopImages();
-      fixture.clipboard.tapOnly = false;
-      navigator.clipboard.read = async () => [new ClipboardItem({ 'text/plain': new Blob(['original text'], { type: 'text/plain' }) })];
-      fixture.clipboard.check();`);
-    await page.until("fixture.control.some(({ t }) => t === 'cb')", 'original clipboard announcement');
-    const original = await announcement();
-    assert.equal(original.formats[0].kind, 'text');
-    await host({ ...original, gen: 1, owner: 'browser' });
-    await page.eval(`window.abortPick = new AbortController();
-      window.pickResult = fixture.clipboard.pasteImage(new Blob(['image']), abortPick.signal);
-      null;`);
-    await page.until("fixture.control.filter(({ t }) => t === 'cb').length === 2", 'picked image announcement');
-    await host({ ...await announcement(), gen: 2, owner: 'browser' });
-    await host({ t: 'cbreq', gen: 2, id: 'image-render', format: 'image' });
-    if (reason === 'cancelled') await page.eval('abortPick.abort()');
-    else await page.eval(`fixture.desktopFileMessage(${lit({ t: 'err', id: 'image-render', why: reason })})`);
-    assert.equal(await page.eval('pickResult'), false);
-    await page.until("fixture.control.filter(({ t }) => t === 'cb').length === 3", 'original clipboard announced again');
-    const restored = await announcement();
-    assert.notEqual(restored.id, original.id);
-    assert.deepEqual(restored.formats, original.formats);
-    await host({ ...restored, gen: 3, owner: 'browser' });
-    await host({ t: 'cbreq', gen: 3, id: 'text-render', format: 'text' });
-    await page.until("fixture.control.some(({ t, id, text }) => t === 'cbdata' && id === 'text-render' && text === 'original text')",
-      'restored clipboard answers a paste');
-  }
-});
-
-test('desktop compose and clipboard images use the host input paths', { timeout: 60000 }, async (t) => {
+test('desktop compose and keyboard images use the host input paths', { timeout: 60000 }, async (t) => {
   const { page, load } = await launch(t);
   const draft = 'one\ntwo';
   const compose = '.compose-box';
@@ -311,56 +231,49 @@ test('desktop compose and clipboard images use the host input paths', { timeout:
       assert.equal(await page.eval(`document.querySelector(${lit(compose + ' textarea')}).value`), '');
       await page.eval(`document.querySelector(${lit(compose + ' .compose-close')}).click()`);
       await pickKeyboardImage(page);
-      await page.until("fixture.control.some(({ t }) => t === 'cb')", 'clipboard image announced');
-      const { formats, id } = await page.eval("fixture.control.find(({ t }) => t === 'cb')");
-      assert.deepEqual(formats.map(({ kind, w, h }) => [kind, w, h]), [['image', 2000, 91]]);
-      assert.equal(await page.eval("fixture.control.some(({ t }) => t === 'k')"), false);
-      await page.eval(`fixture.clipboard.onHostMessage(${lit({ t: 'cb', gen: 1, owner: 'browser', formats, id })})`);
-      const mod = os === 'macos' ? 'MetaLeft' : 'ControlLeft';
-      assert.deepEqual(await page.eval("fixture.control.filter(({ t }) => t === 'k').map(({ c, d }) => [c, d])"),
-        [[mod, true], ['KeyV', true], ['KeyV', false], [mod, false]]);
-      await page.eval(`fixture.clipboard.onHostMessage(${lit({ t: 'cbreq', gen: 1, format: 'image', id: 'desk-image' })})`);
-      assert.equal(await page.eval("fixture.control.find(({ t }) => t === 'cbdata')?.size"), formats[0].size);
-      assert.equal(await page.eval("fixture.clipboardFiles[0]?.id"), 'desk-image');
-      const file = (t) => page.eval(`fixture.desktopFileMessage(${lit({ t, id: 'desk-image' })})`);
-      await file('ready');
-      await page.until(`fixture.clipboardBytes === ${lit(formats[0].size)}`, 'all image bytes sent');
-      assert.equal(await page.eval("!!document.querySelector('.transfer-list .note-card.ok')"), false);
-      await file('done');
-      await page.until("!!document.querySelector('.transfer-list .note-card.ok')", 'image transfer acknowledged');
+      await completeImage(page, os);
     });
   }
 });
 
-test('desktop image reports an expired host render and a paste that never requests data', async (t) => {
-  const { page, load } = await launch(t);
-  for (const [requested, message] of [[true, 'kb.imagePasteFailed'], [false, 'xfer.why.timeout']]) {
-    await load();
-    await page.eval(`fixture.showDesktop(); fixture.prepareDesktopImages();
-      const startTimer = window.setTimeout;
-      window.setTimeout = (callback, delay, ...args) => {
-        if (delay === 20000) {
-          window.pickedDeadline = callback;
-          return startTimer(() => {}, delay);
-        }
-        return startTimer(callback, delay, ...args);
-      };`);
-    await pickKeyboardImage(page);
-    await page.until("fixture.control.some(({ t }) => t === 'cb')", 'clipboard announcement');
-    const announce = await page.eval("fixture.control.find(({ t }) => t === 'cb')");
-    await page.eval(`fixture.clipboard.onHostMessage(${lit({ ...announce, gen: 1, owner: 'browser' })})`);
-    assert.equal(await page.eval("!!document.querySelector('.transfer-list .note-card.ok')"), false);
-    if (requested) {
-      await page.eval(`fixture.clipboard.onHostMessage(${lit({ t: 'cbreq', gen: 1, format: 'image', id: 'failed-image' })});
-        fixture.desktopFileMessage(${lit({ t: 'err', why: 'gone', id: 'failed-image' })});`);
-    } else {
-      await page.eval('pickedDeadline()');
+test('desktop keyboard images paste with clipboard sharing on and off', { timeout: 150000 }, t =>
+  workspaceModes(t, async ({ page, press }) => {
+    await page.eval('fixture.showDesktop(); fixture.prepareDesktopImages()');
+    for (const on of [true, false]) {
+      await page.eval(`fixture.desktopMessage({ t: 'clipshare', on: ${on} })`);
+      await pickKeyboardImage(page, press);
+      await completeImage(page);
     }
-    await page.until(`document.querySelector('.transfer-list .note-card.bad .x-detail')?.textContent === ${q(message)}`,
-      'failed image result');
-    assert.equal(await page.eval('fixture.clipboard.serving'), null);
-    assert.equal(await page.eval('fixture.clipboard.announcing'), null);
-  }
+  }, { session: true, languages: LANGS }));
+
+async function completeImage(page, os = 'windows', name = 'screen.png') {
+  const keys = () => page.eval("fixture.control.filter(({ t }) => t === 'k').map(({ c, d }) => [c, d])");
+  const before = await keys();
+  const bytes = await page.eval('fixture.clipboardBytes');
+  await page.until("fixture.clipboardFiles.some(({ t }) => t === 'put')", 'image transfer');
+  const put = await page.eval('fixture.clipboardFiles.shift()');
+  const { id, items: [{ s }] } = put;
+  assert.deepEqual(put, { t: 'put', id, kind: 'image', items: [{ n: name, s }] });
+  assert.ok(s > 0);
+  assert.equal(await page.eval("fixture.control.some(({ t }) => t === 'cb')"), false);
+  const file = t => page.eval(`fixture.desktopFileMessage(${lit({ t, id })})`);
+  await file('ready');
+  await page.until(`fixture.clipboardBytes === ${bytes + s}`, 'all image bytes sent');
+  assert.deepEqual(await keys(), before);
+  await file('done');
+  const mod = os === 'macos' ? 'MetaLeft' : 'ControlLeft';
+  assert.deepEqual(await keys(), [...before, [mod, true], ['KeyV', true], ['KeyV', false], [mod, false]]);
+}
+
+test('desktop keyboard image shows transfer progress and failure without pasting', async t => {
+  const { page, load } = await launch(t);
+  await load();
+  await page.eval('fixture.showDesktop(); fixture.prepareDesktopImages()');
+  await pickKeyboardImage(page);
+  await page.until("document.querySelector('.stack').textContent.includes('screen.png')", 'transfer card');
+  await page.eval("fixture.desktopFileMessage({ t: 'err', id: fixture.clipboardFiles[0].id, why: 'timeout' })");
+  await page.until(`document.querySelector('.stack .note-card.bad')?.textContent.includes(${q('xfer.why.timeout')})`, 'transfer failure');
+  assert.equal(await page.eval("fixture.control.some(({ t }) => t === 'k')"), false);
 });
 
 test('terminal image batches paste only after every upload, with compose taking the paths when open', { timeout: 30000 }, async (t) => {
@@ -426,12 +339,7 @@ test('terminal image batches paste only after every upload, with compose taking 
     dataTransfer.items.add(new File([png], 'compose.png', { type: 'image/png' }));
     document.querySelector('.compose-box textarea').dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }));
   })()`);
-  await page.until("fixture.control.some(({ t }) => t === 'cb')", 'desktop Compose clipboard image announced');
-  const announcement = await page.eval("fixture.control.find(({ t }) => t === 'cb')");
-  assert.deepEqual(announcement.formats.map(({ kind }) => kind), ['image']);
-  await page.eval(`fixture.desktopMessage(${lit({ ...announcement, gen: 1, owner: 'browser' })})`);
-  await page.eval(`fixture.desktopMessage(${lit({ t: 'cbreq', gen: 1, id: 'compose-drop', format: 'image' })})`);
-  assert.equal(await page.eval("fixture.clipboardFiles.find(({ t }) => t === 'put')?.id"), 'compose-drop');
+  await completeImage(page, 'windows', 'compose.png');
   assert.equal(await draft(), '');
   assert.deepEqual(page.errors, []);
 });
@@ -512,12 +420,10 @@ test('selected images show preparation, resize before upload, then show upload p
       make(gifFrames, 'animated.gif', 'gif'),
       make(['unreadable'], 'corrupt.jpg', 'jpeg'),
     ];
-    window.imagePicker = document.querySelector('.stage input[type=file][accept^=".png"]');
-    imagePicker.click = () => {};
-    [...document.querySelectorAll('.kb-action')].find((button) => button.getAttribute('aria-label') === ${q('terminal.images')}).click();
-    fixture.visibility('hidden'); fixture.visibility('visible');
-    window.preparationCard = document.querySelector('.transfer-list .note-card');
   })()`);
+  await openKeyboardImages(page);
+  await page.eval(`fixture.visibility('hidden'); fixture.visibility('visible');
+    window.preparationCard = document.querySelector('.transfer-list .note-card');`);
   assert.equal(await page.eval(`document.querySelector(${lit(detail)}).textContent`), tText('terminal.imagePreparing'));
   await page.eval(`const decode = createImageBitmap;
     window.createImageBitmap = (...args) => new Promise((resolve) => {
@@ -549,7 +455,10 @@ test('selected images show preparation, resize before upload, then show upload p
     transfers.moved(job, Math.ceil(job.size / 2))`);
   assert.equal(await page.eval(`document.querySelector('.transfer-list .x-pct').textContent`), '50%');
   assert.match(await page.eval(`document.querySelector(${lit(detail)}).textContent`), /\/s$/);
+  assert.equal(await page.eval('fixture.sent.join("")'), '');
   await page.eval('for (let i = 0; i < imageInputs.length; i++) fixture.finishImage()');
+  const names = await page.eval('fixture.imageBatches[0].names');
+  assert.equal(await page.eval('fixture.sent.join("")'), names.map(name => `"C:\\Profile Name\\Cache\\images\\${name}"`).join(' '));
   assert.equal(await page.eval(`document.querySelector('.transfer-list .note-card.ok .x-detail').textContent`), tText('terminal.imageSent'));
   await page.eval(`document.querySelector('.transfer-list .note-card .btn').click()`);
   assert.equal(await page.eval(`document.querySelectorAll('.transfer-list .note-card').length`), 0);

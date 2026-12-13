@@ -460,8 +460,8 @@ export function componentInput(page, finger) {
 }
 
 // Mount each case in a fresh document. The caption needs room for the window buttons.
-export async function workspaceModes(t, visit, { languages = ['en'], home = false, owners = [null] } = {}) {
-  const { page, loadControllerWindows, loadTerminalTool } = await launch(t);
+export async function workspaceModes(t, visit, { languages = ['en'], home = false, session = false, owners = [null] } = {}) {
+  const { page, load, loadControllerWindows, loadTerminalTool } = await launch(t);
   for (const lang of languages) for (const phone of [false, true]) for (const overlay of [false, true]) for (const theme of ['light', 'dark']) for (const owner of owners) {
     const clear = await emulateTitleBar(page, { overlay });
     await page.send('Emulation.setEmulatedMedia', { features: [
@@ -471,7 +471,8 @@ export async function workspaceModes(t, visit, { languages = ['en'], home = fals
     if (home) {
       await loadControllerWindows({ portrait: phone });
       await page.eval(`import('/js/core/i18n.js').then(m => m.setLanguage('${lang}'))`);
-    } else await loadTerminalTool(lang, { portrait: phone });
+    } else if (session) await load({ lang, portrait: phone });
+    else await loadTerminalTool(lang, { portrait: phone });
     if (overlay) await insets(page, { right: 138, height: 40 });
     await settle(page);
     const mode = [lang, phone ? 'portrait' : 'landscape', overlay ? 'caption' : 'page', theme].join('-');

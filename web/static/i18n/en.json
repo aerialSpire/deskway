@@ -621,7 +621,6 @@
   "terminal.imageUploadFailed": "Could not upload all the images.",
   "terminal.imageUploadProgress": "Uploaded {done} of {total} images",
   "terminal.imageSent": "Images sent",
-  "kb.imagePasteFailed": "Could not paste all the images.",
   "terminal.layout.label": "Layout",
   "terminal.layout.landscape": "Landscape",
   "terminal.layout.portrait": "Portrait",

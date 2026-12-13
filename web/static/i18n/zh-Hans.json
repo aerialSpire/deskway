@@ -621,7 +621,6 @@
   "terminal.imageUploadFailed": "图片未能全部上传。",
   "terminal.imageUploadProgress": "已上传 {done}/{total} 张图片",
   "terminal.imageSent": "图片已发送",
-  "kb.imagePasteFailed": "图片未能全部粘贴。",
   "terminal.layout.label": "布局",
   "terminal.layout.landscape": "横屏",
   "terminal.layout.portrait": "竖屏",

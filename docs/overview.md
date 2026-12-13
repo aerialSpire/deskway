@@ -57,8 +57,8 @@ being verified, so it can try them as soon as that answer is applied.
 
 ### The workspace
 
-**My computers** shows each computer as a card. Press its picture for its desktop, or its Terminal or Files
-icon. The four icons beside the Deskway mark open **Terminal**, **Desktop**, **Files** and **AI**. They stand in
+**My computers** shows each computer as a card. Press its picture or name to open the computer page.
+Press the alert on a picture to open the waiting terminal. The four icons beside the Deskway mark open **Terminal**, **Desktop**, **Files** and **AI**. They stand in
 the same place on every page, and the mark returns to **My computers**. In portrait, one button opens the four.
 
 The sidebar lists every computer in the order of **My computers**, each with one state: its latency,
@@ -92,7 +92,7 @@ Language, Appearance, QR and then the four tools move into the account menu.
 **Keyboard** opens the same on-screen keyboard in Desktop and Terminal. The quick row has modifier keys, **Esc**, **Tab**, **Shift+Tab**, **Ctrl+C**, a directional joystick and **Enter**. **Hide keyboard** collapses it to the bar. **Expand keyboard** opens the keys again. **Input method** uses the device’s own input method.
 
 - **Compose** edits text before sending. In Terminal, **Paste only** pastes the draft and **Send** pastes it and presses Enter. In Desktop, **Insert** sends the text without an Enter keystroke.
-- **Images** in Terminal uploads picked, pasted or dropped images and pastes their paths. In Desktop, **Images** pastes pictures through the computer's clipboard when you're using that computer or clipboard sharing is enabled. Files dropped on a desktop go to the computer's Downloads through the Files upload, of any size.
+- **Images** in Terminal uploads picked, pasted or dropped images and pastes their paths. In Desktop, **Images** uses **Send files or images** and pastes automatically after transfer, even with clipboard sharing off. Files dropped on a desktop go to the computer's Downloads through the Files upload, of any size.
   If **Compose** is open in Terminal, the paths are inserted into the draft.
 - Terminal input awaiting acknowledgement from the computer shows **Sending…**. The Compose draft stays in the box until the paste is acknowledged.
 
