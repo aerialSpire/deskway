@@ -189,11 +189,10 @@ html:has(.shell-view) { color-scheme: light; }
   content: ""; position: absolute; inset: 0; border-radius: var(--r-card); pointer-events: none;
   box-shadow: var(--shadow-tab-view); clip-path: inset(var(--r-card) 0 0);
 }
-#pane-area[data-sidebar-motion] > #panes {
-  flex: 0 0 var(--held-panes-width);
-  /* Center in growing space. When the sidebar covers it, keep the right edge fixed. */
-  --pane-room: calc(100% - var(--held-panes-width) - var(--side-card-width, 0px));
-  margin-inline-start: min(var(--pane-room), calc(var(--pane-room) / 2));
+/* While the sidebar moves, it paints over the view. Every tool keeps its right edge and its original width. */
+.terminal-workspace[data-sidebar-motion] > #group-sidebar { margin-inline-end: -100%; z-index: 1; }
+.terminal-workspace[data-sidebar-motion] > :is(#pane-area, .view-frame) {
+  flex: 0 0 calc(100% - var(--held-sidebar-width)); margin-inline-start: auto;
 }
 @keyframes zoom-dock-in { from { opacity: 0; translate: 0 var(--motion-offset); } }
 .terminal-workspace {

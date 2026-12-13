@@ -1,7 +1,7 @@
 // The layer: what a link, a path, a file card or an AI row opens, over the tool in use, which stays as it is. One at a
 // time, and no way back through them: opening another replaces it. It shows a tool's own view on the computer's one
 // link, moved here while it is open, never a second connection. Its bar: the view's icon, name and place, Go to (that
-// tool, at the same place) and close. A press outside closes it, except while its view holds a press; so does Back.
+// tool, at the same place) and close. A press outside closes it, except when folding the sidebar or while its view holds a press; so does Back.
 // Esc closes a view that gives Esc no other meaning. Moved by its bar, resized at its edges and corners, a double click
 // on the bar fills the workspace and back; the size is remembered by kind. Portrait gives it the whole screen as a page:
 // the page bar, with the way back in place of the icon and close.
@@ -24,7 +24,7 @@ import { arrived } from '../transition.js';
 const EDGES = ['n', 'e', 's', 'w', 'ne', 'nw', 'se', 'sw'];
 const sizeKey = (kind) => `deskway.layer.${kind}`;
 // What stands outside the layer yet belongs to it: its menus, questions and tips.
-const OWN = '.shell-notes, .menu, .dialog, [popover], .tip-card, .text-tip, .connection-panel';
+const KEEP_OPEN = '.shell-notes, .menu, .dialog, [popover], .tip-card, .text-tip, .connection-panel, #group-toggle';
 
 // `changed()` follows its opening and closing.
 export function workspaceLayer({ root, signal, changed }) {
@@ -99,7 +99,7 @@ export function workspaceLayer({ root, signal, changed }) {
 
   // A press outside closes it, unless what it shows holds one (a button or key held on a desktop).
   document.addEventListener('pointerdown', (event) => {
-    if (!view || el.contains(event.target) || event.target.closest?.(OWN) || view.holds?.()) return;
+    if (!view || el.contains(event.target) || event.target.closest?.(KEEP_OPEN) || view.holds?.()) return;
     shut({ focus: false });
   }, { capture: true, signal });
   window.addEventListener('resize', () => layout(), { signal });

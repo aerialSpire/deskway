@@ -73,10 +73,11 @@ export function rowMenu(surface, key, items, { into, hold = false } = {}) {
   };
 }
 
-export function terminalSidebar({ source, root, signal, scope, extraItems, hitRegions, holdPaneWidth, ask, save, preferences, onViewChange, focusedId, cards, dragCard, open, select, drag }) {
+export function terminalSidebar({ source, root, signal, scope, extraItems, hitRegions, ask, save, preferences, onViewChange, focusedId, cards, dragCard, open, select, drag }) {
   let groupRequest, groupFailed = false, editing;
   let minimumPaneWidth = 0, dragWidth, startX, startWidth;
   const sidebar = $('group-sidebar');
+  const workspace = sidebar.parentElement;
   const divider = $('group-sidebar-divider');
   const scrollBox = $('group-sidebar-scroll');
   const viewport = scrollBox.parentElement;
@@ -124,7 +125,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
   });
   const tipRows = new Map();
   let hoveredRow, tipView;
-  const maximumWidth = () => Math.min(MAX_WIDTH, sidebar.parentElement.clientWidth - minimumPaneWidth);
+  const maximumWidth = () => Math.min(MAX_WIDTH, workspace.clientWidth - minimumPaneWidth);
   // Keep enough room for a terminal when even the smallest expanded sidebar would crowd it.
   const canExpand = () => maximumWidth() >= MIN_WIDTH;
   const expansion = scope?.expansion ?? { get: () => preferences()?.groupsExpanded, set: (expanded) => { preferences().groupsExpanded = expanded; } };
@@ -448,7 +449,8 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     widthMotion = undefined;
     motion?.cancel();
     stopControlMotions();
-    holdPaneWidth(false);
+    workspace.style.removeProperty('--held-sidebar-width');
+    workspace.removeAttribute('data-sidebar-motion');
   }
 
   function toggleSidebar() {
@@ -459,7 +461,11 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     if (expansion.get() === expanded) return;
     const animated = !reducedMotion() && !sidebar.hidden && canExpand() && expanded !== isExpanded();
     const start = animated && getComputedStyle(sidebar).flexBasis;
-    if (animated) holdPaneWidth(true);
+    // Keep the original allocation even when a second press reverses the motion.
+    if (animated && !widthMotion) {
+      workspace.style.setProperty('--held-sidebar-width', start);
+      workspace.setAttribute('data-sidebar-motion', '');
+    }
     widthMotion?.cancel();
     stopControlMotions();
     expansion.set(expanded);

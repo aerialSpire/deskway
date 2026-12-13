@@ -4,16 +4,8 @@ import { dragDivider } from '../../split-divider.js';
 import { playOnce } from './tabs.js';
 
 export function paneLayout({ pane, change, zoom, empty }) {
-  const paneArea = $('pane-area');
   const slot = $('panes');
   let visibleTree, shownTab, drawn;
-
-  function holdPaneWidth(held) {
-    if (held === paneArea.hasAttribute('data-sidebar-motion')) return;
-    if (held) paneArea.style.setProperty('--held-panes-width', `${$('panes').getBoundingClientRect().width}px`);
-    else paneArea.style.removeProperty('--held-panes-width');
-    paneArea.toggleAttribute('data-sidebar-motion', held);
-  }
 
   function splitView(tree, tab, path = []) {
     if (typeof tree === 'string') {
@@ -45,7 +37,6 @@ export function paneLayout({ pane, change, zoom, empty }) {
   }
 
   return {
-    holdPaneWidth,
     neighbor: (tab, direction) => pane(paneInDirection(tab.tree, tab.focus, direction)),
     resize(tab, direction) {
       const divider = paneDivider(tab.tree, tab.focus, direction);

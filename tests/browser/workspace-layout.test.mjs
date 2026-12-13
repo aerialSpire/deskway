@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { click, keyboardOf } from '../browser-input.mjs';
 import { hover, lit, WEB_TEXTS, tap } from '../e2e/harness.mjs';
-import { workspaceModes, visible, capture, settle, clickSteady, launch } from './harness.mjs';
+import { openFolder, workspaceModes, visible, capture, settle, clickSteady, launch } from './harness.mjs';
 
 test('pane controls align with the label and the corner', { timeout: 180000 }, t => workspaceModes(t, async ({ page, phone, mode }) => {
   if (phone) return;
@@ -94,3 +94,58 @@ test('headings sit closer to their lists than groups and computers do', async t 
     await check('settings', '#shortcuts h3 + .list', '#shortcuts > section + section', '.settings-sections > :last-child');
   }
 });
+
+test('sidebar motion lays out the active tool once at the end', { timeout: 180000 }, t =>
+  workspaceModes(t, async ({ page, mode, phone, press }) => {
+    if (phone) return;
+    await page.send('Emulation.setEmulatedMedia', { features: [
+      { name: 'prefers-color-scheme', value: mode.split('-').at(-1) },
+      { name: 'prefers-reduced-motion', value: 'no-preference' },
+    ] });
+    const open = (tool, computer) => page.eval(`import('/js/frames/workspace/page.js').then(m =>
+      m.openWorkspace(${lit({ type: computer ? 'open' : 'tool', tool, computer })}))`);
+    async function check(name, ...selectors) {
+      for (const selector of selectors) await page.until(visible(selector), selector);
+      await settle(page);
+      for (const direction of ['fold', 'unfold']) {
+        await page.eval(`(() => {
+          const side = document.querySelector('#group-sidebar');
+          const targets = ${lit(selectors)}.map(s => document.querySelector(s));
+          const widths = () => [side, ...targets].map(el => el.getBoundingClientRect().width);
+          window.framesSeen = [widths()];
+          window.finishedFold = false;
+          document.querySelector('#group-toggle').addEventListener('click', () => {
+            requestAnimationFrame(function measure() {
+              framesSeen.push(widths());
+              if (side.getAnimations().length) requestAnimationFrame(measure);
+              else finishedFold = true;
+            });
+          }, { once: true });
+        })()`);
+        await press('#group-toggle');
+        await page.until('finishedFold', 'sidebar at rest');
+        const frames = await page.eval('framesSeen'), last = frames.at(-1);
+        const detail = [mode, name, direction, lit(frames)].join(' ');
+        assert.ok(new Set(frames.map(([w]) => w)).size > 2, detail);
+        for (const row of frames.slice(0, -1)) assert.deepEqual(row.slice(1), frames[0].slice(1), detail);
+        for (let i = 1; i < last.length; i++) {
+          const change = name === 'layer' && i === 2 ? 0 : frames[0][0] - last[0];
+          assert.ok(Math.abs(last[i] - frames[0][i] - change) < .5, detail);
+        }
+        await capture(page, [name, direction, mode].join('-'));
+      }
+    }
+    await open('terminal');
+    await check('terminal', '.pane.focused', '.pane.focused .xterm');
+    await openFolder(page, true);
+    await check('layer', '.pane.focused', '.workspace-layer .files-list');
+    await press('.workspace-layer .layer-bar button:last-child');
+    await open('desktop', 'first');
+    await check('desktop', '.session .stage', '.desktop-surface');
+    await open('files');
+    await check('drives', '.drives-table');
+    await openFolder(page);
+    await check('folder', '.view-card .files-list');
+    await open('ai');
+    await check('ai', '.ai-page');
+  }));
