@@ -65,9 +65,10 @@ test('browser refusals explain the failure instead of announcing success', { tim
       surface.requestPointerLock = refuse;
       stage.style.position = 'relative';
       const bar = window.bar = new DesktopBar({ screen: () => stage, stage });
-      bar.use({ buttons: { pointer: pointer.lockBtn } });
+      bar.use({ buttons: {} });
       pointer.lockBtn.hidden = false;
-      stage.append(bar.el);
+      stage.append(bar.el, pointer.lockBtn);
+      pointer.lockBtn.style.marginTop = '60px';
       document.querySelector('#app').replaceChildren(stage);
       window.refused = () => [bar.isFull, stage.hasAttribute('data-full'), !!bar.floating,
         bar.full.ariaPressed, bar.full.ariaLabel === t('tb.full'), document.querySelector('#dialog-root').parentNode === document.body];

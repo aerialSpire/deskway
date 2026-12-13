@@ -173,7 +173,7 @@ for (const phone of [false, true]) {
       await loadTerminalTool('en', { portrait: phone });
       if (overlay) await insets(page, { right: 138, height: 40 });
       await press('.app-bar-settings');
-      await page.until(present('#restore'), 'settings');
+      await page.until(present('.page #restore'), 'settings');
       const bounds = () => page.eval(`(() => {
         const b = document.querySelector('#restore'), r = b.getBoundingClientRect();
         return [document.scrollingElement.scrollTop, b.closest('.page').scrollTop, r.top, r.bottom, r.right];

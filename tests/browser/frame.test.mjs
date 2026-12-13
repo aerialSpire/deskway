@@ -56,18 +56,19 @@ test('desktop shortcuts visit this computer and Back returns to its desktop', { 
   await workspaceModes(t, async ({ page, phone, press, mode }) => {
     await workspace(page, { type: 'open', tool: 'desktop', computer: 'first' });
     const bar = '.workspace-portrait-bar';
-    const more = phone ? bar + ' .dropdown > button' : '.app-bar .tool-more';
+    const more = bar + ' .dropdown > button';
     const desktop = '.terminal-tool[data-tool=desktop] [data-tool-area=desktop] .view-single';
     await page.until(visible(desktop + ' .desktop-surface'), 'Workstation desktop');
     await checkToolbar(page, desktop);
     await capture(page, 'desktop-' + mode);
-    if (phone) {
-      const [back, signal, menu] = await page.eval(`['.title-back', '.connection-status', '.dropdown > button'].map(selector => {
+    assert.equal(await page.eval("!!document.querySelector('.tool-more, .workspace-portrait-bar .connection-status')"), false);
+    if (!phone) return;
+    {
+      const [back, menu] = await page.eval(`['.title-back', '.dropdown > button'].map(selector => {
         const box = document.querySelector('${bar} ' + selector).getBoundingClientRect();
         return { left: box.left, right: box.right, middle: box.y + box.height / 2 };
       })`);
-      assert.ok(signal.right <= menu.left);
-      for (const button of [back, signal]) assert.ok(Math.abs(menu.middle - button.middle) < 1);
+      assert.ok(Math.abs(menu.middle - back.middle) < 1);
     }
     const items = '.menu:popover-open .menu-item';
     for (const label of ['View terminals', 'View files']) {

@@ -7,14 +7,14 @@ import { nameTool, toolButton } from '../../ui/tool-button.js';
 import { keyedViews, setAttr, setText, syncChildren } from '../../ui/dom-update.js';
 import { aiNames, allAiNames } from '../../ui/ai-names.js';
 import { FloatingBar } from '../../ui/floating-bar.js';
+import { latency, linkMark } from '../../ui/computer-status.js';
 import { toast } from '../../ui/toast.js';
 
 export class DesktopBar {
-  constructor({ screen, stage, moveOut, end }) {
+  constructor({ screen, stage, end }) {
     Object.assign(this, { screen, stage, isFull: false, panelKind: null, builders: {}, buttons: {} });
     this.panels = h('div', { class: 'panels' });
     this.full = toolButton({ icon: ICONS.fullScreen, label: 'tb.full', 'aria-pressed': 'false', onclick: () => this.toggleFullscreen() });
-    this.window = moveOut && toolButton({ icon: ICONS.ownWindow, label: 'tb.ownWindow', onclick: moveOut });
     this.end = end && toolButton({ icon: ICONS.unlink, label: 'tb.disconnect', onclick: () => {
       if (this.isFull) this.applyFull(false);
       end();
@@ -35,15 +35,23 @@ export class DesktopBar {
     this.remote = [picture, ...Object.values(buttons)].filter(Boolean);
     const input = [buttons.touch, buttons.mouse].filter(Boolean);
     const hands = [buttons.keyboard, buttons.clipboard].filter(Boolean);
-    const actions = [picture, buttons.sound, this.full, this.window, this.end, buttons.pointer].filter(Boolean);
+    const actions = [picture, buttons.sound, this.full, this.end].filter(Boolean);
     for (const button of input) button.classList.add('seg');
     for (const button of [...input, ...hands, ...actions]) button.classList.add('on-dark');
+    this.mark = linkMark();
+    this.connection = h('span', { class: 'desktop-connection' });
     this.el = h('div', { class: 'toolbar' }, h('div', {}, ...input), h('div', {}, ...hands),
-      h('div', {}, ...actions), this.tabsEl, this.ai);
+      h('div', {}, this.connection, ...actions), this.tabsEl, this.ai);
     // Every press says what it did, as a toast over the picture: someone new to the bar learns it by using it.
     for (const [kind, button] of Object.entries({ ...buttons, picture })) {
       button?.addEventListener('click', () => requestAnimationFrame(() => { const text = this.said(kind, button); if (text) toast(text); }));
     }
+  }
+
+  showStatus(status, device) {
+    const signal = latency(status, device.id, this.connection.firstElementChild, true, undefined, this.mark);
+    if (!signal) this.mark.update(status, device);
+    syncChildren(this.connection, [signal ?? this.mark.el]);
   }
 
   // What a press of the bar did, read from the button after it: its pressed state, or its mode in its tip.

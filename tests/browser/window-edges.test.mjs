@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { click, clickSteady, hover, pointer, tap } from '../browser-input.mjs';
-import { checkToolbar, capture, openFolder, settle, visible, workspaceModes } from './harness.mjs';
+import { desktopControls, checkToolbar, capture, openFolder, settle, visible, workspaceModes } from './harness.mjs';
 
 const layer = '.workspace-layer';
 const cursors = { n: 'ns', s: 'ns', e: 'ew', w: 'ew', ne: 'nesw', sw: 'nesw', nw: 'nwse', se: 'nwse' };
@@ -78,8 +78,13 @@ test('floating windows resize invisibly and only dividers light up', { timeout: 
         await clickSteady(page, `[...document.querySelectorAll('.menu:popover-open .menu-item')]
           .find(item => item.textContent.includes('Open on computer'))`, input);
         await page.until(visible(layer + ' .session'), 'desktop layer');
+        await desktopControls(page);
         await checkToolbar(page, layer);
         await capture(page, 'desktop-layer-' + mode);
+        await press(layer + ' .toolbar .lat');
+        await page.until(visible('#connection-details'), 'desktop layer connection details');
+        await press(layer + ' .toolbar .lat');
+        await page.until("!document.querySelector('.connection-panel')", 'details dismissed');
       }
       await settle(page);
       const edges = await page.eval(`[...document.querySelectorAll('${layer}[data-kind=${kind}] > [data-edge]')]

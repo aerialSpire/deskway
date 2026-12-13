@@ -4,14 +4,13 @@
 //
 // Public surface: desktopPlace({ source, slot, changed, linkProblem, layered, end }) → { show(computer), hide(),
 // refresh(), drop(), destroy(), get computer, get remote, problem(), blocked(computer) }.
-import { toast } from '../../ui/toast.js';
 import { t } from '../../core/i18n.js';
 import { state } from '../../frames/app/state.js';
 import { noDesktop } from '../../pages/common.js';
 import { offerMessage } from '../../models/offer-message.js';
 import { toolNotice } from '../../frames/workspace/notice.js';
 import { RemoteDesktop } from './remote.js';
-import { canOpenWindows, closeComputerWindow, onWindows, openComputerWindow, windowOpen } from '../../frames/app/windows.js';
+import { canFocusWindow, canOpenWindows, closeComputerWindow, onWindows, openComputerWindow, windowOpen } from '../../frames/app/windows.js';
 
 const device = (id) => state.devices.find((d) => d.id === id);
 // The computer's desktop is in a window of its own: this place stands in for it.
@@ -28,16 +27,6 @@ export function desktopPlace({ source, slot, changed, linkProblem, layered = fal
     remote = undefined;
   }
 
-  // The bar's button: the desktop moves to its window, and gives the desk up here at once.
-  function moveOut() {
-    const d = device(computer);
-    if (!d || !openComputerWindow(d, { refused: () => remote?.note(t('windows.blocked'), 5000) })) return;
-    toast(t('tb.saidOwnWindow'));
-    drop();
-    refresh();
-    changed?.();
-  }
-
   // Why there is no picture, in its place. The link says the rest: connecting and the like stand in the bar.
   function problem() {
     const d = device(computer);
@@ -45,7 +34,7 @@ export function desktopPlace({ source, slot, changed, linkProblem, layered = fal
     if (trouble || !d) return trouble;
     if (noDesktop(d)) return { title: t('thumb.noDesktop') };
     if (elsewhere(computer)) return { title: t('windows.elsewhere'), actions: [
-      { label: t('windows.goTo'), primary: true, run: () => openComputerWindow(d) },
+      ...(canFocusWindow(computer) ? [{ label: t('windows.goTo'), primary: true, run: () => openComputerWindow(d) }] : []),
       { label: t('windows.moveBack'), run: () => closeComputerWindow(computer) }] };
     // Its own picture in itself: asked once.
     if (d.here && !remote && asked !== computer) return { title: t('here.confirmTitle'), text: t('here.confirmText'), actions: [{ label: t('here.confirmGo'), primary: true, run: () => { asked = computer; refresh(); } }] };
@@ -70,7 +59,6 @@ export function desktopPlace({ source, slot, changed, linkProblem, layered = fal
     const trouble = problem();
     if (!trouble && link && !remote) {
       remote = new RemoteDesktop({ link, area: slot, use: (id) => source.use(id), layered,
-        moveOut: canOpenWindows() && !layered ? moveOut : undefined,
         end,
         dropFiles: dropFiles && ((files) => dropFiles(computer, files)),
         notice: (next) => { said = next ?? undefined; refresh(); changed?.(); } });

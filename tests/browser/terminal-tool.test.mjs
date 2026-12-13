@@ -819,7 +819,7 @@ test('installed mobile apps open the tool and computers in one window', { timeou
   assert.deepEqual(page.errors, []);
 });
 
-test('desktop installed apps still open separate windows', { timeout: 30000 }, async (t) => {
+test('desktop installed apps open separate windows only in the landscape layout', { timeout: 30000 }, async (t) => {
   const { page, loadControllerWindows } = await launch(t);
   await page.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/143.0', platform: 'Win32' });
   await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `{
@@ -828,13 +828,20 @@ test('desktop installed apps still open separate windows', { timeout: 30000 }, a
     window.openedUrls = [];
     window.open = (url, name) => { openedUrls.push([new URL(url).search, name]); return { closed: false }; };
   }` });
-  await loadControllerWindows();
-  await activate(page, '.app-bar-settings');
-  await page.until(present('#setting-windows-label'), 'the installed desktop window setting');
+  await page.metrics(1280, 844, false);
+  await loadControllerWindows({ portrait: false });
+  const press = controlsOf(page);
+  await press('.app-bar-settings');
+  await page.until(present('.page #setting-windows-label'), 'the installed desktop window setting');
+  assert.equal(await page.eval("document.querySelector('#setting-windows-label-hint').innerText"), 'Landscape layout only.');
+  await press('[aria-labelledby=setting-windows-label]');
   await page.eval(`(async () => {
     const { state } = await import('/js/frames/app/state.js');
     const { openWindow } = await import('/js/frames/app/windows.js');
-    document.querySelector('#setting-windows-label').parentElement.querySelector('[role=switch]').click();
+    const { appLayout } = await import('/js/frames/app/layout.js');
+    appLayout.select('portrait');
+    if (openWindow(state.devices[0])) throw new Error('portrait opened a window');
+    appLayout.select('landscape');
     if (!openWindow(state.devices[0])) throw new Error('the window preference was ignored');
   })()`);
   assert.deepEqual(await page.eval('openedUrls'), [['?computer=first', 'deskway-computer:first']]);

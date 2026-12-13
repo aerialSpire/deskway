@@ -19,14 +19,14 @@ export class RemoteDesktop {
   // `notice({ kind, name })` says why there is no picture ('taken', 'ended', 'refused', 'typing') or null when there is one.
   // `layered`: shown in the workspace's layer, it never takes the whole screen by itself.
   // `dropFiles(dropped)`: files dropped on the picture.
-  constructor({ link, area, use, notice, moveOut, end, dropFiles, layered = false }) {
+  constructor({ link, area, use, notice, end, dropFiles, layered = false }) {
     Object.assign(this, { link, device: link.device, area, use, notice, layered, dropFiles, shown: false, closed: false });
     // The mouse buttons held down on the computer, as sent.
     this.buttonsDown = new Set();
     this.stack = h('div', { class: 'stack' });
     this.desktopStage = h('div', { class: 'desktop-surface' });
     this.stage = h('div', { class: 'stage', tabindex: '0', 'data-typing-target': true, 'aria-label': t('session.screen'), 'data-i18n-attr': 'aria-label=session.screen' }, this.desktopStage, this.stack);
-    this.toolbar = new DesktopBar({ screen: () => this.el, stage: this.stage, moveOut, end });
+    this.toolbar = new DesktopBar({ screen: () => this.el, stage: this.stage, end });
     this.osk = new OnscreenKeyboard({ stage: this.stage, stack: this.stack, root: () => this.el, deviceId: this.device.id,
       mac: () => this.device.os === 'macos', keyboard: () => this.keyboard, content: () => this.desktop, blocked: () => this.blocked,
       ready: () => this.ready, layout: () => this.layout(), note: (text) => this.note(text), transfers: () => undefined });
@@ -54,7 +54,9 @@ export class RemoteDesktop {
       event.preventDefault();
       event.returnValue = '';
     }, { signal });
+    this.toolbar.showStatus(link.status, this.device);
     this.unbind = [
+      link.on('status', status => this.toolbar.showStatus(status, this.device)),
       observeDevices((devices) => {
         this.device = devices.find(({ id }) => id === this.device.id) ?? this.device;
         this.clip.updateSharing();

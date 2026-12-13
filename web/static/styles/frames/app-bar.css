@@ -88,14 +88,17 @@ html[data-window="caption"] body { background: var(--frame); }
 }
 /* The spectrum of the pane dividers flows along the view's top edge, below the system buttons. Its light
    rises and ends before the strip the browser draws. Only transforms move, so it costs no repaint. */
-[data-window="caption"]:not([data-mac]) .app-bar > .shell-caption-line {
+[data-window="caption"]:not([data-mac]) .app-bar > .shell-caption-line,
+.desktop-title > .shell-caption-line {
   --caption-period: 420px;
   position: absolute; display: block; pointer-events: none; inset-inline-end: 0;
   inset-block: max(var(--caption-bottom), calc(var(--caption-size) - 2 * var(--s1))) 1px;
   width: min(100%, calc(var(--caption-end) + 300px));
   mask: linear-gradient(to right, transparent, color-mix(in srgb, var(--shell-black) 8%, transparent) 12%, color-mix(in srgb, var(--shell-black) 45%, transparent) 32%, var(--shell-black) 56%, var(--shell-black) 84%, color-mix(in srgb, var(--shell-black) 40%, transparent) 94%, transparent);
 }
-/* Only an installed window's title bar draws it (above); elsewhere it is not there to take a press. */
+.desktop-title > img { width: calc(var(--h-inline-icon) + var(--s1)); }
+.desktop-title > .tip-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.app-bar.desktop-title > .shell-caption-line { inset-block: auto 0; height: var(--s2); width: 100%; }
 .shell-caption-line { display: none; }
 .shell-caption-line > span { position: absolute; inset: 0; overflow: hidden; }
 .shell-caption-line > span::before {

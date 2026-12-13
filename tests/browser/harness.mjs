@@ -219,7 +219,7 @@ export async function launch(t, { webgl = false } = {}) {
     async load({ attach = false, lang = 'en', os = 'windows', touch = true, portrait } = {}) {
       // A real press arms the live desktop's beforeunload question. Retire the
       // previous fixture before navigating to the next case.
-      if (loadNumber) await page.eval('window.fixture?.launchSession?.hide()');
+      if (loadNumber) await page.eval("import('/js/frames/app/state.js').then(m => m.liveDesktop()?.hide())");
       // A new Preferences tab can leave this one hidden and xterm waiting to render.
       await page.send('Page.bringToFront');
       await page.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
@@ -549,15 +549,44 @@ export async function flushInputTimers(page, input) {
   finally { await page.eval('flushInput()'); }
 }
 
+// Give the fake peer the same input and sound capabilities in each desktop presentation.
+export async function desktopControls(page) {
+  await page.until("import('/js/frames/app/state.js').then(m => !!m.liveDesktop()?.live)", 'live remote desktop');
+  await page.eval(async () => {
+    const { CAPS } = await import('/js/core/proto.js');
+    const { liveDesktop } = await import('/js/frames/app/state.js');
+    const s = liveDesktop();
+    const { reportHealth } = await import('/connection-fakes.mjs');
+    reportHealth(s.connection.pc);
+    s.caps.add(CAPS.AUDIO);
+    s.caps.add(CAPS.INPUT);
+    s.connection.audioTransceiver = { currentDirection: 'recvonly' };
+    s.desktop.applyCaps(false);
+  });
+  await page.until("import('/js/frames/app/state.js').then(m => m.liveDesktop().link.status.rtt === 12)", 'live toolbar signal');
+}
+
 export async function checkToolbar(page, scope = '.session', part = '.toolbar') {
   await settle(page);
-  const result = await page.eval((scope, part) => {
+  if (part === '.toolbar') await page.until(`[...document.querySelectorAll(${lit(scope)})].some(root => {
+    const bar = root.querySelector('.toolbar');
+    return bar?.offsetWidth && Math.abs(bar.getBoundingClientRect().top - root.querySelector('.desktop-surface').getBoundingClientRect().top) <= .5;
+  })`, 'toolbar revealed');
+  const result = await page.eval(async (scope, part) => {
     const root = [...document.querySelectorAll(scope)].find(el => el.querySelector('.toolbar')?.offsetWidth);
+    const { liveDesktop } = await import('/js/frames/app/state.js');
+    const { desktop: { buttons, picture }, toolbar } = liveDesktop();
+    const expected = [buttons.touch, buttons.mouse, buttons.keyboard, buttons.clipboard, picture, buttons.sound, toolbar.full, toolbar.end];
+    const actual = [...root.querySelectorAll('.toolbar button.tool')];
+    const signal = root.querySelector('.toolbar .desktop-connection');
+    const at = signal.getBoundingClientRect(), quality = picture.getBoundingClientRect();
     const surface = root.querySelector('.desktop-surface').getBoundingClientRect();
     const el = root.querySelector(part);
     const box = el.getBoundingClientRect();
     return {
       visible: el.checkVisibility({ visibilityProperty: true }) && box.width > 0,
+      items: actual.length === expected.length && expected.every((button, i) => button === actual[i]),
+      balanced: signal.nextElementSibling === picture && at.height === quality.height && at.top === quality.top && at.right <= quality.left,
       count: root.querySelectorAll('.toolbar').length,
       inTitle: !!document.querySelector('.app-bar .toolbar, .workspace-portrait-bar .toolbar') ||
         [...el.querySelectorAll('button.tool')].some(button => [...document.querySelectorAll('.app-bar button')]
@@ -565,7 +594,7 @@ export async function checkToolbar(page, scope = '.session', part = '.toolbar') 
       dx: (box.left + box.right - surface.left - surface.right) / 2, dy: box.top - surface.top,
     };
   }, scope, part);
-  assert.ok(result.visible && !result.inTitle && result.count === 1 && Math.abs(result.dx) <= .5 && Math.abs(result.dy) <= .5,
+  assert.ok(result.items && result.balanced && result.visible && !result.inTitle && result.count === 1 && Math.abs(result.dx) <= .5 && Math.abs(result.dy) <= .5,
     scope + ' ' + part + ' ' + JSON.stringify(result));
 }
 

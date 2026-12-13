@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { capture, checkToast, checkToolbar, controlsOf, emulateTitleBar, enterDetailTool, insets, launch, visible } from './harness.mjs';
+import { capture, checkToast, checkToolbar, desktopControls, controlsOf, emulateTitleBar, enterDetailTool, insets, launch, visible } from './harness.mjs';
 
 // Rasterize the actual SVG at 8x so the stroke and viewBox both count towards the painted bounds.
 async function checkGlyphs(page) {
@@ -42,14 +42,7 @@ test('desktop actions and their feedback share the picture in pages and installe
     if (overlay) await insets(page, { right: 138, height: 40 });
     await page.eval("fixture.preparePanel({ view: 'desktop', name: 'Workstation', twoDisplays: false })");
     await enterDetailTool(page);
-    await page.until('fixture.launchSession?.live', 'live desktop');
-    await page.eval(async () => {
-      const { CAPS } = await import('/js/core/proto.js');
-      const s = fixture.launchSession;
-      s.caps.add(CAPS.AUDIO);
-      s.connection.audioTransceiver = { currentDirection: 'recvonly' };
-      s.desktop.sound.sync();
-    });
+    await desktopControls(page);
     await checkToolbar(page);
     await checkGlyphs(page);
     const press = controlsOf(page, phone);
@@ -57,7 +50,12 @@ test('desktop actions and their feedback share the picture in pages and installe
     await checkToast(page);
     if (phone && !overlay) assert.equal(await page.eval("document.querySelector('.toolbar').getBoundingClientRect().bottom"), 100);
     await capture(page, 'toolbar-' + mode);
-    if (phone) await press('.toolbar button[aria-label="Switch touch mode"]');
+    await press('.toolbar button[aria-label="Switch touch mode"]');
+    if (!phone) {
+      await press('.toolbar button[aria-label="Mouse"]');
+      await page.until(visible('.mousepad button[aria-label="Lock pointer"]'), 'pointer lock in mouse controls');
+      await press('.toolbar button[aria-label="Mouse"]');
+    }
     await press('.toolbar button[aria-label^="Sound"]');
     await checkGlyphs(page);
     if (!phone) {
@@ -72,10 +70,51 @@ test('desktop actions and their feedback share the picture in pages and installe
     if (!phone) await page.metrics(1280, 960, false, 1);
     await loadTerminalTool('en', { portrait: phone, computer: 'first' });
     if (overlay) await insets(page, { right: 138, height: 40 });
-    await page.until(visible('.toolbar'), 'computer window');
+    await desktopControls(page);
     await checkToolbar(page);
+    await page.until("!document.documentElement.hasAttribute('data-own-launch')", 'launch cover gone');
+    assert.deepEqual(await page.eval(() => {
+      const bar = document.querySelector('.app-bar');
+      return [document.title, bar.innerText, bar.children.length, !!bar.querySelector('img'),
+        !!bar.querySelector('.shell-caption-line .line')?.offsetWidth, !!document.querySelector('.tool-switch, .app-bar-end, #group-sidebar, .workspace-portrait-bar'),
+        document.querySelectorAll('#app > .desktop-window .view-card > .session').length];
+    }), ['Remote desktop - Workstation', 'Remote desktop - Workstation', 3, true, true, false, 1]);
     await capture(page, 'own-' + mode);
+    await press('.toolbar .lat');
+    await page.until(visible('#connection-details'), 'child signal opens details');
     await clear();
   }
   assert.deepEqual(page.errors, []);
+});
+
+// Keep the browser's real WindowProxy. A channel announcement alone cannot provide one.
+for (const overlay of [false, true]) test('a desktop opened from this ' + (overlay ? 'installed frame' : 'page') + ' can be focused', async t => {
+  const { page, loadControllerWindows } = await launch(t);
+  await emulateTitleBar(page, { overlay });
+  await page.metrics(1280, 850, false, 1);
+  await loadControllerWindows({ portrait: false });
+  if (overlay) await insets(page, { right: 138, height: 40 });
+  const press = controlsOf(page);
+  await page.eval(() => {
+    localStorage.setItem('deskway.windows', '1');
+    const open = window.open;
+    window.open = (...args) => window.child = open(...args);
+  });
+  await press('.card .card-open');
+  await press('[data-page=detail] :is(button.preview, .display-tile)');
+  await page.until("!!window.child?.document.querySelector('.desktop-window .toolbar')", 'real desktop window');
+  await page.send('Page.bringToFront');
+  await page.until(visible('.empty[data-over] button'), 'main window placeholder');
+  await capture(page, 'elsewhere-' + (overlay ? 'caption' : 'page'));
+  await page.eval(() => {
+    const focus = child.focus.bind(child);
+    window.focusCount = 0;
+    child.focus = () => { focusCount++; focus(); };
+  });
+  await press('.empty[data-over] button');
+  await page.until('focusCount > 0 && child.document.hasFocus()', 'the child receives focus');
+  await page.send('Page.bringToFront');
+  await page.send('Page.reload');
+  await page.until("!window.child && document.querySelector('.empty[data-over] button')?.offsetWidth", 'presence after reloading the opener');
+  assert.deepEqual(await page.eval("[...document.querySelectorAll('.empty[data-over] button')].map(b => b.innerText)"), ['Move it back']);
 });

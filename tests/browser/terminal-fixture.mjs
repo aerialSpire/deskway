@@ -10,6 +10,7 @@ import { FileManager } from '/js/session/file-manager.js';
 import { FileTransfers } from '/js/session/file-transfers.js';
 import { fileTransferView } from '/js/ui/transfer-list.js';
 import { FilesView } from '/js/tools/files/files-view.js';
+import { Pointer } from '/js/tools/desktop/pointer.js';
 import { MousePad } from '/js/tools/desktop/mouse-pad.js';
 import { Transfers } from '/js/ui/input/transfer.js';
 import { Video } from '/js/tools/desktop/video.js';
@@ -490,7 +491,8 @@ window.fixture = {
     stage.prepend(s.desktopStage);
     s.desktop = Object.assign(Object.create(Desktop.prototype), { s });
     s.mousePad = new MousePad(s);
-    s.pointer = { draw() {}, click() {} };
+    s.pointer = new Pointer(s);
+    s.pointer.syncCaps();
     s.touch = { reset() {} };
     s.video.el.requestVideoFrameCallback = (callback) => { this.presentDesktopFrame = callback; };
     s.caps.add(CAPS.DESK);

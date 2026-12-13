@@ -38,8 +38,8 @@ being verified, so it can try them as soon as that answer is applied.
   still be controlled if macOS provides a display to capture. See the [Windows](install-host-windows.md)
   and [macOS](install-host-macos.md) guides.
 - **Settings** (the gear in the bar at the top, or the account menu) is a page like the others: **General**
-  (language, appearance, layout), **Desktop** (picture, sound, full screen on taking control, each computer in its
-  own window), the terminal's shell, text and sidebar, and the shortcuts. Back returns to where you opened it.
+  (language, appearance, layout), **Desktop** (picture, sound, full screen on taking control, separate desktop windows
+  in landscape), the terminal's shell, text and sidebar, and the shortcuts. Back returns to where you opened it.
 - In **Settings**, under **Picture**, **Sharper** keeps text crisp and **Smoother** runs at up
   to 24 fps. The picture icon in the desktop's bar switches between the same modes.
 - Open **Appearance** beside the language button to choose **Follow system**, **Light**, or
@@ -62,7 +62,7 @@ icon. The four icons beside the Deskway mark open **Terminal**, **Desktop**, **F
 the same place on every page, and the mark returns to **My computers**. In portrait, one button opens the four.
 
 The sidebar lists every computer in the order of **My computers**, each with one state: its latency,
-**Connecting**, **Not connected**, when it was last online, or what it needs (**Locked**, **Sign in again**,
+**Connecting**, **Online**, when it was last online, or what it needs (**Locked**, **Sign in again**,
 **Update needed**, **Retry**). Under a computer the tool lists what it has there: terminals and their groups,
 displays, places and drives, or programs and AI clients. **All computers** shows them together. A chosen
 computer stays chosen when you change tools. Point at a row, or tap ⋯ on a touch screen, for its actions: open
@@ -70,13 +70,12 @@ it with another tool, **Keep connected**, details, rename. Press **Command+P** o
 or **Ctrl+Shift+P** on Windows and Linux to find a computer, terminal or recent folder. Fold the sidebar to
 icons with the button at its foot; it starts open in every tool, and Desktop starts with all computers.
 
-- **Desktop** shows the screens of all computers, or one computer's picture with its displays as tabs. Picture,
-  keyboard, clipboard, sound and full screen are icons whose names appear on hover; those without room move
-  into ⋯. In portrait, the pointer mode, clipboard, keyboard and the other actions sit in a strip above the picture; in full
-  screen that strip slides away and comes back from the tab at the top. Deskway asks
-  before showing the computer you're using. **Open in its own window** moves a desktop to a window of its own;
-  its place in the workspace offers **Go to it** and **Move it back**. With **Open each computer in its own window**
-  turned on, a desktop always opens in its window. If the browser blocks the window, the desktop stays put.
+- **Desktop** shows the screens of all computers, or one computer's picture with its displays as tabs.
+  The toolbar scrolls sideways. Press the signal beside picture quality for live connection details. Open **Mouse**
+  to lock the pointer. In full screen, use the tab at the top to bring the toolbar back. Deskway asks before
+  showing the computer you're using. In landscape you can open each desktop in its own window. The workspace
+  offers **Move it back** and, when it can focus the window, **Go to it**. If the browser blocks the window,
+  the desktop stays in the workspace.
 - **Files** lists the drives of all computers with their kind, file system and free space, or one computer's
   folders. A network drive that does not answer at once is left out. Press a column
   heading to sort, drag its edge to resize, and choose columns from ⋯. Drop files or folders on a place in the

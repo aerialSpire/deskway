@@ -19,7 +19,7 @@ const states = [
 
 for (const place of ['Home', 'detail', 'terminal', 'desktop', 'files', 'ai']) {
   const home = place === 'Home' || place === 'detail';
-  test('mounted computer states in ' + place, { timeout: 180000 }, t => workspaceModes(t, async ({ page, phone, mode, press }) => {
+  test('mounted computer states in ' + place, { timeout: 180000 }, t => workspaceModes(t, async ({ page, phone, mode, press, lang }) => {
     const selector = {
       Home: '[data-page=list] .card .computer-status', detail: '[data-page=detail] .computer-status',
       terminal: phone ? '.terminal-portrait-computer > .computer-row small' : '.side-row[data-computer=first] .side-state',
@@ -42,6 +42,13 @@ for (const place of ['Home', 'detail', 'terminal', 'desktop', 'files', 'ai']) {
       link.setStatus(workspaceStatus({ device: { online: true }, running: true, connection: 'active', access: { reason: 'locked' } })))`);
     await settle(page);
     await capture(page, 'lock-' + place + '-' + mode);
+    if (home) {
+      await page.eval("link.setStatus({ state: 'idle' })");
+      const idle = { en: 'Online', 'zh-Hans': '在线', 'zh-Hant': '在線' }[lang];
+      const text = await page.eval(selector => document.querySelector(selector).innerText, selector);
+      assert.equal(text.split(idle).length, 2, mode + ' ' + text);
+      if (place === 'Home') await capture(page, 'online-' + mode);
+    }
     if (!home) await press(phone ? '.workspace-heading .computer-filter' : '#group-sidebar .computer-filter');
     const check = compact => page.eval(`(async () => {
       const { t, agoText } = await import('/js/core/i18n.js');

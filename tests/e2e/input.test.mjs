@@ -111,6 +111,8 @@ export const area = {
       ignored && await a.v(`s.info().pointer.x === 0.25 && s.info().pointer.y === 0.75`));
 
     // ---- Pointer Lock ----
+    if (!await a.v('!!s.el.mousePad')) await click(a, await centre(a, '.toolbar .seg:nth-child(2)'));
+    await a.until('s.el.lockBtn.isConnected', 'mouse controls');
     h.check('the computer takes relative moves: "Lock pointer" is offered', await a.v(`!s.el.lockBtn.hidden`));
     await click(a, await a.v(`(() => { const r = s.el.lockBtn.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`));
     await a.until(`s.info().locked`, 'pointer locked', 3000).catch(() => {});

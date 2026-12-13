@@ -340,7 +340,7 @@ test('computer groups and tool action rows share their geometry', { timeout: 600
           const icon = [...el.querySelectorAll('svg')].find(svg => rect(svg).width);
           const breadcrumb = el.closest('.files-path');
           const anchor = breadcrumb && line.parentElement.hasAttribute('data-narrow') ? breadcrumb : reference;
-          const role = el.matches('.title-back') ? 'back' : el.closest('.connection-slot') ? 'connection'
+          const role = el.matches('.title-back') ? 'back' : el.closest('.connection-slot, .desktop-connection') ? 'connection'
             : breadcrumb ? 'path' : icon && !el.innerText.trim() ? 'icon' : 'text';
           return [role, mid(el) - mid(anchor), box.height, box.width, icon && rect(icon).width, icon && rect(icon).height];
         });

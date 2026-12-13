@@ -2,8 +2,7 @@
 // draws a bar of its own (docs/design.md, The frame).
 //
 // Start: the mark with the word (one unit, home from anywhere) and the four tools: buttons in landscape, one capsule
-// menu in portrait. Middle, in landscape only: what the business in view places there (the terminals' tabs or
-// the desktop's view shortcuts), which shrinks and scrolls, never pushing the rest. End, in every layout alike: the
+// menu in portrait. Middle, in landscape only: what the business in view places there (the terminals' tabs), which shrinks and scrolls, never pushing the rest. End, in every layout alike: the
 // language, the appearance and the settings, then the account menu, which always holds all of them as well as Scan to
 // open and the layout switch, so nothing moves into it or out of it as space runs out: CSS width tiers keep the direct
 // actions ahead of optional wording.
@@ -18,6 +17,8 @@ import { toolMenu } from '../workspace/tool-menu.js';
 import { TOOLS } from '../../models/place.js';
 import { toolIcon, toolName } from '../workspace/tools.js';
 import { appearanceItems, barChoice, languageItems, accountMenu } from './account-menu.js';
+import { ownComputer, ownDesktop } from './windows.js';
+import { state } from './state.js';
 import { browserAppearance } from '../../core/appearance.js';
 
 let bar;
@@ -25,6 +26,17 @@ let bar;
 // `actions`: { home(), select(tool), scan(), layout: { face(), flip }, settings() } — what the bar's controls do.
 export function appBar(actions) {
   if (bar) return bar;
+  if (ownDesktop) {
+    const title = h('span', { class: 'tip-text' });
+    const el = h('header', { class: 'app-bar desktop-title' }, appMark(), title, captionLine());
+    function relabel() {
+      const name = state.devices.find(d => d.id === ownComputer)?.name;
+      const text = name ? t('windows.desktopTitle', { name }) : t('terminal.desktop');
+      if (title.textContent !== text) title.textContent = document.title = text;
+    }
+    relabel();
+    return bar = { el, relabel, update: relabel };
+  }
   const word = h('span', { class: 'app-bar-word' }, 'Deskway');
   const brand = h('button', { class: 'app-bar-brand', type: 'button', onclick: () => actions.home() },
     appMark(), word);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { launch } from './harness.mjs';
+import { capture, controlsOf, launch } from './harness.mjs';
 import { lit, q, words } from '../e2e/harness.mjs';
 import { PROTOCOL_VERSION } from '../../web/static/js/core/proto.js';
 
@@ -75,7 +75,8 @@ test('a failed file is tried three times and Retry resumes the download', { skip
   assert.equal((await state()).paths.filter((path) => path === '/v/' + version + '/js/main.js').length, 3);
   assert.deepEqual(await page.eval(`[document.documentElement.dataset.theme, innerWidth > innerHeight,
     document.querySelector('#client-progress button:not([hidden])')?.textContent]`), ['light', true, words('common.retry')]);
-  await page.eval("document.querySelector('#client-progress button').click()");
+  await capture(page, 'download-failed');
+  await controlsOf(page)('#client-progress button');
   await page.until(signIn, 'Retry opens sign-in');
   assert.equal((await state()).paths.filter((path) => path === '/v/' + version + '/js/main.js').length, 4);
 });
@@ -89,8 +90,50 @@ test('Retry is available when the loader itself fails', { skip: !origin }, async
     'the loader reports a failure');
   assert.equal((await state()).paths.filter((path) => path === '/v/' + version + '/js/client.js').length, 3);
   assert.equal(await page.eval("document.querySelector('#client-progress button:not([hidden])').textContent"), words('common.retry'));
-  await page.eval("document.querySelector('#client-progress button').click()");
+  await controlsOf(page)('#client-progress button');
   await page.until(signIn, 'Retry opens sign-in');
+});
+
+for (const file of ['client-build.json', 'js/main.js']) {
+  test('a server upgrade during ' + file + ' starts the new build without Retry', { skip: !origin }, async t => {
+    const { page } = await launch(t);
+    const next = await setBuild(1);
+    const old = await setBuild(0);
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+      const request = window.fetch;
+      window.fetch = async (url, options) => {
+        if (url === ${lit('/v/' + old.version + '/' + file)}) {
+          await request('/fixture/state?build=1', { method: 'POST' });
+        }
+        return request(url, options);
+      };
+      new MutationObserver(() => {
+        if (document.querySelector('#client-progress[open] button:not([hidden])')) sessionStorage.failure = 'shown';
+      }).observe(document, { subtree: true, attributes: true });
+    }` });
+    await page.send('Page.navigate', { url: origin });
+    await page.until(`${signIn} && ${build(next.version)}`, 'new version started');
+    assert.equal(await page.eval('!!sessionStorage.failure'), false);
+  });
+}
+
+for (const lang of ['en', 'zh-Hans', 'zh-Hant']) test('startup errors are distinct and Retry discovers a newer build in ' + lang, { skip: !origin }, async t => {
+  const source = lang === 'en' ? "export const firstScreen = Promise.reject(Error('startup'))" : "throw Error('import')";
+  const { page } = await launch(t);
+  const old = await setBuild(0);
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+    localStorage.setItem('deskway.lang', ${lit(lang)});
+    const request = window.fetch;
+    window.fetch = (url, options) => url === ${lit('/v/' + old.version + '/js/main.js')}
+      ? Promise.resolve(new Response(${lit(source)}, { headers: { 'Content-Type': 'text/javascript' } }))
+      : request(url, options);
+  }` });
+  await page.send('Page.navigate', { url: origin });
+  await page.until(`document.querySelector('#client-progress[open] #client-progress-title')?.textContent === ${lit(words('boot.startFailed', {}, { lang }))}`, 'startup failure');
+  await capture(page, 'startup-failed-' + lang);
+  const next = await setBuild(1);
+  await controlsOf(page)('#client-progress button');
+  await page.until(`${signIn} && ${build(next.version)}`, 'Retry starts the latest version');
 });
 
 test('a build from signaling is staged, reload keeps the page, and a newer protocol updates by itself', { skip: !origin }, async (t) => {

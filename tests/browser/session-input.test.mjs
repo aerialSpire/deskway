@@ -107,7 +107,7 @@ test('Remote terminal keyboard and gestures', { timeout: 90000 }, async (t) => {
           inset: row ? p.bottom - m.bottom : p.right - m.right,
           center: row ? m.left + m.right - p.left - p.right : m.top + m.bottom - p.top - p.bottom,
           rows: !!keyboard.querySelector('.kb-row').offsetParent,
-          hit: [...mouse.children].every((control) => {
+          hit: [...mouse.children].filter(control => !control.hidden).every((control) => {
             const { left, right, top, bottom, width, height } = control.getBoundingClientRect();
             return width > 0 && height > 0 && left >= p.left && right <= p.right && top >= p.top && bottom <= p.bottom
               && control.contains(document.elementFromPoint(left + width / 2, top + height / 2));

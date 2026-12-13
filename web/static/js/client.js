@@ -32,14 +32,23 @@ function describeProgress(title, percent = 0, retry) {
   if (retry) button.focus();
 }
 
-async function retryFetch(url, keep, options) {
+class MissingBuild extends Error {}
+export class DownloadError extends Error {}
+
+function showFailure(error) {
+  describeProgress(error instanceof DownloadError ? 'boot.downloadFailed' : 'boot.startFailed', 0, () => retryClient());
+}
+
+export async function retryFetch(url, keep, options) {
   for (let attempt = 0; ; attempt++) {
     try {
       const response = await fetch(url, { ...options, ...(attempt && { cache: 'reload' }) });
+      if (response.status === 404 && url.startsWith('/v/')) throw new MissingBuild(url);
       if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
       return await keep(response);
     } catch (error) {
-      if (attempt === 2) throw error;
+      if (error instanceof MissingBuild) throw error;
+      if (attempt === 2) throw new DownloadError(error.message, { cause: error });
     }
   }
 }
@@ -80,7 +89,7 @@ async function fill(build, files, progress) {
     done += size;
     report();
   }));
-  const failed = results.find(({ status }) => status === 'rejected');
+  const failed = results.find(({ reason }) => reason instanceof MissingBuild) ?? results.find(({ status }) => status === 'rejected');
   if (failed) throw failed.reason;
 }
 
@@ -125,16 +134,66 @@ function addPageLinks() {
   return Promise.all(styles);
 }
 
+async function latestGraph() {
+  return retryFetch('/' + graphName, response => response.json(), { cache: 'no-store' });
+}
+
+async function cacheBuild(graph) {
+  const cache = await clientCache(graph.version);
+  await cache.put(assetPath(graph.version, graphName), Response.json(graph));
+  return buildFrom(cache, graph);
+}
+
+// Only advance on a version change. A missing file in the advertised build is a real error.
+export async function downloadCurrent(missing, download) {
+  for (;;) {
+    const graph = await latestGraph();
+    if (graph.version === missing) throw new DownloadError('Missing client file');
+    try { return await download(graph); }
+    catch (error) {
+      if (!(error instanceof MissingBuild)) throw error;
+      missing = graph.version;
+    }
+  }
+}
+
+// Reload alone can return the worker's old index. Activate a complete replacement first.
+let recovery;
+export function retryClient(missing) {
+  if (!version) return location.reload();
+  return recovery ??= (async () => {
+    const progress = percent => describeProgress('boot.gettingReady', percent);
+    progress(0);
+    try {
+      const build = await downloadCurrent(missing, async graph => {
+        const next = await cacheBuild(graph);
+        await complete(next, progress);
+        return next;
+      });
+      await installUpdate(build);
+    } catch (error) {
+      recovery = undefined;
+      showFailure(error);
+    }
+  })();
+}
+
 async function startClient() {
   refreshColor ??= preparePage();
   worker ??= registerWorker();
   const progress = (percent) => describeProgress('boot.gettingReady', percent);
   try {
-    current ??= await openCurrent();
+    current = await openCurrent();
     if (!await isComplete(current.cache)) {
       const { first, texts } = current.graph;
       await locked(current, () => fill(current, { ...first, ...texts.en, ...texts[pickLanguage()] }, progress));
     }
+  } catch (error) {
+    if (error instanceof MissingBuild) return retryClient(version);
+    showFailure(error);
+    return;
+  }
+  try {
     await pin();
     await addPageLinks();
     refreshColor();
@@ -144,7 +203,7 @@ async function startClient() {
     finishClient().catch(() => {});
     checkClientUpdate();
   } catch {
-    describeProgress('boot.downloadFailed', 0, startClient);
+    describeProgress('boot.startFailed', 0, () => retryClient());
   }
 }
 
@@ -154,9 +213,13 @@ export function finishClient() {
     if (!await activeClient()) await activateClient(current.cache);
     await pin();
     updateUI?.downloadFailed(false);
-  }).catch((error) => {
+  }).catch(async (error) => {
     secondary = undefined;
-    updateUI?.downloadFailed(true);
+    if (error instanceof MissingBuild) {
+      await retryClient(version);
+      return false;
+    }
+    updateUI?.downloadFailed(true, () => retryClient());
     throw error;
   });
 }
@@ -166,7 +229,7 @@ export function showClientUpdates(ui) { updateUI = ui; }
 async function installUpdate(build) {
   await pin();
   await activateClient(build.cache);
-  updateUI.beforeReload();
+  updateUI?.beforeReload();
   location.reload();
 }
 
@@ -183,16 +246,16 @@ async function presentUpdate(job) {
     describeProgress('boot.updating', job.percent);
     try {
       await job.download;
-      await installUpdate(job.build);
-    } catch {
+      if (job === update) await installUpdate(job.build);
+    } catch (error) {
       updating = false;
-      describeProgress('boot.downloadFailed', 0, () => queueUpdate(job.build, true));
+      showFailure(error);
     }
   } else if (job.ready) {
     updateUI.ready(job.open);
     setTimeout(() => presentUpdate(job), 300);
   } else if (job.failed) {
-    updateUI.downloadFailed(true, () => queueUpdate(job.build, false));
+    updateUI.downloadFailed(true, () => retryClient());
   }
 }
 
@@ -201,11 +264,17 @@ function queueUpdate(build, forced) {
   updateUI.downloadFailed(false);
   const job = update = { build, forced, ready: false, failed: false, percent: 0 };
   job.open = () => {
-    if (updateUI.canUpdate()) installUpdate(build).catch(() => updateUI.downloadFailed(true, job.open));
+    if (updateUI.canUpdate()) installUpdate(build).catch(() => updateUI.downloadFailed(true, () => retryClient()));
   };
   job.download = complete(build, (percent) => {
     job.percent = percent;
     if (job === update && job.forced && updating) describeProgress('boot.updating', percent);
+  }).catch(error => {
+    if (error instanceof MissingBuild && job === update) {
+      update = undefined;
+      return retryClient(build.graph.version);
+    }
+    throw error;
   });
   job.download.then(() => { job.ready = true; presentUpdate(job); }, () => { job.failed = true; presentUpdate(job); });
   if (forced) presentUpdate(job);
@@ -218,17 +287,11 @@ export function checkClientUpdate(hint) {
     return;
   }
   checked = (async () => {
-    const response = await fetch('/' + graphName, { cache: 'no-cache' });
-    if (!response.ok) return;
-    const graph = await response.json();
+    const graph = await latestGraph();
     if (graph.version === version || hint?.build && graph.version !== hint.build) return;
     const forced = graph.protocol > current.graph.protocol;
     if (update?.build.graph.version === graph.version && !update.failed) return;
-    const cache = await clientCache(graph.version);
-    await cache.put(assetPath(graph.version, graphName), new Response(JSON.stringify(graph), {
-      headers: { 'Content-Type': 'application/json' },
-    }));
-    queueUpdate(buildFrom(cache, graph), forced);
+    queueUpdate(await cacheBuild(graph), forced);
   })().catch(() => {}).finally(() => { checked = null; });
 }
 
