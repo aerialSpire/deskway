@@ -40,7 +40,7 @@ export function terminalLinks({ root, source, showDesktop, note }) {
   function choices(url, row) {
     const here = { label: t('terminal.openHere'), run: () => window.open(url.href, '_blank', 'noopener,noreferrer') };
     const link = row && source.link(row.computer);
-    if (!link?.channel?.caps?.has(CAPS.DESK) || row.wire === undefined) return [here];
+    if (link?.device.here || !link?.channel?.caps?.has(CAPS.DESK) || row.wire === undefined) return [here];
     const there = { label: t('terminal.openOnComputer', { name: link.device.name }), run: () => openThere(link, row.wire, url) };
     return linkPlace(url) === 'computer' ? [there, here] : [here, there];
   }

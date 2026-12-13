@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { click, keyboardOf } from '../browser-input.mjs';
+import { click, keyboardOf, touch } from '../browser-input.mjs';
 import { centre, hover, LANGS, lit, tap, WEB_TEXTS } from '../e2e/harness.mjs';
 import { launch, overlay, capture, settle, clickSteady, activate, pressSidebar, sidebarComputer, visible, emulateTitleBar, insets, fromAccountMenu } from './harness.mjs';
 
@@ -951,6 +951,63 @@ test('the layer moves, resizes, fills, keeps its size and closes, and Go to take
   assert.deepEqual(page.errors, []);
 });
 
+for (const phone of [false, true]) test('pressing a terminal URL here and elsewhere in ' + (phone ? 'portrait' : 'landscape'), async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(phone ? 390 : 1280, 844, phone, 1);
+  await loadTerminalTool('en', { portrait: phone });
+  if (phone) await clickSteady(page, "document.querySelector('.terminal-portrait-row .list-row')", tap);
+  await page.until("controllerShell.attached.length && !!document.querySelector('.pane.focused .xterm-screen')", 'attached terminal');
+  const url = 'http://localhost:3000/';
+  await page.eval(`import('/js/session/computers.js').then(({ pageComputers }) => {
+    window.hostLink = pageComputers.link('first');
+    window.opened = [];
+    window.open = url => opened.push(url);
+    const send = hostLink.channel.send.bind(hostLink.channel);
+    hostLink.channel.send = message => {
+      if (message.t !== 'open-terminal-url') return send(message);
+      window.requested = message.url;
+      queueMicrotask(() => hostLink.emit('workspace', { event: 'open-terminal-url-result', value: { seq: message.seq, ok: true } }));
+      return true;
+    };
+    controllerShell.output('first', '\\x1b[2J\\x1b[H${url}\\r\\n');
+  })`);
+  const menu = phone ? '.terminal-url-menu' : '.point-menu:popover-open';
+  for (const here of [true, false]) {
+    await page.eval('hostLink.device.here = ' + here);
+    await settle(page);
+    const [x, y] = await page.eval(`(() => {
+      const r = document.querySelector('.pane.focused .xterm-screen').getBoundingClientRect();
+      return [r.left + 30, r.top + 9];
+    })()`);
+    const hoverLink = () => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    if (phone) await touch(page, 'touchStart', [[x, y]]);
+    else {
+      await hoverLink();
+      await page.until(visible('.pane.focused .xterm-cursor-pointer'), 'hovered URL', 2500);
+      await click(page, [x, y], 'right');
+    }
+    await page.until(visible(menu), 'URL choices', 3000);
+    if (phone) await touch(page, 'touchEnd', []);
+    const labels = await page.eval(`[...document.querySelectorAll('${menu} .menu-item-label')].map(el => el.textContent)`);
+    assert.deepEqual(labels, [...(here ? [] : ['Open in the browser on Workstation']), 'Open on this device', 'Copy link']);
+    await capture(page, 'link-' + phone + '-' + here);
+    const keyboard = keyboardOf(page);
+    for (const down of [true, false]) await keyboard.press('Escape', down);
+    await page.until('!(' + visible(menu) + ')', 'closed choices', 3000);
+    if (!phone) await hoverLink();
+    await (phone ? tap : click)(page, [x, y]);
+    const desktop = '.workspace-layer[data-kind=desktop]:not([hidden]) .session';
+    if (here) {
+      await page.until('opened.length || window.requested', 'local press', 3000);
+      assert.deepEqual(await page.eval(`[opened, !!window.requested, ${visible(desktop)}]`), [[url], false, false]);
+    } else {
+      await page.until(visible(desktop), 'remote desktop', 4000);
+      assert.deepEqual(await page.eval('[opened, requested]'), [[url], url]);
+    }
+    await capture(page, 'opened-link-' + phone + '-' + here);
+  }
+});
+
 test('a terminal link opens where it belongs, or asks; on the computer its desktop follows', { timeout: 60000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
@@ -968,7 +1025,7 @@ test('a terminal link opens where it belongs, or asks; on the computer its deskt
     const links = terminalLinks({ root: document.body, source: { link: () => link }, showDesktop: (id) => shown.push(id), note: () => {} });
     const row = { computer: 'pc', wire: 7 };
     links.open(new URL('http://localhost:3000/'), { row });
-    await new Promise((resolve) => setTimeout(resolve));
+    await Promise.resolve();
     links.open(new URL('https://example.com/docs'), { row });
     links.open(new URL('https://example.com/docs'), { row, ask: true, at: { x: 200, y: 200 } });
     const items = [...document.querySelectorAll('.menu:not([hidden]) .menu-item')].map((item) => item.querySelector('.menu-item-label').textContent);
