@@ -55,18 +55,30 @@ test('Files keeps toolbar positions and a working signal through manager changes
     const bar = await openFolder(page, layer, phone, true) + ' .files-bar';
     const positions = async disabled => {
       await settle(page);
-      const controls = await page.eval(`['Search','Upload','Refresh','File list zoom'].map(label => {
+      const controls = await page.eval(`['Back','Search','Upload','Refresh','File list zoom'].map(label => {
         const button = document.querySelector('${bar} [aria-label="' + label + '"]');
         const { x, y, width, height } = button.getBoundingClientRect();
         return [button.disabled, x, y, width, height];
       })`);
-      assert.deepEqual(controls.map(c => c[0]), [disabled, disabled, disabled, false]);
+      assert.deepEqual(controls.map(c => c[0]), [disabled || !layer, disabled, disabled, disabled, false]);
       assert.ok(controls.every(c => c[3] > 0));
       return controls.map(c => c.slice(1));
     };
     const initial = await positions(true);
     await page.eval('controllerShell.resumeManager()');
     await page.until(visible(bar + ' [aria-label=Search]:enabled'), 'folder ready');
+    assert.ok(await page.eval(`(() => {
+      const line = document.querySelector('${bar}');
+      const path = line.querySelector('.files-path');
+      const back = line.querySelector('.files-back');
+      const search = line.querySelector('[aria-label=Search]');
+      const box = el => el.getBoundingClientRect();
+      return line.firstElementChild === path && !path.querySelector('[aria-label=Back]') &&
+        path.nextElementSibling === back && back.nextElementSibling === search &&
+        back.matches('button.tool') && box(back).right <= box(search).left &&
+        ['width', 'height', 'top'].every(key => box(back)[key] === box(search)[key] &&
+          box(back.querySelector('svg'))[key] === box(search.querySelector('svg'))[key]);
+    })()`), 'Back starts the action row and matches Search');
     const list = bar.replace('.files-bar', '.files-list');
     const mark = () => page.eval(`document.querySelector('${list} .files-icon.folder').getBoundingClientRect().height`);
     const original = await mark();
@@ -93,6 +105,11 @@ test('Files keeps toolbar positions and a working signal through manager changes
     })()`), 'row actions within viewport');
     await capture(page, 'actions-' + (layer ? 'layer' : 'card') + '-' + (phone ? 'phone' : 'wide'));
     await press(`${list} .files-row .dropdown button`);
+    if (layer) {
+      // The terminal opened the layer one folder beyond its initial location.
+      await press(bar + ' .files-back');
+      await page.until(visible(bar + ' .files-back:disabled') + ' && ' + visible(bar + ' [aria-label=Search]:enabled'), 'history exhausted');
+    }
     if (phone) {
       const signal = (layer ? '.layer-bar' : '.workspace-heading') + ' .connection-status';
       await page.eval(`import('/js/session/computers.js').then(({ pageComputers }) => {

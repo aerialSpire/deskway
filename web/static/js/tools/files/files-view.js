@@ -106,7 +106,7 @@ export class FilesView {
         zoom.textContent = size + '%';
         this.list.style.setProperty('--file-scale', size / 100);
       }, { checked: size === scale })));
-    this.bar = h('div', { class: 'files-bar' }, this.back, this.breadcrumbs, this.refresh, sizes.el, this.menu.el);
+    this.bar = h('div', { class: 'files-bar' }, this.breadcrumbs, this.back, this.refresh, sizes.el, this.menu.el);
     this.el = h('section', { class: 'files-surface', hidden: true },
       this.bar, this.picker, this.selection, this.notice, this.list);
     this.columns = tableColumns({ key: 'deskway.files.columns', table: this.list, columns: this.columnsOf(device), sort: () => this.sort,
