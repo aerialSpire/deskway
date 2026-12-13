@@ -281,6 +281,7 @@
   "aiclient.more": "Show all",
   "aiclient.less": "Show less",
   "aiclient.copyFailed": "This browser blocked copying. Show the full prompt and copy it by hand.",
+  "aiclient.windowFailed": "Couldn’t open AI sign-in. Copy the prompt again to retry.",
   "aiclient.noFiles": "The server has no AI client programs yet.",
   "aiclient.noFilesLocal": "Ask the server administrator to check that the client files are installed and readable.",
   "aiclient.s2": "Enter the approval code",

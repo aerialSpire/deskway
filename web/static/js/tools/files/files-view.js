@@ -199,8 +199,12 @@ export class FilesView {
     this.footer = h('footer', { class: 'files-foot', hidden: true });
     this.searchInput = h('input', { class: 'input', type: 'search' });
     this.searchInput.addEventListener('input', () => this.searchInputChanged());
-    this.searchBar = h('div', { class: 'files-search', hidden: true }, this.searchInput,
-      fileButton('', () => this.open(this.path)));
+    const close = fileButton('', async () => {
+      await this.open(this.path);
+      this.searchButton.focus({ preventScroll: true });
+    });
+    close.setAttribute('data-keyboard-focus', '');
+    this.searchBar = h('div', { class: 'files-search', hidden: true }, this.searchInput, close);
     this.searchButton = toolButton({ icon: ICONS.search, label: 'files.search', onclick: () => {
       this.searchBar.hidden = false;
       this.searchPlaceholder();

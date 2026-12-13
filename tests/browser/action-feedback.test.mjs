@@ -1,8 +1,46 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { click, keyboardOf, touchDrag } from '../browser-input.mjs';
-import { centre, tap } from '../e2e/harness.mjs';
-import { controlsOf, capture, settle, clickSteady, emulateTitleBar, insets, launch } from './harness.mjs';
+import { centre, LANGS, lit, tap, WEB_TEXTS } from '../e2e/harness.mjs';
+import { workspaceModes, controlsOf, capture, settle, clickSteady, emulateTitleBar, insets, launch } from './harness.mjs';
+
+test('AI sign-in depends on the server answer after copying', { timeout: 180000 }, t =>
+  workspaceModes(t, async ({ page, press, lang, mode }) => {
+    await page.eval(`(async () => {
+      const { registerPage, setView } = await import('/js/frames/app/state.js');
+      const { renderAiClient, closeAiClient } = await import('/js/pages/ai-client.js');
+      registerPage('aiclient', renderAiClient, closeAiClient);
+      const original = window.fetch;
+      window.fetch = async (path, options) => {
+        if (path === '/api/ai/clients') return Response.json([{ os: 'windows', arch: 'x64', file: 'demo', sha256: '123' }]);
+        if (path !== '/api/ai/window') return original(path, options);
+        if (options.method === 'GET') return Response.json({ until: 0 });
+        if (answer === 'network') throw new TypeError('offline');
+        if (answer === 'refused') return new Response(null, { status: 503 });
+        return Response.json({ until: Math.floor(Date.now() / 1000) + (answer === 'open' ? 600 : -1) });
+      };
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {} } });
+      setView('aiclient');
+    })()`);
+    const copy = '[data-ai-mode=local] .primary:enabled';
+    const alert = '.ai-prompt [role=alert]';
+    await page.until(`!!document.querySelector('${copy}')`, 'prompt ready');
+    const ended = `document.querySelector('.ai-steps').innerText.includes(${lit(WEB_TEXTS[lang]['aiclient.ended'])})`;
+    const failure = `document.querySelector('${alert}')?.textContent === ${lit(WEB_TEXTS[lang]['aiclient.windowFailed'])}`;
+    for (const [answer, expected] of [['refused', failure], ['expired', ended], ['network', failure], ['open', "!!document.querySelector('.ai-left')"]]) {
+      await page.eval(`window.answer = '${answer}'; document.querySelector('${copy}').scrollIntoView({ block: 'center' })`);
+      await press(copy);
+      await page.until(expected, answer, 3000);
+      assert.equal(await page.eval(ended), answer === 'expired');
+      assert.equal(await page.eval(`!!document.querySelector('${alert}')`), expected === failure);
+      assert.equal(await page.eval("document.querySelector('.ai-prompt-bar .primary').innerText"), WEB_TEXTS[lang]['aiclient.copied']);
+      if (answer === 'refused') {
+        await page.eval(`document.querySelector('${alert}').scrollIntoView({ block: 'center' })`);
+        await settle(page);
+        await capture(page, 'window-' + mode);
+      }
+    }
+  }, { home: true, languages: LANGS }));
 
 test('browser refusals explain the failure instead of announcing success', { timeout: 90000 }, async (t) => {
   const { page, loadControllerWindows } = await launch(t);
@@ -106,12 +144,20 @@ test('browser refusals explain the failure instead of announcing success', { tim
       [0, 0, 255, 255], [255, 255, 0, 255], [255, 255, 255, 255]]);
     const keyboard = keyboardOf(page);
     const { key } = keyboard;
+    await begin();
+    await key('Enter');
+    assert.ok(await page.eval("document.activeElement.matches('.dialog') && !document.querySelector('.shot-preview')"));
+    await key('Tab');
+    assert.ok(await page.eval("document.activeElement.matches('.dialog-actions button:first-child')"));
+    await key('Enter');
+    await page.until("!document.querySelector('.overlay:not(.dialog-leaving)')", 'keyboard cancel', 3000);
+    assert.equal(await page.eval('sent'), null);
     for (const cancel of [true, false]) {
       await begin();
       await key('Tab');
       await key('Tab');
       assert.ok(await page.eval("document.activeElement.matches('.primary')"));
-      await key('Space');
+      await key(cancel ? 'Enter' : 'Space');
       await page.until("!!document.querySelector('.shot-preview')", 'keyboard capture');
       await key('Tab');
       assert.equal(await page.eval("document.activeElement.matches('.shot-preview canvas')"), true);

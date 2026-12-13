@@ -281,6 +281,7 @@
   "aiclient.more": "展开全文",
   "aiclient.less": "收起",
   "aiclient.copyFailed": "浏览器禁止复制，请展开全文后手动复制。",
+  "aiclient.windowFailed": "无法开启 AI 登录，请重新复制提示词再试。",
   "aiclient.noFiles": "服务器上还没有 AI 客户端程序。",
   "aiclient.noFilesLocal": "请联系服务器管理员，确认客户端程序已安装且服务器可读取。",
   "aiclient.s2": "输入确认码并批准",

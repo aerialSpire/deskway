@@ -12,12 +12,12 @@ import { waitingCard } from '../ui/waiting.js';
 
 // Where the program goes on the AI's computer: its user folder, no administrator rights.
 const PATH = { windows: '%LOCALAPPDATA%\\Deskway\\bin\\deskway.exe', unix: '~/.deskway/bin/deskway' };
-const page = { from: ['devices'], mode: null, files: null, until: 0, copied: false, copyFailed: false, open: false, manual: false };
+let page;
 let timer = 0;
 let remote;
 
 function startPage(from = ['devices']) {
-  Object.assign(page, { from, mode: null, files: null, until: 0, copied: false, copyFailed: false, open: false, manual: false });
+  page = { from, mode: null, files: null, until: 0, copied: null, windowFailed: false, open: false, manual: false };
   remote = openAiRemote(state.me, () => {
     if (page.mode === null) choose(pendingRequest() ? 'local' : 'remote');
   });
@@ -66,20 +66,22 @@ function prompt() {
 }
 
 async function copy() {
-  page.copyFailed = false;
-  if (await copyText(prompt())) page.copied = true;
-  else {
-    page.copyFailed = true;
-    page.open = true;
-  }
-  // Copied or not (it may be copied by hand), the account takes AI sign-ins for 10 minutes now.
+  const current = page;
+  const copied = await copyText(prompt());
+  if (current !== page || !remote) return;
+  page.copied = copied;
+  if (!copied) page.open = true;
+  // The prompt can also be copied by hand. Only the server knows when sign-in closes.
   try {
     const res = await api('POST', '/api/ai/window');
-    if (res.ok) page.until = (await res.json()).until;
+    if (!res.ok) throw new Error(res.statusText);
+    current.until = (await res.json()).until;
+    current.windowFailed = false;
   } catch (e) {
     if (signedOut(e)) return;
+    current.windowFailed = true;
   }
-  render();
+  if (current === page && remote) render();
 }
 
 function choose(mode) {
@@ -99,7 +101,8 @@ function stepPrompt() {
     h('div', { class: 'ai-prompt-bar' },
       h('button', { class: 'btn text compact', type: 'button', 'aria-expanded': String(page.open), onclick: () => { page.open = !page.open; render(); } }, t(page.open ? 'aiclient.less' : 'aiclient.more')),
       h('button', { class: 'btn primary compact', type: 'button', onclick: copy }, t(page.copied ? 'aiclient.copied' : 'aiclient.copy'))),
-    page.copyFailed ? h('div', { class: 'error', role: 'alert' }, t('aiclient.copyFailed')) : null);
+    page.windowFailed ? h('div', { class: 'error', role: 'alert' }, t('aiclient.windowFailed')) : null,
+    page.copied === false ? h('div', { class: 'error', role: 'alert' }, t('aiclient.copyFailed')) : null);
 }
 
 const pendingRequest = () => state.approvals.findLast(isAIRequest);
@@ -117,7 +120,8 @@ function stepApprove(pending) {
       h('div', { class: 'ai-wait', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('span', { class: 'ai-left' }, t('aiclient.waiting', { time: left() }))),
       h('p', { class: 'hint' }, t('aiclient.waitNote')));
   }
-  return h('p', { class: 'hint' }, t(page.copied ? 'aiclient.ended' : 'aiclient.idle'));
+  if (page.windowFailed) return null;
+  return h('p', { class: 'hint' }, t(page.until ? 'aiclient.ended' : 'aiclient.idle'));
 }
 
 // Each computer: whether AI may control it, and the way to its page to change that.

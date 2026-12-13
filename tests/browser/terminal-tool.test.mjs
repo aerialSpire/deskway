@@ -962,7 +962,8 @@ async function terminalOutput(t, phone, text) {
   return { page, menu, choices };
 }
 
-const url = 'http://localhost:3000/';
+const url = 'http://LOCALHOST:3000';
+const destination = new URL(url).href;
 for (const [phone, text] of [[false, url], [true, url], [true, "'/projects/notes.txt'"]]) {
   test('clipboard refusal for ' + (phone ? 'touch ' : 'mouse ') + text, async t => {
     const { page, menu, choices } = await terminalOutput(t, phone, text);
@@ -1007,10 +1008,10 @@ for (const phone of [false, true]) test('pressing a terminal URL here and elsewh
     const desktop = '.workspace-layer[data-kind=desktop]:not([hidden]) .session';
     if (here) {
       await page.until('opened.length || window.requested', 'local press', 3000);
-      assert.deepEqual(await page.eval(`[opened, !!window.requested, ${present(desktop)}]`), [[url], false, false]);
+      assert.deepEqual(await page.eval(`[opened, !!window.requested, ${present(desktop)}]`), [[destination], false, false]);
     } else {
       await page.until(present(desktop), 'remote desktop', 4000);
-      assert.deepEqual(await page.eval('[opened, requested]'), [[url], url]);
+      assert.deepEqual(await page.eval('[opened, requested]'), [[destination], destination]);
     }
     await capture(page, 'opened-link-' + phone + '-' + here);
   }
@@ -1032,10 +1033,11 @@ test('a terminal link opens where it belongs, or asks; on the computer its deskt
       } } };
     const links = terminalLinks({ root: document.body, source: { link: () => link }, showDesktop: (id) => shown.push(id), note: () => {} });
     const row = { computer: 'pc', wire: 7 };
-    links.open(new URL('http://localhost:3000/'), { row });
+    const linkText = text => ({ text, url: new URL(text) });
+    links.open(linkText('http://localhost:3000/'), { row });
     await Promise.resolve();
-    links.open(new URL('https://example.com/docs'), { row });
-    links.open(new URL('https://example.com/docs'), { row, ask: true, at: { x: 200, y: 200 } });
+    links.open(linkText('https://example.com/docs'), { row });
+    links.open(linkText('https://example.com/docs'), { row, ask: true, at: { x: 200, y: 200 } });
     const items = [...document.querySelectorAll('.menu:not([hidden]) .menu-item')].map((item) => item.querySelector('.menu-item-label').textContent);
     return { sent: sent.map(({ t, id, url }) => [t, id, url]), shown, opened, items };
   })()`);

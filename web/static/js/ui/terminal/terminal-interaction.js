@@ -13,7 +13,7 @@ function terminalUrl(value) {
   if (value.slice(value.indexOf('://') + 3).split(/[/?#]/, 1)[0].match(/[@\\]/)) return null;
   try {
     const url = new URL(value);
-    if (url.hostname && !url.username && !url.password) return url;
+    if (url.hostname && !url.username && !url.password) return { url, text: value };
   } catch { /* invalid URI */ }
   return null;
 }
@@ -45,12 +45,12 @@ function links(term, y) {
   const found = [];
   for (const match of text.matchAll(/https?:\/\/[^\s<>"'`]+/gi)) {
     const value = match[0].replace(/[.,;!?)]*$/, '');
-    const url = terminalUrl(value);
-    if (!url) continue;
+    const link = terminalUrl(value);
+    if (!link) continue;
     const start = positions[match.index];
     const end = positions[match.index + value.length - 1];
     if (start.y <= y && y <= end.y) found.push({
-      text: value, range: { start, end }, url,
+      ...link, range: { start, end },
     });
   }
   return found;
@@ -81,18 +81,18 @@ export function installTerminalLinks(term, activate) {
   const handler = {
     ...hoverHandlers,
     activate: (event, value) => {
-      const url = terminalUrl(value);
-      if (url) activate(event, url, value);
+      const link = terminalUrl(value);
+      if (link) activate(event, link);
     },
   };
   term.options.linkHandler = handler;
-  const provider = term.registerLinkProvider({ provideLinks: (line, done) => done(links(term, line).map(({ text, range, url }) => ({
-    text, range, activate: event => activate(event, url, text), ...hoverHandlers,
+  const provider = term.registerLinkProvider({ provideLinks: (line, done) => done(links(term, line).map(link => ({
+    text: link.text, range: link.range, activate: event => activate(event, link), ...hoverHandlers,
   }))) });
   return {
     get hasHoveredLink() { return !!hovered; },
     // The link under the pointer, for a menu of what to do with it.
-    linkAt(event) { return hovered ?? terminalHit(term, event.clientX, event.clientY)?.link?.url; },
+    linkAt(event) { return hovered ?? terminalHit(term, event.clientX, event.clientY)?.link; },
     dispose() {
       provider.dispose();
       if (term.options.linkHandler === handler) term.options.linkHandler = previous;
@@ -101,7 +101,7 @@ export function installTerminalLinks(term, activate) {
 }
 
 export class TerminalInteraction {
-  // `linkChoices(url)`: where a web link can open, the usual place first ([{ label, run }]).
+  // `linkChoices(link)`: destinations and Copy link, the usual place first ([{ label, run }]).
   constructor({ el, screen, term, font, setFont, openSelection, canUsePaths, usePath, linkChoices }) {
     Object.assign(this, { el, term, font, setFont, openSelection, canUsePaths, usePath, linkChoices });
     this.points = new Map();
@@ -113,7 +113,7 @@ export class TerminalInteraction {
     this.el.append(this.bottom);
     this.subscriptions = [
       term.onScroll(() => this.scrollPosition()), term.onRender(() => this.scrollPosition()),
-      installTerminalLinks(term, (event, url, value) => this.link(event, url, value)),
+      installTerminalLinks(term, (event, link) => this.link(event, link)),
     ];
     const options = { signal: this.listeners.signal, passive: false };
     const capture = { ...options, capture: true };
@@ -281,7 +281,7 @@ export class TerminalInteraction {
     const { line, cell, link } = hit;
     this.drag = null;
     this.held = event.pointerId;
-    if (link) { this.link(event, link.url, link.text); return; }
+    if (link) { this.link(event, link); return; }
     if (this.canUsePaths()) {
       const { text, positions } = logicalLine(this.term, line);
       const under = [...text.matchAll(/\S+/g)].find(({ 0: word, index }) => {
@@ -294,17 +294,17 @@ export class TerminalInteraction {
   }
 
   // A tap opens a web link in its usual place; holding it shows the places and Copy.
-  link(event, url, value) {
+  link(event, link) {
     if (Date.now() < (this.noLinkUntil ?? 0) || this.drag?.active || this.pinch) return;
     event.preventDefault();
     this.closeMenu();
-    const choices = this.linkChoices?.(url) ?? [];
+    const choices = this.linkChoices?.(link) ?? [];
     if (event.type !== 'pointerdown' && choices.length) {
       choices[0].run();
       return;
     }
     const item = (label, run) => menuItem(label, () => { this.closeMenu(); run(); });
-    this.showMenu(event, url.href, [...choices.map(({ label, run }) => item(label, run)), item(t('terminal.copyLink'), () => copyToClipboard(value))]);
+    this.showMenu(event, link.url.href, choices.map(({ label, run }) => item(label, run)));
   }
 
   openPathMenu(event, selection) {

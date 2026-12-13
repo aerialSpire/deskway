@@ -46,16 +46,20 @@ test('Files keeps toolbar positions and a working signal through manager changes
     const initial = await positions(true);
     await page.eval('controllerShell.resumeManager()');
     await page.until(visible(bar + ' [aria-label=Search]:enabled'), 'folder ready');
-    assert.deepEqual(await positions(false), initial);
-    await press(`${bar} [aria-label="File list zoom"]`);
-    await chooseZoom(page, 75, phone);
-    await page.until(`document.querySelector('${bar} [aria-label="File list zoom"]').textContent === '75%'`, 'zoom');
-    assert.deepEqual(await positions(false), initial);
-    await capture(page, 'zoom-' + (layer ? 'layer' : 'card') + '-' + (phone ? 'phone' : 'wide'));
-    await press(`${bar} .files-zoom`);
-    await chooseZoom(page, 150, phone);
-    assert.deepEqual(await positions(false), initial);
     const list = bar.replace('.files-bar', '.files-list');
+    const mark = () => page.eval(`document.querySelector('${list} .files-icon.folder').getBoundingClientRect().height`);
+    const original = await mark();
+    assert.ok(original > 0);
+    for (const size of [100, 75, 150]) {
+      if (size !== 100) {
+        await press(bar + ' .files-zoom');
+        await chooseZoom(page, size, phone);
+      }
+      assert.deepEqual(await positions(false), initial);
+      assert.equal(await page.eval(`document.querySelector('${bar} .files-zoom').textContent`), size + '%');
+      assert.ok(Math.abs(await mark() - original * size / 100) < .5, list + ' folder at ' + size + '%');
+      await capture(page, 'zoom-' + size + '-' + (layer ? 'layer' : 'card') + '-' + (phone ? 'phone' : 'wide'));
+    }
     assert.ok(await page.eval(`(() => {
       const list = document.querySelector('${list}');
       return list.scrollWidth <= list.clientWidth && [...list.querySelectorAll('.files-meta')].every(meta =>
@@ -298,7 +302,8 @@ for (const layer of [false, true]) {
 
   test('replacing a running search keeps the input in the Files ' + owner, t =>
     filesOwners(t, layer, async ({ page, root, phone, press, keyboard }) => {
-      await press(root + ' .files-bar [aria-label=Search]');
+      const search = root + ' .files-bar [aria-label=Search]';
+      await press(search);
       const { key } = keyboard;
       const jobs = "controllerShell.events.filter(([, m]) => m.t === 'job_start').map(([, m]) => m.op.query)";
       await page.send('Input.insertText', { text: 'draft' });
@@ -312,6 +317,11 @@ for (const layer of [false, true]) {
       await page.send('Input.insertText', { text: 'final' });
       await page.until(jobs + '.length === 2', 'replacement job', 3000);
       assert.deepEqual(await page.eval(jobs), ['draft', 'final']);
+      await key('Tab');
+      assert.ok(await page.eval(`document.activeElement.matches('${root} .files-search button')`));
       await capture(page, 'replacement-' + owner + '-' + phone);
+      await key('Enter');
+      await page.until(`document.activeElement.matches('${search}')`, 'focus returned to Search', 3000);
+      assert.ok(!await page.eval(visible(root + ' .files-search')));
     }));
 }

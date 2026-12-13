@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { click } from '../browser-input.mjs';
+import { click, keyboardOf } from '../browser-input.mjs';
 import { hover, lit, WEB_TEXTS, tap } from '../e2e/harness.mjs';
 import { workspaceModes, visible, capture, settle, clickSteady, launch } from './harness.mjs';
 
@@ -20,7 +20,7 @@ test('pane controls align with the label and the corner', { timeout: 180000 }, t
   await capture(page, 'pane-' + mode);
 }));
 
-test('End terminal confirmation buttons have one height', { timeout: 180000 }, t => workspaceModes(t, async ({ page, phone, mode, press, lang }) => {
+test('End terminal opens a confirmation that can be cancelled', { timeout: 180000 }, t => workspaceModes(t, async ({ page, phone, mode, press, lang }) => {
   if (!phone) await hover(page, '#group-sidebar .group-sidebar-row');
   await press(phone ? '.terminal-portrait-row .dropdown > button' : '#group-sidebar .group-sidebar-row .terminal-actions button');
   const end = `[...document.querySelectorAll('.menu:not([hidden]) .menu-item')].find(el => el.textContent.includes(${lit(WEB_TEXTS[lang]['terminal.end_terminal'])}))`;
@@ -29,7 +29,10 @@ test('End terminal confirmation buttons have one height', { timeout: 180000 }, t
   await page.until(visible('#confirm[open]'), 'confirmation');
   await settle(page);
   await capture(page, 'end-' + mode);
-  assert.deepEqual(await page.eval("[...document.querySelectorAll('#confirm .dialog-actions button')].map(b => b.offsetHeight)"), [32, 32]);
+  await keyboardOf(page).key('Enter');
+  assert.ok(await page.eval("document.querySelector('#confirm').open"), 'Enter on the background leaves the question open');
+  await press('#confirm-cancel');
+  await page.until("!document.querySelector('#confirm[open]')", 'cancelled');
 }));
 
 test('headings sit closer to their lists than groups and computers do', async t => {

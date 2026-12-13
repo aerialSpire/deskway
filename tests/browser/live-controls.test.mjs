@@ -98,15 +98,24 @@ for (const phone of [false, true]) {
     await page.eval(`(async () => {
       (await import('/js/ui/focus.js')).installFocusRule();
       const { pageComputers } = await import('/js/session/computers.js');
-      window.link = pageComputers.link('first');
+      const { state, setDevices } = await import('/js/frames/app/state.js');
+      setDevices(state.devices.map(d => ['first', 'second'].includes(d.id) ? { ...d, name: 'Studio' } : d));
+      window.link = pageComputers.link('second');
       link.readStatus = () => link.status;
       link.setStatus({ state: 'ready', rtt: 12, bars: 4 });
       window.trigger = document.querySelector('${trigger}');
     })()`);
     const { key } = keyboardOf(page);
     await press(trigger);
-    await page.eval(`window.signal = document.querySelector('.menu:popover-open .lat');
-      window.choice = signal.closest('.menu-choice').querySelector('.menu-item'); trigger.focus()`);
+    const names = await page.eval(`(() => {
+      const studios = [...document.querySelectorAll('.menu:popover-open .menu-choice')]
+        .filter(row => row.querySelector('.menu-item-label').textContent === 'Studio');
+      window.choice = studios[1].querySelector('.menu-item');
+      window.signal = studios[1].querySelector('.lat');
+      trigger.focus();
+      return studios.length;
+    })()`);
+    assert.equal(names, 2);
     for (let i = 0; i < 12 && !await page.eval('signal === document.activeElement'); i++) await key('Tab');
     assert.ok(await page.eval('signal === document.activeElement'));
     const bounds = async () => {
@@ -120,7 +129,7 @@ for (const phone of [false, true]) {
     assert.deepEqual(await bounds(), siblings);
     assert.ok(await page.eval('choice === document.activeElement'), 'a removed signal returns focus to its choice');
     await capture(page, 'refusal-bounds-' + mode);
-    await page.eval("link.setStatus({ state: 'ready', rtt: 12, bars: 4 }); signal = document.querySelector('.menu:popover-open .lat')");
+    await page.eval("link.setStatus({ state: 'ready', rtt: 12, bars: 4 }); signal = choice.parentElement.querySelector('.lat')");
     await key('Tab');
     assert.ok(await page.eval('signal === document.activeElement'));
     await key('Enter');
@@ -146,6 +155,12 @@ for (const phone of [false, true]) {
     await settle(page);
     assert.ok(await page.eval("choice === document.activeElement && !document.querySelector('.connection-panel')"));
     await capture(page, 'ended-' + mode);
+    await key('Enter');
+    await page.until("!document.querySelector('.menu:popover-open')", 'filter applied');
+    await page.eval(`import('/js/frames/app/state.js').then(({ state, setDevices }) =>
+      setDevices(state.devices.map(d => d.id === 'second' ? { ...d, name: 'Renamed' } : d)))`);
+    await press(trigger);
+    assert.equal(await page.eval("document.querySelector('.menu:popover-open [aria-checked=true] .menu-item-label').textContent"), 'Renamed');
     await key('Escape');
     assert.ok(await page.eval('trigger === document.activeElement'));
   });

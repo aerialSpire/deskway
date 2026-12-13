@@ -100,7 +100,7 @@ export function createDialogs(root, errorText) {
       typeof text === 'string' ? h('p', {}, text) : text,
       buttons.length ? h('div', { class: 'dialog-actions' }, buttons) : null);
     if (!mustAnswer) dialogClose(surface, () => buttons[0].click());
-    dialogKeys(surface, { enter: null, escape: null });
+    dialogKeys(surface);
     return openDialog(surface);
   }
 

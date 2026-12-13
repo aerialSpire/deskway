@@ -399,8 +399,11 @@ export async function hostWindow(t) {
   const mountPanel = (state = {}) => page.eval(`render(${lit({ ...panel, ...state })})`);
   const setup = { page: 'welcome', mode: 'install' };
   const rows = [{ id: 1, name: 'Office PC', here: true, attached: true }];
-  const status = () => page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch')`);
-  return { page, loadHost, loadSettings, loadShell, bindTerminal, controls, mouseClick, press, paneMenuButton, key, button, frames, openLink, connected, macPanel, mountPanel, setup, status, evalClick, menu, shown, watchSettingsClose, shownValue, saved, controlRequests, controlId, shells, snapshot, reply, choose, rows, tabsSettled, paneMenuPanel };
+  const status = (list = rows, groups = []) => page.eval(`setTerminalStatus(${lit(list)}, false, 'epoch', ${lit(groups)})`);
+  const paneStatus = (...ids) => status(ids.map(id => ({ id, here: true, attached: true, since: 1, name: 'x' })));
+  const paneIds = (scope = 'body') => page.eval(`[...document.querySelector(${lit(scope)}).querySelectorAll('[data-pane-id]')].map(el => Number(el.dataset.paneId))`);
+  const saves = () => page.eval("bridge.filter(({ cmd }) => cmd === 'save').length");
+  return { page, loadHost, loadSettings, loadShell, bindTerminal, controls, mouseClick, press, paneMenuButton, key, button, frames, openLink, connected, macPanel, mountPanel, setup, status, paneStatus, paneIds, saves, evalClick, menu, shown, watchSettingsClose, shownValue, saved, controlRequests, controlId, shells, snapshot, reply, choose, rows, tabsSettled, paneMenuPanel };
 }
 
 export function componentInput(page, finger) {

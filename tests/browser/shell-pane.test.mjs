@@ -371,7 +371,7 @@ test('Mac Shell Command+W closes the focused pane and Shift+Command+W closes the
 });
 
 test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
-  const { page, loadHost, loadSettings, evalClick, tabsSettled, mouseClick, press, paneMenuButton, paneMenuPanel, key, button, menu, shown, watchSettingsClose, frames, saved, openLink, connected, choose, mountPanel, setup, rows, status, bindTerminal } = await hostWindow(t);
+  const { page, loadHost, loadSettings, evalClick, tabsSettled, mouseClick, press, paneMenuButton, paneMenuPanel, key, button, menu, shown, watchSettingsClose, frames, saved, openLink, connected, choose, mountPanel, setup, rows, status, paneStatus, paneIds, saves, bindTerminal } = await hostWindow(t);
   const terminalConfirmation = async (height = 500) => {
     await loadSettings('en', 800, height);
     await status();
@@ -476,7 +476,7 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
     const first = await terminalConfirmation();
     await mouseClick('.pane.focused [data-pane-action=right]');
     const second = await openLink();
-    await page.eval(`setTerminalStatus(${lit([...rows, { id: 2, here: true, attached: true }])}, false, 'epoch')`);
+    await status([...rows, { id: 2, here: true, attached: true }]);
     await bindTerminal(second, 2);
     const terminations = () => page.eval(`bridge.filter((m) => m.cmd === 'send' && !m.binary &&
       JSON.parse(m.data).t === 'terminate').map(({ id }) => id)`);
@@ -518,7 +518,6 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
 
   await t.test('a takeover that wins during tab close can be reopened from the sidebar', async () => {
     const remote = [{ ...rows[0], here: false, name: 'Remote' }];
-    const update = () => page.eval(`setTerminalStatus(${lit(remote)}, false, 'epoch', ${lit([homeGroup])})`);
     const tabCount = () => page.eval("$('tabs').children.length");
     for (const statusFirst of [true, false]) {
       const link = await terminalConfirmation();
@@ -526,12 +525,12 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
       assert.equal(await page.eval("$('confirm').open"), true, 'close asks while the shell is attached');
       await evalClick('confirm-action');
       assert.equal((await frames()).some(({ t }) => t === 'terminate'), true, 'close reaches the driver');
-      if (statusFirst) await update();
+      if (statusFirst) await status(remote, [homeGroup]);
       await page.eval(`terminalMessage(${link}, false, ${lit(lit({ t: 'detached', reason: 'taken' }))})`);
-      if (!statusFirst) await update();
+      if (!statusFirst) await status(remote, [homeGroup]);
       assert.equal(await tabCount(), 0, 'the dismissed tab stays closed (status first: ' + statusFirst + ')');
       await page.eval("document.querySelector('[data-group-terminal=\"1\"]').click()");
-      await update();
+      await status(remote, [homeGroup]);
       assert.equal(await tabCount(), 1);
     }
   });
@@ -540,7 +539,7 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
     await loadSettings('en', 800, 500);
     const holder = '.pane.focused .terminal-holder';
     const remote = [{ ...rows[0], here: false, name: 'Phone' }];
-    await page.eval(`setTerminalStatus(${lit(remote)}, false, 'epoch', ${lit([homeGroup])})`);
+    await status(remote, [homeGroup]);
     await page.eval("document.querySelector('[data-group-terminal=\"1\"]').click()");
     const link = await openLink();
     const receive = (message) => page.eval(`terminalMessage(${lit(link)}, false, ${lit(lit(message))})`);
@@ -570,7 +569,7 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
     await mouseClick('#tabs [aria-selected=true] .tab-close');
     await evalClick('confirm-action');
     assert.equal(await page.eval("$('tabs').children.length"), 0);
-    await page.eval("setTerminalStatus(null, false, 'epoch')");
+    await status(null);
     await status();
     assert.equal(await page.eval("$('tabs').children.length"), 1);
   });
@@ -635,12 +634,11 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
     const first = await terminalConfirmation(620);
     const say = (link, message) => page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify(message))})`);
     const write = (link, value) => page.eval(`terminalMessage(${lit(link)}, true, ${lit(Buffer.from(value).toString('base64'))})`);
-    const status = (...ids) => page.eval(`setTerminalStatus(${lit(ids.map((id) => ({ id, here: true, attached: true })))}, false, 'epoch')`);
     const bound = async (id) => {
       const link = await openLink();
       await connected(link);
       await say(link, { t: 'bound', id, number: id });
-      await status(...Array.from({ length: id }, (_, i) => i + 1));
+      await status(Array.from({ length: id }, (_, i) => ({ id: i + 1, here: true, attached: true })));
       await say(link, { t: 'attach-ready', id });
       await say(link, { t: 'opened', id, number: id, replay: 0 });
       return link;
@@ -789,7 +787,7 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
     let row = { id: 1, here: true, attached: true, shell: 'Git Bash', title: 'Program title', cwd: home + '\\repo' };
     const update = async (changes = {}) => {
       row = { ...row, ...changes };
-      await page.eval(`setTerminalStatus(${lit([row])}, false, 'epoch')`);
+      await status([row]);
     };
     await page.eval(`initShell({ home: ${lit(home)} })`);
     await update();
@@ -902,9 +900,7 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
     const pane = (id) => `[data-pane-id="${id}"]`;
     const heading = (id) => pane(id) + ' .pane-label .pane-number';
     const preview = () => page.eval("!document.getElementById('pane-drop-preview').hidden");
-    const paneIds = () => page.eval("[...document.querySelectorAll('[data-pane-id]')].map(el => Number(el.dataset.paneId))");
     const activeTab = () => page.eval("Number(document.querySelector('.tab[aria-selected=true]').dataset.tabId)");
-    const saves = () => page.eval("bridge.filter(m => m.cmd === 'save').length");
     // Chromium can clear the held drag state on a move with button 'none', even with buttons: 1.
     const begin = async (id) => {
       const start = await centre(page, heading(id));
@@ -1129,13 +1125,12 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
   await t.test('each terminal card splits and closes from its heading, and the tab has one close button', async () => {
     await loadSettings('en', 800, 500);
     const say = (link, message) => page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify(message))})`);
-    const status = (...ids) => page.eval(`setTerminalStatus(${lit(ids.map((id) => ({ id, here: true, attached: true, since: 1, name: 'x' })))}, false, ${lit('epoch')})`);
-    await status();
+    await paneStatus();
     await evalClick('add');
     const first = await openLink();
     await page.eval(`terminalConnected(${lit(first)})`);
     await say(first, { t: 'bound', id: 1, number: 1, shell: 'Git Bash' });
-    await status(1);
+    await paneStatus(1);
     await say(first, { t: 'attach-ready', id: 1 });
     await say(first, { t: 'opened', id: 1, number: 1, replay: 0 });
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#panes .pane-label')})].map((label) =>
@@ -1189,7 +1184,7 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
     assert.notEqual(second, first);
     await connected(second);
     await say(second, { t: 'bound', id: 2, number: 2 });
-    await status(1, 2);
+    await paneStatus(1, 2);
     await say(second, { t: 'attach-ready', id: 2 });
     await say(second, { t: 'opened', id: 2, number: 2 });
     const focused = () => page.eval(`document.querySelector('.pane.focused .pane-label .pane-number').textContent`);

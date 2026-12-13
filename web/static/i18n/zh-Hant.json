@@ -281,6 +281,7 @@
   "aiclient.more": "展開全文",
   "aiclient.less": "收起",
   "aiclient.copyFailed": "瀏覽器不允許複製，請展開全文後手動複製。",
+  "aiclient.windowFailed": "無法開啟 AI 登入，請重新複製提示詞再試。",
   "aiclient.noFiles": "伺服器上還沒有 AI 用戶端程式。",
   "aiclient.noFilesLocal": "請聯絡伺服器管理員，確認用戶端程式已安裝，而且伺服器可以讀取這些檔案。",
   "aiclient.s2": "輸入確認碼並核准",

@@ -104,7 +104,7 @@ test('Shell tabs follow the pointer, slide aside and save their order after rele
 });
 
 test('the host group sidebar resizes with aligned tabs and remembers its width', { timeout: 30000 }, async (t) => {
-  const { page, loadHost, loadShell } = await launch(t);
+  const { page, loadHost, loadShell, saves } = await hostWindow(t);
   const sidebar = '#group-sidebar';
   const divider = '#group-sidebar-divider';
   const release = { id: 'custom:release', name: 'Release verification checklist', kind: 'custom', color: 'teal' };
@@ -131,7 +131,6 @@ test('the host group sidebar resizes with aligned tabs and remembers its width',
     assert.ok(bounds.pane >= minPaneWidth, JSON.stringify(bounds));
   };
   const savedState = () => page.eval("bridge.findLast(({ cmd }) => cmd === 'save').state");
-  const saves = () => page.eval("bridge.filter(({ cmd }) => cmd === 'save').length");
 
   await mount(1280);
   await aligned(240);
@@ -598,12 +597,11 @@ test('the terminal view has a gray frame and only joins the left corner to the f
 });
 
 test('Native Shell tab layout', { timeout: 90000 }, async (t) => {
-  const { page, loadSettings, tabsSettled, mouseClick, key, openLink, connected, rows, status, bindTerminal } = await hostWindow(t);
+  const { page, loadSettings, tabsSettled, mouseClick, key, openLink, connected, status, paneStatus, bindTerminal } = await hostWindow(t);
   await t.test('rapid tab clicks and inactive tab actions survive status updates', async () => {
     await loadSettings('en', 800, 500);
     const rows = [1, 2].map((id) => ({ id, here: true, attached: true }));
-    const update = () => page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch')`);
-    await update();
+    await status(rows);
     const links = await page.eval("bridge.filter((m) => m.cmd === 'connect').map(({ id }) => id)");
     for (const [i, link] of links.entries()) await bindTerminal(link, i + 1);
     await tabsSettled();
@@ -615,7 +613,7 @@ test('Native Shell tab layout', { timeout: 90000 }, async (t) => {
     const points = [null, await centre(page, tab(1) + ' .tab-title'), await centre(page, tab(2) + ' .tab-title')];
     for (const id of [2, 1, 2, 1, 2, 1, 2, 1]) {
       const [x, y] = points[id];
-      await heldPress(false, update)(page, [x, y]);
+      await heldPress(false, () => status(rows))(page, [x, y]);
       assert.equal(await selectedTab(), String(id));
       assert.equal(await page.eval("document.querySelector('#panes .pane.focused').dataset.paneId"), String(id));
       assert.deepEqual(await measurements(), initial);
@@ -635,7 +633,6 @@ test('Native Shell tab layout', { timeout: 90000 }, async (t) => {
       await connected(link);
       await page.eval(`terminalMessage(${lit(link)}, false, ${lit(lit({ t: 'bound', id, number: id }))})`);
     };
-    const status = (...ids) => page.eval(`setTerminalStatus(${lit(ids.map((id) => ({ id, here: true, attached: true, since: 1, name: 'x' })))}, false, ${lit('epoch')})`);
     const cardLayout = () => page.eval(`(() => {
       const root = $('panes');
       const style = getComputedStyle(root);
@@ -648,11 +645,11 @@ test('Native Shell tab layout', { timeout: 90000 }, async (t) => {
         focused: cards.filter((pane) => getComputedStyle(pane).getPropertyValue('--pane-glow').trim() !== 'transparent').length,
         borders: [...new Set(cards.map((pane) => getComputedStyle(pane).borderTopColor))].length };
     })()`);
-    await status();
+    await paneStatus();
     await openPane(1, `document.getElementById(${lit('add')}).click()`);
-    await status(1);
+    await paneStatus(1);
     await openPane(2, `document.dispatchEvent(new KeyboardEvent(${lit('keydown')}, { bubbles: true, code: ${lit('KeyD')}, altKey: true, shiftKey: true }))`);
-    await status(1, 2);
+    await paneStatus(1, 2);
     const split = await cardLayout();
     assert.ok(split.widths.every((width) => Math.abs(width - split.available / 2) < .1));
     assert.ok(Math.abs(split.seam - split.inset) < .05);
@@ -660,7 +657,7 @@ test('Native Shell tab layout', { timeout: 90000 }, async (t) => {
     assert.equal(split.focused, 1);
     assert.equal(split.borders, 1);
     assert.ok(split.inset > 0 && split.radius > 0);
-    await status(1);
+    await paneStatus(1);
     const single = await cardLayout();
     assert.ok(Math.abs(single.widths[0] - single.available) < .05);
     // A pane alone has nothing to tell apart from: no focus glow.
@@ -678,10 +675,9 @@ test('Native Shell tab layout', { timeout: 90000 }, async (t) => {
       ...rows.slice(2).map(({ id }) => String(id)).map((id) => ({ id, focus: id, tree: id })),
     ] };
     await page.eval(`initShell({ saved: ${lit({ version: 1, epoch: 'epoch', layout })} })`);
-    const status = () => page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch')`);
     const overflow = '#tab-picker > button';
     const entries = '#tab-picker [role=menuitem]';
-    await status();
+    await status(rows);
     await page.until(`document.querySelector(${lit(overflow)}).getBoundingClientRect().height > 0`, 'visible tab overflow');
     await tabsSettled();
     assert.equal(await page.eval("document.querySelector('.tab[aria-selected=true]').offsetHeight - document.querySelector('.tab[aria-selected=false]').offsetHeight"), 1);
@@ -759,12 +755,12 @@ test('Native Shell tab layout', { timeout: 90000 }, async (t) => {
     await wheel(page, [x, y], 4000);
     await page.until("$('tab-rail').matches('[data-before]:not([data-after])')", 'a left edge hint at the end of the tabs');
     await checkTrailingDivider();
-    await status();
+    await status(rows);
     assert.equal(await page.eval("$('tab-rail').matches('[data-before]:not([data-after])')"), true);
     await wheel(page, [x, y], -4000);
     await page.until("$('tab-rail').matches('[data-after]:not([data-before])')", 'the wheel returns the tabs to their start');
     await mouseClick(overflow);
-    await status();
+    await status(rows);
     assert.equal(await page.eval(`document.querySelectorAll(${lit(entries)}).length`), layout.tabs.length);
     assert.deepEqual(await page.eval(`(() => {
       const entry = document.querySelector(${lit(entries)});
@@ -797,7 +793,7 @@ test('Native Shell tab layout', { timeout: 90000 }, async (t) => {
     await mouseClick(overflow);
     await mouseClick(entries + ':nth-child(7)');
     await tabsSettled();
-    await page.eval(`setTerminalStatus(${lit(rows.slice(4))}, false, 'epoch')`);
+    await status(rows.slice(4));
     assert.equal(await page.eval(`(() => {
       const strip = $('tabs').getBoundingClientRect();
       const current = $('tabs').querySelector('[aria-selected=true]').getBoundingClientRect();

@@ -118,7 +118,7 @@ export function terminalInput({ root, source, files, links, orientation, workspa
         imageAccess: () => true, files: () => files.access(link.device.id),
         canUsePaths: () => terminal.attached && link.channel?.allowed && !!row(),
         usePath: (action, path) => files.usePath(row(), action, path),
-        linkChoices: (url) => links.choices(url, row()),
+        linkChoices: (link) => links.choices(link, row()),
         note: toast, saveFont: (size) => workspace().setSize(size),
         scrolled: () => view.notices.updateEarlier(), wrote: () => view.notices.updateEarlier(),
       });

@@ -292,8 +292,8 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       try { insert(await navigator.clipboard.readText()); } catch { note('clip.denied'); }
     },
     // A plain press opens a link where it belongs; a modifier or the right button asks.
-    openLink: (url, event) => links.open(url, { row: paneRow(event), ask: event?.ctrlKey || event?.metaKey || event?.altKey || event?.shiftKey, at: event && { x: event.clientX, y: event.clientY } }),
-    askLink: (url, event) => links.open(url, { row: paneRow(event), ask: true, at: { x: event.clientX, y: event.clientY } }),
+    openLink: (link, event) => links.open(link, { row: paneRow(event), ask: event?.ctrlKey || event?.metaKey || event?.altKey || event?.shiftKey, at: event && { x: event.clientX, y: event.clientY } }),
+    askLink: (link, event) => links.open(link, { row: paneRow(event), ask: true, at: { x: event.clientX, y: event.clientY } }),
     shortcutWorks: (binding) => standalone() || !reserved.test(binding ?? ''),
     acceptShortcut: (target) => input.shortcutTarget(target)
       || !target.closest?.('input, textarea:not(.xterm-helper-textarea), [contenteditable="true"]'),

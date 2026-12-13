@@ -46,19 +46,19 @@ function localTerminalLinks(screen, term, env) {
   const bubble = { signal: listeners.signal };
   const grid = term.element.querySelector('.xterm-screen');
   let press;
-  const provider = installTerminalLinks(term, (event, url) => {
+  const provider = installTerminalLinks(term, (event, link) => {
     if (!press || event.button !== 0 || event.detail !== 1) return;
     press = null;
     event.preventDefault();
-    env.openLink(url, event);
+    env.openLink(link, event);
   });
   // Where the page can ask what to do with a link, the right button asks.
   if (env.askLink) screen.addEventListener('contextmenu', (event) => {
-    const url = provider.linkAt(event);
-    if (!url) return;
+    const link = provider.linkAt(event);
+    if (!link) return;
     event.preventDefault();
     event.stopPropagation();
-    env.askLink(url, event);
+    env.askLink(link, event);
   }, options);
   function forwardPress() {
     const down = press?.down;

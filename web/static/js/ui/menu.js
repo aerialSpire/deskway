@@ -212,12 +212,12 @@ export function dropdown(key, button, items, {
     if (!placeable()) { close(); return; }
     const active = document.activeElement;
     const focused = menu.contains(active) ? active.closest('.menu-item') ?? active.closest('.menu-choice')?.querySelector('.menu-item') : null;
-    const label = focused?.querySelector('.menu-item-label')?.textContent;
+    const row = focused && [...rows.values()].find(row => row.choice === focused);
     if (!build()) { close(); return; }
     place();
     if (focused && !menu.contains(document.activeElement)) {
       const choices = [...menu.querySelectorAll('.menu-item:enabled')].filter((choice) => choice.getClientRects().length);
-      const next = choices.find((choice) => choice.querySelector('.menu-item-label')?.textContent === label) ?? choices[0] ?? button;
+      const next = [focused, row?.choice].find(choice => choices.includes(choice)) ?? choices[0] ?? button;
       next?.focus({ preventScroll: true });
     }
   }

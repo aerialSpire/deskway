@@ -2,7 +2,7 @@
 // right button or a held touch asks: in the browser on the computer (its desktop then shows in the layer), on this
 // device, or copied.
 //
-// Public surface: terminalLinks({ root, source, showDesktop, note }) → { choices(url, row), open(url, { row, ask, at }) }.
+// Public surface: terminalLinks({ root, source, showDesktop, note }) → { choices(link, row), open(link, { row, ask, at }) }.
 // A touch terminal shows the choices in its own menu (terminal-interaction.js).
 import { copyToClipboard } from '../../ui/clipboard.js';
 import { t } from '../../core/i18n.js';
@@ -15,11 +15,8 @@ const ANSWER_MS = 15_000;
 let seq = 0;
 
 export function terminalLinks({ root, source, showDesktop, note }) {
-  let target;
-  const sheet = dropdown('terminal-link', null, (item) => target ? [
-    ...target.choices.map(({ label, run }) => item(label, run)),
-    item(t('terminal.copyLink'), () => copyToClipboard(target.url.href)),
-  ] : []);
+  let target = [];
+  const sheet = dropdown('terminal-link', null, item => target.map(({ label, run }) => item(label, run)));
   root.append(sheet.el);
 
   function openThere(link, id, url) {
@@ -37,23 +34,24 @@ export function terminalLinks({ root, source, showDesktop, note }) {
   }
 
   // Where it can open, the usual place first.
-  function choices(url, row) {
+  function choices({ url, text }, row) {
+    const copy = { label: t('terminal.copyLink'), run: () => copyToClipboard(text) };
     const here = { label: t('terminal.openHere'), run: () => window.open(url.href, '_blank', 'noopener,noreferrer') };
     const link = row && source.link(row.computer);
-    if (link?.device.here || !link?.channel?.caps?.has(CAPS.DESK) || row.wire === undefined) return [here];
+    if (link?.device.here || !link?.channel?.caps?.has(CAPS.DESK) || row.wire === undefined) return [here, copy];
     const there = { label: t('terminal.openOnComputer', { name: link.device.name }), run: () => openThere(link, row.wire, url) };
-    return linkPlace(url) === 'computer' ? [there, here] : [here, there];
+    return linkPlace(url) === 'computer' ? [there, here, copy] : [here, there, copy];
   }
 
   return {
     choices,
-    open(url, { row, ask = false, at } = {}) {
-      const list = choices(url, row);
+    open(link, { row, ask = false, at } = {}) {
+      const list = choices(link, row);
       if (!ask || !at) {
         list[0].run();
         return;
       }
-      target = { url, choices: list };
+      target = list;
       sheet.open(at);
     },
   };

@@ -91,7 +91,6 @@ export class TouchTerminal {
   }
 
   get canUsePaths() { return !!this.options.canUsePaths?.(); }
-  linkChoices(url) { return this.options.linkChoices?.(url) ?? []; }
 
   bind() {
     this.listeners = new AbortController();
@@ -349,7 +348,7 @@ export class TouchTerminal {
     if (on) this.interaction = new TerminalInteraction({ el: this.el, screen: this.screen, term: this.emulator,
       font: () => this.font, setFont: (size) => this.setFont(size), openSelection: () => this.openSelection(),
       canUsePaths: () => this.canUsePaths, usePath: (action, path) => this.usePath(action, path),
-      linkChoices: (url) => this.linkChoices(url) });
+      linkChoices: this.options.linkChoices });
     else {
       this.interaction.destroy();
       this.interaction = null;
