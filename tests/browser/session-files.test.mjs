@@ -1,7 +1,8 @@
+import { heldPress, keyboardOf } from '../browser-input.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lit, q, words } from '../e2e/harness.mjs';
-import { launch, assertTypingFocus, clickSteady } from './harness.mjs';
+import { flushInputTimers, controlsOf, launch, assertTypingFocus, clickSteady } from './harness.mjs';
 
 test('terminal file path actions and file offer cards use the Files view', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
@@ -24,19 +25,12 @@ test('terminal file path actions and file offer cards use the Files view', { tim
   await page.eval("document.querySelector('.terminal-emulator').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))");
   assert.deepEqual(await page.eval(items), []);
 
-  const hold = () => page.eval('fixture.term.clearSelection(); (() => {' +
-    'const [clientX, clientY] = fixture.cell(2, 0);' +
-    'document.querySelector(".xterm-screen").dispatchEvent(new PointerEvent("pointerdown", ' +
-    '{ pointerId: 10, pointerType: "touch", clientX, clientY, bubbles: true })); })()');
-  await hold();
-  await page.until('(' + items + ').length === 4', 'touch path menu');
-  await page.eval("document.querySelector('.terminal-url-menu button:last-child').click(); " +
-    'document.querySelector(".xterm-screen").dispatchEvent(new PointerEvent("pointerup", ' +
-    '{ pointerId: 10, pointerType: "touch", bubbles: true }));');
-  assert.deepEqual(await page.eval('pathCopies'), [path, path]);
-  await hold();
-  await page.until('(' + items + ').length === 4', 'touch file actions');
-  await page.eval("document.querySelector('.terminal-url-menu button:nth-of-type(3)').click()");
+  for (const action of ['last-child', 'nth-of-type(3)']) {
+    const at = await page.eval('fixture.term.clearSelection(); fixture.cell(2, 0)');
+    await heldPress(true, () => page.until('(' + items + ').length === 4', 'touch path menu'))(page, at);
+    await controlsOf(page, true)('.terminal-url-menu button:' + action);
+    if (action === 'last-child') assert.deepEqual(await page.eval('pathCopies'), [path, path]);
+  }
   await page.until("fixture.fileEvents.some(([type, , name]) => type === 'open' && name === 'sample.png')", 'reveal file');
 
   const windowsPath = 'C:\\fixture\\sample.png';
@@ -175,14 +169,10 @@ test('file controls keep focus through the folder picker, uploads, and Extract',
   await load();
   await page.eval('fixture.showFiles()');
   await page.until("!!document.querySelector('.files-row .more')", 'file listing');
-  const pressAt = (selector) => clickSteady(page, `document.querySelector(${lit(selector)})`);
+  const pressAt = controlsOf(page);
   const pressText = (selector, label) => clickSteady(page,
     `[...document.querySelectorAll(${lit(selector)})].find((el) => el.textContent === ${q(label)})`);
-  const pressEnter = async () => {
-    await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13 });
-    await page.send('Input.dispatchKeyEvent', { type: 'char', code: 'Enter', key: 'Enter', text: '\r' });
-    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13 });
-  };
+  const { key } = keyboardOf(page);
   const activeSearch = '.files-search input';
   const dialog = '#dialog-root .dialog';
   const cancel = dialog + ' .dialog-actions button:first-child';
@@ -199,7 +189,7 @@ test('file controls keep focus through the folder picker, uploads, and Extract',
   await pressAt('.files-picker-actions button:first-child');
   await assertTypingFocus(page, '.files-picker-new input');
   await page.send('Input.insertText', { text: 'New folder' });
-  await pressEnter();
+  await key('Enter');
   await page.until("document.querySelector('.files-picker-new').hidden", 'folder creation completed');
   await assertTypingFocus(page, dialog);
   assert.equal(await page.eval("fixture.fileRequests.find(({ type }) => type === 'mkdir')?.args.name"), 'New folder');
@@ -226,7 +216,7 @@ test('file controls keep focus through the folder picker, uploads, and Extract',
   await assertTypingFocus(page, dialog + ' input:not([type])');
   await pressAt(dialog + ' input[type=checkbox]');
   assert.equal(await page.eval("document.querySelector('#dialog-root input[type=checkbox]').checked"), true);
-  await pressEnter();
+  await key('Enter');
   await assertTypingFocus(page, dialog);
   assert.equal(await page.eval("fixture.fileRequests.some(({ type }) => type === 'job_start')"), false);
   await pressAt(cancel);
@@ -301,9 +291,7 @@ test('path suggestions debounce, ignore stale results, and complete folders on W
 
     await page.eval(cancel);
     await open();
-    await type('C:\\B', cancel);
-    // Cross the debounce window to prove that closing the form cancels pending work.
-    await page.eval('new Promise(resolve => setTimeout(resolve, 260))');
+    await flushInputTimers(page, () => type('C:\\B', cancel));
     assert.deepEqual(await page.eval('fixture.pathRequests'), []);
 
     await open();
@@ -348,7 +336,6 @@ test('path suggestions debounce, ignore stale results, and complete folders on W
     await page.eval("fixture.openPathSuggestions('linux', { hold: true, pages: [['Build'], ['Branch']] })");
     const reply = () => page.eval('fixture.pathReplies.shift()()');
     // Each superseded prefix must stay queued after its own debounce window.
-    const wait = () => page.eval('new Promise(resolve => setTimeout(resolve, 260))');
     const counts = () => page.eval('[fixture.pathRequests.length, fixture.pathReplies.length, fixture.pathManager.pending.size]');
     const open = "document.querySelector('[role=combobox]').getAttribute('aria-expanded') === 'true'";
 
@@ -357,8 +344,7 @@ test('path suggestions debounce, ignore stale results, and complete folders on W
     await reply();
     await page.until("fixture.pathRequests.at(-1)?.t === 'list'", 'first list request held');
     for (const query of ['/projects/skipped-one/B', '/projects/skipped-two/B', '/projects/latest/Br']) {
-      await type(query);
-      await wait();
+      await flushInputTimers(page, () => type(query));
       assert.deepEqual(await counts(), [2, 1, 1]);
     }
     await reply();
@@ -410,13 +396,11 @@ test('path autocomplete waits for IME composition and leaves confirmation keys a
   assert.equal(await page.eval('pathInput.value'), '/projects/');
   assert.equal(await page.eval(open), true);
 
-  await page.eval(`pathInput.dispatchEvent(new CompositionEvent('compositionstart'));
+  await flushInputTimers(page, () => page.eval(`pathInput.dispatchEvent(new CompositionEvent('compositionstart'));
     pathInput.value = '/projects/工';
-    pathInput.dispatchEvent(new InputEvent('input', { isComposing: true }));`);
+    pathInput.dispatchEvent(new InputEvent('input', { isComposing: true }));`));
   assert.equal(await page.eval(open), false);
   assert.equal(await enter({ isComposing: true }), true);
-  // Wait past autocomplete's debounce window while composition is still active.
-  await page.eval('new Promise(resolve => setTimeout(resolve, 260))');
   assert.equal(await page.eval('fixture.pathRequests.length'), 2);
 
   await page.eval(`pathInput.value = '/projects/工程';

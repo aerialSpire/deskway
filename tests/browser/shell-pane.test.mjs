@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { click } from '../browser-input.mjs';
+import { drag, pointer, click } from '../browser-input.mjs';
 import { centre, HOST_TEXTS, hover, lit } from '../e2e/harness.mjs';
 import { TERMINAL_FRAME } from '../../web/static/js/core/proto.js';
-import { launch, assertTypingFocus, capture, mouseReporting, homeGroup, visible, hostWindow } from './harness.mjs';
+import { activate, textSelection, launch, assertTypingFocus, capture, mouseReporting, homeGroup, present, hostWindow } from './harness.mjs';
 
 const hostTerminalTyping = '.pane.focused .xterm-helper-textarea';
 
@@ -96,7 +96,7 @@ test('the static Shell spinner leaves on the first list, locked or unavailable s
     })()`), HOST_TEXTS.en['panel.loading']);
     assert.equal(await page.eval("document.querySelector('#shell-loading').textContent"), HOST_TEXTS.en['panel.loading']);
     await page.eval(`setTerminalStatus(${lit(rows)}, ${lit(locked)}, 'epoch')`);
-    assert.equal(await page.eval(visible('#shell-loading')), false);
+    assert.equal(await page.eval(present('#shell-loading')), false);
     assert.equal(await page.eval("document.querySelector('#status').textContent"), status ? HOST_TEXTS.en[status] : '');
   }
   assert.deepEqual(page.errors, []);
@@ -202,7 +202,6 @@ test('host pane errors stay in the pane and support retry and close', { timeout:
   const message = (id, frame) => page.eval('terminalMessage(' + id + ', false, ' + lit(lit(frame)) + ')');
   const ended = (id, why = null) => page.eval(`terminalEnded(${lit(id)}, ${lit(why)})`);
   const lastRequest = (id) => page.eval("JSON.parse(bridge.findLast(m => m.cmd === 'send' && m.id === " + id + ').data)');
-  const click = (selector) => page.eval('document.querySelector(' + lit(selector) + ').click()');
   const notice = '.pane .terminal-pane-notice';
   const retry = notice + ' button:first-child';
   const close = notice + ' button:last-child';
@@ -217,11 +216,11 @@ test('host pane errors stay in the pane and support retry and close', { timeout:
   await page.eval("initShell({ minWidth: 640 }); setTerminalStatus(null, true, 'epoch', " + lit(groups) + ')');
   assert.deepEqual(await strip(), [false, lang['terminal.window_locked']]);
   await page.eval('setTerminalStatus(' + lit(rows) + ", false, 'epoch', " + lit(groups) + ')');
-  await click('#add');
+  await activate(page, '#add');
   let link = await latestLink();
   await ended(link, 'busy');
   assert.equal(await text(), lang['terminal.pipe_busy']);
-  await click(retry);
+  await activate(page, retry);
   link = await latestLink();
   await connected(link);
   await message(link, { t: 'error', why: 'open' });
@@ -231,7 +230,7 @@ test('host pane errors stay in the pane and support retry and close', { timeout:
   assert.equal(await page.eval('document.querySelector(' + lit(retry) + ').textContent'), lang['local.retry']);
   assert.equal(await page.eval('document.querySelector(' + lit(close) + ').textContent'), lang['terminal.close_error_pane']);
 
-  await click(retry);
+  await activate(page, retry);
   const startFailed = await latestLink();
   assert.notEqual(startFailed, link);
   await connected(startFailed);
@@ -240,10 +239,10 @@ test('host pane errors stay in the pane and support retry and close', { timeout:
   assert.equal(await text(), lang['terminal.start_failed']);
   assert.equal(await heading(), lang['terminal.window_new']);
   assert.equal(await page.eval(`document.querySelector(${lit(activeTab + ' .tab-title')}).textContent`), lang['terminal.window_new']);
-  await click(activeTab);
+  await activate(page, activeTab);
   assert.deepEqual(await savedTrees(), ['1']);
 
-  await click(retry);
+  await activate(page, retry);
   const retried = await latestLink();
   assert.notEqual(retried, startFailed);
   await connected(retried);
@@ -258,15 +257,15 @@ test('host pane errors stay in the pane and support retry and close', { timeout:
     ", false, 'epoch', " + lit(groups) + ')');
 
   const failClose = async (id) => {
-    await click('[data-pane-id="2"] .pane-label [data-pane-action=close_pane]');
-    await click('#confirm-action');
+    await activate(page, '[data-pane-id="2"] .pane-label [data-pane-action=close_pane]');
+    await activate(page, '#confirm-action');
     assert.equal((await lastRequest(id)).t, 'terminate');
     await message(id, { t: 'error', why: 'close' });
     assert.equal(await text(), lang['terminal.close_failed']);
     assert.deepEqual(await strip(), [true, '']);
   };
   await failClose(retried);
-  await click(retry);
+  await activate(page, retry);
   assert.equal((await lastRequest(retried)).t, 'close');
   link = retried;
   await message(link, { t: 'attach-ready' });
@@ -274,7 +273,7 @@ test('host pane errors stay in the pane and support retry and close', { timeout:
   await message(link, { t: 'opened', id: 2, number: 2, replay: 0 });
   assert.equal(await page.eval('!!document.querySelector(' + lit(notice) + ')'), false);
   await failClose(link);
-  await click(close);
+  await activate(page, close);
   assert.deepEqual(await page.eval("[...document.querySelectorAll('#panes .pane')].map(p => p.dataset.paneId)"), ['1']);
   assert.deepEqual(await strip(), [true, '']);
   assert.deepEqual(page.errors, []);
@@ -288,12 +287,11 @@ test('a host pane waits for its last write before handling a dropped link', { ti
   const bind = (id) => page.eval(`JSON.parse(bridge.findLast(({ cmd, id }) => cmd === 'send' && id === ${lit(id)}).data)`);
   const link = () => page.eval("bridge.findLast(({ cmd }) => cmd === 'connect').id");
   const connect = (id) => page.eval(`terminalConnected(${lit(id)})`);
-  const click = (selector) => page.eval(`document.querySelector(${lit(selector)}).click()`);
   const notice = '#panes .terminal-pane-notice';
   const rows = [{ id: 1, attached: true, here: true, group: homeGroup.id }];
   await loadShell({ width: 1180, height: 720, shell: { minWidth: 640 }, rows, groups });
   const add = '[data-group="' + group.id + '"] button[aria-label="' + HOST_TEXTS.en['terminal.groupNewTerminal'] + '"]';
-  await click(add);
+  await activate(page, add);
   const id = await link();
   await connect(id);
   assert.equal((await bind(id)).id, null);
@@ -316,7 +314,7 @@ test('a host pane waits for its last write before handling a dropped link', { ti
   assert.equal(await page.eval(`document.querySelector(${lit(notice)}).firstChild.textContent`), HOST_TEXTS.en['terminal.open_failed']);
   assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(notice + ' button')})].map(button => button.textContent)`),
     [HOST_TEXTS.en['local.retry'], HOST_TEXTS.en['terminal.close_error_pane']]);
-  await click(notice + ' button:first-child');
+  await activate(page, notice + ' button:first-child');
   const retried = await link();
   assert.notEqual(retried, id);
   await connect(retried);
@@ -348,7 +346,7 @@ test('Mac Shell Command+W closes the focused pane and Shift+Command+W closes the
     }
   }
   const terminal = ".pane.focused .xterm-helper-textarea";
-  await page.until(visible(terminal), 'focused pane is ready');
+  await page.until(present(terminal), 'focused pane is ready');
   await page.eval(`document.querySelector(${lit(terminal)}).focus()`);
   const chord = async (code, key, windowsVirtualKeyCode, modifiers) => {
     for (const modifier of modifiers) await press(modifier, true);
@@ -396,31 +394,7 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
   };
   const terminalMenu = '#terminal-context-menu';
   const menuOpen = () => page.eval(`document.querySelector(${lit(terminalMenu)}).matches(':popover-open')`);
-  const selectAll = async () => {
-    // Specify Chrome's editing command so the same shortcut is exercised on every test OS.
-    await page.send('Input.dispatchKeyEvent', {
-      type: 'rawKeyDown', code: 'KeyA', key: 'a', windowsVirtualKeyCode: 65, modifiers: 2, commands: ['SelectAll'],
-    });
-    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyA', key: 'a', modifiers: 2 });
-  };
-  const selection = () => page.eval('getSelection().toString()');
-  const selectionEvents = (selector) => page.eval(`['selectstart', 'dragstart'].map((type) =>
-    document.querySelector(${lit(selector)}).dispatchEvent(new Event(type, { bubbles: true, cancelable: true })))`);
-  const dragText = async (selector) => {
-    const [left, right, y] = await page.eval(`(() => {
-      const text = document.querySelector(${lit(selector)});
-      text.scrollIntoView({ block: 'nearest' });
-      const range = document.createRange();
-      range.selectNodeContents(text);
-      const rect = range.getClientRects()[0];
-      return [rect.left + 1, rect.right - 1, rect.top + rect.height / 2];
-    })()`);
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: left, y });
-    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: left, y, button: 'left', buttons: 1, clickCount: 1 });
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: (left + right) / 2, y, button: 'left', buttons: 1 });
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: right, y, button: 'left', buttons: 1 });
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: right, y, button: 'left', clickCount: 1 });
-  };
+  const { selectAll, selection, selectionEvents, dragText } = textSelection(page);
   const assertUiText = async (selector) => {
     await page.until("document.readyState === 'complete'", 'host page modules');
     assert.deepEqual(await selectionEvents(selector), [false, false], selector);
@@ -741,9 +715,7 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
       const rect = document.querySelector(${lit(rendered)}).getBoundingClientRect();
       return [rect.left + 4, rect.top + rect.height / 2];
     })()`);
-    for (const type of ['mousePressed', 'mouseReleased']) {
-      await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 3 });
-    }
+    await click(page, [x, y], 'left', 3);
     // On Linux xterm selects its helper textarea for the primary selection. Read the document range.
     assert.equal(await page.eval(`(() => {
       const selection = getSelection();
@@ -930,18 +902,16 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
     const pane = (id) => `[data-pane-id="${id}"]`;
     const heading = (id) => pane(id) + ' .pane-label .pane-number';
     const preview = () => page.eval("!document.getElementById('pane-drop-preview').hidden");
-    const visible = () => page.eval("[...document.querySelectorAll('[data-pane-id]')].map(el => Number(el.dataset.paneId))");
+    const paneIds = () => page.eval("[...document.querySelectorAll('[data-pane-id]')].map(el => Number(el.dataset.paneId))");
     const activeTab = () => page.eval("Number(document.querySelector('.tab[aria-selected=true]').dataset.tabId)");
     const saves = () => page.eval("bridge.filter(m => m.cmd === 'save').length");
     // Chromium can clear the held drag state on a move with button 'none', even with buttons: 1.
-    const pointer = (type, [x, y]) => page.send('Input.dispatchMouseEvent', { type, x, y,
-      button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
     const begin = async (id) => {
       const start = await centre(page, heading(id));
-      await pointer('mousePressed', start);
+      await pointer(page, 'mousePressed', start);
       return start;
     };
-    const waitForTab = (id) => page.until(`document.querySelector('.tab[aria-selected=true]').dataset.tabId === ${lit(String(id))}`, 'hovered tab');
+    const hoveredTab = `document.querySelector('.tab[aria-selected=true]').dataset.tabId === '3'`;
     const taken = pane(1) + ' .terminal-holder';
     assert.equal(await page.eval(`document.querySelector(${lit(taken + ' .text')}).textContent`), 'In use on Phone');
     assert.equal(await page.eval(`document.querySelector(${lit(taken + ' button')}).textContent`), 'Continue here');
@@ -972,30 +942,30 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
     const originalCenter = await centre(page, pane(1));
     const beforeOriginalDrop = await saves();
     await begin(1);
-    await pointer('mouseMoved', originalCenter);
+    await pointer(page, 'mouseMoved', originalCenter);
     assert.equal(await page.eval(`!$('pane-drag-item').hidden && $('group-drop-note').hidden && $('pane-drop-preview').matches('[data-pane-return]:not([hidden])')
       && !document.body.classList.contains('pane-drop-forbidden')`), true);
-    await pointer('mouseReleased', originalCenter);
-    assert.deepEqual(await visible(), [1, 2]);
+    await pointer(page, 'mouseReleased', originalCenter);
+    assert.deepEqual(await paneIds(), [1, 2]);
     assert.equal(await saves(), beforeOriginalDrop);
 
     const [x, y] = await begin(1);
-    await pointer('mouseMoved', [x + 4, y]);
+    await pointer(page, 'mouseMoved', [x + 4, y]);
     assert.equal(await page.eval("document.body.classList.contains('pane-dragging')"), false);
     const centre2 = await centre(page, pane(2));
-    await pointer('mouseMoved', centre2);
+    await pointer(page, 'mouseMoved', centre2);
     assert.equal(await preview(), true);
     assert.equal(await page.eval(`!$('pane-drag-item').hidden && $('pane-drag-item').textContent.includes('#1')`), true);
-    await pointer('mouseReleased', centre2);
-    assert.deepEqual(await visible(), [2, 1]);
+    await pointer(page, 'mouseReleased', centre2);
+    assert.deepEqual(await paneIds(), [2, 1]);
 
     const tab3 = await centre(page, '[data-tab-id="3"]');
     const beforeHover = await saves();
     await begin(1);
-    await pointer('mouseMoved', tab3);
-    await waitForTab(3);
+    await pointer(page, 'mouseMoved', tab3);
+    await page.until(hoveredTab, 'hovered tab');
     const centre3 = await centre(page, pane(3));
-    await pointer('mouseMoved', centre3);
+    await pointer(page, 'mouseMoved', centre3);
     assert.equal(await page.eval("!$('pane-drop-preview').hidden && !$('group-drop-note').hidden"), true,
       'the centre shows guides and explains the unavailable swap across tabs');
     assert.equal(await page.eval(`(() => {
@@ -1005,35 +975,35 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
     })()`), true, 'the reason stays clear of the dragged terminal card');
     await key('Escape');
     assert.equal(await page.eval("$('pane-drag-item').hidden"), true);
-    await pointer('mouseReleased', centre3);
+    await pointer(page, 'mouseReleased', centre3);
     assert.equal(await activeTab(), 1);
     assert.equal(await saves(), beforeHover);
-    assert.deepEqual(await visible(), [2, 1]);
+    assert.deepEqual(await paneIds(), [2, 1]);
 
     await begin(1);
-    await pointer('mouseMoved', tab3);
-    await waitForTab(3);
+    await pointer(page, 'mouseMoved', tab3);
+    await page.until(hoveredTab, 'hovered tab');
     const bottom = await page.eval(`(() => {
       const r = document.querySelector(${lit(pane(3))}).getBoundingClientRect();
       return [r.left + r.width / 2, r.bottom - 16];
     })()`);
-    await pointer('mouseMoved', bottom);
+    await pointer(page, 'mouseMoved', bottom);
     assert.equal(await preview(), true);
-    await pointer('mouseReleased', bottom);
-    assert.deepEqual(await visible(), [3, 1]);
+    await pointer(page, 'mouseReleased', bottom);
+    assert.deepEqual(await paneIds(), [3, 1]);
     assert.equal(await page.eval(`document.querySelector(${lit(pane(1))}) === originalPane
       && originalPane.classList.contains('focused') && !!originalPane.closest('.split.down')
       && !document.querySelector(${lit(taken)}).hidden`), true);
 
     await begin(1);
     const blank = await centre(page, '#drag');
-    await pointer('mouseMoved', blank);
+    await pointer(page, 'mouseMoved', blank);
     assert.equal(await page.eval("document.querySelector('#pane-drop-preview.tab-insertion')?.hidden"), false);
     const add = await centre(page, '#add');
-    await pointer('mouseMoved', add);
+    await pointer(page, 'mouseMoved', add);
     assert.equal(await page.eval("document.querySelector('#pane-drop-preview.tab-insertion')?.hidden"), false);
-    await pointer('mouseReleased', add);
-    assert.deepEqual(await visible(), [1]);
+    await pointer(page, 'mouseReleased', add);
+    assert.deepEqual(await paneIds(), [1]);
     assert.equal(await page.eval("Math.abs($('pane-area').getBoundingClientRect().bottom - originalPane.getBoundingClientRect().bottom - parseFloat(getComputedStyle($('panes')).paddingBottom)) < .02"), true);
     assert.equal(await page.eval("originalPane.querySelector('.pane-label').getBoundingClientRect().bottom < originalPane.querySelector('.terminal-holder').getBoundingClientRect().top"), true);
 
@@ -1043,7 +1013,7 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
     await mouseClick(menu + ' button[aria-haspopup="menu"]');
     await mouseClick(menu + ' [role="menu"] > button:nth-child(2)');
     assert.equal(await activeTab(), 3);
-    assert.deepEqual(await visible(), [3, 1]);
+    assert.deepEqual(await paneIds(), [3, 1]);
     assert.equal(await page.eval("document.querySelectorAll('#tabs .tab').length"), 2);
     // Two tabs fit: no fade over the last one, no list of all tabs.
     assert.equal(await page.eval("$('tab-rail').matches('[data-before], [data-after]') || !$('tab-picker').hidden"), false);
@@ -1071,14 +1041,13 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
     };
     const expanded = () => page.eval(`[document.querySelector(${lit(trigger)}).getAttribute('aria-expanded'),
       document.querySelector(${lit(flyout)}).hidden]`);
-    const move = ([x, y]) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none' });
     await open();
     assert.deepEqual(await expanded(), ['false', true]);
-    await move(await centre(page, trigger));
+    await hover(page, trigger);
     assert.deepEqual(await expanded(), ['true', false]);
-    await move(await centre(page, choice));
+    await hover(page, choice);
     assert.deepEqual(await expanded(), ['true', false]);
-    await move([0, 0]);
+    await hover(page, [0, 0]);
     assert.deepEqual(await expanded(), ['false', true]);
     await page.eval(`document.querySelector(${lit(trigger)}).click()`);
     assert.deepEqual(await expanded(), ['true', false]);
@@ -1099,7 +1068,7 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
 
     await open();
     assert.equal(await page.eval(`document.querySelector(${lit(trigger)}).disabled`), true);
-    await move(await centre(page, trigger));
+    await hover(page, trigger);
     assert.deepEqual(await expanded(), ['false', true]);
   });
 
@@ -1116,22 +1085,18 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
       const r = document.querySelector('.xterm-rows > div:nth-child(${row})').getBoundingClientRect();
       return [r.left + 10, r.top + r.height / 2];
     })()`);
-    const hover = ([x, y], buttons = 0) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, buttons });
     const opened = () => page.eval("bridge.filter(m => m.cmd === 'open-url').map(m => m.url)");
     for (const row of [1, 2, 3]) {
       const at = await point(row);
-      await hover(at);
+      await hover(page, at);
       await click(page, at);
     }
     assert.deepEqual(await opened(), ['https://example.com/plain', 'http://example.com/osc']);
     assert.equal(await page.eval('!!window.linkConfirmation'), false);
 
     const [x, y] = await point(1);
-    await hover([x, y]);
-    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
-    await hover([x + 18, y], 1);
-    await hover([x, y], 1);
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+    await hover(page, [x, y]);
+    await drag(page, [x, y], [x + 18, y], [x, y]);
     assert.deepEqual(await opened(), ['https://example.com/plain', 'http://example.com/osc']);
 
     await write(mouseReporting + '\r\n' + osc('https://user@example.com/path', 'Rejected link') + '\r\nPlain text');
@@ -1140,25 +1105,23 @@ test('Native Shell pane actions', { timeout: 90000 }, async (t) => {
     const expected = ['https://example.com/plain', 'http://example.com/osc'];
     for (const row of [1, 2, 4, 5]) {
       const at = await point(row);
-      await hover(at);
+      await hover(page, at);
       await click(page, at);
     }
     assert.deepEqual(await opened(), [...expected, ...expected]);
     const clicks = await reports();
     assert.match(clicks, /^\x1b\[<0;(\d+);4M\x1b\[<0;\1;4m\x1b\[<0;(\d+);5M\x1b\[<0;\2;5m$/);
 
-    await hover([x, y]);
-    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
-    await hover([x + 18, y], 1);
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x + 18, y, button: 'left', clickCount: 1 });
+    await hover(page, [x, y]);
+    await drag(page, [x, y], [x + 18, y]);
     assert.match((await reports()).slice(clicks.length), /^\x1b\[<0;\d+;1M\x1b\[<32;(\d+);1M\x1b\[<0;\1;1m$/);
 
     const beforeRedraw = await reports();
-    await hover([x, y]);
-    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+    await hover(page, [x, y]);
+    await pointer(page, 'mousePressed', [x, y]);
     await write('\x1b[1;1H\x1b[2KReplaced link');
     await page.until("document.querySelector('.xterm-rows > div')?.textContent.trimEnd() === 'Replaced link'", 'link replaced during the press');
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+    await pointer(page, 'mouseReleased', [x, y]);
     assert.match((await reports()).slice(beforeRedraw.length), /^\x1b\[<0;(\d+);1M\x1b\[<0;\1;1m$/);
     assert.deepEqual(await opened(), [...expected, ...expected]);
   });

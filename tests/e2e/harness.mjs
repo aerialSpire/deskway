@@ -9,25 +9,12 @@ import { createHash } from 'node:crypto';
 import { connect as pipeConnect } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { touch } from '../browser-input.mjs';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { waitFor } from '../browser-input.mjs';
 
-export { click, keyboardOf, swipe, touch } from '../browser-input.mjs';
+export { centre, click, hover, keyboardOf, pickLang, settled, swipe, tap, touch, waitFor } from '../browser-input.mjs';
 
-export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-// ---- words ----
-
-// The client's languages.
-// Polls `read` until it gives something truthy, and returns that.
-export async function waitFor(read, label, ms = 30000) {
-  const end = Date.now() + ms;
-  do {
-    const value = await read();
-    if (value) return value;
-    await sleep(100);
-  } while (Date.now() < end);
-  throw new Error(`timed out waiting for ${label}`);
-}
+export { sleep };
 
 // Clicks the element under `selector` whose text is exactly `label`.
 export async function clickLabel(p, selector, label) {
@@ -188,13 +175,10 @@ export class Page {
   }
 
   async until(expr, label, ms = 15000) {
-    const end = Date.now() + ms;
-    while (Date.now() < end) {
-      if (await this.v(expr).catch(() => false)) return;
-      await sleep(150);
-    }
-    const body = await this.eval('document.body.innerText.slice(0, 300)');
-    throw new Error(`timed out waiting for: ${label}\npage: ${body}\nerrors: ${this.errors.join(' | ')}`);
+    await waitFor(() => this.v(expr).catch(() => false), async () => {
+      const body = await this.eval('document.body.innerText.slice(0, 300)');
+      return `${label}\npage: ${body}\nerrors: ${this.errors.join(' | ')}`;
+    }, ms);
   }
 
   // Clicks the first `sel` whose text contains `text` (`exact`: is `text`). False when none.
@@ -247,46 +231,10 @@ export function spawnHeadlessChrome(chrome, profile, port, args = []) {
   ], { stdio: 'ignore', windowsHide: true });
 }
 
-// ---- real pointer input on page `p`, at points [x, y] ----
-
-// The middle of the first element matching `selector`, as [x, y].
-export const centre = (p, selector) => p.eval(`(() => { const r = document.querySelector(${lit(selector)}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
-
-// The mouse moved, no button down, to a point [x, y] or the middle of the element matching a
-// selector. Returns the point.
-export async function hover(p, at) {
-  const [x, y] = typeof at === 'string' ? await centre(p, at) : at;
-  await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-  return [x, y];
-}
-
-// Resolves once the animations and transitions of the element matching `selector` have finished.
-export const settled = (p, selector) => p.eval(`(() => {
-  const node = document.querySelector(${lit(selector)});
-  node.getBoundingClientRect();
-  return Promise.allSettled(node.getAnimations().map(({ finished }) => finished)).then(() => true);
-})()`);
-
-// One finger down at `at` and up again after `hold` ms. `during`: an expression (with `d` and
-// `s`, as Page.v) the page runs while the finger is down, as if the server spoke meanwhile.
-export async function tap(p, at, { hold = 0, during = null } = {}) {
-  await touch(p, 'touchStart', [at]);
-  if (during) { await sleep(40); await p.v(during); }
-  if (hold) await sleep(hold);
-  await touch(p, 'touchEnd', []);
-}
-
 // `deskway-host pair` prints cli.pair_code, in any language; the code follows its fixed start.
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // ---- signing in ----
-
-// Pick from the Language group of the account menu.
-export const pickLang = (p, lang) => p.eval(`(() => {
-  const b = document.querySelector('.app-bar-account');
-  b.click();
-  b.nextElementSibling.querySelector('[role=menuitemradio][lang=${JSON.stringify(lang)}]').click();
-})()`);
 
 // The sign-in page of `p`: the account name and password typed, then "Sign in".
 export const signIn = (p, { user, password }) => p.eval(`(() => {

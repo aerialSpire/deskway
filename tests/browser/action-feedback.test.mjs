@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { click, keyboardOf, touchDrag } from '../browser-input.mjs';
 import { centre, tap } from '../e2e/harness.mjs';
-import { capture, settle, clickSteady, emulateTitleBar, insets, launch } from './harness.mjs';
+import { controlsOf, capture, settle, clickSteady, emulateTitleBar, insets, launch } from './harness.mjs';
 
 test('browser refusals explain the failure instead of announcing success', { timeout: 90000 }, async (t) => {
   const { page, loadControllerWindows } = await launch(t);
@@ -46,9 +46,8 @@ test('browser refusals explain the failure instead of announcing success', { tim
       window.feedback = key => document.querySelector('.toast')?.textContent === t(key);
     })()`);
     const mode = [portrait ? 'portrait' : 'landscape', overlay ? 'caption' : 'page', theme].join('-');
-    const activate = (target) => clickSteady(page, target, portrait ? tap : click);
     const expect = async (target, key) => {
-      await activate(target);
+      await clickSteady(page, target, portrait ? tap : click);
       await page.until("feedback('" + key + "')", key, 3000);
       await settle(page);
       assert.ok(await page.eval("feedback('" + key + "')"));
@@ -90,8 +89,9 @@ test('browser refusals explain the failure instead of announcing success', { tim
       });
     })`);
     await begin();
-    const press = () => clickSteady(page, "document.querySelector('.overlay:not(.dialog-leaving) .dialog-actions .primary')", portrait ? tap : click);
-    await press();
+    const press = controlsOf(page, portrait);
+    const confirm = '.overlay:not(.dialog-leaving) .dialog-actions .primary';
+    await press(confirm);
     await page.until("!!document.querySelector('.shot-preview')", 'crop preview');
     await settle(page);
     const [x, y] = await centre(page, '.shot-preview canvas');
@@ -100,34 +100,30 @@ test('browser refusals explain the failure instead of announcing success', { tim
     await page.until("!!document.querySelector('.dialog:has(.shot-preview) .primary:enabled')", 'selection complete');
     assert.equal(await page.eval('sent'), null);
     await capture(page, 'crop-' + mode);
-    await press();
+    await press(confirm);
     await page.until('!!sent', 'confirmed crop');
     assert.deepEqual(await page.eval('sent'), [240, 160, [255, 0, 0, 255], [0, 255, 0, 255],
       [0, 0, 255, 255], [255, 255, 0, 255], [255, 255, 255, 255]]);
     const keyboard = keyboardOf(page);
-    const key = async (code, vk) => {
-      if (code === 'Space') {
-        for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, code, key: ' ', windowsVirtualKeyCode: vk, text: ' ' });
-      } else for (const down of [true, false]) await keyboard.press(code, down, { key: code, windowsVirtualKeyCode: vk });
-    };
+    const { key } = keyboard;
     for (const cancel of [true, false]) {
       await begin();
-      await key('Tab', 9);
-      await key('Tab', 9);
+      await key('Tab');
+      await key('Tab');
       assert.ok(await page.eval("document.activeElement.matches('.primary')"));
-      await key('Space', 32);
+      await key('Space');
       await page.until("!!document.querySelector('.shot-preview')", 'keyboard capture');
-      await key('Tab', 9);
+      await key('Tab');
       assert.equal(await page.eval("document.activeElement.matches('.shot-preview canvas')"), true);
       await keyboard.press('ShiftLeft', true);
-      await key('ArrowLeft', 37);
-      await key('ArrowUp', 38);
+      await key('ArrowLeft');
+      await key('ArrowUp');
       await keyboard.press('ShiftLeft', false);
-      await key('ArrowRight', 39);
+      await key('ArrowRight');
       assert.ok(await page.eval("document.querySelector('.shot-preview + output').value.includes('479 × 319')"));
-      await key('Tab', 9);
-      if (!cancel) await key('Tab', 9);
-      await key('Space', 32);
+      await key('Tab');
+      if (!cancel) await key('Tab');
+      await key('Space');
       await page.until("!document.querySelector('.shot-preview')", 'keyboard answer');
       if (cancel) assert.equal(await page.eval('sent'), null);
       else {
@@ -137,14 +133,14 @@ test('browser refusals explain the failure instead of announcing success', { tim
     }
     // Only the output canvas fails, after a valid capture and selection.
     await begin();
-    await press();
+    await press(confirm);
     await page.until("!!document.querySelector('.shot-preview')", 'second preview');
     await settle(page);
     const [cx, cy] = await centre(page, '.shot-preview canvas');
     await touchDrag(page, [cx - 50, cy - 30], [cx + 50, cy + 30]);
     await page.until("!!document.querySelector('.dialog:has(.shot-preview) .primary:enabled')", 'send enabled');
     await page.eval('HTMLCanvasElement.prototype.getContext = () => null');
-    await press();
+    await press(confirm);
     await settle(page);
     assert.equal(await page.eval('sent'), null);
     assert.ok(await page.eval(`import('/js/core/i18n.js').then(({ t }) =>
@@ -160,7 +156,7 @@ for (const [action, message] of [
 ]) test('refusal reports one explanation for ' + action, async t => {
   const { page, loadControllerWindows, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 844);
-  const press = selector => clickSteady(page, `document.querySelector('${selector}')`);
+  const press = controlsOf(page);
   const choose = async key => {
     const item = `[...document.querySelectorAll('.menu:not([hidden]) .menu-item')].find(b => b.textContent === translate('${key}'))`;
     await page.eval(item + ".scrollIntoView({ block: 'nearest' })");

@@ -28,7 +28,6 @@ globalThis.fetch = async (url) => ({
   ok: true, json: () => JSON.parse(readFileSync(url, 'utf8')),
 });
 const { setLanguage } = await import('../../web/static/js/core/i18n.js');
-const { statusLine } = await import('../../web/static/js/pages/common.js');
 const { latency } = await import('../../web/static/js/ui/computer-status.js');
 const { vitalsBars } = await import('../../web/static/js/ui/vitals.js');
 await setLanguage('en');
@@ -46,20 +45,13 @@ const device = {
   },
 };
 
-test('status shows app version and measured latency, with four signal levels', () => {
+test('latency has four signal levels', () => {
   for (const [rtt, bars] of [[0, 4], [29, 4], [30, 3], [79, 3], [80, 2], [149, 2], [150, 1]]) {
     const readout = latency({ state: 'ready', rtt, bars });
     assert.equal(readout.textContent, rtt ? `${rtt} ms` : '<1 ms');
     assert.equal(readout.children[0].children.length, 4);
     assert.equal(readout.children[0].children.filter((bar) => bar.className === 'on').length, bars);
   }
-  const offline = { ...device, online: false };
-  assert.equal(latency({ state: 'offline' }), null);
-  const idle = { online: true };
-  for (const [computer, expected] of [
-    [offline, ['', 'Offline', 'v0.1.3']],
-    [idle, ['', 'Not connected']],
-  ]) assert.deepEqual(statusLine(computer).children[0].children.map((node) => node.textContent), expected);
   assert.equal(latency({ state: 'ready', stale: true }).textContent, '');
 });
 

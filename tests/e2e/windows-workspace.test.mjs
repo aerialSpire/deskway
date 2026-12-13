@@ -5,7 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { keyboardOf, lit, q, issueAdminLink, redeemSetup, sleep, t, waitFor, clickLabel, startProgram, freshServer } from './harness.mjs';
+import { click, keyboardOf, lit, q, issueAdminLink, redeemSetup, sleep, t, waitFor, clickLabel, startProgram, freshServer } from './harness.mjs';
 import { TerminalChannel } from '../../web/static/js/session/terminal-channel.js';
 import { Control, PaneMsg, TerminalMsg } from '../../web/static/js/core/proto.js';
 
@@ -83,8 +83,7 @@ const rowMenu = async (page, name, action) => {
     return { x: x + width / 2, y: y + height / 2 };
   })()`);
   if (!point) throw new Error('Missing button ' + t(action));
-  await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
-  await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
+  await click(page, [point.x, point.y]);
 };
 
 async function nameField(page, text) {

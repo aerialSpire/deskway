@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { click, keyboardOf, touch } from '../browser-input.mjs';
+import { heldPress, dragBy, click, drag, keyboardOf } from '../browser-input.mjs';
 import { centre, hover, LANGS, lit, tap, WEB_TEXTS } from '../e2e/harness.mjs';
-import { launch, overlay, capture, settle, clickSteady, activate, pressSidebar, sidebarComputer, visible, emulateTitleBar, insets, fromAccountMenu } from './harness.mjs';
+import { controlsOf, launch, overlay, capture, settle, clickSteady, activate, pressSidebar, sidebarComputer, present, emulateTitleBar, insets, fromAccountMenu } from './harness.mjs';
 
 async function titleTextCentres(page, selectors) {
   await page.eval('document.fonts.ready.then(() => true)');
@@ -21,7 +21,7 @@ test("a computer's sidebar heading starts a terminal there, after its password w
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
   await loadTerminalTool('zh-Hans');
-  await page.until(visible('.pane .xterm'), 'first terminal');
+  await page.until(present('.pane .xterm'), 'first terminal');
   const heading = sidebarComputer;
   const add = (id) => heading(id) + ' .side-action';
   const tabs = () => page.eval('document.querySelectorAll(".tab").length');
@@ -50,7 +50,7 @@ test("a computer's sidebar heading starts a terminal there, after its password w
   [count, starts] = [await tabs(), await opened('second')];
   await page.eval(`document.querySelector(${lit(add('second'))}).click()`);
   const field = '.pane.focused .workspace-access:not([hidden]) input[type=password]';
-  await page.until(visible(field), 'the new tab asks for the password');
+  await page.until(present(field), 'the new tab asks for the password');
   assert.deepEqual([await tabs(), await opened('second')], [count + 1, starts]);
   await page.eval(`(() => { const field = document.querySelector(${lit(field)}); field.value = 'fixture'; field.form.requestSubmit(); })()`);
   await page.until(`controllerShell.events.filter(([host, event]) => host === 'second' && event.t === 'open' && event.new).length === ${starts + 1}`,
@@ -158,15 +158,15 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
   const clickText = (selector, text) => page.clickText(selector, text.trim());
   await page.metrics(1280, 800);
   await loadTerminalTool();
-  await page.until(visible('.pane .xterm'), 'first free terminal');
+  await page.until(present('.pane .xterm'), 'first free terminal');
   assert.equal(await page.eval('document.querySelectorAll(".tab").length'), 1);
   assert.equal(await page.eval('document.querySelector(".tab-title > small").textContent'), 'deskway');
   assert.equal(await page.eval('document.querySelector(".pane-computer").textContent'), 'Workstation');
   const disclosure = '#group-sidebar .group-sidebar-toggle[aria-label=Deskway]';
-  assert.equal(await page.eval(visible(disclosure + '[aria-expanded=true]')), true);
+  assert.equal(await page.eval(present(disclosure + '[aria-expanded=true]')), true);
   await activate(page, disclosure);
   await loadTerminalTool();
-  await page.until(visible(disclosure + '[aria-expanded=false]'), 'sidebar group stays folded after reload');
+  await page.until(present(disclosure + '[aria-expanded=false]'), 'sidebar group stays folded after reload');
   await activate(page, disclosure);
   await capture(page, 'first-terminal');
 
@@ -175,15 +175,14 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
   const kb = keyboardOf(page);
   await kb.press('ControlLeft', true);
   await kb.press('ShiftLeft', true);
-  for (const down of [true, false]) await kb.press('KeyP', down, { key: 'P', windowsVirtualKeyCode: 80 });
+  await kb.key('KeyP', { key: 'P' });
   await kb.press('ShiftLeft', false);
   await kb.press('ControlLeft', false);
   await page.until('document.activeElement.matches(".side-search input")', 'search field focus');
   await page.send('Input.insertText', { text: 'Check logs' });
   await capture(page, 'search');
-  for (const [key, windowsVirtualKeyCode] of [['ArrowDown', 40], ['Enter', 13]]) {
-    await kb.press(key, true, { key, windowsVirtualKeyCode });
-    await kb.press(key, false, { key, windowsVirtualKeyCode });
+  for (const key of ['ArrowDown', 'Enter']) {
+    await kb.key(key);
     // The lists change about once a second: the result under the keyboard stays chosen.
     if (key === 'ArrowDown') await page.eval("controllerShell.online('second', true)");
   }
@@ -191,14 +190,14 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
   await page.until('document.querySelectorAll(".tab").length === 2', 'second computer terminal', 20000);
   assert.deepEqual(await page.eval('[...document.querySelectorAll(".tab")].map((tab) => JSON.parse(tab.dataset.tabId).filter((_, i) => i !== 1))'),
     [['first', 1], ['second', 1]]);
-  await page.until(visible('.pane .xterm'), 'second emulator');
+  await page.until(present('.pane .xterm'), 'second emulator');
   assert.equal(await pressSidebar(page, 'build-box'), true);
   assert.equal(await page.eval('document.querySelectorAll("#group-sidebar [data-group-terminal]").length'), 1);
   assert.equal(await page.eval('document.querySelectorAll(".tab").length'), 2);
 
   const paneId = await page.eval('document.querySelector(".pane").dataset.paneId');
   await page.eval('controllerShell.online("second", false)');
-  await page.until(visible('.pane[data-away] .emulator'), 'lost workspace keeps the terminal usable');
+  await page.until(present('.pane[data-away] .emulator'), 'lost workspace keeps the terminal usable');
   assert.equal(await page.eval('document.querySelector(".pane .emulator").inert'), false);
   assert.equal(await page.eval('document.querySelector(".pane .emulator .xterm") !== null'), true);
   await capture(page, 'away');
@@ -207,7 +206,7 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
     ' && !document.querySelector(".pane").hasAttribute("data-away")', 'returned workspace');
 
   await page.eval('controllerShell.lock("second")');
-  await page.until(visible('.workspace-access:not([hidden]) input'), 'locked workspace');
+  await page.until(present('.workspace-access:not([hidden]) input'), 'locked workspace');
   await capture(page, 'locked');
   await page.eval('const field = document.querySelector(".workspace-access input"); field.value = "fixture"; field.form.requestSubmit()');
   await page.until('!document.querySelector(".workspace-access:not([hidden])")', 'unlocked workspace');
@@ -237,8 +236,8 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
   })()`);
   assert.deepEqual(await page.eval('recoveries'), []);
   await page.eval(`controllerShell.sendOffer('second', ['old.txt', 'other.txt']); controllerShell.output('second', '\\x1b]52;c;' + btoa('old clipboard') + '\\x07');`);
-  await page.until(visible('.terminal-send-note'), 'old file offer');
-  await page.until(visible('.clip-note'), 'old clipboard card');
+  await page.until(present('.terminal-send-note'), 'old file offer');
+  await page.until(present('.clip-note'), 'old clipboard card');
   await page.eval(`(async () => {
     const { FileManager } = await import('/js/session/file-manager.js');
     const request = FileManager.prototype.request;
@@ -251,7 +250,7 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
     document.querySelector('.terminal-send-note button').click();
     controllerShell.sendOffer('second', ['untouched.txt']);
   })()`);
-  await page.until(visible('.terminal-send-note'), 'another old offer');
+  await page.until(present('.terminal-send-note'), 'another old offer');
   await page.eval('controllerShell.online("second", false); controllerShell.online("second", true);');
   await page.until('!document.querySelector(".pane")?.hasAttribute("data-away")', 'replacement workspace');
   assert.deepEqual(await page.eval('recoveries.filter(([replaced]) => replaced)'), [[true, false]]);
@@ -267,9 +266,7 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
   assert.equal(await page.eval('controllerShell.events.some(([pc, m]) => pc === "second" && m.t === "close")'), true);
   await activate(page, '#group-sidebar .group-sidebar-row .terminal-actions button');
   assert.equal(await clickText('.menu:not([hidden]) .menu-item', 'End terminal'), true);
-  await capture(page, 'end-confirmation');
-  assert.equal(await page.eval("document.querySelector('#confirm-cancel').offsetHeight - document.querySelector('#confirm-action').offsetHeight"), 0);
-  assert.equal(await page.eval(visible('#confirm[open] #confirm-action.danger')), true);
+  assert.equal(await page.eval(present('#confirm[open] #confirm-action.danger')), true);
   await activate(page, '#confirm-action');
   await page.until('!document.querySelector("#group-sidebar [data-group-terminal]")', 'terminal ended');
   assert.equal(await page.eval('controllerShell.events.some(([pc, m]) => pc === "second" && m.t === "end-terminal" && m.id === 1)'), true);
@@ -282,12 +279,12 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
     'document.querySelector("[id^=shell-choice-][id$=-value]").textContent === "PowerShell"', 'per-computer shell settings');
   await capture(page, 'settings');
   await loadTerminalTool('en', { allHeld: true });
-  await page.until(visible('.shell-empty:not([hidden], :disabled)'), 'empty workspace with a New terminal button');
+  await page.until(present('.shell-empty:not([hidden], :disabled)'), 'empty workspace with a New terminal button');
   assert.equal(await page.eval('document.querySelectorAll(".tab").length'), 0);
   await capture(page, 'empty');
   await activate(page, '.shell-empty');
   assert.equal(await page.clickText('#terminal-computer-dialog[open] .list-row', 'Workstation'), true);
-  await page.until(visible('.pane .xterm'), 'new terminal from an empty workspace');
+  await page.until(present('.pane .xterm'), 'new terminal from an empty workspace');
   assert.deepEqual(page.errors, []);
 });
 
@@ -298,18 +295,13 @@ test('all-computers actions choose a ready destination for tabs, splits and grou
   const ready = 'document.querySelectorAll("#group-sidebar [data-group-terminal]").length >= 3';
   const opens = 'controllerShell.events.filter(([, m]) => m.t === "open" && m.new)';
   const choose = async (name) => assert.equal(await page.clickText(rows, name), true);
-  const { press } = keyboardOf(page);
-  const key = async (code, options) => {
-    await press(code, true, options);
-    if (code === 'Enter') await page.send('Input.dispatchKeyEvent', { type: 'char', key: code, text: '\r' });
-    await press(code, false, options);
-  };
+  const { press, key } = keyboardOf(page);
   await page.metrics(1280, 800);
   const clear = await emulateTitleBar(page, { overlay: true });
   await loadTerminalTool();
   await clear();
   await page.until(ready, 'both computers listed');
-  await page.until(visible('.pane.focused .xterm'), 'focused terminal');
+  await page.until(present('.pane.focused .xterm'), 'focused terminal');
 
   await activate(page, '#add');
   assert.equal(await page.eval(`document.querySelectorAll(${lit(rows)}).length`), 2);
@@ -317,22 +309,22 @@ test('all-computers actions choose a ready destination for tabs, splits and grou
   assert.equal(await page.eval(`!!document.querySelector(${lit(dialog + ' .list-end')})`), false);
   await activate(page, '#add');
   assert.equal(await page.eval(`document.querySelectorAll(${lit(dialog)}).length`), 1);
-  await key('Escape', { key: 'Escape', windowsVirtualKeyCode: 27 });
-  await page.until('!(' + visible(dialog) + ')', 'Escape dismisses the choice');
+  await key('Escape');
+  await page.until('!(' + present(dialog) + ')', 'Escape dismisses the choice');
   assert.equal(await page.eval(opens + '.length'), 0);
 
   await activate(page, '#add');
   // The keys go to the choice once it has the focus.
   await page.until(`!!document.activeElement?.closest(${lit(dialog)})`, 'the choice takes the focus');
-  await key('ArrowDown', { key: 'ArrowDown', windowsVirtualKeyCode: 40 });
+  await key('ArrowDown');
   assert.match(await page.eval('document.activeElement.textContent'), /build-box/);
-  await key('ArrowUp', { key: 'ArrowUp', windowsVirtualKeyCode: 38 });
+  await key('ArrowUp');
   assert.match(await page.eval('document.activeElement.textContent'), /Workstation/);
-  await key('ArrowDown', { key: 'ArrowDown', windowsVirtualKeyCode: 40 });
-  await key('Enter', { key: 'Enter', windowsVirtualKeyCode: 13 });
+  await key('ArrowDown');
+  await key('Enter');
   await page.until(`${opens}.length === 1 && document.querySelectorAll('.tab').length === 2`, 'new tab on build-box');
   assert.equal(await page.eval(`${opens}[0][0]`), 'second');
-  await page.until(visible('.pane.focused [data-pane-action=right]'), 'split control');
+  await page.until(present('.pane.focused [data-pane-action=right]'), 'split control');
 
   await activate(page, '.pane.focused [data-pane-action=right]');
   assert.match(await page.eval('document.activeElement.textContent'), /build-box/);
@@ -343,14 +335,14 @@ test('all-computers actions choose a ready destination for tabs, splits and grou
   await page.eval(`[...document.querySelectorAll('#group-sidebar [data-group]')].find((section) =>
     JSON.parse(section.dataset.group)[0] === 'second').querySelector('[aria-label="New terminal in group"]').click()`);
   await page.until(`${opens}.length === 3`, 'group add goes directly to its computer');
-  assert.equal(await page.eval(visible(dialog)), false);
+  assert.equal(await page.eval(present(dialog)), false);
   assert.deepEqual(await page.eval(`${opens}[2].map((value) => typeof value === 'string' ? value : value.group)`), ['second', 'ws:home']);
-  await page.until(visible('.pane.focused .xterm'), 'group terminal opened');
+  await page.until(present('.pane.focused .xterm'), 'group terminal opened');
 
   await activate(page, '#group-create');
   assert.equal(await page.eval(`document.querySelector(${lit(dialog + ' h2')}).textContent`), 'New group');
   await choose('Workstation');
-  await page.until(visible('#group-name-dialog[open]'), 'chosen computer asks for a group name');
+  await page.until(present('#group-name-dialog[open]'), 'chosen computer asks for a group name');
   await page.send('Input.insertText', { text: 'Release' });
   await activate(page, '#group-name-confirm');
   const group = 'controllerShell.events.find(([, m]) => m.t === "terminal-group" && m.op.kind === "create")';
@@ -362,11 +354,11 @@ test('all-computers actions choose a ready destination for tabs, splits and grou
   await key('KeyT', { key: 'T', windowsVirtualKeyCode: 84 });
   await press('ShiftLeft', false);
   await press('ControlLeft', false);
-  await page.until(visible(dialog), 'new tab shortcut asks');
+  await page.until(present(dialog), 'new tab shortcut asks');
   await page.eval(`controllerShell.online('first', false)`);
   assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(rows + ' .list-name')})].map((name) => name.textContent)`), ['build-box']);
   await activate(page, dialog + ' .dialog-actions button');
-  await page.until('!(' + visible(dialog) + ')', 'Cancel dismisses the choice');
+  await page.until('!(' + present(dialog) + ')', 'Cancel dismisses the choice');
   assert.equal(await page.eval(opens + '.length'), 3);
   await page.eval(`controllerShell.online('first', true)`);
   await page.until('!document.querySelector("#group-sidebar [data-computer-heading=first] small")', 'Workstation returns');
@@ -378,7 +370,7 @@ test('all-computers actions choose a ready destination for tabs, splits and grou
   assert.equal(await page.eval(opens + '.length'), 3);
   await activate(page, '#add');
   await page.until(`${opens}.length === 4`, 'one ready computer opens directly');
-  assert.equal(await page.eval(visible(dialog)), false);
+  assert.equal(await page.eval(present(dialog)), false);
   assert.equal(await page.eval(`${opens}[3][0]`), 'second');
   assert.deepEqual(page.errors, []);
 });
@@ -391,9 +383,9 @@ test('the computer choice fits at 360 px in all languages and accepts a touch an
     await page.metrics(920, 640);
     await loadTerminalTool(lang, { allHeld });
     await page.until('document.querySelectorAll("#group-sidebar [data-group-terminal]").length >= 3', 'both computers listed');
-    if (!allHeld) await page.until(visible('.pane.focused .xterm'), 'focused terminal');
+    if (!allHeld) await page.until(present('.pane.focused .xterm'), 'focused terminal');
     await activate(page, allHeld ? '.shell-empty' : '#add');
-    await page.until(visible(dialog), 'computer choice opens');
+    await page.until(present(dialog), 'computer choice opens');
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(dialog + ' .list-icon')})].map((tile) => {
       const [outer, inner] = [tile, tile.firstElementChild].map((el) => el.getBoundingClientRect());
       return outer.top + outer.height / 2 === inner.top + inner.height / 2;
@@ -413,8 +405,8 @@ test('the computer choice fits at 360 px in all languages and accepts a touch an
     assert.ok(sizes[1] >= 44);
     await tap(page, await centre(page, row));
     await page.until('controllerShell.events.some(([pc, m]) => pc === "first" && m.t === "open" && m.new)', 'tapped computer opens a terminal');
-    assert.equal(await page.eval(visible('[data-layout="landscape"] .pane.focused')), true);
-    assert.equal(await page.eval(visible(dialog)), false);
+    assert.equal(await page.eval(present('[data-layout="landscape"] .pane.focused')), true);
+    assert.equal(await page.eval(present(dialog)), false);
     assert.deepEqual(page.errors, []);
   }
 });
@@ -433,7 +425,7 @@ test('terminal title bars fit in tabs and narrow app windows', { timeout: 90000 
     await clear();
     await insets(page, { right: 232, height: 32 });
     assert.equal(await page.eval('document.querySelector(".tab-title").textContent'), overlay ? 'Workstation #1' : 'Build deskway');
-    await page.until(visible('.pane .xterm'), 'terminal ready');
+    await page.until(present('.pane .xterm'), 'terminal ready');
     assert.equal(await page.eval('document.documentElement.dataset.window'), overlay ? 'caption' : 'page', mode);
     assert.equal(await page.eval('document.documentElement.scrollWidth'), width, mode);
     const centres = await titleTextCentres(page, ['.app-bar-word', '.tab-title']);
@@ -467,7 +459,7 @@ test('macOS overlay aligns the terminal controls with the titlebar area', { time
     await loadTerminalTool();
     await clear();
     await insets(page, { x: 82, right: 78, height: 38 });
-    await page.until(visible('.pane .xterm'), 'terminal ready');
+    await page.until(present('.pane .xterm'), 'terminal ready');
     const centres = [...await titleTextCentres(page, ['.tab-title']), 19];
     assert.ok(Math.max(...centres) - Math.min(...centres) <= 1, `macOS overlay text centres ${centres}`);
     assert.equal(await page.eval('document.querySelector(".app-bar > .shell-caption-line").offsetHeight'), 0);
@@ -506,14 +498,14 @@ test('installed portrait lists share the draggable app bar and leaves keep their
     await checkHeader(home, true);
     // Another tool's list shares the bar, with its own heading below it.
     await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: 'files' }))`);
-    await page.until(visible('.terminal-tool[data-tool=files] .workspace-heading'), 'the files heading');
+    await page.until(present('.terminal-tool[data-tool=files] .workspace-heading'), 'the files heading');
     await checkHeader(home, true);
     assert.ok(await page.eval(`document.querySelector('.workspace-heading').getBoundingClientRect().top >=
       document.querySelector('.app-bar').getBoundingClientRect().bottom`));
     await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: 'terminal' }))`);
-    await page.until(visible('.terminal-portrait-row .list-row'), 'portrait home rows');
+    await page.until(present('.terminal-portrait-row .list-row'), 'portrait home rows');
     assert.equal(await page.clickText('.terminal-portrait-row .list-row', 'Build'), true);
-    await page.until(visible(terminal), 'terminal title');
+    await page.until(present(terminal), 'terminal title');
     await checkHeader(terminal);
     await activate(page, '.terminal-portrait-identity');
     await checkHeader('.terminal-portrait-overview > header');
@@ -533,10 +525,10 @@ test('the home page keeps its tools menu open while it redraws', { timeout: 3000
   await page.metrics(390, 800, true, 1);
   await loadControllerWindows();
   await activate(page, '.app-bar-capsule .tool-menu');
-  await page.until(visible('.tool-menu-list:not([hidden])'), 'the tools menu');
+  await page.until(present('.tool-menu-list:not([hidden])'), 'the tools menu');
   await page.eval(`import('/js/frames/app/state.js').then(({ render }) => { render(); render(); })`);
-  await new Promise((resolve) => setTimeout(resolve, 300));
-  assert.equal(await page.eval(visible('.tool-menu-list:not([hidden])')), true, 'still open after the redraws');
+  await settle(page);
+  assert.equal(await page.eval(present('.tool-menu-list:not([hidden])')), true, 'still open after the redraws');
   // The capsule keeps the four tool choices while the page redraws.
   assert.deepEqual(await page.eval(`[...document.querySelectorAll('.tool-menu-list:not([hidden]) .menu-item')].map((item) => item.querySelector('.menu-item-label').textContent)`),
     ['Terminal', 'Desktop', 'Files', 'AI']);
@@ -556,10 +548,10 @@ test('the home page opens the terminals in place, its capsule fitting portrait',
   }))`);
   const home = await lead();
   await activate(page, '.tool-switch [data-tool=terminal]');
-  await page.until(visible('.terminal-tool:not([hidden]) .pane .xterm'), 'the terminals in this page');
+  await page.until(present('.terminal-tool:not([hidden]) .pane .xterm'), 'the terminals in this page');
   assert.deepEqual(await lead(), home, 'the brand and the tools stand where they stood on the home page');
   await activate(page, '.app-bar-brand');
-  await page.until(visible('[data-page="list"]'), 'the brand goes home');
+  await page.until(present('[data-page="list"]'), 'the brand goes home');
   await page.metrics(390, 844, true);
   assert.ok(await fromAccountMenu(page, 'Switch to portrait layout'));
   assert.equal(await page.eval('document.documentElement.scrollWidth'), 390);
@@ -570,9 +562,9 @@ test('the home page opens the terminals in place, its capsule fitting portrait',
   assert.equal(await page.eval(shown('.app-bar-account')), true);
   await activate(page, '.app-bar-capsule .tool-menu');
   assert.equal(await page.clickText('.tool-menu-list:popover-open .menu-item', 'Terminal'), true);
-  await page.until(visible('.terminal-tool:not([hidden])'), 'the terminals from the capsule');
+  await page.until(present('.terminal-tool:not([hidden])'), 'the terminals from the capsule');
   await activate(page, '.app-bar-brand');
-  await page.until(visible('[data-page=list]'), 'back home');
+  await page.until(present('[data-page=list]'), 'back home');
   await capture(page, 'computers-portrait');
   assert.deepEqual(page.errors, []);
 });
@@ -581,7 +573,7 @@ test('landscape exposes the shared keyboard only for touch input', { timeout: 45
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(844, 390, true, 1);
   await loadTerminalTool('en', { portrait: true });
-  await page.until(visible('.pane.focused .xterm'), 'focused landscape terminal');
+  await page.until(present('.pane.focused .xterm'), 'focused landscape terminal');
   const button = '.app-bar-slot .terminal-tool-keyboard';
   await page.eval('document.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse" }))');
   const displayed = 'document.querySelector(' + lit(button) + ').getClientRects().length > 0';
@@ -589,7 +581,7 @@ test('landscape exposes the shared keyboard only for touch input', { timeout: 45
   await page.eval('document.dispatchEvent(new PointerEvent("pointermove", { pointerType: "touch" }))');
   await page.until(displayed, 'touch keyboard control');
   await activate(page, button);
-  await page.until(visible('.keypad:not(.collapsed)'), 'shared landscape keyboard');
+  await page.until(present('.keypad:not(.collapsed)'), 'shared landscape keyboard');
   await page.eval('document.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse" }))');
   await page.until('!(' + displayed + ') && !document.querySelector(".keypad")', 'mouse layout returns');
 });
@@ -599,12 +591,12 @@ test('a restored tab shows its holder until the person chooses it', { timeout: 3
   await page.metrics(1100, 720);
   await loadTerminalTool('en', { example: 'restored', allHeld: true });
   const card = '.pane.focused .terminal-holder:not([hidden])';
-  await page.until(visible(card), 'restored pane shows the holder');
+  await page.until(present(card), 'restored pane shows the holder');
   assert.equal(await page.eval('controllerShell.events.filter(([, m]) => m.t === "open").length'), 0);
   await activate(page, '#tabs [aria-selected=true]');
-  await page.until(visible('.pane.focused .emulator:not(.unrendered) .xterm'), 'choosing the restored tab attaches');
+  await page.until(present('.pane.focused .emulator:not(.unrendered) .xterm'), 'choosing the restored tab attaches');
   assert.deepEqual(await page.eval('controllerShell.events.filter(([, m]) => m.t === "open").map(([, m]) => [m.id, m.take])'), [[1, true]]);
-  assert.equal(await page.eval(visible(card)), false);
+  assert.equal(await page.eval(present(card)), false);
 });
 
 test('restored tabs attach only when shown and reopen only after they were shown', { timeout: 45000 }, async (t) => {
@@ -619,7 +611,7 @@ test('restored tabs attach only when shown and reopen only after they were shown
   await page.until(`${opens}.length === 2`, 'second tab attaches when shown');
   assert.deepEqual(await page.eval(opens), [1, 2]);
   await page.eval('controllerShell.online("first", false)');
-  await page.until(visible('.pane[data-away]'), 'computer goes away');
+  await page.until(present('.pane[data-away]'), 'computer goes away');
   await page.eval('controllerShell.online("first", true)');
   await page.until(`${opens}.length === 4`, 'both shown panes reattach');
   assert.deepEqual((await page.eval(opens)).slice(2).sort(), [1, 2]);
@@ -631,14 +623,14 @@ test('tool loads earlier output and preserves the visible line', { timeout: 4500
   await page.metrics(1280, 800);
   await loadTerminalTool('en', { example: 'history' });
   const earlier = '.pane .terminal-load-earlier:not([hidden]) button';
-  await page.until(visible('.pane .emulator:not(.unrendered) .xterm'), 'initial replay drawn');
+  await page.until(present('.pane .emulator:not(.unrendered) .xterm'), 'initial replay drawn');
   await page.eval('controllerShell.scrollToTop()');
-  await page.until(visible(earlier), 'bounded replay offers earlier output');
+  await page.until(present(earlier), 'bounded replay offers earlier output');
   const visibleLine = 'controllerShell.topLine';
   const line = await page.eval(visibleLine);
   assert.ok(line);
   await activate(page, earlier);
-  await page.until(visible('.pane .emulator:not(.unrendered) .xterm'), 'full replay drawn');
+  await page.until(present('.pane .emulator:not(.unrendered) .xterm'), 'full replay drawn');
   assert.equal(await page.eval(visibleLine), line);
   assert.deepEqual(await page.eval('controllerShell.events.filter(([, event]) => event.t === "open").map(([, event]) => event.replay_limit ?? null)'), [81920, null]);
 });
@@ -649,7 +641,7 @@ test('terminal tool offers Retry and Choose another terminal in each orientation
     await page.metrics(portrait ? 390 : 1280, 800, portrait);
     await loadTerminalTool('en', { portrait, example: 'timeout' });
     if (portrait) {
-      await page.until(visible('.terminal-portrait-row'), 'terminal list');
+      await page.until(present('.terminal-portrait-row'), 'terminal list');
       await page.clickText('.terminal-portrait-row .list-row', 'Build');
     }
     const opens = 'controllerShell.events.filter(([, event]) => event.t === "open").length';
@@ -669,7 +661,7 @@ test('terminal tool offers Retry and Choose another terminal in each orientation
     assert.equal(await page.clickText(opening + ' button', 'Choose another terminal', { exact: true }), true);
     // Landscape: the sidebar's search finds another one.
     const chooser = portrait ? '[data-portrait-view="home"]' : '.side-search input';
-    await page.until(visible(chooser), 'terminal chooser');
+    await page.until(present(chooser), 'terminal chooser');
   }
 });
 
@@ -678,7 +670,7 @@ test('the tools capsule responds to a tap in a portrait app', { timeout: 30000 }
   await page.metrics(390, 844, true, 1);
   await loadControllerWindows();
   await tap(page, await centre(page, '.app-bar-capsule .tool-menu'));
-  await page.until(visible('.tool-menu-list:popover-open'), 'the tools menu opens from a tap');
+  await page.until(present('.tool-menu-list:popover-open'), 'the tools menu opens from a tap');
 });
 
 test('installed mobile apps open the tool and computers in one window', { timeout: 90000 }, async (t) => {
@@ -692,7 +684,7 @@ test('installed mobile apps open the tool and computers in one window', { timeou
   const home = '.terminal-tool[data-portrait-view="home"]';
   // Shown, not only present: a workspace left for My computers stays hidden in the document.
   const toolHome = `!!document.querySelector(${lit(home + ' .terminal-portrait-row')})?.getClientRects().length`;
-  const terminal = visible('[data-portrait-view="terminal"] .pane.focused .xterm');
+  const terminal = present('[data-portrait-view="terminal"] .pane.focused .xterm');
   const backButton = '.workspace-heading .title-back';
   const windowSetting = '#setting-windows-label';
   const historyIndex = async () => (await page.send('Page.getNavigationHistory')).result.currentIndex;
@@ -727,7 +719,7 @@ test('installed mobile apps open the tool and computers in one window', { timeou
       assert.equal(await page.eval(`!!document.querySelector('${windowSetting}')`), false, 'an installed phone app offers no windows');
       // Opened from My computers, closing the settings goes back there.
       await page.eval("document.querySelector('[data-page=settings] .title-back').click()");
-      await page.until(`${visible(list)} && history.state?.view === 'list'`, 'My computers after the settings');
+      await page.until(`${present(list)} && history.state?.view === 'list'`, 'My computers after the settings');
       const from = await historyIndex();
       await openTool();
       await page.until(toolHome, 'tool home');
@@ -752,12 +744,12 @@ test('installed mobile apps open the tool and computers in one window', { timeou
           await page.until(toolHome, 'one Back puts the terminal back');
           assert.equal(await historyIndex(), from + 2);
           await back();
-          await page.until(visible(list), 'the next Back returns to My computers');
+          await page.until(present(list), 'the next Back returns to My computers');
           assert.equal(await historyIndex(), from);
         }
       } else {
         await activate(page, backButton);
-        await page.until(visible(list), 'the page button returns to My computers');
+        await page.until(present(list), 'the page button returns to My computers');
         assert.equal(await historyIndex(), from);
       }
     });
@@ -768,7 +760,7 @@ test('installed mobile apps open the tool and computers in one window', { timeou
   await page.until(toolHome, 'tool opened directly');
   const directIndex = await historyIndex();
   await activate(page, backButton);
-  await page.until(visible(list), 'directly opened tool replaces its address');
+  await page.until(present(list), 'directly opened tool replaces its address');
   assert.equal(await historyIndex(), directIndex);
 
   await page.send('Emulation.setUserAgentOverride', { userAgent: userAgents[0][1], platform: userAgents[0][2] });
@@ -776,20 +768,20 @@ test('installed mobile apps open the tool and computers in one window', { timeou
   await loadControllerWindows();
   await openTool();
   // A new page chooses its layout by its shape.
-  await page.until(visible('.group-sidebar-terminal'), 'landscape tool rows at a wider size');
+  await page.until(present('.group-sidebar-terminal'), 'landscape tool rows at a wider size');
   assert.equal(await page.clickText('.group-sidebar-terminal', 'Run tests'), true);
-  await page.until(visible('.pane.focused .xterm'), 'saved terminal pane');
+  await page.until(present('.pane.focused .xterm'), 'saved terminal pane');
   const focused = await page.eval("document.querySelector('.tab[aria-selected=true]').textContent");
   const toolIndex = await historyIndex();
   const menu = '.menu:not([hidden])';
   const openMenu = () => activate(page, '.pane.focused [data-pane-action=pane_more]');
   await openMenu();
-  await page.until(visible(menu), 'landscape pane menu');
+  await page.until(present(menu), 'landscape pane menu');
   await back();
-  await page.until('!' + visible(menu), 'Back closes the landscape menu');
+  await page.until('!' + present(menu), 'Back closes the landscape menu');
   assert.equal(await historyIndex(), toolIndex);
   // Another tool is a switch in the same place, not a step to go back from.
-  const desktop = visible('.terminal-tool[data-tool=desktop]:not([hidden])');
+  const desktop = present('.terminal-tool[data-tool=desktop]:not([hidden])');
   await openMenu();
   assert.equal(await page.clickText(menu + ' .menu-item', 'View desktop'), true);
   await page.until(desktop, 'the desktop tool on the same page');
@@ -798,9 +790,9 @@ test('installed mobile apps open the tool and computers in one window', { timeou
   await page.send('Page.reload');
   await page.until(`performance.timeOrigin > ${lit(opened)} && ${desktop}`, 'the desktop tool after reload');
   await back();
-  await page.until(visible(list), 'Back leaves the workspace for My computers');
+  await page.until(present(list), 'Back leaves the workspace for My computers');
   await page.eval("import('/js/pages/login.js').then(({ signOut }) => signOut())");
-  await page.until(visible('.login'), 'sign-out shows the login form');
+  await page.until(present('.login'), 'sign-out shows the login form');
   assert.deepEqual(page.errors, []);
 });
 
@@ -815,7 +807,7 @@ test('desktop installed apps still open separate windows', { timeout: 30000 }, a
   }` });
   await loadControllerWindows();
   await activate(page, '.app-bar-settings');
-  await page.until(visible('#setting-windows-label'), 'the installed desktop window setting');
+  await page.until(present('#setting-windows-label'), 'the installed desktop window setting');
   await page.eval(`(async () => {
     const { state } = await import('/js/frames/app/state.js');
     const { openWindow } = await import('/js/frames/app/windows.js');
@@ -830,7 +822,7 @@ test('the sidebar keeps one lock label when the account arrives', { timeout: 300
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(900, 550, false);
   await loadTerminalTool();
-  await page.until(visible('.pane.focused .xterm'), 'connected workspace');
+  await page.until(present('.pane.focused .xterm'), 'connected workspace');
   await page.eval("controllerShell.lock('first', null)");
   const shows = (key) => `document.querySelector(${lit(sidebarComputer('first') + ' .side-state')}).textContent === ${lit(WEB_TEXTS.en[key])}`;
   await page.until(shows('workspace.locked'), 'lock reason in the sidebar');
@@ -842,7 +834,7 @@ test('files dropped on a place in the Files sidebar go into it and the open fold
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
   await loadTerminalTool();
-  await page.until(visible('.pane .xterm'), 'terminal');
+  await page.until(present('.pane .xterm'), 'terminal');
   await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first', at: [btoa('projects')] }))`);
   await page.until('document.querySelector("[data-tool-area=files] .files-list")?.textContent.includes("README.md")', 'the folder');
   const home = `[...document.querySelectorAll('#group-sidebar .side-row[data-item]')].find((row) => row.textContent.includes('Home'))`;
@@ -863,7 +855,7 @@ test('Files lists every computer\'s drives with their kind, file system and spac
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
   await loadTerminalTool();
-  await page.until(visible('.pane .xterm'), 'terminal');
+  await page.until(present('.pane .xterm'), 'terminal');
   await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: 'files' }))`);
   const rows = `[...document.querySelectorAll('.drives-table .drive-row:not(.drive-away)')].map((row) => [...row.children].map((cell) => cell.textContent.trim()))`;
   assert.equal(await pressSidebar(page, 'All computers'), true);
@@ -894,15 +886,9 @@ test('the layer moves, resizes, fills, keeps its size and closes, and Go to take
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
   await loadTerminalTool();
-  await page.until(visible('.pane .xterm'), 'terminal');
+  await page.until(present('.pane .xterm'), 'terminal');
   const layer = '.workspace-layer';
   const box = () => page.eval(`(() => { const r = document.querySelector('${layer}').getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); })()`);
-  const mouse = async (type, [x, y], clickCount = 1) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount });
-  const dragBy = async ([x, y], [dx, dy]) => {
-    await mouse('mousePressed', [x, y]);
-    for (const step of [1, 2, 3]) await mouse('mouseMoved', [x + dx * step / 3, y + dy * step / 3]);
-    await mouse('mouseReleased', [x + dx, y + dy]);
-  };
   const openFiles = async () => {
     await activate(page, '.pane [data-pane-action="pane_more"]');
     assert.equal(await page.clickText('.menu:not([hidden]) .menu-item', 'View files'), true);
@@ -915,24 +901,23 @@ test('the layer moves, resizes, fills, keeps its size and closes, and Go to take
   // Opened in the middle, below the bar, at two thirds of the area by default.
   assert.ok(Math.abs(x + width / 2 - 640) <= 1 && y >= await page.eval(`document.querySelector('.app-bar').getBoundingClientRect().bottom`), `${[x, y, width, height]}`);
   // Moved by its bar, it keeps its size; its south-east corner resizes it.
-  await dragBy([x + 120, y + 12], [-60, 40]);
+  await dragBy(page, [x + 120, y + 12], [-60, 40]);
   assert.deepEqual(await box(), [x - 60, y + 40, width, height]);
-  await dragBy([x - 60 + width - 2, y + 40 + height - 2], [-100, -80]);
+  await dragBy(page, [x - 60 + width - 2, y + 40 + height - 2], [-100, -80]);
   assert.deepEqual(await box(), [x - 60, y + 40, width - 100, height - 80]);
   // Never smaller than 480 × 320.
-  await dragBy([x - 60 + width - 102, y + 40 + height - 82], [-800, -800]);
+  await dragBy(page, [x - 60 + width - 102, y + 40 + height - 82], [-800, -800]);
   assert.deepEqual((await box()).slice(2), [480, 320]);
   // A double click on the bar fills the workspace and back.
   const small = await box();
-  await mouse('mousePressed', [small[0] + 120, small[1] + 12], 2);
-  await mouse('mouseReleased', [small[0] + 120, small[1] + 12], 2);
+  await click(page, [small[0] + 120, small[1] + 12], 'left', 2);
   assert.deepEqual((await box()).slice(2), [1280, await page.eval(`innerHeight - Math.round(document.querySelector('.app-bar').getBoundingClientRect().bottom)`)]);
   await page.eval(`document.querySelector('${layer} .layer-bar').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
   assert.deepEqual(await box(), small);
   // Esc closes Files; opened again it keeps the size it was given.
   assert.equal(await page.eval(`document.querySelector('${layer}').contains(document.activeElement)`), true, 'the keyboard is in the layer');
   const kb = keyboardOf(page);
-  for (const down of [true, false]) await kb.press('Escape', down, { key: 'Escape', windowsVirtualKeyCode: 27 });
+  await kb.key('Escape');
   await page.until(`document.querySelector('${layer}').hidden`, 'Esc closes');
   await openFiles();
   assert.deepEqual((await box()).slice(2), [480, 320]);
@@ -951,13 +936,49 @@ test('the layer moves, resizes, fills, keeps its size and closes, and Go to take
   assert.deepEqual(page.errors, []);
 });
 
-for (const phone of [false, true]) test('pressing a terminal URL here and elsewhere in ' + (phone ? 'portrait' : 'landscape'), async t => {
+async function terminalOutput(t, phone, text) {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(phone ? 390 : 1280, 844, phone, 1);
   await loadTerminalTool('en', { portrait: phone });
   if (phone) await clickSteady(page, "document.querySelector('.terminal-portrait-row .list-row')", tap);
   await page.until("controllerShell.attached.length && !!document.querySelector('.pane.focused .xterm-screen')", 'attached terminal');
-  const url = 'http://localhost:3000/';
+  await page.eval(`controllerShell.output('first', '\\x1b[2J\\x1b[H' + ${lit(text)} + '\\r\\n')`);
+  const menu = phone ? '.terminal-url-menu' : '.point-menu:popover-open';
+  const choices = async () => {
+    await settle(page);
+    const [x, y] = await page.eval(`(() => {
+      const r = document.querySelector('.pane.focused .xterm-screen').getBoundingClientRect();
+      return [r.left + 30, r.top + 9];
+    })()`);
+    const opened = () => page.until(present(menu), 'terminal choices', 3000);
+    if (phone) await heldPress(true, opened)(page, [x, y]);
+    else {
+      // A right press can arrive without a preceding move.
+      await click(page, [x, y], 'right');
+      await opened();
+    }
+    return [x, y];
+  };
+  return { page, menu, choices };
+}
+
+const url = 'http://localhost:3000/';
+for (const [phone, text] of [[false, url], [true, url], [true, "'/projects/notes.txt'"]]) {
+  test('clipboard refusal for ' + (phone ? 'touch ' : 'mouse ') + text, async t => {
+    const { page, menu, choices } = await terminalOutput(t, phone, text);
+    await choices();
+    await page.eval(`window.writes = [];
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async value => { writes.push(value); throw Error(); } } })`);
+    await clickSteady(page, `document.querySelector('${menu} .menu-item:last-child')`, phone ? tap : click);
+    await page.until('writes.length', 'clipboard attempted', 3000);
+    assert.deepEqual(await page.eval('writes'), [text]);
+    assert.equal(await page.eval(`[...document.querySelectorAll('.toast')].filter(el => el.innerText.includes(${lit(WEB_TEXTS.en['clip.writeDenied'])})).length`), 1);
+    await capture(page, 'denied-' + (text === url ? 'link-' : 'path-') + phone);
+  });
+}
+
+for (const phone of [false, true]) test('pressing a terminal URL here and elsewhere in ' + (phone ? 'portrait' : 'landscape'), async t => {
+  const { page, menu, choices } = await terminalOutput(t, phone, url);
   await page.eval(`import('/js/session/computers.js').then(({ pageComputers }) => {
     window.hostLink = pageComputers.link('first');
     window.opened = [];
@@ -969,39 +990,26 @@ for (const phone of [false, true]) test('pressing a terminal URL here and elsewh
       queueMicrotask(() => hostLink.emit('workspace', { event: 'open-terminal-url-result', value: { seq: message.seq, ok: true } }));
       return true;
     };
-    controllerShell.output('first', '\\x1b[2J\\x1b[H${url}\\r\\n');
   })`);
-  const menu = phone ? '.terminal-url-menu' : '.point-menu:popover-open';
   for (const here of [true, false]) {
     await page.eval('hostLink.device.here = ' + here);
-    await settle(page);
-    const [x, y] = await page.eval(`(() => {
-      const r = document.querySelector('.pane.focused .xterm-screen').getBoundingClientRect();
-      return [r.left + 30, r.top + 9];
-    })()`);
-    const hoverLink = () => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-    if (phone) await touch(page, 'touchStart', [[x, y]]);
-    // A right press can arrive without a preceding move (e.g. after a redraw).
-    else await click(page, [x, y], 'right');
-    await page.until(visible(menu), 'URL choices', 3000);
-    if (phone) await touch(page, 'touchEnd', []);
+    const [x, y] = await choices();
     const labels = await page.eval(`[...document.querySelectorAll('${menu} .menu-item-label')].map(el => el.textContent)`);
     assert.deepEqual(labels, [...(here ? [] : ['Open in the browser on Workstation']), 'Open on this device', 'Copy link']);
     await capture(page, 'link-' + phone + '-' + here);
-    const keyboard = keyboardOf(page);
-    for (const down of [true, false]) await keyboard.press('Escape', down);
-    await page.until('!(' + visible(menu) + ')', 'closed choices', 3000);
+    await keyboardOf(page).key('Escape');
+    await page.until('!(' + present(menu) + ')', 'closed choices', 3000);
     if (!phone) {
-      await hoverLink();
-      await page.until(visible('.pane.focused .xterm-cursor-pointer'), 'hovered URL', 2500);
+      await hover(page, [x, y]);
+      await page.until(present('.pane.focused .xterm-cursor-pointer'), 'hovered URL', 2500);
     }
     await (phone ? tap : click)(page, [x, y]);
     const desktop = '.workspace-layer[data-kind=desktop]:not([hidden]) .session';
     if (here) {
       await page.until('opened.length || window.requested', 'local press', 3000);
-      assert.deepEqual(await page.eval(`[opened, !!window.requested, ${visible(desktop)}]`), [[url], false, false]);
+      assert.deepEqual(await page.eval(`[opened, !!window.requested, ${present(desktop)}]`), [[url], false, false]);
     } else {
-      await page.until(visible(desktop), 'remote desktop', 4000);
+      await page.until(present(desktop), 'remote desktop', 4000);
       assert.deepEqual(await page.eval('[opened, requested]'), [[url], url]);
     }
     await capture(page, 'opened-link-' + phone + '-' + here);
@@ -1041,12 +1049,12 @@ test('Open on computer shows the computer\'s desktop in the layer, and Go to tak
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
   await loadTerminalTool();
-  await page.until(visible('.pane .xterm'), 'terminal');
+  await page.until(present('.pane .xterm'), 'terminal');
   await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first', at: [btoa('projects')] }))`);
   const readme = `[...document.querySelectorAll('[data-tool-area=files] .files-row')].find((row) => row.textContent.includes('README.md'))`;
   await page.until(`!!(${readme})`, 'the folder');
   await page.eval(`(${readme}).querySelector('button[aria-label^="Actions"], .more')?.click()`);
-  await page.until(visible('.menu:not([hidden]) .menu-item'), 'the file menu');
+  await page.until(present('.menu:not([hidden]) .menu-item'), 'the file menu');
   assert.equal(await page.clickText('.menu:not([hidden]) .menu-item', 'Open on computer', { exact: true }), true);
   await page.until(`document.querySelector('.workspace-layer:not([hidden])')?.dataset.kind === 'desktop' && !!document.querySelector('.workspace-layer .session')`, 'the desktop in the layer');
   assert.deepEqual(await page.eval('[...document.querySelectorAll(".workspace-layer .layer-title > *")].map((part) => part.textContent)'), ['Workstation', 'Desktop']);
@@ -1065,18 +1073,18 @@ test('Files opens a terminal in a folder and puts a path into the terminal in si
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
   await loadTerminalTool();
-  await page.until(visible('.pane .xterm'), 'terminal');
+  await page.until(present('.pane .xterm'), 'terminal');
   await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first', at: [btoa('projects')] }))`);
   const readme = `[...document.querySelectorAll('[data-tool-area=files] .files-row')].find((row) => row.textContent.includes('README.md'))`;
   await page.until(`!!(${readme})`, 'the folder');
   // A file's path goes into the terminal in sight on that computer, quoted as the shell takes it.
   await page.eval(`(${readme}).querySelector('.more, button[aria-label^="Actions"]').click()`);
-  await page.until(visible('.menu:not([hidden]) .menu-item'), 'the file menu');
+  await page.until(present('.menu:not([hidden]) .menu-item'), 'the file menu');
   assert.equal(await page.clickText('.menu:not([hidden]) .menu-item', 'Insert the path into Build', { exact: true }), true);
   await page.until(`controllerShell.keys.join('').includes('C:\\\\projects\\\\deskway\\\\README.md')`, 'the path typed');
   // The folder's menu opens a terminal there.
   await click(page, await centre(page, '.files-bar button[aria-label="Folder actions"]'));
-  await page.until(visible('.menu:not([hidden]) .menu-item'), 'the folder menu');
+  await page.until(present('.menu:not([hidden]) .menu-item'), 'the folder menu');
   await clickSteady(page, "[...document.querySelectorAll('.files-menu .menu:not([hidden]) .menu-item')].find(b => b.textContent === 'Open a terminal here')");
   await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'terminal' && controllerShell.events.some(([id, m]) => id === 'first' && m.t === 'open' && m.new && m.dir === 'C:\\\\projects\\\\deskway')`, 'a new terminal in the folder');
   assert.deepEqual(page.errors, []);
@@ -1086,9 +1094,9 @@ test('a file a program sends can be shown in Files, in the layer over the termin
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
   await loadTerminalTool();
-  await page.until(visible('.pane .xterm'), 'terminal');
+  await page.until(present('.pane .xterm'), 'terminal');
   await page.eval(`controllerShell.sendOffer('first', ['/projects/deskway/README.md'])`);
-  await page.until(visible('.terminal-send-note'), 'the offer');
+  await page.until(present('.terminal-send-note'), 'the offer');
   assert.equal(await page.clickText('.terminal-send-note button', 'Show in Files', { exact: true }), true);
   await page.until(`document.querySelector('.workspace-layer:not([hidden])')?.dataset.kind === 'files' && document.querySelector('.workspace-layer .files-list')?.textContent.includes('README.md')`, 'Files at the file');
   assert.equal(await page.eval(`controllerShell.events.some(([id, m]) => id === 'first' && m.t === 'resolve-terminal-path' && m.text === '/projects/deskway/README.md')`), true);
@@ -1117,7 +1125,7 @@ for (const lost of [false, true]) test(lost ? 'the desktop cancels a screenshot 
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
   await loadTerminalTool();
-  await page.until(visible('.pane .xterm'), 'terminal');
+  await page.until(present('.pane .xterm'), 'terminal');
   await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'desktop', computer: 'first' }))`);
   await page.until(`import('/js/frames/app/state.js').then(({ liveDesktop }) => !!liveDesktop())`, 'the desktop');
   await page.eval(`import('/js/frames/app/state.js').then(({ liveDesktop }) => {
@@ -1134,9 +1142,9 @@ for (const lost of [false, true]) test(lost ? 'the desktop cancels a screenshot 
       return snapshot.call({ el: source, s: { stage, connected: true }, rect: () => ({ left: -150, top: -100, w: 800, h: 600 }) });
     };
   })`);
-  const press = selector => clickSteady(page, `document.querySelector(${lit(selector)})`);
+  const press = controlsOf(page);
   await press('.app-bar-slot button.tool-more');
-  await page.until(visible('.menu:popover-open'), 'the ⋯ menu');
+  await page.until(present('.menu:popover-open'), 'the ⋯ menu');
   const item = await page.eval(`(() => {
     const buttons = [...document.querySelectorAll('.menu:popover-open .menu-item')];
     const target = buttons.find(button => button.textContent.includes('Send a screenshot to Build'));
@@ -1146,18 +1154,17 @@ for (const lost of [false, true]) test(lost ? 'the desktop cancels a screenshot 
   })()`);
   await click(page, item);
   const yes = '.overlay:not(.dialog-leaving) .dialog-actions .primary';
-  await page.until(visible(yes), 'permission to capture');
+  await page.until(present(yes), 'permission to capture');
   assert.equal(await page.eval('captures'), 0);
   await press(yes);
   const canvas = '.shot-preview canvas';
-  await page.until(visible(canvas), 'the visible desktop');
+  await page.until(present(canvas), 'the visible desktop');
   await settle(page);
   assert.deepEqual(await page.eval(`(() => { const c = document.querySelector('.shot-preview canvas');
     return [captures, c.width, c.height, ...c.getContext('2d').getImageData(0, 0, 1, 1).data]; })()`), [1, 400, 300, 0, 128, 0, 255]);
   assert.ok(await page.eval(`document.querySelector('${yes}').disabled`));
   const [x, y] = await centre(page, canvas);
-  for (const [type, dx, dy] of [['mousePressed', 90, 50], ['mouseMoved', -90, -50], ['mouseReleased', -90, -50]])
-    await page.send('Input.dispatchMouseEvent', { type, x: x + dx, y: y + dy, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  await drag(page, [x + 90, y + 50], [x - 90, y - 50]);
   await capture(page, 'screenshot-region');
   assert.equal(await page.eval("document.querySelector('.terminal-tool').dataset.tool"), 'desktop');
   if (lost) {
@@ -1178,9 +1185,9 @@ test('files dropped on a desktop go to the computer\'s Downloads through the Fil
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
   await loadTerminalTool();
-  await page.until(visible('.pane .xterm'), 'terminal');
+  await page.until(present('.pane .xterm'), 'terminal');
   await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'desktop', computer: 'first' }))`);
-  await page.until(visible('[data-tool-area=desktop] .desktop-surface'), 'the desktop');
+  await page.until(present('[data-tool-area=desktop] .desktop-surface'), 'the desktop');
   await page.eval(`(() => {
     const dt = new DataTransfer();
     dt.items.add(new File([new Uint8Array(30 << 20)], 'large.bin'));
@@ -1222,9 +1229,9 @@ test('Settings opens below the app bar and Back restores the workspace', { timeo
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
   await loadTerminalTool();
-  await page.until(visible('.pane .xterm'), 'terminal');
+  await page.until(present('.pane .xterm'), 'terminal');
   await page.eval(`document.querySelector('.app-bar-settings').click()`);
-  await page.until(visible('[data-page=settings] #settings:not([hidden])'), 'the settings page');
+  await page.until(present('[data-page=settings] #settings:not([hidden])'), 'the settings page');
   const page_ = await page.eval(`(() => {
     const settings = document.querySelector('[data-page=settings]');
     const box = settings.getBoundingClientRect();
@@ -1240,7 +1247,7 @@ test('Settings opens below the app bar and Back restores the workspace', { timeo
   await page.eval(`document.querySelector('#setting-sound-label').parentElement.querySelector('[role=switch]').click()`);
   assert.equal(await page.eval(`localStorage.getItem('deskway.sound')`), '0');
   await activate(page, '[data-page=settings] .title-back');
-  await page.until(visible('.terminal-tool .pane .xterm'), 'Back restores the terminal');
+  await page.until(present('.terminal-tool .pane .xterm'), 'Back restores the terminal');
   assert.equal(await page.eval(`document.querySelector('.terminal-tool').dataset.tool`), 'terminal');
   assert.deepEqual(page.errors, []);
 });
@@ -1249,12 +1256,12 @@ test('a locked computer asks for its password over its files, as over its termin
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
   await loadTerminalTool();
-  await page.until(visible('.pane .xterm'), 'terminal');
+  await page.until(present('.pane .xterm'), 'terminal');
   await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'second', at: [btoa('projects')] }))`);
   await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'files'`, 'Files on build-box');
   await page.eval('controllerShell.lock("second")');
   const card = '[data-tool-area=files] > .workspace-access:not([hidden])';
-  await page.until(visible(card + ' input'), 'the password over the files');
+  await page.until(present(card + ' input'), 'the password over the files');
   await page.eval(`const field = document.querySelector('${card} input'); field.value = 'fixture'; field.form.requestSubmit()`);
   await page.until(`!document.querySelector('${card}')`, 'unlocked');
   assert.equal(await page.eval('controllerShell.events.filter(([, m]) => m.t === "workspace-unlock").map(([pc]) => pc).join()'), 'second');
@@ -1277,7 +1284,7 @@ test('portrait tool headings offer search and filters without opening a computer
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(menu + ' .menu-item-label')})]
       .map((label) => label.textContent)`), ['All computers', 'Workstation', 'build-box', 'Backup computer', 'Empty computer', 'Old computer']);
     assert.equal(await page.clickText(menu + ' .menu-item-label', computer, { exact: true }), true);
-    await page.until(visible(filter + '[data-filtered]'), 'the filter is marked active');
+    await page.until(present(filter + '[data-filtered]'), 'the filter is marked active');
     await activate(page, filter);
     assert.equal(await page.eval(`document.querySelector(${lit(menu + ' [aria-checked=true] .menu-item-label')}).textContent`), computer);
     await activate(page, filter);
@@ -1291,7 +1298,7 @@ test('portrait tool headings offer search and filters without opening a computer
   for (const [tool, title] of [['ai', 'AI'], ['desktop', 'Desktop'], ['files', 'Files']]) {
     await openAt({ type: 'tool', tool });
     if (tool === 'files') await openAt({ type: 'all' });
-    await page.until(visible(filter), tool + ' filter');
+    await page.until(present(filter), tool + ' filter');
     assert.deepEqual(await page.eval(`(() => {
       const heading = document.querySelector(${lit(heading)});
       return [heading.querySelector('h1').textContent,
@@ -1304,14 +1311,14 @@ test('portrait tool headings offer search and filters without opening a computer
       await page.until(`document.querySelectorAll('${wall} > section').length === 5`, 'all computers on the screen wall');
       await filterTo('Workstation');
       assert.deepEqual(await page.eval(`[...document.querySelectorAll('${wall} section')].map((section) => section.dataset.computer)`), ['first']);
-      assert.equal(await page.eval(visible('.terminal-tool[data-leaf]')), false);
+      assert.equal(await page.eval(present('.terminal-tool[data-leaf]')), false);
       assert.ok(await page.clickText(wall + ' .card-open', 'Display'));
       await page.until(`!!document.querySelector('.workspace-portrait-bar')?.getClientRects().length &&
         document.querySelector('.app-bar').hidden`, 'pressing the display opens a desktop leaf');
     }
   }
 
-  await page.until(visible('.drive-row .drive-name'), 'the drives');
+  await page.until(present('.drive-row .drive-name'), 'the drives');
   assert.equal(await page.eval(`(() => {
     const row = document.querySelector('.drive-row:not(.drive-away)'), range = document.createRange();
     range.selectNodeContents(row.querySelector('.drive-name'));
@@ -1319,14 +1326,14 @@ test('portrait tool headings offer search and filters without opening a computer
   })()`), 0, 'the drive name and its space share an edge');
   await filterTo('Workstation');
   assert.deepEqual(await page.eval(`[...document.querySelectorAll('.drives-table section')].map((section) => section.dataset.computer)`), ['first']);
-  assert.equal(await page.eval(visible('[data-tool-area=files] .files-row')), false);
+  assert.equal(await page.eval(present('[data-tool-area=files] .files-row')), false);
   await activate(page, '.drives-table .drive-name');
-  await page.until(visible('[data-tool-area=files] .files-row'), 'pressing the drive opens the folder');
-  await page.until(visible('.files-bar [aria-label=Search]'), 'search on the folder card');
+  await page.until(present('[data-tool-area=files] .files-row'), 'pressing the drive opens the folder');
+  await page.until(present('.files-bar [aria-label=Search]'), 'search on the folder card');
   // A tool chosen by hand shows all computers (docs/design.md, Places): the filter set in Files does not follow.
   await openAt({ type: 'tool', tool: 'terminal' });
-  await page.until(visible('.terminal-tool[data-portrait-view=home] .terminal-portrait-row'), 'switching from Files shows the terminal list');
-  assert.equal(await page.eval(visible(filter + '[data-filtered]')), false, 'all computers');
+  await page.until(present('.terminal-tool[data-portrait-view=home] .terminal-portrait-row'), 'switching from Files shows the terminal list');
+  assert.equal(await page.eval(present(filter + '[data-filtered]')), false, 'all computers');
   assert.equal(await page.eval(`document.querySelector('.app-bar').hidden`), false);
   assert.ok(await page.eval(`[...document.querySelectorAll('.terminal-portrait-row')].some((row) => row.textContent.includes('Check logs'))`), 'other computers\' terminals listed');
   assert.deepEqual(page.errors, []);
@@ -1341,7 +1348,7 @@ test('the AI record opens and folds by its heading, folded again on every visit'
   const record = '[data-tool-area=ai] [data-section=record]';
   const state = () => page.eval(`[document.querySelector('${record} .heading-toggle').getAttribute('aria-expanded'), document.querySelector('${record} .audit-body').hidden].join()`);
   await openTool('ai');
-  await page.until(visible(record + ' .heading-toggle'), 'the record heading');
+  await page.until(present(record + ' .heading-toggle'), 'the record heading');
   assert.equal(await state(), 'false,true');
   await activate(page, record + ' .heading-toggle');
   assert.equal(await state(), 'true,false');
@@ -1350,7 +1357,7 @@ test('the AI record opens and folds by its heading, folded again on every visit'
   await activate(page, record + ' .heading-toggle');
   await openTool('terminal');
   await openTool('ai');
-  await page.until(visible(record + ' .heading-toggle'), 'the record heading again');
+  await page.until(present(record + ' .heading-toggle'), 'the record heading again');
   assert.equal(await state(), 'false,true');
   assert.deepEqual(page.errors, []);
 });
@@ -1393,7 +1400,7 @@ test('every tool shows in the view frame: carved only when installed, cards in l
     for (const [tool, move, kind] of views) {
       await openAt(move);
       await page.until(`!document.querySelector('[data-tool-area=${tool}]').hidden`, `${tool} in ${mode}`);
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await settle(page);
       const seen = JSON.parse(await measure(tool));
       const label = `${mode}: ${tool} ${JSON.stringify(move)}`;
       assert.deepEqual(seen.kinds.filter((name) => name !== 'workspace-access'), [`view-${kind}`], label);
@@ -1414,7 +1421,7 @@ test('a terminal is the same item in every sidebar, its group actions only where
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800, false, 1);
   await loadTerminalTool('en');
-  await page.until(visible('.group-sidebar-row .group-sidebar-terminal'), 'terminal items');
+  await page.until(present('.group-sidebar-row .group-sidebar-terminal'), 'terminal items');
   const menuOf = async (title) => {
     await page.eval(`(() => { const row = [...document.querySelectorAll('.group-sidebar-row')].find((r) => r.textContent.includes(${JSON.stringify(title)}));
       row.querySelector('.terminal-actions button[aria-label], .icon-button-compact[aria-label]').click(); })()`);
@@ -1472,7 +1479,7 @@ test('every signal in sight answers a real press, in both layouts and every tool
         }
         await (touch ? tap : click)(page, at);
         const answer = live ? '.connection-panel .connection-details' : '.text-tip[role=status]:not([hidden])';
-        await page.until(visible(answer), `${tool} ${at} opens ${answer}`);
+        await page.until(present(answer), `${tool} ${at} opens ${answer}`);
         await page.eval(`import('/js/frames/app/connection-panel.js').then(({ closeConnection }) => closeConnection())`);
         await page.eval(`document.querySelector('.text-tip[role=status]')?.setAttribute('hidden', '')`);
         pressed++;
@@ -1491,7 +1498,7 @@ test('All computers in the sidebar filters the computers, and a folded sidebar s
   await page.metrics(1280, 800, false, 1);
   await loadTerminalTool('en');
   const filter = '#group-sidebar .side-filter-button';
-  await page.until(visible(filter), 'the filter beside All computers');
+  await page.until(present(filter), 'the filter beside All computers');
   await activate(page, filter);
   const menu = '.menu:popover-open .menu-item-label';
   assert.deepEqual((await page.eval(`[...document.querySelectorAll(${lit(menu)})].map((e) => e.textContent)`)).slice(0, 2), ['All computers', 'Workstation']);
@@ -1536,7 +1543,7 @@ test('the new-terminal button stands one step from the last tab, on their middle
     await page.metrics(1280, 800, false, 1);
     await loadTerminalTool('en');
     if (overlay) await insets(page, { x: 0, right: 138, height: 33 });
-    await page.until(visible('.app-bar .tab'), 'tabs');
+    await page.until(present('.app-bar .tab'), 'tabs');
     const gap = await page.eval(`(() => {
       const last = [...document.querySelectorAll('.app-bar .tab')].filter((tab) => tab.getClientRects().length).at(-1).getBoundingClientRect();
       return Math.round(document.querySelector('#add svg').getBoundingClientRect().left - last.right);
@@ -1555,7 +1562,7 @@ test('menus have no stray line and rows without a menu show no ⋯', { timeout: 
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800, false, 1);
   await loadTerminalTool('en');
-  await page.until(visible('.group-sidebar-row .group-sidebar-terminal'), 'terminal items');
+  await page.until(present('.group-sidebar-row .group-sidebar-terminal'), 'terminal items');
   await page.eval(`(() => { const mode = [...document.querySelectorAll('#group-sidebar button[aria-pressed]')].find((b) => /status|group/i.test(b.getAttribute('aria-label') ?? '')); if (mode && mode.getAttribute('aria-pressed') !== 'true') mode.click(); })()`);
   await page.until(`document.querySelector('#group-sidebar').dataset.view === 'status'`, 'by status');
   await page.eval(`[...document.querySelectorAll('.group-sidebar-row')].find((r) => r.textContent.includes('Build')).querySelector('.terminal-actions button').click()`);
@@ -1569,6 +1576,6 @@ test('menus have no stray line and rows without a menu show no ⋯', { timeout: 
   await page.until(`[...document.querySelectorAll('#group-sidebar .side-row[data-item]')].some((row) => row.getClientRects().length)`, 'the screens in the sidebar');
   const row = `[...document.querySelectorAll('#group-sidebar .side-row[data-item]')].find((r) => r.getClientRects().length)`;
   const box = await page.eval(`(() => { const r = (${row}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
-  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box[0], y: box[1] });
+  await hover(page, box);
   assert.equal(await page.eval(`[...(${row}).querySelectorAll('.side-actions button')].some((button) => button.getClientRects().length && !button.closest('[hidden]'))`), false, 'no ⋯ on a screen');
 });

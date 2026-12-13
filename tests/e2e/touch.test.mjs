@@ -2,7 +2,8 @@
 // keyboard by itself, the mouse panel, the on-screen keyboard pressed with real fingers, the
 // "Input method", gestures, the clipboard ball, the lock note, a physical keyboard, full screen by
 // default, and every control on every page tapped with a real finger.
-import { sleep, SCREENS, TAKE_OVER, centre, touch, tap, swipe, t, q, lit, fixed, fakeFileChannel } from './harness.mjs';
+import { clickSteady } from '../browser-input.mjs';
+import { hover, keyboardOf, waitFor, sleep, SCREENS, TAKE_OVER, centre, touch, tap, swipe, t, q, lit, fixed, fakeFileChannel } from './harness.mjs';
 
 export const area = {
   name: 'touch',
@@ -101,10 +102,7 @@ export const area = {
 async function onscreenKeyboard(h, m, sent, clearSent) {
   const fullKey = (code) => `.kb-row .kb-key[data-code=${lit(code)}]`;
   const keyAt = (code) => centre(m, fullKey(code));
-  const tapKey = async (code) => {
-    await tap(m, await keyAt(code), { hold: 40 });
-    await sleep(60);
-  };
+  const tapKey = async code => tap(m, await keyAt(code));
   h.check('the bar above the keys: "Input method" at the left, and "Hide keyboard" at the right as an icon; the first row is all keys', await m.eval(`(() => {
     const bar = document.querySelector('.kb-bar'), ime = bar.querySelector('.kb-ime'), hide = bar.querySelector('.kb-hide');
     const i = ime.getBoundingClientRect(), x = hide.getBoundingClientRect(), b = bar.getBoundingClientRect();
@@ -114,10 +112,10 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   })()`));
   // Under the mouse, "Input method" explains itself at once; a finger never shows it.
   const imeAt = await centre(m, '.kb-ime');
-  await m.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: imeAt[0], y: imeAt[1] });
+  await hover(m, imeAt);
   await sleep(100);
   h.check('hovering over "Input method" shows its tooltip at once, inside the window', await m.eval(`(() => { const t = document.querySelector('.kb-tip'); if (t.hidden) return false; const r = t.getBoundingClientRect(); return t.textContent === ${q('kb.imeTip')} && r.left >= 0 && r.right <= innerWidth && r.top >= 0; })()`));
-  await m.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
+  await hover(m, [5, 5]);
   await sleep(100);
   h.check('…and hides when the mouse leaves', await m.eval(`document.querySelector('.kb-tip').hidden`));
   h.check('the keyboard is a whole computer keyboard across the bottom: F1–F12, letters, digits, Ctrl/Win/Alt/Shift both sides, arrows, "Input method" and "Hide keyboard"', await m.eval(`(() => {
@@ -202,8 +200,10 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   await clearSent();
 
   // A key held repeats, as on a real keyboard.
-  await tap(m, await keyAt('Backspace'), { hold: 900 });
-  await sleep(80);
+  await tap(m, await keyAt('Backspace'), {
+    until: () => waitFor(async () => JSON.parse(await sent()).filter(x => x === 'Backspace+').length >= 4, 'Backspace repeats'),
+  });
+  await waitFor(async () => JSON.parse(await sent()).at(-1) === 'Backspace-', 'Backspace released');
   const reps = JSON.parse(await sent());
   h.check('holding ⌫ repeats it, then lets go once', reps.filter((x) => x === 'Backspace+').length >= 4 && reps.at(-1) === 'Backspace-' && reps.filter((x) => x === 'Backspace-').length === 1, `${reps.length} events`);
   await clearSent();
@@ -384,8 +384,8 @@ async function gesturesAndMore(h, m, sent, clearSent) {
   const tapped = await m.v(`s.recorded().find((e) => e.t === 'b' && e.d)`);
   h.check('phone tap mode: a tap clicks where the finger is', !!tapped && Math.abs(tapped.x - target.x) < 0.002 && Math.abs(tapped.y - target.y) < 0.002, tapped ? `${tapped.x.toFixed(3)},${tapped.y.toFixed(3)}` : 'no click');
   await clearSent();
-  await tap(m, [box.x, box.y], { hold: 550 });
-  await sleep(100);
+  await tap(m, [box.x, box.y], { until: () => waitFor(async () => (await sent()).includes('"b2+"'), 'held right press') });
+  await waitFor(async () => (await sent()).includes('"b2-"'), 'right release');
   h.check('phone tap mode: holding clicks right', (await sent()).includes('"b2+","b2-"'), await sent());
   await m.v(`s.el.modeBtn.click()`);
 
@@ -400,8 +400,7 @@ async function gesturesAndMore(h, m, sent, clearSent) {
   await m.metrics(390, 844, true);
   await m.until(`!!document.querySelector('.keypad:not(.collapsed)')`, 'automatic keyboard expanded in portrait');
   await m.v(`s.focus()`);
-  await m.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, text: 'a' });
-  await m.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65 });
+  await keyboardOf(m).key('KeyA', { text: 'a' });
   await sleep(100);
   h.check('phone with a physical keyboard: keys go through and the keyboard collapses', await m.eval(`!!document.querySelector('.keypad.collapsed') && localStorage.getItem('deskway.hwkbd') === '1'`) && (await sent()).includes('KeyA+'), await sent());
   await m.v(`s.leave()`);
@@ -442,22 +441,15 @@ async function phoneTaps(h, p) {
   // `during`: something the page receives between finger down and finger up.
   const tapOn = async (what, expr, during) => {
     await scrollToControl(expr);
-    // Scrolling can resize the sticky page head before the tap.
-    await sleep(150);
-    const target = await p.eval(`(() => {
-      const e = ${expr};
-      if (!e) return null;
-      const r = e.getBoundingClientRect();
-      const at = [r.left + r.width / 2, r.top + r.height / 2];
-      const x = document.elementFromPoint(...at);
-      return { at, hit: x === e || e.contains(x), cover: x?.outerHTML.slice(0, 160) || 'nothing' };
-    })()`);
-    if (!target) { h.check(`phone tap: ${what} is on the page`, false); return false; }
-    const { at, hit, cover } = target;
-    if (!hit) h.check(`phone tap: ${what} is not covered`, false, cover);
-    await tap(p, at, { hold: 90, during });
-    await sleep(350);
-    return hit;
+    try {
+      await clickSteady(p, expr, (page, at) => tap(page, at, { during }));
+      await p.eval(`Promise.allSettled(document.getAnimations().filter(a =>
+        Number.isFinite(a.effect.getComputedTiming().endTime)).map(a => a.finished))`);
+      return true;
+    } catch (error) {
+      h.check(`phone tap: ${what} is reachable`, false, error.message);
+      return false;
+    }
   };
   const btn = (scope, text) => `[...document.querySelectorAll(${lit(scope)})].find((x) => x.textContent.trim() === ${lit(text)})`;
   const dialogTitle = () => p.eval(`document.querySelector('.dialog h2')?.textContent || ''`);

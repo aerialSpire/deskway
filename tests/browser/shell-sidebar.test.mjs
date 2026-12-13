@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { click, touch } from '../browser-input.mjs';
+import { pointer, keyboardOf, click, touch } from '../browser-input.mjs';
 import { centre, HOST_TEXTS, hover, lit, settled } from '../e2e/harness.mjs';
-import { launch, homeGroup, COMPACT_RAIL, screenshotPixel, dropShots, saveDropShot, visible, hostWindow } from './harness.mjs';
+import { activate, launch, homeGroup, COMPACT_RAIL, screenshotPixel, dropShots, saveDropShot, hostWindow } from './harness.mjs';
 
 const group = { id: 'ws:fixture', kind: 'workspace', name: 'Workbench' };
 
@@ -199,8 +199,7 @@ test('host icon chips show terminal details on hover and keyboard focus without 
 
   await setStatus(row);
   await page.eval("$('group-create').focus()");
-  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', modifiers: 8, windowsVirtualKeyCode: 9 });
-  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', modifiers: 8, windowsVirtualKeyCode: 9 });
+  await keyboardOf(page).key('Tab', { modifiers: 8 });
   assert.equal(await page.eval(`document.activeElement.matches('${chip}:focus-visible')`), true);
   await inspectTip();
   await setStatus({ ...row, status: undefined, last_output: 100 });
@@ -383,7 +382,6 @@ test('host terminal row actions share their box, spacing and alignment', { timeo
   for (const id of [1, 2]) {
     const selector = `[data-group-terminal="${id}"]`;
     const [x, y] = await centre(page, selector);
-    const pointer = { button: 'left', x, y, clickCount: 1 };
     const edges = await page.eval(`(() => {
       const row = document.querySelector(${lit(selector)}).parentElement.getBoundingClientRect();
       return [Math.floor(row.left + 4), Math.floor(row.right - 3)];
@@ -399,10 +397,10 @@ test('host terminal row actions share their box, spacing and alignment', { timeo
     await hover(page, [x, y]);
     const hovered = await sample();
     assert.ok(hovered.every((color, index) => color !== idle[index]));
-    await page.send('Input.dispatchMouseEvent', { ...pointer, type: 'mousePressed' });
+    await pointer(page, 'mousePressed', [x, y]);
     assert.equal(await page.eval(`document.querySelector(${lit(selector)}).matches(':active')`), true);
     assert.deepEqual(await sample(), hovered);
-    await page.send('Input.dispatchMouseEvent', { ...pointer, type: 'mouseReleased' });
+    await pointer(page, 'mouseReleased', [x, y]);
   }
   assert.equal(await page.eval("document.querySelector('[data-group-terminal=\"2\"]').getAttribute('aria-current')"), 'true');
 
@@ -453,8 +451,6 @@ test('host terminal drags show and send positional group drops from both sources
     { name: 'workspace-forbidden', selector: header(foreign.id), id: foreign.id, forbidden: true },
     { name: 'workspace-row-forbidden', ...atRow(22), id: foreign.id, forbidden: true },
   ];
-  const events = (type, [x, y]) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left',
-    buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
   const controlRequests = () => page.eval("bridge.filter(({ cmd }) => cmd === 'control')");
   const rect = (selector) => page.eval(`document.querySelector(${lit(selector)}).getBoundingClientRect().toJSON()`);
   const status = (list) => page.eval(`setTerminalStatus(${lit(list)}, false, 'epoch', ${lit(groups)})`);
@@ -483,8 +479,8 @@ test('host terminal drags show and send positional group drops from both sources
         })()`);
         const bounds = await rect(selector);
         let at = [bounds.left + bounds.width / 2, Math.ceil(bounds.top + bounds.height * fraction)];
-        await events('mousePressed', await centre(page, source));
-        await events('mouseMoved', at);
+        await pointer(page, 'mousePressed', await centre(page, source));
+        await pointer(page, 'mouseMoved', at);
         const geometry = await page.eval(`(() => {
           const target = document.querySelector('[data-group-drop]');
           const line = $('pane-drop-preview');
@@ -568,10 +564,10 @@ test('host terminal drags show and send positional group drops from both sources
               source.textContent.includes('Updated');
           })()`), true);
           at = await centre(page, selector);
-          await events('mouseMoved', at);
+          await pointer(page, 'mouseMoved', at);
         }
         await saveDropShot(page, `p16-${chrome}-${surface}-${name}`, width, height, geometry);
-        await events('mouseReleased', at);
+        await pointer(page, 'mouseReleased', at);
         assert.equal(await page.eval("!document.querySelector('[data-group-drop]') && $('pane-drop-preview').hidden && $('group-drop-note').hidden"), true);
         assert.equal(await page.eval(`getComputedStyle(document.querySelector(${lit(source)})).cursor`), 'pointer');
         const after = await controlRequests();
@@ -720,9 +716,7 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
     const style = getComputedStyle(item);
     return style.minHeight === style.getPropertyValue('--h-compact').trim() && style.fontSize === style.getPropertyValue('--fs-small').trim();
   })()`);
-  const visible = () => page.eval("[...document.querySelectorAll('#panes [data-pane-id]')].map(el => Number(el.dataset.paneId))");
-  const pointer = (type, [x, y]) => page.send('Input.dispatchMouseEvent', { type, x, y,
-    button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  const paneIds = () => page.eval("[...document.querySelectorAll('#panes [data-pane-id]')].map(el => Number(el.dataset.paneId))");
   await loadHost('terminal', 'en', 1024, 600);
   await mount();
   const [, secondLink] = await page.eval("bridge.filter(({ cmd }) => cmd === 'connect').map(({ id }) => id)");
@@ -804,15 +798,15 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   await page.clickText(customHeader + ' [role=menuitem]', HOST_TEXTS.en['terminal.groupRenameMenu'], { exact: true });
   const heading = await centre(page, '#panes .pane-label .pane-number');
   const dragPoint = [heading[0] + 20, heading[1] + 20];
-  await pointer('mousePressed', heading);
-  await pointer('mouseMoved', dragPoint);
+  await pointer(page, 'mousePressed', heading);
+  await pointer(page, 'mouseMoved', dragPoint);
   assert.equal(await page.eval("$('pane-drag-item').hidden"), false);
   const escapeEdit = `document.querySelector(${lit(draft)}).dispatchEvent(
     new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`;
   await page.eval(escapeEdit);
   assert.equal(await page.eval(`$('pane-drag-item').hidden && !!document.querySelector(${lit(draft)})`), true,
     'Escape cancels the drag first when group renaming is active');
-  await pointer('mouseReleased', dragPoint);
+  await pointer(page, 'mouseReleased', dragPoint);
   await page.eval(`(() => {
     const field = document.querySelector(${lit(draft)});
     field.value = 'Discarded draft';
@@ -826,7 +820,7 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   await toggleGroup();
   await page.until(`!document.querySelector(${lit(sidebarRow(2))}).closest('.group-sidebar-body').getAnimations().length`, 'group unfolded before row click');
   await click(page, await centre(page, sidebarRow(2)));
-  assert.deepEqual(await visible(), [2]);
+  assert.deepEqual(await paneIds(), [2]);
   assert.equal(await page.eval("document.querySelector('.pane.focused .pane-group').textContent"), 'app');
   const seen = () => page.eval(`document.querySelector(${lit(progress)}).dataset.tone`);
   assert.equal(await seen(), 'accent');
@@ -858,7 +852,7 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   assert.equal(await expanded(), 'false');
   assert.equal(await page.eval(`document.querySelector(${lit(header)}).getAttribute('aria-current')`), 'true');
   assert.equal(await groupRowAvailable(), false);
-  assert.deepEqual(await visible(), [2]);
+  assert.deepEqual(await paneIds(), [2]);
   assert.deepEqual(await page.eval("bridge.findLast((message) => message.cmd === 'save').state.prefs.foldedGroups"), ['ws:app']);
   await toggleGroup();
   const target = await page.eval(`(() => {
@@ -867,9 +861,9 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   })()`);
   const homeToggle = '[data-group="ws:home"] .terminal-group-toggle';
   assert.equal(await page.eval(`document.querySelector(${lit(homeToggle)}).getAttribute('aria-expanded')`), 'true');
-  await pointer('mousePressed', await centre(page, sidebarRow(1)));
+  await pointer(page, 'mousePressed', await centre(page, sidebarRow(1)));
   assert.equal(await page.eval("$('pane-drag-item').hidden"), true);
-  await pointer('mouseMoved', target);
+  await pointer(page, 'mouseMoved', target);
   assert.equal(await page.eval("$('pane-drop-preview').hidden"), false);
   const dragItem = () => page.eval(`(() => {
     const item = $('pane-drag-item');
@@ -881,16 +875,16 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   const firstItem = await dragItem();
   assert.deepEqual([firstItem.name, firstItem.pointer, firstItem.hidden, firstItem.floatingShadow], ['Shell', 'none', false, true]);
   assert.equal(firstItem.top, target[1] + 20);
-  await pointer('mouseMoved', [target[0] + 10, target[1] + 12]);
+  await pointer(page, 'mouseMoved', [target[0] + 10, target[1] + 12]);
   const followingItem = await dragItem();
   assert.deepEqual([followingItem.left - firstItem.left, followingItem.top - firstItem.top], [10, 12]);
   const viewport = await page.eval('[innerWidth, innerHeight]');
-  await pointer('mouseMoved', viewport.map(edge => edge - 2));
+  await pointer(page, 'mouseMoved', viewport.map(edge => edge - 2));
   const edgeItem = await dragItem();
   assert.ok(edgeItem.left + edgeItem.width <= viewport[0] && edgeItem.top + edgeItem.height < viewport[1]);
-  await pointer('mouseReleased', target);
+  await pointer(page, 'mouseReleased', target);
   assert.equal(await page.eval("$('pane-drag-item').hidden"), true);
-  assert.deepEqual(await visible(), [1, 2]);
+  assert.deepEqual(await paneIds(), [1, 2]);
   await toggleGroup();
   await click(page, await centre(page, '#group-toggle'));
   const saved = await page.eval("bridge.findLast((message) => message.cmd === 'save').state");
@@ -1082,8 +1076,7 @@ test('the host sidebar cycles group and status views and keeps the compact contr
     row.querySelector('.submenu:popover-open button').click();
     return $('group-name-dialog').matches(':modal') && document.activeElement === $('group-name-field');
   })()`), true, 'moving a terminal to a new group opens a visible editor in status mode');
-  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await keyboardOf(page).key('Escape');
   await page.until("!$('group-name-dialog').open", 'escape closes the dialog');
   const fades = await page.eval(`(() => {
     $('group-toggle').click();
@@ -1311,33 +1304,27 @@ test('the group heading folds and action clicks stay separate', { timeout: 30000
   const custom = { id: 'custom:team', kind: 'custom', name: 'Review team' };
   await page.eval(`setTerminalStatus(${lit(terminals)}, false, 'fixture', ${lit([group, custom])});`);
   const header = '.group-sidebar-header';
-  const press = (selector) => page.eval(`document.querySelector(${lit(header + ' ' + selector)}).click()`);
   const toggle = `document.querySelector(${lit(header + ' .terminal-group-toggle')})`;
   const body = `document.getElementById(${toggle}.getAttribute('aria-controls'))`;
   await page.until(`${body}.getBoundingClientRect().height > 0`, 'group open');
   const count = await page.eval(`${toggle}.closest(${lit(header)}).querySelector('.terminal-group-count').getBoundingClientRect().width`);
   assert.ok(count > 0);
-  await press('.terminal-group-count');
+  await activate(page, header + ' .terminal-group-count');
   await page.until(`${body}.getBoundingClientRect().height === 0`, 'group folds from count click');
   await page.eval(`${toggle}.focus()`);
   assert.equal(await page.eval(`document.activeElement === ${toggle}`), true);
-  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  const { key } = keyboardOf(page);
+  await key('Enter');
   await page.until(`${body}.getBoundingClientRect().height > 0`, 'group unfolds from Enter');
   const menu = `document.querySelector(${lit(header + ' [role=menu]:popover-open')})`;
-  const f10 = { key: 'F10', code: 'F10', windowsVirtualKeyCode: 121, modifiers: 8 };
-  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...f10 });
-  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...f10 });
+  await key('F10', { modifiers: 8 });
   await page.until(`!!${menu} && ${menu}.contains(document.activeElement)`, 'Shift+F10 opens and focuses the group menu');
-  const key = async (name, code, text) => {
-    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: name, code: name, windowsVirtualKeyCode: code, text });
-    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: name, code: name, windowsVirtualKeyCode: code });
-  };
-  await key('Tab', 9);
+
+  await key('Tab');
   await page.until("document.activeElement.matches('.submenu-trigger')", 'keyboard reaches the workspace submenu');
-  await key('ArrowRight', 39);
+  await key('ArrowRight');
   await page.until("document.activeElement.matches('.submenu:popover-open .menu-item')", 'keyboard enters the submenu');
-  await key('Enter', 13, '\r');
+  await key('Enter');
   await page.until("bridge.some(m => m.cmd === 'control' && m.request.t === 'terminal-group')", 'Enter applies the submenu choice');
   assert.deepEqual(await page.eval("bridge.findLast(m => m.cmd === 'control' && m.request.t === 'terminal-group').request.op"),
     { kind: 'assign', id: 'custom:team', workspace: group.id });

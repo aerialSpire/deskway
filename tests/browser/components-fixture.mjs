@@ -124,7 +124,9 @@ if (query.has('gallery')) {
     { state: 'ready', bars: 2, rtt: 220, kept: true }, { state: 'ready', stale: true }, { state: 'locked' }];
   const card = h('div', { class: 'card' }, h('div', { class: 'thumb' }, pendingPicture()),
     h('div', { class: 'card-body' }, h('bdi', {}, 'Workstation')));
-  const work = button('busy', t('files.upload'), () => busy(work, () => new Promise(resolve => setTimeout(resolve, 1500))));
+  const work = button('busy', t('files.upload'), () => busy(work, () => new Promise(resolve => {
+    window.components.finishUpload = resolve;
+  })));
   root.prepend(h('section', {}, pageHeading(t('nav.myComputers')), grid(save, work, menu.el, keyboardMenu.el),
     h('div', { class: 'list' }, states.map((status, i) => listRow({ icon: ICONS.laptop, name: 'Workstation ' + (i + 1),
       end: rowState({ id: i, status }).node() })))),

@@ -1,5 +1,5 @@
 // The live computer's status and usage layouts on the overview and detail pages.
-import { centre, click, keyboardOf, lit } from './harness.mjs';
+import { hover, centre, click, keyboardOf, lit } from './harness.mjs';
 
 export const area = {
   name: 'vitals',
@@ -76,8 +76,7 @@ export const area = {
         && style.textOverflow === 'ellipsis' && style.whiteSpace === 'nowrap';
     })()`));
     await a.eval(`${anchor}.scrollIntoView({ block: 'center' })`);
-    const move = ([x, y]) => a.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-    await move(await centre(a, sub));
+    await hover(a, sub);
     h.check('hover shows the full CPU name in a wrapped tip inside the window', await a.eval(`(() => {
       const tip = ${tip}, box = tip?.getBoundingClientRect();
       return tip && !tip.hidden && tip.getAttribute('role') === 'tooltip' && tip.textContent === ${lit(fullName)}
@@ -86,15 +85,15 @@ export const area = {
     })()`));
     await a.v(redraw);
     h.check('a hovered tip stays open after a device redraw', await a.eval(open));
-    await move([5, 5]);
+    await hover(a, [5, 5]);
     h.check('the hovered tip closes when the mouse leaves after a redraw', await a.eval(`${tip}?.hidden === true`));
-    await move(await centre(a, sub));
+    await hover(a, sub);
     const keys = keyboardOf(a);
     for (const down of [true, false]) await keys.press('Escape', down, { key: 'Escape', windowsVirtualKeyCode: 27 });
     h.check('Escape closes the hovered tip', await a.eval(`${tip}?.hidden === true`));
 
     await click(a, await centre(a, sub));
-    await move([5, 5]);
+    await hover(a, [5, 5]);
     h.check('click keeps the tip open after the mouse leaves', await a.eval(open));
     await a.v(redraw);
     h.check('a clicked tip stays open after a device redraw', await a.eval(open));

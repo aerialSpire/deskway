@@ -1,7 +1,8 @@
 // Managing a computer: its menu from holding its card, a right-click and its ⋯ (on the card and
 // on its page); its page's title row; renaming it, then removing it from the account. Last:
 // removing it ends the test host's place there, so it runs after every other area.
-import { sleep, click, tap, centre, t, q, fixed, lit } from './harness.mjs';
+import { heldPress, keyboardOf, controlsOf } from '../browser-input.mjs';
+import { sleep, click, centre, t, q, fixed, lit } from './harness.mjs';
 
 // The open menu's items, or null when no menu is open.
 const OPEN_MENU = `(() => { const m = [...document.querySelectorAll('.page .menu')].find((x) => !x.hidden); return m ? [...m.querySelectorAll('.menu-item')].map((x) => x.textContent) : null; })()`;
@@ -42,11 +43,7 @@ export const area = {
 
     // Holding a card (with a real mouse button), and right-clicking it.
     const cardAt = await centre(b, '.card .thumb');
-    const mouse = (type) => b.send('Input.dispatchMouseEvent', { type, x: cardAt[0], y: cardAt[1], button: 'left', clickCount: 1 });
-    await mouse('mousePressed');
-    await b.until(`!!${OPEN_MENU}`, 'menu while held', 3000);
-    await mouse('mouseReleased');
-    await sleep(200);
+    await heldPress(false, () => b.until(`!!${OPEN_MENU}`, 'menu while held', 3000))(b, cardAt);
     h.check('holding a computer opens its menu at its ⋯, and does not open the computer', await b.v(`d.view() === 'list'`) && await menuNow() === COMPUTER_MENU, await menuNow());
     await b.shot('computer-menu', 1440, 900);
     await b.metrics(1440, 900);
@@ -64,8 +61,7 @@ export const area = {
     await b.clickText('.dialog button', t('common.cancel'));
     await clickAt(await centre(b, '.card .more'));
     h.check("the card's ⋯ opens the same menu, and does not open the computer", await b.v(`d.view() === 'list'`) && await menuNow() === COMPUTER_MENU, await menuNow());
-    await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-    await b.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await keyboardOf(b).key('Escape');
     h.check('Esc closes the menu', await b.eval(`${OPEN_MENU} === null`));
     await clickAt(cardAt);
     await b.until(`d.view() === 'detail'`, 'a short click opens the computer', 3000);
@@ -75,14 +71,8 @@ export const area = {
     await b.metrics(390, 844, true);
     await b.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     const update = `d.serverSays({ type: 'devices', devices: d.devices() })`;
-    const tapAt = async (selector, options) => {
-      const at = await centre(b, selector);
-      if (!await b.eval(`!!document.elementFromPoint(...${lit(at)})?.closest(${lit(selector)})`)) {
-        throw new Error(`obscured touch target: ${selector}`);
-      }
-      await tap(b, at, options);
-    };
-    await tapAt('.card .thumb', { hold: 800, during: update });
+    const tapAt = controlsOf(b, true);
+    await tapAt('.card .thumb', { during: update, until: () => b.until(`!!${OPEN_MENU}`, 'held card menu') });
     await b.until(`d.view() === 'list' && !!${OPEN_MENU}`, 'holding opens the card menu without navigating');
     await tapAt('.card .more');
     await b.until(`${OPEN_MENU} === null`, 'the card button dismisses its menu');

@@ -1,25 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { click, keyboardOf, swipe, touch } from '../browser-input.mjs';
-import { centre, lit, q, t as tText, tap } from '../e2e/harness.mjs';
-import { launch, assertTypingFocus, capture, stageTyping, enterAlt, mouseReporting, overlay, search, visible, sessionTerminal } from './harness.mjs';
+import { timedTouch, click, keyboardOf, swipe, touch } from '../browser-input.mjs';
+import { centre, lit, q, tap } from '../e2e/harness.mjs';
+import { activate, atCentre, launch, assertTypingFocus, capture, stageTyping, enterAlt, mouseReporting, overlay, search, present, sessionTerminal } from './harness.mjs';
 
 const leaveAlt = '\x1b[?1049l';
 const onscreenKey = (code) => `.keypad .kb-row [data-code="${code}"]`;
 
 test('Remote terminal keyboard and gestures', { timeout: 90000 }, async (t) => {
-  const { page, load, write, cell, exists, output, buffer, scrollRows, press, key, searchKey, mouseClick, tapElement, hold, run } = await sessionTerminal(t);
+  const { page, load, write, cell, output, buffer, scrollRows, press, key, searchKey, mouseClick, tapElement, hold, run } = await sessionTerminal(t);
   const portrait = { width: 390, height: 844, type: 'portraitPrimary', angle: 0 };
   const landscape = { width: 844, height: 390, type: 'landscapePrimary', angle: 90 };
   const rowHeight = () => page.eval("document.querySelector('.xterm-screen').getBoundingClientRect().height / fixture.term.rows");
   const viewportY = () => page.eval(`${buffer}.viewportY`);
-  const timedTouch = () => {
-    const start = Date.now() / 1000;
-    return async (type, touchPoints, ms) => {
-      await page.send('Input.dispatchTouchEvent', { type, touchPoints, timestamp: start + ms / 1000 });
-      if (type === 'touchMove') await page.eval('new Promise(requestAnimationFrame)');
-    };
-  };
   const stepAnimation = () => page.eval(`(() => {
     const clock = [performance.now, window.requestAnimationFrame, window.cancelAnimationFrame];
     window.restoreScrollClock = () => {
@@ -44,25 +37,25 @@ test('Remote terminal keyboard and gestures', { timeout: 90000 }, async (t) => {
   await t.test('a physical key is remembered during attach and replay', async () => {
     for (const replay of [false, true]) {
     await load({ attach: true });
-    assert.ok(await page.eval(exists('.keypad:not(.collapsed)')));
+    assert.ok(await page.eval(present('.keypad:not(.collapsed)')));
     if (replay) await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', number: 1, replay: 4 })})`);
     await key('KeyA');
     assert.equal(await output(), '');
-    assert.ok(await page.eval(exists('.keypad.collapsed')));
+    assert.ok(await page.eval(present('.keypad.collapsed')));
     const storageKey = lit('deskway.hwkbd');
     assert.equal(await page.eval(`localStorage.getItem(${storageKey})`), '1');
     await page.eval(`localStorage.removeItem(${storageKey})`);
     await page.metrics(844, 390, true);
     await page.metrics(390, 844, true);
     await page.eval('new Promise(requestAnimationFrame)');
-    assert.ok(await page.eval(exists('.keypad.collapsed')));
+    assert.ok(await page.eval(present('.keypad.collapsed')));
     }
   });
 
   await t.test('input panels keep their choices across views and terminal exit', async () => {
     await load({ attach: true });
     await page.eval(`fixture.openChannel(); fixture.receive({ t: 'opened', id: 1, number: 1 }); fixture.showDesktop()`);
-    const panels = () => page.eval(`[${exists('.keypad:not(.collapsed)')}, ${exists('.mousepad')}]`);
+    const panels = () => page.eval(`[${present('.keypad:not(.collapsed)')}, ${present('.mousepad')}]`);
     const show = (view) => page.eval(`fixture.show(${lit(view)})`);
     assert.deepEqual(await panels(), [true, true]);
     await show('terminal');
@@ -84,7 +77,7 @@ test('Remote terminal keyboard and gestures', { timeout: 90000 }, async (t) => {
     ['portrait', portrait, true], ['short landscape', landscape, false, true],
   ]) {
     await t.test(`desktop input panels follow the ${name} window through the system keyboard`, async () => {
-      const panels = `[${exists('.keypad:not(.collapsed)')}, ${exists('.mousepad')}]`;
+      const panels = `[${present('.keypad:not(.collapsed)')}, ${present('.mousepad')}]`;
       const mousePadChoice = lit('deskway.mousepad');
       const stored = () => page.eval(`localStorage.getItem(${mousePadChoice})`);
       const showDesktop = async () => { await load({ attach: true }); await page.eval('fixture.showDesktop()'); };
@@ -142,7 +135,7 @@ test('Remote terminal keyboard and gestures', { timeout: 90000 }, async (t) => {
       assert.equal((await geometry()).rows, true);
       if (auto) {
         await resize({ ...portrait, height: 350 });
-        await page.until(`matchMedia('(orientation: landscape)').matches && ${exists('.keypad.ime')}`,
+        await page.until(`matchMedia('(orientation: landscape)').matches && ${present('.keypad.ime')}`,
           'the keyboard shortens the portrait layout viewport');
         assert.deepEqual(await page.eval(panels), [true, true]);
       }
@@ -171,7 +164,7 @@ test('Remote terminal keyboard and gestures', { timeout: 90000 }, async (t) => {
 
       if (!auto) {
         await resize({ ...portrait, height: 350 });
-        await page.until(`${exists('.keypad.ime')} && ${exists('.mousepad.row')}`,
+        await page.until(`${present('.keypad.ime')} && ${present('.mousepad.row')}`,
           'rotation restores the portrait row in a viewport still wider than tall');
       }
       await resize(windowSize);
@@ -218,14 +211,14 @@ test('Remote terminal keyboard and gestures', { timeout: 90000 }, async (t) => {
     await page.eval(`Storage.prototype.setItem = () => { throw new DOMException('Storage blocked', 'SecurityError'); };
       fixture.openChannel(); fixture.receive({ t: 'opened', id: 1, number: 1 });`);
     await page.until('fixture.revealed', 'terminal revealed');
-    assert.ok(await page.eval(exists('.keypad:not(.collapsed)')));
+    assert.ok(await page.eval(present('.keypad:not(.collapsed)')));
     await key('KeyA');
-    assert.ok(await page.eval(exists('.keypad.collapsed')));
+    assert.ok(await page.eval(present('.keypad.collapsed')));
     for (const [w, h] of [[844, 390], [390, 844]]) {
       await page.metrics(w, h, true);
       await page.eval('new Promise(requestAnimationFrame)');
     }
-    assert.ok(await page.eval(exists('.keypad.collapsed')));
+    assert.ok(await page.eval(present('.keypad.collapsed')));
   });
 
   await run('a 300px drag follows the finger at small, large and default text sizes', async () => {
@@ -241,7 +234,7 @@ test('Remote terminal keyboard and gestures', { timeout: 90000 }, async (t) => {
       await page.eval('fixture.term.scrollToBottom()');
       const height = await rowHeight();
       const before = await viewportY();
-      const drag = timedTouch();
+      const drag = timedTouch(page);
       await drag('touchStart', [{ x: 160, y: 400 }], 0);
       for (let i = 1; i <= 30; i++) await drag('touchMove', [{ x: 160, y: 400 + 10 * i }], 16 * i);
       const draggedTo = await viewportY();
@@ -258,7 +251,7 @@ test('Remote terminal keyboard and gestures', { timeout: 90000 }, async (t) => {
     await write(scrollRows(300));
     for (const stop of ['new touch', 'latest output']) {
       await page.eval('fixture.term.scrollToBottom()');
-      const fling = timedTouch();
+      const fling = timedTouch(page);
       await fling('touchStart', [{ x: 160, y: 400 }], 0);
       for (let i = 1; i <= 4; i++) await fling('touchMove', [{ x: 160, y: 400 + 60 * i }], 16 * i);
       const draggedTo = await viewportY();
@@ -312,9 +305,9 @@ test('Remote terminal keyboard and gestures', { timeout: 90000 }, async (t) => {
         await page.eval('fixture.openSearch()');
       }
       await tapElement(onscreenKey('KeyA'));
-      assert.ok(await page.eval(exists(tool)));
+      assert.ok(await page.eval(present(tool)));
       await tapElement(onscreenKey('Escape'));
-      await page.until(`!${exists(tool)}`, 'on-screen Esc closes local tool');
+      await page.until(`!${present(tool)}`, 'on-screen Esc closes local tool');
       assert.equal(await output(), '');
     }
   });
@@ -325,12 +318,10 @@ test('Remote terminal keyboard and gestures', { timeout: 90000 }, async (t) => {
       await page.eval('fixture.sent.length = 0');
       if (tool === overlay) await hold(await cell(3, 0), overlay);
       else await searchKey();
-      assert.ok(await page.eval(exists(tool)));
+      assert.ok(await page.eval(present(tool)));
       await press('Escape', true);
-      await page.until(`!${exists(tool)}`, 'physical Escape closed the tool');
-      for (let i = 0; i < 2; i++) await page.send('Input.dispatchKeyEvent', {
-        type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27, autoRepeat: true,
-      });
+      await page.until(`!${present(tool)}`, 'physical Escape closed the tool');
+      for (let i = 0; i < 2; i++) await press('Escape', true, { autoRepeat: true });
       await press('Escape', false);
       assert.equal(await output(), '');
       await key('Escape');
@@ -469,7 +460,7 @@ test('desktop restores the picture on one visual viewport event even if Compose 
 
 test('the system input keyboard remembers its mode and sends the quick keys', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
-  const tapAt = async (selector) => tap(page, await centre(page, selector));
+  const tapAt = atCentre(page, tap);
   const output = () => page.eval('fixture.sent.join("")');
   await load({ os: 'macos' });
   await tapAt('.kb-expand');
@@ -521,17 +512,9 @@ test('the system input keyboard remembers its mode and sends the quick keys', { 
 
 test('compose keeps its draft and uses terminal paste in both orientations', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
-  const { press } = keyboardOf(page);
-  const key = async (code, options) => {
-    await press(code, true, options);
-    await press(code, false, options);
-  };
-  const enter = async (shift = false) => {
-    const event = { code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13, modifiers: shift ? 8 : 0 };
-    await page.send('Input.dispatchKeyEvent', { ...event, type: 'keyDown', text: '\r' });
-    await page.send('Input.dispatchKeyEvent', { ...event, type: 'keyUp' });
-  };
-  const clickAt = async (selector) => click(page, await centre(page, selector));
+  const { press, key } = keyboardOf(page);
+  const enter = (shift = false) => key('Enter', { modifiers: shift ? 8 : 0 });
+  const clickAt = atCentre(page);
   const compose = '.compose-box';
   const textarea = `document.querySelector(${lit(compose + ' textarea')})`;
   const output = () => page.eval('fixture.sent.join("")');
@@ -599,14 +582,13 @@ test('Compose waits for its own paste to arrive and keeps what a lost channel di
   const compose = '.compose-box';
   const draft = `document.querySelector(${lit(compose + ' textarea')})`;
   const send = compose + ' .primary';
-  const press = (selector) => page.eval(`document.querySelector(${lit(selector)}).click()`);
   const ack = (bytes) => page.eval(`fixture.receive(${lit({ t: 'ack', bytes })})`);
   await load();
   await page.eval('fixture.holdAcks = true; fixture.openKeyboard()');
-  await press('.kb-bar .kb-action');
+  await activate(page, '.kb-bar .kb-action');
   await page.send('Input.insertText', { text: 'echo draft' });
   await page.eval(`fixture.term.input(${lit('prior')})`);
-  await press(send);
+  await activate(page, send);
   assert.equal(await page.eval("fixture.sent.join('')"), 'priorecho draft\r');
   await ack(5);
   assert.equal(await page.eval(draft + '.value'), 'echo draft');

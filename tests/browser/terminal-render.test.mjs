@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
-import { swipe, touch } from '../browser-input.mjs';
-import { centre, clipboardStub, HOST_TEXTS, hover, lit, q, t as tText, tap, WEB_TEXTS, words } from '../e2e/harness.mjs';
-import { launch, assertTypingFocus, stageTyping, enterAlt, mouseReporting, overlay, search, chineseGlyph, chineseOutput, systemMono, chineseGlyphFont, screenshotPixel, visible, hostWindow, sessionTerminal } from './harness.mjs';
+import { pointer, swipe, touch } from '../browser-input.mjs';
+import { centre, clipboardStub, hover, lit, q, t as tText, tap, WEB_TEXTS, words } from '../e2e/harness.mjs';
+import { capture, launch, assertTypingFocus, stageTyping, enterAlt, mouseReporting, overlay, search, chineseGlyph, chineseOutput, systemMono, chineseGlyphFont, screenshotPixel, present, hostWindow, sessionTerminal } from './harness.mjs';
 
 const leaveAlt = '\x1b[?1049l';
 
@@ -541,7 +541,7 @@ test('copy mode keeps scrollback stable while returning output credit', { timeou
 });
 
 test('Remote terminal replay, selection and search', { timeout: 90000 }, async (t) => {
-  const { page, load, openOtherTab, write, cell, exists, output, buffer, scrollRows, press, key, searchKey, mouseClick, tapElement, hold, run } = await sessionTerminal(t);
+  const { page, load, openOtherTab, write, cell, output, buffer, scrollRows, press, key, searchKey, mouseClick, tapElement, hold, run } = await sessionTerminal(t);
 
   for (const [name, result, rotate] of [
     ['layout and waiting notice stay through replay until the latest output is revealed', 'complete', false],
@@ -557,7 +557,7 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     const keyboard = `document.querySelector(${lit('.keypad')})`;
     const visible = `getComputedStyle(${screen}).visibility === ${lit('visible')}
       && ${screen}.getBoundingClientRect().left < ${surface}.getBoundingClientRect().right`;
-    await page.until(exists('.session[data-laid-out] .keypad'), 'session layout and on-screen keyboard');
+    await page.until(present('.session[data-laid-out] .keypad'), 'session layout and on-screen keyboard');
     await page.eval("window.openingNotice = document.querySelector('.terminal-opening')");
     assert.ok(await page.eval(`${notice}.isConnected && ${keyboard}.inert && ${screen}.clientHeight > 0
       && ${surface}.getBoundingClientRect().bottom <= ${keyboard}.getBoundingClientRect().top`));
@@ -592,7 +592,7 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     assert.equal(await page.eval('fixture.canSearch'), false);
     await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent(${lit('keydown')},
       { code: ${lit('KeyF')}, ctrlKey: true, shiftKey: true, bubbles: true }))`);
-    assert.equal(await page.eval(exists(search)), false);
+    assert.equal(await page.eval(present(search)), false);
     if (rotate) {
       await page.metrics(844, 390, true);
       await page.until(`${keyboard}?.classList.contains('collapsed') && ${keyboard}.inert`, 'inert bar in landscape');
@@ -646,13 +646,13 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     await write(`${url}\r\n\x1b]8;;${url}\x07linked label\x1b]8;;\x07`);
     await hold(await cell(3, 0), '.terminal-url-menu');
     assert.equal(await page.eval("document.querySelector('.terminal-url-destination').textContent"), url);
-    assert.equal(await page.eval(exists(overlay)), false);
+    assert.equal(await page.eval(present(overlay)), false);
     await key('Escape');
     await hold(await cell(3, 1), overlay);
     assert.match(await page.eval(`document.querySelector('${overlay} pre').textContent`), /linked label/);
-    assert.equal(await page.eval(exists('.terminal-url-menu')), false);
+    assert.equal(await page.eval(present('.terminal-url-menu')), false);
     await tapElement(done);
-    await page.until(`!${exists(overlay)}`, 'tap on Done closes selection');
+    await page.until(`!${present(overlay)}`, 'tap on Done closes selection');
   });
 
   await run('selection allows native events and Copy copies exactly the selected text', async () => {
@@ -662,7 +662,7 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     await write('before  words \r\nnext  after');
     await touch(page, 'touchStart', [await cell(3, 0)]);
     try {
-      await page.until(exists(overlay), 'selection overlay');
+      await page.until(present(overlay), 'selection overlay');
       assert.ok(await page.eval(`${button}.disabled`));
       assert.ok(await page.eval(`document.querySelector('.terminal-bottom').dispatchEvent(
         new MouseEvent('mousedown', { bubbles: true, cancelable: true, detail: 1 }))`));
@@ -688,10 +688,12 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     await page.until(`!${button}.disabled`, 'Copy re-enabled by selectionchange');
     await tapElement(copy);
     await page.until('__clip.writeTextCalls === 1', 'clipboard refusal received');
-    assert.ok(await page.eval(exists(overlay)));
+    assert.equal(await page.eval("document.querySelector('.toast')?.innerText"), WEB_TEXTS.en['clip.writeDenied']);
+    await capture(page, 'denied-selection');
+    assert.ok(await page.eval(present(overlay)));
     await page.eval('__clip.writeDeny = false');
     await tapElement(copy);
-    await page.until(`!${exists(overlay)}`, 'successful copy closes selection');
+    await page.until(`!${present(overlay)}`, 'successful copy closes selection');
     assert.deepEqual(await page.eval('__clip.writes'), [['text', chosen]]);
   });
 
@@ -704,7 +706,7 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     assert.ok(await page.eval(`document.querySelector('${overlay} pre').scrollTop > 0`));
     await assertTypingFocus(page, stageTyping);
     await tapElement(done);
-    await page.until(`!${exists(overlay)}`, 'the Done control closes selection');
+    await page.until(`!${present(overlay)}`, 'the Done control closes selection');
 
     await write(enterAlt + mouseReporting + 'only current screen');
     await tap(page, await cell(20, 10));
@@ -714,7 +716,7 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
       await hold(await cell(3, 0), overlay);
       assert.equal(await page.eval(`document.querySelector('${overlay} pre').textContent.trim()`), 'only current screen');
       await close();
-      await page.until(`!${exists(overlay)}`, 'selection closed');
+      await page.until(`!${present(overlay)}`, 'selection closed');
       await page.eval(`fixture.show('terminal')`);
     }
     assert.equal(await output(), '');
@@ -740,14 +742,11 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     const modifier = process.platform === 'darwin' ? 'MetaLeft' : 'ControlLeft';
     await press(modifier, true);
     // Supply Chrome's native editing command with the physical shortcut.
-    await page.send('Input.dispatchKeyEvent', {
-      type: 'rawKeyDown', code: 'KeyC', key: 'c', windowsVirtualKeyCode: 67,
-      modifiers: modifier === 'MetaLeft' ? 4 : 2, commands: ['Copy'],
-    });
+    await press('KeyC', true, { commands: ['Copy'] });
     await press('KeyC', false);
     await press(modifier, false);
     assert.deepEqual(await page.eval('nativeCopies'), [[true, 'select this text']]);
-    assert.ok(await page.eval(exists(overlay)));
+    assert.ok(await page.eval(present(overlay)));
     assert.equal(await output(), '');
     await key('Escape');
 
@@ -755,9 +754,9 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
       await hold(await cell(3, 0), overlay);
       await assertTypingFocus(page, stageTyping);
       await close();
-      await page.until(`!${exists(overlay)}`, 'selection closed from the terminal');
+      await page.until(`!${present(overlay)}`, 'selection closed from the terminal');
     }
-    assert.ok(await page.eval(exists(search)));
+    assert.ok(await page.eval(present(search)));
     assert.equal(await output(), '');
   });
 
@@ -772,13 +771,13 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     await settleLayout();
     assert.deepEqual(await layout(), before);
     await mouseClick(`${search} button:last-of-type`);
-    await page.until(`!${exists(search)} && document.activeElement.matches('.stage, .text-box')`, 'close button restores terminal focus');
+    await page.until(`!${present(search)} && document.activeElement.matches('.stage, .text-box')`, 'close button restores terminal focus');
     await settleLayout();
     assert.deepEqual(await layout(), before);
 
     await page.eval('fixture.openSearch()');
     await page.send('Input.insertText', { text: 'needle' });
-    await page.until(`fixture.term.getSelection() === 'needle' && ${exists('.xterm-decoration')}`, 'highlighted search result');
+    await page.until(`fixture.term.getSelection() === 'needle' && ${present('.xterm-decoration')}`, 'highlighted search result');
     const match = 'fixture.term.getSelectionPosition().start.y';
     const newer = await page.eval(match);
     await page.eval('fixture.keyboardInset(360)');
@@ -794,7 +793,7 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     await press('ShiftLeft', false);
     assert.ok(await page.eval(match) < newer);
     await write(enterAlt);
-    await page.until(`!${exists(search)}`, 'entering alternate screen closes search');
+    await page.until(`!${present(search)}`, 'entering alternate screen closes search');
 
     assert.equal(await page.eval('fixture.canSearch'), false, 'the alternate screen has no history to search');
     await write(leaveAlt);
@@ -823,7 +822,7 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
       for (const modifier of modifiers) await press(modifier, true);
       await key('KeyF', { key: mac ? 'f' : 'F' });
       for (const modifier of [...modifiers].reverse()) await press(modifier, false);
-      await page.until(exists(search), `${shortcut} opens search`);
+      await page.until(present(search), `${shortcut} opens search`);
       await page.send('Input.insertText', { text: 'needle' });
       const match = 'fixture.term.getSelectionPosition()?.start.y';
       await page.until(`${match} !== undefined`, 'search match selected');
@@ -842,7 +841,7 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
       await find(false);
       assert.equal(await page.eval(match), newer);
       await key('Escape');
-      await page.until(`!${exists(search)} && document.activeElement.matches('.stage, .text-box')`, 'Esc restores terminal focus');
+      await page.until(`!${present(search)} && document.activeElement.matches('.stage, .text-box')`, 'Esc restores terminal focus');
       assert.equal(await output(), '\x06');
       await find(false);
       assert.equal(await output(), mac ? '\x06' : '\x06\x1bOR');
@@ -881,10 +880,10 @@ test('the host terminal thumb appears only with scrollback and keeps xterm scrol
   const offset = await page.eval(`document.querySelector(${lit(thumb)}).offsetTop`);
   const [thumbX, thumbY] = await hover(page, thumb);
   assert.equal(await page.eval(`getComputedStyle(document.querySelector(${lit(thumb)})).backgroundClip`), 'padding-box');
-  await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, x: thumbX, y: thumbY });
+  await pointer(page, 'mousePressed', [thumbX, thumbY]);
   assert.equal(await page.eval(`getComputedStyle(document.querySelector(${lit(thumb)})).backgroundClip`), 'padding-box');
-  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', buttons: 1, x: thumbX, y: thumbY - 70 });
-  await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, x: thumbX, y: thumbY - 70 });
+  await pointer(page, 'mouseMoved', [thumbX, thumbY - 70]);
+  await pointer(page, 'mouseReleased', [thumbX, thumbY - 70]);
   await page.until(`document.querySelector(${lit(thumb)}).offsetTop < ${offset}`, 'the thumb remains draggable');
   await write(enterAlt + 'TUI\r\n'.repeat(100));
   await page.until(`!(${visible})`, 'the alternate screen has no emulator scrollback');

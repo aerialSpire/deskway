@@ -2,7 +2,7 @@
 // with a computer-key MAC, reconnecting with a fresh offer, switching displays, the pointer,
 // the "Keyboard" button, full screen and the toolbar there, and the video's numbers.
 // Leaves the session open on `h.a`.
-import { sleep, detailPreview, click, t, q, lit, pressTool } from './harness.mjs';
+import { hover, sleep, detailPreview, click, t, q, lit, pressTool } from './harness.mjs';
 import { MIN_VERSION } from '../../web/static/js/core/proto.js';
 
 function decodeBox(view, display) {
@@ -262,7 +262,7 @@ export const area = {
         const rectangle = document.querySelector('.desktop-surface video').getBoundingClientRect();
         return { x: rectangle.x + rectangle.width / 2, y: rectangle.y + rectangle.height / 2 };
       })()`);
-      await a.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
+      await hover(a, [point.x, point.y]);
       await a.until(`s.info().pointer.active`, 'pointer reports from the host', 5000).then(
         () => h.check('the host reports the pointer to the browser', true),
         () => h.check('the host reports the pointer to the browser', false));

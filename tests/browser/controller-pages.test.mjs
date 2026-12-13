@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { click, keyboardOf } from '../browser-input.mjs';
 import { centre, HOST_TEXTS, LANGS, lit, q, tap, words } from '../e2e/harness.mjs';
-import { launch, activate, assertTypingFocus, visible } from './harness.mjs';
+import { launch, activate, assertTypingFocus, present } from './harness.mjs';
 import { CAPS, PROTOCOL_VERSION } from '../../web/static/js/core/proto.js';
 
 const devices = [
@@ -16,27 +16,23 @@ const devices = [
 test('browser sign-in and main pages keep focus in typing places', async (t) => {
   const { page, load } = await launch(t);
   await load();
-  const { press } = keyboardOf(page);
-  const key = async (code, vk) => {
-    await press(code, true, { key: code, windowsVirtualKeyCode: vk });
-    await press(code, false, { key: code, windowsVirtualKeyCode: vk });
-  };
+  const { press, key } = keyboardOf(page);
   await page.eval(`import('/js/pages/login.js').then(({ showLogin }) => { showLogin(); return true; })`);
   const active = () => page.eval('document.activeElement.autocomplete');
   await page.until(`document.activeElement.autocomplete === 'username'`, 'sign-in account field');
-  await key('Tab', 9);
+  await key('Tab');
   assert.equal(await active(), 'current-password');
   // A field shows where typing goes with its accent border and soft ring (styles/components/input.css).
   assert.ok(await page.eval('(() => { const s = getComputedStyle(document.activeElement.closest(".password-field")); return s.boxShadow !== "none" && s.borderTopColor === getComputedStyle(document.documentElement).getPropertyValue("--accent").trim().replace(/^#(..)(..)(..)$/, (m, r, g, b) => `rgb(${parseInt(r, 16)}, ${parseInt(g, 16)}, ${parseInt(b, 16)})`); })()'));
   await press('ShiftLeft', true);
-  await key('Tab', 9);
+  await key('Tab');
   await press('ShiftLeft', false);
   assert.equal(await active(), 'username');
   for (const pointer of [click, tap]) {
     await pointer(page, await centre(page, '.app-bar .app-bar-account'));
     assert.equal(await active(), 'username');
     await assertTypingFocus(page, '[autocomplete="username"]');
-    await key('Escape', 27);
+    await key('Escape');
     assert.equal(await active(), 'username');
   }
 
@@ -47,7 +43,7 @@ test('browser sign-in and main pages keep focus in typing places', async (t) => 
   })()`);
   for (const [view, render] of [['list', 'renderList'], ['account', 'renderAccount']]) {
     await page.eval(`import('/js/pages/${view}.js').then((view) => { view[${lit(render)}](); return true; })`);
-    await key('Tab', 9);
+    await key('Tab');
     await assertTypingFocus(page, 'body');
   }
 });
@@ -329,7 +325,7 @@ test("a computer's page has its AI: permissions, a client to connect and the rec
   const show = () => page.eval(`(async () => { const { state } = await import('/js/frames/app/state.js'); state.deviceId = ${lit(devices[0].id)}; (await import('/js/pages/detail.js')).renderDetail(); })()`);
   await show();
   const card = '[data-page=detail] .detail-ai';
-  await page.until(visible(card), 'the AI card');
+  await page.until(present(card), 'the AI card');
   assert.equal(await page.eval(`!!document.querySelector('${card} .list .list-row')`), true, 'the way to connect a client');
   assert.equal(await page.eval(`document.querySelector('${card} [data-section=record] .heading-toggle').getAttribute('aria-expanded')`), 'false');
   await activate(page, card + ' .heading-toggle');
@@ -348,18 +344,18 @@ test('every control shows the pointer of what it does', { timeout: 60000 }, asyn
   await page.eval(`(async () => { const { state } = await import('/js/frames/app/state.js'); state.deviceId = ${lit(devices[0].id)}; (await import('/js/pages/detail.js')).renderDetail(); })()`);
   await scan('a computer');
   await loadTerminalTool('en');
-  await page.until(visible('.pane .xterm'), 'terminals');
+  await page.until(present('.pane .xterm'), 'terminals');
   await scan('terminals');
   await page.eval("document.querySelector('.app-bar-settings').click()");
   await page.until(`!!document.querySelector('[data-page=settings] #settings:not([hidden])')`, 'the settings page');
   await scan('settings');
   await page.eval("document.querySelector('[data-page=settings] .title-back').click()");
-  await page.until(visible('.pane .xterm'), 'the terminals again');
+  await page.until(present('.pane .xterm'), 'the terminals again');
   for (const tool of ['files', 'ai', 'desktop']) {
     await page.eval(`document.querySelector('.tool-switch [data-tool=${tool}]').click()`);
     if (tool === 'files') {
       await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first', at: [btoa('projects')] }))`);
-      await page.until(visible('.files-row .files-check'), 'a folder with its boxes');
+      await page.until(present('.files-row .files-check'), 'a folder with its boxes');
     }
     await scan(tool);
   }

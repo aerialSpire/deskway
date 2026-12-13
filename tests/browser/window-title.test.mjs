@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { keyboardOf } from '../browser-input.mjs';
+import { heldPress, keyboardOf } from '../browser-input.mjs';
 import { LANGS, lit, tap, WEB_TEXTS } from '../e2e/harness.mjs';
 import { activate, capture, clickSteady, emulateTitleBar, insets, launch, settle } from './harness.mjs';
 
@@ -9,7 +9,6 @@ const ai = ['Claude', 'Codex', 'Cursor', 'Assistant'].map((name, i) => ({ name, 
 const shortName = 'DESK_WEST';
 const TEXTS = WEB_TEXTS.en;
 const longName = 'DESK_WEST_Studio_Workstation01';
-const waitForLayout = (page) => page.eval('document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))))');
 const selectOverlay = (page, enabled) => page.eval(`testOverlay.matches = ${lit(enabled)}; testOverlay.dispatchEvent(new Event('change'))`);
 const setTheme = (page, theme) => page.eval(`import('/js/core/appearance.js').then(({ browserAppearance }) => browserAppearance().set(${lit(theme)}))`);
 
@@ -95,7 +94,7 @@ for (const lang of LANGS) {
       await setTheme(page, theme);
       for (const width of widths) {
         await page.metrics(width, 850);
-        await waitForLayout(page);
+        await settle(page);
         assert.equal(await rowsFit(page, '.app-bar'), 1, `${theme} ${width}`);
         assert.equal(await page.eval("document.querySelectorAll('[data-page=list] h1').length"), 1);
         const account = await page.eval("document.querySelector('.app-bar-account').getBoundingClientRect().width");
@@ -116,7 +115,7 @@ for (const lang of LANGS) {
       state.deviceId = 'studio';
       renderDetail();
     })()`);
-    await waitForLayout(page);
+    await settle(page);
     await rowsFit(page, '.app-bar');
     const detailUnderBar = `(() => {
       const bar = document.querySelector('.app-bar');
@@ -129,13 +128,13 @@ for (const lang of LANGS) {
     assert.ok(await page.eval(detailUnderBar));
     await capture(page, `window-title-detail-${lang}`);
     await page.metrics(760, 850);
-    await waitForLayout(page);
+    await settle(page);
     await rowsFit(page, '.app-bar');
     assert.ok(await page.eval(detailUnderBar));
     await page.metrics(1280, 850);
     for (const [method, title, selector] of [['showLogin', 'login.title', '.heading h1'], ['showUnreachable', 'unreach.title', '[data-page=unreachable] .empty h2']]) {
       await page.eval(`import('/js/pages/login.js').then(view => { view[${lit(method)}](); return true; })`);
-      await waitForLayout(page);
+      await settle(page);
       await rowsFit(page, '.app-bar');
       assert.equal(await page.eval(`document.querySelector(${lit(selector)}).textContent.trim()`), WEB_TEXTS[lang][title]);
       await capture(page, `window-title-${method}-${lang}`);
@@ -151,7 +150,7 @@ for (const lang of LANGS) {
       await renderMcpApproval();
       window.fetch = fetchReal;
     })()`);
-    await waitForLayout(page);
+    await settle(page);
     await rowsFit(page, '.app-bar');
     await capture(page, `window-title-approval-${lang}`);
     const words = (key, values) => WEB_TEXTS[lang][key].replace(/\{(\w+)\}/g, (_, k) => values[k]);
@@ -195,7 +194,7 @@ for (const lang of LANGS) {
       await setTheme(page, theme);
       for (const width of widths) {
         await page.metrics(width, 850);
-        await waitForLayout(page);
+        await settle(page);
         const fit = await barFits(page);
         assert.deepEqual(fit, { overlap: false, inside: true, reachable: true, actions: fit.actions }, `${theme} ${width}`);
         assert.ok(fit.actions >= 4);
@@ -258,7 +257,7 @@ test('the Mac title bar leaves room on the left and keeps the sign-in form when 
   await load({ touch: false });
   await insets(page, { x: 88, right: 0, height: 32 });
   await page.eval(`import('/js/pages/login.js').then(({ showLogin }) => { showLogin(); })`);
-  await waitForLayout(page);
+  await settle(page);
   await rowsFit(page, '.app-bar', { left: 88, right: 0 });
   assert.equal(await page.eval("document.querySelector('.app-bar > .shell-caption-line').offsetHeight"), 0);
   await page.eval(`window.loginInput = document.querySelector('[autocomplete=username]'); loginInput.value = 'Building 4'; loginInput.focus()`);
@@ -328,18 +327,15 @@ test('connection method panel fits both orientations and presents each language'
         [[true, false, false], [false, false, false], [false, false, false], [false, false, false], [false, true, true]]);
       assert.ok(result.rows.every((row) => row.info.length) && result.measure && result.fits, `${lang} ${width}: ${lit(result)}`);
       assert.match(result.best, /2 Mbps/);
-      const keyboard = keyboardOf(page);
-      const key = async (code, vk) => {
-        for (const down of [true, false]) await keyboard.press(code, down, { key: code, windowsVirtualKeyCode: vk });
-      };
-      await key('Tab', 9);
+      const { key } = keyboardOf(page);
+      await key('Tab');
       assert.ok(await page.eval("document.activeElement.matches('.connection-details-head button')"));
-      await key('Tab', 9);
+      await key('Tab');
       assert.ok(await page.eval("document.activeElement.matches('.connection-methods input:checked')"));
-      await key('ArrowDown', 40);
+      await key('ArrowDown');
       await page.until('fixture.launchSession.connection.method.id === "steady"', 'steady method selected');
       assert.equal(await page.eval("fixture.launchFrames.findLast(frame => frame.message.t === 'rate-strategy').message.strategy"), 'steady');
-      await key('Escape', 27);
+      await key('Escape');
       assert.ok(await page.eval("!document.querySelector('.connection-panel')"));
       // A real press enables the browser's leave-page question on a live desktop.
       await page.eval("localStorage.removeItem('deskway.method.' + fixture.launchSession.device.id); fixture.launchSession.hide()");
@@ -390,7 +386,7 @@ test('detail keeps the loaded AI activity in the selected language', async t => 
   await page.eval(`(async () => {
     const { socket } = await import('/js/core/net.js');
     socket.isOpen = () => true;
-    socket.sendNow = () => {};
+    socket.sendNow = m => { if (m.query) window.auditProbe = m.probe; };
     const { state, setView } = await import('/js/frames/app/state.js');
     state.devices[0].tools = ['audit_read'];
     setView('detail', 'first');
@@ -398,7 +394,7 @@ test('detail keeps the loaded AI activity in the selected language', async t => 
     fold.scrollIntoView({ block: 'center' });
   })()`);
   await clickSteady(page, 'fold');
-  await page.eval(`import('/js/tools/ai/record.js').then(({ onAudit }) => onAudit({ device: 'first',
+  await page.eval(`import('/js/tools/ai/record.js').then(({ onAudit }) => onAudit({ device: 'first', probe: auditProbe,
     page: { total: 2, clients: ['Editor'], tools: ['read'], calls: [
       { at: 1000, session: 'one', client: 'Editor', tool: 'read', args: 'project.txt', result: 'ok' }
     ] }
@@ -417,16 +413,11 @@ test('detail keeps the loaded AI activity in the selected language', async t => 
   // The next page of results arrives between pressing the first call and releasing it.
   await page.eval("document.querySelector('.audit').scrollIntoView({ block: 'end' })");
   await clickSteady(page, "document.querySelector('.audit-body > button')");
-  await clickSteady(page, "document.querySelector('.audit-line')", async (p, [x, y]) => {
-    const point = type => p.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
-    await point('mousePressed');
-    await p.eval(`import('/js/tools/ai/record.js').then(({ onAudit }) => onAudit({ device: 'first',
+  await clickSteady(page, "document.querySelector('.audit-line')", heldPress(false, p => p.eval(`import('/js/tools/ai/record.js').then(({ onAudit }) => onAudit({ device: 'first', probe: auditProbe,
       page: { total: 2, clients: ['Editor'], tools: ['read'], calls: [
         { at: 900, session: 'one', client: 'Editor', tool: 'read', args: 'earlier.txt', result: 'ok' }
       ] }
-    }))`);
-    await point('mouseReleased');
-  });
+    }))`)));
   assert.ok(await page.eval("document.activeElement.matches('.audit-line[aria-expanded=true]')"), 'the pressed call keeps focus and opens');
   // An offline placeholder replaces the preview, then the computer returns.
   for (const online of [false, true]) {
@@ -489,17 +480,13 @@ test('the desktop moves to a window of its own, leaves a placeholder, and comes 
   await page.eval(`otherWindows.postMessage({ t: 'open', id: ${lit('computer:' + id)} })`);
   await page.until(placeholder, 'unresponsive peer');
   // Another announcement during the press must leave its target attached.
-  await clickSteady(page, action('goTo'), async (p, [x, y]) => {
-    await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
-    await p.eval(`import('/js/frames/app/windows.js').then(({ onWindows, windowOpen }) => new Promise(resolve => {
+  await clickSteady(page, action('goTo'), heldPress(false, p => p.eval(`import('/js/frames/app/windows.js').then(({ onWindows, windowOpen }) => new Promise(resolve => {
       const stop = onWindows(() => {
         if (windowOpen(${lit(id)})) resolve();
         else { window.peerLost = true; stop(); }
       });
       otherWindows.postMessage({ t: 'open', id: ${lit('computer:' + id)} });
-    }))`);
-    await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
-  });
+    }))`)));
   await page.until('refusals === 2', 'one replacement attempted', 3000);
   assert.equal(await page.eval('!!window.peerLost'), true, 'the timeout announced the lost window');
   await page.until('fixture.launchSession?.live', 'desktop back after the unanswered request', 3000);

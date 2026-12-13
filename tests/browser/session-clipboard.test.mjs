@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { click, keyboardOf } from '../browser-input.mjs';
 import { centre, lit, q, t as tText } from '../e2e/harness.mjs';
-import { launch } from './harness.mjs';
+import { launch, pressSelector, capture } from './harness.mjs';
 
 const pickKeyboardImage = (page) => page.eval(`(async () => {
   const picker = document.querySelector('.stage input[type=file][accept^=".png"]');
@@ -58,7 +58,11 @@ test('OSC 52 writes directly on this computer and offers Copy when needed', { ti
   await output('\x1b]52;c;' + payload + '\x07');
   await offer();
   assert.equal(await page.eval('terminalCopied.length'), 3);
-  await page.eval(`window.refuseWrite = false; (${card}).querySelector('button').click()`);
+  await pressSelector(page, '.clip-note button');
+  await page.until(`document.querySelector('.toast')?.innerText === ${q('clip.writeDenied')}`, 'manual Copy refused', 3000);
+  await capture(page, 'denied-offer');
+  await page.eval('window.refuseWrite = false');
+  await pressSelector(page, '.clip-note button');
   await page.until(`terminalCopied.length === 4 && !${card}`, 'fallback Copy succeeds');
 });
 

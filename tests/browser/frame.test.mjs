@@ -4,9 +4,9 @@
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { click, swipe } from '../browser-input.mjs';
+import { swipe } from '../browser-input.mjs';
 import { centre, tap } from '../e2e/harness.mjs';
-import { capture, clickSteady, settle, emulateTitleBar, insets, launch, visible } from './harness.mjs';
+import { capture, controlsOf, settle, emulateTitleBar, insets, launch, present } from './harness.mjs';
 
 const lit = JSON.stringify;
 const openPage = (page, module, render, setup = '') => page.eval(`(async () => { ${setup}
@@ -21,10 +21,7 @@ test('Back from a portrait desktop returns to the computer that opened it', { ti
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
     await loadControllerWindows();
     if (overlay) await insets(page, { x: 0, right: 138, height: 40 });
-    const press = async selector => {
-      await page.until(`!!document.querySelector(${lit(selector)})?.getClientRects().length`, selector);
-      await clickSteady(page, `document.querySelector(${lit(selector)})`, tap);
-    };
+    const press = controlsOf(page, true);
     await settle(page);
     await press('.card .card-open');
     const preview = '[data-page=detail] :is(button.preview, .display-tile)';
@@ -36,7 +33,7 @@ test('Back from a portrait desktop returns to the computer that opened it', { ti
       await capture(page, ['leaf', overlay ? 'caption' : 'page', theme, back].join('-'));
       if (back === 'bar') await press(leaf);
       else await page.eval('history.back()');
-      await page.until(visible(preview), 'back to the computer');
+      await page.until(present(preview), 'back to the computer');
       assert.equal(await page.eval("document.querySelector('[data-page=detail] .title-text').textContent"), 'Workstation');
     }
     await clear();
@@ -57,7 +54,7 @@ test('phone drags keep the bar and title in sight', { timeout: 120000 }, async (
       else if (name === 'settings') await page.eval("import('/js/frames/workspace/open.js').then(m => m.openSettings())");
       else if (name !== 'list') await openPage(page, name, 'render' + name.replace(/(^|-)(.)/g, (_, prefix, ch) => ch.toUpperCase()),
         `const { state } = await import('/js/frames/app/state.js'); state.me.admin = true; state.view = '${name}'; state.deviceId = state.devices[0].id;`);
-      if (name === 'settings') await page.until(visible('#shortcuts'), 'settings loaded');
+      if (name === 'settings') await page.until(present('#shortcuts'), 'settings loaded');
       await settle(page);
       await page.eval(`(() => {
         const el = [...document.querySelectorAll('#app > .page, .terminal-portrait-scroll, .view-set, .drives-table')].find(e => e.offsetHeight);
@@ -68,7 +65,7 @@ test('phone drags keep the bar and title in sight', { timeout: 120000 }, async (
         const bounds = () => page.eval("['.workspace-heading', '.terminal-portrait-home'].map(s => document.querySelector(s).getBoundingClientRect().toJSON())");
         const before = await bounds();
         await tap(page, await centre(page, '.workspace-heading [aria-label=Search]'));
-        await page.until(visible('.terminal-portrait-home input:not([hidden])'), 'terminal search');
+        await page.until(present('.terminal-portrait-home input:not([hidden])'), 'terminal search');
         assert.deepEqual(await bounds(), before);
       }
       const content = () => page.eval(`[document.querySelector('.preview').getBoundingClientRect().top + scrollProbe.scrollTop,
@@ -150,7 +147,7 @@ test('in an installed window the bar is the title bar and page titles stay out o
   await loadControllerWindows();
   await insets(page, { x: 0, right: 138, height: 40 });
   await openPage(page, 'account', 'renderAccount');
-  await page.until(visible('[data-page] .heading h1'), 'the account title');
+  await page.until(present('[data-page] .heading h1'), 'the account title');
   assert.deepEqual(await page.eval(`[document.documentElement.dataset.window, document.querySelectorAll('#app-bar-root h1').length,
     !!document.querySelector('#app .heading h1')]`), ['caption', 0, true]);
   await clear();
@@ -301,9 +298,9 @@ test("the bar's menus open beside their buttons", { timeout: 90000 }, async (t) 
     await loadControllerWindows();
     if (overlay) await insets(page, { x: 0, right: 138, height: 40 });
     for (const button of ['.app-bar-language', '.app-bar-theme', '.app-bar-account']) {
-      const press = () => clickSteady(page, `document.querySelector(${lit(button)})`, portrait ? tap : click);
-      await press();
-      await page.until(visible(button + ' + .menu:popover-open'), button + ' opens');
+      const press = controlsOf(page, portrait);
+      await press(button);
+      await page.until(present(button + ' + .menu:popover-open'), button + ' opens');
       // Finish the button observer's initial placement before changing only the menu.
       const measure = () => page.eval(`(() => {
         const b = document.querySelector(${lit(button)}).getBoundingClientRect();
@@ -321,7 +318,7 @@ test("the bar's menus open beside their buttons", { timeout: 90000 }, async (t) 
       await page.eval("document.querySelector('.menu:popover-open').style.removeProperty('width')");
       await settle(page);
       await capture(page, [button.slice(1), portrait ? 'portrait' : 'landscape', overlay ? 'caption' : 'page', theme].join('-'));
-      await press();
+      await press(button);
       await page.until("!document.querySelector('.menu:popover-open')", button + ' closes');
     }
     await clear();
