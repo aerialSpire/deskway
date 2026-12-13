@@ -743,6 +743,7 @@
   "clip.kind.html": "文字",
   "clip.kind.image": "图片",
   "clip.cancel": "取消粘贴",
+  "clip.writeDenied": "无法复制到这台设备的剪贴板，请检查浏览器的剪贴板权限。",
   "clip.denied": "现在读不了远程剪贴板",
   "xfer.imagePlaced": "已放入远程剪贴板",
   "xfer.filesSent.one": "已发送 {n} 个文件",

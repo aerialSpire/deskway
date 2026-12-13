@@ -743,6 +743,7 @@
   "clip.kind.html": "文字",
   "clip.kind.image": "圖片",
   "clip.cancel": "取消貼上",
+  "clip.writeDenied": "無法複製到這部裝置的剪貼簿，請檢查瀏覽器的剪貼簿權限。",
   "clip.denied": "現在讀不了遠端剪貼簿",
   "xfer.imagePlaced": "已放入遠端剪貼簿",
   "xfer.filesSent.one": "已傳送 {n} 個檔案",

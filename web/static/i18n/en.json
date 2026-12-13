@@ -743,6 +743,7 @@
   "clip.kind.html": "text",
   "clip.kind.image": "the picture",
   "clip.cancel": "Cancel the paste",
+  "clip.writeDenied": "Couldn’t copy to this device’s clipboard. Check your browser’s clipboard permissions.",
   "clip.denied": "The remote computer’s clipboard can’t be read now",
   "xfer.imagePlaced": "On the remote clipboard",
   "xfer.filesSent.one": "{n} file sent",

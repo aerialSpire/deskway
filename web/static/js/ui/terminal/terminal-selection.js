@@ -1,4 +1,5 @@
-import { copyText, h } from '../../core/dom.js';
+import { copyToClipboard } from '../clipboard.js';
+import { h } from '../../core/dom.js';
 import { t } from '../../core/i18n.js';
 import { terminalPath, terminalPathActions } from './terminal-path.js';
 import { selectedBufferText, selectionColumn, selectionRow } from './terminal-selection-buffer.js';
@@ -75,7 +76,7 @@ export class TerminalSelection {
       onpointerdown: (event) => event.preventDefault(),
       onclick: async () => {
         const selected = this.selectedText();
-        if (selected && await copyText(selected) && this.el.isConnected) done();
+        if (selected && await copyToClipboard(selected) && this.el.isConnected) done();
       },
     }, t('common.copy'));
     const finish = h('button', { class: 'btn on-dark compact', type: 'button', onclick: done }, t('terminal.done'));

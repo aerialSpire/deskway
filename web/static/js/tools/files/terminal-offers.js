@@ -1,3 +1,4 @@
+import { copyToClipboard } from '../../ui/clipboard.js';
 import { fileErrorText } from '../../models/file-error.js';
 import { shownError } from '../../ui/dialogs.js';
 import { validate } from '../../core/proto.js';
@@ -84,9 +85,7 @@ export class TerminalOffers {
       actions: [{ text: t('common.copy'), accent: true, run: async () => {
         if (signal.aborted || this.blocked()) return;
         const card = this.clipboardNote.el.firstChild;
-        if (await copyText(text)) {
-          if (this.clipboardNote.el?.firstChild === card) close();
-        } else if (!signal.aborted) this.note(t('clip.denied'));
+        if (await copyToClipboard(text, signal) && this.clipboardNote.el?.firstChild === card) close();
       } }], close: { label: t('common.close'), run: close } });
   }
 
