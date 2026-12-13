@@ -1,7 +1,8 @@
 import { dropdown } from '../../ui/menu.js';
 import { h, svg } from '../../core/dom.js';
 import { t } from '../../core/i18n.js';
-import { computerIcon } from '../../ui/controls.js';
+import { computerIcon, ICONS } from '../../ui/controls.js';
+import { headingAction } from '../../ui/page-bar.js';
 import { rowState, updateState } from '../../ui/computer-status.js';
 
 export const portraitMenu = { className: 'menu-scroll terminal-portrait-menu', keyboard: true };
@@ -39,13 +40,28 @@ export function listFilter({ computers, changed }) {
 }
 
 // Both layouts keep the trigger mounted while the choices and connection readings change.
-export function computerFilterRow(filter, items = filter.items) {
+export function computerFilterButton(filter, items) {
+  const button = headingAction(ICONS.filter, t('terminal.computerFilter'), { class: 'computer-filter' });
+  const badge = h('span', { class: 'tool-badge' });
+  button.append(badge);
+  const menu = dropdown(Symbol(), button, items, portraitMenu);
+  return { el: menu.el, update() {
+    const count = filter.active() ? filter.shown().length : 0;
+    button.ariaLabel = t('terminal.computerFilter');
+    button.toggleAttribute('data-filtered', !!count);
+    badge.hidden = !count;
+    badge.textContent = count ? String(count) : '';
+    menu.refresh();
+  } };
+}
+
+export function computerFilterRow(filter) {
   const marks = h('span', { class: 'filter-marks' });
   const name = h('span', { class: 'side-name' });
   const count = h('span', { class: 'filter-count' });
   const button = h('button', { type: 'button', class: 'computer-filter side-press computer-identity',
     'data-keyboard-focus': true }, marks, name, count);
-  const menu = dropdown(Symbol(), button, items, portraitMenu);
+  const menu = dropdown(Symbol(), button, filter.items, portraitMenu);
   menu.el.classList.add('filter-row', 'computer-row', 'side-row');
   return { el: menu.el, update() {
     const subset = filter.active() ? filter.shown() : [];

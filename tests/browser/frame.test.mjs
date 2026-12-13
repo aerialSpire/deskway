@@ -65,8 +65,9 @@ test('desktop shortcuts visit this computer and Back returns to its desktop', { 
       if (label === 'View terminals') {
         const list = phone ? '.terminal-portrait-computer' : '#group-sidebar-list .side-row[data-computer=first]';
         await page.until(visible(list), 'terminal list');
-        await page.until(visible((phone ? '.workspace-heading' : '#group-sidebar') +
-          ' .computer-filter[data-filtered][aria-label=Workstation]'), 'only Workstation');
+        await page.until(visible(phone ? '.workspace-heading .computer-filter[data-filtered] .tool-badge'
+          : '#group-sidebar .computer-filter[data-filtered][aria-label=Workstation]'), 'only Workstation');
+        if (phone) assert.deepEqual(await page.eval(`[...document.querySelectorAll('${list} .side-name')].map(el => el.textContent)`), ['Workstation']);
       } else {
         await page.until(visible('[data-tool-area=files] .files-row'), 'Workstation files');
       }

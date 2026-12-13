@@ -2,6 +2,10 @@
 /* Under the app bar the title area names the list or the page, two steps smaller than a page's in landscape, with
    its search, filter and ⋯ at the end of its row; a leaf hides both and draws its own bar. */
 .workspace-heading { display: none; }
+.workspace-heading .dropdown:has(> .computer-filter) { display: flex; }
+.workspace-heading .computer-filter { position: relative; }
+.workspace-heading .computer-filter[data-filtered] > svg { color: var(--accent); }
+.computer-filter > .tool-badge { position: absolute; inset-block-start: 0; inset-inline-end: 0; margin: 0; }
 .terminal-tool[data-layout="portrait"]:not([data-leaf]) > .workspace-heading:not([hidden]) {
   order: -1; position: relative; z-index: 1; display: block; flex: none; margin: 0; padding: var(--title-top) var(--page-gutter) 0;
 }

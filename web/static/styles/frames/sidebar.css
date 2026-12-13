@@ -49,11 +49,10 @@
 .side-results .side-row { margin: 0; }
 .side-none { margin: 0; padding-inline: var(--s2); color: var(--quiet); font-size: var(--fs-small); }
 .filter-row.side-row { padding: 0; }
-.heading-end .filter-row.side-row { margin: 0; max-width: 42vw; height: var(--heading-action); border: 0; }
-.computer-filter { width: 100%; }
+.filter-row .computer-filter { width: 100%; }
 .filter-marks { display: flex; flex: none; align-items: center; }
 .filter-marks svg { width: var(--s4); height: var(--s4); }
 .filter-marks svg + svg { margin-inline-start: calc(-1 * var(--s1)); }
-.computer-filter[data-filtered] { background: var(--accent-soft); color: var(--accent); }
+.filter-row .computer-filter[data-filtered] { background: var(--accent-soft); color: var(--accent); }
 .filter-count { margin-inline-start: auto; font-weight: 600; }
 .sidebar-compact .computer-filter .filter-count, .sidebar-compact .filter-marks svg + svg { display: none; }

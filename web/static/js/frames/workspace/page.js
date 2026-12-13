@@ -25,7 +25,7 @@ import { aiTool } from '../../tools/ai/tool.js';
 import { toHandle } from '../../tools/ai/attention.js';
 import { toolIcon, toolName } from './tools.js';
 import { workspaceSidebar } from './sidebar.js';
-import { listFilter, computerFilterRow } from './list-filter.js';
+import { listFilter, computerFilterButton } from './list-filter.js';
 import { portraitBar } from './portrait-bar.js';
 import { workspaceLayer } from './layer.js';
 import { desktopPlace } from '../../tools/desktop/place.js';
@@ -175,7 +175,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   heading.el.classList.add('workspace-heading');
   const headingButton = (icon, label, run) => headingAction(icon, label, { onclick: run });
   const searchButton = headingButton(ICONS.search, t('terminal.search'), () => portraitView?.search?.());
-  const filterMenu = computerFilterRow(filter,
+  const filterMenu = computerFilterButton(filter,
     (item, heading, separator) => portraitView?.filter?.items(item, heading, separator) ?? []);
   const headingConnection = h('span', { class: 'connection-slot' });
   let portraitView;

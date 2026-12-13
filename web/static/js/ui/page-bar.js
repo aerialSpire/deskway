@@ -1,6 +1,6 @@
 import { h, svg } from '../core/dom.js';
 import { t } from '../core/i18n.js';
-import { ICONS } from './controls.js';
+import { iconButton, ICONS } from './controls.js';
 import { syncChildren } from './dom-update.js';
 
 // The way back beside a title: its mark stands on the content's left edge, the room to press around it is unseen.
@@ -10,7 +10,7 @@ export const titleBack = (onclick, { label = t('nav.back'), icon = ICONS.titleBa
 // An action at the end of a title area (search, filter, ⋯): one button for every page and tool, sized by the title area,
 // an icon alone (no box, no frame when pressed).
 export const headingAction = (icon, label, attrs = {}) =>
-  h('button', { class: 'btn icon plain heading-action', type: 'button', 'aria-label': label, 'data-keyboard-focus': true, ...attrs }, svg(icon));
+  iconButton(icon, { size: 'heading', 'aria-label': label, 'data-keyboard-focus': true, ...attrs });
 
 // The same at the start of a page bar, where a keyboard reaches it.
 export const barBack = (onclick, { label = t('common.back'), ...options } = {}) =>

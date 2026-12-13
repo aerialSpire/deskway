@@ -215,7 +215,24 @@ for (const [tool, list] of [['terminal', '.terminal-portrait-computer'], ['files
   ['desktop', '.screen-wall > section'], ['ai', '.ai-control']]) {
   test(tool + ' filter toggles several computers without closing', { timeout: 180000 }, t =>
     workspaceModes(t, async ({ page, mode, phone, press, lang }) => {
-      await page.eval(`import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'tool', tool: '${tool}' }))`);
+      // Only Terminal offers Search. Measure it in this same window before switching tools.
+      const geometry = selector => page.eval(`(() => {
+        const button = document.querySelector(${lit(selector)});
+        const box = el => {
+          const { width, height, y } = el.getBoundingClientRect();
+          return [width, height, y + height / 2];
+        };
+        return [box(button), box(button.querySelector('svg'))];
+      })()`);
+      const search = '.workspace-heading .heading-end [aria-label="' + WEB_TEXTS[lang]['terminal.search'] + '"]';
+      const openTool = name => page.eval(`import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'tool', tool: ${lit(name)} }))`);
+      if (phone) {
+        await openTool('terminal');
+        await page.until(visible(search), 'portrait search');
+        await settle(page);
+      }
+      const reference = phone && await geometry(search);
+      if (!phone || tool !== 'terminal') await openTool(tool);
       const trigger = phone ? '.workspace-heading .computer-filter' : '#group-sidebar .computer-filter';
       const menu = '.menu:popover-open';
       const all = menu + ' > [role=menuitemcheckbox]';
@@ -225,8 +242,19 @@ for (const [tool, list] of [['terminal', '.terminal-portrait-computer'], ['files
         .map(row => row.querySelector('.side-name').textContent))`);
       await page.until(visible(selectors[0] + ' .side-name'), 'computers');
       const [initial] = await names();
-      assert.ok(initial.length >= 3);
-      const openAll = () => openAllComputers(page, phone, WEB_TEXTS[lang]['terminal.allComputers']);
+      assert.ok(initial.length >= (phone ? 4 : 3));
+      const openAll = () => openAllComputers(page, phone, WEB_TEXTS[lang][phone ? 'terminal.computerFilter' : 'terminal.allComputers']);
+      async function checkClosed(filtered) {
+        await settle(page);
+        assert.deepEqual(await geometry(trigger), reference, mode);
+        assert.equal(await page.eval(`(() => {
+          const button = document.querySelector('${trigger}');
+          const icon = getComputedStyle(button.querySelector('svg')).color;
+          const accent = getComputedStyle(button.querySelector('.tool-badge')).backgroundColor;
+          return icon === accent;
+        })()`), filtered, mode);
+      }
+      if (phone) await checkClosed(false);
       await openAll();
       async function check(expected) {
         const complete = expected.length === initial.length;
@@ -238,6 +266,19 @@ for (const [tool, list] of [['terminal', '.terminal-portrait-computer'], ['files
         })`), initial.map(name => [String(!complete && expected.includes(name)), true, true]));
         assert.equal(await page.eval(`document.querySelector('${all}').ariaChecked`), String(complete));
         assert.equal(await page.eval(`document.querySelector('${trigger}').hasAttribute('data-filtered')`), !complete);
+        if (phone) {
+          assert.deepEqual(await geometry(trigger), reference, mode);
+          assert.deepEqual(await page.eval(`(() => {
+            const button = document.querySelector('${trigger}');
+            const badge = button.querySelector('.tool-badge');
+            const row = button.closest('.heading-row').getBoundingClientRect();
+            const rect = button.getBoundingClientRect();
+            return [Math.abs(rect.y + rect.height / 2 - row.y - row.height / 2) <= .5,
+              [...button.childNodes].every(node => node === badge || node.nodeName === 'svg'),
+              badge.getClientRects().length ? badge.textContent : ''];
+          })()`), [true, true, complete ? '' : String(expected.length)], mode);
+          return;
+        }
         const [name, count, offset] = await page.eval(`(() => {
           const button = document.querySelector('${trigger}');
           const y = el => { const r = el.getBoundingClientRect(); return r.y + r.height / 2; };
@@ -252,6 +293,14 @@ for (const [tool, list] of [['terminal', '.terminal-portrait-computer'], ['files
       await check([initial[0]]);
       await press(choice(3));
       await check([initial[0], initial[2]]);
+      if (phone) {
+        await press(choice(2));
+        await check(initial.slice(0, 3));
+        await press(trigger);
+        await checkClosed(true);
+        await press(trigger);
+        await press(choice(2));
+      }
       await capture(page, 'filter-' + tool + '-' + mode);
       await press(choice(1));
       await check([initial[2]]);

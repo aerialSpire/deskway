@@ -902,6 +902,7 @@
   "terminal.allGroups": "所有群組",
   "terminal.searchUnavailable": "全螢幕程式執行時無法搜尋",
   "terminal.chooseComputer": "請選擇一台電腦。",
+  "terminal.computerFilter": "篩選電腦",
   "terminal.filterComputers": "尋找電腦、終端機或資料夾",
   "terminal.retryNow": "立即重試",
   "terminal.viewDesktop": "檢視桌面",

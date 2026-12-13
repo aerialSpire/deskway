@@ -1,7 +1,8 @@
 import { h, svg } from '../core/dom.js';
 
 export function iconButton(icon, { size = 'page', class: extra = '', ...attrs } = {}) {
-  const style = size === 'compact' ? 'btn text icon inline icon-button-compact' : size === 'control' ? 'btn text icon' : 'btn more';
+  const style = size === 'heading' ? 'btn icon plain heading-action'
+    : size === 'compact' ? 'btn text icon inline icon-button-compact' : size === 'control' ? 'btn text icon' : 'btn more';
   return h('button', { class: extra ? `${style} ${extra}` : style, type: 'button', ...attrs },
     typeof icon === 'string' ? svg(icon) : icon);
 }
@@ -15,6 +16,7 @@ export const copyableCode = (text) => h('code', { class: 'copyable-code' }, text
 const thinIcon = (shape) => `<svg class="chrome-icon" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true">${shape}</svg>`;
 
 export const ICONS = {
+  filter: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h14l-5.5 6.5V15l-3 1.5v-6z"/></svg>',
   // The Shell uses these small glyphs beside terminal text.
   plusThin: thinIcon('<path d="M1 6h10M6 1v10"/>'),
   closeThin: thinIcon('<path d="M1 1l10 10M11 1L1 11"/>'),

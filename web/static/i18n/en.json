@@ -902,6 +902,7 @@
   "terminal.allGroups": "All groups",
   "terminal.searchUnavailable": "Search is not available while a full-screen program runs",
   "terminal.chooseComputer": "Choose a computer.",
+  "terminal.computerFilter": "Filter computers",
   "terminal.filterComputers": "Find a computer, terminal or folder",
   "terminal.retryNow": "Retry now",
   "terminal.viewDesktop": "View desktop",

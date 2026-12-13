@@ -902,6 +902,7 @@
   "terminal.allGroups": "全部分组",
   "terminal.searchUnavailable": "全屏程序运行时无法搜索",
   "terminal.chooseComputer": "请选择一台电脑。",
+  "terminal.computerFilter": "筛选电脑",
   "terminal.filterComputers": "查找电脑、终端或文件夹",
   "terminal.retryNow": "立即重试",
   "terminal.viewDesktop": "查看桌面",
