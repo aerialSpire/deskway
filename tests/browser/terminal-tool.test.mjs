@@ -117,27 +117,49 @@ test('number shortcuts select the matching terminal on the Shell and controller'
   });
 });
 
+async function findTerminal(kb) {
+  await kb.press('ControlLeft', true);
+  await kb.press('ShiftLeft', true);
+  await kb.key('KeyP', { key: 'P' });
+  await kb.press('ShiftLeft', false);
+  await kb.press('ControlLeft', false);
+}
+
+test('sidebar search keeps focus when the terminal attaches', async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await loadTerminalTool('en', { example: 'deferred' });
+  await page.until("document.hasFocus() && !!controllerShell.pendingOpen && !!document.querySelector('.pane .terminal-opening')", 'terminal opening');
+  await findTerminal(keyboardOf(page));
+  const searching = "document.activeElement.matches('.side-search input')";
+  await page.until(searching, 'sidebar search focused');
+  await page.eval('controllerShell.pendingOpen()');
+  await page.until("!document.querySelector('.pane .terminal-opening')", 'terminal attached');
+  assert.ok(await page.eval(searching));
+});
+
 test('landscape terminal shortcuts open the search, scroll, select and cycle through waiting computers', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
   const clear = await emulateTitleBar(page, { overlay: true });
   try { await loadTerminalTool('en', { example: 'history' }); }
   finally { await clear(); }
-  const shortcut = (code, mods) => page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', ${lit({
-    bubbles: true, cancelable: true, code, ...mods,
-  })}))`);
-  const ctrlShift = { ctrlKey: true, shiftKey: true };
-  await page.until("parseInt(controllerShell.topLine, 10) > 1000", 'history is open at the bottom');
+  const kb = keyboardOf(page);
+  await page.until("document.hasFocus() && parseInt(controllerShell.topLine, 10) > 1000", 'history is open at the bottom');
   const bottom = await page.eval('controllerShell.topLine');
-  await shortcut('Home', ctrlShift);
+  await kb.press('ControlLeft', true);
+  await kb.press('ShiftLeft', true);
+  await kb.key('Home');
   const top = await page.eval('controllerShell.topLine');
   assert.notEqual(top, bottom);
-  await shortcut('End', ctrlShift);
+  await kb.key('End');
   assert.equal(await page.eval('controllerShell.topLine'), bottom);
-  await shortcut('KeyA', ctrlShift);
+  await kb.key('KeyA', { key: 'A' });
+  await kb.press('ShiftLeft', false);
+  await kb.press('ControlLeft', false);
   assert.equal(await page.eval('controllerShell.historySelected'), true);
 
-  await shortcut('KeyP', ctrlShift);
+  await findTerminal(kb);
   await page.until("document.activeElement.matches('.side-search input')", 'sidebar search focused');
   assert.equal(await page.clickText('.side-results .side-press', 'Workstation', { exact: true }), true);
   const waiting = { plugin: 'Codex', state: 'waiting' };
@@ -149,7 +171,11 @@ test('landscape terminal shortcuts open the search, scroll, select and cycle thr
   const focus = (host, number) => `document.querySelector('.pane.focused .pane-computer')?.textContent === ${lit(host)}
     && document.querySelector('.pane.focused .pane-number')?.textContent === ${lit(number)}`;
   for (const [host, number] of [['Workstation', '#2'], ['build-box', '#1'], ['Workstation', '#2']]) {
-    await shortcut('KeyJ', { altKey: true, shiftKey: true });
+    await kb.press('AltLeft', true);
+    await kb.press('ShiftLeft', true);
+    await kb.key('KeyJ', { key: 'J' });
+    await kb.press('ShiftLeft', false);
+    await kb.press('AltLeft', false);
     await page.until(focus(host, number), `${host} ${number} selected in sidebar order`);
   }
   assert.deepEqual(page.errors, []);
@@ -175,11 +201,7 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
   // Find terminal searches the sidebar while it is open (else it opens the picker): wait for it, and for the keyboard.
   await page.until("document.hasFocus() && !document.querySelector('#group-sidebar').classList.contains('sidebar-compact')", 'the open sidebar');
   const kb = keyboardOf(page);
-  await kb.press('ControlLeft', true);
-  await kb.press('ShiftLeft', true);
-  await kb.key('KeyP', { key: 'P' });
-  await kb.press('ShiftLeft', false);
-  await kb.press('ControlLeft', false);
+  await findTerminal(kb);
   await page.until('document.activeElement.matches(".side-search input")', 'search field focus');
   await page.send('Input.insertText', { text: 'Check logs' });
   await capture(page, 'search');
