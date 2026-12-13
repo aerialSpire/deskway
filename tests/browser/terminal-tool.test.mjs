@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { heldPress, dragBy, click, drag, keyboardOf } from '../browser-input.mjs';
 import { centre, hover, LANGS, lit, tap, WEB_TEXTS } from '../e2e/harness.mjs';
-import { controlsOf, launch, overlay, capture, settle, clickSteady, activate, pressSidebar, sidebarComputer, present, emulateTitleBar, insets, fromAccountMenu } from './harness.mjs';
+import { markHere, openAllComputers, workspaceModes, controlsOf, launch, overlay, capture, settle, clickSteady, activate, pressSidebar, sidebarComputer, present, emulateTitleBar, insets, fromAccountMenu } from './harness.mjs';
 
 async function titleTextCentres(page, selectors) {
   await page.eval('document.fonts.ready.then(() => true)');
@@ -944,6 +944,10 @@ async function terminalOutput(t, phone, text) {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(phone ? 390 : 1280, 844, phone, 1);
   await loadTerminalTool('en', { portrait: phone });
+  return outputChoices(page, phone, text);
+}
+
+async function outputChoices(page, phone, text) {
   if (phone) await clickSteady(page, "document.querySelector('.terminal-portrait-row .list-row')", tap);
   await page.until("controllerShell.attached.length && !!document.querySelector('.pane.focused .xterm-screen')", 'attached terminal');
   await page.eval(`controllerShell.output('first', '\\x1b[2J\\x1b[H' + ${lit(text)} + '\\r\\n')`);
@@ -982,8 +986,9 @@ for (const [phone, text] of [[false, url], [true, url], [true, "'/projects/notes
   });
 }
 
-for (const phone of [false, true]) test('pressing a terminal URL here and elsewhere in ' + (phone ? 'portrait' : 'landscape'), async t => {
-  const { page, menu, choices } = await terminalOutput(t, phone, url);
+test('pressing a terminal URL here and elsewhere', { timeout: 240000 }, t => workspaceModes(t, async ({ page, phone, mode, lang }) => {
+  const { menu, choices } = await outputChoices(page, phone, url);
+  const words = WEB_TEXTS[lang];
   await page.eval(`import('/js/session/computers.js').then(({ pageComputers }) => {
     window.hostLink = pageComputers.link('first');
     window.opened = [];
@@ -997,11 +1002,12 @@ for (const phone of [false, true]) test('pressing a terminal URL here and elsewh
     };
   })`);
   for (const here of [true, false]) {
-    await page.eval('hostLink.device.here = ' + here);
+    await markHere(page, here ? 'first' : null);
     const [x, y] = await choices();
     const labels = await page.eval(`[...document.querySelectorAll('${menu} .menu-item-label')].map(el => el.textContent)`);
-    assert.deepEqual(labels, [...(here ? [] : ['Open in the browser on Workstation']), 'Open on this device', 'Copy link']);
-    await capture(page, 'link-' + phone + '-' + here);
+    assert.deepEqual(labels, [...(here ? [] : [words['terminal.openOnComputer'].replace('{name}', 'Workstation')]),
+      words['terminal.openHere'], words['terminal.copyLink']], mode);
+    await capture(page, 'link-' + mode + '-' + here);
     await keyboardOf(page).key('Escape');
     await page.until('!(' + present(menu) + ')', 'closed choices', 3000);
     if (!phone) {
@@ -1017,9 +1023,11 @@ for (const phone of [false, true]) test('pressing a terminal URL here and elsewh
       await page.until(present(desktop), 'remote desktop', 4000);
       assert.deepEqual(await page.eval('[opened, requested]'), [[destination], destination]);
     }
-    await capture(page, 'opened-link-' + phone + '-' + here);
+    await capture(page, 'opened-link-' + mode + '-' + here);
   }
-});
+  await controlsOf(page, phone)(phone ? '.workspace-layer .layer-back' : '.workspace-layer .layer-bar > button:last-child');
+  await page.until('document.querySelector(".workspace-layer").hidden', 'desktop layer closed');
+}, { languages: LANGS }));
 
 test('a terminal link opens where it belongs, or asks; on the computer its desktop follows', { timeout: 60000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
@@ -1438,11 +1446,7 @@ test('a folded sidebar shows no stray menu', async (t) => {
   await controlsOf(page, false)('#group-toggle');
   await page.until(`document.querySelector('#group-sidebar').classList.contains('sidebar-compact')`, 'folded');
   assert.equal(await page.eval(`[...document.querySelectorAll('#group-sidebar .terminal-actions')].some((el) => el.getClientRects().length)`), false, 'no terminal ⋯ on the chips');
-  await settle(page);
-  const all = await page.eval(`(() => { const r = document.querySelector('#group-sidebar .side-row').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
-  assert.equal(await page.eval(`!!document.elementFromPoint(${all[0]}, ${all[1]}).closest('.side-press[aria-label="All computers"]')`), true, 'All computers is what a press there meets');
-  await controlsOf(page)('#group-sidebar .computer-filter');
-  await page.until(present('.menu:popover-open [role=menuitemcheckbox]'), 'folded filter');
+  await openAllComputers(page, false, WEB_TEXTS.en['terminal.allComputers']);
 });
 
 // A page opened from the workspace (a computer's details from its menu, Settings) is a step of its own: its Back, and

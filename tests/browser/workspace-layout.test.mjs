@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { click, keyboardOf } from '../browser-input.mjs';
 import { hover, lit, WEB_TEXTS, tap } from '../e2e/harness.mjs';
-import { openFolder, workspaceModes, visible, capture, settle, clickSteady, launch } from './harness.mjs';
+import { openAllComputers, openFolder, workspaceModes, visible, capture, settle, clickSteady, launch } from './harness.mjs';
 
 test('pane controls align with the label and the corner', { timeout: 180000 }, t => workspaceModes(t, async ({ page, phone, mode }) => {
   if (phone) return;
@@ -214,7 +214,7 @@ test('computer columns line up across tools and with row menus', { timeout: 1800
 for (const [tool, list] of [['terminal', '.terminal-portrait-computer'], ['files', '.drives > section'],
   ['desktop', '.screen-wall > section'], ['ai', '.ai-control']]) {
   test(tool + ' filter toggles several computers without closing', { timeout: 180000 }, t =>
-    workspaceModes(t, async ({ page, mode, phone, press }) => {
+    workspaceModes(t, async ({ page, mode, phone, press, lang }) => {
       await page.eval(`import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'tool', tool: '${tool}' }))`);
       const trigger = phone ? '.workspace-heading .computer-filter' : '#group-sidebar .computer-filter';
       const menu = '.menu:popover-open';
@@ -226,7 +226,8 @@ for (const [tool, list] of [['terminal', '.terminal-portrait-computer'], ['files
       await page.until(visible(selectors[0] + ' .side-name'), 'computers');
       const [initial] = await names();
       assert.ok(initial.length >= 3);
-      await press(trigger);
+      const openAll = () => openAllComputers(page, phone, WEB_TEXTS[lang]['terminal.allComputers']);
+      await openAll();
       async function check(expected) {
         const complete = expected.length === initial.length;
         await settle(page);
@@ -258,6 +259,13 @@ for (const [tool, list] of [['terminal', '.terminal-portrait-computer'], ['files
       await check(initial);
       await press(trigger);
       if (!phone && tool === 'terminal') await page.until(visible('.pane.focused .xterm'), 'terminal restored');
+      if (!phone) {
+        await press('#group-toggle');
+        await page.until(visible('#group-sidebar.sidebar-compact .computer-filter'), 'compact filter');
+        await openAll();
+        await press(trigger);
+        await press('#group-toggle');
+      }
     }, { languages: ['en', 'zh-Hans', 'zh-Hant'] }));
 }
 

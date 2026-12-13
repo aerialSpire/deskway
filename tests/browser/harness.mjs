@@ -207,6 +207,9 @@ export async function launch(t, { webgl = false } = {}) {
       await page.eval(`initShell({ fonts: ${lit(['Consolas', 'Cascadia Mono'])} })`);
     },
     async load({ attach = false, lang = 'en', os = 'windows', touch = true } = {}) {
+      // A real press arms the live desktop's beforeunload question. Retire the
+      // previous fixture before navigating to the next case.
+      if (loadNumber) await page.eval('window.fixture?.launchSession?.hide()');
       // A new Preferences tab can leave this one hidden and xterm waiting to render.
       await page.send('Page.bringToFront');
       await page.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
@@ -330,6 +333,30 @@ export async function fromAccountMenu(page, label) {
 
 // The workspace's sidebar: a computer's row, or All computers.
 export const sidebarComputer = (id) => `#group-sidebar .side-row[data-computer=${id}]`;
+// Load the lazy workspace graph before pressing. Import failures surface here instead
+// of being caught by the UI and turning into a timeout waiting for a connection.
+export async function enterDetailTool(page) {
+  const target = await page.eval("import('/js/frames/workspace/page.js').then(() => fixture.detailTarget)");
+  await controlsOf(page)(target);
+  await page.until("document.querySelector('.terminal-tool:not([hidden])')", 'workspace entry');
+}
+
+// Replace the device list as a signaling update would, including the live links.
+export const markHere = (page, id) => page.eval(`import('/js/frames/app/state.js').then(({ state, setDevices, renderFromServer }) => {
+  setDevices(state.devices.map(device => ({ ...device, here: device.id === ${lit(id)} })));
+  renderFromServer();
+})`);
+
+// Press the centre of the entire row, including when it folds to a chip.
+export async function openAllComputers(page, phone, label) {
+  // The compact class changes before the flex-basis animation even starts.
+  // Its first two frames can have the same centre while the rail is still wide.
+  await page.until("!document.querySelector('[data-sidebar-motion]')", 'sidebar width released');
+  const root = phone ? '.workspace-heading' : '#group-sidebar';
+  await controlsOf(page, phone)(root + ' .computer-filter[aria-label=' + lit(label) + ']');
+  await page.until(present('.menu:popover-open [role=menuitemcheckbox]'), 'computer choices');
+}
+
 export const pressSidebar = (page, name) => page.clickText('#group-sidebar .side-press', name, { exact: true });
 
 export const present = selector => '!!document.querySelector(' + lit(selector) + ')';

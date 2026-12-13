@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { heldPress, keyboardOf } from '../browser-input.mjs';
 import { LANGS, lit, tap, WEB_TEXTS } from '../e2e/harness.mjs';
-import { activate, capture, clickSteady, emulateTitleBar, insets, launch, settle } from './harness.mjs';
+import { enterDetailTool, activate, capture, clickSteady, emulateTitleBar, insets, launch, settle } from './harness.mjs';
 
 const widths = [1280, 760];
 const ai = ['Claude', 'Codex', 'Cursor', 'Assistant'].map((name, i) => ({ name, since: i + 1 }));
@@ -55,6 +55,7 @@ const signalInSight = `[...document.querySelectorAll('.connection-status, #group
 
 async function openDesktop(page, name = shortName) {
   await page.eval(`fixture.preparePanel({ view: 'desktop', name: ${lit(name)} })`);
+  await enterDetailTool(page);
   await page.until('fixture.launchSession?.connected && fixture.launchSession.live', 'connected desktop');
 }
 
@@ -337,8 +338,7 @@ test('connection method panel fits both orientations and presents each language'
       assert.equal(await page.eval("fixture.launchFrames.findLast(frame => frame.message.t === 'rate-strategy').message.strategy"), 'steady');
       await key('Escape');
       assert.ok(await page.eval("!document.querySelector('.connection-panel')"));
-      // A real press enables the browser's leave-page question on a live desktop.
-      await page.eval("localStorage.removeItem('deskway.method.' + fixture.launchSession.device.id); fixture.launchSession.hide()");
+      await page.eval("localStorage.removeItem('deskway.method.' + fixture.launchSession.device.id)");
     }
   }
 });

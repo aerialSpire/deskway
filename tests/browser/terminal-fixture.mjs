@@ -335,9 +335,9 @@ window.fixture = {
       registerPage('detail', renderDetail);
       state.view = 'detail';
       renderDetail();
-      document.querySelector(view === 'desktop' ? '.preview.clickable, .display-tile' : `.computer-actions button:nth-child(${view === 'files' ? 2 : 1})`).click();
+      this.detailTarget = view === 'desktop' ? '.preview.clickable, .display-tile' : `.computer-actions button:nth-child(${view === 'files' ? 2 : 1})`;
     } finally {
-      queueMicrotask(() => { Connection.prototype.start = original; });
+      Connection.prototype.start = original;
     }
     this.launchFrames = outgoing;
     this.launchInput = terminalInput;

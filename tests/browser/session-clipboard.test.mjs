@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { click, keyboardOf } from '../browser-input.mjs';
-import { centre, lit, q, t as tText } from '../e2e/harness.mjs';
-import { launch, pressSelector, capture } from './harness.mjs';
+import { LANGS, WEB_TEXTS, centre, lit, q, t as tText } from '../e2e/harness.mjs';
+import { workspaceModes, markHere, enterDetailTool, launch, pressSelector, capture } from './harness.mjs';
 
 const pickKeyboardImage = (page) => page.eval(`(async () => {
   const picker = document.querySelector('.stage input[type=file][accept^=".png"]');
@@ -18,6 +18,24 @@ const pickKeyboardImage = (page) => page.eval(`(async () => {
   picker.dispatchEvent(new Event('change'));
 })()`);
 
+test('the device mark follows the card into detail and asks before takeover', { timeout: 150000 }, t =>
+  workspaceModes(t, async ({ page, press, lang, mode }) => {
+    await markHere(page, 'first');
+    for (const [selector, key, next] of [
+      ['.card-name .tag', 'here.tag', '.card-open'],
+      ['.heading .tag', 'here.tag', '.preview.clickable'],
+      ['.terminal-tool .empty h2', 'here.confirmTitle'],
+    ]) {
+      await page.until(`document.querySelector('${selector}')?.textContent === ${lit(WEB_TEXTS[lang][key])}`, mode + ' ' + key);
+      assert.equal(await page.eval(`document.querySelectorAll('${selector}').length`), 1);
+      if (next) await press(next);
+    }
+    await capture(page, 'takeover-' + mode);
+    // A reload on a workspace history entry would restore it in the next case.
+    await page.eval('history.back()');
+    await page.until("!!document.querySelector('[data-page=detail] .heading .tag')", 'back to detail');
+  }, { home: true, languages: LANGS }));
+
 test('OSC 52 writes directly on this computer and offers Copy when needed', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   const text = 'Clipboard sample 文';
@@ -29,6 +47,7 @@ test('OSC 52 writes directly on this computer and offers Copy when needed', { ti
       terminalCopied.push(text);
     } } });
     fixture.launchFromDetail([]);`);
+  await enterDetailTool(page);
   // A computer without terminals offers a new one.
   await page.until("[...document.querySelectorAll('#pane-area button')].some((button) => button.textContent.includes('New terminal'))", 'empty terminal tool');
   await page.eval("[...document.querySelectorAll('#pane-area button')].find((button) => button.textContent.includes('New terminal')).click()");
@@ -49,7 +68,7 @@ test('OSC 52 writes directly on this computer and offers Copy when needed', { ti
     await page.until('terminalCopied.length === ' + lit(before + 1), 'clipboard gesture');
     assert.equal(await page.eval('terminalCopied.at(-1)'), text);
   }
-  await page.eval(`import('/js/frames/app/state.js').then(({ state, setDevices }) => setDevices(state.devices.map((device) => ({ ...device, here: true }))))`);
+  await markHere(page, 'fixture');
   await output('\x1b]52;c;' + payload + '\x07');
   await page.until('terminalCopied.length === 3', 'direct clipboard write');
   assert.equal(await page.eval('terminalCopied.at(-1)'), text);
@@ -71,10 +90,7 @@ test('a desktop session stops clipboard syncing when the device becomes this com
   await load();
   const session = 'fixture.launchSession';
   const host = (message) => page.eval(`fixture.launchMessage(${lit(message)})`);
-  const here = (id) => page.eval(`import('/js/frames/app/state.js').then(({ state, setDevices }) => {
-    const devices = state.devices.concat(state.devices.length === 1 ? [{ id: 'other' }] : []);
-    setDevices(devices.map((device) => ({ ...device, here: device.id === ${lit(id)} })));
-  })`);
+  const here = id => markHere(page, id);
   const messages = (type) => page.eval(`fixture.launchFrames.map(({ message }) => message).filter(({ t }) => t === ${lit(type)})`);
   const image = { kind: 'image', size: 4 };
   await page.eval(`window.clipReads = 0; window.clipWrites = [];
@@ -90,7 +106,9 @@ test('a desktop session stops clipboard syncing when the device becomes this com
       writeText: async (text) => clipWrites.push(text),
     }) });
     fixture.launchFromDetail([], undefined, 'desktop');`);
+  await enterDetailTool(page);
   await page.until(`${session}?.caps?.has('desk') && ${session}.live`, 'desktop ready');
+  await page.eval(`import('/js/frames/app/state.js').then(({ state, setDevices }) => setDevices([...state.devices, { id: 'other' }]))`);
   await here('other');
   await host({ t: 'clipshare', on: true });
   await page.until("fixture.launchFrames.some(({ message }) => message.t === 'cb')", 'another computer still syncs');

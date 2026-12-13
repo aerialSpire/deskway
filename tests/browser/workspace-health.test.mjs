@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lit, words } from '../e2e/harness.mjs';
-import { launch } from './harness.mjs';
+import { enterDetailTool, launch } from './harness.mjs';
 
 for (const theme of ['light', 'dark']) {
   test(`workspace content remains usable during path loss in the ${theme} theme`, { timeout: 30_000 }, async (t) => {
@@ -26,6 +26,7 @@ for (const theme of ['light', 'dark']) {
     await load({ touch: false });
     await appearance();
     await page.eval(`fixture.launchFromDetail(${lit([{ id: 1 }])})`);
+    await enterDetailTool(page);
     await page.until("fixture.launchFrames.some(({ message }) => message.t === 'open')", 'terminal open');
     await page.eval(`fixture.launchTerminalMessage(${lit({ t: 'opened', id: 1, number: 1 })});
       fixture.launchTerminalOutput(${lit('Previous terminal output\r\n')});`);
@@ -46,6 +47,7 @@ for (const theme of ['light', 'dark']) {
     await load();
     await appearance();
     await page.eval(`fixture.launchFromDetail([], undefined, 'desktop')`);
+    await enterDetailTool(page);
     await page.until(`${view}?.link.deskState === 'open'`, 'desktop seat ready');
     await page.eval(`const frame = document.createElement('canvas');
       const paint = frame.getContext('2d');
@@ -69,6 +71,7 @@ for (const theme of ['light', 'dark']) {
       fixture.launchFromDetail([], undefined, 'files', { fileReply: ({ t }) => t === 'list'
         ? { t: 'listing', dir, rows: [{ entry: { name: btoa('notes.txt'), kind: 'file', size: 4 }, stamp: 'notes' }],
             count: 1, roots: false } : undefined });`);
+    await enterDetailTool(page);
     await page.until("fixture.launchChannels.has('file-manager')", 'file manager available');
     await page.eval('fixture.openPanelFileManager()');
     await page.until("document.querySelector('.files-row')?.textContent.includes('notes.txt')", 'files listed');
