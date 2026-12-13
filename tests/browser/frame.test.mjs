@@ -277,6 +277,7 @@ test('the title area sticks under the bar and shrinks while its page or list scr
     await loadControllerWindows();
     if (overlay) await insets(page, { x: 0, right: 138, height: 40 });
     await page.eval(`import('/js/frames/workspace/open.js').then(({ openSettings }) => openSettings())`);
+    await page.until(present('#shortcuts'), 'settings loaded');
     await settle(page);
     await scroll(2000, pageScroller);
     await settle(page);
@@ -421,22 +422,27 @@ for (const lang of LANGS) test('page headings leave the same gap before content 
       await page.eval(`(() => {
         const heading = [...document.querySelectorAll('#app .heading')].find(e => e.offsetHeight);
         const surface = [...document.querySelectorAll('#app > .page, .terminal-portrait-scroll, .view-set, .drives-table')].find(e => e.offsetHeight);
-        const content = heading.closest('.page') ? heading.nextElementSibling :
+        const content = () => heading.closest('.page') ? heading.nextElementSibling :
           [...surface.querySelectorAll(':scope > *, .drives > section')].find(el => el.offsetHeight && !el.matches('.drives'));
         const scroller = getComputedStyle(surface).overflowY === 'auto' ? surface : document.scrollingElement;
         const rect = el => el.getBoundingClientRect();
         const top = rect(heading).top;
         window.titleTest = { heading, scroller, measure: () => {
-          const gap = rect(content).top + scroller.scrollTop - top - rect(heading).height;
+          const lastLine = heading.querySelector('.computer-status') ?? heading.querySelector('.title-text') ?? heading;
+          const lineBottom = rect(lastLine).bottom - rect(heading).top;
+          const gap = rect(content()).top + scroller.scrollTop - top - lineBottom;
           const cards = [...document.querySelectorAll('[data-page=detail] > :not(.heading)')].filter(el => el.offsetHeight);
           return [gap, ...cards.slice(1).map((el, i) => rect(el).top - rect(cards[i]).bottom)];
         } };
-        surface.append(Object.assign(document.createElement('div'), { style: 'height:1800px;flex:none' }));
+        // List refreshes reconcile the surface's children, so keep the extra scroll range outside that list.
+        surface.classList.add('title-test');
+        if (!document.querySelector('#title-test-style')) document.head.append(Object.assign(document.createElement('style'),
+          { id: 'title-test-style', textContent: '.title-test::after { content: ""; display: block; height: 1800px; flex: none }' }));
       })()`);
       for (const stuck of [false, true]) {
         if (stuck) {
           await page.eval('titleTest.scroller.scrollTop = 80');
-          await page.until("titleTest.heading.hasAttribute('data-stuck')", name + ' sticks');
+          await page.until("titleTest.scroller.scrollTop === 80 && titleTest.heading.hasAttribute('data-stuck')", name + ' sticks');
           await settle(page);
         }
         if (tool || name === 'detail') {

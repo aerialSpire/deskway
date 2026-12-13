@@ -9,15 +9,17 @@
 .heading { margin-top: var(--heading-top, var(--title-top)); }
 /* The page keeps its place while the title changes size: no scroll anchoring moves it. */
 :root, #app > .page { overflow-anchor: none; }
-.page > .heading { position: sticky; z-index: 22; top: var(--app-bar-height, 0px); background: var(--view-ground);
+.page > .heading { position: sticky; z-index: 22; top: var(--app-bar-height, 0px); }
+/* Clip only the ground so the full touch targets can extend past the text line. */
+.page > .heading::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--view-ground);
   box-shadow: var(--shadow-ground-band); clip-path: inset(0 -100vmax); }
 [data-window="caption"] .page > .heading { top: 0; }
 .heading-row { display: flex; align-items: center; gap: var(--s4); }
 .heading { --fs-heading: var(--fs-display); }
-.heading h1 { min-height: calc(var(--fs-heading) * var(--lh-title)); min-width: 0; display: flex; align-items: center; font-size: var(--fs-heading); line-height: var(--lh-title); letter-spacing: -.01em; }
+.heading h1 { min-width: 0; display: flex; align-items: center; font-size: var(--fs-heading); line-height: var(--lh-title); letter-spacing: -.01em; }
 /* One line (docs/design.md, Words): a name too long ends in …; the way back before it stays whole. */
 .heading .title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.heading-end { flex: none; margin-left: auto; }
+.heading-end { height: 0; flex: none; margin-left: auto; }
 /* The way back and title share one line. Its hit area extends into the left gutter. */
 .title-back { position: relative; display: inline-block; margin-right: var(--s2); padding: 0; border: 0; background: transparent; color: inherit; }
 .title-back svg { display: block; width: .4em; height: .66em; translate: 0 -.04em; }
@@ -54,8 +56,10 @@
 .heading-end .btn.icon.heading-action > svg:has(> .more-dots) { width: var(--heading-icon); height: var(--heading-icon); translate: calc(var(--heading-icon) * 1.15 / 12) 0; }
 .heading-end .connection-slot > button { min-width: var(--heading-action); min-height: var(--heading-action); }
 /* Stuck: a step smaller in every layout, so after the layouts' sizes. */
-/* The title shrinks inside its original line so the scroll range stays constant. */
-.page > .heading[data-stuck] { box-shadow: var(--shadow-ground-band-line); clip-path: inset(0 -100vmax -1px); }
+/* Keep the space freed by the smaller line above it so the gap and scroll range stay constant. */
+.heading-row { transition: padding-top var(--motion-enter) ease-out; }
+.heading[data-stuck] .heading-row { padding-top: calc((var(--fs-heading) - var(--fs-title)) * var(--lh-title)); }
+.page > .heading[data-stuck]::before { box-shadow: var(--shadow-ground-band-line); clip-path: inset(0 -100vmax -1px); }
 .workspace-heading[data-stuck] { box-shadow: var(--shadow-line-below); }
 .heading h1 { transition: font-size var(--motion-enter) ease-out; }
 .heading[data-stuck] h1 { font-size: var(--fs-title); }

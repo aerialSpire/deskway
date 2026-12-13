@@ -62,9 +62,5 @@
 .link-mark > .kept-mark { grid-area: 1 / 2; }
 .link-mark:has(> .kept-mark:not([hidden])) { width: auto; column-gap: var(--s1); }
 .connection-status:disabled { opacity: 1; }
-/* Narrower still, the terminals are chosen from the sidebar's icons: the list of tabs gives way. */
-@container terminal-title (max-width: 400px) {
-  .app-bar > #tab-picker { display: none; }
-}
 /* Where the workspace's one connection button stands in the bar in sight (frames/workspace/page.js placeConnection). */
 .connection-slot { display: contents; }
