@@ -175,7 +175,7 @@ returns. A new page of calls leaves the call being pressed or read in place.
 
 ## Page structure
 
-On Home the name opens the computer page and the picture opens the last tool. Only the computer menu follows the name.
+On Home the name and picture open the computer page. The alert on the picture opens its waiting terminal. Only the computer menu follows the name.
 
 The sidebar, terminal list, desktop wall, drives and AI permissions use the same computer row and action columns. Computer rows show signal bars and the kept mark. Press the signal for the round trip.
 
@@ -235,7 +235,7 @@ its way back returns there. Source and licences open as a plain address in a win
 
 A failed action explains the problem under the field in a form, or in a toast when the action has no other feedback. Desktop controls report the result after the browser answers.
 If another window stops answering **Go to it** and the browser blocks a replacement, the desktop returns here with a single explanation.
-The same refusal from a Home picture or computer preview leaves the page in place and shows a toast.
+The same refusal from a computer preview leaves the page in place and shows a toast.
 Repeated reports leave an unchanged state card and its buttons in place.
 
 Feedback has three channels: a toast in the page in sight (Toast), a state card where something is loading, empty or

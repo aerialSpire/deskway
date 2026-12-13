@@ -7,8 +7,7 @@ import { t } from '../core/i18n.js';
 import { state, navigate } from '../frames/app/state.js';
 import { allAiNames } from '../ui/ai-names.js';
 import { aiSessions, aiUsing, statusLine, holderText, thumbFor, thumbPlaceholder, pageHead, hereTag } from './common.js';
-import { cardTool, openWorkspace } from '../frames/workspace/open.js';
-import { toolName } from '../frames/workspace/tools.js';
+import { openWorkspace } from '../frames/workspace/open.js';
 import { pageComputers } from '../session/computers.js';
 import { terminalStatus } from '../ui/terminal/terminal-groups.js';
 import { iconOf, terminalAppIcon, terminalTitle } from '../ui/terminal/shell/card.js';
@@ -34,19 +33,14 @@ export function renderList() {
 }
 
 
-// A computer's card has one size and every line its place, whatever the computer is doing: text that does not fit
-// ends in an ellipsis, and what is special about it is one line on the picture. The picture opens the tool last gone to
-// on a computer (the desktop until one was: cardTool), anywhere else its details (the name is that
-// button, stretched over the card).
+// The name button stretches over the picture too. The waiting terminal keeps its own button.
 function card(d) {
   const menu = computerMenu(d);
   const placeholder = thumbPlaceholder(d);
-  const open = (tool, at) => openWorkspace({ type: 'open', tool, computer: d.id, at });
-  const picture = h('div', { class: placeholder ? 'thumb offline' : 'thumb' }, thumbFor(d, placeholder), placeholder ? null : pictureLine(d),
-    d.online && !placeholder ? h('button', { class: 'card-picture', type: 'button', 'aria-label': `${toolName(cardTool())}: ${d.name}`,
-      title: allAiNames(aiSessions(d)) || null,
-      onclick: () => open(cardTool()) }) : null, alertIcon(d, open));
-  const name = h('button', { class: 'card-open', onclick: () => navigate('detail', d.id) }, d.name);
+  const picture = h('div', { class: placeholder ? 'thumb offline' : 'thumb' }, thumbFor(d, placeholder),
+    placeholder ? null : pictureLine(d), alertIcon(d));
+  const name = h('button', { class: 'card-open', title: allAiNames(aiSessions(d)) || null,
+    onclick: () => navigate('detail', d.id) }, d.name);
   const el = h('div', { class: 'card' }, picture,
     h('div', { class: 'card-body' },
       h('div', { class: 'card-head' },
@@ -66,14 +60,14 @@ function pictureLine(d) {
 }
 
 // The program of a terminal that is to be handled, with the badge it has in every list.
-function alertIcon(d, open) {
+function alertIcon(d) {
   const row = pageComputers?.rows.find((row) => row.computer === d.id && !row.away && terminalStatus(row) === 'waiting');
   if (!row) return null;
   const icon = terminalAppIcon();
   const { program, tone } = iconOf(row);
   icon.update(program, tone);
   return h('button', { class: 'thumb-alert', type: 'button', title: terminalTitle(row), 'aria-label': `${terminalTitle(row)}: ${d.name}`,
-    onclick: () => open('terminal', row.wire) }, icon.el);
+    onclick: () => openWorkspace({ type: 'open', tool: 'terminal', computer: d.id, at: row.wire }) }, icon.el);
 }
 
 // A thumbnail from the server: into the list's cards and the detail page's display tiles.

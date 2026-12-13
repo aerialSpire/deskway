@@ -6,8 +6,6 @@ import { navigate, state, terminalToolGuard } from '../app/state.js';
 import { nameOwnLaunch } from '../../core/own-launch.js';
 import { t } from '../../core/i18n.js';
 import { onWindowView, openWindow, ownComputer, ownDesktop, ownTerminals } from '../app/windows.js';
-import { store } from '../../core/env.js';
-import { placeKey, restorePlace } from '../../models/place.js';
 
 let page;
 
@@ -45,13 +43,6 @@ export async function openWorkspace(move) {
 }
 
 export function closeWorkspace() { page?.closeWorkspace(); }
-
-// The tool a computer's card opens: the one last gone to on a computer, kept in this browser (place.js).
-export function cardTool() {
-  let saved;
-  try { saved = JSON.parse(store.get(placeKey(state.me.user))); } catch { /* A fresh place. */ }
-  return restorePlace(saved?.place).last;
-}
 
 // The one settings page (pages/settings.js), from wherever the app bar or a menu opens it.
 export async function openSettings() {

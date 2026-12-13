@@ -4,7 +4,7 @@
 // carries a computer narrows to it, and only a named target (a folder, a terminal, a screen) opens content.
 export const TOOLS = Object.freeze(['terminal', 'desktop', 'files', 'ai']);
 
-// The tools that show a computer, one of them the one a computer's card opens: the last of them gone to, else its desktop.
+// The workspace remembers the last tool used on a computer.
 const COMPUTER_TOOLS = Object.freeze(['desktop', 'terminal', 'files']);
 
 export const firstPlace = () => ({ tool: 'terminal', computer: null, at: {}, last: 'desktop' });

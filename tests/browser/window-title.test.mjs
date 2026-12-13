@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hover, heldPress, keyboardOf } from '../browser-input.mjs';
+import { click, hover, heldPress, keyboardOf } from '../browser-input.mjs';
 import { LANGS, lit, tap, WEB_TEXTS } from '../e2e/harness.mjs';
-import { desktopControls, checkToast, checkToolbar, enterDetailTool, activate, capture, clickSteady, emulateTitleBar, insets, launch, settle } from './harness.mjs';
+import { workspaceModes, desktopControls, checkToast, checkToolbar, enterDetailTool, activate, capture, clickSteady, emulateTitleBar, insets, launch, settle } from './harness.mjs';
 
 const widths = [1280, 760];
 const ai = ['Claude', 'Codex', 'Cursor', 'Assistant'].map((name, i) => ({ name, since: i + 1 }));
@@ -156,7 +156,7 @@ for (const lang of LANGS) {
       const device = { id: 'desk', name: shortName, online: true, ai: { sessions } };
       await page.eval(`fixture.showDevices(${lit([device])})`);
       const [text, title] = await page.eval(`(() => {
-        return [document.querySelector('.card .thumb-line')?.textContent ?? '', document.querySelector('.card .card-picture').title];
+        return [document.querySelector('.card .thumb-line')?.textContent ?? '', document.querySelector('.card .card-open').title];
       })()`);
       assert.equal(title, sessions.map(({ name }) => name).join('\n'));
       assert.equal(text, count
@@ -369,11 +369,11 @@ test('connection method panel fits both orientations and presents each language'
   }
 });
 
-for (const detail of [false, true]) test('a silent peer and blocked replacement from ' + (detail ? 'detail' : 'Home'), async t => {
+test('a silent peer and blocked replacement from detail', async t => {
   const { page, loadControllerWindows } = await launch(t);
   await page.metrics(1280, 844);
   await loadControllerWindows();
-  if (detail) await clickSteady(page, "document.querySelector('.card-open')");
+  await clickSteady(page, "document.querySelector('.card-open')");
   await page.eval(`(async () => {
     localStorage.setItem('deskway.windows', '1');
     window.attempts = 0;
@@ -383,12 +383,12 @@ for (const detail of [false, true]) test('a silent peer and blocked replacement 
     peer.postMessage({ t: 'open', id: 'computer:first' });
   })()`);
   await page.until("windowsApi.windowOpen('first')", 'peer announced');
-  await clickSteady(page, "document.querySelector('" + (detail ? '.preview.clickable' : '.card-picture') + "')");
+  await clickSteady(page, "document.querySelector('.preview.clickable')");
   await page.until("attempts && !windowsApi.windowOpen('first')", 'peer timeout and blocked popup', 3000);
   assert.equal(await page.eval('attempts'), 1);
   assert.deepEqual(await page.eval("[...document.querySelectorAll('.toast')].map(el => el.innerText)"), [TEXTS['windows.blocked']]);
   await checkToast(page);
-  await capture(page, 'blocked-' + (detail ? 'detail' : 'home'));
+  await capture(page, 'blocked-detail');
 });
 
 test('an immediately blocked desktop opens locally after one attempt and explains once', async t => {
@@ -398,7 +398,8 @@ test('an immediately blocked desktop opens locally after one attempt and explain
   await page.eval(`localStorage.setItem('deskway.windows', '1');
     window.attempts = 0;
     window.open = () => { attempts++; return null; }`);
-  await clickSteady(page, "document.querySelector('.card-picture')");
+  await clickSteady(page, "document.querySelector('.card-open')");
+  await clickSteady(page, "document.querySelector('.preview.clickable')");
   await page.until("!!document.querySelector('.terminal-tool[data-tool=desktop] .desktop-surface')", 'local desktop');
   assert.equal(await page.eval('attempts'), 1);
   assert.equal(await page.eval(`[...document.querySelectorAll('.toast, .note-card')].filter(el =>
@@ -502,3 +503,34 @@ test('the desktop moves to a window of its own, leaves a placeholder, and comes 
   await page.until('fixture.launchSession?.live', 'the desktop back once it closed');
   assert.deepEqual(page.errors, []);
 });
+
+test('Home picture opens details and its alert opens the waiting terminal', { timeout: 240000 }, t =>
+  workspaceModes(t, async ({ page, phone, press, mode }) => {
+    const last = mode.endsWith('dark') ? 'desktop' : 'files';
+    const saved = JSON.stringify({ place: { tool: last, last, computer: 'first', at: {} } });
+    await page.eval(`localStorage.setItem('deskway.terminals.fixture', ${lit(saved)})`);
+    await page.eval("controllerShell.list('first', { rows: [{ id: 1 }, { id: 2, status: { plugin: 'Codex', state: 'waiting' } }] })");
+    await page.until("import('/js/session/computers.js').then(m => m.pageComputers.rows.some(r => r.status?.state === 'waiting'))", 'waiting terminal');
+    for (const [selector, name] of [['.thumb:not(.offline)', 'Workstation'], ['.thumb.offline', 'Backup computer']]) {
+      for (const [x, y] of [[.5, .5], [0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const point = await page.eval(`(async () => {
+          const el = document.querySelector('${selector} .thumb-inner');
+          el.scrollIntoView({ block: 'center', behavior: 'instant' });
+          await new Promise(requestAnimationFrame);
+          const r = el.getBoundingClientRect();
+          return [r.left + 5 + ${x} * (r.width - 10), r.top + 5 + ${y} * (r.height - 10)];
+        })()`);
+        await (phone ? tap : click)(page, point);
+        await page.until(`document.querySelector('[data-page=detail]')?.textContent.includes(${lit(name)})`, name + ' ' + point);
+        assert.equal(await page.eval("localStorage.getItem('deskway.terminals.fixture')"), saved);
+        await page.eval('history.back()');
+        await page.until("!!document.querySelector('.card-open')", 'Home');
+      }
+    }
+    await page.until("!!document.querySelector('.thumb-alert')", 'waiting alert');
+    await page.eval("document.querySelector('.thumb-alert').scrollIntoView({ block: 'center' })");
+    await press('.thumb-alert');
+    await page.until('controllerShell.attached.includes(2)', 'waiting terminal attached');
+    await page.eval('history.back()');
+    await page.until("!!document.querySelector('.card-open')", 'Home after alert');
+  }, { home: true, languages: LANGS }));
