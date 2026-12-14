@@ -146,6 +146,7 @@ test('a reading during a press preserves the control and the computer heading', 
         }
         await clickSteady(page, "document.querySelector('.terminal-portrait-computer > .computer-row .computer-state[data-tip]')", tap);
         await page.until("document.querySelector('#clip-tip:not([hidden])')?.textContent.includes('Open Deskway')", 'permission details');
+        assert.equal(await page.eval(`document.querySelector('${root} .computer-fold').ariaExpanded`), 'true', 'status details leave the computer expanded');
       }
       await page.eval(`reading(12); window.targetControl = document.querySelector('${target}');
         targetControl.focus(); window.hits = 0;
@@ -288,7 +289,8 @@ test('portrait Retry is legible and retries the failed computer', async t => {
     link.retry = () => retries++;
     link.setStatus({ state: 'failed' });
   })`);
-  const retry = '.terminal-portrait-computer > .computer-row button:not([hidden])';
+  const heading = '.terminal-portrait-computer[data-state="failed"] > .computer-row';
+  const retry = heading + ' button[data-i18n="terminal.retryNow"]:not([hidden])';
   for (const theme of ['light', 'dark']) {
     await page.eval(`import('/js/core/appearance.js').then(m => m.browserAppearance().set('${theme}'))`);
     await settle(page);
@@ -297,6 +299,7 @@ test('portrait Retry is legible and retries the failed computer', async t => {
     assert.ok(contrast > 80, theme + ' painted range ' + contrast);
     await clickSteady(page, `document.querySelector('${retry}')`, tap);
     assert.equal(await page.eval('retries'), theme === 'light' ? 1 : 2);
+    assert.equal(await page.eval(`document.querySelector('${heading} .computer-fold').ariaExpanded`), 'true', 'retry leaves the computer expanded');
   }
 });
 
