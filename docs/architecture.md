@@ -363,7 +363,8 @@ console state before attached output, input and filesystem calls. Linux has no w
 - Windows uses WTS session notifications for console lock and sign-in changes. The user worker
   checks for secure prompts when activity begins and every 100 ms while it is answering a
   request, has an attached Terminal or Files session, or holds an open browser PTY, upload, or
-  download. When activity ends, availability follows WTS alone. If WTS registration fails,
+  download. Ending activity never changes the desktop check. While idle, a blocked desktop
+  is rechecked once a second until it clears, then polling stops. If WTS registration fails,
   the worker polls continuously. Browser workspace operations check the live desktop state at access.
   A temporarily detached console has no active console session ID. The worker checks its own
   WTS logon identity and reports it locked during detachment. Logoff or a switch to another

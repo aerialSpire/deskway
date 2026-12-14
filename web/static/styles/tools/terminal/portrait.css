@@ -1,6 +1,12 @@
 @media (pointer: fine) {
   .terminal-tool[data-layout="portrait"] .terminal-portrait-overview-footer { padding-block: var(--s1); }
 }
+/* Cover the terminal immediately, but let short desktop transitions settle before asking for a password. */
+[data-portrait-view="terminal"] .pane-body > .workspace-access > .workspace-access-body {
+  animation: unlock-prompt 0s var(--wait-delay) backwards;
+}
+@keyframes unlock-prompt { from { visibility: hidden; } to { visibility: visible; } }
+
 /* The search stands over the list on the page's margins, as the list does: it never widens the page. */
 .terminal-portrait-home > .input { flex: none; width: auto; min-width: 0; margin: var(--s1) var(--page-gutter); }
 .terminal-portrait-scroll {

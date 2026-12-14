@@ -4,6 +4,28 @@ import { keyboardOf, touchDrag, touch } from '../browser-input.mjs';
 import { centre, tap, LANGS, lit, WEB_TEXTS } from '../e2e/harness.mjs';
 import { checkToolbar, controlsOf, launch, capture, activate, clickSteady, settle, present, emulateTitleBar, insets, fromAccountMenu } from './harness.mjs';
 
+test('portrait terminal keeps the unlock input through keyboard resize and repeated lock updates', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(390, 844, true, 1);
+  await loadTerminalTool('en', { portrait: true });
+  assert.ok(await page.clickText('.terminal-portrait-row .list-row', 'Build'));
+  await page.until(present('.pane.focused .xterm'), 'terminal open');
+  await page.eval("controllerShell.lock('first')");
+  const card = '.pane.focused .workspace-access:not([hidden])';
+  const input = card + ' input';
+  await page.until(`document.querySelector(${lit(input)})?.checkVisibility({ visibilityProperty: true })`, 'unlock prompt');
+  await settle(page);
+  await tap(page, await centre(page, input));
+  await page.send('Input.insertText', { text: 'fixture' });
+  await page.metrics(390, 486, true, 1);
+  await settle(page);
+  await page.eval("controllerShell.lock('first')");
+  await settle(page);
+  assert.ok(await page.eval(`document.activeElement.matches(${lit(input)}) && document.activeElement.value.length === 7`));
+  await tap(page, await centre(page, card + ' button[type=submit]'));
+  await page.until(`!document.querySelector(${lit(card)}) && controllerShell.attached.includes(1)`, 'terminal resumed');
+});
+
 test('portrait home explains that the workspace slots are full', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(390, 844, true, 1);
