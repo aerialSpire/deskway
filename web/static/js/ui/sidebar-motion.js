@@ -2,8 +2,8 @@ export const MIN_SIDEBAR_WIDTH = 180;
 export const sidebarWidth = (width, available = Infinity) =>
   Math.max(MIN_SIDEBAR_WIDTH, Math.min(480, available, width));
 
-// Hold the workspace allocation through the entire fold, including reversals.
-export function sidebarMotion(workspace, sidebar, controls) {
+// Hold the card layout through the entire fold, including reversals.
+export function sidebarMotion(panes, sidebar, controls) {
   let widthMotion, controlMotions = [];
   function stopControlMotions() {
     for (const motion of controlMotions) motion.cancel();
@@ -15,16 +15,16 @@ export function sidebarMotion(workspace, sidebar, controls) {
     widthMotion = undefined;
     motion?.cancel();
     stopControlMotions();
-    workspace.style.removeProperty('--held-sidebar-width');
-    workspace.removeAttribute('data-sidebar-motion');
+    panes.style.removeProperty('--held-panes-width');
+    panes.removeAttribute('data-sidebar-motion');
   }
 
   function change(animated, draw) {
     const start = animated && getComputedStyle(sidebar).flexBasis;
     // Keep the original allocation even when a second press reverses the motion.
     if (animated && !widthMotion) {
-      workspace.style.setProperty('--held-sidebar-width', start);
-      workspace.setAttribute('data-sidebar-motion', '');
+      panes.style.setProperty('--held-panes-width', getComputedStyle(panes).width);
+      panes.setAttribute('data-sidebar-motion', '');
     }
     widthMotion?.cancel();
     stopControlMotions();

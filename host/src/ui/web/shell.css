@@ -54,6 +54,7 @@
 
 /* ---- Terminal pane chrome ---- */
 .shell-view {
+  --tab-hover-face: color-mix(in srgb, var(--frame) 45%, var(--surface));
   --fs-shell-brand: var(--fs-body);
   --shadow-menu: var(--shadow-terminal-pop);
   --shadow-shell-card-state: none;
@@ -67,6 +68,10 @@
 }
 .shell-view :is(.tab, .group-sidebar-row):active { --control-motion: var(--motion-press); }
 .shell-view .tab[aria-selected="true"] { transition-property: color, border-color, box-shadow; }
+/* The frame rounds as soon as the first tab leaves it. Clear the tab's square base in the same frame. */
+.shell-view :where(.tab-rail.sidebar-aligned:not([data-before])) .tab:first-child:where([aria-selected="false"]) {
+  transition-property: color, border-color;
+}
 .tab-dragging .tabs > .tab { pointer-events: none; transition: translate 200ms ease-out; }
 .tab-dragging .tabs > [data-dragged-tab] { z-index: 3; }
 .tab-dragging .tabs > [data-dragged-tab]:not([data-tab-settling]) { transition: none; }
@@ -155,9 +160,6 @@ html:has(.shell-view) { color-scheme: light; }
 .tab-rail.sidebar-aligned { margin-left: var(--sidebar-tab-offset); }
 .tab-rail.sidebar-aligned .tabs { padding-left: 0; }
 .tab-rail.sidebar-aligned .tab:first-child { --tab-left-foot: none; }
-:where(:root:not([data-touch])) .tab-rail.sidebar-aligned:not([data-before]) .tab:first-child[aria-selected="false"]:hover {
-  height: var(--current-tab-height); margin-block-end: 0;
-}
 .tab-rail::before, .tab-rail::after {
   --depth: color-mix(in srgb, var(--depth-rim) 66%, transparent),
     color-mix(in srgb, var(--depth-edge) 46%, transparent) 8px,
@@ -172,7 +174,6 @@ html:has(.shell-view) { color-scheme: light; }
 /* A tab shows its terminals: the current one is in their colour. */
 .tabs {
   --tab-page: var(--shell-gutter); --tab-page-ink: var(--dark-ink);
-  --tab-hover-face: color-mix(in srgb, var(--frame) 45%, var(--surface));
 }
 /* What stands beside the tabs shares their middle. */
 .hbar > .shell-brand, .hbar > .shell-brand + .dropdown, .hbar > #tab-picker, .hbar:has(.tab) > #add {
@@ -256,9 +257,14 @@ html:has(.shell-view) { color-scheme: light; }
   /* Cover the fractional device pixel at the title bar seam. */
   margin-block-start: calc(-1 * var(--workspace-top-overlap));
 }
-.shell-view:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[aria-selected="true"]) #pane-area,
-:where(:root:not([data-touch])) .shell-view:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child:hover) #pane-area {
+.shell-view:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[aria-selected="true"]) #pane-area {
   border-start-start-radius: 0;
+}
+:where(:root:not([data-touch])) .shell-view:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[aria-selected="false"]:hover) #pane-area {
+  border-start-start-radius: 0;
+  background-image: radial-gradient(circle at bottom right, transparent calc(var(--r-card) - .5px), var(--tab-hover-face) var(--r-card));
+  background-size: var(--r-card) var(--r-card);
+  background-repeat: no-repeat;
 }
 #pane-area::after {
   content: ""; position: absolute; inset: 0; border-radius: var(--r-card); pointer-events: none;
@@ -597,6 +603,7 @@ html:has(.shell-view) { color-scheme: light; }
 .pane-title:not(:empty) { margin-inline-end: var(--s1); }
 .pane-number { flex: none; color: var(--dark-quiet); font-size: var(--fs-item-detail); font-variant-numeric: tabular-nums; }
 .pane-title:empty + .pane-number { color: inherit; font: inherit; }
+.pane-title:not(:empty) + .pane-number, .pane-group > bdi { translate: 0 .5px; }
 .pane-shell {
   margin-inline-start: auto; display: block; max-inline-size: 25%; overflow: hidden; text-overflow: ellipsis;
   color: var(--dark-quiet); background: var(--dark-hover);

@@ -491,10 +491,17 @@ test('the host uses grouped shortcuts and keeps the split layout when zooming a 
 });
 
 test('the terminal view has a gray frame and only joins the left corner to the first tab', async (t) => {
-  const { page, loadHost, loadShell } = await launch(t);
-  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  const { page, loadShell } = await launch(t);
+  const assertSeam = async (clip, expected) => {
+    const actual = await screenshotPixel(page, clip);
+    const rgb = color => color.match(/\d+/g).map(Number);
+    const fill = rgb(expected);
+    assert.ok(rgb(actual).every((channel, index) => Math.abs(channel - fill[index]) <= 2),
+      `tab seam at ${JSON.stringify(clip)} expected ${expected}, got ${actual}`);
+  };
   const rows = [1, 2, 3, 4].map((id) => ({ id, here: true, attached: true }));
   for (const mac of [false, true]) {
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await loadShell({ width: 1120, height: 620, scale: mac ? 1 : 1.5, shell: { mac, inset: mac ? 76 : 0, minWidth: 640 },
       rows, groups: [homeGroup], epoch: 'frame' });
     await page.until("$('tab-rail').matches('.sidebar-aligned:not([data-before])')", 'first tab aligns to the view edge');
@@ -535,12 +542,7 @@ test('the terminal view has a gray frame and only joins the left corner to the f
       assert.equal(await screenshotPixel(page, frame.clip), id === 1 ? frame.dark : frame.gray);
       assert.equal(await screenshotPixel(page, frame.right), frame.gray);
       assert.equal(await screenshotPixel(page, frame.bottom), frame.gray);
-      const fill = frame.dark.match(/\d+/g).map(Number);
-      for (const clip of frame.seam) {
-        const pixel = (await screenshotPixel(page, clip)).match(/\d+/g).map(Number);
-        assert.ok(pixel.every((channel, index) => Math.abs(channel - fill[index]) <= 2),
-          `tab ${id} joins the view at ${JSON.stringify(clip)} (${pixel})`);
-      }
+      for (const clip of frame.seam) await assertSeam(clip, frame.dark);
     }
     const appearance = () => page.eval(`(() => {
       const tabs = [...$('tabs').children];
@@ -556,7 +558,7 @@ test('the terminal view has a gray frame and only joins the left corner to the f
     assert.deepEqual(rest[0].slice(0, 3), [transparent, transparent, 'none']);
     assert.deepEqual(rest[2].slice(0, 3), [transparent, transparent, 'none']);
     assert.deepEqual(rest[3].slice(0, 5), [transparent, transparent, '""', '1px', '1']);
-    const [x, y] = await hover(page, '#tabs [data-tab-id="3"]');
+    await hover(page, '#tabs [data-tab-id="3"]');
     const hovered = await appearance();
     assert.notEqual(hovered[2][0], transparent);
     assert.notEqual(hovered[2][0], rest[1][0]);
@@ -564,20 +566,20 @@ test('the terminal view has a gray frame and only joins the left corner to the f
     assert.equal(hovered[2][5], '""');
     assert.equal(hovered[2][6], rest[2][6]);
     assert.equal(hovered[3][4], '0');
-    const [firstX, firstY] = await hover(page, '#tabs [data-tab-id="1"]');
+    const iconTop = () => page.eval("document.querySelector('#tabs .tab:first-child .tab-icons').getBoundingClientRect().top");
+    const beforeHover = await iconTop();
+    await hover(page, '#tabs [data-tab-id="1"]');
+    assert.equal(await iconTop(), beforeHover, 'hover keeps the first tab icon in place');
     const seam = await page.eval(`(() => {
       const tab = $('tabs').firstElementChild;
       const area = $('pane-area');
       const bounds = area.getBoundingClientRect();
-      const clip = { x: Math.floor(bounds.left + 1), y: Math.floor(bounds.top + 1), width: 1, height: 1, scale: 1 };
+      const sample = offset => ({ x: Math.floor(bounds.left + 1), y: Math.floor(bounds.top + offset), width: 1, height: 1, scale: 1 });
       return { radius: getComputedStyle(area).borderTopLeftRadius, overlap: tab.getBoundingClientRect().bottom - bounds.top,
-        active: tab.getAttribute('aria-selected'), color: getComputedStyle(area).backgroundColor, clip };
+        active: tab.getAttribute('aria-selected'), face: sample(-3), corner: sample(1) };
     })()`);
-    assert.deepEqual([seam.radius, seam.overlap, seam.active], ['0px', 1, 'false']);
-    const corner = (await screenshotPixel(page, seam.clip)).match(/\d+/g).map(Number);
-    const viewColor = seam.color.match(/\d+/g).map(Number);
-    assert.ok(corner.every((channel, index) => Math.abs(channel - viewColor[index]) <= 2),
-      'the first hovered tab joins the view without a notch');
+    assert.deepEqual([seam.radius, seam.overlap, seam.active], ['0px', 0, 'false']);
+    await assertSeam(seam.corner, await screenshotPixel(page, seam.face));
     await hover(page, [4, 4]);
     assert.equal(await page.eval("getComputedStyle($('pane-area')).borderTopLeftRadius"), '10px');
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
@@ -590,6 +592,13 @@ test('the terminal view has a gray frame and only joins the left corner to the f
         return [getComputedStyle(tab).backgroundColor === fill, corner.content, corner.opacity, corner.animationName];
       });
     })()`), Array.from({ length: 4 }, () => [true, '""', '1', 'none']));
+    // The frame rounds immediately. A fading rectangular tab would leave a notch above it.
+    assert.deepEqual(await page.eval(`(() => {
+      const first = $('tabs').firstElementChild;
+      first.nextElementSibling.click();
+      const style = getComputedStyle(first);
+      return [getComputedStyle($('pane-area')).borderTopLeftRadius, style.backgroundColor, style.boxShadow];
+    })()`), ['10px', transparent, 'none']);
     await page.eval("$('group-toggle').click(); $('tabs').querySelector('[data-tab-id=\"1\"]').click()");
     await page.until("$('group-sidebar').classList.contains('sidebar-compact') && " +
       "getComputedStyle($('pane-area')).borderTopLeftRadius === '10px'", 'compact sidebar keeps a rounded view beside the first tab');
