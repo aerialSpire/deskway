@@ -17,7 +17,7 @@ const { FileEditor } = await import('../../web/static/js/tools/files/file-editor
 function filesView() {
   const entries = [];
   const view = Object.assign(Object.create(FilesView.prototype), {
-    entries: new FileSelection(), history: [], columns: { draw() {} }, count: 0,
+    entries: new FileSelection(), history: [], columns: { head: {}, draw() {} }, count: 0,
     device: { id: 'computer' },
     selection: {}, folderMenu: { close() {} }, details: { render() {} },
     generation: 0,
@@ -55,6 +55,17 @@ function manager(view) {
 
 const sort = { by: 'name', direction: 'asc' };
 const list = (path, cursor) => ({ t: 'list', path, ...(cursor && { cursor }), sort, hidden: false, folders_only: false });
+
+test('only folder listings show the column header when navigating to and from drives', () => {
+  const { view } = filesView();
+  const drive = { path: [key('C:')] };
+  view.commit(drive);
+  assert.equal(view.columns.head.hidden, false);
+  view.commit(undefined, { roots: true });
+  assert.equal(view.columns.head.hidden, true);
+  view.commit(drive);
+  assert.equal(view.columns.head.hidden, false);
+});
 
 test('a listing keeps the returned path and appends the next page using its cursor', async () => {
   const path = [key('home')];
