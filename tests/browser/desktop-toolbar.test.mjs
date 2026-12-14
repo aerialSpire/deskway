@@ -6,8 +6,8 @@ import { capture, checkToast, checkToolbar, desktopControls, controlsOf, emulate
 async function checkGlyphs(page) {
   assert.deepEqual(await page.eval(() => {
     const signal = document.querySelector('.toolbar .lat .signal');
-    return [signal.offsetWidth, ...Array.from(signal.children, bar => bar.offsetHeight)];
-  }), [16, 4, 8, 12, 16]);
+    return [signal.offsetWidth, signal.offsetHeight, ...Array.from(signal.children, bar => bar.offsetHeight)];
+  }), [18, 14, 5, 8, 11, 14]);
   const boxes = await page.eval(async () => {
     const { liveDesktop } = await import('/js/frames/app/state.js');
     const clipboard = liveDesktop().desktop.buttons.clipboard;
@@ -94,7 +94,7 @@ test('desktop actions and their feedback share the picture in pages and installe
 });
 
 // Keep the browser's real WindowProxy. A channel announcement alone cannot provide one.
-for (const overlay of [false, true]) test('a desktop opened from this ' + (overlay ? 'installed frame' : 'page') + ' can be focused', async t => {
+for (const overlay of [false, true]) test('a desktop opened from this ' + (overlay ? 'installed frame' : 'page') + ' can be focused and disconnected from either window', async t => {
   const { page, loadControllerWindows } = await launch(t);
   await emulateTitleBar(page, { overlay });
   await page.metrics(1280, 850, false, 1);
@@ -120,7 +120,29 @@ for (const overlay of [false, true]) test('a desktop opened from this ' + (overl
   await press('.empty[data-over] button');
   await page.until('focusCount > 0 && child.document.hasFocus()', 'the child receives focus');
   await page.send('Page.bringToFront');
+  // Disconnect in the child, then open a screen from the wall and disconnect in the opener.
+  const wall = '.screen-wall';
+  await page.eval(async () => {
+    const { state, setDevices } = await import('/js/frames/app/state.js');
+    setDevices(state.devices.map(d => ({ ...d, displays: [{ id: 'main', x: 0, y: 0, w: 1280, h: 800, primary: true }] })));
+  });
+  await page.eval(`child.document.querySelector('.toolbar button[aria-label^="Disconnect"]').click()`);
+  await page.until('child.closed && ' + visible(wall), 'child disconnect returns to screens');
+  assert.equal(await page.eval("!!document.querySelector('.desktop-surface')"), false);
+  const openScreen = async () => {
+    await press(wall + ' .card-open');
+    await page.until("!child.closed && !!child.document.querySelector('.desktop-window .toolbar')", 'new desktop from screen list');
+    await page.send('Page.bringToFront');
+  };
+  await openScreen();
+  await press('.empty[data-over] button:last-child');
+  await page.until('child.closed && ' + visible(wall), 'opener disconnect closes the child');
+  await openScreen();
   await page.send('Page.reload');
   await page.until("!window.child && document.querySelector('.empty[data-over] button')?.offsetWidth", 'presence after reloading the opener');
-  assert.deepEqual(await page.eval("[...document.querySelectorAll('.empty[data-over] button')].map(b => b.innerText)"), ['Move it back']);
+  assert.deepEqual(await page.eval("[...document.querySelectorAll('.empty[data-over] button')].map(b => b.innerText)"), ['Move it back', 'Disconnect the remote desktop']);
+  await press('.empty[data-over] button:last-child');
+  await page.until(visible(wall), 'opener disconnect returns to screens');
+  assert.equal(await page.eval("!!document.querySelector('.desktop-surface')"), false);
+  assert.deepEqual(page.errors, []);
 });

@@ -527,7 +527,8 @@ test('the desktop moves to a window of its own, leaves a placeholder, and comes 
   await page.until(placeholder, 'the placeholder for a window opened elsewhere');
   assert.equal(await page.eval('!!(' + action('goTo') + ')'), false);
   await page.eval(`otherWindows.postMessage({ t: 'closed', id: ${lit('computer:' + id)} })`);
-  await page.until('fixture.launchSession?.live', 'the desktop back once it closed');
+  await page.until("!!document.querySelector('.screen-wall')?.offsetWidth", 'closing elsewhere returns to screens');
+  assert.equal(await page.eval('fixture.launchSession'), null, 'only Move it back starts a local desktop');
   assert.deepEqual(page.errors, []);
 });
 

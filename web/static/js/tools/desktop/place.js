@@ -19,12 +19,20 @@ const elsewhere = (id) => canOpenWindows() && windowOpen(id);
 // `dropFiles(computer, dropped)`: files dropped on its picture. `end()`: the bar's Disconnect, what its owner goes back to.
 export function desktopPlace({ source, slot, changed, linkProblem, layered = false, end, dropFiles }) {
   let computer, remote, said, asked, blocked, visible = false;
+  // Both windows represent one desktop. Closing its owner ends it unless this
+  // place explicitly requested a handoff. Other windows must not take it over.
+  let windowState;
   const notice = toolNotice(slot);
   const unwatch = onWindows(() => { if (visible) refresh(); changed?.(); });
 
   function drop() {
     remote?.destroy();
     remote = undefined;
+  }
+
+  function closeOwner(intent) {
+    windowState = intent;
+    closeComputerWindow(computer);
   }
 
   // Why there is no picture, in its place. The link says the rest: connecting and the like stand in the bar.
@@ -35,7 +43,8 @@ export function desktopPlace({ source, slot, changed, linkProblem, layered = fal
     if (noDesktop(d)) return { title: t('thumb.noDesktop') };
     if (elsewhere(computer)) return { title: t('windows.elsewhere'), actions: [
       ...(canFocusWindow(computer) ? [{ label: t('windows.goTo'), primary: true, run: () => openComputerWindow(d) }] : []),
-      { label: t('windows.moveBack'), run: () => closeComputerWindow(computer) }] };
+      { label: t('windows.moveBack'), run: () => closeOwner('returning') },
+      { label: t('tb.disconnect'), run: () => closeOwner('disconnecting') }] };
     // Its own picture in itself: asked once.
     if (d.here && !remote && asked !== computer) return { title: t('here.confirmTitle'), text: t('here.confirmText'), actions: [{ label: t('here.confirmGo'), primary: true, run: () => { asked = computer; refresh(); } }] };
     if (!said) return null;
@@ -54,8 +63,15 @@ export function desktopPlace({ source, slot, changed, linkProblem, layered = fal
 
   function refresh() {
     if (!visible || !computer) return;
+    const separate = elsewhere(computer);
+    if (separate) windowState ??= 'elsewhere';
+    else if (windowState) {
+      const resume = windowState === 'returning' || blocked === computer;
+      windowState = undefined;
+      if (!resume) return end();
+    }
     const link = source.link(computer);
-    if (remote && (remote.link !== link || elsewhere(computer))) drop();
+    if (remote && (remote.link !== link || separate)) drop();
     const trouble = problem();
     if (!trouble && link && !remote) {
       remote = new RemoteDesktop({ link, area: slot, use: (id) => source.use(id), layered,
@@ -83,6 +99,7 @@ export function desktopPlace({ source, slot, changed, linkProblem, layered = fal
       if (next !== computer) {
         drop();
         said = undefined;
+        windowState = undefined;
         computer = next;
       }
       refresh();

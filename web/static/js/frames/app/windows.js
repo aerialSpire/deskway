@@ -7,7 +7,7 @@
 //
 // Public surface: ownComputer (the computer this window is for, or null), openWindow(d) (true:
 // handled here), openComputerWindow, and for the workspace's placeholder: canOpenWindows, windowOpen,
-// onWindows (told when a window opens or closes) and closeComputerWindow (its desktop comes back).
+// onWindows (told when a window opens or closes) and closeComputerWindow (the owner reports closure).
 import { appLayout } from './layout.js';
 import { singleWindowApp, store } from '../../core/env.js';
 import { toast } from '../../ui/toast.js';
