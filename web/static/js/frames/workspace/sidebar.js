@@ -2,7 +2,8 @@
 // there. The frame around it (width, folding, the terminals and their groups) is the terminal workspace's own sidebar.
 //
 // A tool gives a slot: items(computer) → [{ id, name, icon, press, current, label?, state?, action?, menu?, drop? }] and
-// action(computer) → { icon, label, run }. One action at most on a row; everything else is in its menu. A row with
+// action(computer) → { icon, label, run }. With foldOnPress, choosing a computer also toggles its children.
+// One action at most on a row; everything else is in its menu. A row with
 // drop(dropped) takes files dragged onto it (session/folder-upload.js reads them).
 import { h, svg } from '../../core/dom.js';
 import { t } from '../../core/i18n.js';
@@ -10,7 +11,7 @@ import { iconButton, ICONS } from '../../ui/controls.js';
 import { keyedViews, setAttr, setText, syncChildren } from '../../ui/dom-update.js';
 import { rowMenu } from '../../ui/terminal/shell/sidebar.js';
 import { iconOf, terminalAppIcon, terminalNumber, terminalTitle } from '../../ui/terminal/shell/card.js';
-import { computerRow } from '../../ui/computer-row.js';
+import { computerFold, computerRow } from '../../ui/computer-row.js';
 import { computerModel } from '../../ui/computer-status.js';
 import { findTargets } from './find.js';
 import { carriesFiles, dropped } from '../../session/folder-upload.js';
@@ -61,15 +62,23 @@ function sideRow(id) {
 }
 
 export function workspaceSidebar({ source, filter, scope, tool, pressComputer, computerMenu, selectTerminal, openFolder, recentFolders, lastShown, refresh }) {
-  const computerRows = keyedViews(sideRow), itemRows = keyedViews(sideRow);
+  const computerRows = keyedViews(id => {
+    const row = sideRow(id);
+    return { ...row, fold: computerFold(row.el, row.press) };
+  });
+  const itemRows = keyedViews(sideRow);
   const all = computerFilterRow(filter);
   const search = sidebarSearch({ source, filter, pressComputer, selectTerminal, openFolder, recentFolders, lastShown, refresh });
 
-  function describe(computer) {
+  function describe(computer, fold) {
     const slot = tool();
     return { computer: computer.id, ...computerModel(computer),
       current: scope() === computer.id && !slot.items(computer).some(({ current }) => current),
-      press: () => pressComputer(computer.id), action: computer.status.state === 'offline' ? null : slot.action?.(computer),
+      press() {
+        fold.toggle();
+        pressComputer(computer.id);
+      },
+      action: computer.status.state === 'offline' ? null : slot.action?.(computer),
       menu: (item, heading) => computerMenu(computer.id, item, heading) };
   }
 
@@ -96,19 +105,22 @@ export function workspaceSidebar({ source, filter, scope, tool, pressComputer, c
       rows = computerRows(filter.shown().map(({ id }) => id));
       return [all.el];
     },
-    // A computer's row, and under it the tool's items there; where the terminals are listed (they come after it), the
-    // items a tool has besides them (the AI tool's clients).
-    heading(id, expanded) {
+    // Keep each computer's tool rows and terminal sections in the same disclosure.
+    heading(id, expanded, sections = []) {
       const computer = source.computers.find((candidate) => candidate.id === id);
       const view = rows.get(id);
-      view.update(describe(computer), { expanded });
-      return tool().terminals ? [view.el, ...itemsOf(computer, expanded)] : view.el;
+      view.update(describe(computer, view.fold), { expanded });
+      const children = [...itemsOf(computer, expanded), ...sections];
+      const slot = tool();
+      view.fold.update(computer.name, slot.foldOnPress && children.length > 0, slot);
+      syncChildren(view.fold.members, children);
+      return children.length ? [view.el, view.fold.body] : [view.el];
     },
     // What stands in place of the terminals: the results of a search, or another tool's items.
     content(expanded) {
       if (expanded && search.open) return search.results();
       if (tool().terminals) return null;
-      return filter.shown().flatMap((computer) => [this.heading(computer.id, expanded), ...itemsOf(computer, expanded)]);
+      return filter.shown().flatMap((computer) => this.heading(computer.id, expanded));
     },
   };
 }

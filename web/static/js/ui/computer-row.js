@@ -28,15 +28,50 @@ export function computerRow({ onPress, level = 3, actions, tag } = {}) {
   } };
 }
 
+// Keep the fold on the mounted row, separate from navigation and saved group preferences.
+let nextFold = 0;
+export function computerFold(heading, press) {
+  const members = h('div', { class: 'computer-members' });
+  const body = h('div', { class: 'fold-body computer-body', id: 'computer-body-' + ++nextFold }, members);
+  const closed = new Set();
+  // The sidebar already has a primary button. A portrait heading needs its own full-row target.
+  const button = press ?? h('button', { type: 'button', class: 'computer-fold', 'data-keyboard-focus': true, onclick: toggle });
+  if (!press) heading.prepend(button);
+  let key, enabled;
+  function toggle() {
+    if (!enabled) return;
+    if (closed.has(key)) closed.delete(key);
+    else closed.add(key);
+    draw();
+  }
+  function draw() {
+    const folded = enabled && closed.has(key);
+    setAttr(button, 'aria-expanded', enabled ? !folded : null);
+    setAttr(body, 'inert', folded ? '' : null);
+  }
+  return { body, members, toggle, update(name, canFold, slot) {
+    key = slot;
+    enabled = canFold;
+    setAttr(button, 'aria-controls', enabled ? body.id : null);
+    if (!press) {
+      button.hidden = !enabled;
+      setAttr(button, 'aria-label', name);
+    }
+    draw();
+  } };
+}
+
 // The heading stays mounted through renames and body updates. The owner
 // supplies the fields that affect its own cards and the nodes to show.
 export function computerRows(parent, render, { level, tag, className = '' } = {}) {
   const views = keyedViews(id => {
     const heading = computerRow({ level, tag });
-    const el = h('section', { class: className, 'data-computer': id }, heading.el);
-    return { heading, el };
+    const fold = computerFold(heading.el);
+    const el = h('section', { class: className, 'data-computer': id }, heading.el, fold.body);
+    return { heading, el, fold };
   });
   return (rows, before, after) => {
+    const portrait = !!parent.closest('[data-layout="portrait"]');
     const shown = views(rows.map(({ computer }) => computer.id));
     syncChildren(parent, [before, ...rows.map(({ computer, content, fields, off }) => {
       const view = shown.get(computer.id);
@@ -46,8 +81,9 @@ export function computerRows(parent, render, { level, tag, className = '' } = {}
       const next = [currentLang(), ...fields];
       if (view.fields?.length !== next.length || next.some((value, i) => value !== view.fields[i])) {
         view.fields = next;
-        syncChildren(view.el, [view.heading.el, ...render(computer, content)]);
+        syncChildren(view.fold.members, render(computer, content));
       }
+      view.fold.update(computer.name, portrait && !!view.fold.members.childElementCount);
       return view.el;
     }), after]);
   };

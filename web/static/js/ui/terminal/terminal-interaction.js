@@ -102,8 +102,8 @@ export function installTerminalLinks(term, activate) {
 
 export class TerminalInteraction {
   // `linkChoices(link)`: destinations and Copy link, the usual place first ([{ label, run }]).
-  constructor({ el, screen, term, font, setFont, openSelection, canUsePaths, usePath, linkChoices }) {
-    Object.assign(this, { el, term, font, setFont, openSelection, canUsePaths, usePath, linkChoices });
+  constructor({ el, screen, term, font, setFont, openSelection, canUsePaths, usePath, linkChoices, tapToType }) {
+    Object.assign(this, { el, term, font, setFont, openSelection, canUsePaths, usePath, linkChoices, tapToType });
     this.points = new Map();
     this.listeners = new AbortController();
     this.bottom = h('button', {
@@ -223,9 +223,14 @@ export class TerminalInteraction {
 
   up(event) {
     if (!this.points.delete(event.pointerId)) return;
+    const tapped = this.hold != null && this.drag?.id === event.pointerId && !this.drag.active;
     this.cancelHold();
     const drag = this.drag;
     this.drag = null;
+    if (tapped && this.tapToType) {
+      const hit = terminalHit(this.term, event.clientX, event.clientY);
+      if (hit && !hit.link) this.tapToType();
+    }
     if (this.pinch || drag?.active) this.noLinkUntil = Date.now() + 350;
     if (this.points.size < 2) this.pinch = null;
     if (!drag?.active || !this.pansHistory || event.timeStamp - drag.time > 80) return;
@@ -263,7 +268,7 @@ export class TerminalInteraction {
     this.menu?.close();
   }
 
-  cancelHold() { clearTimeout(this.hold); }
+  cancelHold() { clearTimeout(this.hold); this.hold = null; }
 
   longPress(event) {
     const { x, y } = this.points.get(event.pointerId);

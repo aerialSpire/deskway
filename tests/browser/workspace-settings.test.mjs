@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { lit, words } from '../e2e/harness.mjs';
 import { keyboardOf } from '../browser-input.mjs';
 import { componentInput, controlsOf, workspaceModes, visible, capture, settle, clickSteady, emulateTitleBar, insets, launch } from './harness.mjs';
 
@@ -61,7 +62,7 @@ test('a blocked workspace module offers a fresh document from Settings', async t
   const retry = '[data-page=settings] .empty-actions button';
   await page.until(`faults.length || ${visible(retry)}`, 'module failure');
   assert.deepEqual(await page.eval('faults'), []);
-  assert.ok(await page.eval("document.querySelector('#app').innerText.includes('Couldn’t download Deskway.')"));
+  assert.ok(await page.eval(`document.querySelector('#app').innerText.includes(${lit(words('boot.startFailed'))})`));
   await capture(page, 'settings-import');
   await page.send('Network.setBlockedURLs', { urls: [] });
   await press(retry);

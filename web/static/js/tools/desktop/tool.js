@@ -13,13 +13,13 @@ import { desktopPlace } from './place.js';
 import { canOpenWindows, openWindow } from '../../frames/app/windows.js';
 import { setView, singleView } from '../../frames/workspace/view-frame.js';
 
-export function desktopTool({ source, filter, area, root, go, changed, problem: linkProblem, dropFiles }) {
+export function desktopTool({ source, filter, area, go, problem: linkProblem, dropFiles }) {
   // All computers' screens are several cards; one computer's desktop is one (view-frame.js).
   const wall = setView('screen-wall');
   const single = singleView(), slot = single.card;
   area.append(wall, single.el);
   // Disconnect: the desk given up, the screens again.
-  const place = desktopPlace({ source, root, slot, changed, linkProblem, dropFiles, end: () => go({ type: 'all' }) });
+  const place = desktopPlace({ source, slot, linkProblem, dropFiles, end: () => go({ type: 'all' }) });
   let shown, visible = false;
   const device = (id) => state.devices.find((d) => d.id === id);
   const live = () => (place.remote && !place.problem() ? place.remote : undefined);
@@ -97,13 +97,8 @@ export function desktopTool({ source, filter, area, root, go, changed, problem: 
       place.hide();
     },
     refresh,
-    middle: () => (live() ? [live().toolbar.middle] : []),
-    actions: () => (live() ? live().toolbar.placed().filter(Boolean) : []),
-    // One computer's desktop is a leaf: the whole screen, its own bar naming the computer with its mark and how it is
-    // reached (frames/workspace/portrait-bar.js), its actions in its strip. The wall is a list under the title area.
     portrait: () => shown ? { leaf: true, title: device(shown)?.name ?? '', named: true }
       : { title: toolName('desktop'), filter },
-    more: () => live()?.toolbar.more.filter(button => !button.hidden) ?? [],
     layout: () => place.remote?.layout(),
     // The layer shows this computer's desktop: the tool's own gives its desk up first, and takes it again when shown.
     lend(computer) { if (place.computer === computer) place.drop(); },

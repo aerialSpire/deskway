@@ -137,7 +137,7 @@ export function thumbFor(d, placeholder = thumbPlaceholder(d)) {
 // The language this browser shows, saved; the page is drawn again in it, by its own `redraw` while it is still shown.
 export async function chooseLanguage(code, redraw = render) {
   const view = state.view;
-  await finishClient().catch(() => {});
+  if (await finishClient().catch(() => {}) === false) return;
   if (!await setLanguage(code, { save: true })) return;
   if (currentLang() !== code) toast(t('boot.downloadFailed'));
   frameBar().relabel();

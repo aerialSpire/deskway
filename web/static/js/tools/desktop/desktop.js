@@ -12,7 +12,6 @@ import { Clipboard } from './clipboard.js';
 import { Displays } from './displays.js';
 import { Pip } from './pip.js';
 import { noteCard } from '../../ui/progress.js';
-import { whyText } from '../../models/transfer-text.js';
 
 const BLOCKABLE = new Set([Control.MOVE, Control.MOVE_BY, Control.BUTTON, Control.KEY, Control.CHAR, Control.WHEEL, Control.TEXT]);
 const INPUT = new Set([...BLOCKABLE, Control.SYNC]);
@@ -37,7 +36,7 @@ export class Desktop {
     (s.desktopStage ?? s.stage).prepend(s.video.el, s.video.held, this.sound.el, s.pointer.img, s.video.note, s.video.wait);
     (s.desktopStage ?? s.stage).setAttribute('data-drop', t('session.drop'));
     this.buttons = { screen: s.displays.button, touch: s.touch.modeBtn, mouse: s.mousePad.button,
-      keyboard: s.osk.button, pointer: s.pointer.lockBtn, clipboard: s.clip.ui.button, sound: this.sound.button };
+      keyboard: s.osk.button, clipboard: s.clip.ui.button, sound: this.sound.button };
     this.picture = s.video.pictureButton();
   }
 
@@ -164,22 +163,11 @@ export class Desktop {
     return [{ label: 'kb.composeInsert', primary: true, send: (text) => this.sendText(text) }];
   }
   get imagesSupported() { return this.s.hasCap(CAPS.DESK) && this.s.hasCap(CAPS.INPUT); }
-  get imagesReady() { return !this.blocked && this.s.clip?.canPasteImage(); }
-  get imageFormat() { return 'image/png'; }
+  get imagesReady() { return this.imagesSupported && !this.s.blocked && this.s.connected && this.s.transfer?.open(); }
 
   sendText(text) { return this.composeContext !== undefined && this.s.osk.textInput.typeText(text, { literal: true }); }
 
-  async sendImages(images, { finish, signal }) {
-    for (const { blob } of images) {
-      if (signal.aborted) return;
-      const result = await this.s.clip.pasteImage(blob, signal);
-      if (result !== true) {
-        finish(result === 'timeout' ? whyText('timeout') : t('kb.imagePasteFailed'), 'bad');
-        return;
-      }
-    }
-    finish(t('terminal.imageSent'), 'ok');
-  }
+  sendImageFiles(files) { return this.s.transfer.send(files, { autoPaste: true }); }
 
   beginIme() { this.s.video.beginIme(); }
   placeIme(area, stripTop) { this.s.video.placeIme(area, stripTop); }

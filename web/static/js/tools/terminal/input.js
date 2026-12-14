@@ -72,7 +72,6 @@ export function terminalInput({ root, source, files, links, orientation, workspa
   window.addEventListener('blur', () => { osk.release(); keyboard.release(); }, { signal });
 
   return {
-    button: osk.button,
     shortcutTarget: (target) => target === keyboard.box || target === osk.typer,
     get keyboardOpen() { return osk.expanded || osk.compose.opened; },
     closeKeyboard() { if (osk.compose.opened) osk.compose.close(true); else osk.toggle(false); },
@@ -102,6 +101,12 @@ export function terminalInput({ root, source, files, links, orientation, workspa
         osk: () => osk, keyboard: () => keyboard, os: () => link.device.os,
         program: () => row()?.program,
         visible: () => active && target() === view && touch(),
+        tapToType() {
+          if (portrait() || target() !== view || !touch() || blocked() || osk.compose.opened) return;
+          // Focus the system input during the gesture. Keep an explicit keypad preference.
+          if (!osk.expanded) osk.toggle(true);
+          else if (osk.ime && !osk.imeStart && !osk.pendingIme) osk.focusIme();
+        },
         blocked: () => !view.revealed || !terminal.canType || screen.inert,
         searchable: () => view.revealed && !screen.inert,
         context: () => terminal.canType ? pane.id : undefined,

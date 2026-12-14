@@ -17,8 +17,8 @@ import { groupActions, groupCounts, groupHeader, groupHeaderName, groupSections,
 const DEFAULT_WIDTH = 240;
 const MIN_WIDTH = 180;
 const MAX_WIDTH = 480;
-// `scope`, where one sidebar serves several computers: partitions(rows, groups, all) splits the terminals by computer;
-// lead(expanded), heading(id, expanded) and content(expanded) give what stands above the list, over a partition and in
+// `scope`, where one sidebar serves several computers: partitions(rows, groups) splits the terminals by computer;
+// lead(expanded), heading(id, expanded, sections) and content(expanded) give what stands above the list, over a partition and in
 // place of the terminals; expansion keeps whether the sidebar is open; canCreate and chooseComputer serve new groups.
 // A tool may show the terminals its own way: byStatus() true lists them by status only (no groups, so no group
 // actions and no dragging into one), shows(row) keeps only its own (the AI tool's programs). A heading may bring rows
@@ -351,7 +351,7 @@ export function terminalSidebar({ source, root, workspace, signal, scope, extraI
 
   function createSection(id, kind, preference) {
     const members = h('div', { class: 'group-sidebar-items' });
-    const body = h('div', { id: `group-sidebar-${kind}-${id}`, class: 'group-sidebar-body' }, members);
+    const body = h('div', { id: `group-sidebar-${kind}-${id}`, class: 'fold-body group-sidebar-body' }, members);
     const label = groupHeaderName(h, 'group-sidebar-name', { showMark: false });
     const control = groupToggle((attrs) => h('button', {
       type: 'button', class: 'btn text compact terminal-group-toggle group-sidebar-toggle', ...attrs,
@@ -406,14 +406,18 @@ export function terminalSidebar({ source, root, workspace, signal, scope, extraI
     return Array.from(buckets, ([state, rows]) => ({ state, rows })).filter(({ rows }) => rows.length);
   }
 
+  function partitionNodes(id, expanded, sections) {
+    return scope?.heading(id, expanded, sections) ?? sections;
+  }
+
   function arrangeStatuses(partitions, expanded, collapsedStatuses, showRows) {
-    const sections = partitions.map(({ id, rows, heading }) => ({
-      heading, statuses: statusSections(rows).map((section) => ({
-        ...section, key: heading ? id + ':' + section.state : section.state,
+    const sections = partitions.map(({ id, rows }) => ({
+      id, statuses: statusSections(rows).map((section) => ({
+        ...section, key: scope ? id + ':' + section.state : section.state,
       })),
     }));
     const views = statusViews(sections.flatMap(({ statuses }) => statuses.map(({ key }) => key)));
-    return sections.flatMap(({ heading, statuses }) => [...[heading].flat(), ...statuses.map(({ state, rows, key }) => {
+    return sections.flatMap(({ id, statuses }) => partitionNodes(id, expanded, statuses.map(({ state, rows, key }) => {
       const view = views.get(key);
       const name = t(terminalStatuses.get(state));
       view.label.update({ name });
@@ -421,22 +425,22 @@ export function terminalSidebar({ source, root, workspace, signal, scope, extraI
       setAttr(view.el, 'aria-label', name);
       showRows(view.members, rows);
       return view.el;
-    })].filter(Boolean));
+    })));
   }
 
   function arrangeGroups(partitions, expanded, foldedGroups, showRows) {
-    const buckets = partitions.map(({ rows, groups, heading }) => {
+    const buckets = partitions.map(({ id, rows, groups }) => {
       const sections = groupSections(groups, rows);
-      return { heading, sections: expanded ? sections : sections.filter(({ rows }) => rows.length) };
+      return { id, sections: expanded ? sections : sections.filter(({ rows }) => rows.length) };
     });
     groupNodes = groupViews(buckets.flatMap(({ sections }) => sections.map(({ group }) => group.id)));
-    return buckets.flatMap(({ heading, sections }) => [...[heading].flat(), ...sections.map((section) => {
-        const view = groupNodes.get(section.group.id);
-        const folded = foldedGroups.includes(section.group.id);
-        updateGroup(view, section, expanded, !folded);
-        showRows(view.members, section.rows, expanded && folded);
-        return view.el;
-      })].filter(Boolean));
+    return buckets.flatMap(({ id, sections }) => partitionNodes(id, expanded, sections.map((section) => {
+      const view = groupNodes.get(section.group.id);
+      const folded = foldedGroups.includes(section.group.id);
+      updateGroup(view, section, expanded, !folded);
+      showRows(view.members, section.rows, expanded && folded);
+      return view.el;
+    })));
   }
 
   function toggleSidebar() {
@@ -454,13 +458,13 @@ export function terminalSidebar({ source, root, workspace, signal, scope, extraI
     save();
   }
 
-  const partitions = (all) => scope?.partitions(source.rows, source.groups, all) ?? [{ id: '', rows: source.rows, groups: source.groups }];
+  const partitions = () => scope?.partitions(source.rows, source.groups) ?? [{ id: '', rows: source.rows, groups: source.groups }];
   const sidebarRows = (rows) => cards.describe(rows.filter((row) => row.group !== undefined && (scope?.shows?.(row) ?? true)));
 
   function waitingAfter(id) {
     if (!source.rows || !source.groups) return;
     const status = byStatus();
-    const ordered = partitions(true).flatMap(({ groups, rows }) => {
+    const ordered = partitions().flatMap(({ groups, rows }) => {
       const listed = sidebarRows(rows);
       return (status ? statusSections(listed) : groupSections(groups, listed)).flatMap(({ rows }) => rows);
     });
@@ -517,7 +521,7 @@ export function terminalSidebar({ source, root, workspace, signal, scope, extraI
       return;
     }
     const presented = partitions().map((partition) => ({
-      ...partition, heading: scope?.heading(partition.id, expanded), rows: sidebarRows(partition.rows),
+      ...partition, rows: sidebarRows(partition.rows),
     }));
     const nodes = rowViews(presented.flatMap(({ rows }) => rows.map(({ id }) => id)));
     const state = { expanded, selected: focusedId(), singleLine: expanded && prefs.groupSidebarSingleLine };

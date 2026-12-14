@@ -77,6 +77,41 @@ export class Progress {
   }
 }
 
+// Only actionable clipboard offers expire. Redrawing the same offer does not extend it.
+const CLIPBOARD_OFFER_MS = 8000;
+export class ClipboardNote extends Progress {
+  constructor(stack) {
+    super(stack, 'clip-note');
+  }
+
+  drawOffer(offer, options) {
+    this.draw(options);
+    if (this.offer === offer) return;
+    this.stopExpiry();
+    this.offer = offer;
+    const events = this.events = new AbortController();
+    const restart = () => {
+      clearTimeout(this.expiry);
+      this.expiry = setTimeout(options.close.run, CLIPBOARD_OFFER_MS);
+    };
+    for (const type of ['pointerenter', 'pointerdown', 'focusin', 'keydown']) {
+      this.el.addEventListener(type, restart, { signal: events.signal });
+    }
+    restart();
+  }
+
+  stopExpiry() {
+    clearTimeout(this.expiry);
+    this.events?.abort();
+    this.offer = null;
+  }
+
+  remove() {
+    this.stopExpiry();
+    super.remove();
+  }
+}
+
 // A small mark of how something goes, one size: the turning ring while it works, else a dot of its tone. A terminal's
 // badge shows it, and so does a computer's state while it connects.
 export function progressMark(tone, slot = h('span', { class: 'terminal-progress', 'aria-hidden': 'true' })) {

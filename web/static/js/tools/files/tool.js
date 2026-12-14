@@ -96,7 +96,7 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
     if (!visible) return;
     drives.el.hidden = !!shown;
     folders.el.hidden = !shown;
-    if (!shown) { drawDrives(); return; }
+    if (!shown) { drawDrives(); changed(); return; }
     const trouble = problem(shown);
     const next = trouble ? entry : files.access(shown);
     if (entry && entry !== next) leave();
@@ -120,6 +120,7 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
       return { title: path.length ? displayName(path.at(-1)) : computerName(shown), back: true, connection: true };
     },
     slot: {
+      foldOnPress: true,
       items(computer) {
         if (computer.status.state !== 'ready') return [];
         const places = placesOf(computer.id);

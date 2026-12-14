@@ -13,7 +13,7 @@ function terminalReturnNotice(t, row) {
 
 export class TerminalNotices {
   constructor({ stack, stream, view, opening, choose, retry }) {
-    Object.assign(this, { stream, view });
+    Object.assign(this, { stream, view, stack });
     this.opening = new TerminalOpening({ ...opening, retry, choose });
     this.status = noteCard('passive terminal-status');
     this.earlier = noteCard('terminal-load-earlier', noteButton({ onclick: () => {

@@ -344,7 +344,7 @@ export class TouchTerminal {
     if (on) this.interaction = new TerminalInteraction({ el: this.el, screen: this.screen, term: this.emulator,
       font: () => this.font, setFont: (size) => this.setFont(size), openSelection: () => this.openSelection(),
       canUsePaths: () => this.canUsePaths, usePath: (action, path) => this.usePath(action, path),
-      linkChoices: this.options.linkChoices });
+      linkChoices: this.options.linkChoices, tapToType: this.options.tapToType });
     else {
       this.interaction.destroy();
       this.interaction = null;

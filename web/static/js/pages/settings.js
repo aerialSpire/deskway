@@ -1,6 +1,7 @@
 // Settings: a page like Account and My devices, under the app bar with its title area, its groups one after another
 // as cards. What it sets belongs to the workspace (its preferences, its computers), so the workspace lends its settings
 // (frames/workspace/page.js workspaceSettings) and takes them back when the page is left. Back returns where it was opened.
+import { retryClient } from '../client.js';
 import { $app } from '../core/page-roots.js';
 import { h } from '../core/dom.js';
 import { t } from '../core/i18n.js';
@@ -31,7 +32,7 @@ async function drawSettings() {
   const failed = () => {
     if (!current()) return;
     lent = undefined;
-    show(failedCard(t('boot.downloadFailed'), () => location.reload()));
+    show(failedCard(t('boot.startFailed'), () => retryClient()));
   };
   try {
     const { workspaceSettings } = await import('../frames/workspace/page.js');

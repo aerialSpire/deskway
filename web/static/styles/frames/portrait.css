@@ -1,4 +1,4 @@
-/* ---- Portrait: the workspace's title area over its lists and pages, a leaf's own bar, the desktop's strip ---- */
+/* ---- Portrait: the workspace's title area over its lists and pages, a leaf's own bar ---- */
 /* Under the app bar the title area names the list or the page, two steps smaller than a page's in landscape, with
    its search, filter and ⋯ at the end of its row; a leaf hides both and draws its own bar. */
 .workspace-heading { display: none; }
@@ -29,20 +29,6 @@
 .tool-menu-icon > svg { width: var(--s4); height: var(--s4); }
 .tool-menu > .dot { position: absolute; inset-block-start: calc(var(--s1) / 2); inset-inline-start: calc(var(--s4) + var(--s2)); width: 6px; height: 6px; }
 .tool-menu > svg:last-child { width: 8px; height: 8px; color: var(--quiet); }
-/* Where the workspace's bar cannot hold the desktop's actions (portrait, the layer): a dark strip above the picture, out
-   of the keyboard's way. The ways of touching as one set, the hands, the rest, the displays; it scrolls sideways when the
-   screen is narrower than all of them. */
-:is(.terminal-tool[data-layout="portrait"], .layer-desktop, .session[data-full]) .desktop-strip:not(:empty) {
-  position: relative; z-index: 2; order: -1; display: flex; align-items: center; gap: var(--s3); flex: none; min-height: var(--h-control);
-  padding: 0 calc(var(--s2) + var(--s1) / 2); overflow-x: auto; scrollbar-width: none; background: var(--dark-solid); color: var(--dark-ink);
-}
-/* Full screen is the picture alone, on the whole screen also where a browser has no element full screen: the strip lies
-   over its top, slides away after a while (ui/floating-bar.js) and comes back by the tab under the screen's edge. */
-.session[data-full] { position: fixed; inset: 0; z-index: 50; }
-/* A finger finds the tab in a band a control high below the screen's edge; it looks no larger. Touch only: a mouse
-   resting there would pull the strip out. */
-.terminal-tool[data-layout="portrait"] .view-card > .session, .layer-desktop > .session { display: flex; flex-direction: column; }
-.terminal-tool[data-layout="portrait"] .view-card > .session > .stage, .layer-desktop > .session > .stage { position: relative; flex: 1; min-height: 0; }
 /* Portrait screens are as wide as the home page's computers: about two to a row. */
 .terminal-tool[data-layout="portrait"] .screens { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--s3); }
 /* Narrow drive tables say a drive beside its mark in three lines: its name, its bar, then its space. */

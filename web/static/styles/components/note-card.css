@@ -13,6 +13,27 @@
 .note-card .spinner { border-color: var(--dark-key); border-top-color: var(--dark-ink); }
 .note-card > .text :is(.x-name, .x-detail) { display: block; white-space: normal; overflow-wrap: anywhere; }
 .note-card .x-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The action and dismiss buttons share the source line, leaving both preview lines free. */
+.note-card.clip-note:has(> .x-detail) {
+  --accent: color-mix(in srgb, var(--dark-accent) 38%, var(--dark-opaque));
+  --on-accent: var(--dark-ink);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--s1);
+  padding: var(--s1) var(--s2) var(--s2) var(--s3);
+  border: 1px solid var(--dark-key); border-radius: var(--r-card);
+  background: var(--clipboard-surface); box-shadow: var(--shadow-float);
+}
+.clip-note:has(> .x-detail) > .x-name { font-size: var(--fs-caption); color: var(--dark-quiet); }
+.clip-note > .x-detail {
+  grid-column: 1 / -1; grid-row: 2; padding-inline-end: var(--s1);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden; overflow-wrap: anywhere; white-space: normal;
+}
+.clip-note.bad > .x-detail { color: var(--warn-on-dark); }
+.clip-picture { display: flex; align-items: center; gap: var(--s2); }
+[data-touch] .clip-note:has(> .x-detail) {
+  --btn-h: var(--h-session-note);
+  --btn-pad: var(--s3);
+}
 .x-thumb { flex: none; width: var(--h-session-note); height: var(--h-session-note); object-fit: cover; border-radius: var(--r-small); }
 .note-card .x-pct { font-variant-numeric: tabular-nums; }
 .note-card .x-more { opacity: .8; }

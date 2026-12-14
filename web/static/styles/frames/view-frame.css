@@ -31,17 +31,7 @@
 .screens .card-body { padding-block: var(--s2) var(--s3); }
 .screens .card-open { font-size: var(--fs-small); }
 .screen-size { color: var(--quiet); font-size: var(--fs-caption); }
-.tool-middle { display: flex; align-items: center; min-width: 0; margin-inline-start: var(--s2); overflow: hidden; }
-.tool-actions { display: flex; align-items: center; gap: calc(var(--s1) / 2); flex: none; }
 .tool[data-on], .tool[aria-pressed="true"] { color: var(--accent); }
-.desktop-middle { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
-.desktop-ai { flex: none; }
-.display-tabs { display: flex; gap: calc(var(--s1) / 2); min-width: 0; }
-.display-tab {
-  flex: none; height: var(--h-compact); padding: 0 var(--s3); border: 1px solid transparent; border-radius: var(--r-capsule);
-  background: none; color: var(--quiet); font: inherit; font-size: var(--fs-caption);
-}
-.display-tab[aria-selected="true"] { border-color: var(--line); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-card); }
 /* The link's mark: one size in every state (ui/computer-status.js linkMark). */
 .link-mark { display: inline-grid; place-items: center; flex: none; width: var(--s3); height: var(--s3); }
 .link-mark .spinner { width: var(--s3); height: var(--s3); }

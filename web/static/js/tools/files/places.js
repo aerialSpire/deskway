@@ -5,6 +5,8 @@ import { displayName, safeText } from '../../models/file-listing.js';
 
 // "Data (D:)" on Windows, the mount point elsewhere; a drive without a label is called by its kind.
 function driveName({ path, volume }) {
+  // The Unix root has no path components, even when volume metadata is unavailable.
+  if (!path.length) return '/';
   const root = displayName(path[0]).replace(/\\$/, '');
   if (!/^[A-Z]:$/i.test(root)) return root;
   return `${safeText(volume?.name || '') || t(`files.volume.${volume?.kind ?? 'local'}`)} (${root})`;

@@ -36,7 +36,7 @@
 }
 .shell-view .terminal-summary-card { --shadow-shell-card-state: var(--shadow-shell-card), var(--shadow-float); }
 .shell-view .pane-label {
-  display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) calc((var(--pane-heading-height) - var(--h-compact)) / 2) var(--s1) var(--s2);
+  display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) calc((var(--pane-heading-height) - var(--h-inline-icon)) / 2) var(--s1) var(--s2);
   font-size: var(--fs-item); background: var(--terminal-screen);
 }
 .shell-view .pane {
@@ -143,12 +143,12 @@ html:has(.shell-view) { color-scheme: light; }
     .pane-label .terminal-actions > .pane-split-picker { display: none; }
   .pane-label > .terminal-actions { --pane-actions-overflow: 1; margin-inline-start: auto; }
 }
-.tab .btn.icon.inline {
+:is(.pane-label, .tab) .btn.icon.inline {
   width: var(--h-inline-icon); height: var(--h-inline-icon); min-width: 0; min-height: 0; padding: 0;
 }
-.tab .btn.icon.inline svg { width: var(--s3); height: var(--s3); }
+:is(.pane-label, .tab) .btn.icon.inline svg { width: var(--s3); height: var(--s3); }
 .tab > .tab-close { align-self: flex-start; margin-block-start: var(--tab-close-inset); margin-inline-start: var(--s1); }
-.tab-close svg > path {
+.tab-close svg > path, .pane-label [data-pane-action="close_pane"] svg > path {
   scale: .84; transform-origin: center; vector-effect: non-scaling-stroke;
 }
 .tab-title, .pane-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -187,8 +187,10 @@ html:has(.shell-view) { color-scheme: light; }
 }
 #pane-area::after, .view-frame::after {
   content: ""; position: absolute; inset: 0; border-radius: var(--r-card); pointer-events: none;
-  box-shadow: var(--shadow-tab-view); clip-path: inset(var(--r-card) 0 0);
+  box-shadow: var(--shadow-tab-view);
 }
+/* Only the terminal strip joins its selected tab to the top of the frame. */
+#pane-area::after { clip-path: inset(var(--r-card) 0 0); }
 /* While the sidebar moves, it paints over the view. Every tool keeps its right edge and its original width. */
 .terminal-workspace[data-sidebar-motion] > #group-sidebar { margin-inline-end: -100%; z-index: 1; }
 .terminal-workspace[data-sidebar-motion] > :is(#pane-area, .view-frame) {

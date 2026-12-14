@@ -11,6 +11,8 @@ import { tabDrag } from './tab-drag.js';
 import { terminalTabPreview } from './tab-preview.js';
 
 export function alignTabs(rail, sidebar, joined = true) {
+  // A hidden rail has no origin. Its zero rect would add the sidebar width on every pass.
+  if (!rail.getClientRects().length) return;
   // The computed margin is rounded when serialized, which shifts the tab during a sidebar drag.
   const current = parseFloat(rail.style.getPropertyValue('--sidebar-tab-offset')) || 0;
   const offset = sidebar.getBoundingClientRect().right - rail.getBoundingClientRect().left + current;
@@ -124,12 +126,16 @@ export function terminalTabs({ signal, root, displayTitle, tabDescription, numbe
   }
 
   const tabRail = $('tab-rail');
+  const add = $('add');
   let revealedTab, revealedWidth, revealedTabLeft, revealedTabWidth;
   let trailingTab;
   function overflow({ reveal = true } = {}) {
-    if (drag.current) return;
-    const over = tabStrip.scrollWidth > tabStrip.clientWidth;
-    $('tab-picker').hidden = !over;
+    if (drag.current || !tabStrip.getClientRects().length) return;
+    // A visible picker takes space from the tabs. Include its gap when deciding whether we still need it.
+    const picker = tabMenu.el;
+    const reserved = picker.hidden ? 0 : picker.getBoundingClientRect().right - add.getBoundingClientRect().right;
+    const over = tabStrip.scrollWidth > tabStrip.clientWidth + Math.round(reserved);
+    picker.hidden = !over;
     if (!over) tabMenu.close();
     const active = tabStrip.querySelector('[aria-selected="true"]');
     if (active !== revealedTab || tabStrip.clientWidth !== revealedWidth

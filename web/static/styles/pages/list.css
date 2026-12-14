@@ -18,7 +18,6 @@
 .thumb.offline .thumb-inner { background: transparent; color: var(--quiet); }
 .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .card { --thumb-pad: var(--s3); }
-.card-picture { position: absolute; inset: var(--thumb-pad) var(--thumb-pad) 0; z-index: 1; padding: 0; border: 0; border-radius: var(--r-control); background: none; }
 .thumb-line {
   position: absolute; inset-inline: var(--thumb-pad); inset-block-end: 0; display: flex; justify-content: center;
   padding: 1px var(--s2); border-radius: 0 0 var(--r-control) var(--r-control);

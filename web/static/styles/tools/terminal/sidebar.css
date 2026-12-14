@@ -73,7 +73,6 @@
   --sidebar-list-inset: calc(var(--s2) - 1px);
   --sidebar-item-inset: calc(var(--terminal-item-inset) - 1px);
   --sidebar-action-inset: var(--row-action-inset);
-  --group-fold: .22s cubic-bezier(.2, .7, .25, 1);
   --sidebar-focus: color-mix(in srgb, var(--accent) 90%, var(--ink));
   position: relative; display: flex; flex-direction: column; flex: none; min-width: 0;
   background: var(--frame);
@@ -105,7 +104,7 @@
   background: var(--terminal-row-hover); border-color: var(--line-strong);
 }
 #group-sidebar .group-sidebar-footer .icon-button-compact > svg { width: 18px; height: 18px; }
-#group-toggle .sidebar-arrow { transform-origin: 8px 6px; transition: transform var(--group-fold); }
+#group-toggle .sidebar-arrow { transform-origin: 8px 6px; transition: transform var(--motion-slide) cubic-bezier(.2, .7, .25, 1); }
 #group-toggle[aria-expanded="true"] .sidebar-arrow { transform: rotate(180deg); }
 #group-single-line[aria-pressed="true"] .chrome-icon path { d: path("M2.4 6h7.2"); }
 .group-sidebar-viewport { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; isolation: isolate; }
@@ -123,7 +122,7 @@
 #group-sidebar-scroll::-webkit-scrollbar { display: none; }
 #group-sidebar-list { display: flex; flex: 1 0 auto; flex-direction: column; padding: var(--s1) var(--sidebar-list-inset) var(--s2); }
 #group-sidebar-list > * { flex: none; }
-#group-sidebar:not(.sidebar-compact) #group-sidebar-list > section + section {
+#group-sidebar:not(.sidebar-compact) #group-sidebar-list .computer-members > section + section {
   margin-block-start: var(--list-heading);
 }
 #group-warning { margin: var(--s2) var(--s2) 0; }
@@ -152,11 +151,6 @@
 :where(:root:not([data-touch])) .group-sidebar-header:not([data-folded]):not(:hover, :focus-within) .group-sidebar-heading-actions {
   opacity: 0; pointer-events: none;
 }
-.group-sidebar-body { display: grid; grid-template-rows: 1fr; }
-#group-sidebar:not(.sidebar-compact) .group-sidebar-body {
-  transition: grid-template-rows var(--group-fold), opacity var(--group-fold);
-}
-.group-sidebar-body[inert] { grid-template-rows: 0fr; opacity: 0; }
 .group-sidebar-body > .group-sidebar-items {
   /* Keep the animation clip outside the card shadows without changing the section spacing. */
   min-height: 0; overflow: hidden; pointer-events: none;
@@ -166,10 +160,6 @@
 .group-sidebar-items { display: grid; align-content: start; gap: calc(var(--s1) * 3 / 2); }
 .sidebar-compact .group-sidebar-heading { display: none; }
 .sidebar-compact .group-sidebar-items { gap: calc(var(--s1) / 2); }
-@media (prefers-reduced-motion: reduce) {
-  #group-toggle .sidebar-arrow,
-    #group-sidebar:not(.sidebar-compact) .group-sidebar-body { transition: none; }
-}
 .group-sidebar-row { gap: 1px; }
 :is(.group-sidebar-row:has(> .group-sidebar-terminal), .group-sidebar-chip) {
   --row-fill: var(--shell-card-fill, var(--sidebar-row-ground, var(--frame)));
@@ -236,10 +226,10 @@
 #group-sidebar .group-sidebar-row[data-single-line] > .terminal-actions { inset-block-start: 50%; translate: 0 -50%; }
 .group-sidebar-row[data-single-line] .sidebar-app-icon { width: var(--h-inline-icon); height: var(--h-inline-icon); }
 .sidebar-compact #group-sidebar-list { padding-inline: 0; }
-.sidebar-compact #group-sidebar-list > section + section {
+.sidebar-compact #group-sidebar-list .computer-members > section + section {
   position: relative; margin-block-start: var(--s2); padding-block-start: calc(var(--s2) + 1px);
 }
-.sidebar-compact #group-sidebar-list > section + section::before {
+.sidebar-compact #group-sidebar-list .computer-members > section + section::before {
   content: ""; position: absolute; inset-block-start: 0; inset-inline: var(--sidebar-chip-margin); height: 1px; background: var(--line);
 }
 .sidebar-compact .group-sidebar-row { justify-content: center; min-height: var(--sidebar-chip-size); }

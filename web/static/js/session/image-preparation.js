@@ -1,4 +1,4 @@
-export const MAX_EDGE = 2000;
+const MAX_EDGE = 2000;
 const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
 
 export function imageSize(width, height, maxEdge = MAX_EDGE) {
@@ -7,7 +7,6 @@ export function imageSize(width, height, maxEdge = MAX_EDGE) {
 }
 
 export function resizeImage(file, type) { return resize(file, type, MAX_EDGE, false); }
-export function preparePng(file, maxEdge = Infinity) { return resize(file, 'image/png', maxEdge, true); }
 
 async function resize(file, type, maxEdge, convert) {
   if (!convert && (type === 'image/gif' || file.type === 'image/gif')) return file;
@@ -34,6 +33,6 @@ async function resize(file, type, maxEdge, convert) {
 }
 
 export async function asPng(file) {
-  const png = await preparePng(file);
+  const png = await resize(file, 'image/png', Infinity, true);
   return !png || png === file ? png : new File([png], file.name.replace(/\.[^.]+$/, '') + '.png', { type: png.type });
 }

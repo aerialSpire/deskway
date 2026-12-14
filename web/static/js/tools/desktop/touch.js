@@ -3,11 +3,11 @@
 // Tap mode: tap clicks where the finger is, hold clicks right, hold then move drags.
 // Both: two fingers scroll (with momentum) or pinch to zoom; a two-finger tap clicks right.
 //
-// Public surface: direct, modeBtn (touch screens only), down(e), move(e), up(e, cancelled),
+// Public surface: direct, modeBtn, down(e), move(e), up(e, cancelled),
 // reset(), stopInertia(), toggleMode(), syncMode().
 import { h, svg } from '../../core/dom.js';
 import { ICONS } from '../../ui/controls.js';
-import { store, buzz, HAS_TOUCH } from '../../core/env.js';
+import { store, buzz } from '../../core/env.js';
 import { Control } from '../../core/proto.js';
 import { nameTool, toolButton } from '../../ui/tool-button.js';
 
@@ -18,7 +18,7 @@ export class Touch {
     this.s = s;
     this.touches = new Map();
     this.direct = store.get('deskway.touch') === 'direct';
-    this.modeBtn = HAS_TOUCH ? toolButton({ icon: ICONS.trackpad, onclick: () => this.toggleMode() }) : null;
+    this.modeBtn = toolButton({ icon: ICONS.trackpad, onclick: () => this.toggleMode() });
   }
 
   toggleMode() {
@@ -28,7 +28,6 @@ export class Touch {
   }
 
   syncMode() {
-    if (!this.modeBtn) return;
     this.modeBtn.replaceChildren(svg(this.direct ? ICONS.touchDirect : ICONS.trackpad));
     nameTool(this.modeBtn, 'tb.modeLabel', this.direct ? 'tb.direct' : 'tb.trackpad');
     this.s.pointer.draw();

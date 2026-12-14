@@ -10,17 +10,19 @@ import { setAttr } from '../../ui/dom-update.js';
 import { pickerRow } from '../../ui/terminal/shell/settings-view.js';
 
 // On while `deskway.<key>` is '1' (or, for a setting on by default, anything but '0').
-function switchRow(key, defaultOn) {
+function switchRow(key, defaultOn, hint) {
   const isOn = () => (defaultOn ? store.get(`deskway.${key}`) !== '0' : store.get(`deskway.${key}`) === '1');
-  const label = h('span', { id: `setting-${key}-label`, class: 'tip-text' });
-  const button = h('button', { class: 'switch', type: 'button', role: 'switch', 'aria-labelledby': label.id, 'data-keyboard-focus': true,
+  const label = h('span', { id: `setting-${key}-label`, class: hint ? '' : 'tip-text' });
+  const sub = hint && h('span', { class: 'sub', id: label.id + '-hint' });
+  const button = h('button', { class: 'switch', type: 'button', role: 'switch', 'aria-labelledby': label.id, 'aria-describedby': sub?.id, 'data-keyboard-focus': true,
     onclick: () => {
       store.set(`deskway.${key}`, isOn() ? '0' : '1');
       render();
     } }, h('span'));
-  const el = h('label', { class: 'setting-row dense' }, label, button);
+  const el = h('label', { class: 'setting-row dense' }, sub ? h('span', {}, label, sub) : label, button);
   function render() {
     label.textContent = t(`devices.${key}`);
+    if (sub) sub.textContent = t(hint);
     setAttr(button, 'aria-checked', isOn());
   }
   return { el, render };
@@ -33,7 +35,7 @@ export function settingsRows({ relanguage }) {
     setPicture(chosen);
     render();
   });
-  const switches = [switchRow('sound', true), switchRow('autofull', false), !singleWindowApp() && switchRow('windows', false)].filter(Boolean);
+  const switches = [switchRow('sound', true), switchRow('autofull', false), !singleWindowApp() && switchRow('windows', false, 'devices.windowsHint')].filter(Boolean);
   function render() {
     language.label();
     language.choose(LANGS.map((code) => [code, t(`lang.${code}`)]), currentLang());
