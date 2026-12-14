@@ -103,7 +103,6 @@ export class FilesView {
     this.empty = emptyState('');
     this.empty.setAttribute('role', 'status');
     this.list = h('div', { class: 'files-list' }, this.rows, this.tail, this.empty);
-    this.loading = waitSlot(this.list);
     const zoom = fileButton('100%', null);
     zoom.classList.add('files-zoom');
     let scale = 100;
@@ -150,6 +149,7 @@ export class FilesView {
     this.relabel();
     this.bindDrop();
     this.drawPath();
+    this.loading = waitSlot(this.list);
     this.loading.start();
     this.update();
   }
@@ -636,11 +636,10 @@ export class FilesView {
 
   finishListing(after) {
     this.footer.hidden = !this.listed || !!this.query;
-    this.loading.end(() => {
-      if (this.returnToList && document.activeElement === document.body) this.list.focus({ preventScroll: true });
-      this.returnToList = false;
-      after?.();
-    });
+    this.loading.end();
+    if (this.returnToList && document.activeElement === document.body) this.list.focus({ preventScroll: true });
+    this.returnToList = false;
+    after?.();
   }
 
   listingError(error) {

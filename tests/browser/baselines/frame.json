@@ -13,7 +13,7 @@
       32
     ],
     ".tool-switch": [
-      113,
+      144,
       7,
       132,
       38
@@ -70,7 +70,7 @@
       32
     ],
     ".tool-switch": [
-      113,
+      144,
       1,
       132,
       38
@@ -129,9 +129,9 @@
     ".tool-switch": null,
     ".app-bar-capsule": [
       113,
-      10,
-      52,
-      32
+      7,
+      68,
+      38
     ],
     ".app-bar-language": [
       242,
@@ -186,9 +186,9 @@
     ".tool-switch": null,
     ".app-bar-capsule": [
       38,
-      4,
-      40,
-      32
+      1,
+      52,
+      38
     ],
     ".app-bar-language": [
       104,

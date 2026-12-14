@@ -1,7 +1,7 @@
 // The app's one bar, made once and kept for the whole visit: every page and the workspace stand below it, and none
 // draws a bar of its own (docs/design.md, The frame).
 //
-// Start: the mark with the word (one unit, home from anywhere) and the resource tools: buttons in landscape, one capsule
+// Start: the mark with the word (one unit, home from anywhere) and the resource tools: buttons in landscape, one compact
 // menu in portrait. Middle, in landscape only: what the business in view places there (the terminals' tabs), which shrinks and scrolls, never pushing the rest. End, in every layout alike: the
 // language, the appearance and the settings, then the account menu, which always holds all of them as well as Scan to
 // open and the layout switch, so nothing moves into it or out of it as space runs out: CSS width tiers keep the direct
@@ -16,7 +16,7 @@ import { captionLine } from '../../ui/window-title.js';
 import { initialSidebarWidth } from '../workspace/saved.js';
 import { toolMenu } from '../workspace/tool-menu.js';
 import { TOOLS } from '../../models/place.js';
-import { toolIcon, toolName } from '../workspace/tools.js';
+import { toolArtwork, toolIcon, toolName } from '../workspace/tools.js';
 import { appearanceItems, barChoice, languageItems, accountMenu } from './account-menu.js';
 import { ownComputer, ownDesktop } from './windows.js';
 import { state } from './state.js';
@@ -54,8 +54,7 @@ export function appBar(actions) {
     appMark(), word);
   const alert = h('span', { class: 'dot warn', 'aria-hidden': 'true', hidden: true });
   const buttons = new Map(TOOLS.map((tool) => [tool, h('button', { type: 'button', 'data-tool': tool,
-    onclick: () => actions.select(tool) }, toolIcon(tool), h('img', { alt: '', draggable: false,
-      src: new URL('../../ui/terminal/shell/terminal-icons/nav-' + tool + '.svg', import.meta.url).href }), tool === 'terminal' && alert)]));
+    onclick: () => actions.select(tool) }, toolIcon(tool), toolArtwork(tool), tool === 'terminal' && alert)]));
   const tools = h('div', { class: 'tool-switch', role: 'group' }, ...buttons.values());
   const capsule = toolMenu({ key: 'app-bar-tools', select: (tool) => actions.select(tool) });
   const slot = h('div', { class: 'app-bar-slot' });

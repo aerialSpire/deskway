@@ -7,6 +7,7 @@
   flex: 1; overflow: auto; padding: 0 var(--page-gutter) calc(var(--h-control) + 2 * var(--s4));
   overscroll-behavior: contain;
 }
+.terminal-portrait-scroll > [data-state="loading"] { min-height: 100%; }
 /* The computer owns the outer gap. Only an expanded list separates sibling groups. */
 .terminal-portrait-computer > .computer-row {
   margin: 0; min-height: var(--h-control); font-size: var(--fs-body); font-weight: var(--w-text);

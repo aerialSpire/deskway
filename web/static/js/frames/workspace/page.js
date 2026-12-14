@@ -47,7 +47,7 @@ import { terminalSettings } from '../../tools/terminal/settings.js';
 import { terminalInput } from '../../tools/terminal/input.js';
 import { portraitPages } from '../../tools/terminal/portrait/page.js';
 import { headingAction, titleArea } from '../../ui/page-bar.js';
-import { failedCard } from '../../ui/waiting.js';
+import { failedCard, waitingCard } from '../../ui/waiting.js';
 import { toast } from '../../ui/toast.js';
 import { ownComputer, ownDesktop } from '../app/windows.js';
 import { singleView, viewFrame } from './view-frame.js';
@@ -240,7 +240,8 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const landscapeSlot = h('span', { class: 'connection-slot' }, connection.button);
   barParts.append(landscapeSlot);
   const emptyAccess = new WorkspaceAccessCard({ id: 'terminal-tool', unlock: (password) => source.link(selection()).unlock(password) });
-  $('pane-area').append(emptyAccess.el);
+  const inventoryWait = waitingCard(undefined, { over: true });
+  $('pane-area').append(emptyAccess.el, inventoryWait);
   const choice = choiceDialog(root, { id: 'terminal-computer-dialog', cancelLabel: t('common.cancel'), signal });
   const targets = (request) => terminalTargets({ ...request, scope: selection(), computers: filter.shown() });
   const canOpen = () => targets().length > 0;
@@ -580,11 +581,12 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     for (const [name, area] of Object.entries(areas)) area.hidden = !isPortrait() || name !== tool;
     $('pane-area').hidden = isPortrait() && tool !== 'terminal';
     if (isPortrait()) tools[tool]?.show(computer, placeAt(place, tool, computer), move);
-    if (isPortrait() && before && before.tool !== tool) arrived(areas[tool]);
     refresh();
+    if (!isPortrait() && before && before.tool !== tool) arrived($('group-sidebar-scroll'), { stationary: true });
   }
 
   function refresh() {
+    inventoryWait.hidden = source.loaded || isPortrait();
     if (source.loaded) go({ type: 'computers', ids: source.computers.map(({ id }) => id) });
     workspace.refresh();
     // A locked computer asks for its password over its files, as over its terminals.

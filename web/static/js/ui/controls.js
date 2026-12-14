@@ -105,7 +105,7 @@ export const ICONS = {
 
 export const computerIcon = (computer) => computer ? ICONS[computer.os] ?? ICONS.screen : ICONS.sidebarMode;
 
-export const spinner = () => h('span', { class: 'spinner', 'aria-hidden': 'true' });
+export const spinner = () => h('span', { class: 'spinner', 'aria-hidden': 'true' }, h('i'));
 
 // What a place shows when it has nothing to show, or could not get it (docs/design.md, Feedback): its title, a line,
 // and at most two ways on. `over`: it covers the place's content (a tool's computer that cannot be shown).

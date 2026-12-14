@@ -8,7 +8,7 @@ import { state, navigate, render } from '../frames/app/state.js';
 import { pageHead, aiSupported } from './common.js';
 import { inlineApproval, isAIRequest } from './approvals.js';
 import { openAiRemote } from './ai-remote.js';
-import { waitingCard } from '../ui/waiting.js';
+import { inlineWait, waitingCard } from '../ui/waiting.js';
 
 // Where the program goes on the AI's computer: its user folder, no administrator rights.
 const PATH = { windows: '%LOCALAPPDATA%\\Deskway\\bin\\deskway.exe', unix: '~/.deskway/bin/deskway' };
@@ -117,7 +117,7 @@ function stepApprove(pending) {
   if (asked) return asked;
   if (page.until > now()) {
     return h('div', {},
-      h('div', { class: 'ai-wait', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('span', { class: 'ai-left' }, t('aiclient.waiting', { time: left() }))),
+      h('div', { class: 'ai-wait' }, inlineWait(t('aiclient.waiting', { time: left() }))),
       h('p', { class: 'hint' }, t('aiclient.waitNote')));
   }
   if (page.windowFailed) return null;
@@ -206,7 +206,7 @@ export function renderAiClient() {
   if (local && page.until > now()) {
     timer = setInterval(() => {
       if (page.until <= now()) { render(); return; }
-      const el = $app.querySelector('.ai-left');
+      const el = $app.querySelector('.ai-wait .wait-label');
       if (el) el.textContent = t('aiclient.waiting', { time: left() });
     }, 1000);
   }

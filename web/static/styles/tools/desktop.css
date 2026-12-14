@@ -196,8 +196,8 @@
   .toolbar-tab::after { content: ""; position: absolute; inset: 0 -10px auto; height: var(--h-control); }
 }
 /* The picture's wait (ui/waiting.js) lies over the dark stage, letting presses through to it. */
-.desktop-surface > .empty[data-over] { z-index: 2; pointer-events: none; }
-.desktop-surface > .empty[data-over] p { color: var(--dark-quiet); }
+.desktop-surface > [data-over] { z-index: 2; pointer-events: none; }
+.desktop-surface > [data-over] p { color: var(--dark-quiet); }
 .desktop-window { position: fixed; inset: var(--app-bar-height, calc(var(--h-row) + var(--s2))) 0 0; }
 [data-window="caption"] .desktop-window { position: absolute; inset: 0; }
 .desktop-window .view-single { padding: 0; }

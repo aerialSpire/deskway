@@ -1,4 +1,4 @@
-import { PENDING } from '../../ui/waiting.js';
+import { inlineWait, loadingText, PENDING } from '../../ui/waiting.js';
 import { contextActions } from '../../ui/hold-menu.js';
 // The files tool: what the computers hold, their places (all of them or the one chosen), or a folder of one.
 import { h, svg } from '../../core/dom.js';
@@ -109,7 +109,7 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
     const space = volume.free === undefined ? missing : t('files.freeOf', { free: fmtSize(volume.free), total: fmtSize(volume.total ?? 0) });
     const name = drive
       ? entryOpen(placeName(drive), () => openPlace(computer, drive.path))
-      : h('span', { class: 'drive-placeholder' }, t(coming ? 'common.loading' : 'vitals.unavailable'));
+      : h('span', { class: 'drive-placeholder' }, coming ? inlineWait(loadingText()) : t('vitals.unavailable'));
     const usage = percent === undefined ? ' unavailable' : usageLevel(percent);
     const label = h('div', { class: 'files-label' }, svg(ICONS.drive), name);
     const gauge = h('div', { class: `gauge${usage} drive-used` },

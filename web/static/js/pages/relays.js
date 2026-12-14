@@ -8,7 +8,7 @@ import { state, setView } from '../frames/app/state.js';
 import { dialog, gotIt, nameDialog } from '../ui/page-dialogs.js';
 import { pageHead } from './common.js';
 import { dropdown, menuSeparator } from '../ui/menu.js';
-import { busy, failedCard, showWhenSettled, waitingCard } from '../ui/waiting.js';
+import { busy, failedCard, waitingCard } from '../ui/waiting.js';
 import { toast } from '../ui/toast.js';
 
 let seq = 0;
@@ -35,9 +35,9 @@ export async function renderRelays() {
     if (!res.ok) throw new Error(String(res.status));
     const list = await res.json();
     if (!current()) return;
-    showWhenSettled($app, () => page(list.length ? h('div', { class: 'list' }, list.map(row)) : emptyState(t('relays.empty'))));
+    page(list.length ? h('div', { class: 'list' }, list.map(row)) : emptyState(t('relays.empty')));
   } catch (e) {
-    if (current() && !signedOut(e)) showWhenSettled($app, () => page(failedCard(t('relays.loadFailed'), renderRelays)));
+    if (current() && !signedOut(e)) page(failedCard(t('relays.loadFailed'), renderRelays));
   }
 }
 

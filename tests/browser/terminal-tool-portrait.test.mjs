@@ -90,6 +90,9 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   // The three tools are behind one button. Terminal says when a program waits to be handled.
   await activate(page, '.app-bar-capsule .tool-menu');
   await page.until("document.querySelectorAll('.tool-menu-list:popover-open .menu-item').length === 3", 'the three tools');
+  assert.deepEqual(await page.eval(`[...document.querySelectorAll('.tool-menu-list:popover-open .menu-item-icon img')]
+    .map(img => [img.src.split('/').pop(), img.offsetWidth])`),
+    [['nav-terminal.svg', 24], ['nav-desktop.svg', 24], ['nav-files.svg', 24]]);
   assert.equal(await page.eval("!!document.querySelector('.menu:not([hidden]) .menu-item:first-child .dot.warn')"), true);
   await activate(page, '.app-bar-capsule .tool-menu');
   await openRow('Build');

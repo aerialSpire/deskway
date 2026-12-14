@@ -40,7 +40,7 @@
 .ai-prompt-bar { --btn-text: var(--accent); }
 .ai-prompt .error { padding: 0 var(--s3) var(--s2); }
 .ai-note { margin-top: var(--s3); font-size: var(--fs-small); }
-.ai-wait { margin-top: var(--s3); display: flex; align-items: center; gap: var(--s2); color: var(--quiet); font-size: var(--fs-small); }
+.ai-wait { margin-top: var(--s3); color: var(--quiet); font-size: var(--fs-small); }
 .ai-step .ai-wait + .hint { margin-top: var(--s1); font-size: var(--fs-caption); }
 .ai-request { margin-top: var(--s3); }
 /* The request's lines under its title: small, like the other help text of this page, and apart from the field. */

@@ -204,6 +204,29 @@ test('the app bar is made once and stays the same element on every page and tool
   await same('account');
 });
 
+test('home waits on the page ground at the center of the available area', async t => {
+  const { page, loadControllerWindows } = await launch(t);
+  for (const [width, height, portrait] of [[1280, 800, false], [390, 844, true]]) {
+    await page.metrics(width, height, portrait, 1);
+    await loadControllerWindows({ portrait });
+    await settle(page);
+    const result = await page.eval(`(async () => {
+      const { state } = await import('/js/frames/app/state.js');
+      const { renderList } = await import('/js/pages/list.js');
+      state.devicesLoaded = false;
+      state.devices = [];
+      renderList();
+      const wait = document.querySelector('[data-page=list] > [data-state=loading]');
+      const dots = wait.querySelector('.spinner');
+      const middle = (dots.getBoundingClientRect().top + wait.querySelector('p').getBoundingClientRect().bottom) / 2;
+      const room = (document.querySelector('.app-bar').getBoundingClientRect().bottom + innerHeight) / 2;
+      const style = getComputedStyle(wait);
+      return [Math.abs(middle - room) <= 1, style.boxShadow, style.borderTopWidth, dots.offsetWidth, document.documentElement.scrollHeight];
+    })()`);
+    assert.deepEqual(result, [true, 'none', '0px', 32, height]);
+  }
+});
+
 test('a refresh moves nothing on the home page or in the workspace', { timeout: 90000 }, async (t) => {
   const { page, loadControllerWindows, loadTerminalTool } = await launch(t);
   const places = (selector) => page.eval(`JSON.stringify([...document.querySelectorAll(${lit(selector)})]

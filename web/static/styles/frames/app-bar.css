@@ -46,7 +46,7 @@
   /* Different SVG view boxes share one stroke beside the browser's window controls. */
   [data-standalone] & > :is(path, circle) { vector-effect: non-scaling-stroke; stroke-width: 1.2; }
 }
-/* Landscape shows the resource tools as buttons and keeps the middle for the business; portrait has one capsule menu and
+/* Landscape shows the resource tools as buttons and keeps the middle for the business; portrait has one compact menu and
    no middle. */
 .app-bar-capsule { display: none; }
 [data-layout="portrait"] .app-bar :is(.tool-switch, .app-bar-slot) { display: none; }
@@ -56,7 +56,7 @@
 .app-bar:not([data-signed-in]) .dropdown:has(> .app-bar-language) { display: none; }
 /* Container width excludes the native controls and padding. Give up the word,
    then fold the switch before removing direct actions. The compact row needs
-   22 + 4 + 40 for the mark and capsule, two gaps and four 32px actions. */
+   22 + 4 + 40 for the mark and compact menu, two gaps and four 32px actions. */
 @container app-bar (max-width: 440px) {
   [data-layout="landscape"] .app-bar-start { width: auto; max-width: none; }
   [data-layout="landscape"] .app-bar-word { display: none; }
@@ -66,14 +66,17 @@
   .app-bar[data-signed-in] .app-bar-capsule { display: block; }
   .app-bar-slot { display: none; }
 }
-@container app-bar (max-width: 330px) {
+@container app-bar (max-width: 333px) {
   .app-bar-word { display: none; }
 }
-@container app-bar (max-width: 249px) {
+@container app-bar (max-width: 263px) {
   .app-bar-start { gap: var(--s1); }
   .app-bar-drag { flex-basis: 0; }
   .app-bar .tool-menu { --btn-pad: var(--s1); }
-  .app-bar .tool-menu > .dot { inset-inline-start: var(--s4); }
+}
+@container app-bar (max-width: 225px) {
+  .app-bar .tool-menu { --tool-size: var(--h-inline-icon); gap: var(--s1); }
+  .app-bar .tool-menu > svg:last-child { width: var(--s2); height: var(--s2); }
 }
 @container app-bar (max-width: 213px) {
   .app-bar-settings { display: none; }

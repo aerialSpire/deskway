@@ -83,7 +83,21 @@
   position: relative; z-index: 1; display: grid; place-items: center; width: 44px; padding: 0;
   background: none; border: 0; border-radius: var(--r-box); cursor: pointer; color: var(--quiet);
 }
+.tool-switch > button > :is(svg, img) { grid-area: 1 / 1; pointer-events: none; }
 .tool-switch > button > svg { width: 22px; height: 22px; }
 .tool-switch > button > img { width: 25px; height: 25px; filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--accent) 32%, transparent)); }
-.tool-switch > button[aria-pressed="true"] svg, .tool-switch > button:not([aria-pressed="true"]) img { display: none; }
+.tool-switch > button[aria-pressed="true"] svg, .tool-switch > button:not([aria-pressed="true"]) img { opacity: 0; scale: .9; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-layout="landscape"] .tool-switch > button > :is(svg, img) {
+    transition: opacity var(--motion-enter) ease-out, scale var(--motion-switch) cubic-bezier(.2, .7, .25, 1);
+  }
+  [data-layout="landscape"] .app-bar:not([data-rail]) .tool-switch::before,
+  [data-layout="landscape"] .app-bar:not([data-rail]) .tool-switch::after {
+    transition: width var(--motion-switch) cubic-bezier(.2, .7, .25, 1);
+  }
+  [data-layout="landscape"] .app-bar[data-rail] .tool-switch::before,
+  [data-layout="landscape"] .app-bar[data-rail] .tool-switch::after {
+    transition: height var(--motion-switch) cubic-bezier(.2, .7, .25, 1);
+  }
+}
 :where(:root:not([data-touch])) .tool-switch > button:hover { color: var(--ink); }

@@ -252,6 +252,33 @@ test('restoring an obsolete terminal overview keeps the other panes usable', asy
   assert.deepEqual(page.errors, []);
 });
 
+test('landscape module switches animate the wells and the tree in both sidebar modes', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 850, false, 1);
+  await loadTerminalTool('en', { portrait: false });
+  const motion = value => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
+  const switchTo = tool => page.eval(`(async () => {
+    const { openWorkspace } = await import('/js/frames/workspace/open.js');
+    const buttons = document.querySelector('.tool-switch');
+    const tree = document.querySelector('#group-sidebar-scroll');
+    buttons.getBoundingClientRect();
+    await openWorkspace({ type: 'tool', tool: '${tool}' });
+    const changes = buttons.getAnimations({ subtree: true }).map(a => a.transitionProperty);
+    return [tree.getAnimations().filter(a => a.id === 'switch').length,
+      changes.includes('width'), changes.includes('height'), changes.includes('opacity')];
+  })()`);
+  await motion('no-preference');
+  await settle(page);
+  assert.deepEqual(await switchTo('desktop'), [1, true, false, true]);
+  await page.eval("document.querySelector('#group-toggle').click()");
+  await page.until("document.querySelector('#group-sidebar.sidebar-compact') && !document.querySelector('[data-sidebar-motion]')", 'folded');
+  await settle(page);
+  assert.deepEqual(await switchTo('files'), [1, false, true, true]);
+  await motion('reduce');
+  await settle(page);
+  assert.deepEqual(await switchTo('terminal'), [0, false, false, false]);
+});
+
 test('caption tabs and module buttons accept a pointer after focusing the terminal', async t => {
   const { page, loadControllerWindows } = await launch(t);
   await emulateTitleBar(page, { overlay: true });

@@ -17,7 +17,7 @@
   width: 100%; min-height: var(--h-row); padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-small);
   background: transparent; color: inherit; text-align: start; line-height: var(--lh-tight); overflow-wrap: anywhere;
 }
-.menu[data-icons] .menu-item { grid-template-columns: var(--s4) minmax(0, 1fr) auto auto; }
+.menu[data-icons] .menu-item { grid-template-columns: var(--menu-icon-size, var(--s4)) minmax(0, 1fr) auto auto; }
 /* Repeated choices keep the box in front of the mark even when unchecked. */
 .menu[data-icons] .menu-item[data-filter-choice] { grid-template-columns: var(--s4) var(--s4) minmax(0, 1fr); column-gap: var(--s2); }
 .menu-item[data-filter-choice]::before, .menu-item[data-filter-choice] > svg { grid-area: 1 / 1; }
@@ -26,8 +26,8 @@
   border: 1px solid var(--line-strong); box-sizing: border-box;
 }
 .menu-item[data-filter-choice][aria-checked="true"]::before { border-color: var(--accent); }
-.menu-item-icon { display: grid; place-items: center; width: var(--s4); height: var(--s4); color: var(--quiet); }
-.menu-item-icon > :is(svg, img) { width: var(--s4); height: var(--s4); }
+.menu-item-icon { display: grid; place-items: center; width: var(--menu-icon-size, var(--s4)); height: var(--menu-icon-size, var(--s4)); color: var(--quiet); }
+.menu-item-icon > :is(svg, img) { width: 100%; height: 100%; }
 .menu-item-label { min-width: 0; }
 .menu-choice { position: relative; display: flex; align-items: center; padding-inline-end: var(--s3); border-radius: var(--r-small); }
 /* The checkbox owns blank space. Interactive connection details stay above its hit area. */

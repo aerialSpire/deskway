@@ -10,7 +10,6 @@
 .note-card.bad { background: var(--dark-warn); }
 .note-card.warn { color: var(--warn-on-dark); }
 .note-card > .text { flex: 1; min-width: 0; }
-.note-card .spinner { border-color: var(--dark-key); border-top-color: var(--dark-ink); }
 .note-card > .text :is(.x-name, .x-detail) { display: block; white-space: normal; overflow-wrap: anywhere; }
 .note-card .x-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The action and dismiss buttons share the source line, leaving both preview lines free. */
