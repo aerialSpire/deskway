@@ -7,8 +7,7 @@ export function iconButton(icon, { size = 'page', class: extra = '', ...attrs } 
     typeof icon === 'string' ? svg(icon) : icon);
 }
 
-// The app's tile beside its name (the app bar's logo): host/src/icon.rs's tile as a vector, drawn for small sizes.
-const mark = new URL('../../icons/mark-controller.svg', import.meta.url);
+const mark = new URL('../../icons/icon-192.png', import.meta.url);
 export const appMark = (attrs) => h('img', { src: mark, alt: '', draggable: 'false', ...attrs });
 
 export const copyableCode = (text) => h('code', { class: 'copyable-code' }, text);
