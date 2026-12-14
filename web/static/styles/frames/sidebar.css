@@ -24,6 +24,25 @@
 #group-sidebar:not(.sidebar-compact) .side-row[data-computer] .side-press { padding-inline-end: calc(var(--s1) / 2); }
 .side-row[data-computer] + .computer-body > .computer-members > :first-child { margin-block-start: var(--list-heading); }
 
+/* Keep one guide per expanded computer, outside its children's hit areas. */
+#group-sidebar:not(.sidebar-compact) .computer-members {
+  --tree-axis: calc(var(--s2) + var(--s4) / 2 + 1px);
+  --tree-gap: clamp(0px, 10cqi - var(--s4), var(--s2));
+}
+.terminal-portrait-computer .computer-members {
+  --tree-axis: calc(var(--s4) / 2);
+  --tree-gap: var(--s2);
+}
+:where(#group-sidebar:not(.sidebar-compact), .terminal-portrait-computer) .computer-members:has(> section, > .side-row[data-item]) {
+  position: relative;
+  padding-inline-start: calc(var(--tree-axis) + var(--tree-gap));
+}
+:where(#group-sidebar:not(.sidebar-compact), .terminal-portrait-computer) .computer-members:has(> section, > .side-row[data-item])::before {
+  content: ""; position: absolute; pointer-events: none;
+  inset-inline-start: var(--tree-axis); inset-block: var(--s1);
+  border-inline-start: 1px solid color-mix(in srgb, var(--quiet) 24%, transparent);
+}
+
 /* Files dragged over a place that takes them. */
 .side-row[data-drop-over] { border-color: var(--accent-line); background: var(--accent-soft); }
 /* The whole row takes the press, and shows the focus. */
@@ -32,7 +51,7 @@
   border: 0; border-radius: var(--r-card); background: none; color: var(--ink); font: inherit; text-align: start;
 }
 .side-press::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-card); }
-.side-row[data-item] .side-press { padding-inline-start: calc(var(--s5) + var(--s1)); color: var(--quiet); }
+.side-row[data-item] .side-press { color: var(--quiet); }
 .side-row:has([aria-current="true"]) { border-color: var(--shell-card-stroke); background: var(--shell-item-surface); box-shadow: var(--shadow-card); }
 .side-row[data-item]:has([aria-current="true"]) .side-press { color: var(--ink); }
 .side-icon { display: grid; place-items: center; flex: none; width: var(--s4); height: var(--s4); }
