@@ -71,8 +71,10 @@
 .panel.connection-details { padding: var(--s1) var(--s3) var(--s3); }
 .connection-details-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .connection-details-head h2 { margin: 0; font-size: var(--fs-body); font-weight: 400; }
-@media (pointer: coarse) {
-  .connection-details-head .btn { width: var(--h-control); min-height: var(--h-control); }
+.connection-details-head .btn > svg { width: var(--s5); height: var(--s5); }
+@media (pointer: fine) {
+  .connection-details-head { --btn-h: var(--h-compact); }
+  .connection-details-head .btn > svg { width: 18px; height: 18px; }
 }
 .connection-readings { width: 100%; border-collapse: collapse; font-size: var(--fs-small); }
 .connection-readings :is(th, td) { padding: var(--s2) 0 var(--s2) var(--s2); text-align: right; font-weight: 400; }

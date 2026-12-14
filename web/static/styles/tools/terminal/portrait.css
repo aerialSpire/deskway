@@ -7,31 +7,40 @@
   flex: 1; overflow: auto; padding: 0 var(--page-gutter) calc(var(--h-control) + 2 * var(--s4));
   overscroll-behavior: contain;
 }
-/* The group row already leaves half its spare height above and below its label. */
-.terminal-portrait-computer .computer-members > section + section { margin-block-start: var(--list-group); }
-.terminal-portrait-group {
-  display: flex; align-items: center; gap: var(--s2); min-height: var(--h-control); padding-inline: var(--s1) 1px;
+/* The computer owns the outer gap. Only an expanded list separates sibling groups. */
+.terminal-portrait-computer > .computer-row {
+  margin: 0; min-height: var(--h-control); font-size: var(--fs-body); font-weight: var(--w-text);
 }
-.terminal-portrait-group[hidden] { display: none; }
-.terminal-portrait-group { color: var(--quiet); font-size: var(--fs-small); gap: 0; }
-.terminal-portrait-group > bdi { flex: 1; }
-.terminal-portrait-disclosure > svg { width: 20px; height: 20px; stroke-width: .75; }
+.terminal-portrait-computer .side-state { font-weight: 400; }
+.terminal-portrait-computer .side-state .lat { min-width: var(--h-control); min-height: var(--h-control); justify-content: end; }
+.terminal-portrait-computer .computer-members > section:has(> .fold-body:not([inert], [hidden])) + section {
+  margin-block-start: var(--s1);
+}
+.terminal-portrait-group {
+  display: flex; align-items: center; min-height: var(--h-control); cursor: pointer; color: var(--quiet); font-size: var(--fs-item);
+}
+.terminal-portrait-group > bdi { flex: 1; min-width: 0; }
+.terminal-portrait-disclosure > svg { width: var(--s5); height: var(--s5); stroke-width: .75; }
 .terminal-portrait-disclosure[aria-expanded="false"] > svg { transform: rotate(-90deg); }
-.terminal-portrait-row { display: flex; align-items: center; min-height: calc(var(--h-control) + var(--s3)); }
-.terminal-portrait-row > .list-row { flex: 1; min-width: 0; }
-.terminal-portrait-row > .list-row .list-end { display: none; }
-.terminal-portrait-row > .tag { flex: none; }
-.terminal-portrait-row .list-sub { overflow-wrap: anywhere; font-size: var(--fs-item-detail); }
-.terminal-portrait-row .list-sub[hidden] { display: none; }
+.terminal-portrait-row {
+  display: flex; align-items: center; min-height: calc(var(--h-control) + var(--s3)); overflow: clip; border-radius: var(--r-card);
+}
+.terminal-portrait-row:has([aria-current="true"]) { background: var(--shell-item-surface); }
 .terminal-portrait-row[data-away] { opacity: .6; }
-.terminal-portrait-row-title { font-size: var(--fs-item); display: flex; gap: var(--s1); min-width: 0; align-items: baseline; }
-.terminal-portrait-row-title > bdi { flex: 0 1 auto; }
-.terminal-portrait-row-title > small { flex: 1 5 auto; color: var(--quiet); font-size: var(--fs-item-detail); }
-.terminal-portrait-row .list-icon { width: 28px; height: 28px; background: none; }
+.terminal-portrait-row > .list-row {
+  flex: 1; min-width: 0; align-self: stretch; padding-inline: var(--s2); line-height: var(--lh-tight);
+}
+.terminal-portrait-row .list-name { font-size: var(--fs-item); gap: var(--s1); }
+.terminal-portrait-row :is(.list-sub, .terminal-row-number) { font-size: var(--fs-item-detail); color: var(--quiet); }
+.terminal-portrait-row .list-sub { overflow-wrap: anywhere; }
+.terminal-portrait-row .terminal-row-time { margin-inline-start: auto; white-space: nowrap; }
+.terminal-portrait-row :is(.list-icon, .sidebar-app-icon) { width: var(--h-mini); height: var(--h-mini); background: none; }
+.terminal-portrait-menu .menu-label { overflow-wrap: anywhere; }
 .terminal-portrait-new { width: 100%; --btn-text: var(--accent); }
 .terminal-portrait-computer .computer-members > .workspace-access { position: relative; inset: auto; padding: var(--s2); overflow: visible; background: none; }
 .terminal-portrait-computer .computer-members > .workspace-access[hidden] { display: none; }
-.terminal-portrait-computer .workspace-access-body { max-height: none; overflow: visible; }
+.terminal-portrait-computer .workspace-access-body { max-height: none; overflow: visible; padding: var(--s3); box-shadow: none; }
+.terminal-portrait-computer .workspace-access-body > :is(svg, h2) { display: none; }
 .terminal-portrait-title {
   position: absolute; z-index: 9; inset: env(safe-area-inset-top) env(safe-area-inset-right) auto env(safe-area-inset-left); background: var(--frame);
 }
@@ -65,6 +74,10 @@
   background: linear-gradient(color-mix(in srgb, var(--shell-tab-capsule) 88%, var(--ink)), color-mix(in srgb, var(--shell-tab-capsule) 86%, var(--shell-black)));
 }
 .terminal-portrait-switch-footer { position: sticky; bottom: 0; z-index: 1; display: flow-root; background: var(--surface); }
+/* The installed caption shares its narrow strip with the system buttons. */
+[data-window="caption"] .terminal-portrait-title { gap: 0; }
+[data-window="caption"] .terminal-portrait-title > .title-back { margin-inline-end: 0; }
+[data-window="caption"] .terminal-portrait-switch { --btn-pad: 0; }
 [data-window="caption"] .terminal-portrait-identity {
   flex: 0 1 auto; font-size: var(--fs-small); line-height: var(--lh-title);
 }

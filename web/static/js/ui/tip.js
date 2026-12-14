@@ -84,7 +84,7 @@ export function installClipTips(scope = '*') {
   const tip = textTip('tooltip', 'clip-tip');
   const viewport = window.visualViewport;
   let anchor = null, pinned = false, hovered = null;
-  let stop;
+  let stop, pending;
   function lost() {
     const key = anchor?.dataset.tipKey;
     const next = key && document.querySelector(`[data-tip-key="${CSS.escape(key)}"]`);
@@ -121,6 +121,7 @@ export function installClipTips(scope = '*') {
     position();
   }
   function close() {
+    clearTimeout(pending);
     stop?.();
     stop = undefined;
     anchor?.removeAttribute('aria-describedby');
@@ -134,11 +135,19 @@ export function installClipTips(scope = '*') {
     if (event.pointerType !== 'mouse') return;
     const text = textAt(event.target);
     if (hovered !== text) {
+      clearTimeout(pending);
       // A static clipped text under the mouse shows that a click pins its tip.
       hovered?.removeAttribute('data-clipped');
       hovered = text;
       hovered?.toggleAttribute('data-clipped', !hovered.closest(interactive));
+      if (!pinned && text?.dataset.tipDelay) {
+        close();
+        pending = setTimeout(() => {
+          if (text.matches(':hover') && text.ariaExpanded !== 'true') show(text, false);
+        }, Number(text.dataset.tipDelay));
+      }
     }
+    if (text?.dataset.tipDelay) return;
     if (text && !pinned) show(text, false);
     else if (!pinned && !owns(event.target)) close();
   }, { capture: true, passive: true });

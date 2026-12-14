@@ -19,7 +19,7 @@
 .fold-body > div { min-height: 0; overflow: clip; overflow-clip-margin: var(--s1); }
 .fold-body[inert] { grid-template-rows: 0fr; opacity: 0; transition-duration: var(--motion-slide), var(--motion-leave); }
 .computer-fold { position: absolute; inset: 0; padding: 0; border: 0; background: transparent; cursor: pointer; }
-.computer-row:has(> .computer-fold:not([hidden])) { min-height: var(--h-compact); }
+.computer-row:where(:has(> .computer-fold:not([hidden]))) { min-height: var(--h-compact); }
 .computer-row > .computer-fold ~ button { position: relative; }
 #group-sidebar:not(.sidebar-compact) .side-row[data-computer] .side-press { padding-inline-end: calc(var(--s1) / 2); }
 .side-row[data-computer] + .computer-body > .computer-members > :first-child { margin-block-start: var(--list-heading); }
@@ -31,7 +31,7 @@
 }
 .terminal-portrait-computer .computer-members {
   --tree-axis: calc(var(--s4) / 2);
-  --tree-gap: var(--s2);
+  --tree-gap: var(--s4);
 }
 :where(#group-sidebar:not(.sidebar-compact), .terminal-portrait-computer) .computer-members:has(> section, > .side-row[data-item]) {
   position: relative;
@@ -58,23 +58,21 @@
 .side-icon > svg { width: 100%; height: 100%; }
 .side-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-state { display: flex; flex: 0 1 auto; min-width: 0; max-width: 55%; align-items: center; gap: var(--s1); color: var(--quiet); font-size: var(--fs-caption); }
-/* Reserve the action space before hover so the whole signal stays pressable. */
-.side-row[data-computer] > .side-actions {
-  position: static; flex: none; justify-content: end; margin-inline-start: var(--s1);
-  min-width: calc(2 * var(--group-action-size) + var(--s1));
-}
+/* Keep the state at the trailing edge. Revealing actions only shortens the name. */
+.side-row[data-computer] > .side-state { order: 1; }
+.side-row[data-computer] .lat { min-height: var(--h-mini); min-width: var(--h-mini); justify-content: end; }
 .side-state:has(.lat) { flex: none; max-width: none; }
 .computer-row[data-warn] .side-state { color: var(--warn); }
 .computer-row[data-off] :is(.side-icon, .side-name, .side-state) { opacity: .6; }
-/* Computer actions keep their space when the pointer leaves. */
 .side-actions { position: absolute; z-index: 1; inset-block: 0; inset-inline-end: var(--sidebar-action-inset); display: flex; align-items: center; gap: var(--s1); opacity: 0; pointer-events: none; }
 :where(:root:not([data-touch])) .side-row:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 :where(:root:not([data-touch])) .side-row:hover:has([aria-current="true"]) { background: color-mix(in srgb, var(--shell-item-surface) 90%, var(--ink)); }
 /* Empty space between actions belongs to the row, even when its menu is visible. */
 :where(:root:not([data-touch])) .side-row:hover > .side-actions,
-.side-row:focus-within > .side-actions:has(:focus-visible, [aria-expanded="true"]),
+.side-actions:has(:focus-visible, [aria-expanded="true"]),
 :root[data-touch] .side-actions {
   opacity: 1;
+  .side-row[data-computer] > & { position: static; flex: none; margin-inline-end: var(--s1); }
   & > * { pointer-events: auto; }
 }
 :root[data-touch] .side-actions { position: static; }

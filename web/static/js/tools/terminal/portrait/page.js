@@ -87,7 +87,7 @@ export function portraitPages({ root, source, computerFilter, files, getWorkspac
     const view = portrait ? page : '';
     if (view) root.dataset.portraitView = view;
     else delete root.dataset.portraitView;
-    home.show(view);
+    home.show(view, row?.id);
     overview.el.hidden = view !== 'overview';
     if (view === 'overview') overview.refresh();
     const terminal = view === 'terminal';

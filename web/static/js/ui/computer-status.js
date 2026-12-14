@@ -33,9 +33,8 @@ export function statusDot(status, active) {
 }
 
 // A list keeps one line for a signal or the words that stand in its place.
-export function computerModel(computer, { equivalentLock = false } = {}) {
-  const state = equivalentLock && computer.status.state === 'locked' ? null : rowState(computer);
-  return { device: computer, name: computer.name, icon: computerIcon(computer), state };
+export function computerModel(computer) {
+  return { device: computer, name: computer.name, icon: computerIcon(computer), state: rowState(computer) };
 }
 
 export function rowState(computer, { compact = true, fallback } = {}) {
@@ -71,7 +70,8 @@ function latencyText({ rtt }) {
   return rtt === undefined ? '' : t(rtt ? 'vitals.ms' : 'vitals.subMs', { rtt });
 }
 
-function signalDescription(status, route) {
+function signalDescription(status) {
+  const { route } = status;
   return [route && t(`route.${route}`), latencyText(status), status.stale && t('status.latencyStale'), status.kept && t('workspace.keepConnected')]
     .filter(Boolean).join(' · ') || t('route.connected');
 }
@@ -107,6 +107,9 @@ export function latency(status, computer, previous, compact = false, fallback, m
   const el = previous?.matches('.lat') ? previous : h('span', { class: 'lat', role: 'button', tabindex: '0', 'data-keyboard-focus': true });
   setAttr(el, 'data-signal', signalTone(status));
   setAttr(el, 'aria-label', said);
+  const tip = compact && !mark;
+  setAttr(el, 'data-tip', tip ? said : null);
+  setAttr(el, 'data-tip-delay', tip ? 300 : null);
   setAttr(el, 'aria-haspopup', liveLink(status) ? 'dialog' : null);
   el.onclick = press;
   el.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') press(event); };
@@ -140,7 +143,7 @@ export function linkMark() {
   const el = h('span', { class: 'link-mark', role: 'img' }, kept, signal, turning);
   return { el, update(status, computer) {
     const ready = status.state === 'ready';
-    const text = ready ? signalDescription(status, status.route) : computerState(status, computer);
+    const text = ready ? signalDescription(status) : computerState(status, computer);
     kept.hidden = !(ready && status.kept);
     const look = busy(status) ? 'busy' : warning(status) ? 'warn'
       : ready && !status.stale ? 'ok' : 'off';

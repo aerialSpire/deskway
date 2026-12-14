@@ -14,7 +14,7 @@ import { terminalPath, terminalPathActions } from '../../ui/terminal/terminal-pa
 import { shellWorkspace } from '../../ui/terminal/shell/workspace.js';
 import { endTerminalQuestion, shellView } from '../../ui/terminal/shell/view.js';
 import { alignTabs } from '../../ui/terminal/shell/tabs.js';
-import { terminalNumber, terminalTitle } from '../../ui/terminal/shell/card.js';
+import { terminalFolder, terminalNumber, terminalTitle } from '../../ui/terminal/shell/card.js';
 import { moveChild } from '../../ui/dom-update.js';
 import { closeDropdown, menuSeparator } from '../../ui/menu.js';
 import { appLayout, onLayout } from '../app/layout.js';
@@ -378,7 +378,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     tabDescription: row => computerHint(getComputer(row.computer)),
     tabTitle: (row) => windowControlsOverlay.matches ? null : {
       name: terminalTitle(row),
-      folder: row.cwd?.split(/[/\\]/).filter(Boolean).at(-1),
+      folder: terminalFolder(row),
     },
     // Every computer counts its terminals from 1, so a number alone names only the chosen computer's.
     tabNumber(row) {
