@@ -58,17 +58,21 @@ being verified, so it can try them as soon as that answer is applied.
 ### The workspace
 
 **My computers** shows each computer as a card. Press its picture or name to open the computer page.
-Press the alert on a picture to open the waiting terminal. The four icons beside the Deskway mark open **Terminal**, **Desktop**, **Files** and **AI**. They stand in
-the same place on every page, and the mark returns to **My computers**. In portrait, one button opens the four.
+Press the alert on a picture to open the waiting terminal. The three icons beside the Deskway mark open
+**Terminal**, **Desktop** and **Files**. In portrait one button opens the menu.
+In landscape, switch back to the last open terminal, the screen wall or the drive list.
+Drag a resource to the edge of a pane to split the tab. Double-click a tab to name it.
+Reloading restores the layout and folders. If a terminal in a split has ended, choose a
+running terminal or create one in the empty slot.
 
 The sidebar lists every computer in the order of **My computers**, each with one state: its latency,
 **Connecting**, **Online**, when it was last online, or what it needs (**Locked**, **Sign in again**,
 **Update needed**, **Retry**). Under a computer the tool lists what it has there: terminals and their groups,
-displays, places and drives, or programs and AI clients. **All computers** shows them together. A chosen
-computer stays chosen when you change tools. Point at a row, or tap ⋯ on a touch screen, for its actions: open
+displays, places and drives. **All computers** filters the sidebar without closing tabs.
+Point at a row, or tap ⋯ on a touch screen, for its actions: open
 it with another tool, **Keep connected**, details, rename. Press **Command+P** on macOS
 or **Ctrl+Shift+P** on Windows and Linux to find a computer, terminal or recent folder. Fold the sidebar to
-icons with the button at its foot; it starts open in every tool, and Desktop starts with all computers.
+icons with the button at its foot; the three tools share its width and folded state.
 
 - **Desktop** shows the screens of all computers, or one computer's picture with its displays as tabs.
   The toolbar scrolls sideways. Press the signal beside picture quality for live connection details. Open **Mouse**
@@ -81,11 +85,9 @@ icons with the button at its foot; it starts open in every tool, and Desktop sta
   heading to sort, drag its edge to resize, and choose columns from ⋯. Drop files or folders on a place in the
   sidebar to upload them there; the open folder stays. **Open a terminal here** starts a terminal in a folder, and
   **Copy path** copies the full path to the clipboard.
-- **AI** lists programs to handle and programs at work, AI clients controlling a computer with **View desktop**
-  and **Stop**, the record of AI calls by time, and each computer's permissions.
 
-In the installed desktop app the four icons and the account menu stand in the title bar. In a narrow window,
-Language, Appearance, QR and then the four tools move into the account menu.
+Open **My devices** to add an AI client or set permissions. Open a computer's details to
+review its activity record.
 
 ### On-screen keyboard
 
@@ -118,7 +120,7 @@ the account menu to switch while keeping your open terminals.
 In landscape, the sidebar scopes and finds terminals; with the sidebar folded, the picker beside
 the four icons does the same. The open tabs stay visible when you switch computers. In portrait,
 browse computers and their groups on the home page, search by title, folder or computer, or filter
-by computer or state. Programs to handle and their latest notices are in **AI**.
+by computer or state. The dot on **Terminal** marks programs waiting for attention.
 Press **Command+P** on macOS or **Ctrl+Shift+P** on Windows and Linux to open the search.
 Press **Command+J** or **Alt+Shift+J**, respectively, to go to the next waiting terminal across computers.
 Settings lists the shortcuts for scrolling to the top or bottom and selecting terminal text.

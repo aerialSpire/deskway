@@ -600,7 +600,7 @@ test('the home page opens the terminals in place, its capsule fitting portrait',
 test('returning to Terminal measures the visible strip before showing overflow', async t => {
   const { page, loadTerminalTool } = await launch(t);
   await emulateTitleBar(page, { overlay: true });
-  await page.metrics(2450, 800, false, 1.5);
+  await page.metrics(2880, 800, false, 1.5);
   await loadTerminalTool('en', { example: 'restored' });
   await insets(page, { right: 232, height: 32 });
   const press = controlsOf(page);
@@ -620,7 +620,7 @@ test('returning to Terminal measures the visible strip before showing overflow',
   await settle(page);
   // Leave less spare room than the list button needs when coming back from a narrow window.
   const justFits = await page.eval(`Math.ceil(innerWidth - document.querySelector('.app-bar-drag').offsetWidth + 20)`);
-  for (const width of [2450, 1200, justFits]) {
+  for (const width of [2880, 1200, justFits]) {
     await page.metrics(width, 800, false, 1.5);
     await press('.tool-switch [data-tool=files]');
     await page.until(present('.terminal-tool[data-tool=files] #group-sidebar'), 'Files navigation');
@@ -961,6 +961,7 @@ test('installed apps can return to Files and open a Unix root', { timeout: 90000
       // A narrow landscape starts with shortcuts only. Show the places before folding them.
       if (!portrait && await page.eval("document.getElementById('group-sidebar').classList.contains('sidebar-compact')")) {
         assert.equal(await page.eval(`document.querySelector(${lit(heading)}).ariaExpanded`), null);
+        await page.eval(`document.querySelector(${lit(heading)}).scrollIntoView({ block: 'nearest' })`);
         await press(heading);
         await page.until("document.querySelectorAll('.drives [data-computer]').length === 1", 'shortcut selects one computer');
         await press('#group-toggle');
