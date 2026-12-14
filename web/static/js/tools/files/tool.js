@@ -1,9 +1,9 @@
 import { PENDING } from '../../ui/waiting.js';
 import { contextActions } from '../../ui/hold-menu.js';
-// The files tool: what the computers hold, their drives in one table (all of them or the one chosen), or a folder of one.
+// The files tool: what the computers hold, their places (all of them or the one chosen), or a folder of one.
 import { h, svg } from '../../core/dom.js';
 import { cell, tableColumns } from '../../ui/columns.js';
-import { entryOpen, ICONS } from '../../ui/controls.js';
+import { entryOpen, iconButton, ICONS } from '../../ui/controls.js';
 import { fmtSize, numberText, t } from '../../core/i18n.js';
 import { computerRows } from '../../ui/computer-row.js';
 import { busy } from '../../session/workspace-state.js';
@@ -13,15 +13,13 @@ import { listedPlaces, placeIcon, placeName, placeOf, usedPercent } from './plac
 import { toolName } from '../../frames/workspace/tools.js';
 import { recentFolders } from '../../models/recent-folders.js';
 import { displayName, pathText } from '../../models/file-listing.js';
-import { singleView } from '../../frames/workspace/view-frame.js';
+import { setView, singleView } from '../../frames/workspace/view-frame.js';
 
 export function filesTool({ source, filter, area, files, go, problem, changed, computerName }) {
-  // All computers share a comparison table. A selected computer groups its drives and folder shortcuts.
-  const table = h('div', { class: 'drives-table', role: 'table', 'aria-label': t('files.label') });
-  const drives = singleView(), folders = singleView(), slot = folders.card;
+  const table = setView('drives-table drives');
+  const folders = singleView(), slot = folders.card;
   const notice = toolNotice(slot);
-  drives.card.append(table);
-  area.append(drives.el, folders.el);
+  area.append(table, folders.el);
   // `shown`: the computer whose folder is open; `chosen`: the one the table is narrowed to, or null for all.
   let sort = { by: 'name', direction: 'asc' }, shown, chosen = null, asked, entry, visible = false;
   const column = (id, label, width, options) => ({ id, label: () => t(label), width, min: 64, fixed: true, ...options });
@@ -34,26 +32,24 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
       column('free', 'files.column.free', 100, { numeric: true, sortable: true }),
       column('type', 'files.column.type', 110), column('system', 'files.column.system', 100),
     ] });
-  const body = h('div', { class: 'drives', role: 'rowgroup' });
-  table.append(columns.head, body);
-
   const access = (id) => source.link(id)?.status.state === 'ready' ? files.access(id) : undefined;
   const openPlace = (computer, at) => go({ type: 'open', tool: 'files', computer: computer.id, at });
   const placesOf = (id) => listedPlaces(access(id)?.files.places);
-  let recentPlaces = [];
+  const history = new Map();
   const value = { name: placeName, free: ({ volume }) => volume?.free ?? -1, total: ({ volume }) => volume?.total ?? -1, used: ({ volume }) => usedPercent(volume) ?? -1 };
 
-  // Reuse the sortable headings in the single-computer view, without the table dividers.
-  const sortBar = h('div', { class: 'drive-sort', role: 'group' });
-  const driveSections = computerRows(body, (computer, { coming, drives, places, recent }) => {
+  // Both scopes use the same groups. The first heading hosts the shared comparison switch.
+  let first, comparing = false;
+  const compare = iconButton(ICONS.compactRows, { size: 'compact', class: 'drive-compare',
+    onclick() { comparing = !comparing; drawDrives(); } });
+  const driveSections = computerRows(table, (computer, { coming, drives, places, recent }) => {
     const rows = drives.length ? drives.map(drive => driveRow(computer, drive)) : [driveRow(computer, null, coming)];
-    if (!chosen) return rows;
-    for (const row of rows) row.classList.add('place-card');
-    const group = (label, list) => list.length ? h('section', { class: 'place-section' },
-      h('h4', {}, t(label)), h('div', { class: 'place-grid' }, list.map(place => shortcut(computer, place)))) : null;
-    return [sortBar, h('div', { class: 'drive-grid', role: 'table', 'aria-label': t('files.drive') }, rows),
-      group('files.places', places), group('files.recent', recent)].filter(Boolean);
-  });
+    if (comparing) return rows;
+    const grid = h('div', { class: 'drive-grid' }, rows, places.map(place => shortcut(computer, place)));
+    if (!recent.length) return [grid];
+    return [grid, h('div', { class: 'place-section' }, h('h4', {}, t('files.recent')),
+      h('div', { class: 'place-grid' }, recent.map(place => shortcut(computer, place))))];
+  }, { tag: computer => computer.id === first ? compare : null });
 
   function shortcut(computer, place) {
     const { path } = place;
@@ -71,24 +67,22 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
       const coming = busy(computer.status) || (!off && !access(computer.id)?.files.places);
       const by = value[sort.by], turn = sort.direction === 'asc' ? 1 : -1;
       const locations = off ? [] : placesOf(computer.id);
-      const places = chosen ? locations.filter(place => place.kind !== 'drive') : [];
+      const places = locations.filter(place => place.kind !== 'drive');
+      if (!history.has(computer.id)) history.set(computer.id, recentFolders([computer]));
       const known = new Set(locations.map(place => JSON.stringify(place.path)));
-      const recent = chosen && !off ? recentPlaces.filter(folder => !known.has(JSON.stringify(folder.path))) : [];
+      const recent = !off && !coming ? history.get(computer.id).filter(folder => !known.has(JSON.stringify(folder.path))) : [];
       const drives = locations.filter(({ kind }) => kind === 'drive')
         .sort((a, b) => turn * (sort.by === 'name' ? by(a).localeCompare(by(b)) : by(a) - by(b)));
       return { computer, off: off && !coming, content: { coming, drives, places, recent },
-        fields: [chosen, off, coming, JSON.stringify(places), JSON.stringify(recent), ...drives.flatMap(({ path, volume }) =>
+        fields: [comparing, computer.os, off, coming, JSON.stringify(places), JSON.stringify(recent), ...drives.flatMap(({ path, volume }) =>
           [path.join('/'), volume?.name, volume?.label, volume?.kind, volume?.system, volume?.free, volume?.total])] };
     });
-    table.toggleAttribute('data-single', !!chosen);
-    table.setAttribute('role', chosen ? 'region' : 'table');
-    body.setAttribute('role', chosen ? 'presentation' : 'rowgroup');
-    driveSections(computers);
-    if (chosen) {
-      sortBar.hidden = !(computers[0]?.content.drives.length > 1);
-      if (columns.head.parentElement !== sortBar) sortBar.append(columns.head);
-      columns.head.dataset.sortLabel = t('files.sort');
-    } else if (columns.head.parentElement !== table) table.prepend(columns.head);
+    first = computers[0]?.computer.id;
+    compare.title = compare.ariaLabel = t('files.compareDrives');
+    compare.setAttribute('aria-pressed', String(comparing));
+    table.setAttribute('aria-label', t('files.label'));
+    table.setAttribute('role', comparing ? 'table' : 'region');
+    driveSections(computers, comparing ? columns.head : null);
   }
 
   function placeItems(item, computer, path) {
@@ -115,14 +109,24 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
       ? entryOpen(placeName(drive), () => openPlace(computer, drive.path))
       : h('span', { class: 'drive-placeholder' }, t(coming ? 'common.loading' : 'vitals.unavailable'));
     const usage = percent === undefined ? ' unavailable' : usageLevel(percent);
-    const row = h('div', { class: drive ? 'drive-row' : 'drive-row drive-away', role: 'row', 'data-cells': '' },
-      h('div', { class: 'files-label', role: 'cell', 'data-column': 'name' }, svg(ICONS.drive), name),
-      cell('used', h('div', { class: `gauge${usage} drive-used` },
-        usageBar(percent ?? null), h('span', {}, percent === undefined ? PENDING : `${numberText(percent)}%`)), { title: space }),
-      cell('total', volume.total === undefined ? missing : fmtSize(volume.total), { numeric: true }),
-      cell('free', volume.free === undefined ? missing : fmtSize(volume.free), { numeric: true }),
-      cell('type', drive ? t(volume.kind ? `files.volume.${volume.kind}` : 'files.drive') : PENDING), cell('system', volume.system ?? missing),
-      h('div', { class: 'files-meta' }, space));
+    const label = h('div', { class: 'files-label' }, svg(ICONS.drive), name);
+    const gauge = h('div', { class: `gauge${usage} drive-used` },
+      usageBar(percent ?? null), h('span', {}, percent === undefined ? PENDING : `${numberText(percent)}%`));
+    const kind = drive ? t(volume.kind ? `files.volume.${volume.kind}` : 'files.drive') : PENDING;
+    const system = volume.system ?? missing;
+    const row = h('div', { class: drive ? 'drive-row' : 'drive-row drive-away' });
+    if (comparing) {
+      row.setAttribute('role', 'row');
+      label.setAttribute('role', 'cell');
+      row.append(label, cell('used', gauge, { title: space }),
+        cell('total', volume.total === undefined ? missing : fmtSize(volume.total), { numeric: true }),
+        cell('free', volume.free === undefined ? missing : fmtSize(volume.free), { numeric: true }),
+        cell('type', kind), cell('system', system));
+    } else {
+      row.classList.add('place-card');
+      row.append(label, gauge, h('div', { class: 'files-meta' },
+        h('span', {}, space), h('span', {}, kind), h('span', {}, system)));
+    }
     return drive ? contextActions(row, item => placeItems(item, computer, drive.path)) : row;
   }
 
@@ -136,7 +140,7 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
     if (next !== shown) leave();
     shown = next;
     chosen = computer ?? null;
-    recentPlaces = chosen && !shown ? recentFolders([{ id: chosen }]) : [];
+    history.clear();
     asked = at;
     refresh();
   }
@@ -149,7 +153,7 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
 
   function refresh() {
     if (!visible) return;
-    drives.el.hidden = !!shown;
+    table.hidden = !!shown;
     folders.el.hidden = !shown;
     if (!shown) { drawDrives(); changed(); return; }
     const trouble = problem(shown);
@@ -169,7 +173,7 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
 
   return {
     show, refresh,
-    relabel() { table.ariaLabel = t('files.label'); columns.draw(); if (visible && !shown) drawDrives(); },
+    relabel() { columns.draw(); if (visible && !shown) drawDrives(); },
     hide() { visible = false; leave(); },
     get path() { return entry?.files.path; },
     portrait: () => {

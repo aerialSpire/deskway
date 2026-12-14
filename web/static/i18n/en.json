@@ -472,6 +472,7 @@
   "computer.collapseAll": "Collapse all",
   "computer.expand": "Expand",
   "computer.collapse": "Collapse",
+  "files.compareDrives": "Compare drives",
   "files.copyPath": "Copy path",
   "files.pathCopied": "Path copied",
   "files.pathUnavailable": "This name has no path that can be typed.",

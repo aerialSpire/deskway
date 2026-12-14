@@ -986,6 +986,7 @@ test('Files lists every computer\'s drives with their kind, file system and spac
   assert.deepEqual(await page.eval(`[...document.querySelectorAll('.drives-table section')].map((section) => [section.dataset.computer, section.hasAttribute('data-off'),
     section.querySelectorAll('.drive-row:not(.drive-away)').length, section.querySelectorAll('.drive-away').length])`),
     [['first', false, 2, 0], ['second', false, 1, 0], ['offline', true, 0, 1]]);
+  await controlsOf(page)('.drive-compare');
   // By name: its own label and letter, or its kind when it has no label; sizes as the platform says them.
   const [removable, system, root] = await page.eval(rows);
   // The space first (used, total, free), then the kind and the file system.
@@ -1386,10 +1387,10 @@ test('portrait tool headings offer search and filters without opening a computer
 
   await page.until(present('.drive-row .entry-open'), 'the drives');
   assert.equal(await page.eval(`(() => {
-    const row = document.querySelector('.drive-row:not(.drive-away)'), range = document.createRange();
-    range.selectNodeContents(row.querySelector('.entry-open'));
-    return Math.round(range.getBoundingClientRect().left - row.querySelector('.files-meta').getBoundingClientRect().left);
-  })()`), 0, 'the drive name and its space share an edge');
+    const row = document.querySelector('.drive-row:not(.drive-away)');
+    const left = selector => row.querySelector(selector).getBoundingClientRect().left;
+    return Math.round(left('.files-label svg') - left('.files-meta'));
+  })()`), 0, 'the drive icon and its space share the card edge');
   await filterTo('Workstation');
   assert.deepEqual(await page.eval(`[...document.querySelectorAll('.drives-table section')].map((section) => section.dataset.computer)`), ['first']);
   assert.equal(await page.eval(present('[data-tool-area=files] .files-row')), false);
@@ -1434,7 +1435,7 @@ test('every tool shows in the view frame: carved only when installed, cards in l
   const { page, loadTerminalTool } = await launch(t);
   const openAt = (move) => page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace(${lit(move)}))`);
   const views = [
-    ['files', { type: 'open', tool: 'files', computer: 'first' }, 'single'], ['files', { type: 'all' }, 'single'],
+    ['files', { type: 'open', tool: 'files', computer: 'first' }, 'single'], ['files', { type: 'all' }, 'set'],
     ['desktop', { type: 'open', tool: 'desktop', computer: 'first' }, 'single'], ['desktop', { type: 'all' }, 'set'],
     ['ai', { type: 'tool', tool: 'ai' }, 'set'],
   ];

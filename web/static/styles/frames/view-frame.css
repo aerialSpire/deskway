@@ -6,10 +6,10 @@
 .view-single[hidden] { display: none; }
 .view-card { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: clip; --shell-card-base-fill: var(--level-card); }
 .view-set { position: absolute; inset: 0; overflow: auto; padding: 0 var(--s5) var(--s6); }
-:is(.view-set, .terminal-portrait-scroll, .drives) { display: flow-root; }
+:is(.view-set, .terminal-portrait-scroll) { display: flow-root; }
 :is(.view-set, .terminal-portrait-scroll) > :first-child { margin-block-start: var(--title-gap); }
-:is(.screen-wall, .terminal-portrait-scroll) > section + section,
-:is(.drives, .ai-permissions) > section { margin-block-start: var(--list-group); }
+:is(.screen-wall, .drives, .terminal-portrait-scroll) > section + section,
+.ai-permissions > section { margin-block-start: var(--list-group); }
 .ai-page > * + section { margin-block-start: var(--list-section); }
 .view-set > [data-off] { opacity: .6; }
 /* Carved in an installed window: its well is the theme's, the terminals' stays dark for their panes (tools/terminal/panes.css). */

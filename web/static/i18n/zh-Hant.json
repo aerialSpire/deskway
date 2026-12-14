@@ -472,6 +472,7 @@
   "computer.collapseAll": "全部收合",
   "computer.expand": "展開",
   "computer.collapse": "收合",
+  "files.compareDrives": "比較磁碟",
   "files.copyPath": "複製路徑",
   "files.pathCopied": "已複製路徑",
   "files.pathUnavailable": "這個名稱無法作為路徑輸入。",

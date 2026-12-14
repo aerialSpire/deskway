@@ -520,11 +520,13 @@ the pointer from the page).
 
 ### Files navigation
 
-The all-computers table keeps its columns together up to 1240 px. Selecting a computer in Files
-shows its drives and folder shortcuts in a centred grid up to 1040 px wide. A single drive uses
-the whole row. Multiple drives share the table's sort order. A place card opens the same location
-as its sidebar row and shares its context actions. Recent folders come from this browser's history
-for the selected computer, excluding locations already shown. An unavailable drive row has a
+Files uses the same scrolling list and computer headings as the desktop wall. Selecting a
+computer filters this list. Drives and places fill tracks from the leading edge, wrapping
+with the available room and text size. Each computer shows its own recent folders below,
+excluding places already shown. A card opens the same location as its sidebar row and
+shares its context actions. Compare drives in the first heading switches the whole list
+to sortable, resizable columns. On narrow surfaces the columns pan horizontally while
+the computer controls stay in reach. An unavailable drive row has a
 quiet icon, an empty gauge and no actions.
 
 A computer link owns one Files view. The workspace, the floating layer and portrait reuse that view.

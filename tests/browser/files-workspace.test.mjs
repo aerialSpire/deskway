@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { click, heldPress, pointer, keyboardOf } from '../browser-input.mjs';
 import { centre, tap } from '../e2e/harness.mjs';
-import { launch, openFolder, pressSidebar, settle, sidebarComputer, visible } from './harness.mjs';
+import { launch, openFolder, pressSidebar, settle, sidebarComputer, visible, workspaceModes } from './harness.mjs';
 
 const selected = page => page.eval("[...document.querySelectorAll('.files-row input:checked')].map(el => el.closest('.files-row').querySelector('.entry-open').textContent)");
 const menu = page => page.eval("document.querySelector('.menu:popover-open')?.innerText");
@@ -160,7 +160,7 @@ test('folder background commands and header columns stay separate from file acti
   assert.doesNotMatch(await menu(page), /New folder/);
 });
 
-test('drive overview limits wide columns and offers only this computer’s unique folder shortcuts', async t => {
+test('drive groups keep their leading edge, order and per-computer shortcuts across scopes', async t => {
   const page = await start(t);
   await page.metrics(2500, 960, false, 1);
   await page.eval(`(() => {
@@ -169,31 +169,28 @@ test('drive overview limits wide columns and offers only this computer’s uniqu
     remember('second', [['private']]);
     return import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'tool', tool: 'files' }));
   })()`);
-  await page.until(visible('.drives .drive-row .entry-open'), 'table');
-  await settle(page);
-  assert.ok(await page.eval("document.querySelector('.drives .drive-row').offsetWidth <= 1240"));
-  assert.ok(await pressSidebar(page, 'Workstation'));
   await page.until(visible('.drive-grid .entry-open'), 'drive cards');
   await settle(page);
-  assert.deepEqual(await page.eval("[...document.querySelectorAll('.place-shortcut')].map(b => b.querySelector('bdi').textContent)"),
-    ['Home folder', 'Downloads', 'reports']);
-  assert.ok(await page.eval("document.querySelector('.drive-grid').offsetWidth <= 1040"));
-  assert.ok(await page.clickText('.drive-sort .column-sort', 'Free'));
-  await page.until("document.querySelector('.drive-grid .entry-open').textContent.includes('System')", 'cards sorted');
-  for (const width of [800, 480, 390]) {
-    await page.metrics(width, width === 390 ? 844 : 380, width === 390, 1);
-    await settle(page);
-    assert.ok(await page.eval(`[...document.querySelectorAll('.drive-grid, .place-grid')].every(el =>
-      el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1)`), String(width));
-  }
-  await page.metrics(1680, 850, false, 1);
-  await settle(page);
-  assert.ok(await pressSidebar(page, 'build-box'));
-  await page.until("document.querySelector('.drive-grid .entry-open')?.textContent === '/'", 'single drive');
-  assert.ok(!await page.eval(visible('.drive-sort')));
-  assert.ok(!await page.eval("document.querySelector('.drives').innerText.includes('reports')"));
+  const shortcuts = id => page.eval(`[...document.querySelectorAll('.drives [data-computer=${id}] .place-shortcut')].map(b => b.querySelector('bdi').textContent)`);
+  assert.deepEqual(await shortcuts('first'), ['Home folder', 'Downloads', 'reports']);
+  assert.ok((await shortcuts('second')).includes('private'));
   assert.ok(await pressSidebar(page, 'Workstation'));
-  await page.until(visible('.drive-sort .column-sort'), 'sorting restored');
+  await settle(page);
+  assert.deepEqual(await shortcuts('first'), ['Home folder', 'Downloads', 'reports']);
+  assert.deepEqual(await shortcuts('second'), []);
+  await click(page, await centre(page, '.drive-compare'));
+  assert.ok(await page.clickText('.drives .column-sort', 'Free'));
+  await click(page, await centre(page, '.drive-compare'));
+  await page.until("document.querySelector('.drive-grid .entry-open')?.textContent.includes('System')", 'cards sorted');
+  for (const [width, height] of [[2500, 960], [804, 390], [390, 804], [1680, 850]]) {
+    await page.metrics(width, height, width < height, 1);
+    await settle(page);
+    await checkGrids(page);
+  }
+  await pressSidebar(page, 'build-box');
+  await page.until("document.querySelector('.drive-grid .entry-open')?.textContent === '/'", 'single drive');
+  assert.deepEqual(await shortcuts('first'), []);
+  await pressSidebar(page, 'Workstation');
   await settle(page);
   const recent = '.place-section:last-child .place-shortcut';
   await click(page, await centre(page, recent), 'right');
@@ -201,4 +198,73 @@ test('drive overview limits wide columns and offers only this computer’s uniqu
   await keyboardOf(page).key('Escape');
   await click(page, await centre(page, recent));
   await page.until("document.querySelector('.files-path')?.innerText.includes('reports')", 'recent folder opens', 3000);
+});
+
+async function checkGrids(page) {
+  assert.ok(await page.eval(`(() => {
+    const view = document.querySelector('.drives');
+    const box = view.getBoundingClientRect(), style = getComputedStyle(view);
+    const grids = [...view.querySelectorAll('.drive-grid, .place-grid')];
+    return grids.length > 0 && view.scrollWidth <= view.clientWidth + 1 && grids.every(grid => {
+      const rect = grid.getBoundingClientRect();
+      return rect.width > 0 && grid.scrollWidth <= grid.clientWidth + 1 &&
+        Math.abs(rect.left - box.left - parseFloat(style.paddingLeft)) < 1 &&
+        Math.abs(rect.width - view.clientWidth + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)) < 1 &&
+        Math.abs(rect.left - grid.firstElementChild.getBoundingClientRect().left) < 1;
+    });
+  })()`), 'all grids use the workspace gutters and available width');
+}
+
+test('Files shares the desktop wall origin and keeps group controls reachable across window modes', { timeout: 120000 }, t =>
+  workspaceModes(t, async ({ page, press, phone }) => {
+    const open = tool => page.eval(`import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'tool', tool: '${tool}' }))`);
+    const origin = selector => page.eval(`(() => {
+      const { left, top } = document.querySelector('${selector} .computer-row').getBoundingClientRect();
+      return [left, top];
+    })()`);
+    await open('desktop');
+    await settle(page);
+    const wall = await origin('.screen-wall');
+    await open('files');
+    await page.until(visible('.drive-grid .entry-open'), 'drive cards');
+    await settle(page);
+    assert.deepEqual(await origin('.drives'), wall);
+    await checkGrids(page);
+    if (phone) {
+      await press('.drives .computer-fold');
+      await page.until("document.querySelector('.drives .computer-body').inert", 'folded');
+      await press('.drives .computer-fold');
+    }
+    await press('.drive-compare');
+    await page.eval("document.querySelector('.drives').scrollLeft = 10000");
+    await settle(page);
+    assert.equal((await origin('.drives'))[0], wall[0]);
+    await press('.drive-compare');
+    await settle(page);
+    await checkGrids(page);
+  }));
+
+test('standalone touch Files reflows on rotation with long paths in either scope', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+    const match = window.matchMedia.bind(window);
+    window.matchMedia = query => query === '(display-mode: standalone)' ? { matches: true } : match(query);
+  ` });
+  await page.metrics(350, 795, true, 1);
+  await loadTerminalTool('zh-Hans', { portrait: true });
+  await page.eval(`localStorage.setItem('deskway.files.recent.first', JSON.stringify([[btoa('long-path'.repeat(40))]]))`);
+  const move = action => page.eval(`import('/js/frames/workspace/page.js').then(m => m.openWorkspace(${JSON.stringify(action)}))`);
+  await move({ type: 'tool', tool: 'files' });
+  for (const single of [false, true]) {
+    if (single) await move({ type: 'computer', computer: 'first' });
+    for (const [width, height] of [[350, 795], [795, 350], [350, 795]]) {
+      await page.metrics(width, height, true, 1);
+      await settle(page);
+      await page.until(visible('.place-section .place-shortcut'), 'recent folder');
+      assert.equal(await page.eval("document.querySelectorAll('.drives > section').length === 1"), single);
+      await checkGrids(page);
+      assert.ok(await page.eval(`[...document.querySelectorAll('.drive-grid .place-card, .place-grid .place-card')].every(
+        card => card.scrollWidth <= card.clientWidth + 1)`));
+    }
+  }
 });

@@ -210,18 +210,27 @@
 }
 .layer-body .files-surface { width: 100%; margin: 0; border-radius: 0; background: transparent; }
 .files-list > .table-head::before { content: ""; }
-.drives-table { position: absolute; inset: 0; overflow: auto; padding: 0 calc(var(--s5) - var(--terminal-card-gap) - 1px) var(--s4); --table-ground: var(--surface); }
-.terminal-tool[data-layout="portrait"] .drives-table { padding: 0 var(--page-gutter) var(--s3); --table-ground: var(--ground); }
-/* The drives stand in from their computer's heading, as an item does in the sidebar; the head's columns with them. */
+/* Use the workspace scroll surface and gutters in both scopes. Only comparison
+   needs a horizontal scroll range, determined by the actual column tracks. */
+.drives[role="table"]:not([hidden]) {
+  display: grid; grid-template-columns: minmax(min-content, 1fr); align-content: start;
+  --table-ground: var(--view-ground); container-type: inline-size;
+}
+.drives[role="table"] > section { min-width: 0; }
+/* Keep the group controls in reach when panning a wide comparison. */
+.drives[role="table"] .computer-row { position: sticky; inset-inline-start: var(--s5); inline-size: 100cqi; }
+.terminal-tool[data-layout="portrait"] .drives[role="table"] .computer-row { inset-inline-start: var(--page-gutter); }
+.drive-compare { position: relative; flex: none; }
+[data-touch] .drive-compare::after { content: ""; position: absolute; inset: calc(-1 * var(--s2)); }
+.drive-compare[aria-pressed="true"] { color: var(--accent); }
 .drives-table { --drive-indent: calc(var(--s4) + var(--s2)); }
-.drives-table > .table-head { inset-block-start: 0; margin-block-end: 0; }
+.drives-table > .table-head { z-index: 2; inset-block-start: 0; margin-block-end: 0; }
 .drives-table > .table-head, .drive-row { grid-template-columns: var(--columns); column-gap: var(--s3); padding-inline: var(--drive-indent) var(--row-action-inset); }
 .drive-row { position: relative; display: grid; align-items: center; min-height: var(--h-control); border-radius: var(--r-control); font-size: var(--fs-small); }
 :where(:root:not([data-touch])) .drive-row:not(.drive-away):hover { background: var(--hover); }
 .drive-row .files-label > svg { flex: none; width: var(--s4); height: var(--s4); color: var(--accent); }
 .entry-open { min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: start; }
 .entry-open::after { content: ""; position: absolute; z-index: 1; inset: 0; border-radius: var(--r-control); }
-.drive-row > .files-meta { display: none; }
 .drive-away, .drive-away .files-label > svg { color: var(--quiet); }
 .drive-placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .drive-used { display: flex; align-items: center; gap: var(--s3); }
@@ -229,62 +238,35 @@
 .drive-used > span:last-child { flex: none; width: 4ch; text-align: end; }
 /* The files tool fills its place; its path and actions stay inside the card. */
 .view-card > .files-surface { width: 100%; height: 100%; margin: 0; border-radius: 0; background: transparent; }
-@container drives (max-width: 560px) {
-  .drives-table > .table-head, .drive-row > .cell:not([data-column="used"]) { display: none; }
-  .drive-row {
-    grid-template-rows: calc(var(--fs-body) * var(--lh-body)) var(--s1) calc(var(--fs-caption) * var(--lh-body));
-    grid-template-columns: calc(var(--s5) - 2px) minmax(0, 1fr); column-gap: calc(var(--s2) + var(--s1) / 2); row-gap: calc(var(--s1) + var(--s1) / 2); padding-block: var(--s2);
-  }
-  .drive-row > .files-label { display: contents; }
-  .drive-row > .files-label > svg { grid-area: 1 / 1 / 4 / 2; align-self: center; width: calc(var(--s4) + 2px); height: calc(var(--s4) + 2px); }
-  .drive-row :is(.entry-open, .drive-placeholder) { grid-area: 1 / 2; font-size: var(--fs-body); }
-  .drive-row > [data-column="used"] { grid-area: 2 / 2; }
-  .drive-row .drive-used > span:last-child { display: none; }
-  .drive-row > .files-meta { display: block; grid-area: 3 / 2; color: var(--quiet); font-size: var(--fs-caption); }
-}
-.drives-table { container: drives / inline-size; }
-
-.terminal-tool[data-layout="portrait"] .drives-table > .table-head { margin-block-start: var(--title-gap); }
-
-/* The comparison table stays readable on ultrawide displays. A single computer
-   shows its own places and history below the drives. */
-.drives-table > :is(.table-head, .drives) { max-width: 1240px; margin-inline: auto; }
-.drives-table[data-single] > .drives { max-width: 1040px; }
-.drive-sort .table-head {
-  position: static; display: flex; align-items: center; gap: var(--s3); padding: 0;
-  border: none; background: none; margin-block-end: var(--s2);
-}
-.drive-sort .table-head::before { content: attr(data-sort-label); flex: none; }
-.drive-sort :is(.column-edge, .column:not(:has(.column-sort))) { display: none; }
-.drive-sort .column { flex-shrink: 1; }
-.drives-table[data-single] > .drives > section { margin-block-start: clamp(var(--s4), 5vh, var(--s12)); }
-.drives-table[data-single] .computer-row { font-size: var(--fs-subtitle); }
+/* Reserve columns even in a sparse group. The minimum follows the text size
+   and yields to the available space when even one track would be too wide. */
 .drive-grid, .place-grid {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--s3);
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21em), 1fr)); gap: var(--s2);
 }
 .place-card {
-  padding: var(--s4); background: var(--level-well); border: 1px solid var(--line);
+  padding: var(--s3); background: var(--level-card); border: 1px solid var(--line);
   border-radius: var(--r-box); min-width: 0;
 }
 .drive-grid .drive-row {
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  grid-template-rows: auto auto auto; gap: var(--s3) var(--s2);
-  grid-template-areas: "name name percent" "meter meter meter" "space type system";
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto; gap: var(--s2);
+  grid-template-areas: "name percent" "meter meter" "space space";
 }
-.drive-grid .drive-row > .files-label { grid-area: name; display: flex; gap: var(--s3); font-size: var(--fs-subtitle); }
+.drive-grid .drive-row > .files-label { grid-area: name; display: flex; gap: var(--s2); font-size: var(--fs-body); }
 .drive-grid .drive-row .files-label > svg { width: var(--s6); height: var(--s6); }
-.drive-grid .drive-row > [data-column="used"], .drive-grid .drive-row .drive-used { display: contents; }
+.drive-grid .drive-used { display: contents; }
 .drive-grid .drive-used .g-track { grid-area: meter; height: 6px; }
 .drive-grid .drive-used.warn > span:last-child { color: var(--warn); }
 .drive-grid .drive-used.high > span:last-child { color: var(--danger); }
 .drive-grid .drive-row .drive-used > span:last-child { grid-area: percent; display: block; font-size: var(--fs-body); }
-.drive-grid .drive-row > :is([data-column="free"], [data-column="total"]) { display: none; }
-.drive-grid .drive-row > .files-meta { grid-area: space; display: block; font-size: var(--fs-small); }
-.drive-grid .drive-row > [data-column="type"] { grid-area: type; }
-.drive-grid .drive-row > [data-column="system"] { grid-area: system; }
-.drive-grid .files-meta, .place-shortcut bdi { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.place-section { margin-block-start: var(--s6); }
-.place-section h4 { font-size: var(--fs-body); font-weight: 500; margin: 0 0 var(--s3); }
+.drive-grid .files-meta {
+  grid-area: space; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2);
+  color: var(--quiet); font-size: var(--fs-item-detail); font-variant-numeric: tabular-nums;
+}
+.drive-grid .files-meta span:first-child { margin-inline-end: auto; }
+.drive-grid .files-meta span, .place-shortcut bdi { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.place-section { margin-block-start: var(--s3); }
+.place-section h4 { font-size: var(--fs-small); color: var(--quiet); font-weight: 500; margin: 0 0 var(--s2); }
 .place-shortcut {
   display: flex; align-items: center; gap: var(--s3); text-align: start; color: var(--ink); font-size: var(--fs-body);
 }
@@ -294,8 +276,3 @@
 .place-shortcut > svg:first-child { color: var(--accent); width: var(--s6); height: var(--s6); }
 .place-shortcut > svg:last-child { color: var(--quiet); }
 :where(:root:not([data-touch])) .place-shortcut:hover { background: var(--hover); }
-@container drives (max-width: 560px) {
-  .drive-grid .drive-row :is(.entry-open, .drive-placeholder) { font-size: var(--fs-body); }
-  .place-card { padding: var(--s3); }
-  .drive-sort .table-head::before { display: none; }
-}

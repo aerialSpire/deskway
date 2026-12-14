@@ -472,6 +472,7 @@
   "computer.collapseAll": "全部折叠",
   "computer.expand": "展开",
   "computer.collapse": "折叠",
+  "files.compareDrives": "对比磁盘",
   "files.copyPath": "复制路径",
   "files.pathCopied": "已复制路径",
   "files.pathUnavailable": "这个名称无法作为路径输入。",
