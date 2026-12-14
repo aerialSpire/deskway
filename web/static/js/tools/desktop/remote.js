@@ -19,14 +19,14 @@ export class RemoteDesktop {
   // `notice({ kind, name })` says why there is no picture ('taken', 'ended', 'refused', 'typing') or null when there is one.
   // `layered`: shown in the workspace's layer, it never takes the whole screen by itself.
   // `dropFiles(dropped)`: files dropped on the picture.
-  constructor({ link, root, area, use, changed, notice, moveOut, end, dropFiles, layered = false }) {
-    Object.assign(this, { link, device: link.device, root, area, use, notice, layered, dropFiles, shown: false, closed: false });
+  constructor({ link, area, use, notice, end, dropFiles, layered = false }) {
+    Object.assign(this, { link, device: link.device, area, use, notice, layered, dropFiles, shown: false, closed: false });
     // The mouse buttons held down on the computer, as sent.
     this.buttonsDown = new Set();
     this.stack = h('div', { class: 'stack' });
     this.desktopStage = h('div', { class: 'desktop-surface' });
     this.stage = h('div', { class: 'stage', tabindex: '0', 'data-typing-target': true, 'aria-label': t('session.screen'), 'data-i18n-attr': 'aria-label=session.screen' }, this.desktopStage, this.stack);
-    this.toolbar = new DesktopBar({ root, screen: () => this.el, stage: this.stage, changed, moveOut, end, layered });
+    this.toolbar = new DesktopBar({ screen: () => this.el, stage: this.stage, end });
     this.osk = new OnscreenKeyboard({ stage: this.stage, stack: this.stack, root: () => this.el, deviceId: this.device.id,
       mac: () => this.device.os === 'macos', keyboard: () => this.keyboard, content: () => this.desktop, blocked: () => this.blocked,
       ready: () => this.ready, layout: () => this.layout(), note: (text) => this.note(text), transfers: () => undefined });
@@ -35,7 +35,7 @@ export class RemoteDesktop {
       hardware: () => this.osk.noteHardwareKeyboard(), blocked: () => this.blocked, releaseAll: () => this.releaseAll(),
       full: () => this.toolbar.isFull, enabled: () => this.shown });
     this.toolbar.use({ displays: this.displays, buttons: this.desktop.buttons, picture: this.desktop.picture });
-    this.el = h('section', { class: 'session', 'data-view': 'desktop', 'aria-label': t('terminal.desktop'), 'data-i18n-attr': 'aria-label=terminal.desktop' }, this.stage, this.toolbar.strip, this.toolbar.panels);
+    this.el = h('section', { class: 'session', 'data-view': 'desktop', 'aria-label': t('terminal.desktop'), 'data-i18n-attr': 'aria-label=terminal.desktop' }, this.stage, this.toolbar.el, this.toolbar.panels);
     area.append(this.el);
     this.keyboard.bind();
     this.desktop.bind();
@@ -54,7 +54,9 @@ export class RemoteDesktop {
       event.preventDefault();
       event.returnValue = '';
     }, { signal });
+    this.toolbar.showStatus(link.status, this.device);
     this.unbind = [
+      link.on('status', status => this.toolbar.showStatus(status, this.device)),
       observeDevices((devices) => {
         this.device = devices.find(({ id }) => id === this.device.id) ?? this.device;
         this.clip.updateSharing();
@@ -215,8 +217,6 @@ export class RemoteDesktop {
 
   layout() {
     if (!this.shown) return;
-    // The strip or the workspace's bar, as the layout now is (the layer has no bar to ask for them).
-    this.toolbar.placed();
     this.osk.layout();
     this.desktop.layout();
   }

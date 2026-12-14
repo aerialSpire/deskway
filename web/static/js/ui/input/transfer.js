@@ -6,8 +6,8 @@
 // the top right (progress.js) says how a file transfer goes.
 //
 // Public surface: stall (ms without progress that ends a transfer), current, queue, progress
-// (the card), attach(channel), open(), sendMessage(m), send(files), sendClip(job),
-// placeImage(blob, signal), cancelJob(id), onMessage(data), pump(), cancel(), dismiss(), busy(), bindDrop(), destroy().
+// (the card), attach(channel), open(), sendMessage(m), send(files, { autoPaste }), sendClip(job),
+// cancelJob(id), onMessage(data), pump(), cancel(), dismiss(), busy(), bindDrop(), destroy().
 import { randomId } from '../../core/env.js';
 import { t, filesText } from '../../core/i18n.js';
 import { CAPS, DATA_CHUNK, FileMsg } from '../../core/proto.js';
@@ -68,12 +68,13 @@ export class Transfers {
     return (this.current && !this.current.error && !this.current.onEnd ? 1 : 0) + this.queue.filter((j) => !j.onEnd).length;
   }
 
-  // A single picture from the picker is clipboard-only. Keep sends in order while decoding it.
-  async send(list, { images = true } = {}) {
+  // The keyboard requests Paste up front. The panel leaves it to the finished card.
+  // A single picture is clipboard-only. Keep sends in order while decoding it.
+  async send(list, { images = true, autoPaste = false } = {}) {
     const files = [...(list || [])];
     if (!files.length || !this.s.connected || !this.s.hasCap(CAPS.INPUT)) return;
     const total = files.reduce((n, f) => n + f.size, 0);
-    const job = { id: randomId(), kind: 'files', files, total, done: 0, label: filesText(files.map((f) => f.name)) };
+    const job = { id: randomId(), kind: 'files', autoPaste, files, total, done: 0, label: filesText(files.map((f) => f.name)) };
     const file = files[0];
     if (images && files.length === 1 && (!file.type || file.type.startsWith('image/') || file.type === 'application/octet-stream')) {
       job.preparing = true;
@@ -103,23 +104,6 @@ export class Transfers {
     const file = new File([blob], name, { type: blob.type });
     this.queue.unshift({ id, files: [file], total: file.size, done: 0, label: name, clip: { gen, kind }, onProgress, onEnd });
     this.pump();
-  }
-
-  // An Images action already owns the progress card. Put the PNG on the computer's clipboard.
-  placeImage(blob, signal) {
-    if (blob.size > XFER.IMAGE_MAX) return false;
-    const id = randomId();
-    const file = new File([blob], 'image.png', { type: blob.type });
-    return new Promise((resolve) => {
-      const onEnd = (ok, why) => {
-        signal.removeEventListener('abort', abort);
-        resolve(why === 'timeout' ? why : ok);
-      };
-      const abort = () => { this.cancelJob(id); onEnd(false); };
-      signal.addEventListener('abort', abort, { once: true });
-      this.queue.unshift({ id, kind: 'image', files: [file], total: file.size, done: 0, onEnd });
-      this.pump();
-    });
   }
 
   cancelJob(id) {
@@ -204,6 +188,7 @@ export class Transfers {
       job.onEnd(true);
     } else {
       this.render(job);
+      if (job.autoPaste && !this.s.blocked) this.paste();
     }
     this.pump();
   }
@@ -211,7 +196,7 @@ export class Transfers {
   fail(job, why) {
     if (job.onEnd) {
       if (this.current === job) this.current = null;
-      job.onEnd(false, why);
+      job.onEnd(false);
       this.pump();
       return;
     }
@@ -263,16 +248,19 @@ export class Transfers {
       const retry = { text: t('common.retry'), run: () => { this.dismiss(); this.queue.unshift({ ...job, id: randomId(), done: 0, error: null }); this.pump(); } };
       this.progress.draw({ tone: 'bad', label: job.error, actions: job.retry ? [retry] : [], close });
     } else if (ended) {
-      const paste = { text: t('clip.paste'), accent: true, run: () => {
-        if (this.s.connected && this.s.hasCap(CAPS.INPUT)) pasteKey({ sink: this.s.keyboard.sink, mac: this.s.device.os === 'macos' });
-        this.dismiss();
-      } };
+      const paste = { text: t('clip.paste'), accent: true, run: () => this.paste() };
       const input = this.s.hasCap(CAPS.INPUT);
       this.progress.draw({ tone: 'ok', label: job.result, actions: input ? [paste] : [], close });
       if (!input) this.resultTimer = setTimeout(() => this.dismissCard(), 2500);
     } else {
       this.progress.draw({ icon: '↑', label: job.label, pct: pct(), more: this.queue.length, close });
     }
+  }
+
+  paste() {
+    if (!this.s.connected || !this.s.hasCap(CAPS.INPUT)) return;
+    pasteKey({ sink: this.s.keyboard.sink, mac: this.s.device.os === 'macos' });
+    this.dismiss();
   }
 
   dismissCard() {

@@ -32,7 +32,7 @@ export function showConnection(computer, anchor, fallback) {
     reprobe: () => link.reprobe() });
   const panel = h('div', { class: 'connection-panel', popover: 'manual', role: 'dialog', 'aria-labelledby': 'connection-details-title' }, details.el);
   // Under the signal; a signal in a bar opens it under the whole bar, which it never covers.
-  const bar = anchor.closest('.app-bar, .workspace-portrait-bar, .terminal-portrait-title, .layer-bar, .page-bar');
+  const bar = anchor.closest('.toolbar, .app-bar, .workspace-portrait-bar, .terminal-portrait-title, .layer-bar, .page-bar');
   const under = { getBoundingClientRect: () => {
     const at = anchor.getBoundingClientRect(), edge = bar?.getBoundingClientRect();
     return edge ? { left: at.left, right: at.right, width: at.width, top: edge.top, bottom: edge.bottom } : at;
@@ -75,7 +75,7 @@ export function showConnection(computer, anchor, fallback) {
     window.visualViewport?.removeEventListener('resize', place);
     resize.disconnect();
   } };
-  document.body.append(panel);
+  (document.fullscreenElement ?? document.body).append(panel);
   panel.showPopover();
   place();
   anchor.setAttribute?.('aria-expanded', 'true');

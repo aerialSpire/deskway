@@ -3,11 +3,11 @@
 // Landscape: a column at the right edge. Either way it moves by its grip, and where it was put
 // is remembered per orientation.
 //
-// Public surface: button (touch screens only), el (null while closed), toggle(on),
+// Public surface: button, el (null while closed), toggle(on),
 // release(), layout().
 import { h, keepEvents } from '../../core/dom.js';
 import { ICONS } from '../../ui/controls.js';
-import { store, buzz, HAS_MOUSE, HAS_TOUCH } from '../../core/env.js';
+import { store, buzz, HAS_MOUSE } from '../../core/env.js';
 import { t } from '../../core/i18n.js';
 import { Control } from '../../core/proto.js';
 import { draggable, PortraitPanel } from '../../ui/floating.js';
@@ -21,7 +21,7 @@ export class MousePad extends PortraitPanel {
     this.s = s;
     this.surface = s.desktopStage ?? s.stage;
     this.el = null;
-    this.button = HAS_TOUCH ? toolButton({ icon: ICONS.mouse, label: 'tb.mouse', 'aria-pressed': 'false', onclick: () => this.toggle() }) : null;
+    this.button = toolButton({ icon: ICONS.mouse, label: 'tb.mouse', 'aria-pressed': 'false', onclick: () => this.toggle() });
   }
 
   orientation() { return this.s.osk.orientation(); }
@@ -85,7 +85,8 @@ export class MousePad extends PortraitPanel {
     strip.addEventListener('pointercancel', end);
     // A grip to move the panel anywhere over the screen.
     const grip = h('div', { class: 'pad-grip', 'aria-label': t('pad.gripLabel') }, h('span'), h('span'), h('span'));
-    const pad = h('div', { class: 'mousepad', 'aria-label': t('pad.label') }, grip, left, right, strip);
+    p.lockBtn.classList.add('on-dark');
+    const pad = h('div', { class: 'mousepad', 'aria-label': t('pad.label') }, grip, p.lockBtn, left, right, strip);
     let from = null;
     draggable(grip, {
       start: () => {
@@ -123,11 +124,11 @@ export class MousePad extends PortraitPanel {
     const portrait = this.s.osk.orientation() === 'portrait';
     pad.classList.toggle('row', portrait);
     if (!portrait) {
-      const [grip, left, right, scroll] = pad.children;
+      const [grip, lock, left, right, scroll] = pad.children;
       const { rowGap, paddingTop, paddingBottom } = getComputedStyle(pad);
       const controls = grip.getBoundingClientRect().height + left.getBoundingClientRect().height
-        + right.getBoundingClientRect().height + parseFloat(getComputedStyle(scroll).minHeight);
-      const minimum = controls + (pad.children.length - 1) * parseFloat(rowGap)
+        + right.getBoundingClientRect().height + parseFloat(getComputedStyle(scroll).minHeight) + lock.getBoundingClientRect().height;
+      const minimum = controls + (lock.hidden ? 3 : 4) * parseFloat(rowGap)
         + parseFloat(paddingTop) + parseFloat(paddingBottom);
       pad.classList.toggle('row', this.surface.getBoundingClientRect().height < minimum);
     }
@@ -160,7 +161,7 @@ export class MousePad extends PortraitPanel {
   }
 
   get canOpenByItself() {
-    return !!this.button && !HAS_MOUSE() && store.get(CHOICE) !== '0';
+    return !HAS_MOUSE() && store.get(CHOICE) !== '0';
   }
 
   show(show) {
@@ -175,6 +176,6 @@ export class MousePad extends PortraitPanel {
       this.el.remove();
       this.el = null;
     }
-    this.button?.setAttribute('aria-pressed', String(show));
+    this.button.setAttribute('aria-pressed', String(show));
   }
 }

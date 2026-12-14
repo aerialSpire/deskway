@@ -8,7 +8,7 @@
   overscroll-behavior: contain;
 }
 /* The group row already leaves half its spare height above and below its label. */
-.terminal-portrait-computer > section + section { margin-block-start: var(--list-group); }
+.terminal-portrait-computer .computer-members > section + section { margin-block-start: var(--list-group); }
 .terminal-portrait-group {
   /* In line with what stands in the rows of a list below: its border and their padding. */
   display: flex; align-items: center; gap: var(--s2); min-height: var(--h-control); padding-inline: calc(var(--s3) + 1px) 1px;
@@ -30,8 +30,8 @@
 .terminal-portrait-row-title > small { flex: 1 5 auto; color: var(--quiet); font-size: var(--fs-item-detail); }
 .terminal-portrait-row .list-icon { width: 28px; height: 28px; background: none; }
 .terminal-portrait-new { width: 100%; --btn-text: var(--accent); }
-.terminal-portrait-computer > .workspace-access { position: relative; inset: auto; padding: var(--s2); overflow: visible; background: none; }
-.terminal-portrait-computer > .workspace-access[hidden] { display: none; }
+.terminal-portrait-computer .computer-members > .workspace-access { position: relative; inset: auto; padding: var(--s2); overflow: visible; background: none; }
+.terminal-portrait-computer .computer-members > .workspace-access[hidden] { display: none; }
 .terminal-portrait-computer .workspace-access-body { max-height: none; overflow: visible; }
 .terminal-portrait-title {
   position: absolute; z-index: 9; inset: env(safe-area-inset-top) env(safe-area-inset-right) auto env(safe-area-inset-left); background: var(--frame);

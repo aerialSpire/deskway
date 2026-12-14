@@ -10,7 +10,7 @@ import { WorkspaceAccessCard } from '../../../ui/terminal/workspace-access.js';
 import { dropdown, menuSeparator } from '../../../ui/menu.js';
 import { holdToOpen } from '../../../ui/hold-menu.js';
 import { computerModel } from '../../../ui/computer-status.js';
-import { computerRow } from '../../../ui/computer-row.js';
+import { computerFold, computerRow } from '../../../ui/computer-row.js';
 import { portraitSections } from './model.js';
 import { button } from '../../../ui/terminal/portrait/controls.js';
 import { portraitMenu } from '../../../frames/workspace/list-filter.js';
@@ -107,14 +107,17 @@ export function portraitHome({ source, computerFilter, folded, save, select, sta
     const head = h('div', { class: 'terminal-portrait-group' }, name, add, fold);
     head.onclick = (event) => { if (!event.target.closest('button')) toggle(); };
     const list = h('div', { class: 'list' });
-    return { key, el: h('section', {}, head, list), update(nextHost, next, members) {
+    const body = h('div', { class: 'fold-body', id: 'portrait-group-' + encodeURIComponent(key) }, h('div', {}, list));
+    fold.setAttribute('aria-controls', body.id);
+    return { key, el: h('section', {}, head, body), update(nextHost, next, members) {
       [host, group] = [nextHost, next];
       const closed = folded.includes(group.id);
       setText(name, group.name);
       for (const label of ['aria-label', 'title']) setAttr(fold, label, group.name);
       setAttr(fold, 'aria-expanded', !closed);
       add.disabled = host.status.state !== 'ready';
-      list.hidden = closed || !members.length;
+      setAttr(body, 'inert', closed ? '' : null);
+      body.hidden = !members.length;
       return [list, members.map((row) => { const view = shownRows.get(row.id); view.update(row, group, closed); return view.el; })];
     } };
   }
@@ -127,6 +130,8 @@ export function portraitHome({ source, computerFilter, folded, save, select, sta
       svg(ICONS.plus), h('span', { 'data-i18n': 'terminal.window_new' }, t('terminal.window_new'))));
     const el = h('section', { class: 'terminal-portrait-computer' });
     const title = computerRow({ level: 2, actions: retry });
+    const fold = computerFold(title.el);
+    el.append(title.el, fold.body);
     return { el, update({ host, sections: groups, empty }) {
       const state = host.status.state;
       retry.hidden = state !== 'failed';
@@ -139,7 +144,9 @@ export function portraitHome({ source, computerFilter, folded, save, select, sta
         lists.push(view.update(host, group, rows));
         return view.el;
       });
-      return [[el, [title.el, state === 'locked' && card.el, ...headings, empty && state === 'ready' && fresh]], ...lists];
+      const children = [state === 'locked' && card.el, ...headings, empty && state === 'ready' && fresh];
+      fold.update(host.name, children.some(Boolean));
+      return [[fold.members, children], ...lists];
     } };
   }
 

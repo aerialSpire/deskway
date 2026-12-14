@@ -245,7 +245,8 @@ Get it here (host owns): browser -> cbreq{gen:7, format:"image"|"files", id, i?}
 - `clipshare{on}`: the host sends the setting when the channel opens and whenever it changes,
   including changes made in its panel. The browser requests a change with the same message.
 - If the device list marks the session's computer `here`, the browser leaves `clipshare` alone
-  and ignores clipboard announcements and requests. Desktop **Images** places a selected PNG
+  and ignores clipboard announcements and requests.
+- With sharing on or off, Desktop **Images** places a single selected picture
   on the host's clipboard with a file-channel `put` of kind `image` without `gen`, then sends
   the paste keys after `done`.
 - Paste keys are ordinary keys.

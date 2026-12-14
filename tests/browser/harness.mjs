@@ -194,11 +194,12 @@ export async function launch(t, { webgl = false } = {}) {
       await page.send('Page.navigate', { url: visit.href });
       await page.until('location.href === ' + lit(visit.href) + ' && !!window.components', 'component fixture');
     },
-    async loadTerminalTool(lang = 'en', { allHeld = false, portrait, touch = portrait ?? false, example } = {}) {
+    async loadTerminalTool(lang = 'en', { allHeld = false, portrait, touch = portrait ?? false, example, computer } = {}) {
       const visit = new URL('controller-shell.html', url);
       visit.searchParams.set('lang', lang);
       if (allHeld) visit.searchParams.set('held', '1');
       if (portrait) visit.searchParams.set('portrait', '1');
+      if (computer) visit.searchParams.set('computer', computer);
       if (example) visit.searchParams.set('example', example);
       visit.searchParams.set('run', ++loadNumber);
       await page.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
@@ -218,7 +219,7 @@ export async function launch(t, { webgl = false } = {}) {
     async load({ attach = false, lang = 'en', os = 'windows', touch = true, portrait } = {}) {
       // A real press arms the live desktop's beforeunload question. Retire the
       // previous fixture before navigating to the next case.
-      if (loadNumber) await page.eval('window.fixture?.launchSession?.hide()');
+      if (loadNumber) await page.eval("import('/js/frames/app/state.js').then(m => m.liveDesktop()?.hide())");
       // A new Preferences tab can leave this one hidden and xterm waiting to render.
       await page.send('Page.bringToFront');
       await page.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
@@ -459,8 +460,8 @@ export function componentInput(page, finger) {
 }
 
 // Mount each case in a fresh document. The caption needs room for the window buttons.
-export async function workspaceModes(t, visit, { languages = ['en'], home = false, owners = [null] } = {}) {
-  const { page, loadControllerWindows, loadTerminalTool } = await launch(t);
+export async function workspaceModes(t, visit, { languages = ['en'], home = false, session = false, owners = [null] } = {}) {
+  const { page, load, loadControllerWindows, loadTerminalTool } = await launch(t);
   for (const lang of languages) for (const phone of [false, true]) for (const overlay of [false, true]) for (const theme of ['light', 'dark']) for (const owner of owners) {
     const clear = await emulateTitleBar(page, { overlay });
     await page.send('Emulation.setEmulatedMedia', { features: [
@@ -470,7 +471,8 @@ export async function workspaceModes(t, visit, { languages = ['en'], home = fals
     if (home) {
       await loadControllerWindows({ portrait: phone });
       await page.eval(`import('/js/core/i18n.js').then(m => m.setLanguage('${lang}'))`);
-    } else await loadTerminalTool(lang, { portrait: phone });
+    } else if (session) await load({ lang, portrait: phone });
+    else await loadTerminalTool(lang, { portrait: phone });
     if (overlay) await insets(page, { right: 138, height: 40 });
     await settle(page);
     const mode = [lang, phone ? 'portrait' : 'landscape', overlay ? 'caption' : 'page', theme].join('-');
@@ -546,4 +548,63 @@ export async function flushInputTimers(page, input) {
   })()`);
   try { await input(); }
   finally { await page.eval('flushInput()'); }
+}
+
+// Give the fake peer the same input and sound capabilities in each desktop presentation.
+export async function desktopControls(page) {
+  await page.until("import('/js/frames/app/state.js').then(m => !!m.liveDesktop()?.live)", 'live remote desktop');
+  await page.eval(async () => {
+    const { CAPS } = await import('/js/core/proto.js');
+    const { liveDesktop } = await import('/js/frames/app/state.js');
+    const s = liveDesktop();
+    const { reportHealth } = await import('/connection-fakes.mjs');
+    reportHealth(s.connection.pc);
+    s.caps.add(CAPS.AUDIO);
+    s.caps.add(CAPS.INPUT);
+    s.connection.audioTransceiver = { currentDirection: 'recvonly' };
+    s.desktop.applyCaps(false);
+  });
+  await page.until("import('/js/frames/app/state.js').then(m => m.liveDesktop().link.status.rtt === 12)", 'live toolbar signal');
+}
+
+export async function checkToolbar(page, scope = '.session', part = '.toolbar') {
+  await settle(page);
+  if (part === '.toolbar') await page.until(`[...document.querySelectorAll(${lit(scope)})].some(root => {
+    const bar = root.querySelector('.toolbar');
+    return bar?.offsetWidth && Math.abs(bar.getBoundingClientRect().top - root.querySelector('.desktop-surface').getBoundingClientRect().top) <= .5;
+  })`, 'toolbar revealed');
+  const result = await page.eval(async (scope, part) => {
+    const root = [...document.querySelectorAll(scope)].find(el => el.querySelector('.toolbar')?.offsetWidth);
+    const { liveDesktop } = await import('/js/frames/app/state.js');
+    const { desktop: { buttons, picture }, toolbar } = liveDesktop();
+    const expected = [buttons.touch, buttons.mouse, buttons.keyboard, buttons.clipboard, picture, buttons.sound, toolbar.full, toolbar.end];
+    const actual = [...root.querySelectorAll('.toolbar button.tool')];
+    const signal = root.querySelector('.toolbar .desktop-connection');
+    const at = signal.getBoundingClientRect(), quality = picture.getBoundingClientRect();
+    const surface = root.querySelector('.desktop-surface').getBoundingClientRect();
+    const el = root.querySelector(part);
+    const box = el.getBoundingClientRect();
+    return {
+      visible: el.checkVisibility({ visibilityProperty: true }) && box.width > 0,
+      items: actual.length === expected.length && expected.every((button, i) => button === actual[i]),
+      balanced: signal.nextElementSibling === picture && at.height === quality.height && at.top === quality.top && at.right <= quality.left,
+      count: root.querySelectorAll('.toolbar').length,
+      inTitle: !!document.querySelector('.app-bar .toolbar, .workspace-portrait-bar .toolbar') ||
+        [...el.querySelectorAll('button.tool')].some(button => [...document.querySelectorAll('.app-bar button')]
+          .some(title => title.ariaLabel === button.ariaLabel && title.offsetWidth)),
+      dx: (box.left + box.right - surface.left - surface.right) / 2, dy: box.top - surface.top,
+    };
+  }, scope, part);
+  assert.ok(result.items && result.balanced && result.visible && !result.inTitle && result.count === 1 && Math.abs(result.dx) <= .5 && Math.abs(result.dy) <= .5,
+    scope + ' ' + part + ' ' + JSON.stringify(result));
+}
+
+export async function checkToast(page) {
+  await page.until(visible('.toast'), 'toast in sight');
+  await settle(page);
+  const [actual, expected] = await page.eval(() => {
+    const bars = [...document.querySelectorAll('.app-bar, .session > .toolbar')].map(el => el.getBoundingClientRect().bottom + 8);
+    return [document.querySelector('.toast').getBoundingClientRect().top, Math.max(innerHeight * 108 / 844, ...bars)];
+  });
+  assert.ok(Math.abs(actual - expected) <= .5, 'toast at ' + actual + ', expected ' + expected);
 }

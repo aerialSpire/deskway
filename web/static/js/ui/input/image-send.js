@@ -2,10 +2,10 @@ import { h, openFilePicker, svg } from '../../core/dom.js';
 import { ICONS } from '../controls.js';
 import { t } from '../../core/i18n.js';
 import { fileTransferView } from '../transfer-list.js';
-import { MAX_EDGE, preparePng, resizeImage } from '../../session/image-preparation.js';
+import { resizeImage } from '../../session/image-preparation.js';
 import { carriesFiles } from '../../session/folder-upload.js';
 
-// Desktop pastes pictures through the clipboard. Terminal uploads them and types their paths.
+// Desktop transfers the original selection through the panel's file sender. Terminal prepares images and types their uploaded paths.
 const LIMIT = 20 * 1024 * 1024;
 const EXTENSION = /\.(png|jpe?g|gif|webp)$/i;
 const MIME = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
@@ -61,6 +61,7 @@ export class ImageSend {
         this.pick?.preparation?.finish();
         const pick = this.pick = { target: this.target };
         openFilePicker(this.picker, () => {
+          if (pick.target.sendImageFiles) return;
           if (this.pick === pick && !pick.cancelled && pick.target === this.target && this.ready) pick.preparation = this.prepare();
         });
       },
@@ -111,6 +112,7 @@ export class ImageSend {
       return;
     }
 
+    if (this.target.sendImageFiles) return this.target.sendImageFiles(candidates.map(({ file }) => file));
     preparation ??= this.prepare();
     const { target, finish, signal } = preparation;
     try {
@@ -118,7 +120,7 @@ export class ImageSend {
       let large = false;
       for (const { file, ext } of candidates) {
         const type = `image/${ext === 'jpg' ? 'jpeg' : ext}`;
-        const blob = target.imageFormat === 'image/png' ? await preparePng(file, MAX_EDGE) : await resizeImage(file, type);
+        const blob = await resizeImage(file, type);
         if (signal.aborted) return;
         if (!blob) throw new Error();
         if (blob.size > LIMIT) large = true;

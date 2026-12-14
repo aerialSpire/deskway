@@ -77,3 +77,19 @@ export function fakeTimers() {
 }
 
 export const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+
+// Supply fresh transport counters so a real signal press is still live after other interaction.
+export function reportHealth(peer, { rtt = 12, route = 'direct' } = {}) {
+  let packets = 0;
+  const local = route === 'relay' ? 'relay' : 'srflx';
+  peer.getStats = async () => {
+    packets += 10;
+    return new Map([
+      ['transport', { id: 'transport', type: 'transport', selectedCandidatePairId: 'pair', packetsReceived: packets }],
+      ['pair', { id: 'pair', type: 'candidate-pair', localCandidateId: 'local', remoteCandidateId: 'remote', state: 'succeeded',
+        nominated: true, currentRoundTripTime: rtt / 1000, packetsReceived: packets, responsesReceived: packets }],
+      ['local', { id: 'local', type: 'local-candidate', candidateType: local, ...(route === 'relay' && { url: 'turn:relay.example:3478' }) }],
+      ['remote', { id: 'remote', type: 'remote-candidate', candidateType: 'srflx' }],
+    ]);
+  };
+}

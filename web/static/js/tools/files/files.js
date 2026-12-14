@@ -167,7 +167,7 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
       const { signal } = entry.offers.scope;
       if (await ready(entry) && !signal.aborted) entry.offers.terminalSendOffer(message);
     },
-    clipboardOffer(link, number, text) { view(link).offers.terminalClipboard(number, text); },
+    clipboardOffer(link, number, text, stack) { view(link).offers.terminalClipboard(number, text, stack); },
     async usePath(row, action, path, resolved) {
       const entry = view(source.link(row.computer));
       const { signal } = entry.offers.scope;

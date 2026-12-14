@@ -5,7 +5,7 @@ import { validate } from '../../core/proto.js';
 import { copyText, h } from '../../core/dom.js';
 import { fmtSize, t } from '../../core/i18n.js';
 import { entryReference } from './selection.js';
-import { Progress } from '../../ui/progress.js';
+import { ClipboardNote, Progress } from '../../ui/progress.js';
 
 const terminalName = (number) => number == null ? t('terminal.label') : t('terminal.numbered', { id: number });
 
@@ -14,7 +14,6 @@ export class TerminalOffers {
     Object.assign(this, { blocked, files, openFiles, visible, device, here, stack, note, numberFor });
     this.fileOffers = new Set();
     this.scope = new AbortController();
-    this.clipboardNote = new Progress(stack, 'clip-note');
   }
 
   terminalSendOffer(message) {
@@ -71,23 +70,32 @@ export class TerminalOffers {
     }
   }
 
-  async terminalClipboard(number, text) {
+  async terminalClipboard(number, text, stack = this.stack) {
     if (this.blocked()) return;
     const { signal } = this.scope;
-    const close = () => this.clipboardNote.remove();
+    this.clipboardNote?.remove();
+    this.clipboardNote = null;
     const offer = this.clipboardOffer = Symbol();
-    if (this.here()) {
-      close();
+    const local = this.here();
+    if (local) {
       if (await copyText(text) || signal.aborted || this.blocked() || this.clipboardOffer !== offer) return;
     }
     const preview = Array.from(text.slice(0, 240)).slice(0, 120).join('');
     const detail = preview + (preview.length < text.length ? '…' : '');
-    this.clipboardNote.draw({ label: t('terminal.clipboardOffer', { terminal: terminalName(number) }), detail, wrap: true,
+    const card = this.clipboardNote = new ClipboardNote(stack);
+    const close = () => {
+      card.remove();
+      if (this.clipboardNote === card) this.clipboardNote = null;
+    };
+    const terminal = number == null ? terminalName(number) : `${t('terminal.label')} ${terminalName(number)}`;
+    const label = local ? t('terminal.copyManually', { terminal: terminalName(number) })
+      : [this.device.name, terminal].filter(Boolean).join(' · ');
+    card.drawOffer(offer, { label, detail,
       actions: [{ text: t('common.copy'), accent: true, run: async () => {
         if (signal.aborted || this.blocked()) return;
-        const card = this.clipboardNote.el.firstChild;
-        if (await copyToClipboard(text, signal) && this.clipboardNote.el?.firstChild === card) close();
+        if (await copyToClipboard(text, signal)) close();
       } }], close: { label: t('common.close'), run: close } });
+    card.el.setAttribute('aria-label', t('terminal.clipboardOffer', { terminal: terminalName(number) }));
   }
 
   resolveTerminalPath(wire, text) {
@@ -133,6 +141,7 @@ export class TerminalOffers {
     this.scope = new AbortController();
     for (const card of this.fileOffers) card.remove();
     this.fileOffers.clear();
-    this.clipboardNote.remove();
+    this.clipboardNote?.remove();
+    this.clipboardNote = null;
   }
 }

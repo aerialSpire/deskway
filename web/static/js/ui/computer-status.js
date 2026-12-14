@@ -96,9 +96,9 @@ export function pressSignal(status, computer, anchor, fallback) {
 // A computer's signal, one control wherever it shows (cards, status lines, sidebars, lists, pickers): its bars, the link
 // mark when kept connected, its round trip. A press says how the computer is reached by itself, whatever is shown
 // beside it: live, the live connection panel; otherwise the round trip last known, in a tip.
-export function latency(status, computer, previous, compact = false, fallback) {
-  if (status.state !== 'ready' || (!status.stale && status.rtt === undefined && !status.kept)) return null;
-  const said = signalDescription(status);
+export function latency(status, computer, previous, compact = false, fallback, mark) {
+  if (status.state !== 'ready' || (!mark && !status.stale && status.rtt === undefined && !status.kept)) return null;
+  const said = mark ? mark.update(status, { id: computer }) : signalDescription(status);
   const press = (event) => {
     event.preventDefault();
     event.stopPropagation();
@@ -110,6 +110,10 @@ export function latency(status, computer, previous, compact = false, fallback) {
   setAttr(el, 'aria-haspopup', liveLink(status) ? 'dialog' : null);
   el.onclick = press;
   el.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') press(event); };
+  if (mark) {
+    syncChildren(el, [mark.el]);
+    return el;
+  }
   let signal = el.querySelector('.signal');
   if (status.stale || status.rtt !== undefined) {
     signal ??= h('span', { class: 'signal', 'aria-hidden': 'true' }, Array.from({ length: 4 }, () => h('i')));

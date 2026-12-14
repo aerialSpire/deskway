@@ -1,7 +1,7 @@
 // The frame every page and the workspace stand in: the app bar above them, made once at start, and the attributes the
 // styles read. `data-window` says how the window is drawn: `caption` where an installed window gives its title bar to
 // the page (the bar is drawn there), `page` everywhere else.
-import { windowControlsOverlay } from '../../core/env.js';
+import { standalone, windowControlsOverlay } from '../../core/env.js';
 import { navigate, render, state } from './state.js';
 import { followCaptionFocus, layoutFace } from '../../ui/window-title.js';
 import { pageScroller } from './page-scroll.js';
@@ -44,6 +44,7 @@ export function mountFrame() {
   // (ui/focus.js), and the bar's buttons are pressed.
   const drawn = () => {
     const caption = windowControlsOverlay.matches;
+    document.documentElement.toggleAttribute('data-standalone', standalone());
     document.documentElement.dataset.window = caption ? 'caption' : 'page';
     for (const button of bar.el.querySelectorAll(':is(.app-bar-start, .app-bar-end) button:not(.menu-item)')) button.toggleAttribute('data-keyboard-focus', caption);
   };

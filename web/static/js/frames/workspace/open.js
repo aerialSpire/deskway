@@ -1,13 +1,11 @@
 // The way into the workspace from the pages outside it. Its modules load with the first use: signing in and the home
 // page do without them.
 import { dialog } from '../../ui/page-dialogs.js';
-import { finishClient } from '../../client.js';
+import { DownloadError, finishClient, retryClient } from '../../client.js';
 import { navigate, state, terminalToolGuard } from '../app/state.js';
 import { nameOwnLaunch } from '../../core/own-launch.js';
 import { t } from '../../core/i18n.js';
-import { onWindowView, openWindow, ownComputer, ownTerminals } from '../app/windows.js';
-import { store } from '../../core/env.js';
-import { placeKey, restorePlace } from '../../models/place.js';
+import { onWindowView, openWindow, ownComputer, ownDesktop, ownTerminals } from '../app/windows.js';
 
 let page;
 
@@ -16,9 +14,9 @@ async function entry(run) {
   const { me, view, deviceId } = state;
   const current = () => state.me === me && state.view === view && state.deviceId === deviceId;
   try { await run(current); }
-  catch {
-    if (current()) dialog(t('boot.downloadFailed'), null, [
-      { label: t('common.cancel') }, { label: t('common.retry'), primary: true, run: () => location.reload() },
+  catch (error) {
+    if (current()) dialog(t(error instanceof DownloadError ? 'boot.downloadFailed' : 'boot.startFailed'), null, [
+      { label: t('common.cancel') }, { label: t('common.retry'), primary: true, run: () => retryClient() },
     ]);
   }
 }
@@ -28,15 +26,15 @@ export const resumesWorkspace = () => history.state?.user === state.me?.user
   && (history.state?.deskway === terminalToolGuard || history.state?.view === 'terminals');
 
 export async function openWorkspace(move) {
-  if (move?.type === 'open' && move.tool === 'desktop') {
+  if (!ownDesktop && move?.type === 'open' && move.tool === 'desktop') {
     const d = state.devices.find(({ id }) => id === move.computer);
-    if (d && openWindow(d, move.tool)) return;
+    if (d) openWindow(d, move.tool);
     // The desktop tool receives this same move. It must not retry a refused popup.
     move = { ...move, windowChecked: true };
   }
   const fromPage = state.view !== 'terminals';
   await entry(async current => {
-    await finishClient();
+    if (await finishClient() === false) return;
     page ??= await import('./page.js');
     if (!current()) return;
     if (fromPage) navigate('terminals');
@@ -45,13 +43,6 @@ export async function openWorkspace(move) {
 }
 
 export function closeWorkspace() { page?.closeWorkspace(); }
-
-// The tool a computer's card opens: the one last gone to on a computer, kept in this browser (place.js).
-export function cardTool() {
-  let saved;
-  try { saved = JSON.parse(store.get(placeKey(state.me.user))); } catch { /* A fresh place. */ }
-  return restorePlace(saved?.place).last;
-}
 
 // The one settings page (pages/settings.js), from wherever the app bar or a menu opens it.
 export async function openSettings() {
@@ -72,7 +63,7 @@ export function ownPlace() {
 }
 
 // Asked for again while its window is open, the window shows that.
-onWindowView((view, target) => { if (ownComputer && state.me) void openWorkspace({ type: 'open', tool: toolOf(view), computer: ownComputer, at: target }); });
+onWindowView((view, target) => { if (ownComputer && !ownDesktop && state.me) void openWorkspace({ type: 'open', tool: toolOf(view), computer: ownComputer, at: target }); });
 
 // A window of its own says what it is for: the installed terminals, or one computer.
 export function nameOwnWindow() {
@@ -83,6 +74,6 @@ export function nameOwnWindow() {
   }
   const d = ownComputer && state.devices.find(({ id }) => id === ownComputer);
   if (!d) return;
-  document.title = `${d.name} · Deskway`;
+  if (!ownDesktop) document.title = `${d.name} · Deskway`;
   nameOwnLaunch(d.name);
 }

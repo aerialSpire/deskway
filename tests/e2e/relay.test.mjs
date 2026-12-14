@@ -10,7 +10,7 @@ import { SCREENS, SCREEN_SELECTOR, lit, redeemSetup } from './harness.mjs';
 
 export async function openRelayComputer(p) {
   // The enrolled host may already be connected by the time its card appears.
-  const name = "document.querySelector('.card:has(.card-picture:enabled) .card-open:enabled')";
+  const name = "document.querySelector('.card:has(.thumb:not(.offline)) .card-open:enabled')";
   await p.until(`!!${name}`, 'computer with a desktop');
   await clickSteady(p, name);
   await p.until(SCREENS, 'detail');

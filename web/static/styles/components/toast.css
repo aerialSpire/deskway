@@ -1,7 +1,12 @@
-/* Lines said in passing (ui/toast.js): at the bottom of what is shown, over it, above the keyboard bar's room. */
+/* At 390 × 844 the portrait toolbar ends at 100px. Leave another 8px. */
 .toasts {
-  position: fixed; z-index: 40; inset-inline: var(--s4); bottom: calc(max(var(--s4), env(safe-area-inset-bottom)) + var(--toast-lift, 0px));
+  position: fixed; z-index: 51; inset-inline: var(--s4);
+  --clearance: max(env(safe-area-inset-top), var(--app-bar-height, 0px), var(--toolbar-bottom, 0px));
+  top: max(100dvh * 108 / 844, var(--clearance) + var(--s2));
   display: flex; flex-direction: column; align-items: center; gap: var(--s2); pointer-events: none;
+}
+@supports (top: anchor(bottom)) {
+  .toasts { --toolbar-bottom: anchor(--desktop-toolbar bottom, 0px); }
 }
 .toasts:empty { display: none; }
 .toast {

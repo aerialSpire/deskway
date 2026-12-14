@@ -19,7 +19,7 @@ const states = [
 
 for (const place of ['Home', 'detail', 'terminal', 'desktop', 'files', 'ai']) {
   const home = place === 'Home' || place === 'detail';
-  test('mounted computer states in ' + place, { timeout: 180000 }, t => workspaceModes(t, async ({ page, phone, mode, press }) => {
+  test('mounted computer states in ' + place, { timeout: 180000 }, t => workspaceModes(t, async ({ page, phone, mode, press, lang }) => {
     const selector = {
       Home: '[data-page=list] .card .computer-status', detail: '[data-page=detail] .computer-status',
       terminal: phone ? '.terminal-portrait-computer > .computer-row small' : '.side-row[data-computer=first] .side-state',
@@ -42,6 +42,13 @@ for (const place of ['Home', 'detail', 'terminal', 'desktop', 'files', 'ai']) {
       link.setStatus(workspaceStatus({ device: { online: true }, running: true, connection: 'active', access: { reason: 'locked' } })))`);
     await settle(page);
     await capture(page, 'lock-' + place + '-' + mode);
+    if (home) {
+      await page.eval("link.setStatus({ state: 'idle' })");
+      const idle = { en: 'Online', 'zh-Hans': '在线', 'zh-Hant': '在線' }[lang];
+      const text = await page.eval(selector => document.querySelector(selector).innerText, selector);
+      assert.equal(text.split(idle).length, 2, mode + ' ' + text);
+      if (place === 'Home') await capture(page, 'online-' + mode);
+    }
     if (!home) await press(phone ? '.workspace-heading .computer-filter' : '#group-sidebar .computer-filter');
     const check = compact => page.eval(`(async () => {
       const { t, agoText } = await import('/js/core/i18n.js');
@@ -139,6 +146,7 @@ test('a reading during a press preserves the control and the computer heading', 
         }
         await clickSteady(page, "document.querySelector('.terminal-portrait-computer > .computer-row .computer-state[data-tip]')", tap);
         await page.until("document.querySelector('#clip-tip:not([hidden])')?.textContent.includes('Open Deskway')", 'permission details');
+        assert.equal(await page.eval(`document.querySelector('${root} .computer-fold').ariaExpanded`), 'true', 'status details leave the computer expanded');
       }
       await page.eval(`reading(12); window.targetControl = document.querySelector('${target}');
         targetControl.focus(); window.hits = 0;
@@ -281,7 +289,8 @@ test('portrait Retry is legible and retries the failed computer', async t => {
     link.retry = () => retries++;
     link.setStatus({ state: 'failed' });
   })`);
-  const retry = '.terminal-portrait-computer > .computer-row button:not([hidden])';
+  const heading = '.terminal-portrait-computer[data-state="failed"] > .computer-row';
+  const retry = heading + ' button[data-i18n="terminal.retryNow"]:not([hidden])';
   for (const theme of ['light', 'dark']) {
     await page.eval(`import('/js/core/appearance.js').then(m => m.browserAppearance().set('${theme}'))`);
     await settle(page);
@@ -290,6 +299,7 @@ test('portrait Retry is legible and retries the failed computer', async t => {
     assert.ok(contrast > 80, theme + ' painted range ' + contrast);
     await clickSteady(page, `document.querySelector('${retry}')`, tap);
     assert.equal(await page.eval('retries'), theme === 'light' ? 1 : 2);
+    assert.equal(await page.eval(`document.querySelector('${heading} .computer-fold').ariaExpanded`), 'true', 'retry leaves the computer expanded');
   }
 });
 

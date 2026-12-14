@@ -57,7 +57,6 @@ export class OnscreenKeyboard extends PortraitPanel {
     this.images = new ImageSend({ stage, stack, target, transfers, note, orientation });
     stage.append(this.compose.el, this.images.picker);
     this.images.bindDrop(this.compose.el);
-    this.button = toolButton({ icon: ICONS.keyboard, label: 'tb.keyboard', 'aria-pressed': 'false', onclick: () => this.toggle() });
     stage.addEventListener('click', (e) => {
       if (!blocked() && !e.target.closest('button, input, .compose-box') && this.ime && !this.imeStart && !this.pendingIme
           && !keyboard().sink.hasNativeSelection?.()) this.focusIme();
@@ -65,6 +64,12 @@ export class OnscreenKeyboard extends PortraitPanel {
   }
 
   get inputKey() { return `deskway.input.${this.deviceId}`; }
+
+  // Only the desktop toolbar requests a button. Terminals open input from the text surface.
+  get button() {
+    return this.toolbarButton ??= toolButton({ icon: ICONS.keyboard, label: 'tb.keyboard',
+      'aria-pressed': String(this.expanded), onclick: () => this.toggle() });
+  }
 
   toggle(open) {
     const wasOpen = this.expanded;
@@ -105,7 +110,8 @@ export class OnscreenKeyboard extends PortraitPanel {
       this.keypad = null;
     }
     this.expanded = expanded;
-    this.ime = expanded && (store.get(this.inputKey) ?? this.inputMode) === 'ime';
+    const defaultMode = this.layoutOrientation?.() === 'landscape' ? 'ime' : 'keypad';
+    this.ime = expanded && (store.get(this.inputKey) ?? this.inputMode ?? defaultMode) === 'ime';
     if (this.keypad) {
       this.keypad.classList.toggle('collapsed', !expanded);
       const label = t(expanded ? 'kb.hide' : 'kb.expand');
@@ -115,7 +121,7 @@ export class OnscreenKeyboard extends PortraitPanel {
       if (expanded) this.bar.setAttribute('aria-label', t('kb.barLabel'));
       else this.bar.removeAttribute('aria-label');
     }
-    this.button.setAttribute('aria-pressed', String(expanded));
+    this.toolbarButton?.setAttribute('aria-pressed', String(expanded));
     if (mounting) this.refreshActions();
     // The screen and the mouse panel make room for the keyboard.
     this.relayout();

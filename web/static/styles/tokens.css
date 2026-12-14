@@ -169,6 +169,7 @@
   --dark: rgba(28, 32, 36, .88);
   --dark-base: 28, 32, 36;
   --dark-solid: rgba(var(--dark-base), .94);
+  --clipboard-surface: rgba(var(--dark-base), .98);
   --dark-opaque: rgb(var(--dark-base));
   --dark-ink: #FFFFFF;
   --dark-quiet: rgba(255, 255, 255, .70);
@@ -247,6 +248,7 @@
   --h-mini: 24px;
   --h-list: 64px;
   --w-session-note: 300px;
+  --w-clipboard-note: 320px;
   /* The longest line of running text on a page. */
   --w-prose: 720px;
   --h-session-note: 28px;
@@ -264,7 +266,7 @@
     0 3px 9px color-mix(in srgb, var(--shell-black) 24%, transparent);
   /* One of several overlapping circles: a lit edge, and its shadow on the next one. */
   --shadow-stacked: inset 0 1px 0 color-mix(in srgb, white 22%, transparent), 2px 0 3px color-mix(in srgb, var(--shell-black) 55%, transparent);
-  --shadow-tab-view: inset 0 -2px 5px color-mix(in srgb, var(--shell-black) 48%, transparent);
+  --shadow-tab-view: inset 0 0 5px color-mix(in srgb, var(--shell-black) 48%, transparent);
   --shadow-dialog: 0 0 0 1px var(--line-strong), 0 2px 7px rgba(22, 26, 30, .14), 0 18px 42px rgba(22, 26, 30, .18);
   /* Where the keys are (a field's ring, a control reached by Tab, a primary button, one on the dark) and a switch's knob. */
   --shadow-focus: 0 0 0 3px var(--accent-soft);
@@ -374,6 +376,8 @@
 [data-layout="portrait"] { --title-top: var(--s3); --page-gutter: var(--s4); }
 /* The one ground the app bar and the view in sight stand on, decided here only: the page's ground everywhere, the frame
    in the landscape workspace, whose cards stand on it. Every part of the frame takes it; none paints its own. */
+/* Match the installed app's theme color (--ground in page-head.js) with or without caption buttons. */
+:root[data-standalone] { --frame: var(--ground); }
 :root { --view-ground: var(--ground); }
 :root:has(#app > .terminal-tool[data-layout="landscape"]:not([hidden])) { --view-ground: var(--frame); }
 /* A band that stands on the view's ground and reaches the window's sides (a page's title area stuck over what scrolls). */

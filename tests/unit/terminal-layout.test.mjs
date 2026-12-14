@@ -224,10 +224,9 @@ test('new terminals can target ready computers in scope or the computer named by
   ]) {
     assert.deepEqual(terminalTargets({ computers, ...request }).map(({ id }) => id), expected);
   }
-  // One computer chosen: the others keep their place, without what they run.
-  assert.deepEqual(sidebarScope('b', computers, [pane], [group]), computers.map(({ id }) => ({ id, rows: [], groups: id === 'b' ? [group] : [] })));
-  assert.deepEqual(sidebarScope(null, computers, [pane], [group])[0], { id: 'a', rows: [pane], groups: [] });
-  assert.deepEqual(sidebarScope(null, computers, [pane], [group]).map(({ id }) => id), computers.map(({ id }) => id));
+  assert.deepEqual(sidebarScope(computers, [pane], [group]), computers.map(({ id }) => ({
+    id, rows: id === 'a' ? [pane] : [], groups: id === 'b' ? [group] : [],
+  })));
 });
 
 test('filtering terminals keeps hidden tabs and maps a lifted divider to its saved split', () => {

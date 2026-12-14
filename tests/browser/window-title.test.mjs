@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hover, heldPress, keyboardOf } from '../browser-input.mjs';
+import { click, hover, heldPress, keyboardOf } from '../browser-input.mjs';
 import { LANGS, lit, tap, WEB_TEXTS } from '../e2e/harness.mjs';
-import { enterDetailTool, activate, capture, clickSteady, emulateTitleBar, insets, launch, settle } from './harness.mjs';
+import { workspaceModes, desktopControls, checkToast, checkToolbar, enterDetailTool, activate, capture, clickSteady, emulateTitleBar, insets, launch, settle } from './harness.mjs';
 
 const widths = [1280, 760];
 const ai = ['Claude', 'Codex', 'Cursor', 'Assistant'].map((name, i) => ({ name, since: i + 1 }));
@@ -50,8 +50,8 @@ async function rowsFit(page, selector, { left = 0, right = 232, height = 32 } = 
   return report.length;
 }
 
-// The computer's signal in sight (ui/computer-status.js): the bar's in portrait, the sidebar's beside the view in landscape.
-const signalInSight = `[...document.querySelectorAll('.connection-status, #group-sidebar .side-row .lat')].find((el) => el.getClientRects().length)`;
+// The desktop signal stays on the picture, including in full screen.
+const signalInSight = "document.querySelector('.toolbar .lat')";
 
 async function openDesktop(page, name = shortName) {
   await page.eval(`fixture.preparePanel({ view: 'desktop', name: ${lit(name)} })`);
@@ -59,7 +59,7 @@ async function openDesktop(page, name = shortName) {
   await page.until('fixture.launchSession?.connected && fixture.launchSession.live', 'connected desktop');
 }
 
-// The desktop's actions in the workspace's bar: each one shown, or under ⋯, never both and never lost; nothing overlaps.
+// The desktop's actions stay on the picture even when the title runs out of space.
 async function barFits(page) {
   return page.eval(`(async () => {
     await new Promise(requestAnimationFrame);
@@ -70,16 +70,8 @@ async function barFits(page) {
     const items = [...bar.children].filter(placed).map((el) => el.getBoundingClientRect()).sort((a, b) => a.left - b.left);
     const overlap = items.some((box, i) => i && items[i - 1].right > box.left + 0.5);
     const inside = items.every((box) => box.left >= 0 && box.right <= innerWidth + 0.5);
-    const more = document.querySelector('.tool-more');
-    let entries = [];
-    if (shown(more)) {
-      more.click();
-      entries = [...document.querySelectorAll('.menu:not([hidden]) .menu-item-label')].map((el) => el.textContent.trim());
-      more.click();
-    }
-    const actions = [...document.querySelectorAll('.tool-actions > button')].filter((button) => !button.hidden);
-    const paths = actions.map((button) => Number(shown(button)) + Number(entries.includes(button.getAttribute('aria-label'))));
-    return { overlap, inside, reachable: paths.every((n) => n === 1), actions: actions.length };
+    const actions = [...document.querySelectorAll('.session .toolbar button.tool')].filter((button) => !button.hidden);
+    return { overlap, inside, reachable: actions.every(shown), actions: actions.length };
   })()`);
 }
 
@@ -164,7 +156,7 @@ for (const lang of LANGS) {
       const device = { id: 'desk', name: shortName, online: true, ai: { sessions } };
       await page.eval(`fixture.showDevices(${lit([device])})`);
       const [text, title] = await page.eval(`(() => {
-        return [document.querySelector('.card .thumb-line')?.textContent ?? '', document.querySelector('.card .card-picture').title];
+        return [document.querySelector('.card .thumb-line')?.textContent ?? '', document.querySelector('.card .card-open').title];
       })()`);
       assert.equal(title, sessions.map(({ name }) => name).join('\n'));
       assert.equal(text, count
@@ -205,6 +197,33 @@ for (const lang of LANGS) {
   });
 }
 
+test('the installed workspace matches the browser caption and keeps one icon stroke', async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await emulateTitleBar(page, { overlay: true });
+  await page.metrics(1280, 850);
+  await loadTerminalTool('en', { portrait: false });
+  await insets(page, { right: 232, height: 32 });
+  for (const theme of ['light', 'dark']) {
+    await setTheme(page, theme);
+    await settle(page);
+    const result = await page.eval(`(() => {
+      const color = document.createElement('i').style;
+      color.backgroundColor = document.querySelector('meta[name="theme-color"]').content;
+      const backgrounds = ['html', 'body', '.app-bar', '.terminal-workspace', '#group-sidebar']
+        .map(selector => getComputedStyle(document.querySelector(selector)).backgroundColor);
+      const icons = [...document.querySelectorAll('.app-bar-end button > svg')].filter(el => el.getClientRects().length);
+      const strokes = icons.flatMap(icon => [...icon.children].map(shape => {
+        const style = getComputedStyle(shape);
+        return [style.vectorEffect, style.strokeWidth].join(' ');
+      }));
+      return { color: color.backgroundColor, backgrounds, count: icons.length, strokes: [...new Set(strokes)] };
+    })()`);
+    assert.deepEqual(result.backgrounds, Array(5).fill(result.color), theme);
+    assert.equal(result.count, 4);
+    assert.deepEqual(result.strokes, ['non-scaling-stroke 1.2px']);
+  }
+});
+
 test('the app bar fits beside the system controls in a 420 px landscape window, the tools in the capsule', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   await emulateTitleBar(page, { overlay: true });
@@ -219,7 +238,7 @@ test('the app bar fits beside the system controls in a 420 px landscape window, 
   assert.deepEqual(await page.eval(`['.tool-switch', '.app-bar-capsule'].map((s) => getComputedStyle(document.querySelector(s)).display)`), ['none', 'block']);
 });
 
-for (const lang of LANGS) test('connection details stay anchored across overlay changes and the desktop gets its full-screen strip in ' + lang,
+for (const lang of LANGS) test('connection details stay anchored across overlay changes and the desktop keeps one toolbar in ' + lang,
   { timeout: 180000 }, async t => {
     const { page, load } = await launch(t);
     for (const phone of [false, true]) for (const caption of [false, true]) for (const theme of ['light', 'dark']) {
@@ -231,6 +250,7 @@ for (const lang of LANGS) test('connection details stay anchored across overlay 
       await insets(page, { x: phone ? 0 : 20, right: phone ? 138 : 232, height: 32 });
       await openDesktop(page);
       const s = 'fixture.launchSession';
+      await desktopControls(page);
       await page.until(`!!(${signalInSight})`, 'the desktop\'s signal');
       await clickSteady(page, signalInSight, phone ? tap : undefined);
       await page.until(`document.querySelector('#connection-details')?.getClientRects().length > 0`, 'connection details');
@@ -243,26 +263,38 @@ for (const lang of LANGS) test('connection details stay anchored across overlay 
       }
       await keyboardOf(page).key('Escape');
       await page.until("!document.querySelector('#connection-details')", 'details dismissed');
-      const { result } = await page.send('Runtime.evaluate', { expression: `${s}.toolbar.toggleFullscreen()`, userGesture: true, awaitPromise: true });
-      assert.ok(result);
+      await checkToolbar(page);
+      await clickSteady(page, s + '.toolbar.full', phone ? tap : undefined);
       await page.until(`document.fullscreenElement === ${s}.el && document.fullscreenElement.matches('.session[data-full]')`,
         'the desktop fills the screen');
-      const strip = '.session[data-full] .desktop-strip';
-      assert.ok(await page.eval(`!!document.querySelector(${lit(strip + ' button[aria-label="' + WEB_TEXTS[lang]['tb.exitFull'] + '"]')})?.getClientRects().length`));
+      const toolbar = '.session[data-full] .toolbar';
+      assert.ok(await page.eval(`!!document.querySelector(${lit(toolbar + ' button[aria-label="' + WEB_TEXTS[lang]['tb.exitFull'] + '"]')})?.getClientRects().length`));
+      await checkToolbar(page);
+      await checkToast(page);
       await hover(page, [180, 400]);
-      await page.until(`!document.querySelector(${lit(strip)}).classList.contains('shown')`, mode + ' the strip slides away', 6000);
+      await page.until(`!document.querySelector(${lit(toolbar)}).classList.contains('shown')`, mode + ' the toolbar slides away', 6000);
+      await checkToolbar(page, '.session', '.toolbar-tab');
       const edge = () => page.eval(`(() => { const r = ${s}.stage.getBoundingClientRect(); return [r.left + 90, r.top + 1] })()`);
       await hover(page, await edge());
-      await page.until(`!!document.querySelector(${lit(strip + '.shown')})`, 'stage edge reveals strip');
-      await settle(page);
+      await page.until(`!!document.querySelector(${lit(toolbar + '.shown')})`, 'stage edge reveals toolbar');
+      await checkToolbar(page);
       await capture(page, 'edge-' + mode);
+      await clickSteady(page, signalInSight, phone ? tap : undefined);
+      await page.until("!!document.fullscreenElement?.querySelector('.connection-panel:popover-open')", 'full screen connection details');
+      await clickSteady(page, signalInSight, phone ? tap : undefined);
+      await page.until("!document.querySelector('.connection-panel')", 'signal dismisses details');
       const lock = locked => page.eval(`Object.defineProperty(document, 'pointerLockElement', { configurable: true,
         value: ${locked ? s + '.desktopStage ?? ' + s + '.stage' : 'null'} }); document.dispatchEvent(new Event('pointerlockchange'))`);
       await lock(true);
-      await page.until(`!document.querySelector(${lit(strip + '.shown')})`, 'lock hides strip');
+      await page.until(`!document.querySelector(${lit(toolbar + '.shown')})`, 'lock hides toolbar');
       await lock(false);
-      await clickSteady(page, "document.querySelector('.session[data-full] .toolbar-tab')", phone ? tap : undefined);
-      await page.until(`!!document.querySelector(${lit(strip + '.shown')})`, 'the tab brings the strip back');
+      await checkToolbar(page, '.session', '.toolbar-tab');
+      await capture(page, 'handle-' + mode);
+      const handle = "document.querySelector('.session[data-full] .toolbar-tab')";
+      if (phone) await clickSteady(page, handle, tap);
+      else await hover(page, '.session[data-full] .toolbar-tab');
+      await page.until(`!!document.querySelector(${lit(toolbar + '.shown')})`, 'the tab brings the toolbar back');
+      await checkToolbar(page);
       await clickSteady(page, s + '.toolbar.full', phone ? tap : undefined);
       await page.until(`!document.fullscreenElement && !${s}.toolbar.isFull`, 'back from full screen');
       await hover(page, await edge());
@@ -307,8 +339,7 @@ test('connection method panel fits both orientations and presents each language'
         await clickSteady(page, "document.querySelector('#group-toggle')");
         await page.until("!document.querySelector('#group-sidebar.sidebar-compact')", 'sidebar opened');
       }
-      const ownSignal = `[...document.querySelectorAll('.connection-status, #group-sidebar .side-row[data-computer="' + fixture.launchSession.device.id + '"] .lat')].find((el) => el.getClientRects().length)`;
-      await page.until(`!!(${ownSignal})`, 'the desktop\'s own signal in sight');
+      await page.until(`!!(${signalInSight})`, 'the desktop\'s own signal in sight');
       await page.eval(`(() => {
         const s = fixture.launchSession;
         localStorage.removeItem('deskway.method.' + s.device.id);
@@ -322,7 +353,7 @@ test('connection method panel fits both orientations and presents each language'
         const stage = fixture.launchSession.stage.getBoundingClientRect();
         return bar && Math.abs(bar.left - stage.left) < 1 && Math.abs(bar.right - stage.right) < 1;
       })()`), 'the collapsed keyboard follows the stage when the sidebar opens');
-      await clickSteady(page, ownSignal, width < height ? tap : undefined);
+      await clickSteady(page, signalInSight, width < height ? tap : undefined);
       // The panel loads with its first use: the reading goes once it is open.
       await page.until('document.querySelector("#connection-details")?.getClientRects().length > 0', 'connection details');
       await page.eval(`fixture.launchSession.link.stats.publish({ path: { route: 'direct' }, current: { bitrate: 2_000_000, rtt: 12 },
@@ -365,11 +396,11 @@ test('connection method panel fits both orientations and presents each language'
   }
 });
 
-for (const detail of [false, true]) test('a silent peer and blocked replacement from ' + (detail ? 'detail' : 'Home'), async t => {
+test('a silent peer and blocked replacement from detail', async t => {
   const { page, loadControllerWindows } = await launch(t);
   await page.metrics(1280, 844);
   await loadControllerWindows();
-  if (detail) await clickSteady(page, "document.querySelector('.card-open')");
+  await clickSteady(page, "document.querySelector('.card-open')");
   await page.eval(`(async () => {
     localStorage.setItem('deskway.windows', '1');
     window.attempts = 0;
@@ -379,11 +410,12 @@ for (const detail of [false, true]) test('a silent peer and blocked replacement 
     peer.postMessage({ t: 'open', id: 'computer:first' });
   })()`);
   await page.until("windowsApi.windowOpen('first')", 'peer announced');
-  await clickSteady(page, "document.querySelector('" + (detail ? '.preview.clickable' : '.card-picture') + "')");
+  await clickSteady(page, "document.querySelector('.preview.clickable')");
   await page.until("attempts && !windowsApi.windowOpen('first')", 'peer timeout and blocked popup', 3000);
   assert.equal(await page.eval('attempts'), 1);
   assert.deepEqual(await page.eval("[...document.querySelectorAll('.toast')].map(el => el.innerText)"), [TEXTS['windows.blocked']]);
-  await capture(page, 'blocked-' + (detail ? 'detail' : 'home'));
+  await checkToast(page);
+  await capture(page, 'blocked-detail');
 });
 
 test('an immediately blocked desktop opens locally after one attempt and explains once', async t => {
@@ -393,7 +425,8 @@ test('an immediately blocked desktop opens locally after one attempt and explain
   await page.eval(`localStorage.setItem('deskway.windows', '1');
     window.attempts = 0;
     window.open = () => { attempts++; return null; }`);
-  await clickSteady(page, "document.querySelector('.card-picture')");
+  await clickSteady(page, "document.querySelector('.card-open')");
+  await clickSteady(page, "document.querySelector('.preview.clickable')");
   await page.until("!!document.querySelector('.terminal-tool[data-tool=desktop] .desktop-surface')", 'local desktop');
   assert.equal(await page.eval('attempts'), 1);
   assert.equal(await page.eval(`[...document.querySelectorAll('.toast, .note-card')].filter(el =>
@@ -460,9 +493,9 @@ test('the desktop moves to a window of its own, leaves a placeholder, and comes 
   await load({ touch: false });
   // Windows this page opens, and the other windows' side of the channel they speak on.
   await page.eval(`(() => {
+    localStorage.setItem('deskway.windows', '1');
     window.openedWindows = [];
     window.open = (url, name) => {
-      if (window.blockWindows) { window.refusals++; return null; }
       const opened = { url, name, closed: false, focused: 0, focus() { this.focused++; }, close() { this.closed = true; } };
       openedWindows.push(opened);
       return opened;
@@ -470,12 +503,13 @@ test('the desktop moves to a window of its own, leaves a placeholder, and comes 
     window.otherWindows = new BroadcastChannel('deskway.windows');
     otherWindows.onmessage = ({ data }) => (window.windowMessages ??= []).push(data);
   })()`);
-  await openDesktop(page);
-  const id = await page.eval('fixture.launchSession.device.id');
-  const button = `document.querySelector('.app-bar-slot .tool-actions button[aria-label=${lit(JSON.stringify(TEXTS['tb.ownWindow']).slice(1, -1))}]')`;
+  await page.eval("fixture.preparePanel({ view: 'desktop', name: 'Workstation' })");
+  await enterDetailTool(page);
+  await page.until('openedWindows.length === 1', 'window opened');
+  const id = await page.eval('new URL(openedWindows[0].url).searchParams.get("computer")');
   const placeholder = `document.querySelector('.terminal-tool .empty[data-over] h2')?.textContent === ${lit(TEXTS['windows.elsewhere'])}`;
-  await clickSteady(page, button);
   await page.until(placeholder, 'the placeholder');
+  await capture(page, 'elsewhere');
   assert.deepEqual(await page.eval('openedWindows.map(({ url, name }) => [new URL(url).searchParams.get("computer"), name])'), [[id, `deskway-computer:${id}`]]);
   assert.equal(await page.eval('fixture.launchSession'), null, 'the desk is given up here');
   // Go to it: the same window comes forward.
@@ -491,30 +525,39 @@ test('the desktop moves to a window of its own, leaves a placeholder, and comes 
   // A window another tab opened says it is there: the placeholder stands in at once.
   await page.eval(`otherWindows.postMessage({ t: 'open', id: ${lit('computer:' + id)} })`);
   await page.until(placeholder, 'the placeholder for a window opened elsewhere');
+  assert.equal(await page.eval('!!(' + action('goTo') + ')'), false);
   await page.eval(`otherWindows.postMessage({ t: 'closed', id: ${lit('computer:' + id)} })`);
   await page.until('fixture.launchSession?.live', 'the desktop back once it closed');
-  // A blocked pop-up keeps the desktop here and says so.
-  await page.eval('window.blockWindows = true; window.refusals = 0');
-  await clickSteady(page, button);
-  await page.until(`[...document.querySelectorAll('.note-card')].some((card) => card.textContent.includes(${lit(TEXTS['windows.blocked'])}))`, 'the blocked note');
-  assert.equal(await page.eval(`!!fixture.launchSession?.live && !(${placeholder})`), true);
-  // A silent peer leaves no close message. The browser refuses its replacement.
-  await page.eval(`otherWindows.postMessage({ t: 'open', id: ${lit('computer:' + id)} })`);
-  await page.until(placeholder, 'unresponsive peer');
-  // Another announcement during the press must leave its target attached.
-  await clickSteady(page, action('goTo'), heldPress(false, p => p.eval(`import('/js/frames/app/windows.js').then(({ onWindows, windowOpen }) => new Promise(resolve => {
-      const stop = onWindows(() => {
-        if (windowOpen(${lit(id)})) resolve();
-        else { window.peerLost = true; stop(); }
-      });
-      otherWindows.postMessage({ t: 'open', id: ${lit('computer:' + id)} });
-    }))`)));
-  await page.until('refusals === 2', 'one replacement attempted', 3000);
-  assert.equal(await page.eval('!!window.peerLost'), true, 'the timeout announced the lost window');
-  await page.until('fixture.launchSession?.live', 'desktop back after the unanswered request', 3000);
-  assert.equal(await page.eval(placeholder), false);
-  assert.equal(await page.eval(`[...document.querySelectorAll('.toast')].filter(el =>
-    el.textContent.includes(${lit(TEXTS['windows.blocked'])})).length`), 1);
-  await capture(page, 'peer-refused');
   assert.deepEqual(page.errors, []);
 });
+
+test('Home picture opens details and its alert opens the waiting terminal', { timeout: 240000 }, t =>
+  workspaceModes(t, async ({ page, phone, press, mode }) => {
+    const last = mode.endsWith('dark') ? 'desktop' : 'files';
+    const saved = JSON.stringify({ place: { tool: last, last, computer: 'first', at: {} } });
+    await page.eval(`localStorage.setItem('deskway.terminals.fixture', ${lit(saved)})`);
+    await page.eval("controllerShell.list('first', { rows: [{ id: 1 }, { id: 2, status: { plugin: 'Codex', state: 'waiting' } }] })");
+    await page.until("import('/js/session/computers.js').then(m => m.pageComputers.rows.some(r => r.status?.state === 'waiting'))", 'waiting terminal');
+    for (const [selector, name] of [['.thumb:not(.offline)', 'Workstation'], ['.thumb.offline', 'Backup computer']]) {
+      for (const [x, y] of [[.5, .5], [0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const point = await page.eval(`(async () => {
+          const el = document.querySelector('${selector} .thumb-inner');
+          el.scrollIntoView({ block: 'center', behavior: 'instant' });
+          await new Promise(requestAnimationFrame);
+          const r = el.getBoundingClientRect();
+          return [r.left + 5 + ${x} * (r.width - 10), r.top + 5 + ${y} * (r.height - 10)];
+        })()`);
+        await (phone ? tap : click)(page, point);
+        await page.until(`document.querySelector('[data-page=detail]')?.textContent.includes(${lit(name)})`, name + ' ' + point);
+        assert.equal(await page.eval("localStorage.getItem('deskway.terminals.fixture')"), saved);
+        await page.eval('history.back()');
+        await page.until("!!document.querySelector('.card-open')", 'Home');
+      }
+    }
+    await page.until("!!document.querySelector('.thumb-alert')", 'waiting alert');
+    await page.eval("document.querySelector('.thumb-alert').scrollIntoView({ block: 'center' })");
+    await press('.thumb-alert');
+    await page.until('controllerShell.attached.includes(2)', 'waiting terminal attached');
+    await page.eval('history.back()');
+    await page.until("!!document.querySelector('.card-open')", 'Home after alert');
+  }, { home: true, languages: LANGS }));

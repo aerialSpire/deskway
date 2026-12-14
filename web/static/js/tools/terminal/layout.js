@@ -21,10 +21,9 @@ export function terminalTargets({ computer, group, scope, computers }) {
     ((group == null && target == null) || target === id));
 }
 
-// The terminals of every computer. With one computer chosen the others keep their row, without what they run.
-export function sidebarScope(scope, computers, rows, groups) {
-  return computers.map(({ id }) => {
-    const own = scope == null || id === scope;
-    return { id, rows: own ? rows.filter((row) => row.computer === id) : [], groups: own ? groups.filter((group) => group.computer === id) : [] };
-  });
+// Selection directs actions. Only the explicit computer filter limits the sidebar.
+export function sidebarScope(computers, rows, groups) {
+  return computers.map(({ id }) => ({
+    id, rows: rows.filter(row => row.computer === id), groups: groups.filter(group => group.computer === id),
+  }));
 }

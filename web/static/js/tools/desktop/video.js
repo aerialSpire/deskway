@@ -81,10 +81,10 @@ export class Video {
   placeIme(view, stripTop) {
     if (!this.imeView) this.beginIme();
     const { width, height } = this.imeView;
-    const stageBox = this.s.toolbar?.docked && this.s.stage.getBoundingClientRect();
-    const x = stageBox ? Math.max(view.x, stageBox.left) : view.x;
-    const y = stageBox ? Math.max(view.y, stageBox.top) : view.y;
-    const w = stageBox ? Math.max(0, Math.min(view.x + view.w, stageBox.right) - x) : view.w;
+    const box = this.s.stage.getBoundingClientRect();
+    const x = Math.max(view.x, box.left);
+    const y = Math.max(view.y, box.top);
+    const w = Math.max(0, Math.min(view.x + view.w, box.right) - x);
     const area = pictureArea({ x, y, w }, stripTop, height);
     const stage = (this.s.desktopStage ?? this.s.stage);
     this.imeActive = true;

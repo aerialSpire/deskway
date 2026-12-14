@@ -217,9 +217,9 @@ export class Page {
 export const ALL_CAPS = JSON.parse(readFileSync(new URL('../../proto/messages.json', import.meta.url), 'utf8')).capabilities.filter((c) => c.who === 'host').map((c) => c.name);
 const startScript = (lang) => `try { localStorage.setItem('deskway.test', '1'); localStorage.setItem('deskway.test.caps', ${JSON.stringify(JSON.stringify(ALL_CAPS))}); ${lang ? `localStorage.setItem('deskway.lang', ${JSON.stringify(lang)});` : ''} } catch {}`;
 
-// Presses a desktop tool in the workspace's bar by the name in its tip (an icon has no words).
+// Presses a desktop tool on the picture by the name in its tip (an icon has no words).
 export const pressTool = (p, label) => p.eval((name) => {
-  const button = [...document.querySelectorAll('.terminal-tool .tool-actions button[aria-label]')]
+  const button = [...document.querySelectorAll('.terminal-tool .toolbar button[aria-label]')]
     .find((item) => item.getAttribute('aria-label') === name);
   button?.click();
   return !!button;
@@ -393,6 +393,13 @@ export const sessionCardLayout = (p, card) => p.v(`(() => {
     && label.getBoundingClientRect().height <= parseFloat(getComputedStyle(label).lineHeight);
   const inside = r.left >= st.left && r.right <= st.right && r.top >= st.top && r.bottom <= st.bottom;
   const stageWidth = st.width;
+  const preview = el.querySelector(':scope > .x-detail');
+  if (preview && el.matches('.clip-note')) {
+    const body = preview.getBoundingClientRect(), action = el.querySelector('.primary').getBoundingClientRect();
+    return { ok: inside && oneLine && r.width === Math.min(320, stageWidth - 16)
+      && body.top >= action.bottom && body.width >= r.width - 28 && preview.scrollWidth <= preview.clientWidth,
+      detail: preview.textContent + ' (' + body.width + ' px, card ' + r.width + ' px)' };
+  }
   const width = r.width === Math.min(300, Math.min(360, stageWidth - 16));
   return { ok: oneLine && inside && width && label.scrollWidth <= label.clientWidth,
     detail: label.textContent + ' (' + label.scrollWidth + '/' + label.clientWidth + ' px, card ' + r.width + ' px)' };

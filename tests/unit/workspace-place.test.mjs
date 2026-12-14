@@ -45,7 +45,7 @@ test('a saved place is restored, anything else starts fresh', () => {
   for (const saved of [undefined, null, 'x', {}, { ...place, tool: 'settings' }, { ...place, computer: 3 }]) assert.deepEqual(restorePlace(saved), firstPlace());
 });
 
-test("a computer's card opens the computer tool gone to last, the desktop until then", () => {
+test("the saved place remembers the last computer tool, initially desktop", () => {
   for (const [name, moves, last] of [
     ['a fresh start', [], 'desktop'],
     ['a tool chosen', [{ type: 'tool', tool: 'files' }], 'files'],

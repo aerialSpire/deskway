@@ -1,4 +1,3 @@
-import { toolButton } from '../../tool-button.js';
 import { fitTerminal, mountTerminal, terminalRenderer } from '../terminal-emulator.js';
 import { h, svg } from '../../../core/dom.js';
 import { ICONS } from '../../controls.js';
@@ -385,7 +384,9 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
   }
 
   function createPaneActions(pane) {
-    const button = (id, icon, run) => toolButton({ icon: ICONS[icon], class: 'on-dark', 'data-pane-action': id, onclick: run });
+    const button = (id, icon, onclick) => h('button', {
+      class: 'btn on-dark icon inline', type: 'button', 'data-keyboard-focus': true, 'data-pane-action': id, onclick,
+    }, svg(ICONS[icon]));
     const right = button('right', 'splitRight', () => actions.open({ direction: 'right', pane }));
     const down = button('down', 'splitDown', () => actions.open({ direction: 'down', pane }));
     const split = button('split_pane', 'splitRight');

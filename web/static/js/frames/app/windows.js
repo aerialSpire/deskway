@@ -8,17 +8,19 @@
 // Public surface: ownComputer (the computer this window is for, or null), openWindow(d) (true:
 // handled here), openComputerWindow, and for the workspace's placeholder: canOpenWindows, windowOpen,
 // onWindows (told when a window opens or closes) and closeComputerWindow (its desktop comes back).
+import { appLayout } from './layout.js';
 import { singleWindowApp, store } from '../../core/env.js';
 import { toast } from '../../ui/toast.js';
 import { gotIt } from '../../ui/page-dialogs.js';
 import { t } from '../../core/i18n.js';
 
-const query = new URLSearchParams(location.search);
+const query = new URLSearchParams(globalThis.location?.search);
 export const ownComputer = query.get('computer');
 export const ownTerminals = query.has('terminals');
+export const ownDesktop = ownComputer && !['terminal', 'files'].includes(query.get('view'));
 const ownWindow = ownComputer ? 'computer:' + ownComputer : ownTerminals ? 'terminals' : null;
 
-const channel = 'BroadcastChannel' in window ? new BroadcastChannel('deskway.windows') : null;
+const channel = globalThis.window?.BroadcastChannel ? new BroadcastChannel('deskway.windows') : null;
 // Windows this page opened, by computer: brought to the front directly.
 const opened = new Map();
 // Computers whose window has said it is open.
@@ -35,6 +37,11 @@ export function onWindowView(fn) { selectView = fn; }
 export function onWindows(fn) { watchers.add(fn); return () => watchers.delete(fn); }
 // A page that is not itself a computer's window, in a browser that can open windows and hear them.
 export const canOpenWindows = () => !!channel && !ownWindow && !singleWindowApp();
+
+export function canFocusWindow(computer) {
+  const mine = opened.get('computer:' + computer);
+  return !!mine && !mine.closed && typeof mine.focus === 'function';
+}
 
 export function windowOpen(computer) {
   const id = 'computer:' + computer, mine = opened.get(id);
@@ -75,7 +82,7 @@ const separate = () => store.get('deskway.windows') === '1';
 
 // Pressing a computer uses its own window when the device chose that preference.
 export function openWindow(d, view, target, refused) {
-  return !singleWindowApp() && separate() && openComputerWindow(d, { view, target, refused });
+  return appLayout.get() === 'landscape' && canOpenWindows() && separate() && openComputerWindow(d, { view, target, refused });
 }
 
 export function openComputerWindow(d, { view = 'desktop', target, refused } = {}) {
@@ -100,7 +107,7 @@ function present({ id, name, url, view, target, refused = () => toast(t('windows
   };
   const mine = opened.get(id);
   if (mine && !mine.closed) {
-    mine.focus();
+    mine.focus?.();
     front();
     return true;
   }

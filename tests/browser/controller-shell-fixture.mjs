@@ -1,6 +1,6 @@
 import { Terminal } from '/vendor/xterm.mjs';
 import { installAppFeel } from '/js/ui/app-feel.js';
-import { deskReply, FakePeer, terminalListChange } from './connection-fakes.mjs';
+import { deskReply, FakePeer, reportHealth, terminalListChange } from './connection-fakes.mjs';
 import { CAPS, CHANNEL, Control, PROTOCOL_VERSION, Signal, TERMINAL_FRAME } from '/js/core/proto.js';
 import { emptyLayout, reduceLayout } from '/js/ui/terminal/shell/layout.js';
 import { terminalId } from '/js/models/terminal-ids.js';
@@ -42,7 +42,8 @@ const GB = 2 ** 30;
 const drives = {
   windows: [{ kind: 'drive', path: [btoa('C:')], volume: { label: 'C:', name: 'System', system: 'NTFS', kind: 'local', free: 20 * GB, total: 476 * GB } },
     { kind: 'drive', path: [btoa('D:')], volume: { label: 'D:', system: 'exFAT', kind: 'removable', free: 30 * GB, total: 32 * GB } }],
-  linux: [{ kind: 'drive', path: [btoa('/')], volume: { label: '/', system: 'ext4', kind: 'local', free: 182 * GB, total: 476 * GB } }],
+  // Unix sends the root as zero path components (host/src/workspace/files/manager.rs).
+  linux: [{ kind: 'drive', path: [], volume: { label: '/', system: 'ext4', kind: 'local', free: 182 * GB, total: 476 * GB } }],
 };
 const entry = (name, kind, size) => ({ entry: { name: btoa(name), kind, size, modified: 1796870000, mode: 0o644, owner: 'deploy' }, stamp: name,
   ...(kind === 'file' && { open_default: true }) });
@@ -334,8 +335,11 @@ if (navigating) {
 }
 // As main.js does: Back and Forward restore the page, the workspace included.
 addEventListener('popstate', restorePage);
+const { startOwnLaunch, finishOwnLaunch } = await import('/js/core/own-launch.js');
+if (ownComputer) startOwnLaunch(Promise.resolve());
 if (!navigating || ownTerminals || ownComputer || resumesWorkspace()) await openWorkspace(ownPlace());
 else setView('list');
+if (ownComputer) finishOwnLaunch();
 if (navigating) addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
 window.controllerShell = {
   failSearch() { failSearch = true; },
@@ -417,19 +421,8 @@ window.controllerShell = {
     host.control.message({ t: Control.WORKSPACE_ACCESS, reason: 'locked', account: account ?? undefined });
   },
   // The link reports a chosen path and its round trip, as a browser's statistics do: `route` is direct or relay.
-  health(id, { rtt = 12, route = 'direct' } = {}) {
+  health(id, options) {
     const { peer } = hosts.find(({ device }) => device.id === id);
-    let packets = 0;
-    const local = route === 'relay' ? 'relay' : 'srflx';
-    peer.getStats = async () => {
-      packets += 10;
-      return new Map([
-        ['transport', { id: 'transport', type: 'transport', selectedCandidatePairId: 'pair', packetsReceived: packets }],
-        ['pair', { id: 'pair', type: 'candidate-pair', localCandidateId: 'local', remoteCandidateId: 'remote', state: 'succeeded',
-          nominated: true, currentRoundTripTime: rtt / 1000, packetsReceived: packets, responsesReceived: packets }],
-        ['local', { id: 'local', type: 'local-candidate', candidateType: local, ...(route === 'relay' && { url: 'turn:relay.example:3478' }) }],
-        ['remote', { id: 'remote', type: 'remote-candidate', candidateType: 'srflx' }],
-      ]);
-    };
+    reportHealth(peer, options);
   },
 };
