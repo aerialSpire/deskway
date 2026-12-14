@@ -395,7 +395,10 @@ then workspace groups by name. A workspace group takes its name from the folder 
 The controller receives workspace IDs and names. Only local pane status includes the folder paths
 for workspace groups. Group definitions, notifications and plugin states stay off
 signaling. A row can include `notice{text, at}` and `status{state, plugin}`. The latter is present
-for the `working`, `waiting` and `done` states of a [terminal status rule](terminal-status-rules.md).
+for the `working`, `waiting` and `done` states of a [program report or rule](terminal-status-rules.md).
+Optional `status.reason` identifies `permission`, `question` or `auth` when waiting, or `error`
+on a failed finished turn. Older clients display all finished turns as done. Optional
+`status.unread` marks a result awaiting acknowledgement on the host.
 The controller and Shell use `last_output` with their own saved timestamps to mark unseen output.
 A rule in `idle` omits `status`.
 A row can include `program`, the matching rule's ID while its program is running, including

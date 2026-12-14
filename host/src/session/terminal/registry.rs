@@ -25,7 +25,7 @@ use crate::workspace::BrowserState;
 use crate::session::SessionUpdate;
 use super::{osc::{OutputScanner, ScannedOutput}, replay::{History, Presentation}, Notify, Replay};
 use super::groups::{Assignment, Change, GroupSettings, Workspace};
-use super::status_rules::{Rules, StatusTracker};
+use super::status_rules::{RuleEvent, Rules, StatusTracker};
 use crate::terminal_send::{PendingOffers, Token};
 
 #[path = "sampler.rs"]
@@ -1579,8 +1579,9 @@ impl Shell {
     }
 
     fn clear_alerts(&mut self) -> bool {
-        if !self.presentation.clear_alerts() { return false; }
-        self.status.observe(self.presentation.title.as_deref(), None, false, false);
+        let acknowledged = self.status.acknowledge();
+        if !self.presentation.clear_alerts() { return acknowledged; }
+        self.status.observe(&self.presentation, RuleEvent::Acknowledged);
         true
     }
 
@@ -1636,7 +1637,7 @@ impl Shell {
                     })
                 });
                 self.presentation.append(signals, unix_seconds(SystemTime::now()),
-                    |title, notice, bell, new_notice| self.status.observe(title, notice, bell, new_notice),
+                    &mut self.status,
                     |raw| self.offers.observe(raw),
                 );
                 self.replay.append(bytes);
@@ -1986,7 +1987,7 @@ mod tests {
         let other = local.lease(user).unwrap();
         assert!(pane.bind(key.terminal, Arc::new(|| {})));
         desk.with_shell(&key, |shell, _| {
-            shell.presentation.append([super::super::osc::Signal::Osc("2;Program title".into())], 10, |_, _, _, _| {}, |_| {});
+            shell.presentation.append([super::super::osc::Signal::Osc("2;Program title".into())], 10, &mut shell.status, |_| {});
             ((), None)
         }).unwrap();
 

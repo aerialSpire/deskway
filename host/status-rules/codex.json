@@ -4,6 +4,9 @@
   "name": "Codex",
   "detect": { "process": ["codex"] },
   "states": [
+    { "when": { "notice": { "prefix_any": ["Approval requested:", "Approval requested by ", "Codex wants to edit "] } }, "state": "waiting", "reason": "permission" },
+    { "when": { "notice": { "prefix_any": ["Plan mode prompt:", "Question: "] } }, "state": "waiting", "reason": "question" },
+    { "when": { "title": { "prefix_any": ["[ ! ] Action Required", "[ . ] Action Required"] } }, "state": "waiting" },
     {
       "when": { "title": { "prefix_any": ["\u280b ", "\u2819 ", "\u2839 ", "\u2838 ", "\u283c ", "\u2834 ", "\u2826 ", "\u2827 ", "\u2807 ", "\u280f "] } },
       "state": "working"
@@ -12,6 +15,7 @@
       "when": { "title": { "prefix_none": ["\u280b ", "\u2819 ", "\u2839 ", "\u2838 ", "\u283c ", "\u2834 ", "\u2826 ", "\u2827 ", "\u2807 ", "\u280f "] } },
       "after": "working",
       "state": "idle"
-    }
+    },
+    { "when": { "title": { "prefix_none": ["[ ! ] Action Required", "[ . ] Action Required"] } }, "after": "waiting", "state": "idle" }
   ]
 }

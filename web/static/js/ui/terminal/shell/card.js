@@ -6,7 +6,7 @@ import { ICONS } from '../../controls.js';
 import { agoText, t } from '../../../core/i18n.js';
 import { placeTip } from '../../tip.js';
 import { setAttr, setText, syncChildren } from '../../dom-update.js';
-import { groupMark, terminalProgress, terminalRowDetails, terminalStatus, terminalStatuses } from '../terminal-groups.js';
+import { groupMark, terminalProgress, terminalRowDetails, terminalStatus, terminalStatusLabel } from '../terminal-groups.js';
 import { paneTitle } from './title.js';
 import { progressMark } from '../../progress.js';
 
@@ -34,7 +34,7 @@ export function toolArtwork(tool) {
   return image;
 }
 
-const badgeIcons = { '': ICONS.stateIdle, warn: ICONS.stateWarn, ok: ICONS.stateDone, accent: ICONS.stateNew };
+const badgeIcons = { '': ICONS.stateIdle, warn: ICONS.stateWarn, danger: ICONS.stateError, ok: ICONS.stateDone, accent: ICONS.stateNew };
 
 export const busy = (row) => row?.attached && !row.here;
 export const terminalNumber = (row) => row?.number == null ? t('terminal.window_new')
@@ -166,11 +166,13 @@ export function terminalCards({ groups, lastShown, describeTitle, statusView }) 
     const title = [row.notice, row.bell, row.title, row.sourceRow.cwd]
       .find((value) => value && value !== name && value !== path && value !== row.shell);
     const state = terminalStatus(row.sourceRow);
-    const statusKey = state === 'idle' && row.tone === 'accent' ? 'terminal.groupStatus.unseen' : terminalStatuses.get(state);
+    const label = state === 'idle' && row.tone === 'accent' ? t('terminal.groupStatus.unseen') : terminalStatusLabel(row.sourceRow, t);
+    const group = statusView() && namedGroup(row.group)?.name;
     return {
       row: { ...row, name, title },
       options: {
-        statusLabel: statusView() ? namedGroup(row.group)?.name : t(statusKey),
+        statusLabel: group && (row.sourceRow.status?.unread || state === 'waiting' && row.sourceRow.status?.reason)
+          ? group + ' · ' + label : group || label,
         timeLabel: row.elapsed,
       },
     };

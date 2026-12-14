@@ -5,7 +5,7 @@ import { h, svg } from '../../../dom.js';
 import { agoText, t } from '../../../i18n.js';
 import { placeTip } from '../../tip.js';
 import { setAttr, setText, syncChildren } from '../../dom-update.js';
-import { groupMark, terminalProgress, terminalProgressMark, terminalRowDetails, terminalStatus, terminalStatuses } from '../terminal-groups.js';
+import { groupMark, terminalProgress, terminalProgressMark, terminalRowDetails, terminalStatus, terminalStatusLabel } from '../terminal-groups.js';
 import { paneTitle } from './title.js';
 
 // Program artwork. A one-colour mark (`ink`) is drawn in the text colour where it appears, so it
@@ -27,6 +27,7 @@ const badge = (paths) =>
 const badgeIcons = {
   '': badge('<path d="M3.3 8h9.4" stroke-width="2.25"/>'),
   warn: badge('<path d="M8 3.55v5" stroke-width="2.5"/><circle cx="8" cy="12" r="1.2" fill="currentColor" stroke="none"/>'),
+  danger: badge('<path d="m4 4 8 8m0-8-8 8" stroke-width="2"/>'),
   ok: badge('<path d="m3.5 8 2.8 2.85 5.95-5.75" stroke-width="2.15"/>'),
   accent: badge('<circle cx="8" cy="8" r="3" fill="currentColor" stroke="none"/>'),
 };
@@ -156,11 +157,13 @@ export function terminalCards({ groups, lastShown, describeTitle, statusView }) 
     const title = [row.notice, row.bell, row.title, row.sourceRow.cwd]
       .find((value) => value && value !== name && value !== path && value !== row.shell);
     const state = terminalStatus(row.sourceRow);
-    const statusKey = state === 'idle' && row.tone === 'accent' ? 'terminal.groupStatus.unseen' : terminalStatuses.get(state);
+    const label = state === 'idle' && row.tone === 'accent' ? t('terminal.groupStatus.unseen') : terminalStatusLabel(row.sourceRow, t);
+    const group = statusView() && namedGroup(row.group)?.name;
     return {
       row: { ...row, name, title },
       options: {
-        statusLabel: statusView() ? namedGroup(row.group)?.name : t(statusKey),
+        statusLabel: group && (row.sourceRow.status?.unread || state === 'waiting' && row.sourceRow.status?.reason)
+          ? group + ' · ' + label : group || label,
         timeLabel: row.elapsed,
       },
     };

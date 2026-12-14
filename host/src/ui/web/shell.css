@@ -496,6 +496,7 @@ html:has(.shell-view) { color-scheme: light; }
 }
 .sidebar-badge[data-tone=""] { background: var(--quiet); }
 .sidebar-badge[data-tone="warn"] { background: var(--warn-on-dark); color: var(--shell-black); }
+.sidebar-badge[data-tone="danger"] { background: var(--danger); }
 .sidebar-badge[data-tone="ok"] { background: var(--ok); }
 .sidebar-badge svg { width: 8px; height: 8px; }
 .sidebar-badge .terminal-progress-ring {

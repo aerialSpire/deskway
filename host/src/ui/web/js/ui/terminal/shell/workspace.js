@@ -110,6 +110,7 @@ export function shellWorkspace({ source, env }) {
 
   function recordPaneOutput(pane, row) {
     if (document.hidden || !pane.terminal.running || (pane.touch && !pane.touch.revealed) || !row || busy(row)) return false;
+    if (row.status?.unread && pane.screen.contains(document.activeElement) && document.hasFocus()) pane.terminal.seen();
     if (!recordShownOutput(lastShown, row)) return false;
     shownOutputDirty = true;
     return true;

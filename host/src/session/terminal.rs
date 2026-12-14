@@ -20,6 +20,7 @@ pub(crate) mod groups;
 #[cfg(desktop_host)]
 pub(crate) mod local;
 pub(crate) mod osc;
+mod program_status;
 mod replay;
 mod status_loader;
 mod status_rules;

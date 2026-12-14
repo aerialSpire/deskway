@@ -3,8 +3,9 @@
 use serde::Deserialize;
 use std::path::Path;
 use std::sync::Arc;
-use wire::types::{ProgressState, TerminalNotice, TerminalProgress};
+use wire::types::{ProgressReason, ProgressState, TerminalProgress};
 
+use super::program_status::Records;
 use super::replay::Presentation;
 
 const LIMIT: usize = 32;
@@ -34,6 +35,7 @@ struct State {
     when: Condition,
     state: RuleState,
     after: Option<RuleState>,
+    reason: Option<ProgressReason>,
 }
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
@@ -125,7 +127,8 @@ impl Rule {
         rule.name = rule.name.trim().to_owned();
         if rule.detect.process.len() > LIMIT || rule.detect.process.iter().any(|name| {
             !(1..=64).contains(&name.chars().count()) || name.contains(['/', '\\']) || name.chars().any(char::is_control)
-        }) || rule.states.len() > LIMIT || !rule.states.iter().all(|state| state.when.valid()) {
+        }) || rule.states.len() > LIMIT || !rule.states.iter().all(|state| state.when.valid()
+            && state.reason.is_none_or(|reason| state.state == RuleState::Waiting && reason != ProgressReason::Error)) {
             return Err("invalid condition or rule count".into());
         }
         for name in &mut rule.detect.process { *name = name.to_lowercase(); }
@@ -143,35 +146,91 @@ impl Rules {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum RuleEvent { Title, Notice, Bell, Acknowledged }
+
+#[derive(Default)]
 pub(super) struct StatusTracker {
     rules: Arc<Rules>,
     tracker: Tracker,
+    reports: Records,
+    retained: Option<TerminalProgress>,
     notice_serial: u64,
 }
 
 impl StatusTracker {
-    pub fn new(rules: Arc<Rules>) -> Self {
-        Self { rules, tracker: Tracker::default(), notice_serial: 0 }
+    pub fn new(rules: Arc<Rules>) -> Self { Self { rules, ..Self::default() } }
+
+    pub fn progress(&self) -> Option<TerminalProgress> {
+        if self.reports.active() {
+            return self.reports.progress(self.tracker.active.map(|index| self.rules.0[index].name.as_str()));
+        }
+        self.tracker.progress(&self.rules).or_else(|| self.retained.clone())
     }
 
-    pub fn progress(&self) -> Option<TerminalProgress> { self.tracker.progress(&self.rules) }
     pub fn program(&self) -> Option<&str> {
         self.tracker.active.map(|index| self.rules.0[index].id.as_str())
     }
+
     pub fn is_active(&self) -> bool { self.tracker.is_active() }
 
-    pub fn update_programs(&mut self, programs: &[String], presentation: &Presentation) -> bool {
-        self.tracker.update_programs(&self.rules, programs, Signals {
+    pub fn report(&mut self, body: &str) {
+        if self.reports.apply(body) {
+            self.tracker.reset();
+            self.retained = None;
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.reports = Records::default();
+        self.retained = None;
+        self.tracker.reset();
+    }
+
+    pub fn end_program(&mut self) {
+        let result = self.progress().filter(|p| p.unread);
+        self.reset();
+        self.retained = result;
+    }
+
+    pub fn acknowledge(&mut self) -> bool {
+        if self.reports.active() { return self.reports.acknowledge(); }
+        self.retained.take().is_some() || std::mem::take(&mut self.tracker.unread)
+    }
+
+    fn signals<'a>(&self, presentation: &'a Presentation) -> Signals<'a> {
+        Signals {
             title: presentation.title.as_deref(),
             notice: presentation.notice.as_ref().map(|notice| (self.notice_serial, notice.text.as_str())),
             bell: presentation.bell,
-        })
+        }
     }
 
-    pub fn observe(&mut self, title: Option<&str>, notice: Option<&TerminalNotice>, bell: bool, new_notice: bool) {
-        if new_notice { self.notice_serial = self.notice_serial.wrapping_add(1); }
-        let notice = notice.map(|notice| (self.notice_serial, notice.text.as_str()));
-        self.tracker.observe(&self.rules, Signals { title, notice, bell });
+    pub fn update_programs(&mut self, programs: &[String], presentation: &Presentation) -> bool {
+        let previous = self.tracker.active;
+        let signals = self.signals(presentation);
+        let next = self.tracker.detect(&self.rules, programs);
+        if next == previous { return false; }
+        if previous.is_some() { self.end_program(); }
+        self.tracker.active = next;
+        if !self.reports.active() { self.observe_rule(signals); }
+        true
+    }
+
+    pub fn observe(&mut self, presentation: &Presentation, event: RuleEvent) {
+        if event == RuleEvent::Notice { self.notice_serial = self.notice_serial.wrapping_add(1); }
+        if self.reports.active() { return; }
+        let mut signals = self.signals(presentation);
+        // Clearing alerts must not replay the spinner preceding a permission request.
+        if event != RuleEvent::Title && self.tracker.state == Some(RuleState::Waiting) { signals.title = None; }
+        self.observe_rule(signals);
+    }
+
+    fn observe_rule(&mut self, signals: Signals<'_>) {
+        self.tracker.observe(&self.rules, signals);
+        if matches!(self.tracker.state, Some(RuleState::Working | RuleState::Waiting)) {
+            self.retained = None;
+        }
     }
 }
 
@@ -180,22 +239,26 @@ struct Tracker {
     active: Option<usize>,
     state: Option<RuleState>,
     observed_notice: Option<u64>,
+    reason: Option<ProgressReason>,
+    unread: bool,
 }
 
 impl Tracker {
+    fn reset(&mut self) {
+        self.state = None;
+        self.reason = None;
+        self.unread = false;
+    }
+
     pub fn is_active(&self) -> bool { self.active.is_some() }
 
-    pub fn update_programs(&mut self, rules: &Rules, programs: &[String], signals: Signals<'_>) -> bool {
+    fn detect(&self, rules: &Rules, programs: &[String]) -> Option<usize> {
         let stems: Vec<_> = programs.iter().filter_map(|name| Path::new(name).file_stem()?.to_str())
             .map(str::to_lowercase).collect();
         let detects = |rule: &Rule| rule.detect.process.iter().any(|name| stems.contains(name));
-        if self.active.is_some_and(|index| detects(&rules.0[index])) { return false; }
+        if self.active.is_some_and(|index| detects(&rules.0[index])) { return self.active; }
 
-        let previous = (self.active, self.state);
-        self.active = rules.0.iter().position(detects);
-        self.state = None;
-        self.observe(rules, signals);
-        previous != (self.active, self.state)
+        rules.0.iter().position(detects)
     }
 
     pub fn observe(&mut self, rules: &Rules, mut signals: Signals<'_>) {
@@ -210,12 +273,19 @@ impl Tracker {
         if let Some(state) = rules.0[active].states.iter().find(|state| {
             state.after.is_none_or(|previous| Some(previous) == self.state) && state.when.matches(signals)
         }) {
+            if self.state != Some(state.state) {
+                self.unread = state.state == RuleState::Done;
+                self.reason = state.reason;
+            } else if state.reason.is_some() {
+                // Keep a specific reason across generic frames of the same animated title.
+                self.reason = state.reason;
+            }
             self.state = Some(state.state);
         }
     }
 
     pub fn progress(&self, rules: &Rules) -> Option<TerminalProgress> {
-        Some(TerminalProgress { state: self.state?.progress()?, plugin: rules.0[self.active?].name.clone() })
+        Some(TerminalProgress { state: self.state?.progress()?, plugin: rules.0[self.active?].name.clone(), reason: self.reason, unread: self.unread })
     }
 }
 
@@ -250,10 +320,14 @@ mod tests {
             (&["other.exe"], Some("Running app"), None, false, false, None),
         ] {
             let signals = Signals { title, notice: notice.map(|text| (0, text)), bell };
-            tracker.update_programs(&rules, &programs.iter().map(|name| name.to_string()).collect::<Vec<_>>(), signals);
+            let next = tracker.detect(&rules, &programs.iter().map(|name| name.to_string()).collect::<Vec<_>>());
+            if tracker.active != next {
+                tracker.active = next;
+                tracker.reset();
+            }
             tracker.observe(&rules, signals);
             assert_eq!(tracker.is_active(), active);
-            assert_eq!(tracker.progress(&rules), expected.map(|state| TerminalProgress { state, plugin: "Builder".into() }));
+            assert_eq!(tracker.progress(&rules), expected.map(|state| TerminalProgress { state, plugin: "Builder".into(), reason: None, unread: state == Done }));
         }
     }
 
@@ -287,7 +361,8 @@ mod tests {
         let rules = super::super::status_loader::load(None);
         let mut tracker = Tracker::default();
         let idle = Signals { title: Some("\u{2733} Claude Code"), notice: None, bell: false };
-        tracker.update_programs(&rules, &["claude.exe".into()], idle);
+        tracker.active = tracker.detect(&rules, &["claude.exe".into()]);
+        tracker.observe(&rules, idle);
         assert!(tracker.progress(&rules).is_none());
         let working = Signals { title: Some("\u{25d0} Reply with OK"), ..idle };
         let permission = Some((1, "Claude needs your permission"));
@@ -301,8 +376,66 @@ mod tests {
             (Signals { notice: Some((2, "Claude is waiting for your input")), ..idle }, Waiting),
         ] {
             tracker.observe(&rules, signals);
-            assert_eq!(tracker.progress(&rules), Some(TerminalProgress { state, plugin: "Claude Code".into() }));
+            let progress = tracker.progress(&rules).unwrap();
+            assert_eq!(progress.plugin, "Claude Code");
+            assert_eq!(progress.state, state);
+            assert_eq!(progress.unread, state == Done);
+            assert_eq!(progress.reason, (state == Waiting).then_some(if signals.notice == permission {
+                ProgressReason::Permission
+            } else {
+                ProgressReason::Question
+            }));
         }
+    }
+
+    #[test]
+    fn permission_survives_both_title_orders_and_acknowledgement() {
+        use wire::types::TerminalNotice;
+        for early in [false, true] {
+            let mut status = StatusTracker::new(super::super::status_loader::load(None).into());
+            let mut view = Presentation { title: Some("\u{25d0} Working".into()), ..Presentation::default() };
+            status.update_programs(&["claude".into()], &view);
+            if !early {
+                view.title = Some("\u{2733} Claude Code".into());
+                status.observe(&view, RuleEvent::Title);
+            }
+            view.notice = Some(TerminalNotice { text: "Claude needs your permission".into(), at: 1 });
+            status.observe(&view, RuleEvent::Notice);
+            view.clear_alerts();
+            status.observe(&view, RuleEvent::Acknowledged);
+            assert_eq!(status.progress().unwrap().reason, Some(ProgressReason::Permission));
+            view.title = Some("\u{2733} Claude Code".into());
+            status.observe(&view, RuleEvent::Title);
+            assert_eq!(status.progress().unwrap().state, ProgressState::Waiting);
+            view.title = Some("\u{25d1} Working".into());
+            status.observe(&view, RuleEvent::Title);
+            assert_eq!(status.progress().unwrap().state, ProgressState::Working);
+            view.title = Some("Unrelated title".into());
+            status.observe(&view, RuleEvent::Title);
+            assert!(status.progress().is_none());
+        }
+    }
+
+    #[test]
+    fn results_survive_exit_until_seen_or_replaced() {
+        let mut status = StatusTracker::new(super::super::status_loader::load(None).into());
+        let view = Presentation::default();
+        status.report("state=done:app=codex");
+        status.update_programs(&["codex".into()], &view);
+        assert!(status.progress().unwrap().unread);
+        assert!(status.acknowledge());
+        status.report("state=done:app=codex");
+        assert!(!status.progress().unwrap().unread);
+        status.report("state=working");
+        status.report("state=error");
+        status.update_programs(&[], &view);
+        assert_eq!(status.progress().unwrap().reason, Some(ProgressReason::Error));
+        assert!(status.acknowledge());
+        assert!(status.progress().is_none());
+        status.report("state=done");
+        status.end_program();
+        status.update_programs(&["codex".into()], &Presentation { title: Some("\u{280b} task".into()), ..view });
+        assert_eq!(status.progress().unwrap().state, ProgressState::Working);
     }
 
     #[test]
@@ -310,13 +443,18 @@ mod tests {
         let rules = super::super::status_loader::load(None);
         let mut tracker = Tracker::default();
         let idle = Signals { title: Some("capture-folder"), notice: None, bell: false };
-        tracker.update_programs(&rules, &["CODEX.EXE".into()], idle);
-        // The reply and the command request both stop spinning. During the
-        // approval hold the regular title remains, without a notice or bell.
+        tracker.active = tracker.detect(&rules, &["CODEX.EXE".into()]);
+        tracker.observe(&rules, idle);
+        // With no explicit approval title, the ordinary title alone proves neither
+        // completion nor a wait. Both animated approval frames indicate a wait.
         for (title, expected) in [
             ("<folder>", None),
             ("\u{2838} <folder>", Some(ProgressState::Working)),
             ("\u{280b} <folder>", Some(ProgressState::Working)),
+            ("<folder>", None),
+            ("\u{280b} <folder>", Some(ProgressState::Working)),
+            ("[ ! ] Action Required | <folder>", Some(ProgressState::Waiting)),
+            ("[ . ] Action Required | <folder>", Some(ProgressState::Waiting)),
             ("<folder>", None),
             ("\u{2839} Reply with OK. | <folder>", Some(ProgressState::Working)),
             ("Reply with OK. | <folder>", None),
@@ -327,7 +465,7 @@ mod tests {
             ("Reply with OK | <folder>", None),
         ] {
             tracker.observe(&rules, Signals { title: Some(title), ..idle });
-            assert_eq!(tracker.progress(&rules), expected.map(|state| TerminalProgress { state, plugin: "Codex".into() }));
+            assert_eq!(tracker.progress(&rules), expected.map(|state| TerminalProgress { state, plugin: "Codex".into(), reason: None, unread: false }));
         }
     }
 }

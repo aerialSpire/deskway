@@ -629,7 +629,7 @@ test('portrait keeps group folding and shows terminal and computer states', { ti
   await activate(page, '.workspace-heading .computer-filter');
   await page.clickText('.workspace-heading .menu:not([hidden]) .menu-item', 'Waiting', { exact: true });
   assert.equal(await find('Run tests'), true);
-  assert.equal(await find('Build'), true); // A notice marks a working terminal as waiting.
+  assert.equal(await find('Build'), false); // A notification does not block a running terminal.
   await activate(page, '.workspace-heading .computer-filter');
   await page.clickText('.workspace-heading .menu:not([hidden]) .menu-item', 'All states', { exact: true });
 

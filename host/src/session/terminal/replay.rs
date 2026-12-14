@@ -9,6 +9,7 @@ use wire::terminal::REPLAY_HISTORY as LIMIT;
 use wire::types::TerminalNotice;
 
 use super::osc::{Scanner, Signal};
+use super::status_rules::{RuleEvent, StatusTracker};
 
 pub(super) fn gzip(parts: [&[u8]; 3]) -> io::Result<Vec<u8>> {
     use io::Write;
@@ -100,34 +101,50 @@ impl Presentation {
     }
 
     pub fn append(&mut self, signals: impl IntoIterator<Item = Signal<String>>, wall: u64,
-        mut status: impl FnMut(Option<&str>, Option<&TerminalNotice>, bool, bool), mut offer: impl FnMut(&str),
+        status: &mut StatusTracker, mut offer: impl FnMut(&str),
     ) {
         self.last_output = Some(wall);
         self.serial = self.serial.wrapping_add(1);
         for signal in signals {
-            let mut new_notice = false;
+            let event;
             match signal {
-                Signal::Bell => self.bell = true,
+                Signal::Reset => {
+                    status.reset();
+                    self.title = None;
+                    self.clear_alerts();
+                    continue;
+                }
+                Signal::Bell => {
+                    self.bell = true;
+                    event = RuleEvent::Bell;
+                }
                 Signal::Osc(osc) => {
                     let Some((kind, text)) = osc.split_once(';') else { continue };
                     match kind {
+                        "7501" => {
+                            status.report(text);
+                            continue;
+                        }
+                        "133" => {
+                            status.end_program();
+                            continue;
+                        }
                         "0" | "2" => {
+                            event = RuleEvent::Title;
                             let end = text.floor_char_boundary(TITLE_LIMIT.min(text.len()));
                             self.title = (end > 0).then(|| text[..end].to_owned());
                         }
                         "9" if !matches!(text.split(';').next(), Some("9" | "4")) => {
-                            if let Some(notice) = notice(text, wall) {
-                                new_notice = true;
-                                self.notice = Some(notice);
-                            }
+                            let Some(notice) = notice(text, wall) else { continue };
+                            self.notice = Some(notice);
+                            event = RuleEvent::Notice;
                         }
                         "777" => {
                             let Some((title, body)) = text.strip_prefix("notify;").and_then(|text| text.split_once(';')) else { continue };
                             let text = [title.trim(), body.trim()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(": ");
-                            if let Some(notice) = notice(&text, wall) {
-                                new_notice = true;
-                                self.notice = Some(notice);
-                            }
+                            let Some(notice) = notice(&text, wall) else { continue };
+                            self.notice = Some(notice);
+                            event = RuleEvent::Notice;
                         }
                         "7799" => {
                             offer(&osc);
@@ -137,7 +154,7 @@ impl Presentation {
                     }
                 }
             }
-            status(self.title.as_deref(), self.notice.as_ref(), self.bell, new_notice);
+            status.observe(self, event);
         }
     }
 }
@@ -155,7 +172,7 @@ mod tests {
 
     fn present(scanner: &mut OutputScanner, presentation: &mut Presentation, bytes: &[u8], wall: u64, offer: impl FnMut(&str)) {
         let output = scanner.scan(bytes, &mut String::new());
-        presentation.append(output.signals.into_iter().map(|(_, signal)| signal), wall, |_, _, _, _| {}, offer);
+        presentation.append(output.signals.into_iter().map(|(_, signal)| signal), wall, &mut StatusTracker::default(), offer);
     }
 
     #[test]
@@ -178,6 +195,34 @@ mod tests {
                 assert!(presentation.bell && presentation.clear_alerts());
                 assert!(presentation.notice.is_none() && !presentation.bell);
             }
+        }
+    }
+
+    #[test]
+    fn program_reports_survive_every_split_and_override_titles_until_cleared() {
+        use wire::types::{ProgressReason, ProgressState};
+        let input = concat!("\x1b]7501;?\x1b\\", "\x1b]7501;state=blocked:app=codex:kind=permission\x1b\\",
+            "\x1b]2;\u{280b} task\x07").as_bytes();
+        for split in 0..=input.len() {
+            let mut scanner = OutputScanner::default();
+            let mut presentation = Presentation::default();
+            let mut status = StatusTracker::new(super::super::status_loader::load(None).into());
+            status.update_programs(&["codex".into()], &presentation);
+            let mut replies = String::new();
+            let mut feed = |bytes: &[u8]| {
+                let output = scanner.scan(bytes, &mut replies);
+                presentation.append(output.signals.into_iter().map(|(_, s)| s), 1, &mut status, |_| {});
+                status.progress().map(|p| (p.state, p.reason, p.unread))
+            };
+            feed(&input[..split]);
+            assert_eq!(feed(&input[split..]), Some((ProgressState::Waiting, Some(ProgressReason::Permission), false)));
+            assert_eq!(feed(b"\x1b]7501;state=idle\x07\x1b]2;[ ! ] Action Required\x07"), None);
+            assert_eq!(feed(b"\x1b]7501;state=clear\x07\x1b]2;[ . ] Action Required\x07"),
+                Some((ProgressState::Waiting, None, false)));
+            assert_eq!(feed(b"\x1b]7501;state=error\x07\x1b]133;A\x07"),
+                Some((ProgressState::Done, Some(ProgressReason::Error), true)));
+            assert_eq!(feed(b"\x1bc"), None);
+            assert_eq!(replies, "\x1b]7501;?\x1b\\");
         }
     }
 

@@ -340,7 +340,9 @@
     "TerminalProgress": {
       "fields": {
         "state": { "type": "string", "enum": ["working", "waiting", "done"], "optional": false },
-        "plugin": { "type": "string", "optional": false }
+        "plugin": { "type": "string", "optional": false },
+        "reason": { "type": "string", "enum": ["permission", "question", "auth", "error"], "optional": true, "meaning": "Waiting reason, or error for a failed finished turn" },
+        "unread": { "type": "boolean", "optional": true, "meaning": "Result not yet acknowledged on the host" }
       }
     },
     "Approval": {

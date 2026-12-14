@@ -165,7 +165,7 @@ test('landscape terminal shortcuts open the search, scroll, select and cycle thr
   const waiting = { plugin: 'Codex', state: 'waiting' };
   const row = (id, title, group, status) => ({ id, title, group, status, number: id, since: 1, name: '', attached: false, closable: true });
   await page.eval(`controllerShell.list('first', { rows: ${lit([
-    row(1, 'Build', 'deskway'), row(2, 'Run tests', 'deskway', waiting),
+    { ...row(1, 'Build', 'deskway'), notice: { text: 'Finished', at: 1 } }, row(2, 'Run tests', 'deskway', waiting),
   ])} }); controllerShell.list('second', { rows: ${lit([row(1, 'Check logs', 'ws:home', waiting)])} });`);
   await page.until(`[...document.querySelectorAll('#group-sidebar .terminal-row-status-text')]
     .filter(label => label.textContent === 'Waiting').length === 2`, 'both waiting terminals listed');

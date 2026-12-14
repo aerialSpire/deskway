@@ -3,7 +3,7 @@ import { emptyState, ICONS, listRow } from '../../../ui/controls.js';
 import { t } from '../../../core/i18n.js';
 import { keyedViews, setAttr, setText, syncChildLists } from '../../../ui/dom-update.js';
 import { busy, elapsedOutput, iconOf, terminalAppIcon, terminalFolder, terminalNumber, terminalTitle } from '../../../ui/terminal/shell/card.js';
-import { groupActions, terminalStatus, toggleFold } from '../../../ui/terminal/terminal-groups.js';
+import { groupActions, terminalStatuses, terminalStatusLabel, toggleFold } from '../../../ui/terminal/terminal-groups.js';
 import { nameDialog } from '../../../ui/page-dialogs.js';
 import { chooseOne } from '../../../ui/choice-dialog.js';
 import { WorkspaceAccessCard } from '../../../ui/terminal/workspace-access.js';
@@ -16,7 +16,6 @@ import { button } from '../../../ui/terminal/portrait/controls.js';
 import { portraitMenu } from '../../../frames/workspace/list-filter.js';
 import { waitingCard } from '../../../ui/waiting.js';
 
-const stateLabel = (state) => t('terminal.groupStatus.' + state);
 
 // The terminals' list in portrait: the workspace's title area above it names it and holds its search and filter
 // (frames/workspace/page.js); the filter narrows the list by computer and state, in one menu of two groups.
@@ -34,7 +33,7 @@ export function portraitHome({ source, computerFilter, folded, save, select, sta
       ...computerFilter.items(item),
       label(t('terminal.portrait.state')),
       item(t('terminal.portrait.allStates'), () => setStatus(undefined), { checked: !status }),
-      ...['waiting', 'working', 'done', 'idle'].map((state) => item(stateLabel(state), () => setStatus(state), { checked: status === state })),
+      ...Array.from(terminalStatuses, ([state, key]) => item(t(key), () => setStatus(state), { checked: status === state })),
     ],
   };
   const el = h('section', { class: 'terminal-portrait-home', hidden: true }, search, scroll);
@@ -90,7 +89,7 @@ export function portraitHome({ source, computerFilter, folded, save, select, sta
       setText(number, title === id ? '' : id);
       const folder = terminalFolder(row);
       const context = folder && folder !== group.name && folder !== title ? folder : row.shell;
-      const state = stateLabel(terminalStatus(row));
+      const state = terminalStatusLabel(row, t);
       setText(detail, context && context !== title ? state + ' · ' + context : state);
       setText(time, elapsedOutput(row.last_output));
       setText(note, busy(row) ? t('terminal.attached', { name: row.name }) : '');

@@ -78,7 +78,7 @@ export const TYPES = Object.freeze({
     unassign: [{ terminal: 'i' }],
   } },
   TerminalGroup: { id: 's', name: 's', kind: 's:custom|workspace', color: 's:blue|teal|green|amber|rose|violet?', directory: 's?' },
-  TerminalProgress: { state: 's:working|waiting|done', plugin: 's' },
+  TerminalProgress: { state: 's:working|waiting|done', plugin: 's', reason: 's:permission|question|auth|error?', unread: 'b?' },
   TerminalNotice: { text: 's', at: 'i' },
   ShellChoice: { id: 's', name: 's' },
   Holder: { session: 's', cred: 's?', name: 's', user: 's', established: 'b', since: 'i?' },

@@ -42,24 +42,34 @@ const terminalAlert = (row) => Boolean(row?.bell || row?.notice || row?.status?.
 export const terminalStatuses = new Map([
   ['working', 'terminal.groupStatus.working'],
   ['waiting', 'terminal.groupStatus.waiting'],
+  ['error', 'terminal.groupStatus.error'],
+  ['notice', 'terminal.groupStatus.notice'],
   ['done', 'terminal.groupStatus.done'],
   ['idle', 'terminal.groupStatus.idle'],
 ]);
 
 export function terminalStatus(row) {
-  if (terminalAlert(row)) return 'waiting';
-  const status = row?.status?.state;
-  return terminalStatuses.has(status) ? status : 'idle';
+  const progress = row?.status;
+  if (progress?.state === 'done' && progress.reason === 'error') return 'error';
+  if (terminalStatuses.has(progress?.state)) return progress.state;
+  return terminalAlert(row) ? 'notice' : 'idle';
+}
+
+export function terminalStatusLabel(row, t) {
+  const state = terminalStatus(row);
+  const reason = state === 'waiting' && row.status.reason;
+  const label = t(reason ? 'terminal.groupStatus.' + reason : terminalStatuses.get(state));
+  return row.status?.unread ? label + ' · ' + t('terminal.groupStatus.unread') : label;
 }
 
 export function terminalProgress(row, t, lastShown = 0) {
   const progress = row.status;
   const alert = terminalAlert(row);
-  const pluginTone = { working: 'working', done: 'ok' }[progress?.state];
+  const tone = { waiting: 'warn', working: 'working', done: 'ok', error: 'danger', notice: 'accent' }[terminalStatus(row)];
   return {
-    tone: alert ? 'warn' : pluginTone ?? (row.last_output > lastShown ? 'accent' : ''),
+    tone: tone ?? (row.last_output > lastShown ? 'accent' : ''),
     alert,
-    detail: progress ? `${progress.plugin} · ${t('terminal.groupStatus.' + progress.state)}` : undefined,
+    detail: progress ? `${progress.plugin} · ${terminalStatusLabel(row, t)}` : undefined,
   };
 }
 
@@ -72,7 +82,7 @@ export function terminalRowDetails(row, t, ago, { lastShown, useHere = false } =
   const lastOutput = last_output ? t('terminal.outputAgo', { ago: ago(last_output) }) : undefined;
   const bellText = bell ? t('terminal.bell') : undefined;
   const state = [notice?.text, progress.detail ?? bellText ?? lastOutput,
-    progress.tone === 'accent' && t('terminal.groupStatus.unseen')].filter(Boolean).join(' · ') ||
+    progress.tone === 'accent' && !progress.alert && t('terminal.groupStatus.unseen')].filter(Boolean).join(' · ') ||
     t('terminal.groupStatus.idle');
   const holder = attached ? (here ? t('terminal.here') : name ? status : t('terminal.groupInUse')) : left ? status : '';
   return { ...progress, heading: number === undefined ? t('terminal.label') : t('terminal.numbered', { id: number }), status, state, holder,

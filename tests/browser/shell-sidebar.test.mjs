@@ -32,7 +32,7 @@ test('terminal status ticks keep keyed rows, group headers, and animations', { t
   ];
   const update = [
     { ...rows[0], title: 'Compiling' },
-    { ...rows[1], notice: { text: 'Review logs', at: 5 } },
+    { ...rows[1], status: { plugin: 'Build', state: 'waiting' }, notice: { text: 'Review logs', at: 5 } },
   ];
   const section = '[data-group="custom:keyed"]';
   await loadHost('terminal', 'en', 1180, 720);
@@ -79,6 +79,10 @@ test('terminal status ticks keep keyed rows, group headers, and animations', { t
   assert.equal(await page.eval(`document.querySelector(${lit(row)}) === keyed.members[0]`), true);
   await status([{ ...rows[0], title: undefined }, rows[1]], groups);
   assert.ok(!(await detail()).includes(longTitle));
+  await status([{ ...rows[0], status: { plugin: 'Build', state: 'done', reason: 'error', unread: true } }, rows[1]], groups);
+  assert.match(await detail(), /Failed · Unread/);
+  await status([{ ...rows[0], status: { plugin: 'Build', state: 'waiting', reason: 'permission' } }, rows[1]], groups);
+  assert.match(await detail(), /Awaiting approval/);
   assert.equal(await page.eval(`document.querySelector(${lit(header)}) === keyed.header`), true);
   await status([...rows].reverse(), groups);
   assert.equal(await page.eval(`[...document.querySelectorAll('${row}')].every((node, i) => node === keyed.members[1 - i])`), true);
