@@ -44,6 +44,10 @@ export function terminalTabPreview(cards, select, details, { root = document.bod
     }
     if (!anchor?.getClientRects().length) { dismiss(); return; }
     if (!card.matches(':popover-open')) return;
+    render();
+  }
+
+  function render() {
     const preview = details(id, pinned);
     if (!preview) { dismiss(); return; }
     setText(heading, preview.title);
@@ -51,6 +55,7 @@ export function terminalTabPreview(cards, select, details, { root = document.bod
     for (const row of preview.rows) members.get(row.id).update(row, { expanded: true, selected: preview.selected });
     syncChildren(list, Array.from(members.values(), ({ el }) => el));
     anchor.setAttribute('aria-details', card.id);
+    if (!card.matches(':popover-open')) card.showPopover();
     position();
   }
 
@@ -84,9 +89,8 @@ export function terminalTabPreview(cards, select, details, { root = document.bod
     // Keep pointer interaction with the preview inside the dropdown's dismissal boundary.
     const container = anchor.closest('#tab-picker') ?? document.body;
     if (card.parentElement !== container) container.append(card);
-    card.showPopover();
     browsing = !pinned && !fromMenu;
-    refresh();
+    render();
     card.scrollTop = 0;
   }
 
