@@ -23,37 +23,21 @@ const MAX_WIDTH = 480;
 // A tool may show the terminals its own way: byStatus() true lists them by status only (no groups, so no group
 // actions and no dragging into one), shows(row) keeps only its own (the AI tool's programs). A heading may bring rows
 // of its own under it (an array).
-const menuOptions = { className: 'menu-scroll', align: 'start', compact: true };
+const menuOptions = { className: 'menu-scroll', align: 'start', compact: true, keyboard: true };
 
 // A ⋯ button for the surface's menu, which a right-click on the surface opens as well. The button
-// goes `into` a heading's actions, or into actions of its own on a row. A heading's menu also
-// opens on a touch hold and from the keyboard's menu key (`hold`).
-export function rowMenu(surface, key, items, { into, hold = false } = {}) {
-  const button = iconButton(ICONS.more, { size: 'compact', 'data-keyboard-focus': hold || undefined });
+// goes `into` a heading's actions, or into actions of its own on a row. Touch hold and the menu key use the same actions.
+export function rowMenu(surface, key, items, { into } = {}) {
+  const button = iconButton(ICONS.more, { size: 'compact' });
   const anchored = dropdown(key, button, items, menuOptions);
-  const point = dropdown(key, null, items, { ...menuOptions, keyboard: hold });
+  const point = dropdown(key, null, items, menuOptions);
   const actions = into ? null : h('div', { class: 'terminal-actions' });
   (into ?? actions).append(anchored.el);
   if (actions) surface.append(actions);
   surface.append(point.el);
   let enabled = true;
   const allows = (event) => enabled && !event.target.closest('.menu, input, .group-sidebar-heading-actions, .side-actions');
-  if (hold) {
-    holdToOpen(surface, point, { allows, touchOnly: true });
-    surface.addEventListener('keydown', (event) => {
-      if (!allows(event) || (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10'))) return;
-      event.preventDefault();
-      const { left, bottom } = event.target.getBoundingClientRect();
-      point.open({ x: left, y: bottom });
-      point.el.querySelector('.menu-item:enabled')?.focus({ preventScroll: true });
-    });
-  } else {
-    surface.addEventListener('contextmenu', (event) => {
-      if (!allows(event)) return;
-      event.preventDefault();
-      point.open({ x: event.clientX, y: event.clientY });
-    });
-  }
+  holdToOpen(surface, point, { allows, touchOnly: true, keyboard: true });
   return {
     setName(label) {
       setAttr(button, 'aria-label', label);
@@ -372,7 +356,7 @@ export function terminalSidebar({ source, root, workspace, signal, scope, extraI
     const tools = h('div', { class: 'group-sidebar-heading-actions' }, counts.el, add);
     view.header.append(tools);
     const menu = rowMenu(view.header, 'sidebar-group:' + id, (...args) => sidebarActions(view.group.computer).section(view.group)(...args),
-      { into: tools, hold: true });
+      { into: tools });
     return Object.assign(view, { tools, counts, menu, add });
   }
 

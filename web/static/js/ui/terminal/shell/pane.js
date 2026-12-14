@@ -54,6 +54,7 @@ function localTerminalLinks(screen, term, env) {
   });
   // Where the page can ask what to do with a link, the right button asks.
   if (env.askLink) screen.addEventListener('contextmenu', (event) => {
+    if (!event.shiftKey && term.modes.mouseTrackingMode !== 'none') return;
     const link = provider.linkAt(event);
     if (!link) return;
     event.preventDefault();
@@ -185,7 +186,8 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     screen.addEventListener('contextmenu', (event) => {
       // The emulator owns right-clicks on xterm's helper textarea too.
       event.preventDefault();
-      if (event.button !== 2 || pane.touch?.interaction || !pane.term || !pane.id || pane.term.modes.mouseTrackingMode !== 'none') return;
+      if (event.button !== 2 || event.pointerType === 'touch' || !pane.term || !pane.id ||
+          (pane.term.modes.mouseTrackingMode !== 'none' && !event.shiftKey)) return;
       actions.select(pane);
       pane.term.focus();
       menuPane = pane;
@@ -401,7 +403,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
       getComputedStyle(pane.actions.el).getPropertyValue('--pane-actions-overflow').trim() === '1'
         ? paneLayoutItems(item, heading, pane) : paneMoreItems(item, heading, pane), options);
     if (env.paneMounted) holdToOpen(pane.label, extra, {
-      touchOnly: true, allows: (event) => event.pointerType === 'touch' && !event.target.closest('button'),
+      touchOnly: true, keyboard: true, allows: (event) => !event.target.closest('button, input, .menu'),
     });
     return { el: h('div', { class: 'terminal-actions' }, right, down, directions.el, extra.el, zoom, close),
       buttons: [right, down, split, more, zoom, close], close, zoom, menus: [directions, extra] };
@@ -449,7 +451,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     return ['right', 'down'].map((action) => actions.item(item, action, () => actions.run(action, pane)));
   }
 
-  function paneMoreItems(item, heading, pane) {
+  function paneMoreItems(item, heading, pane, tabMenu = false) {
     const tab = actions.tabOf(pane);
     const others = actions.tabs().filter((entry) => entry !== tab);
     return [
@@ -460,7 +462,8 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
         .then((tab) => { if (tab !== undefined) actions.move({ type: 'move-to-tab', id: pane.id, tab }); }), { disabled: !others.length }),
       item(t('terminal.detach_pane'), () => actions.move({ type: 'move-to-new-tab', id: pane.id }),
         { disabled: !isSplit(tab) }),
-      ...env.terminalItems?.(rowOf(pane.id), item, pane, () => actions.close(pane)) ?? [],
+      ...(tabMenu ? [menuSeparator(), ...env.terminalViews(rowOf(pane.id), item)]
+        : env.terminalItems?.(rowOf(pane.id), item, pane, () => actions.close(pane)) ?? []),
     ];
   }
 
@@ -478,15 +481,19 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     const entry = (action, disabled) => actions.item(item, action, () => actions.run(action, pane), disabled);
     return [
       ...env.selectionItems?.(pane, item) ?? [],
-      entry('copy', !pane.term.hasSelection()), entry('paste'), entry('search'), menuSeparator(),
+      entry('copy', !pane.term.hasSelection()), entry('paste'), entry('search'),
+      item(t('terminal.select_all'), () => pane.term.selectAll()), menuSeparator(),
       ...paneLayoutItems(item, heading, pane),
     ];
-  }, { className: 'menu-scroll' });
+  }, { className: 'menu-scroll', keyboard: true });
   contextMenu.el.id = 'terminal-context-menu';
   root.append(contextMenu.el);
 
   return {
     create, remove, update, fit, picture, applyPreferences, renderPaneTitle, renderPaneHeading,
+    tabItems(item, heading, pane) {
+      return [...paneSplitItems(item, pane), menuSeparator(), ...paneMoreItems(item, heading, pane, true)];
+    },
     prunePictures(live) { for (const id of pictures.keys()) if (!live.has(id)) pictures.delete(id); },
     relabel(pane) {
       if (pane.term) pane.term.options.fontFamily = terminalFont(prefs().family, pane.shippedFont);

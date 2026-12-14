@@ -1,7 +1,10 @@
 import { entryId, entryReference, FileSelection } from './selection.js';
 import { fileErrorText } from '../../models/file-error.js';
 // A paged directory in the data-only session.
-import { copyToClipboard } from '../../ui/clipboard.js';
+import { holdToOpen } from '../../ui/hold-menu.js';
+import { FileCommands } from './file-commands.js';
+import { fileDetails } from './file-details.js';
+import { observeFiles } from './files-layout.js';
 import { h, openFilePicker } from '../../core/dom.js';
 import { entryIcon, entryOpen, ICONS, emptyState, notice } from '../../ui/controls.js';
 import { formDialog } from '../../ui/page-dialogs.js';
@@ -30,7 +33,6 @@ import { toast } from '../../ui/toast.js';
 import { loadingText, waitSlot } from '../../ui/waiting.js';
 
 const toolbarMenu = (key, button, items) => dropdown(key, button, items, { keyboard: true });
-const NARROW = 560;
 const SORT_KEY = 'deskway.files.sort';
 const HIDDEN_KEY = 'deskway.files.hidden';
 const SORT_FIELDS = ['name', 'size', 'modified'];
@@ -54,6 +56,8 @@ export class FilesView {
         if (previous) this.open(previous.path, { previous });
       } });
     this.actions = new FileActions(this);
+    this.commands = new FileCommands(this);
+    this.details = fileDetails(this);
     this.editor = new FileEditor(this);
     this.selection = h('div', { class: 'files-selbar', hidden: true });
     this.path = undefined;
@@ -76,9 +80,12 @@ export class FilesView {
     } });
     this.refresh = toolButton({ icon: ICONS.refresh, label: 'files.refresh', onclick: () => this.open(this.path) });
     const actions = toolButton({ icon: ICONS.more, label: 'files.actions' });
+    const mkdir = () => this.enqueue(() => this.nameDialog(this.path));
+    this.mkdir = toolButton({ icon: ICONS.plus, label: 'files.mkdir', class: 'files-mkdir', onclick: mkdir });
     this.menu = toolbarMenu('files:bar', actions, (item, heading) => [
       item(t('files.home'), () => this.open()),
-      this.listed && !this.roots && item(t('files.mkdir'), () => this.enqueue(() => this.nameDialog(this.path))),
+      this.listed && !this.roots && item(t('files.mkdir'), mkdir),
+      this.commands.canPaste && item(t('files.paste'), () => this.commands.paste()),
       this.dir && this.terminals && item(t('files.terminalHere'), () => this.withPath(this.dir, null, this.terminals.openIn)),
       this.manager?.ready && item(t('files.showHidden'), () => {
         this.open(this.path, { hidden: !this.hidden });
@@ -106,28 +113,23 @@ export class FilesView {
         zoom.textContent = size + '%';
         this.list.style.setProperty('--file-scale', size / 100);
       }, { checked: size === scale })));
-    this.bar = h('div', { class: 'files-bar' }, this.breadcrumbs, this.back, this.refresh, sizes.el, this.menu.el);
+    this.bar = h('div', { class: 'files-bar' }, this.breadcrumbs, this.back, this.mkdir, this.refresh, this.details.button, sizes.el, this.menu.el);
+    this.main = h('div', { class: 'files-main' }, this.list, this.details.el);
     this.el = h('section', { class: 'files-surface', hidden: true },
-      this.bar, this.picker, this.selection, this.notice, this.list);
+      this.bar, this.picker, this.notice, this.main, this.selection);
     this.columns = tableColumns({ key: 'deskway.files.columns', table: this.list, columns: this.columnsOf(device), sort: () => this.sort,
       onSort: (sort) => this.sortBy(sort) });
     // Measure the selected columns at their minimum widths even while the rows are stacked.
     const minimum = h('div', { class: 'files-minimum' });
     this.list.prepend(h('div', { class: 'files-measure', 'aria-hidden': 'true' }, minimum), this.columns.head);
-    this.size = new ResizeObserver(() => {
-      this.el.toggleAttribute('data-narrow', this.el.clientWidth < NARROW);
-      this.list.toggleAttribute('data-stacked', this.rows.clientWidth < minimum.offsetWidth);
-      // Follow the grid edge even when a native scrollbar takes space at the end of the list.
-      if (this.rows.offsetWidth) {
-        const inset = this.list.getBoundingClientRect().right - this.rows.getBoundingClientRect().right;
-        this.bar.style.setProperty('--files-end', Math.round(inset) + 'px');
-      }
+    this.size = observeFiles(this, minimum);
+    this.breadcrumbs.addEventListener('click', event => {
+      if (event.target === this.breadcrumbs && this.ready) this.pathDialog();
     });
-    for (const target of [this.el, this.rows, minimum]) this.size.observe(target);
     this.observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) this.next();
     }, { root: this.list, rootMargin: '120px' });
-    this.list.addEventListener('scroll', () => this.entryMenu?.close(), { passive: true });
+    this.list.addEventListener('scroll', () => { this.entryMenu?.close(); this.folderMenu?.close(); }, { passive: true });
     this.el.addEventListener('keydown', event => this.selectionKey(event));
     this.installManagerControls();
     this.relabel = () => {
@@ -158,7 +160,7 @@ export class FilesView {
     const manager = new FileManager(channel, () => {
       if (this.manager !== manager) return;
       const closed = channel.readyState === 'closed';
-      if (closed) this.manager = null;
+      if (closed) { this.manager = null; this.commands.pending = null; }
       this.managerChanged();
       if (closed && this.workspace === workspace && this.connected()) this.connect(workspace);
     });
@@ -232,7 +234,7 @@ export class FilesView {
       if (dir && files.length) this.uploadFolder(dir, () => pickedTree(files));
     } });
     this.upload = toolButton({ icon: ICONS.upload, label: 'files.upload' });
-    const uploadMenu = toolbarMenu('files:upload', this.upload, (item) => [
+    const uploads = (item) => [
       item(t('files.uploadFiles'), () => {
         this.uploadPath = this.path;
         this.uploadStamp = this.dir?.stamp;
@@ -242,8 +244,30 @@ export class FilesView {
         this.folderUploadDir = this.dir;
         openFilePicker(this.folderPicker);
       }),
-    ]);
-    this.refresh.before(this.searchButton, uploadMenu.el);
+    ];
+    const uploadMenu = toolbarMenu('files:upload', this.upload, uploads);
+    this.mkdir.before(this.searchButton);
+    this.refresh.before(uploadMenu.el);
+    this.folderMenu = dropdown(Symbol(), null, (item, heading, separator) => [
+      !this.mkdir.disabled && item(t('files.mkdir'), () => this.mkdir.click()),
+      ...(!this.upload.disabled ? uploads(item) : []),
+      this.commands.canPaste && item(t('files.paste'), () => this.commands.paste()),
+      separator(),
+      this.dir && this.terminals && item(t('files.terminalHere'), () => this.withPath(this.dir, null, this.terminals.openIn)),
+      this.dir && item(t('files.copyPath'), () => this.commands.copyPath(this.dir, null)),
+      separator(),
+      item(t('files.refresh'), () => this.refresh.click()),
+      this.entries.shown.size && item(t('terminal.select_all'), () => {
+        this.entries.replace(this.entries.ids);
+        this.renderSelection();
+      }),
+    ], { keyboard: true, compact: true });
+    this.list.tabIndex = 0;
+    this.el.append(this.folderMenu.el);
+    const blank = event => event.target === this.main || this.list.contains(event.target) &&
+      !event.target.closest('.files-row, .table-head, button, input, .menu');
+    this.main.addEventListener('click', event => { if (blank(event)) this.clearSelection(); });
+    holdToOpen(this.main, this.folderMenu, { keyboard: true, touchOnly: true, allows: e => this.ready && blank(e) });
     this.el.insertBefore(this.searchBar, this.notice);
     this.el.append(this.folderPicker, this.footer, this.preview.el);
   }
@@ -423,6 +447,7 @@ export class FilesView {
 
   detach({ reconnecting = false } = {}) {
     this.generation++;
+    this.commands.pending = null;
     this.cancelSearch();
     this.clearSelection();
     this.editor.close();
@@ -481,6 +506,7 @@ export class FilesView {
 
   update() {
     const ready = this.ready;
+    this.mkdir.disabled = !ready || !this.listed || this.roots || !!this.queue;
     this.upload.disabled = !this.canUpload || !this.hasCap(CAPS.WORKSPACE);
     this.back.disabled = !ready || !this.history.length || !!this.queue;
     this.refresh.disabled = !ready;
@@ -500,13 +526,11 @@ export class FilesView {
       this.observer.disconnect();
       this.entryMenu?.close();
       this.menu.close();
+      this.folderMenu.close();
+      this.details.dismiss();
     }
-    if (entering) {
-      const sort = savedSort(this.sort);
-      const hidden = store.get(HIDDEN_KEY) === '1';
-      // A pending folder request takes precedence over the saved location on entry.
-      if (this.started && this.ready && (this.wanted || !this.pendingFolderOpen)) this.open(this.takeWanted() ?? this.savedFolder() ?? this.path, { restore: true, sort, hidden });
-    }
+    // Moving a live view between hosts is not a new folder visit.
+    if (entering && this.started && this.ready && this.wanted) this.open(this.takeWanted(), { restore: true });
     this.update();
   }
 
@@ -556,15 +580,23 @@ export class FilesView {
   }
 
   beginListing() {
-    if (!this.loading.waiting) this.savedTop = this.list.scrollTop;
+    if (!this.loading.waiting) {
+      this.savedTop = this.list.scrollTop;
+      this.returnToList = this.list.contains(document.activeElement);
+    }
     this.loading.start();
     this.footer.hidden = true;
+    this.folderMenu.close();
     this.entryMenu?.close();
   }
 
   finishListing(after) {
     this.footer.hidden = !this.listed || !!this.query;
-    this.loading.end(after);
+    this.loading.end(() => {
+      if (this.returnToList && document.activeElement === document.body) this.list.focus({ preventScroll: true });
+      this.returnToList = false;
+      after?.();
+    });
   }
 
   listingError(error) {
@@ -711,37 +743,25 @@ export class FilesView {
     if (managed) managed.ref = entryReference(dir, managed);
     const open = () => this.open([...path, entry.name]);
     const button = toolButton({ icon: ICONS.more, class: 'entry-menu' });
-    const menu = dropdown(Symbol(), button, (item) => {
+    const menu = dropdown(Symbol(), button, (item, heading, separator) => {
       this.entryMenu = menu;
-      const ref = managed?.ref;
-      const valid = entry.kind === 'file' || entry.kind === 'folder';
-      const downloadable = ref && (entry.kind === 'file' ? this.transfers.ready : entry.kind === 'folder' && this.content?.ready);
-      const archive = entry.kind === 'file' && /[.]zip$/i.test(decodeName(entry.name).value || '');
-      return [
-        actions.includes('open') && item(t('files.open'), open),
-        preview && item(t('files.preview'), () => this.preview.show(managed)),
-        ref && this.editable(managed) && item(t('files.edit'), () => this.editor.open(managed)),
-        downloadable && item(t('files.download'), () => this.actions.download([managed])),
-        this.openable(managed) && item(t('files.openDefault'), () => this.openDefault(ref)),
-        ref && entry.kind === 'folder' && this.terminals && item(t('files.terminalHere'), () => this.withPath(dir ?? this.dir, entry.name, this.terminals.openIn)),
-        ref && item(t('files.copyPath'), () => this.withPath(ref.dir, entry.name, async (path) => {
-          if (await copyToClipboard(path)) toast(t('files.pathCopied'));
-        })),
-        actions.includes('rename') && item(t('common.rename'), () => this.nameDialog(path, entry, ref)),
-        ref && valid && item(t('files.moveTo'), () => this.actions.pick('move', [managed])),
-        ref && valid && item(t('files.copyTo'), () => this.actions.pick('copy', [managed])),
-        ref && valid && item(t('files.compress'), () => this.actions.zip([managed])),
-        ref && archive && item(t('files.extract'), () => this.actions.extract(managed)),
-        ref && valid && this.content?.ready && item(t('files.send'), () => sendToComputer(this, [managed])),
-        ref && actions.includes('delete') && item(t('files.delete'), () => this.actions.remove([managed]), { danger: true }),
-      ];
-    });
+      return this.commands.items(item, separator, managed, entry, open);
+    }, { keyboard: true, compact: true });
     const activate = preview ? () => this.preview.show(managed) : actions.includes('open') ? open
       : this.openable(managed) ? () => this.openDefault(managed.ref) : null;
+    const select = () => {
+      if (!checkbox || checkbox.disabled || checkbox.checked && this.entries.selected.size === 1) return;
+      this.entries.replace([checkbox.entryId], checkbox.entryId);
+      this.renderSelection();
+    };
+    let touch = false;
     const label = entryOpen(name, event => {
       if (event.ctrlKey || event.metaKey || event.shiftKey) this.toggle(checkbox, event.shiftKey);
-      else activate?.();
+      else if (!managed?.ref || this.roots || !event.detail || touch || event.pointerType === 'touch' || event.sourceCapabilities?.firesTouchEvents) activate?.();
+      else if (event.detail === 1) select();
+      else if (event.detail === 2) activate?.();
     });
+    label.addEventListener('pointerdown', event => { touch = event.pointerType === 'touch'; });
     // Beside the name: where a link leads, or where a search found it.
     const beside = search ? crumbs(path).map(({ label }) => label).join(' › ') : entry.target === undefined ? '' : `→ ${displayName(entry.target)}`;
     const drive = this.roots && !search;
@@ -757,6 +777,11 @@ export class FilesView {
       modified, created, type, size, attributes,
       cell('mode', entry.mode === undefined ? '' : permissions(entry)), cell('owner', entry.owner === undefined ? '' : safeText(entry.owner)),
       meta, this.roots ? null : menu.el);
+    if (!this.roots) holdToOpen(row, menu, {
+      keyboard: true, touchOnly: true,
+      allows: event => !event.target.closest('.dropdown, .files-select'),
+      beforeOpen: () => { if (!checkbox?.checked) select(); },
+    });
     this.columns.dress(row);
     bindTexts(row, () => {
       button.ariaLabel = t('files.entryActions', { name });
@@ -781,6 +806,12 @@ export class FilesView {
 
   selectionKey(event) {
     if (event.target.closest('.menu, textarea, input:not(.files-check), [contenteditable]')) return;
+    if (event.isComposing || event.defaultPrevented || this.el.classList.contains('editing') || !this.preview.el.hidden) return;
+    if (this.commands.key(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     const { key, target } = event;
     const entries = this.entries;
     if ((event.ctrlKey || event.metaKey) && key.toLowerCase() === 'a') entries.replace(entries.ids);
@@ -810,6 +841,7 @@ export class FilesView {
   }
 
   renderSelection() {
+    this.details.render();
     const rows = this.selectedRows();
     this.selection.hidden = !rows.length;
     if (!rows.length) return;
@@ -818,8 +850,7 @@ export class FilesView {
     const valid = this.transferable(rows);
     const summary = t('files.selected', { n: numberText(rows.length), size: total });
     const options = [
-      ['download', () => this.actions.download(rows), valid && (rows.length === 1 && rows[0].entry.kind === 'file'
-        ? this.transfers.ready : this.content?.ready)],
+      ['download', () => this.actions.download(rows), this.commands.downloadable(rows)],
       ['moveTo', () => this.actions.pick('move', rows), valid],
       ['copyTo', () => this.actions.pick('copy', rows), valid],
       ['delete', () => this.actions.remove(rows), true],
@@ -914,6 +945,7 @@ export class FilesView {
   }
 
   destroy() {
+    this.details.dismiss();
     this.size.disconnect();
     this.cancelSearch();
     this.clearSelection();
@@ -923,6 +955,7 @@ export class FilesView {
     this.observer.disconnect();
     this.entryMenu?.close();
     this.menu.close();
+    this.folderMenu.close();
     this.fail();
   }
 }

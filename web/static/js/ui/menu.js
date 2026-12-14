@@ -174,7 +174,7 @@ export function dropdown(key, button, items, {
     if (!menu.hidden || !placeable() || (!button && !at)) return;
     if (!build()) return;
     closeDropdown();
-    point = button ? null : at;
+    point = at ?? null;
     current = { key, wrap, close };
     offEscape = onEscape(menu, close);
     menu.hidden = false;
@@ -212,6 +212,17 @@ export function dropdown(key, button, items, {
     }
   }
 
+  if (keyboard) menu.addEventListener('keydown', event => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) || event.target.closest('input, textarea')) return;
+    const choices = [...menu.querySelectorAll('.menu-item:enabled')].filter(el => el.getClientRects().length);
+    if (!choices.length) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const index = choices.indexOf(document.activeElement);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? choices.length - 1
+      : (index + (event.key === 'ArrowDown' ? 1 : -1) + choices.length) % choices.length;
+    choices[next].focus();
+  });
   if (keyboard) button?.setAttribute('data-keyboard-focus', '');
   button?.setAttribute('aria-haspopup', 'menu');
   button?.setAttribute('aria-expanded', 'false');

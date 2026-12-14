@@ -181,6 +181,9 @@ class Peer extends FakePeer {
         if (label === CHANNEL.FILE_MANAGER) {
           const { r, t } = message;
           if (t === 'job_start' && message.op.query === 'README') channel.message({ t: 'job_started', r, job: 10 });
+          if (t === 'job_start' && ['copy', 'move'].includes(message.op.kind)) channel.message({ t: 'job_started', r, job: 11 });
+          if (t === 'job_next' && message.job === 11) channel.message({ t: 'job_update', r, job: 11, state: 'done',
+            counts: { items: 1, bytes: 13, checked: 1, failed: 0, skipped: 0 } });
           if (t === 'job_next' && failSearch) {
             failSearch = false;
             channel.message({ t: 'error', r, why: 'denied' });

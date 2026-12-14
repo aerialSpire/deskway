@@ -9,6 +9,7 @@
 :where(:root:not([data-touch])) .preview.clickable:hover { border-color: var(--edge-lit); box-shadow: var(--shadow-lit); }
 .preview-hint { margin-bottom: var(--s3); color: var(--quiet); font-size: var(--fs-small); }
 .files-surface {
+  container: files / inline-size; position: relative;
   display: flex; flex-direction: column; flex: 1; min-height: 0; width: calc(100% - var(--s3));
   margin: var(--s2) auto; border-radius: var(--r-box); background: var(--surface);
 }
@@ -16,7 +17,7 @@
 /* A file reads like a terminal in the sidebar: its name, then smaller what is known about it. */
 .files-surface {
   /* Every entry's picture is one box, a thumbnail's: a folder, a file, a picture or a video; every row one height. */
-  --files-thumb: var(--s8);
+  --files-thumb: var(--s6);
   --files-check-size: var(--s3); --files-row-height: var(--h-row); --files-bar-height: var(--h-mini);
   --quiet: var(--shell-summary-quiet);
 }
@@ -46,6 +47,34 @@
 .files-path [aria-current] { --btn-text: var(--ink); }
 .files-path .btn, .entry-open, .files-beside { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .files-surface > .notice { margin: var(--s2) var(--s3); }
+.files-main { display: flex; flex: 1; min-height: 0; min-width: 0; }
+.files-main > .files-list { min-width: 0; }
+@container files (min-width: 1500px) {
+  .files-main > .files-list { max-width: 1160px; margin-inline-end: auto; }
+}
+.files-details {
+  flex: none; width: clamp(300px, 25cqw, 400px); min-width: 0; overflow: auto;
+  padding: var(--s4); border-inline-start: 1px solid var(--line); background: var(--surface);
+}
+.files-details[data-overlay] {
+  position: absolute; inset-block: 0; inset-inline-end: 0; width: min(100%, 380px); z-index: 5; box-shadow: var(--shadow-float);
+}
+.files-details-head, .files-detail-actions { display: flex; align-items: center; gap: var(--s2); }
+.files-details-head { justify-content: space-between; }
+.files-detail-actions { flex-wrap: wrap; }
+.files-properties { overflow-wrap: anywhere; font-size: var(--fs-small); }
+.files-properties .files-icon { --files-thumb: var(--h-control); margin-block: var(--s5) var(--s3); }
+.files-properties h3 { font-size: var(--fs-body); margin: 0; }
+.files-properties dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s3); margin-block: var(--s5); }
+.files-properties dt, .files-properties small { color: var(--quiet); }
+.files-properties dd { margin: 0; }
+.files-properties small { display: block; margin-block-end: var(--s2); }
+@container files (max-width: 700px) {
+  .files-mkdir { display: none; }
+}
+@container files (max-width: 440px) {
+  .files-details[data-overlay] { width: 100%; border: 0; }
+}
 .files-list {
   --btn-text: var(--ink); --line: transparent;
   flex: 1; min-height: 0; overflow: hidden auto; padding: var(--s1) calc(var(--row-action-inset) / var(--file-scale)) var(--s1) var(--row-action-inset);
@@ -66,7 +95,12 @@
 .files-select { cursor: pointer; position: relative; align-self: stretch; display: grid; place-items: center; }
 .files-select, .files-row > .dropdown { z-index: 2; }
 .files-list > .table-head { z-index: 3; }
-:where(:root:not([data-touch])) .files-row:hover, .files-row.selected { background: var(--hover); }
+:where(:root:not([data-touch])) .files-row:hover { background: var(--hover); }
+.files-list .files-row.selected { background: var(--accent-soft); }
+:where(:root:not([data-touch])) .files-row:not(:hover, :focus-within, .selected) .entry-menu:not([aria-expanded="true"]) { opacity: 0; }
+@media (pointer: coarse) {
+  .files-list .files-row .entry-menu { opacity: 1; }
+}
 .files-label { min-width: 0; display: flex; align-items: center; gap: var(--s2); }
 .files-icon { flex: none; display: grid; place-items: center; width: var(--files-thumb, var(--s8)); height: var(--files-thumb, var(--s8)); color: var(--quiet); }
 /* A folder's or a file's mark fills the picture's box, as a thumbnail does: the same size seen, not only the same room. */
@@ -129,6 +163,13 @@
 .files-selbar {
   justify-content: space-between; padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line);
 }
+.files-surface[data-short] .files-foot,
+.files-surface[data-short] [data-stacked] .files-meta { display: none; }
+.files-surface[data-short] [data-stacked] .files-label > :first-child { translate: none; }
+.files-surface[data-short] .files-selbar { padding-block: var(--s1); }
+.files-surface[data-short] .files-sel-summary { display: none; }
+.files-surface[data-short] .files-sel-actions { flex-wrap: nowrap; overflow-x: auto; min-width: 0; }
+.files-surface[data-short] .files-sel-actions button { flex: none; }
 .files-sel-summary { font-size: var(--fs-caption); }
 .files-sel-summary small { color: var(--quiet); }
 .files-surface .files-selbar[hidden], .files-picker [hidden], .editor [hidden] { display: none; }

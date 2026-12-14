@@ -37,7 +37,7 @@ export function tableColumns({ key, table, columns, sort, onSort }) {
     ...columns.filter(({ fixed }) => !fixed).map(({ id, label }) => item(label(), () => toggle(id), { pressed: state.shown.includes(id) })),
     menuSeparator(), item(t('table.defaultColumns'), () => set(restoreColumns(columns))),
   ];
-  const menu = columns.some(({ fixed }) => !fixed) && dropdown(Symbol(), null, choices, { compact: true });
+  const menu = columns.some(({ fixed }) => !fixed) && dropdown(Symbol(), null, choices, { compact: true, keyboard: true });
 
   function resizer({ id, width, min, label }) {
     const edge = h('span', { class: 'column-edge', role: 'separator', tabindex: 0, 'aria-orientation': 'vertical', 'aria-label': t('table.columnWidth', { name: label() }) });
@@ -57,12 +57,20 @@ export function tableColumns({ key, table, columns, sort, onSort }) {
     return edge;
   }
 
-  function template() { table.style.setProperty('--columns', columnTemplate(columns, state)); }
+  // The saved selection stays intact when a smaller container can show only priority columns.
+  let limited;
+  const shownIds = () => limited ? state.shown.filter(id => limited.includes(id)) : state.shown;
+  function limit(next) {
+    if (limited === next) return;
+    limited = next;
+    draw();
+  }
+  function template() { table.style.setProperty('--columns', columnTemplate(columns, { ...state, shown: shownIds() })); }
 
   function draw() {
     template();
     const { by, direction } = sort?.() ?? {};
-    const shown = columns.filter(({ id }) => state.shown.includes(id));
+    const shown = columns.filter(({ id }) => shownIds().includes(id));
     // A column is made wider by the edge before it: the name, which grows, gives the room.
     head.replaceChildren(...shown.map((column) => {
       const sorted = by === column.id;
@@ -80,13 +88,14 @@ export function tableColumns({ key, table, columns, sort, onSort }) {
 
   // A row holds a cell for every column; the ones not chosen stay out of sight.
   function dress(row) {
-    for (const cell of row.querySelectorAll(':scope > [data-column]')) cell.hidden = !state.shown.includes(cell.dataset.column);
+    const ids = shownIds();
+    for (const cell of row.querySelectorAll(':scope > [data-column]')) cell.hidden = !ids.includes(cell.dataset.column);
     return row;
   }
 
-  if (menu) holdToOpen(head, menu);
+  if (menu) holdToOpen(head, menu, { keyboard: true });
   draw();
-  return { head, choices, dress, draw };
+  return { head, choices, dress, draw, limit };
 }
 
 export const cell = (column, content, { numeric = false, title } = {}) => h('div', { role: 'cell', class: 'cell', 'data-column': column,

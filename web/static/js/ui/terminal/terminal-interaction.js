@@ -127,7 +127,7 @@ export class TerminalInteraction {
         if (sameTouch || (type === 'contextmenu' && this.drag)) {
           event.preventDefault();
           event.stopPropagation();
-        } else if (type === 'contextmenu' && this.openPathMenu(event, this.term.getSelection())) {
+        } else if (type === 'contextmenu' && (event.shiftKey || this.term.modes.mouseTrackingMode === 'none') && this.openPathMenu(event, this.term.getSelection())) {
           event.stopImmediatePropagation();
         }
       }, capture);

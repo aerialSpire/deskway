@@ -1,3 +1,4 @@
+import { contextActions } from './hold-menu.js';
 import { dialog } from './page-dialogs.js';
 import { h, keepEvents, svg } from '../core/dom.js';
 import { entryIcon, ICONS } from './controls.js';
@@ -68,8 +69,15 @@ export class TransferList {
       }
     }
     for (const job of visible) {
-      if (!this.rows.has(job)) this.rows.set(job, new Progress(this.items));
-      this.rows.get(job).draw({ thumbnail: job.operation ? null : entryIcon('file', job.request.name), ...this.card(job) });
+      const row = this.rows.get(job) ?? new Progress(this.items);
+      row.draw({ thumbnail: job.operation ? null : entryIcon('file', job.request.name), ...this.card(job) });
+      if (!this.rows.has(job)) {
+        this.rows.set(job, row);
+        contextActions(row.el, item => {
+          const { actions = [], close } = this.card(job);
+          return [...actions.map(action => item(action.text, action.run)), close && item(close.label, close.run)];
+        });
+      }
     }
   }
 

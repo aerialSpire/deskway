@@ -1618,7 +1618,7 @@ test('the new-terminal button stands one step from the last tab, on their middle
 });
 
 // A menu draws a line only between choices (ui/menu.js), and a row with no menu shows no ⋯ (a computer's screens).
-test('menus have no stray line and rows without a menu show no ⋯', { timeout: 90000 }, async (t) => {
+test('menus have no stray line and screen rows share actions with right click', { timeout: 90000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800, false, 1);
   await loadTerminalTool('en');
@@ -1637,7 +1637,14 @@ test('menus have no stray line and rows without a menu show no ⋯', { timeout: 
   const row = `[...document.querySelectorAll('#group-sidebar .side-row[data-item]')].find((r) => r.getClientRects().length)`;
   const box = await page.eval(`(() => { const r = (${row}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
   await hover(page, box);
-  assert.equal(await page.eval(`[...(${row}).querySelectorAll('.side-actions button')].some((button) => button.getClientRects().length && !button.closest('[hidden]'))`), false, 'no ⋯ on a screen');
+  assert.equal(await page.eval(`[...(${row}).querySelectorAll('.side-actions button')].some((button) => button.getClientRects().length && !button.closest('[hidden]'))`), true, 'screen menu');
+  const labels = () => page.eval("[...document.querySelectorAll('.menu:popover-open .menu-item')].map(b => b.textContent)");
+  await click(page, box, 'right');
+  const right = await labels();
+  assert.equal(right.length, 3);
+  await page.eval("import('/js/ui/menu.js').then(m => m.closeDropdown())");
+  await page.eval(`(${row}).querySelector('.side-actions .dropdown > button').click()`);
+  assert.deepEqual(await labels(), right);
 });
 
 test('split pane label icons match main and Host Shell', { timeout: 90000 }, async t => {

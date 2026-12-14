@@ -4,6 +4,7 @@ import { reducedMotion } from '../../../core/env.js';
 import { t } from '../../../core/i18n.js';
 import { setAttr, syncChildren } from '../../dom-update.js';
 import { scrollSideways } from '../../scroll-sideways.js';
+import { contextActions } from '../../hold-menu.js';
 import { dropdown } from '../../menu.js';
 import { busy, terminalIconStack, terminalNumber } from './card.js';
 import { leaves } from './layout.js';
@@ -23,7 +24,7 @@ export function alignTabs(rail, sidebar, joined = true) {
 }
 
 export function terminalTabs({ signal, root, displayTitle, tabDescription, numberOf = terminalNumber, selectBeforeClose, layout, focusedId, describe, cards, canCloseTab, actionTitle, select, closeTab,
-  selectGroupTerminal, hidden, canDrag, hitRegions, dropTab }) {
+  selectGroupTerminal, hidden, canDrag, hitRegions, dropTab, context }) {
   const tabElements = new Map();
   const tabStrip = $('tabs');
   const titleBar = tabStrip.closest('.hbar');
@@ -93,7 +94,18 @@ export function terminalTabs({ signal, root, displayTitle, tabDescription, numbe
     };
     // The tab preview shows the full text of a tab's terminals.
     const el = h('div', { class: 'tab', role: 'tab', 'data-tab-id': id, 'data-own-tip': true }, display.el, close);
-    el.onclick = (event) => { if (!event.target.closest('button')) select(id); };
+    el.onclick = (event) => { if (!event.target.closest('button, .menu')) select(id); };
+    if (context) {
+      el.addEventListener('keydown', event => {
+        if (event.target !== el || !['Enter', ' '].includes(event.key)) return;
+        event.preventDefault();
+        select(id);
+      });
+      contextActions(el, (item, heading) => {
+        tabPreview.dismiss();
+        return context(id, item, heading);
+      }, event => !event.target.closest('button'));
+    }
     return { el, display, close };
   }
 
@@ -113,6 +125,7 @@ export function terminalTabs({ signal, root, displayTitle, tabDescription, numbe
       }
       view.display.update(leaves(tab.tree), tab.focus);
       setAttr(view.el, 'aria-selected', active);
+      if (context) view.el.tabIndex = active ? 0 : -1;
       setAttr(view.el, 'aria-description', tabDescription?.(describe(tab.focus)));
       setAttr(view.close, 'aria-label', t('terminal.close_tab'));
       view.close.classList.toggle('on-dark', active && !displayTitle?.(describe(tab.focus)));
@@ -127,6 +140,8 @@ export function terminalTabs({ signal, root, displayTitle, tabDescription, numbe
 
   const tabRail = $('tab-rail');
   const add = $('add');
+  if (context) contextActions(tabRail, (item, heading) => context(null, item, heading),
+    event => !event.target.closest('.tab, button, .menu'));
   let revealedTab, revealedWidth, revealedTabLeft, revealedTabWidth;
   let trailingTab;
   function overflow({ reveal = true } = {}) {

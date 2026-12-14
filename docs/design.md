@@ -518,7 +518,31 @@ the pointer from the page).
 
 ### Files navigation
 
-Each Files view keeps a local Back stack of folders, loaded entries, scroll offsets and selections.
-A row opens its folder, preview or default application. The checkbox column and menu take their own presses.
-Shift extends a range from the last toggle. Control or Command toggles a row, Control or Command with A selects
-the loaded list, and Escape clears it. Copy path writes the computer's absolute path to the clipboard.
+A computer link owns one Files view. The workspace, the floating layer and portrait reuse that view.
+Moving it keeps the current listing, query, selection, editor and transfers. Back restores the folder,
+loaded entries, scroll offset and selection. An explicit Refresh fetches the current folder again.
+
+The available space inside the view controls the layout. At 1240 logical pixels and 460 pixels of
+height a docked view can show Details alongside the list. It remembers that choice. A card or smaller
+view opens Details over the list on request. Closing that overlay leaves the card open. Details uses
+the listing until the user asks for a preview. At smaller widths the table first hides secondary columns,
+then puts metadata under the name. Short windows keep a single line. Temporary changes never overwrite
+the column choices or widths. List zoom participates in fitting the columns.
+
+A mouse click selects a row. Double click, Enter on the name or a tap opens it. Control or Command toggles
+a row, Shift extends a range, Control or Command with A selects the loaded list and Escape clears it.
+F2 renames, Delete asks for confirmation, Alt+Up goes to the parent and F5 refreshes. Control or Command
+with C, X and V copies or moves stamped references within one connection. Copy path writes the absolute
+path to the system clipboard. Send to another computer handles transfers between computers.
+
+### Context menus
+
+Right click, touch hold and Shift+F10 use the same actions as the corresponding menu button where present.
+A selected row represents its selection. Right clicking another row selects it alone. The empty area
+offers folder actions and the header offers columns. Arrow keys, Home and End navigate a menu.
+Escape dismisses the topmost menu first.
+
+Controller tab commands close only visible attachments. They leave the programs running on the computer.
+Terminal links, paths and mouse-reporting programs keep their own handling. Shift permits the terminal
+menu when a program reports mouse events. Desktop actions belong to the screen chooser and sidebar.
+The live desktop forwards the right button to the computer.

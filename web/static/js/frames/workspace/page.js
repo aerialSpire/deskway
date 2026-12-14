@@ -359,6 +359,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     shortcutWorks: (binding) => standalone() || !reserved.test(binding ?? ''),
     acceptShortcut: (target) => input.shortcutTarget(target)
       || !target.closest?.('input, textarea:not(.xterm-helper-textarea), [contenteditable="true"]'),
+    tabTools: item => ['desktop', 'files'].map(tool => item(toolName(tool), () => go({ type: 'tool', tool }), { leading: toolIcon(tool) })),
     releaseOnClose: true, adoptTerminals: false, chooseComputer, beforeSelectTerminal: portrait.opening,
     findTerminal: () => isPortrait() ? portrait.findTerminal() : searchSidebar(),
     openSettings: () => void openSettings(),
@@ -396,7 +397,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       // The sidebar starts open in every tool; folded, it stays so for that tool.
       expansion: { get: () => unfolded[place.tool], set: (expanded) => { unfolded[place.tool] = expanded; } },
     },
-    terminalItems,
+    terminalItems, terminalViews,
     selectionItems(pane, item) {
       const row = source.rows.find(({ id }) => id === pane.id);
       const path = terminalPath(pane.term.getSelection());
@@ -481,7 +482,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   }
   const tools = {
     desktop: desktopTool({ source, filter, area: areas.desktop, go, problem, dropFiles: toDownloads }),
-    ai: aiTool({ source, filter, area: areas.ai, go, openTerminal, openDesktop: desktopInLayer }),
+    ai: aiTool({ source, filter, area: areas.ai, go, openTerminal, terminalViews, openDesktop: desktopInLayer }),
     files: filesTool({ source, filter, area: areas.files, files, go, problem, computerName: (id) => getComputer(id)?.name ?? '', changed: () => workspace.refresh() }),
   };
   const filesAccess = new WorkspaceAccessCard({ id: 'files-tool', unlock: (password) => source.link(selection()).unlock(password) });

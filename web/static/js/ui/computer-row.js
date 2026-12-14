@@ -38,10 +38,11 @@ export function computerFold(heading, press) {
   const button = press ?? h('button', { type: 'button', class: 'computer-fold', 'data-keyboard-focus': true, onclick: toggle });
   if (!press) heading.prepend(button);
   let key, enabled;
-  function toggle() {
+  function toggle() { setClosed(!closed.has(key)); }
+  function setClosed(value) {
     if (!enabled) return;
-    if (closed.has(key)) closed.delete(key);
-    else closed.add(key);
+    if (value) closed.add(key);
+    else closed.delete(key);
     draw();
   }
   function draw() {
@@ -49,7 +50,7 @@ export function computerFold(heading, press) {
     setAttr(button, 'aria-expanded', enabled ? !folded : null);
     setAttr(body, 'inert', folded ? '' : null);
   }
-  return { body, members, toggle, update(name, canFold, slot) {
+  return { body, members, toggle, setClosed, get enabled() { return enabled; }, get closed() { return closed.has(key); }, update(name, canFold, slot) {
     key = slot;
     enabled = canFold;
     setAttr(button, 'aria-controls', enabled ? body.id : null);

@@ -1,3 +1,4 @@
+import { contextActions } from '../../ui/hold-menu.js';
 // The files tool: what the computers hold, their drives in one table (all of them or the one chosen), or a folder of one.
 import { h, svg } from '../../core/dom.js';
 import { cell, tableColumns } from '../../ui/columns.js';
@@ -58,10 +59,26 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
     driveSections(computers);
   }
 
+  function placeItems(item, computer, path) {
+    const view = access(computer.id)?.files;
+    const use = async run => {
+      if (!view?.ready) return;
+      try {
+        const { dir } = await view.page({ path, sort: view.sort, hidden: view.hidden });
+        if (dir && view.ready) await run(dir);
+      } catch { view.showNotice(t('files.pathUnavailable')); }
+    };
+    return [
+      item(t('files.open'), () => go({ type: 'open', tool: 'files', computer: computer.id, at: path })),
+      view?.terminals && item(t('files.terminalHere'), () => use(dir => view.withPath(dir, null, view.terminals.openIn))),
+      view && item(t('files.copyPath'), () => use(dir => view.commands.copyPath(dir, null))),
+    ];
+  }
+
   function driveRow(computer, drive) {
     const { volume = {} } = drive, percent = usedPercent(volume);
     const space = volume.free === undefined ? '' : t('files.freeOf', { free: fmtSize(volume.free), total: fmtSize(volume.total ?? 0) });
-    return h('div', { class: 'drive-row', role: 'row', 'data-cells': '' },
+    const row = h('div', { class: 'drive-row', role: 'row', 'data-cells': '' },
       h('div', { class: 'files-label', role: 'cell', 'data-column': 'name' }, svg(ICONS.drive),
         entryOpen(placeName(drive), () => go({ type: 'open', tool: 'files', computer: computer.id, at: drive.path }))),
       cell('used', percent === undefined ? '' : h('div', { class: `gauge${usageLevel(percent)} drive-used` },
@@ -70,6 +87,7 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
       cell('free', volume.free === undefined ? '' : fmtSize(volume.free), { numeric: true }),
       cell('type', volume.kind ? t(`files.volume.${volume.kind}`) : t('files.drive')), cell('system', volume.system ?? ''),
       h('div', { class: 'files-meta' }, space));
+    return contextActions(row, item => placeItems(item, computer, drive.path));
   }
 
   // A computer chosen in Files shows its drives. A folder shows when one is asked for, or when Files is opened on the
@@ -82,7 +100,7 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
     if (next !== shown) leave();
     shown = next;
     chosen = computer ?? null;
-    asked = at && JSON.stringify(at) !== JSON.stringify(entry?.files.path) ? at : undefined;
+    asked = at;
     refresh();
   }
 
@@ -103,7 +121,10 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
     // The folder asked for goes to the view once there is one (before it shows, so it lists that one first).
     const placing = next && !entry;
     if (placing) entry = next;
-    if (entry && asked) { entry.files.want(asked); asked = undefined; }
+    if (entry && asked) {
+      if (JSON.stringify(asked) !== JSON.stringify(entry.files.path)) entry.files.want(asked);
+      asked = undefined;
+    }
     if (placing) files.put(entry, slot);
     notice(trouble, shown);
     changed();
@@ -128,6 +149,7 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
         const view = access(computer.id)?.files;
         return places.map((place) => ({ id: JSON.stringify(place.path), name: placeName(place), icon: placeIcon(place), current: place === current,
           press: () => go({ type: 'open', tool: 'files', computer: computer.id, at: place.path }),
+          menu: item => placeItems(item, computer, place.path),
           drop: view?.canUploadElsewhere ? (files) => void view.uploadInto(place.path, files) : undefined }));
       },
     },
