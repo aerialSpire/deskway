@@ -61,6 +61,8 @@ export function terminalTabPreview(cards, select, details, { root = document.bod
   function follow(target) {
     if (pinned || card.contains(target)) return;
     const strip = target.closest('#tabs');
+    // A point menu lives inside its tab, so its items also match the tab via closest().
+    if (strip?.querySelector('.point-menu:popover-open')) return dismiss();
     const dragging = document.body.matches('.pane-dragging, .tab-dragging');
     if (!strip || dragging) browsing = false;
     const next = target.closest(anchorSelector);

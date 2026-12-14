@@ -1691,6 +1691,24 @@ test('the new-terminal button stands one step from the last tab, on their middle
 });
 
 // A menu draws a line only between choices (ui/menu.js), and a row with no menu shows no ⋯ (a computer's screens).
+test('tab context menu does not restart the tab preview', async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800, false, 1);
+  await loadTerminalTool('en');
+  const tab = '#tabs .tab-title';
+  const preview = "document.querySelector('#tab-preview').matches(':popover-open')";
+  await page.until(present(tab), 'terminal tab');
+  await click(page, await hover(page, tab), 'right');
+  const item = '#tabs .point-menu:popover-open .menu-item';
+  await page.until(present(item), 'tab context menu');
+  await hover(page, item);
+  await page.eval('new Promise(resolve => setTimeout(resolve, 1400))');
+  assert.equal(await page.eval(preview), false);
+  await page.eval("import('/js/ui/menu.js').then(m => m.closeDropdown())");
+  await hover(page, tab);
+  await page.until(preview, 'hover previews resume after dismissal');
+});
+
 test('menus have no stray line and screen rows share actions with right click', { timeout: 90000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800, false, 1);
