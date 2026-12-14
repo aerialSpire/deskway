@@ -1,3 +1,7 @@
+export const MIN_SIDEBAR_WIDTH = 180;
+export const sidebarWidth = (width, available = Infinity) =>
+  Math.max(MIN_SIDEBAR_WIDTH, Math.min(480, available, width));
+
 // Hold the workspace allocation through the entire fold, including reversals.
 export function sidebarMotion(workspace, sidebar, controls) {
   let widthMotion, controlMotions = [];

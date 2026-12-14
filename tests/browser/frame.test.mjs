@@ -81,7 +81,7 @@ test('desktop shortcuts visit this computer and Back returns to its desktop', { 
         const list = phone ? '.terminal-portrait-computer' : '#group-sidebar-list .side-row[data-computer=first]';
         await page.until(visible(list), 'terminal list');
         await page.until(visible(phone ? '.workspace-heading .computer-filter[data-filtered] .tool-badge'
-          : '#group-sidebar .computer-filter[data-filtered][aria-label=Workstation]'), 'only Workstation');
+          : '#group-sidebar .computer-filter[data-filtered]'), 'only Workstation');
         if (phone) assert.deepEqual(await page.eval(`[...document.querySelectorAll('${list} .side-name')].map(el => el.textContent)`), ['Workstation']);
       } else {
         await page.until(visible('[data-tool-area=files] .files-row'), 'Workstation files');
@@ -135,11 +135,11 @@ test('phone drags keep the bar and title in sight', { timeout: 120000 }, async (
   await page.metrics(390, 620, true, 1);
   for (const overlay of [false, true]) {
     const clear = await emulateTitleBar(page, { overlay });
-    for (const name of ['list', 'detail', 'account', 'devices', 'members', 'relays', 'ai-client', 'mcp-approval', 'settings', 'terminal', 'desktop', 'files', 'ai']) {
+    for (const name of ['list', 'detail', 'account', 'devices', 'members', 'relays', 'ai-client', 'mcp-approval', 'settings', 'terminal', 'desktop', 'files']) {
       await page.eval("history.replaceState(null, '', '/')").catch(() => {});
       await loadControllerWindows();
       if (overlay) await insets(page, { x: 0, right: 138, height: 40 });
-      const tool = ['terminal', 'desktop', 'files', 'ai'].includes(name);
+      const tool = ['terminal', 'desktop', 'files'].includes(name);
       if (tool) await workspace(page, { type: 'tool', tool: name });
       else if (name === 'settings') await page.eval("import('/js/frames/workspace/open.js').then(m => m.openSettings())");
       else if (name !== 'list') await openPage(page, name, 'render' + name.replace(/(^|-)(.)/g, (_, prefix, ch) => ch.toUpperCase()), true);
@@ -189,7 +189,7 @@ test('the app bar is made once and stays the same element on every page and tool
   const same = async (where) => assert.deepEqual(await page.eval(`[document.querySelectorAll('.app-bar').length,
     document.querySelector('.app-bar')?.dataset.probe, document.querySelectorAll('.app-bar-brand img').length]`), [1, 'first', 1], where);
   await same('home');
-  for (const tool of ['terminal', 'desktop', 'files', 'ai']) {
+  for (const tool of ['terminal', 'desktop', 'files']) {
     await page.eval(`document.querySelector('.tool-switch [data-tool=${tool}]').click()`);
     await page.until(`document.querySelector('.terminal-tool')?.dataset.tool === ${lit(tool)}`, tool);
     await same(tool);
@@ -202,6 +202,29 @@ test('the app bar is made once and stays the same element on every page and tool
   await same('home again');
   await openPage(page, 'account', 'renderAccount');
   await same('account');
+});
+
+test('home waits on the page ground at the center of the available area', async t => {
+  const { page, loadControllerWindows } = await launch(t);
+  for (const [width, height, portrait] of [[1280, 800, false], [390, 844, true]]) {
+    await page.metrics(width, height, portrait, 1);
+    await loadControllerWindows({ portrait });
+    await settle(page);
+    const result = await page.eval(`(async () => {
+      const { state } = await import('/js/frames/app/state.js');
+      const { renderList } = await import('/js/pages/list.js');
+      state.devicesLoaded = false;
+      state.devices = [];
+      renderList();
+      const wait = document.querySelector('[data-page=list] > [data-state=loading]');
+      const dots = wait.querySelector('.spinner');
+      const middle = (dots.getBoundingClientRect().top + wait.querySelector('p').getBoundingClientRect().bottom) / 2;
+      const room = (document.querySelector('.app-bar').getBoundingClientRect().bottom + innerHeight) / 2;
+      const style = getComputedStyle(wait);
+      return [Math.abs(middle - room) <= 1, style.boxShadow, style.borderTopWidth, dots.offsetWidth, document.documentElement.scrollHeight];
+    })()`);
+    assert.deepEqual(result, [true, 'none', '0px', 32, height]);
+  }
 });
 
 test('a refresh moves nothing on the home page or in the workspace', { timeout: 90000 }, async (t) => {
@@ -350,14 +373,14 @@ test('the title area sticks under the bar and shrinks while its page or list scr
     assert.deepEqual([up.stuck, up.small], [false, false], `${mode} settings at the top: ${lit(up)}`);
     await clear();
   }
-  await workspace(page, { type: 'tool', tool: 'ai' });
+  await workspace(page, { type: 'tool', tool: 'files' });
   await settle(page);
   const list = `[...document.querySelectorAll('.view-set')].find((el) => el.getClientRects().length)`;
   await page.eval(`(() => { const el = ${list}; el.append(Object.assign(document.createElement('div'), { style: 'height: 2000px' })); })()`);
   await scroll(300, list);
   await settle(page);
   const tool = JSON.parse(await read());
-  assert.deepEqual([tool.stuck, tool.small], [true, true], `portrait AI list scrolled: ${lit(tool)}`);
+  assert.deepEqual([tool.stuck, tool.small], [true, true], `portrait drive list scrolled: ${lit(tool)}`);
 });
 
 // In an installed window the system draws its buttons in the title bar's strip; the bar's own buttons beside them stand
@@ -471,8 +494,8 @@ test('a page scrolled to where its title sticks stays still', { timeout: 90000 }
 for (const lang of LANGS) test('page headings leave the same gap before content at rest and while stuck in ' + lang, { timeout: 300000 }, t =>
   workspaceModes(t, async ({ page, mode, phone }) => {
     for (const name of ['list', 'detail', 'account', 'devices', 'members', 'relays', 'ai-client', 'settings',
-      ...(phone ? ['terminal', 'desktop', 'files', 'ai'] : [])]) {
-      const tool = ['terminal', 'desktop', 'files', 'ai'].includes(name);
+      ...(phone ? ['terminal', 'desktop', 'files'] : [])]) {
+      const tool = ['terminal', 'desktop', 'files'].includes(name);
       if (tool) await workspace(page, { type: 'tool', tool: name });
       else if (name === 'settings') {
         await page.eval("import('/js/frames/workspace/open.js').then(m => m.openSettings())");

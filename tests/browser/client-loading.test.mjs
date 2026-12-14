@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { click, hover } from '../browser-input.mjs';
 import { capture, controlsOf, launch } from './harness.mjs';
 import { lit, q, words } from '../e2e/harness.mjs';
 import { PROTOCOL_VERSION } from '../../web/static/js/core/proto.js';
@@ -175,7 +176,21 @@ test('a build from signaling is staged, reload keeps the page, and a newer proto
   assert.equal(await page.eval("document.querySelector('#client-note').hidden"), true);
   await page.eval('fixtureSession.setLiveDesktop(null)');
   await page.until(`document.querySelector('#client-note:not([hidden]) button')?.textContent === ${q('update.now')}`, 'Update now');
-  await page.eval("document.querySelector('#client-note button').click()");
+  const update = '#client-note button';
+  const point = await hover(page, update);
+  assert.deepEqual(await page.eval(`(() => {
+    const note = document.querySelector('#client-note');
+    const button = note.querySelector('button');
+    const ctx = document.createElement('canvas').getContext('2d');
+    const alpha = el => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = getComputedStyle(el).backgroundColor;
+      ctx.fillRect(0, 0, 1, 1);
+      return ctx.getImageData(0, 0, 1, 1).data[3];
+    };
+    return [button.matches(':hover'), alpha(note), alpha(button)];
+  })()`), [true, 255, 255]);
+  await click(page, point);
   await page.until(`${build(latest.version)} && !!document.querySelector('[data-page=account]')`, 'the update kept Account open');
 
   const forced = await setBuild(2);

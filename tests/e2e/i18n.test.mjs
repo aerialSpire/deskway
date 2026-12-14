@@ -575,9 +575,9 @@ export const area = {
 
       await checkLayout(L, lang, 'detail');
 
-      // The AI tool's record, with a page of calls as a computer answers one.
+      // The computer's AI record, with a page of calls as a computer answers one.
 
-      await L.v(`d.showAi(${JSON.stringify(computer.id)})`);
+      await L.v(`d.show('detail', ${JSON.stringify(computer.id)})`);
 
       await L.until(`!!document.querySelector('.audit')`, `${lang}: the AI record`);
 

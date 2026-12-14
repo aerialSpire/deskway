@@ -138,7 +138,7 @@ strip's document with a transfer flag.
 | Note card | `noteCard()` creates standing notes and `Progress` draws temporary notes. Clipboard offers sit at the top center of the sending terminal pane or below the remote toolbar. The header holds the source or destination, action and close button. The preview uses up to two full-width lines. Other notices and transfer progress stack at the top right. Buttons use `noteButton()` and `closeButton()` (`ui/progress.js`). | Browser | `components/note-card.css` |
 | State card | `emptyState(text, { title, actions, over })` in `ui/controls.js` is what a place shows when it has nothing to show or could not get it: a title, a line and at most two ways on. Where a list would start it is a card; `over` lays it over a tool's place (a computer it cannot show: offline once with when it was last seen, an update it needs, a link that failed with Reconnect). A page that is only its state (the server out of reach) centres it under the app bar. | Browser | `components/empty.css` |
 | Menu | One item layout for every menu, `menuItem()` in `menu.js`: its icon in a column the whole menu keeps (items without one get the empty column), its words, what it says on the right, its check last; two lines keep its margins. `dropdown()` shares the menu and its dismissal. There is no menu inside a menu: a few related choices are a group under a small label in place (`heading`), and many open a choice dialog from one item (`chooseOne()`). A right click opens what ⋯ opens. Keyboard-enabled menus mark both the opener and its choices for Tab, including Places, Upload, zoom and folder actions in both Files views. Escape closes the menu and restores focus. If a signal disappears, focus returns to the choice for that computer ID. Both terminal menus copy a link as written and open its parsed address. Clipboard refusal in either terminal menu shows the same message as copying a selection. A terminal link or path menu and a field's suggestions use the same item. | Browser | `components/menu.css` |
-| App bar | `appBar()` in `frames/app/app-bar.js`, made once and never rebuilt, above every page and the workspace (`frames/app/frame.js`). At the start the logo and wordmark, one unit that goes home, then the four tools (the switch in landscape, the capsule menu in portrait); in the middle the business slot, which shrinks or scrolls and never pushes the rest (terminal tabs and picker); at the end, in every layout alike, the Language and Appearance menus, Settings and the account menu. If a language download fails, the current language and saved choice stay in place and the toast uses that language. The account menu always holds all of them as well as Scan to open and the layout switch, with Appearance and Language as labelled groups. The container uses the available width between system controls. The wordmark gives way and the tools fold into the capsule before Settings, Appearance and Language move to the account menu, in that order. File and folder marks fill the thumbnail square along their longer edge. Files keeps its path, search, upload, refresh, list zoom and menu on the same card in the workspace and floating layer. Unavailable actions stay in place and disabled. The percentage has a fixed width. Zoom affects the rows alone. Clearing Search restores the listing and leaves the field ready for another query. Tab reaches Close from the query. Close returns focus to Search. When the selected columns no longer fit, metadata wraps below each name and the row menu stays at the end. Column edges follow the pointer at every zoom. If the connection drops during file selection, Upload explains how to retry. The portrait desktop title menu offers View terminals and View files. | Browser | `frames/app-bar.css` |
+| App bar | `appBar()` in `frames/app/app-bar.js`, made once and never rebuilt, above every page and the workspace (`frames/app/frame.js`). At the start the logo and wordmark, one unit that goes home, then the three tools (the switch in landscape, a rounded rectangular menu button with the same artwork in portrait); in the middle the business slot, which shrinks or scrolls and never pushes the rest (workspace tabs and picker); at the end, in every layout alike, the Language and Appearance menus, Settings and the account menu. If a language download fails, the current language and saved choice stay in place and the toast uses that language. The account menu always holds all of them as well as Scan to open and the layout switch, with Appearance and Language as labelled groups. The container uses the available width between system controls. The wordmark gives way and the tools fold into the menu before Settings, Appearance and Language move to the account menu, in that order. File and folder marks fill the thumbnail square along their longer edge. Files keeps its path, search, upload, refresh, list zoom and menu on the same card in the workspace and floating layer. Unavailable actions stay in place and disabled. The percentage has a fixed width. Zoom affects the rows alone. Clearing Search restores the listing and leaves the field ready for another query. Tab reaches Close from the query. Close returns focus to Search. When the selected columns no longer fit, metadata wraps below each name and the row menu stays at the end. Column edges follow the pointer at every zoom. If the connection drops during file selection, Upload explains how to retry. The portrait desktop title menu offers View terminals and View files. | Browser | `frames/app-bar.css` |
 | Layer | `workspaceLayer()` in `frames/workspace/layer.js` shows a tool's own view over the tool in use: its bar has the view's icon, name and place, Go to and close. One at a time; moved by its bar, resized at its edges and corners (`layer-geometry.js`), at least 480 × 320, its size kept by kind; the whole screen in portrait. A press outside, Back and, for Files, Esc close it. | Browser | `frames/layer.css` |
 | Status | `.status` reads the computer's workspace link. Its state mark is one size in every state: the dot, or while it connects the turning ring of a working terminal's badge (`progressMark()` in `ui/progress.js`). It stands on the words' baseline and rises to the middle of their letters, and is as far from the next mark as every mark of the line is from the following one. The workspace bar's connection status shows Connecting or Reconnecting with a spinner. Computer headings, menu choices and sidebar rows pair the spinner with the connection state. A connected computer shows Connected until a reading arrives. A new reading updates the signal in place and preserves its hit area. In an open computer filter, the choice and its signal are separate tab stops. The state column reserves space for the longest short label so sibling targets stay still. When a focused signal goes away, focus returns to its choice. Tabs and pane titles describe stale readings and kept connections in the same words as the signal. A long name yields space to the state and Retry. Tap a short refusal to read its explanation. In the portrait terminal tree the computer heading names the lock. Expand it to see the password form. Desktop capability belongs in the preview. When an update is required, the state says so once and the preview says No picture. Cards and detail pages use the same words. A failed connection says why it cannot connect where known, with Retry as a separate action. The installed host version sits at the right edge of the computer's status line. The latency indicator fills four green bars below 100 ms and one fewer for every 80 ms more: three below 180 ms and two below 260 ms in the warning colour, one in the danger colour from 260 ms. Stale latency uses quiet bars without a number. | Browser | `components/status.css` |
 | Usage gauge | `.gauge` puts the label and percentage above a thin bar. It uses accent below 80%, warning from 80%, and danger from 95%. | Browser | `components/gauge.css` |
@@ -151,7 +151,7 @@ strip's document with a transfer flag.
 | Stepper | `.stepper` and `stepper.js` pair decrement and increment buttons with a numeric output and explicit limits. | Browser terminal, terminal | `components/stepper.css` |
 | Terminal search | `.terminal-search` styles the input and compact actions above a terminal pane. The search state lives in `js/ui/terminal/terminal-search.js`. | Browser terminal, terminal | `tools/terminal/search.css` |
 | Tab and pane | A tab has `aria-selected` and shares its display with the overflow menu. Pane headers use `.btn.on-dark.icon.inline` actions and an accent outline marks the focused pane. | Terminal | `tools/terminal/tabs.css`, `tools/terminal/panes.css` |
-| Scrollbar | Dialogs use the shared thin neutral scrollbar. `.thin-scrollbar` and `.menu-scroll` apply it to the host panel and menus. | Browser, panel, setup, terminal | `pages/page.css`, `components/menu.css` |
+| Scrollbar | Touch retains native overlays. Pointer-driven browser scroll areas use narrow rounded thumbs, transparent tracks and no arrow buttons. Menus and dialogs inset their tracks at the corners. Native host windows keep their own thin scrollbars. | Browser, panel, setup, terminal | `base.css`, `components/menu.css` |
 | Code and text tips | `.tip-text` keeps a label on one line with an ellipsis. `.text-tip` is the shared tip with a clipped line's full text. `.tip-surface` styles supplemental text. `.code` supplies a mono typeface. | All | `components/tip.css` |
 | Icons | `ICONS` in `ui/controls.js` holds every glyph, each drawn once (Settings is a gear; Rename, Details and Remove have their own; a terminal's state glyphs too); nothing else draws one. Terminal app artwork lives in `ui/terminal/shell/terminal-icons/`. | All | — |
 | Keyboard focus | `app-feel.js` marks the page (`html[data-keys]`) when Tab, an arrow, Home or End is pressed, and clears the mark on any pointer press. A field always shows where typing goes (accent border, soft ring). Under the mark, rows and menu items take the hover fill, and buttons, switches, options and cards a 3 px accent ring. In the browser, Tab moves between fields only (`focus.js`), as on a Mac. | All | `base.css`, `components/button.css` |
@@ -195,7 +195,7 @@ Keyboard focus returns to the menu button, or to Back if a portrait leaf takes t
 
 Every page and the workspace hang from one frame (`frames/app/frame.js`): the app bar above (Components), made once,
 then the page. A page draws its title area (`pageHead()` in `pages/common.js`, built on `titleArea()`) and its content in
-order on the page ground; the four tools draw their lists under the same title area in portrait. The home page keeps its computer count in the sticky title area. The title shrinks inside a fixed line as content scrolls. Its text and end controls share a centre line. The frame tracks window scroll on the web and page scroll under an installed caption. Inventory redraws preserve the offset and focused row ID. Navigation resets the active scroller. Content sits directly on the page, with cards for individual items or related
+order on the page ground; the three tools draw their lists under the same title area in portrait. The home page keeps its computer count in the sticky title area. The title shrinks inside a fixed line as content scrolls. Its text and end controls share a centre line. The frame tracks window scroll on the web and page scroll under an installed caption. Inventory redraws preserve the offset and focused row ID. Navigation resets the active scroller. Content sits directly on the page, with cards for individual items or related
 controls. List and settings pages (**My devices**, **Account**, **Members**, **Relays**, **Settings**) use the page's full
 content width, and their rows are `.list` cards. A list with nothing in it shows its state card where it would start.
 
@@ -207,7 +207,7 @@ A row with built-in vertical padding counts that space toward the gap.
 
 The frame sets portrait or landscape (`html[data-layout]`, `frames/app/layout.js`) before drawing the bar. The account
 menu holds the layout switch and Scan to open. Both layouts show Language, Appearance and Settings at the end of the
-bar when space permits. Portrait uses the tools capsule from the first page. Within a layout,
+bar when space permits. Portrait uses the tools menu from the first page. Within a layout,
 components adapt to their own width (container queries). The on-screen keyboard keeps its own sizes (Exceptions). Host
 windows have fixed sizes.
 
@@ -242,8 +242,8 @@ If another window stops answering **Go to it** and the browser blocks a replacem
 The same refusal from a computer preview leaves the page in place and shows a toast.
 Repeated reports leave an unchanged state card and its buttons in place.
 
-Feedback has three channels: a toast in the page in sight (Toast), a state card where something is loading, empty or
-failed (State card), and dialogs for what needs an answer. Each thing is said once on a screen.
+Feedback has three channels: a toast in the page in sight (Toast), an in-place status while loading or a card for
+empty and failed states, and dialogs for what needs an answer. Each thing is said once on a screen.
 
 ### Waiting
 
@@ -253,20 +253,33 @@ their own; `tests/unit/frontend-structure.test.mjs` guards this.
 | Kind | What waits | Look |
 | --- | --- | --- |
 | 1. Starting and updating | The app itself downloading: the first visit, a new version, a protocol update | The start screen: the mark, a line and a progress bar by bytes. Failure shows the reason and **Retry** on the same screen. Only this kind fills the screen. |
-| 2. A place's content not there yet | A page's data, entering the workspace, the drives' and a folder's listing, a desktop's picture, the AI record, the terminal list | The app bar and the title area show at once. The content's place holds the state card with a spinner and what is waited for. Nothing within 300 ms shows; once shown, the card stays at least 500 ms, then the content fades in. Empty and failed use the same card, failed with **Retry**. The loader checks the current server build on Retry and when a versioned request returns 404. It completes and activates the replacement before reloading. Startup errors have their own message. |
+| 2. A place's content not there yet | A page's data, entering the workspace, the drives' and a folder's listing, a desktop's picture, the AI record, the terminal list | The app bar and the title area show at once. Three dots pulse in the available content area directly on its background after 300 ms. Reduced motion keeps them still. Show content as soon as it is ready. Empty and failed keep their cards, failed with **Retry**. The loader checks the current server build on Retry and when a versioned request returns 404. It completes and activates the replacement before reloading. Startup errors have their own message. |
 | 3. An item's value not there yet | A computer card's preview and readings, a screen's thumbnail, a computer's drives while it connects | The item takes its final size at once. A picture's place says it is coming; a value shows "—". The value replaces it in place, moving nothing else. |
 | 4. An action pressed and running | Signing in, saving, renaming, approving, unlocking, checking the relays | The pressed control turns busy (spinner, not pressable again) until it ends. The AI prompt reports a failed sign-in request beside Copy. Only the server’s deadline starts the countdown. A failure outside a form is a toast; a form says it under its fields, where the answer is changed. |
-| 5. Something in use, lost and coming back | The server's connection, a computer's link | The content stays, dimmed where it would mislead. The state mark turns. The app mark indicates a server interruption. Each computer shows its own recovery in its existing connection indicator. Not coming back falls to kind 2's failed card. |
+| 5. Something in use, lost and coming back | The server's connection, a computer's link | The content stays, dimmed where it would mislead. The state mark pulses. The app mark indicates a server interruption. Each computer shows its own recovery in its existing connection indicator. Not coming back falls to kind 2's failed card. |
 
 The terminal's opening card, shared with the Host, is the terminal's own kind 2 card: its replay progress and its
 **Retry** stay in the terminal.
 
 ### Places
 
-Which computer a tool shows follows one rule (`models/place.js`). A tool chosen by hand, and the layout switched,
-show all computers and the tool's list. An entry that carries a computer (the computer page's Terminal or Files) only
-narrows the list to it and chooses nothing in it: no terminal is opened or connected for the person. Only an entry
-with a named target (a screen pressed on the computer page, a terminal on a card, a folder) opens that content.
+In landscape the three buttons switch the resource tree and select the last open terminal,
+the screen wall or the drive list. Choosing a tab leaves the tree in place.
+The tree and its switch share one width. As the tree narrows, the wordmark gives way first.
+Folding the tree stacks the same three controls beneath the mark.
+
+Each tab owns one split tree. A leaf identifies a terminal by host, epoch and wire id or a view
+by its stable instance id. Only the descriptors reachable from saved trees are stored, scoped to
+the account. Opening a listed resource selects its existing pane. Dragging to an edge adds a split.
+The host has a single active desktop, so selecting another display switches that session.
+Folder panes keep their own listings and share the host's manager, content and transfer channels.
+
+A disconnected computer retains its terminals until the next authoritative list. An expired
+standalone terminal disappears. In a split the person can fill its slot with a running terminal
+or start a new one. Restoration never starts a shell. Portrait uses its own single-view
+navigation and floating layer, leaving the saved landscape layout intact.
+
+My devices holds AI permissions and client setup. A computer's detail page holds its activity record.
 
 ### Back
 
@@ -279,7 +292,8 @@ When the workspace has no step left, every way back leaves it.
 Every switch of view comes in the same way, from `frames/transition.js`: a page for another, the workspace entered,
 another tool, a portrait list for its leaf (a terminal, a desktop, the overview) and back, and a layer opened. The view
 coming in fades and rises by `--s1` over `--motion-switch` (200 ms); with reduced motion it is simply there. Only the
-frames call it. Content replacing a kind 2 card comes in the same way, the page's title staying still.
+frames call it. Landscape switches move the recessed areas around the active icon, with a stationary fade on
+the sidebar in either orientation of the switch. Data arriving in an existing view keeps the frame still.
 
 The client suppresses tap highlights. Text selection, dragging and the browser's callout menu
 are available only in editable fields and `.copyable-code`.
@@ -348,12 +362,16 @@ In a host pane the emulator stays transparent and focusable while replay is bein
 On failure the host pane offers Retry and Close.
 
 The **Terminal** button on the computers page shows its icon and label in landscape and its icon
-in portrait. The computers are chosen in the sidebar, never in the app bar: the whole **All computers** row opens the same checkbox menu as the portrait title.
+in portrait. In landscape the Terminal title is static. The Desktop and Files titles open their overviews.
+Hover or keyboard focus lights the four tiles and reveals the overview name beside the title. Drag either title to split it
+beside another pane. The funnel at the far right opens the same checkbox menu as the portrait title.
 Choosing one computer starts a subset. Further presses add or remove computers without closing the menu.
-Choosing All or clearing the final choice restores the full list. The row shows the selected marks, names and
-count on the accent background. Hidden terminal panes keep their saved splits. The expanded
-sidebar shows a heading for each computer when **All computers** is selected.
-Pressing the computer row selects it. In Terminal, Files and AI the same press folds or unfolds its children
+Choosing All or clearing the final choice restores the full list. The title shows the chosen computer or the
+selected count and total. Terminal, Desktop and Files share this choice in landscape. An overview can pin
+its own set of computers. Filtering leaves individual terminals, screens and folders in place.
+Tabs derive names from their panes in tree order. Double-click or use the tab menu to rename a tab.
+A custom name survives layout changes until automatic naming is restored from the menu.
+Pressing the computer row selects it. In Terminal and Files the same press folds or unfolds its children
 when present. Desktop opens the selected computer and keeps its display choices visible. In portrait the
 whole computer heading folds its section. The signal, action buttons and menu take their own presses.
 The new terminal button starts a terminal there. For a locked computer the new tab asks for the password first; for one
@@ -432,7 +450,7 @@ Sizes follow the pointer in use, never the kind of device or its screen. Where t
 and a lower keyboard bar.
 
 In portrait, each tool's list stands under the title area: the terminals (computer headings and their foldable groups
-above two-line terminal rows), the desktops, the drives, AI. A list is the landscape sidebar: its filter narrows it in
+above two-line terminal rows), the desktops and the drives. A list is the landscape sidebar: its filter narrows it in
 place (the checked computers, and for the terminals their state too) and opens nothing; pressing an item is pressing it in the
 sidebar. Coming to a tool from another shows its list, narrowed to the computer that tool showed. The terminal fills the
 page below its title bar, which stays. The title opens a two-column overview on the terminal's computer, with a page for
@@ -527,7 +545,8 @@ computer filters this list. Drives and places fill tracks from the leading edge,
 with the available room and text size. Each computer shows its own recent folders below,
 excluding places already shown. A card opens the same location as its sidebar row and
 shares its context actions. Compare drives in the first heading switches the whole list
-to sortable, resizable columns. On narrow surfaces the columns pan horizontally while
+to aligned rows without a header. Only folder listings offer sortable, resizable columns.
+On narrow surfaces the comparison rows pan horizontally while
 the computer controls stay in reach. An unavailable drive row has a
 quiet icon, an empty gauge and no actions.
 

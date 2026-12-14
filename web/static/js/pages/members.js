@@ -9,7 +9,7 @@ import { dialog, formDialog, gotIt } from '../ui/page-dialogs.js';
 import { shownError } from '../ui/dialogs.js';
 import { pageHead } from './common.js';
 import { dropdown, menuSeparator } from '../ui/menu.js';
-import { failedCard, showWhenSettled, waitingCard } from '../ui/waiting.js';
+import { failedCard, waitingCard } from '../ui/waiting.js';
 
 let seq = 0;
 
@@ -27,14 +27,14 @@ export async function renderMembers() {
     list = await res.json();
   } catch (e) {
     if (mine !== seq || state.view !== 'members' || signedOut(e)) return;
-    showWhenSettled($app, () => page(failedCard(t('members.loadFailed'), renderMembers)));
+    page(failedCard(t('members.loadFailed'), renderMembers));
     return;
   }
   if (mine !== seq || state.view !== 'members') return;
-  showWhenSettled($app, () => page(
+  page(
     h('p', { class: 'lead' }, t('members.intro')),
     h('div', { class: 'actions-row' }, h('button', { class: 'btn primary', onclick: showCreate }, t('members.create'))),
-    list.length ? h('div', { class: 'list' }, list.map(row)) : emptyState(t('members.empty'))));
+    list.length ? h('div', { class: 'list' }, list.map(row)) : emptyState(t('members.empty')));
 }
 
 function linkStatus(m) {

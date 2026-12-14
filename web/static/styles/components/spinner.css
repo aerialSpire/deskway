@@ -1,13 +1,25 @@
-/* ---- Spinner ---- */
+/* One cyan, blue and violet pulse, scaled by its slot. */
 .spinner {
-  flex: none; width: 14px; height: 14px; border: 1.5px solid var(--line-strong); border-top-color: var(--quiet); border-radius: 50%;
-  animation: spin .8s linear infinite;
+  display: inline-flex; align-items: center; justify-content: space-between; flex: none;
+  width: var(--s4); height: var(--s4); vertical-align: middle; color: var(--accent);
 }
-@keyframes spin { to { transform: rotate(360deg); } }
+.spinner > i { display: contents; }
+.spinner::before, .spinner > i::before, .spinner::after {
+  content: ''; width: 21%; aspect-ratio: 1; border-radius: 50%; background: currentColor;
+  animation: waiting-pulse 1.25s ease-in-out infinite;
+}
+.spinner::before { background: var(--shell-spectrum-sky); animation-delay: -.22s; }
+.spinner::after { background: var(--shell-spectrum-violet); animation-delay: .22s; }
+@keyframes waiting-pulse {
+  0%, 75%, 100% { opacity: .46; transform: translateY(14%); }
+  35% { opacity: 1; transform: translateY(-42%); }
+}
 @media (prefers-reduced-motion: reduce) {
-  .spinner { animation-duration: 2.4s; }
+  .spinner::before, .spinner > i::before, .spinner::after { animation: none; }
 }
+.inline-wait { display: inline-flex; gap: var(--s2); align-items: center; vertical-align: middle; }
+.btn.primary[aria-busy="true"] > .spinner { color: var(--on-accent); }
 /* A control busy with what it started (ui/waiting.js busy): the original label keeps its space. */
 .btn[aria-busy="true"] { position: relative; -webkit-text-fill-color: transparent; }
 .btn[aria-busy="true"] > :not(.spinner) { visibility: hidden; }
-.btn[aria-busy="true"] > .spinner { position: absolute; inset: 0; margin: auto; width: 1em; height: 1em; border-top-color: currentColor; }
+.btn[aria-busy="true"] > .spinner { position: absolute; inset: 0; margin: auto; width: 1em; height: 1em; }

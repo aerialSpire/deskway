@@ -65,7 +65,6 @@ test('floating windows resize invisibly and only dividers light up', { timeout: 
   workspaceModes(t, async ({ page, phone, mode, press }) => {
     const open = tool => page.eval(`import('/js/frames/workspace/page.js').then(m =>
       m.openWorkspace({ type: 'tool', tool: '${tool}' }))`);
-    // A fresh document can resume the Files tool from the previous portrait case.
     if (phone) await open('terminal');
     for (const kind of ['files', 'desktop']) {
       if (kind === 'files') {
@@ -98,13 +97,9 @@ test('floating windows resize invisibly and only dividers light up', { timeout: 
     }
     if (phone) return;
     await divider(page, '.view-card .files-list .column-edge');
-    for (const tool of ['files', 'desktop', 'ai', 'terminal']) {
+    for (const tool of ['files', 'desktop', 'terminal']) {
       await open(tool);
       await settle(page);
-      if (tool === 'files') {
-        await press('.drive-compare');
-        await divider(page, '.drives-table .column-edge');
-      }
       await divider(page, '#group-sidebar-divider');
     }
     for (const direction of ['right', 'down']) {

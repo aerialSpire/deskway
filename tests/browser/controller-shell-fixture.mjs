@@ -8,6 +8,7 @@ import { connections } from '/js/session/connections.js';
 import { browserAppearance } from '/js/core/appearance.js';
 import { setLanguage } from '/js/core/i18n.js';
 import { observeDevices, registerPage, restorePage, setDevices, setView, state } from '/js/frames/app/state.js';
+import { endControllerSession } from '/js/pages/login.js';
 import { startComputers } from '/js/session/computers.js';
 import { openWorkspace, ownPlace, resumesWorkspace } from '/js/frames/workspace/open.js';
 
@@ -305,7 +306,7 @@ await setLanguage(query.get('lang'));
 browserAppearance();
 installAppFeel();
 const update = () => setDevices(hosts.filter(({ absent }) => !absent).map(({ device }) => device));
-update();
+if (!query.has('lateDevices')) update();
 const example = query.get('example');
 const account = parity ? 'shell-parity' : example ? `${example}-fixture` : query.has('portrait') ? 'portrait-fixture' : allHeld ? 'held-fixture' : 'fixture';
 if (example === 'switcher' && !query.has('portrait') && !localStorage.getItem('deskway.terminals.' + account)) {
@@ -342,10 +343,12 @@ if (navigating) {
 }
 // As main.js does: Back and Forward restore the page, the workspace included.
 addEventListener('popstate', restorePage);
+addEventListener('pagehide', endControllerSession);
 const { startOwnLaunch, finishOwnLaunch } = await import('/js/core/own-launch.js');
 if (ownComputer) startOwnLaunch(Promise.resolve());
 if (!navigating || ownTerminals || ownComputer || resumesWorkspace()) await openWorkspace(ownPlace());
 else setView('list');
+if (query.has('lateDevices')) update();
 if (ownComputer) finishOwnLaunch();
 if (navigating) addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
 window.controllerShell = {

@@ -22,13 +22,18 @@
 .workspace-portrait-os { display: flex; flex: none; color: var(--ink); }
 .workspace-portrait-os > svg { width: calc(var(--s4) + 3px); height: calc(var(--s4) + 3px); }
 .workspace-portrait-os[hidden] { display: none; }
-/* The four tools behind one capsule in portrait: the tool's icon and a chevron, edged, a step above the ground. */
-.tool-menu { position: relative; gap: calc(var(--s1) + var(--s1) / 2); --btn-pad: calc(var(--s2) + var(--s1) / 2); --btn-face: var(--surface); }
+/* The active tool and all three choices use the same artwork as the landscape switch. */
+.tool-menu {
+  position: relative; --btn-h: 38px; --btn-pad: var(--s3); --tool-size: var(--s6);
+}
 :root[data-theme="dark"] .tool-menu { --btn-face: color-mix(in srgb, var(--ink) 12%, var(--ground)); }
 .tool-menu-icon { display: flex; }
-.tool-menu-icon > svg { width: var(--s4); height: var(--s4); }
-.tool-menu > .dot { position: absolute; inset-block-start: calc(var(--s1) / 2); inset-inline-start: calc(var(--s4) + var(--s2)); width: 6px; height: 6px; }
-.tool-menu > svg:last-child { width: 8px; height: 8px; color: var(--quiet); }
+.tool-menu-icon > :is(svg, img) { width: var(--tool-size); height: var(--tool-size); }
+.tool-menu > .dot {
+  position: absolute; inset-block-start: var(--s1); inset-inline-start: calc(var(--btn-pad) + var(--tool-size) - var(--s1));
+}
+.tool-menu > svg:last-child { width: 10px; height: 10px; color: var(--quiet); }
+.tool-menu-list { --menu-icon-size: var(--s6); }
 /* Portrait screens are as wide as the home page's computers: about two to a row. */
 .terminal-tool[data-layout="portrait"] .screens { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--s3); }
 /* Narrow drive tables say a drive beside its mark in three lines: its name, its bar, then its space. */

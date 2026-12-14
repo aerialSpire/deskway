@@ -132,6 +132,20 @@ export class WorkspaceChannel {
 
   openTerminal() { return this.connection.pc.createDataChannel(CHANNEL.TERMINAL); }
 
+  // The wire describes the computer, not a particular pane. Coalesce a tab switch
+  // so moving between two visible views never sends a spurious hidden event.
+  fileViews = new Set();
+  fileVisibility(owner, visible) {
+    if (visible === this.fileViews.has(owner)) return;
+    if (visible) this.fileViews.add(owner);
+    else this.fileViews.delete(owner);
+    queueMicrotask(() => {
+      const shown = this.fileViews.size > 0;
+      if (shown === !!this.filesShown) return;
+      if (this.send({ t: Control.FILES_VIEW, visible: shown }) || !shown) this.filesShown = shown;
+    });
+  }
+
   openFileManager() { return this.connection.pc.createDataChannel(CHANNEL.FILE_MANAGER); }
   openFileContent() { return this.connection.pc.createDataChannel(CHANNEL.FILE_CONTENT); }
   openTransfers() { return this.connection.pc.createDataChannel(CHANNEL.FILE_TRANSFER); }

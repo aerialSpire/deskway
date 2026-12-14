@@ -17,26 +17,31 @@
   width: 100%; min-height: var(--h-row); padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-small);
   background: transparent; color: inherit; text-align: start; line-height: var(--lh-tight); overflow-wrap: anywhere;
 }
-.menu[data-icons] .menu-item { grid-template-columns: var(--s4) minmax(0, 1fr) auto auto; }
+.menu[data-icons] .menu-item { grid-template-columns: var(--menu-icon-size, var(--s4)) minmax(0, 1fr) auto auto; }
 /* Repeated choices keep the box in front of the mark even when unchecked. */
-.menu[data-icons] .menu-item[data-filter-choice] { grid-template-columns: var(--s4) var(--s4) minmax(0, 1fr); }
+.menu[data-icons] .menu-item[data-filter-choice] { grid-template-columns: var(--s4) var(--s4) minmax(0, 1fr); column-gap: var(--s2); }
 .menu-item[data-filter-choice]::before, .menu-item[data-filter-choice] > svg { grid-area: 1 / 1; }
 .menu-item[data-filter-choice]::before {
   content: ""; width: var(--s4); height: var(--s4); border-radius: var(--r-small);
   border: 1px solid var(--line-strong); box-sizing: border-box;
 }
 .menu-item[data-filter-choice][aria-checked="true"]::before { border-color: var(--accent); }
-.menu-item-icon { display: grid; place-items: center; width: var(--s4); height: var(--s4); color: var(--quiet); }
-.menu-item-icon > :is(svg, img) { width: var(--s4); height: var(--s4); }
+.menu-item-icon { display: grid; place-items: center; width: var(--menu-icon-size, var(--s4)); height: var(--menu-icon-size, var(--s4)); color: var(--quiet); }
+.menu-item-icon > :is(svg, img) { width: 100%; height: 100%; }
 .menu-item-label { min-width: 0; }
-.menu-choice { display: flex; align-items: center; padding-inline-end: var(--s3); }
+.menu-choice { position: relative; display: flex; align-items: center; padding-inline-end: var(--s3); border-radius: var(--r-small); }
+/* The checkbox owns blank space. Interactive connection details stay above its hit area. */
+.menu-choice > .menu-item::after { content: ""; position: absolute; inset: 0; }
 .menu-choice > .menu-item { flex: 1; min-width: 0; }
 .menu-choice .menu-item-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Keep enough space for the longest short state, independent of the current reading. */
-.menu-choice > .menu-hint { display: flex; justify-content: end; width: min(10em, 42vw); }
+/* Reserve the signal and a typical latency reading without squeezing the computer name. */
+.menu-choice > .menu-hint { display: flex; justify-content: end; width: min(7em, 32vw); }
+.menu-choice .lat { justify-content: end; }
+.menu-choice .lat-ms { min-width: 0; }
 .menu-item-hint { justify-self: end; color: var(--quiet); font-size: var(--fs-caption); white-space: nowrap; }
 .menu-item > svg:last-child:not(.menu-item-icon *) { width: var(--s4); height: var(--s4); color: var(--accent); }
-:where(:root:not([data-touch])) .menu-item:enabled:hover { background: var(--hover); }
+:where(:root:not([data-touch])) .menu-choice:hover,
+:where(:root:not([data-touch])) .menu-item:enabled:where(:not(.menu-choice > *)):hover { background: var(--hover); }
 .menu-item:enabled:active { background: var(--press); }
 .menu-item:is(:disabled, [aria-disabled="true"]) { color: var(--quiet); opacity: .55; cursor: default; }
 .menu-item[aria-current="true"] { background: var(--accent-soft); }
@@ -47,21 +52,9 @@
 :where(:root:not([data-touch])) .menu-item.danger:enabled:hover { background: var(--danger-soft); }
 /* A checked choice in a menu (the language): its words, then the mark in the accent. */
 .menu-item[aria-checked="true"] { font-weight: 400; }
-.thin-scrollbar { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
-/* Every rounded surface that scrolls (a menu, a dialog) scrolls the same way: a thin bar whose track stands in from
-   the corners by their radius, so it never reaches past the rounding. Chromium and Safari draw it so; Firefox, which
-   has no track margin, draws its own thin bar. (A standard scrollbar-width or -color would switch these off.) */
 .menu { overflow: auto; overscroll-behavior: contain; --scroll-corner: var(--r-box); }
 .dialog { --scroll-corner: var(--r-card); }
 .connection-details { --scroll-corner: var(--r-box); }
-/* The page's bar colour is inherited; left set it would turn the shapes below off. */
-:is(.menu, .dialog, .connection-details) { scrollbar-color: auto; }
-:is(.menu, .dialog, .connection-details)::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
-:is(.menu, .dialog, .connection-details)::-webkit-scrollbar-track { margin-block: var(--scroll-corner); background: transparent; }
-:is(.menu, .dialog, .connection-details)::-webkit-scrollbar-thumb { border-radius: var(--r-inline-icon); background: var(--line-strong); }
-@supports (-moz-appearance: none) {
-  :is(.menu, .dialog, .connection-details) { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
-}
 .menu-scroll[popover] { color: var(--ink); }
 .menu-trigger { width: 100%; justify-content: space-between; text-align: start; --btn-pad: var(--s2); }
 .menu-trigger > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

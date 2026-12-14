@@ -2,7 +2,7 @@
 // what it showed there. Pure: the page follows what comes out of here. One rule decides the computer
 // (docs/design.md, Places): a tool chosen by hand, or the layout switched, shows all computers; only an entry that
 // carries a computer narrows to it, and only a named target (a folder, a terminal, a screen) opens content.
-export const TOOLS = Object.freeze(['terminal', 'desktop', 'files', 'ai']);
+export const TOOLS = Object.freeze(['terminal', 'desktop', 'files']);
 
 // The workspace remembers the last tool used on a computer.
 const COMPUTER_TOOLS = Object.freeze(['desktop', 'terminal', 'files']);

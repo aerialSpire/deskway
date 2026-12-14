@@ -10,7 +10,6 @@
 :is(.view-set, .terminal-portrait-scroll) > :first-child { margin-block-start: var(--title-gap); }
 :is(.screen-wall, .drives, .terminal-portrait-scroll) > section + section,
 .ai-permissions > section { margin-block-start: var(--list-group); }
-.ai-page > * + section { margin-block-start: var(--list-section); }
 .view-set > [data-off] { opacity: .6; }
 /* Carved in an installed window: its well is the theme's, the terminals' stays dark for their panes (tools/terminal/panes.css). */
 [data-window="caption"] .terminal-tool[data-layout="landscape"] .view-frame { background: var(--level-well); }
@@ -54,3 +53,16 @@
 .connection-status:disabled { opacity: 1; }
 /* Where the workspace's one connection button stands in the bar in sight (frames/workspace/page.js placeConnection). */
 .connection-slot { display: contents; }
+
+/* Resource panes share the shell heading and split geometry, with the page palette inside. */
+.shell-view .pane.resource-pane { --shell-card-stroke: var(--line); --shell-card-base-fill: var(--level-card); color: var(--ink); }
+.shell-view .resource-pane > .pane-label { background: var(--level-card); color: var(--ink); }
+.resource-pane > .pane-label > svg { width: var(--s4); height: var(--s4); flex: none; }
+.resource-pane > .pane-label > .pane-title { flex: 1; min-width: 0; color: inherit; }
+.resource-body { position: relative; min-height: 0; flex: 1; display: grid; place-items: center; background: var(--level-card); }
+.resource-body > .view-single { padding: 0; }
+.resource-body > .workspace-access { z-index: 5; background: var(--ground); }
+.resource-body > .view-set { padding-inline: var(--s3); }
+.resource-vacancy { text-align: center; padding: var(--s4); }
+.resource-vacancy > .dropdown { display: inline-flex; margin-inline-start: var(--s2); }
+.resource-pane .pane-label > button[aria-pressed="true"] { color: var(--accent); }

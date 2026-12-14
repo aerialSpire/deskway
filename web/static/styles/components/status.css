@@ -5,6 +5,7 @@
 .dot.accent { background: var(--accent); }
 .terminal-progress { display: inline-grid; place-items: center; flex: none; width: var(--s2); height: var(--s2); vertical-align: middle; }
 .terminal-progress > .dot { margin: 0; }
+@keyframes spin { to { transform: rotate(360deg); } }
 .terminal-progress-ring {
   width: 100%; height: 100%; border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent); border-radius: 50%;
   border-top-color: var(--accent); border-right-color: var(--accent); animation: spin .8s linear infinite;

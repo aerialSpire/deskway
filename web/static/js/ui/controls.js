@@ -70,7 +70,7 @@ export const ICONS = {
   forward: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>',
   // Go to: what the layer shows moves into its tool.
   goTo: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.500 8h8M7.500 4.500 11 8l-3.500 3.500M13.500 3v10"/></svg>',
-  // The four tools as one mark, where no tool is shown yet.
+  // Overview grid, also used when no tool is selected.
   tools: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="2.500" y="2.500" width="4.500" height="4.500" rx="1.200"/><rect x="9" y="2.500" width="4.500" height="4.500" rx="1.200"/><rect x="2.500" y="9" width="4.500" height="4.500" rx="1.200"/><rect x="9" y="9" width="4.500" height="4.500" rx="1.200"/></svg>',
   // Desktop tools share a 12 × 12 drawing area plus a 1.2 stroke in the 16 × 16 viewBox.
   touchDirect: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8V3a1 1 0 0 1 2 0v4l5 1a1.25 1.25 0 0 1 1 1.25L13 13a1.5 1.5 0 0 1-1.5 1H7a2 2 0 0 1-1.5-.7L2.3 10a1 1 0 0 1 1.4-1.4L6 10z"/></svg>',
@@ -105,7 +105,7 @@ export const ICONS = {
 
 export const computerIcon = (computer) => computer ? ICONS[computer.os] ?? ICONS.screen : ICONS.sidebarMode;
 
-export const spinner = () => h('span', { class: 'spinner', 'aria-hidden': 'true' });
+export const spinner = () => h('span', { class: 'spinner', 'aria-hidden': 'true' }, h('i'));
 
 // What a place shows when it has nothing to show, or could not get it (docs/design.md, Feedback): its title, a line,
 // and at most two ways on. `over`: it covers the place's content (a tool's computer that cannot be shown).

@@ -14,6 +14,8 @@ import { desktopPlace } from './place.js';
 import { canOpenWindows, openWindow } from '../../frames/app/windows.js';
 import { setView, singleView } from '../../frames/workspace/view-frame.js';
 
+const walls = new Set();
+
 export function desktopTool({ source, filter, area, go, problem: linkProblem, dropFiles }) {
   // All computers' screens are several cards; one computer's desktop is one (view-frame.js).
   const wall = setView('screen-wall');
@@ -45,7 +47,7 @@ export function desktopTool({ source, filter, area, go, problem: linkProblem, dr
     if (place.remote?.device.id === id) place.remote.displays.choose(screen);
     else {
       rememberDisplay(id, screen);
-      go({ type: 'computer', computer: id });
+      go({ type: 'computer', computer: id, at: screen });
     }
   }
 
@@ -78,8 +80,10 @@ export function desktopTool({ source, filter, area, go, problem: linkProblem, dr
   }
 
   function watch(on) {
-    if (state.screensShown === on) return;
-    state.screensShown = on;
+    if (on) walls.add(wall);
+    else walls.delete(wall);
+    if (state.screensShown === !!walls.size) return;
+    state.screensShown = !!walls.size;
     updateWatch();
   }
 
@@ -120,9 +124,11 @@ export function desktopTool({ source, filter, area, go, problem: linkProblem, dr
         if (screens.length < 2) return [];
         const current = shown === computer.id && place.remote?.displays.choices().find((choice) => choice.current)?.id;
         return screens.map((screen, i) => ({ id: String(screen.id), name: t('display.name', { i: i + 1 }), icon: ICONS.screen, current: screen.id === current,
+          resource: { type: 'computer', tool: 'desktop', computer: computer.id, at: screen.id },
           press: () => openScreen(computer.id, screen.id), menu: item => screenItems(item, computer.id, screen.id) }));
       },
     },
-    destroy: () => place.destroy(),
+    choose(screen) { if (screen != null) live()?.displays.choose(screen); },
+    destroy() { watch(false); place.destroy(); },
   };
 }

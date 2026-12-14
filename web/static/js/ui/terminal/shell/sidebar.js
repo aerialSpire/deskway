@@ -1,4 +1,4 @@
-import { sidebarMotion } from '../../sidebar-motion.js';
+import { MIN_SIDEBAR_WIDTH, sidebarMotion, sidebarWidth } from '../../sidebar-motion.js';
 import { byId as $, h, svg } from '../../../core/dom.js';
 import { iconButton, ICONS } from '../../controls.js';
 import { reducedMotion, reducedMotionQuery } from '../../../core/env.js';
@@ -15,8 +15,6 @@ import { keyedViews, setAttr, setText, syncChildLists, syncChildren } from '../.
 import { groupActions, groupCounts, groupHeader, groupHeaderName, groupSections, groupToggle, terminalStatus, terminalStatuses, toggleFold } from '../terminal-groups.js';
 
 const DEFAULT_WIDTH = 240;
-const MIN_WIDTH = 180;
-const MAX_WIDTH = 480;
 // `scope`, where one sidebar serves several computers: partitions(rows, groups) splits the terminals by computer;
 // lead(expanded), heading(id, expanded, sections) and content(expanded) give what stands above the list, over a partition and in
 // place of the terminals; expansion keeps whether the sidebar is open; canCreate and chooseComputer serve new groups.
@@ -109,18 +107,18 @@ export function terminalSidebar({ source, root, workspace, signal, scope, extraI
   });
   const tipRows = new Map();
   let hoveredRow, tipView;
-  const maximumWidth = () => Math.min(MAX_WIDTH, workspace.clientWidth - minimumPaneWidth);
+  const availableWidth = () => workspace.clientWidth - minimumPaneWidth;
   // Keep enough room for a terminal when even the smallest expanded sidebar would crowd it.
-  const canExpand = () => maximumWidth() >= MIN_WIDTH;
+  const canExpand = () => availableWidth() >= MIN_SIDEBAR_WIDTH;
   const expansion = scope?.expansion ?? { get: () => preferences()?.groupsExpanded, set: (expanded) => { preferences().groupsExpanded = expanded; } };
   const preferredExpanded = () => expansion.get() ?? (innerWidth >= 900);
   const isExpanded = () => canExpand() && preferredExpanded();
-  const clampWidth = (width) => Math.max(MIN_WIDTH, Math.min(maximumWidth(), width));
+  const clampWidth = (width) => sidebarWidth(width, availableWidth());
 
   function updateWidth() {
     toggle.disabled = !canExpand();
     if (isExpanded()) {
-      const width = clampWidth(dragWidth ?? preferences()?.groupSidebarWidth ?? DEFAULT_WIDTH);
+      const width = clampWidth(dragWidth ?? preferences()?.groupSidebarWidth ?? scope?.width ?? DEFAULT_WIDTH);
       sidebar.style.setProperty('--group-sidebar-width', `${width}px`);
     }
   }
@@ -306,7 +304,7 @@ export function terminalSidebar({ source, root, workspace, signal, scope, extraI
   }
 
   // Listed by status: the tool asks for it, or the person chose it.
-  const byStatus = () => scope?.byStatus?.() || preferences()?.groupSidebarMode === 'status';
+  const byStatus = () => preferences()?.groupSidebarMode === 'status';
 
   function updateRow(view, row, state, folded) {
     const previous = view.group;
@@ -443,7 +441,7 @@ export function terminalSidebar({ source, root, workspace, signal, scope, extraI
   }
 
   const partitions = () => scope?.partitions(source.rows, source.groups) ?? [{ id: '', rows: source.rows, groups: source.groups }];
-  const sidebarRows = (rows) => cards.describe(rows.filter((row) => row.group !== undefined && (scope?.shows?.(row) ?? true)));
+  const sidebarRows = (rows) => cards.describe(rows.filter((row) => row.group !== undefined));
 
   function waitingAfter(id) {
     if (!source.rows || !source.groups) return;
@@ -486,7 +484,7 @@ export function terminalSidebar({ source, root, workspace, signal, scope, extraI
     setAttr(mode, 'title', modeLabel);
     const lead = scope?.lead(expanded) ?? [];
     const content = scope?.content(expanded);
-    mode.hidden = !!content || !!scope?.byStatus?.();
+    mode.hidden = !!content;
     density.hidden = !expanded || !!content;
     setAttr(density, 'aria-pressed', prefs.groupSidebarSingleLine);
     setAttr(density, 'aria-label', t('terminal.sidebar_single_line'));

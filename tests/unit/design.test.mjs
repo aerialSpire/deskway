@@ -98,7 +98,7 @@ for (const [file, css] of sheets) {
 const HOMES = new Map(Object.entries({
   btn: 'button', switch: 'switch', 'menu-item': 'menu', menu: 'menu', list: 'list', 'list-row': 'list', option: 'option',
   input: 'input', callout: 'callout', empty: 'empty', dialog: 'dialog', tag: 'tag',
-  stepper: 'stepper', 'tip-surface': 'tip', 'note-card': 'note-card',
+  spinner: 'spinner', stepper: 'stepper', 'tip-surface': 'tip', 'note-card': 'note-card',
 }).map(([name, file]) => [name, `web/static/styles/components/${file}.css`]).concat([
   ['terminal-search', 'web/static/styles/tools/terminal/search.css'],
   ['card', 'web/static/styles/pages/list.css'],
@@ -120,7 +120,7 @@ const BOXES = new Map(Object.entries({
   'ai-prompt': 'the AI prompt and its bar', 'ai-prompt-bar': 'the AI prompt and its bar', 'ai-steps': 'the steps of adding an AI client',
   'ai-step': 'a step number', 'audit': 'a computer page section', 'vitals-card': 'a computer page section',
   'view-frame': 'where every tool shows (frames/workspace/view-frame.js)', 'view-card': 'a tool\'s one thing shown, as a terminal pane',
-  'thumb': 'a computer card picture', 'thumb-line': 'what a computer needs, over its picture', 'tool-switch': 'the four tools in one capsule', 'tool-switch-marker': 'the four tools\' selection, sliding to the tool chosen', 'toolbar-tab': 'the tab that brings the full-screen desktop\'s toolbar back', 'workspace-layer': 'a tool\'s view over the tool in use', 'thumb-alert': 'a program to handle, over its picture',
+  'thumb': 'a computer card picture', 'thumb-line': 'what a computer needs, over its picture', 'resource-heading': 'the sidebar overview button', 'tool-switch': 'the three workspace resources', '::-webkit-scrollbar-thumb': 'the browser scrollbar grip', 'toolbar-tab': 'the tab that brings the full-screen desktop\'s toolbar back', 'workspace-layer': 'a tool\'s view over the tool in use', 'thumb-alert': 'a program to handle, over its picture',
   'thumb-inner': 'a computer picture', 'thumb-sq': 'a file thumbnail',
   'preview': 'a computer page picture', 'display-tile': 'a display in the picture', 'display-label': 'a display number',
   'copyable-code': 'code to copy', 'qr': 'a QR code', 'desktop-surface': 'the drop target over the picture',
@@ -179,7 +179,7 @@ for (const [file, css] of [[`web/static/${TOKENS}`, read(`web/static/${TOKENS}`)
         for (const part of parts(selector)) {
           if (excepted(part) || REDRAWN.has(part)) continue;
           const names = [...part.matchAll(/([.#])([\w-]+)/g)].map(([, mark, name]) => (mark === '#' ? `#${name}` : name));
-          if (!names.some((name) => HOMES.get(name) === file || BOXES.has(name))) bad.push(`  ${part} draws a box that is no registered component`);
+          if (!BOXES.has(part) && !names.some((name) => HOMES.get(name) === file || BOXES.has(name))) bad.push(`  ${part} draws a box that is no registered component`);
         }
       }
     }

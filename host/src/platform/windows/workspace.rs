@@ -142,10 +142,6 @@ impl workspace::unlock::Verifier for ConsoleVerifier {
 }
 
 pub fn current() -> WorkspaceState {
-    console_state(true)
-}
-
-fn console_state(check_desktop: bool) -> WorkspaceState {
     let Some(id) = session_id() else { return WorkspaceState::NO_USER; };
     if !ordinary() {
         return WorkspaceState::NO_USER;
@@ -166,7 +162,7 @@ fn console_state(check_desktop: bool) -> WorkspaceState {
     classify(id, console, LOGON.get().copied(), info.as_ref().map(|info| {
         let logon = (info.UserName[0] != 0 && info.LogonTime > 0).then_some(info.LogonTime as u64);
         let unlocked = console == id && info.SessionFlags == WTS_SESSIONSTATE_UNLOCK as i32
-            && (!check_desktop || super::desktop::input() == Desk::Default);
+            && super::desktop::input() == Desk::Default;
         (logon, unlocked)
     }))
 }
@@ -208,6 +204,12 @@ thread_local! {
 
 const WM_WORKSPACE_USE: u32 = WM_APP;
 const DESKTOP_TIMER: usize = 1;
+
+// A secure prompt can close without a WTS event. Recheck it even if the last attachment
+// has gone away, then stop polling once the idle workspace is available again.
+fn poll_interval(in_use: bool, state: WorkspaceState) -> u32 {
+    if in_use { 100 } else if state.locked && state.user.is_some() { 1000 } else { 0 }
+}
 
 enum WatchEvent {
     Timer,
@@ -290,7 +292,7 @@ impl WorkspaceWatch {
     /// prompts, which do not generate a WTS lock event.
     pub fn start(state: Arc<BrowserState>, mut changed: impl FnMut(WorkspaceState) + Send + 'static) -> std::io::Result<Self> {
         let mut previous = None;
-        Self::watch(move |_| state(), None, move |next| {
+        Self::watch(move || state(), None, move |next| {
             if Some(next) != previous {
                 previous = Some(next);
                 changed(next);
@@ -299,11 +301,11 @@ impl WorkspaceWatch {
     }
 
     pub fn for_worker(activity: Arc<WorkspaceActivity>, changed: impl FnMut(WorkspaceState) + Send + 'static) -> std::io::Result<Self> {
-        Self::watch(console_state, Some(activity), changed)
+        Self::watch(current, Some(activity), changed)
     }
 
     fn watch(
-        state: impl Fn(bool) -> WorkspaceState + Send + 'static,
+        state: impl Fn() -> WorkspaceState + Send + 'static,
         activity: Option<Arc<WorkspaceActivity>>,
         mut changed: impl FnMut(WorkspaceState) + Send + 'static,
     ) -> std::io::Result<Self> {
@@ -326,25 +328,19 @@ impl WorkspaceWatch {
                 let _ = PostThreadMessageW(thread, WM_WORKSPACE_USE, WPARAM(usize::from(in_use)), LPARAM(0));
             }));
             let mut in_use = false;
+            let mut interval = 0;
             CHANGED.with(|slot| *slot.borrow_mut() = Some(Box::new(move |event| {
                 let session = match event {
-                    WatchEvent::Timer if !in_use => return,
+                    WatchEvent::Timer if interval == 0 => return,
                     WatchEvent::Timer => None,
                     WatchEvent::Session(event) => event,
                     WatchEvent::Activity(active) => {
-                        if in_use != active {
-                            in_use = active;
-                            if active {
-                                SetTimer(Some(hwnd), DESKTOP_TIMER, 100, None);
-                            } else {
-                                let _ = KillTimer(Some(hwnd), DESKTOP_TIMER);
-                            }
-                        }
+                        in_use = active;
                         None
                     }
                 };
-                // Idle availability follows WTS. A secure prompt can close without a WTS event.
-                let mut next = state(in_use);
+                // Pausing a locked workspace releases resources. That changes polling, never access.
+                let mut next = state();
                 match session {
                     Some(WTS_SESSION_LOCK) => next.locked = true,
                     // The desktop read may already see the next lock.
@@ -354,6 +350,15 @@ impl WorkspaceWatch {
                     Some(WTS_SESSION_LOGOFF) => next = WorkspaceState::NO_USER,
                     Some(WTS_CONSOLE_DISCONNECT) if worker => next = WorkspaceState::NO_USER,
                     _ => {}
+                }
+                let wanted = poll_interval(in_use, next);
+                if interval != wanted {
+                    interval = wanted;
+                    if interval == 0 {
+                        let _ = KillTimer(Some(hwnd), DESKTOP_TIMER);
+                    } else {
+                        SetTimer(Some(hwnd), DESKTOP_TIMER, interval, None);
+                    }
                 }
                 changed(next);
             })));
@@ -398,7 +403,17 @@ fn console_account_requires_the_current_locked_sign_in() {
 
 #[cfg(test)]
 #[test]
-fn desktop_timer_is_wanted_while_workspace_is_in_use() {
+fn idle_workspace_keeps_checking_a_blocked_desktop_until_it_clears() {
+    let locked = WorkspaceState { locked: true, ..WorkspaceState::READY };
+    assert_eq!(poll_interval(true, locked), 100);
+    assert_eq!(poll_interval(false, locked), 1000);
+    assert_eq!(poll_interval(false, WorkspaceState::READY), 0);
+    assert_eq!(poll_interval(false, WorkspaceState::NO_USER), 0);
+}
+
+#[cfg(test)]
+#[test]
+fn activity_reports_the_first_and_last_resource() {
     let activity = Arc::new(WorkspaceActivity::default());
     let (tx, changes) = std::sync::mpsc::channel();
     assert!(!activity.watch(move |wanted| tx.send(wanted).unwrap()));

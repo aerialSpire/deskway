@@ -8,7 +8,7 @@ import { t } from '../core/i18n.js';
 
 import { registerPage, state } from '../frames/app/state.js';
 import { pageHead } from './common.js';
-import { failedCard, showWhenSettled, waitingCard } from '../ui/waiting.js';
+import { failedCard, waitingCard } from '../ui/waiting.js';
 
 let lent, attempt;
 
@@ -40,13 +40,8 @@ async function drawSettings() {
     const settings = await workspaceSettings();
     if (!current()) return;
     if (!settings) return failed();
-    showWhenSettled($app, () => {
-      if (!current()) return;
-      try {
-        lent = settings;
-        show(settings.el);
-        settings.shown();
-      } catch { failed(); }
-    });
+    lent = settings;
+    show(settings.el);
+    settings.shown();
   } catch { failed(); }
 }
