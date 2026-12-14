@@ -213,9 +213,9 @@ test('drive groups keep their leading edge, order and per-computer shortcuts acr
   assert.deepEqual(await shortcuts('first'), ['Home folder', 'Downloads', 'reports']);
   assert.deepEqual(await shortcuts('second'), []);
   await click(page, await centre(page, '.drive-compare'));
-  assert.ok(await page.clickText('.drives .column-sort', 'Free'));
+  assert.equal(await page.eval("document.querySelectorAll('.drives .table-head').length"), 0);
   await click(page, await centre(page, '.drive-compare'));
-  await page.until("document.querySelector('.drive-grid .entry-open')?.textContent.includes('System')", 'cards sorted');
+  await page.until("document.querySelector('.drive-grid .entry-open')?.textContent.includes('Removable')", 'cards restored');
   for (const [width, height] of [[2500, 960], [804, 390], [390, 804], [1680, 850]]) {
     await page.metrics(width, height, width < height, 1);
     await settle(page);

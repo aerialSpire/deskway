@@ -90,10 +90,10 @@ export class FilesView {
       this.manager?.ready && item(t('files.showHidden'), () => {
         this.open(this.path, { hidden: !this.hidden });
       }, { checked: this.hidden }),
-      this.manager?.ready && heading(t('files.sort'), (item) => SORT_FIELDS.flatMap((by) => SORT_DIRECTIONS.map((direction) =>
+      this.manager?.ready && this.listed && !this.roots && heading(t('files.sort'), (item) => SORT_FIELDS.flatMap((by) => SORT_DIRECTIONS.map((direction) =>
         item(`${t(`files.sort.${by}`)} ${direction === 'asc' ? '↑' : '↓'}`, () => this.sortBy({ by, direction }),
           { checked: this.sort.by === by && this.sort.direction === direction })))),
-      heading(t('table.columns'), (item) => this.columns.choices(item)),
+      this.listed && !this.roots && heading(t('table.columns'), (item) => this.columns.choices(item)),
       this.dir && this.transferable(this.selectedRows()) && item(t('files.compress'), () => this.actions.zip(this.selectedRows())),
       this.content?.ready && this.transferable(this.selectedRows()) && item(t('files.send'), () => sendToComputer(this, this.selectedRows())),
     ]);
@@ -120,6 +120,7 @@ export class FilesView {
       onSort: (sort) => this.sortBy(sort) });
     // Measure the selected columns at their minimum widths even while the rows are stacked.
     const minimum = h('div', { class: 'files-minimum' });
+    this.columns.head.hidden = true;
     this.list.prepend(h('div', { class: 'files-measure', 'aria-hidden': 'true' }, minimum), this.columns.head);
     this.size = observeFiles(this, minimum);
     this.breadcrumbs.addEventListener('click', event => {
@@ -666,6 +667,7 @@ export class FilesView {
     this.dir = dir;
     this.path = path;
     this.roots = !!roots;
+    this.columns.head.hidden = this.roots;
     this.listed = true;
     this.query = query;
     this.searchStatus = null;

@@ -81,7 +81,7 @@ icons with the button at its foot; the three tools share its width and folded st
   offers **Move it back** and, when it can focus the window, **Go to it**. If the browser blocks the window,
   the desktop stays in the workspace.
 - **Files** lists the drives of all computers with their kind, file system and free space, or one computer's
-  folders. A network drive that does not answer at once is left out. Press a column
+  folders. A network drive that does not answer at once is left out. Inside a folder, press a column
   heading to sort, drag its edge to resize, and choose columns from ⋯. Drop files or folders on a place in the
   sidebar to upload them there; the open folder stays. **Open a terminal here** starts a terminal in a folder, and
   **Copy path** copies the full path to the clipboard.

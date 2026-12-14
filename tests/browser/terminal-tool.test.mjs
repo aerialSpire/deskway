@@ -985,7 +985,7 @@ test('installed apps can return to Files and open a Unix root', { timeout: 90000
   }
 });
 
-test('Files lists every computer\'s drives with their kind, file system and space, sorted by a column', { timeout: 60000 }, async (t) => {
+test('Files lists every computer\'s drives with their kind, file system and space without a sortable header', { timeout: 60000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
   await loadTerminalTool();
@@ -1008,9 +1008,7 @@ test('Files lists every computer\'s drives with their kind, file system and spac
   assert.deepEqual([removable[0], ...removable.slice(4, 6)], ['Removable disk (D:)', 'Removable disk', 'exFAT']);
   assert.deepEqual([root[0], ...root.slice(4, 6)], ['/', 'Local disk', 'ext4']);
   assert.equal(await page.eval(`document.querySelectorAll('.drives-table .drive-used.warn, .drives-table .drive-used.high').length`), 1, 'a nearly full drive is marked');
-  // Free space, least first, inside each computer.
-  assert.equal(await page.clickText('.drives-table .column-sort', 'Free'), true);
-  await page.until(`${rows}[0][0] === 'System (C:)'`, 'sorted by free space');
+  assert.equal(await page.eval("document.querySelector('.drives-table .table-head') === null"), true);
   // A computer selection shows just its drives; pressing one opens the folder.
   assert.equal(await pressSidebar(page, 'Workstation'), true);
   await page.until(`${rows}.length === 2`, 'the selected computer’s drives');

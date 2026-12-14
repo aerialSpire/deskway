@@ -545,7 +545,8 @@ computer filters this list. Drives and places fill tracks from the leading edge,
 with the available room and text size. Each computer shows its own recent folders below,
 excluding places already shown. A card opens the same location as its sidebar row and
 shares its context actions. Compare drives in the first heading switches the whole list
-to sortable, resizable columns. On narrow surfaces the columns pan horizontally while
+to aligned rows without a header. Only folder listings offer sortable, resizable columns.
+On narrow surfaces the comparison rows pan horizontally while
 the computer controls stay in reach. An unavailable drive row has a
 quiet icon, an empty gauge and no actions.
 

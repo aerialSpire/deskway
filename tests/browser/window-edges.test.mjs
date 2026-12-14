@@ -100,10 +100,6 @@ test('floating windows resize invisibly and only dividers light up', { timeout: 
     for (const tool of ['files', 'desktop', 'terminal']) {
       await open(tool);
       await settle(page);
-      if (tool === 'files') {
-        await press('.drive-compare');
-        await divider(page, '.drives-table .column-edge');
-      }
       await divider(page, '#group-sidebar-divider');
     }
     for (const direction of ['right', 'down']) {
