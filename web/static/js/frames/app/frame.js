@@ -30,7 +30,7 @@ export function mountFrame() {
   bar = appBar({
     // The mark goes to My computers from anywhere, as a step of its own: it is home, not Back.
     home: () => state.me && navigate('list'),
-    select: (tool) => void openWorkspace({ type: 'tool', tool }),
+    select: (tool) => void openWorkspace({ type: 'tool', tool, browse: true }),
     scan: () => scanOpenDialog(state.me),
     layout: { face: () => layoutFace(appLayout.get()), flip: appLayout.flip },
     settings: () => void openSettings(),

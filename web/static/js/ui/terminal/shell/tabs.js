@@ -24,14 +24,15 @@ export function alignTabs(rail, sidebar, joined = true) {
 }
 
 export function terminalTabs({ signal, root, displayTitle, tabDescription, numberOf = terminalNumber, selectBeforeClose, layout, focusedId, describe, cards, canCloseTab, actionTitle, select, closeTab,
-  selectGroupTerminal, hidden, canDrag, hitRegions, dropTab, context }) {
+  selectGroupTerminal, hidden, canDrag, hitRegions, dropTab, context, rename }) {
   const tabElements = new Map();
   const tabStrip = $('tabs');
   const titleBar = tabStrip.closest('.hbar');
   let drawn;
 
   function tabLabel(ids, focus = ids[0]) {
-    const title = displayTitle?.(describe(focus));
+    const name = rename && layout().tabs.find(tab => tab.focus === focus)?.name;
+    const title = name ? { name } : displayTitle?.(describe(focus));
     if (title) return h('span', { class: 'tab-title' }, h('span', {}, title.name),
       ...(title.folder ? [' ', h('small', {}, title.folder)] : []));
     const content = h('span', { class: 'tab-title' });
@@ -95,6 +96,9 @@ export function terminalTabs({ signal, root, displayTitle, tabDescription, numbe
     // The tab preview shows the full text of a tab's terminals.
     const el = h('div', { class: 'tab', role: 'tab', 'data-tab-id': id, 'data-own-tip': true }, display.el, close);
     el.onclick = (event) => { if (!event.target.closest('button, .menu')) select(id); };
+    if (rename) el.ondblclick = event => {
+      if (!event.target.closest('button')) rename(id, el.querySelector('.tab-title').textContent);
+    };
     if (context) {
       el.addEventListener('keydown', event => {
         if (event.target !== el || !['Enter', ' '].includes(event.key)) return;
@@ -140,6 +144,7 @@ export function terminalTabs({ signal, root, displayTitle, tabDescription, numbe
 
   const tabRail = $('tab-rail');
   const add = $('add');
+  if (context) contextActions(add, (item, heading) => context(null, item, heading));
   if (context) contextActions(tabRail, (item, heading) => context(null, item, heading),
     event => !event.target.closest('.tab, button, .menu'));
   let revealedTab, revealedWidth, revealedTabLeft, revealedTabWidth;

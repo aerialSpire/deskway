@@ -20,7 +20,7 @@ import { closeDropdown, menuSeparator } from '../../ui/menu.js';
 import { appLayout, onLayout } from '../app/layout.js';
 import { frameBar, stickTitle } from '../app/frame.js';
 import { chooseLanguage, noDesktop } from '../../pages/common.js';
-import { aiTool } from '../../tools/ai/tool.js';
+import { workspaceViews } from './views.js';
 import { toHandle } from '../../tools/ai/attention.js';
 import { toolIcon, toolName } from './tools.js';
 import { workspaceSidebar } from './sidebar.js';
@@ -156,9 +156,12 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const selection = () => scopeOf(place);
   let layoutState = saved?.workspace?.version === 1 ? saved.workspace : undefined;
   const folded = foldedIds(saved?.folded);
-  const unfolded = { ...saved?.unfolded };
+  let expanded = saved?.expanded ?? saved?.unfolded?.[place.tool];
+  let landscape = layoutState?.layout;
+  let portraitLayout;
+  let portraitMode = appLayout.get() === 'portrait';
   const sidebarOpen = () => !$('group-sidebar').classList.contains('sidebar-compact');
-  const save = () => store.set(key, JSON.stringify({ workspace: layoutState, place, unfolded, folded }));
+  const save = () => store.set(key, JSON.stringify({ workspace: layoutState, place, expanded, folded }));
   if (Array.isArray(layoutState?.layout?.tabs)) {
     const ids = [];
     function retain(tree) {
@@ -234,6 +237,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const targets = (request) => terminalTargets({ ...request, scope: selection(), computers: filter.shown() });
   const canOpen = () => targets().length > 0;
   let focus, releaseSelection, held;
+  let lastTerminal = layoutState?.lastTerminal;
   function chooseComputer({ computer, group, pane = focus, creatingGroup = false, run }) {
     if (choice.open) return;
     const available = targets({ computer, group });
@@ -257,13 +261,17 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   // Finding a terminal in landscape is the sidebar's search, the computers' list beside the view: folded, the sidebar
   // opens for it.
   function searchSidebar() {
-    if (!sidebarOpen()) { unfolded[place.tool] = true; workspace.refresh(); }
+    if (!sidebarOpen()) { expanded = true; workspace.refresh(); }
     side.search.show();
   }
 
   const rail = $('tab-rail');
   const sidebar = $('group-sidebar');
-  const align = () => alignTabs(rail, sidebar, windowControlsOverlay.matches);
+  const align = () => {
+    if (barParts.parentElement !== bar.slot) return;
+    bar.align(isPortrait() ? 0 : sidebar.offsetWidth, !isPortrait() && !sidebarOpen());
+    alignTabs(rail, sidebar, windowControlsOverlay.matches);
+  };
   const chrome = { close: leaveForHome, hitRegions: align };
   align();
   const barSize = new ResizeObserver(() => { align(); workspace.refreshTabs(); });
@@ -333,7 +341,9 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     go({ type: 'computer', computer: id });
     if (getComputer(id).status.state === 'failed') source.link(id).retry();
   }
-  const side = workspaceSidebar({ source, filter, scope: selection, tool: () => tools[place.tool]?.slot ?? terminalSlot, pressComputer,
+  const views = workspaceViews({ saved: layoutState?.views, source, files, go, workspace: () => workspace,
+    visible: () => !isPortrait() && !root.hidden, problem: id => problem(id), dropFiles: toDownloads });
+  const side = workspaceSidebar({ source, views, current: () => place.tool, filter, scope: selection, tool: () => tools[place.tool]?.slot ?? terminalSlot, pressComputer,
     selectTerminal: (row) => openTerminal(row),
     openFolder: (computer, at) => go({ type: 'open', tool: 'files', computer, at }), recentFolders: () => recentFolders(source.computers),
     lastShown: (id) => layoutState?.lastShown?.[id], refresh: () => workspace.refresh(),
@@ -346,9 +356,15 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     } });
   const paneLayers = new WeakMap();
   const workspace = shellWorkspace({ source, env: {
-    chrome, root, settings, fonts: [], mac: CONTROLLER_MAC, webgl: true,
+    chrome, root, settings, views, fonts: [], mac: CONTROLLER_MAC, webgl: true,
     terminalOS: (pane) => pane.terminal.link?.device.os,
-    restore: () => layoutState, save: (value) => { layoutState = value; save(); },
+    restore: () => portraitMode && layoutState ? { ...layoutState, layout: portraitLayout } : layoutState,
+    save(value) {
+      if (portraitMode) portraitLayout = value.layout;
+      else landscape = value.layout;
+      layoutState = { ...value, layout: landscape, lastTerminal, views: views.snapshot(landscape ?? { tabs: [] }) };
+      save();
+    },
     copy: copyToClipboard,
     paste: async (_terminal, insert) => {
       try { insert(await navigator.clipboard.readText()); } catch { note('clip.denied'); }
@@ -359,24 +375,26 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     shortcutWorks: (binding) => standalone() || !reserved.test(binding ?? ''),
     acceptShortcut: (target) => input.shortcutTarget(target)
       || !target.closest?.('input, textarea:not(.xterm-helper-textarea), [contenteditable="true"]'),
-    tabTools: item => ['desktop', 'files'].map(tool => item(toolName(tool), () => go({ type: 'tool', tool }), { leading: toolIcon(tool) })),
+    renameTab: (title, save) => nameDialog(t('common.rename'), t('common.name'), title, save, { maxLength: 64 }),
+    tabTools: item => ['desktop', 'files'].map(tool => item(toolName(tool), () => views.open({ type: 'tool', tool }, true), { leading: toolIcon(tool) })),
     releaseOnClose: true, adoptTerminals: false, chooseComputer, beforeSelectTerminal: portrait.opening,
     findTerminal: () => isPortrait() ? portrait.findTerminal() : searchSidebar(),
     openSettings: () => void openSettings(),
     initialLayout: (rows) => source.listed && firstLayout(isPortrait() ? [] : rows),
     focusChanged({ row, pane }) {
-      portrait.focus({ row, pane });
+      portrait.focus({ row, pane: pane?.terminal ? pane : undefined });
       focus = row;
+      if (row && !portraitMode) lastTerminal = row.id;
       if (row && place.tool === 'terminal') go({ type: 'at', tool: 'terminal', computer: row.computer, at: row.wire });
       const link = source.link(selection());
-      const locked = !row && link?.status.state === 'locked';
+      const locked = !pane && place.tool === 'terminal' && link?.status.state === 'locked';
       emptyAccess.show(locked ? link.status : null, locked);
     },
     canOpen,
     // An attachment can finish while the person is using a menu outside the workspace, in the app bar.
     canFocus: () => !document.querySelector('.menu:not([hidden]), .workspace-access:not([hidden]) :focus, .side-search:focus-within, .side-results:focus-within'),
     tabDescription: row => computerHint(getComputer(row.computer)),
-    tabTitle: (row) => windowControlsOverlay.matches ? null : {
+    tabTitle: (row) => row.view ? { name: row.view, folder: row.host } : windowControlsOverlay.matches ? null : {
       name: terminalTitle(row),
       folder: terminalFolder(row),
     },
@@ -386,16 +404,12 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       return (name ? name + ' ' : '') + terminalNumber(row);
     },
     sidebar: {
-      selectedComputer: selection,
+      width: 288, selectedComputer: selection,
       canCreate: canOpen,
       chooseComputer: (run) => chooseComputer({ creatingGroup: true, run }),
       partitions: (rows, groups) => sidebarScope(filter.shown(), rows, groups),
-      // A tool listing terminals its own way (tools/ai/tool.js): by status, only its own.
-      byStatus: () => !!(tools[place.tool]?.slot ?? terminalSlot).byStatus,
-      shows: (row) => (tools[place.tool]?.slot ?? terminalSlot).shows?.(row) ?? true,
       lead: side.lead, heading: side.heading, content: side.content,
-      // The sidebar starts open in every tool; folded, it stays so for that tool.
-      expansion: { get: () => unfolded[place.tool], set: (expanded) => { unfolded[place.tool] = expanded; } },
+      expansion: { get: () => expanded, set: value => { expanded = value; } },
     },
     terminalItems, terminalViews,
     selectionItems(pane, item) {
@@ -421,7 +435,6 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     },
     programCopy: ({ terminal, touch }, text) => files.clipboardOffer(terminal.link, terminal.number, text, touch?.notices.stack),
     paneTree: portrait.paneTree,
-    showsTerminal: row => place.tool !== 'terminal' || isPortrait() || filter.shows(row.computer),
     chooseTerminal(pane) {
       if (isPortrait()) portrait.choose(pane);
       else {
@@ -443,7 +456,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   // ---- the tools ----
 
   const areas = {};
-  for (const tool of ['desktop', 'files', 'ai']) {
+  for (const tool of ['desktop', 'files']) {
     areas[tool] = viewFrame(tool);
     $('pane-area').after(areas[tool]);
   }
@@ -482,7 +495,6 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   }
   const tools = {
     desktop: desktopTool({ source, filter, area: areas.desktop, go, problem, dropFiles: toDownloads }),
-    ai: aiTool({ source, filter, area: areas.ai, go, openTerminal, terminalViews, openDesktop: desktopInLayer }),
     files: filesTool({ source, filter, area: areas.files, files, go, problem, computerName: (id) => getComputer(id)?.name ?? '', changed: () => workspace.refresh() }),
   };
   const filesAccess = new WorkspaceAccessCard({ id: 'files-tool', unlock: (password) => source.link(selection()).unlock(password) });
@@ -503,17 +515,28 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     const before = place;
     const result = transition(event, options);
     if (result.leave) return false;
-    if (result.list) portrait.toList();
+    if (result.list && isPortrait()) portrait.toList();
     if (place !== before) {
       save();
       apply(before, result.move);
     } else if (result.filter !== undefined) refresh();
+    openResource(result.move);
     want(result.move);
     return true;
   }
 
-  // A computer's terminals asked for: one named (its number, or null for a new one) shows as soon as the computer has
-  // listed them; none named narrows the list to that computer and leaves the choice, and the connecting, to the person.
+  // Navigation buttons browse the tree. Explicit destinations also select a view.
+  function openResource(move) {
+    if (isPortrait() || !move || move.browse || !['open', 'computer', 'tool'].includes(move.type)) return;
+    const tool = move.tool ?? place.tool;
+    if (tool !== 'terminal') views.open({ ...move, tool });
+    else if (move.type === 'tool') {
+      const row = source.rows.find(row => row.id === lastTerminal);
+      if (row) workspace.selectTerminal(row);
+    }
+  }
+
+  // A numbered terminal waits for an authoritative list. Only null requests a new shell.
   function want(move) {
     if (move?.type !== 'open' || move.tool !== 'terminal') return;
     wanted = undefined;
@@ -547,10 +570,10 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     if (before && before.tool !== tool) tools[before.tool]?.hide();
     // Leaving the terminals closes what was open on them: a selection, a search.
     if (before?.tool === 'terminal' && tool !== 'terminal') for (const pane of workspace.openPanes()) pane.touch?.closeTerminalTools();
-    for (const [name, area] of Object.entries(areas)) area.hidden = name !== tool;
-    $('pane-area').hidden = tool !== 'terminal';
-    tools[tool]?.show(computer, placeAt(place, tool, computer), move);
-    if (before && before.tool !== tool) arrived(areas[tool]);
+    for (const [name, area] of Object.entries(areas)) area.hidden = !isPortrait() || name !== tool;
+    $('pane-area').hidden = isPortrait() && tool !== 'terminal';
+    if (isPortrait()) tools[tool]?.show(computer, placeAt(place, tool, computer), move);
+    if (isPortrait() && before && before.tool !== tool) arrived(areas[tool]);
     refresh();
   }
 
@@ -614,7 +637,18 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   }
 
   function layoutChanged() {
+    if (portraitMode !== isPortrait()) {
+      workspace.checkpoint();
+      tools[place.tool]?.hide();
+      portraitMode = isPortrait();
+      if (portraitMode && focus && place.tool === 'terminal') {
+        portrait.opening();
+        portraitLayout = firstLayout([{ id: focus.id }]);
+      }
+      workspace.switchLayout(portraitMode ? portraitLayout : landscape);
+    }
     go({ type: 'layout' });
+    apply();
     bar.relabel();
     settings.layoutChanged();
     layer.layout();
@@ -662,6 +696,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const unobserve = source.onChange(refresh);
   const unoffer = source.onOffer((link, message) => files.fileOffer(link, message));
   apply(undefined, move);
+  openResource(move);
   want(move);
   windowControlsOverlay.addEventListener('change', () => { align(); workspace.relabel(); }, { signal });
   window.addEventListener('pagehide', () => workspace.checkpoint(), { signal });
@@ -690,6 +725,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     left() { workspace.settingsLeft(); settingsHere.append(settingsContent); },
   }, leave() {
     tools[place.tool]?.hide();
+    views.hide();
     files.pause();
     // Its bar parts stay with it, out of sight: its parts look each other up by id.
     root.append(barParts);

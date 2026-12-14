@@ -15,8 +15,9 @@ import { recentFolders } from '../../models/recent-folders.js';
 import { displayName, pathText } from '../../models/file-listing.js';
 import { setView, singleView } from '../../frames/workspace/view-frame.js';
 
-export function filesTool({ source, filter, area, files, go, problem, changed, computerName }) {
+export function filesTool({ source, filter, area, files, go, problem, changed, computerName, onPath, selection }) {
   const table = setView('drives-table drives');
+  const directory = onPath ? files.directory(onPath, selection) : files;
   const folders = singleView(), slot = folders.card;
   const notice = toolNotice(slot);
   area.append(table, folders.el);
@@ -77,7 +78,7 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
         fields: [comparing, computer.os, off, coming, JSON.stringify(places), JSON.stringify(recent), ...drives.flatMap(({ path, volume }) =>
           [path.join('/'), volume?.name, volume?.label, volume?.kind, volume?.system, volume?.free, volume?.total])] };
     });
-    files.overview(computers.map(({ computer }) => computer.id));
+    files.overview(computers.map(({ computer }) => computer.id), area);
     first = computers[0]?.computer.id;
     compare.title = compare.ariaLabel = t('files.compareDrives');
     compare.setAttribute('aria-pressed', String(comparing));
@@ -148,7 +149,7 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
 
   function leave() {
     if (!entry) return;
-    files.put(entry, null);
+    directory.put(entry, null);
     entry = undefined;
   }
 
@@ -158,7 +159,7 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
     folders.el.hidden = !shown;
     if (!shown) { drawDrives(); changed(); return; }
     const trouble = problem(shown);
-    const next = trouble ? entry : files.access(shown);
+    const next = trouble ? entry : directory.access(shown);
     if (entry && entry !== next) leave();
     // The folder asked for goes to the view once there is one (before it shows, so it lists that one first).
     const placing = next && !entry;
@@ -167,8 +168,8 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
       if (JSON.stringify(asked) !== JSON.stringify(entry.files.path)) entry.files.want(asked);
       asked = undefined;
     }
-    if (placing) files.put(entry, slot);
-    files.overview([]);
+    if (placing) directory.put(entry, slot);
+    files.overview([], area);
     notice(trouble, shown);
     changed();
   }
@@ -176,7 +177,7 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
   return {
     show, refresh,
     relabel() { columns.draw(); if (visible && !shown) drawDrives(); },
-    hide() { visible = false; files.overview([]); leave(); },
+    hide() { visible = false; files.overview([], area); leave(); },
     get path() { return entry?.files.path; },
     portrait: () => {
       if (!shown) return chosen ? { title: computerName(chosen), back: true } : { title: toolName('files'), filter };
@@ -191,11 +192,12 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
         const current = shown === computer.id && placeOf(places, entry?.files.path);
         const view = access(computer.id)?.files;
         return places.map((place) => ({ id: JSON.stringify(place.path), name: placeName(place), icon: placeIcon(place), current: place === current,
+          resource: { type: 'open', tool: 'files', computer: computer.id, at: place.path },
           press: () => openPlace(computer, place.path),
           menu: item => placeItems(item, computer, place.path),
           drop: view?.canUploadElsewhere ? (files) => void view.uploadInto(place.path, files) : undefined }));
       },
     },
-    destroy: leave,
+    destroy() { leave(); files.overview([], area); if (onPath) directory.destroy(); },
   };
 }

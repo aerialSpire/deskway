@@ -64,28 +64,24 @@
 .terminal-tool[data-layout="portrait"] .page-bar-title { font-size: var(--fs-page); font-weight: 400; }
 [data-window="caption"] .terminal-tool[data-layout="portrait"] .page-bar-title { font-size: var(--fs-body); }
 .tool-switch {
-  display: flex; align-items: center; gap: calc(var(--s1) / 2); height: calc(var(--h-compact) - var(--s1) / 2); padding: calc(var(--s1) / 2);
-  border-radius: var(--r-capsule); background: color-mix(in srgb, var(--ink) 7%, var(--frame));
+  --before: 3; --after: 0;
+  display: flex; position: relative; flex: none; height: 38px;
 }
+.tool-switch[data-current="terminal"] { --before: 0; --after: 2; }
+.tool-switch[data-current="desktop"] { --before: 1; --after: 1; }
+.tool-switch[data-current="files"] { --before: 2; }
+.tool-switch::before, .tool-switch::after {
+  content: ''; position: absolute; inset-block: 0; border-radius: var(--r-box);
+  background: color-mix(in srgb, black 7%, var(--view-ground));
+  box-shadow: var(--shadow-tool-well);
+}
+.tool-switch::before { left: 0; width: calc(44px * var(--before)); }
+.tool-switch::after { right: 0; width: calc(44px * var(--after)); }
 .tool-switch > button {
-  position: relative; display: grid; place-items: center; width: calc(var(--h-compact) - 5px); height: 100%; padding: 0;
-  border: 1px solid transparent; border-radius: var(--r-capsule); background: none; color: var(--quiet);
-  transition-property: var(--motion-control-properties); transition-duration: var(--motion-leave);
+  position: relative; z-index: 1; display: grid; place-items: center; width: 44px; padding: 0;
+  background: none; border: 0; border-radius: var(--r-box); cursor: pointer; color: var(--quiet);
 }
-.tool-switch > button > svg { width: calc(var(--s4) - 1px); height: calc(var(--s4) - 1px); }
-:where(:root:not([data-touch])) .tool-switch > button:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
-/* The selection is one raised capsule that slides to the tool chosen; the tools beside it stay quiet. */
-.tool-switch { position: relative; }
-.tool-switch > button { z-index: 1; }
-.tool-switch > button[aria-pressed="true"] { color: var(--ink); }
-.tool-switch > button[aria-pressed="false"] { color: color-mix(in srgb, var(--quiet) 78%, transparent); }
-.tool-switch-marker {
-  position: absolute; inset-block: calc(var(--s1) / 2); inset-inline-start: calc(var(--s1) / 2); width: calc(var(--h-compact) - 5px);
-  border: 1px solid var(--line-strong); border-radius: var(--r-capsule); background: var(--surface); box-shadow: var(--shadow-card);
-  opacity: 0; transform: translateX(calc(var(--tool-index, 0) * (var(--h-compact) - 5px + var(--s1) / 2)));
-  transition: transform var(--motion-slide) cubic-bezier(.2, .8, .2, 1), opacity var(--motion-leave) ease-out;
-}
-.tool-switch:is([data-current="terminal"], [data-current="desktop"], [data-current="files"], [data-current="ai"]) > .tool-switch-marker { opacity: 1; }
-.tool-switch[data-current="desktop"] { --tool-index: 1; }
-.tool-switch[data-current="files"] { --tool-index: 2; }
-.tool-switch[data-current="ai"] { --tool-index: 3; }
+.tool-switch > button > svg { width: 22px; height: 22px; }
+.tool-switch > button > img { width: 25px; height: 25px; filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--accent) 32%, transparent)); }
+.tool-switch > button[aria-pressed="true"] svg, .tool-switch > button:not([aria-pressed="true"]) img { display: none; }
+:where(:root:not([data-touch])) .tool-switch > button:hover { color: var(--ink); }

@@ -11,6 +11,7 @@ import { withdrawAI } from '../core/ai-grants.js';
 import { state, navigate } from '../frames/app/state.js';
 import { dialog, gotIt, nameDialog } from '../ui/page-dialogs.js';
 import { bindComputerStatus, statusOf, pageHead } from './common.js';
+import { aiPermissions } from '../tools/ai/tool.js';
 import { addAiClientRow } from './ai-client.js';
 import { dropdown } from '../ui/menu.js';
 import { aiDeviceTag } from '../core/mcp-approval.js';
@@ -46,7 +47,7 @@ export async function renderDevices() {
   }
   // A newer call is under way, or the person has left the page.
   if (mine !== seq || state.view !== 'devices') return;
-  const now = JSON.stringify([rows, state.devices.map((d) => [d.id, d.name, d.os, statusOf(d), d.ai?.state]), currentLang(), state.me.display]);
+  const now = JSON.stringify([rows, state.devices.map((d) => [d.id, d.name, d.os, statusOf(d), d.ai?.state, d.ai?.admin]), currentLang(), state.me.display]);
   if (now === shown && $app.querySelector('.page[data-page="devices"]')) return;
   shown = now;
   // A device: its name alone on the first line (… when long), then its tags and its state, which
@@ -89,7 +90,7 @@ export async function renderDevices() {
     h('section', {},
       h('h2', { class: 'section-title' }, t('devices.computers'), h('span', {}, t('devices.computersSub'))),
       computers.length ? h('div', { class: 'list' }, computers) : emptyState(t('devices.noComputers')),
-      h('p', { class: 'hint add-hint' }, t('devices.addComputer')))));
+      h('p', { class: 'hint add-hint' }, t('devices.addComputer'))), computers.length ? aiPermissions(state.devices) : null));
 }
 
 function confirmRemove(r, name) {

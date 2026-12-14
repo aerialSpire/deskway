@@ -15,6 +15,8 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
   const stack = h('div', { class: 'stack shell-notes' });
   root.append(stack);
   const views = new Map();
+  const folders = new Set();
+  const overviews = new Map();
   let placed;
   let active, openRequest, releaseFiles, paused;
 
@@ -29,11 +31,12 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
         void files.open(path, { reveal: { entry: key ?? encodeName(name) }, activate });
       },
       reopen: () => sync(entry), uploadManager: () => files.manager?.ready ? files.manager : undefined });
-    files = new FilesView({ device: link.device, transfers, connected, hasCap: (cap) => link.channel?.caps?.has(cap),
+    const options = { device: link.device, transfers, connected, hasCap: (cap) => link.channel?.caps?.has(cap),
       showDesktop: () => showDesktop(link.device.id),
       terminals: { openIn: (path) => terminals.openIn(link.device.id, path) },
-      onControls: () => changed(), onPath: () => { if (entry && active === entry) layer.describe(where(entry)); } });
-    entry = { link, files, transfers };
+    };
+    files = new FilesView({ ...options, onControls: () => changed(), onPath: () => { if (entry && active === entry) layer.describe(where(entry)); } });
+    entry = { link, files, transfers, options };
     entry.offers = new TerminalOffers({ blocked: () => !connected(), files: () => files, device: link.device, stack, note: toast,
       numberFor: (wire) => link.channel.rows?.find(({ id }) => id === wire)?.number,
       openFiles: (path, options) => { const result = files.open(path, options); show(entry); return result; },
@@ -41,6 +44,36 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
     views.set(link, entry);
     sync(entry);
     return entry;
+  }
+
+  // A docked folder keeps its own listing and history across tab switches.
+  function directory(onPath, selection) {
+    let entry;
+    function destroy() {
+      if (!entry) return;
+      folders.delete(entry);
+      entry.files.destroy();
+      entry = undefined;
+    }
+    return {
+      destroy,
+      access(id) {
+        const link = source.link(id);
+        if (entry && entry.link !== link) destroy();
+        if (!link || entry) return entry;
+        const { files: owner, options } = view(link);
+        entry = { link, files: new FilesView({ ...options, onPath: () => onPath(entry?.files.path) }) };
+        entry.files.dockedSelection = selection;
+        selection = undefined;
+        folders.add(entry);
+        entry.files.share(owner);
+        return entry;
+      },
+      put({ files }, slot) {
+        if (slot) slot.prepend(files.el);
+        files.show(!!slot);
+      },
+    };
   }
 
   function sync(entry) {
@@ -74,7 +107,8 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
     if (layer.view?.content !== entry.files.el) {
       const id = entry.link.device.id;
       layer.open({ kind: 'files', icon: ICONS.folder, computer: id, content: entry.files.el, escapes: true, ...where(entry),
-        goTo: () => go({ type: 'open', tool: 'files', computer: id, at: entry.files.path }), closed: () => left(entry) });
+        goTo: () => go({ type: 'open', tool: 'files', computer: id, at: entry.files.path,
+          selection: entry.files.entries?.snapshot() }), closed: () => left(entry) });
     }
     active = entry;
     entry.files.show(true);
@@ -126,7 +160,7 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
   }
 
   return {
-    hide, get openPanel() { return !!active; },
+    directory, hide, get openPanel() { return !!active; },
     pause() {
       paused = true;
       for (const { link, files, transfers } of views.values()) {
@@ -137,8 +171,11 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
     },
     resume() { paused = false; },
     put,
-    overview(ids) {
-      for (const { link, files } of views.values()) files.showDrives(ids.includes(link.device.id));
+    overview(ids, owner) {
+      if (ids.length) overviews.set(owner, ids);
+      else overviews.delete(owner);
+      const visible = new Set([...overviews.values()].flat());
+      for (const { link, files } of views.values()) files.showDrives(visible.has(link.device.id));
     },
     // A computer's Files view once its file manager is open, or nothing.
     async whenReady(computer) {
@@ -147,12 +184,17 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
     },
     access: (computer) => { const link = source.link(computer); return link && view(link); },
     relabel() {
+      for (const { files } of folders) files.relabel();
       for (const { files, transfers } of views.values()) {
         files.relabel();
         transfers.render();
       }
     },
     refresh() {
+      for (const { files, link } of folders) {
+        files.device = link.device;
+        files.update();
+      }
       for (const entry of views.values()) {
         if (entry.link !== source.link(entry.link.device.id)) remove(entry);
         else sync(entry);

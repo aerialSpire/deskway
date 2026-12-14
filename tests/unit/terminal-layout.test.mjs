@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dividerPath, emptyLayout, filteredLayout, leaves, paneDivider, paneInDirection, reduceLayout } from '../../web/static/js/ui/terminal/shell/layout.js';
+import { emptyLayout, leaves, paneDivider, paneInDirection, reduceLayout } from '../../web/static/js/ui/terminal/shell/layout.js';
 import { chord, defaults, preferences, savedPreferences, shellSelection, shortcutFor } from '../../web/static/js/ui/terminal/shell/settings.js';
 import { toggleFold } from '../../web/static/js/ui/terminal/terminal-groups.js';
 import { firstLayout, sidebarScope, terminalTargets } from '../../web/static/js/tools/terminal/layout.js';
@@ -229,16 +229,13 @@ test('new terminals can target ready computers in scope or the computer named by
   })));
 });
 
-test('filtering terminals keeps hidden tabs and maps a lifted divider to its saved split', () => {
-  const split = (first, second) => ({ direction: 'right', first, second, ratio: .5 });
-  const tree = split('a', split('b', 'c'));
-  const layout = { selected: 'd', waiting: [], tabs: [{ id: 'a', focus: 'a', tree }, { id: 'd', focus: 'd', tree: 'd' }] };
-  const shown = filteredLayout(layout, id => id === 'b' || id === 'c');
-  assert.equal(shown.selected, 'a');
-  assert.deepEqual(shown.tabs, [{ id: 'a', focus: 'b', tree: split('b', 'c') }]);
-  assert.deepEqual(dividerPath(tree, shown.tabs[0].tree, []), ['second']);
-  assert.deepEqual(filteredLayout(layout, () => false), emptyLayout());
-  assert.equal(filteredLayout(layout, () => true), layout);
-  assert.equal(layout.selected, 'd');
-  assert.deepEqual(leaves(layout.tabs[0].tree), ['a', 'b', 'c']);
+test('a mixed tab keeps its name when a terminal slot is replaced and the layout reconciles', () => {
+  let layout = reduceLayout(emptyLayout(), { type: 'open', id: 'terminal' });
+  layout = reduceLayout(layout, { type: 'open', id: 'view:files', direction: 'right', tab: 'terminal', focus: 'terminal' });
+  layout = reduceLayout(layout, { type: 'rename-tab', id: 'terminal', name: 'Build' });
+  layout = reduceLayout(layout, { type: 'replace-pane', id: 'terminal', replacement: 'view:vacancy' });
+  layout = reduceLayout(layout, { type: 'reconcile', adopt: false, rows: [{ id: 'view:files' }, { id: 'view:vacancy' }] });
+  assert.equal(layout.tabs[0].name, 'Build');
+  assert.equal(layout.tabs[0].focus, 'view:files');
+  assert.deepEqual(leaves(layout.tabs[0].tree), ['view:vacancy', 'view:files']);
 });

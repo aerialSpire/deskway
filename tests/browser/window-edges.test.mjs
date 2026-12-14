@@ -98,7 +98,7 @@ test('floating windows resize invisibly and only dividers light up', { timeout: 
     }
     if (phone) return;
     await divider(page, '.view-card .files-list .column-edge');
-    for (const tool of ['files', 'desktop', 'ai', 'terminal']) {
+    for (const tool of ['files', 'desktop', 'terminal']) {
       await open(tool);
       await settle(page);
       if (tool === 'files') {

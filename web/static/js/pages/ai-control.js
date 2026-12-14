@@ -1,4 +1,4 @@
-// The two AI permissions of one computer: in the workspace's AI tool, and with what AI does there on the computer's
+// The two AI permissions of one computer: in My devices, and with what AI does there on the computer's
 // own page (aiCard).
 import { h } from '../core/dom.js';
 import { computerRows } from '../ui/computer-row.js';

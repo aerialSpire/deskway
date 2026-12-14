@@ -11,7 +11,7 @@ import { formDialog } from '../../ui/page-dialogs.js';
 import { shownError } from '../../ui/dialogs.js';
 import { store } from '../../core/env.js';
 import { applyTexts, bindTexts, dateTimeText, fmtSize, numberText, t } from '../../core/i18n.js';
-import { CAPS, Control } from '../../core/proto.js';
+import { CAPS } from '../../core/proto.js';
 import { scrollSideways } from '../../ui/scroll-sideways.js';
 import { dropdown } from '../../ui/menu.js';
 import { cell, tableColumns } from '../../ui/columns.js';
@@ -154,6 +154,23 @@ export class FilesView {
     this.update();
   }
 
+  // The host accepts one manager and one content channel per connection. A
+  // directory shares their request queues, never their lifetime or selection.
+  share(owner) {
+    this.owner = owner;
+    (owner.directories ??= new Set()).add(this);
+    this.attachShared();
+  }
+
+  attachShared() {
+    const { workspace, manager, content } = this.owner;
+    this.workspace = workspace;
+    this.content = content;
+    if (this.manager === manager) return;
+    this.manager = manager;
+    if (manager?.ready) this.managerChanged();
+  }
+
   connect(workspace) {
     if (this.manager) return;
     const channel = workspace.openFileManager();
@@ -162,31 +179,43 @@ export class FilesView {
       const closed = channel.readyState === 'closed';
       if (closed) { this.manager = null; this.commands.pending = null; }
       this.managerChanged();
+      for (const child of this.directories ?? []) {
+        child.manager = this.manager;
+        if (closed) child.commands.pending = null;
+        child.managerChanged();
+      }
       if (closed && this.workspace === workspace && this.connected()) this.connect(workspace);
     });
     this.manager = manager;
     this.workspace = workspace;
     if (!this.content) this.createContent();
+    for (const child of this.directories ?? []) child.attachShared();
   }
 
   createContent() {
     const channel = this.workspace.openFileContent();
     const content = new FileContent(channel);
     this.content = content;
+    for (const child of this.directories ?? []) child.content = content;
     channel.addEventListener('open', () => {
-      if (this.content === content) this.renderSelection();
+      if (this.content !== content) return;
+      this.renderSelection();
+      for (const child of this.directories ?? []) child.renderSelection();
     });
     channel.addEventListener('close', () => {
       if (this.content !== content) return;
-      this.content = null;
-      this.preview.reset();
-      this.renderSelection();
+      for (const view of [this, ...this.directories ?? []]) {
+        view.content = null;
+        view.preview.reset();
+        view.renderSelection();
+      }
     });
     return content;
   }
 
   async openContent() {
     if (!this.workspace || !this.manager?.ready) throw shownError('files.disconnected');
+    if (this.owner) return this.owner.openContent();
     const content = this.content;
     return (content?.ready || content?.channel.readyState === 'connecting' ? content : this.createContent()).opened();
   }
@@ -455,9 +484,12 @@ export class FilesView {
     this.preview.reset();
     const manager = this.manager;
     this.manager = null;
-    manager?.close();
-    manager?.channel?.close();
-    this.content?.channel.close();
+    if (!this.owner) {
+      for (const child of this.directories ?? []) child.detach({ reconnecting });
+      manager?.close();
+      manager?.channel?.close();
+      this.content?.channel.close();
+    }
     this.content = null;
     this.workspace = null;
     if (reconnecting) {
@@ -512,8 +544,7 @@ export class FilesView {
   }
 
   reportView(visible = this.ready && (this.drivesVisible || !this.el.hidden)) {
-    if (visible === !!this.reportedView) return;
-    if (this.workspace?.send({ t: Control.FILES_VIEW, visible }) || !visible) this.reportedView = visible;
+    this.workspace?.fileVisibility?.(this, visible);
   }
 
   update() {
@@ -675,7 +706,8 @@ export class FilesView {
     this.cancelSearch();
     this.beginListing();
     const generation = ++this.generation;
-    const { previous, restore, signal, reveal } = options;
+    const { previous = this.dockedSelection, restore, signal, reveal } = options;
+    this.dockedSelection = undefined;
     const { sort = this.sort, hidden = this.hidden } = previous ?? options;
     const current = () => generation === this.generation && !signal?.aborted;
     try {
@@ -969,6 +1001,7 @@ export class FilesView {
   }
 
   destroy() {
+    this.owner?.directories.delete(this);
     this.details.dismiss();
     this.size.disconnect();
     this.cancelSearch();

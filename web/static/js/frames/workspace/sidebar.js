@@ -16,6 +16,7 @@ import { computerFold, computerRow } from '../../ui/computer-row.js';
 import { computerModel } from '../../ui/computer-status.js';
 import { findTargets } from './find.js';
 import { carriesFiles, dropped } from '../../session/folder-upload.js';
+import { toolName } from './tools.js';
 import { computerFilterRow } from './list-filter.js';
 
 // One row of the sidebar: an icon, a name and a state beside the actions.
@@ -24,6 +25,8 @@ function sideRow(id) {
   const act = iconButton(ICONS.forward, { size: 'compact', class: 'side-action', 'data-keyboard-focus': true, onclick: () => row.action.run() });
   const actions = h('div', { class: 'side-actions' }, act);
   const { el, press, update } = computerRow({ onPress: () => row.press(), actions });
+  press.onpointerdown = event => row.drag?.(event);
+  press.onauxclick = event => { if (event.button === 1) row.duplicate?.(); };
   const over = (on) => setAttr(el, 'data-drop-over', on ? '' : null);
   el.addEventListener('dragover', (e) => {
     if (!row?.drop || !carriesFiles(e)) return;
@@ -62,19 +65,24 @@ function sideRow(id) {
   } };
 }
 
-export function workspaceSidebar({ source, filter, scope, tool, pressComputer, computerMenu, selectTerminal, openFolder, recentFolders, lastShown, refresh }) {
+export function workspaceSidebar({ source, views, current, filter, scope, tool, pressComputer, computerMenu, selectTerminal, openFolder, recentFolders, lastShown, refresh }) {
   const computerRows = keyedViews(id => {
     const row = sideRow(id);
     return { ...row, fold: computerFold(row.el, row.press) };
   });
   const itemRows = keyedViews(sideRow);
   const all = computerFilterRow(filter);
+  const overview = sideRow('overview');
+  const gesture = resource => resource && ({
+    drag: event => views.drag(event, resource), duplicate: () => views.open(resource, true),
+  });
   const search = sidebarSearch({ source, filter, pressComputer, selectTerminal, openFolder, recentFolders, lastShown, refresh });
 
   function describe(computer, fold) {
     const slot = tool();
     const action = computer.status.state === 'offline' ? null : slot.action?.(computer);
     return { computer: computer.id, ...computerModel(computer),
+      ...gesture(current() !== 'terminal' && { type: 'computer', tool: current(), computer: computer.id }),
       current: scope() === computer.id && !slot.items(computer).some(({ current }) => current),
       press() {
         fold.toggle();
@@ -97,7 +105,7 @@ export function workspaceSidebar({ source, filter, scope, tool, pressComputer, c
   }
   const itemsOf = (computer, expanded) => (items.get(computer.id) ?? []).map((row) => {
     const view = itemViews.get(`${computer.id}\n${row.id}`);
-    view.update({ ...row, item: true }, { expanded });
+    view.update({ ...row, ...gesture(row.resource), item: true }, { expanded });
     return view.el;
   });
 
@@ -116,7 +124,12 @@ export function workspaceSidebar({ source, filter, scope, tool, pressComputer, c
       if (expanded && search.open) return [search.el];
       all.update();
       rows = computerRows(filter.shown().map(({ id }) => id));
-      return [all.el];
+      const tool = current();
+      if (tool === 'terminal') return [all.el];
+      const resource = { type: 'tool', tool };
+      overview.update({ name: toolName(tool), icon: tool === 'desktop' ? ICONS.screen : ICONS.drive,
+        press: () => views.open(resource), ...gesture(resource) }, { expanded });
+      return [all.el, overview.el];
     },
     // Keep each computer's tool rows and terminal sections in the same disclosure.
     heading(id, expanded, sections = []) {

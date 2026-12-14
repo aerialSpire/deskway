@@ -13,6 +13,8 @@ import { progressMark } from '../../progress.js';
 // Program artwork. A one-colour mark (`ink`) is drawn in the text colour where it appears, so it
 // follows the window's appearance as the text does.
 const programIcons = new Map([
+  ['view:files', { src: new URL('./terminal-icons/nav-files.svg', import.meta.url).href }],
+  ['view:desktop', { src: new URL('./terminal-icons/nav-desktop.svg', import.meta.url).href }],
   ['claude-code', { src: new URL('./terminal-icons/claude-code.svg', import.meta.url).href }],
   ['codex', { src: new URL('./terminal-icons/codex.svg', import.meta.url).href, ink: true }],
 ]);
@@ -34,7 +36,7 @@ export const terminalTitle = (row) => paneTitle(row, 'program').text || row?.she
   (row ? terminalNumber(row) : t('terminal.label'));
 
 export function iconOf(row, lastShown) {
-  return { program: row?.program, tone: row && terminalProgress(row, t, lastShown).tone };
+  return { program: row?.program, tone: row?.view ? null : row && terminalProgress(row, t, lastShown).tone };
 }
 
 export const terminalFolder = row => row.cwd?.split(/[/\\]/).filter(Boolean).at(-1);
@@ -58,7 +60,8 @@ export function terminalAppIcon() {
       image = source;
       el.firstElementChild.replaceWith(programArt(image));
     }
-    if (mark.dataset.tone !== tone) {
+    mark.hidden = program?.startsWith('view:') ?? false;
+    if (!mark.hidden && mark.dataset.tone !== tone) {
       mark.dataset.tone = tone;
       mark.replaceChildren(tone === 'working' ? progressMark(tone) : svg(badgeIcons[tone]));
     }
@@ -150,6 +153,7 @@ export function terminalCards({ groups, lastShown, describeTitle, statusView }) 
   }
 
   function summary(row) {
+    if (row.sourceRow.view) return { row: { ...row, name: row.sourceRow.view, heading: '' }, options: {} };
     const { text: name, path } = describeTitle(row.sourceRow);
     const title = [row.notice, row.bell, row.title, row.sourceRow.cwd]
       .find((value) => value && value !== name && value !== path && value !== row.shell);

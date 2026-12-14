@@ -1,5 +1,5 @@
-// The four tools behind one button, where the bar has no room for them side by side: portrait. On the home page no
-// tool is shown yet: the button shows the four as one mark.
+// The tools behind one button, where the bar has no room for them side by side: portrait. On the home page no
+// tool is shown yet: the button shows them as one mark.
 import { h, svg } from '../../core/dom.js';
 import { ICONS } from '../../ui/controls.js';
 import { t } from '../../core/i18n.js';
@@ -18,7 +18,7 @@ export function toolMenu({ key, select }) {
   const menu = dropdown(key, button, (item) => [
     ...TOOLS.map((tool) => item(toolName(tool), () => select(tool), {
       leading: toolIcon(tool), checked: tool === current,
-      hint: tool === 'ai' && waiting ? h('span', { class: 'dot warn', 'aria-label': t('terminal.groupStatus.waiting') }) : null,
+      hint: tool === 'terminal' && waiting ? h('span', { class: 'dot warn', 'aria-label': t('terminal.groupStatus.waiting') }) : null,
     })),
   ], { className: 'menu-scroll tool-menu-list', keyboard: true });
   return { el: menu.el, update({ tool, waiting: alert }) {

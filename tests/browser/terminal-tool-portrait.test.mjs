@@ -75,7 +75,7 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   await page.metrics(390, 844, true, 1);
   await loadTerminalTool('en', { portrait: true });
   await page.until(present(view('home') + ' .terminal-portrait-row'), 'portrait home');
-  await page.until('!document.querySelector(".app-bar-capsule .tool-menu > .dot").hidden', 'the AI tool says a program waits');
+  await page.until('!document.querySelector(".app-bar-capsule .tool-menu > .dot").hidden', 'the terminal tool says a program waits');
   const groupedRows = 'Array.from(document.querySelectorAll(".terminal-portrait-row")).every(row => row.closest("section")?.querySelector(".terminal-portrait-group"))';
   await page.until(groupedRows, 'every home row belongs to a folder or custom group');
   assert.equal(await page.eval('document.querySelectorAll(".xterm").length'), 0);
@@ -87,10 +87,10 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   await capture(page, 'layout-portrait-dark');
   await page.eval('controllerShell.theme("light")');
 
-  // The four tools are behind one button; AI says when a program waits to be handled.
+  // The three tools are behind one button. Terminal says when a program waits to be handled.
   await activate(page, '.app-bar-capsule .tool-menu');
-  await page.until("document.querySelectorAll('.tool-menu-list:popover-open .menu-item').length === 4", 'the four tools');
-  assert.equal(await page.eval("!!document.querySelector('.menu:not([hidden]) .menu-item:nth-child(4) .dot.warn')"), true);
+  await page.until("document.querySelectorAll('.tool-menu-list:popover-open .menu-item').length === 3", 'the three tools');
+  assert.equal(await page.eval("!!document.querySelector('.menu:not([hidden]) .menu-item:first-child .dot.warn')"), true);
   await activate(page, '.app-bar-capsule .tool-menu');
   await openRow('Build');
   await page.until(present(view('terminal') + ' .pane.focused .xterm'), 'open terminal');

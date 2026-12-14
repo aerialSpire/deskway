@@ -69,8 +69,8 @@ async function openComputer(h, p, computer, id, offers, host) {
 }
 
 async function turnOnAI(h, p, id, computer) {
-  // The computer's permissions are in the AI tool.
-  await p.v(`d.showAi(${lit(id)})`);
+  // The computer's permissions are in the computer detail page.
+  await p.v(`d.show('detail', ${lit(id)})`);
   const ai = `document.querySelector('[data-ai=${lit(id)}]')`;
   await p.until(`${ai}?.getAttribute('aria-checked') === 'false'`, 'the new computer’s AI switch to be off');
   await p.eval(`${ai}.click()`);

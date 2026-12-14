@@ -17,14 +17,13 @@ const states = [
   [{ kept: true, health: { rtt: 12, bars: 4 } }],
 ];
 
-for (const place of ['Home', 'detail', 'terminal', 'desktop', 'files', 'ai']) {
+for (const place of ['Home', 'detail', 'terminal', 'desktop', 'files']) {
   const home = place === 'Home' || place === 'detail';
   test('mounted computer states in ' + place, { timeout: 180000 }, t => workspaceModes(t, async ({ page, phone, mode, press, lang }) => {
     const selector = {
       Home: '[data-page=list] .card .computer-status', detail: '[data-page=detail] .computer-status',
       terminal: phone ? '.terminal-portrait-computer > .computer-row small' : '.side-row[data-computer=first] .side-state',
       desktop: '.screen-wall [data-computer=first] small', files: '.drives [data-computer=first] small',
-      ai: '.ai-control[data-computer=first] small',
     }[place];
     await page.eval(`(async () => {
       const { state, setDevices, render } = await import('/js/frames/app/state.js');
@@ -113,7 +112,6 @@ test('a reading during a press preserves the control and the computer heading', 
     for (const [tool, root, control] of [
       ['terminal', phone ? '.terminal-portrait-computer > .computer-row' : '.side-row[data-computer=first]', '.lat'],
       ['desktop', '.screen-wall [data-computer=first]', '.card-open'],
-      ['ai', '.ai-control[data-computer=first]', '.switch'],
       ['files', '.drives [data-computer=first]', '.drive-row .entry-open'],
     ]) {
       await page.eval(`import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'tool', tool: '${tool}' }))`);

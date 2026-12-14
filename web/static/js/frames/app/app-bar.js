@@ -1,7 +1,7 @@
 // The app's one bar, made once and kept for the whole visit: every page and the workspace stand below it, and none
 // draws a bar of its own (docs/design.md, The frame).
 //
-// Start: the mark with the word (one unit, home from anywhere) and the four tools: buttons in landscape, one capsule
+// Start: the mark with the word (one unit, home from anywhere) and the resource tools: buttons in landscape, one capsule
 // menu in portrait. Middle, in landscape only: what the business in view places there (the terminals' tabs), which shrinks and scrolls, never pushing the rest. End, in every layout alike: the
 // language, the appearance and the settings, then the account menu, which always holds all of them as well as Scan to
 // open and the layout switch, so nothing moves into it or out of it as space runs out: CSS width tiers keep the direct
@@ -53,9 +53,9 @@ export function appBar(actions) {
     appMark(), word);
   const alert = h('span', { class: 'dot warn', 'aria-hidden': 'true', hidden: true });
   const buttons = new Map(TOOLS.map((tool) => [tool, h('button', { type: 'button', 'data-tool': tool,
-    onclick: () => actions.select(tool) }, toolIcon(tool), tool === 'ai' && alert)]));
-  const marker = h('span', { class: 'tool-switch-marker', 'aria-hidden': 'true' });
-  const tools = h('div', { class: 'tool-switch', role: 'group' }, marker, ...buttons.values());
+    onclick: () => actions.select(tool) }, toolIcon(tool), h('img', { alt: '', draggable: false,
+      src: new URL('../../ui/terminal/shell/terminal-icons/nav-' + tool + '.svg', import.meta.url).href }), tool === 'terminal' && alert)]));
+  const tools = h('div', { class: 'tool-switch', role: 'group' }, ...buttons.values());
   const capsule = toolMenu({ key: 'app-bar-tools', select: (tool) => actions.select(tool) });
   const slot = h('div', { class: 'app-bar-slot' });
   const iconButton = (cls, icon, run) => h('button', { class: `btn icon compact ${cls}`, type: 'button', onclick: run },
@@ -81,7 +81,7 @@ export function appBar(actions) {
     serverStatus(brand);
     setAttr(brand, 'aria-label', t('nav.myComputers'));
     for (const [tool, button] of buttons) {
-      label(button, tool === 'ai' && shown.waiting ? `${toolName(tool)}: ${t('terminal.groupStatus.waiting')}` : toolName(tool));
+      label(button, tool === 'terminal' && shown.waiting ? `${toolName(tool)}: ${t('terminal.groupStatus.waiting')}` : toolName(tool));
     }
     label(settings, t('terminal.settings'));
     label(language.button, t('lang.label'));
@@ -93,6 +93,12 @@ export function appBar(actions) {
 
   bar = {
     el, slot,
+    align(width, compact) {
+      el.toggleAttribute('data-rail', compact);
+      el.toggleAttribute('data-narrow', width > 0 && width < 264);
+      if (width) el.style.setProperty('--tree-width', width + 'px');
+      else el.style.removeProperty('--tree-width');
+    },
     // What the bar shows: the tool in view (none on the pages outside the workspace), whether AI waits, signed in.
     update(next = {}) {
       shown = { ...shown, ...next };
@@ -109,6 +115,7 @@ export function appBar(actions) {
     // The middle: what the business in view places there; none leaves it empty.
     place(...nodes) {
       if (nodes.length === slot.childNodes.length && nodes.every((node, i) => slot.childNodes[i] === node)) return;
+      if (!nodes.length) bar.align(0, false);
       slot.replaceChildren(...nodes);
     },
     // Hidden while a leaf takes the whole screen (a terminal or a desktop in portrait).

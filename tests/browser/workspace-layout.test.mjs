@@ -87,8 +87,6 @@ test('headings sit closer to their lists than groups and computers do', async t 
     await open('desktop');
     await check('wall', '.screen-wall .computer-row + .computer-body', '.screens .card + .card', '.screen-wall > section + section');
     await capture(page, phone ? 'wall-phone' : 'wall-wide');
-    await open('ai');
-    await check('permissions', '.ai-control .computer-row + .computer-body', '.ai-control + .ai-control', '.ai-page > .ai-permissions');
     await page.eval("import('/js/frames/workspace/open.js').then(m => m.openSettings())");
     await page.until(visible('#restore'), 'settings');
     await check('settings', '#shortcuts h3 + .list', '#shortcuts > section + section', '.settings-sections > :last-child');
@@ -146,8 +144,6 @@ test('sidebar motion lays out the active tool once at the end', { timeout: 18000
     await check('drives', '.drives-table');
     await openFolder(page);
     await check('folder', '.view-card .files-list');
-    await open('ai');
-    await check('ai', '.ai-page');
   }));
 
 test('computer columns line up across tools and with row menus', { timeout: 180000 }, t =>
@@ -183,7 +179,7 @@ test('computer columns line up across tools and with row menus', { timeout: 1800
       } else compare('actions', [x]);
     };
     for (const [tool, root] of [['terminal', '.terminal-portrait-computer'], ['desktop', '.screen-wall'],
-      ['files', '.drives'], ['ai', '.ai-control']]) {
+      ['files', '.drives']]) {
       await page.eval(`import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'tool', tool: '${tool}' }))`);
       const row = '.side-row[data-computer=first]';
       if (!phone) {
@@ -215,7 +211,7 @@ test('computer columns line up across tools and with row menus', { timeout: 1800
   }));
 
 for (const [tool, list] of [['terminal', '.terminal-portrait-computer'], ['files', '.drives > section'],
-  ['desktop', '.screen-wall > section'], ['ai', '.ai-control']]) {
+  ['desktop', '.screen-wall > section']]) {
   test(tool + ' filter toggles several computers without closing', { timeout: 180000 }, t =>
     workspaceModes(t, async ({ page, mode, phone, press, lang }) => {
       // Only Terminal offers Search. Measure it in this same window before switching tools.
@@ -262,7 +258,7 @@ for (const [tool, list] of [['terminal', '.terminal-portrait-computer'], ['files
       async function check(expected) {
         const complete = expected.length === initial.length;
         await settle(page);
-        assert.deepEqual(await names(), selectors.map(() => expected), mode);
+        assert.deepEqual(await names(), selectors.map((_, i) => !phone && i > 0 ? initial : expected), mode);
         assert.deepEqual(await page.eval(`[...document.querySelectorAll('${menu} .menu-choice')].map(row => {
           const button = row.querySelector('[role=menuitemcheckbox]');
           return [button.ariaChecked, !!button.querySelector('.menu-item-icon svg'), !!row.querySelector('.menu-hint > *')];
@@ -360,11 +356,10 @@ test('computer groups and tool action rows share their geometry', { timeout: 600
       await capture(page, 'tools-' + name + '-' + mode);
     };
     for (const [tool, selector] of [['terminal', '.terminal-portrait-computer'], ['desktop', '.screen-wall > section'],
-      ['files', '.drives > section'], ['ai', '.ai-control']]) {
+      ['files', '.drives > section']]) {
       await open(tool);
       if (phone) await actions(tool + '-title', '.workspace-heading .heading-end');
       if (tool === 'terminal') await actions('terminal', phone ? '.terminal-portrait-row' : '.pane.focused .terminal-actions', phone ? 1 : 2);
-      if (tool === 'ai') await actions('ai', '.ai-now-list .row-actions', 2);
       for (const group of [...(phone ? [] : ['#group-sidebar-list > .side-row[data-computer]']),
         ...(phone || tool !== 'terminal' ? [selector] : [])]) {
         await page.until(visible(group), group);

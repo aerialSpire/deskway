@@ -163,9 +163,8 @@ export const area = {
     await a.v(`d.show('devices')`);
     await a.until(`[...document.querySelectorAll('.list-row')].some((r) => r.textContent.includes('Claude E2E') && r.textContent.includes(${q('devices.tagAI')}))`, 'the AI client in Controllers');
     h.check('My devices lists the client with the local AI client tag', true);
-    await a.v(`d.showAi(${lit(h.hostId)})`);
     const sw = `document.querySelector('[data-ai=${lit(h.hostId)}]')`;
-    await a.until(`!!${sw}`, 'AI control in the AI tool');
+    await a.until(`!!${sw}`, 'AI control in the computer detail page');
     h.check('the computer has an Allow AI control switch, off', await a.eval(`${sw}?.getAttribute('aria-checked') === 'false'`));
     await a.shot('web-detail-ai-off', 1440, 900);
 
@@ -317,11 +316,11 @@ export const area = {
     res = await tool('audit_read', { tool: 'run', limit: 2 });
     const recs = res.ok ? res.v.calls : [];
     h.check('audit_read reads back the calls made here, newest first, a page at a time', recs.length === 2 && res.v.total > 2 && recs.every((x) => x.tool === 'run' && x.client === 'Claude E2E' && x.result) && recs[0].at >= recs[1].at && res.v.tools.includes('screenshot'), res.text.slice(0, 200));
-    // ...and in the AI tool, narrowed by tool.
-    await a.v(`d.showAi(${lit(h.hostId)})`);
+    // ...and in the computer detail page, narrowed by tool.
+    await a.v(`d.show('detail', ${lit(h.hostId)})`);
     const rows = `[...document.querySelectorAll('.audit .audit-call')]`;
-    await a.until(`${rows}.length > 3`, 'the AI record in the AI tool', 20000);
-    h.check('the AI tool lists the AI calls made on the computer', true, await a.eval(`${rows}.length`));
+    await a.until(`${rows}.length > 3`, 'the AI record in the computer detail page', 20000);
+    h.check('the computer detail page lists the AI calls made on the computer', true, await a.eval(`${rows}.length`));
     h.check('the permissions show the allowed switch and the way to add an AI client', await a.eval(`${sw}.getAttribute('aria-checked') === 'true' && document.querySelector('.ai-permissions button.list-row')?.textContent.includes(${q('devices.addAI')})`));
     await a.shot('ai-activity-wide', 1440, 900);
     await a.eval(`document.querySelector('.audit').scrollIntoView()`);
@@ -371,7 +370,7 @@ export const area = {
     h.check('an AI client that closes gives the computer up at once', true);
 
     // Off again: the AI client's session ends and the next call is refused.
-    await a.v(`d.showAi(${lit(h.hostId)})`);
+    await a.v(`d.show('detail', ${lit(h.hostId)})`);
     await a.until(`${sw}?.getAttribute('aria-checked') === 'true'`, 'the switch shown on');
     // The list may be drawn again under the press (the computer was just given up), which then
     // reaches a switch no longer shown: pressed once more if nothing came of it.

@@ -183,7 +183,10 @@ test('only visible Files views report use, even when the manager stays connected
   await tool('files');
   await page.until(visible('.drive-grid .entry-open'), 'drives');
   await openFolder(page);
-  await tool('terminal');
+  await page.eval("document.querySelector('.tool-switch [data-tool=terminal]').click()");
+  await settle(page);
+  assert.ok(await page.eval(visible('.resource-body .files-row')), 'the navigation switch leaves the folder open');
+  await page.eval("document.querySelector('.tab').click()");
   await settle(page);
   assert.deepEqual(await page.eval('fileVisibility'), [true, false]);
   await openFolder(page, true);

@@ -385,7 +385,7 @@ test('every control shows the pointer of what it does', { timeout: 60000 }, asyn
   await scan('settings');
   await page.eval("document.querySelector('[data-page=settings] .title-back').click()");
   await page.until(present('.pane .xterm'), 'the terminals again');
-  for (const tool of ['files', 'ai', 'desktop']) {
+  for (const tool of ['files', 'desktop']) {
     await page.eval(`document.querySelector('.tool-switch [data-tool=${tool}]').click()`);
     if (tool === 'files') {
       await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first', at: [btoa('projects')] }))`);
