@@ -44,6 +44,3 @@
 .form > .btn.text:not(.icon) { align-self: flex-start; margin-top: var(--s3); margin-left: calc(-1 * var(--s3)); }
 /* What floats over the client (dialogs: a password, a question) stands at the float level (tokens.css). */
 :root, :root[data-theme="dark"] { --dialog-ground: var(--level-float); }
-/* Scrollbars in the client: thin, in the accent, as the terminals' own (tools/terminal/panes.css), never the system's. */
-html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
-.terminal-tool .thin-scrollbar { scrollbar-color: inherit; }

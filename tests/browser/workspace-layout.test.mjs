@@ -242,7 +242,7 @@ for (const [tool, list] of [['terminal', '.terminal-portrait-computer'], ['files
       await page.until(visible(selectors[0] + ' .side-name'), 'computers');
       const [initial] = await names();
       assert.ok(initial.length >= (phone ? 4 : 3));
-      const openAll = () => openAllComputers(page, phone, WEB_TEXTS[lang][phone ? 'terminal.computerFilter' : 'terminal.allComputers']);
+      const openAll = () => openAllComputers(page, phone, WEB_TEXTS[lang]['terminal.computerFilter']);
       async function checkClosed(filtered) {
         await settle(page);
         assert.deepEqual(await geometry(trigger), reference, mode);
@@ -258,7 +258,7 @@ for (const [tool, list] of [['terminal', '.terminal-portrait-computer'], ['files
       async function check(expected) {
         const complete = expected.length === initial.length;
         await settle(page);
-        assert.deepEqual(await names(), selectors.map((_, i) => !phone && i > 0 ? initial : expected), mode);
+        assert.deepEqual(await names(), selectors.map(() => expected), mode);
         assert.deepEqual(await page.eval(`[...document.querySelectorAll('${menu} .menu-choice')].map(row => {
           const button = row.querySelector('[role=menuitemcheckbox]');
           return [button.ariaChecked, !!button.querySelector('.menu-item-icon svg'), !!row.querySelector('.menu-hint > *')];
@@ -278,14 +278,16 @@ for (const [tool, list] of [['terminal', '.terminal-portrait-computer'], ['files
           })()`), [true, true, complete ? '' : String(expected.length)], mode);
           return;
         }
-        const [name, count, offset] = await page.eval(`(() => {
+        const [count, offset, inset] = await page.eval(`(() => {
           const button = document.querySelector('${trigger}');
           const y = el => { const r = el.getBoundingClientRect(); return r.y + r.height / 2; };
-          return [button.querySelector('.side-name').textContent, button.querySelector('.filter-count').textContent,
-            Math.max(...[...button.children].filter(el => !el.hidden).map(el => Math.abs(y(el) - y(button))))];
+          const row = button.closest('.filter-row');
+          return [row.querySelector('.filter-count').textContent, Math.abs(y(row) - y(button)),
+            row.getBoundingClientRect().right - button.getBoundingClientRect().right];
         })()`);
-        if (!complete) assert.deepEqual([name, count], [expected.join(', '), String(expected.length)]);
+        assert.equal(count, complete ? '' : expected.length === 1 ? expected[0] : expected.length + '/' + initial.length);
         assert.ok(offset <= .5, mode + ' centred');
+        assert.ok(Math.abs(inset) <= .5, mode + ' right aligned');
       }
       await check(initial);
       await press(choice(1));

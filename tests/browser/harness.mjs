@@ -472,7 +472,8 @@ export async function workspaceModes(t, visit, { languages = ['en'], home = fals
       await loadControllerWindows({ portrait: phone });
       await page.eval(`import('/js/core/i18n.js').then(m => m.setLanguage('${lang}'))`);
     } else if (session) await load({ lang, portrait: phone });
-    else await loadTerminalTool(lang, { portrait: phone });
+    // Each mode owns its saved tabs, split positions and computer filter.
+    else await loadTerminalTool(lang, { portrait: phone, example: [lang, phone, overlay, theme, owner].join('-') });
     if (overlay) await insets(page, { right: 138, height: 40 });
     await settle(page);
     const mode = [lang, phone ? 'portrait' : 'landscape', overlay ? 'caption' : 'page', theme].join('-');

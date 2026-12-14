@@ -1624,7 +1624,7 @@ test('a folded sidebar shows no stray menu', async (t) => {
   await controlsOf(page, false)('#group-toggle');
   await page.until(`document.querySelector('#group-sidebar').classList.contains('sidebar-compact')`, 'folded');
   assert.equal(await page.eval(`[...document.querySelectorAll('#group-sidebar .terminal-actions')].some((el) => el.getClientRects().length)`), false, 'no terminal ⋯ on the chips');
-  await openAllComputers(page, false, WEB_TEXTS.en['terminal.allComputers']);
+  await openAllComputers(page, false, WEB_TEXTS.en['terminal.computerFilter']);
 });
 
 // A page opened from the workspace (a computer's details from its menu, Settings) is a step of its own: its Back, and

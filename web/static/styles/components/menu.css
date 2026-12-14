@@ -47,21 +47,9 @@
 :where(:root:not([data-touch])) .menu-item.danger:enabled:hover { background: var(--danger-soft); }
 /* A checked choice in a menu (the language): its words, then the mark in the accent. */
 .menu-item[aria-checked="true"] { font-weight: 400; }
-.thin-scrollbar { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
-/* Every rounded surface that scrolls (a menu, a dialog) scrolls the same way: a thin bar whose track stands in from
-   the corners by their radius, so it never reaches past the rounding. Chromium and Safari draw it so; Firefox, which
-   has no track margin, draws its own thin bar. (A standard scrollbar-width or -color would switch these off.) */
 .menu { overflow: auto; overscroll-behavior: contain; --scroll-corner: var(--r-box); }
 .dialog { --scroll-corner: var(--r-card); }
 .connection-details { --scroll-corner: var(--r-box); }
-/* The page's bar colour is inherited; left set it would turn the shapes below off. */
-:is(.menu, .dialog, .connection-details) { scrollbar-color: auto; }
-:is(.menu, .dialog, .connection-details)::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
-:is(.menu, .dialog, .connection-details)::-webkit-scrollbar-track { margin-block: var(--scroll-corner); background: transparent; }
-:is(.menu, .dialog, .connection-details)::-webkit-scrollbar-thumb { border-radius: var(--r-inline-icon); background: var(--line-strong); }
-@supports (-moz-appearance: none) {
-  :is(.menu, .dialog, .connection-details) { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
-}
 .menu-scroll[popover] { color: var(--ink); }
 .menu-trigger { width: 100%; justify-content: space-between; text-align: start; --btn-pad: var(--s2); }
 .menu-trigger > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

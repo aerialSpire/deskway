@@ -35,10 +35,21 @@ test('resource navigation opens each overview, reuses tabs and restores mixed sp
   await split('.side-row[data-item] .side-press', 1360, 400);
   await capture(page, 'first-split');
   await page.until(visible('.split .files-row'), 'folder next to terminal');
+  const label = () => page.eval("document.querySelector('.tab[aria-selected=true] .tab-title').textContent");
+  const splitTitle = await label();
+  assert.match(splitTitle, /^Build · /);
+  await click(page, await centre(page, '.pane .xterm'));
+  assert.equal(await label(), splitTitle);
   await switchTo('desktop', '.screen-wall');
   await firstTab();
-  await split('.filter-row + .side-row .side-press', 1100, 850);
+  await split('.filter-row .resource-heading', 1100, 850);
   await page.until(visible('.split .screen-wall'), 'screen wall');
+  assert.equal(await label(), splitTitle + ' · 桌面');
+  const tab = '.tab[aria-selected=true]';
+  await page.eval(`document.querySelector('${tab}').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+  await page.until(visible('#dialog-root input'), 'rename tab');
+  await page.eval("const input = document.querySelector('#dialog-root input'); input.value = 'Deskway QA'; input.form.requestSubmit()");
+  await page.until("document.querySelector('.tab[aria-selected=true] .tab-title').textContent === 'Deskway QA'", 'named tab');
   const snapshot = () => page.eval("JSON.parse(localStorage.getItem('deskway.terminals.fixture')).workspace");
   const original = await snapshot();
   assert.equal(original.layout.tabs.length, 2);
@@ -48,6 +59,15 @@ test('resource navigation opens each overview, reuses tabs and restores mixed sp
   await page.until(visible('.split .screen-wall'), 'restored wall');
   await page.until(visible('.split .xterm'), 'restored terminal');
   assert.deepEqual((await snapshot()).layout, original.layout);
+  assert.equal(await label(), 'Deskway QA');
+  await click(page, await centre(page, tab), 'right');
+  assert.ok(await page.clickText('.menu:popover-open .menu-item', '恢复自动命名'));
+  assert.equal(await label(), splitTitle + ' · 桌面');
+  assert.deepEqual(await page.eval(`(() => {
+    const wall = document.querySelector('.screen-wall');
+    const part = name => getComputedStyle(wall, '::-webkit-scrollbar' + name);
+    return [part('').width, part('-button').display, part('-track').backgroundColor];
+  })()`), ['6px', 'none', 'rgba(0, 0, 0, 0)']);
   for (const theme of ['dark', 'light']) {
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
     await settle(page);
@@ -94,5 +114,42 @@ test('two folders share one host connection and an expired shell leaves a reusab
   await page.eval("document.querySelector('.resource-vacancy .menu-item').click()");
   await page.until(visible('.split .xterm'), 'replacement terminal');
   assert.equal(await page.eval("document.querySelectorAll('.split .pane').length"), 3);
+  assert.deepEqual(page.errors, []);
+});
+
+test('overview shares the computer filter across tools and can pin a subset', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1440, 900, false, 1);
+  await loadTerminalTool('zh-Hans', { portrait: false });
+  const press = async selector => {
+    await page.until(visible(selector), selector);
+    await click(page, await centre(page, selector));
+    await settle(page);
+  };
+  const filter = '#group-sidebar .computer-filter';
+  const title = '#group-sidebar .resource-heading';
+  const card = '.session-overview [data-computer=first] .group-sidebar-terminal';
+  await page.until(visible('.pane.focused .xterm'), 'terminal');
+  const channels = await page.eval('controllerShell.terminalChannels');
+  await press(title);
+  await page.until(visible(card), 'session cards');
+  assert.equal(await page.eval('controllerShell.terminalChannels'), channels);
+  await capture(page, 'sessions');
+  await press(filter);
+  await press('.menu:popover-open .menu-choice [role=menuitemcheckbox]');
+  await press(filter);
+  const count = area => page.eval("document.querySelectorAll('.pane.focused " + area + " [data-computer]').length");
+  assert.equal(await count('.session-overview'), 1);
+  for (const [tool, area] of [['desktop', '.screen-wall'], ['files', '.drives']]) {
+    await press('.tool-switch [data-tool=' + tool + ']');
+    assert.equal(await count(area), 1);
+  }
+  await press('.pane.focused .pane-label [aria-pressed=false]');
+  await press(filter);
+  await press('.menu:popover-open > [role=menuitemcheckbox]');
+  await press(filter);
+  assert.equal(await count('.drives'), 1);
+  await press(title);
+  assert.ok(await count('.drives') > 1);
   assert.deepEqual(page.errors, []);
 });

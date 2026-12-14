@@ -21,7 +21,7 @@ const stateLabel = (state) => t('terminal.groupStatus.' + state);
 // The terminals' list in portrait: the workspace's title area above it names it and holds its search and filter
 // (frames/workspace/page.js); the filter narrows the list by computer and state, in one menu of two groups.
 export function portraitHome({ source, computerFilter, folded, save, select, start, rowActions, rename, changed }) {
-  const scroll = h('div', { class: 'terminal-portrait-scroll thin-scrollbar' });
+  const scroll = h('div', { class: 'terminal-portrait-scroll' });
   const search = h('input', { type: 'search', class: 'input', 'aria-label': t('terminal.portrait.search'),
     'data-i18n-attr': 'aria-label=terminal.portrait.search,placeholder=terminal.portrait.search',
     placeholder: t('terminal.portrait.search'), hidden: true, oninput: () => refresh() });

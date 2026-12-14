@@ -66,10 +66,7 @@ export function shellWorkspace({ source, env }) {
   });
   const tabs = terminalTabs({
     signal, root, displayTitle: env.tabTitle, tabDescription: env.tabDescription, numberOf: env.tabNumber, selectBeforeClose: !env.releaseOnClose, layout: () => layout, focusedId: () => focused()?.id, describe, cards, canCloseTab, actionTitle, select, closeTab,
-    rename: env.renameTab && ((id, title) => env.renameTab(title, name => {
-      change({ type: 'rename-tab', id, name });
-      return true;
-    })),
+    rename: env.renameTab && renameTab,
     context: env.releaseOnClose ? tabContext : null,
     selectGroupTerminal, hidden: (tab) => zoom.hidden(tab), canDrag: () => !drag.current, hitRegions, dropTab,
   });
@@ -147,6 +144,16 @@ export function shellWorkspace({ source, env }) {
     }, true);
   }
 
+  function renameTab(id) {
+    const tab = layout.tabs.find(tab => tab.id === id);
+    if (!tab) return;
+    const label = tabs.tabLabel(leaves(tab.tree), tab.focus);
+    env.renameTab(label.textContent, name => {
+      change({ type: 'rename-tab', id, name });
+      return true;
+    });
+  }
+
   // Controller tabs release attachments. Bulk close must never terminate programs
   // on any computer in the workspace.
   function tabContext(id, item, heading) {
@@ -162,7 +169,9 @@ export function shellWorkspace({ source, env }) {
       const live = new Map(layout.tabs.map(t => [t.id, t.tree]));
       releasePanes(targets.filter(t => live.get(t.id) === t.tree).flatMap(t => leaves(t.tree)));
     };
-    return [add, ...(pane?.terminal ? paneView.tabItems(item, heading, pane) : []), menuSeparator(),
+    return [add, item(t('terminal.renameTab'), () => renameTab(id)),
+      tab.name && item(t('terminal.autoTabName'), () => change({ type: 'rename-tab', id })),
+      ...(pane?.terminal ? paneView.tabItems(item, heading, pane) : []), menuSeparator(),
       item(t('terminal.close_tab'), () => release([tab])),
       item(t('terminal.closeOthers'), () => release(others), { disabled: !others.length }),
       item(t('terminal.closeRight'), () => release(right), { disabled: !right.length })];
@@ -365,7 +374,7 @@ export function shellWorkspace({ source, env }) {
     for (const { tree } of layout.tabs) for (const id of leaves(tree)) {
       if (!panes.has(id) && (!env.paneTree || visible.has(id))) {
         const pane = views?.create(id, {
-          select: selectPane, close: closePane, drag: drag.startPane, zoom: togglePaneZoom,
+          cards, select: selectPane, close: closePane, drag: drag.startPane, zoom: togglePaneZoom,
           changed() { tabs.render(selected()); save(); },
         }) ?? paneView.create(id, undefined, paneEvents);
         panes.set(id, pane);
@@ -605,10 +614,11 @@ export function shellWorkspace({ source, env }) {
     else if (source.rows && prefs) render();
   }, { signal });
   return {
-    showTerminal(preferred) {
-      const ids = layout.tabs.flatMap(({ tree }) => leaves(tree));
-      const id = ids.includes(preferred) && status(preferred) ? preferred : ids.find(status);
-      if (id) selectGroupTerminal(status(id));
+    showTerminal(preferred, shows) {
+      const rows = layout.tabs.flatMap(({ tree }) => leaves(tree)).map(status).filter(row => row && shows(row.computer));
+      const row = rows.find(row => row.id === preferred) ?? rows[0];
+      if (row) selectGroupTerminal(row);
+      return !!row;
     },
     replaceTerminal: (pane, computer, row) => {
       if (!paneTab(layout, pane.id)) return;

@@ -16,7 +16,6 @@ import { computerFold, computerRow } from '../../ui/computer-row.js';
 import { computerModel } from '../../ui/computer-status.js';
 import { findTargets } from './find.js';
 import { carriesFiles, dropped } from '../../session/folder-upload.js';
-import { toolName } from './tools.js';
 import { computerFilterRow } from './list-filter.js';
 
 // One row of the sidebar: an icon, a name and a state beside the actions.
@@ -71,8 +70,7 @@ export function workspaceSidebar({ source, views, current, filter, scope, tool, 
     return { ...row, fold: computerFold(row.el, row.press) };
   });
   const itemRows = keyedViews(sideRow);
-  const all = computerFilterRow(filter);
-  const overview = sideRow('overview');
+  const all = computerFilterRow(filter, current, views);
   const gesture = resource => resource && ({
     drag: event => views.drag(event, resource), duplicate: () => views.open(resource, true),
   });
@@ -124,12 +122,7 @@ export function workspaceSidebar({ source, views, current, filter, scope, tool, 
       if (expanded && search.open) return [search.el];
       all.update();
       rows = computerRows(filter.shown().map(({ id }) => id));
-      const tool = current();
-      if (tool === 'terminal') return [all.el];
-      const resource = { type: 'tool', tool };
-      overview.update({ name: toolName(tool), icon: tool === 'desktop' ? ICONS.screen : ICONS.drive,
-        press: () => views.open(resource), ...gesture(resource) }, { expanded });
-      return [all.el, overview.el];
+      return [all.el];
     },
     // Keep each computer's tool rows and terminal sections in the same disclosure.
     heading(id, expanded, sections = []) {

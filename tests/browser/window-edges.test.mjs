@@ -65,7 +65,6 @@ test('floating windows resize invisibly and only dividers light up', { timeout: 
   workspaceModes(t, async ({ page, phone, mode, press }) => {
     const open = tool => page.eval(`import('/js/frames/workspace/page.js').then(m =>
       m.openWorkspace({ type: 'tool', tool: '${tool}' }))`);
-    // A fresh document can resume the Files tool from the previous portrait case.
     if (phone) await open('terminal');
     for (const kind of ['files', 'desktop']) {
       if (kind === 'files') {

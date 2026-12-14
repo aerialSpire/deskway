@@ -3,7 +3,7 @@
     ".app-bar": [
       0,
       0,
-      1270,
+      1265,
       48
     ],
     ".app-bar-brand": [
@@ -20,25 +20,25 @@
     ],
     ".app-bar-capsule": null,
     ".app-bar-language": [
-      1122,
+      1117,
       10,
       32,
       32
     ],
     ".app-bar-theme": [
-      1158,
+      1153,
       10,
       32,
       32
     ],
     ".app-bar-settings": [
-      1194,
+      1189,
       10,
       32,
       32
     ],
     ".app-bar-account": [
-      1230,
+      1225,
       10,
       32,
       32
@@ -46,7 +46,7 @@
     ".page .heading": [
       32,
       64,
-      1206,
+      1201,
       35
     ],
     ".page .heading h1": [

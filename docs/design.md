@@ -151,7 +151,7 @@ strip's document with a transfer flag.
 | Stepper | `.stepper` and `stepper.js` pair decrement and increment buttons with a numeric output and explicit limits. | Browser terminal, terminal | `components/stepper.css` |
 | Terminal search | `.terminal-search` styles the input and compact actions above a terminal pane. The search state lives in `js/ui/terminal/terminal-search.js`. | Browser terminal, terminal | `tools/terminal/search.css` |
 | Tab and pane | A tab has `aria-selected` and shares its display with the overflow menu. Pane headers use `.btn.on-dark.icon.inline` actions and an accent outline marks the focused pane. | Terminal | `tools/terminal/tabs.css`, `tools/terminal/panes.css` |
-| Scrollbar | Dialogs use the shared thin neutral scrollbar. `.thin-scrollbar` and `.menu-scroll` apply it to the host panel and menus. | Browser, panel, setup, terminal | `pages/page.css`, `components/menu.css` |
+| Scrollbar | Touch retains native overlays. Pointer-driven browser scroll areas use narrow rounded thumbs, transparent tracks and no arrow buttons. Menus and dialogs inset their tracks at the corners. Native host windows keep their own thin scrollbars. | Browser, panel, setup, terminal | `base.css`, `components/menu.css` |
 | Code and text tips | `.tip-text` keeps a label on one line with an ellipsis. `.text-tip` is the shared tip with a clipped line's full text. `.tip-surface` styles supplemental text. `.code` supplies a mono typeface. | All | `components/tip.css` |
 | Icons | `ICONS` in `ui/controls.js` holds every glyph, each drawn once (Settings is a gear; Rename, Details and Remove have their own; a terminal's state glyphs too); nothing else draws one. Terminal app artwork lives in `ui/terminal/shell/terminal-icons/`. | All | — |
 | Keyboard focus | `app-feel.js` marks the page (`html[data-keys]`) when Tab, an arrow, Home or End is pressed, and clears the mark on any pointer press. A field always shows where typing goes (accent border, soft ring). Under the mark, rows and menu items take the hover fill, and buttons, switches, options and cards a 3 px accent ring. In the browser, Tab moves between fields only (`focus.js`), as on a Mac. | All | `base.css`, `components/button.css` |
@@ -361,12 +361,16 @@ In a host pane the emulator stays transparent and focusable while replay is bein
 On failure the host pane offers Retry and Close.
 
 The **Terminal** button on the computers page shows its icon and label in landscape and its icon
-in portrait. The computers are chosen in the sidebar, never in the app bar: the whole **All computers** row opens the same checkbox menu as the portrait title.
+in portrait. In landscape the sidebar title opens the current tool's overview. Drag the title to split it
+beside another pane. The funnel at the far right opens the same checkbox menu as the portrait title.
 Choosing one computer starts a subset. Further presses add or remove computers without closing the menu.
-Choosing All or clearing the final choice restores the full list. The row shows the selected marks, names and
-count on the accent background. Hidden terminal panes keep their saved splits. The expanded
-sidebar shows a heading for each computer when **All computers** is selected.
-Pressing the computer row selects it. In Terminal, Files and AI the same press folds or unfolds its children
+Choosing All or clearing the final choice restores the full list. The title shows the chosen computer or the
+selected count and total. Terminal, Desktop and Files share this choice in landscape. An overview can pin
+its own set of computers. Filtering leaves individual terminals, screens and folders in place.
+The terminal overview lists sessions by computer and group without attaching to them.
+Tabs derive names from their panes in tree order. Double-click or use the tab menu to rename a tab.
+A custom name survives layout changes until automatic naming is restored from the menu.
+Pressing the computer row selects it. In Terminal and Files the same press folds or unfolds its children
 when present. Desktop opens the selected computer and keeps its display choices visible. In portrait the
 whole computer heading folds its section. The signal, action buttons and menu take their own presses.
 The new terminal button starts a terminal there. For a locked computer the new tab asks for the password first; for one
@@ -445,7 +449,7 @@ Sizes follow the pointer in use, never the kind of device or its screen. Where t
 and a lower keyboard bar.
 
 In portrait, each tool's list stands under the title area: the terminals (computer headings and their foldable groups
-above two-line terminal rows), the desktops, the drives, AI. A list is the landscape sidebar: its filter narrows it in
+above two-line terminal rows), the desktops and the drives. A list is the landscape sidebar: its filter narrows it in
 place (the checked computers, and for the terminals their state too) and opens nothing; pressing an item is pressing it in the
 sidebar. Coming to a tool from another shows its list, narrowed to the computer that tool showed. The terminal fills the
 page below its title bar, which stays. The title opens a two-column overview on the terminal's computer, with a page for

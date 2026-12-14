@@ -32,13 +32,14 @@ export function terminalTabs({ signal, root, displayTitle, tabDescription, numbe
 
   function tabLabel(ids, focus = ids[0]) {
     const name = rename && layout().tabs.find(tab => tab.focus === focus)?.name;
-    const title = name ? { name } : displayTitle?.(describe(focus));
+    // A split is named in tree order. Changing focus must not rename the tab.
+    const title = name ? { name } : ids.length === 1 ? displayTitle?.(describe(focus)) : null;
     if (title) return h('span', { class: 'tab-title' }, h('span', {}, title.name),
       ...(title.folder ? [' ', h('small', {}, title.folder)] : []));
     const content = h('span', { class: 'tab-title' });
     ids.forEach((id, index) => {
       const row = describe(id);
-      content.append(index ? ' · ' : '', h('span', { class: busy(row) ? 'warn' : '' }, numberOf(row)));
+      content.append(index ? ' · ' : '', h('span', { class: busy(row) ? 'warn' : '' }, displayTitle?.(row)?.name ?? numberOf(row)));
     });
     return content;
   }
@@ -97,7 +98,7 @@ export function terminalTabs({ signal, root, displayTitle, tabDescription, numbe
     const el = h('div', { class: 'tab', role: 'tab', 'data-tab-id': id, 'data-own-tip': true }, display.el, close);
     el.onclick = (event) => { if (!event.target.closest('button, .menu')) select(id); };
     if (rename) el.ondblclick = event => {
-      if (!event.target.closest('button')) rename(id, el.querySelector('.tab-title').textContent);
+      if (!event.target.closest('button')) rename(id);
     };
     if (context) {
       el.addEventListener('keydown', event => {

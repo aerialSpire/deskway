@@ -158,10 +158,11 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const folded = foldedIds(saved?.folded);
   let expanded = saved?.expanded ?? saved?.unfolded?.[place.tool];
   let landscape = layoutState?.layout;
+  let selectedComputers = saved?.selectedComputers;
   let portraitLayout;
   let portraitMode = appLayout.get() === 'portrait';
   const sidebarOpen = () => !$('group-sidebar').classList.contains('sidebar-compact');
-  const save = () => store.set(key, JSON.stringify({ workspace: layoutState, place, expanded, folded }));
+  const save = () => store.set(key, JSON.stringify({ workspace: layoutState, place, expanded, folded, selectedComputers }));
   if (Array.isArray(layoutState?.layout?.tabs)) {
     const ids = [];
     function retain(tree) {
@@ -177,15 +178,20 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const isPortrait = () => toolLayout() === 'portrait';
   // A filter edits the list. Leave a single computer's view without opening another.
   function showList() {
+    if (!isPortrait()) {
+      selectedComputers = filter.selection;
+      save();
+    }
     if (selection() !== null) go({ type: 'all' });
     else refresh();
   }
   const filter = listFilter({ computers: () => source.computers, changed: showList });
+  if (!portraitMode) filter.restore(selectedComputers);
   function transition(event, options = {}) {
     const result = workspaceTransition({ place, entry, portrait: isPortrait(), shows: filter.shows, ...options }, event);
     if (!result.leave) {
       ({ place, entry } = result);
-      if (result.filter !== undefined) filter.reset(result.filter);
+      if (result.filter !== undefined && (isPortrait() || event?.fromDesktop)) filter.reset(result.filter);
     }
     return result;
   }
@@ -345,7 +351,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     if (getComputer(id).status.state === 'failed') source.link(id).retry();
   }
   const views = workspaceViews({ saved: layoutState?.views, source, files, go, workspace: () => workspace,
-    visible: () => !isPortrait() && !root.hidden, problem: id => problem(id), dropFiles: toDownloads });
+    filter, visible: () => !isPortrait() && !root.hidden, problem: id => problem(id), dropFiles: toDownloads });
   const side = workspaceSidebar({ source, views, current: () => place.tool, filter, scope: selection, tool: () => tools[place.tool]?.slot ?? terminalSlot, pressComputer,
     selectTerminal: (row) => openTerminal(row),
     openFolder: (computer, at) => go({ type: 'open', tool: 'files', computer, at }), recentFolders: () => recentFolders(source.computers),
@@ -378,8 +384,8 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     shortcutWorks: (binding) => standalone() || !reserved.test(binding ?? ''),
     acceptShortcut: (target) => input.shortcutTarget(target)
       || !target.closest?.('input, textarea:not(.xterm-helper-textarea), [contenteditable="true"]'),
-    renameTab: (title, save) => nameDialog(t('common.rename'), t('common.name'), title, save, { maxLength: 64 }),
-    tabTools: item => ['desktop', 'files'].map(tool => item(toolName(tool), () => views.open({ type: 'tool', tool }, true), { leading: toolIcon(tool) })),
+    renameTab: (title, save) => nameDialog(t('terminal.renameTab'), t('common.name'), title, save, { maxLength: 64 }),
+    tabTools: item => TOOLS.map(tool => item(toolName(tool), () => views.open({ type: 'tool', tool }, true), { leading: toolIcon(tool) })),
     releaseOnClose: true, adoptTerminals: false, chooseComputer, beforeSelectTerminal: portrait.opening,
     findTerminal: () => isPortrait() ? portrait.findTerminal() : searchSidebar(),
     openSettings: () => void openSettings(),
@@ -534,7 +540,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     const tool = move.tool ?? place.tool;
     if (tool !== 'terminal') views.open({ ...move, tool });
     else if (move.type === 'tool') {
-      workspace.showTerminal(lastTerminal);
+      if (!workspace.showTerminal(lastTerminal, filter.shows)) views.open(move);
     }
   }
 
@@ -643,6 +649,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       workspace.checkpoint();
       tools[place.tool]?.hide();
       portraitMode = isPortrait();
+      filter.restore(portraitMode ? null : selectedComputers);
       if (portraitMode && focus && place.tool === 'terminal') {
         portrait.opening();
         portraitLayout = firstLayout([{ id: focus.id }]);

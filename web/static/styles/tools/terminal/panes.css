@@ -211,7 +211,7 @@ html:has(.shell-view) { color-scheme: light; }
   position: fixed; inset: auto; z-index: 2; margin: 0; padding: var(--s1);
   width: min(308px, var(--tip-viewport-width, 100vw));
   max-height: min(420px, var(--tip-viewport-height, 100vh)); overflow: auto;
-  overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent;
+  overscroll-behavior: contain; --scroll-corner: var(--r-card);
   border: 1px solid var(--line-strong); border-radius: var(--r-card);
   background: var(--shell-preview-surface); color: var(--ink); box-shadow: var(--shadow-float);
 }

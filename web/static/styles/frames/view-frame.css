@@ -65,3 +65,7 @@
 .resource-body > .view-set { padding-inline: var(--s3); }
 .resource-vacancy { text-align: center; padding: var(--s4); }
 .resource-vacancy > .dropdown { display: inline-flex; margin-inline-start: var(--s2); }
+.session-overview > section + section, .session-overview .computer-members > section + section { margin-block-start: var(--list-group); }
+.session-overview h4 { margin: 0 0 var(--s1); color: var(--quiet); font-size: var(--fs-small); font-weight: var(--w-text); }
+.session-grid { display: grid; gap: var(--s2); grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+.resource-pane .pane-label > button[aria-pressed="true"] { color: var(--accent); }

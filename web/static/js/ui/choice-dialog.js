@@ -7,7 +7,7 @@ import { closeDropdown } from './menu.js';
 export function choiceDialog(root, { id, cancelLabel, signal }) {
   const title = h('h2', { id: id + '-title' });
   const detail = h('p', { id: id + '-detail' });
-  const list = h('div', { class: 'list plain thin-scrollbar' });
+  const list = h('div', { class: 'list plain' });
   const cancel = h('button', { type: 'button', class: 'btn compact', 'data-keyboard-focus': true,
     onclick: () => surface.close() }, cancelLabel);
   const surface = h('dialog', { id, class: 'dialog choice-dialog', 'aria-labelledby': title.id },
