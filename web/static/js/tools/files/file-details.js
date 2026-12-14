@@ -72,7 +72,7 @@ export function fileDetails(view) {
       add('files.copyPath', () => view.commands.copyPath(view.dir, null));
       if (view.terminals) add('files.terminalHere', () => view.withPath(view.dir, null, view.terminals.openIn));
     }
-    if (row?.preview && view.workspace) add('files.preview', () => view.preview.show(row));
+    if (row?.preview && view.workspace) add('files.preview', () => view.openFile(row, { action: 'preview' }));
     if (row && view.editable(row)) add('files.edit', () => view.editor.open(row));
     if (row?.ref) add('files.copyPath', () => view.commands.copyPath(row.ref.dir, entry.name));
     if (row && entry.kind === 'folder' && view.terminals) add('files.terminalHere', () => view.withPath(row.ref.dir, entry.name, view.terminals.openIn));

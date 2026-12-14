@@ -1105,6 +1105,68 @@ for (const [phone, text] of [[false, url], [true, url], [true, "'/projects/notes
   });
 }
 
+for (const [phone, osc] of [[false, false], [false, true], [true, false]]) {
+  test('terminal file opens locally without listing or downloading ' + (osc ? 'OSC 8' : phone ? 'touch' : 'mouse'), async t => {
+    const path = 'C:/Projects/sample image.png';
+    const text = osc ? '\x1b]8;;file:///C:/Projects/sample%20image.png\x07Picture\x1b]8;;\x07' : '(' + path + ')';
+    const { page, menu, choices } = await terminalOutput(t, phone, text);
+    await markHere(page, 'first');
+    if (osc) {
+      await hover(page, await page.eval(`(() => {
+        const r = document.querySelector('.pane.focused .xterm-screen').getBoundingClientRect();
+        return [r.left + 30, r.top + 9];
+      })()`));
+      await page.until(present('.pane.focused .xterm-cursor-pointer'), 'OSC 8 hover');
+    }
+    const point = await choices();
+    assert.ok(await page.eval(`document.querySelector('${menu}').innerText.includes('Open')`));
+    await keyboardOf(page).key('Escape');
+    await settle(page);
+    if (!phone) {
+      await hover(page, point);
+      await page.until(present('.pane.focused .xterm-cursor-pointer'), 'file link', 3000);
+    }
+    await page.eval('controllerShell.events.length = 0');
+    await (phone ? tap : click)(page, point);
+    await page.until("controllerShell.events.some(([, m]) => m.t === 'open_default')", 'opened by operating system', 3000);
+    assert.deepEqual(await page.eval("controllerShell.events.map(([, m]) => m.t).filter(t => ['open_default','list','content_open','desk-open'].includes(t))"), ['open_default']);
+    assert.equal(await page.eval("document.querySelector('.workspace-layer').hidden"), true);
+    assert.deepEqual(page.errors, []);
+  });
+}
+
+test('portrait file link previews in place, shows received bytes and cancels on close', async t => {
+  const { page, choices } = await terminalOutput(t, true, '(C:/Projects/sample image.png)');
+  const point = await choices();
+  await keyboardOf(page).key('Escape');
+  await page.eval(`(async () => {
+    const { FileManager } = await import('/js/session/file-manager.js');
+    const { FilesView } = await import('/js/tools/files/files-view.js');
+    const request = FileManager.prototype.request;
+    FileManager.prototype.request = function(type, fields, ...rest) {
+      if (type === 'content_open' && fields.purpose === 'preview') return Promise.resolve({ handle: 'test', size: 13, preview: 'image' });
+      if (type === 'content_close') return Promise.resolve({});
+      return request.call(this, type, fields, ...rest);
+    };
+    FilesView.prototype.openContent = async () => ({
+      bytes: (handle, size, { progress, signal }) => new Promise(resolve => {
+        progress(6, size);
+        signal.addEventListener('abort', () => { window.cancelled = true; resolve([]); });
+      }),
+    });
+  })()`);
+  await settle(page);
+  await tap(page, point);
+  await page.until("document.querySelector('.preview-body')?.textContent.includes('46%')", 'real progress');
+  assert.ok(await page.eval(`(() => {
+    const pane = document.querySelector('.preview-pane');
+    return pane.offsetWidth === pane.parentElement.clientWidth && pane.offsetHeight === pane.parentElement.clientHeight;
+  })()`));
+  await controlsOf(page, true)('.preview-top > button:last-child');
+  await page.until('window.cancelled', 'preview cancelled');
+  assert.equal(await page.eval("controllerShell.events.some(([,m]) => ['open_default','desk-open'].includes(m.t))"), false);
+});
+
 test('pressing a terminal URL here and elsewhere', { timeout: 240000 }, t => workspaceModes(t, async ({ page, phone, mode, lang }) => {
   const { menu, choices } = await outputChoices(page, phone, url);
   const words = WEB_TEXTS[lang];
@@ -1232,7 +1294,7 @@ test('a file a program sends can be shown in Files, in the layer over the termin
   assert.deepEqual(page.errors, []);
 });
 
-test('a finished upload card offers Show in Files where it can be shown', { timeout: 30000 }, async (t) => {
+test('finished transfers open or reveal their source on the connected computer', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await loadTerminalTool();
   const cards = await page.eval(`(async () => {
@@ -1240,12 +1302,13 @@ test('a finished upload card offers Show in Files where it can be shown', { time
     const shown = [];
     const job = { phase: 'ended', size: 5, request: { direction: 'upload', name: 'notes.txt', path: ['cHJvamVjdHM'] } };
     const card = (reveal) => new TransferList(null, { dismiss() {} }, reveal).card(job);
-    const offered = card((path, name) => shown.push([path, name]));
-    offered.actions[0].run();
+    const offered = card(({ path, name }, activate) => shown.push([path, name, activate]));
+    for (const action of offered.actions) action.run();
     return { offered: offered.actions.map(({ text }) => text), without: card().actions.length, shown,
       download: card(() => {}).actions.length && new TransferList(null, { dismiss() {} }, () => {}).card({ ...job, request: { ...job.request, direction: 'download' } }).actions.length };
   })()`);
-  assert.deepEqual(cards, { offered: ['Show in Files'], without: 0, shown: [[['cHJvamVjdHM'], 'notes.txt']], download: 0 });
+  assert.deepEqual(cards, { offered: ['Open', 'Show in Files'], without: 0,
+    shown: [true, false].map(open => [['cHJvamVjdHM'], 'notes.txt', open]), download: 2 });
 });
 
 test('files dropped on a desktop go to the computer\'s Downloads through the Files upload', { timeout: 60000 }, async (t) => {
@@ -1279,12 +1342,11 @@ test('paths the computer finds in a terminal become links to their preview or fo
     const asked = [], opened = [];
     installPathLinks(term, {
       resolve: async (text) => { asked.push(text); return text.includes('missing') ? null : { kind: 'file', row: { preview: 'text' } }; },
-      open: (text, item) => opened.push([text, item.kind]),
+      makeLink: (text, range, { resolved }) => ({ text, range, activate: () => opened.push([text, resolved.kind]) }),
     });
     const provide = () => new Promise((resolve) => term.provider.provideLinks(1, resolve));
     const links = await provide();
-    links[0].activate({ button: 0 });
-    links[0].activate({ button: 2 });
+    links[0].activate();
     await provide();
     return { links: links.map(({ text, range }) => [text, range.start.x, range.end.x]), asked, opened };
   })()`);

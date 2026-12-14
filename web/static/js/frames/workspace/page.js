@@ -201,7 +201,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const files = terminalFiles({ source, root, signal, layer, go: (next) => go(next), computer: getComputer, showDesktop: (id) => desktopInLayer(id),
     terminals: { openIn: (id, dir) => openTerminalIn(id, dir) },
     changed: () => { portrait.refresh(); tools[place.tool]?.refresh(); } });
-  const links = terminalLinks({ root, source, showDesktop: (computer) => desktopInLayer(computer), note: (text) => toast(text) });
+  const links = terminalLinks({ root, source, files, showDesktop: (computer) => desktopInLayer(computer), note: (text) => toast(text) });
   // The terminal a press in a pane was in.
   const paneRow = (event) => source.rows.find(({ id }) => id === event?.target?.closest?.('.pane')?.dataset.paneId);
   const input = terminalInput({ root, source, files, links, orientation: toolLayout, workspace: () => workspace, signal });

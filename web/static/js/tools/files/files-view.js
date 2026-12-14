@@ -699,6 +699,10 @@ export class FilesView {
       this.commit(result.dir, { ...options, roots: result.roots });
       this.appendPage(result, target, reveal);
       this.restoreSelection(previous);
+      if (options.activate && !this.el.hidden) {
+        if (target?.ref && target.entry.kind === 'file') void this.openFile(target);
+        else this.showNotice(t('files.error.not_found'));
+      }
     } catch (error) {
       if (!current()) return;
       if (restore && path?.length && ['not_found', 'invalid_path', 'not_regular'].includes(error.why)) return this.loadFolder([]);
@@ -752,7 +756,6 @@ export class FilesView {
     const name = displayName(entry.name);
     const actions = this.roots && !search ? ['open'] : entryActions(entry);
     const path = dir?.path || this.path;
-    const preview = managed?.preview && this.workspace;
     if (managed) managed.ref = entryReference(dir, managed);
     const open = () => this.open([...path, entry.name]);
     const button = toolButton({ icon: ICONS.more, class: 'entry-menu' });
@@ -760,8 +763,8 @@ export class FilesView {
       this.entryMenu = menu;
       return this.commands.items(item, separator, managed, entry, open);
     }, { keyboard: true, compact: true });
-    const activate = preview ? () => this.preview.show(managed) : actions.includes('open') ? open
-      : this.openable(managed) ? () => this.openDefault(managed.ref) : null;
+    const activate = actions.includes('open') ? open
+      : managed?.ref && entry.kind === 'file' ? () => this.openFile(managed) : null;
     const select = () => {
       if (!checkbox || checkbox.disabled || checkbox.checked && this.entries.selected.size === 1) return;
       this.entries.replace([checkbox.entryId], checkbox.entryId);
@@ -886,8 +889,24 @@ export class FilesView {
       { imageSize: shareImage ? entry.size : undefined, signal });
   }
 
-  previewResolved({ dir, row }) {
-    row.ref = entryReference(dir, row);
+  // All entry points use the host's stamped reference and its open_default decision.
+  // A terminal needs a Files surface only for the preview, never for a local launch.
+  async openFile(row, { action = 'open', present } = {}) {
+    if (this.openable(row) && (action === 'native' || (action === 'open' && this.device.here))) {
+      const manager = this.manager;
+      try {
+        await manager.request('open_default', { entry: row.ref });
+        if (action === 'native' && this.manager === manager && !this.device.here) this.showDesktop?.();
+        return;
+      } catch (error) {
+        if (this.manager !== manager) return;
+        if (action === 'native' || !row.preview) {
+          if (present) throw error;
+          return this.showNotice(fileErrorText(error));
+        }
+      }
+    }
+    if (present && !await present()) return;
     return this.preview.show(row);
   }
 
@@ -903,14 +922,6 @@ export class FilesView {
       if (!absolute || value === undefined) throw shownError('files.pathUnavailable');
       const separator = this.device.os === 'windows' ? '\\' : '/';
       use(typedLocation(value ? absolute.replace(/[\\/]+$/, '') + separator + value : absolute));
-    } catch (error) { this.showNotice(fileErrorText(error)); }
-  }
-
-  // Opened on the computer by its own program, then shown on its desktop.
-  async openDefault(ref) {
-    try {
-      await this.manager.request('open_default', { entry: ref });
-      this.showDesktop?.();
     } catch (error) { this.showNotice(fileErrorText(error)); }
   }
 

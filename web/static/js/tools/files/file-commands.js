@@ -52,9 +52,9 @@ export class FileCommands {
     const archive = entry.kind === 'file' && /[.]zip$/i.test(decodeName(entry.name).value || '');
     return [
       single && actions.includes('open') && item(t('files.open'), open),
-      single && row?.preview && v.workspace && item(t('files.preview'), () => v.preview.show(row)),
+      single && row?.preview && v.workspace && item(t('files.preview'), () => v.openFile(row, { action: 'preview' })),
       single && ref && v.editable(row) && item(t('files.edit'), () => v.editor.open(row)),
-      single && v.openable(row) && item(t('files.openDefault'), () => v.openDefault(ref)),
+      single && v.openable(row) && item(t('files.openDefault'), () => v.openFile(row, { action: 'native' })),
       single && ref && entry.kind === 'folder' && v.terminals && item(t('files.terminalHere'), () => v.withPath(ref.dir, entry.name, v.terminals.openIn)),
       separator(),
       ref && this.downloadable(rows) && item(t('files.download'), () => v.actions.download(rows)),

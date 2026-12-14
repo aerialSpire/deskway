@@ -245,7 +245,7 @@ window.fixture = {
       return { dir: location, row: text === '.' ? undefined : row };
     } };
     data.files.download = (entry, path, stamp, { shareImage } = {}) => events.push(['download', entry.name, path, stamp, shareImage]);
-    data.files.previewResolved = ({ row }) => events.push(['preview', row.entry.name]);
+    data.files.openFile = row => events.push(['preview', row.entry.name]);
     data.files.open = async (path, { reveal }) => events.push(['open', path, reveal?.entry]);
   },
   selectOutput(text) {

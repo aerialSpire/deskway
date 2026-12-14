@@ -371,3 +371,42 @@ test('paste is scoped to a directory and consumes only the cut that actually com
   await retry;
   assert.equal(commands.canPaste, false);
 });
+
+test('only approved local files auto-launch, previews and explicit remote launches stay distinct', async () => {
+  const { view } = filesView();
+  const events = [];
+  const row = { ref: { stamp: 'version' }, open_default: true, preview: 'image' };
+  view.manager = { request: async (message, { entry }) => { assert.equal(entry, row.ref); events.push(message); } };
+  view.showDesktop = () => events.push('desktop');
+  view.preview.show = () => events.push('preview');
+  const present = () => { events.push('surface'); return true; };
+  view.device.here = true;
+  await view.openFile(row, { present });
+  assert.deepEqual(events.splice(0), ['open_default']);
+  await view.openFile(row, { action: 'preview' });
+  await view.openFile({ ...row, open_default: false });
+  assert.deepEqual(events.splice(0), ['preview', 'preview']);
+  view.device.here = false;
+  await view.openFile(row, { present });
+  await view.openFile(row, { action: 'native' });
+  assert.deepEqual(events.splice(0), ['surface', 'preview', 'open_default', 'desktop']);
+  view.device.here = true;
+  view.manager.request = async () => { throw Error('no viewer'); };
+  await view.openFile(row, { present });
+  assert.deepEqual(events, ['surface', 'preview']);
+});
+
+test('a preview reports the bytes read and aborts the pending range on close', async () => {
+  const { FileContent } = await import('../../web/static/js/session/file-content.js');
+  const abort = new AbortController(), events = [];
+  const stream = new ReadableStream({
+    start(controller) { controller.enqueue(new Uint8Array(3)); },
+    cancel() { events.push('cancel'); },
+  });
+  const source = { range: () => stream.getReader() };
+  await assert.rejects(FileContent.prototype.bytes.call(source, 'file', 6, {
+    signal: abort.signal, progress(done, total) { events.push([done, total]); abort.abort(); },
+  }), { name: 'AbortError' });
+  assert.deepEqual(events, [[3, 6], 'cancel']);
+  assert.equal(stream.locked, false);
+});

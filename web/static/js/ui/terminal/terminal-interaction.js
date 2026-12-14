@@ -2,7 +2,7 @@ import { copyToClipboard } from '../clipboard.js';
 import { h } from '../../core/dom.js';
 import { dropdown } from '../menu.js';
 import { t } from '../../core/i18n.js';
-import { terminalPath, terminalPathActions } from './terminal-path.js';
+import { fileTarget, pathTokens, terminalPath, terminalPathActions } from './terminal-path.js';
 
 const THRESHOLD = 6;
 const HOLD_MS = 500;
@@ -40,8 +40,7 @@ export function logicalLine(term, y) {
   return { text, positions };
 }
 
-function links(term, y) {
-  const { text, positions } = logicalLine(term, y);
+function links(term, y, { text, positions } = logicalLine(term, y)) {
   const found = [];
   for (const match of text.matchAll(/https?:\/\/[^\s<>"'`]+/gi)) {
     const value = match[0].replace(/[.,;!?)]*$/, '');
@@ -66,33 +65,50 @@ function terminalHit(term, x, y) {
   const col = 1 + Math.floor(position * term.cols);
   const line = 1 + row + term.buffer.active.viewportY;
   const cell = line * term.cols + col;
-  const link = links(term, line).find(({ range: { start, end } }) =>
+  const logical = logicalLine(term, line);
+  const link = links(term, line, logical).find(({ range: { start, end } }) =>
     start.y * term.cols + start.x <= cell && cell <= end.y * term.cols + end.x);
-  return { line, cell, link };
+  if (link) return { link };
+  const { text, positions } = logical;
+  for (const { index, length, path, word } of pathTokens(text)) {
+    const start = positions[index], end = positions[index + length - 1];
+    if (start.y * term.cols + start.x <= cell && cell <= end.y * term.cols + end.x) return { path, word };
+  }
+  return {};
 }
 
 export function installTerminalLinks(term, activate) {
   const previous = term.options.linkHandler;
-  let hovered = null;
-  const hoverHandlers = {
-    hover: (_event, value) => { hovered = terminalUrl(value); },
-    leave: () => { hovered = null; },
+  const target = value => {
+    const path = fileTarget(value);
+    return path ? { path } : terminalUrl(value);
   };
+  let hovered = null;
+  const leave = () => { hovered = null; };
+  const makeLink = (text, range, link) => ({
+    text, range, activate: event => activate(event, link), hover: () => { hovered = link; }, leave,
+  });
   const handler = {
-    ...hoverHandlers,
+    // xterm otherwise discards OSC 8 file links before our allowlist sees them.
+    allowNonHttpProtocols: true,
+    hover: (_event, value) => { hovered = target(value); }, leave,
     activate: (event, value) => {
-      const link = terminalUrl(value);
+      const link = target(value);
       if (link) activate(event, link);
     },
   };
   term.options.linkHandler = handler;
-  const provider = term.registerLinkProvider({ provideLinks: (line, done) => done(links(term, line).map(link => ({
-    text: link.text, range: link.range, activate: event => activate(event, link), ...hoverHandlers,
-  }))) });
+  const provider = term.registerLinkProvider({ provideLinks: (line, done) =>
+    done(links(term, line).map(link => makeLink(link.text, link.range, link))) });
   return {
+    makeLink,
     get hasHoveredLink() { return !!hovered; },
     // The link under the pointer, for a menu of what to do with it.
-    linkAt(event) { return hovered ?? terminalHit(term, event.clientX, event.clientY)?.link; },
+    linkAt(event) {
+      if (hovered) return hovered;
+      const hit = terminalHit(term, event.clientX, event.clientY);
+      return hit?.link ?? (hit?.path && !term.hasSelection() ? hit : null);
+    },
     dispose() {
       provider.dispose();
       if (term.options.linkHandler === handler) term.options.linkHandler = previous;
@@ -227,9 +243,12 @@ export class TerminalInteraction {
     this.cancelHold();
     const drag = this.drag;
     this.drag = null;
-    if (tapped && this.tapToType) {
+    if (tapped) {
       const hit = terminalHit(this.term, event.clientX, event.clientY);
-      if (hit && !hit.link) this.tapToType();
+      if (hit?.path && this.canUsePaths()) {
+        this.noLinkUntil = Date.now() + 350;
+        this.usePath('open', hit.path);
+      } else if (hit && !hit.link) this.tapToType?.();
     }
     if (this.pinch || drag?.active) this.noLinkUntil = Date.now() + 350;
     if (this.points.size < 2) this.pinch = null;
@@ -274,18 +293,11 @@ export class TerminalInteraction {
     const { x, y } = this.points.get(event.pointerId);
     const hit = terminalHit(this.term, x, y);
     if (!hit) return;
-    const { line, cell, link } = hit;
+    const { path, link } = hit;
     this.drag = null;
     this.held = event.pointerId;
     if (link) { this.link(event, link); return; }
-    if (this.canUsePaths()) {
-      const { text, positions } = logicalLine(this.term, line);
-      const under = [...text.matchAll(/\S+/g)].find(({ 0: word, index }) => {
-        const start = positions[index], end = positions[index + word.length - 1];
-        return start.y * this.term.cols + start.x <= cell && cell <= end.y * this.term.cols + end.x;
-      });
-      if (under && this.openPathMenu(event, under[0])) return;
-    }
+    if (path && this.openPathMenu(event, hit.word, path)) return;
     this.openSelection();
   }
 
@@ -294,6 +306,10 @@ export class TerminalInteraction {
     if (Date.now() < (this.noLinkUntil ?? 0) || this.drag?.active || this.pinch) return;
     event.preventDefault();
     this.menu?.close();
+    if (link.path) {
+      if (this.canUsePaths()) this.usePath('open', link.path);
+      return;
+    }
     const choices = this.linkChoices?.(link) ?? [];
     if (event.type !== 'pointerdown' && choices.length) {
       choices[0].run();
@@ -302,9 +318,8 @@ export class TerminalInteraction {
     this.showMenu(event, link.url.href, choices);
   }
 
-  openPathMenu(event, selection) {
+  openPathMenu(event, selection, path = terminalPath(selection)) {
     if (!this.canUsePaths()) return false;
-    const path = terminalPath(selection);
     if (!path) return false;
     event.preventDefault();
     const actions = terminalPathActions.map(([action, key]) => ({ label: t(key), run: () => this.usePath(action, path) }));

@@ -1,11 +1,48 @@
 import { fileErrorText } from '../../models/file-error.js';
 import { h } from '../../core/dom.js';
 import { fmtSize, t } from '../../core/i18n.js';
+import { entryReference } from './selection.js';
 import { displayName } from '../../models/file-listing.js';
 import { virtualFile } from '../../session/virtual-file.js';
-import { waitingCard } from '../../ui/waiting.js';
+import { ICONS } from '../../ui/controls.js';
+import { dropdown } from '../../ui/menu.js';
+import { toolButton } from '../../ui/tool-button.js';
+import { percent } from '../../ui/progress.js';
+import { failedCard, waitingCard } from '../../ui/waiting.js';
 
 const button = (key, run) => h('button', { class: 'btn compact', type: 'button', onclick: run }, t(key));
+
+// Keep panning local to the image so a gesture cannot resize the terminal underneath.
+function imageGestures(canvas) {
+  const points = new Map();
+  let scale = 1, x = 0, y = 0;
+  const pair = () => {
+    const [a, b = a] = points.values();
+    return { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2,
+      span: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) };
+  };
+  canvas.onpointerdown = event => {
+    if (points.size >= 2) return;
+    canvas.setPointerCapture(event.pointerId);
+    points.set(event.pointerId, event);
+  };
+  canvas.onlostpointercapture = event => points.delete(event.pointerId);
+  canvas.onpointermove = event => {
+    if (!points.has(event.pointerId)) return;
+    const from = pair();
+    points.set(event.pointerId, event);
+    const to = pair(), box = canvas.getBoundingClientRect();
+    const next = from.span ? Math.min(8, Math.max(1, scale * to.span / from.span)) : scale;
+    const move = (value, start, end, center, length) => {
+      const limit = length / scale * (next - 1) / 2;
+      return Math.max(-limit, Math.min(limit, value + end - start + (center - start) * (next / scale - 1)));
+    };
+    x = move(x, from.x, to.x, box.left + box.width / 2, box.width);
+    y = move(y, from.y, to.y, box.top + box.height / 2, box.height);
+    scale = next;
+    canvas.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+  };
+}
 
 export class FilePreview {
   constructor(view) {
@@ -77,29 +114,37 @@ export class FilePreview {
     this.close(false);
     const view = this.view;
     const manager = view.manager;
-    const info = { revoke: [] };
+    const info = { revoke: [], abort: new AbortController() };
     this.current = info;
     const ref = row.ref;
     const name = displayName(row.entry.name);
-    const body = h('div', { class: 'preview-body' }, waitingCard());
-    const download = button('files.download', () => view.download(row.entry, ref.dir.path, ref.stamp));
-    const open = button('files.openDefault', () => view.openDefault(ref));
-    open.hidden = !view.openable(row);
+    const waiting = waitingCard();
+    const body = h('div', { class: 'preview-body' }, waiting);
+    const menu = dropdown(Symbol(), toolButton({ icon: ICONS.more, label: 'files.actions' }), item => [
+      item(t('files.download'), () => view.download(row.entry, ref.dir.path, ref.stamp)),
+      view.openable(row) && item(t('files.openDefault'), () => view.openFile(row, { action: 'native' })),
+      item(t('files.copyPath'), () => view.commands.copyPath(ref.dir, ref.entry)),
+    ], { keyboard: true, compact: true });
+    info.revoke.push(menu.close);
     const step = async (direction) => {
       try {
         const next = await manager.request('neighbor', { entry: ref, sort: view.sort, hidden: view.hidden, direction }, 'neighbor_result');
         if (this.current !== info || !next.row) return;
-        next.row.ref = { dir: ref.dir, entry: next.row.entry.name, stamp: next.row.stamp };
+        next.row.ref = entryReference(ref.dir, next.row);
         await this.show(next.row, `${next.index} / ${next.total}`);
       } catch (error) { if (this.current === info) body.textContent = fileErrorText(error); }
     };
     this.el.replaceChildren(
       h('header', { class: 'preview-top' }, h('bdi', { class: 'name' }, name), fmtSize(row.entry.size),
-        download, open, button('common.close', () => this.close())),
+        menu.el, button('common.close', () => this.close())),
       body,
       h('nav', { class: 'preview-nav' }, button('files.previous', () => step('previous')), position, button('files.next', () => step('next'))),
     );
     this.el.hidden = false;
+    if (!row.preview) {
+      body.replaceChildren(failedCard(t('files.previewUnavailable')));
+      return;
+    }
     try {
       const content = await view.openContent();
       if (this.current !== info) return;
@@ -136,7 +181,13 @@ export class FilePreview {
         }));
         return;
       }
-      const data = await content.bytes(file.handle, file.size);
+      const label = waiting.querySelector('p');
+      const data = await content.bytes(file.handle, file.size, {
+        signal: info.abort.signal,
+        progress(done, total) {
+          label.textContent = `${fmtSize(done)} / ${fmtSize(total)} · ${percent(done, total)}%`;
+        },
+      });
       if (this.current !== info) return;
       if (file.preview === 'text') {
         const text = new TextDecoder('utf-8', { fatal: true }).decode(data);
@@ -149,15 +200,20 @@ export class FilePreview {
           const canvas = h('canvas', { class: 'preview-img', role: 'img', 'aria-label': name,
             width: image.width, height: image.height });
           canvas.getContext('2d').drawImage(image, 0, 0);
+          imageGestures(canvas);
           body.replaceChildren(canvas);
         } finally { image.close(); }
       }
     } catch (error) {
-      if (this.current === info) body.textContent = fileErrorText(error, t('files.previewUnavailable'));
+      if (this.current === info) {
+        this.release(info);
+        body.replaceChildren(failedCard(fileErrorText(error, t('files.previewUnavailable')), () => this.show(row, position)));
+      }
     }
   }
 
   release(info) {
+    info.abort.abort();
     for (const revoke of info.revoke.splice(0)) revoke();
     if (info.handle) {
       void info.manager.request('content_close', { handle: info.handle }).catch(() => {});

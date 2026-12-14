@@ -1074,7 +1074,10 @@ derives computer keys and authenticates computer messages with the transcripts i
 
 The workspace's tools share one authenticated connection per computer. Files keep their listing and selection in `files-view.js`, jobs in `file-actions.js`,
 previews and drafts in `file-preview.js` and `file-editor.js`, and transfer presentation in
-`transfer-list.js`. The terminals keep their preferences, layout restoration and portrait page stack
+`transfer-list.js`. Terminal paths, Files and completed transfers use `FilesView.openFile`.
+Native opening requires a stamped reference and the host's `open_default` capability for that file.
+Terminal entry points mount the Files layer only when a preview or folder is needed.
+The terminals keep their preferences, layout restoration and portrait page stack
 in `js/tools/terminal/`. It supplies the ready computers to `ui/choice-dialog.js`
 when the destination is ambiguous and checks the answer against current readiness. The terminals and the Shell share terminal input, rendering,
 and terminal cards through the interface library.

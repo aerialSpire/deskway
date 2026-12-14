@@ -4,6 +4,7 @@
 //
 // Public surface: terminalLinks({ root, source, showDesktop, note }) → { choices(link, row), open(link, { row, ask, at }) }.
 // A touch terminal shows the choices in its own menu (terminal-interaction.js).
+import { terminalPathActions } from '../../ui/terminal/terminal-path.js';
 import { copyToClipboard } from '../../ui/clipboard.js';
 import { t } from '../../core/i18n.js';
 import { CAPS, Control } from '../../core/proto.js';
@@ -14,7 +15,7 @@ import { linkPlace } from '../../models/link-place.js';
 const ANSWER_MS = 15_000;
 let seq = 0;
 
-export function terminalLinks({ root, source, showDesktop, note }) {
+export function terminalLinks({ root, source, files, showDesktop, note }) {
   let target = [];
   const sheet = dropdown('terminal-link', null, item => target.map(({ label, run }) => item(label, run)));
   root.append(sheet.el);
@@ -34,7 +35,13 @@ export function terminalLinks({ root, source, showDesktop, note }) {
   }
 
   // Where it can open, the usual place first.
-  function choices({ url, text }, row) {
+  function choices({ url, text, path, resolved }, row) {
+    if (path) return [
+      ...terminalPathActions.filter(([action]) => !resolved || action === 'open' ||
+        (resolved.row && (action !== 'preview' || resolved.row.preview)))
+        .map(([action, label]) => ({ label: t(label), run: () => files.usePath(row, action, path, resolved) })),
+      { label: t('files.copyPath'), run: () => copyToClipboard(path) },
+    ];
     const copy = { label: t('terminal.copyLink'), run: () => copyToClipboard(text) };
     const here = { label: t('terminal.openHere'), run: () => window.open(url.href, '_blank', 'noopener,noreferrer') };
     const link = row && source.link(row.computer);

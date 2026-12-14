@@ -21,7 +21,7 @@ export function fileTransferView(stack, options) {
   return transfers;
 }
 
-// `reveal(path, name)`, where given, shows a finished upload in Files.
+// Finished transfers can open or locate the original on the connected computer.
 export class TransferList {
   constructor(stack, transfers, reveal) {
     this.reveal = reveal;
@@ -107,8 +107,10 @@ export class TransferList {
           tone: 'ok', wrap: !!job.photos, actions, close: dismiss };
       }
       if (!job.problem) {
-        const shown = direction === 'upload' && this.reveal && job.request.path
-          ? [{ text: t('terminal.pathReveal'), run: () => this.reveal(job.request.path, job.request.name) }] : [];
+        const shown = this.reveal && job.request.path ? [
+          { text: t('files.open'), run: () => this.reveal(job.request, true) },
+          { text: t('terminal.pathReveal'), run: () => this.reveal(job.request, false) },
+        ] : [];
         return { label: name, detail: t('files.transfer.verified', { size: fmtSize(job.size) }), tone: 'ok', actions: shown, close: dismiss };
       }
       const cancelled = job.problem === 'cancelled';

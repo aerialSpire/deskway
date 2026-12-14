@@ -94,6 +94,7 @@ function localTerminalLinks(screen, term, env) {
     if (press?.id === event.pointerId) press = null;
   }, options);
   return {
+    makeLink: provider.makeLink,
     dispose() {
       listeners.abort();
       provider.dispose();

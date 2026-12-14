@@ -108,13 +108,19 @@ export class TerminalOffers {
     try {
       const item = resolved ?? await this.resolveTerminalPath(wire, text);
       if (signal.aborted || this.blocked()) return;
+      const { dir, row } = item;
+      const files = this.files();
       if (action === 'download') {
-        if (!item.row) throw shownError('terminal.regularFileRequired');
-        this.files().download(item.row.entry, item.dir.path, item.row.stamp, { signal });
+        if (!row) throw shownError('terminal.regularFileRequired');
+        files.download(row.entry, dir.path, row.stamp, { signal });
+      } else if (action === 'reveal' || !row) {
+        await this.openFiles(dir.path, { reveal: row && entryReference(dir, row), signal });
       } else {
-        if (action === 'preview' && !item.row?.preview) throw shownError('files.previewUnavailable');
-        await this.openFiles(item.dir.path, { reveal: action === 'reveal' && item.row ? entryReference(item.dir, item.row) : undefined, signal });
-        if (!signal.aborted && action === 'preview' && this.visible()) this.files().previewResolved(item);
+        const ref = entryReference(dir, row);
+        await files.openFile({ ...row, ref }, { action, present: async () => {
+          await this.openFiles(dir.path, { signal });
+          return !signal.aborted && this.visible();
+        } });
       }
     } catch (error) {
       if (!signal.aborted) this.note(fileErrorText(error));
