@@ -454,9 +454,14 @@ test('terminal title bars fit in tabs and narrow app windows', { timeout: 90000 
     await page.until(present('.pane .xterm'), 'terminal ready');
     assert.equal(await page.eval('document.documentElement.dataset.window'), overlay ? 'caption' : 'page', mode);
     assert.equal(await page.eval('document.documentElement.scrollWidth'), width, mode);
-    const centres = await titleTextCentres(page, ['.app-bar-word', '.tab-title']);
-    assert.ok(Math.max(...centres) - Math.min(...centres) <= 1, `${mode} text centres ${centres}`);
-    if (overlay) assert.ok(centres.every((y) => Math.abs(y - 20) <= 1), `the middle of the 40 px bar ${centres}`);
+    const [word, title] = await titleTextCentres(page, ['.app-bar-word', '.tab-title']);
+    assert.ok(Math.abs(title - (word + 1)) <= 1, `${mode} text centres ${word}, ${title}`);
+    if (overlay) assert.ok(Math.abs(word - 20) <= 1 && Math.abs(title - 21) <= 1);
+    assert.deepEqual(await page.eval(`(() => {
+      const tab = document.querySelector('.tab[aria-selected=true]');
+      const middle = el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+      return ['.tab-icons', '.tab-title', '.tab-close'].map(s => Math.round(middle(tab.querySelector(s)) - middle(tab)));
+    })()`), [1, 1, 0], 'the icon and title share the optical offset, the close button stays centered');
     const [computer, shell] = await page.eval(`['.pane-computer', '.pane-shell'].map((selector) => {
       const el = document.querySelector(selector);
       const { fontSize, backgroundColor } = getComputedStyle(el);
@@ -486,8 +491,8 @@ test('macOS overlay aligns the terminal controls with the titlebar area', { time
     await clear();
     await insets(page, { x: 82, right: 78, height: 38 });
     await page.until(present('.pane .xterm'), 'terminal ready');
-    const centres = [...await titleTextCentres(page, ['.tab-title']), 19];
-    assert.ok(Math.max(...centres) - Math.min(...centres) <= 1, `macOS overlay text centres ${centres}`);
+    const [title] = await titleTextCentres(page, ['.tab-title']);
+    assert.ok(Math.abs(title - (19 + 1)) <= 1, `macOS overlay title centre ${title}`);
     assert.equal(await page.eval('document.querySelector(".app-bar > .shell-caption-line").offsetHeight'), 0);
     assert.ok(await page.eval('document.querySelector(".app-bar-brand").getBoundingClientRect().left >= 82'));
     await capture(page, 'layout-mac-overlay-' + (dark ? 'dark' : 'light'));

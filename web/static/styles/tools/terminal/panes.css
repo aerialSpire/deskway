@@ -153,8 +153,7 @@ html:has(.shell-view) { color-scheme: light; }
 }
 .tab-title, .pane-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab-display { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
-.tab-display > .tab-title { translate: 0 1px; }
-.tab > .tab-display { flex: 1; pointer-events: none; }
+.tab > .tab-display { flex: 1; pointer-events: none; translate: 0 1px; }
 .tab-icons { display: flex; align-items: center; flex: none; isolation: isolate; }
 .tab-icons > .tab-icon-tile {
   display: grid; place-items: center; width: var(--h-mini); height: var(--h-mini);
@@ -379,7 +378,6 @@ html:has(.shell-view) { color-scheme: light; }
   --current-tab-height: calc(var(--caption-height) + var(--caption-tail));
 }
 [data-window="caption"] .tab-rail { align-self: start; height: var(--current-tab-height); }
-[data-window="caption"] .tab-display > .tab-title { translate: none; }
 [data-window="caption"] .tab { --tab-close-inset: calc((var(--current-tab-height) - var(--h-inline-icon)) / 2 - 1px); }
 /* Everything that is itself a raised capsule shares the selected tab's fill. */
 :is([data-window="page"], .terminal-portrait-switch) { --shell-tab-capsule: var(--surface); }
@@ -410,7 +408,7 @@ html:has(.shell-view) { color-scheme: light; }
   background: var(--shell-tab-capsule); border-color: var(--line-strong); color: var(--ink); box-shadow: var(--shadow-tab-capsule);
 }
 [data-window="page"] .tab::after, [data-window="page"] #add::before { display: none; }
-[data-window="page"] .tab-title { display: flex; align-items: baseline; gap: var(--s1); translate: none; }
+[data-window="page"] .tab-title { display: flex; align-items: baseline; gap: var(--s1); }
 [data-window="page"] .tab-title > * { overflow: hidden; text-overflow: ellipsis; }
 [data-window="page"] .tab-title > small { font-size: inherit; color: var(--quiet); }
 [data-window="page"] .tab-close { align-self: center; margin: 0 0 0 var(--s1); }
