@@ -462,10 +462,17 @@ test('the portrait switcher orders terminals by selection and opens a terminal i
     const list = document.querySelector(${lit(menu)});
     return list.scrollHeight > list.clientHeight && list.getBoundingClientRect().bottom <= innerHeight;
   })()`, 'switcher scrolls in the reduced viewport');
-  const footerTop = `document.querySelector(${lit(menu + ' .terminal-portrait-switch-footer')}).getBoundingClientRect().top`;
-  const position = await page.eval(footerTop);
-  await page.eval(`document.querySelector(${lit(menu)}).scrollTop = 20`);
-  assert.ok(Math.abs(await page.eval(footerTop) - position) <= 1, 'footer stays visible while the list scrolls');
+  await settle(page);
+  assert.ok(await page.eval(`(() => {
+    const list = document.querySelector(${lit(menu)});
+    const footer = list.querySelector('.terminal-portrait-switch-footer');
+    const top = () => footer.getBoundingClientRect().top;
+    list.scrollTop = 0;
+    const before = top();
+    list.scrollTop = 20;
+    return list.scrollTop > 0 && Math.abs(top() - before) <= 1 &&
+      footer.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom + 1;
+  })()`), 'footer stays visible while the list scrolls');
   await page.metrics(390, 844, true);
   assert.equal(await page.clickText(menu + ' .menu-item', 'New terminal'), true);
   await ready('New shell');
