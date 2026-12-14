@@ -13,6 +13,7 @@ import { progressMark } from '../../progress.js';
 // Program artwork. A one-colour mark (`ink`) is drawn in the text colour where it appears, so it
 // follows the window's appearance as the text does.
 const programIcons = new Map([
+  ['view:terminal', { src: new URL('./terminal-icons/nav-terminal.svg', import.meta.url).href }],
   ['view:files', { src: new URL('./terminal-icons/nav-files.svg', import.meta.url).href }],
   ['view:desktop', { src: new URL('./terminal-icons/nav-desktop.svg', import.meta.url).href }],
   ['claude-code', { src: new URL('./terminal-icons/claude-code.svg', import.meta.url).href }],
@@ -26,6 +27,13 @@ function programArt({ src, ink }) {
   art.style.setProperty('--mark', `url("${src}")`);
   return art;
 }
+// Keep navigation and tab assets together. The offline build follows literal module URLs.
+export function toolArtwork(tool) {
+  const image = programArt(programIcons.get('view:' + tool));
+  image.draggable = false;
+  return image;
+}
+
 const badgeIcons = { '': ICONS.stateIdle, warn: ICONS.stateWarn, ok: ICONS.stateDone, accent: ICONS.stateNew };
 
 export const busy = (row) => row?.attached && !row.here;

@@ -20,7 +20,8 @@
 .consent > .error:empty { display: none; }
 .page > .notice { margin-top: var(--s3); }
 #client-note { position: fixed; z-index: 10; inset-inline: var(--s4); bottom: max(var(--s4), env(safe-area-inset-bottom));
-  width: fit-content; margin-inline: auto; }
+  width: fit-content; max-width: calc(100% - 2 * var(--s4)); margin-inline: auto; }
+.version-note { color: var(--ink); }
 .version-note > .text { overflow-wrap: anywhere; }
 .actions-row { margin-top: var(--s5); display: flex; gap: var(--s2); flex-wrap: wrap; }
 /* Pages that are one form (sign in, AI approval, choosing passwords, the server
