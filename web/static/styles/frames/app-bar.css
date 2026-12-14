@@ -21,8 +21,13 @@
 .app-bar-slot:empty { display: none; }
 /* The workspace's parts stand in the slot as its own children (frames/workspace/page.js barParts). */
 .app-bar-parts { display: contents; }
-[data-layout="landscape"] .app-bar-start { width: calc(var(--tree-width, auto) - 2 * var(--s3)); }
-.app-bar:is([data-narrow], [data-rail]) .app-bar-word { display: none; }
+/* Preserve the draggable gap and the four end controls even with a wide saved tree. */
+[data-layout="landscape"] .app-bar-start {
+  width: calc(var(--tree-width, auto) - 2 * var(--s3));
+  max-width: calc(100cqi - 4 * var(--h-compact) - 6 * var(--s1) - var(--s4));
+}
+[data-layout="landscape"] .app-bar-start > .tool-switch { margin-inline-start: auto; }
+[data-layout="landscape"] .app-bar:is([data-narrow], [data-rail]) .app-bar-word { display: none; }
 .app-bar[data-rail] .tool-switch {
   position: absolute; top: 100%; left: calc((var(--tree-width) - 38px) / 2);
   flex-direction: column; height: auto; width: 38px;
@@ -53,6 +58,7 @@
    then fold the switch before removing direct actions. The compact row needs
    22 + 4 + 40 for the mark and capsule, two gaps and four 32px actions. */
 @container app-bar (max-width: 440px) {
+  [data-layout="landscape"] .app-bar-start { width: auto; max-width: none; }
   [data-layout="landscape"] .app-bar-word { display: none; }
 }
 @container app-bar (max-width: 360px) {

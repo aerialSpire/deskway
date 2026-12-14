@@ -13,6 +13,7 @@ import { appMark, ICONS } from '../../ui/controls.js';
 import { t } from '../../core/i18n.js';
 import { setAttr } from '../../ui/dom-update.js';
 import { captionLine } from '../../ui/window-title.js';
+import { initialSidebarWidth } from '../workspace/saved.js';
 import { toolMenu } from '../workspace/tool-menu.js';
 import { TOOLS } from '../../models/place.js';
 import { toolIcon, toolName } from '../workspace/tools.js';
@@ -69,6 +70,7 @@ export function appBar(actions) {
     h('div', { class: 'app-bar-start' }, brand, tools, h('div', { class: 'app-bar-capsule' }, capsule.el)),
     slot, h('span', { class: 'app-bar-drag', 'aria-hidden': 'true' }),
     h('div', { class: 'app-bar-end' }, language.el, theme.el, settings, account.el), captionLine());
+  let pageAccount;
   let shown = { tool: null, waiting: false, signedIn: false };
 
   function label(button, text) {
@@ -102,6 +104,10 @@ export function appBar(actions) {
     // What the bar shows: the tool in view (none on the pages outside the workspace), whether AI waits, signed in.
     update(next = {}) {
       shown = { ...shown, ...next };
+      // The live tree owns alignment inside the workspace. Read its preference only on page entry.
+      const user = shown.signedIn && !shown.tool ? state.me?.user : undefined;
+      if (!shown.tool && user !== pageAccount) bar.align(user ? initialSidebarWidth(user) : 0, false);
+      pageAccount = user;
       for (const [tool, button] of buttons) {
         if (shown.tool) setAttr(button, 'aria-pressed', String(tool === shown.tool));
         else button.removeAttribute('aria-pressed');

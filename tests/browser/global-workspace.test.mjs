@@ -148,7 +148,10 @@ test('static terminal heading shares the filter with pinnable desktop and file o
     const range = document.createRange();
     range.selectNodeContents(name);
     const { x, y, height } = range.getBoundingClientRect();
-    return [x, y, height, getComputedStyle(name).font];
+    const icon = name.previousElementSibling;
+    const box = icon?.getBoundingClientRect();
+    if (!icon?.matches('svg') || !box.width || box.right > x) throw Error('missing leading resource icon');
+    return [x, y, height, getComputedStyle(name).font, box.x, box.y, box.width, box.height];
   })()`);
   const reference = await titleMetrics();
   assert.equal(await page.eval("document.querySelector('#group-sidebar .resource-heading').matches('button')"), false);
@@ -209,9 +212,22 @@ test('home and workspace keep navigation targets stable through terminal switche
   const before = await tabs(page);
   assert.ok(before.length >= 3);
   assert.deepEqual(page.errors, []);
+  const rightInset = browser => browser.eval(`(() => {
+    const right = s => document.querySelector(s).getBoundingClientRect().right;
+    return right('.app-bar-start') - right('.tool-switch');
+  })()`);
+  assert.equal(await rightInset(page), 0);
+  const grip = await centre(page, '#group-sidebar-divider');
+  await drag(page, grip, [grip[0] + 12, grip[1]], [grip[0] + 80, grip[1]]);
+  await settle(page);
+  const resized = await point('files');
+  assert.ok(resized[0] > start[0] + 60);
+  assert.equal(await rightInset(page), 0);
   const next = await reopenHome();
+  assert.equal((await centre(next, '.tool-switch [data-tool=files]'))[0], resized[0]);
   await click(next, await centre(next, '.tool-switch [data-tool=terminal]'));
   await next.until(visible('.pane.focused .xterm'), 'terminal restored');
+  assert.equal((await centre(next, '.tool-switch [data-tool=files]'))[0], resized[0]);
   assert.deepEqual(await tabs(next), before);
   assert.deepEqual(next.errors, []);
 });

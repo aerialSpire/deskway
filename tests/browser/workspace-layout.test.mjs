@@ -376,7 +376,8 @@ test('computer groups and tool action rows share their geometry', { timeout: 600
           });
         })()`);
         const headingGap = phone && tool === 'terminal' ? 0 : 8;
-        assert.ok(gaps.length >= 2 && gaps.every(([before, inside]) => Math.abs(before - 12) <= .5 &&
+        assert.ok(gaps.length >= 2 && gaps.every(([before, inside], i) =>
+          Math.abs(before - (i === 0 && group.startsWith('#group-sidebar-list') ? 4 : 12)) <= .5 &&
           (inside === null || Math.abs(inside - headingGap) <= .5)), mode + tool + group + JSON.stringify(gaps));
       }
       if (tool === 'files') {

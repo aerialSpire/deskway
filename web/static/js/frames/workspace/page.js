@@ -4,7 +4,7 @@ import { $app } from '../../core/page-roots.js';
 import { byId as $, h, svg, visibleArea } from '../../core/dom.js';
 import { computerIcon, ICONS } from '../../ui/controls.js';
 import { choiceDialog } from '../../ui/choice-dialog.js';
-import { CONTROLLER_MAC, standalone, store, windowControlsOverlay } from '../../core/env.js';
+import { CONTROLLER_MAC, standalone, windowControlsOverlay } from '../../core/env.js';
 import { nameDialog } from '../../ui/page-dialogs.js';
 import { applyTexts, currentLang, t } from '../../core/i18n.js';
 import { backTo, navigate, ownWindowHistory, registerPage, state, terminalToolGuard } from '../app/state.js';
@@ -30,7 +30,8 @@ import { workspaceLayer } from './layer.js';
 import { desktopPlace } from '../../tools/desktop/place.js';
 import { terminalLinks } from '../../tools/terminal/links.js';
 import { connectionStatus } from './connection.js';
-import { workspaceTransition, placeAt, placeKey, restorePlace, scopeOf, TOOLS } from '../../models/place.js';
+import { readWorkspace, saveWorkspace, WORKSPACE_SIDEBAR_WIDTH } from './saved.js';
+import { workspaceTransition, placeAt, restorePlace, scopeOf, TOOLS } from '../../models/place.js';
 import { desktopTool } from '../../tools/desktop/tool.js';
 import { filesTool } from '../../tools/files/tool.js';
 import { linkProblem } from './notice.js';
@@ -148,21 +149,19 @@ async function mountWorkspace(move, { hidden = false, fromPage = false } = {}) {
 function workspacePage({ account, source, move, hidden = false, fromPage = false }) {
   const lifetime = new AbortController();
   const { signal } = lifetime;
-  const key = placeKey(account);
-  let saved;
-  try { saved = JSON.parse(store.get(key)); } catch { /* Invalid saved state opens a fresh layout. */ }
-  let place = restorePlace(saved?.place);
+  const saved = readWorkspace(account);
+  let place = restorePlace(saved.place);
   let entry;
   const selection = () => scopeOf(place);
-  let layoutState = saved?.workspace?.version === 1 ? saved.workspace : undefined;
-  const folded = foldedIds(saved?.folded);
-  let expanded = saved?.expanded ?? saved?.unfolded?.[place.tool];
+  let layoutState = saved.workspace;
+  const folded = foldedIds(saved.folded);
+  let expanded = saved.expanded ?? saved.unfolded?.[place.tool];
   let landscape = layoutState?.layout;
-  let selectedComputers = saved?.selectedComputers;
+  let selectedComputers = saved.selectedComputers;
   let portraitLayout;
   let portraitMode = appLayout.get() === 'portrait';
   const sidebarOpen = () => !$('group-sidebar').classList.contains('sidebar-compact');
-  const save = () => store.set(key, JSON.stringify({ workspace: layoutState, place, expanded, folded, selectedComputers }));
+  const save = () => saveWorkspace(account, { workspace: layoutState, place, expanded, folded, selectedComputers });
   if (Array.isArray(layoutState?.layout?.tabs)) {
     const ids = [];
     function retain(tree) {
@@ -413,7 +412,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       return (name ? name + ' ' : '') + terminalNumber(row);
     },
     sidebar: {
-      width: 288, selectedComputer: selection,
+      width: WORKSPACE_SIDEBAR_WIDTH, selectedComputer: selection,
       canCreate: canOpen,
       chooseComputer: (run) => chooseComputer({ creatingGroup: true, run }),
       partitions: (rows, groups) => sidebarScope(filter.shown(), rows, groups),

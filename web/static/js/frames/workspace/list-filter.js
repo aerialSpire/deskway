@@ -63,12 +63,12 @@ export function computerFilterButton(filter, items) {
 // The title and the funnel share a scope, but have independent hit targets.
 export function computerFilterRow(filter, current, views) {
   const count = h('span', { class: 'filter-count' });
-  const name = h('span');
-  const heading = h('div', { class: 'resource-heading' }, name);
+  const icon = svg(ICONS.tools), name = h('span');
+  const heading = h('div', { class: 'resource-heading' }, icon, name);
   const hint = h('span', { class: 'overview-hint' });
   const overview = h('button', { class: 'resource-heading', type: 'button',
     onclick: () => views.overview(current()), onpointerdown: event => views.drag(event, { type: 'tool', tool: current() }),
-    onauxclick: event => { if (event.button === 1) views.overview(current(), true); } }, svg(ICONS.tools), hint);
+    onauxclick: event => { if (event.button === 1) views.overview(current(), true); } }, hint);
   const button = iconButton(ICONS.filter, { class: 'computer-filter plain compact', size: 'control' });
   const menu = dropdown(Symbol(), button, filter.items, portraitMenu);
   const el = h('div', { class: 'filter-row' }, heading, count, menu.el);
@@ -78,7 +78,7 @@ export function computerFilterRow(filter, current, views) {
     const tool = current();
     const title = tool === 'terminal' ? heading : overview;
     if (title !== el.firstElementChild) {
-      title.prepend(name);
+      title.prepend(icon, name);
       el.firstElementChild.replaceWith(title);
     }
     setText(name, toolName(tool));
