@@ -13,6 +13,10 @@
 }
 .shell-view :is(.tab, .group-sidebar-row):active { --control-motion: var(--motion-press); }
 .shell-view .tab[aria-selected="true"] { transition-property: color, border-color, box-shadow; }
+/* The frame rounds as soon as the first tab leaves it. Clear the tab's square base in the same frame. */
+.shell-view :where(.tab-rail.sidebar-aligned:not([data-before])) .tab:first-child:where([aria-selected="false"]) {
+  transition-property: color, border-color;
+}
 .tab-dragging .tabs > .tab { pointer-events: none; transition: translate 200ms ease-out; }
 .tab-dragging .tabs > [data-dragged-tab] { z-index: 3; }
 .tab-dragging .tabs > [data-dragged-tab]:not([data-tab-settling]) { transition: none; }

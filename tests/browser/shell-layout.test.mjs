@@ -492,9 +492,9 @@ test('the host uses grouped shortcuts and keeps the split layout when zooming a 
 
 test('the terminal view has a gray frame and only joins the left corner to the first tab', async (t) => {
   const { page, loadHost, loadShell } = await launch(t);
-  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   const rows = [1, 2, 3, 4].map((id) => ({ id, here: true, attached: true }));
   for (const mac of [false, true]) {
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await loadShell({ width: 1120, height: 620, scale: mac ? 1 : 1.5, shell: { mac, inset: mac ? 76 : 0, minWidth: 640 },
       rows, groups: [homeGroup], epoch: 'frame' });
     await page.until("$('tab-rail').matches('.sidebar-aligned:not([data-before])')", 'first tab aligns to the view edge');
@@ -590,6 +590,13 @@ test('the terminal view has a gray frame and only joins the left corner to the f
         return [getComputedStyle(tab).backgroundColor === fill, corner.content, corner.opacity, corner.animationName];
       });
     })()`), Array.from({ length: 4 }, () => [true, '""', '1', 'none']));
+    // The frame rounds immediately. A fading rectangular tab would leave a notch above it.
+    assert.deepEqual(await page.eval(`(() => {
+      const first = $('tabs').firstElementChild;
+      first.nextElementSibling.click();
+      const style = getComputedStyle(first);
+      return [getComputedStyle($('pane-area')).borderTopLeftRadius, style.backgroundColor, style.boxShadow];
+    })()`), ['10px', transparent, 'none']);
     await page.eval("$('group-toggle').click(); $('tabs').querySelector('[data-tab-id=\"1\"]').click()");
     await page.until("$('group-sidebar').classList.contains('sidebar-compact') && " +
       "getComputedStyle($('pane-area')).borderTopLeftRadius === '10px'", 'compact sidebar keeps a rounded view beside the first tab');
