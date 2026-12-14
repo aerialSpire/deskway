@@ -39,6 +39,7 @@
 .side-icon > .sidebar-app-icon { width: calc(var(--s4) + 2px); height: calc(var(--s4) + 2px); }
 #group-sidebar .side-actions .icon-button-compact { background: none; border-color: transparent; color: var(--quiet); }
 :where(:root:not([data-touch])) #group-sidebar .side-actions .icon-button-compact:enabled:hover { background: none; color: var(--accent); }
+.sidebar-compact .side-icon > .os-windows { scale: .875; }
 .sidebar-compact .side-row { padding: 0; justify-content: center; width: var(--sidebar-chip-size); height: var(--sidebar-chip-size); margin-inline: auto; border-radius: var(--r-box); }
 .sidebar-compact .side-press { flex: none; width: 100%; padding: 0; justify-content: center; }
 .sidebar-compact .side-row > :is(.side-state, .side-actions), .sidebar-compact .side-name { display: none; }
@@ -51,17 +52,19 @@
 .tab-rail.sidebar-aligned { margin-left: var(--sidebar-tab-offset); }
 .tab-rail.sidebar-aligned .tabs { padding-left: 0; }
 .tab-rail.sidebar-aligned .tab:first-child { --tab-left-foot: none; }
-:where(:root:not([data-touch])) .tab-rail.sidebar-aligned:not([data-before]) .tab:first-child[aria-selected="false"]:hover {
-  height: var(--current-tab-height); margin-block-end: 0;
-}
 @container shell-pane (max-width: 72px) {
   .pane-label > .sidebar-app-icon { display: none; }
 }
 .tab-icons .sidebar-badge { --row-fill: var(--surface); }
 .tab-icons > :not(:first-child) > .sidebar-badge { display: none; }
-.shell-view:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[aria-selected="true"]) #pane-area,
-:where(:root:not([data-touch])) .shell-view:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child:hover) #pane-area {
+.shell-view:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[aria-selected="true"]) #pane-area {
   border-start-start-radius: 0;
+}
+:where(:root:not([data-touch])) .shell-view:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[aria-selected="false"]:hover) #pane-area {
+  border-start-start-radius: 0;
+  background-image: radial-gradient(circle at bottom right, transparent calc(var(--r-card) - .5px), var(--tab-hover-face) var(--r-card));
+  background-size: var(--r-card) var(--r-card);
+  background-repeat: no-repeat;
 }
 #group-sidebar {
   /* A collapsed terminal is a 24 px square button around its icon, with a mouse or a touch screen

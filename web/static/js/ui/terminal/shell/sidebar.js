@@ -87,7 +87,7 @@ export function terminalSidebar({ source, root, workspace, signal, scope, extraI
     onclick: () => setView('groupSidebarSingleLine', !preferences().groupSidebarSingleLine),
   });
   const controls = [create, mode, density, toggle];
-  const motion = sidebarMotion(workspace, sidebar, controls);
+  const motion = sidebarMotion($('panes'), sidebar, controls);
   sidebar.querySelector('.group-sidebar-footer').append(...controls);
   const rowViews = keyedViews(createRow);
   const groupViews = keyedViews(createGroup);
