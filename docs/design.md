@@ -361,7 +361,8 @@ In a host pane the emulator stays transparent and focusable while replay is bein
 On failure the host pane offers Retry and Close.
 
 The **Terminal** button on the computers page shows its icon and label in landscape and its icon
-in portrait. In landscape the Terminal title is static. The Desktop and Files titles open their overviews. Drag either title to split it
+in portrait. In landscape the Terminal title is static. The Desktop and Files titles open their overviews.
+Hover or keyboard focus lights the four tiles and reveals the overview name beside the title. Drag either title to split it
 beside another pane. The funnel at the far right opens the same checkbox menu as the portrait title.
 Choosing one computer starts a subset. Further presses add or remove computers without closing the menu.
 Choosing All or clearing the final choice restores the full list. The title shows the chosen computer or the

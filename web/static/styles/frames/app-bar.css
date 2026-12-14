@@ -85,7 +85,7 @@
   height: var(--caption-size); -webkit-app-region: drag; app-region: drag;
   padding: var(--overlay-y) max(var(--s2), calc(var(--caption-end) + var(--s2))) var(--caption-tail) calc(var(--overlay-x) + var(--s3));
 }
-[data-window="caption"] .app-bar :is(button, input, .dropdown, .tab-rail, [role="menu"]) { -webkit-app-region: no-drag; app-region: no-drag; }
+[data-window="caption"] .app-bar :is(.tool-switch, button, input, .dropdown, .tab-rail, [role="menu"]) { -webkit-app-region: no-drag; app-region: no-drag; }
 html[data-window="caption"] { scrollbar-gutter: auto; overflow: hidden; background: var(--frame); }
 html[data-window="caption"] body { background: var(--frame); }
 [data-window="caption"] #app { position: fixed; inset: var(--caption-size) 1px 1px; }

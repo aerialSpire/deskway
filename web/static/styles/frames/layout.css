@@ -70,7 +70,9 @@
 .tool-switch[data-current="terminal"] { --before: 0; --after: 2; }
 .tool-switch[data-current="desktop"] { --before: 1; --after: 1; }
 .tool-switch[data-current="files"] { --before: 2; }
+/* The wells inherit no-drag from the switch, even over both inactive buttons. */
 .tool-switch::before, .tool-switch::after {
+  pointer-events: none;
   content: ''; position: absolute; inset-block: 0; border-radius: var(--r-box);
   background: color-mix(in srgb, black 7%, var(--view-ground));
   box-shadow: var(--shadow-tool-well);

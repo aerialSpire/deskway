@@ -1055,6 +1055,8 @@
   "terminal.record": "按下新的组合键，或按 Esc 取消",
   "terminal.renameTab": "重命名标签页",
   "terminal.autoTabName": "恢复自动命名",
+  "workspace.drives": "磁盘总览",
+  "workspace.screens": "屏幕总览",
   "workspace.pinFilter": "固定当前电脑范围",
   "workspace.followFilter": "跟随侧栏筛选",
   "terminal.rename_pane": "重命名",

@@ -1,3 +1,4 @@
+import { setText } from '../../ui/dom-update.js';
 import { dropdown } from '../../ui/menu.js';
 import { h, svg } from '../../core/dom.js';
 import { t } from '../../core/i18n.js';
@@ -63,25 +64,27 @@ export function computerFilterButton(filter, items) {
 export function computerFilterRow(filter, current, views) {
   const count = h('span', { class: 'filter-count' });
   const name = h('strong');
-  const heading = h('div', { class: 'resource-heading' });
+  const heading = h('strong', { class: 'resource-heading' });
+  const hint = h('span', { class: 'overview-hint' });
   const overview = h('button', { class: 'resource-heading', type: 'button',
     onclick: () => views.overview(current()), onpointerdown: event => views.drag(event, { type: 'tool', tool: current() }),
-    onauxclick: event => { if (event.button === 1) views.overview(current(), true); } });
+    onauxclick: event => { if (event.button === 1) views.overview(current(), true); } }, name, svg(ICONS.tools), hint);
   const button = iconButton(ICONS.filter, { class: 'computer-filter plain compact', size: 'control' });
   const menu = dropdown(Symbol(), button, filter.items, portraitMenu);
-  const el = h('div', { class: 'filter-row' }, menu.el);
+  const el = h('div', { class: 'filter-row' }, heading, count, menu.el);
   return { el, update() {
     const subset = filter.active() ? filter.shown() : [];
     const label = subset.length ? subset.map(c => c.name).join(', ') : t('terminal.allComputers');
-    const title = current() === 'terminal' ? heading : overview;
-    if (title !== el.firstElementChild) {
-      title.append(name, count);
-      el.replaceChildren(title, menu.el);
+    const tool = current();
+    const title = tool === 'terminal' ? heading : overview;
+    if (title !== el.firstElementChild) el.firstElementChild.replaceWith(title);
+    if (title === heading) setText(heading, toolName(tool));
+    else {
+      setText(name, toolName(tool));
+      setText(hint, t(tool === 'files' ? 'workspace.drives' : 'workspace.screens'));
     }
-    name.textContent = toolName(current());
     count.hidden = !subset.length;
-    count.textContent = subset.length === 1 ? label : subset.length ? subset.length + '/' + filter.size : '';
-    title.title = name.textContent + ' · ' + label;
+    setText(count, subset.length === 1 ? label : subset.length ? subset.length + '/' + filter.size : '');
     button.toggleAttribute('data-filtered', !!subset.length);
     button.ariaLabel = t('terminal.computerFilter');
     button.title = button.ariaLabel + ' · ' + label;

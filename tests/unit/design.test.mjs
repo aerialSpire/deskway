@@ -120,7 +120,7 @@ const BOXES = new Map(Object.entries({
   'ai-prompt': 'the AI prompt and its bar', 'ai-prompt-bar': 'the AI prompt and its bar', 'ai-steps': 'the steps of adding an AI client',
   'ai-step': 'a step number', 'audit': 'a computer page section', 'vitals-card': 'a computer page section',
   'view-frame': 'where every tool shows (frames/workspace/view-frame.js)', 'view-card': 'a tool\'s one thing shown, as a terminal pane',
-  'thumb': 'a computer card picture', 'thumb-line': 'what a computer needs, over its picture', 'tool-switch': 'the three workspace resources', '::-webkit-scrollbar-thumb': 'the browser scrollbar grip', 'toolbar-tab': 'the tab that brings the full-screen desktop\'s toolbar back', 'workspace-layer': 'a tool\'s view over the tool in use', 'thumb-alert': 'a program to handle, over its picture',
+  'thumb': 'a computer card picture', 'thumb-line': 'what a computer needs, over its picture', 'resource-heading': 'the sidebar overview button', 'tool-switch': 'the three workspace resources', '::-webkit-scrollbar-thumb': 'the browser scrollbar grip', 'toolbar-tab': 'the tab that brings the full-screen desktop\'s toolbar back', 'workspace-layer': 'a tool\'s view over the tool in use', 'thumb-alert': 'a program to handle, over its picture',
   'thumb-inner': 'a computer picture', 'thumb-sq': 'a file thumbnail',
   'preview': 'a computer page picture', 'display-tile': 'a display in the picture', 'display-label': 'a display number',
   'copyable-code': 'code to copy', 'qr': 'a QR code', 'desktop-surface': 'the drop target over the picture',

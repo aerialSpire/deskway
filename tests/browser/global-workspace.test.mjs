@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { click, drag } from '../browser-input.mjs';
+import { click, drag, hover } from '../browser-input.mjs';
 import { centre } from '../e2e/harness.mjs';
 import { capture, emulateTitleBar, insets, launch, settle, visible } from './harness.mjs';
 
@@ -129,7 +129,7 @@ test('static terminal heading shares the filter with pinnable desktop and file o
   const filter = '#group-sidebar .computer-filter';
   const title = '#group-sidebar .resource-heading';
   await page.until(visible('.pane.focused .xterm'), 'terminal');
-  assert.equal(await page.eval("document.querySelector('#group-sidebar .resource-heading').tagName"), 'DIV');
+  assert.equal(await page.eval("document.querySelector('#group-sidebar .resource-heading').matches('button')"), false);
   await press(title);
   assert.equal(await page.eval(visible('.pane.focused .xterm')), true);
   await press(filter);
@@ -139,6 +139,12 @@ test('static terminal heading shares the filter with pinnable desktop and file o
   for (const [tool, area] of [['desktop', '.screen-wall'], ['files', '.drives']]) {
     await press('.tool-switch [data-tool=' + tool + ']');
     assert.equal(await count(area), 1);
+    const anchor = await centre(page, filter);
+    await hover(page, title);
+    await settle(page);
+    assert.deepEqual(await centre(page, filter), anchor);
+    assert.equal(await page.eval("getComputedStyle(document.querySelector('.overview-hint')).opacity"), '1');
+    await capture(page, 'heading-' + tool);
   }
   await press('.pane.focused .pane-label [aria-pressed=false]');
   await press(filter);
@@ -204,4 +210,46 @@ test('restoring an obsolete terminal overview keeps the other panes usable', asy
   assert.equal(await page.eval("document.querySelectorAll('#tabs .tab').length"), 2);
   assert.equal(await page.eval(visible('.pane.focused .drives')), true);
   assert.deepEqual(page.errors, []);
+});
+
+test('caption tabs and module buttons accept a pointer after focusing the terminal', async t => {
+  const { page, loadControllerWindows } = await launch(t);
+  await emulateTitleBar(page, { overlay: true });
+  await page.metrics(1360, 850, false, 1.5);
+  await loadControllerWindows({ portrait: false });
+  await insets(page, { right: 138, height: 40 });
+  await page.eval(`Promise.all([import('/js/ui/focus.js').then(m => m.installFocusRule()),
+    import('/js/ui/tip.js').then(m => m.installClipTips('.tip-text'))])`);
+  const press = async (selector, target) => {
+    await page.until(visible(selector), selector);
+    await hover(page, selector);
+    // CDP bypasses native caption hit testing. Check the wells as well as the clicks.
+    const regions = await page.eval(`(() => {
+      const tools = document.querySelector('.tool-switch');
+      return [null, '::before', '::after'].map(part => getComputedStyle(tools, part).getPropertyValue('app-region'));
+    })()`);
+    assert.deepEqual(regions, ['no-drag', 'no-drag', 'no-drag'], selector);
+    await click(page, await centre(page, selector));
+    await settle(page);
+    assert.deepEqual(page.errors, []);
+    await page.until(visible(target), selector + ' opens ' + target);
+  };
+  const tool = name => '.tool-switch [data-tool=' + name + ']';
+  const terminal = '.pane.focused .xterm';
+  const drives = '.pane.focused .drives';
+  const wall = '.pane.focused .screen-wall';
+  await press(tool('files'), drives);
+  await press(tool('desktop'), wall);
+  await press(tool('terminal'), '#group-sidebar .group-sidebar-terminal');
+  await press('#group-sidebar .group-sidebar-terminal', terminal);
+  const tab = index => '#tabs .tab:nth-child(' + index + ') .tab-display';
+  const order = await page.eval("[...document.querySelectorAll('#tabs .tab')].map(el => el.ariaSelected)");
+  const active = order.indexOf('true') + 1;
+  const [files, desktop] = [1, 2, 3].filter(i => i !== active);
+  for (const [index, target] of [[files, drives], [active, terminal], [desktop, wall], [active, terminal]]) {
+    await press(tab(index), target);
+  }
+  await press(tool('files'), drives);
+  await press(tool('terminal'), terminal);
+  await press(tool('desktop'), wall);
 });

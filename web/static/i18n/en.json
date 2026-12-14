@@ -1055,6 +1055,8 @@
   "terminal.record": "Press a new shortcut or Esc to cancel",
   "terminal.renameTab": "Rename tab",
   "terminal.autoTabName": "Restore automatic name",
+  "workspace.drives": "Drives",
+  "workspace.screens": "Screens",
   "workspace.pinFilter": "Pin current computers",
   "workspace.followFilter": "Follow sidebar filter",
   "terminal.rename_pane": "Rename",
