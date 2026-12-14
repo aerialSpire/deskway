@@ -26,6 +26,14 @@ test('file workspace preserves the live selection from floating card to wide and
   await page.until(visible('.view-card .files-details'), 'docked inspector');
   await settle(page);
   assert.deepEqual(await selected(page), original);
+  await page.metrics(2880, 900, false, 1);
+  await settle(page);
+  assert.ok(await page.eval(`(() => {
+    const main = document.querySelector('.view-card .files-main');
+    const list = main.querySelector('.files-list').getBoundingClientRect();
+    const details = main.querySelector('.files-details').getBoundingClientRect();
+    return Math.abs(list.right - details.left) <= 1;
+  })()`), 'the scrollable list reaches the docked inspector');
   for (const width of [860, 530, 360, 1240]) {
     await page.eval(`document.querySelector('.view-card .files-surface').style.width = '${width}px'`);
     await settle(page);

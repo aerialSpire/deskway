@@ -49,9 +49,6 @@
 .files-surface > .notice { margin: var(--s2) var(--s3); }
 .files-main { display: flex; flex: 1; min-height: 0; min-width: 0; }
 .files-main > .files-list { min-width: 0; }
-@container files (min-width: 1500px) {
-  .files-main > .files-list { max-width: 1160px; margin-inline-end: auto; }
-}
 .files-details {
   flex: none; width: clamp(300px, 25cqw, 400px); min-width: 0; overflow: auto;
   padding: var(--s4); border-inline-start: 1px solid var(--line); background: var(--surface);
