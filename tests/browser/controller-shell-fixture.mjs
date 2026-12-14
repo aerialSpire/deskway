@@ -306,7 +306,7 @@ await setLanguage(query.get('lang'));
 browserAppearance();
 installAppFeel();
 const update = () => setDevices(hosts.filter(({ absent }) => !absent).map(({ device }) => device));
-update();
+if (!query.has('lateDevices')) update();
 const example = query.get('example');
 const account = parity ? 'shell-parity' : example ? `${example}-fixture` : query.has('portrait') ? 'portrait-fixture' : allHeld ? 'held-fixture' : 'fixture';
 if (example === 'switcher' && !query.has('portrait') && !localStorage.getItem('deskway.terminals.' + account)) {
@@ -348,6 +348,7 @@ const { startOwnLaunch, finishOwnLaunch } = await import('/js/core/own-launch.js
 if (ownComputer) startOwnLaunch(Promise.resolve());
 if (!navigating || ownTerminals || ownComputer || resumesWorkspace()) await openWorkspace(ownPlace());
 else setView('list');
+if (query.has('lateDevices')) update();
 if (ownComputer) finishOwnLaunch();
 if (navigating) addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
 window.controllerShell = {

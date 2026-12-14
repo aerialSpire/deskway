@@ -443,7 +443,9 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       return locked || !!link.channel?.access?.reason;
     },
     programCopy: ({ terminal, touch }, text) => files.clipboardOffer(terminal.link, terminal.number, text, touch?.notices.stack),
-    paneTree: portrait.paneTree,
+    // The saved tree can arrive before the computer links on a cold start.
+    // Keep its tabs and ratios, but mount the panes only once their hosts are known.
+    paneTree: (tree, focus) => source.loaded ? portrait.paneTree(tree, focus) : undefined,
     chooseTerminal(pane) {
       if (isPortrait()) portrait.choose(pane);
       else {
