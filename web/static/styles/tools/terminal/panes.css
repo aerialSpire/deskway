@@ -194,10 +194,11 @@ html:has(.shell-view) { color-scheme: light; }
 }
 /* Only the terminal strip joins its selected tab to the top of the frame. */
 #pane-area::after { clip-path: inset(var(--r-card) 0 0); }
-/* While the sidebar moves, it paints over the view. Every tool keeps its right edge and its original width. */
-.terminal-workspace[data-sidebar-motion] > #group-sidebar { margin-inline-end: -100%; z-index: 1; }
-.terminal-workspace[data-sidebar-motion] > :is(#pane-area, .view-frame) {
-  flex: 0 0 calc(100% - var(--held-sidebar-width)); margin-inline-start: auto;
+/* The frame follows the sidebar. Center the cards as space opens and clip from the left as it closes. */
+#panes[data-sidebar-motion] {
+  flex: 0 0 var(--held-panes-width);
+  --pane-room: calc(100% - var(--held-panes-width));
+  margin-inline-start: min(var(--pane-room), calc(var(--pane-room) / 2));
 }
 @keyframes zoom-dock-in { from { opacity: 0; translate: 0 var(--motion-offset); } }
 .terminal-workspace {

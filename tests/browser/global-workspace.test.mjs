@@ -270,7 +270,16 @@ test('landscape module switches animate the wells and the tree in both sidebar m
   await motion('no-preference');
   await settle(page);
   assert.deepEqual(await switchTo('desktop'), [1, true, false, true]);
-  await page.eval("document.querySelector('#group-toggle').click()");
+  assert.ok(await page.eval(`(() => {
+    const sidebar = document.querySelector('#group-sidebar'), frame = document.querySelector('#pane-area');
+    const card = frame.querySelector('.pane.focused');
+    const width = card.offsetWidth, left = frame.getBoundingClientRect().left;
+    document.querySelector('#group-toggle').click();
+    const fold = sidebar.getAnimations()[0];
+    fold.currentTime = fold.effect.getTiming().duration / 2;
+    const edge = frame.getBoundingClientRect().left;
+    return edge < left && edge === sidebar.getBoundingClientRect().right && card.offsetWidth === width;
+  })()`), 'the frame follows the folding sidebar while its card keeps its width');
   await page.until("document.querySelector('#group-sidebar.sidebar-compact') && !document.querySelector('[data-sidebar-motion]')", 'folded');
   await settle(page);
   assert.deepEqual(await switchTo('files'), [1, false, true, true]);
