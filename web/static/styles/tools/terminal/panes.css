@@ -1,5 +1,6 @@
 /* ---- Terminal pane chrome ---- */
 .shell-view {
+  --tab-hover-face: color-mix(in srgb, var(--frame) 45%, var(--surface));
   --fs-shell-brand: var(--fs-body);
   --shadow-menu: var(--shadow-terminal-pop);
   --shadow-shell-card-state: none;
@@ -109,7 +110,6 @@ html:has(.shell-view) { color-scheme: light; }
 /* A tab shows its terminals: the current one is in their colour. */
 .tabs {
   --tab-page: var(--shell-gutter); --tab-page-ink: var(--dark-ink);
-  --tab-hover-face: color-mix(in srgb, var(--frame) 45%, var(--surface));
 }
 /* What stands beside the tabs shares their middle. */
 .app-bar-start {

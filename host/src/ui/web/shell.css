@@ -54,6 +54,7 @@
 
 /* ---- Terminal pane chrome ---- */
 .shell-view {
+  --tab-hover-face: color-mix(in srgb, var(--frame) 45%, var(--surface));
   --fs-shell-brand: var(--fs-body);
   --shadow-menu: var(--shadow-terminal-pop);
   --shadow-shell-card-state: none;
@@ -159,9 +160,6 @@ html:has(.shell-view) { color-scheme: light; }
 .tab-rail.sidebar-aligned { margin-left: var(--sidebar-tab-offset); }
 .tab-rail.sidebar-aligned .tabs { padding-left: 0; }
 .tab-rail.sidebar-aligned .tab:first-child { --tab-left-foot: none; }
-:where(:root:not([data-touch])) .tab-rail.sidebar-aligned:not([data-before]) .tab:first-child[aria-selected="false"]:hover {
-  height: var(--current-tab-height); margin-block-end: 0;
-}
 .tab-rail::before, .tab-rail::after {
   --depth: color-mix(in srgb, var(--depth-rim) 66%, transparent),
     color-mix(in srgb, var(--depth-edge) 46%, transparent) 8px,
@@ -176,7 +174,6 @@ html:has(.shell-view) { color-scheme: light; }
 /* A tab shows its terminals: the current one is in their colour. */
 .tabs {
   --tab-page: var(--shell-gutter); --tab-page-ink: var(--dark-ink);
-  --tab-hover-face: color-mix(in srgb, var(--frame) 45%, var(--surface));
 }
 /* What stands beside the tabs shares their middle. */
 .hbar > .shell-brand, .hbar > .shell-brand + .dropdown, .hbar > #tab-picker, .hbar:has(.tab) > #add {
@@ -260,9 +257,14 @@ html:has(.shell-view) { color-scheme: light; }
   /* Cover the fractional device pixel at the title bar seam. */
   margin-block-start: calc(-1 * var(--workspace-top-overlap));
 }
-.shell-view:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[aria-selected="true"]) #pane-area,
-:where(:root:not([data-touch])) .shell-view:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child:hover) #pane-area {
+.shell-view:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[aria-selected="true"]) #pane-area {
   border-start-start-radius: 0;
+}
+:where(:root:not([data-touch])) .shell-view:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[aria-selected="false"]:hover) #pane-area {
+  border-start-start-radius: 0;
+  background-image: radial-gradient(circle at 100% 100%, transparent calc(var(--r-card) - .5px), var(--tab-hover-face) var(--r-card));
+  background-size: var(--r-card) var(--r-card);
+  background-repeat: no-repeat;
 }
 #pane-area::after {
   content: ""; position: absolute; inset: 0; border-radius: var(--r-card); pointer-events: none;

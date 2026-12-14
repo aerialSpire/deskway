@@ -564,20 +564,23 @@ test('the terminal view has a gray frame and only joins the left corner to the f
     assert.equal(hovered[2][5], '""');
     assert.equal(hovered[2][6], rest[2][6]);
     assert.equal(hovered[3][4], '0');
-    const [firstX, firstY] = await hover(page, '#tabs [data-tab-id="1"]');
+    const iconTop = () => page.eval("document.querySelector('#tabs .tab:first-child .tab-icons').getBoundingClientRect().top");
+    const beforeHover = await iconTop();
+    await hover(page, '#tabs [data-tab-id="1"]');
+    assert.equal(await iconTop(), beforeHover, 'hover keeps the first tab icon in place');
     const seam = await page.eval(`(() => {
       const tab = $('tabs').firstElementChild;
       const area = $('pane-area');
       const bounds = area.getBoundingClientRect();
-      const clip = { x: Math.floor(bounds.left + 1), y: Math.floor(bounds.top + 1), width: 1, height: 1, scale: 1 };
+      const sample = offset => ({ x: Math.floor(bounds.left + 1), y: Math.floor(bounds.top + offset), width: 1, height: 1, scale: 1 });
       return { radius: getComputedStyle(area).borderTopLeftRadius, overlap: tab.getBoundingClientRect().bottom - bounds.top,
-        active: tab.getAttribute('aria-selected'), color: getComputedStyle(area).backgroundColor, clip };
+        active: tab.getAttribute('aria-selected'), face: sample(-3), corner: sample(1) };
     })()`);
-    assert.deepEqual([seam.radius, seam.overlap, seam.active], ['0px', 1, 'false']);
-    const corner = (await screenshotPixel(page, seam.clip)).match(/\d+/g).map(Number);
-    const viewColor = seam.color.match(/\d+/g).map(Number);
-    assert.ok(corner.every((channel, index) => Math.abs(channel - viewColor[index]) <= 2),
-      'the first hovered tab joins the view without a notch');
+    assert.deepEqual([seam.radius, seam.overlap, seam.active], ['0px', 0, 'false']);
+    const face = (await screenshotPixel(page, seam.face)).match(/\d+/g).map(Number);
+    const corner = (await screenshotPixel(page, seam.corner)).match(/\d+/g).map(Number);
+    assert.ok(corner.every((channel, index) => Math.abs(channel - face[index]) <= 2),
+      'the corner continues the hovered tab fill');
     await hover(page, [4, 4]);
     assert.equal(await page.eval("getComputedStyle($('pane-area')).borderTopLeftRadius"), '10px');
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
