@@ -11,7 +11,7 @@ import { formDialog } from '../../ui/page-dialogs.js';
 import { shownError } from '../../ui/dialogs.js';
 import { store } from '../../core/env.js';
 import { applyTexts, bindTexts, dateTimeText, fmtSize, numberText, t } from '../../core/i18n.js';
-import { CAPS } from '../../core/proto.js';
+import { CAPS, Control } from '../../core/proto.js';
 import { scrollSideways } from '../../ui/scroll-sideways.js';
 import { dropdown } from '../../ui/menu.js';
 import { cell, tableColumns } from '../../ui/columns.js';
@@ -446,6 +446,7 @@ export class FilesView {
   }
 
   detach({ reconnecting = false } = {}) {
+    this.reportView(false);
     this.generation++;
     this.commands.pending = null;
     this.cancelSearch();
@@ -504,8 +505,20 @@ export class FilesView {
     });
   }
 
+  // The manager stays warm for shortcuts and terminal paths even with no folder on screen.
+  showDrives(visible) {
+    this.drivesVisible = visible;
+    this.reportView();
+  }
+
+  reportView(visible = this.ready && (this.drivesVisible || !this.el.hidden)) {
+    if (visible === !!this.reportedView) return;
+    if (this.workspace?.send({ t: Control.FILES_VIEW, visible }) || !visible) this.reportedView = visible;
+  }
+
   update() {
     const ready = this.ready;
+    this.reportView();
     this.mkdir.disabled = !ready || !this.listed || this.roots || !!this.queue;
     this.upload.disabled = !this.canUpload || !this.hasCap(CAPS.WORKSPACE);
     this.back.disabled = !ready || !this.history.length || !!this.queue;

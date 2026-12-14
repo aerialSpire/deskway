@@ -77,6 +77,7 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
         fields: [comparing, computer.os, off, coming, JSON.stringify(places), JSON.stringify(recent), ...drives.flatMap(({ path, volume }) =>
           [path.join('/'), volume?.name, volume?.label, volume?.kind, volume?.system, volume?.free, volume?.total])] };
     });
+    files.overview(computers.map(({ computer }) => computer.id));
     first = computers[0]?.computer.id;
     compare.title = compare.ariaLabel = t('files.compareDrives');
     compare.setAttribute('aria-pressed', String(comparing));
@@ -167,6 +168,7 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
       asked = undefined;
     }
     if (placing) files.put(entry, slot);
+    files.overview([]);
     notice(trouble, shown);
     changed();
   }
@@ -174,7 +176,7 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
   return {
     show, refresh,
     relabel() { columns.draw(); if (visible && !shown) drawDrives(); },
-    hide() { visible = false; leave(); },
+    hide() { visible = false; files.overview([]); leave(); },
     get path() { return entry?.files.path; },
     portrait: () => {
       if (!shown) return chosen ? { title: computerName(chosen), back: true } : { title: toolName('files'), filter };

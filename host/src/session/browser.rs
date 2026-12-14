@@ -116,7 +116,7 @@ impl Role for Browser {
                     }
                     message => {
                         if let Some(workspace) = &mut self.workspace {
-                            if matches!(message, Control::Hello { .. } | Control::Shells {} | Control::SetShell { .. }
+                            if matches!(message, Control::Hello { .. } | Control::FilesView { .. } | Control::Shells {} | Control::SetShell { .. }
                                 | Control::EndTerminal { .. } | Control::TerminalGroup { .. } | Control::WorkspaceUnlock { .. }
                                 | Control::OpenTerminalUrl { .. } | Control::TerminalRename { .. } | Control::TerminalSeen { .. }) {
                                 return workspace.control_message(cx, data, message);

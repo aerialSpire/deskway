@@ -377,6 +377,10 @@ last ten seconds or recovering causes `active`; a confirmed request sends `force
 A displaced holder receives `desk-closed{reason: "taken", by}` and keeps its peer. The current
 holder's `desk-close` releases input, pauses capture and sound and returns
 `desk-closed{reason: "held"}`. The held seat expires after 30 seconds with reason `left`.
+The desktop indicator and privacy cover end as soon as capture is paused. A held seat
+alone does not indicate active use. The browser reports `files-view{visible}` on the
+control channel when it shows or hides a drive list, folder or preview. This advisory message grants
+no access. The host also tracks attached terminals and active file transfers independently.
 A fresh grant or resume starts with an IDR. Local Disconnect sends reason `ended`.
 
 The host sends the full `terminal-list` once per control channel. Later revisions include

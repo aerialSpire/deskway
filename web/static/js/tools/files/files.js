@@ -132,6 +132,9 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
     },
     resume() { paused = false; },
     put,
+    overview(ids) {
+      for (const { link, files } of views.values()) files.showDrives(ids.includes(link.device.id));
+    },
     // A computer's Files view once its file manager is open, or nothing.
     async whenReady(computer) {
       const link = source.link(computer), entry = link && view(link);

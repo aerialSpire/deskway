@@ -161,12 +161,13 @@
 .desktop-connection .lat { border-radius: var(--r-control); }
 :where(:root:not([data-touch])) .desktop-connection .lat:hover { background: var(--dark-hover); }
 .desktop-connection .lat:active { background: var(--dark-press); }
-.desktop-connection .link-mark { width: var(--s5); height: var(--s5); }
-.desktop-connection .signal { width: var(--s4); height: var(--s4); justify-content: space-between; }
-.desktop-connection .signal i { height: var(--s1); }
-.desktop-connection .signal i:nth-child(2) { height: var(--s2); }
-.desktop-connection .signal i:nth-child(3) { height: var(--s3); }
-.desktop-connection .signal i:nth-child(4) { height: var(--s4); }
+.desktop-connection .kept-mark { display: none; }
+.desktop-connection .lat > .link-mark { display: grid; width: var(--s5); height: var(--s5); column-gap: 0; }
+.desktop-connection .signal { width: 18px; height: 14px; gap: calc(var(--s1) / 2); }
+.desktop-connection .signal i { width: 3px; height: 5px; }
+.desktop-connection .signal i:nth-child(2) { height: 8px; }
+.desktop-connection .signal i:nth-child(3) { height: 11px; }
+.desktop-connection .signal i:nth-child(4) { height: 14px; }
 .desktop-connection .spinner { width: var(--s4); height: var(--s4); }
 [data-theme="light"] .desktop-connection .signal i.on { filter: brightness(1.55); }
 .desktop-connection .signal i:not(.on) { background: var(--dark-quiet); opacity: .45; }

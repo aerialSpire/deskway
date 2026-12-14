@@ -97,6 +97,7 @@ wire_enum! {
             "view" view: View,
             #[serde(skip_serializing_if = "Option::is_none")] "force" force: Option<bool>,
         },
+        "files-view" => FilesView { "visible" visible: bool },
         "desk-close" => DeskClose {},
         "desk-opened" => DeskOpened {},
         "desk-closed" => DeskClosed { "reason" reason: DeskCloseReason,

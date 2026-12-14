@@ -72,6 +72,8 @@ pub struct Entry<T> {
 pub(super) struct Current<T> {
     pub(super) entry: Entry<T>,
     pub(super) established: bool,
+    pub(super) terminal: bool,
+    pub(super) files: bool,
 }
 
 impl<T> Current<T> {
@@ -103,11 +105,12 @@ pub struct Registry<T> {
     current: Option<Current<T>>,
     activity: DeskActivity,
     recovering: bool,
+    held: bool,
 }
 
 impl<T> Default for Registry<T> {
     fn default() -> Self {
-        Self { current: None, activity: DeskActivity::default(), recovering: false }
+        Self { current: None, activity: DeskActivity::default(), recovering: false, held: false }
     }
 }
 
@@ -121,10 +124,11 @@ impl<T> Registry<T> {
 
     pub fn start(&mut self, entry: Entry<T>) -> DeskActivity {
         if self.get(&entry.id).is_none() {
-            self.current = Some(Current { entry, established: true });
+            self.current = Some(Current { entry, established: true, terminal: false, files: false });
             self.activity = DeskActivity::default();
             self.recovering = false;
         }
+        self.held = false;
         self.activity.clone()
     }
 
@@ -150,8 +154,12 @@ impl<T> Registry<T> {
         self.current.as_ref().map(Current::holder)
     }
 
+    pub fn hold(&mut self, id: &str) -> bool {
+        self.get(id).is_some() && !std::mem::replace(&mut self.held, true)
+    }
+
     pub fn controller(&self) -> Option<String> {
-        self.current().map(|entry| entry.name.clone())
+        self.current().filter(|_| !self.held).map(|entry| entry.name.clone())
     }
 }
 

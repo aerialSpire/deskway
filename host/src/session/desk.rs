@@ -85,6 +85,7 @@ impl Desktop {
         self.requested = false;
         if let Some(desk) = &mut self.role {
             if desk.hold(cx, Instant::now()) {
+                cx.update(SessionUpdate::DeskHeld(self.params.session.clone()));
                 send_message(cx.rtc, cx.control(), &Control::DeskClosed { reason: DeskCloseReason::Held, by: None });
             }
         }

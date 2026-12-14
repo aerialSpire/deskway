@@ -1546,7 +1546,17 @@ test('every signal in sight answers a real press, in both layouts and every tool
       if (!touch) await hover(page, [1, 1]);
       await settle(page);
       const original = await signals();
-      for (const { at, live } of original) {
+      for (const [index, target] of original.entries()) {
+        let { at, live } = target;
+        // A portrait Files group can extend below the viewport. Reach the next
+        // computer as a user would before measuring its touch target.
+        if (touch && (at[1] >= height || at[1] < 0)) {
+          await page.eval(`[...document.querySelectorAll('.lat')].filter(el => el.offsetWidth)
+            .flatMap(el => [...el.querySelectorAll('.signal, .lat-ms, .kept-mark')].filter(part => part.offsetWidth))
+            [${index}].scrollIntoView({ block: 'center' })`);
+          await settle(page);
+          at = (await signals())[index].at;
+        }
         if (!touch) {
           await hover(page, at);
           await settleFrames(page);

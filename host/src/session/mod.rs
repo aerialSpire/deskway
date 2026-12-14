@@ -105,7 +105,9 @@ pub enum SessionUpdate {
     TerminalChanged,
     TerminalPresentation,
     DeskOpen { id: String, view: wire::types::View, display: Option<String>, force: bool },
+    DeskHeld(String),
     DeskRelease(String),
+    Tools { id: String, terminal: bool, files: bool },
 }
 
 /// Signs an answer to an offer (offer SDP, answer SDP), so the other end knows it reached this host.

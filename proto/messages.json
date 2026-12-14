@@ -959,6 +959,14 @@
           "fields": {"display": {"type": "string", "optional": true}, "view": {"type": "View", "optional": false}, "force": {"type": "boolean", "optional": true}}
         },
         {
+          "type": "files-view",
+          "status": "current",
+          "since": 17,
+          "directions": ["browser->host"],
+          "meaning": "Report a visible drive list, folder or file preview for the host activity indicator.",
+          "fields": {"visible": {"type": "boolean", "optional": false}}
+        },
+        {
           "type": "desk-close",
           "status": "current",
           "since": 17,

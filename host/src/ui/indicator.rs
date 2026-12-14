@@ -26,6 +26,7 @@ pub struct Indicator {
     /// The person controlling this computer (their device's name).
     pub name: Option<String>,
     pub ai: Vec<wire::types::Holder>,
+    pub tools: Vec<crate::signal::ToolUse>,
     pub display: Option<DisplayInfo>,
     pub note: Option<(String, Option<String>)>,
     /// The transfer note's own window, where it has one.
@@ -74,12 +75,12 @@ impl Indicator {
         };
         let border = Border::new()?;
         border.exclude_from_capture(&window);
-        Ok(Indicator { window, view, border, ready: false, name: None, ai: Vec::new(), display: None, note: None, note_window, note_ready: false, height: 28.0, note_size: None })
+        Ok(Indicator { window, view, border, ready: false, name: None, ai: Vec::new(), tools: Vec::new(), display: None, note: None, note_window, note_ready: false, height: 28.0, note_size: None })
     }
 
     /// Someone or something controls this computer: the strip shows.
     fn shown(&self) -> bool {
-        self.name.is_some() || !self.ai.is_empty()
+        self.name.is_some() || !self.tools.is_empty() || !self.ai.is_empty()
     }
 
     pub fn sync(&mut self) {
@@ -87,7 +88,7 @@ impl Indicator {
         if self.shown() && self.ready {
             // Shown once the page reports its size, in `fit`.
             let in_strip = if self.note_window.is_none() { format!("setNote({}); ", json!(note)) } else { String::new() };
-            let _ = self.view.evaluate_script(&format!("{in_strip}setState({})", json!({ "person": self.name, "ai": self.ai })));
+            let _ = self.view.evaluate_script(&format!("{in_strip}setState({})", json!({ "person": self.name, "tools": self.tools, "ai": self.ai })));
         } else if !self.shown() {
             self.window.set_visible(false);
             #[cfg(target_os = "macos")]

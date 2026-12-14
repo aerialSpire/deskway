@@ -29,7 +29,21 @@ impl<T, const MAX: usize> Slots<T, MAX> {
     }
 
     pub fn start(&mut self, entry: Entry<T>) {
-        self.0.push(Current { entry, established: false });
+        self.0.push(Current { entry, established: false, terminal: false, files: false });
+    }
+
+    pub fn tools(&mut self, id: &str, terminal: bool, files: bool) -> bool {
+        let Some(slot) = self.0.iter_mut().find(|c| c.entry.id == id) else { return false; };
+        slot.terminal = terminal;
+        slot.files = files;
+        true
+    }
+
+    pub fn active_tools(&self, desk: Option<&str>) -> Vec<super::ToolUse> {
+        self.0.iter().filter(|c| c.established && (c.terminal || c.files)).map(|c| super::ToolUse {
+            id: c.entry.id.clone(), name: c.entry.name.clone(), desktop: desk == Some(c.entry.id.as_str()),
+            terminal: c.terminal, files: c.files,
+        }).collect()
     }
 
     pub fn established(&mut self, id: &str) -> bool {

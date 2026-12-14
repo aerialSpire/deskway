@@ -16,7 +16,9 @@ body { font-size: var(--fs-caption); font-weight: 400; line-height: var(--lh-tig
 .who + .who { border-top: 1px solid var(--line); }
 #tip { contain: inline-size; padding-block: var(--s2); border-top: 1px solid var(--line); white-space: normal; line-height: var(--lh-body); }
 .tag { flex: none; height: 18px; padding: 0 var(--s1); }
-#text, #ai { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tool-tags { display: flex; gap: var(--s1); }
+.tool-tags:empty { display: none; }
+.tool-name, #ai { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .who > button { flex: none; }
 #note { color: var(--quiet); }
 #note::before { content: '· '; }
@@ -27,7 +29,8 @@ body { font-size: var(--fs-caption); font-weight: 400; line-height: var(--lh-tig
 <div class="bar" id="bar" role="status">
   <div class="who" id="person">
     <button class="btn icon mini warning" type="button" aria-controls="tip" aria-expanded="false" data-i18n-attr="aria-label=overlay.warning"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3 2 21h20L12 3zM12 9v5m0 3v1"/></svg></button>
-    <span id="text"></span>
+    <span class="tool-tags"></span>
+    <span id="text" class="tool-name"></span>
     <span id="note" hidden></span>
     <button id="folder" class="btn mini" type="button" hidden data-i18n="overlay.open_folder"></button>
     <button id="end" class="btn primary mini" type="button" data-i18n="overlay.disconnect"></button>
@@ -58,7 +61,7 @@ const fit = () => {
 const bar = $('bar');
 const tip = $('tip');
 const action = $('disable-remote');
-const warningButtons = [...document.querySelectorAll('.warning')];
+const warningButtons = document.getElementsByClassName('warning');
 let timer;
 let confirming = false;
 const labelAction = () => { action.textContent = t(confirming ? 'overlay.confirm_disable' : 'overlay.disable_remote'); };
@@ -80,7 +83,7 @@ if (!noteOnly) {
     if (tip.hidden) timer = setTimeout(() => showTip(true), 300);
   });
   bar.addEventListener('pointerleave', closeTipSoon);
-  for (const button of warningButtons) button.addEventListener('click', () => showTip(tip.hidden));
+  bar.addEventListener('click', event => { if (event.target.closest('.warning')) showTip(tip.hidden); });
   action.addEventListener('click', () => {
     if (confirming) send({ cmd: 'disable-remote' });
     else {
@@ -90,12 +93,55 @@ if (!noteOnly) {
     }
   });
 }
+// Share the desktop row only with tools from the very same browser session.
+const toolRows = new Map();
+function drawTools(row, tools) {
+  const tags = row.querySelector('.tool-tags');
+  const keys = ['desktop', 'terminal', 'files'].filter(key => tools[key]);
+  tags.replaceChildren(...keys.map(key => {
+    const tag = document.createElement('span');
+    tag.className = 'tag accent';
+    tag.textContent = t('overlay.' + key);
+    return tag;
+  }));
+  const text = row.querySelector('.tool-name');
+  text.title = text.textContent = t('overlay.controlling', { name: tools.name });
+  const end = row.querySelector('.primary');
+  end.textContent = t('overlay.disconnect');
+  end.onclick = () => send(tools.id ? { cmd: 'disconnect-workspace', id: tools.id } : { cmd: 'disconnect' });
+}
+
+function drawWorkspaces(tools) {
+  for (const [id, row] of toolRows) {
+    if (tools.some(tool => tool.id === id && !tool.desktop)) continue;
+    row.remove();
+    toolRows.delete(id);
+  }
+  for (const tool of tools) {
+    if (tool.desktop) continue;
+    let row = toolRows.get(tool.id);
+    if (!row) {
+      row = document.createElement('div');
+      row.className = 'who workspace';
+      for (const part of $('person').querySelectorAll('.warning, .tool-tags, .tool-name, .primary')) {
+        const copy = part.cloneNode(true);
+        copy.removeAttribute('id');
+        row.append(copy);
+      }
+      $('ai-row').before(row);
+      toolRows.set(tool.id, row);
+    }
+    drawTools(row, tool);
+  }
+}
+
 let shown = null;
 window.setState = (s) => {
   shown = s;
   $('person').hidden = !s.person;
-  $('text').textContent = s.person ? t('overlay.controlling', { name: s.person }) : '';
-  $('text').title = $('text').textContent;
+  const tools = s.tools ?? [];
+  if (s.person) drawTools($('person'), tools.find(tool => tool.desktop) ?? { name: s.person, desktop: true });
+  drawWorkspaces(tools);
   const name = aiNames(s.ai, t);
   $('ai-row').hidden = !name;
   $('ai').textContent = name ? t(s.ai.length === 1 ? 'overlay.ai' : 'overlay.ai_many', { name }) : '';
@@ -119,7 +165,6 @@ followLanguage(() => {
 });
 labelAction();
 $('folder').addEventListener('click', () => send({ cmd: 'open-folder' }));
-$('end').addEventListener('click', () => send({ cmd: 'disconnect' }));
 $('stop-ai').addEventListener('click', () => send({ cmd: 'stop-ai' }));
 send({ cmd: noteOnly ? 'transfer-ready' : 'overlay-ready' });
 </script>

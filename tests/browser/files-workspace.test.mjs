@@ -160,6 +160,30 @@ test('folder background commands and header columns stay separate from file acti
   assert.doesNotMatch(await menu(page), /New folder/);
 });
 
+test('only visible Files views report use, even when the manager stays connected', async t => {
+  const page = await start(t);
+  const tool = name => page.eval(`import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'tool', tool: '${name}' }))`);
+  await page.eval(`import('/js/session/computers.js').then(({ pageComputers }) => {
+    window.fileVisibility = [];
+    const channel = pageComputers.link('first').channel;
+    const send = channel.send.bind(channel);
+    channel.send = message => {
+      if (message.t === 'files-view') fileVisibility.push(message.visible);
+      return send(message);
+    };
+  })`);
+  await tool('files');
+  await page.until(visible('.drive-grid .entry-open'), 'drives');
+  await openFolder(page);
+  await tool('terminal');
+  await settle(page);
+  assert.deepEqual(await page.eval('fileVisibility'), [true, false]);
+  await openFolder(page, true);
+  await page.eval("document.querySelector('.workspace-layer .layer-bar button:last-child').click()");
+  await settle(page);
+  assert.deepEqual(await page.eval('fileVisibility'), [true, false, true, false]);
+});
+
 test('drive groups keep their leading edge, order and per-computer shortcuts across scopes', async t => {
   const page = await start(t);
   await page.metrics(2500, 960, false, 1);
