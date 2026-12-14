@@ -222,6 +222,8 @@
 .entry-open { min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: start; }
 .entry-open::after { content: ""; position: absolute; z-index: 1; inset: 0; border-radius: var(--r-control); }
 .drive-row > .files-meta { display: none; }
+.drive-away, .drive-away .files-label > svg { color: var(--quiet); }
+.drive-placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .drive-used { display: flex; align-items: center; gap: var(--s3); }
 .drive-used > .g-track { flex: 1; }
 .drive-used > span:last-child { flex: none; width: 4ch; text-align: end; }
@@ -235,7 +237,7 @@
   }
   .drive-row > .files-label { display: contents; }
   .drive-row > .files-label > svg { grid-area: 1 / 1 / 4 / 2; align-self: center; width: calc(var(--s4) + 2px); height: calc(var(--s4) + 2px); }
-  .drive-row .entry-open { grid-area: 1 / 2; font-size: var(--fs-body); }
+  .drive-row :is(.entry-open, .drive-placeholder) { grid-area: 1 / 2; font-size: var(--fs-body); }
   .drive-row > [data-column="used"] { grid-area: 2 / 2; }
   .drive-row .drive-used > span:last-child { display: none; }
   .drive-row > .files-meta { display: block; grid-area: 3 / 2; color: var(--quiet); font-size: var(--fs-caption); }

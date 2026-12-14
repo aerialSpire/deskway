@@ -1,3 +1,4 @@
+import { PENDING } from '../../ui/waiting.js';
 import { contextActions } from '../../ui/hold-menu.js';
 // The files tool: what the computers hold, their drives in one table (all of them or the one chosen), or a folder of one.
 import { h, svg } from '../../core/dom.js';
@@ -40,10 +41,9 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
   const value = { name: placeName, free: ({ volume }) => volume?.free ?? -1, total: ({ volume }) => volume?.total ?? -1, used: ({ volume }) => usedPercent(volume) ?? -1 };
 
 
-  // The heading reports state. Reserve a drive row until the volumes are known.
-  const driveSections = computerRows(body, (computer, { off, coming, drives }) =>
-    coming || off ? [h('div', { class: 'drive-row drive-away', 'aria-hidden': 'true' })]
-      : drives.map(drive => driveRow(computer, drive)));
+  // The heading carries the connection state. Keep the volume columns aligned until data arrives.
+  const driveSections = computerRows(body, (computer, { coming, drives }) =>
+    drives.length ? drives.map(drive => driveRow(computer, drive)) : [driveRow(computer, null, coming)]);
 
   function drawDrives() {
     const computers = filter.shown().filter(({ id }) => !chosen || id === chosen).map((computer) => {
@@ -52,7 +52,7 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
       const by = value[sort.by], turn = sort.direction === 'asc' ? 1 : -1;
       const drives = off ? [] : placesOf(computer.id).filter(({ kind }) => kind === 'drive')
         .sort((a, b) => turn * (sort.by === 'name' ? by(a).localeCompare(by(b)) : by(a) - by(b)));
-      return { computer, off: off && !coming, content: { off, coming, drives },
+      return { computer, off: off && !coming, content: { coming, drives },
         fields: [off, coming, ...drives.flatMap(({ path, volume }) =>
           [path.join('/'), volume?.name, volume?.label, volume?.kind, volume?.system, volume?.free, volume?.total])] };
     });
@@ -75,19 +75,23 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
     ];
   }
 
-  function driveRow(computer, drive) {
-    const { volume = {} } = drive, percent = usedPercent(volume);
-    const space = volume.free === undefined ? '' : t('files.freeOf', { free: fmtSize(volume.free), total: fmtSize(volume.total ?? 0) });
-    const row = h('div', { class: 'drive-row', role: 'row', 'data-cells': '' },
-      h('div', { class: 'files-label', role: 'cell', 'data-column': 'name' }, svg(ICONS.drive),
-        entryOpen(placeName(drive), () => go({ type: 'open', tool: 'files', computer: computer.id, at: drive.path }))),
-      cell('used', percent === undefined ? '' : h('div', { class: `gauge${usageLevel(percent)} drive-used` },
-        usageBar(percent), h('span', {}, `${numberText(percent)}%`)), { title: space }),
-      cell('total', volume.total === undefined ? '' : fmtSize(volume.total), { numeric: true }),
-      cell('free', volume.free === undefined ? '' : fmtSize(volume.free), { numeric: true }),
-      cell('type', volume.kind ? t(`files.volume.${volume.kind}`) : t('files.drive')), cell('system', volume.system ?? ''),
+  function driveRow(computer, drive, coming) {
+    const volume = drive?.volume ?? {}, percent = usedPercent(volume);
+    const missing = drive ? '' : PENDING;
+    const space = volume.free === undefined ? missing : t('files.freeOf', { free: fmtSize(volume.free), total: fmtSize(volume.total ?? 0) });
+    const name = drive
+      ? entryOpen(placeName(drive), () => go({ type: 'open', tool: 'files', computer: computer.id, at: drive.path }))
+      : h('span', { class: 'drive-placeholder' }, t(coming ? 'common.loading' : 'vitals.unavailable'));
+    const usage = percent === undefined ? ' unavailable' : usageLevel(percent);
+    const row = h('div', { class: drive ? 'drive-row' : 'drive-row drive-away', role: 'row', 'data-cells': '' },
+      h('div', { class: 'files-label', role: 'cell', 'data-column': 'name' }, svg(ICONS.drive), name),
+      cell('used', h('div', { class: `gauge${usage} drive-used` },
+        usageBar(percent ?? null), h('span', {}, percent === undefined ? PENDING : `${numberText(percent)}%`)), { title: space }),
+      cell('total', volume.total === undefined ? missing : fmtSize(volume.total), { numeric: true }),
+      cell('free', volume.free === undefined ? missing : fmtSize(volume.free), { numeric: true }),
+      cell('type', drive ? t(volume.kind ? `files.volume.${volume.kind}` : 'files.drive') : PENDING), cell('system', volume.system ?? missing),
       h('div', { class: 'files-meta' }, space));
-    return contextActions(row, item => placeItems(item, computer, drive.path));
+    return drive ? contextActions(row, item => placeItems(item, computer, drive.path)) : row;
   }
 
   // A computer chosen in Files shows its drives. A folder shows when one is asked for, or when Files is opened on the

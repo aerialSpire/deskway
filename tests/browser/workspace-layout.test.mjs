@@ -381,7 +381,8 @@ test('computer groups and tool action rows share their geometry', { timeout: 600
       if (tool === 'files') {
         await page.until(visible('.drive-row .entry-open'), 'ready drive');
         assert.ok(await page.eval(`[...document.querySelectorAll('.drive-away')].every(r =>
-          !r.innerText && r.offsetHeight === document.querySelector('.drive-row:not(.drive-away)').offsetHeight)`), mode);
+          r.querySelector('.drive-placeholder')?.innerText && r.querySelector('.g-track:not(:has(.g-fill))') &&
+          !r.querySelector('button, .entry-open') && r.offsetHeight === document.querySelector('.drive-row:not(.drive-away)').offsetHeight)`), mode);
       }
       await capture(page, 'groups-' + tool + '-' + mode);
     }

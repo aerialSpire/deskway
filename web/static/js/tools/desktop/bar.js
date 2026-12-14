@@ -15,7 +15,7 @@ export class DesktopBar {
     Object.assign(this, { screen, stage, isFull: false, panelKind: null, builders: {}, buttons: {} });
     this.panels = h('div', { class: 'panels' });
     this.full = toolButton({ icon: ICONS.fullScreen, label: 'tb.full', 'aria-pressed': 'false', onclick: () => this.toggleFullscreen() });
-    this.end = end && toolButton({ icon: ICONS.unlink, label: 'tb.disconnect', onclick: () => {
+    this.end = end && toolButton({ icon: ICONS.disconnect, label: 'tb.disconnect', onclick: () => {
       if (this.isFull) this.applyFull(false);
       end();
       toast(t('tb.saidDisconnected'));

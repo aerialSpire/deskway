@@ -295,10 +295,10 @@ export class FilesView {
     const manager = this.manager;
     if (this.placesManager === manager) return;
     this.placesManager = manager;
-    this.places = [];
+    this.places = undefined;
     void readPlaces(manager, () => this.manager === manager && manager.ready).then(items => {
-      if (!items) return;
-      this.places = items;
+      if (this.manager !== manager || !manager.ready) return;
+      this.places = items ?? [];
       this.onControls();
     });
   }

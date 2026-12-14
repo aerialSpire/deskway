@@ -4,7 +4,13 @@ import { capture, checkToast, checkToolbar, desktopControls, controlsOf, emulate
 
 // Rasterize the actual SVG at 8x so the stroke and viewBox both count towards the painted bounds.
 async function checkGlyphs(page) {
+  assert.deepEqual(await page.eval(() => {
+    const signal = document.querySelector('.toolbar .lat .signal');
+    return [signal.offsetWidth, ...Array.from(signal.children, bar => bar.offsetHeight)];
+  }), [16, 4, 8, 12, 16]);
   const boxes = await page.eval(async () => {
+    const { liveDesktop } = await import('/js/frames/app/state.js');
+    const clipboard = liveDesktop().desktop.buttons.clipboard;
     const icons = [...document.querySelectorAll('.toolbar .tool > svg')].filter(svg => svg.getBoundingClientRect().width);
     return Promise.all(icons.map(async svg => {
       const { width, height } = svg.getBoundingClientRect();
@@ -23,12 +29,12 @@ async function checkGlyphs(page) {
         top = Math.min(top, y);
         bottom = Math.max(bottom, y);
       }
-      return [svg.parentElement.ariaLabel, width, height, (right - left + 1) / 8, (bottom - top + 1) / 8];
+      return [svg.parentElement.ariaLabel, svg.parentElement === clipboard, width, height, (right - left + 1) / 8, (bottom - top + 1) / 8];
     }));
   });
   assert.ok(boxes.length >= 4 && boxes.some(([name]) => name.includes('Disconnect')), JSON.stringify(boxes));
-  for (const [, w, h, inkW, inkH] of boxes) {
-    assert.ok(w === 20 && h === 20 && Math.abs(inkW - 16.5) <= .25 && Math.abs(inkH - 16.5) <= .25, JSON.stringify(boxes));
+  for (const [, clipboard, w, h, inkW, inkH] of boxes) {
+    assert.ok(w === 20 && h === 20 && Math.abs(inkW - (clipboard ? 13.5 : 16.5)) <= .25 && Math.abs(inkH - 16.5) <= .25, JSON.stringify(boxes));
   }
 }
 

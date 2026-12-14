@@ -982,7 +982,7 @@ test('Files lists every computer\'s drives with their kind, file system and spac
   await controlsOf(page)('.menu:popover-open > [role=menuitemcheckbox]');
   await controlsOf(page)('#group-sidebar .computer-filter');
   await page.until(`${rows}.length === 3`, 'the drives of both computers');
-  // Every computer in the list's order; one that is away lists no drive and keeps one empty row in their place.
+  // Every computer in the list's order; one that is away lists no drive and keeps one placeholder in their place.
   assert.deepEqual(await page.eval(`[...document.querySelectorAll('.drives-table section')].map((section) => [section.dataset.computer, section.hasAttribute('data-off'),
     section.querySelectorAll('.drive-row:not(.drive-away)').length, section.querySelectorAll('.drive-away').length])`),
     [['first', false, 2, 0], ['second', false, 1, 0], ['offline', true, 0, 1]]);

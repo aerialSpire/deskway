@@ -18,6 +18,34 @@ test('portrait home explains that the workspace slots are full', { timeout: 3000
   assert.equal(await page.eval(present('.terminal-portrait-computer[data-state="blocked"] > .computer-row button:not([hidden])')), false);
 });
 
+test('terminal Back owns the leading strip without stealing the overview button', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  for (const overlay of [false, true]) {
+    const clear = await emulateTitleBar(page, { overlay });
+    await page.metrics(390, 844, true, 1);
+    await loadTerminalTool('en', { portrait: true });
+    if (overlay) await insets(page, { right: 138, height: 40 });
+    await page.until(present('.terminal-portrait-row .list-row'), 'home');
+    await controlsOf(page, true)('.terminal-portrait-row .list-row');
+    await page.until(present('.terminal-portrait-title .title-back'), 'terminal header');
+    await settle(page);
+    const { back, overview, edge } = await page.eval(`(() => {
+      const bar = document.querySelector('.terminal-portrait-title');
+      const back = bar.querySelector('.title-back'), title = bar.querySelector('.terminal-portrait-identity');
+      const r = back.getBoundingClientRect(), box = title.getBoundingClientRect();
+      const hit = (x,y) => document.elementFromPoint(x,y)?.closest('button');
+      return { back: r.width >= 44 && r.height === bar.getBoundingClientRect().height &&
+        [r.left + 2, r.right - 2].every(x => [r.top + 2, r.bottom - 2].every(y => hit(x,y) === back)),
+        overview: hit(box.left + 4, box.top + box.height / 2) === title,
+        edge: [r.right - 5, r.bottom - 5] };
+    })()`);
+    assert.ok(back && overview, JSON.stringify({ overlay, back, overview }));
+    await tap(page, edge);
+    await page.until(present('[data-portrait-view=home] .terminal-portrait-row'), 'returned via edge');
+    await clear();
+  }
+});
+
 test('portrait Find terminal returns from the terminal to the focused home search', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(390, 844, true, 1);

@@ -165,10 +165,12 @@ strip's document with a transfer flag.
 | Floating bar | `FloatingBar` in `ui/floating-bar.js` slides the full-screen desktop's toolbar away after a while and brings it back by a tab under the screen's edge; only there. | Browser | `tools/desktop.css` |
 On the computer list, the name, tags and menu share the first row of the card body. The
 status line and the three-column CPU, memory and system disk gauges use the full card width.
-On a computer's page, the same status line sits under the title. A heading-free vitals card
+On a computer's page, the status line splits the title gap evenly above and below it.
+A heading-free vitals card
 between the computer actions and AI control uses the AI activity frame, with wider gauges and
 hardware or capacity details. All gauges share a row when they fit. On a narrower card, each
-gauge gets its own row. Latency and gauges appear as measurements arrive and disappear when the
+gauge gets its own row. Up to 480 px of content width, the hardware or capacity shares
+a line with its label and percentage above a thin track. Latency and gauges appear as measurements arrive and disappear when the
 computer goes offline. The AI activity record belongs to the computer. Changing language or
 replacing the preview keeps the disclosure open and its loaded calls available when the computer
 returns. A new page of calls leaves the call being pressed or read in place.
