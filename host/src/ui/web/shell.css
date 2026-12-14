@@ -29,14 +29,12 @@
   pointer-events: none; background: var(--line-strong);
 }
 .tab[aria-selected="false"] + .tab[aria-selected="false"]::before { inset-inline-start: calc(-1px - var(--s1) / 2); }
-.tab::after, #pane-area {
-  --tab-curve: transparent calc(var(--r-card) - .5px), var(--tab-face, var(--tab-hover-face)) var(--r-card);
-}
 .tab::after {
+  --foot: transparent calc(var(--r-card) - .5px), var(--tab-face) var(--r-card);
   content: var(--tab-feet, none); position: absolute; inset: auto calc(-1 * var(--r-card)) -1px;
   height: var(--r-card); pointer-events: none;
-  background: var(--tab-left-foot, radial-gradient(circle at 0 0, var(--tab-curve))) left / var(--r-card) 100% no-repeat,
-    radial-gradient(circle at 100% 0, var(--tab-curve)) right / var(--r-card) 100% no-repeat;
+  background: var(--tab-left-foot, radial-gradient(circle at 0 0, var(--foot))) left / var(--r-card) 100% no-repeat,
+    radial-gradient(circle at 100% 0, var(--foot)) right / var(--r-card) 100% no-repeat;
 }
 @media (prefers-reduced-motion: reduce) {
   .tab { transition: none; }
@@ -264,7 +262,7 @@ html:has(.shell-view) { color-scheme: light; }
 }
 :where(:root:not([data-touch])) .shell-view:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[aria-selected="false"]:hover) #pane-area {
   border-start-start-radius: 0;
-  background-image: radial-gradient(circle at 100% 100%, var(--tab-curve));
+  background-image: radial-gradient(circle at bottom right, transparent calc(var(--r-card) - .5px), var(--tab-hover-face) var(--r-card));
   background-size: var(--r-card) var(--r-card);
   background-repeat: no-repeat;
 }
