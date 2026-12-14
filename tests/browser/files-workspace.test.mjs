@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { click, heldPress, pointer, keyboardOf } from '../browser-input.mjs';
 import { centre, tap } from '../e2e/harness.mjs';
-import { launch, openFolder, settle, sidebarComputer, visible } from './harness.mjs';
+import { launch, openFolder, pressSidebar, settle, sidebarComputer, visible } from './harness.mjs';
 
 const selected = page => page.eval("[...document.querySelectorAll('.files-row input:checked')].map(el => el.closest('.files-row').querySelector('.entry-open').textContent)");
 const menu = page => page.eval("document.querySelector('.menu:popover-open')?.innerText");
@@ -158,4 +158,47 @@ test('folder background commands and header columns stay separate from file acti
   await keyboard.key('F10', { modifiers: 8 });
   assert.match(await menu(page), /Restore default columns/);
   assert.doesNotMatch(await menu(page), /New folder/);
+});
+
+test('drive overview limits wide columns and offers only this computer’s unique folder shortcuts', async t => {
+  const page = await start(t);
+  await page.metrics(2500, 960, false, 1);
+  await page.eval(`(() => {
+    const remember = (id, paths) => localStorage.setItem('deskway.files.recent.' + id, JSON.stringify(paths.map(p => p.map(s => btoa(s)))));
+    remember('first', [['projects'], ['projects', 'Downloads'], ['projects', 'reports']]);
+    remember('second', [['private']]);
+    return import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'tool', tool: 'files' }));
+  })()`);
+  await page.until(visible('.drives .drive-row .entry-open'), 'table');
+  await settle(page);
+  assert.ok(await page.eval("document.querySelector('.drives .drive-row').offsetWidth <= 1240"));
+  assert.ok(await pressSidebar(page, 'Workstation'));
+  await page.until(visible('.drive-grid .entry-open'), 'drive cards');
+  await settle(page);
+  assert.deepEqual(await page.eval("[...document.querySelectorAll('.place-shortcut')].map(b => b.querySelector('bdi').textContent)"),
+    ['Home folder', 'Downloads', 'reports']);
+  assert.ok(await page.eval("document.querySelector('.drive-grid').offsetWidth <= 1040"));
+  assert.ok(await page.clickText('.drive-sort .column-sort', 'Free'));
+  await page.until("document.querySelector('.drive-grid .entry-open').textContent.includes('System')", 'cards sorted');
+  for (const width of [800, 480, 390]) {
+    await page.metrics(width, width === 390 ? 844 : 380, width === 390, 1);
+    await settle(page);
+    assert.ok(await page.eval(`[...document.querySelectorAll('.drive-grid, .place-grid')].every(el =>
+      el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1)`), String(width));
+  }
+  await page.metrics(1680, 850, false, 1);
+  await settle(page);
+  assert.ok(await pressSidebar(page, 'build-box'));
+  await page.until("document.querySelector('.drive-grid .entry-open')?.textContent === '/'", 'single drive');
+  assert.ok(!await page.eval(visible('.drive-sort')));
+  assert.ok(!await page.eval("document.querySelector('.drives').innerText.includes('reports')"));
+  assert.ok(await pressSidebar(page, 'Workstation'));
+  await page.until(visible('.drive-sort .column-sort'), 'sorting restored');
+  await settle(page);
+  const recent = '.place-section:last-child .place-shortcut';
+  await click(page, await centre(page, recent), 'right');
+  assert.match(await menu(page), /Copy path/);
+  await keyboardOf(page).key('Escape');
+  await click(page, await centre(page, recent));
+  await page.until("document.querySelector('.files-path')?.innerText.includes('reports')", 'recent folder opens', 3000);
 });

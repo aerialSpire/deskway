@@ -520,6 +520,13 @@ the pointer from the page).
 
 ### Files navigation
 
+The all-computers table keeps its columns together up to 1240 px. Selecting a computer in Files
+shows its drives and folder shortcuts in a centred grid up to 1040 px wide. A single drive uses
+the whole row. Multiple drives share the table's sort order. A place card opens the same location
+as its sidebar row and shares its context actions. Recent folders come from this browser's history
+for the selected computer, excluding locations already shown. An unavailable drive row has a
+quiet icon, an empty gauge and no actions.
+
 A computer link owns one Files view. The workspace, the floating layer and portrait reuse that view.
 Moving it keeps the current listing, query, selection, editor and transfers. Back restores the folder,
 loaded entries, scroll offset and selection. An explicit Refresh fetches the current folder again.
