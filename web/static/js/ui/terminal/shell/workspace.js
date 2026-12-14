@@ -374,7 +374,7 @@ export function shellWorkspace({ source, env }) {
     for (const { tree } of layout.tabs) for (const id of leaves(tree)) {
       if (!panes.has(id) && (!env.paneTree || visible.has(id))) {
         const pane = views?.create(id, {
-          cards, select: selectPane, close: closePane, drag: drag.startPane, zoom: togglePaneZoom,
+          select: selectPane, close: closePane, drag: drag.startPane, zoom: togglePaneZoom,
           changed() { tabs.render(selected()); save(); },
         }) ?? paneView.create(id, undefined, paneEvents);
         panes.set(id, pane);
@@ -618,7 +618,6 @@ export function shellWorkspace({ source, env }) {
       const rows = layout.tabs.flatMap(({ tree }) => leaves(tree)).map(status).filter(row => row && shows(row.computer));
       const row = rows.find(row => row.id === preferred) ?? rows[0];
       if (row) selectGroupTerminal(row);
-      return !!row;
     },
     replaceTerminal: (pane, computer, row) => {
       if (!paneTab(layout, pane.id)) return;

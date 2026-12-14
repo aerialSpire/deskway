@@ -91,9 +91,8 @@
 }
 .resource-heading strong { white-space: nowrap; font-size: var(--fs-body); font-weight: 600; }
 .filter-count { color: var(--quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.filter-row .computer-filter { width: var(--h-compact); height: var(--h-compact); color: var(--quiet); }
 .filter-row .computer-filter > svg { width: var(--s4); height: var(--s4); }
-.filter-row .computer-filter[data-filtered] { color: var(--accent); background: var(--accent-soft); }
-:where(:root:not([data-touch])) .resource-heading:hover { color: var(--accent); }
+.filter-row .computer-filter[data-filtered] { --btn-text: var(--accent); }
+:where(:root:not([data-touch])) button.resource-heading:hover { color: var(--accent); }
 .sidebar-compact .resource-heading { display: none; }
 .sidebar-compact .filter-row { justify-content: center; }

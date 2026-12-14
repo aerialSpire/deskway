@@ -385,7 +385,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     acceptShortcut: (target) => input.shortcutTarget(target)
       || !target.closest?.('input, textarea:not(.xterm-helper-textarea), [contenteditable="true"]'),
     renameTab: (title, save) => nameDialog(t('terminal.renameTab'), t('common.name'), title, save, { maxLength: 64 }),
-    tabTools: item => TOOLS.map(tool => item(toolName(tool), () => views.open({ type: 'tool', tool }, true), { leading: toolIcon(tool) })),
+    tabTools: item => ['desktop', 'files'].map(tool => item(toolName(tool), () => views.open({ type: 'tool', tool }, true), { leading: toolIcon(tool) })),
     releaseOnClose: true, adoptTerminals: false, chooseComputer, beforeSelectTerminal: portrait.opening,
     findTerminal: () => isPortrait() ? portrait.findTerminal() : searchSidebar(),
     openSettings: () => void openSettings(),
@@ -539,9 +539,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     if (isPortrait() || !move || !['open', 'computer', 'tool'].includes(move.type)) return;
     const tool = move.tool ?? place.tool;
     if (tool !== 'terminal') views.open({ ...move, tool });
-    else if (move.type === 'tool') {
-      if (!workspace.showTerminal(lastTerminal, filter.shows)) views.open(move);
-    }
+    else if (move.type === 'tool') workspace.showTerminal(lastTerminal, filter.shows);
   }
 
   // A numbered terminal waits for an authoritative list. Only null requests a new shell.

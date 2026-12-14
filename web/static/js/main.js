@@ -1,7 +1,6 @@
 // Startup: wires the pages, the server's messages and the page's own events together, then
 // loads the language and finds out who is signed in.
 import { connections } from './session/connections.js';
-import { stopComputers } from './session/computers.js';
 import { store } from './core/env.js';
 import { browserAppearance } from './core/appearance.js';
 import { pickLanguage, setLanguage, t } from './core/i18n.js';
@@ -9,7 +8,7 @@ import { checkClientUpdate, showClientUpdates } from './client.js';
 import { onUnauthorized, socket } from './core/net.js';
 import { state, device, setDevices, registerPage, restorePage, render, renderFromServer, updateWatch, liveDesktop, followsServer, rememberUpdatePlace } from './frames/app/state.js';
 import { onDialogClosed } from './ui/page-dialogs.js';
-import { start, signOut, checkSession, showLogin } from './pages/login.js';
+import { start, endControllerSession, signOut, checkSession, showLogin } from './pages/login.js';
 import { currentRoots } from './core/controller-login.js';
 import { captureSetupLink, showSetup } from './pages/setup.js';
 import { renderList, onThumb } from './pages/list.js';
@@ -161,8 +160,7 @@ window.addEventListener('online', () => socket.renew());
 // reload starts a new page handle. Safari may keep the page frozen in memory instead of closing
 // it; a page that comes back from that freeze starts fresh.
 window.addEventListener('pagehide', (e) => {
-  stopComputers();
-  connections.endAll();
+  endControllerSession();
   if (e.persisted) socket.close();
 });
 window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });

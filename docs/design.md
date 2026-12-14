@@ -361,13 +361,12 @@ In a host pane the emulator stays transparent and focusable while replay is bein
 On failure the host pane offers Retry and Close.
 
 The **Terminal** button on the computers page shows its icon and label in landscape and its icon
-in portrait. In landscape the sidebar title opens the current tool's overview. Drag the title to split it
+in portrait. In landscape the Terminal title is static. The Desktop and Files titles open their overviews. Drag either title to split it
 beside another pane. The funnel at the far right opens the same checkbox menu as the portrait title.
 Choosing one computer starts a subset. Further presses add or remove computers without closing the menu.
 Choosing All or clearing the final choice restores the full list. The title shows the chosen computer or the
 selected count and total. Terminal, Desktop and Files share this choice in landscape. An overview can pin
 its own set of computers. Filtering leaves individual terminals, screens and folders in place.
-The terminal overview lists sessions by computer and group without attaching to them.
 Tabs derive names from their panes in tree order. Double-click or use the tab menu to rename a tab.
 A custom name survives layout changes until automatic naming is restored from the menu.
 Pressing the computer row selects it. In Terminal and Files the same press folds or unfolds its children

@@ -21,7 +21,7 @@
 .app-bar-slot:empty { display: none; }
 /* The workspace's parts stand in the slot as its own children (frames/workspace/page.js barParts). */
 .app-bar-parts { display: contents; }
-[data-layout="landscape"] .app-bar-start { width: calc(var(--tree-width, auto) - 2 * var(--s3)); justify-content: space-between; }
+[data-layout="landscape"] .app-bar-start { width: calc(var(--tree-width, auto) - 2 * var(--s3)); }
 .app-bar:is([data-narrow], [data-rail]) .app-bar-word { display: none; }
 .app-bar[data-rail] .tool-switch {
   position: absolute; top: 100%; left: calc((var(--tree-width) - 38px) / 2);

@@ -63,15 +63,21 @@ export function computerFilterButton(filter, items) {
 export function computerFilterRow(filter, current, views) {
   const count = h('span', { class: 'filter-count' });
   const name = h('strong');
-  const title = h('button', { class: 'resource-heading', type: 'button',
+  const heading = h('div', { class: 'resource-heading' });
+  const overview = h('button', { class: 'resource-heading', type: 'button',
     onclick: () => views.overview(current()), onpointerdown: event => views.drag(event, { type: 'tool', tool: current() }),
-    onauxclick: event => { if (event.button === 1) views.overview(current(), true); } }, name, count);
-  const button = iconButton(ICONS.filter, { class: 'computer-filter', size: 'control' });
+    onauxclick: event => { if (event.button === 1) views.overview(current(), true); } });
+  const button = iconButton(ICONS.filter, { class: 'computer-filter plain compact', size: 'control' });
   const menu = dropdown(Symbol(), button, filter.items, portraitMenu);
-  const el = h('div', { class: 'filter-row' }, title, menu.el);
+  const el = h('div', { class: 'filter-row' }, menu.el);
   return { el, update() {
     const subset = filter.active() ? filter.shown() : [];
     const label = subset.length ? subset.map(c => c.name).join(', ') : t('terminal.allComputers');
+    const title = current() === 'terminal' ? heading : overview;
+    if (title !== el.firstElementChild) {
+      title.append(name, count);
+      el.replaceChildren(title, menu.el);
+    }
     name.textContent = toolName(current());
     count.hidden = !subset.length;
     count.textContent = subset.length === 1 ? label : subset.length ? subset.length + '/' + filter.size : '';

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { click, drag } from '../browser-input.mjs';
 import { centre } from '../e2e/harness.mjs';
-import { capture, launch, settle, visible } from './harness.mjs';
+import { capture, emulateTitleBar, insets, launch, settle, visible } from './harness.mjs';
 
 test('resource navigation opens each overview, reuses tabs and restores mixed splits', { timeout: 90000 }, async t => {
   const { page, loadTerminalTool } = await launch(t);
@@ -117,7 +117,7 @@ test('two folders share one host connection and an expired shell leaves a reusab
   assert.deepEqual(page.errors, []);
 });
 
-test('overview shares the computer filter across tools and can pin a subset', async t => {
+test('static terminal heading shares the filter with pinnable desktop and file overviews', async t => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1440, 900, false, 1);
   await loadTerminalTool('zh-Hans', { portrait: false });
@@ -128,18 +128,14 @@ test('overview shares the computer filter across tools and can pin a subset', as
   };
   const filter = '#group-sidebar .computer-filter';
   const title = '#group-sidebar .resource-heading';
-  const card = '.session-overview [data-computer=first] .group-sidebar-terminal';
   await page.until(visible('.pane.focused .xterm'), 'terminal');
-  const channels = await page.eval('controllerShell.terminalChannels');
+  assert.equal(await page.eval("document.querySelector('#group-sidebar .resource-heading').tagName"), 'DIV');
   await press(title);
-  await page.until(visible(card), 'session cards');
-  assert.equal(await page.eval('controllerShell.terminalChannels'), channels);
-  await capture(page, 'sessions');
+  assert.equal(await page.eval(visible('.pane.focused .xterm')), true);
   await press(filter);
   await press('.menu:popover-open .menu-choice [role=menuitemcheckbox]');
   await press(filter);
   const count = area => page.eval("document.querySelectorAll('.pane.focused " + area + " [data-computer]').length");
-  assert.equal(await count('.session-overview'), 1);
   for (const [tool, area] of [['desktop', '.screen-wall'], ['files', '.drives']]) {
     await press('.tool-switch [data-tool=' + tool + ']');
     assert.equal(await count(area), 1);
@@ -151,5 +147,61 @@ test('overview shares the computer filter across tools and can pin a subset', as
   assert.equal(await count('.drives'), 1);
   await press(title);
   assert.ok(await count('.drives') > 1);
+  assert.deepEqual(page.errors, []);
+});
+
+test('home and workspace keep navigation targets stable through terminal switches', async t => {
+  const { page, loadControllerWindows, reopenHome } = await launch(t);
+  await emulateTitleBar(page, { overlay: true });
+  await page.metrics(1280, 850, false, 1);
+  await loadControllerWindows({ portrait: false });
+  await insets(page, { right: 138, height: 40 });
+  const point = tool => centre(page, '.tool-switch [data-tool=' + tool + ']');
+  await settle(page);
+  const start = await point('files');
+  for (const tool of ['files', 'desktop', 'terminal', 'files', 'terminal', 'desktop']) {
+    await click(page, await point(tool));
+    await page.until(visible('.terminal-tool[data-tool=' + tool + ']'), 'switch from home to ' + tool);
+    await settle(page);
+    assert.deepEqual(await point('files'), start);
+    if (tool !== 'terminal') await page.until(visible('.pane.focused ' + (tool === 'files' ? '.drives' : '.screen-wall')), tool);
+  }
+  await click(page, await point('terminal'));
+  await page.until(visible('#group-sidebar .group-sidebar-terminal'), 'session list');
+  await click(page, await centre(page, '#group-sidebar .group-sidebar-terminal'));
+  await page.until(visible('.pane.focused .xterm'), 'terminal selected');
+  for (const tool of ['desktop', 'files', 'terminal']) {
+    await click(page, await point(tool));
+    await page.until(visible('.terminal-tool[data-tool=' + tool + ']'), 'switch with an attached terminal to ' + tool);
+  }
+  await page.until(visible('.pane.focused .xterm'), 'return to selected session');
+  const tabs = browser => browser.eval("[...document.querySelectorAll('#tabs .tab')].map(el => el.dataset.tabId)");
+  const before = await tabs(page);
+  assert.ok(before.length >= 3);
+  assert.deepEqual(page.errors, []);
+  const next = await reopenHome();
+  await click(next, await centre(next, '.tool-switch [data-tool=terminal]'));
+  await next.until(visible('.pane.focused .xterm'), 'terminal restored');
+  assert.deepEqual(await tabs(next), before);
+  assert.deepEqual(next.errors, []);
+});
+
+test('restoring an obsolete terminal overview keeps the other panes usable', async t => {
+  const { page, loadControllerWindows } = await launch(t);
+  await page.metrics(1280, 850, false, 1);
+  await loadControllerWindows({ portrait: false });
+  await page.eval(`localStorage.setItem('deskway.terminals.fixture', JSON.stringify({
+    workspace: { version: 1, epoch: null, layout: { selected: 'old', waiting: [], tabs: [
+      { id: 'old', tree: 'view:old', focus: 'view:old' }, { id: 'drive', tree: 'view:drive', focus: 'view:drive' }
+    ] }, views: { 'view:old': { tool: 'terminal', computer: null, folder: false },
+      'view:drive': { tool: 'files', computer: null, folder: false } } }
+  }))`);
+  for (const tool of ['terminal', 'desktop', 'files']) {
+    await click(page, await centre(page, '.tool-switch [data-tool=' + tool + ']'));
+    await page.until(visible('.terminal-tool[data-tool=' + tool + ']'), tool);
+    await settle(page);
+  }
+  assert.equal(await page.eval("document.querySelectorAll('#tabs .tab').length"), 2);
+  assert.equal(await page.eval(visible('.pane.focused .drives')), true);
   assert.deepEqual(page.errors, []);
 });

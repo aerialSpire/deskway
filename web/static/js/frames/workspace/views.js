@@ -12,7 +12,6 @@ import { terminalIdentity } from '../../models/terminal-ids.js';
 import { displayName } from '../../models/file-listing.js';
 import { desktopTool } from '../../tools/desktop/tool.js';
 import { rememberDisplay } from '../../tools/desktop/displays.js';
-import { terminalOverview } from '../../tools/terminal/overview.js';
 import { filesTool } from '../../tools/files/tool.js';
 import { toolIcon, toolName } from './tools.js';
 
@@ -115,8 +114,7 @@ export function workspaceViews({ saved, source, files, filter, problem, dropFile
           value.at = path;
           label();
           actions.changed();
-        } }) : !computer ? terminalOverview({ ...options, cards: actions.cards,
-          select: workspace().selectTerminal, drag: workspace().dragResource }) : undefined;
+        } }) : undefined;
     let chooser;
     if (!controller) {
       const choose = h('button', { class: 'btn', type: 'button' }, t('terminal.chooseAnother'));
@@ -141,7 +139,7 @@ export function workspaceViews({ saved, source, files, filter, problem, dropFile
       if (!active) return;
       active = false;
       chooser?.close();
-      controller?.hide?.();
+      controller?.hide();
       release?.();
       release = undefined;
     }
@@ -165,7 +163,7 @@ export function workspaceViews({ saved, source, files, filter, problem, dropFile
       destroy() {
         disposed = true;
         hide();
-        controller?.destroy?.();
+        controller?.destroy();
         if (access) access.destroy();
         mounted.delete(id);
       },
@@ -202,6 +200,11 @@ export function workspaceViews({ saved, source, files, filter, problem, dropFile
         for (const id of ids) {
           const view = entries.get(id);
           if (view) {
+            // Older layouts can contain a session list. Only host-specific vacancies survive.
+            if (view.tool === 'terminal' && !view.computer) {
+              layout = reduceLayout(layout, { type: 'replace-pane', id, replacement: null });
+              continue;
+            }
             if (!view.computer || !source.loaded || source.link(view.computer)) rows.push({ id });
             continue;
           }
