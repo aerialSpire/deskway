@@ -61,7 +61,7 @@
 }
 :where(:root:not([data-touch])) .shell-view:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[aria-selected="false"]:hover) #pane-area {
   border-start-start-radius: 0;
-  background-image: radial-gradient(circle at 100% 100%, transparent calc(var(--r-card) - .5px), var(--tab-hover-face) var(--r-card));
+  background-image: radial-gradient(circle at 100% 100%, var(--tab-curve));
   background-size: var(--r-card) var(--r-card);
   background-repeat: no-repeat;
 }

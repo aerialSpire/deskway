@@ -491,7 +491,14 @@ test('the host uses grouped shortcuts and keeps the split layout when zooming a 
 });
 
 test('the terminal view has a gray frame and only joins the left corner to the first tab', async (t) => {
-  const { page, loadHost, loadShell } = await launch(t);
+  const { page, loadShell } = await launch(t);
+  const assertSeam = async (clip, expected) => {
+    const actual = await screenshotPixel(page, clip);
+    const rgb = color => color.match(/\d+/g).map(Number);
+    const fill = rgb(expected);
+    assert.ok(rgb(actual).every((channel, index) => Math.abs(channel - fill[index]) <= 2),
+      `tab seam at ${JSON.stringify(clip)} expected ${expected}, got ${actual}`);
+  };
   const rows = [1, 2, 3, 4].map((id) => ({ id, here: true, attached: true }));
   for (const mac of [false, true]) {
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
@@ -535,12 +542,7 @@ test('the terminal view has a gray frame and only joins the left corner to the f
       assert.equal(await screenshotPixel(page, frame.clip), id === 1 ? frame.dark : frame.gray);
       assert.equal(await screenshotPixel(page, frame.right), frame.gray);
       assert.equal(await screenshotPixel(page, frame.bottom), frame.gray);
-      const fill = frame.dark.match(/\d+/g).map(Number);
-      for (const clip of frame.seam) {
-        const pixel = (await screenshotPixel(page, clip)).match(/\d+/g).map(Number);
-        assert.ok(pixel.every((channel, index) => Math.abs(channel - fill[index]) <= 2),
-          `tab ${id} joins the view at ${JSON.stringify(clip)} (${pixel})`);
-      }
+      for (const clip of frame.seam) await assertSeam(clip, frame.dark);
     }
     const appearance = () => page.eval(`(() => {
       const tabs = [...$('tabs').children];
@@ -556,7 +558,7 @@ test('the terminal view has a gray frame and only joins the left corner to the f
     assert.deepEqual(rest[0].slice(0, 3), [transparent, transparent, 'none']);
     assert.deepEqual(rest[2].slice(0, 3), [transparent, transparent, 'none']);
     assert.deepEqual(rest[3].slice(0, 5), [transparent, transparent, '""', '1px', '1']);
-    const [x, y] = await hover(page, '#tabs [data-tab-id="3"]');
+    await hover(page, '#tabs [data-tab-id="3"]');
     const hovered = await appearance();
     assert.notEqual(hovered[2][0], transparent);
     assert.notEqual(hovered[2][0], rest[1][0]);
@@ -577,10 +579,7 @@ test('the terminal view has a gray frame and only joins the left corner to the f
         active: tab.getAttribute('aria-selected'), face: sample(-3), corner: sample(1) };
     })()`);
     assert.deepEqual([seam.radius, seam.overlap, seam.active], ['0px', 0, 'false']);
-    const face = (await screenshotPixel(page, seam.face)).match(/\d+/g).map(Number);
-    const corner = (await screenshotPixel(page, seam.corner)).match(/\d+/g).map(Number);
-    assert.ok(corner.every((channel, index) => Math.abs(channel - face[index]) <= 2),
-      'the corner continues the hovered tab fill');
+    await assertSeam(seam.corner, await screenshotPixel(page, seam.face));
     await hover(page, [4, 4]);
     assert.equal(await page.eval("getComputedStyle($('pane-area')).borderTopLeftRadius"), '10px');
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
