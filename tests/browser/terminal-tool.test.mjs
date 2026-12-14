@@ -260,7 +260,8 @@ test('terminal tool keeps other computers visible, preserves disconnected panes,
     controllerShell.closeChannel('second', 'file-manager');
   })()`);
   assert.deepEqual(await page.eval('recoveries'), []);
-  await page.eval(`controllerShell.sendOffer('second', ['old.txt', 'other.txt']); controllerShell.output('second', '\\x1b]52;c;' + btoa('old clipboard') + '\\x07');`);
+  await page.eval(`navigator.clipboard.writeText = async () => { throw new DOMException('Write refused', 'NotAllowedError'); };
+    controllerShell.sendOffer('second', ['old.txt', 'other.txt']); controllerShell.output('second', '\\x1b]52;c;' + btoa('old clipboard') + '\\x07');`);
   await page.until(present('.terminal-send-note'), 'old file offer');
   await page.until(present('.pane-terminal-notes .clip-note'), 'clipboard card in the sending pane');
   await page.eval(`(async () => {

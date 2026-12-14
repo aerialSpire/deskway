@@ -35,7 +35,7 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
       onControls: () => changed(), onPath: () => { if (entry && active === entry) layer.describe(where(entry)); } });
     entry = { link, files, transfers };
     entry.offers = new TerminalOffers({ blocked: () => !connected(), files: () => files, device: link.device, stack, note: toast,
-      here: () => link.device.here, numberFor: (wire) => link.channel.rows?.find(({ id }) => id === wire)?.number,
+      numberFor: (wire) => link.channel.rows?.find(({ id }) => id === wire)?.number,
       openFiles: (path, options) => { const result = files.open(path, options); show(entry); return result; },
       visible: () => active === entry || placed === entry });
     views.set(link, entry);

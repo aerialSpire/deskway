@@ -35,7 +35,7 @@ export const area = {
     await a.eval(`document.querySelector('.clip .switch').click()`);
     h.check('the switch in the panel asks the computer to share', (await sent('clipshare')).some((e) => e.on === true));
     await host({ t: 'clipshare', on: true });
-    h.check('…and once it answers, the toolbar and the panel show sharing on', await a.v(`s.info().share && !!s.el.clipBtn.querySelector('.dot.ok') && document.querySelector('.clip .switch').getAttribute('aria-checked') === 'true'`));
+    h.check('…and once it answers, the toolbar and the panel show sharing on', await a.v(`s.info().share && s.el.clipBtn.hasAttribute('data-on') && document.querySelector('.clip .switch').getAttribute('aria-checked') === 'true'`));
     await a.v(`s.togglePanel('clip')`);
 
     // A copy here: the formats go, never the content.
@@ -62,14 +62,16 @@ export const area = {
 
     // A paste on the computer asks for one format of the browser's latest generation.
     await acknowledge(3);
-    await a.until(`s.el.clipNote?.querySelector('.x-detail').textContent === ${q('clip.preview', { text: 'h••••o' })}`, 'masked preview after the acknowledgement');
-    await a.v(`s.el.stage.click()`);
-    h.check('clicking the remote picture leaves the clipboard offer visible', await a.v(`!!s.el.clipNote`));
+    h.check('acknowledging text does not cover the desktop', await a.v(`!s.el.clipNote`));
+    await a.v(`s.togglePanel('clip')`);
+    await a.until(`document.querySelector('.clip')?.textContent.includes(${q('clip.preview', { text: 'h••••o' })})`, 'masked preview in panel');
     await host({ t: 'cbreq', gen: 2, format: 'text', id: 'old' });
     await a.until(`s.recorded().some((e) => e.t === 'cberr')`, 'refusal of an old generation', 3000);
     h.check('a request for an older generation is refused: gone', (await sent('cberr'))[0].why === 'gone');
     const os = (await h.computer(a)).os;
-    await a.v(`s.el.clipNote.querySelector('.btn.primary').click()`);
+    await a.v(`document.querySelector('.clip-paste').click()`);
+    await a.until(`s.recorded().filter(e => e.t === 'k').length === 4`, 'manual paste shortcut');
+    await a.v(`s.togglePanel('clip')`);
     const mod = os === 'macos' ? 'MetaLeft' : 'ControlLeft';
     h.check('Paste sends the computer’s shortcut once', JSON.stringify((await sent('k')).map(({ c, d }) => [c, d])) === JSON.stringify([[mod, true], ['KeyV', true], ['KeyV', false], [mod, false]]));
     const beforePaste = await a.v(`(() => {
@@ -207,20 +209,18 @@ export const area = {
 
     // Sharing off: what was offered goes.
     await host({ t: 'clipshare', on: false });
-    h.check('sharing off forgets what the computer copied', await a.v(`!s.info().offered && !s.info().clip.gen && !s.el.clipBtn.querySelector('.dot.ok')`));
+    h.check('sharing off forgets what the computer copied', await a.v(`!s.info().offered && !s.info().clip.gen && !s.el.clipBtn.hasAttribute('data-on')`));
 
-    // Dismissing an offer leaves the copy available and the same copy stays dismissed.
+    // A silent text sync stays available when the same copy is checked again.
     await a.v(`(s.clearRecorded(), window.__clip.items = [['text/plain', 'same copy']])`);
     await host({ t: 'clipshare', on: true });
     await a.until(`s.recorded().some((e) => e.t === 'cb')`, 'announce a fresh copy');
     await acknowledge(9);
-    await a.until(`!!s.el.clipNote`, 'offer for the fresh copy');
-    await a.v(`s.el.clipNote.querySelector('button[aria-label]').click()`);
     await a.v(`s.checkClipboard()`);
-    h.check('✕ hides the offer and checking the same copy does not bring it back', (await sent('cb')).length === 1 && await a.v(`!s.el.clipNote`));
+    h.check('checking the same text remains silent', (await sent('cb')).length === 1 && await a.v(`!s.el.clipNote`));
     await host({ t: 'cbreq', gen: 9, format: 'text', id: 'dismissed-paste' });
     await a.until(`s.recorded().some((e) => e.t === 'cbdata' && e.id === 'dismissed-paste')`, 'copy remains available');
-    h.check('✕ leaves the copy on the computer’s clipboard', (await sent('cbdata')).at(-1)?.text === 'same copy');
+    h.check('the copy is available on the computer’s clipboard', (await sent('cbdata')).at(-1)?.text === 'same copy');
 
     const caps = await a.v(`s.info().caps`);
     await host({ t: 'hello', version: PROTOCOL_VERSION, caps: caps.filter((cap) => cap !== 'input') });
@@ -242,9 +242,9 @@ export const area = {
     await a.until(`s.recorded().filter((e) => e.t === 'cb').length === 3`, 'announce the copy made while waiting');
     h.check('the acknowledgement triggers an announcement of the intervening copy', (await sent('cb'))[2].formats[0].size === 'copy made meanwhile'.length);
     await acknowledge(12);
-    await a.until(`!!s.el.clipNote`, 'offer for the intervening copy');
+    h.check('the intervening text syncs silently', await a.v(`!s.el.clipNote`));
     await host({ t: 'cb', gen: 13, owner: 'host', formats: [] });
-    h.check('a host copy dismisses an ordinary offer', await a.v(`!s.el.clipNote`));
+    h.check('a host copy leaves no stale offer', await a.v(`!s.el.clipNote`));
 
     await a.v(`(() => {
       const read = navigator.clipboard.read;
@@ -267,7 +267,7 @@ export const area = {
     await a.until(`s.recorded().filter((e) => e.t === 'cb').length === 4`, 'queued check announces the copy');
     h.check('checks requested during a read coalesce into one follow-up read', await a.v(`window.__clip.reads`) === beforeQueued + 1);
     await acknowledge(14);
-    await a.v(`(delete document.hasFocus, s.el.clipNote.querySelector('button[aria-label]').click())`);
+    await a.v(`delete document.hasFocus`);
 
     // A browser that requires a user gesture offers its clipboard on a real return.
     await a.send('Page.bringToFront');

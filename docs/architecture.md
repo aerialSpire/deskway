@@ -112,10 +112,9 @@ tabs and panes in landscape and its own title and menu in portrait. Mouse input 
 uses the native xterm controls and the Shell's context menu. The host Shell uses the native
 bridge and full replay. `ui/floating-bar.js` owns the full-screen desktop toolbar's reveal tab and its delay.
 
-The browser's terminals use `terminal-offers.js` for live OSC 52 writes. If the device
-list marks the terminal's computer as `here`, it tries the browser clipboard immediately.
-If the write is refused or the terminal runs on another computer, it shows a Copy card.
-The card identifies a failed local write. Terminal Copy and remote desktop Paste offers
+The browser's terminals use `terminal-offers.js` to write live OSC 52 text to the controller
+clipboard regardless of the computer's `here` mark. Only a failed write shows a Copy card.
+Terminal Copy and remote desktop Paste offers
 expire after eight seconds. Pointer entry, pressing the card, keyboard focus or a key
 press restarts the timer. Expiration only dismisses the offer. Transfers keep their
 own lifetime, and a path copied in Files uses the ordinary four-second toast.
@@ -715,9 +714,10 @@ host assigns `gen`, and the latest announcement wins.
 
 From the user's point of view, the clipboard behaves as follows:
 
-- A copy in the browser announces formats. Once the computer confirms that its clipboard is
-  ready, a card offers **Paste** with a picture thumbnail or a masked text preview. Closing
-  the card leaves the copy on the remote clipboard.
+- A copy in the browser announces formats. Text syncs silently, with a masked preview in the
+  Clipboard panel. An acknowledged picture offers **Paste** with a thumbnail. Closing the
+  card leaves the copy available. The panel also offers **Paste to remote** while sharing
+  and input are enabled, even after a card has expired.
 - **Paste** sends the computer's paste shortcut. The card needs input access and clipboard
   sharing. Browsers that require a gesture show a generic card when a session connects with
   sharing on and when the page returns from hidden to visible. **Paste** asks the browser for

@@ -10,8 +10,8 @@ import { ClipboardNote, Progress } from '../../ui/progress.js';
 const terminalName = (number) => number == null ? t('terminal.label') : t('terminal.numbered', { id: number });
 
 export class TerminalOffers {
-  constructor({ blocked, files, openFiles, visible, device, here, stack, note, numberFor }) {
-    Object.assign(this, { blocked, files, openFiles, visible, device, here, stack, note, numberFor });
+  constructor({ blocked, files, openFiles, visible, device, stack, note, numberFor }) {
+    Object.assign(this, { blocked, files, openFiles, visible, device, stack, note, numberFor });
     this.fileOffers = new Set();
     this.scope = new AbortController();
   }
@@ -76,10 +76,7 @@ export class TerminalOffers {
     this.clipboardNote?.remove();
     this.clipboardNote = null;
     const offer = this.clipboardOffer = Symbol();
-    const local = this.here();
-    if (local) {
-      if (await copyText(text) || signal.aborted || this.blocked() || this.clipboardOffer !== offer) return;
-    }
+    if (await copyText(text) || signal.aborted || this.blocked() || this.clipboardOffer !== offer) return;
     const preview = Array.from(text.slice(0, 240)).slice(0, 120).join('');
     const detail = preview + (preview.length < text.length ? '…' : '');
     const card = this.clipboardNote = new ClipboardNote(stack);
@@ -88,8 +85,7 @@ export class TerminalOffers {
       if (this.clipboardNote === card) this.clipboardNote = null;
     };
     const terminal = number == null ? terminalName(number) : `${t('terminal.label')} ${terminalName(number)}`;
-    const label = local ? t('terminal.copyManually', { terminal: terminalName(number) })
-      : [this.device.name, terminal].filter(Boolean).join(' · ');
+    const label = t('terminal.copyManually', { terminal: [this.device.name, terminal].filter(Boolean).join(' · ') });
     card.drawOffer(offer, { label, detail,
       actions: [{ text: t('common.copy'), accent: true, run: async () => {
         if (signal.aborted || this.blocked()) return;

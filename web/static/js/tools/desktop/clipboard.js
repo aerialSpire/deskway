@@ -4,7 +4,7 @@
 //   where the browser has it, else when the page comes to the front and once a second while
 //   it is there. The page keeps that copy in memory to answer a paste (`cbreq`) later
 //   (`cbdata`, large data as a transfer on the file channel, or `cberr`). Once the computer
-//   acknowledges the copy, the page offers Paste. Browsers that require a tap offer it at
+//   acknowledges a picture, the page offers Paste. Browsers that require a tap offer it at
 //   session start, when sharing turns on, and on a return from a hidden page, then read and
 //   announce on that tap.
 // - Copied on the computer (`cb` from the host): text goes onto this device's clipboard at
@@ -198,7 +198,7 @@ export class Clipboard {
 
   // Announces this device's clipboard if it changed. Formats only, never the content.
   async check(returned = false) {
-    if (!this.canShare()) return;
+    if (!this.canShare() || this.readingPaste) return;
     // A visibility return can arrive while the focus check is already reading.
     if (returned) this.offerOnCheck = true;
     if (this.checking) {
@@ -267,7 +267,7 @@ export class Clipboard {
     } else if (image && this.local?.sig === local.sig) {
       Object.assign(image, this.local.formats.find((f) => f.kind === 'image'));
     }
-    if (preview) local.offer = { image, text: image ? undefined : maskPreview(await previewText(local.blobs)), thumbnail: local.thumbnail };
+    if (preview && !image) local.preview = maskPreview(await previewText(local.blobs));
     if (this.revision !== revision || !this.canShare() || this.announcing) return;
     if (paste ? this.offer !== paste || !this.s.hasCap(CAPS.INPUT) : local.sig === this.lastSig) return;
     const id = randomId();
@@ -288,24 +288,40 @@ export class Clipboard {
     this.ui.drawNote();
   }
 
+  // A panel press reads during the gesture, even after the shortcut card expired.
+  // Only an acknowledged image card can paste without reading again.
   async paste(offer) {
-    if (this.offer !== offer || !this.canShare() || !this.s.hasCap(CAPS.INPUT) || this.serving) return;
-    if (!this.tapOnly) { this.sendPasteKey(); return; }
-    if (this.checking || this.announcing) return;
-    this.checking = true;
+    if (!this.canShare() || !this.s.hasCap(CAPS.INPUT) || this.serving) return;
+    if (offer && this.offer !== offer) return;
+    if (offer?.image) { this.sendPasteKey(); return; }
+    if (this.announcing?.paste || this.readingPaste) return;
+    if (!offer) {
+      this.dismissOffer();
+      this.offer = offer = { panel: true };
+    }
+    // An earlier background read must not replace the copy chosen during the tap.
+    this.revision++;
+    this.offerOnCheck = false;
+    this.readingPaste = true;
     try {
       const local = await readLocal();
-      if (this.offer !== offer || !this.canShare()) return;
-      if (local?.formats.length) {
+      if (this.offer !== offer || !this.canShare() || !this.s.hasCap(CAPS.INPUT)) return;
+      const pending = this.announcing;
+      if (!local?.formats.length || (pending && (pending.local.sig !== local.sig || local.blobs.image))) {
+        this.offer = { failed: true };
+        this.ui.drawNote();
+      } else if (pending) {
+        pending.paste = offer;
+      } else if (this.local?.sig === local.sig && !local.blobs.image) {
+        this.dismissOffer();
+        this.sendPasteKey();
+      } else {
         offer.failed = false;
         this.ui.drawNote();
         await this.announce(local, offer);
-      } else {
-        this.offer = { failed: true };
-        this.ui.drawNote();
       }
     } finally {
-      this.endCheck();
+      this.readingPaste = false;
     }
   }
 
@@ -360,8 +376,8 @@ export class Clipboard {
       local.gen = m.gen;
       this.local = local;
       if (paste && this.offer === paste && this.canShare() && this.s.hasCap(CAPS.INPUT)) this.sendPasteKey();
-      else if (local.offer && this.s.hasCap(CAPS.INPUT)) {
-        this.offer = local.offer;
+      else if (!paste && local.blobs.image && this.s.hasCap(CAPS.INPUT)) {
+        this.offer = { image: local.formats.find(f => f.kind === 'image'), thumbnail: local.thumbnail };
         this.ui.drawNote();
       }
       this.check();

@@ -730,13 +730,15 @@ export const area = {
 
         })()`);
 
-        await L.until(`!!s.el.clipNote`, 'clipboard offer');
+        await L.until(`s.info().clip.gen === ${lit(gen)}`, 'acknowledged clipboard');
 
       };
 
       await acknowledge(1);
 
-      await clipCard('text offer', inLang('clip.preview', { text: 'Mee••••3pm' }), paste);
+      await L.v(`s.togglePanel('clip')`);
+      await checkWords(L, lang, 'clipboard panel paste', [inLang('clip.preview', { text: 'Mee••••3pm' }), inLang('clip.pasteRemote')]);
+      await L.v(`s.togglePanel('clip')`);
 
       await L.v(`(s.clearRecorded(), window.__clip.items = [['image/png', await ${imageFile('image/png', 1170, 2532)}]], s.checkClipboard())`);
 

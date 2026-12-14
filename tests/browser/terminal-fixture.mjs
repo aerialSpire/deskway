@@ -114,7 +114,7 @@ const data = {
   layout() { terminal.fit(); },
   get offers() {
     return this.terminalOffers ??= new TerminalOffers({ blocked: () => false, files: () => this.files, visible: () => s.currentView === 'files',
-      openFiles: (path, options) => { show('files'); return this.files.open(path, options); }, device, here: () => false, stack, note: (message) => s.note(message),
+      openFiles: (path, options) => { show('files'); return this.files.open(path, options); }, device, stack, note: (message) => s.note(message),
       numberFor: () => terminal.attachment.number });
   },
 };

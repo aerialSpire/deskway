@@ -664,9 +664,8 @@ card offers Save to Photos alongside Save. Without a controller,
 the host drops the offer and shows a short notice in the bound local pane when available.
 
 The controller also recognizes live `OSC 52;c;<base64 UTF-8>` writes terminated by BEL or ST.
-If the device list marks the terminal's computer `here`, the controller tries to write the
-text to its clipboard immediately. A refused write or a write from another computer shows a
-preview card. The controller writes the text to its clipboard on a Copy tap.
+The controller immediately tries to write the text to its clipboard for both local and
+remote terminals. Only a failed write shows a preview card with a Copy action to retry.
 Clipboard reads and requests in replay history are ignored.
 
 ## AI sessions
