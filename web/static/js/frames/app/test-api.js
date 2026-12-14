@@ -254,8 +254,6 @@ export function installTestApi() {
     // The computer's desktop in the workspace, as pressing its picture opens it.
     open: (deviceId) => openWorkspace({ type: 'open', tool: 'desktop', computer: byId(deviceId).id }),
     press: (deviceId) => openWorkspace({ type: 'open', tool: 'desktop', computer: byId(deviceId).id }),
-    // The AI tool on one computer: its permissions and its record.
-    showAi: (deviceId) => openWorkspace({ type: 'open', tool: 'ai', computer: deviceId }),
     // A signaling message, as if the server had sent it.
     serverSays: (m) => socket.onMessage(m),
     // Whether this page says where it runs (here.js).

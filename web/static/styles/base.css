@@ -45,3 +45,23 @@ html { scrollbar-gutter: stable; }
 /* A session fills the viewport and scrolls inside its own views. */
 html:has(#app > :is(.session, .terminal-tool)) { scrollbar-gutter: auto; overflow: hidden; }
 body { background: var(--ground); }
+
+/* Touch devices keep their native overlay, which takes no space from the content.
+   In Chromium the standard properties override custom scrollbar parts. */
+@media (pointer: fine) {
+  @supports selector(::-webkit-scrollbar) {
+    ::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
+    ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+    ::-webkit-scrollbar-corner, ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-track:vertical { margin-block: var(--scroll-corner, 0px); }
+    ::-webkit-scrollbar-track:horizontal { margin-inline: var(--scroll-corner, 0px); }
+    ::-webkit-scrollbar-thumb {
+      border-radius: var(--r-capsule); background: color-mix(in srgb, var(--quiet) 42%, transparent);
+    }
+    :where(:root:not([data-touch])) ::-webkit-scrollbar-thumb:hover { background: var(--quiet); }
+    ::-webkit-scrollbar-thumb:active { background: var(--accent); }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    :where(*) { scrollbar-width: thin; scrollbar-color: var(--quiet) transparent; }
+  }
+}

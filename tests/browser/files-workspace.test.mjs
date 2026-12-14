@@ -183,8 +183,10 @@ test('only visible Files views report use, even when the manager stays connected
   await tool('files');
   await page.until(visible('.drive-grid .entry-open'), 'drives');
   await openFolder(page);
-  await tool('terminal');
+  await page.eval("document.querySelector('.tool-switch [data-tool=terminal]').click()");
   await settle(page);
+  assert.ok(await page.eval(visible('.pane.focused .xterm')), 'the navigation switch returns to the terminal');
+  assert.equal(await page.eval("document.querySelectorAll('.tab').length"), 3);
   assert.deepEqual(await page.eval('fileVisibility'), [true, false]);
   await openFolder(page, true);
   await page.eval("document.querySelector('.workspace-layer .layer-bar button:last-child').click()");
@@ -211,9 +213,9 @@ test('drive groups keep their leading edge, order and per-computer shortcuts acr
   assert.deepEqual(await shortcuts('first'), ['Home folder', 'Downloads', 'reports']);
   assert.deepEqual(await shortcuts('second'), []);
   await click(page, await centre(page, '.drive-compare'));
-  assert.ok(await page.clickText('.drives .column-sort', 'Free'));
+  assert.equal(await page.eval("document.querySelectorAll('.drives .table-head').length"), 0);
   await click(page, await centre(page, '.drive-compare'));
-  await page.until("document.querySelector('.drive-grid .entry-open')?.textContent.includes('System')", 'cards sorted');
+  await page.until("document.querySelector('.drive-grid .entry-open')?.textContent.includes('Removable')", 'cards restored');
   for (const [width, height] of [[2500, 960], [804, 390], [390, 804], [1680, 850]]) {
     await page.metrics(width, height, width < height, 1);
     await settle(page);

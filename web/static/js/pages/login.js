@@ -82,15 +82,21 @@ export async function start(expected) {
   else if (!restoreUpdatePlace()) setView('list');
 }
 
+// Disconnecting computers emits an empty session list. Stop the workspace
+// first so that closing a window cannot prune its saved tabs and splits.
+export function endControllerSession() {
+  closeWorkspace();
+  stopComputers();
+  connections.endAll();
+}
+
 // The sign-in page, over anything that was open (a session, a dialog). Returns its error line,
 // for a reason to show at once.
 export function showLogin(message) {
   clearInterval(bindingTimer);
   pageLogin = null;
   bindLogin(null);
-  closeWorkspace();
-  stopComputers();
-  connections.endAll();
+  endControllerSession();
   state.me = null;
   setDevices([]);
   state.approvals = [];

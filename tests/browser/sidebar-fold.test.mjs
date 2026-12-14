@@ -104,7 +104,7 @@ test('sidebar and portrait sections fold independently in every tool', { timeout
     })`);
     const pair = (name, selector) => exercisePair(context, name, selector);
     for (const [tool, list] of [['terminal', '.terminal-portrait-computer'], ['desktop', '.screen-wall'],
-      ['files', '.drives'], ['ai', '.ai-control']]) {
+      ['files', '.drives']]) {
       if (tool !== 'terminal') await open(tool);
       await settle(page);
       const computers = phone ? list + ' .computer-fold' : '#group-sidebar .side-row[data-computer] > .side-press[aria-expanded]';
@@ -124,14 +124,12 @@ test('sidebar and portrait sections fold independently in every tool', { timeout
       if (tool === 'terminal') {
         await pair('terminal groups', '[data-group] .group-sidebar-toggle');
         await press('#group-view-mode');
-      }
-      if (tool === 'terminal' || tool === 'ai') {
-        await pair(tool + ' statuses', '[data-status] .group-sidebar-toggle');
-        if (tool === 'terminal') await press('#group-view-mode');
+        await pair('terminal statuses', '[data-status] .group-sidebar-toggle');
+        await press('#group-view-mode');
       }
       await press('#group-toggle');
       await settle(page);
-      if (tool === 'terminal' || tool === 'ai') await pair(tool + ' compact', computers);
+      if (tool === 'terminal') await pair(tool + ' compact', computers);
       else assert.equal(await page.eval(`document.querySelectorAll('${computers}').length`),
         0, mode + ' ' + tool + ' compact shortcuts have no children');
       await press('#group-toggle');

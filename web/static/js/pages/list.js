@@ -14,10 +14,9 @@ import { iconOf, terminalAppIcon, terminalTitle } from '../ui/terminal/shell/car
 import { computerMenu } from './computer.js';
 import { frameBar } from '../frames/app/frame.js';
 import { vitalsBars } from '../ui/vitals.js';
-import { settled, waitingCard } from '../ui/waiting.js';
+import { waitingCard } from '../ui/waiting.js';
 
 export function renderList() {
-  if (state.devicesLoaded && !settled($app, renderList)) return;
   // The app bar's AI tool marks a program waiting to be handled, here as in the workspace.
   frameBar().update({ waiting: !!pageComputers?.rows.some((row) => !row.away && terminalStatus(row) === 'waiting') });
   const online = state.devices.filter((d) => d.online).length;

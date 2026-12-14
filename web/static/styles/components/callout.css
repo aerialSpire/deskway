@@ -4,6 +4,8 @@
   padding: var(--s3) var(--s4); border: 1px solid transparent; border-radius: var(--r-box);
   background: var(--accent-soft); color: var(--ink); font-size: var(--fs-small); line-height: var(--lh-body); overflow-wrap: anywhere;
 }
+/* A persistent action above changing content uses the same opaque surface as a floating layer. */
+.callout.floating { background: var(--level-float); border-color: var(--shell-card-stroke); box-shadow: var(--shadow-pop); }
 .callout.outlined { border-color: var(--accent); }
 .callout.warn { background: var(--warn-soft); }
 .callout.danger { border-color: var(--danger-line); background: var(--danger-soft); }

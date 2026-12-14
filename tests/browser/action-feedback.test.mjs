@@ -27,7 +27,7 @@ test('AI sign-in depends on the server answer after copying', { timeout: 180000 
     await page.until(`!!document.querySelector('${copy}')`, 'prompt ready');
     const ended = `document.querySelector('.ai-steps').innerText.includes(${lit(WEB_TEXTS[lang]['aiclient.ended'])})`;
     const failure = `document.querySelector('${alert}')?.textContent === ${lit(WEB_TEXTS[lang]['aiclient.windowFailed'])}`;
-    for (const [answer, expected] of [['refused', failure], ['expired', ended], ['network', failure], ['open', "!!document.querySelector('.ai-left')"]]) {
+    for (const [answer, expected] of [['refused', failure], ['expired', ended], ['network', failure], ['open', "!!document.querySelector('.ai-wait .wait-label')"]]) {
       await page.eval(`window.answer = '${answer}'; document.querySelector('${copy}').scrollIntoView({ block: 'center' })`);
       await press(copy);
       await page.until(expected, answer, 3000);

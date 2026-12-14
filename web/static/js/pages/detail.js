@@ -15,7 +15,7 @@ import { CAPS } from '../core/proto.js';
 import { vitalsBars } from '../ui/vitals.js';
 import { aiCard } from './ai-control.js';
 import { aiRecord } from '../tools/ai/record.js';
-import { pendingPicture, relabelPending, settled, waitingCard } from '../ui/waiting.js';
+import { pendingPicture, relabelPending, waitingCard } from '../ui/waiting.js';
 
 const previews = new WeakMap();
 // The page's AI record, kept across its redraws: what is open and loaded stays.
@@ -29,7 +29,6 @@ export function renderDetail() {
     return;
   }
   if (!d) { setView('list'); return; }
-  if (!settled($app, renderDetail)) return;
   const cached = previewFor(d, previews.get($app.firstElementChild));
   const preview = cached.node;
   const { notice, available, disabled } = workspaceActions(d, t);

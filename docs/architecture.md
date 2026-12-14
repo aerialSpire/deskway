@@ -54,16 +54,14 @@ The browser's terminals and the local Shell share `--terminal-screen` for their 
 and the space around it.
 
 The browser workspace (`js/frames/workspace/`) opens in the page of **My computers**: `open.js` loads it with the
-rest of the client, and `page.js` mounts the four tools in one root that stays in the document, hidden,
-while another page shows. It places its tabs, path and actions in the app bar's middle
-(`frames/app/app-bar.js`) and takes them back when it leaves. `models/place.js` is the pure state of where the person
-is: the tool, one computer or all of them, and what each tool last showed on each computer; every move goes through it
-and is kept per account. `frames/workspace/sidebar.js` draws each computer's row and state and the search; the terminals'
-own sidebar (`ui/terminal/shell/sidebar.js`) gives it the frame through optional entries. A tool module under
-`js/tools/` gives its sidebar items and its portrait list: `desktop/` (the remote
-desktop on the computer's workspace link, its toolbar, the wall of screens), `files/` (the folder view and the
-drives table on `ui/columns.js`), `ai/` (programs, AI clients, the record merged by `record-pages.js`, and the
-permissions) and `terminal/` (input, links and the portrait pages). The installed app's Terminal shortcut opens the
+rest of the client. The workspace stays mounted while a page covers it. The app bar hosts the tab strip.
+The resource tree and portrait routes use `models/place.js`. The landscape layout uses
+`ui/terminal/shell/layout.js` for tab and split operations. `frames/workspace/views.js` supplies
+non-terminal leaves, including screen walls, desktops, drive lists and independent folders.
+The host accepts one manager channel and one content channel per connection. Folder views
+share those request queues while retaining their own selection and history. The My devices
+page renders AI permissions. Each computer's detail page owns its own activity record.
+The installed app's Terminal shortcut opens the
 workspace at `?terminals` in a window of its own, and `?computer=<id>` opens one computer's desktop. Browser history
 holds one guard entry: Back closes what is open, then leaves for the page before.
 The workspace owns its saved panes and group folding. The page-wide computer registry owns workspace links. The layout
@@ -365,7 +363,8 @@ console state before attached output, input and filesystem calls. Linux has no w
 - Windows uses WTS session notifications for console lock and sign-in changes. The user worker
   checks for secure prompts when activity begins and every 100 ms while it is answering a
   request, has an attached Terminal or Files session, or holds an open browser PTY, upload, or
-  download. When activity ends, availability follows WTS alone. If WTS registration fails,
+  download. Ending activity never changes the desktop check. While idle, a blocked desktop
+  is rechecked once a second until it clears, then polling stops. If WTS registration fails,
   the worker polls continuously. Browser workspace operations check the live desktop state at access.
   A temporarily detached console has no active console session ID. The worker checks its own
   WTS logon identity and reports it locked during detachment. Logoff or a switch to another

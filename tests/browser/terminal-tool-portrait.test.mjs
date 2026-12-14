@@ -4,6 +4,28 @@ import { keyboardOf, touchDrag, touch } from '../browser-input.mjs';
 import { centre, tap, LANGS, lit, WEB_TEXTS } from '../e2e/harness.mjs';
 import { checkToolbar, controlsOf, launch, capture, activate, clickSteady, settle, present, emulateTitleBar, insets, fromAccountMenu } from './harness.mjs';
 
+test('portrait terminal keeps the unlock input through keyboard resize and repeated lock updates', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(390, 844, true, 1);
+  await loadTerminalTool('en', { portrait: true });
+  assert.ok(await page.clickText('.terminal-portrait-row .list-row', 'Build'));
+  await page.until(present('.pane.focused .xterm'), 'terminal open');
+  await page.eval("controllerShell.lock('first')");
+  const card = '.pane.focused .workspace-access:not([hidden])';
+  const input = card + ' input';
+  await page.until(`document.querySelector(${lit(input)})?.checkVisibility({ visibilityProperty: true })`, 'unlock prompt');
+  await settle(page);
+  await tap(page, await centre(page, input));
+  await page.send('Input.insertText', { text: 'fixture' });
+  await page.metrics(390, 486, true, 1);
+  await settle(page);
+  await page.eval("controllerShell.lock('first')");
+  await settle(page);
+  assert.ok(await page.eval(`document.activeElement.matches(${lit(input)}) && document.activeElement.value.length === 7`));
+  await tap(page, await centre(page, card + ' button[type=submit]'));
+  await page.until(`!document.querySelector(${lit(card)}) && controllerShell.attached.includes(1)`, 'terminal resumed');
+});
+
 test('portrait home explains that the workspace slots are full', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(390, 844, true, 1);
@@ -75,7 +97,7 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   await page.metrics(390, 844, true, 1);
   await loadTerminalTool('en', { portrait: true });
   await page.until(present(view('home') + ' .terminal-portrait-row'), 'portrait home');
-  await page.until('!document.querySelector(".app-bar-capsule .tool-menu > .dot").hidden', 'the AI tool says a program waits');
+  await page.until('!document.querySelector(".app-bar-capsule .tool-menu > .dot").hidden', 'the terminal tool says a program waits');
   const groupedRows = 'Array.from(document.querySelectorAll(".terminal-portrait-row")).every(row => row.closest("section")?.querySelector(".terminal-portrait-group"))';
   await page.until(groupedRows, 'every home row belongs to a folder or custom group');
   assert.equal(await page.eval('document.querySelectorAll(".xterm").length'), 0);
@@ -87,10 +109,13 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   await capture(page, 'layout-portrait-dark');
   await page.eval('controllerShell.theme("light")');
 
-  // The four tools are behind one button; AI says when a program waits to be handled.
+  // The three tools are behind one button. Terminal says when a program waits to be handled.
   await activate(page, '.app-bar-capsule .tool-menu');
-  await page.until("document.querySelectorAll('.tool-menu-list:popover-open .menu-item').length === 4", 'the four tools');
-  assert.equal(await page.eval("!!document.querySelector('.menu:not([hidden]) .menu-item:nth-child(4) .dot.warn')"), true);
+  await page.until("document.querySelectorAll('.tool-menu-list:popover-open .menu-item').length === 3", 'the three tools');
+  assert.deepEqual(await page.eval(`[...document.querySelectorAll('.tool-menu-list:popover-open .menu-item-icon img')]
+    .map(img => [img.src.split('/').pop(), img.offsetWidth])`),
+    [['nav-terminal.svg', 24], ['nav-desktop.svg', 24], ['nav-files.svg', 24]]);
+  assert.equal(await page.eval("!!document.querySelector('.menu:not([hidden]) .menu-item:first-child .dot.warn')"), true);
   await activate(page, '.app-bar-capsule .tool-menu');
   await openRow('Build');
   await page.until(present(view('terminal') + ' .pane.focused .xterm'), 'open terminal');
@@ -437,10 +462,17 @@ test('the portrait switcher orders terminals by selection and opens a terminal i
     const list = document.querySelector(${lit(menu)});
     return list.scrollHeight > list.clientHeight && list.getBoundingClientRect().bottom <= innerHeight;
   })()`, 'switcher scrolls in the reduced viewport');
-  const footerTop = `document.querySelector(${lit(menu + ' .terminal-portrait-switch-footer')}).getBoundingClientRect().top`;
-  const position = await page.eval(footerTop);
-  await page.eval(`document.querySelector(${lit(menu)}).scrollTop = 20`);
-  assert.ok(Math.abs(await page.eval(footerTop) - position) <= 1, 'footer stays visible while the list scrolls');
+  await settle(page);
+  assert.ok(await page.eval(`(() => {
+    const list = document.querySelector(${lit(menu)});
+    const footer = list.querySelector('.terminal-portrait-switch-footer');
+    const top = () => footer.getBoundingClientRect().top;
+    list.scrollTop = 0;
+    const before = top();
+    list.scrollTop = 20;
+    return list.scrollTop > 0 && Math.abs(top() - before) <= 1 &&
+      footer.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom + 1;
+  })()`), 'footer stays visible while the list scrolls');
   await page.metrics(390, 844, true);
   assert.equal(await page.clickText(menu + ' .menu-item', 'New terminal'), true);
   await ready('New shell');

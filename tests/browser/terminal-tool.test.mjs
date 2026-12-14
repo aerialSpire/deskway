@@ -454,9 +454,14 @@ test('terminal title bars fit in tabs and narrow app windows', { timeout: 90000 
     await page.until(present('.pane .xterm'), 'terminal ready');
     assert.equal(await page.eval('document.documentElement.dataset.window'), overlay ? 'caption' : 'page', mode);
     assert.equal(await page.eval('document.documentElement.scrollWidth'), width, mode);
-    const centres = await titleTextCentres(page, ['.app-bar-word', '.tab-title']);
-    assert.ok(Math.max(...centres) - Math.min(...centres) <= 1, `${mode} text centres ${centres}`);
-    if (overlay) assert.ok(centres.every((y) => Math.abs(y - 20) <= 1), `the middle of the 40 px bar ${centres}`);
+    const [word, title] = await titleTextCentres(page, ['.app-bar-word', '.tab-title']);
+    assert.ok(Math.abs(title - (word + 1)) <= 1, `${mode} text centres ${word}, ${title}`);
+    if (overlay) assert.ok(Math.abs(word - 20) <= 1 && Math.abs(title - 21) <= 1);
+    assert.deepEqual(await page.eval(`(() => {
+      const tab = document.querySelector('.tab[aria-selected=true]');
+      const middle = el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+      return ['.tab-icons', '.tab-title', '.tab-close'].map(s => Math.round(middle(tab.querySelector(s)) - middle(tab)));
+    })()`), [1, 1, 0], 'the icon and title share the optical offset, the close button stays centered');
     const [computer, shell] = await page.eval(`['.pane-computer', '.pane-shell'].map((selector) => {
       const el = document.querySelector(selector);
       const { fontSize, backgroundColor } = getComputedStyle(el);
@@ -486,8 +491,8 @@ test('macOS overlay aligns the terminal controls with the titlebar area', { time
     await clear();
     await insets(page, { x: 82, right: 78, height: 38 });
     await page.until(present('.pane .xterm'), 'terminal ready');
-    const centres = [...await titleTextCentres(page, ['.tab-title']), 19];
-    assert.ok(Math.max(...centres) - Math.min(...centres) <= 1, `macOS overlay text centres ${centres}`);
+    const [title] = await titleTextCentres(page, ['.tab-title']);
+    assert.ok(Math.abs(title - (19 + 1)) <= 1, `macOS overlay title centre ${title}`);
     assert.equal(await page.eval('document.querySelector(".app-bar > .shell-caption-line").offsetHeight'), 0);
     assert.ok(await page.eval('document.querySelector(".app-bar-brand").getBoundingClientRect().left >= 82'));
     await capture(page, 'layout-mac-overlay-' + (dark ? 'dark' : 'light'));
@@ -555,9 +560,9 @@ test('the home page keeps its tools menu open while it redraws', { timeout: 3000
   await page.eval(`import('/js/frames/app/state.js').then(({ render }) => { render(); render(); })`);
   await settle(page);
   assert.equal(await page.eval(present('.tool-menu-list:not([hidden])')), true, 'still open after the redraws');
-  // The capsule keeps the four tool choices while the page redraws.
+  // The capsule keeps the three tool choices while the page redraws.
   assert.deepEqual(await page.eval(`[...document.querySelectorAll('.tool-menu-list:not([hidden]) .menu-item')].map((item) => item.querySelector('.menu-item-label').textContent)`),
-    ['Terminal', 'Desktop', 'Files', 'AI']);
+    ['Terminal', 'Desktop', 'Files']);
   assert.deepEqual(page.errors, []);
 });
 
@@ -575,13 +580,15 @@ test('the home page opens the terminals in place, its capsule fitting portrait',
   const home = await lead();
   await activate(page, '.tool-switch [data-tool=terminal]');
   await page.until(present('.terminal-tool:not([hidden]) .pane .xterm'), 'the terminals in this page');
-  assert.deepEqual(await lead(), home, 'the brand and the tools stand where they stood on the home page');
+  const [brand, picker] = await lead();
+  assert.deepEqual(brand, home[0]);
+  assert.ok(picker[0] + picker[2] <= await page.eval("document.querySelector('#group-sidebar').offsetWidth"));
   await activate(page, '.app-bar-brand');
   await page.until(present('[data-page="list"]'), 'the brand goes home');
   await page.metrics(390, 844, true);
   assert.ok(await fromAccountMenu(page, 'Switch to portrait layout'));
   assert.equal(await page.eval('document.documentElement.scrollWidth'), 390);
-  // Portrait: the four tools behind one capsule, and the bar keeps its own buttons.
+  // Portrait: the three tools behind one capsule, and the bar keeps its own buttons.
   const shown = (selector) => `!!document.querySelector(${lit(selector)})?.getClientRects().length`;
   await page.until(shown('.app-bar-capsule .tool-menu'), 'one capsule in portrait');
   assert.equal(await page.eval(shown('.app-bar .tool-switch')), false);
@@ -598,7 +605,7 @@ test('the home page opens the terminals in place, its capsule fitting portrait',
 test('returning to Terminal measures the visible strip before showing overflow', async t => {
   const { page, loadTerminalTool } = await launch(t);
   await emulateTitleBar(page, { overlay: true });
-  await page.metrics(2450, 800, false, 1.5);
+  await page.metrics(2880, 800, false, 1.5);
   await loadTerminalTool('en', { example: 'restored' });
   await insets(page, { right: 232, height: 32 });
   const press = controlsOf(page);
@@ -611,12 +618,17 @@ test('returning to Terminal measures the visible strip before showing overflow',
     })()`), [over, over, over]);
   };
   await settle(page);
+  // Measure the strip with both the restored tabs and the Files overview.
+  await press('.tool-switch [data-tool=files]');
+  await page.until(present('.resource-body .drives'), 'Files tab');
+  await press('.tool-switch [data-tool=terminal]');
+  await settle(page);
   // Leave less spare room than the list button needs when coming back from a narrow window.
   const justFits = await page.eval(`Math.ceil(innerWidth - document.querySelector('.app-bar-drag').offsetWidth + 20)`);
-  for (const width of [2450, 1200, justFits]) {
+  for (const width of [2880, 1200, justFits]) {
     await page.metrics(width, 800, false, 1.5);
     await press('.tool-switch [data-tool=files]');
-    await page.until(present('.drives'), 'Files');
+    await page.until(present('.terminal-tool[data-tool=files] #group-sidebar'), 'Files navigation');
     await settle(page);
     await press('.tool-switch [data-tool=terminal]');
     await page.until(present('#tabs .tab'), 'tabs restored');
@@ -745,7 +757,7 @@ test('installed mobile apps open the tool and computers in one window', { timeou
   const windowSetting = '#setting-windows-label';
   const historyIndex = async () => (await page.send('Page.getNavigationHistory')).result.currentIndex;
   const back = () => page.eval('history.back()');
-  // Portrait: the four tools behind one capsule; landscape: the four themselves.
+  // Portrait: the three tools behind one capsule; landscape: the four themselves.
   const openTool = async () => {
     if (await page.eval(`document.documentElement.dataset.layout === 'landscape'`)) {
       await activate(page, '.app-bar .tool-switch [data-tool=terminal]');
@@ -930,30 +942,31 @@ test('installed apps can return to Files and open a Unix root', { timeout: 90000
       if (!mobile) await insets(page, { right: 232, height: 32 });
       const press = controlsOf(page, mobile);
       const root = '.drives [data-computer=second] .drive-row .entry-open';
-      for (const tool of ['files', 'ai', 'files']) {
+      for (const tool of ['files', 'desktop', 'files']) {
         await settle(page);
         if (portrait) {
           await press('.app-bar-capsule .tool-menu');
-          assert.ok(await page.clickText('.tool-menu-list:popover-open .menu-item', tool === 'files' ? 'Files' : 'AI', { exact: true }));
+          assert.ok(await page.clickText('.tool-menu-list:popover-open .menu-item', tool === 'files' ? 'Files' : 'Desktop', { exact: true }));
         } else await press('.tool-switch [data-tool=' + tool + ']');
-        await page.until(present(tool === 'files' ? root : '.ai-page'), tool);
+        await page.until(present(tool === 'files' ? root : '.screen-wall'), tool);
         await settle(page);
         assert.equal(await page.eval("document.getElementById('dialog-root').textContent"), '');
       }
       const look = await page.eval(`(() => {
         const style = selector => getComputedStyle(document.querySelector(selector));
-        const frame = document.querySelector('[data-tool-area=files]');
+        const frame = document.querySelector('.resource-body') ? document.querySelector('#pane-area') : document.querySelector('[data-tool-area=files]');
         const edge = getComputedStyle(frame, '::after');
         const theme = document.createElement('i').style;
         theme.color = document.querySelector('meta[name="theme-color"]').content;
         return [style('.app-bar').backgroundColor === theme.color, style('.app-bar-account svg path').strokeWidth,
           edge.display !== 'none', edge.clipPath, !!document.querySelector('.terminal-tool-keyboard')];
       })()`);
-      assert.deepEqual(look, [true, '1.2px', !mobile && !portrait, 'none', false]);
+      assert.deepEqual(look, [true, '1.2px', !mobile && !portrait, portrait ? 'none' : 'inset(10px 0px 0px)', false]);
       const heading = portrait ? '.drives [data-computer=second] .computer-fold' : sidebarComputer('second') + ' .side-press';
       // A narrow landscape starts with shortcuts only. Show the places before folding them.
       if (!portrait && await page.eval("document.getElementById('group-sidebar').classList.contains('sidebar-compact')")) {
         assert.equal(await page.eval(`document.querySelector(${lit(heading)}).ariaExpanded`), null);
+        await page.eval(`document.querySelector(${lit(heading)}).scrollIntoView({ block: 'nearest' })`);
         await press(heading);
         await page.until("document.querySelectorAll('.drives [data-computer]').length === 1", 'shortcut selects one computer');
         await press('#group-toggle');
@@ -972,7 +985,7 @@ test('installed apps can return to Files and open a Unix root', { timeout: 90000
   }
 });
 
-test('Files lists every computer\'s drives with their kind, file system and space, sorted by a column', { timeout: 60000 }, async (t) => {
+test('Files lists every computer\'s drives with their kind, file system and space without a sortable header', { timeout: 60000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
   await loadTerminalTool();
@@ -995,9 +1008,7 @@ test('Files lists every computer\'s drives with their kind, file system and spac
   assert.deepEqual([removable[0], ...removable.slice(4, 6)], ['Removable disk (D:)', 'Removable disk', 'exFAT']);
   assert.deepEqual([root[0], ...root.slice(4, 6)], ['/', 'Local disk', 'ext4']);
   assert.equal(await page.eval(`document.querySelectorAll('.drives-table .drive-used.warn, .drives-table .drive-used.high').length`), 1, 'a nearly full drive is marked');
-  // Free space, least first, inside each computer.
-  assert.equal(await page.clickText('.drives-table .column-sort', 'Free'), true);
-  await page.until(`${rows}[0][0] === 'System (C:)'`, 'sorted by free space');
+  assert.equal(await page.eval("document.querySelector('.drives-table .table-head') === null"), true);
   // A computer selection shows just its drives; pressing one opens the folder.
   assert.equal(await pressSidebar(page, 'Workstation'), true);
   await page.until(`${rows}.length === 2`, 'the selected computer’s drives');
@@ -1425,7 +1436,7 @@ test('portrait tool headings offer search and filters without opening a computer
       { id: 'main', primary: true, x: 0, y: 0, w: 1280, h: 800 },
     ] })));
   })`);
-  for (const [tool, title] of [['ai', 'AI'], ['desktop', 'Desktop'], ['files', 'Files']]) {
+  for (const [tool, title] of [['desktop', 'Desktop'], ['files', 'Files']]) {
     await openAt({ type: 'tool', tool });
     if (tool === 'files') await openAt({ type: 'all' });
     await page.until(present(filter), tool + ' filter');
@@ -1469,29 +1480,6 @@ test('portrait tool headings offer search and filters without opening a computer
   assert.deepEqual(page.errors, []);
 });
 
-// The AI tool's record is folded each time the tool is shown; its heading opens and folds it.
-test('the AI record opens and folds by its heading, folded again on every visit', { timeout: 60000 }, async (t) => {
-  const { page, loadTerminalTool } = await launch(t);
-  await loadTerminalTool('en');
-  await page.until(`!!window.controllerShell`, 'workspace');
-  const openTool = (tool) => page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: '${tool}' }))`);
-  const record = '[data-tool-area=ai] [data-section=record]';
-  const state = () => page.eval(`[document.querySelector('${record} .heading-toggle').getAttribute('aria-expanded'), document.querySelector('${record} .audit-body').hidden].join()`);
-  await openTool('ai');
-  await page.until(present(record + ' .heading-toggle'), 'the record heading');
-  assert.equal(await state(), 'false,true');
-  await activate(page, record + ' .heading-toggle');
-  assert.equal(await state(), 'true,false');
-  await activate(page, record + ' .heading-toggle');
-  assert.equal(await state(), 'false,true');
-  await activate(page, record + ' .heading-toggle');
-  await openTool('terminal');
-  await openTool('ai');
-  await page.until(present(record + ' .heading-toggle'), 'the record heading again');
-  assert.equal(await state(), 'false,true');
-  assert.deepEqual(page.errors, []);
-});
-
 // Every tool shows in the one view frame, in its one card or its set of cards; the frame and cards follow the layout,
 // never the tool (frames/workspace/view-frame.js). A tool that draws its own frame, or shows outside the two, fails here.
 test('every tool shows in the view frame: carved only when installed, cards in landscape, full screen in portrait', { timeout: 120000 }, async (t) => {
@@ -1500,11 +1488,11 @@ test('every tool shows in the view frame: carved only when installed, cards in l
   const views = [
     ['files', { type: 'open', tool: 'files', computer: 'first' }, 'single'], ['files', { type: 'all' }, 'set'],
     ['desktop', { type: 'open', tool: 'desktop', computer: 'first' }, 'single'], ['desktop', { type: 'all' }, 'set'],
-    ['ai', { type: 'tool', tool: 'ai' }, 'set'],
   ];
   const measure = (tool) => page.eval(`JSON.stringify((() => {
-    const area = document.querySelector('[data-tool-area=${tool}]'), frame = getComputedStyle(area), around = getComputedStyle(area.parentElement);
-    const edge = getComputedStyle(area, '::after');
+    const area = document.querySelector('[data-tool-area=${tool}]:not([hidden])');
+    const outer = area.closest('#pane-area, .view-frame'), frame = getComputedStyle(outer), around = getComputedStyle(outer.parentElement);
+    const edge = getComputedStyle(outer, '::after');
     const shown = [...area.children].filter((el) => !el.hidden && getComputedStyle(el).display !== 'none');
     const card = area.querySelector(':scope > .view-single:not([hidden]) > .view-card');
     return {
@@ -1515,10 +1503,10 @@ test('every tool shows in the view frame: carved only when installed, cards in l
       card: card && parseFloat(getComputedStyle(card).borderTopLeftRadius) > 0 && getComputedStyle(card).borderTopWidth === '1px',
       // Every surface is one of the levels (styles/tokens.css --level-*), whichever tool draws it.
       levels: (() => {
-        const level = (name) => { const probe = document.createElement('i'); probe.style.background = 'var(--level-' + name + ')'; area.append(probe); const c = getComputedStyle(probe).backgroundColor; probe.remove(); return c; };
+        const level = (name) => { const probe = document.createElement('i'); probe.style.background = 'var(--' + name + ')'; area.append(probe); const c = getComputedStyle(probe).backgroundColor; probe.remove(); return c; };
         const cards = [...area.querySelectorAll(':scope > .view-single:not([hidden]) > .view-card, :scope > .view-set:not([hidden]) .list, :scope > .view-set:not([hidden]) .empty')]
           .filter((el) => !el.parentElement.closest('.list, .view-card'));
-        return { cards: cards.every((el) => getComputedStyle(el).backgroundColor === level('card')), well: frame.backgroundColor === level('well') };
+        return { cards: cards.every((el) => getComputedStyle(el).backgroundColor === level('level-card')), gutter: frame.backgroundColor === level('shell-gutter') };
       })(),
     };
   })())`);
@@ -1530,7 +1518,7 @@ test('every tool shows in the view frame: carved only when installed, cards in l
     await setup();
     await page.until(`!!window.controllerShell`, 'workspace');
     for (const [tool, move, kind] of views) {
-      await openAt(move);
+      await openAt(move.type === 'all' ? { type: 'tool', tool } : move);
       await page.until(`!document.querySelector('[data-tool-area=${tool}]').hidden`, `${tool} in ${mode}`);
       await settle(page);
       const seen = JSON.parse(await measure(tool));
@@ -1539,20 +1527,19 @@ test('every tool shows in the view frame: carved only when installed, cards in l
       assert.equal(seen.plain, true, `${label}: the tool draws no frame of its own`);
       assert.equal(seen.carved, carved, `${label}: carved`);
       if (carved) {
-        assert.equal(seen.edge.clip, 'none', label);
+        assert.equal(seen.edge.clip, 'inset(10px 0px 0px)', label);
         assert.match(seen.edge.shadow, / 0px 0px [1-9]\d*px 0px inset$/, `${label}: even inset on all four edges`);
       } else assert.equal(seen.edge, null, label);
       if (kind === 'single') assert.equal(seen.card, cards, `${label}: its card`);
       if (cards) assert.equal(seen.levels.cards, true, `${label}: its cards at the card level`);
-      if (carved) assert.equal(seen.levels.well, true, `${label}: the frame at the well level`);
+      if (carved) assert.equal(seen.levels.gutter, true, `${label}: the shared terminal gutter`);
     }
   }
   assert.deepEqual(page.errors, []);
 });
 
 // One terminal item everywhere it is listed (ui/terminal/shell/sidebar.js): grouped, its ⋯ moves it between groups;
-// by status, where no group shows, it does not. The AI tool lists the same items by status, only those running a
-// program.
+// by status, where no group shows, it does not.
 test('a terminal is the same item in every sidebar, its group actions only where groups show', { timeout: 90000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800, false, 1);
@@ -1574,12 +1561,6 @@ test('a terminal is the same item in every sidebar, its group actions only where
   await page.until(`document.querySelector('#group-sidebar').dataset.view === 'status'`, 'by status');
   const byStatus = await menuOf('Build');
   assert.deepEqual(byStatus, grouped.filter((label) => !['Move to group', 'Remove from custom group'].includes(label)), 'by status, no group actions');
-  await page.eval(`import('/js/frames/workspace/open.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: 'ai' }))`);
-  await page.until(`document.querySelector('.terminal-tool').dataset.tool === 'ai' && !!document.querySelector('.group-sidebar-row .group-sidebar-terminal')`, 'the AI tool lists terminal items');
-  const listed = await page.eval(`[...document.querySelectorAll('.group-sidebar-row .group-sidebar-terminal')].filter((e) => e.getClientRects().length).map((e) => e.textContent)`);
-  assert.ok(listed.length > 0, 'its programs are listed');
-  assert.ok(listed.some((text) => text.includes('Build')), `Build runs a program: ${listed}`);
-  assert.deepEqual(await menuOf('Build'), byStatus, 'the same ⋯ as by status');
 });
 
 // Every signal is one control (ui/computer-status.js latency), pressed for itself wherever it stands: a real pointer on
@@ -1604,7 +1585,7 @@ test('every signal in sight answers a real press, in both layouts and every tool
     await page.until(`import('/js/session/computers.js').then(({ pageComputers }) =>
       pageComputers.link('first')?.status.rtt === 12 && pageComputers.link('second')?.status.stale)`, 'live and stale signals');
     let pressed = 0;
-    for (const tool of ['terminal', 'desktop', 'files', 'ai']) {
+    for (const tool of ['terminal', 'desktop', 'files']) {
       await page.eval(`import('/js/frames/workspace/open.js').then(({ openWorkspace }) => openWorkspace({ type: 'tool', tool: '${tool}' }))`);
       if (!touch) await hover(page, [1, 1]);
       await settle(page);
@@ -1646,7 +1627,7 @@ test('a folded sidebar shows no stray menu', async (t) => {
   await controlsOf(page, false)('#group-toggle');
   await page.until(`document.querySelector('#group-sidebar').classList.contains('sidebar-compact')`, 'folded');
   assert.equal(await page.eval(`[...document.querySelectorAll('#group-sidebar .terminal-actions')].some((el) => el.getClientRects().length)`), false, 'no terminal ⋯ on the chips');
-  await openAllComputers(page, false, WEB_TEXTS.en['terminal.allComputers']);
+  await openAllComputers(page, false, WEB_TEXTS.en['terminal.computerFilter']);
 });
 
 // A page opened from the workspace (a computer's details from its menu, Settings) is a step of its own: its Back, and
@@ -1761,7 +1742,7 @@ test('split pane label icons match main and Host Shell', { timeout: 90000 }, asy
       const clear = await emulateTitleBar(page, { overlay });
       await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: appearance }] });
       await page.metrics(1280, 800);
-      await loadTerminalTool();
+      await loadTerminalTool('en', { example: 'split-' + appearance + '-' + overlay });
       if (overlay) await insets(page, { right: 138, height: 40 });
       await page.until(present('.pane.focused .xterm'), 'terminal');
       await activate(page, '.pane.focused [data-pane-action=right]');

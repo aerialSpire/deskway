@@ -12,9 +12,6 @@
 .column[data-direction="asc"] > .column-sort > svg { rotate: 180deg; }
 .column-edge { position: absolute; inset-block: 25%; inset-inline-start: calc(-1 * var(--s3) / 2 - 3px); width: 7px; background: linear-gradient(var(--line-strong), var(--line-strong)) center / 1px 100% no-repeat; }
 .cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--quiet); font-size: var(--fs-item-detail); font-variant-numeric: tabular-nums; }
-.ai-now-list > section + section { margin-block-start: var(--list-group); }
 .row-actions { display: flex; gap: var(--s2); }
-.ai-permissions > .form-heading { margin-bottom: 0; }
 .ai-control > h4 > :is(bdi, .tag) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ai-control > h4 > .tag { display: block; flex: 0 1 auto; align-content: center; }
-.ai-permissions > .list:last-child { margin-block-start: var(--list-group); }

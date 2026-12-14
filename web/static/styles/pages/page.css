@@ -2,6 +2,9 @@
 #app { --page-width: 1280px; }
 /* A page starts right under the app bar: its first line (the title, or My computers' count) at --title-top. */
 .page { max-width: var(--page-width); margin: 0 auto; padding: 0 var(--page-gutter) var(--s12); }
+#app > .page:has(> [data-state="loading"]:not([hidden])) {
+  display: flex; flex-direction: column; min-height: calc(100dvh - var(--app-bar-height, 0px)); padding-bottom: 0;
+}
 .home-count { color: var(--quiet); font-size: var(--fs-small); }
 .page > .heading + *, .page[data-page="detail"] > * + * {
   margin-block-start: var(--title-gap);
@@ -17,7 +20,8 @@
 .consent > .error:empty { display: none; }
 .page > .notice { margin-top: var(--s3); }
 #client-note { position: fixed; z-index: 10; inset-inline: var(--s4); bottom: max(var(--s4), env(safe-area-inset-bottom));
-  width: fit-content; margin-inline: auto; }
+  width: fit-content; max-width: calc(100% - 2 * var(--s4)); margin-inline: auto; }
+.version-note { color: var(--ink); }
 .version-note > .text { overflow-wrap: anywhere; }
 .actions-row { margin-top: var(--s5); display: flex; gap: var(--s2); flex-wrap: wrap; }
 /* Pages that are one form (sign in, AI approval, choosing passwords, the server
@@ -44,6 +48,3 @@
 .form > .btn.text:not(.icon) { align-self: flex-start; margin-top: var(--s3); margin-left: calc(-1 * var(--s3)); }
 /* What floats over the client (dialogs: a password, a question) stands at the float level (tokens.css). */
 :root, :root[data-theme="dark"] { --dialog-ground: var(--level-float); }
-/* Scrollbars in the client: thin, in the accent, as the terminals' own (tools/terminal/panes.css), never the system's. */
-html { scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
-.terminal-tool .thin-scrollbar { scrollbar-color: inherit; }

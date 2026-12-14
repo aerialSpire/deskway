@@ -11,10 +11,11 @@ import { withdrawAI } from '../core/ai-grants.js';
 import { state, navigate } from '../frames/app/state.js';
 import { dialog, gotIt, nameDialog } from '../ui/page-dialogs.js';
 import { bindComputerStatus, statusOf, pageHead } from './common.js';
+import { aiPermissions } from '../tools/ai/tool.js';
 import { addAiClientRow } from './ai-client.js';
 import { dropdown } from '../ui/menu.js';
 import { aiDeviceTag } from '../core/mcp-approval.js';
-import { failedCard, showWhenSettled, waitingCard } from '../ui/waiting.js';
+import { failedCard, waitingCard } from '../ui/waiting.js';
 
 const controllerIcon = (name) => svg(/iPhone|iPad|Android/.test(name || '') ? ICONS.phone : ICONS.laptop);
 
@@ -41,12 +42,12 @@ export async function renderDevices() {
   } catch (e) {
     if (mine !== seq || state.view !== 'devices' || signedOut(e)) return;
     shown = '';
-    showWhenSettled($app, () => page(failedCard(t('devices.loadFailed'), renderDevices)));
+    page(failedCard(t('devices.loadFailed'), renderDevices));
     return;
   }
   // A newer call is under way, or the person has left the page.
   if (mine !== seq || state.view !== 'devices') return;
-  const now = JSON.stringify([rows, state.devices.map((d) => [d.id, d.name, d.os, statusOf(d), d.ai?.state]), currentLang(), state.me.display]);
+  const now = JSON.stringify([rows, state.devices.map((d) => [d.id, d.name, d.os, statusOf(d), d.ai?.state, d.ai?.admin]), currentLang(), state.me.display]);
   if (now === shown && $app.querySelector('.page[data-page="devices"]')) return;
   shown = now;
   // A device: its name alone on the first line (… when long), then its tags and its state, which
@@ -82,14 +83,14 @@ export async function renderDevices() {
     return listRow({ attrs: { 'data-page-focus': 'computer-' + d.id }, icon: computerIcon(d), name: d.name, sub: [tag, status], onclick: () => navigate('detail', d.id) });
   });
 
-  showWhenSettled($app, () => page(
+  page(
     h('h2', { class: 'section-title' }, t('devices.controllers'), h('span', {}, t('devices.controllersSub'))),
     h('div', { class: 'list' }, controllers, addAiClientRow('devices.addAISub')),
     h('p', { class: 'hint add-hint' }, t('devices.addController', { host: location.host })),
     h('section', {},
       h('h2', { class: 'section-title' }, t('devices.computers'), h('span', {}, t('devices.computersSub'))),
       computers.length ? h('div', { class: 'list' }, computers) : emptyState(t('devices.noComputers')),
-      h('p', { class: 'hint add-hint' }, t('devices.addComputer')))));
+      h('p', { class: 'hint add-hint' }, t('devices.addComputer'))), computers.length ? aiPermissions(state.devices) : null);
 }
 
 function confirmRemove(r, name) {
