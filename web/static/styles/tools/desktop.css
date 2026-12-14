@@ -34,6 +34,12 @@
 .stage .stack { --stack-origin: env(safe-area-inset-top); }
 .stack > * { flex: none; pointer-events: auto; width: min(var(--w-session-note), 100%); }
 .stack > .passive { pointer-events: none; }
+/* Center actionable offers within their pane. Other notices stay right-aligned. */
+:is(.stage, .pane-body) > .stack:has(> .clip-note > .x-detail) {
+  inset-inline: var(--s2); width: auto;
+}
+.stage > .stack:has(> .clip-note > .x-detail) { --stack-top: calc(var(--h-control) + var(--s2)); }
+.stack > .clip-note:has(> .x-detail) { order: -1; align-self: center; width: min(var(--w-clipboard-note), 100%); }
 .transfer-list { display: flex; flex-direction: column; gap: var(--s1); }
 .transfer-list:empty { display: none; }
 .transfer-list > button { flex: none; align-self: flex-end; }

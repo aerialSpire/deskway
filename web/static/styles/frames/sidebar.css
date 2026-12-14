@@ -18,17 +18,11 @@
 }
 .fold-body > div { min-height: 0; overflow: clip; overflow-clip-margin: var(--s1); }
 .fold-body[inert] { grid-template-rows: 0fr; opacity: 0; transition-duration: var(--motion-slide), var(--motion-leave); }
-.computer-fold { position: relative; flex: none; }
+.computer-fold { position: absolute; inset: 0; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.computer-row:has(> .computer-fold:not([hidden])) { min-height: var(--h-compact); }
+.computer-row > .computer-fold ~ button { position: relative; }
 #group-sidebar:not(.sidebar-compact) .side-row[data-computer] .side-press { padding-inline-end: calc(var(--s1) / 2); }
-#group-sidebar:not(.sidebar-compact) .computer-fold { width: var(--h-inline-icon); }
-#group-sidebar:not(.sidebar-compact) .computer-fold[hidden] + .side-actions {
-  margin-inline-start: calc(var(--s1) + var(--h-inline-icon));
-}
-.computer-fold[aria-expanded="false"] > svg { transform: rotate(-90deg); }
-.computer-row:not(.side-row) > .computer-fold { width: var(--h-compact); height: var(--h-compact); }
 .side-row[data-computer] + .computer-body > .computer-members > :first-child { margin-block-start: var(--list-heading); }
-.sidebar-compact .side-row:has(.computer-fold:not([hidden])) { flex-direction: column; height: auto; }
-.sidebar-compact .side-row:has(.computer-fold:not([hidden])) .side-press { height: var(--sidebar-chip-size); position: relative; }
 
 /* Files dragged over a place that takes them. */
 .side-row[data-drop-over] { border-color: var(--accent-line); background: var(--accent-soft); }
@@ -57,8 +51,14 @@
 .side-actions { position: absolute; z-index: 1; inset-block: 0; inset-inline-end: var(--sidebar-action-inset); display: flex; align-items: center; gap: var(--s1); opacity: 0; pointer-events: none; }
 :where(:root:not([data-touch])) .side-row:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 :where(:root:not([data-touch])) .side-row:hover:has([aria-current="true"]) { background: color-mix(in srgb, var(--shell-item-surface) 90%, var(--ink)); }
-:where(:root:not([data-touch])) .side-row:hover > .side-actions, .side-row:focus-within > .side-actions:has(:focus-visible, [aria-expanded="true"]) { opacity: 1; pointer-events: auto; }
-:root[data-touch] .side-actions { position: static; opacity: 1; pointer-events: auto; }
+/* Empty space between actions belongs to the row, even when its menu is visible. */
+:where(:root:not([data-touch])) .side-row:hover > .side-actions,
+.side-row:focus-within > .side-actions:has(:focus-visible, [aria-expanded="true"]),
+:root[data-touch] .side-actions {
+  opacity: 1;
+  & > * { pointer-events: auto; }
+}
+:root[data-touch] .side-actions { position: static; }
 :root[data-touch] .side-row { height: var(--h-control); }
 .side-search { position: relative; flex: none; }
 .side-search > svg { position: absolute; inset-block: 0; inset-inline-start: var(--s2); width: var(--s4); height: 100%; color: var(--quiet); pointer-events: none; }

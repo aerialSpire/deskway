@@ -2,7 +2,8 @@
 // there. The frame around it (width, folding, the terminals and their groups) is the terminal workspace's own sidebar.
 //
 // A tool gives a slot: items(computer) → [{ id, name, icon, press, current, label?, state?, action?, menu?, drop? }] and
-// action(computer) → { icon, label, run }. One action at most on a row; everything else is in its menu. A row with
+// action(computer) → { icon, label, run }. With foldOnPress, choosing a computer also toggles its children.
+// One action at most on a row; everything else is in its menu. A row with
 // drop(dropped) takes files dragged onto it (session/folder-upload.js reads them).
 import { h, svg } from '../../core/dom.js';
 import { t } from '../../core/i18n.js';
@@ -63,17 +64,21 @@ function sideRow(id) {
 export function workspaceSidebar({ source, filter, scope, tool, pressComputer, computerMenu, selectTerminal, openFolder, recentFolders, lastShown, refresh }) {
   const computerRows = keyedViews(id => {
     const row = sideRow(id);
-    return { ...row, fold: computerFold(row.el) };
+    return { ...row, fold: computerFold(row.el, row.press) };
   });
   const itemRows = keyedViews(sideRow);
   const all = computerFilterRow(filter);
   const search = sidebarSearch({ source, filter, pressComputer, selectTerminal, openFolder, recentFolders, lastShown, refresh });
 
-  function describe(computer) {
+  function describe(computer, fold) {
     const slot = tool();
     return { computer: computer.id, ...computerModel(computer),
       current: scope() === computer.id && !slot.items(computer).some(({ current }) => current),
-      press: () => pressComputer(computer.id), action: computer.status.state === 'offline' ? null : slot.action?.(computer),
+      press() {
+        fold.toggle();
+        pressComputer(computer.id);
+      },
+      action: computer.status.state === 'offline' ? null : slot.action?.(computer),
       menu: (item, heading) => computerMenu(computer.id, item, heading) };
   }
 
@@ -104,9 +109,10 @@ export function workspaceSidebar({ source, filter, scope, tool, pressComputer, c
     heading(id, expanded, sections = []) {
       const computer = source.computers.find((candidate) => candidate.id === id);
       const view = rows.get(id);
-      view.update(describe(computer), { expanded });
+      view.update(describe(computer, view.fold), { expanded });
       const children = [...itemsOf(computer, expanded), ...sections];
-      view.fold.update(computer.name, !!children.length, tool());
+      const slot = tool();
+      view.fold.update(computer.name, slot.foldOnPress && children.length > 0, slot);
       syncChildren(view.fold.members, children);
       return children.length ? [view.el, view.fold.body] : [view.el];
     },

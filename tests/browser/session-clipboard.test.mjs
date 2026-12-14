@@ -42,6 +42,45 @@ test('the device mark follows the card into detail and asks before takeover', { 
     await page.until("!!document.querySelector('[data-page=detail] .heading .tag')", 'back to detail');
   }, { home: true, languages: LANGS }));
 
+async function checkClipboardLayout(page, owner) {
+  const layout = await page.eval(`(() => {
+    const card = document.querySelector('.clip-note');
+    const area = card.closest('${owner}').getBoundingClientRect();
+    const rect = selector => card.querySelector(selector).getBoundingClientRect();
+    const box = card.getBoundingClientRect(), source = rect('.x-name'), preview = rect('.x-detail');
+    const action = rect('.primary'), close = rect('.icon');
+    return {
+      centered: Math.abs(box.left + box.right - area.left - area.right) < 2,
+      aligned: source.right <= action.left && source.top >= action.top && source.bottom <= action.bottom,
+      fullWidth: preview.top >= Math.max(action.bottom, close.bottom) && preview.width >= box.width - 28,
+      bounded: preview.height <= 2 * parseFloat(getComputedStyle(card).lineHeight) + 1,
+      solid: getComputedStyle(card).backgroundColor.endsWith(', 0.98)'),
+    };
+  })()`);
+  assert.deepEqual(layout, { centered: true, aligned: true, fullWidth: true, bounded: true, solid: true });
+}
+
+test('terminal clipboard offers keep the full text behind a two-line preview on desktop and touch', async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  const text = 'Long clipboard sample 文\n'.repeat(20);
+  const payload = Buffer.from(text).toString('base64');
+  for (const [width, height, touch] of [[1050, 620, false], [390, 844, true], [844, 390, true]]) {
+    await page.metrics(width, height, touch);
+    await loadTerminalTool('en', { portrait: width < height, touch });
+    if (width < height) await page.clickText('.terminal-portrait-row .list-row', 'Build');
+    await page.until("document.querySelector('.pane .xterm')", 'terminal attached');
+    await page.eval(`navigator.clipboard.writeText = async text => { window.copied = text; };
+      controllerShell.output('first', '\\x1b]52;c;${payload}\\x07')`);
+    await page.until("document.querySelector('.pane-terminal-notes .clip-note')", 'clipboard offer');
+    await checkClipboardLayout(page, '.pane-body');
+    assert.equal(await page.eval("document.querySelector('.clip-note .primary').getBoundingClientRect().height"), touch ? 28 : 24);
+    assert.equal(await page.eval("document.querySelector('.clip-note .x-name').textContent"), 'Workstation · Terminal #1');
+    await pressSelector(page, '.clip-note button');
+    await page.until("!document.querySelector('.clip-note')", 'copy completed');
+    assert.equal(await page.eval('window.copied'), text);
+  }
+});
+
 test('OSC 52 writes directly on this computer and offers Copy when needed', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   const text = 'Clipboard sample 文';
@@ -83,6 +122,11 @@ test('OSC 52 writes directly on this computer and offers Copy when needed', { ti
   await output('\x1b]52;c;' + payload + '\x07');
   await offer();
   assert.equal(await page.eval('terminalCopied.length'), 3);
+  assert.match(await page.eval(`${card}.querySelector('.x-name').textContent`), /Automatic copy failed/);
+  await page.until(`!${card}`, 'unanswered copy expires', 10000);
+  assert.equal(await page.eval('terminalCopied.length'), 3);
+  await output('\x1b]52;c;' + payload + '\x07');
+  await offer();
   await pressSelector(page, '.clip-note button');
   await page.until(`document.querySelector('.toast')?.innerText === ${q('clip.writeDenied')}`, 'manual Copy refused', 3000);
   await capture(page, 'denied-offer');
@@ -121,6 +165,7 @@ test('a desktop session stops clipboard syncing when the device becomes this com
   const [first] = await messages('cb');
   await host({ ...first, gen: 1, owner: 'browser' });
   await page.until("document.querySelector('.clip-note .primary')?.textContent === 'Paste'", 'Paste card');
+  await checkClipboardLayout(page, '.stage');
   await page.eval(`${session}.clip.ui.button.click(); window.oldSwitch = document.querySelector('.clip [role=switch]')`);
   await here('fixture');
   assert.equal(await page.eval("document.querySelector('.clip-note') === null"), true);

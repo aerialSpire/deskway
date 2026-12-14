@@ -62,7 +62,7 @@ export const area = {
 
     // A paste on the computer asks for one format of the browser's latest generation.
     await acknowledge(3);
-    await a.until(`s.el.clipNote?.querySelector('.x-name').textContent === ${q('clip.preview', { text: 'h••••o' })}`, 'masked preview after the acknowledgement');
+    await a.until(`s.el.clipNote?.querySelector('.x-detail').textContent === ${q('clip.preview', { text: 'h••••o' })}`, 'masked preview after the acknowledgement');
     await a.v(`s.el.stage.click()`);
     h.check('clicking the remote picture leaves the clipboard offer visible', await a.v(`!!s.el.clipNote`));
     await host({ t: 'cbreq', gen: 2, format: 'text', id: 'old' });
@@ -90,7 +90,7 @@ export const area = {
     const picture = (await sent('cb')).at(-1).formats[0];
     await acknowledge(4);
     await a.until(`s.el.clipNote?.querySelector('.x-thumb')?.naturalWidth > 0`, 'image thumbnail');
-    h.check('the image offer shows a 28 px thumbnail and the dimensions', await a.v(`s.el.clipNote.querySelector('.x-thumb').clientWidth === 28 && s.el.clipNote.querySelector('.x-name').textContent === ${q('clip.image', { size: '32×32' })}`));
+    h.check('the image offer shows a 28 px thumbnail and the dimensions', await a.v(`s.el.clipNote.querySelector('.x-thumb').clientWidth === 28 && s.el.clipNote.querySelector('.x-detail').textContent === ${q('clip.image', { size: '32×32' })}`));
     await host({ t: 'cbreq', gen: 4, format: 'image', id: 'p2' });
     await a.until(`!!s.el.clipNote && s.el.clipNote.textContent.includes(${q('clip.pasting')})`, 'paste note', 3000);
     h.check('a slow paste shows "Pasting on the remote computer…" with ✕ at the top right', await a.v(`!!s.el.clipNote.querySelector('.btn') && s.el.stack.contains(s.el.clipNote)`));
@@ -276,7 +276,7 @@ export const area = {
     await a.until(`window.__clip.reads > ${beforeFocus}`, 'focus checked the clipboard');
     h.check('focus without a hidden-to-visible transition shows no offer', await a.v(`!s.el.clipNote`));
     const background = await h.newPage('en', { url: 'about:blank' });
-    const generic = `s.el.clipNote?.querySelector('.x-name').textContent === ${q('clip.content')}`;
+    const generic = `s.el.clipNote?.querySelector('.x-detail').textContent === ${q('clip.content')}`;
     await returnToPage(a, background);
     h.check('hidden to visible shows a generic offer with no preview', await a.v(`${generic} && !s.el.clipNote.querySelector('.x-thumb')`));
     await a.v(`(s.el.clipNote.querySelector('button[aria-label]').click(), window.dispatchEvent(new Event('focus')))`);

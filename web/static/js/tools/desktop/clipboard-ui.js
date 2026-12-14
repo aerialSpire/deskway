@@ -7,7 +7,7 @@
 import { h, openFilePicker, svg } from '../../core/dom.js';
 import { t, fmtSize, filesText } from '../../core/i18n.js';
 import { CAPS } from '../../core/proto.js';
-import { Progress, SHOW_AFTER, percent } from '../../ui/progress.js';
+import { ClipboardNote, SHOW_AFTER, percent } from '../../ui/progress.js';
 import { ICONS } from '../../ui/controls.js';
 import { nameTool, toolButton } from '../../ui/tool-button.js';
 
@@ -15,7 +15,7 @@ export class ClipboardUi {
   constructor(clip, s) {
     this.clip = clip;
     this.s = s;
-    this.progress = new Progress(s.stack, 'clip-note');
+    this.progress = new ClipboardNote(s.stack);
     this.button = toolButton({ icon: ICONS.clipboard, 'aria-pressed': 'false', onclick: () => s.toolbar.togglePanel('clip') });
   }
 
@@ -98,11 +98,16 @@ export class ClipboardUi {
     if (failed) label = t('clip.notRead');
     else if (image) label = t('clip.image', { size: image.w ? `${image.w}×${image.h}` : fmtSize(image.size) });
     else if (text !== undefined) label = t('clip.preview', { text });
-    this.progress.draw({
+    this.progress.drawOffer(offer, {
       tone: failed ? 'bad' : null,
-      thumbnail: thumbnail && h('img', { class: 'x-thumb', src: thumbnail, alt: '' }),
-      label,
-      actions: [{ text: t(failed ? 'common.retry' : 'clip.paste'), accent: true, run: () => this.clip.paste(offer) }],
+      label: [t('clip.toRemote'), this.s.device?.name].filter(Boolean).join(' · '),
+      detail: thumbnail ? h('span', { class: 'clip-picture' }, h('img', { class: 'x-thumb', src: thumbnail, alt: '' }), label) : label,
+      actions: [{ text: t(failed ? 'common.retry' : 'clip.paste'), accent: true, run: async () => {
+        // A browser permission prompt can outlast the offer. Keep the user's paste request alive.
+        this.progress.stopExpiry();
+        try { await this.clip.paste(offer); }
+        finally { if (this.clip.offer === offer && this.progress.el) this.drawNote(); }
+      } }],
       close: { label: t('common.close'), run: () => this.clip.dismissOffer() },
     });
   }
@@ -116,6 +121,7 @@ export class ClipboardUi {
       return;
     }
     const serving = job === clip.serving;
+    this.progress.stopExpiry();
     this.progress.draw({
       label: serving ? t('clip.pasting') : t('clip.taking', { name: job.format === 'files' ? job.name : t(`clip.kind.${job.format}`) }),
       pct: job.total ? percent(job.done, job.total) : null,

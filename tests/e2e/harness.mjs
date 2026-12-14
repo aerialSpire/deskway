@@ -393,6 +393,13 @@ export const sessionCardLayout = (p, card) => p.v(`(() => {
     && label.getBoundingClientRect().height <= parseFloat(getComputedStyle(label).lineHeight);
   const inside = r.left >= st.left && r.right <= st.right && r.top >= st.top && r.bottom <= st.bottom;
   const stageWidth = st.width;
+  const preview = el.querySelector(':scope > .x-detail');
+  if (preview && el.matches('.clip-note')) {
+    const body = preview.getBoundingClientRect(), action = el.querySelector('.primary').getBoundingClientRect();
+    return { ok: inside && oneLine && r.width === Math.min(320, stageWidth - 16)
+      && body.top >= action.bottom && body.width >= r.width - 28 && preview.scrollWidth <= preview.clientWidth,
+      detail: preview.textContent + ' (' + body.width + ' px, card ' + r.width + ' px)' };
+  }
   const width = r.width === Math.min(300, Math.min(360, stageWidth - 16));
   return { ok: oneLine && inside && width && label.scrollWidth <= label.clientWidth,
     detail: label.textContent + ' (' + label.scrollWidth + '/' + label.clientWidth + ' px, card ' + r.width + ' px)' };

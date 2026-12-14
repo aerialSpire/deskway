@@ -224,11 +224,10 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   let barsBuilt = false;
   const portrait = portraitPages({ root, source, computerFilter: filter, files, getWorkspace: () => workspace,
     input, isPortrait, covered: () => place.tool !== 'terminal' || !!layer.view, tell: (text) => toast(text), barChanged: () => { if (barsBuilt) { drawPortrait(); placeConnection(); } }, folded, save, entered: atEntry, onBack, rowActions: { view: terminalViews, end: endItem }, rename, signal });
-  input.button.classList.add('terminal-tool-keyboard');
   const connection = connectionStatus({ link: (id) => source.link(id), signal });
   // The link's one button stands in the bar in sight (placeConnection): here in landscape.
   const landscapeSlot = h('span', { class: 'connection-slot' }, connection.button);
-  barParts.append(landscapeSlot, input.button);
+  barParts.append(landscapeSlot);
   const emptyAccess = new WorkspaceAccessCard({ id: 'terminal-tool', unlock: (password) => source.link(selection()).unlock(password) });
   $('pane-area').append(emptyAccess.el);
   const choice = choiceDialog(root, { id: 'terminal-computer-dialog', cancelLabel: t('common.cancel'), signal });
@@ -270,6 +269,8 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const barSize = new ResizeObserver(() => { align(); workspace.refreshTabs(); });
   barSize.observe(bar.el);
   barSize.observe(sidebar);
+  // Switching tools can resize the strip without changing the bar or the sidebar.
+  barSize.observe(rail);
 
   const isReady = (row) => !!row && !row.away && getComputer(row.computer)?.status.state === 'ready';
   const note = (key) => toast(t(key));
@@ -317,7 +318,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   }
 
   // The terminals' own slot in the sidebar: the shared sidebar draws them under each computer.
-  const terminalSlot = { terminals: true, items: () => [],
+  const terminalSlot = { terminals: true, foldOnPress: true, items: () => [],
     action: ({ id }) => ({ icon: ICONS.newTerminal, label: t('terminal.groupNewTerminal'), run: () => connected(id, () => workspace.startTerminal(id)) }) };
   // An action on a computer that is not connected yet connects first.
   async function connected(id, run) {
@@ -417,7 +418,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       pane.el.toggleAttribute('data-away', !locked && (row?.away ?? link.status.state !== 'ready'));
       return locked || !!link.channel?.access?.reason;
     },
-    programCopy: ({ terminal }, text) => files.clipboardOffer(terminal.link, terminal.number, text),
+    programCopy: ({ terminal, touch }, text) => files.clipboardOffer(terminal.link, terminal.number, text, touch?.notices.stack),
     paneTree: portrait.paneTree,
     showsTerminal: row => place.tool !== 'terminal' || isPortrait() || filter.shows(row.computer),
     chooseTerminal(pane) {

@@ -96,7 +96,7 @@ export function aiTool({ source, filter, area, go, openTerminal, openDesktop }) 
     // In the sidebar its programs are the terminals' own items, listed by status (ui/terminal/shell/sidebar.js), and
     // under each computer the AI clients using it.
     slot: {
-      terminals: true, byStatus: true, shows: (row) => programs([row]).length > 0,
+      terminals: true, foldOnPress: true, byStatus: true, shows: (row) => programs([row]).length > 0,
       items: (computer) => aiSessions(state.devices.find(({ id }) => id === computer.id))
         .map(({ name }, i) => ({ id: `client ${i}`, name: t('status.aiUsing', { name }), icon: ICONS.screen, press: () => openDesktop(computer.id) })),
     },

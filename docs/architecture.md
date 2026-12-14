@@ -115,6 +115,10 @@ bridge and full replay. `ui/floating-bar.js` owns the full-screen desktop toolba
 The browser's terminals use `terminal-offers.js` for live OSC 52 writes. If the device
 list marks the terminal's computer as `here`, it tries the browser clipboard immediately.
 If the write is refused or the terminal runs on another computer, it shows a Copy card.
+The card identifies a failed local write. Terminal Copy and remote desktop Paste offers
+expire after eight seconds. Pointer entry, pressing the card, keyboard focus or a key
+press restarts the timer. Expiration only dismisses the offer. Transfers keep their
+own lifetime, and a path copied in Files uses the ordinary four-second toast.
 
 Each browser peer takes one workspace slot. A desktop-capable host grants one desk lease
 after admission. The lease owns desktop capture, audio, input, clipboard, privacy, the

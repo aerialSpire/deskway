@@ -187,8 +187,10 @@ html:has(.shell-view) { color-scheme: light; }
 }
 #pane-area::after, .view-frame::after {
   content: ""; position: absolute; inset: 0; border-radius: var(--r-card); pointer-events: none;
-  box-shadow: var(--shadow-tab-view); clip-path: inset(var(--r-card) 0 0);
+  box-shadow: var(--shadow-tab-view);
 }
+/* Only the terminal strip joins its selected tab to the top of the frame. */
+#pane-area::after { clip-path: inset(var(--r-card) 0 0); }
 /* While the sidebar moves, it paints over the view. Every tool keeps its right edge and its original width. */
 .terminal-workspace[data-sidebar-motion] > #group-sidebar { margin-inline-end: -100%; z-index: 1; }
 .terminal-workspace[data-sidebar-motion] > :is(#pane-area, .view-frame) {

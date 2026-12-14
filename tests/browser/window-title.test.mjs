@@ -197,6 +197,33 @@ for (const lang of LANGS) {
   });
 }
 
+test('the installed workspace matches the browser caption and keeps one icon stroke', async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await emulateTitleBar(page, { overlay: true });
+  await page.metrics(1280, 850);
+  await loadTerminalTool('en', { portrait: false });
+  await insets(page, { right: 232, height: 32 });
+  for (const theme of ['light', 'dark']) {
+    await setTheme(page, theme);
+    await settle(page);
+    const result = await page.eval(`(() => {
+      const color = document.createElement('i').style;
+      color.backgroundColor = document.querySelector('meta[name="theme-color"]').content;
+      const backgrounds = ['html', 'body', '.app-bar', '.terminal-workspace', '#group-sidebar']
+        .map(selector => getComputedStyle(document.querySelector(selector)).backgroundColor);
+      const icons = [...document.querySelectorAll('.app-bar-end button > svg')].filter(el => el.getClientRects().length);
+      const strokes = icons.flatMap(icon => [...icon.children].map(shape => {
+        const style = getComputedStyle(shape);
+        return [style.vectorEffect, style.strokeWidth].join(' ');
+      }));
+      return { color: color.backgroundColor, backgrounds, count: icons.length, strokes: [...new Set(strokes)] };
+    })()`);
+    assert.deepEqual(result.backgrounds, Array(5).fill(result.color), theme);
+    assert.equal(result.count, 4);
+    assert.deepEqual(result.strokes, ['non-scaling-stroke 1.2px']);
+  }
+});
+
 test('the app bar fits beside the system controls in a 420 px landscape window, the tools in the capsule', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   await emulateTitleBar(page, { overlay: true });

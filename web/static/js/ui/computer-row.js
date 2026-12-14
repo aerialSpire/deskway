@@ -1,5 +1,4 @@
 import { h, svg } from '../core/dom.js';
-import { iconButton, ICONS } from './controls.js';
 import { currentLang } from '../core/i18n.js';
 import { keyedViews, setAttr, setText, syncChildren } from './dom-update.js';
 import { computerModel, updateState } from './computer-status.js';
@@ -31,27 +30,33 @@ export function computerRow({ onPress, level = 3, actions, tag } = {}) {
 
 // Keep the fold on the mounted row, separate from navigation and saved group preferences.
 let nextFold = 0;
-export function computerFold(heading) {
+export function computerFold(heading, press) {
   const members = h('div', { class: 'computer-members' });
   const body = h('div', { class: 'fold-body computer-body', id: 'computer-body-' + ++nextFold }, members);
   const closed = new Set();
-  let key;
-  const toggle = iconButton(ICONS.chevron, { size: 'compact', class: 'computer-fold',
-    'data-keyboard-focus': true, 'aria-controls': body.id, onclick() {
-      if (closed.has(key)) closed.delete(key);
-      else closed.add(key);
-      draw();
-    } });
-  heading.insertBefore(toggle, heading.querySelector('.side-actions'));
+  // The sidebar already has a primary button. A portrait heading needs its own full-row target.
+  const button = press ?? h('button', { type: 'button', class: 'computer-fold', 'data-keyboard-focus': true, onclick: toggle });
+  if (!press) heading.prepend(button);
+  let key, enabled;
+  function toggle() {
+    if (!enabled) return;
+    if (closed.has(key)) closed.delete(key);
+    else closed.add(key);
+    draw();
+  }
   function draw() {
-    const folded = !toggle.hidden && closed.has(key);
-    setAttr(toggle, 'aria-expanded', !folded);
+    const folded = enabled && closed.has(key);
+    setAttr(button, 'aria-expanded', enabled ? !folded : null);
     setAttr(body, 'inert', folded ? '' : null);
   }
-  return { body, members, update(name, enabled, slot) {
+  return { body, members, toggle, update(name, canFold, slot) {
     key = slot;
-    toggle.hidden = !enabled;
-    setAttr(toggle, 'aria-label', name);
+    enabled = canFold;
+    setAttr(button, 'aria-controls', enabled ? body.id : null);
+    if (!press) {
+      button.hidden = !enabled;
+      setAttr(button, 'aria-label', name);
+    }
     draw();
   } };
 }

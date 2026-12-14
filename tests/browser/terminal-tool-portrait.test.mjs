@@ -173,7 +173,7 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   await page.metrics(390, 844, true, 1);
   assert.equal(await page.eval(present('[data-layout="landscape"] .pane.focused .xterm')), true);
   await page.eval('document.dispatchEvent(new PointerEvent("pointermove", { pointerType: "touch" }))');
-  await activate(page, '.terminal-tool-keyboard');
+  await tap(page, await centre(page, '.pane.focused .xterm-screen'));
   await activate(page, '.keypad .kb-action[aria-label="Compose"]');
   const draft = 'keep this draft';
   await page.eval(`(() => {

@@ -42,7 +42,8 @@ const GB = 2 ** 30;
 const drives = {
   windows: [{ kind: 'drive', path: [btoa('C:')], volume: { label: 'C:', name: 'System', system: 'NTFS', kind: 'local', free: 20 * GB, total: 476 * GB } },
     { kind: 'drive', path: [btoa('D:')], volume: { label: 'D:', system: 'exFAT', kind: 'removable', free: 30 * GB, total: 32 * GB } }],
-  linux: [{ kind: 'drive', path: [btoa('/')], volume: { label: '/', system: 'ext4', kind: 'local', free: 182 * GB, total: 476 * GB } }],
+  // Unix sends the root as zero path components (host/src/workspace/files/manager.rs).
+  linux: [{ kind: 'drive', path: [], volume: { label: '/', system: 'ext4', kind: 'local', free: 182 * GB, total: 476 * GB } }],
 };
 const entry = (name, kind, size) => ({ entry: { name: btoa(name), kind, size, modified: 1796870000, mode: 0o644, owner: 'deploy' }, stamp: name,
   ...(kind === 'file' && { open_default: true }) });

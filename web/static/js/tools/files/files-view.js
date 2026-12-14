@@ -724,7 +724,9 @@ export class FilesView {
         downloadable && item(t('files.download'), () => this.actions.download([managed])),
         this.openable(managed) && item(t('files.openDefault'), () => this.openDefault(ref)),
         ref && entry.kind === 'folder' && this.terminals && item(t('files.terminalHere'), () => this.withPath(dir ?? this.dir, entry.name, this.terminals.openIn)),
-        ref && item(t('files.copyPath'), () => this.withPath(ref.dir, entry.name, copyToClipboard)),
+        ref && item(t('files.copyPath'), () => this.withPath(ref.dir, entry.name, async (path) => {
+          if (await copyToClipboard(path)) toast(t('files.pathCopied'));
+        })),
         actions.includes('rename') && item(t('common.rename'), () => this.nameDialog(path, entry, ref)),
         ref && valid && item(t('files.moveTo'), () => this.actions.pick('move', [managed])),
         ref && valid && item(t('files.copyTo'), () => this.actions.pick('copy', [managed])),
