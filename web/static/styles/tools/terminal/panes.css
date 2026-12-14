@@ -263,6 +263,7 @@ html:has(.shell-view) { color-scheme: light; }
 .pane-title:not(:empty) { margin-inline-end: var(--s1); }
 .pane-number { flex: none; color: var(--dark-quiet); font-size: var(--fs-item-detail); font-variant-numeric: tabular-nums; }
 .pane-title:empty + .pane-number { color: inherit; font: inherit; }
+.pane-title:not(:empty) + .pane-number, .pane-group > bdi { translate: 0 .5px; }
 .pane-shell {
   margin-inline-start: auto; display: block; max-inline-size: 25%; overflow: hidden; text-overflow: ellipsis;
   color: var(--dark-quiet); background: var(--dark-hover);

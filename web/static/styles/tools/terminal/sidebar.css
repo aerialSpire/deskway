@@ -39,6 +39,7 @@
 .side-icon > .sidebar-app-icon { width: calc(var(--s4) + 2px); height: calc(var(--s4) + 2px); }
 #group-sidebar .side-actions .icon-button-compact { background: none; border-color: transparent; color: var(--quiet); }
 :where(:root:not([data-touch])) #group-sidebar .side-actions .icon-button-compact:enabled:hover { background: none; color: var(--accent); }
+.sidebar-compact .side-icon > .os-windows { scale: .875; }
 .sidebar-compact .side-row { padding: 0; justify-content: center; width: var(--sidebar-chip-size); height: var(--sidebar-chip-size); margin-inline: auto; border-radius: var(--r-box); }
 .sidebar-compact .side-press { flex: none; width: 100%; padding: 0; justify-content: center; }
 .sidebar-compact .side-row > :is(.side-state, .side-actions), .sidebar-compact .side-name { display: none; }
