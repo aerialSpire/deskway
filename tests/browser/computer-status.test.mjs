@@ -211,6 +211,15 @@ for (const filter of [true, false]) test('a signal press survives a reading in t
     }
     await settle(page);
     const [x, y] = await centre(page, root + ' .lat .signal');
+    if (filter && !phone) {
+      const background = () => page.eval("getComputedStyle(signal.closest('.menu-choice')).backgroundColor");
+      await hover(page, root + ' .menu-choice .menu-item-label');
+      const fill = await background();
+      assert.notEqual(fill, 'rgba(0, 0, 0, 0)');
+      await hover(page, [x, y]);
+      assert.equal(await background(), fill);
+      await capture(page, 'filter-row-hover');
+    }
     if (!filter) {
       await page.eval("import('/js/ui/tip.js').then(m => m.installClipTips('.tip-text'))");
       await hover(page, [x, y]);

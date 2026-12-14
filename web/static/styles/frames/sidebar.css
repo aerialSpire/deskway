@@ -10,6 +10,7 @@
   padding-inline-end: var(--sidebar-action-inset);
 }
 .side-row[data-computer] { margin-block-start: var(--list-group); }
+.filter-row + .side-row[data-computer] { margin-block-start: var(--s1); }
 /* A single intrinsic-height transition for computer, group and status contents.
    The inner grid item can shrink to zero even with a long list inside. */
 .fold-body {

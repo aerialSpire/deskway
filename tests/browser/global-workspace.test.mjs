@@ -143,6 +143,14 @@ test('static terminal heading shares the filter with pinnable desktop and file o
   const filter = '#group-sidebar .computer-filter';
   const title = '#group-sidebar .resource-heading';
   await page.until(visible('.pane.focused .xterm'), 'terminal');
+  const titleMetrics = () => page.eval(`(() => {
+    const name = document.querySelector('#group-sidebar .resource-heading > span');
+    const range = document.createRange();
+    range.selectNodeContents(name);
+    const { x, y, height } = range.getBoundingClientRect();
+    return [x, y, height, getComputedStyle(name).font];
+  })()`);
+  const reference = await titleMetrics();
   assert.equal(await page.eval("document.querySelector('#group-sidebar .resource-heading').matches('button')"), false);
   await press(title);
   assert.equal(await page.eval(visible('.pane.focused .xterm')), true);
@@ -153,10 +161,12 @@ test('static terminal heading shares the filter with pinnable desktop and file o
   for (const [tool, area] of [['desktop', '.screen-wall'], ['files', '.drives']]) {
     await press('.tool-switch [data-tool=' + tool + ']');
     assert.equal(await count(area), 1);
+    assert.deepEqual(await titleMetrics(), reference);
     const anchor = await centre(page, filter);
     await hover(page, title);
     await settle(page);
     assert.deepEqual(await centre(page, filter), anchor);
+    assert.deepEqual(await titleMetrics(), reference);
     assert.equal(await page.eval("getComputedStyle(document.querySelector('.overview-hint')).opacity"), '1');
     await capture(page, 'heading-' + tool);
   }

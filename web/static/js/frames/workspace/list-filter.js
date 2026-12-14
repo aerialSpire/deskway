@@ -63,12 +63,12 @@ export function computerFilterButton(filter, items) {
 // The title and the funnel share a scope, but have independent hit targets.
 export function computerFilterRow(filter, current, views) {
   const count = h('span', { class: 'filter-count' });
-  const name = h('strong');
-  const heading = h('strong', { class: 'resource-heading' });
+  const name = h('span');
+  const heading = h('div', { class: 'resource-heading' }, name);
   const hint = h('span', { class: 'overview-hint' });
   const overview = h('button', { class: 'resource-heading', type: 'button',
     onclick: () => views.overview(current()), onpointerdown: event => views.drag(event, { type: 'tool', tool: current() }),
-    onauxclick: event => { if (event.button === 1) views.overview(current(), true); } }, name, svg(ICONS.tools), hint);
+    onauxclick: event => { if (event.button === 1) views.overview(current(), true); } }, svg(ICONS.tools), hint);
   const button = iconButton(ICONS.filter, { class: 'computer-filter plain compact', size: 'control' });
   const menu = dropdown(Symbol(), button, filter.items, portraitMenu);
   const el = h('div', { class: 'filter-row' }, heading, count, menu.el);
@@ -77,12 +77,12 @@ export function computerFilterRow(filter, current, views) {
     const label = subset.length ? subset.map(c => c.name).join(', ') : t('terminal.allComputers');
     const tool = current();
     const title = tool === 'terminal' ? heading : overview;
-    if (title !== el.firstElementChild) el.firstElementChild.replaceWith(title);
-    if (title === heading) setText(heading, toolName(tool));
-    else {
-      setText(name, toolName(tool));
-      setText(hint, t(tool === 'files' ? 'workspace.drives' : 'workspace.screens'));
+    if (title !== el.firstElementChild) {
+      title.prepend(name);
+      el.firstElementChild.replaceWith(title);
     }
+    setText(name, toolName(tool));
+    if (title === overview) setText(hint, t(tool === 'files' ? 'workspace.drives' : 'workspace.screens'));
     count.hidden = !subset.length;
     setText(count, subset.length === 1 ? label : subset.length ? subset.length + '/' + filter.size : '');
     button.toggleAttribute('data-filtered', !!subset.length);
