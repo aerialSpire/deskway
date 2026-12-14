@@ -270,7 +270,9 @@ for (const lang of LANGS) test('connection details stay anchored across overlay 
       const toolbar = '.session[data-full] .toolbar';
       assert.ok(await page.eval(`!!document.querySelector(${lit(toolbar + ' button[aria-label="' + WEB_TEXTS[lang]['tb.exitFull'] + '"]')})?.getClientRects().length`));
       await checkToolbar(page);
+      await page.eval("import('/js/ui/toast.js').then(m => m.toast('Fullscreen feedback'))");
       await checkToast(page);
+      assert.ok(await page.eval("!!document.fullscreenElement.querySelector('.toast')"));
       await hover(page, [180, 400]);
       await page.until(`!document.querySelector(${lit(toolbar)}).classList.contains('shown')`, mode + ' the toolbar slides away', 6000);
       await checkToolbar(page, '.session', '.toolbar-tab');
@@ -527,7 +529,8 @@ test('the desktop moves to a window of its own, leaves a placeholder, and comes 
   await page.until(placeholder, 'the placeholder for a window opened elsewhere');
   assert.equal(await page.eval('!!(' + action('goTo') + ')'), false);
   await page.eval(`otherWindows.postMessage({ t: 'closed', id: ${lit('computer:' + id)} })`);
-  await page.until('fixture.launchSession?.live', 'the desktop back once it closed');
+  await page.until("!!document.querySelector('.screen-wall')?.offsetWidth", 'closing elsewhere returns to screens');
+  assert.equal(await page.eval('fixture.launchSession'), null, 'only Move it back starts a local desktop');
   assert.deepEqual(page.errors, []);
 });
 

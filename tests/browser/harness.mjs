@@ -602,9 +602,10 @@ export async function checkToolbar(page, scope = '.session', part = '.toolbar') 
 export async function checkToast(page) {
   await page.until(visible('.toast'), 'toast in sight');
   await settle(page);
-  const [actual, expected] = await page.eval(() => {
-    const bars = [...document.querySelectorAll('.app-bar, .session > .toolbar')].map(el => el.getBoundingClientRect().bottom + 8);
-    return [document.querySelector('.toast').getBoundingClientRect().top, Math.max(innerHeight * 108 / 844, ...bars)];
+  const [bottom, edge] = await page.eval(() => {
+    const toast = document.querySelector('.toast').getBoundingClientRect();
+    const pads = [...document.querySelectorAll('.keypad')].map(el => el.getBoundingClientRect()).filter(r => r.height);
+    return [toast.bottom, Math.min(visualViewport.offsetTop + visualViewport.height, ...pads.map(r => r.top))];
   });
-  assert.ok(Math.abs(actual - expected) <= .5, 'toast at ' + actual + ', expected ' + expected);
+  assert.ok(edge - bottom >= 8 && edge - bottom <= 48, 'toast bottom ' + bottom + ', available edge ' + edge);
 }

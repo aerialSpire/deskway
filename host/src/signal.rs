@@ -62,6 +62,15 @@ pub struct PanelTerminal {
     pub holder_rev: u64,
 }
 
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct ToolUse {
+    pub id: String,
+    pub name: String,
+    pub desktop: bool,
+    pub terminal: bool,
+    pub files: bool,
+}
+
 /// What the panel shows, wherever the host runs.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(default)]
@@ -74,6 +83,7 @@ pub struct Status {
     pub remote_access: bool,
     pub controller: Option<String>,
     pub workspaces: Vec<types::Holder>,
+    pub tools: Vec<ToolUse>,
     pub ai_sessions: Vec<types::Holder>,
     /// What AI clients may do here now: "off", "on" or "stopped".
     pub ai_state: String,
@@ -572,6 +582,7 @@ impl Host {
             online: self.online,
             rtt: self.rtt,
             remote_access: self.remote_access,
+            tools: self.workspaces.active_tools(self.sessions.desk.current().filter(|_| controller.is_some()).map(|e| e.id.as_str())),
             controller,
             workspaces: self.workspaces.holders().filter(|holder| holder.established).collect(),
             ai_sessions: self.sessions.ai.holders().filter(|holder| holder.established).collect(),
@@ -1208,6 +1219,15 @@ impl Host {
             }
             SessionUpdate::TerminalPresentation => self.report(),
             SessionUpdate::DeskOpen { id, view, display, force } => self.open_desk(&id, view, display, force),
+            SessionUpdate::Tools { id, terminal, files } => {
+                if self.workspaces.tools(&id, terminal, files) { self.report(); }
+            }
+            SessionUpdate::DeskHeld(id) => {
+                if self.sessions.desk.hold(&id) {
+                    self.note = None;
+                    self.status_changed();
+                }
+            }
             SessionUpdate::DeskRelease(id) => {
                 if self.release_desk(&id, Some((wire::control::DeskCloseReason::Left, None)), true) { self.status_changed(); }
             }
@@ -2656,6 +2676,17 @@ mod tests {
         });
         t.host.on_update(SessionUpdate::Established("s1".into()));
         assert!(!active(), "a connected workspace has no privacy cover");
+        t.host.open_desk("s1", desk_view(), None, false);
+        assert!(active());
+        t.host.on_update(SessionUpdate::Tools { id: "s1".into(), terminal: true, files: true });
+        assert!(shown.lock().unwrap().last().unwrap().tools[0].desktop);
+        t.host.on_update(SessionUpdate::DeskHeld("s1".into()));
+        assert!(!active());
+        assert!(t.host.sessions.desk.get("s1").is_some());
+        assert!(shown.lock().unwrap().last().unwrap().controller.is_none());
+        assert!(!shown.lock().unwrap().last().unwrap().tools[0].desktop);
+        t.host.on_update(SessionUpdate::Tools { id: "s1".into(), terminal: false, files: false });
+        assert!(shown.lock().unwrap().last().unwrap().tools.is_empty());
         t.host.open_desk("s1", desk_view(), None, false);
         assert!(active());
         for on in [false, true] {

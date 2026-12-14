@@ -181,6 +181,9 @@ class Peer extends FakePeer {
         if (label === CHANNEL.FILE_MANAGER) {
           const { r, t } = message;
           if (t === 'job_start' && message.op.query === 'README') channel.message({ t: 'job_started', r, job: 10 });
+          if (t === 'job_start' && ['copy', 'move'].includes(message.op.kind)) channel.message({ t: 'job_started', r, job: 11 });
+          if (t === 'job_next' && message.job === 11) channel.message({ t: 'job_update', r, job: 11, state: 'done',
+            counts: { items: 1, bytes: 13, checked: 1, failed: 0, skipped: 0 } });
           if (t === 'job_next' && failSearch) {
             failSearch = false;
             channel.message({ t: 'error', r, why: 'denied' });
@@ -193,7 +196,11 @@ class Peer extends FakePeer {
             absolute: host.device.os === 'windows' ? 'C:\\projects\\deskway' : '/projects/deskway' });
           if (t === 'places') channel.message({ t: 'places', r, items: [{ kind: 'home', path: [btoa('projects')] },
             { kind: 'downloads', path: [btoa('projects'), btoa('Downloads')] }, ...drives[host.device.os] ?? []] });
-          if (t === 'resolve-terminal-path') channel.message({ t: 'resolved-terminal-path', r, path: '/projects/deskway', kind: 'folder', size: 0, dir: directory });
+          if (t === 'resolve-terminal-path') {
+            const file = message.text.endsWith('/sample image.png');
+            channel.message({ t: 'resolved-terminal-path', r, path: message.text, kind: file ? 'file' : 'folder',
+              size: file ? 13 : 0, dir: directory, row: file ? { ...entry('sample image.png', 'file', 13), preview: 'image' } : undefined });
+          }
           // The folder asked for is the one listed (with the same entries); none asked for is the start folder.
           if (t === 'list') {
             if (failListing) {

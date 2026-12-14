@@ -99,6 +99,7 @@ export class FileActions {
     const path = this.view.path;
     const result = await this.run(label, op);
     if (result && path) await this.view.refreshFolder(path);
+    return result;
   }
 
   async pick(kind, rows) {

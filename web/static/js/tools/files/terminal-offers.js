@@ -10,8 +10,8 @@ import { ClipboardNote, Progress } from '../../ui/progress.js';
 const terminalName = (number) => number == null ? t('terminal.label') : t('terminal.numbered', { id: number });
 
 export class TerminalOffers {
-  constructor({ blocked, files, openFiles, visible, device, here, stack, note, numberFor }) {
-    Object.assign(this, { blocked, files, openFiles, visible, device, here, stack, note, numberFor });
+  constructor({ blocked, files, openFiles, visible, device, stack, note, numberFor }) {
+    Object.assign(this, { blocked, files, openFiles, visible, device, stack, note, numberFor });
     this.fileOffers = new Set();
     this.scope = new AbortController();
   }
@@ -76,10 +76,7 @@ export class TerminalOffers {
     this.clipboardNote?.remove();
     this.clipboardNote = null;
     const offer = this.clipboardOffer = Symbol();
-    const local = this.here();
-    if (local) {
-      if (await copyText(text) || signal.aborted || this.blocked() || this.clipboardOffer !== offer) return;
-    }
+    if (await copyText(text) || signal.aborted || this.blocked() || this.clipboardOffer !== offer) return;
     const preview = Array.from(text.slice(0, 240)).slice(0, 120).join('');
     const detail = preview + (preview.length < text.length ? '…' : '');
     const card = this.clipboardNote = new ClipboardNote(stack);
@@ -88,8 +85,7 @@ export class TerminalOffers {
       if (this.clipboardNote === card) this.clipboardNote = null;
     };
     const terminal = number == null ? terminalName(number) : `${t('terminal.label')} ${terminalName(number)}`;
-    const label = local ? t('terminal.copyManually', { terminal: terminalName(number) })
-      : [this.device.name, terminal].filter(Boolean).join(' · ');
+    const label = t('terminal.copyManually', { terminal: [this.device.name, terminal].filter(Boolean).join(' · ') });
     card.drawOffer(offer, { label, detail,
       actions: [{ text: t('common.copy'), accent: true, run: async () => {
         if (signal.aborted || this.blocked()) return;
@@ -108,13 +104,19 @@ export class TerminalOffers {
     try {
       const item = resolved ?? await this.resolveTerminalPath(wire, text);
       if (signal.aborted || this.blocked()) return;
+      const { dir, row } = item;
+      const files = this.files();
       if (action === 'download') {
-        if (!item.row) throw shownError('terminal.regularFileRequired');
-        this.files().download(item.row.entry, item.dir.path, item.row.stamp, { signal });
+        if (!row) throw shownError('terminal.regularFileRequired');
+        files.download(row.entry, dir.path, row.stamp, { signal });
+      } else if (action === 'reveal' || !row) {
+        await this.openFiles(dir.path, { reveal: row && entryReference(dir, row), signal });
       } else {
-        if (action === 'preview' && !item.row?.preview) throw shownError('files.previewUnavailable');
-        await this.openFiles(item.dir.path, { reveal: action === 'reveal' && item.row ? entryReference(item.dir, item.row) : undefined, signal });
-        if (!signal.aborted && action === 'preview' && this.visible()) this.files().previewResolved(item);
+        const ref = entryReference(dir, row);
+        await files.openFile({ ...row, ref }, { action, present: async () => {
+          await this.openFiles(dir.path, { signal });
+          return !signal.aborted && this.visible();
+        } });
       }
     } catch (error) {
       if (!signal.aborted) this.note(fileErrorText(error));

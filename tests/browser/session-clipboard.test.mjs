@@ -69,19 +69,22 @@ test('terminal clipboard offers keep the full text behind a two-line preview on 
     await loadTerminalTool('en', { portrait: width < height, touch });
     if (width < height) await page.clickText('.terminal-portrait-row .list-row', 'Build');
     await page.until("document.querySelector('.pane .xterm')", 'terminal attached');
-    await page.eval(`navigator.clipboard.writeText = async text => { window.copied = text; };
+    await page.eval(`navigator.clipboard.writeText = async text => {
+        if (!window.attempted) { window.attempted = true; throw new DOMException('Write refused', 'NotAllowedError'); }
+        window.copied = text;
+      };
       controllerShell.output('first', '\\x1b]52;c;${payload}\\x07')`);
     await page.until("document.querySelector('.pane-terminal-notes .clip-note')", 'clipboard offer');
     await checkClipboardLayout(page, '.pane-body');
     assert.equal(await page.eval("document.querySelector('.clip-note .primary').getBoundingClientRect().height"), touch ? 28 : 24);
-    assert.equal(await page.eval("document.querySelector('.clip-note .x-name').textContent"), 'Workstation · Terminal #1');
+    assert.equal(await page.eval("document.querySelector('.clip-note .x-name').textContent"), 'Automatic copy failed · Workstation · Terminal #1');
     await pressSelector(page, '.clip-note button');
     await page.until("!document.querySelector('.clip-note')", 'copy completed');
     assert.equal(await page.eval('window.copied'), text);
   }
 });
 
-test('OSC 52 writes directly on this computer and offers Copy when needed', { timeout: 30000 }, async (t) => {
+test('OSC 52 writes directly for remote and local terminals and offers Copy only on failure', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   const text = 'Clipboard sample 文';
   const payload = Buffer.from(text).toString('base64');
@@ -107,10 +110,8 @@ test('OSC 52 writes directly on this computer and offers Copy when needed', { ti
   for (const end of ['\x07', '\x1b\\']) {
     const before = await page.eval('terminalCopied.length');
     await output('\x1b]52;c;' + payload + end);
-    await offer();
-    assert.equal(await page.eval('terminalCopied.length'), before);
-    await page.eval('(' + card + ').querySelector("button").click()');
-    await page.until('terminalCopied.length === ' + lit(before + 1), 'clipboard gesture');
+    await page.until('terminalCopied.length === ' + lit(before + 1), 'automatic remote copy');
+    assert.equal(await page.eval(`!!${card}`), false);
     assert.equal(await page.eval('terminalCopied.at(-1)'), text);
   }
   await markHere(page, 'fixture');
@@ -164,10 +165,16 @@ test('a desktop session stops clipboard syncing when the device becomes this com
   await page.until("fixture.launchFrames.some(({ message }) => message.t === 'cb')", 'another computer still syncs');
   const [first] = await messages('cb');
   await host({ ...first, gen: 1, owner: 'browser' });
-  await page.until("document.querySelector('.clip-note .primary')?.textContent === 'Paste'", 'Paste card');
-  await checkClipboardLayout(page, '.stage');
+  assert.equal(await page.eval("!!document.querySelector('.clip-note')"), false, 'acknowledged text syncs silently');
   await page.eval(`${session}.clip.ui.button.click(); window.oldSwitch = document.querySelector('.clip [role=switch]')`);
+  await page.until("document.querySelector('.clip-paste')?.textContent === 'Paste to remote'", 'manual paste in panel');
+  await page.eval("document.querySelector('.clip-paste').click()");
+  await page.until("fixture.launchFrames.some(({ message }) => message.t === 'k' && message.c === 'KeyV')", 'paste acknowledged text');
+  assert.equal((await messages('cb')).length, 1);
+  const pasteKeys = [['ControlLeft', true], ['KeyV', true], ['KeyV', false], ['ControlLeft', false]];
+  assert.deepEqual((await messages('k')).map(({ c, d }) => [c, d]), pasteKeys);
   await here('fixture');
+  assert.equal(await page.eval("!!document.querySelector('.clip-paste')"), false);
   assert.equal(await page.eval("document.querySelector('.clip-note') === null"), true);
   assert.equal(await page.eval("document.querySelector('.panel.clip').textContent.includes(" + q('clip.here') + ')'), true);
   assert.equal(await page.eval("document.querySelector('.clip [role=switch]') === null && !document.querySelector('.panel.clip').textContent.includes(" + q('clip.fromRemote') + ')'), true);
@@ -194,9 +201,8 @@ test('a desktop session stops clipboard syncing when the device becomes this com
   assert.equal(await page.eval(`${session}.clip.share`), true);
   await page.eval(`${session}.toolbar.closePanel(${session}.stage); ${session}.stage.focus()`);
   const { press } = keyboardOf(page);
-  for (const [key, down] of [['ControlLeft', true], ['KeyV', true], ['KeyV', false], ['ControlLeft', false]]) await press(key, down);
-  assert.deepEqual((await messages('k')).map(({ c, d }) => [c, d]),
-    [['ControlLeft', true], ['KeyV', true], ['KeyV', false], ['ControlLeft', false]]);
+  for (const [key, down] of pasteKeys) await press(key, down);
+  assert.deepEqual((await messages('k')).map(({ c, d }) => [c, d]), [...pasteKeys, ...pasteKeys]);
 
   await host({ t: 'clipshare', on: false });
   assert.equal(await page.eval(`${session}.desktop.imagesReady`), true);
@@ -389,6 +395,29 @@ test('terminal image batches paste only after every upload, with compose taking 
   assert.deepEqual(page.errors, []);
 });
 
+test('gesture-only clipboard can paste from the panel after dismissing the return card', async t => {
+  const { page, load } = await launch(t);
+  await load();
+  await page.eval(`const clip = fixture.prepareClipboard();
+    window.pastes = 0; clip.sendPasteKey = () => pastes++;
+    window.reads = 0; navigator.clipboard.read = async () => {
+      reads++;
+      return [new ClipboardItem({ 'text/plain': new Blob(['fresh'], { type: 'text/plain' }) })];
+    };
+    fixture.visibility('hidden'); fixture.visibility('visible');`);
+  await page.until("!!document.querySelector('.clip-note')", 'return offers Paste');
+  await checkClipboardLayout(page, '.stage');
+  await page.eval(`fixture.clipboard.dismissOffer();
+    window.dispatchEvent(new Event('focus'));
+    document.querySelector('.panels').append(fixture.clipboard.ui.buildPanel())`);
+  assert.deepEqual(await page.eval("[!!document.querySelector('.clip-note'), reads, pastes]"), [false, 0, 0]);
+  await page.eval("document.querySelector('.clip-paste').click()");
+  await page.until("!!fixture.clipboard.announcing", 'manual read announced');
+  assert.deepEqual(await page.eval('[reads, pastes]'), [1, 0]);
+  await page.eval(`fixture.clipboard.onAnnounce({ owner: 'browser', id: fixture.clipboard.announcing.id, gen: 1 })`);
+  assert.deepEqual(await page.eval('[reads, pastes]'), [1, 1]);
+});
+
 test('the four native pickers suppress only their own clipboard return', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   await load();
@@ -416,7 +445,7 @@ test('the four native pickers suppress only their own clipboard return', { timeo
   await page.eval(`const panel = fixture.clipboard.ui.buildPanel();
     document.querySelector('.panels').append(panel);
     const picker = panel.querySelector('.clip-actions input'); picker.click = () => {};
-    panel.querySelector('.clip-actions button').click(); ${returned}
+    panel.querySelector('.clip-actions button:not(.clip-paste)').click(); ${returned}
     picker.dispatchEvent(new Event('cancel')); panel.remove()`);
   assert.equal(await offer(), false);
 

@@ -75,11 +75,15 @@ export class ClipboardUi {
     const picker = this.filePicker();
     const shared = this.s.hasCap(CAPS.DESK);
     const files = this.s.hasCap(CAPS.INPUT);
+    const paste = this.clip.canShare() && files;
+    const preview = paste && this.clip.local?.preview;
     return h('div', { class: 'panel clip' },
       shared ? this.clip.mode === 'here' ? h('p', { class: 'clip-quiet' }, t('clip.here')) : this.sharingControls() : null,
       files ? h('div', { class: 'clip-section' }, h('div', { class: 'clip-label' }, t('clip.toRemote')),
         h('p', { class: 'clip-quiet' }, t('clip.filesHint')),
+        preview ? h('p', { class: 'clip-quiet' }, t('clip.preview', { text: preview })) : null,
         h('div', { class: 'clip-actions' },
+          paste ? h('button', { class: 'btn compact clip-paste', onclick: () => this.clip.paste() }, t('clip.pasteRemote')) : null,
           h('button', { class: 'btn compact', onclick: () => openFilePicker(picker) }, t('clip.sendFiles')),
           picker)) : null);
   }
@@ -92,12 +96,11 @@ export class ClipboardUi {
   }
 
   drawOffer(offer) {
-    if (!offer) { this.progress.remove(); return; }
-    const { failed, image, text, thumbnail } = offer;
+    if (!offer || offer.panel) { this.progress.remove(); return; }
+    const { failed, image, thumbnail } = offer;
     let label = t('clip.content');
     if (failed) label = t('clip.notRead');
     else if (image) label = t('clip.image', { size: image.w ? `${image.w}×${image.h}` : fmtSize(image.size) });
-    else if (text !== undefined) label = t('clip.preview', { text });
     this.progress.drawOffer(offer, {
       tone: failed ? 'bad' : null,
       label: [t('clip.toRemote'), this.s.device?.name].filter(Boolean).join(' · '),

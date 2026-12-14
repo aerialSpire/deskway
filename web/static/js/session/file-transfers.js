@@ -386,7 +386,9 @@ export class FileTransfers {
     if (why) this.abortWriter(job);
     else {
       if (job.request.file) this.uploaded(job.request.path);
-      job.request = { name: job.request.name, direction: job.request.direction };
+      // Keep only the location for Open and Show in Files, not the File or writer.
+      const { name, direction, path, entry } = job.request;
+      job.request = { name, direction, path, entry };
     }
     for (const key of ['writer', 'writes', 'hash', 'saving', 'pumping']) delete job[key];
     batch?.complete?.(why);

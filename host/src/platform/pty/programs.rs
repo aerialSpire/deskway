@@ -58,7 +58,9 @@ impl ProgramSample {
 impl ProgramSample {
     pub(crate) fn foreground(&mut self, group: libc::pid_t) -> Option<Vec<String>> {
         let groups = self.groups.get_or_insert_with(unix_groups).as_ref().ok()?;
-        Some(groups.get(&group).into_iter().flatten().filter_map(|&pid| program_name(pid)).collect())
+        Some(groups.get(&group).into_iter().flatten().filter_map(|&pid| {
+            program_name(pid).map(|name| program_identity(name, || executable_path(pid)))
+        }).collect())
     }
 }
 
@@ -72,13 +74,47 @@ fn unix_groups() -> io::Result<HashMap<libc::pid_t, Vec<libc::pid_t>>> {
     Ok(groups)
 }
 
+// Native Claude Code installs the executable under its version number. Only resolve
+// paths for numeric names, and never identify an app by a version or a terminal title alone.
+#[cfg(any(unix, test))]
+fn program_identity(name: String, path: impl FnOnce() -> Option<std::path::PathBuf>) -> String {
+    if name.as_bytes().first().is_some_and(u8::is_ascii_digit) && name.contains('.')
+        && path().is_some_and(|p| p.ends_with(std::path::Path::new("claude/versions").join(&name))) {
+        return "claude".into();
+    }
+    name
+}
+
+#[cfg(target_os = "macos")]
+fn executable_path(pid: libc::pid_t) -> Option<std::path::PathBuf> {
+    use std::os::unix::ffi::OsStrExt;
+    let mut path = [0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+    let len = unsafe { libc::proc_pidpath(pid, path.as_mut_ptr().cast(), path.len() as u32) };
+    (len > 0).then(|| std::ffi::OsStr::from_bytes(&path[..len as usize]).into())
+}
+
+#[cfg(target_os = "linux")]
+fn executable_path(pid: libc::pid_t) -> Option<std::path::PathBuf> {
+    std::fs::read_link(format!("/proc/{pid}/exe")).ok()
+}
+
+#[test]
+fn versioned_claude_requires_the_matching_install_path() {
+    let identify = |path: &str| program_identity("2.1.326".into(), || Some(path.into()));
+    assert_eq!(identify("/home/user/.local/share/claude/versions/2.1.326"), "claude");
+    assert_eq!(identify("/other/versions/2.1.326"), "2.1.326");
+    assert_eq!(identify("/claude/versions/2.1.325"), "2.1.326");
+    assert_eq!(program_identity("2.1.326".into(), || None), "2.1.326");
+    assert_eq!(program_identity("zsh".into(), || unreachable!()), "zsh");
+}
+
 #[cfg(target_os = "linux")]
 fn program_name(pid: libc::pid_t) -> Option<String> {
     let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok();
     let name = name.as_deref().map(|name| name.trim_end_matches('\n'));
     // Linux limits comm to 15 bytes. Use the executable name when it may be truncated.
     if name.is_some_and(|name| name.len() < 15) { return name.map(str::to_owned); }
-    std::fs::read_link(format!("/proc/{pid}/exe")).ok()
+    executable_path(pid)
         .and_then(|path| path.file_name().map(|name| name.to_string_lossy().into_owned()))
         .or_else(|| name.map(str::to_owned))
 }

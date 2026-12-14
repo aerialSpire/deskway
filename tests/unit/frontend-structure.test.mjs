@@ -65,7 +65,7 @@ test('every wait is drawn by ui/waiting.js, so the same kind of wait looks the s
     && code(text).split('\n').some((line) => /t\('(common|thumb)\.loading'\)/.test(line) && !/task\.update\(|pendingPicture\(/.test(line)))
     .map(([path]) => path);
   assert.deepEqual(loadingText, []);
-  assert.deepEqual(offenders(/toast\([^)]*\{\s*id:/, ['ui/waiting.js']), [], 'a lasting line is recovering() only');
+  assert.deepEqual(offenders(/toast\([^)]*\{\s*id:/, []), [], 'connection state must not use a lasting toast');
 });
 
 test('a switch of view comes in by frames/transition.js, called by the frames only', () => {

@@ -133,10 +133,10 @@ export function terminalInput({ root, source, files, links, orientation, workspa
       const { view } = entry;
       let mouse, paths;
       const row = () => source.rows.find(({ id }) => id === pane.id);
-      // With the mouse, the paths the computer finds are links too: a file's preview, a folder, in the layer.
+      // With the mouse, the paths the computer finds are links too: use the same opening policy as Files.
       const pathLinks = () => installPathLinks(pane.term, {
         resolve: (text) => (row() && pane.terminal.attached ? files.resolvePath(row(), text) : Promise.resolve(null)),
-        open: (text, item) => files.usePath(row(), item.kind === 'file' && item.row?.preview ? 'preview' : 'reveal', text, item),
+        makeLink: mouse.makeLink,
       });
       entry.localLinks = {
         install() { mouse ??= mouseLinks(); paths ??= pathLinks(); },

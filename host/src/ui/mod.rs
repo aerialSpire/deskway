@@ -872,7 +872,7 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
         // The indicator follows the controllers of this computer.
         let show_controller = |app: &App, indicator: &mut Option<Indicator>, target: &tao::event_loop::EventLoopWindowTarget<UiEvent>, ctx: &mut WebContext| {
             let s = app.status.clone().unwrap_or_default();
-            if indicator.is_none() && (s.controller.is_some() || !s.ai_sessions.is_empty()) {
+            if indicator.is_none() && (s.controller.is_some() || !s.tools.is_empty() || !s.ai_sessions.is_empty()) {
                 match Indicator::new(target, ctx, proxy.clone()) {
                     Ok(i) => *indicator = Some(i),
                     Err(e) => eprintln!("cannot show the on-screen indicator: {e}"),
@@ -881,6 +881,7 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
             if let Some(i) = indicator {
                 i.name = s.controller;
                 i.ai = s.ai_sessions;
+                i.tools = s.tools;
                 i.display = s.display;
                 i.note = s.note;
                 i.sync();
@@ -1127,7 +1128,7 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
         let local_stopped = local.is_some_and(|s| s.own && s.phase == Phase::Off);
         let server_unreachable = !local_stopped && app.backend.enrolled()
             && status.is_some_and(|s| !s.online);
-        let controlled = status.is_some_and(|s| s.controller.is_some() || !s.ai_sessions.is_empty());
+        let controlled = status.is_some_and(|s| s.controller.is_some() || !s.tools.is_empty() || !s.ai_sessions.is_empty());
         let now = Instant::now();
         let (badge, next_wake) = attention.update(now, controlled, server_unreachable, local.is_some_and(|s| s.phase == Phase::Failed));
         tray_wake = next_wake;

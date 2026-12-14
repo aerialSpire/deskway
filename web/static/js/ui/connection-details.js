@@ -3,7 +3,7 @@
 // so focus is preserved.
 import { h } from '../core/dom.js';
 import { currentLang, t } from '../core/i18n.js';
-import { listRow } from './controls.js';
+import { ICONS, iconButton, listRow } from './controls.js';
 import { connectionMethods, standardMethod } from '../session/connection-methods.js';
 import { SHARP_FPS } from '../session/constraints.js';
 import { PENDING } from './waiting.js';
@@ -27,7 +27,7 @@ export class ConnectionDetails {
   constructor(close, { useMethod, reprobe }) {
     const id = 'connection-details';
     const heading = h('h2', { id: `${id}-title` }, t('connectionDetails.title'));
-    const dismiss = h('button', { type: 'button', 'data-keyboard-focus': true, class: 'btn compact icon', 'aria-label': t('common.close'), onclick: close }, '×');
+    const dismiss = iconButton(ICONS.close, { size: 'control', 'data-keyboard-focus': true, 'aria-label': t('common.close'), onclick: close });
     this.pathRows = ['path', 'computerRelay', 'browserRelay', 'sending'].map((key) => {
       const value = h('td');
       const label = h('th', { scope: 'row' }, t(`connectionDetails.${key}`));

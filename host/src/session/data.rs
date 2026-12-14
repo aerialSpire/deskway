@@ -84,6 +84,8 @@ pub struct Data {
     replay_gzip: bool,
     transfers: Option<Transfers>,
     manager: Option<FileManager>,
+    files_visible: bool,
+    reported_tools: (bool, bool),
     content: Option<Transfers>,
     browser: Option<BrowserUser>,
     status: Option<StatusStream>,
@@ -122,6 +124,8 @@ impl Data {
             terminals: HashMap::new(),
             replay_gzip: false,
             manager: None,
+            files_visible: false,
+            reported_tools: (false, false),
             content: None,
             transfers: None,
             own,
@@ -136,6 +140,21 @@ impl Data {
             shell_rejection: None,
             shell_read_waiting: false,
         }
+    }
+
+    // Idle channels and subscriptions to the terminal inventory are not remote use.
+    fn active_tools(&self) -> (bool, bool) {
+        let terminal = self.terminals.values().any(|term| term.id().is_some());
+        let files = (self.files_visible && self.manager.as_ref().is_some_and(|m| m.channel.is_some()))
+            || [&self.transfers, &self.content].into_iter().flatten().any(|t| !t.idle());
+        (terminal, files)
+    }
+
+    fn report_tools(&mut self, cx: &Cx, tools: (bool, bool)) {
+        if self.reported_tools == tools { return; }
+        self.reported_tools = tools;
+        let (terminal, files) = tools;
+        cx.update(super::SessionUpdate::Tools { id: self.lease.id().to_owned(), terminal, files });
     }
 
     fn bind_files(&mut self, browser: BrowserUser, page: Arc<Mutex<Page>>) {
@@ -245,6 +264,7 @@ impl Data {
             cx.rtc.direct_api().close_data_channel(id);
             terminal.transport_closed(at);
         }
+        self.files_visible = false;
         self.manager = None;
         if let Some(mut content) = self.content.take() { content.ended(Reason::Left); }
         if let Some(mut transfers) = self.transfers.take() { transfers.detach(); }
@@ -407,6 +427,7 @@ impl Data {
                     }
                 }
             }
+            Control::FilesView { visible } if cx.active() && self.authenticated() => self.files_visible = visible,
             Control::Shells {} => self.request_shells(cx, d.id, None),
             Control::SetShell { seq, id } => self.request_shells(cx, d.id, Some((seq, id))),
             Control::TerminalGroup { seq, op } => {
@@ -608,9 +629,15 @@ impl Role for Data {
     }
 
     fn before_wait(&mut self, cx: &mut Cx, _: usize) -> Option<Instant> {
-        if !cx.active() || !self.authenticated() { return None; }
+        if !cx.active() || !self.authenticated() {
+            self.report_tools(cx, (false, false));
+            return None;
+        }
         let access = self.sync_workspace(cx);
-        if !self.lease.is_admitted() { return access; }
+        if !self.lease.is_admitted() {
+            self.report_tools(cx, (false, false));
+            return access;
+        }
         let shells = self.flush_shell_reply(cx);
         let status = self.live.published.as_ref().filter(|access| access.reason.is_none())
             .and_then(|_| self.status.as_mut()).and_then(|status| status.poll(cx, &self.lease, self.shells));
@@ -620,6 +647,7 @@ impl Role for Data {
         let transfer = self.transfers.as_mut().and_then(|t| t.poll(cx));
         let manager = self.manager.as_mut().and_then(|m| m.poll(cx));
         let content = self.content.as_mut().and_then(|t| t.poll(cx));
+        self.report_tools(cx, self.active_tools());
         terminals.into_iter().chain(transfer).chain(manager).chain(content).chain(status).chain(shells).chain(access).min()
     }
 }
@@ -955,8 +983,12 @@ mod tests {
             control: None, release: Box::new(|| {}), started: now, lost_at: None };
         let id = rtc.sdp_api().add_channel(wire::file_manager::CHANNEL.into());
         data.manager.as_mut().unwrap().channel = Some(id);
+        assert_eq!(data.active_tools(), (false, false));
+        data.files_visible = true;
+        assert_eq!(data.active_tools(), (false, true));
         data.rtc_event(&mut Cx { rtc: &mut rtc, peer: &mut peer }, Event::ChannelClose(id));
         assert!(data.manager.as_ref().is_some_and(|manager| manager.channel.is_none()));
+        assert_eq!(data.active_tools(), (false, false));
     }
 
     #[test]
@@ -974,9 +1006,11 @@ mod tests {
         };
         let new = || br#"{"t":"open","new":true,"rows":24,"cols":80}"#.to_vec();
         for (data, ids) in sessions.iter_mut().zip(&channels) {
+            assert_eq!(data.active_tools(), (false, false));
             for &channel in &ids[..2] {
                 assert!(data.open_terminal(channel));
                 open(data, channel, new());
+                assert_eq!(data.active_tools(), (true, false));
             }
         }
         assert_eq!(registry.status().iter().filter(|kept| kept.attached).count(), 4);

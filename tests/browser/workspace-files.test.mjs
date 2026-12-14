@@ -10,6 +10,10 @@ async function chooseZoom(page, size, phone = false, bar = '.view-card .files-ba
   await settle(page);
 }
 
+async function doubleClick(page, point) {
+  for (const count of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) await pointer(page, type, point, count);
+}
+
 function fileRows(page, root, phone) {
   const row = root + ' .files-row';
   const first = row + ':first-child';
@@ -19,7 +23,7 @@ function fileRows(page, root, phone) {
   const hit = async target => {
     const point = await centre(page, first + ' ' + target);
     assert.ok(await page.eval(`document.elementFromPoint(...${lit(point)}).matches('.entry-open')`), root + ' ' + target);
-    await (phone ? tap : click)(page, point);
+    await (phone ? tap : doubleClick)(page, point);
   };
   return { row, first, select, selected, hit };
 }
@@ -334,7 +338,8 @@ for (const owner of fileOwners) {
       const checked = `[...document.querySelectorAll('${row} input:checked')].map(box => box.closest('.files-row').innerText)`;
       const fail = async (selector, method = 'failListing') => {
         await page.eval(`controllerShell.${method}()`);
-        await press(selector);
+        if (!phone && selector.endsWith('.entry-open')) await doubleClick(page, await centre(page, selector));
+        else await press(selector);
         await page.until(visible(root + ' .files-surface > .notice:not([hidden])'), 'listing error');
         await settle(page);
       };
@@ -397,7 +402,7 @@ for (const owner of fileOwners) {
           await capture(page, ['copy-path', owner, phone, search, denied].join('-'));
           await clickSteady(page, `[...document.querySelectorAll('${menu}')].find(b => b.textContent === 'Copy path')`, phone ? tap : click);
           await page.until(denied ? "document.querySelector('.toast')?.textContent.includes('clipboard permissions')" :
-            "window.copied === 'C:\\\\projects\\\\deskway\\\\README.md' && document.querySelector('.toast')?.textContent === 'Path copied'", 'copy result');
+            "window.copied === 'C:\\\\projects\\\\deskway\\\\README.md' && !document.querySelector('.toast')?.textContent.includes('Path copied')", 'copy result');
         }
       }
     }));

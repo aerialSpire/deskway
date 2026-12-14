@@ -1,3 +1,4 @@
+import { contextActions } from '../../ui/hold-menu.js';
 // The desktop tool: one computer's desktop, or the screens of all of them. The desktop itself is a place
 // (desktop/place.js); the layer can show one more, and lend() gives it the computer's desk.
 import { h } from '../../core/dom.js';
@@ -48,14 +49,24 @@ export function desktopTool({ source, filter, area, go, problem: linkProblem, dr
     }
   }
 
+  // Only the chooser and monitor list own local commands. The live picture forwards buttons to the host.
+  function screenItems(item, id, screen) {
+    return [
+      item(t('terminal.viewDesktop'), () => openScreen(id, screen)),
+      item(t('terminal.viewFiles'), () => go({ type: 'open', tool: 'files', computer: id })),
+      item(t('terminal.viewTerminals'), () => go({ type: 'open', tool: 'terminal', computer: id })),
+    ];
+  }
+
   function screenCard(d, screen, index, only) {
     const src = state.screenThumbs[`${d.id}|${screen.id}`] ?? (only || screen.primary ? state.thumbs[d.id] : undefined);
     const name = t('display.name', { i: index + 1 });
-    return h('div', { class: 'card' },
+    const card = h('div', { class: 'card' },
       h('div', { class: 'thumb' }, h('div', { class: 'thumb-inner' },
         h('img', { alt: '', src: src ?? null, hidden: !src, 'data-screen-thumb': `${d.id}|${screen.id}` }))),
       h('div', { class: 'card-body' }, h('div', { class: 'card-head' }, h('div', { class: 'card-name' },
         h('button', { class: 'card-open', type: 'button', 'aria-label': `${d.name}, ${name}`, onclick: () => openScreen(d.id, screen.id) }, name), h('small', { class: 'screen-size' }, `${screen.w}×${screen.h}`)))));
+    return contextActions(card, item => screenItems(item, d.id, screen.id));
   }
 
   function refresh() {
@@ -109,7 +120,7 @@ export function desktopTool({ source, filter, area, go, problem: linkProblem, dr
         if (screens.length < 2) return [];
         const current = shown === computer.id && place.remote?.displays.choices().find((choice) => choice.current)?.id;
         return screens.map((screen, i) => ({ id: String(screen.id), name: t('display.name', { i: i + 1 }), icon: ICONS.screen, current: screen.id === current,
-          press: () => openScreen(computer.id, screen.id) }));
+          press: () => openScreen(computer.id, screen.id), menu: item => screenItems(item, computer.id, screen.id) }));
       },
     },
     destroy: () => place.destroy(),

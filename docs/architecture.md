@@ -112,13 +112,12 @@ tabs and panes in landscape and its own title and menu in portrait. Mouse input 
 uses the native xterm controls and the Shell's context menu. The host Shell uses the native
 bridge and full replay. `ui/floating-bar.js` owns the full-screen desktop toolbar's reveal tab and its delay.
 
-The browser's terminals use `terminal-offers.js` for live OSC 52 writes. If the device
-list marks the terminal's computer as `here`, it tries the browser clipboard immediately.
-If the write is refused or the terminal runs on another computer, it shows a Copy card.
-The card identifies a failed local write. Terminal Copy and remote desktop Paste offers
+The browser's terminals use `terminal-offers.js` to write live OSC 52 text to the controller
+clipboard regardless of the computer's `here` mark. Only a failed write shows a Copy card.
+Terminal Copy and remote desktop Paste offers
 expire after eight seconds. Pointer entry, pressing the card, keyboard focus or a key
 press restarts the timer. Expiration only dismisses the offer. Transfers keep their
-own lifetime, and a path copied in Files uses the ordinary four-second toast.
+own lifetime. Copying a path in the Files inspector briefly marks the button with a check.
 
 Each browser peer takes one workspace slot. A desktop-capable host grants one desk lease
 after admission. The lease owns desktop capture, audio, input, clipboard, privacy, the
@@ -715,9 +714,10 @@ host assigns `gen`, and the latest announcement wins.
 
 From the user's point of view, the clipboard behaves as follows:
 
-- A copy in the browser announces formats. Once the computer confirms that its clipboard is
-  ready, a card offers **Paste** with a picture thumbnail or a masked text preview. Closing
-  the card leaves the copy on the remote clipboard.
+- A copy in the browser announces formats. Text syncs silently, with a masked preview in the
+  Clipboard panel. An acknowledged picture offers **Paste** with a thumbnail. Closing the
+  card leaves the copy available. The panel also offers **Paste to remote** while sharing
+  and input are enabled, even after a card has expired.
 - **Paste** sends the computer's paste shortcut. The card needs input access and clipboard
   sharing. Browsers that require a gesture show a generic card when a session connects with
   sharing on and when the page returns from hidden to visible. **Paste** asks the browser for
@@ -1074,7 +1074,10 @@ derives computer keys and authenticates computer messages with the transcripts i
 
 The workspace's tools share one authenticated connection per computer. Files keep their listing and selection in `files-view.js`, jobs in `file-actions.js`,
 previews and drafts in `file-preview.js` and `file-editor.js`, and transfer presentation in
-`transfer-list.js`. The terminals keep their preferences, layout restoration and portrait page stack
+`transfer-list.js`. Terminal paths, Files and completed transfers use `FilesView.openFile`.
+Native opening requires a stamped reference and the host's `open_default` capability for that file.
+Terminal entry points mount the Files layer only when a preview or folder is needed.
+The terminals keep their preferences, layout restoration and portrait page stack
 in `js/tools/terminal/`. It supplies the ready computers to `ui/choice-dialog.js`
 when the destination is ambiguous and checks the answer against current readiness. The terminals and the Shell share terminal input, rendering,
 and terminal cards through the interface library.

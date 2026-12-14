@@ -132,7 +132,7 @@ if (query.has('gallery')) {
       end: rowState({ id: i, status }).node() })))),
     h('section', {}, grid(...['question', 'form', 'native'].map(id => document.getElementById(id))),
       card, waitingCard(), failedCard(t('err.noServer'), retry), emptyState(t('list.emptyText'))));
-  toast(t('route.reconnecting'), { id: 'example' });
+  toast(t('route.reconnecting'));
 }
 
 const { term, fitter } = mountTerminal(screen, { ...(await terminalRenderer(false)), size: 12, scrollback: 1000 });

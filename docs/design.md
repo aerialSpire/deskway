@@ -106,7 +106,7 @@ strip's document with a transfer flag.
 |---|---|
 | Icons, buttons, list and setting rows, notice, state card, copyable code | `controls.js`, `tool-button.js` |
 | The five ways of waiting | `waiting.js` |
-| Toast | `toast.js` |
+| Toast | `toast(text, ms)` in `ui/toast.js` shows one transient message near the bottom of the visible work area, above the safe area, keyboard and active input line. Duplicate messages do not restart the timer. Short feedback cannot replace an error. | Browser | `components/toast.css` |
 | Page bar and title area | `page-bar.js` |
 | Menu item, dropdown and point menu, press-and-hold trigger | `menu.js`, `hold-menu.js` |
 | Clipped text tip | `tip.js` |
@@ -140,7 +140,7 @@ strip's document with a transfer flag.
 | Menu | One item layout for every menu, `menuItem()` in `menu.js`: its icon in a column the whole menu keeps (items without one get the empty column), its words, what it says on the right, its check last; two lines keep its margins. `dropdown()` shares the menu and its dismissal. There is no menu inside a menu: a few related choices are a group under a small label in place (`heading`), and many open a choice dialog from one item (`chooseOne()`). A right click opens what ⋯ opens. Keyboard-enabled menus mark both the opener and its choices for Tab, including Places, Upload, zoom and folder actions in both Files views. Escape closes the menu and restores focus. If a signal disappears, focus returns to the choice for that computer ID. Both terminal menus copy a link as written and open its parsed address. Clipboard refusal in either terminal menu shows the same message as copying a selection. A terminal link or path menu and a field's suggestions use the same item. | Browser | `components/menu.css` |
 | App bar | `appBar()` in `frames/app/app-bar.js`, made once and never rebuilt, above every page and the workspace (`frames/app/frame.js`). At the start the logo and wordmark, one unit that goes home, then the four tools (the switch in landscape, the capsule menu in portrait); in the middle the business slot, which shrinks or scrolls and never pushes the rest (terminal tabs and picker); at the end, in every layout alike, the Language and Appearance menus, Settings and the account menu. If a language download fails, the current language and saved choice stay in place and the toast uses that language. The account menu always holds all of them as well as Scan to open and the layout switch, with Appearance and Language as labelled groups. The container uses the available width between system controls. The wordmark gives way and the tools fold into the capsule before Settings, Appearance and Language move to the account menu, in that order. File and folder marks fill the thumbnail square along their longer edge. Files keeps its path, search, upload, refresh, list zoom and menu on the same card in the workspace and floating layer. Unavailable actions stay in place and disabled. The percentage has a fixed width. Zoom affects the rows alone. Clearing Search restores the listing and leaves the field ready for another query. Tab reaches Close from the query. Close returns focus to Search. When the selected columns no longer fit, metadata wraps below each name and the row menu stays at the end. Column edges follow the pointer at every zoom. If the connection drops during file selection, Upload explains how to retry. The portrait desktop title menu offers View terminals and View files. | Browser | `frames/app-bar.css` |
 | Layer | `workspaceLayer()` in `frames/workspace/layer.js` shows a tool's own view over the tool in use: its bar has the view's icon, name and place, Go to and close. One at a time; moved by its bar, resized at its edges and corners (`layer-geometry.js`), at least 480 × 320, its size kept by kind; the whole screen in portrait. A press outside, Back and, for Files, Esc close it. | Browser | `frames/layer.css` |
-| Status | `.status` reads the computer's workspace link. Its state mark is one size in every state: the dot, or while it connects the turning ring of a working terminal's badge (`progressMark()` in `ui/progress.js`). It stands on the words' baseline and rises to the middle of their letters, and is as far from the next mark as every mark of the line is from the following one. The workspace bar's connection status shows Connecting or Reconnecting with a spinner. Computer headings, menu choices and sidebar rows pair the spinner with the connection state. A connected computer shows Connected until a reading arrives. A new reading updates the signal in place and preserves its hit area. In an open computer filter, the choice and its signal are separate tab stops. The state column reserves space for the longest short label so sibling targets stay still. When a focused signal goes away, focus returns to its choice. Tabs and pane titles describe stale readings and kept connections in the same words as the signal. A long name yields space to the state and Retry. Tap a short refusal to read its explanation. The password card names the lock once. Desktop capability belongs in the preview. When an update is required, the state says so once and the preview says No picture. Cards and detail pages use the same words. A failed connection says why it cannot connect where known, with Retry as a separate action. The installed host version sits at the right edge of the computer's status line. The latency indicator fills four green bars below 100 ms and one fewer for every 80 ms more: three below 180 ms and two below 260 ms in the warning colour, one in the danger colour from 260 ms. Stale latency uses quiet bars without a number. | Browser | `components/status.css` |
+| Status | `.status` reads the computer's workspace link. Its state mark is one size in every state: the dot, or while it connects the turning ring of a working terminal's badge (`progressMark()` in `ui/progress.js`). It stands on the words' baseline and rises to the middle of their letters, and is as far from the next mark as every mark of the line is from the following one. The workspace bar's connection status shows Connecting or Reconnecting with a spinner. Computer headings, menu choices and sidebar rows pair the spinner with the connection state. A connected computer shows Connected until a reading arrives. A new reading updates the signal in place and preserves its hit area. In an open computer filter, the choice and its signal are separate tab stops. The state column reserves space for the longest short label so sibling targets stay still. When a focused signal goes away, focus returns to its choice. Tabs and pane titles describe stale readings and kept connections in the same words as the signal. A long name yields space to the state and Retry. Tap a short refusal to read its explanation. In the portrait terminal tree the computer heading names the lock. Expand it to see the password form. Desktop capability belongs in the preview. When an update is required, the state says so once and the preview says No picture. Cards and detail pages use the same words. A failed connection says why it cannot connect where known, with Retry as a separate action. The installed host version sits at the right edge of the computer's status line. The latency indicator fills four green bars below 100 ms and one fewer for every 80 ms more: three below 180 ms and two below 260 ms in the warning colour, one in the danger colour from 260 ms. Stale latency uses quiet bars without a number. | Browser | `components/status.css` |
 | Usage gauge | `.gauge` puts the label and percentage above a thin bar. It uses accent below 80%, warning from 80%, and danger from 95%. | Browser | `components/gauge.css` |
 | Tag | `.tag` (`.accent`, `.ok`, or plain). | Browser, panel, control strip | `components/tag.css` |
 | Spinner | `.spinner` is the spinner; it replaces a busy control’s visible label while the label keeps its space and accessible name. The ways of waiting are in Waiting. | Browser, panel, setup | `components/spinner.css` |
@@ -165,10 +165,12 @@ strip's document with a transfer flag.
 | Floating bar | `FloatingBar` in `ui/floating-bar.js` slides the full-screen desktop's toolbar away after a while and brings it back by a tab under the screen's edge; only there. | Browser | `tools/desktop.css` |
 On the computer list, the name, tags and menu share the first row of the card body. The
 status line and the three-column CPU, memory and system disk gauges use the full card width.
-On a computer's page, the same status line sits under the title. A heading-free vitals card
+On a computer's page, the status line splits the title gap evenly above and below it.
+A heading-free vitals card
 between the computer actions and AI control uses the AI activity frame, with wider gauges and
 hardware or capacity details. All gauges share a row when they fit. On a narrower card, each
-gauge gets its own row. Latency and gauges appear as measurements arrive and disappear when the
+gauge gets its own row. Up to 480 px of content width, the hardware or capacity shares
+a line with its label and percentage above a thin track. Latency and gauges appear as measurements arrive and disappear when the
 computer goes offline. The AI activity record belongs to the computer. Changing language or
 replacing the preview keeps the disclosure open and its loaded calls available when the computer
 returns. A new page of calls leaves the call being pressed or read in place.
@@ -177,7 +179,9 @@ returns. A new page of calls leaves the call being pressed or read in place.
 
 On Home the name and picture open the computer page. The alert on the picture opens its waiting terminal. Only the computer menu follows the name.
 
-The sidebar, terminal list, desktop wall, drives and AI permissions use the same computer row and action columns. Computer rows show signal bars and the kept mark. Press the signal for the round trip.
+The sidebar, terminal list, desktop wall, drives and AI permissions share a computer row. The state sits at the trailing edge. Hover over the signal for the route and round trip. Press a live signal for connection details or a stale signal for its last reading.
+
+The portrait terminal tree leaves 12px between computers and 4px after an expanded list before the next group. Collapsed groups sit together. On touch screens, computer and group headings are 44px high and terminal rows start at 56px. Each row pairs its title and number with its state, folder or shell, and time since output. The menu shows the full path.
 
 During a sidebar fold or unfold the current tool keeps its width and right edge until the motion finishes.
 
@@ -233,7 +237,7 @@ anything on the screen: rows and cards keep their place (Rows and cards).
 Settings is a page like the others: its groups follow one another. Opened from the workspace it leaves the workspace and
 its way back returns there. Source and licences open as a plain address in a window of their own.
 
-A failed action explains the problem under the field in a form, or in a toast when the action has no other feedback. Desktop controls report the result after the browser answers.
+A failed action explains the problem under the field in a form, or in a toast when the action has no other feedback. Desktop controls explain failures and briefly identify touch and picture modes. Visible state changes need no toast.
 If another window stops answering **Go to it** and the browser blocks a replacement, the desktop returns here with a single explanation.
 The same refusal from a computer preview leaves the page in place and shows a toast.
 Repeated reports leave an unchanged state card and its buttons in place.
@@ -252,7 +256,7 @@ their own; `tests/unit/frontend-structure.test.mjs` guards this.
 | 2. A place's content not there yet | A page's data, entering the workspace, the drives' and a folder's listing, a desktop's picture, the AI record, the terminal list | The app bar and the title area show at once. The content's place holds the state card with a spinner and what is waited for. Nothing within 300 ms shows; once shown, the card stays at least 500 ms, then the content fades in. Empty and failed use the same card, failed with **Retry**. The loader checks the current server build on Retry and when a versioned request returns 404. It completes and activates the replacement before reloading. Startup errors have their own message. |
 | 3. An item's value not there yet | A computer card's preview and readings, a screen's thumbnail, a computer's drives while it connects | The item takes its final size at once. A picture's place says it is coming; a value shows "—". The value replaces it in place, moving nothing else. |
 | 4. An action pressed and running | Signing in, saving, renaming, approving, unlocking, checking the relays | The pressed control turns busy (spinner, not pressable again) until it ends. The AI prompt reports a failed sign-in request beside Copy. Only the server’s deadline starts the countdown. A failure outside a form is a toast; a form says it under its fields, where the answer is changed. |
-| 5. Something in use, lost and coming back | The server's connection, a computer's link | The content stays, dimmed where it would mislead. The state mark turns. One lasting toast says it is reconnecting and goes once it is back. Not coming back falls to kind 2's failed card. |
+| 5. Something in use, lost and coming back | The server's connection, a computer's link | The content stays, dimmed where it would mislead. The state mark turns. The app mark indicates a server interruption. Each computer shows its own recovery in its existing connection indicator. Not coming back falls to kind 2's failed card. |
 
 The terminal's opening card, shared with the Host, is the terminal's own kind 2 card: its replay progress and its
 **Retry** stay in the terminal.
@@ -428,7 +432,7 @@ Sizes follow the pointer in use, never the kind of device or its screen. Where t
 and a lower keyboard bar.
 
 In portrait, each tool's list stands under the title area: the terminals (computer headings and their foldable groups
-above cards of terminal rows), the desktops, the drives, AI. A list is the landscape sidebar: its filter narrows it in
+above two-line terminal rows), the desktops, the drives, AI. A list is the landscape sidebar: its filter narrows it in
 place (the checked computers, and for the terminals their state too) and opens nothing; pressing an item is pressing it in the
 sidebar. Coming to a tool from another shows its list, narrowed to the computer that tool showed. The terminal fills the
 page below its title bar, which stays. The title opens a two-column overview on the terminal's computer, with a page for
@@ -473,7 +477,7 @@ notes and explanations wrap.
 - Icons come before words: a control that can be an icon is one, with its name in the shared tip. A state
   is said in words once on a screen; elsewhere it is a dot, a badge or an icon. A program waiting to be
   handled has the existing name (**To handle**) and badge; no words like "waiting for you".
-- Pointing at a sidebar row reveals actions beside the state. The signal stays pressable and gives the round trip. On a touch screen ⋯ stays.
+- Pointing at a computer reveals its actions between the name and the state. The name yields space while the signal stays in place. On a touch screen ⋯ stays.
 
 ### Pointers
 
@@ -518,7 +522,40 @@ the pointer from the page).
 
 ### Files navigation
 
-Each Files view keeps a local Back stack of folders, loaded entries, scroll offsets and selections.
-A row opens its folder, preview or default application. The checkbox column and menu take their own presses.
-Shift extends a range from the last toggle. Control or Command toggles a row, Control or Command with A selects
-the loaded list, and Escape clears it. Copy path writes the computer's absolute path to the clipboard.
+Files uses the same scrolling list and computer headings as the desktop wall. Selecting a
+computer filters this list. Drives and places fill tracks from the leading edge, wrapping
+with the available room and text size. Each computer shows its own recent folders below,
+excluding places already shown. A card opens the same location as its sidebar row and
+shares its context actions. Compare drives in the first heading switches the whole list
+to sortable, resizable columns. On narrow surfaces the columns pan horizontally while
+the computer controls stay in reach. An unavailable drive row has a
+quiet icon, an empty gauge and no actions.
+
+A computer link owns one Files view. The workspace, the floating layer and portrait reuse that view.
+Moving it keeps the current listing, query, selection, editor and transfers. Back restores the folder,
+loaded entries, scroll offset and selection. An explicit Refresh fetches the current folder again.
+
+The available space inside the view controls the layout. At 1240 logical pixels and 460 pixels of
+height a docked view can show Details alongside the list. It remembers that choice. A card or smaller
+view opens Details over the list on request. Closing that overlay leaves the card open. Details uses
+the listing until the user asks for a preview. At smaller widths the table first hides secondary columns,
+then puts metadata under the name. Short windows keep a single line. Temporary changes never overwrite
+the column choices or widths. List zoom participates in fitting the columns.
+
+A mouse click selects a row. Double click, Enter on the name or a tap opens it. Control or Command toggles
+a row, Shift extends a range, Control or Command with A selects the loaded list and Escape clears it.
+F2 renames, Delete asks for confirmation, Alt+Up goes to the parent and F5 refreshes. Control or Command
+with C, X and V copies or moves stamped references within one connection. Copy path writes the absolute
+path to the system clipboard. Send to another computer handles transfers between computers.
+
+### Context menus
+
+Right click, touch hold and Shift+F10 use the same actions as the corresponding menu button where present.
+A selected row represents its selection. Right clicking another row selects it alone. The empty area
+offers folder actions and the header offers columns. Arrow keys, Home and End navigate a menu.
+Escape dismisses the topmost menu first.
+
+Controller tab commands close only visible attachments. They leave the programs running on the computer.
+Terminal links, paths and mouse-reporting programs keep their own handling. Shift permits the terminal
+menu when a program reports mouse events. Desktop actions belong to the screen chooser and sidebar.
+The live desktop forwards the right button to the computer.

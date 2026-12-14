@@ -26,7 +26,7 @@ test('the component gallery fits both layouts, windows and themes', { timeout: 9
     const bounds = () => page.eval("document.querySelector('#busy').getBoundingClientRect().toJSON()");
     const before = await bounds();
     await scrollAndPress('#save');
-    await page.until("document.querySelectorAll('.toast').length === 2", 'saved');
+    await page.until("document.querySelectorAll('.toast').length === 1 && document.querySelector('.toast').textContent === 'Save'", 'saved');
     await checkToast(page);
     await scrollAndPress('#busy');
     await page.until("document.querySelector('#busy:disabled')?.ariaBusy === 'true'", 'upload pending');

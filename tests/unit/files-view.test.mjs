@@ -11,6 +11,7 @@ globalThis.document = {
 globalThis.matchMedia = () => ({ matches: false });
 const { entryReference, FileSelection } = await import('../../web/static/js/tools/files/selection.js');
 const { FilesView } = await import('../../web/static/js/tools/files/files-view.js');
+const { FileCommands } = await import('../../web/static/js/tools/files/file-commands.js');
 const { FileEditor } = await import('../../web/static/js/tools/files/file-editor.js');
 
 function filesView() {
@@ -18,12 +19,12 @@ function filesView() {
   const view = Object.assign(Object.create(FilesView.prototype), {
     entries: new FileSelection(), history: [], columns: { draw() {} }, count: 0,
     device: { id: 'computer' },
-    selection: {},
+    selection: {}, folderMenu: { close() {} }, details: { render() {} },
     generation: 0,
     editor: { close() {} },
     onControls() {}, connected: () => true,
     el: { hidden: false },
-    list: { scrollTop: 0 },
+    list: { scrollTop: 0, contains: () => false },
     upload: {}, searchBar: {}, searchInput: {}, preview: { reset() {}, resetThumbnails() {} },
     footer: { replaceChildren() {} },
     observer: { disconnect() {} },
@@ -37,6 +38,7 @@ function filesView() {
     update() {},
     row: ({ name }) => displayName(name),
   });
+  view.commands = new FileCommands(view);
   return { view, entries };
 }
 
@@ -149,8 +151,10 @@ test('a closed manager channel reopens on the same workspace and keeps the curre
   view.connect(workspace);
   channels[0].readyState = 'open';
   channels[0].dispatchEvent(new Event('open'));
+  view.commands.pending = { kind: 'move', entries: [] };
   channels[0].readyState = 'closed';
   channels[0].dispatchEvent(new Event('close'));
+  assert.equal(view.commands.pending, null);
   assert.equal(channels.length, 2);
   assert.equal(view.content, content);
   assert.equal(view.workspace, workspace);
@@ -331,4 +335,78 @@ test('reveal finds a later page and selects only the offered entry', async () =>
     assert.equal(scrolled, fresh);
     assert.deepEqual(view.selectedRows(), expected ? [fresh] : []);
   }
+});
+
+test('paste is scoped to a directory and consumes only the cut that actually completed', async () => {
+  let finish;
+  const dir = { path: ['destination'], stamp: 'there' };
+  const commands = new FileCommands({ ready: true, dir, actions: {
+    mutate: (_, op) => {
+      assert.deepEqual(op.target, dir);
+      return new Promise(resolve => { finish = state => resolve({ state }); });
+    },
+  } });
+  const cut = { kind: 'move', entries: [{ dir: { path: [], stamp: 'here' }, entry: 'file', stamp: 'stamp' }] };
+  commands.pending = cut;
+  for (const field of ['roots', 'query', 'queue']) {
+    commands.view[field] = true;
+    assert.equal(commands.canPaste, false);
+    commands.view[field] = false;
+  }
+  for (const state of ['failed', 'cancelled', 'partial']) {
+    const request = commands.paste();
+    assert.equal(commands.canPaste, false);
+    finish(state);
+    await request;
+    assert.equal(commands.pending, cut);
+  }
+  const request = commands.paste();
+  const copy = commands.pending = { ...cut, kind: 'copy' };
+  finish('done');
+  await request;
+  assert.equal(commands.pending, copy);
+  commands.pending = cut;
+  const retry = commands.paste();
+  finish('done');
+  await retry;
+  assert.equal(commands.canPaste, false);
+});
+
+test('only approved local files auto-launch, previews and explicit remote launches stay distinct', async () => {
+  const { view } = filesView();
+  const events = [];
+  const row = { ref: { stamp: 'version' }, open_default: true, preview: 'image' };
+  view.manager = { request: async (message, { entry }) => { assert.equal(entry, row.ref); events.push(message); } };
+  view.showDesktop = () => events.push('desktop');
+  view.preview.show = () => events.push('preview');
+  const present = () => { events.push('surface'); return true; };
+  view.device.here = true;
+  await view.openFile(row, { present });
+  assert.deepEqual(events.splice(0), ['open_default']);
+  await view.openFile(row, { action: 'preview' });
+  await view.openFile({ ...row, open_default: false });
+  assert.deepEqual(events.splice(0), ['preview', 'preview']);
+  view.device.here = false;
+  await view.openFile(row, { present });
+  await view.openFile(row, { action: 'native' });
+  assert.deepEqual(events.splice(0), ['surface', 'preview', 'open_default', 'desktop']);
+  view.device.here = true;
+  view.manager.request = async () => { throw Error('no viewer'); };
+  await view.openFile(row, { present });
+  assert.deepEqual(events, ['surface', 'preview']);
+});
+
+test('a preview reports the bytes read and aborts the pending range on close', async () => {
+  const { FileContent } = await import('../../web/static/js/session/file-content.js');
+  const abort = new AbortController(), events = [];
+  const stream = new ReadableStream({
+    start(controller) { controller.enqueue(new Uint8Array(3)); },
+    cancel() { events.push('cancel'); },
+  });
+  const source = { range: () => stream.getReader() };
+  await assert.rejects(FileContent.prototype.bytes.call(source, 'file', 6, {
+    signal: abort.signal, progress(done, total) { events.push([done, total]); abort.abort(); },
+  }), { name: 'AbortError' });
+  assert.deepEqual(events, [[3, 6], 'cancel']);
+  assert.equal(stream.locked, false);
 });

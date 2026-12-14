@@ -260,7 +260,8 @@ test('terminal tool keeps other computers visible, preserves disconnected panes,
     controllerShell.closeChannel('second', 'file-manager');
   })()`);
   assert.deepEqual(await page.eval('recoveries'), []);
-  await page.eval(`controllerShell.sendOffer('second', ['old.txt', 'other.txt']); controllerShell.output('second', '\\x1b]52;c;' + btoa('old clipboard') + '\\x07');`);
+  await page.eval(`navigator.clipboard.writeText = async () => { throw new DOMException('Write refused', 'NotAllowedError'); };
+    controllerShell.sendOffer('second', ['old.txt', 'other.txt']); controllerShell.output('second', '\\x1b]52;c;' + btoa('old clipboard') + '\\x07');`);
   await page.until(present('.terminal-send-note'), 'old file offer');
   await page.until(present('.pane-terminal-notes .clip-note'), 'clipboard card in the sending pane');
   await page.eval(`(async () => {
@@ -982,10 +983,11 @@ test('Files lists every computer\'s drives with their kind, file system and spac
   await controlsOf(page)('.menu:popover-open > [role=menuitemcheckbox]');
   await controlsOf(page)('#group-sidebar .computer-filter');
   await page.until(`${rows}.length === 3`, 'the drives of both computers');
-  // Every computer in the list's order; one that is away lists no drive and keeps one empty row in their place.
+  // Every computer in the list's order; one that is away lists no drive and keeps one placeholder in their place.
   assert.deepEqual(await page.eval(`[...document.querySelectorAll('.drives-table section')].map((section) => [section.dataset.computer, section.hasAttribute('data-off'),
     section.querySelectorAll('.drive-row:not(.drive-away)').length, section.querySelectorAll('.drive-away').length])`),
     [['first', false, 2, 0], ['second', false, 1, 0], ['offline', true, 0, 1]]);
+  await controlsOf(page)('.drive-compare');
   // By name: its own label and letter, or its kind when it has no label; sizes as the platform says them.
   const [removable, system, root] = await page.eval(rows);
   // The space first (used, total, free), then the kind and the file system.
@@ -1103,6 +1105,68 @@ for (const [phone, text] of [[false, url], [true, url], [true, "'/projects/notes
     await capture(page, 'denied-' + (text === url ? 'link-' : 'path-') + phone);
   });
 }
+
+for (const [phone, osc] of [[false, false], [false, true], [true, false]]) {
+  test('terminal file opens locally without listing or downloading ' + (osc ? 'OSC 8' : phone ? 'touch' : 'mouse'), async t => {
+    const path = 'C:/Projects/sample image.png';
+    const text = osc ? '\x1b]8;;file:///C:/Projects/sample%20image.png\x07Picture\x1b]8;;\x07' : '(' + path + ')';
+    const { page, menu, choices } = await terminalOutput(t, phone, text);
+    await markHere(page, 'first');
+    if (osc) {
+      await hover(page, await page.eval(`(() => {
+        const r = document.querySelector('.pane.focused .xterm-screen').getBoundingClientRect();
+        return [r.left + 30, r.top + 9];
+      })()`));
+      await page.until(present('.pane.focused .xterm-cursor-pointer'), 'OSC 8 hover');
+    }
+    const point = await choices();
+    assert.ok(await page.eval(`document.querySelector('${menu}').innerText.includes('Open')`));
+    await keyboardOf(page).key('Escape');
+    await settle(page);
+    if (!phone) {
+      await hover(page, point);
+      await page.until(present('.pane.focused .xterm-cursor-pointer'), 'file link', 3000);
+    }
+    await page.eval('controllerShell.events.length = 0');
+    await (phone ? tap : click)(page, point);
+    await page.until("controllerShell.events.some(([, m]) => m.t === 'open_default')", 'opened by operating system', 3000);
+    assert.deepEqual(await page.eval("controllerShell.events.map(([, m]) => m.t).filter(t => ['open_default','list','content_open','desk-open'].includes(t))"), ['open_default']);
+    assert.equal(await page.eval("document.querySelector('.workspace-layer').hidden"), true);
+    assert.deepEqual(page.errors, []);
+  });
+}
+
+test('portrait file link previews in place, shows received bytes and cancels on close', async t => {
+  const { page, choices } = await terminalOutput(t, true, '(C:/Projects/sample image.png)');
+  const point = await choices();
+  await keyboardOf(page).key('Escape');
+  await page.eval(`(async () => {
+    const { FileManager } = await import('/js/session/file-manager.js');
+    const { FilesView } = await import('/js/tools/files/files-view.js');
+    const request = FileManager.prototype.request;
+    FileManager.prototype.request = function(type, fields, ...rest) {
+      if (type === 'content_open' && fields.purpose === 'preview') return Promise.resolve({ handle: 'test', size: 13, preview: 'image' });
+      if (type === 'content_close') return Promise.resolve({});
+      return request.call(this, type, fields, ...rest);
+    };
+    FilesView.prototype.openContent = async () => ({
+      bytes: (handle, size, { progress, signal }) => new Promise(resolve => {
+        progress(6, size);
+        signal.addEventListener('abort', () => { window.cancelled = true; resolve([]); });
+      }),
+    });
+  })()`);
+  await settle(page);
+  await tap(page, point);
+  await page.until("document.querySelector('.preview-body')?.textContent.includes('46%')", 'real progress');
+  assert.ok(await page.eval(`(() => {
+    const pane = document.querySelector('.preview-pane');
+    return pane.offsetWidth === pane.parentElement.clientWidth && pane.offsetHeight === pane.parentElement.clientHeight;
+  })()`));
+  await controlsOf(page, true)('.preview-top > button:last-child');
+  await page.until('window.cancelled', 'preview cancelled');
+  assert.equal(await page.eval("controllerShell.events.some(([,m]) => ['open_default','desk-open'].includes(m.t))"), false);
+});
 
 test('pressing a terminal URL here and elsewhere', { timeout: 240000 }, t => workspaceModes(t, async ({ page, phone, mode, lang }) => {
   const { menu, choices } = await outputChoices(page, phone, url);
@@ -1231,7 +1295,7 @@ test('a file a program sends can be shown in Files, in the layer over the termin
   assert.deepEqual(page.errors, []);
 });
 
-test('a finished upload card offers Show in Files where it can be shown', { timeout: 30000 }, async (t) => {
+test('finished transfers open or reveal their source on the connected computer', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await loadTerminalTool();
   const cards = await page.eval(`(async () => {
@@ -1239,12 +1303,13 @@ test('a finished upload card offers Show in Files where it can be shown', { time
     const shown = [];
     const job = { phase: 'ended', size: 5, request: { direction: 'upload', name: 'notes.txt', path: ['cHJvamVjdHM'] } };
     const card = (reveal) => new TransferList(null, { dismiss() {} }, reveal).card(job);
-    const offered = card((path, name) => shown.push([path, name]));
-    offered.actions[0].run();
+    const offered = card(({ path, name }, activate) => shown.push([path, name, activate]));
+    for (const action of offered.actions) action.run();
     return { offered: offered.actions.map(({ text }) => text), without: card().actions.length, shown,
       download: card(() => {}).actions.length && new TransferList(null, { dismiss() {} }, () => {}).card({ ...job, request: { ...job.request, direction: 'download' } }).actions.length };
   })()`);
-  assert.deepEqual(cards, { offered: ['Show in Files'], without: 0, shown: [[['cHJvamVjdHM'], 'notes.txt']], download: 0 });
+  assert.deepEqual(cards, { offered: ['Open', 'Show in Files'], without: 0,
+    shown: [true, false].map(open => [['cHJvamVjdHM'], 'notes.txt', open]), download: 2 });
 });
 
 test('files dropped on a desktop go to the computer\'s Downloads through the Files upload', { timeout: 60000 }, async (t) => {
@@ -1278,12 +1343,11 @@ test('paths the computer finds in a terminal become links to their preview or fo
     const asked = [], opened = [];
     installPathLinks(term, {
       resolve: async (text) => { asked.push(text); return text.includes('missing') ? null : { kind: 'file', row: { preview: 'text' } }; },
-      open: (text, item) => opened.push([text, item.kind]),
+      makeLink: (text, range, { resolved }) => ({ text, range, activate: () => opened.push([text, resolved.kind]) }),
     });
     const provide = () => new Promise((resolve) => term.provider.provideLinks(1, resolve));
     const links = await provide();
-    links[0].activate({ button: 0 });
-    links[0].activate({ button: 2 });
+    links[0].activate();
     await provide();
     return { links: links.map(({ text, range }) => [text, range.start.x, range.end.x]), asked, opened };
   })()`);
@@ -1386,10 +1450,10 @@ test('portrait tool headings offer search and filters without opening a computer
 
   await page.until(present('.drive-row .entry-open'), 'the drives');
   assert.equal(await page.eval(`(() => {
-    const row = document.querySelector('.drive-row:not(.drive-away)'), range = document.createRange();
-    range.selectNodeContents(row.querySelector('.entry-open'));
-    return Math.round(range.getBoundingClientRect().left - row.querySelector('.files-meta').getBoundingClientRect().left);
-  })()`), 0, 'the drive name and its space share an edge');
+    const row = document.querySelector('.drive-row:not(.drive-away)');
+    const left = selector => row.querySelector(selector).getBoundingClientRect().left;
+    return Math.round(left('.files-label svg') - left('.files-meta'));
+  })()`), 0, 'the drive icon and its space share the card edge');
   await filterTo('Workstation');
   assert.deepEqual(await page.eval(`[...document.querySelectorAll('.drives-table section')].map((section) => section.dataset.computer)`), ['first']);
   assert.equal(await page.eval(present('[data-tool-area=files] .files-row')), false);
@@ -1434,7 +1498,7 @@ test('every tool shows in the view frame: carved only when installed, cards in l
   const { page, loadTerminalTool } = await launch(t);
   const openAt = (move) => page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace(${lit(move)}))`);
   const views = [
-    ['files', { type: 'open', tool: 'files', computer: 'first' }, 'single'], ['files', { type: 'all' }, 'single'],
+    ['files', { type: 'open', tool: 'files', computer: 'first' }, 'single'], ['files', { type: 'all' }, 'set'],
     ['desktop', { type: 'open', tool: 'desktop', computer: 'first' }, 'single'], ['desktop', { type: 'all' }, 'set'],
     ['ai', { type: 'tool', tool: 'ai' }, 'set'],
   ];
@@ -1545,7 +1609,17 @@ test('every signal in sight answers a real press, in both layouts and every tool
       if (!touch) await hover(page, [1, 1]);
       await settle(page);
       const original = await signals();
-      for (const { at, live } of original) {
+      for (const [index, target] of original.entries()) {
+        let { at, live } = target;
+        // A portrait Files group can extend below the viewport. Reach the next
+        // computer as a user would before measuring its touch target.
+        if (touch && (at[1] >= height || at[1] < 0)) {
+          await page.eval(`[...document.querySelectorAll('.lat')].filter(el => el.offsetWidth)
+            .flatMap(el => [...el.querySelectorAll('.signal, .lat-ms, .kept-mark')].filter(part => part.offsetWidth))
+            [${index}].scrollIntoView({ block: 'center' })`);
+          await settle(page);
+          at = (await signals())[index].at;
+        }
         if (!touch) {
           await hover(page, at);
           await settleFrames(page);
@@ -1618,7 +1692,25 @@ test('the new-terminal button stands one step from the last tab, on their middle
 });
 
 // A menu draws a line only between choices (ui/menu.js), and a row with no menu shows no ⋯ (a computer's screens).
-test('menus have no stray line and rows without a menu show no ⋯', { timeout: 90000 }, async (t) => {
+test('tab context menu does not restart the tab preview', async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800, false, 1);
+  await loadTerminalTool('en');
+  const tab = '#tabs .tab-title';
+  const preview = "document.querySelector('#tab-preview').matches(':popover-open')";
+  await page.until(present(tab), 'terminal tab');
+  await click(page, await hover(page, tab), 'right');
+  const item = '#tabs .point-menu:popover-open .menu-item';
+  await page.until(present(item), 'tab context menu');
+  await hover(page, item);
+  await page.eval('new Promise(resolve => setTimeout(resolve, 1400))');
+  assert.equal(await page.eval(preview), false);
+  await page.eval("import('/js/ui/menu.js').then(m => m.closeDropdown())");
+  await hover(page, tab);
+  await page.until(preview, 'hover previews resume after dismissal');
+});
+
+test('menus have no stray line and screen rows share actions with right click', { timeout: 90000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800, false, 1);
   await loadTerminalTool('en');
@@ -1637,7 +1729,14 @@ test('menus have no stray line and rows without a menu show no ⋯', { timeout: 
   const row = `[...document.querySelectorAll('#group-sidebar .side-row[data-item]')].find((r) => r.getClientRects().length)`;
   const box = await page.eval(`(() => { const r = (${row}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
   await hover(page, box);
-  assert.equal(await page.eval(`[...(${row}).querySelectorAll('.side-actions button')].some((button) => button.getClientRects().length && !button.closest('[hidden]'))`), false, 'no ⋯ on a screen');
+  assert.equal(await page.eval(`[...(${row}).querySelectorAll('.side-actions button')].some((button) => button.getClientRects().length && !button.closest('[hidden]'))`), true, 'screen menu');
+  const labels = () => page.eval("[...document.querySelectorAll('.menu:popover-open .menu-item')].map(b => b.textContent)");
+  await click(page, box, 'right');
+  const right = await labels();
+  assert.equal(right.length, 3);
+  await page.eval("import('/js/ui/menu.js').then(m => m.closeDropdown())");
+  await page.eval(`(${row}).querySelector('.side-actions .dropdown > button').click()`);
+  assert.deepEqual(await labels(), right);
 });
 
 test('split pane label icons match main and Host Shell', { timeout: 90000 }, async t => {

@@ -18,6 +18,34 @@ test('portrait home explains that the workspace slots are full', { timeout: 3000
   assert.equal(await page.eval(present('.terminal-portrait-computer[data-state="blocked"] > .computer-row button:not([hidden])')), false);
 });
 
+test('terminal Back owns the leading strip without stealing the overview button', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  for (const overlay of [false, true]) {
+    const clear = await emulateTitleBar(page, { overlay });
+    await page.metrics(390, 844, true, 1);
+    await loadTerminalTool('en', { portrait: true });
+    if (overlay) await insets(page, { right: 138, height: 40 });
+    await page.until(present('.terminal-portrait-row .list-row'), 'home');
+    await controlsOf(page, true)('.terminal-portrait-row .list-row');
+    await page.until(present('.terminal-portrait-title .title-back'), 'terminal header');
+    await settle(page);
+    const { back, overview, edge } = await page.eval(`(() => {
+      const bar = document.querySelector('.terminal-portrait-title');
+      const back = bar.querySelector('.title-back'), title = bar.querySelector('.terminal-portrait-identity');
+      const r = back.getBoundingClientRect(), box = title.getBoundingClientRect();
+      const hit = (x,y) => document.elementFromPoint(x,y)?.closest('button');
+      return { back: r.width >= 44 && r.height === bar.getBoundingClientRect().height &&
+        [r.left + 2, r.right - 2].every(x => [r.top + 2, r.bottom - 2].every(y => hit(x,y) === back)),
+        overview: hit(box.left + 4, box.top + box.height / 2) === title,
+        edge: [r.right - 5, r.bottom - 5] };
+    })()`);
+    assert.ok(back && overview, JSON.stringify({ overlay, back, overview }));
+    await tap(page, edge);
+    await page.until(present('[data-portrait-view=home] .terminal-portrait-row'), 'returned via edge');
+    await clear();
+  }
+});
+
 test('portrait Find terminal returns from the terminal to the focused home search', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(390, 844, true, 1);
@@ -436,8 +464,7 @@ test('the portrait switcher orders terminals by selection and opens a terminal i
   assert.deepEqual(page.errors, []);
 });
 
-// A group's name sits closer to its own terminals than to the card above it, so the groups read apart.
-test('the portrait home sets a group name nearer its terminals than the card before it', { timeout: 60000 }, async (t) => {
+test('a portrait group leaves four pixels after its expanded list', { timeout: 60000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(390, 844, true, 1);
   await loadTerminalTool('en', { portrait: true });
@@ -445,10 +472,10 @@ test('the portrait home sets a group name nearer its terminals than the card bef
   const [inside, between] = await page.eval(`(() => {
     const [first, second] = [...document.querySelector('.terminal-portrait-computer').querySelectorAll('.computer-members > section')];
     const text = (section) => section.querySelector('.terminal-portrait-group > bdi').getBoundingClientRect();
-    const card = first.querySelector('.list').getBoundingClientRect();
-    return [card.top - text(first).bottom, text(second).top - card.bottom].map(Math.round);
+    const list = first.querySelector('.fold-body').getBoundingClientRect();
+    return [list.top - text(first).bottom, text(second).top - list.bottom].map(Math.round);
   })()`);
-  assert.ok(between >= inside + 8, `${inside} inside a group, ${between} between groups`);
+  assert.equal(between, inside + 4, `${inside} inside a group, ${between} between groups`);
   assert.deepEqual(page.errors, []);
 });
 
@@ -552,6 +579,11 @@ test('portrait keeps group folding and shows terminal and computer states', { ti
   assert.equal(await find('Build'), true);
   await activate(page, disclosure);
   assert.equal(await find('Build'), false);
+  await settle(page);
+  assert.equal(await page.eval(`(() => {
+    const first = document.querySelector('.terminal-portrait-computer .computer-members > section');
+    return first.nextElementSibling.getBoundingClientRect().top - first.getBoundingClientRect().bottom;
+  })()`), 0, 'collapsed groups have no extra gap');
   await loadTerminalTool('en', { portrait: true });
   await page.until(present(disclosure + '[aria-expanded=false]'), 'group stays folded after reload');
   assert.equal(await find('Build'), false);
@@ -583,10 +615,13 @@ test('portrait keeps group folding and shows terminal and computer states', { ti
   await page.eval('history.back()');
   await page.until('!document.querySelector(".terminal-portrait-row .menu:not([hidden])")', 'row menu closes');
   await page.eval(`controllerShell.list('second', { rows: [{ id: 1, cwd: '/work/logs/current' }] })`);
-  await page.until("moving.isConnected && moving.textContent.includes('/work/logs/current')", 'second snapshot keeps the moved row');
+  await page.until("moving.isConnected && moving.querySelector('.terminal-row-status').textContent.endsWith(' · current') && moving.querySelector('.list-row').ariaDescription.includes('/work/logs/current')", 'second snapshot keeps the moved row');
 
   await page.eval('controllerShell.lock("first")');
-  await page.until(present('.terminal-portrait-computer[data-state=locked] input[type=password]'), 'locked computer');
+  const locked = '.terminal-portrait-computer[data-state=locked]';
+  await page.until(present(locked + ' .computer-fold[aria-expanded=false]'), 'locked computer starts closed');
+  await activate(page, locked + ' .computer-fold');
+  await page.until(present(locked + ' .computer-body:not([inert]) input[type=password]'), 'password form opens');
   assert.equal(await page.eval("document.querySelector('.terminal-portrait-computer[data-state=locked]').innerText.split('Computer locked').length - 1"), 1);
   await capture(page, 'portrait-computer-states');
   await clickSteady(page, logs, tap);

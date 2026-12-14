@@ -1,3 +1,4 @@
+import { contextActions } from './hold-menu.js';
 import { dialog } from './page-dialogs.js';
 import { h, keepEvents, svg } from '../core/dom.js';
 import { entryIcon, ICONS } from './controls.js';
@@ -20,7 +21,7 @@ export function fileTransferView(stack, options) {
   return transfers;
 }
 
-// `reveal(path, name)`, where given, shows a finished upload in Files.
+// Finished transfers can open or locate the original on the connected computer.
 export class TransferList {
   constructor(stack, transfers, reveal) {
     this.reveal = reveal;
@@ -68,8 +69,15 @@ export class TransferList {
       }
     }
     for (const job of visible) {
-      if (!this.rows.has(job)) this.rows.set(job, new Progress(this.items));
-      this.rows.get(job).draw({ thumbnail: job.operation ? null : entryIcon('file', job.request.name), ...this.card(job) });
+      const row = this.rows.get(job) ?? new Progress(this.items);
+      row.draw({ thumbnail: job.operation ? null : entryIcon('file', job.request.name), ...this.card(job) });
+      if (!this.rows.has(job)) {
+        this.rows.set(job, row);
+        contextActions(row.el, item => {
+          const { actions = [], close } = this.card(job);
+          return [...actions.map(action => item(action.text, action.run)), close && item(close.label, close.run)];
+        });
+      }
     }
   }
 
@@ -99,8 +107,10 @@ export class TransferList {
           tone: 'ok', wrap: !!job.photos, actions, close: dismiss };
       }
       if (!job.problem) {
-        const shown = direction === 'upload' && this.reveal && job.request.path
-          ? [{ text: t('terminal.pathReveal'), run: () => this.reveal(job.request.path, job.request.name) }] : [];
+        const shown = this.reveal && job.request.path ? [
+          { text: t('files.open'), run: () => this.reveal(job.request, true) },
+          { text: t('terminal.pathReveal'), run: () => this.reveal(job.request, false) },
+        ] : [];
         return { label: name, detail: t('files.transfer.verified', { size: fmtSize(job.size) }), tone: 'ok', actions: shown, close: dismiss };
       }
       const cancelled = job.problem === 'cancelled';

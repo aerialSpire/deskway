@@ -377,6 +377,10 @@ last ten seconds or recovering causes `active`; a confirmed request sends `force
 A displaced holder receives `desk-closed{reason: "taken", by}` and keeps its peer. The current
 holder's `desk-close` releases input, pauses capture and sound and returns
 `desk-closed{reason: "held"}`. The held seat expires after 30 seconds with reason `left`.
+The desktop indicator and privacy cover end as soon as capture is paused. A held seat
+alone does not indicate active use. The browser reports `files-view{visible}` on the
+control channel when it shows or hides a drive list, folder or preview. This advisory message grants
+no access. The host also tracks attached terminals and active file transfers independently.
 A fresh grant or resume starts with an IDR. Local Disconnect sends reason `ended`.
 
 The host sends the full `terminal-list` once per control channel. Later revisions include
@@ -660,9 +664,8 @@ card offers Save to Photos alongside Save. Without a controller,
 the host drops the offer and shows a short notice in the bound local pane when available.
 
 The controller also recognizes live `OSC 52;c;<base64 UTF-8>` writes terminated by BEL or ST.
-If the device list marks the terminal's computer `here`, the controller tries to write the
-text to its clipboard immediately. A refused write or a write from another computer shows a
-preview card. The controller writes the text to its clipboard on a Copy tap.
+The controller immediately tries to write the text to its clipboard for both local and
+remote terminals. Only a failed write shows a preview card with a Copy action to retry.
 Clipboard reads and requests in replay history are ignored.
 
 ## AI sessions

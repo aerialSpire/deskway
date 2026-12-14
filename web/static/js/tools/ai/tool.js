@@ -1,3 +1,4 @@
+import { contextActions } from '../../ui/hold-menu.js';
 // The AI tool: programs to handle, what is at work, what AI clients did, and what they may do, on one computer or on all.
 import { h, svg } from '../../core/dom.js';
 import { currentLang, t } from '../../core/i18n.js';
@@ -19,7 +20,7 @@ import { setView } from '../../frames/workspace/view-frame.js';
 
 const timeText = (at) => new Intl.DateTimeFormat(currentLang(), { hour: '2-digit', minute: '2-digit' }).format(at * 1000);
 
-export function aiTool({ source, filter, area, go, openTerminal, openDesktop }) {
+export function aiTool({ source, filter, area, go, openTerminal, openDesktop, terminalViews }) {
   const record = aiRecord({ devices: () => devices() });
   const now = h('div', { class: 'ai-now-list' }), permissions = h('section', { class: 'ai-permissions', 'data-section': 'permissions' });
   // Its sections are several things, each its own cards (view-frame.js).
@@ -42,6 +43,11 @@ export function aiTool({ source, filter, area, go, openTerminal, openDesktop }) 
     } catch (error) { if (!signedOut(error)) gotIt(t('devices.notChanged'), t('common.tryAgain')); }
   }
 
+  function sessionItems(device, item) {
+    return [item(t('ai.viewDesktop'), () => openDesktop(device)),
+      item(t('ai.stop'), () => stop(device), { danger: true })];
+  }
+
   function drawNow() {
     const rows = rowsHere(), waiting = toHandle(rows), working = atWork(rows).filter(({ program }) => program);
     const sessions = devices().filter(({ online }) => online).flatMap((d) => aiSessions(d).map((session) => ({ device: d.id, computer: d.name, ...session })));
@@ -52,14 +58,18 @@ export function aiTool({ source, filter, area, go, openTerminal, openDesktop }) 
     const terminal = (row, sub) => {
       const icon = views.get(row.id), { program, tone } = iconOf(row);
       icon.update(program, tone);
-      return listRow({ icon: icon.el, name: terminalTitle(row), sub: [nameOf(row.computer), sub].filter(Boolean).join(' · '), onclick: () => openTerminal(row) });
+      const open = () => openTerminal(row);
+      const button = listRow({ icon: icon.el, name: terminalTitle(row),
+        sub: [nameOf(row.computer), sub].filter(Boolean).join(' · '), onclick: open });
+      return contextActions(button, item => [item(t('terminal.viewTerminals'), open), ...terminalViews(row, item)]);
     };
     const sections = [
       section('waiting', t('terminal.groupStatus.waiting'), waiting.map((row) => terminal(row, row.notice?.text))),
       section('running', t('ai.running'), [...working.map((row) => terminal(row, row.notice?.text)),
-        ...sessions.map(({ device, computer, name, since }) => listRow({ icon: svg(ICONS.screen), name: t('status.aiUsing', { name }),
+        ...sessions.map(({ device, computer, name, since }) => contextActions(listRow({ icon: svg(ICONS.screen), name: t('status.aiUsing', { name }),
           sub: [computer, since && t('ai.since', { time: timeText(since) })].filter(Boolean).join(' · '),
-          end: h('div', { class: 'row-actions' }, button(t('ai.viewDesktop'), () => openDesktop(device)), button(t('ai.stop'), () => stop(device), { class: 'btn compact danger' })) }))]),
+          end: h('div', { class: 'row-actions' }, button(t('ai.viewDesktop'), () => openDesktop(device)), button(t('ai.stop'), () => stop(device), { class: 'btn compact danger' })) }),
+        item => sessionItems(device, item)))]),
     ].filter(Boolean);
     now.replaceChildren(...(sections.length ? sections : [emptyState(t('ai.quiet'))]));
   }
@@ -98,7 +108,8 @@ export function aiTool({ source, filter, area, go, openTerminal, openDesktop }) 
     slot: {
       terminals: true, foldOnPress: true, byStatus: true, shows: (row) => programs([row]).length > 0,
       items: (computer) => aiSessions(state.devices.find(({ id }) => id === computer.id))
-        .map(({ name }, i) => ({ id: `client ${i}`, name: t('status.aiUsing', { name }), icon: ICONS.screen, press: () => openDesktop(computer.id) })),
+        .map(({ name }, i) => ({ id: `client ${i}`, name: t('status.aiUsing', { name }), icon: ICONS.screen, press: () => openDesktop(computer.id),
+          menu: item => sessionItems(computer.id, item) })),
     },
     destroy() { record.hide(); },
   };

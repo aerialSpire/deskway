@@ -124,6 +124,7 @@ const BOXES = new Map(Object.entries({
   'thumb-inner': 'a computer picture', 'thumb-sq': 'a file thumbnail',
   'preview': 'a computer page picture', 'display-tile': 'a display in the picture', 'display-label': 'a display number',
   'copyable-code': 'code to copy', 'qr': 'a QR code', 'desktop-surface': 'the drop target over the picture',
+  'place-card': 'a drive or folder on one computer in Files',
   'g-track': 'a gauge', 'g-fill': 'a gauge', 'files-surface': 'the files view', 'preview-pane': 'a file preview',
   'tool-ai': 'the session toolbar', 'tool-badge': 'the session toolbar',
   'page': 'the scrolling view beneath the installed app caption',

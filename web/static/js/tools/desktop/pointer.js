@@ -260,8 +260,10 @@ export class Pointer {
     this.skipMotion = true;
     this.lockBtn.setAttribute('aria-pressed', String(locked));
     if (locked && requesting === this) requesting = undefined;
-    toast(t(locked ? 'session.pointerLocked' : 'tb.saidUnlocked'));
-    if (locked) this.s.toolbar.hide();
+    if (locked) {
+      toast(t('session.pointerLocked'), 3000);
+      this.s.toolbar.hide();
+    }
     this.draw();
   }
 

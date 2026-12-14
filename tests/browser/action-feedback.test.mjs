@@ -98,13 +98,17 @@ test('browser refusals explain the failure instead of announcing success', { tim
     assert.deepEqual(await page.eval('refused()'), normal);
     await capture(page, 'failure-' + mode);
     await page.eval('stage.requestFullscreen = undefined');
-    await expect('bar.full', 'tb.saidFull');
+    await clickSteady(page, 'bar.full', portrait ? tap : click);
+    await page.until('bar.isFull', 'entered full screen');
+    assert.ok(await page.eval("feedback('tb.fullFailed')"), 'success does not overwrite an error');
     assert.equal(await page.eval('bar.isFull'), true);
-    await expect('bar.full', 'tb.saidUnfull');
+    await clickSteady(page, 'bar.full', portrait ? tap : click);
+    await page.until('!bar.isFull', 'left full screen');
     assert.deepEqual(await page.eval('refused()'), normal);
     await page.eval('eventLock(false)');
     await expect('pointer.lockBtn', 'tb.pointerFailed');
     assert.equal(await page.eval('calls'), 1);
+    await page.until("!document.querySelector('.toast')", 'error expired', 6000);
     await page.eval('eventLock(true)');
     await expect('pointer.lockBtn', 'session.pointerLocked');
     assert.deepEqual(await page.eval('[calls, pointer.locked, notes]'), [2, true, []]);
@@ -115,7 +119,7 @@ test('browser refusals explain the failure instead of announcing success', { tim
 });
 
 for (const [action, message] of [
-  ['install', 'menu.installFailed'], ['language', 'boot.downloadFailed'], ['places', 'files.error.io'], ['keyboard', 'tb.keysFailed'],
+  ['install', 'menu.installFailed'], ['language', 'lang.loadFailed'], ['places', 'files.error.io'], ['keyboard', 'tb.keysFailed'],
 ]) test('refusal reports one explanation for ' + action, async t => {
   const { page, loadControllerWindows, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 844);
@@ -179,4 +183,31 @@ for (const [action, message] of [
     ['zh-Hant', 'zh-Hant']);
   assert.ok(await page.eval(`document.querySelectorAll('.toast').length === 1 &&
     document.querySelector('.toast').innerText === translate('${message}')`), message);
+});
+
+test('server recovery stays in the bar and toast feedback follows the terminal above the keypad', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800, false, 1);
+  await loadTerminalTool();
+  await settle(page);
+  await page.eval(`(async () => {
+    const { state } = await import('/js/frames/app/state.js');
+    const { frameBar } = await import('/js/frames/app/frame.js');
+    window.serverDown = down => { state.socketDown = down; frameBar().relabel(); };
+    window.say = (await import('/js/ui/toast.js')).toast;
+    serverDown(true);
+  })()`);
+  assert.ok(await page.eval("!!document.querySelector('.server-status')?.offsetWidth && !document.querySelector('.toast')"));
+  await page.eval(`serverDown(false); say('Failed'); say('Failed'); say('Done', 1500)`);
+  assert.ok(await page.eval(`!document.querySelector('.server-status') && document.querySelectorAll('.toast').length === 1 &&
+    document.querySelector('.toast').textContent === 'Failed'`));
+  assert.ok(await page.eval(`(() => {
+    const r = document.querySelector('.toast').getBoundingClientRect();
+    const area = document.querySelector('#pane-area').getBoundingClientRect();
+    return Math.abs(r.left + r.right - area.left - area.right) < 3 && r.top > innerHeight / 2;
+  })()`));
+  await page.eval(`Object.assign(document.body.appendChild(document.createElement('div')), {
+    className: 'keypad', style: 'position:fixed;display:block;inset:auto 0 0;height:160px'
+  }); true`);
+  await page.until("document.querySelector('.toast')?.getBoundingClientRect().bottom < innerHeight - 160", 'toast clears keypad');
 });

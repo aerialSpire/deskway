@@ -9,6 +9,7 @@
 :where(:root:not([data-touch])) .preview.clickable:hover { border-color: var(--edge-lit); box-shadow: var(--shadow-lit); }
 .preview-hint { margin-bottom: var(--s3); color: var(--quiet); font-size: var(--fs-small); }
 .files-surface {
+  container: files / inline-size; position: relative;
   display: flex; flex-direction: column; flex: 1; min-height: 0; width: calc(100% - var(--s3));
   margin: var(--s2) auto; border-radius: var(--r-box); background: var(--surface);
 }
@@ -16,7 +17,7 @@
 /* A file reads like a terminal in the sidebar: its name, then smaller what is known about it. */
 .files-surface {
   /* Every entry's picture is one box, a thumbnail's: a folder, a file, a picture or a video; every row one height. */
-  --files-thumb: var(--s8);
+  --files-thumb: var(--s6);
   --files-check-size: var(--s3); --files-row-height: var(--h-row); --files-bar-height: var(--h-mini);
   --quiet: var(--shell-summary-quiet);
 }
@@ -46,6 +47,35 @@
 .files-path [aria-current] { --btn-text: var(--ink); }
 .files-path .btn, .entry-open, .files-beside { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .files-surface > .notice { margin: var(--s2) var(--s3); }
+.files-main { display: flex; flex: 1; min-height: 0; min-width: 0; }
+.files-main > .files-list { min-width: 0; }
+.files-details {
+  flex: none; width: clamp(300px, 25cqw, 400px); min-width: 0; overflow: auto;
+  padding: var(--s4); border-inline-start: 1px solid var(--line); background: var(--surface);
+}
+.files-details[data-overlay] {
+  position: absolute; inset-block: 0; inset-inline-end: 0; width: min(100%, 380px); z-index: 5; box-shadow: var(--shadow-float);
+}
+.files-details-head, .files-detail-actions { display: flex; align-items: center; gap: var(--s2); }
+.files-details-head { justify-content: space-between; }
+.files-detail-actions { flex-wrap: wrap; }
+.files-detail-actions [data-copied] { position: relative; color: transparent; }
+.files-detail-actions [data-copied]::after {
+  content: '✓'; position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink);
+}
+.files-properties { overflow-wrap: anywhere; font-size: var(--fs-small); }
+.files-properties .files-icon { --files-thumb: var(--h-control); margin-block: var(--s5) var(--s3); }
+.files-properties h3 { font-size: var(--fs-body); margin: 0; }
+.files-properties dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s3); margin-block: var(--s5); }
+.files-properties dt, .files-properties small { color: var(--quiet); }
+.files-properties dd { margin: 0; }
+.files-properties small { display: block; margin-block-end: var(--s2); }
+@container files (max-width: 700px) {
+  .files-mkdir { display: none; }
+}
+@container files (max-width: 440px) {
+  .files-details[data-overlay] { width: 100%; border: 0; }
+}
 .files-list {
   --btn-text: var(--ink); --line: transparent;
   flex: 1; min-height: 0; overflow: hidden auto; padding: var(--s1) calc(var(--row-action-inset) / var(--file-scale)) var(--s1) var(--row-action-inset);
@@ -66,7 +96,12 @@
 .files-select { cursor: pointer; position: relative; align-self: stretch; display: grid; place-items: center; }
 .files-select, .files-row > .dropdown { z-index: 2; }
 .files-list > .table-head { z-index: 3; }
-:where(:root:not([data-touch])) .files-row:hover, .files-row.selected { background: var(--hover); }
+:where(:root:not([data-touch])) .files-row:hover { background: var(--hover); }
+.files-list .files-row.selected { background: var(--accent-soft); }
+:where(:root:not([data-touch])) .files-row:not(:hover, :focus-within, .selected) .entry-menu:not([aria-expanded="true"]) { opacity: 0; }
+@media (pointer: coarse) {
+  .files-list .files-row .entry-menu { opacity: 1; }
+}
 .files-label { min-width: 0; display: flex; align-items: center; gap: var(--s2); }
 .files-icon { flex: none; display: grid; place-items: center; width: var(--files-thumb, var(--s8)); height: var(--files-thumb, var(--s8)); color: var(--quiet); }
 /* A folder's or a file's mark fills the picture's box, as a thumbnail does: the same size seen, not only the same room. */
@@ -99,9 +134,12 @@
   display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--r-box); box-shadow: var(--shadow-float); overflow: hidden;
 }
+.terminal-tool[data-layout="portrait"] .preview-pane { width: 100%; border: 0; border-radius: 0; }
 .preview-top { flex-wrap: wrap; border-bottom: 1px solid var(--line); }
 .preview-top .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .preview-body { flex: 1; min-height: 0; display: grid; place-items: center; overflow: auto; padding: var(--s3); }
+.preview-body:has(.preview-img) { overflow: clip; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.preview-img { touch-action: none; }
 .preview-body pre { margin: 0; width: 100%; align-self: start; white-space: pre-wrap; overflow-wrap: anywhere; }
 .preview-body :is(canvas, video, audio) { max-width: 100%; max-height: 100%; object-fit: contain; }
 .preview-nav { justify-content: center; border-top: 1px solid var(--line); }
@@ -129,6 +167,13 @@
 .files-selbar {
   justify-content: space-between; padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line);
 }
+.files-surface[data-short] .files-foot,
+.files-surface[data-short] [data-stacked] .files-meta { display: none; }
+.files-surface[data-short] [data-stacked] .files-label > :first-child { translate: none; }
+.files-surface[data-short] .files-selbar { padding-block: var(--s1); }
+.files-surface[data-short] .files-sel-summary { display: none; }
+.files-surface[data-short] .files-sel-actions { flex-wrap: nowrap; overflow-x: auto; min-width: 0; }
+.files-surface[data-short] .files-sel-actions button { flex: none; }
 .files-sel-summary { font-size: var(--fs-caption); }
 .files-sel-summary small { color: var(--quiet); }
 .files-surface .files-selbar[hidden], .files-picker [hidden], .editor [hidden] { display: none; }
@@ -169,36 +214,69 @@
 }
 .layer-body .files-surface { width: 100%; margin: 0; border-radius: 0; background: transparent; }
 .files-list > .table-head::before { content: ""; }
-.drives-table { position: absolute; inset: 0; overflow: auto; padding: 0 calc(var(--s5) - var(--terminal-card-gap) - 1px) var(--s4); --table-ground: var(--surface); }
-.terminal-tool[data-layout="portrait"] .drives-table { padding: 0 var(--page-gutter) var(--s3); --table-ground: var(--ground); }
-/* The drives stand in from their computer's heading, as an item does in the sidebar; the head's columns with them. */
+/* Use the workspace scroll surface and gutters in both scopes. Only comparison
+   needs a horizontal scroll range, determined by the actual column tracks. */
+.drives[role="table"]:not([hidden]) {
+  display: grid; grid-template-columns: minmax(min-content, 1fr); align-content: start;
+  --table-ground: var(--view-ground); container-type: inline-size;
+}
+.drives[role="table"] > section { min-width: 0; }
+/* Keep the group controls in reach when panning a wide comparison. */
+.drives[role="table"] .computer-row { position: sticky; inset-inline-start: var(--s5); inline-size: 100cqi; }
+.terminal-tool[data-layout="portrait"] .drives[role="table"] .computer-row { inset-inline-start: var(--page-gutter); }
+.drive-compare { position: relative; flex: none; }
+[data-touch] .drive-compare::after { content: ""; position: absolute; inset: calc(-1 * var(--s2)); }
+.drive-compare[aria-pressed="true"] { color: var(--accent); }
 .drives-table { --drive-indent: calc(var(--s4) + var(--s2)); }
-.drives-table > .table-head { inset-block-start: 0; margin-block-end: 0; }
+.drives-table > .table-head { z-index: 2; inset-block-start: 0; margin-block-end: 0; }
 .drives-table > .table-head, .drive-row { grid-template-columns: var(--columns); column-gap: var(--s3); padding-inline: var(--drive-indent) var(--row-action-inset); }
 .drive-row { position: relative; display: grid; align-items: center; min-height: var(--h-control); border-radius: var(--r-control); font-size: var(--fs-small); }
 :where(:root:not([data-touch])) .drive-row:not(.drive-away):hover { background: var(--hover); }
 .drive-row .files-label > svg { flex: none; width: var(--s4); height: var(--s4); color: var(--accent); }
 .entry-open { min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: start; }
 .entry-open::after { content: ""; position: absolute; z-index: 1; inset: 0; border-radius: var(--r-control); }
-.drive-row > .files-meta { display: none; }
+.drive-away, .drive-away .files-label > svg { color: var(--quiet); }
+.drive-placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .drive-used { display: flex; align-items: center; gap: var(--s3); }
 .drive-used > .g-track { flex: 1; }
 .drive-used > span:last-child { flex: none; width: 4ch; text-align: end; }
 /* The files tool fills its place; its path and actions stay inside the card. */
 .view-card > .files-surface { width: 100%; height: 100%; margin: 0; border-radius: 0; background: transparent; }
-@container drives (max-width: 560px) {
-  .drives-table > .table-head, .drive-row > .cell:not([data-column="used"]) { display: none; }
-  .drive-row {
-    grid-template-rows: calc(var(--fs-body) * var(--lh-body)) var(--s1) calc(var(--fs-caption) * var(--lh-body));
-    grid-template-columns: calc(var(--s5) - 2px) minmax(0, 1fr); column-gap: calc(var(--s2) + var(--s1) / 2); row-gap: calc(var(--s1) + var(--s1) / 2); padding-block: var(--s2);
-  }
-  .drive-row > .files-label { display: contents; }
-  .drive-row > .files-label > svg { grid-area: 1 / 1 / 4 / 2; align-self: center; width: calc(var(--s4) + 2px); height: calc(var(--s4) + 2px); }
-  .drive-row .entry-open { grid-area: 1 / 2; font-size: var(--fs-body); }
-  .drive-row > [data-column="used"] { grid-area: 2 / 2; }
-  .drive-row .drive-used > span:last-child { display: none; }
-  .drive-row > .files-meta { display: block; grid-area: 3 / 2; color: var(--quiet); font-size: var(--fs-caption); }
+/* Reserve columns even in a sparse group. The minimum follows the text size
+   and yields to the available space when even one track would be too wide. */
+.drive-grid, .place-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21em), 1fr)); gap: var(--s2);
 }
-.drives-table { container: drives / inline-size; }
-
-.terminal-tool[data-layout="portrait"] .drives-table > .table-head { margin-block-start: var(--title-gap); }
+.place-card {
+  padding: var(--s3); background: var(--level-card); border: 1px solid var(--line);
+  border-radius: var(--r-box); min-width: 0;
+}
+.drive-grid .drive-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto; gap: var(--s2);
+  grid-template-areas: "name percent" "meter meter" "space space";
+}
+.drive-grid .drive-row > .files-label { grid-area: name; display: flex; gap: var(--s2); font-size: var(--fs-body); }
+.drive-grid .drive-row .files-label > svg { width: var(--s6); height: var(--s6); }
+.drive-grid .drive-used { display: contents; }
+.drive-grid .drive-used .g-track { grid-area: meter; height: 6px; }
+.drive-grid .drive-used.warn > span:last-child { color: var(--warn); }
+.drive-grid .drive-used.high > span:last-child { color: var(--danger); }
+.drive-grid .drive-row .drive-used > span:last-child { grid-area: percent; display: block; font-size: var(--fs-body); }
+.drive-grid .files-meta {
+  grid-area: space; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2);
+  color: var(--quiet); font-size: var(--fs-item-detail); font-variant-numeric: tabular-nums;
+}
+.drive-grid .files-meta span:first-child { margin-inline-end: auto; }
+.drive-grid .files-meta span, .place-shortcut bdi { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.place-section { margin-block-start: var(--s3); }
+.place-section h4 { font-size: var(--fs-small); color: var(--quiet); font-weight: 500; margin: 0 0 var(--s2); }
+.place-shortcut {
+  display: flex; align-items: center; gap: var(--s3); text-align: start; color: var(--ink); font-size: var(--fs-body);
+}
+.place-shortcut > span { flex: 1; min-width: 0; }
+.place-shortcut bdi { display: block; }
+.place-shortcut small { display: block; margin-block-start: var(--s1); font-size: var(--fs-caption); color: var(--quiet); }
+.place-shortcut > svg:first-child { color: var(--accent); width: var(--s6); height: var(--s6); }
+.place-shortcut > svg:last-child { color: var(--quiet); }
+:where(:root:not([data-touch])) .place-shortcut:hover { background: var(--hover); }

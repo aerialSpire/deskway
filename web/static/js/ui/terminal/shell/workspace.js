@@ -16,7 +16,7 @@ import { t } from '../../../core/i18n.js';
 import { TerminalSearch } from '../terminal-search.js';
 import { DEFAULT_TEXT_SIZE, textSize } from '../terminal-text-size.js';
 import { recordShownOutput } from '../terminal-groups.js';
-import { closeDropdown } from '../../menu.js';
+import { closeDropdown, menuSeparator } from '../../menu.js';
 import { modalQuestion } from '../../native-confirmation.js';
 import { busy, terminalCards } from './card.js';
 import { terminalDrag } from './drag.js';
@@ -68,6 +68,7 @@ export function shellWorkspace({ source, env }) {
   });
   const tabs = terminalTabs({
     signal, root, displayTitle: env.tabTitle, tabDescription: env.tabDescription, numberOf: env.tabNumber, selectBeforeClose: !env.releaseOnClose, layout: currentLayout, focusedId: () => focused()?.id, describe, cards, canCloseTab, actionTitle, select, closeTab,
+    context: env.releaseOnClose ? tabContext : null,
     selectGroupTerminal, hidden: (tab) => zoom.hidden(tab), canDrag: () => !drag.current, hitRegions, dropTab,
   });
   const preview = tabs.preview;
@@ -150,6 +151,27 @@ export function shellWorkspace({ source, env }) {
     }, true);
   }
 
+  // Controller tabs release attachments. Bulk close must never terminate programs
+  // or affect other computers hidden by the current filter.
+  function tabContext(id, item, heading) {
+    const add = item(t('terminal.new_tab'), () => open());
+    if (id === null) return [add, ...(env.tabTools?.(item) ?? [])];
+    const visible = currentLayout().tabs;
+    const tab = visible.find(t => t.id === id);
+    if (!tab) return [];
+    const pane = panes.get(tab.focus);
+    const others = visible.filter(t => t !== tab);
+    const right = visible.slice(visible.indexOf(tab) + 1);
+    const release = targets => {
+      const live = new Map(currentLayout().tabs.map(t => [t.id, t.tree]));
+      releasePanes(targets.filter(t => live.get(t.id) === t.tree).flatMap(t => leaves(t.tree)));
+    };
+    return [add, ...(pane ? paneView.tabItems(item, heading, pane) : []), menuSeparator(),
+      item(t('terminal.close_tab'), () => release([tab])),
+      item(t('terminal.closeOthers'), () => release(others), { disabled: !others.length }),
+      item(t('terminal.closeRight'), () => release(right), { disabled: !right.length })];
+  }
+
   function canCloseTab(tab) {
     return env.releaseOnClose || leaves(tab.tree).every((id) => {
       const pane = panes.get(id);
@@ -162,15 +184,17 @@ export function shellWorkspace({ source, env }) {
     else run();
   }
 
+  function releasePanes(ids) {
+    if (!ids.length) return;
+    for (const id of ids) layout = reduceLayout(layout, { type: 'replace-pane', id, replacement: null });
+    render();
+    save();
+  }
+
   function closeTab(tab) {
     if (!tab || !canCloseTab(tab)) return;
     const ids = leaves(tab.tree);
-    if (env.releaseOnClose) {
-      for (const id of ids) layout = reduceLayout(layout, { type: 'replace-pane', id, replacement: null });
-      render();
-      save();
-      return;
-    }
+    if (env.releaseOnClose) return releasePanes(ids);
     const held = ids.map((id) => {
       const terminal = panes.get(id)?.terminal;
       return { id, terminal, attachment: terminal?.attachment };
