@@ -613,6 +613,11 @@ test('returning to Terminal measures the visible strip before showing overflow',
     })()`), [over, over, over]);
   };
   await settle(page);
+  // Measure the strip with both the restored tabs and the Files overview.
+  await press('.tool-switch [data-tool=files]');
+  await page.until(present('.resource-body .drives'), 'Files tab');
+  await press('.tool-switch [data-tool=terminal]');
+  await settle(page);
   // Leave less spare room than the list button needs when coming back from a narrow window.
   const justFits = await page.eval(`Math.ceil(innerWidth - document.querySelector('.app-bar-drag').offsetWidth + 20)`);
   for (const width of [2450, 1200, justFits]) {
@@ -937,10 +942,7 @@ test('installed apps can return to Files and open a Unix root', { timeout: 90000
         if (portrait) {
           await press('.app-bar-capsule .tool-menu');
           assert.ok(await page.clickText('.tool-menu-list:popover-open .menu-item', tool === 'files' ? 'Files' : 'Desktop', { exact: true }));
-        } else {
-          await press('.tool-switch [data-tool=' + tool + ']');
-          await press('.filter-row + .side-row .side-press');
-        }
+        } else await press('.tool-switch [data-tool=' + tool + ']');
         await page.until(present(tool === 'files' ? root : '.screen-wall'), tool);
         await settle(page);
         assert.equal(await page.eval("document.getElementById('dialog-root').textContent"), '');
@@ -954,7 +956,7 @@ test('installed apps can return to Files and open a Unix root', { timeout: 90000
         return [style('.app-bar').backgroundColor === theme.color, style('.app-bar-account svg path').strokeWidth,
           edge.display !== 'none', edge.clipPath, !!document.querySelector('.terminal-tool-keyboard')];
       })()`);
-      assert.deepEqual(look, [true, '1.2px', !mobile && !portrait, 'none', false]);
+      assert.deepEqual(look, [true, '1.2px', !mobile && !portrait, portrait ? 'none' : 'inset(10px 0px 0px)', false]);
       const heading = portrait ? '.drives [data-computer=second] .computer-fold' : sidebarComputer('second') + ' .side-press';
       // A narrow landscape starts with shortcuts only. Show the places before folding them.
       if (!portrait && await page.eval("document.getElementById('group-sidebar').classList.contains('sidebar-compact')")) {
@@ -1485,7 +1487,7 @@ test('every tool shows in the view frame: carved only when installed, cards in l
   ];
   const measure = (tool) => page.eval(`JSON.stringify((() => {
     const area = document.querySelector('[data-tool-area=${tool}]:not([hidden])');
-    const outer = area.closest('.view-frame'), frame = getComputedStyle(outer), around = getComputedStyle(outer.parentElement);
+    const outer = area.closest('#pane-area, .view-frame'), frame = getComputedStyle(outer), around = getComputedStyle(outer.parentElement);
     const edge = getComputedStyle(outer, '::after');
     const shown = [...area.children].filter((el) => !el.hidden && getComputedStyle(el).display !== 'none');
     const card = area.querySelector(':scope > .view-single:not([hidden]) > .view-card');
@@ -1497,10 +1499,10 @@ test('every tool shows in the view frame: carved only when installed, cards in l
       card: card && parseFloat(getComputedStyle(card).borderTopLeftRadius) > 0 && getComputedStyle(card).borderTopWidth === '1px',
       // Every surface is one of the levels (styles/tokens.css --level-*), whichever tool draws it.
       levels: (() => {
-        const level = (name) => { const probe = document.createElement('i'); probe.style.background = 'var(--level-' + name + ')'; area.append(probe); const c = getComputedStyle(probe).backgroundColor; probe.remove(); return c; };
+        const level = (name) => { const probe = document.createElement('i'); probe.style.background = 'var(--' + name + ')'; area.append(probe); const c = getComputedStyle(probe).backgroundColor; probe.remove(); return c; };
         const cards = [...area.querySelectorAll(':scope > .view-single:not([hidden]) > .view-card, :scope > .view-set:not([hidden]) .list, :scope > .view-set:not([hidden]) .empty')]
           .filter((el) => !el.parentElement.closest('.list, .view-card'));
-        return { cards: cards.every((el) => getComputedStyle(el).backgroundColor === level('card')), well: frame.backgroundColor === level('well') };
+        return { cards: cards.every((el) => getComputedStyle(el).backgroundColor === level('level-card')), gutter: frame.backgroundColor === level('shell-gutter') };
       })(),
     };
   })())`);
@@ -1521,12 +1523,12 @@ test('every tool shows in the view frame: carved only when installed, cards in l
       assert.equal(seen.plain, true, `${label}: the tool draws no frame of its own`);
       assert.equal(seen.carved, carved, `${label}: carved`);
       if (carved) {
-        assert.equal(seen.edge.clip, 'none', label);
+        assert.equal(seen.edge.clip, 'inset(10px 0px 0px)', label);
         assert.match(seen.edge.shadow, / 0px 0px [1-9]\d*px 0px inset$/, `${label}: even inset on all four edges`);
       } else assert.equal(seen.edge, null, label);
       if (kind === 'single') assert.equal(seen.card, cards, `${label}: its card`);
       if (cards) assert.equal(seen.levels.cards, true, `${label}: its cards at the card level`);
-      if (carved) assert.equal(seen.levels.well, true, `${label}: the frame at the well level`);
+      if (carved) assert.equal(seen.levels.gutter, true, `${label}: the shared terminal gutter`);
     }
   }
   assert.deepEqual(page.errors, []);

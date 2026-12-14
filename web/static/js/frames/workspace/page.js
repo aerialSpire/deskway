@@ -203,7 +203,10 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const layer = workspaceLayer({ root, signal, changed: () => portrait.refresh() });
   const files = terminalFiles({ source, root, signal, layer, go: (next) => go(next), computer: getComputer, showDesktop: (id) => desktopInLayer(id),
     terminals: { openIn: (id, dir) => openTerminalIn(id, dir) },
-    changed: () => { portrait.refresh(); tools[place.tool]?.refresh(); } });
+    changed: () => {
+      if (isPortrait()) { portrait.refresh(); tools[place.tool]?.refresh(); }
+      else workspace.render();
+    } });
   const links = terminalLinks({ root, source, files, showDesktop: (computer) => desktopInLayer(computer), note: (text) => toast(text) });
   // The terminal a press in a pane was in.
   const paneRow = (event) => source.rows.find(({ id }) => id === event?.target?.closest?.('.pane')?.dataset.paneId);
@@ -525,14 +528,13 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     return true;
   }
 
-  // Navigation buttons browse the tree. Explicit destinations also select a view.
+  // The switch selects an overview or the last terminal without replacing the current tab.
   function openResource(move) {
-    if (isPortrait() || !move || move.browse || !['open', 'computer', 'tool'].includes(move.type)) return;
+    if (isPortrait() || !move || !['open', 'computer', 'tool'].includes(move.type)) return;
     const tool = move.tool ?? place.tool;
     if (tool !== 'terminal') views.open({ ...move, tool });
     else if (move.type === 'tool') {
-      const row = source.rows.find(row => row.id === lastTerminal);
-      if (row) workspace.selectTerminal(row);
+      workspace.showTerminal(lastTerminal);
     }
   }
 

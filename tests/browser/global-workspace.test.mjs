@@ -1,14 +1,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { drag } from '../browser-input.mjs';
+import { click, drag } from '../browser-input.mjs';
 import { centre } from '../e2e/harness.mjs';
 import { capture, launch, settle, visible } from './harness.mjs';
 
-test('resource navigation preserves focus and mixed splits survive reload', { timeout: 90000 }, async t => {
+test('resource navigation opens each overview, reuses tabs and restores mixed splits', { timeout: 90000 }, async t => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1440, 900, false, 1);
   await loadTerminalTool('zh-Hans', { portrait: false });
-  const switchTo = tool => page.eval("document.querySelector('.tool-switch [data-tool=" + tool + "]').click()");
+  const switchTo = async (tool, target) => {
+    await click(page, await centre(page, '.tool-switch [data-tool=' + tool + ']'));
+    await page.until(visible('.pane.focused ' + target), 'switch to ' + tool);
+    await settle(page);
+  };
+  const firstTab = async () => {
+    await click(page, await centre(page, '.tab .tab-display'));
+    await page.until(visible('.pane .xterm'), 'return to terminal tab');
+  };
   const split = async (selector, x, y) => {
     await page.until(visible(selector), selector);
     await settle(page);
@@ -17,19 +25,24 @@ test('resource navigation preserves focus and mixed splits survive reload', { ti
     await settle(page);
   };
   await page.until(visible('.pane.focused .xterm'), 'terminal');
-  await switchTo('files');
+  await switchTo('desktop', '.screen-wall');
+  await switchTo('files', '.drives');
+  await switchTo('terminal', '.xterm');
+  await switchTo('files', '.drives');
+  await firstTab();
   await page.until(visible('.side-row[data-item] .side-press'), 'folders');
   assert.ok(await page.eval(visible('.pane.focused .xterm')));
   await split('.side-row[data-item] .side-press', 1360, 400);
   await capture(page, 'first-split');
   await page.until(visible('.split .files-row'), 'folder next to terminal');
-  await switchTo('desktop');
+  await switchTo('desktop', '.screen-wall');
+  await firstTab();
   await split('.filter-row + .side-row .side-press', 1100, 850);
   await page.until(visible('.split .screen-wall'), 'screen wall');
   const snapshot = () => page.eval("JSON.parse(localStorage.getItem('deskway.terminals.fixture')).workspace");
   const original = await snapshot();
-  assert.equal(original.layout.tabs.length, 1);
-  assert.equal(Object.keys(original.views).length, 2);
+  assert.equal(original.layout.tabs.length, 2);
+  assert.equal(Object.keys(original.views).length, 3);
   await loadTerminalTool('zh-Hans', { portrait: false });
   await page.until(visible('.split .files-row'), 'restored folder');
   await page.until(visible('.split .screen-wall'), 'restored wall');
@@ -62,6 +75,8 @@ test('two folders share one host connection and an expired shell leaves a reusab
   })`);
   const folder = '.side-row[data-item] .side-press';
   await page.until(visible(folder), 'folder shortcuts');
+  await page.eval("document.querySelector('.tab').click()");
+  await page.until(visible('.pane .xterm'), 'terminal tab');
   for (const index of [0, 1]) {
     await settle(page);
     const start = await page.eval(`(() => {

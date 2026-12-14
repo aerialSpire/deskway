@@ -124,10 +124,8 @@ test('sidebar and portrait sections fold independently in every tool', { timeout
       if (tool === 'terminal') {
         await pair('terminal groups', '[data-group] .group-sidebar-toggle');
         await press('#group-view-mode');
-      }
-      if (tool === 'terminal') {
-        await pair(tool + ' statuses', '[data-status] .group-sidebar-toggle');
-        if (tool === 'terminal') await press('#group-view-mode');
+        await pair('terminal statuses', '[data-status] .group-sidebar-toggle');
+        await press('#group-view-mode');
       }
       await press('#group-toggle');
       await settle(page);

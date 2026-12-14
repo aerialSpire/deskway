@@ -605,6 +605,11 @@ export function shellWorkspace({ source, env }) {
     else if (source.rows && prefs) render();
   }, { signal });
   return {
+    showTerminal(preferred) {
+      const ids = layout.tabs.flatMap(({ tree }) => leaves(tree));
+      const id = ids.includes(preferred) && status(preferred) ? preferred : ids.find(status);
+      if (id) selectGroupTerminal(status(id));
+    },
     replaceTerminal: (pane, computer, row) => {
       if (!paneTab(layout, pane.id)) return;
       if (!row) open({ replace: pane, computer });

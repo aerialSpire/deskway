@@ -263,7 +263,8 @@ The terminal's opening card, shared with the Host, is the terminal's own kind 2 
 
 ### Places
 
-In landscape the three buttons switch the resource tree. Choosing a tab leaves the tree in place.
+In landscape the three buttons switch the resource tree and select the last open terminal,
+the screen wall or the drive list. Choosing a tab leaves the tree in place.
 The tree and its switch share one width. As the tree narrows, the wordmark gives way first.
 Folding the tree stacks the same three controls beneath the mark.
 

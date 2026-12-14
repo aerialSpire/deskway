@@ -185,9 +185,8 @@ test('only visible Files views report use, even when the manager stays connected
   await openFolder(page);
   await page.eval("document.querySelector('.tool-switch [data-tool=terminal]').click()");
   await settle(page);
-  assert.ok(await page.eval(visible('.resource-body .files-row')), 'the navigation switch leaves the folder open');
-  await page.eval("document.querySelector('.tab').click()");
-  await settle(page);
+  assert.ok(await page.eval(visible('.pane.focused .xterm')), 'the navigation switch returns to the terminal');
+  assert.equal(await page.eval("document.querySelectorAll('.tab').length"), 3);
   assert.deepEqual(await page.eval('fileVisibility'), [true, false]);
   await openFolder(page, true);
   await page.eval("document.querySelector('.workspace-layer .layer-bar button:last-child').click()");
