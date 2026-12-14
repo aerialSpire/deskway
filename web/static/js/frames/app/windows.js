@@ -96,7 +96,7 @@ export function openComputerWindow(d, { view = 'desktop', target, refused } = {}
 
 const pageUrl = () => new URL(location.pathname, location.origin);
 
-function present({ id, name, url, view, target, refused = () => toast(t('windows.blocked')) }) {
+function present({ id, name, url, view, target, refused = () => toast(t('windows.blocked'), 5000) }) {
   const front = () => channel?.postMessage({ t: 'front', id, view, target });
   const launch = () => {
     const openedWindow = window.open(url.href, 'deskway-' + id);

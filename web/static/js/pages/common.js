@@ -139,7 +139,7 @@ export async function chooseLanguage(code, redraw = render) {
   const view = state.view;
   if (await finishClient().catch(() => {}) === false) return;
   if (!await setLanguage(code, { save: true })) return;
-  if (currentLang() !== code) toast(t('boot.downloadFailed'));
+  if (currentLang() !== code) toast(t('lang.loadFailed'));
   frameBar().relabel();
   if (state.view === view) redraw();
   else render();

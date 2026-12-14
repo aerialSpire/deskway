@@ -223,7 +223,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   // The bars are placed once all of them exist (placeConnection).
   let barsBuilt = false;
   const portrait = portraitPages({ root, source, computerFilter: filter, files, getWorkspace: () => workspace,
-    input, isPortrait, covered: () => place.tool !== 'terminal' || !!layer.view, tell: (text) => toast(text), barChanged: () => { if (barsBuilt) { drawPortrait(); placeConnection(); } }, folded, save, entered: atEntry, onBack, rowActions: { view: terminalViews, end: endItem }, rename, signal });
+    input, isPortrait, covered: () => place.tool !== 'terminal' || !!layer.view, tell: (text) => toast(text, 2000), barChanged: () => { if (barsBuilt) { drawPortrait(); placeConnection(); } }, folded, save, entered: atEntry, onBack, rowActions: { view: terminalViews, end: endItem }, rename, signal });
   const connection = connectionStatus({ link: (id) => source.link(id), signal });
   // The link's one button stands in the bar in sight (placeConnection): here in landscape.
   const landscapeSlot = h('span', { class: 'connection-slot' }, connection.button);
@@ -300,7 +300,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       const reason = !host || !d ? t('status.offline') : host.status.state !== 'ready' ? computerState(host.status, host)
         : !supportsWorkspace(d) ? t(tool === 'terminal' ? 'terminal.unavailable' : 'files.relayUnsupported') : null;
       return item(t(label), () => go({ type: 'open', tool, computer, fromDesktop: true }),
-        { disabled: !!reason, why: () => toast(reason) });
+        { disabled: !!reason, why: () => toast(reason, 3000) });
     }
     const viewFiles = view('files', 'terminal.viewFiles');
     return row ? [viewFiles, view('desktop', 'terminal.viewDesktop')] : [view('terminal', 'terminal.viewTerminals'), viewFiles];

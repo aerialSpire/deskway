@@ -72,7 +72,7 @@ test('desktop actions and their feedback share the picture in pages and installe
     }
     await press('.toolbar button[aria-label^="Disconnect"]');
     await page.until("!document.querySelector('.toolbar')", 'desktop closed');
-    await checkToast(page);
+    assert.equal(await page.eval("!!document.querySelector('.toast')?.textContent.includes('disconnected')"), false);
     if (!phone) await page.metrics(1280, 960, false, 1);
     await loadTerminalTool('en', { portrait: phone, computer: 'first' });
     if (overlay) await insets(page, { right: 138, height: 40 });

@@ -117,7 +117,7 @@ clipboard regardless of the computer's `here` mark. Only a failed write shows a 
 Terminal Copy and remote desktop Paste offers
 expire after eight seconds. Pointer entry, pressing the card, keyboard focus or a key
 press restarts the timer. Expiration only dismisses the offer. Transfers keep their
-own lifetime, and a path copied in Files uses the ordinary four-second toast.
+own lifetime. Copying a path in the Files inspector briefly marks the button with a check.
 
 Each browser peer takes one workspace slot. A desktop-capable host grants one desk lease
 after admission. The lease owns desktop capture, audio, input, clipboard, privacy, the

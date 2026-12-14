@@ -402,7 +402,7 @@ for (const owner of fileOwners) {
           await capture(page, ['copy-path', owner, phone, search, denied].join('-'));
           await clickSteady(page, `[...document.querySelectorAll('${menu}')].find(b => b.textContent === 'Copy path')`, phone ? tap : click);
           await page.until(denied ? "document.querySelector('.toast')?.textContent.includes('clipboard permissions')" :
-            "window.copied === 'C:\\\\projects\\\\deskway\\\\README.md' && document.querySelector('.toast')?.textContent === 'Path copied'", 'copy result');
+            "window.copied === 'C:\\\\projects\\\\deskway\\\\README.md' && !document.querySelector('.toast')?.textContent.includes('Path copied')", 'copy result');
         }
       }
     }));

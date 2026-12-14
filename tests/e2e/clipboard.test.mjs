@@ -135,7 +135,7 @@ export const area = {
     await a.eval(`window.dispatchEvent(new Event('focus'))`);
     h.check('focus does not retry the refused background write', await a.v(`window.__clip.writeTextCalls === ${backgroundWrites + 1}`));
     await a.eval(`document.querySelector('.clip-item button').click()`);
-    await a.until(`[...document.querySelectorAll('.note-card')].some((n) => n.textContent === ${q('clip.taken')})`, 'clipboard write success note');
+    await a.until(`window.__clip.writes.at(-1)?.[1] === ${JSON.stringify(inline)}`, 'clipboard write completed');
     h.check('Get it here writes exactly the inline text once with ClipboardItem, without fetching', await a.v(`JSON.stringify(window.__clip.writeCalls) === '[["text/plain"]]' && window.__clip.writes.at(-1)[1] === ${JSON.stringify(inline)}`) && (await sent('cbreq')).length === 0);
     await a.v(`s.checkClipboard()`);
     h.check('text copied or taken from the computer is not announced back', noBackgroundEcho && (await sent('cb')).length === 0);

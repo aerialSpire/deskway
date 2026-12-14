@@ -270,7 +270,9 @@ for (const lang of LANGS) test('connection details stay anchored across overlay 
       const toolbar = '.session[data-full] .toolbar';
       assert.ok(await page.eval(`!!document.querySelector(${lit(toolbar + ' button[aria-label="' + WEB_TEXTS[lang]['tb.exitFull'] + '"]')})?.getClientRects().length`));
       await checkToolbar(page);
+      await page.eval("import('/js/ui/toast.js').then(m => m.toast('Fullscreen feedback'))");
       await checkToast(page);
+      assert.ok(await page.eval("!!document.fullscreenElement.querySelector('.toast')"));
       await hover(page, [180, 400]);
       await page.until(`!document.querySelector(${lit(toolbar)}).classList.contains('shown')`, mode + ' the toolbar slides away', 6000);
       await checkToolbar(page, '.session', '.toolbar-tab');

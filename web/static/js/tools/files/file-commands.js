@@ -8,9 +8,11 @@ import { sendToComputer } from './file-relay.js';
 export class FileCommands {
   constructor(view) { this.view = view; }
 
-  copyPath(dir, name) {
+  copyPath(dir, name, button) {
     return this.view.withPath(dir, name, async path => {
-      if (await copyToClipboard(path)) toast(t('files.pathCopied'));
+      if (!await copyToClipboard(path) || !button?.isConnected) return;
+      button.setAttribute('data-copied', '');
+      setTimeout(() => button.removeAttribute('data-copied'), 1500);
     });
   }
 
@@ -23,7 +25,7 @@ export class FileCommands {
     const v = this.view;
     if (!v.ready || !v.transferable(rows)) return;
     this.pending = { kind, entries: rows.map(row => row.ref) };
-    toast(t(kind === 'move' ? 'files.cutCount' : 'files.copyCount', { n: rows.length }));
+    toast(t(kind === 'move' ? 'files.cutCount' : 'files.copyCount', { n: rows.length }), 1500);
   }
 
   get canPaste() {

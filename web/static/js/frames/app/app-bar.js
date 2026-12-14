@@ -23,6 +23,16 @@ import { browserAppearance } from '../../core/appearance.js';
 
 let bar;
 
+// The brand stays put in the regular frame and in a desktop's own window.
+function serverStatus(parent) {
+  const mark = parent.querySelector('.server-status');
+  if (!state.me || !state.socketDown) { mark?.remove(); return; }
+  const message = t('server.reconnecting');
+  const badge = mark ?? parent.appendChild(h('span', { class: 'server-status dot warn', role: 'status' }));
+  setAttr(badge, 'aria-label', message);
+  setAttr(badge, 'data-tip', message);
+}
+
 // `actions`: { home(), select(tool), scan(), layout: { face(), flip }, settings() } — what the bar's controls do.
 export function appBar(actions) {
   if (bar) return bar;
@@ -30,6 +40,7 @@ export function appBar(actions) {
     const title = h('span', { class: 'tip-text' });
     const el = h('header', { class: 'app-bar desktop-title' }, appMark(), title, captionLine());
     function relabel() {
+      serverStatus(el);
       const name = state.devices.find(d => d.id === ownComputer)?.name;
       const text = name ? t('windows.desktopTitle', { name }) : t('terminal.desktop');
       if (title.textContent !== text) title.textContent = document.title = text;
@@ -67,6 +78,7 @@ export function appBar(actions) {
 
   // The words follow the language.
   function relabel() {
+    serverStatus(brand);
     setAttr(brand, 'aria-label', t('nav.myComputers'));
     for (const [tool, button] of buttons) {
       label(button, tool === 'ai' && shown.waiting ? `${toolName(tool)}: ${t('terminal.groupStatus.waiting')}` : toolName(tool));

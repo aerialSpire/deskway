@@ -11,7 +11,12 @@
 }
 [data-window="page"] .app-bar { height: calc(var(--h-row) + var(--s2)); padding-block: var(--s2) var(--s1); }
 .app-bar-start { display: flex; align-items: center; gap: calc(var(--s2) + var(--s1) / 2); flex: none; }
-.app-bar-brand { padding: 0; border: 0; background: none; color: inherit; font-family: inherit; cursor: pointer; }
+.server-status {
+  position: absolute; inset-inline-start: var(--h-inline-icon); top: 50%;
+  outline: 2px solid var(--view-ground); -webkit-app-region: no-drag;
+}
+.desktop-title > .server-status { inset-inline-start: calc(var(--s3) + var(--h-inline-icon)); }
+.app-bar-brand { position: relative; padding: 0; border: 0; background: none; color: inherit; font-family: inherit; cursor: pointer; }
 .app-bar-slot { display: flex; align-items: center; gap: var(--s1); flex: 0 1 auto; min-width: 0; align-self: stretch; }
 .app-bar-slot:empty { display: none; }
 /* The workspace's parts stand in the slot as its own children (frames/workspace/page.js barParts). */

@@ -106,7 +106,7 @@ strip's document with a transfer flag.
 |---|---|
 | Icons, buttons, list and setting rows, notice, state card, copyable code | `controls.js`, `tool-button.js` |
 | The five ways of waiting | `waiting.js` |
-| Toast | `toast.js` |
+| Toast | `toast(text, ms)` in `ui/toast.js` shows one transient message near the bottom of the visible work area, above the safe area, keyboard and active input line. Duplicate messages do not restart the timer. Short feedback cannot replace an error. | Browser | `components/toast.css` |
 | Page bar and title area | `page-bar.js` |
 | Menu item, dropdown and point menu, press-and-hold trigger | `menu.js`, `hold-menu.js` |
 | Clipped text tip | `tip.js` |
@@ -235,7 +235,7 @@ anything on the screen: rows and cards keep their place (Rows and cards).
 Settings is a page like the others: its groups follow one another. Opened from the workspace it leaves the workspace and
 its way back returns there. Source and licences open as a plain address in a window of their own.
 
-A failed action explains the problem under the field in a form, or in a toast when the action has no other feedback. Desktop controls report the result after the browser answers.
+A failed action explains the problem under the field in a form, or in a toast when the action has no other feedback. Desktop controls explain failures and briefly identify touch and picture modes. Visible state changes need no toast.
 If another window stops answering **Go to it** and the browser blocks a replacement, the desktop returns here with a single explanation.
 The same refusal from a computer preview leaves the page in place and shows a toast.
 Repeated reports leave an unchanged state card and its buttons in place.
@@ -254,7 +254,7 @@ their own; `tests/unit/frontend-structure.test.mjs` guards this.
 | 2. A place's content not there yet | A page's data, entering the workspace, the drives' and a folder's listing, a desktop's picture, the AI record, the terminal list | The app bar and the title area show at once. The content's place holds the state card with a spinner and what is waited for. Nothing within 300 ms shows; once shown, the card stays at least 500 ms, then the content fades in. Empty and failed use the same card, failed with **Retry**. The loader checks the current server build on Retry and when a versioned request returns 404. It completes and activates the replacement before reloading. Startup errors have their own message. |
 | 3. An item's value not there yet | A computer card's preview and readings, a screen's thumbnail, a computer's drives while it connects | The item takes its final size at once. A picture's place says it is coming; a value shows "—". The value replaces it in place, moving nothing else. |
 | 4. An action pressed and running | Signing in, saving, renaming, approving, unlocking, checking the relays | The pressed control turns busy (spinner, not pressable again) until it ends. The AI prompt reports a failed sign-in request beside Copy. Only the server’s deadline starts the countdown. A failure outside a form is a toast; a form says it under its fields, where the answer is changed. |
-| 5. Something in use, lost and coming back | The server's connection, a computer's link | The content stays, dimmed where it would mislead. The state mark turns. One lasting toast says it is reconnecting and goes once it is back. Not coming back falls to kind 2's failed card. |
+| 5. Something in use, lost and coming back | The server's connection, a computer's link | The content stays, dimmed where it would mislead. The state mark turns. The app mark indicates a server interruption. Each computer shows its own recovery in its existing connection indicator. Not coming back falls to kind 2's failed card. |
 
 The terminal's opening card, shared with the Host, is the terminal's own kind 2 card: its replay progress and its
 **Retry** stay in the terminal.

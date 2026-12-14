@@ -23,7 +23,7 @@ import { renderMcpApproval } from './pages/mcp-approval.js';
 import { showNextApproval } from './pages/approvals.js';
 import './pages/settings.js';
 import { nameOwnWindow } from './frames/workspace/open.js';
-import { mountFrame } from './frames/app/frame.js';
+import { frameBar, mountFrame } from './frames/app/frame.js';
 import { startPwa } from './core/pwa.js';
 import { locate } from './core/here.js';
 import { onAudit } from './tools/ai/record.js';
@@ -33,7 +33,6 @@ import { installClipTips } from './ui/tip.js';
 import { Signal } from './core/proto.js';
 import { finishOwnLaunch, startOwnLaunch } from './core/own-launch.js';
 import { versionNote } from './ui/version-note.js';
-import { recovered, recovering } from './ui/waiting.js';
 
 const setupLink = captureSetupLink();
 browserAppearance();
@@ -93,7 +92,7 @@ socket.onUp = async () => {
   if (!await checkSession().catch(() => false)) return;
   if (state.socketDown) {
     state.socketDown = false;
-    recovered('server');
+    frameBar().relabel();
     if (followsServer()) render();
   }
   updateWatch();
@@ -103,8 +102,8 @@ socket.onUp = async () => {
 };
 socket.onDown = () => {
   state.socketDown = true;
-  // Said once, on whatever page shows: the computers' links go on (the workspace's terminals keep working).
-  recovering('server', t('server.reconnecting'));
+  // Existing computer links can keep working while signaling recovers.
+  frameBar().relabel();
   connections.onSocketDown();
   if (followsServer()) render();
   // The server may have closed it because this browser was signed out (removed, or its account

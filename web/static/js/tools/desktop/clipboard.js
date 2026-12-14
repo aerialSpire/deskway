@@ -565,7 +565,6 @@ export class Clipboard {
     }
     if (this.remote !== remote) return;
     if (format === 'text') this.lastSig = sig;
-    this.s.note(t('clip.taken'), 2500);
   }
 
   // “Get it here”: text and pictures onto this device's clipboard, files into downloads.

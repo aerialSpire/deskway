@@ -66,15 +66,15 @@ export function fileDetails(view) {
     const actions = h('div', { class: 'files-detail-actions' });
     const add = (label, run) => actions.append(h('button', { class: 'btn compact', type: 'button', onclick() {
       if (overlay) change(false);
-      run();
+      run(overlay ? null : this);
     } }, t(label)));
     if (!rows.length && view.dir && view.ready) {
-      add('files.copyPath', () => view.commands.copyPath(view.dir, null));
+      add('files.copyPath', button => view.commands.copyPath(view.dir, null, button));
       if (view.terminals) add('files.terminalHere', () => view.withPath(view.dir, null, view.terminals.openIn));
     }
     if (row?.preview && view.workspace) add('files.preview', () => view.openFile(row, { action: 'preview' }));
     if (row && view.editable(row)) add('files.edit', () => view.editor.open(row));
-    if (row?.ref) add('files.copyPath', () => view.commands.copyPath(row.ref.dir, entry.name));
+    if (row?.ref) add('files.copyPath', button => view.commands.copyPath(row.ref.dir, entry.name, button));
     if (row && entry.kind === 'folder' && view.terminals) add('files.terminalHere', () => view.withPath(row.ref.dir, entry.name, view.terminals.openIn));
     if (rows.length && view.commands.downloadable(rows)) add('files.download', () => view.actions.download(rows));
     body.replaceChildren(entryIcon(entry?.kind ?? 'folder', name), h('h3', {}, h('bdi', {}, name)), fields, actions);

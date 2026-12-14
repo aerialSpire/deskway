@@ -59,6 +59,10 @@
 .files-details-head, .files-detail-actions { display: flex; align-items: center; gap: var(--s2); }
 .files-details-head { justify-content: space-between; }
 .files-detail-actions { flex-wrap: wrap; }
+.files-detail-actions [data-copied] { position: relative; color: transparent; }
+.files-detail-actions [data-copied]::after {
+  content: '✓'; position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink);
+}
 .files-properties { overflow-wrap: anywhere; font-size: var(--fs-small); }
 .files-properties .files-icon { --files-thumb: var(--h-control); margin-block: var(--s5) var(--s3); }
 .files-properties h3 { font-size: var(--fs-body); margin: 0; }

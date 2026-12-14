@@ -9,12 +9,10 @@
 // 3. An item's value not there yet, in a list already shown: the item in its final size, PENDING for a value and
 //    pendingPicture for a picture, replaced in place.
 // 4. An action pressed and running: busy(button, work), the control busy until it ends; its outcome is a toast.
-// 5. Something in use, lost and coming back: recovering(id, text) keeps one lasting toast until recovered(id); the
-//    content stays, dimmed by its own owner ([data-recovering]).
+// 5. Connection recovery stays on the computer status or app bar.
 import { h } from '../core/dom.js';
 import { t } from '../core/i18n.js';
 import { emptyState, spinner } from './controls.js';
-import { hideToast, toast } from './toast.js';
 
 const WAIT_DELAY = 300;
 const WAIT_MIN = 500;
@@ -107,7 +105,3 @@ export async function busy(button, work) {
     button.disabled = false;
   }
 }
-
-// 5: one lasting line while something comes back, gone when it is back.
-export const recovering = (id, text) => toast(text, { id });
-export const recovered = (id) => hideToast(id);
