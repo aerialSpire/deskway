@@ -37,7 +37,10 @@ export function iconOf(row, lastShown) {
   return { program: row?.program, tone: row && terminalProgress(row, t, lastShown).tone };
 }
 
-function elapsedOutput(unix, now) {
+export const terminalFolder = row => row.cwd?.split(/[/\\]/).filter(Boolean).at(-1);
+
+export function elapsedOutput(unix, now = Date.now() / 1000) {
+  if (!unix) return '';
   const minutes = Math.max(0, Math.floor((now - unix) / 60));
   if (!minutes) return t('time.now');
   if (minutes < 60) return t('terminal.sidebar_minutes', { minutes });
@@ -141,7 +144,7 @@ export function terminalCards({ groups, lastShown, describeTitle, statusView }) 
     const now = Date.now() / 1000;
     return list.map((row) => ({
       id: row.id, group: row.group,
-      elapsed: row.last_output ? elapsedOutput(row.last_output, now) : undefined,
+      elapsed: elapsedOutput(row.last_output, now),
       ...terminalRowDetails(row, t, ago, { lastShown: lastShown(row.id) }), heading: terminalNumber(row), sourceRow: row,
     }));
   }

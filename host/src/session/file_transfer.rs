@@ -289,7 +289,7 @@ impl Transfers {
         }
     }
 
-    fn idle(&self) -> bool {
+    pub(super) fn idle(&self) -> bool {
         self.job.is_none() && self.pending.is_none() && self.waiting.is_none()
     }
 

@@ -15,10 +15,9 @@ export class DesktopBar {
     Object.assign(this, { screen, stage, isFull: false, panelKind: null, builders: {}, buttons: {} });
     this.panels = h('div', { class: 'panels' });
     this.full = toolButton({ icon: ICONS.fullScreen, label: 'tb.full', 'aria-pressed': 'false', onclick: () => this.toggleFullscreen() });
-    this.end = end && toolButton({ icon: ICONS.unlink, label: 'tb.disconnect', onclick: () => {
+    this.end = end && toolButton({ icon: ICONS.disconnect, label: 'tb.disconnect', onclick: () => {
       if (this.isFull) this.applyFull(false);
       end();
-      toast(t('tb.saidDisconnected'));
     } });
     this.tabsEl = h('div', { class: 'display-tabs', role: 'tablist' });
     this.aiName = h('span');
@@ -42,9 +41,11 @@ export class DesktopBar {
     this.connection = h('span', { class: 'desktop-connection' });
     this.el = h('div', { class: 'toolbar' }, h('div', {}, ...input), h('div', {}, ...hands),
       h('div', {}, this.connection, ...actions), this.tabsEl, this.ai);
-    // Every press says what it did, as a toast over the picture: someone new to the bar learns it by using it.
-    for (const [kind, button] of Object.entries({ ...buttons, picture })) {
-      button?.addEventListener('click', () => requestAnimationFrame(() => { const text = this.said(kind, button); if (text) toast(text); }));
+    // Only changes of mode need an explanation beyond the visible controls.
+    for (const button of [buttons.touch, picture]) {
+      button?.addEventListener('click', () => requestAnimationFrame(() => {
+        toast(t('tb.saidSwitched', { name: button.dataset.tip }), button === picture ? 1500 : 2000);
+      }));
     }
   }
 
@@ -52,19 +53,6 @@ export class DesktopBar {
     const signal = latency(status, device.id, this.connection.firstElementChild, true, undefined, this.mark);
     if (!signal) this.mark.update(status, device);
     syncChildren(this.connection, [signal ?? this.mark.el]);
-  }
-
-  // What a press of the bar did, read from the button after it: its pressed state, or its mode in its tip.
-  said(kind, button) {
-    const on = button.getAttribute('aria-pressed') === 'true';
-    switch (kind) {
-      case 'picture': case 'touch': return t('tb.saidSwitched', { name: button.dataset.tip });
-      case 'sound': return t(button.getAttribute('aria-label') === t('tb.soundOff') ? 'tb.saidSoundOff' : 'tb.saidSoundOn');
-      default: {
-        const name = { mouse: t('pad.label'), keyboard: t('tb.keyboard'), clipboard: t('clip.name'), screen: t('tb.screen') }[kind];
-        return name && t(on ? 'tb.saidOpened' : 'tb.saidClosed', { name });
-      }
-    }
   }
 
   setRemoteAvailable(ready) {
@@ -96,7 +84,7 @@ export class DesktopBar {
     if (!before) return;
     const named = (list) => new Set(list.map(({ name }) => name));
     const was = named(before), now = named(sessions);
-    for (const { name } of before) if (!now.has(name)) note(t('tb.aiStopped', { name }), 5000);
+    for (const { name } of before) if (!now.has(name)) note(t('tb.aiStopped', { name }), 2000);
     for (const { name } of sessions) if (!was.has(name)) note(t('tb.aiStarted', { name }), 5000);
   }
 
@@ -141,7 +129,6 @@ export class DesktopBar {
         catch { toast(t('tb.fullFailed')); return; }
       }
       if (this.isFull) this.applyFull(false);
-      toast(t('tb.saidUnfull'));
       return;
     }
     this.applyFull(true);
@@ -152,7 +139,6 @@ export class DesktopBar {
       toast(t('tb.fullFailed'));
       return;
     }
-    toast(t('tb.saidFull'));
     // Sends Esc and system shortcuts to the computer. Holding Esc still leaves.
     if (document.fullscreenElement === root) navigator.keyboard?.lock?.().catch(() => toast(t('tb.keysFailed')));
   }

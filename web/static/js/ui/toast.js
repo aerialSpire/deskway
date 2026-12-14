@@ -1,50 +1,52 @@
-// The page's one way of saying something in passing (docs/design.md, Feedback): a line near the top of what is shown,
-// over it, never pushing it. A passing line goes after a while or when another replaces it; a lasting one, named by
-// `id` (the server being reached again), stays until it is taken away. Lasting lines stand above the passing one.
-// What needs an answer is a dialog; what a place shows when it has nothing to show is its state card (emptyState).
+// Transient feedback only. Connection state belongs to the frame and device indicators.
 import { h } from '../core/dom.js';
 
-const PASSING_MS = 4000;
-let region, passing, timer;
-const lasting = new Map();
+const ERROR_MS = 4000;
+let region, current, expiry, tracking;
 
-// In full screen only the element shown is drawn: the lines go there, and back to the page after.
-const home = () => document.fullscreenElement ?? document.body;
-
-// Older browsers cannot use the toolbar as a CSS anchor. Supply its bottom edge in the same units.
-const needsMeasurement = !globalThis.CSS?.supports?.('top: anchor(bottom)');
-function measureToolbar() {
-  if (!region.childElementCount) return;
-  const bars = home().querySelectorAll('.session > .toolbar');
-  const bottom = Math.max(0, ...Array.from(bars, bar => bar.getBoundingClientRect().bottom));
-  region.style.setProperty('--toolbar-bottom', bottom + 'px');
+// Follow the visible surface, including a floating layer or a browser full-screen element.
+// Sample only while a line is visible: keypad and terminal cursor moves need not resize the window.
+function place() {
+  const full = document.fullscreenElement;
+  const home = full ?? document.body;
+  if (region.parentElement !== home) home.append(region);
+  const viewport = window.visualViewport;
+  const x = viewport?.offsetLeft ?? 0, y = viewport?.offsetTop ?? 0;
+  const right = x + (viewport?.width ?? innerWidth);
+  const bottom = y + (viewport?.height ?? innerHeight);
+  const box = selector => home.querySelector(selector)?.getBoundingClientRect();
+  const layer = box('.workspace-layer:not([hidden])');
+  const surface = full ? null : layer?.width ? layer : box('.tool-area:not([hidden]), #pane-area:not([hidden])');
+  const left = surface?.width ? Math.max(x, surface.left) : x;
+  const end = surface?.width ? Math.min(right, surface.right) : right;
+  region.style.left = left + 'px';
+  region.style.width = Math.max(0, end - left) + 'px';
+  let edge = surface?.height ? Math.min(bottom, surface.bottom) : bottom;
+  for (const pad of home.querySelectorAll('.keypad, #client-note')) {
+    const r = pad.getBoundingClientRect();
+    if (r.height && r.top > y && r.right > left && r.left < end) edge = Math.min(edge, r.top);
+  }
+  const input = !layer?.width && box('.pane.focused .xterm-helper-textarea');
+  if (input?.height && input.bottom > edge - region.offsetHeight && input.top < edge && input.top > y + region.offsetHeight) {
+    edge = Math.min(edge, input.top);
+  }
+  region.style.bottom = Math.max(0, innerHeight - edge) + 'px';
 }
 
-function draw() {
+export function toast(text, ms = ERROR_MS) {
+  if (current && (current.text === text || (current.ms >= ERROR_MS && ms < ERROR_MS))) return;
   if (!region) {
     region = h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' });
-    document.addEventListener('fullscreenchange', draw);
-    if (needsMeasurement) window.addEventListener('resize', measureToolbar);
+    document.addEventListener('fullscreenchange', () => { if (current) place(); });
   }
-  if (region.parentElement !== home()) home().append(region);
-  region.replaceChildren(...lasting.values(), ...(passing ? [passing] : []));
-  if (needsMeasurement) measureToolbar();
-}
-
-const line = (text) => h('div', { class: 'toast' }, text);
-
-export function toast(text, { id } = {}) {
-  if (id) {
-    if (lasting.get(id)?.textContent === text) return;
-    lasting.set(id, line(text));
-  } else {
-    clearTimeout(timer);
-    passing = line(text);
-    timer = setTimeout(() => { passing = undefined; draw(); }, PASSING_MS);
-  }
-  draw();
-}
-
-export function hideToast(id) {
-  if (lasting.delete(id)) draw();
+  current = { text, ms };
+  region.replaceChildren(h('div', { class: 'toast' }, text));
+  place();
+  tracking ??= setInterval(place, 100);
+  clearTimeout(expiry);
+  expiry = setTimeout(() => {
+    clearInterval(tracking);
+    tracking = current = undefined;
+    region.replaceChildren();
+  }, ms);
 }

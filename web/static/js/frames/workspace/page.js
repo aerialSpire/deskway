@@ -14,7 +14,7 @@ import { terminalPath, terminalPathActions } from '../../ui/terminal/terminal-pa
 import { shellWorkspace } from '../../ui/terminal/shell/workspace.js';
 import { endTerminalQuestion, shellView } from '../../ui/terminal/shell/view.js';
 import { alignTabs } from '../../ui/terminal/shell/tabs.js';
-import { terminalNumber, terminalTitle } from '../../ui/terminal/shell/card.js';
+import { terminalFolder, terminalNumber, terminalTitle } from '../../ui/terminal/shell/card.js';
 import { moveChild } from '../../ui/dom-update.js';
 import { closeDropdown, menuSeparator } from '../../ui/menu.js';
 import { appLayout, onLayout } from '../app/layout.js';
@@ -201,7 +201,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const files = terminalFiles({ source, root, signal, layer, go: (next) => go(next), computer: getComputer, showDesktop: (id) => desktopInLayer(id),
     terminals: { openIn: (id, dir) => openTerminalIn(id, dir) },
     changed: () => { portrait.refresh(); tools[place.tool]?.refresh(); } });
-  const links = terminalLinks({ root, source, showDesktop: (computer) => desktopInLayer(computer), note: (text) => toast(text) });
+  const links = terminalLinks({ root, source, files, showDesktop: (computer) => desktopInLayer(computer), note: (text) => toast(text) });
   // The terminal a press in a pane was in.
   const paneRow = (event) => source.rows.find(({ id }) => id === event?.target?.closest?.('.pane')?.dataset.paneId);
   const input = terminalInput({ root, source, files, links, orientation: toolLayout, workspace: () => workspace, signal });
@@ -223,7 +223,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   // The bars are placed once all of them exist (placeConnection).
   let barsBuilt = false;
   const portrait = portraitPages({ root, source, computerFilter: filter, files, getWorkspace: () => workspace,
-    input, isPortrait, covered: () => place.tool !== 'terminal' || !!layer.view, tell: (text) => toast(text), barChanged: () => { if (barsBuilt) { drawPortrait(); placeConnection(); } }, folded, save, entered: atEntry, onBack, rowActions: { view: terminalViews, end: endItem }, rename, signal });
+    input, isPortrait, covered: () => place.tool !== 'terminal' || !!layer.view, tell: (text) => toast(text, 2000), barChanged: () => { if (barsBuilt) { drawPortrait(); placeConnection(); } }, folded, save, entered: atEntry, onBack, rowActions: { view: terminalViews, end: endItem }, rename, signal });
   const connection = connectionStatus({ link: (id) => source.link(id), signal });
   // The link's one button stands in the bar in sight (placeConnection): here in landscape.
   const landscapeSlot = h('span', { class: 'connection-slot' }, connection.button);
@@ -300,7 +300,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       const reason = !host || !d ? t('status.offline') : host.status.state !== 'ready' ? computerState(host.status, host)
         : !supportsWorkspace(d) ? t(tool === 'terminal' ? 'terminal.unavailable' : 'files.relayUnsupported') : null;
       return item(t(label), () => go({ type: 'open', tool, computer, fromDesktop: true }),
-        { disabled: !!reason, why: () => toast(reason) });
+        { disabled: !!reason, why: () => toast(reason, 3000) });
     }
     const viewFiles = view('files', 'terminal.viewFiles');
     return row ? [viewFiles, view('desktop', 'terminal.viewDesktop')] : [view('terminal', 'terminal.viewTerminals'), viewFiles];
@@ -359,6 +359,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     shortcutWorks: (binding) => standalone() || !reserved.test(binding ?? ''),
     acceptShortcut: (target) => input.shortcutTarget(target)
       || !target.closest?.('input, textarea:not(.xterm-helper-textarea), [contenteditable="true"]'),
+    tabTools: item => ['desktop', 'files'].map(tool => item(toolName(tool), () => go({ type: 'tool', tool }), { leading: toolIcon(tool) })),
     releaseOnClose: true, adoptTerminals: false, chooseComputer, beforeSelectTerminal: portrait.opening,
     findTerminal: () => isPortrait() ? portrait.findTerminal() : searchSidebar(),
     openSettings: () => void openSettings(),
@@ -377,7 +378,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     tabDescription: row => computerHint(getComputer(row.computer)),
     tabTitle: (row) => windowControlsOverlay.matches ? null : {
       name: terminalTitle(row),
-      folder: row.cwd?.split(/[/\\]/).filter(Boolean).at(-1),
+      folder: terminalFolder(row),
     },
     // Every computer counts its terminals from 1, so a number alone names only the chosen computer's.
     tabNumber(row) {
@@ -396,7 +397,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       // The sidebar starts open in every tool; folded, it stays so for that tool.
       expansion: { get: () => unfolded[place.tool], set: (expanded) => { unfolded[place.tool] = expanded; } },
     },
-    terminalItems,
+    terminalItems, terminalViews,
     selectionItems(pane, item) {
       const row = source.rows.find(({ id }) => id === pane.id);
       const path = terminalPath(pane.term.getSelection());
@@ -481,7 +482,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   }
   const tools = {
     desktop: desktopTool({ source, filter, area: areas.desktop, go, problem, dropFiles: toDownloads }),
-    ai: aiTool({ source, filter, area: areas.ai, go, openTerminal, openDesktop: desktopInLayer }),
+    ai: aiTool({ source, filter, area: areas.ai, go, openTerminal, terminalViews, openDesktop: desktopInLayer }),
     files: filesTool({ source, filter, area: areas.files, files, go, problem, computerName: (id) => getComputer(id)?.name ?? '', changed: () => workspace.refresh() }),
   };
   const filesAccess = new WorkspaceAccessCard({ id: 'files-tool', unlock: (password) => source.link(selection()).unlock(password) });

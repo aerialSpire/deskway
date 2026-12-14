@@ -14,7 +14,7 @@ for (const theme of ['light', 'dark']) {
       // bar: the list beside the view does).
       await page.until(`(() => { const row = document.querySelector('#group-sidebar .side-row[data-computer="' + ${link}.device.id + '"]');
         return !!row && row.querySelector('.side-state').textContent.includes(${lit(words('route.reconnecting'))}) && !!row.querySelector('.side-state .spinner'); })()`, 'reconnecting in the sidebar');
-      assert.equal(await page.eval("!!document.querySelector('.pane .terminal-opening')"), false);
+      assert.equal(await page.eval("!!document.querySelector('.toast, .pane .terminal-opening')"), false);
     };
     const recover = () => page.eval(`${link}.connection.setState('active')`);
     const appearance = () => page.eval(`import('/js/core/appearance.js').then(({ browserAppearance }) => browserAppearance().set(${lit(theme)}))`);

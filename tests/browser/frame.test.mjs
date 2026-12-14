@@ -492,7 +492,9 @@ for (const lang of LANGS) test('page headings leave the same gap before content 
           const lineBottom = rect(lastLine).bottom - rect(heading).top;
           const gap = rect(content()).top + scroller.scrollTop - top - lineBottom;
           const cards = [...document.querySelectorAll('[data-page=detail] > :not(.heading)')].filter(el => el.offsetHeight);
-          return [gap, ...cards.slice(1).map((el, i) => rect(el).top - rect(cards[i]).bottom)];
+          const status = heading.querySelector('.computer-status');
+          const above = status ? rect(status).top - rect(heading.querySelector('.heading-row')).bottom : 0;
+          return [above, gap, ...cards.slice(1).map((el, i) => rect(el).top - rect(cards[i]).bottom)];
         } };
         // List refreshes reconcile the surface's children, so keep the extra scroll range outside that list.
         surface.classList.add('title-test');
@@ -515,7 +517,9 @@ for (const lang of LANGS) test('page headings leave the same gap before content 
           assert.ok(centres.length && centres.every(d => Math.abs(d) <= .5), mode + name + stuck + ' centres ' + centres);
         }
         const gaps = await page.eval('titleTest.measure()');
-        assert.ok(gaps.every(gap => Math.abs(gap - 12) <= .5), mode + name + stuck + JSON.stringify(gaps));
+        const inset = name === 'detail' ? 6 : 0;
+        const expected = [inset, 12 - inset];
+        assert.ok(gaps.every((gap, i) => Math.abs(gap - (expected[i] ?? 12)) <= .5), mode + name + stuck + JSON.stringify(gaps));
         if (!stuck || name === 'detail') await capture(page, ['title', name, stuck, mode].join('-'));
       }
       await page.eval('titleTest.scroller.scrollTop = 0');

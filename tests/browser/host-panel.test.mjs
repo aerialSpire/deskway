@@ -4,6 +4,25 @@ import { click } from '../browser-input.mjs';
 import { HOST_TEXTS, hover, LANGS, lit } from '../e2e/harness.mjs';
 import { textSelection, launch, assertTypingFocus, hostWindow } from './harness.mjs';
 
+test('the host groups live tools by session and hides idle connections', async t => {
+  const { page, loadHost } = await launch(t);
+  await loadHost('overlay', 'en', 560, 180);
+  const alex = { name: 'Alex', id: 'one', desktop: true, terminal: true, files: true };
+  const other = { name: 'Alex', id: 'two', files: true };
+  const draw = (person, tools, ai = []) => page.eval(`setState(${lit({ person, tools, ai })})`);
+  const rows = () => page.eval(`[...document.querySelectorAll('.who:not([hidden])')].map(row =>
+    [...row.querySelectorAll('.tag')].map(tag => tag.textContent))`);
+  await draw('Alex', [alex, other], [{ name: 'Deskway' }]);
+  assert.deepEqual(await rows(), [['Desktop', 'Terminal', 'Files'], ['Files'], ['AI']]);
+  await draw(null, [{ ...alex, desktop: false }]);
+  assert.deepEqual(await rows(), [['Terminal', 'Files']]);
+  await page.eval("document.querySelector('.workspace .primary').click()");
+  assert.deepEqual(await page.eval("bridge.filter(m => m.cmd === 'disconnect-workspace').at(-1)"), { cmd: 'disconnect-workspace', id: 'one' });
+  await draw(null, []);
+  assert.deepEqual(await rows(), []);
+  assert.deepEqual(page.errors, []);
+});
+
 test('host panel privacy mode follows the local setting during a session', { timeout: 30000 }, async (t) => {
   const { page, loadHost } = await launch(t);
   await loadHost('panel', 'en', 380, 700);

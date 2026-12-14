@@ -49,7 +49,7 @@ being verified, so it can try them as soon as that answer is applied.
   On supported systems, the installed app's Terminal shortcut opens the terminals in a window of their own.
 - To hear the computer in the browser, enable **Send sound when controlled** in Deskway Host on Windows or macOS and use **Sound** in the desktop's bar. The same button mutes playback. Choose **Play** if the browser pauses the sound. The control requires a negotiated audio track. Sound stops when leaving the desktop view. Linux hosts provide terminal and file access without desktop sound.
 - Open **Connection details** from the connection status in the bar. **Path** shows the route, and **Sending** reports whether the picture is waiting for the network. **Connection method** changes how this computer connects or adjusts its sending rate, and shows the best received rate reached with each tried method. The browser remembers the choice for this computer. **Measure speed again** restarts the host’s bandwidth estimate when available in the desktop view.
-- **Clipboard** offers **Share the clipboard with this computer**. With sharing enabled, text and HTML can pass between devices. Pictures, files and text that needs a browser gesture can be fetched with **Get it here**. When the clipboard card offers **Paste**, select it to paste the local clipboard at the remote cursor. **Send files or images** puts a single picture on the remote clipboard. Other files also go to `Downloads/Deskway`.
+- **Clipboard** offers **Share the clipboard with this computer**. With sharing enabled, text and HTML can pass between devices. Pictures, files and text that needs a browser gesture can be fetched with **Get it here**. Text syncs silently when the browser permits it. Use **Paste to remote** in the panel or **Paste** on a picture or permission card to paste at the remote cursor. **Send files or images** puts a single picture on the remote clipboard. Other files also go to `Downloads/Deskway`.
 
   When you control the computer you’re using, the browser and desktop use the same clipboard. Paste with the usual keyboard shortcut. The panel explains this and still offers **Send files or images**.
 
@@ -168,14 +168,14 @@ In the browser's terminals and in Deskway Shell, drag a terminal onto a group or
 
 #### Files and clipboard from a terminal
 
-- With the mouse, a path the computer finds in the output is underlined when you point at it: press it to see the file's preview or the folder in the layer.
-- Select a path in the output and open its context menu, or touch and hold a path. Choose **Preview**, **Download**, **Show in Files** or **Copy**. File actions depend on the resolved item. Preview and Show in Files open in the layer.
+- Click or tap a file path in terminal output to open it. Deskway asks the terminal computer to resolve the path. A folder opens in Files. A supported file on this device opens in its default app when the host permits it. Remote files open in the preview.
+- Select a path in the output and open its context menu, or touch and hold a path. Choose **Open**, **Preview**, **Download**, **Show in Files** or **Copy**. File actions depend on the resolved item. Preview and Show in Files open in the layer.
 - A web link opens with a press where it belongs: an address only the computer reaches (localhost, its private
   network) in the computer's browser, with its desktop then shown in the layer, and other addresses on this device.
   With a modifier key, the right button or a long touch, choose **Open in the browser on** the computer, **Open on
-  this device** or **Copy link**. **Open on computer** in Files also shows the desktop in the layer.
+  this device** or **Copy link**. **Open on computer** shows the desktop in the layer only for a remote computer.
 - `deskway-send` is available in Deskway-managed terminals on Windows, macOS and Linux. Pass one or more file paths to it. The browser shows the filenames and **Save**, with **Preview** for a single supported file.
-- An OSC 52 write from a terminal on the computer you’re using goes straight to its clipboard. If the browser refuses the write, or the terminal is on another computer, **Terminal {id} requests to write to the clipboard** shows a text preview. Choose **Copy** to write it to the browser device’s clipboard, or close the card. In the local Deskway Shell window, the text goes straight to the clipboard.
+- A live terminal program can use OSC 52 to replace your clipboard text automatically, including when it runs on another computer. If the browser refuses the write, a preview lets you choose **Copy** to try again. Replaying earlier output does not change your clipboard.
 
 ### Files
 
@@ -185,6 +185,10 @@ In the browser's terminals and in Deskway Shell, drag a terminal onto a group or
 - Preview supported images, UTF-8 text, and audio or video with seeking. PDFs of up to 32 MiB
   open in the browser's PDF viewer when available. Use **Download** if your browser cannot display
   a file. On Windows and macOS, eligible files can open in the computer's default app.
+- The preview fills the Files surface in portrait. Pinch an image to zoom and drag to pan.
+  Text and image previews show bytes received. Closing the preview cancels the read.
+- In Transfers, **Open** and **Show in Files** refer to the file on the connected computer.
+  For a download this is the source. The browser manages the saved copy.
 - Larger downloads can save through the browser's download manager when the page has a
   controlling service worker. The 64 MiB limit applies to the in-memory fallback.
 - Select files or folders with the checkboxes. The selection bar offers **Download**, **Move to…**, **Copy to…**, deletion and **Clear selection**. Use the folder menu to compress or send the selection.

@@ -5,6 +5,7 @@
 // action(computer) → { icon, label, run }. With foldOnPress, choosing a computer also toggles its children.
 // One action at most on a row; everything else is in its menu. A row with
 // drop(dropped) takes files dragged onto it (session/folder-upload.js reads them).
+import { contextActions } from '../../ui/hold-menu.js';
 import { h, svg } from '../../core/dom.js';
 import { t } from '../../core/i18n.js';
 import { iconButton, ICONS } from '../../ui/controls.js';
@@ -37,7 +38,7 @@ function sideRow(id) {
     e.preventDefault();
     row.drop(dropped(e.dataTransfer));
   });
-  const menu = rowMenu(el, `side:${id}`, (...args) => row.menu?.(...args) ?? [], { into: actions, hold: true });
+  const menu = rowMenu(el, `side:${id}`, (...args) => row.menu?.(...args) ?? [], { into: actions });
   return { el, press, update(next, { expanded }) {
     row = next;
     update(row);
@@ -57,7 +58,7 @@ function sideRow(id) {
       act.disabled = !!row.action.disabled;
     }
     menu.setName(t('computer.menu', { name: row.name }));
-    menu.setVisible(expanded && !!row.menu);
+    menu.setVisible(!!row.menu, expanded && !!row.menu);
   } };
 }
 
@@ -72,14 +73,19 @@ export function workspaceSidebar({ source, filter, scope, tool, pressComputer, c
 
   function describe(computer, fold) {
     const slot = tool();
+    const action = computer.status.state === 'offline' ? null : slot.action?.(computer);
     return { computer: computer.id, ...computerModel(computer),
       current: scope() === computer.id && !slot.items(computer).some(({ current }) => current),
       press() {
         fold.toggle();
         pressComputer(computer.id);
       },
-      action: computer.status.state === 'offline' ? null : slot.action?.(computer),
-      menu: (item, heading) => computerMenu(computer.id, item, heading) };
+      action,
+      menu: (item, heading) => [
+        action && item(action.label, action.run, { disabled: action.disabled }),
+        fold.enabled && item(t(fold.closed ? 'computer.expand' : 'computer.collapse'), fold.toggle),
+        ...computerMenu(computer.id, item, heading),
+      ] };
   }
 
   // The tool's items on each computer, gathered once a drawing (lead() starts every one), each a row kept by computer
@@ -96,6 +102,13 @@ export function workspaceSidebar({ source, filter, scope, tool, pressComputer, c
   });
 
   let rows;
+  contextActions(all.el, item => {
+    const groups = [...rows.values()].map(view => view.fold).filter(fold => fold.enabled);
+    return groups.length ? [
+      item(t('computer.expandAll'), () => groups.forEach(fold => fold.setClosed(false))),
+      item(t('computer.collapseAll'), () => groups.forEach(fold => fold.setClosed(true))),
+    ] : [item(t('terminal.computerFilter'), () => all.el.querySelector('.computer-filter').click())];
+  });
   return {
     search,
     lead(expanded) {

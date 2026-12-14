@@ -24,7 +24,10 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
     // The view speaks as it is made, before its entry is complete.
     let files, entry;
     const transfers = fileTransferView(stack, { connected, update: () => files.update(), uploaded: (path) => files.uploaded(path),
-      reveal: (path, name) => { show(entry); void files.open(path, { reveal: { entry: encodeName(name) } }); },
+      reveal: ({ path, name, entry: key }, activate) => {
+        show(entry);
+        void files.open(path, { reveal: { entry: key ?? encodeName(name) }, activate });
+      },
       reopen: () => sync(entry), uploadManager: () => files.manager?.ready ? files.manager : undefined });
     files = new FilesView({ device: link.device, transfers, connected, hasCap: (cap) => link.channel?.caps?.has(cap),
       showDesktop: () => showDesktop(link.device.id),
@@ -32,7 +35,7 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
       onControls: () => changed(), onPath: () => { if (entry && active === entry) layer.describe(where(entry)); } });
     entry = { link, files, transfers };
     entry.offers = new TerminalOffers({ blocked: () => !connected(), files: () => files, device: link.device, stack, note: toast,
-      here: () => link.device.here, numberFor: (wire) => link.channel.rows?.find(({ id }) => id === wire)?.number,
+      numberFor: (wire) => link.channel.rows?.find(({ id }) => id === wire)?.number,
       openFiles: (path, options) => { const result = files.open(path, options); show(entry); return result; },
       visible: () => active === entry || placed === entry });
     views.set(link, entry);
@@ -43,6 +46,7 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
   function sync(entry) {
     if (paused) return;
     const { link, files, transfers } = entry;
+    files.device = link.device;
     const managerReplaced = !!files.workspace && (files.workspace !== link.channel || !link.channel.allowed);
     if (managerReplaced) {
       entry.offers.clear();
@@ -80,6 +84,7 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
   // The layer closed, or showed something else.
   function left(entry) {
     if (active !== entry) return;
+    entry.files.preview.close(false);
     entry.files.show(false);
     releaseFiles?.();
     releaseFiles = active = openRequest = undefined;
@@ -132,6 +137,9 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
     },
     resume() { paused = false; },
     put,
+    overview(ids) {
+      for (const { link, files } of views.values()) files.showDrives(ids.includes(link.device.id));
+    },
     // A computer's Files view once its file manager is open, or nothing.
     async whenReady(computer) {
       const link = source.link(computer), entry = link && view(link);
@@ -169,9 +177,14 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
     },
     clipboardOffer(link, number, text, stack) { view(link).offers.terminalClipboard(number, text, stack); },
     async usePath(row, action, path, resolved) {
-      const entry = view(source.link(row.computer));
+      const link = row && source.link(row.computer);
+      if (!link) return toast(t('files.disconnected'));
+      const entry = view(link);
       const { signal } = entry.offers.scope;
-      if (await ready(entry) && !signal.aborted) await entry.offers.useTerminalPath(action, row.wire, path, resolved);
+      const connected = await ready(entry);
+      if (signal.aborted) return;
+      if (!connected) return toast(t('files.disconnected'));
+      await entry.offers.useTerminalPath(action, row.wire, path, resolved);
     },
     // What a path in a terminal's output is on its computer, or nothing.
     async resolvePath(row, text) {

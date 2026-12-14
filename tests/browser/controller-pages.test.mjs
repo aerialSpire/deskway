@@ -267,6 +267,33 @@ test('computer cards keep status on one line and replace stale latency when offl
     version: 'v0.2.1', latency: null, sameLine: true });
 });
 
+test('device vitals fit compact rows without losing capacities or the percentage', async t => {
+  const { page, load } = await launch(t);
+  const usage = { used: 9 * 2 ** 30, total: 16 * 2 ** 30 };
+  const device = { ...devices[0], caps: [CAPS.VITALS], machine: { cpu: 'Processor '.repeat(12) },
+    vitals: { cpu: 100, memory: usage, disks: ['C:', 'D:', 'Backup'].map(name => ({ name, ...usage })) } };
+  await load();
+  await page.eval(`(async () => {
+    fixture.showDevices([${lit(device)}]);
+    const { state } = await import('/js/frames/app/state.js');
+    state.deviceId = state.devices[0].id;
+    (await import('/js/pages/detail.js')).renderDetail();
+  })()`);
+  await page.until(present('.vitals-card'), 'vitals');
+  for (const [width, rows] of [[1280, 1], [750, 5], [390, 5], [320, 5]]) {
+    await page.metrics(width, 844, width < 500, 1);
+    const result = await page.eval(`(() => {
+      const card = document.querySelector('.vitals-card');
+      const gauges = [...card.querySelectorAll('.gauge')];
+      return [gauges.length, new Set(gauges.map(el => el.offsetTop)).size, card.offsetHeight,
+        [...card.querySelectorAll('.g-value')].every(el => el.scrollWidth <= el.clientWidth + 1),
+        gauges.slice(1).every(g => g.querySelector('.g-sub').textContent.includes('16 GB'))];
+    })()`);
+    assert.deepEqual(result.slice(0, 2), [5, rows]);
+    assert.ok(result[2] <= (width < 500 ? 215 : 320) && result[3] && result[4], JSON.stringify(result));
+  }
+});
+
 test('a computer card keeps its size and every line its place whatever the computer is doing', { timeout: 60000 }, async (t) => {
   const { page, load } = await launch(t);
   const usage = { used: 3, total: 10 };

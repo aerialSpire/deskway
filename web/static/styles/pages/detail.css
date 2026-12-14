@@ -1,4 +1,7 @@
 /* ---- A computer ---- */
+/* Split the title gap around the sticky connection and version line. */
+.page[data-page="detail"] > .heading > .computer-status,
+.page[data-page="detail"] > .heading:has(> .computer-status) + * { margin-block-start: calc(var(--title-gap) / 2); }
 .computer-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s2); }
 .terminal-kept { overflow-wrap: anywhere; }
 .terminal-kept > .notice + .notice { margin-top: var(--s2); }

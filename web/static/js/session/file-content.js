@@ -84,20 +84,26 @@ export class FileContent {
     return stream.getReader();
   }
 
-  async bytes(handle, length) {
+  async bytes(handle, length, { signal, progress } = {}) {
+    signal?.throwIfAborted();
     const reader = this.range(handle, 0, length);
+    const cancel = () => reader.cancel().catch(() => {});
+    signal?.addEventListener('abort', cancel, { once: true });
     const bytes = new Uint8Array(length);
     let offset = 0;
     try {
       for (;;) {
         const { value, done } = await reader.read();
+        signal?.throwIfAborted();
         if (done) break;
         bytes.set(value, offset);
         offset += value.length;
+        progress?.(offset, length);
       }
       if (offset !== length) throw contentError('size');
       return bytes;
     } finally {
+      signal?.removeEventListener('abort', cancel);
       reader.releaseLock();
     }
   }

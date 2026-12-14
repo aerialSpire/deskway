@@ -14,20 +14,20 @@ test('terminal file path actions and file offer cards use the Files view', { tim
   await page.eval('fixture.write(' + lit(path + ' ' + text) + ')');
   await page.eval('fixture.selectOutput(' + lit(path) + ')');
   const items = "Array.from(document.querySelectorAll('.terminal-url-menu button'), (button) => button.textContent)";
-  assert.deepEqual(await page.eval(items), ['Preview', 'Download', 'Show in Files', 'Copy']);
+  assert.deepEqual(await page.eval(items), ['Open', 'Preview', 'Download', 'Show in Files', 'Copy']);
   await page.eval("document.querySelector('.terminal-url-menu button:last-child').click()");
   assert.deepEqual(await page.eval('pathCopies'), [path]);
   await page.eval('fixture.selectOutput(' + lit(path) + ')');
-  await page.eval("document.querySelector('.terminal-url-menu button:nth-of-type(2)').click()");
+  await page.eval("document.querySelector('.terminal-url-menu button:nth-of-type(3)').click()");
   await page.until("fixture.fileEvents.some(([type]) => type === 'download')", 'selection download');
   assert.deepEqual(await page.eval('fixture.fileEvents[0]'), ['resolve', 'resolve-terminal-path', 1, path]);
   await page.eval('fixture.term.select(' + lit(path.length + 1) + ', 0, ' + lit(text.length) + ')');
   await page.eval("document.querySelector('.terminal-emulator').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))");
   assert.deepEqual(await page.eval(items), []);
 
-  for (const action of ['last-child', 'nth-of-type(3)']) {
+  for (const action of ['last-child', 'nth-of-type(4)']) {
     const at = await page.eval('fixture.term.clearSelection(); fixture.cell(2, 0)');
-    await heldPress(true, () => page.until('(' + items + ').length === 4', 'touch path menu'))(page, at);
+    await heldPress(true, () => page.until('(' + items + ').length === 5', 'touch path menu'))(page, at);
     await controlsOf(page, true)('.terminal-url-menu button:' + action);
     if (action === 'last-child') assert.deepEqual(await page.eval('pathCopies'), [path, path]);
   }

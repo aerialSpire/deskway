@@ -42,9 +42,9 @@
 .detail-ai-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); margin-bottom: var(--s3); }
 .detail-ai-head > h2 { margin: 0; font-size: var(--fs-subtitle); font-weight: 400; }
 .detail-ai-now { display: inline-flex; align-items: center; gap: var(--s2); color: var(--accent); font-size: var(--fs-small); overflow-wrap: anywhere; }
-.vitals-card { padding: var(--s4) var(--s5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow-card); }
-.vitals.large { margin: 0; display: flex; flex-wrap: wrap; gap: var(--s4) var(--s6); }
-.vitals.large .gauge { flex: 1 1 100%; grid-template-areas: "label value" "track track" "sub sub"; align-content: start; row-gap: var(--s2); font-size: var(--fs-small); }
+.vitals-card { container: vitals / inline-size; padding: var(--s3) var(--s4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow-card); }
+.vitals.large { margin: 0; display: flex; flex-wrap: wrap; gap: var(--s3) var(--s6); }
+.vitals.large .gauge { flex: 1 1 100%; grid-template-areas: "label value" "track track" "sub sub"; align-content: start; align-items: baseline; row-gap: var(--s1); }
 @supports (flex-basis: round(up, 1px, 100%)) {
   .vitals.large {
       --gauge-min: 145px;
@@ -53,8 +53,13 @@
   /* A positive shortfall rounds up to a full row. When the row fits, each gauge starts at its minimum. */
   .vitals.large .gauge { flex-basis: min(100%, max(var(--gauge-min), round(up, var(--gauge-row-min) - 100%, 100%))); }
 }
-.vitals.large .g-value { font-size: var(--fs-subtitle); }
-.vitals.large .g-track { height: 6px; }
+.vitals.large .g-value { font-size: var(--fs-small); font-weight: 500; }
+@container vitals (max-width: 480px) {
+  .vitals.large .gauge {
+    flex-basis: 100%; grid-template-columns: fit-content(35%) minmax(0, 1fr) auto;
+    grid-template-areas: "label sub value" "track track track"; column-gap: var(--s2);
+  }
+}
 .g-sub { grid-area: sub; font-size: var(--fs-caption); }
 .card-name { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
 .card-name .tag { flex: none; }

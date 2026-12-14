@@ -1,15 +1,10 @@
-/* At 390 × 844 the portrait toolbar ends at 100px. Leave another 8px. */
 .toasts {
-  position: fixed; z-index: 51; inset-inline: var(--s4);
-  --clearance: max(env(safe-area-inset-top), var(--app-bar-height, 0px), var(--toolbar-bottom, 0px));
-  top: max(100dvh * 108 / 844, var(--clearance) + var(--s2));
-  display: flex; flex-direction: column; align-items: center; gap: var(--s2); pointer-events: none;
-}
-@supports (top: anchor(bottom)) {
-  .toasts { --toolbar-bottom: anchor(--desktop-toolbar bottom, 0px); }
+  position: fixed; z-index: 51; pointer-events: none; box-sizing: border-box;
+  display: flex; justify-content: center;
+  padding: 0 max(var(--s4), env(safe-area-inset-right)) max(var(--s4), env(safe-area-inset-bottom)) max(var(--s4), env(safe-area-inset-left));
 }
 .toasts:empty { display: none; }
 .toast {
-  max-width: min(32em, 100%); padding: var(--s2) var(--s4); border-radius: var(--r-capsule); background: var(--level-float);
+  max-width: min(32em, 100%); overflow-wrap: anywhere; padding: var(--s2) var(--s4); border-radius: var(--r-capsule); background: var(--level-float);
   color: var(--ink); font-size: var(--fs-small); line-height: var(--lh-tight); box-shadow: var(--shadow-pop); text-align: center;
 }

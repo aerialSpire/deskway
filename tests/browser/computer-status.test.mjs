@@ -61,8 +61,7 @@ for (const place of ['Home', 'detail', 'terminal', 'desktop', 'files', 'ai']) {
         const expected = status.state === 'offline' ? t('status.offlineSince', { ago: agoText(seen) })
           : key ? t(key) : status.reason ? computerState(status) : [status.rtt && t('vitals.ms', { rtt: status.rtt }), status.stale && t('status.latencyStale'),
             status.kept && t('workspace.keepConnected')].filter(Boolean).join(' · ');
-        const unlock = ${phone && place === 'terminal'} && status.state === 'locked';
-        const places = ${compact} ? [] : [document.querySelector(unlock ? '.terminal-portrait-computer .workspace-access h2' : '${selector}')];
+        const places = ${compact} ? [] : [document.querySelector('${selector}')];
         if (!${home}) places.push(document.querySelector('.menu:popover-open .menu-choice .menu-hint'));
         if (!${compact} && '${place}' === 'terminal') {
           if (!${phone}) places.push(document.querySelector('.tab[aria-selected=true]'), document.querySelector('.pane.focused .pane-computer'));
@@ -214,11 +213,22 @@ for (const filter of [true, false]) test('a signal press survives a reading in t
     }
     await settle(page);
     const [x, y] = await centre(page, root + ' .lat .signal');
+    if (!filter) {
+      await page.eval("import('/js/ui/tip.js').then(m => m.installClipTips('.tip-text'))");
+      await hover(page, [x, y]);
+      await page.until("document.querySelector('#clip-tip:popover-open')?.textContent.includes('12')", 'sidebar latency');
+    }
     await heldPress(phone, p => p.eval(filter ? "link.setStatus({ state: 'ready', rtt: 37, bars: 4 })"
       : "link.setStatus({ state: 'ready', kept: true })"))(page, [x, y]);
     assert.ok(await page.eval('signal.isConnected && signal === document.activeElement'), 'signal keeps focus');
     await page.until(visible('.connection-panel .connection-details'), 'panel for Workstation', 3000);
     assert.ok(await page.eval("signal.ariaExpanded === 'true' && !signal.closest('button')"));
+    assert.ok(await page.eval("!document.querySelector('#clip-tip:popover-open')"));
+    const size = await page.eval(`(() => {
+      const close = document.querySelector('.connection-details-head button');
+      return [close.offsetWidth, close.offsetHeight, close.querySelector('svg').getBoundingClientRect().width];
+    })()`);
+    assert.deepEqual(size, phone ? [44, 44, 20] : [32, 32, 18]);
     await capture(page, 'press-' + (filter ? phone ? 'phone' : 'wide' : 'kept'));
     if (filter) {
       const { key } = keyboardOf(page);
@@ -336,7 +346,7 @@ for (const stale of [true, false]) test('the filter shows the ' + (stale ? 'stal
   }
 });
 
-test('a long computer name keeps its room and signal on hover', { timeout: 180000 }, t =>
+test('computer actions borrow space from a long name while the signal stays at the edge', { timeout: 180000 }, t =>
   workspaceModes(t, async ({ page, mode, phone }) => {
     await page.eval(`(async () => {
       const { setDevices, state } = await import('/js/frames/app/state.js');
@@ -358,8 +368,9 @@ test('a long computer name keeps its room and signal on hover', { timeout: 18000
     const before = await measure();
     await hover(page, row);
     await settle(page);
-    assert.deepEqual(await measure(), before, mode);
-    assert.ok(before[0] >= 85, mode + ' ' + before);
+    const after = await measure();
+    assert.deepEqual(after.slice(1), before.slice(1), mode);
+    assert.ok(after[0] >= 85 && (phone ? after[0] === before[0] : after[0] < before[0]), mode + ' ' + [before, after]);
     assert.deepEqual(before.slice(2), [0, true, true]);
     await capture(page, 'long-name-' + mode);
   }, { languages: LANGS }));

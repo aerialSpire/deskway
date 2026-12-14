@@ -68,7 +68,7 @@ test('headings sit closer to their lists than groups and computers do', async t 
         const group = first.querySelector('.computer-members > section');
         const rect = el => el.getBoundingClientRect();
         return [rect(first).top - rect(first.parentElement).top,
-          rect(group.querySelector('.list')).top - rect(group.querySelector('.terminal-portrait-group bdi')).bottom];
+          rect(group.querySelector('.fold-body')).top - rect(group.querySelector('.terminal-portrait-group bdi')).bottom];
       })()`);
       assert.ok(top >= heading, "space above the first computer");
     }
@@ -177,7 +177,10 @@ test('computer columns line up across tools and with row menus', { timeout: 1800
         return button.contains(document.elementFromPoint(x, r.y + r.height / 2)) ? x : -1;
       })()`);
       assert.ok(x > 0, selector + ' menu');
-      compare('actions', [x]);
+      if (selector.startsWith('.side-row')) {
+        const state = await page.eval(`document.querySelector('${selector} .side-state').getBoundingClientRect().left`);
+        assert.ok(x < state, mode + ' computer menu precedes its state');
+      } else compare('actions', [x]);
     };
     for (const [tool, root] of [['terminal', '.terminal-portrait-computer'], ['desktop', '.screen-wall'],
       ['files', '.drives'], ['ai', '.ai-control']]) {
@@ -375,13 +378,15 @@ test('computer groups and tool action rows share their geometry', { timeout: 600
               content ? rect(content).top - rect(heading).bottom : null];
           });
         })()`);
+        const headingGap = phone && tool === 'terminal' ? 0 : 8;
         assert.ok(gaps.length >= 2 && gaps.every(([before, inside]) => Math.abs(before - 12) <= .5 &&
-          (inside === null || Math.abs(inside - 8) <= .5)), mode + tool + group + JSON.stringify(gaps));
+          (inside === null || Math.abs(inside - headingGap) <= .5)), mode + tool + group + JSON.stringify(gaps));
       }
       if (tool === 'files') {
         await page.until(visible('.drive-row .entry-open'), 'ready drive');
         assert.ok(await page.eval(`[...document.querySelectorAll('.drive-away')].every(r =>
-          !r.innerText && r.offsetHeight === document.querySelector('.drive-row:not(.drive-away)').offsetHeight)`), mode);
+          r.querySelector('.drive-placeholder')?.innerText && r.querySelector('.g-track:not(:has(.g-fill))') &&
+          !r.querySelector('button, .entry-open') && r.offsetHeight === document.querySelector('.drive-row:not(.drive-away)').offsetHeight)`), mode);
       }
       await capture(page, 'groups-' + tool + '-' + mode);
     }

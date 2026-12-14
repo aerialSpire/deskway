@@ -71,8 +71,10 @@
 .panel.connection-details { padding: var(--s1) var(--s3) var(--s3); }
 .connection-details-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .connection-details-head h2 { margin: 0; font-size: var(--fs-body); font-weight: 400; }
-@media (pointer: coarse) {
-  .connection-details-head .btn { width: var(--h-control); min-height: var(--h-control); }
+.connection-details-head .btn > svg { width: var(--s5); height: var(--s5); }
+@media (pointer: fine) {
+  .connection-details-head { --btn-h: var(--h-compact); }
+  .connection-details-head .btn > svg { width: 18px; height: 18px; }
 }
 .connection-readings { width: 100%; border-collapse: collapse; font-size: var(--fs-small); }
 .connection-readings :is(th, td) { padding: var(--s2) 0 var(--s2) var(--s2); text-align: right; font-weight: 400; }
@@ -153,10 +155,21 @@
   border-radius: 0 0 var(--r-box) var(--r-box);
 }
 .toolbar {
-  anchor-name: --desktop-toolbar;
   display: flex; align-items: center; gap: var(--s3); width: max-content; max-width: 100%; height: var(--h-control);
   padding-inline: var(--s2); overflow-x: auto; scrollbar-width: none; background: var(--dark-solid); color: var(--dark-ink);
 }
+/* Give the shared status mark the same visual scale and target as its neighbours. */
+.desktop-connection .lat { border-radius: var(--r-control); }
+:where(:root:not([data-touch])) .desktop-connection .lat:hover { background: var(--dark-hover); }
+.desktop-connection .lat:active { background: var(--dark-press); }
+.desktop-connection .kept-mark { display: none; }
+.desktop-connection .lat > .link-mark { display: grid; width: var(--s5); height: var(--s5); column-gap: 0; }
+.desktop-connection .signal { width: 18px; height: 14px; gap: calc(var(--s1) / 2); }
+.desktop-connection .signal i { width: 3px; height: 5px; }
+.desktop-connection .signal i:nth-child(2) { height: 8px; }
+.desktop-connection .signal i:nth-child(3) { height: 11px; }
+.desktop-connection .signal i:nth-child(4) { height: 14px; }
+.desktop-connection .spinner { width: var(--s4); height: var(--s4); }
 [data-theme="light"] .desktop-connection .signal i.on { filter: brightness(1.55); }
 .desktop-connection .signal i:not(.on) { background: var(--dark-quiet); opacity: .45; }
 .desktop-connection, .desktop-connection > .lat { display: inline-flex; align-items: center; justify-content: center; min-width: var(--h-compact); height: var(--h-compact); }
