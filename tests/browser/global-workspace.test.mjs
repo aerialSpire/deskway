@@ -25,8 +25,14 @@ test('resource navigation opens each overview, reuses tabs and restores mixed sp
     await settle(page);
   };
   await page.until(visible('.pane.focused .xterm'), 'terminal');
-  await switchTo('desktop', '.screen-wall');
-  await switchTo('files', '.drives');
+  const preview = "document.querySelector('#tab-preview').matches(':popover-open')";
+  for (const [tool, target] of [['desktop', '.screen-wall'], ['files', '.drives']]) {
+    await switchTo(tool, target);
+    await hover(page, '#tabs .tab:first-child .tab-title');
+    await page.until(preview, 'terminal preview');
+    await hover(page, '#tabs .tab[aria-selected=true] .tab-title');
+    assert.equal(await page.eval(preview), false, tool + ' has no hover preview');
+  }
   await switchTo('terminal', '.xterm');
   await switchTo('files', '.drives');
   await firstTab();
@@ -46,6 +52,9 @@ test('resource navigation opens each overview, reuses tabs and restores mixed sp
   await page.until(visible('.split .screen-wall'), 'screen wall');
   assert.equal(await label(), splitTitle + ' · 桌面');
   const tab = '.tab[aria-selected=true]';
+  await hover(page, tab + ' .tab-title');
+  await page.until(preview, 'mixed tab preview');
+  assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('#tab-preview .terminal-row-label'), el => el.textContent)`), ['Build']);
   await page.eval(`document.querySelector('${tab}').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
   await page.until(visible('#dialog-root input'), 'rename tab');
   await page.eval("const input = document.querySelector('#dialog-root input'); input.value = 'Deskway QA'; input.form.requestSubmit()");
