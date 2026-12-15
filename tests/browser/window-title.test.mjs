@@ -414,6 +414,7 @@ test('a silent peer and blocked replacement from detail', async t => {
   await page.until("windowsApi.windowOpen('first')", 'peer announced');
   await clickSteady(page, "document.querySelector('.preview.clickable')");
   await page.until("attempts && !windowsApi.windowOpen('first')", 'peer timeout and blocked popup', 3000);
+  await page.until("!!document.querySelector('.terminal-tool[data-tool=desktop] .desktop-surface')", 'local desktop after timeout');
   assert.equal(await page.eval('attempts'), 1);
   assert.deepEqual(await page.eval("[...document.querySelectorAll('.toast')].map(el => el.innerText)"), [TEXTS['windows.blocked']]);
   await checkToast(page);
@@ -489,48 +490,22 @@ test('detail keeps the loaded AI activity in the selected language', async t => 
     document.querySelector('.audit-line')?.ariaExpanded]`), [true, 'true', 2, 'true'], 'activity survives the change of preview');
 });
 
-test('the desktop moves to a window of its own, leaves a placeholder, and comes back', { timeout: 60000 }, async (t) => {
+test('a desktop popped out of a card no longer occupies the workspace', async t => {
   const { page, load } = await launch(t);
   await page.metrics(1280, 800);
   await load({ touch: false });
-  // Windows this page opens, and the other windows' side of the channel they speak on.
-  await page.eval(`(() => {
-    localStorage.setItem('deskway.windows', '1');
-    window.openedWindows = [];
-    window.open = (url, name) => {
-      const opened = { url, name, closed: false, focused: 0, focus() { this.focused++; }, close() { this.closed = true; } };
-      openedWindows.push(opened);
-      return opened;
-    };
-    window.otherWindows = new BroadcastChannel('deskway.windows');
-    otherWindows.onmessage = ({ data }) => (window.windowMessages ??= []).push(data);
-  })()`);
   await page.eval("fixture.preparePanel({ view: 'desktop', name: 'Workstation' })");
   await enterDetailTool(page);
-  await page.until('openedWindows.length === 1', 'window opened');
-  const id = await page.eval('new URL(openedWindows[0].url).searchParams.get("computer")');
-  const placeholder = `document.querySelector('.terminal-tool .empty[data-over] h2')?.textContent === ${lit(TEXTS['windows.elsewhere'])}`;
-  await page.until(placeholder, 'the placeholder');
-  await capture(page, 'elsewhere');
-  assert.deepEqual(await page.eval('openedWindows.map(({ url, name }) => [new URL(url).searchParams.get("computer"), name])'), [[id, `deskway-computer:${id}`]]);
-  assert.equal(await page.eval('fixture.launchSession'), null, 'the desk is given up here');
-  // Go to it: the same window comes forward.
-  const action = key => `[...document.querySelectorAll('.empty[data-over] button')]
-    .find(button => button.innerText === ${lit(TEXTS['windows.' + key])})`;
-  await clickSteady(page, action('goTo'));
-  assert.equal(await page.eval('openedWindows.length === 1 && openedWindows[0].focused'), 1);
-  // Move it back: the window closes, and once it says so the desktop is here again.
-  await clickSteady(page, action('moveBack'));
-  assert.equal(await page.eval('openedWindows[0].closed'), true);
-  await page.eval(`otherWindows.postMessage({ t: 'closed', id: ${lit('computer:' + id)} })`);
-  await page.until('fixture.launchSession?.connected && fixture.launchSession.live', 'the desktop back here');
-  // A window another tab opened says it is there: the placeholder stands in at once.
-  await page.eval(`otherWindows.postMessage({ t: 'open', id: ${lit('computer:' + id)} })`);
-  await page.until(placeholder, 'the placeholder for a window opened elsewhere');
-  assert.equal(await page.eval('!!(' + action('goTo') + ')'), false);
-  await page.eval(`otherWindows.postMessage({ t: 'closed', id: ${lit('computer:' + id)} })`);
-  await page.until("!!document.querySelector('.screen-wall')?.offsetWidth", 'closing elsewhere returns to screens');
-  assert.equal(await page.eval('fixture.launchSession'), null, 'only Move it back starts a local desktop');
+  await page.until('fixture.launchSession?.connected && fixture.launchSession.live', 'local desktop');
+  await page.eval(() => {
+    window.open = (url, name, features) => window.opened = { url, name, features, closed: false };
+    window.desktopPane = document.querySelector('.desktop-surface').closest('.pane');
+  });
+  await clickSteady(page, "desktopPane.querySelector('button[aria-label=\"Open in a separate window\"]')");
+  await page.until('!!window.opened && !desktopPane.isConnected', 'desktop detached');
+  assert.equal(await page.eval("opened.name"), 'deskway-computer:' + await page.eval("new URL(opened.url).searchParams.get('computer')"));
+  assert.match(await page.eval('opened.features'), /^popup,left=-?\d+,top=-?\d+,width=\d+,height=\d+$/);
+  assert.equal(await page.eval('fixture.launchSession'), null);
   assert.deepEqual(page.errors, []);
 });
 
@@ -558,6 +533,8 @@ test('Home picture opens details and its alert opens the waiting terminal', { ti
       }
     }
     await page.until("!!document.querySelector('.thumb-alert')", 'waiting alert');
+    assert.equal(await page.eval("Array.from(document.querySelectorAll('.attention-count')).find(b => b.offsetWidth)?.textContent"), '1',
+      'returning to Home preserves the global attention count');
     await page.eval("document.querySelector('.thumb-alert').scrollIntoView({ block: 'center' })");
     await press('.thumb-alert');
     await page.until('controllerShell.attached.includes(2)', 'waiting terminal attached');

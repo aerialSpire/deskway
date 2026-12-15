@@ -263,6 +263,7 @@ pub(crate) struct Scanner<const STRICT: bool> {
 
 pub(crate) enum Signal<T> {
     Bell,
+    Reset,
     Osc(T),
 }
 
@@ -288,7 +289,10 @@ impl<const STRICT: bool> Scanner<STRICT> {
             b'\\' if was_after_escape => "\x1b\\",
             _ => "",
         };
-        if matches!(self.parser.escape, Esc | OscAfterEsc) && byte == b'c' { self.palette = Palette::default(); }
+        if matches!(self.parser.escape, Esc | OscAfterEsc) && byte == b'c' {
+            self.palette = Palette::default();
+            signal(Signal::Reset, &self.palette, "");
+        }
         self.parser.advance(byte);
         if !terminator.is_empty() {
             if terminator == "\u{009c}" { self.osc.pop(); }
@@ -303,7 +307,7 @@ impl<const STRICT: bool> Scanner<STRICT> {
         } else if started {
             self.osc.clear();
             self.invalid = false;
-        } else if was_after_escape && (STRICT || self.osc.starts_with(b"7799;") || Palette::command_bytes(&self.osc)) {
+        } else if was_after_escape && (STRICT || self.osc.starts_with(b"7799;") || self.osc.starts_with(b"7501;") || Palette::command_bytes(&self.osc)) {
             self.invalid = true;
         } else if in_osc && self.parser.escape == Osc {
             let capacity = OSC_LIMIT + usize::from(STRICT || byte == 0xc2);
@@ -451,10 +455,13 @@ impl OutputScanner {
             let end = held + pos + 1;
             self.scanner.step(byte, |signal, palette, terminator| {
                 match signal {
+                    Signal::Reset => output.signals.push_back((output.bytes.len() + end - copied, Signal::Reset)),
                     Signal::Bell => output.signals.push_back((output.bytes.len() + end - copied, Signal::Bell)),
                     Signal::Osc(osc) => {
                         let (code, body) = osc.split_once(';').unwrap_or((osc, ""));
-                        if let Some(index) = Palette::special_index(code) {
+                        if osc == "7501;?" {
+                            replies.push_str("\x1b]7501;?\x1b\\");
+                        } else if let Some(index) = Palette::special_index(code) {
                             let width = osc.len() + terminator.len() + 2;
                             if end - copied < width { return; }
                             let start = end - width;
@@ -480,7 +487,9 @@ impl OutputScanner {
                             }
                             if !only_queries { output.bytes.extend_from_slice(terminator.as_bytes()); }
                             copied = end;
-                        } else if matches!(code, "0" | "2" | "7" | "9" | "777" | "7799") {
+                        } else if matches!(code, "0" | "2" | "7" | "9" | "777" | "7799")
+                            || (code == "7501" && osc.len() + 2 + terminator.len() <= OSC_LIMIT)
+                            || (code == "133" && body.split(';').next() == Some("A")) {
                             output.signals.push_back((output.bytes.len() + end - copied, Signal::Osc(osc.to_owned())));
                         }
                     }

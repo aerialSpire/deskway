@@ -13,17 +13,17 @@ export function firstLayout(rows) {
   return row ? reduceLayout(emptyLayout(), { type: 'open', id: row.id }) : emptyLayout();
 }
 
-// A locked computer is a target only when it is named: its pane asks for the password first.
-export function terminalTargets({ computer, group, scope, computers }) {
+// Terminals can connect on demand and prompt in the pane. Group edits need a ready channel.
+export function terminalTargets({ computer, group, scope, computers, creatingGroup }) {
   const named = group == null ? computer : terminalIdentity(group)?.computer;
   const target = group == null ? computer ?? scope : named;
-  return computers.filter(({ id, status }) => (status.state === 'ready' || (status.state === 'locked' && id === named)) &&
+  return computers.filter(({ id, status }) => (creatingGroup ? status.state === 'ready' : !['offline', 'blocked'].includes(status.state)) &&
     ((group == null && target == null) || target === id));
 }
 
 // Selection directs actions. Only the explicit computer filter limits the sidebar.
 export function sidebarScope(computers, rows, groups) {
-  return computers.map(({ id }) => ({
-    id, rows: rows.filter(row => row.computer === id), groups: groups.filter(group => group.computer === id),
+  return computers.map((host) => ({
+    host, rows: rows.filter(row => row.computer === host.id), groups: groups.filter(group => group.computer === host.id),
   }));
 }

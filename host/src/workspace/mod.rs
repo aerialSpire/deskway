@@ -230,7 +230,7 @@ pub(crate) fn local_browser(ptys: crate::platform::shells::BrowserPtys, state: A
         (now.user == Some(id) && now.refusal_with_unlock(false, unlocked).is_none()).then(|| ptys.clone())
     });
     let access = state.clone();
-    Browser { state, ptys, bind: Arc::new(move |id, unlocked| {
+    Browser { state, ptys, #[cfg(windows)] recover: None, bind: Arc::new(move |id, unlocked| {
         let now = access();
         if now.user != Some(id) || now.refusal_with_unlock(false, unlocked).is_some() { return None; }
         let manager = Arc::new(std::sync::Mutex::new(FileManager::default()));
@@ -267,6 +267,8 @@ pub type BrowserState = dyn Fn() -> crate::platform::WorkspaceState + Send + Syn
 pub struct Browser {
     pub state: Arc<BrowserState>,
     pub(crate) ptys: crate::platform::shells::BindPtys,
+    #[cfg(windows)]
+    pub(crate) recover: Option<crate::session::terminal::runtime::Recover>,
     pub bind: Arc<dyn Fn(u64, bool) -> Option<BrowserUser> + Send + Sync>,
 }
 

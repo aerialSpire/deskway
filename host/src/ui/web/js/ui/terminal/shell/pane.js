@@ -166,7 +166,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
         return mount(pane);
       });
     }
-    pane.terminal = source.open({ id: target ? null : id, group: target?.group, computer: target?.computer,
+    pane.terminal = source.open({ id: target ? null : id, group: target?.group,
       shown: () => pane.el.isConnected, size: prepare });
     pane.touch = env.paneCreated?.(pane, {
       fit: () => fit(pane), retry: () => pane.terminal.retry(), choose: () => env.chooseTerminal(pane),
@@ -368,13 +368,11 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
       pane.numberLabel = h('span', { class: 'pane-number' });
       pane.groupLabel = h('span', { class: 'pane-group', hidden: true });
       pane.titleLabel = h('bdi', { class: 'pane-title' });
-      pane.computerTag = env.computerTag?.(pane);
       pane.shellTag = h('span', { class: 'tag terminal-shell-tag pane-shell' });
       pane.headingSize = new ResizeObserver(() => renderPaneTitle(pane));
       pane.headingSize.observe(pane.titleLabel);
       pane.actions = createPaneActions(pane);
       pane.label.append(pane.icon.el, h('span', { class: 'pane-identity' }, pane.titleLabel, pane.numberLabel), pane.groupLabel);
-      if (pane.computerTag) pane.label.append(pane.computerTag);
       pane.label.append(pane.shellTag, pane.actions.el);
     }
     const { buttons, close, zoom: zoomButton, menus } = pane.actions;
@@ -383,7 +381,6 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     zoomButton.firstElementChild.toggleAttribute('hidden', zoomed);
     zoomButton.lastElementChild.toggleAttribute('hidden', !zoomed);
     close.hidden = !env.releaseOnClose && !!busy(row);
-    env.labelComputer?.(pane.computerTag, row);
     for (const button of buttons) {
       const action = button.dataset.paneAction;
       const label = action === 'zoom_pane' ? zoomAction(pane) : action;

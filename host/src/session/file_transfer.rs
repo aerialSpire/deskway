@@ -1031,7 +1031,7 @@ mod tests {
             };
             let mut file = crate::workspace::staged_upload(&dest, 0, &|| true).unwrap();
             let (updates, _) = Waker::default().channel();
-            let registry = Terminals::guarded(Arc::new(|_, _| unreachable!()), None, access, WorkspaceState::READY, false, updates);
+            let registry = Terminals::guarded(Arc::new(|_, _| unreachable!()), #[cfg(windows)] None, None, access, WorkspaceState::READY, false, updates);
             let mut replace = false;
             let mut staged = false;
             let wait = Duration::from_secs(5);

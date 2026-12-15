@@ -161,8 +161,14 @@ class Peer extends FakePeer {
         if (label === 'control' && message.t === Control.END_TERMINAL) {
           host.attachments.delete(message.id);
           host.rows = host.rows.filter(({ id }) => id !== message.id);
-          channel.message({ t: Control.END_TERMINAL_RESULT, id: message.id, ok: true });
-          publish(host);
+          const reply = () => channel.message({ t: Control.END_TERMINAL_RESULT, id: message.id, ok: true });
+          if (window.controllerShell.listBeforeEndReply) {
+            publish(host);
+            setTimeout(reply, 0);
+          } else {
+            reply();
+            publish(host);
+          }
         }
         if (label === 'control' && message.t === Control.WORKSPACE_UNLOCK) {
           channel.message({ t: Control.WORKSPACE_UNLOCK_RESULT, result: 'ok' });
@@ -192,15 +198,17 @@ class Peer extends FakePeer {
           }
           if (t === 'job_next' && message.job === 10) channel.message({ t: 'job_update', r, job: message.job, state: 'done',
             counts: { items: 1, bytes: files[2].entry.size, checked: files.length, failed: 0, skipped: 0 }, hits: [{ dir: directory, row: replacement ? { ...files[2], stamp: 'replacement' } : files[2] }] });
-          if (t === 'open_default') channel.message({ t: 'ok', r });
+          if (['open_default', 'open_folder', 'reveal_entry'].includes(t)) channel.message({ t: 'ok', r });
           if (t === 'resolve_dir') channel.message({ t: 'directory', r, dir: message.dir ?? directory,
             absolute: host.device.os === 'windows' ? 'C:\\projects\\deskway' : '/projects/deskway' });
           if (t === 'places') channel.message({ t: 'places', r, items: [{ kind: 'home', path: [btoa('projects')] },
             { kind: 'downloads', path: [btoa('projects'), btoa('Downloads')] }, ...drives[host.device.os] ?? []] });
           if (t === 'resolve-terminal-path') {
-            const file = message.text.endsWith('/sample image.png');
+            const installer = message.text.startsWith('C:/') && message.text.endsWith('.exe');
+            const file = installer || message.text.endsWith('/sample image.png');
             channel.message({ t: 'resolved-terminal-path', r, path: message.text, kind: file ? 'file' : 'folder',
-              size: file ? 13 : 0, dir: directory, row: file ? { ...entry('sample image.png', 'file', 13), preview: 'image' } : undefined });
+              size: file ? 13 : 0, dir: directory, row: installer ? { entry: entry(message.text.split('/').at(-1), 'file', 13).entry, stamp: 'installer' }
+                : file ? { ...entry('sample image.png', 'file', 13), preview: 'image' } : undefined });
           }
           // The folder asked for is the one listed (with the same entries); none asked for is the start folder.
           if (t === 'list') {
@@ -260,7 +268,7 @@ const deps = {
           return;
         }
         control.open();
-        control.message({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: [...host.device.caps, CAPS.SHELLS] });
+        control.message({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: [...host.device.caps, CAPS.SHELLS, CAPS.INPUT, CAPS.FILE_BROWSER] });
         control.message({ t: Control.WORKSPACE_ACCESS });
         publish(host);
       });
@@ -425,10 +433,14 @@ window.controllerShell = {
     old?.message({ t: 'detached', reason: 'taken' });
   },
   lock(id, account = 'Builder') {
+    this.workspaceAccess(id, 'locked', account ?? undefined);
+  },
+  workspaceAccess(id, reason, account) {
     const host = hosts.find(({ device }) => device.id === id);
     dropAttachments(host);
     host.published = undefined;
-    host.control.message({ t: Control.WORKSPACE_ACCESS, reason: 'locked', account: account ?? undefined });
+    host.control.message({ t: Control.WORKSPACE_ACCESS, reason, account });
+    if (!reason) publish(host);
   },
   // The link reports a chosen path and its round trip, as a browser's statistics do: `route` is direct or relay.
   health(id, options) {

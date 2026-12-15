@@ -58,7 +58,7 @@ being verified, so it can try them as soon as that answer is applied.
 ### The workspace
 
 **My computers** shows each computer as a card. Press its picture or name to open the computer page.
-Press the alert on a picture to open the waiting terminal. The three icons beside the Deskway mark open
+Press the alert on a picture to open the highest-priority terminal needing attention. The three icons beside the Deskway mark open
 **Terminal**, **Desktop** and **Files**. In portrait one button opens the menu.
 In landscape, switch back to the last open terminal, the screen wall or the drive list.
 Drag a resource to the edge of a pane to split the tab. Double-click a tab to name it.
@@ -77,9 +77,9 @@ icons with the button at its foot; the three tools share its width and folded st
 - **Desktop** shows the screens of all computers, or one computer's picture with its displays as tabs.
   The toolbar scrolls sideways. Press the signal beside picture quality for live connection details. Open **Mouse**
   to lock the pointer. In full screen, use the tab at the top to bring the toolbar back. Deskway asks before
-  showing the computer you're using. In landscape you can open each desktop in its own window. The workspace
-  offers **Move it back** and, when it can focus the window, **Go to it**. If the browser blocks the window,
-  the desktop stays in the workspace.
+  showing the computer you're using. In landscape, use **Open in a separate window** on a pane to move it out of the layout.
+  You can also set desktops to open directly in separate windows. Selecting a computer then leaves the workspace
+  unchanged. If the browser blocks the new window, the desktop opens in the workspace.
 - **Files** lists the drives of all computers with their kind, file system and free space, or one computer's
   folders. A network drive that does not answer at once is left out. Inside a folder, press a column
   heading to sort, drag its edge to resize, and choose columns from ⋯. Drop files or folders on a place in the
@@ -120,7 +120,7 @@ the account menu to switch while keeping your open terminals.
 In landscape, the sidebar scopes and finds terminals; with the sidebar folded, the picker beside
 the four icons does the same. The open tabs stay visible when you switch computers. In portrait,
 browse computers and their groups on the home page, search by title, folder or computer, or filter
-by computer or state. The dot on **Terminal** marks programs waiting for attention.
+by computer or state. Open the **Needs attention** count to jump to waiting terminals, unread failures and unread completions across computers. Both layouts also offer this filter.
 Press **Command+P** on macOS or **Ctrl+Shift+P** on Windows and Linux to open the search.
 Press **Command+J** or **Alt+Shift+J**, respectively, to go to the next waiting terminal across computers.
 Settings lists the shortcuts for scrolling to the top or bottom and selecting terminal text.
@@ -166,7 +166,7 @@ or previous match even with focus in the terminal.
 
 By default, each terminal starts in the group for its starting folder and follows the local shell's working folder as it changes. Terminals you move to a custom group stay in that group. Custom groups appear first, followed by folder groups in name order. Use **New group…** to create a custom group. Its menu can rename it, change its colour and set a **Starting folder…**. The manual order is stored on the computer and shared by the browser's terminals and Deskway Shell.
 
-In the browser's terminals and in Deskway Shell, drag a terminal onto a group or between its rows to place it. Folder groups accept only terminals currently in that folder. **Move folder to group** routes terminals in that folder to a custom group. **Remove from custom group** puts a terminal in its current folder group until it changes folders. Group headers show working and total counts. Terminal rows mark **Working** with a ring, and can show **Done**, **Waiting** for attention or **Unseen output**. See [Terminal status rules](terminal-status-rules.md) for custom rules.
+In the terminal tool and in Deskway Shell, drag a terminal onto a group or between its rows to place it. Folder groups accept only terminals currently in that folder. **Move folder to group** routes terminals in that folder to a custom group. **Remove from custom group** puts a terminal in its current folder group until it changes folders. Group headers show working and total counts. Terminal rows mark **Working** with a ring, and can show **Done**, **Waiting** for attention or **Unseen output**. A failed turn shows **Failed**. Viewing a result clears its unread mark. Ordinary notifications do not count as requests for input. See [Terminal status rules](terminal-status-rules.md) for custom rules.
 
 #### Files and clipboard from a terminal
 

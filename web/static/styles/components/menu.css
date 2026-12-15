@@ -52,6 +52,29 @@
 :where(:root:not([data-touch])) .menu-item.danger:enabled:hover { background: var(--danger-soft); }
 /* A checked choice in a menu (the language): its words, then the mark in the accent. */
 .menu-item[aria-checked="true"] { font-weight: 400; }
+.menu .menu-segments, .menu .menu-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s1);
+}
+.menu .menu-segments {
+  padding: var(--s1); border-radius: var(--r-control); background: color-mix(in srgb, var(--shell-black) 9%, transparent);
+}
+.menu .menu-segments .menu-item {
+  display: flex; justify-content: center; gap: var(--s2); padding-inline: var(--s1); color: var(--quiet);
+}
+.menu .menu-segments .menu-item[aria-checked="true"] {
+  background: var(--surface); color: var(--ink); box-shadow: var(--shadow-knob); font-weight: 600;
+}
+.menu .menu-segments [aria-checked="true"] .menu-item-icon { color: var(--accent); }
+.menu .menu-segments .menu-item > svg { display: none; }
+.menu .menu-grid .menu-label { align-self: center; padding-block: 0; }
+.menu .menu-grid .menu-item { display: flex; gap: var(--s1); padding-inline: var(--s2); }
+.menu .menu-grid .menu-item:first-of-type {
+  justify-content: flex-end; font-size: var(--fs-caption); color: var(--accent);
+}
+.menu .menu-grid .menu-item:first-of-type .menu-item-icon { display: none; }
+.menu .menu-grid .menu-item:not(:first-of-type) > svg { flex: none; margin-inline-start: auto; }
+.menu .menu-grid .menu-item:not(:first-of-type)[aria-checked="true"] { background: var(--accent-soft); }
+.menu .menu-grid .menu-item-icon { flex: none; }
 .menu { overflow: auto; overscroll-behavior: contain; --scroll-corner: var(--r-box); }
 .dialog { --scroll-corner: var(--r-card); }
 .connection-details { --scroll-corner: var(--r-box); }
@@ -78,7 +101,7 @@
    the body size. As wide as its words, from a width that does not look pinched (the menu caps it, above). */
 .terminal-tool[data-layout="portrait"] .menu { min-width: 168px; }
 .terminal-tool[data-layout="portrait"] .menu-scroll.compact { font-size: inherit; }
-.terminal-tool[data-layout="portrait"] :is(.menu-item, .menu-scroll.compact .menu-item) { min-height: var(--h-row); padding: var(--s2) var(--s3); overflow-wrap: anywhere; }
+.terminal-tool[data-layout="portrait"] :is(.menu-item, .menu-scroll.compact .menu-item) { min-height: var(--h-row); padding-block: var(--s2); overflow-wrap: anywhere; }
 @media (orientation: portrait) {
   .page .menu { min-width: 168px; }
   .page .menu-scroll.compact { font-size: inherit; }

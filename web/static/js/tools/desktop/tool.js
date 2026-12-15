@@ -11,7 +11,6 @@ import { noDesktop, thumbFor, thumbPlaceholder } from '../../pages/common.js';
 import { orderedDisplays, rememberDisplay } from './displays.js';
 import { toolName } from '../../frames/workspace/tools.js';
 import { desktopPlace } from './place.js';
-import { canOpenWindows, openWindow } from '../../frames/app/windows.js';
 import { setView, singleView } from '../../frames/workspace/view-frame.js';
 
 const walls = new Set();
@@ -89,14 +88,9 @@ export function desktopTool({ source, filter, area, go, problem: linkProblem, dr
 
   return {
     relabel() { live()?.toolbar.drawDisplays(); },
-    show(computer, at, move) {
+    show(computer) {
       visible = true;
-      if (computer !== shown) {
-        shown = computer;
-        // Chosen by a press with "each computer in its own window": the desktop opens there.
-        const d = computer && !move?.windowChecked && navigator.userActivation?.isActive && canOpenWindows() ? device(computer) : undefined;
-        if (d) openWindow(d, 'desktop', undefined, () => place.blocked(computer));
-      }
+      shown = computer;
       watch(!computer);
       wall.hidden = !!shown;
       single.el.hidden = !shown;

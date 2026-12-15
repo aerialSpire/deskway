@@ -61,6 +61,8 @@ pub mod caps {
     pub const SHELLS: &str = "shells";
     /// Both sides support gzip terminal replay on the live control link.
     pub const REPLAY_GZIP: &str = "replay-gzip";
+    /// The host can open directories and select entries in its system file browser.
+    pub const FILE_BROWSER: &str = "file-browser";
     /// The host offers the browser workspace: terminals and files.
     pub const WORKSPACE: &str = "workspace";
     /// The host reports load when asked.
@@ -68,7 +70,7 @@ pub mod caps {
     /// The host starts its bandwidth estimate afresh when asked.
     pub const REPROBE: &str = "reprobe";
     #[cfg(any(test, feature = "contract"))]
-    pub const ALL: &[&str] = &[INPUT, DESK, AUDIO, WORKSPACE, SHELLS, REPLAY_GZIP, VITALS, REPROBE];
+    pub const ALL: &[&str] = &[INPUT, DESK, AUDIO, WORKSPACE, SHELLS, REPLAY_GZIP, FILE_BROWSER, VITALS, REPROBE];
 
 }
 

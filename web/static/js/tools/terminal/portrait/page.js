@@ -25,7 +25,7 @@ export function portraitPages({ root, source, computerFilter, files, getWorkspac
   const groupOf = (row) => source.groups.find(({ id }) => id === row?.group);
   const computerOf = (row) => source.computers.find(({ id }) => id === row?.computer);
   const hasMenu = () => root.querySelector('.menu:not([hidden])');
-  const home = portraitHome({ source, computerFilter, folded, save, select, start, rowActions, rename, changed: () => barChanged() });
+  const home = portraitHome({ source, getWorkspace, computerFilter, folded, save, select, start, rowActions, rename, changed: () => barChanged() });
   const overview = portraitOverview({ source, back, select, pictures: (id) => getWorkspace().picture(id) });
   const identity = h('button', { class: 'btn text terminal-portrait-identity', type: 'button', 'data-keyboard-focus': true,
     'aria-label': t('terminal.portrait.overview'), 'data-i18n-attr': 'aria-label=terminal.portrait.overview', onclick: () => {

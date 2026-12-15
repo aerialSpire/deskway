@@ -144,6 +144,7 @@ impl Link {
 pub struct Remote {
     worker: Mutex<Option<Arc<Link>>>,
     workspace_updates: Option<Wake<Control>>,
+    terminals: Option<crate::session::terminal::local::LocalSlot>,
     generation: AtomicU64,
     /// The administrator's worker: absent, it is no administrator, not nobody signed in.
     admin: bool,
@@ -152,6 +153,10 @@ pub struct Remote {
 impl Remote {
     pub fn new(admin: bool) -> Remote {
         Remote { admin, ..Default::default() }
+    }
+
+    pub fn terminals(slot: crate::session::terminal::local::LocalSlot) -> Remote {
+        Remote { terminals: Some(slot), ..Default::default() }
     }
 
     pub fn user(updates: Wake<Control>) -> Remote {
@@ -229,6 +234,9 @@ impl Remote {
         for (_, tx) in pending {
             let _ = tx.send(RequestEvent::Answer(Err(WorkError::new(Code::Failed, "the person's session ended before it answered", "Check computer_info, then proc_list."))));
         }
+        if let Some(local) = self.terminals.as_ref().and_then(|slot| slot.get()) {
+            local.runtime_disconnected();
+        }
         served
     }
 
@@ -270,7 +278,8 @@ impl Workspace for Remote {
 }
 
 /// The worker's side: answers every request, each on a thread of its own, until the pipe closes.
-pub fn serve(pipe: Arc<Pipe>, ws: Arc<dyn Workspace>, activity: Option<Arc<WorkspaceActivity>>) -> Result<()> {
+pub fn serve(pipe: Arc<Pipe>, ws: Arc<dyn Workspace>, activity: Option<Arc<WorkspaceActivity>>,
+    runtime: Option<Arc<crate::session::terminal::runtime::Runtime>>) -> Result<()> {
     let notices = pipe.clone();
     let previous = Mutex::new(None);
     let announce = Arc::new(move |state| {
@@ -284,8 +293,11 @@ pub fn serve(pipe: Arc<Pipe>, ws: Arc<dyn Workspace>, activity: Option<Arc<Works
         let announce = announce.clone();
         WorkspaceWatch::for_worker(activity.clone(), move |state| announce(state)).ok()
     });
+    anyhow::ensure!(runtime.is_none() || watch.is_some(), "terminal workspace unavailable");
     let browser = activity.as_ref().filter(|_| watch.is_some()).map(|activity| {
-        Arc::new(browser::Worker::new(crate::platform::workspace::browser(None, None), activity.clone(), announce))
+        let mut worker = browser::Worker::new(crate::platform::workspace::browser(None, None), activity.clone(), announce);
+        worker.runtime = runtime;
+        Arc::new(worker)
     });
     serve_requests(pipe, ws, browser, activity)
 }
@@ -300,6 +312,13 @@ fn serve_requests(
             Ok(request) => request,
             Err(error) => break Err(error),
         };
+        if browser.as_ref().is_some_and(|b| b.runtime.is_some()) {
+            let permitted = match &op {
+                RequestOp::Browser(op) | RequestOp::Unlocked { operation: op, .. } => op.terminal(),
+                _ => false,
+            };
+            if !permitted { break Err(anyhow::anyhow!("invalid terminal runtime operation")); }
+        }
         if matches!(op, RequestOp::Work(Op::ClearAccount)) {
             closed = true;
             let answer = ws.clear_account();
@@ -413,7 +432,7 @@ mod tests {
         };
         let client = Arc::new(Pipe::connect(&name).unwrap());
         accepting.join().unwrap().unwrap();
-        std::thread::spawn(move || serve(client, Arc::new(Echo), None));
+        std::thread::spawn(move || serve(client, Arc::new(Echo), None, None));
 
         let remote = Arc::new(Remote::new(false));
         assert!(!remote.available());

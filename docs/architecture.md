@@ -137,7 +137,7 @@ recent folds per list, including groups absent from the current snapshot.
 
 | Platform | Processes |
 |---|---|
-| Windows | `DeskwayNet` (network service, low privilege): signaling, sessions, WebRTC, AI clients' tool calls. `Deskway` agent (SYSTEM, in the console session): the `Platform` implementation. User worker (`deskway-host worker`, as the person signed in at the console, started by the `Deskway` service): the ordinary workspace (browser Terminal and Files, AI programs, files, clipboard text, apps and windows). Admin worker (`worker --admin`, the same with the person's elevated token, only while administrator rights are allowed). Panel/tray started by the `Deskway` service as the user signed in at the console. |
+| Windows | `DeskwayNet` (network service, low privilege): signaling, sessions, WebRTC, AI clients' tool calls. `Deskway` agent (SYSTEM, in the console session): the `Platform` implementation. User worker (`deskway-host worker`, as the person signed in at the console, started by the `Deskway` service): the ordinary workspace (browser Files, AI programs, files, clipboard text, apps and windows). The separate `DeskwayTerminals` service launches a `terminal-worker` as the same console user for browser and panel terminals. Admin worker (`worker --admin`, the same with the person's elevated token, only while administrator rights are allowed). Panel/tray started by the `Deskway` service as the user signed in at the console. |
 | macOS | One process: everything, `Platform` and the workspace implemented in-process. |
 | Linux | One host process, run as an ordinary user under systemd or in the foreground. It handles signaling, browser workspace sessions and AI sessions with its in-process workspace for commands, files and tunnels. |
 | AI client's machine | `deskway` (cli/): `login`, `mcp` for MCP over stdio, `gateway` for MCP over HTTP, and a proxy that holds the profile's sign-in and a link to each computer in use. Clients share the profile's proxy by default. A supervised gateway can own its proxy in-process. |
@@ -146,6 +146,27 @@ Each platform has exactly one process model. The network service uses `platform:
 `Platform` calls to the agent process over IPC and receive platform events. The platform declaration
 defines each replay slot and its owner separately from the dispatch guard. The proxy keeps the latest
 call per slot and drops replay owned by desks that have ended before the next agent connects.
+
+### Windows terminal lifetime
+
+The terminal worker owns each ConPTY, its process job and up to 1 MiB of replay in memory.
+It continues reading output while the network service is offline. The network service binds
+through a dedicated authenticated pipe and checks the user SID, console session and sign-in
+against the ordinary workspace. On reconnect it recovers IDs, labels and groups, rebuilds
+presentation from replay and samples live programs again. A replay cannot issue input or
+repeat file offers. Controllers must regain access and attach again.
+
+The first upgrade from the original two services waits for all terminals to close.
+The installer checks again after elevation. Leave the terminal list empty until it finishes.
+Later upgrades replace the agent and network services while the terminal service continues
+running. Four protected executable slots accommodate a supervisor, a live worker, an already
+staged update and its replacement. The worker retires only when idle. The supervisor itself
+changes on its next service start. A failed replacement of a trusted installation can restore
+the previous program files and slot. This recovery is in memory during installation.
+
+Explicit terminal termination, stopping the terminal service, switching accounts or console
+users, signing out, uninstalling and rebooting can end the processes. The lifetime guarantee
+does not extend to separate AI tool programs or to a crash of the terminal worker itself.
 
 On installed Windows hosts, the signaling host combines the remote access switch with the
 console user and the matching panel's UI pipe connection. Panel joins and departures use the
@@ -265,8 +286,8 @@ signal.rs          server connection and host status. signal/registry.rs owns th
                    browser pages.
 vitals.rs          startup hardware and a short-lived worker for requested CPU, RAM and disk samples
 wake.rs            channel senders that wake the receiving thread's poller
-service/           Windows services, agent, IPC; the machine-wide folder; worker.rs, the user
-                   and admin workers (their keys, their pipes, reconnecting)
+service/           Windows services, agent, IPC; the machine-wide folder; worker.rs, the user,
+                   admin and terminal workers (their keys, their pipes, reconnecting)
 ui/                tray, panel, indicator and terminal window (mod.rs, indicator.rs, terminal.rs), the panel's backend:
                    the network service over its pipe (service.rs, Windows) or the host in
                    this process (inprocess.rs, macOS); installer window (setup.rs); the
@@ -316,8 +337,7 @@ until it has up to 2,000 readable entries, with its own `more` field. The browse
 checks access before describing each page entry and before each transfer filesystem step.
 A transfer holds one worker slot so a second slot can service file manager requests. Its channel
 and receiver credit limit the amount of transfer data competing with terminal and file manager
-traffic. On Windows, file handles and ConPTY live in the
-ordinary user worker. File contents and PTY output notices carry up to one frame.
+traffic. On Windows, the ordinary user worker owns file handles and the terminal worker owns ConPTY. File contents and PTY output notices carry up to one frame.
 Publishing an upload waits up to five seconds under the registry guard for its reply. An
 unanswered publish fails the transfer as unconfirmed and releases the guard. The Windows foreground host
 uses the same filesystem and ConPTY code in-process. On macOS and Linux the workspace uses
@@ -1075,6 +1095,8 @@ The workspace's tools share one authenticated connection per computer. Files kee
 previews and drafts in `file-preview.js` and `file-editor.js`, and transfer presentation in
 `transfer-list.js`. Terminal paths, Files and completed transfers use `FilesView.openFile`.
 Native opening requires a stamped reference and the host's `open_default` capability for that file.
+On the same computer, a host advertising `file-browser` opens terminal directories in the system file manager
+and selects entries without a default opener. Explicit previews and in-app folder navigation remain available.
 Terminal entry points mount the Files layer only when a preview or folder is needed.
 The terminals keep their preferences, layout restoration and portrait page stack
 in `js/tools/terminal/`. It supplies the ready computers to `ui/choice-dialog.js`

@@ -1,4 +1,5 @@
-import { terminalProgress, terminalRowDetails } from '../../web/static/js/ui/terminal/terminal-groups.js';
+import * as host from '../../host/src/ui/web/js/ui/terminal/terminal-groups.js';
+import { terminalProgress, terminalRowDetails, terminalStatus, terminalStatusLabel } from '../../web/static/js/ui/terminal/terminal-groups.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fitDirectory, paneTitle } from '../../web/static/js/ui/terminal/shell/title.js';
@@ -38,6 +39,26 @@ test('a terminal says who holds it, and since when it was left, in this browser\
   }
 });
 
+test('notifications are independent of waiting, results and their read state', () => {
+  const t = (key) => key.replace('terminal.groupStatus.', '');
+  for (const [status, state, label] of [
+    [undefined, 'notice', 'notice'],
+    [{ state: 'working' }, 'working', 'working'],
+    [{ state: 'waiting', reason: 'permission' }, 'waiting', 'permission'],
+    [{ state: 'waiting', reason: 'question' }, 'waiting', 'question'],
+    [{ state: 'waiting', reason: 'auth' }, 'waiting', 'auth'],
+    [{ state: 'done', unread: true }, 'done', 'done \u00b7 unread'],
+    [{ state: 'done', reason: 'error', unread: true }, 'error', 'error \u00b7 unread'],
+    [{ state: 'done' }, 'done', 'done'],
+  ]) {
+    const row = { status, notice: { text: 'Build complete' } };
+    assert.equal(host.terminalStatus(row), state);
+    assert.equal(host.terminalStatusLabel(row, t), label);
+    assert.equal(terminalStatus(row), state);
+    assert.equal(terminalStatusLabel(row, t), label);
+  }
+});
+
 test('terminal status gives attention, working and done priority over unseen output', () => {
   const t = (key) => key;
   const status = (state) => ({ status: { state, plugin: 'Builder' }, last_output: 100 });
@@ -48,13 +69,14 @@ test('terminal status gives attention, working and done priority over unseen out
     [status('done'), 99, 'ok', false],
     [status('working'), 99, 'working', false],
     [status('waiting'), 99, 'warn', true],
-    [{ ...status('working'), bell: true }, 99, 'warn', true],
-    [{ ...status('done'), notice: { text: 'Approval needed' } }, 99, 'warn', true],
-    [{ bell: true }, 0, 'warn', true],
-    [{ notice: { text: 'Approval needed' } }, 0, 'warn', true],
+    [{ ...status('working'), bell: true }, 99, 'working', true],
+    [{ ...status('done'), notice: { text: 'Approval needed' } }, 99, 'ok', true],
+    [{ bell: true }, 0, 'accent', true],
+    [{ notice: { text: 'Approval needed' } }, 0, 'accent', true],
   ];
   for (const [row, lastShown, tone, alert] of cases) {
     const actual = terminalProgress(row, t, lastShown);
+    assert.deepEqual(host.terminalProgress(row, t, lastShown), actual);
     assert.deepEqual({ tone: actual.tone, alert: actual.alert }, { tone, alert }, JSON.stringify(row));
   }
   const device = { terminals: [{ id: 1, number: 1, attached: true, last_output: 100, shell: 'Git Bash', title: '/repo' }] };

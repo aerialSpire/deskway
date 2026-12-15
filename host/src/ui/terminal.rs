@@ -77,7 +77,6 @@ fn asset(path: &str) -> Option<Asset> {
         "/js/ui/progress.js" => ("text/javascript", include_bytes!("web/js/ui/progress.js")),
         "/js/session/terminal-channel.js" => ("text/javascript", include_bytes!("web/js/session/terminal-channel.js")),
         "/js/ui/terminal/terminal-interaction.js" => ("text/javascript", include_bytes!("web/js/ui/terminal/terminal-interaction.js")),
-        "/js/ui/terminal/terminal-path.js" => ("text/javascript", include_bytes!("web/js/ui/terminal/terminal-path.js")),
         "/fonts/MapleMonoNL-Regular.ttf.woff2" => ("font/woff2", include_bytes!("web/fonts/MapleMonoNL-Regular.ttf.woff2")),
         "/fonts/MapleMonoNL-Bold.ttf.woff2" => ("font/woff2", include_bytes!("web/fonts/MapleMonoNL-Bold.ttf.woff2")),
         "/fonts/MapleMonoNL-Italic.ttf.woff2" => ("font/woff2", include_bytes!("web/fonts/MapleMonoNL-Italic.ttf.woff2")),
@@ -134,7 +133,7 @@ mod tests {
                 }
             }
         }
-        assert!(seen.contains("/js/ui/terminal/shell/workspace.js") && seen.contains("/js/ui/terminal/terminal-path.js"));
+        assert!(seen.contains("/js/ui/terminal/shell/workspace.js") && seen.contains("/js/ui/terminal/terminal-interaction.js"));
         assert_eq!(page_asset("", Some(asset), "/shell.css").headers()["Content-Type"], "text/css; charset=utf-8");
         for icon in ["claude-code", "codex", "terminal"] {
             let path = format!("/js/ui/terminal/shell/terminal-icons/{icon}.svg");

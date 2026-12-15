@@ -29,6 +29,7 @@ enum Msg {
     Ipc(String),
     /// Progress: which step is running now (index into the step list).
     Step(usize),
+    Waiting,
     Finished(std::result::Result<bool, String>),
 }
 
@@ -149,7 +150,12 @@ pub fn run(mode: Mode) -> Result<()> {
                     *flow = ControlFlow::Exit;
                 }
             }
+            Event::UserEvent(Msg::Waiting) => {
+                st.page = "waiting";
+                render(&st);
+            }
             Event::UserEvent(Msg::Step(i)) => {
+                st.page = "working";
                 st.now = i;
                 render(&st);
             }
@@ -208,6 +214,10 @@ pub fn run(mode: Mode) -> Result<()> {
                         render(&st);
                         let p = proxy.clone();
                         std::thread::spawn(move || {
+                            if let Err(error) = crate::service::install::wait_for_terminals(|| p.send_event(Msg::Waiting).is_ok()) {
+                                let _ = p.send_event(Msg::Finished(Err(error.to_string())));
+                                return;
+                            }
                             // The language picked in this window becomes the host's.
                             let lang = crate::i18n::current().code();
                             let r = elevated(&format!("install --set-lang {lang}"), &p, 0, 1);

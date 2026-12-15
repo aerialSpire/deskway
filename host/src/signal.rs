@@ -96,6 +96,7 @@ pub struct Status {
     /// The account this computer belongs to, as the server last said.
     pub account: Option<crate::config::Account>,
     pub auto_lock: bool,
+    pub locked_access: bool,
     #[cfg(desktop_host)]
     pub privacy_mode: bool,
     #[cfg(desktop_host)]
@@ -136,6 +137,7 @@ impl Status {
     /// Before the first connection attempt.
     pub fn offline(cfg: &Config) -> Status {
         Status { name: cfg.name.clone(), server: cfg.server.clone(), account: cfg.account.clone(), auto_lock: cfg.auto_lock,
+            locked_access: cfg.locked_access,
             #[cfg(desktop_host)]
             privacy_mode: cfg.privacy_mode,
             sound: cfg.sound, lang: cfg.lang.clone(), prevent_sleep: cfg.prevent_sleep, remote_access: cfg.remote_access, ..Status::default() }
@@ -178,6 +180,7 @@ pub enum Control {
     DisconnectWorkspace(String),
     DisconnectAi(String),
     SetAutoLock(bool),
+    SetLockedAccess(bool),
     SetSound(bool),
     /// The shared clipboard on or off (already saved).
     SetClipShare(bool),
@@ -505,7 +508,7 @@ impl Host {
 
     fn workspace_access(&self) -> Option<Reason> {
         self.browser.as_ref()?;
-        self.workspace_state.refusal(self.view_only)
+        self.workspace_state.refusal_with_unlock(self.view_only, self.cfg.locked_access)
     }
 
     fn update_workspace(&mut self, next: WorkspaceState) -> bool {
@@ -515,7 +518,7 @@ impl Host {
             return false;
         }
         if let Some(terminal) = &self.terminal {
-            terminal.workspace_changed(next);
+            terminal.workspace_changed(next, self.cfg.locked_access);
         }
         let changed_user = previous.user.is_some() && previous.user != next.user;
         if let Some(user) = next.user {
@@ -592,6 +595,7 @@ impl Host {
             name: cfg.name,
             server: cfg.server,
             account: cfg.account,
+            locked_access: self.cfg.locked_access,
             auto_lock: cfg.auto_lock,
             #[cfg(desktop_host)]
             privacy_mode: cfg.privacy_mode,
@@ -1373,6 +1377,14 @@ impl Host {
                     if self.release_desk(&id, None, true) { self.status_changed(); }
                 }
             }
+            Control::SetLockedAccess(on) => {
+                self.cfg.locked_access = on;
+                if let Some(terminal) = &self.terminal {
+                    terminal.workspace_changed(self.workspace_state, on);
+                    self.wake_workspaces();
+                }
+                self.status_pending = true;
+            }
             Control::SetAutoLock(on) => {
                 self.auto_lock = on;
                 if let Some(desk) = &self.desktop {
@@ -1862,7 +1874,9 @@ impl Host {
         #[cfg(target_os = "macos")]
         let workspace_verifier = crate::platform::ConsoleVerifier;
         let terminal = browser.as_ref().map(|b| {
-            Terminals::guarded(b.ptys.clone(), Some(settings.clone()), b.state.clone(), workspace_state, view_only, updates_tx.clone())
+            let registry = Terminals::guarded(b.ptys.clone(), #[cfg(windows)] b.recover.clone(), Some(settings.clone()), b.state.clone(), workspace_state, view_only, updates_tx.clone());
+            if cfg.locked_access { registry.workspace_changed(workspace_state, true); }
+            registry
         });
         #[cfg(desktop_host)]
         local_terminals.publish(terminal.as_ref().map(Terminals::local_handle));
@@ -2298,6 +2312,8 @@ mod tests {
             let desktop = features.desktop.map(|features| DesktopParams { features, platform, events, can_host: Box::new(move || can_host) });
             let workspace = features.work.then(|| Arc::new(crate::workspace::Local::default()) as Arc<dyn crate::workspace::Workspace>);
             let mut p = Params { cfg, view_only: features.view_only, desktop, browser: features.browser.then(|| crate::workspace::Browser {
+                #[cfg(windows)]
+                recover: None,
                 state: Arc::new(|| WorkspaceState::READY),
                 ptys: Arc::new(|_, _| Some(crate::platform::shells::BrowserPtys::testing(|_, _| panic!("admission alone must not start a shell")))),
                 bind: Arc::new(|_, _| Some(crate::workspace::BrowserUser {
@@ -2779,6 +2795,10 @@ mod tests {
             let output = t.sent();
             let status = output.iter().rfind(|m| m["type"] == "status").unwrap();
             assert_eq!(status["workspace_access"].as_str(), wanted.map(|why| why.as_str()));
+            t.host.on_control(Control::SetLockedAccess(true));
+            assert_eq!(t.host.workspace_access(), wanted.filter(|reason| *reason != Reason::Locked));
+            t.host.on_control(Control::SetLockedAccess(false));
+            assert_eq!(t.host.workspace_access(), wanted);
             let phone = t.controller_key();
             let offer = t.offer_from(&phone, PHONE, "workspace", BROWSER_SDP);
             let reported = statuses(&offer);

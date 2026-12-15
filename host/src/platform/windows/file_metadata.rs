@@ -93,9 +93,32 @@ pub fn open_default(path: &Path, expected: Identity) -> io::Result<()> {
     if !is_regular(&file.metadata()?) || identity(&file)? != expected {
         return Err(io::ErrorKind::InvalidInput.into());
     }
-    let path = path.to_str().ok_or(io::ErrorKind::InvalidInput)?;
-    let path = path.strip_prefix(r"\\?\").filter(|path| path.as_bytes().get(1) == Some(&b':')).unwrap_or(path);
-    super::apps::open(path, &[]).map(|_| ()).map_err(|_| io::ErrorKind::Other.into())
+    shell_open(path)
+}
+
+fn shell_open(path: &Path) -> io::Result<()> {
+    let path = plain_path(path.to_str().ok_or(io::ErrorKind::InvalidInput)?);
+    super::apps::open(&path, &[]).map(|_| ()).map_err(|_| io::ErrorKind::Other.into())
+}
+
+pub fn open_folder(path: &Path) -> io::Result<()> {
+    let _folder = pin_directory(path)?;
+    shell_open(path)
+}
+
+pub fn reveal_entry(path: &Path) -> io::Result<()> {
+    use windows::Win32::UI::Shell::{ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems};
+
+    let _apartment = apartment()?;
+    let name = HSTRING::from(plain_path(path.to_str().ok_or(io::ErrorKind::InvalidInput)?).as_ref());
+    // A single absolute PIDL with zero children selects the item in its parent.
+    unsafe {
+        let item = ILCreateFromPathW(&name);
+        if item.is_null() { return Err(io::ErrorKind::NotFound.into()); }
+        let result = SHOpenFolderAndSelectItems(item, None, 0);
+        ILFree(Some(item));
+        result.map_err(error)
+    }
 }
 
 pub fn trash_available(path: &Path) -> bool {
@@ -118,8 +141,19 @@ pub fn trash_available(path: &Path) -> bool {
     unsafe { SHQueryRecycleBinW(&root, &mut info) }.is_ok()
 }
 
+struct Apartment;
+
+impl Drop for Apartment {
+    fn drop(&mut self) { unsafe { windows::Win32::System::Com::CoUninitialize() }; }
+}
+
+fn apartment() -> io::Result<Apartment> {
+    use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
+    unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok().map_err(error)?;
+    Ok(Apartment)
+}
+
 pub fn trash(path: &Path, expected: Identity, allowed: &dyn Fn() -> bool) -> io::Result<()> {
-    use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
     use windows::Win32::UI::Shell::{
         BHID_Transfer, FOLDERID_RecycleBinFolder, IShellItem, ITransferSource,
         SHCreateItemFromParsingName, SHGetKnownFolderItem, KF_FLAG_DEFAULT, TSF_NORMAL,
@@ -133,12 +167,7 @@ pub fn trash(path: &Path, expected: Identity, allowed: &dyn Fn() -> bool) -> io:
         return Err(io::ErrorKind::InvalidInput.into());
     }
 
-    struct Apartment;
-    impl Drop for Apartment {
-        fn drop(&mut self) { unsafe { CoUninitialize() }; }
-    }
-    unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok().map_err(error)?;
-    let _apartment = Apartment;
+    let _apartment = apartment()?;
     let path = path.to_str().ok_or(io::ErrorKind::InvalidInput)?;
     let path = path.strip_prefix(r"\\?\").unwrap_or(path);
     let name = HSTRING::from(path);

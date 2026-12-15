@@ -660,8 +660,9 @@ test('terminal lists publish progress without creating any terminal channel', as
   const [first, second] = devices.map(({ id }) => source.link(id).connection);
   const [one, two] = await Promise.all([env.open(first), env.open(second)]);
   env.list(one, ['waiting', 'working', 'done'].map((state, i) => row(i + 1, { status: { plugin: 'codex', state } })));
-  env.list(two, [row(1, { bell: true }), row(2, { last_output: 22 })]);
-  assert.deepEqual(source.rows.map((row) => terminalProgress(row, (key) => key).tone), ['warn', 'working', 'ok', 'warn', 'accent']);
+  env.list(two, [row(1, { bell: true }), row(2, { last_output: 22 }),
+    row(3, { status: { plugin: 'codex', state: 'done', reason: 'error', unread: true } })]);
+  assert.deepEqual(source.rows.map((row) => terminalProgress(row, (key) => key).tone), ['warn', 'working', 'ok', 'accent', 'accent', 'danger']);
   for (const connection of [first, second]) assert.equal(connection.pc.channels.terminal, undefined);
   source.stop();
 });
@@ -759,6 +760,13 @@ test('listed and unlisted terminal views share replay, opening phases, retry, an
     stream.drawnFrame(stream.attachment);
     assert.equal(stream.openingPhase, undefined);
     assert.ok(phases.includes('preparing'));
+
+    const input = connection.channels.input;
+    input.readyState = 'closing';
+    assert.equal(stream.seen(), false);
+    input.readyState = 'open';
+    assert.equal(stream.seen(), true);
+    assert.deepEqual(input.sent.at(-1), { t: Control.TERMINAL_SEEN, id: 5 });
 
     stream.loadEarlier({ length: 89, viewportY: 4 });
     assert.deepEqual(third.sent.at(-1), { t: 'close' });

@@ -100,6 +100,7 @@ const HOMES = new Map(Object.entries({
   input: 'input', callout: 'callout', empty: 'empty', dialog: 'dialog', tag: 'tag',
   spinner: 'spinner', stepper: 'stepper', 'tip-surface': 'tip', 'note-card': 'note-card',
 }).map(([name, file]) => [name, `web/static/styles/components/${file}.css`]).concat([
+  ...['trigger', 'count', 'panel', 'feedback', 'filters'].map(name => ['transfer-' + name, 'web/static/styles/components/transfers.css']),
   ['terminal-search', 'web/static/styles/tools/terminal/search.css'],
   ['card', 'web/static/styles/pages/list.css'],
   ...['panel', 'toolbar'].map((name) => [name, 'web/static/styles/tools/desktop.css']),

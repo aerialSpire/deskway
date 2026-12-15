@@ -1,38 +1,26 @@
-// One computer's desktop in one place: its picture, or what stands in for it (offline, no desktop, asked first, open in
-// another window, taken, ended). The desktop tool has one place and the layer may have another; a computer's desktop is
+// One computer's desktop in one place: its picture, or what stands in for it (offline, no desktop, asked first,
+// taken, ended). The desktop tool has one place and the layer may have another; a computer's desktop is
 // live in one of them at a time.
 //
 // Public surface: desktopPlace({ source, slot, changed, linkProblem, layered, end }) → { show(computer), hide(),
-// refresh(), drop(), destroy(), get computer, get remote, problem(), blocked(computer) }.
+// refresh(), drop(), destroy(), get computer, get remote, problem() }.
 import { t } from '../../core/i18n.js';
 import { state } from '../../frames/app/state.js';
 import { noDesktop } from '../../pages/common.js';
 import { offerMessage } from '../../models/offer-message.js';
 import { toolNotice } from '../../frames/workspace/notice.js';
 import { RemoteDesktop } from './remote.js';
-import { canFocusWindow, canOpenWindows, closeComputerWindow, onWindows, openComputerWindow, windowOpen } from '../../frames/app/windows.js';
 
 const device = (id) => state.devices.find((d) => d.id === id);
-// The computer's desktop is in a window of its own: this place stands in for it.
-const elsewhere = (id) => canOpenWindows() && windowOpen(id);
 
 // `dropFiles(computer, dropped)`: files dropped on its picture. `end()`: the bar's Disconnect, what its owner goes back to.
 export function desktopPlace({ source, slot, changed, linkProblem, layered = false, end, dropFiles }) {
-  let computer, remote, said, asked, blocked, visible = false;
-  // Both windows represent one desktop. Closing its owner ends it unless this
-  // place explicitly requested a handoff. Other windows must not take it over.
-  let windowState;
+  let computer, remote, said, asked, visible = false;
   const notice = toolNotice(slot);
-  const unwatch = onWindows(() => { if (visible) refresh(); changed?.(); });
 
   function drop() {
     remote?.destroy();
     remote = undefined;
-  }
-
-  function closeOwner(intent) {
-    windowState = intent;
-    closeComputerWindow(computer);
   }
 
   // Why there is no picture, in its place. The link says the rest: connecting and the like stand in the bar.
@@ -41,10 +29,6 @@ export function desktopPlace({ source, slot, changed, linkProblem, layered = fal
     const trouble = linkProblem(computer);
     if (trouble || !d) return trouble;
     if (noDesktop(d)) return { title: t('thumb.noDesktop') };
-    if (elsewhere(computer)) return { title: t('windows.elsewhere'), actions: [
-      ...(canFocusWindow(computer) ? [{ label: t('windows.goTo'), primary: true, run: () => openComputerWindow(d) }] : []),
-      { label: t('windows.moveBack'), run: () => closeOwner('returning') },
-      { label: t('tb.disconnect'), run: () => closeOwner('disconnecting') }] };
     // Its own picture in itself: asked once.
     if (d.here && !remote && asked !== computer) return { title: t('here.confirmTitle'), text: t('here.confirmText'), actions: [{ label: t('here.confirmGo'), primary: true, run: () => { asked = computer; refresh(); } }] };
     if (!said) return null;
@@ -63,15 +47,8 @@ export function desktopPlace({ source, slot, changed, linkProblem, layered = fal
 
   function refresh() {
     if (!visible || !computer) return;
-    const separate = elsewhere(computer);
-    if (separate) windowState ??= 'elsewhere';
-    else if (windowState) {
-      const resume = windowState === 'returning' || blocked === computer;
-      windowState = undefined;
-      if (!resume) return end();
-    }
     const link = source.link(computer);
-    if (remote && (remote.link !== link || separate)) drop();
+    if (remote && remote.link !== link) drop();
     const trouble = problem();
     if (!trouble && link && !remote) {
       remote = new RemoteDesktop({ link, area: slot, use: (id) => source.use(id), layered,
@@ -80,10 +57,7 @@ export function desktopPlace({ source, slot, changed, linkProblem, layered = fal
         notice: (next) => { said = next ?? undefined; refresh(); changed?.(); } });
       remote.show();
       changed?.();
-      // Each computer in its own window, and the browser would not open it: it stays here, and says why.
-      if (blocked === computer) remote.note(t('windows.blocked'), 5000);
     }
-    blocked = undefined;
     if (remote) remote.el.hidden = !!trouble;
     notice(trouble, computer);
   }
@@ -99,7 +73,6 @@ export function desktopPlace({ source, slot, changed, linkProblem, layered = fal
       if (next !== computer) {
         drop();
         said = undefined;
-        windowState = undefined;
         computer = next;
       }
       refresh();
@@ -109,10 +82,7 @@ export function desktopPlace({ source, slot, changed, linkProblem, layered = fal
       visible = false;
       remote?.hide();
     },
-    // The browser refused the computer's own window: the desktop opens here and says so.
-    blocked(id) { blocked = id; },
     destroy() {
-      unwatch();
       drop();
       notice();
     },

@@ -37,7 +37,7 @@ export function shellWorkspace({ source, env }) {
   const root = env.root ?? document.body;
   const { views } = env;
   const panes = new Map();
-  const closing = new Set(), created = new Set(), dismissed = new Set();
+  const ending = new Set(), closing = new Set(), created = new Set(), dismissed = new Set();
   const confirm = $('confirm');
   let pending, epoch, available, first = true;
   let layout = emptyLayout(), shownOutputDirty = false, provisional = 0;
@@ -104,15 +104,30 @@ export function shellWorkspace({ source, env }) {
   function save() {
     const savedLayout = layout.tabs.flatMap(({ tree }) => leaves(tree)).filter((id) => panes.get(id)?.provisional)
       .reduce((result, id) => reduceLayout(result, { type: 'replace-pane', id, replacement: null }), layout);
-    env.save({ version: 1, prefs: savedPreferences(prefs, env.mac), epoch, layout: savedLayout, lastShown });
+    env.save({ prefs: savedPreferences(prefs, env.mac), epoch, layout: savedLayout, lastShown });
     shownOutputDirty = false;
   }
 
   function checkpoint() { if (shownOutputDirty) save(); }
   function closeWindow() { checkpoint(); env.chrome.close(); }
 
+  function seen(pane, row = status(pane.id)) {
+    if (!pane.drawn || !pane.terminal.running || pane !== focused() || document.hidden || !document.hasFocus()
+        || !pane.screen.getClientRects().length || pane.screen.inert || (env.canFocus && !env.canFocus())) return;
+    if (!pane.touch?.terminalVisible && !pane.screen.contains(document.activeElement)) return;
+    // Consecutive results can reach the list without an intervening working frame.
+    const previous = pane.seenResult;
+    const attachment = pane.terminal.attachment;
+    if (row?.status?.unread && previous && previous.attachment === attachment &&
+        previous.output === row.last_output && previous.reason === row.status.reason) return;
+    if (!pane.terminal.seen()) return;
+    if (row?.status?.unread) pane.seenResult = { attachment, output: row.last_output, reason: row.status.reason };
+  }
+
   function recordPaneOutput(pane, row) {
     if (document.hidden || !pane.terminal.running || (pane.touch && !pane.touch.revealed) || !row) return false;
+    if (row.status?.unread) seen(pane, row);
+    else pane.seenResult = undefined;
     if (!recordShownOutput(lastShown, row)) return false;
     shownOutputDirty = true;
     return true;
@@ -218,6 +233,7 @@ export function shellWorkspace({ source, env }) {
   }
 
   const paneEvents = {
+    seen,
     typing(pane, holder, useHere) {
       if (focused() === pane) ask(...typingQuestion(holder), () => {
         if (!pane.closed && focused() === pane) useHere();
@@ -374,7 +390,7 @@ export function shellWorkspace({ source, env }) {
     for (const { tree } of layout.tabs) for (const id of leaves(tree)) {
       if (!panes.has(id) && (!env.paneTree || visible.has(id))) {
         const pane = views?.create(id, {
-          select: selectPane, close: closePane, drag: drag.startPane, zoom: togglePaneZoom,
+          select: selectPane, close: closePane, popout: env.popout, drag: drag.startPane, zoom: togglePaneZoom,
           changed() { tabs.render(selected()); save(); },
         }) ?? paneView.create(id, undefined, paneEvents);
         panes.set(id, pane);
@@ -407,7 +423,7 @@ export function shellWorkspace({ source, env }) {
     const unlisted = [...new Set([...created, ...retained])].filter((id) => !status(id));
     const live = [...source.rows, ...unlisted.map((id) => ({ id, here: true, attached: true }))]
       .filter(({ id }) => !closing.has(id) && !dismissed.has(id));
-    const base = views?.reconcile(layout, live) ?? layout;
+    const base = views?.reconcile(layout, live, ending) ?? layout;
     const next = reduceLayout(base, { type: 'reconcile', rows: live, adopt: env.adoptTerminals });
     const changed = JSON.stringify(next) !== JSON.stringify(layout);
     layout = next;
@@ -609,11 +625,26 @@ export function shellWorkspace({ source, env }) {
   const size = new ResizeObserver(() => { for (const pane of panes.values()) if (pane.terminal) paneView.fit(pane); });
   size.observe($('panes'));
   window.addEventListener('blur', checkpoint, { signal });
+  window.addEventListener('focus', () => {
+    const pane = focused();
+    if (pane?.terminal && status(pane.id)?.status?.unread) seen(pane);
+  }, { signal });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) checkpoint();
     else if (source.rows && prefs) render();
   }, { signal });
   return {
+    async endTerminal(id) {
+      // The updated terminal list can arrive before the reply.
+      ending.add(id);
+      try {
+        if (!await source.end(id)) return false;
+        if (paneTab(layout, id)) releasePanes([id]);
+        return true;
+      } finally {
+        ending.delete(id);
+      }
+    },
     showTerminal(preferred, shows) {
       const rows = layout.tabs.flatMap(({ tree }) => leaves(tree)).map(status).filter(row => row && shows(row.computer));
       const row = rows.find(row => row.id === preferred) ?? rows[0];
@@ -641,6 +672,8 @@ export function shellWorkspace({ source, env }) {
     park: disconnect,
     picture: (id) => paneView.picture(id, panes.get(id)),
     openPanes: () => layout.tabs.flatMap(({ tree }) => leaves(tree)).map((id) => panes.get(id)).filter(pane => pane?.terminal),
+    get byStatus() { return prefs?.groupSidebarMode === 'status'; },
+    set byStatus(value) { sidebar.setView('groupSidebarMode', value ? 'status' : 'groups'); },
     ask, setSize, render, showSettings: settings.show, settingsShown: settings.shown, settingsLeft: settings.left,
     refresh: sourceChanged,
     destroy() {

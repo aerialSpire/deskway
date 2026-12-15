@@ -190,7 +190,7 @@ export class FileActions {
     let task;
     try {
       const target = await chooseDownload(name);
-      task = view.transfers.operation(name, () => { cancelled = true; void reader?.cancel().catch(() => {}); });
+      task = view.transfers.operation(name, () => { cancelled = true; void reader?.cancel().catch(() => {}); }, '', { direction: 'download' });
       task.update(t('common.loading'));
       sink = await target.open();
       reader = view.content.zip(refs(rows));
@@ -204,16 +204,18 @@ export class FileActions {
       }
       if (cancelled) {
         await sink.abort();
-        task.finish(t('files.transfer.cancelled'));
+        task.finish(t('files.transfer.cancelled'), 'muted');
       } else {
         const actions = await sink.close();
-        actions?.save?.();
-        task.finish(t('files.jobState.done'), 'ok');
+        task.finish(t('files.jobState.done'), 'ok', { ...actions, size: bytes });
       }
     } catch (error) {
       await reader?.cancel().catch(() => {});
       await sink?.abort().catch(() => {});
-      if (error.name === 'AbortError') return;
+      if (error.name === 'AbortError' || cancelled) {
+        task?.finish(t('files.transfer.cancelled'), 'muted');
+        return;
+      }
       if (task) task.finish(enumError(error), 'bad');
       else view.showNotice(enumError(error));
     } finally { reader?.releaseLock(); }

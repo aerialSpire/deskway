@@ -27,8 +27,8 @@ struct Custom {
 }
 
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) enum Assignment {
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Assignment {
     #[default]
     Inherit,
     Except(String),

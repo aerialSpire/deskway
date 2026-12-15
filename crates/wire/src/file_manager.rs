@@ -373,6 +373,8 @@ wire_enum! {
         "entry" entry: FileRef,
         "name" name: String,
         },
+        "open_folder" => OpenFolder { "r" r: u32, "dir" dir: FileDir },
+        "reveal_entry" => RevealEntry { "r" r: u32, "entry" entry: FileRef },
         "open_default" => OpenDefault {
         "r" r: u32,
         "entry" entry: FileRef,
@@ -516,6 +518,8 @@ impl Request {
             | Self::Mkdir { r, .. }
             | Self::EnsureDir { r, .. }
             | Self::Rename { r, .. }
+            | Self::OpenFolder { r, .. }
+            | Self::RevealEntry { r, .. }
             | Self::OpenDefault { r, .. }
             | Self::Inspect { r, .. }
             | Self::ArchiveInfo { r, .. }

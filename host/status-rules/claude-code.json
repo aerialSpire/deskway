@@ -2,10 +2,12 @@
   "version": 1,
   "id": "claude-code",
   "name": "Claude Code",
-  "detect": { "process": ["claude"] },
+  "detect": { "process": ["claude"], "version_dir": "claude/versions" },
   "states": [
-    { "when": { "title": { "prefix_any": ["\u25d0 ", "\u25d1 "] } }, "state": "working" },
-    { "when": { "title": { "prefix_none": ["\u25d0 ", "\u25d1 "] } }, "after": "working", "state": "done" },
-    { "when": { "notice": { "equals_any": ["Claude needs your permission", "Claude is waiting for your input"] } }, "state": "waiting" }
+    { "when": { "notice": { "equals_any": ["Claude needs your permission"] } }, "state": "waiting", "reason": "permission" },
+    { "when": { "notice": { "equals_any": ["Claude is waiting for your input"] } }, "state": "waiting", "reason": "question" },
+    { "when": { "title": { "prefix_any": ["\u25d0 ", "\u25d1 ", "\u25d2 ", "\u25d3 "] } }, "state": "working" },
+    { "when": { "title": { "prefix_any": ["\u2733 ", "* "] } }, "after": "working", "state": "done" },
+    { "when": { "title": { "prefix_none": ["\u25d0 ", "\u25d1 ", "\u25d2 ", "\u25d3 "] } }, "after": "working", "state": "idle" }
   ]
 }

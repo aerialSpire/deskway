@@ -203,29 +203,31 @@ test('the controller starts with the most recently used free terminal and does n
   assert.deepEqual(reduceLayout(chosen, { type: 'reconcile', rows: rows.slice(2), adopt: false }), emptyLayout());
 });
 
-test('new terminals can target ready computers in scope or the computer named by an action', () => {
-  const computers = ['a', 'b', 'off', 'locked', 'loading'].map((id, i) => ({
-    id, status: { state: ['ready', 'ready', 'offline', 'locked', 'connecting'][i] },
+test('new terminals can connect or unlock in scope, while new groups need a ready channel', () => {
+  const computers = ['a', 'b', 'off', 'locked', 'loading', 'idle', 'blocked'].map((id, i) => ({
+    id, status: { state: ['ready', 'ready', 'offline', 'locked', 'connecting', 'idle', 'blocked'][i] },
   }));
   const pane = { computer: 'a' };
   const group = { computer: 'b', id: groupId('b', 'group') };
   for (const [request, expected] of [
-    [{ scope: null }, ['a', 'b']],
+    [{ scope: null }, ['a', 'b', 'locked', 'loading', 'idle']],
+    [{ scope: null, creatingGroup: true }, ['a', 'b']],
     [{ scope: 'b', pane, direction: 'right' }, ['b']],
-    [{ scope: null, pane, direction: 'down' }, ['a', 'b']],
+    [{ scope: null, pane, direction: 'down' }, ['a', 'b', 'locked', 'loading', 'idle']],
     [{ scope: 'a', group: group.id }, ['b']],
     [{ scope: 'a', computer: 'b' }, ['b']],
     [{ scope: 'a', group: 'invalid' }, []],
     [{ scope: 'off' }, []],
     [{ scope: null, computer: 'locked' }, ['locked']],
-    [{ scope: 'locked' }, []],
-    [{ scope: null, computers: computers.slice(1) }, ['b']],
-    [{ scope: null, computers: computers.slice(2) }, []],
+    [{ scope: 'locked' }, ['locked']],
+    [{ scope: 'locked', creatingGroup: true }, []],
+    [{ scope: null, computers: computers.slice(1) }, ['b', 'locked', 'loading', 'idle']],
+    [{ scope: null, computers: computers.slice(2), creatingGroup: true }, []],
   ]) {
     assert.deepEqual(terminalTargets({ computers, ...request }).map(({ id }) => id), expected);
   }
-  assert.deepEqual(sidebarScope(computers, [pane], [group]), computers.map(({ id }) => ({
-    id, rows: id === 'a' ? [pane] : [], groups: id === 'b' ? [group] : [],
+  assert.deepEqual(sidebarScope(computers, [pane], [group]), computers.map((host) => ({
+    host, rows: host.id === 'a' ? [pane] : [], groups: host.id === 'b' ? [group] : [],
   })));
 });
 

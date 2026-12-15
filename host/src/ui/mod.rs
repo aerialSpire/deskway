@@ -200,6 +200,7 @@ pub enum PageMessage {
     StopAi,
     OpenFolder,
     Lock { on: bool },
+    LockedAccess { on: bool },
     PrivacyMode { on: bool },
     Sound { on: bool },
     Autostart { on: bool },
@@ -228,6 +229,7 @@ impl PageMessage {
             PageMessage::DisconnectAi { id } => PanelRequest::DisconnectAi(id.clone()),
             PageMessage::DisableRemote => PanelRequest::DisableRemoteAccess,
             PageMessage::StopAi => PanelRequest::StopAi,
+            PageMessage::LockedAccess { on } => PanelRequest::LockedAccess(*on),
             PageMessage::Lock { on } => PanelRequest::AutoLock(*on),
             PageMessage::PrivacyMode { on } => PanelRequest::PrivacyMode(*on),
             PageMessage::Sound { on } => PanelRequest::Sound(*on),
@@ -288,7 +290,7 @@ fn panel_state(status: Option<&Status>, extras: Value) -> Value {
     let none = Status::default();
     let s = status.unwrap_or(&none);
     let mut state = json!({
-        "name": crate::shown_name(&s.name), "auto_lock": s.auto_lock, "sound": s.sound,
+        "name": crate::shown_name(&s.name), "auto_lock": s.auto_lock, "locked_access": s.locked_access, "sound": s.sound,
         "privacy_mode": s.privacy_mode, "privacy_supported": privacy::supported(),
         "remote_access": status.map(|s| s.remote_access),
         "online": s.online, "controller": s.controller,
@@ -1325,6 +1327,7 @@ mod tests {
         assert_eq!(m(r#"{"cmd":"stop-ai"}"#).request(), Some(PanelRequest::StopAi));
         assert_eq!(m(r#"{"cmd":"disable-remote"}"#).request(), Some(PanelRequest::DisableRemoteAccess));
         assert_eq!(m(r#"{"cmd":"allow-remote"}"#).request(), None);
+        assert_eq!(m(r#"{"cmd":"locked-access","on":true}"#).request(), Some(PanelRequest::LockedAccess(true)));
         assert_eq!(m(r#"{"cmd":"lock","on":true}"#).request(), Some(PanelRequest::AutoLock(true)));
         assert_eq!(m(r#"{"cmd":"privacy-mode","on":true}"#).request(), Some(PanelRequest::PrivacyMode(true)));
         assert_eq!(m(r#"{"cmd":"drag-region","rect":null,"title_center":30}"#), PageMessage::DragRegion {

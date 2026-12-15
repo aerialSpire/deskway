@@ -72,9 +72,10 @@ export function terminalTabs({ signal, root, displayTitle, tabDescription, numbe
     const tab = layout().tabs.find((entry) => entry.id === id);
     if (!tab) return;
     const ids = onlyHidden ? hidden(tab) : leaves(tab.tree);
-    if (!ids.length) return;
+    const rows = ids.map((id) => describe(id)).filter(row => onlyHidden || !row.view);
+    if (!rows.length) return;
     return { title: onlyHidden ? t('terminal.zoom_hidden') : tabLabel(ids, tab.focus).textContent, selected: focusedId(),
-      rows: cards.describe(ids.map((id) => describe(id))) };
+      rows: cards.describe(rows) };
   }, { root, signal });
   const drag = tabDrag(tabStrip, { canStart: canDrag, select, dismissPreview: tabPreview.dismiss, hitRegions,
     reveal: overflow, finish: dropTab, signal });

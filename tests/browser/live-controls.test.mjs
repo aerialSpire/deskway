@@ -116,7 +116,8 @@ for (const phone of [false, true]) {
       return studios.length;
     })()`);
     assert.equal(names, 2);
-    for (let i = 0; i < 12 && !await page.eval('signal === document.activeElement'); i++) await key('Tab');
+    const stops = await page.eval("document.querySelectorAll('.menu:popover-open :is(button, [tabindex])').length");
+    for (let i = 0; i < stops && !await page.eval('signal === document.activeElement'); i++) await key('Tab');
     assert.ok(await page.eval('signal === document.activeElement'));
     const bounds = async () => {
       await settle(page);

@@ -1,20 +1,21 @@
-import { groupSections, terminalStatus } from '../../../ui/terminal/terminal-groups.js';
+import { groupSections, terminalStatus, terminalStatusSections } from '../../../ui/terminal/terminal-groups.js';
+import { needsAttention } from '../../ai/attention.js';
+import { sidebarScope } from '../layout.js';
 
-export function portraitSections({ computers, rows, groups, status, query }) {
+export function portraitSections({ computers, rows, groups, status, query, byStatus }) {
   const search = query.trim().toLocaleLowerCase();
-  return computers.flatMap((host) => {
-    const own = rows.filter((row) => row.computer === host.id);
-    const matches = (value) => value?.toLocaleLowerCase().includes(search);
+  const matches = (value) => value?.toLocaleLowerCase().includes(search);
+  const hosts = sidebarScope(computers, rows, groups).flatMap(({ host, rows: own, groups }) => {
     const hostMatches = !search || matches(host.name);
-    const filtered = own.filter((row) => {
-      const state = terminalStatus(row);
-      return (!status || state === status) &&
-        (hostMatches || [row.custom_name, row.title, row.shell, row.cwd].some(matches));
-    });
-    if (!filtered.length && (status || !hostMatches)) return [];
-    const sections = groupSections(groups.filter(({ computer }) => computer === host.id), filtered);
-    return [{ host, sections: sections.filter(({ rows }) => rows.length || (!status && !search)),
-      empty: !own.length }];
+    const filtered = own.filter((row) => (status === 'attention' ? needsAttention(row) : !status || terminalStatus(row) === status) &&
+      (hostMatches || [row.custom_name, row.title, row.shell, row.cwd].some(matches)));
+    if (!filtered.length && (byStatus || status || !hostMatches)) return [];
+    return [{ host, groups, filtered, empty: !own.length }];
+  });
+  if (byStatus) return terminalStatusSections(hosts.flatMap(({ filtered }) => filtered));
+  return hosts.map(({ host, groups, filtered, empty }) => {
+    const sections = groupSections(groups, filtered);
+    return { host, sections: sections.filter(({ rows }) => rows.length || (!status && !search)), empty };
   });
 }
 

@@ -82,6 +82,15 @@ function localTerminalLinks(screen, term, env) {
   screen.addEventListener('mouseup', (event) => {
     if (event.button === 0 && press?.down) forwardPress();
   }, bubble);
+  // A click can beat xterm's asynchronous hover lookup. xterm clears press when
+  // it already handled mouseup. Never take a drag or a program's mouse report.
+  grid.addEventListener('click', event => {
+    if (!press || event.button !== 0 || event.detail !== 1 || term.hasSelection()
+        || term.modes.mouseTrackingMode !== 'none') return;
+    press = null;
+    const link = provider.linkAt(event);
+    if (link) env.openLink(link, event);
+  }, bubble);
   const moved = (event) => {
     if (press?.id === event.pointerId && (event.clientX !== press.x || event.clientY !== press.y)) forwardPress();
   };
@@ -174,9 +183,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     const el = h('section', { class: 'pane' }, label, h('div', { class: 'pane-body' }, screen, preview, holder.el));
     const pane = { id, target, provisional: !!target, el, label, screen, picture: preview, holderCard: holder,
       insertLayers: (...layers) => screen.after(...layers) };
-    screen.addEventListener('focusin', () => {
-      pane.terminal.seen();
-    });
+    screen.addEventListener('focusin', () => events.seen(pane));
     label.onpointerdown = (event) => actions.drag(event, pane);
     label.ondblclick = (event) => {
       if (onPaneHeading(event)) actions.toggleTitleMode();
@@ -220,6 +227,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
         pane.drawn = true;
         preview.hidden = true;
         if (pane.touch) events.changed(pane, 'attached');
+        else events.seen(pane);
       };
       if (pane.touch) pane.touch.revealOutput(terminal, anchor, ready);
       else {
@@ -394,6 +402,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     const down = button('down', 'splitDown', () => actions.open({ direction: 'down', pane }));
     const split = button('split_pane', 'splitRight');
     const more = button('pane_more', 'more');
+    const popout = env.popout ? [button('popout', 'popout', () => env.popout(pane))] : [];
     const zoom = button('zoom_pane', 'zoomPane', () => actions.zoom(pane));
     zoom.append(svg(ICONS.restorePane));
     const close = button('close_pane', 'closeThin', () => actions.close(pane));
@@ -406,8 +415,8 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     if (env.paneMounted) holdToOpen(pane.label, extra, {
       touchOnly: true, keyboard: true, allows: (event) => !event.target.closest('button, input, .menu'),
     });
-    return { el: h('div', { class: 'terminal-actions' }, right, down, directions.el, extra.el, zoom, close),
-      buttons: [right, down, split, more, zoom, close], close, zoom, menus: [directions, extra] };
+    return { el: h('div', { class: 'terminal-actions' }, right, down, directions.el, extra.el, ...popout, zoom, close),
+      buttons: [right, down, split, more, ...popout, zoom, close], close, zoom, menus: [directions, extra] };
   }
 
   function renderPaneHeading(pane, row) {
@@ -433,6 +442,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     env.labelComputer?.(pane.computerTag, row);
     for (const button of buttons) {
       const action = button.dataset.paneAction;
+      if (action === 'popout') button.disabled = !!pane.provisional;
       const label = action === 'zoom_pane' ? zoomAction(pane) : action;
       setAttr(button, 'aria-label', actions.name(label));
       setAttr(button, 'title', actions.title(label, action));

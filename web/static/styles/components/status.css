@@ -1,6 +1,7 @@
 /* ---- Status ---- */
 .dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
 .dot.ok { background: var(--ok); }
+.dot.danger { background: var(--danger); }
 .dot.warn { background: var(--warn); }
 .dot.accent { background: var(--accent); }
 .terminal-progress { display: inline-grid; place-items: center; flex: none; width: var(--s2); height: var(--s2); vertical-align: middle; }
