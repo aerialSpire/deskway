@@ -840,6 +840,14 @@ mod tests {
     use crate::wake::Waker;
     use std::fs;
 
+    fn worker_pipe(label: &str) -> (Arc<Pipe>, Arc<Pipe>) {
+        let name = format!(r"\\.\pipe\deskway-test-{label}-{}", std::process::id());
+        let server = Arc::new(Pipe::create(&name, &format!("D:P(A;;GA;;;{})", ipc::own_sid().unwrap())).unwrap());
+        let opened = std::thread::spawn(move || Pipe::connect(&name).unwrap());
+        server.accept().unwrap();
+        (server, Arc::new(opened.join().unwrap()))
+    }
+
     #[test]
     fn ten_terminals_survive_three_network_replacements() {
         use crate::platform::pty::test_events;
@@ -847,31 +855,41 @@ mod tests {
 
         let runtime = Arc::new(Runtime::new());
         for round in 0..=3 {
-            let name = format!(r"\\.\pipe\deskway-test-runtime-{}-{round}", std::process::id());
-            let server = Arc::new(Pipe::create(&name, &format!("D:P(A;;GA;;;{})", ipc::own_sid().unwrap())).unwrap());
-            let opened = std::thread::spawn(move || Pipe::connect(&name).unwrap());
-            server.accept().unwrap();
-            let client = Arc::new(opened.join().unwrap());
+            let (server, client) = worker_pipe("runtime");
+            let signed_in = WorkspaceState { user: Some(12345), locked: round % 2 == 1 };
             let browser = crate::workspace::local_browser(
                 BrowserPtys::testing(|_, _| Ok(Box::new(EchoPty(Arc::default())))),
-                Arc::new(|| WorkspaceState::READY),
+                Arc::new(move || signed_in),
             );
             let mut worker = Worker::new(browser, Arc::default(), Arc::new(|_| {}));
             worker.runtime = Some(runtime.clone());
-            client.send_json(&Reply::Workspace(WorkspaceState::READY)).unwrap();
+            client.send_json(&Reply::Workspace(signed_in)).unwrap();
             let served = std::thread::spawn(move || super::super::serve_requests(
                 client, Arc::new(crate::workspace::Local::default()), Some(Arc::new(worker)), None,
             ));
             let (updates, notices) = Waker::default().channel();
             let remote = Arc::new(Remote::user(updates));
-            let browser = remote.browser_with_terminals(remote.clone());
+            let (owner_pipe, owner_client) = worker_pipe("runtime-owner");
+            let (changes, changed) = Waker::default().channel();
+            let owner = Arc::new(Remote::user(changes));
+            let browser = owner.browser_with_terminals(remote.clone());
+            let pipe = owner_pipe.clone();
+            let owner_thread = std::thread::spawn(move || owner.attach(pipe));
             let pipe = server.clone();
             let attached = std::thread::spawn(move || remote.attach(pipe));
             let wait = Duration::from_secs(5);
             notices.recv_timeout(wait).unwrap();
-            assert!((browser.ptys)(1, false).is_none());
-            let ptys = (browser.ptys)(0, false).unwrap();
-            let snapshot = (browser.recover.unwrap())(0, false).unwrap();
+            // Equal generations on independent links do not imply the same Windows sign-in.
+            owner_client.send_json(&Reply::Workspace(WorkspaceState::READY)).unwrap();
+            changed.recv_timeout(wait).unwrap();
+            assert!((browser.ptys)(0, true).is_none());
+            owner_client.send_json(&Reply::Workspace(signed_in)).unwrap();
+            changed.recv_timeout(wait).unwrap();
+            assert!((browser.ptys)(0, true).is_none(), "the previous generation is stale");
+            let unlocked = signed_in.locked;
+            if unlocked { assert!((browser.ptys)(1, false).is_none()); }
+            let ptys = (browser.ptys)(1, unlocked).unwrap();
+            let snapshot = (browser.recover.unwrap())(1, unlocked).unwrap();
             assert_eq!(snapshot.epoch, runtime.epoch);
             assert_eq!(snapshot.shells.len(), if round == 0 { 0 } else { 10 });
             let mut recovered = snapshot.shells.into_iter();
@@ -904,6 +922,8 @@ mod tests {
                 active.push((pty, rx));
             }
             server.disconnect();
+            owner_pipe.disconnect();
+            assert!(owner_thread.join().unwrap().is_err());
             assert!(attached.join().unwrap().is_err());
             assert!(served.join().unwrap().is_err());
         }
@@ -911,13 +931,7 @@ mod tests {
 
     #[test]
     fn browser_requests_keep_resources_on_the_worker_and_enforce_its_lock() {
-        let paths = format!(r"\\.\pipe\deskway-test-browser-ws-{}", std::process::id());
-        let server = Arc::new(Pipe::create(&paths, &format!("D:P(A;;GA;;;{})", ipc::own_sid().unwrap())).unwrap());
-        let client = {
-            let opened = std::thread::spawn(move || Pipe::connect(&paths).unwrap());
-            server.accept().unwrap();
-            Arc::new(opened.join().unwrap())
-        };
+        let (server, client) = worker_pipe("browser-ws");
         // The worker knows the Windows sign-in, while the first network generation is zero.
         let signed_in = WorkspaceState { user: Some(12345), locked: false };
         let state = Arc::new(Mutex::new(signed_in));
