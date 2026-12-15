@@ -642,6 +642,12 @@ test('portrait keeps group folding and shows terminal and computer states', { ti
   assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('.terminal-portrait-group > bdi'), el => el.textContent)`), ['Waiting']);
   assert.equal(await find('Check logs'), true);
   assert.equal(await find('Run tests'), true);
+  assert.equal(await page.eval('document.querySelectorAll(".terminal-portrait-computer").length'), 0);
+  await activate(page, '.workspace-heading [aria-label="New terminal"]');
+  const picker = '#terminal-computer-dialog[open]';
+  assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll(${lit(picker + ' .list-name')}), el => el.textContent)`),
+    ['Workstation', 'build-box', 'Empty computer']);
+  await activate(page, picker + ' .dialog-actions button');
   await toggleStatus();
   await page.eval("controllerShell.list('second', { rows: [{ id: 1, status: undefined }] })");
   await page.until('document.querySelectorAll(".terminal-portrait-row").length === 1', 'waiting filter survives changing grouping');

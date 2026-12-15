@@ -109,7 +109,7 @@ export function workspaceSidebar({ source, views, current, filter, scope, tool, 
 
   let rows;
   contextActions(all.el, item => {
-    const groups = [...rows.values()].map(view => view.fold).filter(fold => fold.enabled);
+    const groups = [...rows.values()].filter(view => view.el.isConnected && view.fold.enabled).map(view => view.fold);
     return groups.length ? [
       item(t('computer.expandAll'), () => groups.forEach(fold => fold.setClosed(false))),
       item(t('computer.collapseAll'), () => groups.forEach(fold => fold.setClosed(true))),

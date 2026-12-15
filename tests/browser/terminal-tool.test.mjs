@@ -202,6 +202,14 @@ test('landscape terminal shortcuts open the search, scroll, select and cycle thr
   await page.eval('controllerShell.online("second", false)');
   await page.until('document.querySelectorAll("#group-sidebar [data-status=waiting] .terminal-row-number").length === 1', 'offline terminal leaves status view');
   assert.deepEqual(await page.eval(sections), [['waiting', ['#2 · Workstation']], ['notice', ['#1 · Workstation']]]);
+  const computers = 'document.querySelectorAll("#group-sidebar .side-row[data-computer]").length';
+  assert.equal(await page.eval(computers), 0, 'offline computers never trail the status sections');
+  await page.eval("controllerShell.list('first', { rows: [] })");
+  await page.until('!document.querySelector("#group-sidebar [data-status]")', 'no live terminals');
+  assert.equal(await page.eval(computers), 0, 'an empty status view has no computer headings');
+  await activate(page, '#group-view-mode');
+  await page.until(present(sidebarComputer('first') + ' .side-action'), 'empty computer can start a terminal in group view');
+  assert.equal(await page.eval(computers), 3);
   assert.deepEqual(page.errors, []);
 });
 
@@ -334,6 +342,26 @@ test('terminal tool keeps other computers visible, preserves disconnected panes,
   await activate(page, '.shell-empty');
   assert.equal(await page.clickText('#terminal-computer-dialog[open] .list-row', 'Workstation'), true);
   await page.until(present('.pane .xterm'), 'new terminal from an empty workspace');
+  assert.deepEqual(page.errors, []);
+});
+
+test('new terminal offers online computers without a live session and connects only the chosen one', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await page.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: "localStorage.setItem('deskway.connected.fixture', JSON.stringify({ second: { keep: false } }))",
+  });
+  await loadTerminalTool();
+  await page.until(present('.pane.focused .xterm'), 'first computer ready');
+  await page.eval("controllerShell.online('offline', true)");
+  await activate(page, '#group-view-mode');
+  await activate(page, '#add');
+  const rows = '#terminal-computer-dialog[open] .list-row';
+  assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll(${lit(rows + ' .list-name')}), el => el.textContent)`),
+    ['Workstation', 'build-box', 'Backup computer']);
+  assert.equal(await page.eval("import('/js/session/computers.js').then(m => m.pageComputers.link('second').status.state)"), 'idle');
+  assert.equal(await page.clickText(rows, 'build-box'), true);
+  await page.until("controllerShell.events.some(([id, m]) => id === 'second' && m.t === 'open' && m.new)", 'on-demand terminal opened');
   assert.deepEqual(page.errors, []);
 });
 

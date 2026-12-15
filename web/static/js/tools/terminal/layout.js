@@ -13,11 +13,11 @@ export function firstLayout(rows) {
   return row ? reduceLayout(emptyLayout(), { type: 'open', id: row.id }) : emptyLayout();
 }
 
-// A locked computer is a target only when it is named: its pane asks for the password first.
-export function terminalTargets({ computer, group, scope, computers }) {
+// Terminals can connect on demand and prompt in the pane. Group edits need a ready channel.
+export function terminalTargets({ computer, group, scope, computers, creatingGroup }) {
   const named = group == null ? computer : terminalIdentity(group)?.computer;
   const target = group == null ? computer ?? scope : named;
-  return computers.filter(({ id, status }) => (status.state === 'ready' || (status.state === 'locked' && id === named)) &&
+  return computers.filter(({ id, status }) => (creatingGroup ? status.state === 'ready' : !['offline', 'blocked'].includes(status.state)) &&
     ((group == null && target == null) || target === id));
 }
 

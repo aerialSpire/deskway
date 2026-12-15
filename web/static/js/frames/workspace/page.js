@@ -227,6 +227,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   heading.el.classList.add('workspace-heading');
   const headingButton = (icon, label, run) => headingAction(icon, label, { onclick: run });
   const searchButton = headingButton(ICONS.search, t('terminal.search'), () => portraitView?.search?.());
+  const newTerminal = headingButton(ICONS.plus, t('terminal.window_new'), () => workspace.startTerminal());
   const filterMenu = computerFilterButton(filter,
     (item, heading, separator) => portraitView?.filter?.items(item, heading, separator) ?? []);
   const headingConnection = h('span', { class: 'connection-slot' });
@@ -246,27 +247,41 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const inventoryWait = waitingCard(undefined, { over: true });
   $('pane-area').append(emptyAccess.el, inventoryWait);
   const choice = choiceDialog(root, { id: 'terminal-computer-dialog', cancelLabel: t('common.cancel'), signal });
-  const targets = (request) => terminalTargets({ ...request, scope: selection(), computers: filter.shown() });
+  const targets = (request) => terminalTargets({ ...request, scope: workspace.byStatus ? null : selection(),
+    computers: filter.shown().filter(({ id }) => supportsWorkspace(source.link(id).device)) });
   const canOpen = () => targets().length > 0;
   let focus, releaseSelection, held;
   let lastTerminal = layoutState?.lastTerminal;
   function chooseComputer({ computer, group, pane = focus, creatingGroup = false, run }) {
     if (choice.open) return;
-    const available = targets({ computer, group });
+    const candidates = () => targets({ computer, group, creatingGroup });
+    async function start({ id, status }) {
+      // An on-demand link may need to connect first. A locked one prompts in the new pane.
+      if (status.state === 'ready' || status.state === 'locked') return run(id);
+      const release = source.use(id);
+      try {
+        const state = await source.link(id).settled(signal);
+        if (signal.aborted) return;
+        if (state === 'ready' || state === 'locked') run(id);
+        else note('terminal.start_failed');
+      } finally { release?.(); }
+    }
+    const available = candidates();
     if (available.length < 2) {
-      if (available.length) run(available[0].id);
+      if (available.length) start(available[0]);
       return;
     }
     void choice.choose({
       heading: t(creatingGroup ? 'terminal.groupCreate' : 'terminal.window_new'),
       line: t('terminal.chooseComputer'),
       initialFocus: pane?.computer,
-      rows: () => targets().map((item) => ({
+      rows: () => candidates().map((item) => ({
         id: item.id, name: item.name, icon: computerIcon(item),
       })),
     }).then((id) => {
       if (id === undefined || signal.aborted) return;
-      if (targets({ computer: id }).length) run(id);
+      const host = candidates().find(item => item.id === id);
+      if (host) start(host);
       else note(creatingGroup ? 'terminal.groupFailed' : 'terminal.start_failed');
     });
   }
@@ -339,15 +354,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
 
   // The terminals' own slot in the sidebar: the shared sidebar draws them under each computer.
   const terminalSlot = { terminals: true, foldOnPress: true, items: () => [],
-    action: ({ id }) => ({ icon: ICONS.newTerminal, label: t('terminal.groupNewTerminal'), run: () => connected(id, () => workspace.startTerminal(id)) }) };
-  // An action on a computer that is not connected yet connects first.
-  async function connected(id, run) {
-    const release = source.use(id);
-    try {
-      // A locked computer asks for the password where the action shows.
-      if (['ready', 'locked'].includes(await source.link(id).settled(signal))) run();
-    } finally { release?.(); }
-  }
+    action: ({ id }) => ({ icon: ICONS.newTerminal, label: t('terminal.groupNewTerminal'), run: () => workspace.startTerminal(id) }) };
   // A computer pressed is chosen in the tool, away or not: the tool says why it cannot show it; its page is under ⋯.
   function pressComputer(id) {
     go({ type: 'computer', computer: id });
@@ -437,7 +444,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     },
     sidebar: {
       width: WORKSPACE_SIDEBAR_WIDTH, selectedComputer: selection,
-      canCreate: canOpen,
+      canCreate: () => targets({ creatingGroup: true }).length > 0,
       chooseComputer: (run) => chooseComputer({ creatingGroup: true, run }),
       partitions: (rows, groups) => sidebarScope(filter.shown(), rows, groups).map(part => ({ ...part, id: part.host.id })),
       lead: side.lead, heading: side.heading, content: side.content,
@@ -658,7 +665,10 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     }
     if (!view || view.leaf) return;
     searchButton.setAttribute('aria-pressed', String(!!view.searching));
-    heading.set({ title: view.title, end: [view.connection && headingConnection, view.search && searchButton, view.filter && filterMenu.el] });
+    const showNew = place.tool === 'terminal' && workspace.byStatus;
+    if (showNew) newTerminal.disabled = !canOpen();
+    heading.set({ title: view.title, end: [view.connection && headingConnection, showNew && newTerminal,
+      view.search && searchButton, view.filter && filterMenu.el] });
     filterMenu.update();
   }
 

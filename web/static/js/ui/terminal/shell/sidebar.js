@@ -393,7 +393,7 @@ export function terminalSidebar({ source, root, workspace, signal, scope, extraI
   function arrangeStatuses(partitions, expanded, collapsedStatuses, showRows) {
     const sections = statusSections(partitions);
     const views = statusViews(sections.map(({ state }) => state));
-    const nodes = sections.map(({ state, rows }) => {
+    return sections.map(({ state, rows }) => {
       const view = views.get(state);
       const name = t(terminalStatuses.get(state));
       view.label.update({ name });
@@ -402,9 +402,6 @@ export function terminalSidebar({ source, root, workspace, signal, scope, extraI
       showRows(view.members, rows);
       return view.el;
     });
-    // Keep start/unlock actions for computers without live terminals.
-    return nodes.concat(partitions.filter(({ rows }) => !rows.some((row) => !row.sourceRow.away))
-      .flatMap(({ id }) => partitionNodes(id, expanded, [])));
   }
 
   function arrangeGroups(partitions, expanded, foldedGroups, showRows) {
