@@ -4,6 +4,14 @@ import { click, drag, hover } from '../browser-input.mjs';
 import { centre } from '../e2e/harness.mjs';
 import { activate, capture, emulateTitleBar, insets, launch, settle, visible } from './harness.mjs';
 
+async function splitFromSidebar(page, selector, x, y) {
+  await page.until(visible(selector), selector);
+  await settle(page);
+  const start = await centre(page, selector);
+  await drag(page, start, [start[0] + 12, start[1]], [x, y]);
+  await settle(page);
+}
+
 test('resource navigation opens each overview, reuses tabs and restores mixed splits', { timeout: 90000 }, async t => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1440, 900, false, 1);
@@ -16,13 +24,6 @@ test('resource navigation opens each overview, reuses tabs and restores mixed sp
   const firstTab = async () => {
     await click(page, await centre(page, '.tab .tab-display'));
     await page.until(visible('.pane .xterm'), 'return to terminal tab');
-  };
-  const split = async (selector, x, y) => {
-    await page.until(visible(selector), selector);
-    await settle(page);
-    const start = await centre(page, selector);
-    await drag(page, start, [start[0] + 12, start[1]], [x, y]);
-    await settle(page);
   };
   await page.until(visible('.pane.focused .xterm'), 'terminal');
   const preview = "document.querySelector('#tab-preview').matches(':popover-open')";
@@ -38,7 +39,7 @@ test('resource navigation opens each overview, reuses tabs and restores mixed sp
   await firstTab();
   await page.until(visible('.side-row[data-item] .side-press'), 'folders');
   assert.ok(await page.eval(visible('.pane.focused .xterm')));
-  await split('.side-row[data-item] .side-press', 1360, 400);
+  await splitFromSidebar(page, '.side-row[data-item] .side-press', 1360, 400);
   await capture(page, 'first-split');
   await page.until(visible('.split .files-row'), 'folder next to terminal');
   const label = () => page.eval("document.querySelector('.tab[aria-selected=true] .tab-title').textContent");
@@ -48,7 +49,7 @@ test('resource navigation opens each overview, reuses tabs and restores mixed sp
   assert.equal(await label(), splitTitle);
   await switchTo('desktop', '.screen-wall');
   await firstTab();
-  await split('.filter-row .resource-heading', 1100, 850);
+  await splitFromSidebar(page, '.filter-row .resource-heading', 1100, 850);
   await page.until(visible('.split .screen-wall'), 'screen wall');
   assert.equal(await label(), splitTitle + ' · 桌面');
   const tab = '.tab[aria-selected=true]';
@@ -144,6 +145,38 @@ test('two folders share one host connection and an expired shell leaves a reusab
   await page.until("document.querySelectorAll('#panes .pane').length === 2", 'explicit end removes the split slot');
   assert.equal(await page.eval("document.querySelectorAll('.resource-vacancy').length"), 0);
   assert.equal(await page.eval("document.querySelectorAll('.resource-pane .files-list').length"), 2);
+  assert.deepEqual(page.errors, []);
+});
+
+test('each desktop keeps its collapsed keyboard in its own pane across splits and resizing', { timeout: 45000 }, async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1440, 900);
+  await loadTerminalTool('en');
+  await page.until(visible('.pane.focused .xterm'), 'terminal');
+  await page.eval("import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'open', tool: 'desktop', computer: 'first' }))");
+  const pad = '.pane .session .keypad.collapsed';
+  await page.until(visible(pad), 'desktop action bar');
+  await splitFromSidebar(page, '.side-row[data-computer=second] .side-press', 1400, 400);
+  await page.until("document.querySelectorAll('.split .session .keypad.collapsed').length === 2", 'two desktops');
+  await splitFromSidebar(page, '.filter-row .resource-heading', 600, 850);
+  await page.until(visible('.split .screen-wall:not([hidden])'), 'desktop wall below a desktop');
+  const check = async () => {
+    await settle(page);
+    const offsets = await page.eval(`[...document.querySelectorAll('${pad}')].map(bar => {
+      const session = bar.closest('.session');
+      const pane = session.getBoundingClientRect(), keys = bar.getBoundingClientRect();
+      const picture = session.querySelector('.desktop-surface').getBoundingClientRect();
+      return [keys.left - pane.left, keys.right - pane.right, keys.bottom - pane.bottom, picture.bottom - keys.top];
+    })`);
+    assert.equal(offsets.length, 2);
+    assert.ok(offsets.flat().every(n => Math.abs(n) < 1), JSON.stringify(offsets));
+  };
+  await check();
+  const grip = await centre(page, '.split.right > .gap');
+  await drag(page, grip, [grip[0] + 12, grip[1]], [grip[0] + 80, grip[1]]);
+  await check();
+  await page.metrics(1200, 760);
+  await check();
   assert.deepEqual(page.errors, []);
 });
 
@@ -397,9 +430,7 @@ test('popping a folder out of a split expands the terminal and preserves the fol
   await page.until(visible('.side-row[data-item] .side-press'), 'folder shortcuts');
   await click(page, await centre(page, '.tab .tab-display'));
   await page.until(visible('.pane .xterm'), 'terminal restored');
-  await settle(page);
-  const start = await centre(page, '.side-row[data-item] .side-press');
-  await drag(page, start, [start[0] + 12, start[1]], [1350, 480]);
+  await splitFromSidebar(page, '.side-row[data-item] .side-press', 1350, 480);
   await page.until(visible('.split .files-row'), 'split folder');
   await settle(page);
   const before = await page.eval(() => {
