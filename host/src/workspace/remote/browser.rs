@@ -133,12 +133,11 @@ impl Remote {
         let mut browser = self.browser();
         let workspace = self.clone();
         let bind = Arc::new(move |user, unlocked| {
-            let (owner, access) = workspace.checked_browser_link(user, unlocked)?;
+            let (owner, sign_in, access) = workspace.checked_browser_link(user, unlocked)?;
             let (state, identity) = runtime.snapshot();
             if !owner.identity.matches(&identity?) { return None; }
-            let (link, allowed) = runtime.checked_browser_link(state.user?, unlocked)?;
-            let logon = link.state.lock().unwrap().sign_in?;
-            if owner.state.lock().unwrap().sign_in != Some(logon) { return None; }
+            let (link, logon, allowed) = runtime.checked_browser_link(state.user?, unlocked)?;
+            if sign_in != logon { return None; }
             let guard: peer::net::SendGuard = Arc::new(move || access() && allowed());
             Some((link, logon, guard))
         });
@@ -164,24 +163,26 @@ impl Remote {
             state: Arc::new(move || state.worker.lock().unwrap().as_ref()
                 .map_or(WorkspaceState::NO_USER, |link| link.state.lock().unwrap().current)),
             ptys: Arc::new(move |user, unlocked| {
-                let (link, allowed) = terminals.checked_browser_link(user, unlocked)?;
-                Some(link.browser_ptys(user, unlocked, allowed))
+                let (link, sign_in, allowed) = terminals.checked_browser_link(user, unlocked)?;
+                Some(link.browser_ptys(sign_in, unlocked, allowed))
             }),
             bind: Arc::new(move |user, unlocked| {
-                let (link, allowed) = bound.checked_browser_link(user, unlocked)?;
-                link.browser_user(user, unlocked, allowed)
+                let (link, sign_in, allowed) = bound.checked_browser_link(user, unlocked)?;
+                link.browser_user(sign_in, unlocked, allowed)
             }),
         }
     }
 
-    fn checked_browser_link(&self, user: u64, unlocked: bool) -> Option<(Arc<Link>, peer::net::SendGuard)> {
+    // Validate the network generation and capture its worker sign-in under the same lock.
+    fn checked_browser_link(&self, user: u64, unlocked: bool) -> Option<(Arc<Link>, u64, peer::net::SendGuard)> {
         let link = self.worker.lock().unwrap().clone()?;
         let state = link.state.lock().unwrap();
         if state.current.user != Some(user) || state.current.refusal_with_unlock(false, unlocked).is_some() { return None; }
+        let sign_in = state.sign_in?;
         let token = state.current_token.clone();
         let allowed: peer::net::SendGuard = Arc::new(move || token.load(Ordering::Acquire));
         drop(state);
-        Some((link, allowed))
+        Some((link, sign_in, allowed))
     }
 }
 
@@ -917,7 +918,9 @@ mod tests {
             server.accept().unwrap();
             Arc::new(opened.join().unwrap())
         };
-        let state = Arc::new(Mutex::new(WorkspaceState::READY));
+        // The worker knows the Windows sign-in, while the first network generation is zero.
+        let signed_in = WorkspaceState { user: Some(12345), locked: false };
+        let state = Arc::new(Mutex::new(signed_in));
         let current = state.clone();
         let echoed = Arc::new(Mutex::new(None));
         let echo = echoed.clone();
@@ -925,7 +928,7 @@ mod tests {
             BrowserPtys::testing(move |_, _| Ok(Box::new(EchoPty(echo.clone())))),
             Arc::new(move || *current.lock().unwrap()),
         );
-        client.send_json(&super::super::Reply::Workspace(WorkspaceState::READY)).unwrap();
+        client.send_json(&super::super::Reply::Workspace(signed_in)).unwrap();
         let activity = Arc::new(WorkspaceActivity::default());
         let (used, usage) = std::sync::mpsc::channel();
         assert!(!activity.watch(move |active| { let _ = used.send(active); }));
@@ -958,6 +961,7 @@ mod tests {
         drop(user);
         assert!(!usage.recv_timeout(Duration::from_secs(5)).unwrap());
         assert!(worker.resources.lock().unwrap().is_empty());
+        assert!((browser.bind)(0, true).is_some(), "locked access can be enabled on an unlocked desktop");
         let user = (browser.bind)(0, false).unwrap();
         let opened = ((browser.ptys)(0, false).unwrap().open)(PtyRequest { preferred: None, start: None, rows: 24, cols: 80, unlocked: false, token: [0; 16] }).unwrap();
         assert_eq!(opened.directory, std::env::current_dir().unwrap());
@@ -1029,7 +1033,7 @@ mod tests {
         pty.set_workspace_unlock(false);
         assert_eq!(pty.write(b"unavailable").unwrap_err().kind(), io::ErrorKind::WouldBlock);
         state.lock().unwrap().locked = false;
-        client.send_json(&Reply::Workspace(WorkspaceState::READY)).unwrap();
+        client.send_json(&Reply::Workspace(signed_in)).unwrap();
         notices.recv_timeout(Duration::from_secs(5)).unwrap(); // lock before background output
         notices.recv_timeout(Duration::from_secs(5)).unwrap(); // lock before verified output
         notices.recv_timeout(Duration::from_secs(5)).unwrap(); // unlock
