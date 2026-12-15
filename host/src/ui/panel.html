@@ -147,6 +147,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
       </div>
       <!-- Directly under starting with the computer, on every platform. -->
       <div id="prevent-sleep-row" class="setting-row dense" hidden><span><span class="tip-text" data-i18n="panel.prevent_sleep"></span><span class="note" id="prevent-sleep-note"></span></span><button class="switch" id="prevent-sleep" type="button" role="switch" data-i18n-attr="aria-label=panel.prevent_sleep" aria-describedby="prevent-sleep-note"><span></span></button></div>
+      <div id="locked-access-row" class="setting-row dense" hidden><span><span class="tip-text" data-i18n="panel.locked_access"></span><span class="note" id="locked-access-note" data-i18n="panel.locked_access_note"></span></span><button class="switch" id="locked-access" type="button" role="switch" data-i18n-attr="aria-label=panel.locked_access" aria-describedby="locked-access-note"><span></span></button></div>
       <div id="lock-row" class="setting-row dense"><span class="tip-text" data-i18n="panel.lock"></span><button class="switch" id="lock" type="button" role="switch" data-i18n-attr="aria-label=panel.lock"><span></span></button></div>
       <div id="privacy-row" class="setting-row dense" hidden><span><span class="tip-text" data-i18n="panel.privacy"></span><span class="note" id="privacy-note" data-i18n="panel.privacy_note"></span></span><button class="switch" id="privacy" type="button" role="switch" data-i18n-attr="aria-label=panel.privacy" aria-describedby="privacy-note"><span></span></button></div>
       <div id="sound-row" class="setting-row dense" hidden><span><span class="tip-text" data-i18n="panel.sound"></span><span class="note" id="sound-note" data-i18n="panel.sound_note"></span></span><button class="switch" id="sound" type="button" role="switch" data-i18n-attr="aria-label=panel.sound" aria-describedby="sound-note"><span></span></button></div>
@@ -536,6 +537,8 @@ window.render = (s) => {
     $('mac-error').hidden = !s.mac.error;
     $('mac-error').textContent = s.mac.error;
   }
+  $('locked-access-row').hidden = !s.enrolled;
+  $('locked-access').setAttribute('aria-checked', !!s.locked_access);
   $('lock-row').hidden = !!s.mac || !s.enrolled;
   $('privacy-row').hidden = !s.enrolled || !s.privacy_supported;
   $('sound-row').hidden = !s.enrolled;
@@ -730,6 +733,7 @@ const renderAiSessions = sessionRows($('ai-sessions'), 'disconnect-ai', (name) =
 
 $('stop-ai').addEventListener('click', () => send({ cmd: 'stop-ai' }));
 $('sound').addEventListener('click', () => send({ cmd: 'sound', on: $('sound').getAttribute('aria-checked') !== 'true' }));
+$('locked-access').addEventListener('click', () => send({ cmd: 'locked-access', on: $('locked-access').getAttribute('aria-checked') !== 'true' }));
 $('lock').addEventListener('click', () => send({ cmd: 'lock', on: $('lock').getAttribute('aria-checked') !== 'true' }));
 $('privacy').addEventListener('click', () => send({ cmd: 'privacy-mode', on: $('privacy').getAttribute('aria-checked') !== 'true' }));
 // On Windows turning it off is asked first, in the panel; turning it back on is not.

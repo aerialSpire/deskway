@@ -109,6 +109,8 @@
   "mac.autostart": "Open at login",
   "panel.sound": "Send sound when controlled",
   "panel.sound_note": "While someone controls this computer, they hear its sound.",
+  "panel.locked_access": "Access while locked",
+  "panel.locked_access_note": "Allow remote terminal and file access while the screen is locked",
   "panel.lock": "Lock when disconnected",
   "panel.privacy": "Privacy mode",
   "panel.privacy_note": "During a person's remote session, this computer's displays are covered for Screen, Terminal, and Files. The controller can keep using them.",

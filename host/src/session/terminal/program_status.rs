@@ -33,27 +33,20 @@ impl Records {
         let mut app = None;
         let mut state = "";
         let mut kind = "";
-        let mut msg = "";
-        let mut title = "";
         for pair in body.split(':') {
             let Some((key, value)) = pair.split_once('=') else { continue };
             let (key, value) = (key.trim(), value.trim());
             if key.len() > 16 { return false; }
-            if key == "id" && !value.split('/').all(segment) { return false; }
-            if !value.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.,+/=-".contains(&b)) { continue; }
             match key {
-                "id" => id = Some(value),
-                "state" => state = value,
-                "kind" => kind = value,
-                "app" => app = Some(value),
-                "title" => title = value,
-                "msg" => msg = value,
+                "id" if value.len() <= 128 && value.split('/').count() <= 8 && value.split('/').all(segment) => id = Some(value),
+                "state" if segment(value) => state = value,
+                "kind" if segment(value) => kind = value,
+                "app" if segment(value) => app = Some(value),
+                "title" if valid_text(value, 192) => {}
+                "msg" if valid_text(value, 2048) => {}
+                "id" | "state" | "kind" | "app" | "title" | "msg" => return false,
                 _ => {}
             }
-        }
-        if id.is_some_and(|id| id.len() > 128 || id.split('/').count() > 8)
-            || app.is_some_and(|value| value.len() > 32) || !valid_text(msg, 2048) || !valid_text(title, 192) {
-            return false;
         }
         let id = id.unwrap_or_default();
         let authoritative = id.is_empty() || self.active();
@@ -80,13 +73,25 @@ impl Records {
             let old = self.0.remove(index);
             if old.state == state && old.reason == reason { unread = old.unread; }
         } else if self.0.len() == 256 {
-            self.0.remove(0);
+            // Never evict the root. Idle children cannot displace active work or approvals.
+            let victim = self.0.iter().enumerate().filter(|(_, r)| !r.id.is_empty())
+                .min_by_key(|(_, r)| match r.state {
+                    Some(ProgressState::Waiting) => 2,
+                    Some(ProgressState::Working) => 1,
+                    _ => 0,
+                }).unwrap();
+            if !id.is_empty() && (victim.1.state == Some(ProgressState::Waiting)
+                || (victim.1.state == Some(ProgressState::Working) && state != Some(ProgressState::Waiting))) {
+                return false;
+            }
+            self.0.remove(victim.0);
         }
-        self.0.push(Record { id: id.into(), app: app.filter(|name| segment(name)).map(str::to_owned), state, reason, unread });
+        self.0.push(Record { id: id.into(), app: app.map(str::to_owned), state, reason, unread });
         authoritative || self.active()
     }
 
     pub fn acknowledge(&mut self) -> bool {
+        if self.current().is_some_and(|record| !record.id.is_empty()) { return false; }
         if let Some(record) = self.0.iter_mut().find(|r| r.id.is_empty()) {
             return std::mem::take(&mut record.unread);
         }
@@ -114,7 +119,14 @@ impl Records {
     }
 
     pub fn progress(&self, fallback: Option<&str>) -> Option<TerminalProgress> {
-        let record = self.current()?;
+        self.display(self.current()?, fallback)
+    }
+
+    pub fn unread_root(&self, fallback: Option<&str>) -> Option<TerminalProgress> {
+        self.display(self.0.iter().find(|r| r.id.is_empty() && r.unread)?, fallback)
+    }
+
+    fn display(&self, record: &Record, fallback: Option<&str>) -> Option<TerminalProgress> {
         let state = record.state?;
         let plugin = match self.app(record) {
             Some("claude-code") => "Claude Code",
@@ -153,13 +165,23 @@ mod tests {
         records.apply("state=idle:state=working:extra=1:msg=SGk");
         for body in ["state=future", "state=clear:id=", "state=clear:id=a//b",
             "state=clear:id=a b", "state=done:title=AA==", "state=done:msg=x",
+            "state=clear:title=!!!", "state=done:msg=!!!", "state=done:msg=x:msg=SGk",
             "state=done:msg=/w==", "state=done:id=a/b/c/d/e/f/g/h/i",
             &format!("state=done:msg={}", "A".repeat(2733))] {
             assert!(!records.apply(body), "{body}");
             assert_eq!(records.progress(None).unwrap().state, ProgressState::Working);
         }
+    }
+
+    #[test]
+    fn idle_children_cannot_evict_the_root_or_an_approval() {
+        let mut records = Records::default();
+        records.apply("state=blocked:kind=permission");
+        records.apply("id=child:state=blocked:kind=auth");
         for n in 0..300 { records.apply(&format!("id={n}:state=idle")); }
         assert_eq!(records.0.len(), 256);
-        assert!(!records.active());
+        assert_eq!(records.progress(None).unwrap().reason, Some(ProgressReason::Auth));
+        records.apply("id=child:state=clear");
+        assert_eq!(records.progress(None).unwrap().reason, Some(ProgressReason::Permission));
     }
 }

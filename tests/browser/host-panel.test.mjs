@@ -33,6 +33,13 @@ test('host panel privacy mode follows the local setting during a session', { tim
     return true;
   })()`);
   await render();
+  assert.equal(await page.eval(`$('locked-access').getAttribute('aria-checked')`), 'false');
+  for (const on of [true, false]) {
+    await page.eval(`$('locked-access').click()`);
+    assert.deepEqual(await page.eval('bridge.at(-1)'), { cmd: 'locked-access', on });
+    await render({ locked_access: on });
+    assert.equal(await page.eval(`$('locked-access').getAttribute('aria-checked')`), String(on));
+  }
   assert.equal(await page.eval(`$('privacy-row').previousElementSibling === $('lock-row') && !$('privacy-row').hidden`), true);
   assert.equal(await page.eval(`$('privacy').getAttribute('aria-checked')`), 'false');
   assert.equal(await page.eval(`$('privacy').getAttribute('aria-label')`), dict['panel.privacy']);

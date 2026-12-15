@@ -59,7 +59,7 @@ export function appBar(actions) {
     onclick: () => actions.select(tool) }, toolIcon(tool), toolArtwork(tool), tool === 'terminal' && alert)]));
   const tools = h('div', { class: 'tool-switch', role: 'group' }, ...buttons.values());
   const capsule = toolMenu({ key: 'app-bar-tools', select: actions.select,
-    home: { name: brandName, icon: appMark, open: actions.home } });
+    home: { name: brandName, icon: appMark, open: actions.home, current: () => state.view === 'list' } });
   const slot = h('div', { class: 'app-bar-slot' });
   const iconButton = (cls, icon, run) => h('button', { class: `btn icon compact ${cls}`, type: 'button', onclick: run },
     svg(icon));

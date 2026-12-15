@@ -174,9 +174,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     const el = h('section', { class: 'pane' }, label, h('div', { class: 'pane-body' }, screen, preview, holder.el));
     const pane = { id, target, provisional: !!target, el, label, screen, picture: preview, holderCard: holder,
       insertLayers: (...layers) => screen.after(...layers) };
-    screen.addEventListener('focusin', () => {
-      pane.terminal.seen();
-    });
+    screen.addEventListener('focusin', () => events.seen(pane));
     label.onpointerdown = (event) => actions.drag(event, pane);
     label.ondblclick = (event) => {
       if (onPaneHeading(event)) actions.toggleTitleMode();
@@ -220,6 +218,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
         pane.drawn = true;
         preview.hidden = true;
         if (pane.touch) events.changed(pane, 'attached');
+        else events.seen(pane);
       };
       if (pane.touch) pane.touch.revealOutput(terminal, anchor, ready);
       else {

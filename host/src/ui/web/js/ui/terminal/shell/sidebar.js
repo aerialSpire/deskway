@@ -9,7 +9,7 @@ import { dialogClose, showDialog } from '../../confirmation.js';
 import { dragDivider } from '../../split-divider.js';
 import { sidebarDrop } from './drag.js';
 import { inlineRename } from './title.js';
-import { keyedViews, setAttr, setText, syncChildLists, syncChildren } from '../../dom-update.js';
+import { keyedViews, setAttr, setText, syncChildLists } from '../../dom-update.js';
 import { groupActions, groupCounts, groupHeader, groupHeaderName, groupSections, groupToggle, terminalStatus, terminalStatuses, terminalStatusSections, toggleFold } from '../terminal-groups.js';
 
 const DEFAULT_WIDTH = 240;
@@ -17,7 +17,7 @@ const MIN_WIDTH = 180;
 const MAX_WIDTH = 480;
 const menuOptions = { floating: 'top-layer', className: 'menu-scroll', align: 'start', compact: true };
 
-export function terminalSidebar({ source, root, signal, scope, extraItems, hitRegions, holdPaneWidth, ask, save, preferences, onViewChange, focusedId, cards, dragCard, open, select, drag }) {
+export function terminalSidebar({ source, root, signal, hitRegions, holdPaneWidth, ask, save, preferences, onViewChange, focusedId, cards, dragCard, open, select, drag }) {
   let groupRequest, groupFailed = false, editing;
   let minimumPaneWidth = 0, dragWidth, startX, startWidth;
   const sidebar = $('group-sidebar');
@@ -34,11 +34,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
   const create = iconButton(svg(ICONS.newGroup), {
     size: 'compact', id: 'group-create',
     'aria-haspopup': 'dialog', 'data-keyboard-focus': true,
-    onclick: () => {
-      const run = (computer) => sidebarActions(computer).create();
-      if (scope) scope.chooseComputer(run);
-      else run();
-    },
+    onclick: () => sidebarActions().create(),
   });
   const mode = iconButton(svg(ICONS.sidebarMode), {
     size: 'compact', id: 'group-view-mode', 'aria-controls': sidebarList.id, 'data-keyboard-focus': true,
@@ -50,7 +46,6 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
   });
   const controls = [create, mode, density, toggle];
   sidebar.querySelector('.group-sidebar-footer').append(...controls);
-  const computerViews = keyedViews(createComputer);
   const rowViews = keyedViews(createRow);
   const groupViews = keyedViews(createGroup);
   const statusViews = keyedViews((id) => createSection(id, 'status', 'collapsedStatuses'));
@@ -64,7 +59,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
   const rowTip = tipContent.el;
   root.append(rowTip);
   const drop = sidebarDrop({
-    source, scope, root, sidebarList, scrollBox, dragCard, members: (id) => groupNodes.get(id).members,
+    source, root, sidebarList, scrollBox, dragCard, members: (id) => groupNodes.get(id).members,
     enabled: () => !sidebar.hidden && isExpanded() && preferences()?.groupSidebarMode !== 'status' && !groupRequest,
   });
   const tipRows = new Map();
@@ -153,9 +148,9 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
   dialogClose(directoryDialog, () => directoryDialog.close());
   directoryDialog.addEventListener('close', () => hitRegions());
 
-  async function editGroup(operation, computer) {
+  async function editGroup(operation) {
     if (!source.rows || groupRequest) return;
-    groupRequest = source.control({ kind: 'group', operation, computer });
+    groupRequest = source.control({ kind: 'group', operation });
     groupFailed = false;
     renderSidebar();
     groupFailed = !await groupRequest;
@@ -191,9 +186,9 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     editor.field.select();
   }
 
-  function sidebarActions(computer) {
-    return groupActions({ h, t, groups: computer ? source.groups.filter((group) => group.computer === computer) : source.groups,
-      edit: (operation) => editGroup(operation, computer), open, showMoveMarks: false,
+  function sidebarActions() {
+    return groupActions({ h, t, groups: source.groups,
+      edit: editGroup, open, showMoveMarks: false,
       input: (group, run) => group ? renameGroup(group, run) : promptGroupName(run), directory: editDirectory,
       confirm: (title, label, run) => ask(title, '', label, run, true),
     });
@@ -296,9 +291,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
   function createRow(id) {
     const view = cards.item(id, { onSelect: select, onPointerDown: (event) => drag(event, id) });
     const menu = withMenu(view.el, 'sidebar-row:' + id, (item, submenu, separator) => {
-      const row = view.row.sourceRow;
-      const items = sidebarActions(row.computer).row(view.row, view.group)(item, submenu, separator);
-      return [...items, ...extraItems?.(row, item) ?? []];
+      return sidebarActions().row(view.row, view.group)(item, submenu, separator);
     });
     return Object.assign(view, { menu });
   }
@@ -307,8 +300,8 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     const previous = view.group;
     view.update(row, state);
     view.group = cards.namedGroup(row.group);
-    view.menu.setVisible(state.expanded || !!extraItems);
-    if (state.expanded || extraItems) view.menu.setName(row.heading);
+    view.menu.setVisible(state.expanded);
+    if (state.expanded) view.menu.setName(row.heading);
     if (previous && previous.id !== row.group) {
       if (folded) view.menu.keepOpenIn(sidebar, () => source.rows?.some(({ id }) => id === row.id));
       if (previous.kind === 'custom' || view.group?.kind === 'custom') view.menu.refresh();
@@ -344,33 +337,13 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     return { el, header, body, members, label, control };
   }
 
-  function createComputer(computer) {
-    let drawn;
-    const icon = h('span', { class: 'shell-computer-icon' });
-    const name = h('bdi'), note = h('small');
-    const text = h('span', { class: 'shell-computer-text' }, name);
-    const add = iconButton(svg(ICONS.newTerminal), { size: 'compact', 'data-keyboard-focus': true, onclick: () => open({ computer }) });
-    const tools = h('div', { class: 'group-sidebar-heading-actions' }, add);
-    const el = h('div', { class: 'shell-computer-heading', 'data-computer-heading': computer }, icon);
-    return { el, update(heading, expanded) {
-      if (drawn !== heading.icon) { drawn = heading.icon; icon.replaceChildren(svg(drawn)); }
-      setText(name, heading.name);
-      setText(note, heading.note);
-      setAttr(el, 'title', heading.name);
-      for (const label of ['aria-label', 'title']) setAttr(add, label, t('terminal.groupNewTerminal'));
-      setAttr(add, 'disabled', heading.canStart ? null : '');
-      syncChildren(text, [name, heading.note && note]);
-      syncChildren(el, [icon, expanded && text, expanded && tools]);
-    } };
-  }
-
   function createGroup(id) {
     const view = createSection(id, 'group', 'foldedGroups');
     const counts = groupCounts(h, t);
     const add = iconButton(svg(ICONS.newTerminal), { size: 'compact', 'data-keyboard-focus': true, onclick: () => open({ group: id }) });
     const tools = h('div', { class: 'group-sidebar-heading-actions' }, counts.el, add);
     view.header.append(tools);
-    const menu = withMenu(view.header, 'sidebar-group:' + id, (...args) => sidebarActions(view.group.computer).section(view.group)(...args),
+    const menu = withMenu(view.header, 'sidebar-group:' + id, (...args) => sidebarActions().section(view.group)(...args),
       { into: tools, hold: true });
     return Object.assign(view, { tools, counts, menu, add });
   }
@@ -399,12 +372,7 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     setAttr(view.add, 'aria-label', t('terminal.groupNewTerminal'));
   }
 
-  function statusSections(parts) {
-    return terminalStatusSections(parts.flatMap(({ rows }) => rows), (row) => row.sourceRow);
-  }
-
-  function arrangeStatuses(partitions, expanded, collapsedStatuses, showRows) {
-    const sections = statusSections(partitions);
+  function arrangeStatuses(sections, expanded, collapsedStatuses, showRows) {
     const views = statusViews(sections.map(({ state }) => state));
     const nodes = sections.map(({ state, rows }) => {
       const view = views.get(state);
@@ -415,23 +383,19 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
       showRows(view.members, rows);
       return view.el;
     });
-    // Keep start/unlock actions for computers without live terminals.
-    return nodes.concat(partitions.filter(({ heading }) => heading).map(({ heading }) => heading));
+    return nodes;
   }
 
-  function arrangeGroups(partitions, expanded, foldedGroups, showRows) {
-    const buckets = partitions.map(({ rows, groups, heading }) => {
-      const sections = groupSections(groups, rows);
-      return { heading, sections: expanded ? sections : sections.filter(({ rows }) => rows.length) };
+  function arrangeGroups(sections, expanded, foldedGroups, showRows) {
+    const shown = expanded ? sections : sections.filter(({ rows }) => rows.length);
+    groupNodes = groupViews(shown.map(({ group }) => group.id));
+    return shown.map((section) => {
+      const view = groupNodes.get(section.group.id);
+      const folded = foldedGroups.includes(section.group.id);
+      updateGroup(view, section, expanded, !folded);
+      showRows(view.members, section.rows, expanded && folded);
+      return view.el;
     });
-    groupNodes = groupViews(buckets.flatMap(({ sections }) => sections.map(({ group }) => group.id)));
-    return buckets.flatMap(({ heading, sections }) => [heading, ...sections.map((section) => {
-        const view = groupNodes.get(section.group.id);
-        const folded = foldedGroups.includes(section.group.id);
-        updateGroup(view, section, expanded, !folded);
-        showRows(view.members, section.rows, expanded && folded);
-        return view.el;
-      })].filter(Boolean));
   }
 
   function stopControlMotions() {
@@ -473,15 +437,15 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     save();
   }
 
-  const partitions = (all) => scope?.partitions(source.rows, source.groups, all) ?? [{ id: '', rows: source.rows, groups: source.groups }];
-  const sidebarRows = (rows, computer) => cards.describe(rows.filter(({ group }) => group !== undefined), computer);
+  function sidebarSections() {
+    const rows = cards.describe(source.rows.filter(({ group }) => group !== undefined));
+    return preferences().groupSidebarMode === 'status'
+      ? terminalStatusSections(rows, row => row.sourceRow) : groupSections(source.groups, rows);
+  }
 
   function waitingAfter(id) {
     if (!source.rows || !source.groups) return;
-    const byStatus = preferences().groupSidebarMode === 'status';
-    const parts = partitions(true).map(({ groups, rows }) => ({ groups, rows: sidebarRows(rows) }));
-    const sections = byStatus ? statusSections(parts) : parts.flatMap(({ groups, rows }) => groupSections(groups, rows));
-    const ordered = sections.flatMap(({ rows }) => rows);
+    const ordered = sidebarSections().flatMap(({ rows }) => rows);
     const index = ordered.findIndex((row) => row.id === id);
     const waiting = ({ sourceRow }) => !sourceRow.away && terminalStatus(sourceRow) === 'waiting';
     return (ordered.slice(index + 1).find(waiting) ?? (index > 0 ? ordered.slice(0, index).find(waiting) : undefined))?.sourceRow;
@@ -519,20 +483,13 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     setAttr(density, 'aria-label', t('terminal.sidebar_single_line'));
     setAttr(density, 'title', t('terminal.sidebar_single_line'));
     create.hidden = activity;
-    create.disabled = !!groupRequest || (scope && !scope.canCreate());
+    create.disabled = !!groupRequest;
     const createLabel = t('terminal.groupCreate');
     setAttr(create, 'aria-label', createLabel);
     setAttr(create, 'title', createLabel);
     $('group-warning').hidden = !groupFailed;
     setText($('group-warning'), groupFailed ? t('terminal.groupFailed') : '');
-    const parts = partitions();
-    const headings = computerViews(parts.filter(({ heading, rows }) => heading &&
-      (!activity || !rows.some((row) => !row.away && row.group !== undefined))).map(({ id }) => id));
-    const presented = parts.map((partition) => {
-      const heading = headings.get(partition.id);
-      heading?.update(partition.heading, expanded);
-      return { ...partition, heading: heading?.el, rows: sidebarRows(partition.rows, activity && partition.heading?.name) };
-    });
+    const presented = sidebarSections();
     const nodes = rowViews(presented.flatMap(({ rows }) => rows.map(({ id }) => id)));
     const state = { expanded, selected: focusedId(), singleLine: expanded && prefs.groupSidebarSingleLine };
     const lists = [];
@@ -569,7 +526,6 @@ export function terminalSidebar({ source, root, signal, scope, extraItems, hitRe
     get expandable() { return canExpand(); },
     setMinimumPaneWidth(width = 0) { minimumPaneWidth = width; },
     render: renderSidebar,
-    firstComputer: () => scope && partitions().find(({ rows }) => rows.some(({ group }) => group !== undefined))?.id,
     waitingAfter,
     setView,
     toggle: toggleSidebar,

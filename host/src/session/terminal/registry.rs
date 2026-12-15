@@ -138,16 +138,18 @@ impl Registry {
         self.shared.state.lock().unwrap().browsers.get(id)?.user.get().copied()
     }
 
-    pub fn workspace_changed(&self, next: WorkspaceState) {
+    pub fn workspace_changed(&self, next: WorkspaceState, locked_access: bool) {
         let mut state = self.shared.state.lock().unwrap();
-        if state.workspace != Some(next) {
+        if state.workspace != Some(next) || state.locked_access != locked_access {
             state.workspace = Some(next);
             state.workspace_revision += 1;
-            #[cfg(desktop_host)]
-            if !state.unlocked.is_empty() {
-                for kept in state.terminals.values_mut() { kept.shell.pty.set_workspace_unlock(false); }
-            }
+            state.locked_access = locked_access;
             state.unlocked.clear();
+            #[cfg(desktop_host)]
+            for kept in state.terminals.values_mut() {
+                let remote = matches!(&kept.place, Place::Attached { holder: Holder::Browser(_), .. });
+                kept.shell.pty.set_workspace_unlock(remote && locked_access);
+            }
         }
         if let Some(user) = next.user {
             for browser in state.browsers.values() { let _ = browser.user.set(user); }
@@ -164,7 +166,7 @@ impl Registry {
             let refused: Vec<_> = state.terminals.iter().filter_map(|(&id, kept)| {
                 let Place::Attached { holder, .. } = &kept.place else { return None };
                 let unlocked = match holder {
-                    Holder::Browser(session) => state.browsers.get(session).is_some_and(|browser| state.unlocked.contains(&browser.unlock)),
+                    Holder::Browser(session) => state.browsers.get(session).is_some_and(|browser| state.locked_access || state.unlocked.contains(&browser.unlock)),
                     #[cfg(any(desktop_host, test))]
                     Holder::Pane(_) => false,
                 };
@@ -535,7 +537,7 @@ impl Lease {
     }
 
     fn unlocked_in(&self, state: &State) -> bool {
-        self.browser(state).is_some_and(|browser| state.unlocked.contains(&browser.unlock))
+        self.browser(state).is_some_and(|browser| state.locked_access || state.unlocked.contains(&browser.unlock))
     }
 
     pub(in crate::session) fn workspace_access(&self) -> Option<Reason> {
@@ -557,7 +559,7 @@ impl Lease {
         let key = &self.browser(state)?.unlock;
         let workspace = WorkspaceState { user: Some(user), locked: true };
         (!state.stopping && state.workspace == Some(workspace) && !self.shared.view_only
-            && !state.unlocked.contains(key) && (self.shared.access)() == workspace).then_some((user, key))
+            && !state.locked_access && !state.unlocked.contains(key) && (self.shared.access)() == workspace).then_some((user, key))
     }
 
     #[cfg(desktop_host)]
@@ -658,7 +660,7 @@ impl Lease {
         if !self.admitted(&state) { return; }
         let Some(kept) = state.terminals.get_mut(&terminal) else { return };
         if matches!(&kept.place, Place::Attached { holder, .. } if *holder == self.holder)
-            && kept.shell.clear_alerts() {
+            && (kept.shell.clear_alerts() | kept.shell.status.acknowledge()) {
             let _ = self.shared.updates.send(SessionUpdate::TerminalPresentation);
         }
     }
@@ -984,6 +986,7 @@ struct State {
     /// person ends them.
     owner: Option<u64>,
     workspace_revision: u64,
+    locked_access: bool,
     unlocked: BTreeSet<UnlockKey>,
     browsers: BTreeMap<String, Admitted>,
     terminals: BTreeMap<u64, Kept>,
@@ -1579,8 +1582,7 @@ impl Shell {
     }
 
     fn clear_alerts(&mut self) -> bool {
-        let acknowledged = self.status.acknowledge();
-        if !self.presentation.clear_alerts() { return acknowledged; }
+        if !self.presentation.clear_alerts() { return false; }
         self.status.observe(&self.presentation, RuleEvent::Acknowledged);
         true
     }
@@ -2244,6 +2246,26 @@ mod tests {
     }
 
     #[test]
+    fn attaching_for_replay_does_not_acknowledge_unseen_output() {
+        let (updates, _) = Waker::default().channel();
+        let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
+        let lease = registry.admit("browser".into(), "Phone".into(), "cred".into());
+        let attach = |selection| lease.attach(selection, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap();
+        let first = attach(Selection::New);
+        let id = first.key.terminal;
+        lease.with_shell(&first.key, |shell, _| {
+            shell.status.report("state=done:app=codex");
+            ((), None)
+        }).unwrap();
+        lease.detach(&first.key, Release::Explicit(Reason::Left));
+        let next = attach(Selection::Id { id, mode: OpenMode::Choose });
+        let unread = || lease.with_shell(&next.key, |shell, _| (shell.status.progress().unwrap().unread, None)).unwrap();
+        assert!(unread());
+        lease.seen(id);
+        assert!(!unread());
+    }
+
+    #[test]
     fn earlier_replay_can_reopen_a_released_terminal_with_a_bound_pane() {
         let (updates, _) = Waker::default().channel();
         let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
@@ -2368,6 +2390,41 @@ mod tests {
         }
     }
 
+    #[test]
+    fn locked_access_only_applies_to_admitted_browsers_of_the_current_user() {
+        let locked = WorkspaceState { user: Some(15), locked: true };
+        let (updates, _) = Waker::default().channel();
+        let native = Arc::new(Mutex::new(locked));
+        let access = native.clone();
+        let registry = Registry::test_guarded(Arc::new(|_, _, _| Ok(fake_pty())),
+            Arc::new(move || *access.lock().unwrap()), locked, false, updates);
+        let lease = registry.admit_user("one".into(), "Phone".into(), "login".into(), 15);
+        let state = native.clone();
+        let browser = crate::workspace::local_browser(
+            crate::platform::shells::BrowserPtys::testing(|_, _| Ok(fake_pty())),
+            Arc::new(move || *state.lock().unwrap()),
+        );
+        let files = || (browser.bind)(15, lease.unlocked());
+        assert_eq!(lease.workspace_access(), Some(Reason::Locked));
+        assert!(files().is_none());
+        registry.workspace_changed(locked, true);
+        assert!(files().is_some());
+        assert_eq!(lease.workspace_access(), None);
+        assert!(lease.unlocked());
+        assert!(registry.local_handle().lease(15).is_none());
+        let pane = lease.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap();
+        registry.workspace_changed(locked, false);
+        assert!(files().is_none());
+        assert_eq!(lease.workspace_access(), Some(Reason::Locked));
+        assert!(!lease.is_admitted());
+        assert!(pane.key.revoked().is_some());
+        registry.workspace_changed(locked, true);
+        *native.lock().unwrap() = WorkspaceState { user: Some(16), ..locked };
+        assert!(!lease.is_admitted());
+        registry.workspace_changed(WorkspaceState::NO_USER, true);
+        assert_eq!(lease.workspace_access(), Some(Reason::NoUserSession));
+    }
+
     #[cfg(desktop_host)]
     #[test]
     fn a_locked_workspace_unlock_follows_the_login_and_current_lock() {
@@ -2418,7 +2475,7 @@ mod tests {
 
             for &next in reports {
                 *native.lock().unwrap() = next;
-                registry.workspace_changed(next);
+                registry.workspace_changed(next, false);
             }
             if revoked {
                 registry.end("connected", Release::Explicit(Reason::Ended));
@@ -2450,9 +2507,9 @@ mod tests {
         );
         let lease = registry.local_handle().lease(WorkspaceState::READY.user.unwrap()).unwrap();
         assert!(lease.pane_output_allowed());
-        registry.workspace_changed(WorkspaceState::NO_USER);
+        registry.workspace_changed(WorkspaceState::NO_USER, false);
         assert!(!lease.pane_output_allowed());
-        registry.workspace_changed(WorkspaceState::READY);
+        registry.workspace_changed(WorkspaceState::READY, false);
         assert!(lease.pane_output_allowed());
         *live.lock().unwrap() = WorkspaceState::NO_USER;
         assert!(!lease.pane_output_allowed());
@@ -2476,7 +2533,7 @@ mod tests {
             registry.end("one", Release::Explicit(Reason::Taken));
             assert!(desk.with_shell(&second.key, |_, _| ((), None)).is_none());
             assert_eq!(here.with_shell(&first.key, |_, _| ((), None)), Some(()));
-            registry.workspace_changed(next);
+            registry.workspace_changed(next, false);
             assert!(here.with_shell(&first.key, |_, _| ((), None)).is_none());
             assert!(first.key.revoked().is_some());
             assert_eq!(registry.status().len(), remaining);
@@ -2538,11 +2595,11 @@ mod tests {
             assert!(processes.iter().all(|process| process.lock().unwrap().drops == 0));
             for &gap in gaps {
                 *state.lock().unwrap() = gap;
-                registry.workspace_changed(gap);
+                registry.workspace_changed(gap, false);
                 assert_eq!(registry.status().len(), 2);
             }
             *state.lock().unwrap() = next;
-            registry.workspace_changed(next);
+            registry.workspace_changed(next, false);
             assert!(registry.status().is_empty());
             assert!(processes.iter().all(|process| process.lock().unwrap().drops == 1));
         }

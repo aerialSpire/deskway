@@ -414,6 +414,7 @@ test('a silent peer and blocked replacement from detail', async t => {
   await page.until("windowsApi.windowOpen('first')", 'peer announced');
   await clickSteady(page, "document.querySelector('.preview.clickable')");
   await page.until("attempts && !windowsApi.windowOpen('first')", 'peer timeout and blocked popup', 3000);
+  await page.until("!!document.querySelector('.terminal-tool[data-tool=desktop] .desktop-surface')", 'local desktop after timeout');
   assert.equal(await page.eval('attempts'), 1);
   assert.deepEqual(await page.eval("[...document.querySelectorAll('.toast')].map(el => el.innerText)"), [TEXTS['windows.blocked']]);
   await checkToast(page);

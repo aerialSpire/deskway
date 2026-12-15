@@ -26,13 +26,13 @@ export const resumesWorkspace = () => ownCard || history.state?.user === state.m
   && (history.state?.deskway === terminalToolGuard || history.state?.view === 'terminals');
 
 export async function openWorkspace(move) {
-  if (!ownDesktop && move?.type === 'open' && move.tool === 'desktop') {
-    const d = state.devices.find(({ id }) => id === move.computer);
-    if (d && openWindow(d)) return;
-    move = { ...move, windowChecked: true };
-  }
   const fromPage = state.view !== 'terminals';
   await entry(async current => {
+    if (!ownDesktop && !move?.windowChecked && move?.type === 'open' && move.tool === 'desktop') {
+      const d = state.devices.find(({ id }) => id === move.computer);
+      move = { ...move, windowChecked: true };
+      if (d && openWindow(d, { fallback: () => current() && openWorkspace(move) })) return;
+    }
     if (await finishClient() === false) return;
     page ??= await import('./page.js');
     if (!current()) return;

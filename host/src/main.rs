@@ -209,6 +209,7 @@ pub fn prepare_enrollment(server: &str, user: &str, password: &str, name: &str) 
         name: name.to_string(),
         remote_access: false,
         auto_lock: false,
+        locked_access: false,
         privacy_mode: false,
         sound: true,
         clip_share: false,

@@ -148,7 +148,7 @@ export function portraitHome({ source, getWorkspace, computerFilter, folded, sav
       body.hidden = !rows.length;
       return [list, rows.map((row) => {
         const view = shownRows.get(row.id);
-        view.update(row, group ?? groupById.get(row.group), key, closed);
+        view.update(row, group, key, closed);
         return view.el;
       })];
     } };
@@ -187,7 +187,7 @@ export function portraitHome({ source, getWorkspace, computerFilter, folded, sav
     } };
   }
 
-  let shownRows, shownSections, byStatus, computerNames, groupById;
+  let shownRows, shownSections, byStatus, computerNames;
   const nothing = emptyState(''), loading = waitingCard();
   function refresh() {
     if (el.hidden) return;
@@ -196,10 +196,7 @@ export function portraitHome({ source, getWorkspace, computerFilter, folded, sav
     const { rows: terminals, groups } = source;
     const entries = portraitSections({ computers: devices, rows: terminals, groups, status, query: search.value, byStatus });
     const allSections = byStatus ? entries : entries.flatMap(({ sections }) => sections);
-    if (byStatus) {
-      computerNames = new Map(devices.map(({ id, name }) => [id, name]));
-      groupById = new Map(groups.map((group) => [group.id, group]));
-    }
+    if (byStatus) computerNames = new Map(devices.map(({ id, name }) => [id, name]));
     shownRows = rows(allSections.flatMap(({ rows }) => rows.map(({ id }) => id)));
     shownSections = sections(allSections.map(sectionKey));
     const shownComputers = computers(byStatus ? [] : entries.map(({ host }) => host.id));

@@ -30,7 +30,7 @@ import { workspaceLayer } from './layer.js';
 import { desktopPlace } from '../../tools/desktop/place.js';
 import { terminalLinks } from '../../tools/terminal/links.js';
 import { connectionStatus } from './connection.js';
-import { readWorkspace, saveWorkspace, WORKSPACE_SIDEBAR_WIDTH } from './saved.js';
+import { cardWorkspace, readWorkspace, saveWorkspace, WORKSPACE_SIDEBAR_WIDTH } from './saved.js';
 import { workspaceTransition, placeKey, placeAt, restorePlace, scopeOf, TOOLS } from '../../models/place.js';
 import { desktopTool } from '../../tools/desktop/tool.js';
 import { filesTool } from '../../tools/files/tool.js';
@@ -50,7 +50,7 @@ import { headingAction, titleArea } from '../../ui/page-bar.js';
 import { failedCard, waitingCard } from '../../ui/waiting.js';
 import { toast } from '../../ui/toast.js';
 import { terminalIdentity } from '../../models/terminal-ids.js';
-import { emptyLayout, reduceLayout } from '../../ui/terminal/shell/layout.js';
+import { reduceLayout } from '../../ui/terminal/shell/layout.js';
 import { canOpenWindows, onWindows, openCardWindow, openWindow, ownCard, ownComputer, ownDesktop, separateDesktops } from '../app/windows.js';
 import { singleView, viewFrame } from './view-frame.js';
 import { arrived } from '../transition.js';
@@ -318,7 +318,15 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   function endItem(row, item) {
     return item(t('terminal.end_terminal'), () => {
       workspace.ask(...endTerminalQuestion(row), async () => {
-        if (!await workspace.endTerminal(row.id)) note('terminal.close_failed');
+        if (!await workspace.endTerminal(row.id)) return note('terminal.close_failed');
+        if (signal.aborted) return;
+        // The shell only owns the active layout. Remove the same leaf from the parked one.
+        const remove = { type: 'replace-pane', id: row.id, replacement: null };
+        if (portraitMode && landscape) {
+          landscape = reduceLayout(landscape, remove);
+          layoutState = { ...layoutState, layout: landscape };
+          save();
+        } else if (!portraitMode && portraitLayout) portraitLayout = reduceLayout(portraitLayout, remove);
       }, true);
     }, { danger: true, disabled: !isReady(row) || !row?.closable });
   }
@@ -370,12 +378,13 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     if (computer === undefined) return;
     if (tool === 'desktop' && computer) {
       const device = state.devices.find(d => d.id === computer);
-      if (device && openWindow(device, el) && place.tool === tool && selection() === computer) go({ type: 'all' });
+      if (device) openWindow(device, { pane: el, onOpen() {
+        if (!signal.aborted && place.tool === tool && selection() === computer) go({ type: 'all' });
+      } });
       return;
     }
-    const layout = reduceLayout(emptyLayout(), { type: 'open', id });
-    const saved = { place: { tool, computer, at: {} }, selectedComputers,
-      workspace: { version: 1, epoch: source.epoch, prefs: layoutState?.prefs, layout, views: view ? { [id]: view } : {} } };
+    const saved = cardWorkspace({ id, tool, computer, view, epoch: source.epoch, layout: firstLayout([{ id }]),
+      selectedComputers, saved: layoutState });
     if (openCardWindow(el, placeKey(account), saved)) workspace.release(pane);
   }
   const side = workspaceSidebar({ source, views, current: () => place.tool, filter,
@@ -525,7 +534,14 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   // A computer's desktop in the layer: the desktop tool lends its desk, and takes it again when it is shown.
   function desktopInLayer(computer) {
     const device = state.devices.find(d => d.id === computer);
-    if (device && openWindow(device)) return;
+    const before = place;
+    if (device && openWindow(device, { fallback: () => {
+      if (!signal.aborted && before === place && !layer.view) showDesktopLayer(computer);
+    } })) return;
+    showDesktopLayer(computer);
+  }
+
+  function showDesktopLayer(computer) {
     if (place.tool === 'desktop' && selection() === computer) return;
     tools.desktop.lend(computer);
     const content = h('div', { class: 'layer-desktop' });
@@ -555,12 +571,14 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
 
   // Every move goes through here: the place changes, is kept, and the page follows it.
   function go(event, options) {
+    const before = place;
     if (!event.windowChecked && event.computer && ['computer', 'open'].includes(event.type)
         && (event.tool ?? place.tool) === 'desktop') {
       const device = state.devices.find(d => d.id === event.computer);
-      if (device && openWindow(device)) return true;
+      if (device && openWindow(device, { fallback: () => {
+        if (!signal.aborted && before === place && root.parentElement === $app) go({ ...event, windowChecked: true }, options);
+      } })) return true;
     }
-    const before = place;
     const result = transition(event, options);
     if (result.leave) return false;
     if (result.list && isPortrait()) portrait.toList();

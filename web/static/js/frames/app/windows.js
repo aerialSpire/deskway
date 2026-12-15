@@ -90,7 +90,7 @@ export function openCardWindow(pane, key, saved) {
   }
 }
 
-export function openWindow(d, pane) {
+export function openWindow(d, { pane, fallback, onOpen } = {}) {
   if (appLayout.get() !== 'landscape' || !canOpenWindows()) return false;
   if (!pane && !separateDesktops() && !windowOpen(d.id)) return false;
   const id = 'computer:' + d.id;
@@ -102,12 +102,14 @@ export function openWindow(d, pane) {
     if (!openedWindow) return false;
     opened.set(id, openedWindow);
     said();
+    onOpen?.();
     return true;
   };
   const mine = opened.get(id);
   if (mine && !mine.closed) {
     mine.focus?.();
     front();
+    onOpen?.();
     return true;
   }
   // Immediate refusal returns control to the caller, which can open locally.
@@ -117,12 +119,15 @@ export function openWindow(d, pane) {
   const timer = setTimeout(() => {
     waiting.delete(id);
     open.delete(id);
-    // A successful launch announces the new window. On refusal announce the loss instead.
-    if (!launch()) said();
+    if (!launch()) {
+      said();
+      fallback?.();
+    }
   }, ANSWER_MS);
   waiting.set(id, () => {
     clearTimeout(timer);
     waiting.delete(id);
+    onOpen?.();
     setTimeout(() => { if (document.hasFocus()) gotIt(t('windows.openTitle', { name: d.name }), t('windows.openText')); }, ANSWER_MS);
   });
   front();

@@ -104,16 +104,26 @@ export function shellWorkspace({ source, env }) {
   function save() {
     const savedLayout = layout.tabs.flatMap(({ tree }) => leaves(tree)).filter((id) => panes.get(id)?.provisional)
       .reduce((result, id) => reduceLayout(result, { type: 'replace-pane', id, replacement: null }), layout);
-    env.save({ version: 1, prefs: savedPreferences(prefs, env.mac), epoch, layout: savedLayout, lastShown });
+    env.save({ prefs: savedPreferences(prefs, env.mac), epoch, layout: savedLayout, lastShown });
     shownOutputDirty = false;
   }
 
   function checkpoint() { if (shownOutputDirty) save(); }
   function closeWindow() { checkpoint(); env.chrome.close(); }
 
+  function seen(pane, row = status(pane.id)) {
+    if (!pane.drawn || !pane.terminal.running || pane !== focused() || document.hidden || !document.hasFocus()
+        || !pane.screen.getClientRects().length || pane.screen.inert || (env.canFocus && !env.canFocus())) return;
+    if (!pane.touch?.terminalVisible && !pane.screen.contains(document.activeElement)) return;
+    if (row?.status?.unread && pane.seenAttachment === pane.terminal.attachment) return;
+    pane.terminal.seen();
+    if (row?.status?.unread) pane.seenAttachment = pane.terminal.attachment;
+  }
+
   function recordPaneOutput(pane, row) {
     if (document.hidden || !pane.terminal.running || (pane.touch && !pane.touch.revealed) || !row) return false;
-    if (row.status?.unread && pane.screen.contains(document.activeElement) && document.hasFocus()) pane.terminal.seen();
+    if (row.status?.unread) seen(pane, row);
+    else pane.seenAttachment = undefined;
     if (!recordShownOutput(lastShown, row)) return false;
     shownOutputDirty = true;
     return true;
@@ -219,6 +229,7 @@ export function shellWorkspace({ source, env }) {
   }
 
   const paneEvents = {
+    seen,
     typing(pane, holder, useHere) {
       if (focused() === pane) ask(...typingQuestion(holder), () => {
         if (!pane.closed && focused() === pane) useHere();
@@ -610,6 +621,10 @@ export function shellWorkspace({ source, env }) {
   const size = new ResizeObserver(() => { for (const pane of panes.values()) if (pane.terminal) paneView.fit(pane); });
   size.observe($('panes'));
   window.addEventListener('blur', checkpoint, { signal });
+  window.addEventListener('focus', () => {
+    const pane = focused();
+    if (pane?.terminal && status(pane.id)?.status?.unread) seen(pane);
+  }, { signal });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) checkpoint();
     else if (source.rows && prefs) render();

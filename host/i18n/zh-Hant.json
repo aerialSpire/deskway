@@ -110,6 +110,8 @@
   "mac.autostart": "開機自動啟動",
   "panel.sound": "遠端時傳送聲音",
   "panel.sound_note": "控制這台電腦時，在控制端聽到它的聲音",
+  "panel.locked_access": "鎖定畫面時存取",
+  "panel.locked_access_note": "允許在鎖定畫面時遠端存取終端機和檔案",
   "panel.lock": "中斷連線後自動鎖定畫面",
   "panel.privacy": "隱私模式",
   "panel.privacy_note": "有人透過控制端使用螢幕、終端機或檔案時，這部電腦的所有螢幕都會被遮住，控制端仍可正常操作。",
