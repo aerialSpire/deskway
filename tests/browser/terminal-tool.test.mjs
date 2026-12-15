@@ -613,7 +613,7 @@ test('the home page keeps its tools menu open while it redraws', { timeout: 3000
   assert.equal(await page.eval(present('.tool-menu-list:not([hidden])')), true, 'still open after the redraws');
   // The capsule keeps all destinations while the page redraws.
   assert.deepEqual(await page.eval(`[...document.querySelectorAll('.tool-menu-list:not([hidden]) .menu-item')].map((item) => item.querySelector('.menu-item-label').textContent)`),
-    ['Device list', 'Terminal', 'Desktop', 'Files']);
+    ['Devices', 'Terminal', 'Desktop', 'Files']);
   assert.deepEqual(page.errors, []);
 });
 
@@ -649,7 +649,7 @@ test('the home page opens the terminals in place, its capsule fitting portrait',
   assert.equal(await page.clickText('.tool-menu-list:popover-open .menu-item', 'Terminal'), true);
   await page.until(present('.terminal-tool:not([hidden])'), 'the terminals from the capsule');
   await activate(page, '.tool-menu-icon img');
-  assert.equal(await page.clickText('.tool-menu-list:popover-open .menu-item', 'Device list'), true);
+  assert.equal(await page.clickText('.tool-menu-list:popover-open .menu-item', 'Devices'), true);
   await page.until(present('[data-page=list]'), 'back home');
   await capture(page, 'computers-portrait');
   assert.deepEqual(page.errors, []);

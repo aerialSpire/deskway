@@ -16,7 +16,7 @@ export function toolMenu({ key, home, select }) {
     glyph, dot, name, svg(ICONS.chevron));
   let current, waiting, portrait;
   const menu = dropdown(key, button, (item) => [
-    portrait && item(t('nav.deviceList'), home.open, { leading: home.icon(), checked: !current }),
+    portrait && item(t('nav.devices'), home.open, { leading: home.icon(), checked: !current }),
     ...TOOLS.map((tool) => item(toolName(tool), () => select(tool), {
       leading: toolArtwork(tool), checked: tool === current,
       hint: tool === 'terminal' && waiting ? h('span', { class: 'dot warn', 'aria-label': t('terminal.groupStatus.waiting') }) : null,

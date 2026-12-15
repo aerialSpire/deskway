@@ -723,7 +723,7 @@ test('portrait comes back from Settings, the tools and the layer to where it beg
   assert.ok(await page.clickText('.tool-menu-list:popover-open .menu-item', 'Terminal', { exact: true }));
   await page.until(present('.terminal-portrait-row'), 'Terminal list');
   await tap(page, await centre(page, '.tool-menu > svg:last-child'));
-  assert.ok(await page.clickText('.tool-menu-list:popover-open .menu-item', 'Device list', { exact: true }));
+  assert.ok(await page.clickText('.tool-menu-list:popover-open .menu-item', 'Devices', { exact: true }));
   await page.until(home, 'My computers after the first workspace visit');
   assert.equal(await page.eval("document.querySelector('.tool-menu').innerText"), 'Deskway');
   assert.equal(await page.eval("document.querySelector('.tool-menu-icon img').src === document.querySelector('.app-bar-brand img').src"), true);
