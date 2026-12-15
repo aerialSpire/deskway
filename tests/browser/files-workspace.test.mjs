@@ -134,7 +134,7 @@ test('sidebar context commands fold groups independently of computer selection',
     assert.ok(await page.clickText('.menu:popover-open .menu-item', label), label);
     await settle(page);
   };
-  const expanded = () => page.eval(`document.querySelector('${row} .side-fold').ariaExpanded`);
+  const expanded = () => page.eval(`document.querySelector('${row} .side-press').ariaExpanded`);
   const current = () => page.eval("document.querySelector('#tabs .tab[aria-selected=true]').dataset.tabId");
   const initial = await current();
   await command(row + ' .side-press', 'Collapse');

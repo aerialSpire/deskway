@@ -11,25 +11,12 @@
 }
 #group-sidebar {
   --tree-row-gap: calc(var(--s1) / 2);
-  --tree-toggle: var(--h-mini);
 }
 #group-sidebar-list > .side-row:not(:first-child),
 .computer-members > .side-row + .side-row,
 .side-results .side-row + .side-row { margin-block-start: var(--tree-row-gap); }
 #group-sidebar-list > .filter-row + .side-row { margin-block-start: var(--s1); }
 #group-sidebar-list > .computer-body:not([inert]) + .side-row { margin-block-start: calc(var(--tree-row-gap) + var(--s1)); }
-.side-fold {
-  position: relative; z-index: 1; display: grid; place-items: center; flex: none;
-  width: var(--tree-toggle); height: 100%; padding: 0; border: 0;
-  background: transparent; color: var(--quiet); border-radius: var(--r-control); cursor: pointer;
-}
-.side-fold > svg { width: var(--s3); height: var(--s3); }
-.side-fold[aria-expanded="false"] > svg { rotate: -90deg; }
-.side-fold:dir(rtl)[aria-expanded="false"] > svg { rotate: 90deg; }
-:where(:root:not([data-touch])) .side-fold:hover, .side-fold:active { color: var(--ink); }
-:root[data-touch] #group-sidebar { --tree-toggle: var(--h-compact); }
-#group-sidebar:not(.sidebar-compact) .side-fold + .side-press { padding-inline-start: 0; }
-#group-sidebar:not(.sidebar-compact) .side-fold[hidden] + .side-press { padding-inline-start: var(--tree-toggle); }
 /* A single intrinsic-height transition for computer, group and status contents.
    The inner grid item can shrink to zero even with a long list inside. */
 .fold-body {
@@ -46,7 +33,7 @@
 
 /* Keep one guide per expanded computer, outside its children's hit areas. */
 #group-sidebar:not(.sidebar-compact) .computer-members {
-  --tree-axis: calc(var(--tree-toggle) + var(--s4) / 2 + 1px);
+  --tree-axis: calc(var(--s2) + var(--s4) / 2 + 1px);
   --tree-gap: clamp(0px, 10cqi - var(--s4), var(--s2));
 }
 .terminal-portrait-computer .computer-members {
@@ -81,7 +68,7 @@
 .side-icon > svg { width: 100%; height: 100%; }
 .side-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-state { display: flex; flex: 0 1 auto; min-width: 0; max-width: 55%; align-items: center; gap: var(--s1); color: var(--quiet); font-size: var(--fs-caption); }
-/* Keep names and signals stationary when the actions appear. */
+/* Long names can use the space of hidden actions. Keep the signal at the edge. */
 .side-row[data-computer] > .side-state { order: 1; }
 .side-row[data-computer] .lat { min-height: var(--h-mini); min-width: calc(11px + var(--s1) + var(--s3)); justify-content: end; }
 .side-row[data-computer] .lat:has(.signal):not(:has(.kept-mark)) { padding-inline-end: var(--s4); }
@@ -89,7 +76,7 @@
 .computer-row[data-warn] .side-state { color: var(--warn); }
 .computer-row[data-off] :is(.side-icon, .side-name, .side-state) { opacity: .6; }
 .side-actions { position: relative; z-index: 1; display: flex; flex: none; align-items: center; gap: var(--s1); opacity: 0; pointer-events: none; }
-.side-row[data-computer] > .side-actions { margin-inline-end: var(--s1); }
+.side-row[data-computer] > .side-actions { width: 0; justify-content: flex-end; }
 :where(:root:not([data-touch])) .side-row:hover,
 .side-row:has(.menu:popover-open) { background: color-mix(in srgb, var(--ink) 5%, var(--row-surface, transparent)); }
 .side-row:has(> .side-press:active) { background: color-mix(in srgb, var(--ink) 9%, var(--row-surface, transparent)); }
@@ -99,6 +86,7 @@
 .side-actions:has(:focus-visible, [aria-expanded="true"]),
 :root[data-touch] .side-actions {
   opacity: 1;
+  .side-row[data-computer] > & { width: auto; margin-inline-end: var(--s1); }
   & > * { pointer-events: auto; }
 }
 :root[data-touch] .side-row { height: var(--h-control); }

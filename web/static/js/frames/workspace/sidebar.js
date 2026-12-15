@@ -67,8 +67,7 @@ function sideRow(id) {
 export function workspaceSidebar({ source, views, current, filter, attention, scope, tool, pressComputer, computerMenu, selectTerminal, openFolder, recentFolders, lastShown, refresh }) {
   const computerRows = keyedViews(id => {
     const row = sideRow(id);
-    const arrow = h('button', { type: 'button', class: 'side-fold', 'data-keyboard-focus': true }, svg(ICONS.chevron));
-    return { ...row, fold: computerFold(row.el, arrow) };
+    return { ...row, fold: computerFold(row.el, row.press) };
   });
   const itemRows = keyedViews(sideRow);
   const all = computerFilterRow(filter, current, views, attention);
@@ -78,14 +77,14 @@ export function workspaceSidebar({ source, views, current, filter, attention, sc
   const matches = row => filter.shows(row.computer) && (current() !== 'terminal' || attention.matches(row));
   const search = sidebarSearch({ source, filter, matches, pressComputer, selectTerminal, openFolder, recentFolders, lastShown, refresh });
 
-  function describe(computer, fold, expanded) {
+  function describe(computer, fold) {
     const slot = tool();
     const action = computer.status.state === 'offline' ? null : slot.action?.(computer);
     return { computer: computer.id, ...computerModel(computer),
       ...gesture(current() !== 'terminal' && { type: 'computer', tool: current(), computer: computer.id }),
       current: scope() === computer.id && !items.get(computer.id).some(({ current }) => current),
       press() {
-        if (!expanded) fold.toggle();
+        fold.toggle();
         pressComputer(computer.id);
       },
       action,
@@ -130,9 +129,9 @@ export function workspaceSidebar({ source, views, current, filter, attention, sc
     heading(id, expanded, sections = []) {
       const computer = source.computers.find((candidate) => candidate.id === id);
       const view = rows.get(id);
-      view.update(describe(computer, view.fold, expanded), { expanded });
+      view.update(describe(computer, view.fold), { expanded });
       const children = [...itemsOf(computer, expanded), ...sections];
-      view.fold.update(computer.name, children.length > 0, tool(), expanded ? null : view.press);
+      view.fold.update(computer.name, children.length > 0, tool());
       syncChildren(view.fold.members, children);
       return children.length ? [view.el, view.fold.body] : [view.el];
     },

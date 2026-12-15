@@ -30,14 +30,12 @@ export function computerRow({ onPress, level = 3, actions, tag } = {}) {
 
 // Keep the fold on the mounted row, separate from navigation and saved group preferences.
 let nextFold = 0;
-export function computerFold(heading, disclosure) {
+export function computerFold(heading, press) {
   const members = h('div', { class: 'computer-members' });
   const body = h('div', { class: 'fold-body computer-body', id: 'computer-body-' + ++nextFold }, members);
   const closed = new Set();
-  const control = disclosure ?? h('button', { type: 'button', class: 'computer-fold', 'data-keyboard-focus': true });
-  control.onclick = toggle;
-  heading.prepend(control);
-  let button = control;
+  const button = press ?? h('button', { type: 'button', class: 'computer-fold', 'data-keyboard-focus': true, onclick: toggle });
+  if (!press) heading.prepend(button);
   let key, enabled;
   function toggle() { setClosed(!closed.has(key)); }
   function setClosed(value) {
@@ -51,17 +49,13 @@ export function computerFold(heading, disclosure) {
     setAttr(button, 'aria-expanded', enabled ? !folded : null);
     setAttr(body, 'inert', folded ? '' : null);
   }
-  return { body, members, toggle, setClosed, get enabled() { return enabled; }, get closed() { return closed.has(key); }, update(name, canFold, slot, shortcut) {
+  return { body, members, toggle, setClosed, get enabled() { return enabled; }, get closed() { return closed.has(key); }, update(name, canFold, slot) {
     key = slot;
     enabled = canFold;
-    // The compact rail has only one button for the computer.
-    if (button !== (shortcut ?? control)) {
-      setAttr(button, 'aria-controls', null);
-      setAttr(button, 'aria-expanded', null);
-      button = shortcut ?? control;
+    if (!press) {
+      button.hidden = !enabled;
+      setAttr(button, 'aria-label', name);
     }
-    control.hidden = !enabled || !!shortcut;
-    setAttr(control, 'aria-label', name);
     setAttr(button, 'aria-controls', enabled ? body.id : null);
     draw();
   } };

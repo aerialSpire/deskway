@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { click, hover, keyboardOf } from '../browser-input.mjs';
-import { lit, tap } from '../e2e/harness.mjs';
+import { centre, lit, tap } from '../e2e/harness.mjs';
 import { clickSteady, launch, settle, sidebarComputer, workspaceModes } from './harness.mjs';
 
-test('computer navigation, disclosure and menu keep independent targets and keyboard focus', async t => {
+test('the computer row selects and folds from gaps, icons and the keyboard while the menu stays independent', async t => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
   await loadTerminalTool('en');
   const row = sidebarComputer('first');
-  const button = `document.querySelector('${row} .side-fold')`;
+  const button = `document.querySelector('${row} .side-press')`;
   await page.until(button + '?.ariaExpanded === "true"', 'computer has children');
   await page.eval("document.fonts.ready.then(() => true)");
   await settle(page);
@@ -26,18 +26,17 @@ test('computer navigation, disclosure and menu keep independent targets and keyb
     return [(left.right + right.left) / 2, left.top + left.height / 2];
   })()`);
   await click(page, gap);
-  assert.equal(await page.eval(button + '.ariaExpanded'), 'true');
-  assert.ok(await page.eval(`document.querySelector('${row} .side-press').ariaCurrent === 'true'`));
-  await clickSteady(page, button);
   assert.equal(await page.eval(button + '.ariaExpanded'), 'false');
-  assert.equal(await page.eval(`document.querySelector('${row} .side-press').ariaCurrent`), 'true');
+  assert.equal(await page.eval(button + '.ariaCurrent'), 'true');
+  await click(page, await centre(page, row + ' .side-icon'));
+  assert.equal(await page.eval(button + '.ariaExpanded'), 'true');
   await page.eval(button + '.focus()');
   await keyboardOf(page).key('Enter');
-  assert.equal(await page.eval(button + '.ariaExpanded'), 'true');
+  assert.equal(await page.eval(button + '.ariaExpanded'), 'false');
   assert.ok(await page.eval('document.activeElement === ' + button));
   await clickSteady(page, `document.querySelector('${row} .side-actions .dropdown > button')`);
   assert.ok(await page.eval("!!document.querySelector('.menu:popover-open')"));
-  assert.equal(await page.eval(button + '.ariaExpanded'), 'true');
+  assert.equal(await page.eval(button + '.ariaExpanded'), 'false');
 });
 
 // Observe the transitions in the click task, including on a busy browser that
@@ -116,12 +115,12 @@ test('sidebar and portrait sections fold independently in every tool', { timeout
       ['files', '.drives']]) {
       if (tool !== 'terminal') await open(tool);
       await settle(page);
-      const computers = phone ? list + ' .computer-fold' : '#group-sidebar .side-fold[aria-expanded]';
+      const computers = phone ? list + ' .computer-fold' : '#group-sidebar .side-press[aria-expanded]';
       await pair(tool, computers);
       if (!phone && tool === 'desktop') {
         await press(sidebarComputer('first') + ' .side-press');
         await page.until("!!document.querySelector('[data-tool-area=desktop] .view-single:not([hidden])')", 'desktop selected');
-        assert.equal(await page.eval("document.querySelectorAll('#group-sidebar .computer-body[inert]').length"), 0);
+        assert.equal(await page.eval("document.querySelectorAll('#group-sidebar .computer-body[inert]').length"), 1);
       }
       if (phone) {
         if (tool === 'terminal') await pair('portrait groups', '.terminal-portrait-disclosure');

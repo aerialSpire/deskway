@@ -297,7 +297,7 @@
 }
 :where(:root:not([data-touch])) .group-sidebar-row > .group-sidebar-terminal:enabled:hover,
 .group-sidebar-row > .group-sidebar-terminal:enabled:active { background: transparent; }
-#group-sidebar :is(.side-fold, .group-sidebar-toggle, .group-sidebar-terminal, .group-sidebar-chip, .icon-button-compact):focus-visible {
+#group-sidebar :is(.group-sidebar-toggle, .group-sidebar-terminal, .group-sidebar-chip, .icon-button-compact):focus-visible {
   outline: 2px solid var(--sidebar-focus); outline-offset: -2px;
 }
 .pane-label .sidebar-app-icon {
