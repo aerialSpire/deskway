@@ -4,6 +4,30 @@ import { keyboardOf, touchDrag, touch } from '../browser-input.mjs';
 import { centre, tap, LANGS, lit, WEB_TEXTS } from '../e2e/harness.mjs';
 import { checkToolbar, controlsOf, launch, capture, activate, clickSteady, settle, present, emulateTitleBar, insets, fromAccountMenu } from './harness.mjs';
 
+test('portrait transfer control moves its progress without toggling on drag', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(390, 844, true, 1);
+  await loadTerminalTool('en', { portrait: true });
+  assert.ok(await page.clickText('.terminal-portrait-row .list-row', 'Build'));
+  await page.until(present('.pane.focused .xterm'), 'terminal open');
+  await page.eval(`(async () => {
+    const { fileTransferView } = await import('/js/ui/transfer-list.js');
+    fileTransferView(document.querySelector('.shell-notes'), {}).operation('Image', () => {}, 'Sending');
+  })()`);
+  const button = '.shell-notes .transfer-list > button';
+  const start = await centre(page, button);
+  await touchDrag(page, start, [60, 160]);
+  const [x, y] = await centre(page, button);
+  assert.ok(Math.abs(x - 60) < 3 && Math.abs(y - 160) < 3);
+  assert.ok(await page.eval(`(() => {
+    const button = document.querySelector('${button}');
+    const note = button.nextElementSibling.getBoundingClientRect();
+    return button.ariaExpanded === 'false' && note.top > 160 && note.left >= 0 && note.right <= innerWidth;
+  })()`));
+  await tap(page, [x, y]);
+  await page.until(present(button + '[aria-expanded=true]'), 'tap still expands');
+});
+
 test('portrait terminal keeps the unlock input through keyboard resize and repeated lock updates', async t => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(390, 844, true, 1);
@@ -860,6 +884,15 @@ test('the narrow portrait filter fits the selected state and stays open while co
   await loadTerminalTool('en', { portrait: true });
   await page.until(present('[data-portrait-view="home"] .terminal-portrait-row'), 'portrait home');
   await activate(page, '.workspace-heading .computer-filter');
+  assert.ok(await page.eval(`(() => {
+    const menu = document.querySelector('.workspace-heading .menu:popover-open');
+    const left = el => el.getBoundingClientRect().left;
+    const modes = [...menu.querySelectorAll('.menu-segments .menu-item-icon')].map(left);
+    const icons = [...menu.querySelectorAll('.menu-grid .menu-item-icon')];
+    const checkbox = left(menu.querySelector('[data-filter-choice] > svg'));
+    return checkbox === modes[0] && icons.length === 8 &&
+      icons.every((icon, i) => left(icon) === modes[i % 2]);
+  })()`), 'mode icons, status columns and computer checkboxes share their leading edges');
   await page.clickText('.workspace-heading .menu-grid .menu-item', 'Notification', { exact: true });
   await activate(page, '.workspace-heading .computer-filter');
   const label = "document.querySelector('.workspace-heading .menu:popover-open .menu-grid [aria-checked=true] .menu-item-label')";

@@ -8,6 +8,34 @@ import { chooseDownload, DOWNLOAD_LIMIT } from '../session/download-file.js';
 import { safeText } from '../models/file-listing.js';
 import { FileTransfers } from '../session/file-transfers.js';
 import { Progress, percent } from './progress.js';
+import { draggable } from './floating.js';
+
+// The workspace queue and the full-screen transfer center each move with their own notices.
+export function transferDrag(button, container) {
+  let origin, dragged;
+  draggable(button, {
+    slop: 5,
+    ignore: e => !e.isPrimary || e.button !== 0 || button.parentElement !== container ||
+      document.documentElement.dataset.layout !== 'portrait',
+    start() {
+      dragged = false;
+      origin = button.getBoundingClientRect();
+    },
+    move(dx, dy) {
+      dragged = true;
+      container.style.setProperty('--transfer-x', origin.left + dx + 'px');
+      container.style.setProperty('--transfer-y', origin.top + dy + 'px');
+      container.toggleAttribute('data-transfer-below', origin.top + dy < innerHeight / 2);
+    },
+  });
+  button.addEventListener('click', event => {
+    if (dragged && event.detail) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+    dragged = false;
+  }, true);
+}
 
 const errors = {
   changed: 'changed', limit: 'limit', not_regular: 'notRegular', integrity: 'integrity',
@@ -103,12 +131,15 @@ export class TransferList {
         this.rows.clear();
         this.transfers.render();
       } });
+      transferDrag(this.toggle, this.el);
       this.items = h('div');
       this.el.append(this.toggle, this.items);
     }
     this.el.classList.toggle('expanded', this.expanded);
     this.toggle.setAttribute('aria-expanded', String(this.expanded));
-    this.toggle.replaceChildren(t('files.transfer.list', { n: jobs.length }), svg(ICONS.chevron));
+    const label = t('files.transfer.list', { n: jobs.length });
+    this.toggle.setAttribute('aria-label', label);
+    this.toggle.replaceChildren(svg(ICONS.transfers), h('span', {}, label), svg(ICONS.chevron));
     const operation = jobs.find((job) => job.phase === 'operation');
     const outcome = jobs.findLast((job) => job.phase === 'ended' &&
       (job.operation || job.save || (job.problem && job.problem !== 'cancelled')));
