@@ -19,6 +19,7 @@
     { "name": "workspace", "who": "host", "meaning": "The host offers the browser workspace as the signed-in user: terminals and files. With desk, terminals can be handed between the browser and the computer." },
     { "name": "shells", "who": "host and browser", "meaning": "Advertised only in live control hellos. Both peers must advertise it for interactive shell settings and shell names on terminal rows." },
     { "name": "replay-gzip", "who": "host and browser", "meaning": "Advertised only in live control hellos. Both peers must advertise it for optional gzip compression of terminal replay." },
+    { "name": "file-browser", "who": "host", "meaning": "Live control hello permits opening stamped folders and revealing stamped entries in the system file browser." },
     { "name": "vitals", "who": "host", "meaning": "The host reports load when requested in thumbs." },
     { "name": "reprobe", "who": "host", "meaning": "The host can start its bandwidth estimate afresh on request." }
   ],
@@ -1479,6 +1480,20 @@
             "r": {"type": "integer", "optional": false},
             "entry": {"type": "FileRef", "optional": false},
             "name": {"type": "string", "optional": false}
+          }
+        },
+        {
+          "type": "open_folder", "directions": ["browser->host"], "status": "current",
+          "fields": {
+            "r": {"type": "integer", "optional": false},
+            "dir": {"type": "FileDir", "optional": false}
+          }
+        },
+        {
+          "type": "reveal_entry", "directions": ["browser->host"], "status": "current",
+          "fields": {
+            "r": {"type": "integer", "optional": false},
+            "entry": {"type": "FileRef", "optional": false}
           }
         },
         {

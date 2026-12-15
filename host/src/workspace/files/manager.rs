@@ -205,6 +205,21 @@ impl Manager {
                 self.indexes.clear();
                 Reply::Ok { r }
             }
+            Request::OpenFolder { dir, .. } => {
+                let folder = self.bound_dir(&dir)?;
+                let path = native::pinned_path(&folder.file).map_err(io_error)?;
+                check(allowed)?;
+                native::open_folder(&path).map_err(io_error)?;
+                Reply::Ok { r }
+            }
+            Request::RevealEntry { entry, .. } => {
+                let (dir, name, pinned) = self.bound_entry(&entry)?;
+                let path = native::pinned_path(&dir.file).map_err(io_error)?.join(name);
+                verify_entry(&path, &pinned)?;
+                check(allowed)?;
+                native::reveal_entry(&path).map_err(io_error)?;
+                Reply::Ok { r }
+            }
             Request::OpenDefault { entry, .. } => {
                 let (dir, name, pinned) = self.bound_entry(&entry)?;
                 let path = native::pinned_path(&dir.file)
@@ -1422,6 +1437,31 @@ mod tests {
         fn drop(&mut self) {
             self.manager = Manager::default();
             let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+
+    #[test]
+    fn system_file_browser_rejects_revoked_access_and_stale_references() {
+        let mut fixture = Fixture::new();
+        fs::write(fixture.path.join("test.exe"), b"test").unwrap();
+        let mut entry = fixture.entry("", "test.exe");
+        let mut dir = fixture.dir("");
+        for request in [
+            Request::OpenFolder { r: 1, dir: dir.clone() },
+            Request::RevealEntry { r: 2, entry: entry.clone() },
+        ] {
+            let id = request.id();
+            assert!(matches!(fixture.manager.call(request, &|| false),
+                Reply::Error { r, why: Error::Denied } if r == id));
+        }
+        dir.stamp.clear();
+        entry.stamp.clear();
+        for request in [
+            Request::OpenFolder { r: 3, dir },
+            Request::RevealEntry { r: 4, entry },
+        ] {
+            assert!(matches!(fixture.manager.call(request, &|| true),
+                Reply::Error { why: Error::Stale, .. }));
         }
     }
 

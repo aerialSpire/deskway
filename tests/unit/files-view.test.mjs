@@ -398,6 +398,11 @@ test('only approved local files auto-launch, previews and explicit remote launch
   await view.openFile(row, { action: 'preview' });
   await view.openFile({ ...row, open_default: false });
   assert.deepEqual(events.splice(0), ['preview', 'preview']);
+  view.hasCap = cap => cap === 'desk' || cap === 'file-browser';
+  await view.openFile({ ...row, open_default: false });
+  await view.openFile(row, { action: 'reveal' });
+  await view.openFile(row, { action: 'preview' });
+  assert.deepEqual(events.splice(0), ['reveal_entry', 'reveal_entry', 'preview']);
   view.device.here = false;
   await view.openFile(row, { present });
   await view.openFile(row, { action: 'native' });

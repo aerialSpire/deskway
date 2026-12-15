@@ -505,6 +505,9 @@ folder. When the host's two filesystem workers are occupied, requests answer `bu
   offsets start at zero within the range. Range attempts restart after interruption.
 - `inspect` returns per-entry eligibility for the system bin and default-app opening.
   `open_default` dispatches an eligible regular document in the workspace user’s session.
+  With the live control capability `file-browser`, `open_folder` opens a stamped FileDir and
+  `reveal_entry` selects a stamped FileRef in Explorer or Finder. Neither accepts a raw path.
+  The browser routes these actions only to the computer identified as local.
 - `job_start` accepts `copy`, `move`, `delete`, `zip`, `extract`, `search`, and `tree`.
   `job_next` returns progress, search hits, relay tree items, conflicts, issues, or a terminal
   state. Answer a conflict with its live `seq` and an allowed choice. Optional `rest` applies

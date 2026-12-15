@@ -453,6 +453,7 @@
   "files.uploadFolder": "上传文件夹",
   "files.previous": "上一个",
   "files.next": "下一个",
+  "files.revealLocal": "在系统文件管理器中显示",
   "files.openDefault": "在电脑上打开",
   "files.terminalHere": "在此处打开终端",
   "files.details": "详情",

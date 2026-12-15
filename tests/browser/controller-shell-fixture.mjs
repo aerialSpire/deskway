@@ -198,7 +198,7 @@ class Peer extends FakePeer {
           }
           if (t === 'job_next' && message.job === 10) channel.message({ t: 'job_update', r, job: message.job, state: 'done',
             counts: { items: 1, bytes: files[2].entry.size, checked: files.length, failed: 0, skipped: 0 }, hits: [{ dir: directory, row: replacement ? { ...files[2], stamp: 'replacement' } : files[2] }] });
-          if (t === 'open_default') channel.message({ t: 'ok', r });
+          if (['open_default', 'open_folder', 'reveal_entry'].includes(t)) channel.message({ t: 'ok', r });
           if (t === 'resolve_dir') channel.message({ t: 'directory', r, dir: message.dir ?? directory,
             absolute: host.device.os === 'windows' ? 'C:\\projects\\deskway' : '/projects/deskway' });
           if (t === 'places') channel.message({ t: 'places', r, items: [{ kind: 'home', path: [btoa('projects')] },
@@ -268,7 +268,7 @@ const deps = {
           return;
         }
         control.open();
-        control.message({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: [...host.device.caps, CAPS.SHELLS, CAPS.INPUT] });
+        control.message({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: [...host.device.caps, CAPS.SHELLS, CAPS.INPUT, CAPS.FILE_BROWSER] });
         control.message({ t: Control.WORKSPACE_ACCESS });
         publish(host);
       });

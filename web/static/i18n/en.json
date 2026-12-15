@@ -453,6 +453,7 @@
   "files.uploadFolder": "Upload folder",
   "files.previous": "Previous",
   "files.next": "Next",
+  "files.revealLocal": "Show in system file manager",
   "files.openDefault": "Open on computer",
   "files.terminalHere": "Open a terminal here",
   "files.details": "Details",

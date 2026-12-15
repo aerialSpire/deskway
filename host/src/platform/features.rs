@@ -88,7 +88,10 @@ impl Features {
     pub fn workspace_control_caps(self) -> Vec<String> {
         if !self.browser { return Vec::new(); }
         let mut caps = vec![wire::caps::WORKSPACE.into()];
-        if !self.view_only { caps.extend([wire::caps::SHELLS.into(), wire::caps::REPLAY_GZIP.into()]); }
+        if !self.view_only {
+            caps.extend([wire::caps::SHELLS.into(), wire::caps::REPLAY_GZIP.into()]);
+            if cfg!(desktop_host) { caps.push(wire::caps::FILE_BROWSER.into()); }
+        }
         caps
     }
 

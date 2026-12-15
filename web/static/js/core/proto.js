@@ -16,6 +16,7 @@ export const CAPS = Object.freeze({
   WORKSPACE: 'workspace',
   SHELLS: 'shells',
   REPLAY_GZIP: 'replay-gzip',
+  FILE_BROWSER: 'file-browser',
   VITALS: 'vitals',
   REPROBE: 'reprobe',
 });
@@ -217,6 +218,8 @@ export const CHANNELS = Object.freeze({
       mkdir: msg(B2H, { r: 'i', dir: 'FileDir', name: 's' }),
       ensure_dir: msg(B2H, { r: 'i', dir: 'FileDir', parts: '[s]' }),
       rename: msg(B2H, { r: 'i', entry: 'FileRef', name: 's' }),
+      open_folder: msg(B2H, { r: 'i', dir: 'FileDir' }),
+      reveal_entry: msg(B2H, { r: 'i', entry: 'FileRef' }),
       open_default: msg(B2H, { r: 'i', entry: 'FileRef' }),
       ok: msg(H2B, { r: 'i' }),
       neighbor: msg(B2H, { r: 'i', entry: 'FileRef', sort: 'FileSort', hidden: 'b', direction: 's:previous|next' }),

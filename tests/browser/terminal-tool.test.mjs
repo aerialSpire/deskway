@@ -1226,6 +1226,28 @@ test('both rows of a hard-wrapped installer link resolve to one file without lau
   }
   const requests = await page.eval("controllerShell.events.map(([,m]) => m).filter(m => m.t === 'resolve-terminal-path' || m.t === 'open_default').map(m => m.text)");
   assert.deepEqual(requests, [first + last]);
+
+  await markHere(page, 'first');
+  await click(page, [x + 48, y + 29]);
+  await page.until("controllerShell.events.some(([,m]) => m.t === 'reveal_entry')", 'selected local installer');
+  const actions = await page.eval(`controllerShell.events.map(([,m]) => m)
+    .filter(m => ['reveal_entry', 'open_default', 'download'].includes(m.t)).map(m => [m.t, m.entry.stamp])`);
+  assert.deepEqual(actions, [['reveal_entry', 'installer']]);
+});
+
+test('a local folder link opens its stamped directory in the system file browser', async t => {
+  const { page, choices } = await terminalOutput(t, false, 'C:/Projects');
+  await markHere(page, 'first');
+  const point = await choices();
+  await keyboardOf(page).key('Escape');
+  await settle(page);
+  await hover(page, point);
+  await page.until(present('.pane.focused .xterm-cursor-pointer'), 'folder link');
+  await click(page, point);
+  await page.until("controllerShell.events.some(([,m]) => m.t === 'open_folder')", 'opened folder');
+  const dir = await page.eval("controllerShell.events.find(([,m]) => m.t === 'open_folder')[1].dir");
+  assert.ok(dir.stamp && dir.path.length);
+  assert.equal(await page.eval("document.querySelector('.workspace-layer').hidden"), true);
 });
 
 test('tapping the continuation of a hard-wrapped path resolves the complete name', async t => {

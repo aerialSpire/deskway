@@ -453,6 +453,7 @@
   "files.uploadFolder": "上傳資料夾",
   "files.previous": "上一個",
   "files.next": "下一個",
+  "files.revealLocal": "在系統檔案管理員中顯示",
   "files.openDefault": "在電腦上開啟",
   "files.terminalHere": "在此處開啟終端機",
   "files.details": "詳細資料",

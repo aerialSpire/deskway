@@ -923,12 +923,39 @@ export class FilesView {
       { imageSize: shareImage || /\.(?:png|jpe?g|webp|gif|heic|avif)$/i.test(name) ? entry.size : undefined, signal });
   }
 
+  get localFileBrowser() {
+    return this.device.here && this.hasCap(CAPS.FILE_BROWSER);
+  }
+
+  async browseLocal(dir, entry) {
+    if (!this.localFileBrowser) return false;
+    const manager = this.manager;
+    try {
+      if (entry) await manager.request('reveal_entry', { entry });
+      else await manager.request('open_folder', { dir });
+      return true;
+    } catch (error) {
+      if (manager !== this.manager) return true;
+      if (error.why === 'unsupported' || error.why === 'io') return false;
+      throw error;
+    }
+  }
+
   // All entry points use the host's stamped reference and its open_default decision.
   // A terminal needs a Files surface only for the preview, never for a local launch.
   async openFile(row, { action = 'open', present } = {}) {
     const name = displayName(row.entry.name);
     const html = /\.html?$/i.test(name);
     const native = this.openable(row);
+    if (action === 'reveal' || (action === 'open' && !native && row.ref && this.localFileBrowser)) {
+      try {
+        if (await this.browseLocal(row.ref.dir, row.ref)) return;
+        if (action === 'reveal') return this.showNotice(t('files.error.unsupported'));
+      } catch (error) {
+        if (present) throw error;
+        return this.showNotice(fileErrorText(error));
+      }
+    }
     if (action === 'open' && !(native && this.device.here) && (!row.preview || html) && (native || this.transfers.ready || present)) {
       const manager = this.manager;
       action = await chooseOne({

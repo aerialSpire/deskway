@@ -1075,6 +1075,8 @@ The workspace's tools share one authenticated connection per computer. Files kee
 previews and drafts in `file-preview.js` and `file-editor.js`, and transfer presentation in
 `transfer-list.js`. Terminal paths, Files and completed transfers use `FilesView.openFile`.
 Native opening requires a stamped reference and the host's `open_default` capability for that file.
+On the same computer, a host advertising `file-browser` opens terminal directories in the system file manager
+and selects entries without a default opener. Explicit previews and in-app folder navigation remain available.
 Terminal entry points mount the Files layer only when a preview or folder is needed.
 The terminals keep their preferences, layout restoration and portrait page stack
 in `js/tools/terminal/`. It supplies the ready computers to `ui/choice-dialog.js`
