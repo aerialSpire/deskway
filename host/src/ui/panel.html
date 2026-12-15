@@ -20,7 +20,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 /* The title starts after the window's own controls where they share its line (macOS's traffic lights). */
 .head-text { min-width: 0; padding-top: var(--s1); margin-left: max(0px, calc(var(--traffic-inset, 0px) + var(--s1) - var(--s5))); }
 .head .status { grid-column: 1 / -1; margin-right: calc(var(--s5) - var(--s2)); font-size: var(--fs-small); }
-#status { min-width: 0; overflow-wrap: anywhere; }
+.status-text { min-width: 0; overflow-wrap: anywhere; }
 .status .ver { margin-inline-start: auto; flex: none; }
 /* The bar's buttons centre on the title's line. */
 .head > .window-buttons { margin-top: calc(var(--s1) + (var(--fs-title) * var(--lh-tight) - var(--h-compact)) / 2); }
@@ -68,7 +68,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
       <div id="lang"></div>
     </div>
     <div class="status" id="status-line">
-      <span class="dot" id="dot" aria-hidden="true"></span><span id="status"></span>
+      <span class="status-text"><span class="dot" id="dot" aria-hidden="true"></span><span id="status"></span></span>
       <span id="lat-sep" aria-hidden="true" hidden>·</span>
       <span class="lat" id="latency" hidden><span class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="latency-text"></span></span>
       <span class="ver" id="version"></span>
@@ -124,7 +124,10 @@ body { display: flex; flex-direction: column; overflow: hidden; }
       </div>
       <button class="btn primary block" id="end" type="button" hidden></button>
       <div id="workspace-sessions" hidden></div>
-      <div class="status-row" id="ai-row" hidden><span class="dot accent" id="ai-dot" aria-hidden="true"></span><span class="text" id="ai-line"></span><button class="btn compact" id="stop-ai" type="button" data-i18n="panel.stop_ai"></button></div>
+      <div class="status-row" id="ai-row" hidden>
+        <span class="text status-text"><span class="dot accent" id="ai-dot" aria-hidden="true"></span><span id="ai-line"></span></span>
+        <button class="btn compact" id="stop-ai" type="button" data-i18n="panel.stop_ai"></button>
+      </div>
       <div id="ai-sessions" hidden></div>
       <p class="note" id="ai-stop-warning" role="status" hidden></p>
       <button class="btn primary block" id="start-service" type="button" hidden data-i18n="panel.start_service"></button>
@@ -709,10 +712,10 @@ $('login').addEventListener('submit', (e) => {
 $('end').addEventListener('click', () => send({ cmd: 'disconnect' }));
 function sessionRows(list, cmd, label) {
   const views = keyedViews((id) => {
-    const text = h('span', { class: 'text' });
+    const text = h('span');
+    const message = h('span', { class: 'text status-text' }, h('span', { class: 'dot accent', 'aria-hidden': 'true' }), text);
     const disconnect = h('button', { class: 'btn compact', type: 'button', onclick: () => send({ cmd, id }) });
-    return { text, disconnect, row: h('div', { class: 'status-row' },
-      h('span', { class: 'dot accent', 'aria-hidden': 'true' }), text, disconnect) };
+    return { text, disconnect, row: h('div', { class: 'status-row' }, message, disconnect) };
   });
   return (sessions = []) => {
     list.hidden = !sessions.length;

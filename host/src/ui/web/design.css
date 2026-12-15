@@ -476,7 +476,7 @@ button { cursor: pointer; }
 .list-name > .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list-sub { display: block; color: var(--quiet); font-size: var(--fs-small); }
 .list-sub > .tag { margin-right: var(--s2); }
-.list-sub .dot { display: inline-block; margin-right: var(--s2); vertical-align: 2px; }
+.list-sub .dot, .status-text > .dot { display: inline-block; margin-inline-end: var(--s2); vertical-align: 2px; }
 .list-sub > .line { display: block; }
 .list-end { flex: none; margin-left: auto; display: flex; align-items: center; gap: var(--s2); color: var(--quiet); }
 .link { color: var(--accent); }
