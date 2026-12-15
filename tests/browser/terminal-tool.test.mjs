@@ -611,9 +611,9 @@ test('the home page keeps its tools menu open while it redraws', { timeout: 3000
   await page.eval(`import('/js/frames/app/state.js').then(({ render }) => { render(); render(); })`);
   await settle(page);
   assert.equal(await page.eval(present('.tool-menu-list:not([hidden])')), true, 'still open after the redraws');
-  // The capsule keeps the three tool choices while the page redraws.
+  // The capsule keeps all destinations while the page redraws.
   assert.deepEqual(await page.eval(`[...document.querySelectorAll('.tool-menu-list:not([hidden]) .menu-item')].map((item) => item.querySelector('.menu-item-label').textContent)`),
-    ['Terminal', 'Desktop', 'Files']);
+    ['Device list', 'Terminal', 'Desktop', 'Files']);
   assert.deepEqual(page.errors, []);
 });
 
@@ -639,15 +639,17 @@ test('the home page opens the terminals in place, its capsule fitting portrait',
   await page.metrics(390, 844, true);
   assert.ok(await fromAccountMenu(page, 'Switch to portrait layout'));
   assert.equal(await page.eval('document.documentElement.scrollWidth'), 390);
-  // Portrait: the three tools behind one capsule, and the bar keeps its own buttons.
+  // Portrait merges the brand and tool controls.
   const shown = (selector) => `!!document.querySelector(${lit(selector)})?.getClientRects().length`;
   await page.until(shown('.app-bar-capsule .tool-menu'), 'one capsule in portrait');
+  assert.equal(await page.eval(shown('.app-bar-brand')), false);
   assert.equal(await page.eval(shown('.app-bar .tool-switch')), false);
   assert.equal(await page.eval(shown('.app-bar-account')), true);
   await activate(page, '.app-bar-capsule .tool-menu');
   assert.equal(await page.clickText('.tool-menu-list:popover-open .menu-item', 'Terminal'), true);
   await page.until(present('.terminal-tool:not([hidden])'), 'the terminals from the capsule');
-  await activate(page, '.app-bar-brand');
+  await activate(page, '.tool-menu-icon img');
+  assert.equal(await page.clickText('.tool-menu-list:popover-open .menu-item', 'Device list'), true);
   await page.until(present('[data-page=list]'), 'back home');
   await capture(page, 'computers-portrait');
   assert.deepEqual(page.errors, []);
@@ -808,7 +810,7 @@ test('installed mobile apps open the tool and computers in one window', { timeou
   const windowSetting = '#setting-windows-label';
   const historyIndex = async () => (await page.send('Page.getNavigationHistory')).result.currentIndex;
   const back = () => page.eval('history.back()');
-  // Portrait: the three tools behind one capsule; landscape: the four themselves.
+  // Portrait has one menu, landscape has separate buttons.
   const openTool = async () => {
     if (await page.eval(`document.documentElement.dataset.layout === 'landscape'`)) {
       await activate(page, '.app-bar .tool-switch [data-tool=terminal]');

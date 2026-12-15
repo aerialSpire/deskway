@@ -260,6 +260,7 @@
   "devices.allowAdminSub": "以管理員權限執行指令",
   "nav.back": "返回",
   "nav.myComputers": "我的電腦",
+  "nav.deviceList": "裝置列表",
   "devices.addAI": "新增 AI 用戶端",
   "devices.addAISub": "連接 Claude Code、Codex 等 AI 工具，操作已開啟 AI 控制的電腦",
   "devices.aiOld": "Deskway Host 版本過舊，更新後即可使用 AI 控制。",

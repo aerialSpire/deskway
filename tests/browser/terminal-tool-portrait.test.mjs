@@ -101,8 +101,8 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   assert.deepEqual(await page.eval(`(() => {
     const button = document.querySelector('.app-bar-capsule .tool-menu');
     const style = getComputedStyle(button);
-    return [button.offsetWidth, button.offsetHeight, style.backgroundColor, style.borderTopColor];
-  })()`), [68, 38, 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
+    return [button.innerText, button.offsetWidth >= 68, button.offsetHeight, style.backgroundColor, style.borderTopColor];
+  })()`), ['Terminal', true, 38, 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
   const groupedRows = 'Array.from(document.querySelectorAll(".terminal-portrait-row")).every(row => row.closest("section")?.querySelector(".terminal-portrait-group"))';
   await page.until(groupedRows, 'every home row belongs to a folder or custom group');
   assert.equal(await page.eval('document.querySelectorAll(".xterm").length'), 0);
@@ -114,13 +114,13 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   await capture(page, 'layout-portrait-dark');
   await page.eval('controllerShell.theme("light")');
 
-  // The three tools are behind one button. Terminal says when a program waits to be handled.
-  await activate(page, '.app-bar-capsule .tool-menu');
-  await page.until("document.querySelectorAll('.tool-menu-list:popover-open .menu-item').length === 3", 'the three tools');
+  // The brand and the three tools share one button. Only Terminal carries the waiting dot.
+  await activate(page, '.tool-menu-name');
+  await page.until("document.querySelectorAll('.tool-menu-list:popover-open .menu-item').length === 4", 'home and the three tools');
   assert.deepEqual(await page.eval(`[...document.querySelectorAll('.tool-menu-list:popover-open .menu-item-icon img')]
     .map(img => [img.src.split('/').pop(), img.offsetWidth])`),
-    [['nav-terminal.svg', 24], ['nav-desktop.svg', 24], ['nav-files.svg', 24]]);
-  assert.equal(await page.eval("!!document.querySelector('.menu:not([hidden]) .menu-item:first-child .dot.warn')"), true);
+    [['icon-192.png', 24], ['nav-terminal.svg', 24], ['nav-desktop.svg', 24], ['nav-files.svg', 24]]);
+  assert.equal(await page.eval("!!document.querySelector('.tool-menu-list:popover-open .menu-item[aria-checked=true] .dot.warn')"), true);
   await activate(page, '.app-bar-capsule .tool-menu');
   await openRow('Build');
   await page.until(present(view('terminal') + ' .pane.focused .xterm'), 'open terminal');
@@ -722,11 +722,11 @@ test('portrait comes back from Settings, the tools and the layer to where it beg
   await activate(page, '.app-bar-capsule .tool-menu');
   assert.ok(await page.clickText('.tool-menu-list:popover-open .menu-item', 'Terminal', { exact: true }));
   await page.until(present('.terminal-portrait-row'), 'Terminal list');
-  await activate(page, '.app-bar-brand');
+  await tap(page, await centre(page, '.tool-menu > svg:last-child'));
+  assert.ok(await page.clickText('.tool-menu-list:popover-open .menu-item', 'Device list', { exact: true }));
   await page.until(home, 'My computers after the first workspace visit');
-  const glyph = "document.querySelector('.tool-menu-icon img')";
-  await page.until(`${glyph}?.src.endsWith('/nav-tools.svg') && ${glyph}.naturalWidth > 0`, 'home restores the tools artwork');
-  assert.equal(await page.eval(glyph + '.offsetWidth'), 24);
+  assert.equal(await page.eval("document.querySelector('.tool-menu').innerText"), 'Deskway');
+  assert.equal(await page.eval("document.querySelector('.tool-menu-icon img').src === document.querySelector('.app-bar-brand img').src"), true);
   for (const leave of ['history.back()', 'document.querySelector("[data-page=settings] .title-back").click()']) {
     await page.eval(`import('/js/frames/workspace/open.js').then((m) => m.openSettings())`);
     await page.until(`!!document.querySelector('[data-page=settings] .title-back')?.getClientRects().length

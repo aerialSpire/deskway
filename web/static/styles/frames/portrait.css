@@ -22,15 +22,19 @@
 .workspace-portrait-os { display: flex; flex: none; color: var(--ink); }
 .workspace-portrait-os > svg { width: calc(var(--s4) + 3px); height: calc(var(--s4) + 3px); }
 .workspace-portrait-os[hidden] { display: none; }
-/* The active tool and all three choices use the same artwork as the landscape switch. */
+/* Keep the active mark aligned with the brand while extending the target around the whole label. */
 .tool-menu {
   position: relative; --btn-h: 38px; --btn-pad: var(--s3); --tool-size: var(--s6);
 }
 :root[data-theme="dark"][data-layout="landscape"] .tool-menu { --btn-face: color-mix(in srgb, var(--ink) 12%, var(--ground)); }
-[data-layout="portrait"] .tool-menu { --btn-border: transparent; --btn-face: transparent; }
+[data-layout="portrait"] .tool-menu {
+  --btn-border: transparent; --btn-face: transparent; --btn-pad: 6px;
+  margin-inline-start: calc(-1 * var(--s2));
+}
+.tool-menu-name { font-size: var(--fs-shell-brand); letter-spacing: .01em; white-space: nowrap; }
 [data-layout="portrait"] .tool-menu[aria-expanded="true"] { --btn-face: var(--hover); }
 .tool-menu-icon { display: flex; }
-.tool-menu-icon > img { width: var(--tool-size); height: var(--tool-size); }
+.tool-menu-icon > :is(svg, img) { width: var(--tool-size); height: var(--tool-size); }
 /* Inset only the artwork so the button keeps its full hit area. */
 [data-layout="portrait"] .tool-menu-icon > img { padding: 1px; }
 [data-layout="portrait"] .tool-menu > .dot { translate: -1px 1px; }

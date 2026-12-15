@@ -120,17 +120,12 @@
       390,
       48
     ],
-    ".app-bar-brand": [
-      12,
-      10,
-      91,
-      32
-    ],
+    ".app-bar-brand": null,
     ".tool-switch": null,
     ".app-bar-capsule": [
-      113,
+      12,
       7,
-      68,
+      113,
       38
     ],
     ".app-bar-language": [
@@ -177,17 +172,12 @@
       390,
       40
     ],
-    ".app-bar-brand": [
-      12,
-      4,
-      22,
-      32
-    ],
+    ".app-bar-brand": null,
     ".tool-switch": null,
     ".app-bar-capsule": [
-      38,
+      12,
       1,
-      52,
+      48,
       38
     ],
     ".app-bar-language": [

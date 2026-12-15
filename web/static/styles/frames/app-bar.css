@@ -12,10 +12,9 @@
 [data-window="page"] .app-bar { height: calc(var(--h-row) + var(--s2)); padding-block: var(--s2) var(--s1); }
 .app-bar-start { display: flex; align-items: center; gap: calc(var(--s2) + var(--s1) / 2); flex: none; }
 .server-status {
-  position: absolute; inset-inline-start: var(--h-inline-icon); top: 50%;
+  position: absolute; inset-inline-start: calc(var(--s3) + var(--h-inline-icon)); top: 50%;
   outline: 2px solid var(--view-ground); -webkit-app-region: no-drag;
 }
-.desktop-title > .server-status { inset-inline-start: calc(var(--s3) + var(--h-inline-icon)); }
 .app-bar-brand { position: relative; padding: 0; border: 0; background: none; color: inherit; font-family: inherit; cursor: pointer; }
 .app-bar-slot { display: flex; align-items: center; gap: var(--s1); flex: 0 1 auto; min-width: 0; align-self: stretch; }
 .app-bar-slot:empty { display: none; }
@@ -51,6 +50,8 @@
 .app-bar-capsule { display: none; }
 [data-layout="portrait"] .app-bar :is(.tool-switch, .app-bar-slot) { display: none; }
 [data-layout="portrait"] .app-bar-capsule { display: block; }
+[data-layout="portrait"] .app-bar[data-signed-in] .app-bar-brand,
+[data-layout="landscape"] .tool-menu-name { display: none; }
 /* Signed out there are no tools and no settings; the account's own globe then holds the language. */
 .app-bar:not([data-signed-in]) :is(.tool-switch, .app-bar-capsule, .app-bar-settings) { display: none; }
 .app-bar:not([data-signed-in]) .dropdown:has(> .app-bar-language) { display: none; }
@@ -68,6 +69,9 @@
 }
 @container app-bar (max-width: 333px) {
   .app-bar-word { display: none; }
+}
+@container app-bar (max-width: 282px) {
+  .tool-menu-name { display: none; }
 }
 @container app-bar (max-width: 263px) {
   .app-bar-start { gap: var(--s1); }

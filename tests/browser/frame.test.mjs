@@ -558,19 +558,20 @@ test('direct controls fit beside native buttons at narrow caption widths', { tim
       await page.metrics(390, 844, true, 1);
       await insets(page, { right, height: 40 });
       await settle(page);
-      const boxes = await page.eval(`['brand','capsule','language','theme','settings','account'].map(part => {
+      const boxes = await page.eval(`['capsule','language','theme','settings','account'].map(part => {
         const { left, right, width } = document.querySelector('.app-bar-' + part).getBoundingClientRect();
         return [left, right, width];
       })`);
       const shown = boxes.filter(box => box[2]);
-      assert.equal(shown.length, right <= 156 ? 6 : right <= 192 ? 5 : 4, mode + right + JSON.stringify(boxes));
+      assert.equal(shown.length, right <= 156 ? 5 : right <= 192 ? 4 : 3, mode + right + JSON.stringify(boxes));
+      assert.ok(await page.eval(visible('.tool-menu > svg:last-child')), 'keep the tool switch arrow');
       assert.ok(shown.every(([x, end], i) => x >= (shown[i-1]?.[1] ?? 0) && end <= 390 - right), mode + right + JSON.stringify(boxes));
       if (right === 138) await capture(page, 'narrow-' + mode);
     }
   }, { home: true, languages: LANGS }));
 
 test('inventory refresh retains scroll and row focus, new navigation starts at the top', { timeout: 180000 }, t =>
-  workspaceModes(t, async ({ page, mode, press }) => {
+  workspaceModes(t, async ({ page, mode, phone, press }) => {
     await page.eval(`(async () => {
       const { state } = await import('/js/frames/app/state.js');
       const { renderDevices } = await import('/js/pages/devices.js');
@@ -589,7 +590,10 @@ test('inventory refresh retains scroll and row focus, new navigation starts at t
     await settle(page);
     assert.deepEqual(await page.eval('[pageTop().scrollTop, document.activeElement.dataset.pageFocus]'), [380, 'controller-8'], mode);
     await capture(page, 'devices-refresh-' + mode);
-    await press('.app-bar-brand');
+    if (phone) {
+      await press('.tool-menu');
+      await press('.tool-menu-list:popover-open .menu-item:first-child');
+    } else await press('.app-bar-brand');
     await page.until(present('[data-page=list]'), 'home');
     assert.equal(await page.eval('pageTop().scrollTop'), 0, mode);
   }, { home: true, languages: LANGS }));

@@ -260,6 +260,7 @@
   "devices.allowAdminSub": "Run commands as an administrator",
   "nav.back": "Back",
   "nav.myComputers": "My computers",
+  "nav.deviceList": "Device list",
   "devices.addAI": "Add an AI client",
   "devices.addAISub": "Connect Claude Code, Codex or another AI tool to computers with AI control on",
   "devices.aiOld": "This Deskway Host is too old for AI control. Update it to use AI control.",

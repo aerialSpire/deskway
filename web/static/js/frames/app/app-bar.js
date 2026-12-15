@@ -1,8 +1,8 @@
 // The app's one bar, made once and kept for the whole visit: every page and the workspace stand below it, and none
 // draws a bar of its own (docs/design.md, The frame).
 //
-// Start: the mark with the word (one unit, home from anywhere) and the resource tools: buttons in landscape, one compact
-// menu in portrait. Middle, in landscape only: what the business in view places there (the terminals' tabs), which shrinks and scrolls, never pushing the rest. End, in every layout alike: the
+// Start: home and the resource tools share a menu in portrait and have separate buttons in landscape.
+// Middle, in landscape only: the terminals' tabs shrink and scroll without pushing the rest. End, in every layout alike: the
 // language, the appearance and the settings, then the account menu, which always holds all of them as well as Scan to
 // open and the layout switch, so nothing moves into it or out of it as space runs out: CSS width tiers keep the direct
 // actions ahead of optional wording.
@@ -21,6 +21,7 @@ import { appearanceItems, barChoice, languageItems, accountMenu } from './accoun
 import { ownComputer, ownDesktop } from './windows.js';
 import { state } from './state.js';
 import { browserAppearance } from '../../core/appearance.js';
+import { appLayout, onLayout } from './layout.js';
 
 let bar;
 
@@ -49,14 +50,16 @@ export function appBar(actions) {
     relabel();
     return bar = { el, relabel, update: relabel };
   }
-  const word = h('span', { class: 'app-bar-word' }, 'Deskway');
+  const brandName = 'Deskway';
+  const word = h('span', { class: 'app-bar-word' }, brandName);
   const brand = h('button', { class: 'app-bar-brand', type: 'button', onclick: () => actions.home() },
     appMark(), word);
   const alert = h('span', { class: 'dot warn', 'aria-hidden': 'true', hidden: true });
   const buttons = new Map(TOOLS.map((tool) => [tool, h('button', { type: 'button', 'data-tool': tool,
     onclick: () => actions.select(tool) }, toolIcon(tool), toolArtwork(tool), tool === 'terminal' && alert)]));
   const tools = h('div', { class: 'tool-switch', role: 'group' }, ...buttons.values());
-  const capsule = toolMenu({ key: 'app-bar-tools', select: (tool) => actions.select(tool) });
+  const capsule = toolMenu({ key: 'app-bar-tools', select: actions.select,
+    home: { name: brandName, icon: appMark, open: actions.home } });
   const slot = h('div', { class: 'app-bar-slot' });
   const iconButton = (cls, icon, run) => h('button', { class: `btn icon compact ${cls}`, type: 'button', onclick: run },
     svg(icon));
@@ -79,7 +82,8 @@ export function appBar(actions) {
 
   // The words follow the language.
   function relabel() {
-    serverStatus(brand);
+    serverStatus(el);
+    capsule.update(shown, appLayout.get() === 'portrait');
     setAttr(brand, 'aria-label', t('nav.myComputers'));
     for (const [tool, button] of buttons) {
       label(button, tool === 'terminal' && shown.waiting ? `${toolName(tool)}: ${t('terminal.groupStatus.waiting')}` : toolName(tool));
@@ -92,6 +96,7 @@ export function appBar(actions) {
     account.relabel();
   }
 
+  onLayout(relabel);
   bar = {
     el, slot,
     align(width, compact) {
@@ -113,7 +118,6 @@ export function appBar(actions) {
       }
       setAttr(tools, 'data-current', shown.tool ?? '');
       alert.hidden = !shown.waiting;
-      capsule.update({ tool: shown.tool, waiting: shown.waiting });
       el.toggleAttribute('data-signed-in', shown.signedIn);
       relabel();
     },
