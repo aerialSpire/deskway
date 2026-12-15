@@ -38,7 +38,10 @@ test('changing language keeps the open folder, input and terminal', async t => {
       await capture(page, 'mounted-' + lang + '-' + phone);
       assert.ok(await page.eval(`import('/js/core/i18n.js').then(({ t }) => {
         const tasks = document.querySelector('.transfer-list');
-        return tasks.innerText.includes(t('files.transfer.list', { n: 1 })) && tasks.innerText.includes(t('files.search'))
+        const toggle = tasks.querySelector(':scope > button');
+        const label = t('files.transfer.list', { n: 1 });
+        return toggle.ariaLabel === label && toggle.innerText === (${phone} ? '' : label)
+          && tasks.innerText.includes(t('files.search'))
           && tasks.innerText.includes(t('common.loading')) && document.querySelector('.files-surface [data-state=loading] p').textContent === t('common.loading');
       })`), 'the running search follows the language');
       if (phone) {

@@ -6,6 +6,7 @@ import { DOWNLOAD_LIMIT } from '../session/download-file.js';
 import { entryIcon, ICONS } from './controls.js';
 import { setText } from './dom-update.js';
 import { closeDropdown } from './menu.js';
+import { transferDrag } from './transfer-list.js';
 
 const HISTORY = 50;
 const button = (label, run, cls = '') => h('button', { type: 'button', class: 'btn compact ' + cls, onclick: run }, label);
@@ -16,6 +17,7 @@ export function transferCenter() {
   const badge = h('span', { class: 'transfer-count', hidden: true });
   const trigger = iconButton(ICONS.transfers, '', attach);
   trigger.className += ' transfer-trigger';
+  transferDrag(trigger, document.body);
   trigger.hidden = true;
   trigger.append(badge);
   const panel = h('section', { class: 'transfer-panel', popover: 'auto', role: 'dialog' });
