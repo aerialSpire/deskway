@@ -334,11 +334,12 @@ test('ending a terminal in portrait also closes its parked landscape split', asy
   await page.until("document.querySelectorAll('#panes .xterm').length === 2", 'split');
   await layout('portrait');
   await page.until(present('.terminal-portrait-title'), 'portrait');
+  await page.eval('controllerShell.listBeforeEndReply = true');
   await activate(page, '.terminal-portrait-title [aria-label="Terminal actions"]');
   await page.clickText('.terminal-portrait-title .menu-item', 'End terminal');
   await activate(page, '#confirm-action');
-  await page.until('controllerShell.events.some(([, event]) => event.t === "end-terminal")', 'ended');
-  await settle(page);
+  await page.until(`typeof JSON.parse(localStorage.getItem('deskway.terminals.fixture')).workspace.layout.tabs[0].tree === 'string'`,
+    'saved landscape split reduced to one terminal');
   await layout('landscape');
   await page.until(present('#panes .xterm'), 'remaining terminal');
   await settle(page);

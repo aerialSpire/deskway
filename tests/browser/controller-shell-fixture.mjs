@@ -161,8 +161,14 @@ class Peer extends FakePeer {
         if (label === 'control' && message.t === Control.END_TERMINAL) {
           host.attachments.delete(message.id);
           host.rows = host.rows.filter(({ id }) => id !== message.id);
-          channel.message({ t: Control.END_TERMINAL_RESULT, id: message.id, ok: true });
-          publish(host);
+          const reply = () => channel.message({ t: Control.END_TERMINAL_RESULT, id: message.id, ok: true });
+          if (window.controllerShell.listBeforeEndReply) {
+            publish(host);
+            setTimeout(reply, 0);
+          } else {
+            reply();
+            publish(host);
+          }
         }
         if (label === 'control' && message.t === Control.WORKSPACE_UNLOCK) {
           channel.message({ t: Control.WORKSPACE_UNLOCK_RESULT, result: 'ok' });
