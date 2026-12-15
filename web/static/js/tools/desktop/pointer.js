@@ -52,7 +52,7 @@ export class Pointer {
       if (e.pointerType === 'mouse') onPress();
       if (s.blocked) return;
       // Keep the local input method open when a tap sets the remote text cursor.
-      if (!s.osk.imeShown) stage.focus();
+      if (!s.osk.imeShown) s.stage.focus({ preventScroll: true });
       s.keyboard.noteEvent(e);
       try { stage.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
       if (e.pointerType === 'mouse') {

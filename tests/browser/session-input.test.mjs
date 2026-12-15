@@ -2,10 +2,26 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { timedTouch, click, keyboardOf, swipe, touch } from '../browser-input.mjs';
 import { centre, lit, q, tap } from '../e2e/harness.mjs';
-import { activate, atCentre, launch, assertTypingFocus, capture, stageTyping, enterAlt, mouseReporting, overlay, search, present, sessionTerminal } from './harness.mjs';
+import { activate, atCentre, enterDetailTool, launch, assertTypingFocus, capture, stageTyping, enterAlt, mouseReporting, overlay, search, present, sessionTerminal } from './harness.mjs';
 
 const leaveAlt = '\x1b[?1049l';
 const onscreenKey = (code) => `.keypad .kb-row [data-code="${code}"]`;
+
+test('clicking the windowed desktop restores physical keyboard input after focus leaves', async (t) => {
+  const { page, load } = await launch(t);
+  await page.metrics(1280, 960, false);
+  await load({ touch: false, portrait: false });
+  await page.eval("fixture.launchFromDetail([], undefined, 'desktop')");
+  await enterDetailTool(page);
+  await page.until('fixture.launchSession?.live', 'desktop ready');
+  await page.eval('document.activeElement.blur()');
+  await click(page, await centre(page, '.desktop-surface'));
+  const { press } = keyboardOf(page);
+  await press('KeyA', true);
+  await press('KeyA', false);
+  assert.deepEqual(await page.eval(`fixture.launchFrames.map(({ message }) => message)
+    .filter(m => m.t === 'k' && m.c === 'KeyA').map(m => m.d)`), [true, false]);
+});
 
 test('Remote terminal keyboard and gestures', { timeout: 90000 }, async (t) => {
   const { page, load, write, cell, output, buffer, scrollRows, press, key, searchKey, mouseClick, tapElement, hold, run } = await sessionTerminal(t);
