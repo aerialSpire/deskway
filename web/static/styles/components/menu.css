@@ -76,7 +76,7 @@
 }
 .menu .menu-grid .menu-item > svg { display: none; }
 .menu .menu-grid .menu-item[aria-checked="true"] {
-  background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-line);
+  background: var(--accent-soft); color: var(--accent); outline: 1px solid var(--accent-line); outline-offset: -1px;
 }
 .menu .menu-grid [aria-checked="true"] .menu-item-icon { color: inherit; }
 .menu { overflow: auto; overscroll-behavior: contain; --scroll-corner: var(--r-box); }
