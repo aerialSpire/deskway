@@ -36,7 +36,7 @@ test('status view merges live terminals by priority and keeps computer order for
     ],
   });
   assert.deepEqual(sections.map(({ state, rows }) => [state, rows.map(({ id }) => id)]),
-    [['waiting', [3, 1]], ['error', [6]], ['working', [2]], ['done', [5, 4]]]);
+    [['waiting', [3, 1]], ['error', [6]], ['done', [5, 4]], ['working', [2]]]);
 });
 
 test('portrait Back dismisses one layer before leaving the current page', () => {

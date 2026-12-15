@@ -1021,7 +1021,7 @@ test('the host sidebar cycles group and status views and keeps the compact contr
   assert.deepEqual(await page.eval("[$('sidebar-mode-label-value').textContent, $('group-create').hidden]"), ['By status', true]);
   assert.deepEqual(await page.eval(`[...$('group-sidebar-list').querySelectorAll('[data-status]')].map(section =>
     [section.querySelector('h3').textContent, [...section.querySelectorAll('[data-group-terminal]')].map(row => Number(row.dataset.groupTerminal))])`),
-  [['Waiting', [4]], ['Working', [1, 5]], ['Done', [3]], ['Idle', [2]]]);
+  [['Waiting', [4]], ['Done', [3]], ['Working', [1, 5]], ['Idle', [2]]]);
   assert.deepEqual(await page.eval(`(() => {
     const style = getComputedStyle($('group-sidebar-list').querySelector('.group-sidebar-heading'));
     return [style.fontSize, style.fontWeight, style.color];
@@ -1043,8 +1043,8 @@ test('the host sidebar cycles group and status views and keeps the compact contr
   })()`), [paletteAndLayout.title, 'site', '2h 15m', paletteAndLayout.detail, 'Approve build', 'Git Bash', transparent, true,
     paletteAndLayout.sizes, '', true]);
   const waitingHeading = "document.querySelector('[data-status=\"waiting\"] .group-sidebar-heading')";
-  const workingHeading = "document.querySelector('[data-status=\"working\"] .group-sidebar-heading')";
-  assert.equal(await page.eval(`${workingHeading}.getBoundingClientRect().top - ${waitingHeading}.parentElement.getBoundingClientRect().bottom`), 4);
+  const nextHeading = "document.querySelector('[data-status=\"done\"] .group-sidebar-heading')";
+  assert.equal(await page.eval(`${nextHeading}.getBoundingClientRect().top - ${waitingHeading}.parentElement.getBoundingClientRect().bottom`), 4);
   const headingGeometry = (expression) => page.eval(`(() => {
     const heading = ${expression};
     const name = heading.querySelector('.group-sidebar-name').getBoundingClientRect();
@@ -1062,11 +1062,11 @@ test('the host sidebar cycles group and status views and keeps the compact contr
   await mount(1200, foldedPrefs, 'dark');
   assert.equal(await page.eval(`${waitingHeading}.nextElementSibling.inert`), true);
   await page.until(`${waitingHeading}.nextElementSibling.getBoundingClientRect().height === 0`, 'folded status headers settle');
-  const workingOpen = await headingGeometry(workingHeading);
-  await page.eval(`${workingHeading}.querySelector('button').click()`);
-  assert.equal(await page.eval(`${workingHeading}.getBoundingClientRect().top - ${waitingHeading}.getBoundingClientRect().bottom`), 4);
-  assert.deepEqual(await headingGeometry(workingHeading), workingOpen, 'the previous folded card does not displace the next heading');
-  await page.eval(`${workingHeading}.querySelector('button').click()`);
+  const nextOpen = await headingGeometry(nextHeading);
+  await page.eval(`${nextHeading}.querySelector('button').click()`);
+  assert.equal(await page.eval(`${nextHeading}.getBoundingClientRect().top - ${waitingHeading}.getBoundingClientRect().bottom`), 4);
+  assert.deepEqual(await headingGeometry(nextHeading), nextOpen, 'the previous folded card does not displace the next heading');
+  await page.eval(`${nextHeading}.querySelector('button').click()`);
   await page.eval(`${waitingHeading}.querySelector('button').click()`);
   assert.equal(await page.eval(`(() => {
     const row = $('group-sidebar-list').querySelector('[data-status="working"] .group-sidebar-row');

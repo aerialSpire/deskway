@@ -97,7 +97,7 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   await page.metrics(390, 844, true, 1);
   await loadTerminalTool('en', { portrait: true });
   await page.until(present(view('home') + ' .terminal-portrait-row'), 'portrait home');
-  await page.until('!document.querySelector(".app-bar-capsule .tool-menu > .dot").hidden', 'the terminal tool says a program waits');
+  await page.until('!document.querySelector(".app-bar-capsule .attention-count").hidden', 'the terminal tool says a program waits');
   assert.deepEqual(await page.eval(`(() => {
     const button = document.querySelector('.app-bar-capsule .tool-menu');
     const style = getComputedStyle(button);
@@ -114,13 +114,13 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   await capture(page, 'layout-portrait-dark');
   await page.eval('controllerShell.theme("light")');
 
-  // The brand and the three tools share one button. Only Terminal carries the waiting dot.
+  // The brand and the three tools share one button. Only Terminal carries the attention count.
   await activate(page, '.tool-menu-name');
   await page.until("document.querySelectorAll('.tool-menu-list:popover-open .menu-item').length === 4", 'home and the three tools');
   assert.deepEqual(await page.eval(`[...document.querySelectorAll('.tool-menu-list:popover-open .menu-item-icon img')]
     .map(img => [img.src.split('/').pop(), img.offsetWidth])`),
     [['icon-192.png', 24], ['nav-terminal.svg', 24], ['nav-desktop.svg', 24], ['nav-files.svg', 24]]);
-  assert.equal(await page.eval("!!document.querySelector('.tool-menu-list:popover-open .menu-item[aria-checked=true] .dot.warn')"), true);
+  assert.equal(await page.eval("document.querySelector('.tool-menu-list:popover-open .menu-item[aria-checked=true] .menu-item-hint').textContent"), '1');
   await activate(page, '.app-bar-capsule .tool-menu');
   await openRow('Build');
   await page.until(present(view('terminal') + ' .pane.focused .xterm'), 'open terminal');
@@ -360,6 +360,10 @@ test('portrait acknowledges unread output once the touch terminal is visible', a
   await page.until(seen + ' > ' + before, 'acknowledged');
   await page.eval("window.dispatchEvent(new Event('focus'))");
   assert.equal(await page.eval(seen), before + 1);
+  await page.eval("controllerShell.list('first', {rows: [{id: 1, status: {state: 'done', reason: 'error', plugin: 'Codex', unread: true}}]})");
+  await page.until(seen + ' === ' + (before + 2), 'a distinct result on the same attachment is acknowledged');
+  await page.eval("controllerShell.list('first', {rows: [{id: 1, last_output: 999, status: {state: 'done', reason: 'error', plugin: 'Codex', unread: true}}]})");
+  await page.until(seen + ' === ' + (before + 3), 'a later failure can be acknowledged on the same attachment');
 });
 
 test('portrait ends the selected terminal after confirmation', { timeout: 45000 }, async (t) => {
@@ -679,6 +683,10 @@ test('portrait keeps group folding and shows terminal and computer states', { ti
   assert.equal(await find('Build'), false);
   await activate(page, '.workspace-heading .heading-end button[aria-label=Search]');
   await activate(page, '.workspace-heading .computer-filter');
+  await page.clickText('.workspace-heading .menu:not([hidden]) .menu-item', 'Needs attention', { exact: true });
+  assert.equal(await find('Run tests'), true);
+  assert.equal(await find('Build'), false);
+  await activate(page, '.workspace-heading .computer-filter[data-filtered]');
   await page.clickText('.workspace-heading .menu:not([hidden]) .menu-item', 'Waiting', { exact: true });
   assert.equal(await find('Run tests'), true);
   assert.equal(await find('Build'), false); // A notification does not block a running terminal.

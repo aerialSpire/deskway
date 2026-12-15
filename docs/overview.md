@@ -58,7 +58,7 @@ being verified, so it can try them as soon as that answer is applied.
 ### The workspace
 
 **My computers** shows each computer as a card. Press its picture or name to open the computer page.
-Press the alert on a picture to open the waiting terminal. The three icons beside the Deskway mark open
+Press the alert on a picture to open the highest-priority terminal needing attention. The three icons beside the Deskway mark open
 **Terminal**, **Desktop** and **Files**. In portrait one button opens the menu.
 In landscape, switch back to the last open terminal, the screen wall or the drive list.
 Drag a resource to the edge of a pane to split the tab. Double-click a tab to name it.
@@ -120,7 +120,7 @@ the account menu to switch while keeping your open terminals.
 In landscape, the sidebar scopes and finds terminals; with the sidebar folded, the picker beside
 the four icons does the same. The open tabs stay visible when you switch computers. In portrait,
 browse computers and their groups on the home page, search by title, folder or computer, or filter
-by computer or state. The dot on **Terminal** marks programs waiting for attention.
+by computer or state. Open the **Needs attention** count to jump to waiting terminals, unread failures and unread completions across computers. Both layouts also offer this filter.
 Press **Command+P** on macOS or **Ctrl+Shift+P** on Windows and Linux to open the search.
 Press **Command+J** or **Alt+Shift+J**, respectively, to go to the next waiting terminal across computers.
 Settings lists the shortcuts for scrolling to the top or bottom and selecting terminal text.

@@ -64,18 +64,19 @@ function sideRow(id) {
   } };
 }
 
-export function workspaceSidebar({ source, views, current, filter, scope, tool, pressComputer, computerMenu, selectTerminal, openFolder, recentFolders, lastShown, refresh }) {
+export function workspaceSidebar({ source, views, current, filter, attention, scope, tool, pressComputer, computerMenu, selectTerminal, openFolder, recentFolders, lastShown, refresh }) {
   const computerRows = keyedViews(id => {
     const row = sideRow(id);
     const arrow = h('button', { type: 'button', class: 'side-fold', 'data-keyboard-focus': true }, svg(ICONS.chevron));
     return { ...row, fold: computerFold(row.el, arrow) };
   });
   const itemRows = keyedViews(sideRow);
-  const all = computerFilterRow(filter, current, views);
+  const all = computerFilterRow(filter, current, views, attention);
   const gesture = resource => resource && ({
     drag: event => views.drag(event, resource), duplicate: () => views.open(resource, true),
   });
-  const search = sidebarSearch({ source, filter, pressComputer, selectTerminal, openFolder, recentFolders, lastShown, refresh });
+  const matches = row => filter.shows(row.computer) && (current() !== 'terminal' || attention.matches(row));
+  const search = sidebarSearch({ source, filter, matches, pressComputer, selectTerminal, openFolder, recentFolders, lastShown, refresh });
 
   function describe(computer, fold, expanded) {
     const slot = tool();
@@ -145,7 +146,7 @@ export function workspaceSidebar({ source, views, current, filter, scope, tool, 
 }
 
 // Finds a computer, a terminal or a folder visited lately, in the sidebar itself.
-function sidebarSearch({ source, filter, pressComputer, selectTerminal, openFolder, recentFolders, lastShown, refresh }) {
+function sidebarSearch({ source, filter, matches, pressComputer, selectTerminal, openFolder, recentFolders, lastShown, refresh }) {
   let open = false, returnTo;
   const field = h('input', { type: 'search', class: 'input', autocomplete: 'off', spellcheck: 'false' });
   const el = h('div', { class: 'side-search' }, svg(ICONS.search), field);
@@ -194,7 +195,7 @@ function sidebarSearch({ source, filter, pressComputer, selectTerminal, openFold
       setAttr(field, 'placeholder', t('terminal.filterComputers'));
       const name = (id) => source.computers.find((computer) => computer.id === id)?.name ?? '';
       const at = (computer) => ({ key: name(computer), text: name(computer), node: () => h('span', { class: 'computer-state' }, name(computer)) });
-      const found = findTargets(field.value, { source: { computers: filter.shown(), rows: source.rows.filter(row => filter.shows(row.computer)) },
+      const found = findTargets(field.value, { source: { computers: filter.shown(), rows: source.rows.filter(matches) },
         folders: recentFolders().filter(folder => filter.shows(folder.computer)) });
       const icons = appIcons(found.terminals.map(({ id }) => id));
       const sections = [

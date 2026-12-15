@@ -115,15 +115,19 @@ export function shellWorkspace({ source, env }) {
     if (!pane.drawn || !pane.terminal.running || pane !== focused() || document.hidden || !document.hasFocus()
         || !pane.screen.getClientRects().length || pane.screen.inert || (env.canFocus && !env.canFocus())) return;
     if (!pane.touch?.terminalVisible && !pane.screen.contains(document.activeElement)) return;
-    if (row?.status?.unread && pane.seenAttachment === pane.terminal.attachment) return;
-    pane.terminal.seen();
-    if (row?.status?.unread) pane.seenAttachment = pane.terminal.attachment;
+    // Consecutive results can reach the list without an intervening working frame.
+    const previous = pane.seenResult;
+    const attachment = pane.terminal.attachment;
+    if (row?.status?.unread && previous && previous.attachment === attachment &&
+        previous.output === row.last_output && previous.reason === row.status.reason) return;
+    if (!pane.terminal.seen()) return;
+    if (row?.status?.unread) pane.seenResult = { attachment, output: row.last_output, reason: row.status.reason };
   }
 
   function recordPaneOutput(pane, row) {
     if (document.hidden || !pane.terminal.running || (pane.touch && !pane.touch.revealed) || !row) return false;
     if (row.status?.unread) seen(pane, row);
-    else pane.seenAttachment = undefined;
+    else pane.seenResult = undefined;
     if (!recordShownOutput(lastShown, row)) return false;
     shownOutputDirty = true;
     return true;

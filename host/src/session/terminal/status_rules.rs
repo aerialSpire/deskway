@@ -27,6 +27,7 @@ pub(super) struct Rule {
 #[serde(deny_unknown_fields)]
 struct Detection {
     process: Vec<String>,
+    version_dir: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -44,6 +45,7 @@ enum RuleState {
     Working,
     Waiting,
     Done,
+    Error,
     Idle,
 }
 
@@ -52,7 +54,7 @@ impl RuleState {
         match self {
             Self::Working => Some(ProgressState::Working),
             Self::Waiting => Some(ProgressState::Waiting),
-            Self::Done => Some(ProgressState::Done),
+            Self::Done | Self::Error => Some(ProgressState::Done),
             Self::Idle => None,
         }
     }
@@ -125,6 +127,12 @@ impl Rule {
             return Err("invalid display name".into());
         }
         rule.name = rule.name.trim().to_owned();
+        if rule.detect.version_dir.as_ref().is_some_and(|dir| {
+            dir.len() > 128 || dir.split('/').any(|s| s.is_empty() || matches!(s, "." | "..")
+                || s.contains(['\\', ':']) || s.chars().any(char::is_control))
+        }) {
+            return Err("invalid version directory".into());
+        }
         if rule.detect.process.len() > LIMIT || rule.detect.process.iter().any(|name| {
             !(1..=64).contains(&name.chars().count()) || name.contains(['/', '\\']) || name.chars().any(char::is_control)
         }) || rule.states.len() > LIMIT || !rule.states.iter().all(|state| state.when.valid()
@@ -137,8 +145,19 @@ impl Rule {
 }
 
 impl Rules {
-    pub fn insert(&mut self, rule: Rule) {
+    fn display_name(&self, mut progress: TerminalProgress) -> TerminalProgress {
+        if let Some(rule) = self.0.iter().find(|rule| rule.id == progress.plugin) {
+            progress.plugin.clone_from(&rule.name);
+        }
+        progress
+    }
+
+    pub fn insert(&mut self, mut rule: Rule) {
         if let Some(existing) = self.0.iter_mut().find(|existing| existing.id == rule.id) {
+            // Older overrides know only the process name, including for versioned installs.
+            if rule.detect.version_dir.is_none() && rule.detect.process.iter().any(|p| existing.detect.process.contains(p)) {
+                rule.detect.version_dir = existing.detect.version_dir.take();
+            }
             *existing = rule;
         } else {
             self.0.push(rule);
@@ -163,7 +182,7 @@ impl StatusTracker {
 
     pub fn progress(&self) -> Option<TerminalProgress> {
         if self.reports.active() {
-            return self.reports.progress(self.tracker.active.map(|index| self.rules.0[index].name.as_str()));
+            return self.reports.progress(self.program()).map(|p| self.rules.display_name(p));
         }
         self.tracker.progress(&self.rules).or_else(|| self.retained.clone())
     }
@@ -188,7 +207,7 @@ impl StatusTracker {
     }
 
     pub fn end_program(&mut self) {
-        let result = self.reports.unread_root(self.tracker.active.map(|index| self.rules.0[index].name.as_str()))
+        let result = self.reports.unread_root(self.program()).map(|p| self.rules.display_name(p))
             .or_else(|| self.progress().filter(|p| p.unread));
         self.reset();
         self.retained = result;
@@ -214,22 +233,19 @@ impl StatusTracker {
         if next == previous { return false; }
         if previous.is_some() { self.end_program(); }
         self.tracker.active = next;
-        if !self.reports.active() { self.observe_rule(signals); }
+        if !self.reports.active() { self.observe_rule(signals, RuleEvent::Title); }
         true
     }
 
     pub fn observe(&mut self, presentation: &Presentation, event: RuleEvent) {
         if event == RuleEvent::Notice { self.notice_serial = self.notice_serial.wrapping_add(1); }
         if self.reports.active() { return; }
-        let mut signals = self.signals(presentation);
-        // Clearing alerts must not replay the spinner preceding a permission request.
-        if event != RuleEvent::Title && self.tracker.state == Some(RuleState::Waiting) { signals.title = None; }
-        self.observe_rule(signals);
+        self.observe_rule(self.signals(presentation), event);
     }
 
-    fn observe_rule(&mut self, signals: Signals<'_>) {
-        self.tracker.observe(&self.rules, signals);
-        if matches!(self.tracker.state, Some(RuleState::Working | RuleState::Waiting)) {
+    fn observe_rule(&mut self, signals: Signals<'_>, event: RuleEvent) {
+        self.tracker.observe(&self.rules, signals, event);
+        if self.tracker.state.and_then(RuleState::progress).is_some() {
             self.retained = None;
         }
     }
@@ -256,13 +272,18 @@ impl Tracker {
     fn detect(&self, rules: &Rules, programs: &[String]) -> Option<usize> {
         let stems: Vec<_> = programs.iter().filter_map(|name| Path::new(name).file_stem()?.to_str())
             .map(str::to_lowercase).collect();
-        let detects = |rule: &Rule| rule.detect.process.iter().any(|name| stems.contains(name));
+        let detects = |rule: &Rule| !rule.detect.process.is_empty() && (
+            rule.detect.process.iter().any(|name| stems.contains(name)) ||
+            rule.detect.version_dir.as_ref().is_some_and(|dir| programs.iter().any(|name| {
+                Path::new(name).parent().is_some_and(|parent| parent.ends_with(dir))
+            }))
+        );
         if self.active.is_some_and(|index| detects(&rules.0[index])) { return self.active; }
 
         rules.0.iter().position(detects)
     }
 
-    pub fn observe(&mut self, rules: &Rules, mut signals: Signals<'_>) {
+    fn observe(&mut self, rules: &Rules, mut signals: Signals<'_>, event: RuleEvent) {
         let Some(active) = self.active else { return };
         if let Some((serial, _)) = signals.notice {
             if self.observed_notice == Some(serial) {
@@ -271,12 +292,18 @@ impl Tracker {
                 self.observed_notice = Some(serial);
             }
         }
+        // A stale spinner cannot resume work on its own. A new notice or bell can
+        // still use the title as context for a combined condition.
+        let stale_title = event != RuleEvent::Title &&
+            matches!(self.state, Some(RuleState::Waiting | RuleState::Done | RuleState::Error));
         if let Some(state) = rules.0[active].states.iter().find(|state| {
+            if stale_title && state.when.title.is_some() && state.when.notice.is_none() &&
+                !(event == RuleEvent::Bell && state.when.bell.is_some()) { return false; }
             state.after.is_none_or(|previous| Some(previous) == self.state) && state.when.matches(signals)
         }) {
             if self.state != Some(state.state) {
-                self.unread = state.state == RuleState::Done;
-                self.reason = state.reason;
+                self.unread = matches!(state.state, RuleState::Done | RuleState::Error);
+                self.reason = if state.state == RuleState::Error { Some(ProgressReason::Error) } else { state.reason };
             } else if state.reason.is_some() {
                 // Keep a specific reason across generic frames of the same animated title.
                 self.reason = state.reason;
@@ -339,6 +366,7 @@ mod tests {
             ("version", json!(2)), ("id", json!("../../rule")), ("name", json!(" ")),
             ("detect", json!([{"title": { "prefix_any": ["old schema"] }}])),
             ("detect", json!({"process": ["bin/app"]})),
+            ("detect", json!({"process": ["app"], "version_dir": "../versions"})),
             ("detect", json!({"process": ["x".repeat(65)]})),
             ("detect", json!({"process": vec!["x"; 33]})),
             ("states", json!([{ "when": { "title": { "prefix_none": [] } }, "state": "done" }])),
@@ -437,6 +465,39 @@ mod tests {
             assert_eq!(result.reason, Some(ProgressReason::Error));
             assert!(result.unread && status.acknowledge());
         }
+    }
+
+    #[test]
+    fn plugin_metadata_drives_versioned_detection_and_report_labels() {
+        let mut rule = example();
+        rule["detect"]["version_dir"] = json!("builder/versions");
+        let mut rules = Rules::default();
+        rules.insert(Rule::parse(&rule.to_string()).unwrap());
+        let mut replacement = example();
+        replacement["states"] = json!([
+            { "when": { "title": { "equals_any": ["Build"] }, "notice": { "equals_any": ["Authorize"] } }, "state": "waiting" },
+            { "when": { "bell": true }, "state": "error" },
+        ]);
+        rules.insert(Rule::parse(&replacement.to_string()).unwrap());
+        let mut status = StatusTracker::new(rules.into());
+        let view = Presentation { bell: true, ..Presentation::default() };
+        for name in ["2.1.326", "/other/versions/2.1.326", "/notbuilder/versions/2.1.326"] {
+            assert!(!status.update_programs(&[name.into()], &view));
+        }
+        status.report("state=done:app=previous");
+        status.end_program();
+        assert!(status.update_programs(&["/opt/builder/versions/2.1.326".into()], &view));
+        assert_eq!(status.progress().unwrap().reason, Some(ProgressReason::Error));
+        assert!(status.acknowledge());
+        assert!(!status.progress().unwrap().unread);
+        let view = Presentation { title: Some("Build".into()),
+            notice: Some(wire::types::TerminalNotice { text: "Authorize".into(), at: 1 }), ..Presentation::default() };
+        status.observe(&view, RuleEvent::Notice);
+        assert_eq!(status.progress().unwrap().state, ProgressState::Waiting);
+        status.update_programs(&[], &view);
+        status.report("state=done:app=build");
+        assert_eq!(status.progress().unwrap().plugin, "Builder");
+        assert_eq!(status.program(), None);
     }
 
     #[test]

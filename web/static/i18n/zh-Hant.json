@@ -1020,6 +1020,7 @@
   "terminal.groupRename": "重新命名",
   "terminal.groupRenameMenu": "重新命名…",
   "terminal.groupSidebar": "群組",
+  "terminal.attention": "需關注",
   "terminal.groupStatus.done": "已完成",
   "terminal.groupStatus.error": "執行失敗",
   "terminal.groupStatus.notice": "通知",

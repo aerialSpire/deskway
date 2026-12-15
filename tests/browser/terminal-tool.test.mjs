@@ -138,6 +138,53 @@ test('sidebar search keeps focus when the terminal attaches', async (t) => {
   assert.ok(await page.eval(searching));
 });
 
+test('attention jumps across computers and follows unread results independently of the sidebar filter', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await loadTerminalTool('en');
+  await page.until(present('.pane .xterm'), 'terminal attached');
+  const count = '.tool-switch .attention-count';
+  const rows = [
+    { id: 1, title: 'Working', state: 'working' },
+    { id: 2, title: 'Finished', state: 'done', unread: true },
+    { id: 3, title: 'Failed', state: 'done', reason: 'error', unread: true },
+    { id: 4, title: 'Read', state: 'done' },
+  ].map(({ id, title, ...status }) => ({ id, title, group: 'deskway', number: id, since: 1, attached: false,
+    name: '', closable: true, status: { plugin: 'Builder', ...status } }));
+  const publish = async () => page.eval("controllerShell.list('first', {rows:" + lit(rows) + "})");
+  await publish();
+  await page.eval("controllerShell.list('second', {rows:[{id:1, number:1, group:'ws:home', title:'Approve', status:{state:'waiting',plugin:'Builder'}}]})");
+  const badge = "document.querySelector('.tool-switch .attention-count')";
+  await page.until(badge + ".textContent === '3' && " + badge + ".dataset.tone === 'warn'", 'three alerts');
+  await activate(page, '#group-view-mode');
+  await activate(page, '#group-sidebar .computer-filter');
+  assert.ok(await page.clickText('#group-sidebar .menu:popover-open .menu-item', 'Needs attention'));
+  const sections = "Array.from(document.querySelectorAll('#group-sidebar [data-status]'), s => s.dataset.status)";
+  await page.until("document.querySelectorAll('#group-sidebar .terminal-row-number').length === 3", 'filtered terminal rows');
+  assert.deepEqual(await page.eval(sections), ['waiting', 'error', 'done']);
+  const kb = keyboardOf(page);
+  await findTerminal(kb);
+  await page.until("document.querySelectorAll('[data-results=terminals] .side-press').length === 3", 'search respects the filter');
+  await kb.key('Escape');
+  await activate(page, count);
+  const item = '.attention-menu:popover-open .menu-item';
+  await page.until(present(item), 'attention list opens');
+  assert.deepEqual(await page.eval("Array.from(document.querySelectorAll('.attention-menu:popover-open bdi'), el => el.textContent)"),
+    ['Approve', 'Failed', 'Finished']);
+  assert.ok(await page.clickText(item, 'Approve'));
+  await page.until("document.querySelector('.pane.focused .pane-computer')?.textContent === 'build-box'", 'jumps to the other computer');
+  await page.eval("controllerShell.online('second', false)");
+  await page.until(badge + ".dataset.tone === 'danger'", 'failure takes priority');
+  rows[2].status.unread = false;
+  await publish();
+  await page.until(badge + ".dataset.tone === 'ok'", 'only unread completion remains');
+  rows[1].status.unread = false;
+  await publish();
+  await page.until(badge + '.hidden', 'no unread results');
+  assert.deepEqual(await page.eval(sections), []);
+  assert.deepEqual(page.errors, []);
+});
+
 test('landscape terminal shortcuts open the search, scroll, select and cycle through waiting computers', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);

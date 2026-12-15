@@ -57,7 +57,7 @@
 }
 /* Landscape shows the resource tools as buttons and keeps the middle for the business; portrait has one compact menu and
    no middle. */
-.app-bar-capsule { display: none; }
+.app-bar-capsule { display: none; position: relative; }
 [data-layout="portrait"] .app-bar :is(.tool-switch, .app-bar-slot) { display: none; }
 [data-layout="portrait"] .app-bar-capsule { display: block; }
 [data-layout="portrait"] .app-bar[data-signed-in] .app-bar-brand,
@@ -117,7 +117,21 @@ html[data-window="caption"] body { background: var(--frame); }
   padding-inline: max(var(--page-gutter), calc((100% - var(--page-width)) / 2 + var(--page-gutter)));
   overflow: auto; scrollbar-gutter: stable; border-radius: var(--r-box); background: var(--ground);
 }
-.tool-switch .dot { position: absolute; inset-block-start: calc(var(--s1) / 2); inset-inline-end: calc(var(--s1) / 2); width: 5px; height: 5px; }
+/* Leave the tool switch and the portrait brand menu independently reachable. */
+.dropdown:has(> .attention-count) { position: absolute; z-index: 2; inset-block-start: 0; inset-inline-start: 44px; }
+.app-bar-capsule .dropdown:has(> .attention-count) { inset-inline-start: 38px; }
+[data-layout="portrait"] .app-bar-capsule .dropdown:has(> .attention-count) { inset-inline-start: 27px; }
+.attention-count {
+  position: absolute; inset-block-start: -1px; inset-inline-end: 0; cursor: pointer;
+  --accent: var(--ok); --on-accent: var(--ground); margin: 0; border: 0; outline: 1px solid var(--frame);
+  font-size: var(--fs-tag); font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.attention-count::after { content: ""; position: absolute; inset: -5px; }
+.attention-count[data-tone="warn"] { --accent: var(--warn); }
+.attention-count[data-tone="danger"] { --accent: var(--danger); }
+.attention-entry { display: grid; gap: calc(var(--s1) / 2); min-width: 0; text-align: start; }
+.attention-entry small { color: var(--quiet); font-size: var(--fs-caption); }
+.attention-entry > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* ---- The installed window's title bar: its insets and the spectrum line under it ---- */
 /* The installed window's caption area is bounded by the browser's system controls. */
 :root {

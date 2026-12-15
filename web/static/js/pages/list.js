@@ -6,38 +6,37 @@ import { holdToOpen } from '../ui/hold-menu.js';
 import { t } from '../core/i18n.js';
 import { state, navigate } from '../frames/app/state.js';
 import { allAiNames } from '../ui/ai-names.js';
-import { aiSessions, aiUsing, statusLine, holderText, thumbFor, thumbPlaceholder, pageHead, hereTag } from './common.js';
+import { aiSessions, aiUsing, statusLine, holderText, thumbFor, thumbPlaceholder, hereTag } from './common.js';
 import { openWorkspace } from '../frames/workspace/open.js';
 import { pageComputers } from '../session/computers.js';
-import { terminalStatus } from '../ui/terminal/terminal-groups.js';
+import { toHandle } from '../tools/ai/attention.js';
 import { iconOf, terminalAppIcon, terminalTitle } from '../ui/terminal/shell/card.js';
 import { computerMenu } from './computer.js';
-import { frameBar } from '../frames/app/frame.js';
+import { framePage } from '../frames/app/frame.js';
 import { vitalsBars } from '../ui/vitals.js';
 import { waitingCard } from '../ui/waiting.js';
 
 export function renderList() {
-  // The app bar's AI tool marks a program waiting to be handled, here as in the workspace.
-  frameBar().update({ waiting: !!pageComputers?.rows.some((row) => !row.away && terminalStatus(row) === 'waiting') });
+  const attention = toHandle(pageComputers?.rows ?? []);
+  framePage({ attention });
   const online = state.devices.filter((d) => d.online).length;
   const count = state.devices.length ? h('div', { class: 'heading home-count' }, t('list.count', { online, total: state.devices.length })) : null;
   const body = !state.devicesLoaded
     ? waitingCard(state.socketDown ? t('list.connecting') : t('list.loading'))
     : state.devices.length
-    ? h('div', { class: 'grid' }, state.devices.map(card))
+    ? h('div', { class: 'grid' }, state.devices.map(d => card(d, attention.find(row => row.computer === d.id))))
     : emptyState(t('list.emptyText'), { title: t('list.emptyTitle') });
   $app.replaceChildren(h('div', { class: 'page', 'data-page': 'list' },
-    pageHead(null),
     h('h1', { class: 'visually-hidden', tabindex: '-1', 'data-keyboard-focus': '' }, t('nav.myComputers')), count, body));
 }
 
 
-// The name button stretches over the picture too. The waiting terminal keeps its own button.
-function card(d) {
+// The name button stretches over the picture too. The terminal needing attention keeps its own button.
+function card(d, row) {
   const menu = computerMenu(d);
   const placeholder = thumbPlaceholder(d);
   const picture = h('div', { class: placeholder ? 'thumb offline' : 'thumb' }, thumbFor(d, placeholder),
-    placeholder ? null : pictureLine(d), alertIcon(d));
+    placeholder ? null : pictureLine(d), alertIcon(d, row));
   const name = h('button', { class: 'card-open', title: allAiNames(aiSessions(d)) || null,
     onclick: () => navigate('detail', d.id) }, d.name);
   const el = h('div', { class: 'card' }, picture,
@@ -59,8 +58,7 @@ function pictureLine(d) {
 }
 
 // The program of a terminal that is to be handled, with the badge it has in every list.
-function alertIcon(d) {
-  const row = pageComputers?.rows.find((row) => row.computer === d.id && !row.away && terminalStatus(row) === 'waiting');
+function alertIcon(d, row) {
   if (!row) return null;
   const icon = terminalAppIcon();
   const { program, tone } = iconOf(row);

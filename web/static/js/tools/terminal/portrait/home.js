@@ -31,7 +31,7 @@ export function portraitHome({ source, getWorkspace, computerFilter, folded, sav
   const states = h('div', { class: 'menu-grid', role: 'group' });
   const badges = new Map(Array.from(terminalStatuses.keys(), state => [state, terminalBadge(terminalTone(state) ?? '')]));
   const filter = {
-    get statusLabel() { return status && t(terminalStatuses.get(status)); },
+    get statusLabel() { return status && t(status === 'attention' ? 'terminal.attention' : terminalStatuses.get(status)); },
     items(item) {
       const byStatus = getWorkspace().byStatus;
       syncChildren(mode, [
@@ -44,7 +44,8 @@ export function portraitHome({ source, getWorkspace, computerFilter, folded, sav
         ...Array.from(terminalStatuses, ([state, key]) => item(t(key), () => setStatus(state),
           { checked: status === state, leading: badges.get(state) })),
       ]);
-      return [mode, states, menuSeparator(), label(t('terminal.portrait.computer')), ...computerFilter.items(item)];
+      return [mode, item(t('terminal.attention'), () => setStatus('attention'), { checked: status === 'attention' }),
+        states, menuSeparator(), label(t('terminal.portrait.computer')), ...computerFilter.items(item)];
     },
   };
   const el = h('section', { class: 'terminal-portrait-home', hidden: true }, search, scroll);

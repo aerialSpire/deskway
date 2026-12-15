@@ -21,7 +21,7 @@ import { appLayout, onLayout } from '../app/layout.js';
 import { frameBar, stickTitle } from '../app/frame.js';
 import { chooseLanguage, noDesktop } from '../../pages/common.js';
 import { workspaceViews } from './views.js';
-import { toHandle } from '../../tools/ai/attention.js';
+import { needsAttention, toHandle } from '../../tools/ai/attention.js';
 import { toolIcon, toolName } from './tools.js';
 import { workspaceSidebar } from './sidebar.js';
 import { listFilter, computerFilterButton } from './list-filter.js';
@@ -388,7 +388,12 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       selectedComputers, saved: layoutState });
     if (openCardWindow(el, placeKey(account), saved, bar.transfers.historyKey)) workspace.release(pane);
   }
-  const side = workspaceSidebar({ source, views, current: () => place.tool, filter,
+  const attention = {
+    active: false,
+    matches: row => !attention.active || needsAttention(row),
+    toggle() { attention.active = !attention.active; workspace.refresh(); },
+  };
+  const side = workspaceSidebar({ source, views, current: () => place.tool, filter, attention,
     scope: () => place.tool === 'desktop' && separateDesktops() ? null : selection(),
     tool: () => tools[place.tool]?.slot ?? terminalSlot, pressComputer,
     selectTerminal: (row) => openTerminal(row),
@@ -456,7 +461,16 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       width: WORKSPACE_SIDEBAR_WIDTH, selectedComputer: selection,
       canCreate: () => targets({ creatingGroup: true }).length > 0,
       chooseComputer: (run) => chooseComputer({ creatingGroup: true, run }),
-      partitions: (rows, groups) => sidebarScope(filter.shown(), rows, groups).map(part => ({ ...part, id: part.host.id })),
+      partitions(rows, groups) {
+        if (attention.active) {
+          rows = rows.filter(attention.matches);
+          const used = new Set(rows.map(row => row.group));
+          groups = groups.filter(group => used.has(group.id));
+        }
+        return sidebarScope(filter.shown(), rows, groups)
+          .filter(part => !attention.active || part.rows.length)
+          .map(part => ({ ...part, id: part.host.id }));
+      },
       lead: side.lead, heading: side.heading, content: side.content,
       expansion: { get: () => expanded, set: value => { expanded = value; } },
     },
@@ -653,8 +667,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     portrait.refresh();
     tools[place.tool]?.refresh();
     showWanted();
-    const waiting = toHandle(source.rows).length > 0;
-    if (root.parentElement === $app) bar.update({ tool: place.tool, waiting, signedIn: true });
+    if (root.parentElement === $app) bar.update({ tool: place.tool, attention: toHandle(source.rows), signedIn: true });
     drawPortrait();
     placeConnection();
     choice.refresh();

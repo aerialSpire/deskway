@@ -6,7 +6,9 @@ controller attaches or the local terminal pane receives focus.
 
 A bell or notification is a reminder. Only a wait enters the Waiting filter and the
 next-waiting shortcut. Viewing a terminal acknowledges alerts and unread results.
-It does not answer a question or grant permission.
+It does not answer a question or grant permission. **Needs attention** combines live waits
+and unread failures and completions in that order. The count opens the cross-computer list.
+The sidebar and portrait filters apply the same rule within the selected computers.
 
 ## Program reports
 
@@ -20,7 +22,7 @@ not published. Reported app names cannot change keyboard handling.
   removes its subtree. A full terminal reset clears all records.
 - Done means the turn ended. Error means it failed. A new shell prompt (OSC 133 A) or
   the last matched process exiting clears active work. Unread results remain until
-  acknowledged or replaced.
+  acknowledged or replaced. An idle report alone does not discard an unread root result.
 
 Claude Code 2.1.295 and later requires a successful query. Some multiplexers and Windows
 ConPTY versions can prevent replies from reaching the program.
@@ -55,7 +57,7 @@ In Codex, enable `tui.notifications` for terminal notifications. Notification de
 on the program and terminal focus. Deskway reads the signals that the CLI emits.
 
 The Claude Code preset recognizes rotating titles, a return to a known resting title after
-work, and explicit permission and input notices. Codex uses the activity spinner, both
+work, and explicit permission and input notices. Codex uses the activity spinner, the explicit Agent turn complete notice after work, both
 Action Required title frames and specific approval and question notifications. A stopped
 Codex spinner alone clears the running indicator without confirming completion.
 
@@ -86,6 +88,11 @@ This example describes a program that writes a title and sends a notice when it 
   the PTY's foreground process group. Sampling runs at most once per second while a terminal has
   output in the last ten seconds or has an active rule. The rule detaches when its last
   matching process leaves. An unread result can remain visible.
+- On macOS and Linux, optional `version_dir` under `detect` matches the executable's parent
+  directory suffix when the executable has a version name (for example `builder/versions/2.3.1`).
+  Specify `builder/versions` with slash-separated components. The sampled name and resolved
+  filename must match. An override keeping an existing process name inherits its version directory
+  unless it supplies its own. An empty process list still disables the rule.
 - Each `when` condition can use `title` (OSC 0/2), `notice` (OSC 9/777), and `bell`
   (`true` or `false`). All fields in a condition must match. Each notice is considered once by the
   active rule. Its text stays visible until the alert is cleared.
@@ -96,7 +103,7 @@ This example describes a program that writes a title and sends a notice when it 
   can use `after: "working"` to mark a stopped spinner as done while leaving the initial idle
   title without a state.
 - Use up to 32 `states` entries per file. The first matching transition sets `working`, `waiting`,
-  `done`, or `idle`. A waiting transition can specify an optional
+  `done`, `error` (failed result), or `idle`. A waiting transition can specify an optional
   `reason` of `permission`, `question` or `auth`. `idle`
   clears the displayed plugin state and omits `status` from the terminal row. An empty
   `detect.process` disables the rule. Files can be up to 256 KiB.

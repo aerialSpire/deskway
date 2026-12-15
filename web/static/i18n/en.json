@@ -1020,6 +1020,7 @@
   "terminal.groupRename": "Rename group",
   "terminal.groupRenameMenu": "Rename group…",
   "terminal.groupSidebar": "Groups",
+  "terminal.attention": "Needs attention",
   "terminal.groupStatus.done": "Done",
   "terminal.groupStatus.error": "Failed",
   "terminal.groupStatus.notice": "Notification",

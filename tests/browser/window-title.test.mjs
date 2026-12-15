@@ -533,6 +533,8 @@ test('Home picture opens details and its alert opens the waiting terminal', { ti
       }
     }
     await page.until("!!document.querySelector('.thumb-alert')", 'waiting alert');
+    assert.equal(await page.eval("Array.from(document.querySelectorAll('.attention-count')).find(b => b.offsetWidth)?.textContent"), '1',
+      'returning to Home preserves the global attention count');
     await page.eval("document.querySelector('.thumb-alert').scrollIntoView({ block: 'center' })");
     await press('.thumb-alert');
     await page.until('controllerShell.attached.includes(2)', 'waiting terminal attached');

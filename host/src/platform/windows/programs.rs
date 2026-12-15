@@ -783,6 +783,9 @@ fn browser_conpty_probes_osc_passthrough() {
     };
 
     let cases = [
+        ("status-query", "\x1b]7501;?\x1b\\"),
+        ("status-blocked", "\x1b]7501;state=blocked:app=build:kind=permission\x1b\\"),
+        ("status-result", "\x1b]7501;state=done:app=build\x1b\\"),
         ("clipboard-bel", "\x1b]52;c;Y2xpcGJvYXJk\x07"),
         ("clipboard-st", "\x1b]52;c;Y2xpcGJvYXJk\x1b\\"),
         (

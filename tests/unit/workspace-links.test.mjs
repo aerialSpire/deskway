@@ -761,6 +761,13 @@ test('listed and unlisted terminal views share replay, opening phases, retry, an
     assert.equal(stream.openingPhase, undefined);
     assert.ok(phases.includes('preparing'));
 
+    const input = connection.channels.input;
+    input.readyState = 'closing';
+    assert.equal(stream.seen(), false);
+    input.readyState = 'open';
+    assert.equal(stream.seen(), true);
+    assert.deepEqual(input.sent.at(-1), { t: Control.TERMINAL_SEEN, id: 5 });
+
     stream.loadEarlier({ length: 89, viewportY: 4 });
     assert.deepEqual(third.sent.at(-1), { t: 'close' });
     third.message({ t: 'released' });

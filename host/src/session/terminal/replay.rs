@@ -346,6 +346,30 @@ mod tests {
     }
 
     #[test]
+    fn notification_titles_do_not_hide_a_programs_wait_or_confirm_ambiguous_output() {
+        use wire::types::{ProgressReason, ProgressState};
+        let mut scanner = OutputScanner::default();
+        let mut presentation = Presentation::default();
+        let mut status = StatusTracker::new(super::super::status_loader::load(None).into());
+        status.update_programs(&["codex".into()], &presentation);
+        let mut feed = |bytes: &[u8]| {
+            let output = scanner.scan(bytes, &mut String::new());
+            presentation.append(output.signals.into_iter().map(|(_, s)| s), 1, &mut status, |_| {});
+            status.progress().map(|p| (p.state, p.reason))
+        };
+        assert_eq!(feed(b"\x1b]777;notify;Codex;Agent turn complete\x07"), None);
+        assert_eq!(feed(b"\x1b]777;notify;Codex;Question: choose\x07"),
+            Some((ProgressState::Waiting, Some(ProgressReason::Question))));
+        let working = "\x1b]2;\u{280b} task\x07".as_bytes();
+        feed(working);
+        assert_eq!(feed(b"\x1b]777;notify;Codex;Agent turn complete\x07"), Some((ProgressState::Done, None)));
+        assert_eq!(feed(b"\x07"), Some((ProgressState::Done, None)));
+        feed(working);
+        assert_eq!(feed(b"\x1b]777;notify;Codex;Approval requested: test\x07"),
+            Some((ProgressState::Waiting, Some(ProgressReason::Permission))));
+    }
+
+    #[test]
     fn the_full_terminal_state_prefix_fits_the_replay_budget() {
         use std::fmt::Write;
         let mut settings = String::from("\x1b]4");

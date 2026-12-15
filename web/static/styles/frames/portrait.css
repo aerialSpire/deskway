@@ -41,10 +41,6 @@
 .tool-menu-icon > :is(svg, img) { width: var(--tool-size); height: var(--tool-size); }
 /* Inset only the artwork so the button keeps its full hit area. */
 [data-layout="portrait"] .tool-menu-icon > img { padding: 1px; }
-[data-layout="portrait"] .tool-menu > .dot { translate: -1px 1px; }
-.tool-menu > .dot {
-  position: absolute; inset-block-start: var(--s1); inset-inline-start: calc(var(--btn-pad) + var(--tool-size) - var(--s1));
-}
 .tool-menu > svg:last-child { width: 10px; height: 10px; color: var(--quiet); }
 .tool-menu-list { --menu-icon-size: var(--s6); }
 /* Portrait screens are as wide as the home page's computers: about two to a row. */

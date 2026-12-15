@@ -1,4 +1,5 @@
 import { groupSections, terminalStatus, terminalStatusSections } from '../../../ui/terminal/terminal-groups.js';
+import { needsAttention } from '../../ai/attention.js';
 import { sidebarScope } from '../layout.js';
 
 export function portraitSections({ computers, rows, groups, status, query, byStatus }) {
@@ -6,7 +7,7 @@ export function portraitSections({ computers, rows, groups, status, query, bySta
   const matches = (value) => value?.toLocaleLowerCase().includes(search);
   const hosts = sidebarScope(computers, rows, groups).flatMap(({ host, rows: own, groups }) => {
     const hostMatches = !search || matches(host.name);
-    const filtered = own.filter((row) => (!status || terminalStatus(row) === status) &&
+    const filtered = own.filter((row) => (status === 'attention' ? needsAttention(row) : !status || terminalStatus(row) === status) &&
       (hostMatches || [row.custom_name, row.title, row.shell, row.cwd].some(matches)));
     if (!filtered.length && (byStatus || status || !hostMatches)) return [];
     return [{ host, groups, filtered, empty: !own.length }];

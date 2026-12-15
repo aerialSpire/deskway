@@ -12,6 +12,7 @@ struct Record {
     state: Option<ProgressState>,
     reason: Option<ProgressReason>,
     unread: bool,
+    idle_after_result: bool,
 }
 
 fn segment(value: &str) -> bool {
@@ -71,7 +72,13 @@ impl Records {
         let mut unread = state == Some(ProgressState::Done);
         if let Some(index) = self.0.iter().position(|r| r.id == id) {
             let old = self.0.remove(index);
-            if old.state == state && old.reason == reason { unread = old.unread; }
+            let same_app = app.is_none() || old.app.is_none() || old.app.as_deref() == app;
+            // An idle frame may arrive before any controller sees the result.
+            if same_app && id.is_empty() && state.is_none() && old.unread {
+                self.0.push(Record { idle_after_result: true, ..old });
+                return true;
+            }
+            if same_app && old.state == state && old.reason == reason { unread = old.unread; }
         } else if self.0.len() == 256 {
             // Never evict the root. Idle children cannot displace active work or approvals.
             let victim = self.0.iter().enumerate().filter(|(_, r)| !r.id.is_empty())
@@ -86,13 +93,14 @@ impl Records {
             }
             self.0.remove(victim.0);
         }
-        self.0.push(Record { id: id.into(), app: app.map(str::to_owned), state, reason, unread });
+        self.0.push(Record { id: id.into(), app: app.map(str::to_owned), state, reason, unread, idle_after_result: false });
         authoritative || self.active()
     }
 
     pub fn acknowledge(&mut self) -> bool {
         if self.current().is_some_and(|record| !record.id.is_empty()) { return false; }
         if let Some(record) = self.0.iter_mut().find(|r| r.id.is_empty()) {
+            if record.idle_after_result { record.state = None; record.reason = None; }
             return std::mem::take(&mut record.unread);
         }
         false
@@ -128,11 +136,7 @@ impl Records {
 
     fn display(&self, record: &Record, fallback: Option<&str>) -> Option<TerminalProgress> {
         let state = record.state?;
-        let plugin = match self.app(record) {
-            Some("claude-code") => "Claude Code",
-            Some("codex") => "Codex",
-            app => app.or(fallback).unwrap_or("Terminal"),
-        };
+        let plugin = self.app(record).or(fallback).unwrap_or("Terminal");
         Some(TerminalProgress { state, plugin: plugin.into(), reason: record.reason, unread: record.unread })
     }
 }
@@ -157,6 +161,24 @@ mod tests {
         assert_eq!(records.progress(None).unwrap().state, ProgressState::Working);
         records.apply("state=clear");
         assert!(!records.active());
+    }
+
+    #[test]
+    fn idle_preserves_only_unread_results_until_seen_or_superseded() {
+        for result in ["done", "error"] {
+            let mut records = Records::default();
+            records.apply(&format!("state={result}:app=build"));
+            records.apply("state=idle");
+            records.apply("state=idle");
+            assert!(records.progress(None).unwrap().unread);
+            assert!(records.acknowledge());
+            assert!(records.progress(None).is_none());
+            records.apply("state=done");
+            records.apply("state=idle");
+            records.apply("state=working");
+            records.apply("state=idle");
+            assert!(records.progress(None).is_none());
+        }
     }
 
     #[test]

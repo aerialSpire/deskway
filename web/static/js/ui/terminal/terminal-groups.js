@@ -42,9 +42,9 @@ const terminalAlert = (row) => Boolean(row?.bell || row?.notice || row?.status?.
 export const terminalStatuses = new Map([
   ['waiting', 'terminal.groupStatus.waiting'],
   ['error', 'terminal.groupStatus.error'],
+  ['done', 'terminal.groupStatus.done'],
   ['working', 'terminal.groupStatus.working'],
   ['notice', 'terminal.groupStatus.notice'],
-  ['done', 'terminal.groupStatus.done'],
   ['idle', 'terminal.groupStatus.idle'],
 ]);
 
@@ -62,7 +62,7 @@ export function terminalStatusSections(rows, source = (row) => row) {
     if (!terminal.away) buckets.get(terminalStatus(terminal)).push(row);
   }
   const unread = (row) => Number(!!source(row).status?.unread);
-  buckets.get('done').sort((a, b) => unread(b) - unread(a));
+  for (const state of ['error', 'done']) buckets.get(state).sort((a, b) => unread(b) - unread(a));
   return Array.from(buckets, ([state, rows]) => ({ state, rows })).filter(({ rows }) => rows.length);
 }
 

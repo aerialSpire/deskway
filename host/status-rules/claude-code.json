@@ -2,7 +2,7 @@
   "version": 1,
   "id": "claude-code",
   "name": "Claude Code",
-  "detect": { "process": ["claude"] },
+  "detect": { "process": ["claude"], "version_dir": "claude/versions" },
   "states": [
     { "when": { "notice": { "equals_any": ["Claude needs your permission"] } }, "state": "waiting", "reason": "permission" },
     { "when": { "notice": { "equals_any": ["Claude is waiting for your input"] } }, "state": "waiting", "reason": "question" },
