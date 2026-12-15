@@ -1481,6 +1481,7 @@ test('downloads distinguish a local copy from the original and uploads locate th
   await loadTerminalTool();
   const cards = await page.eval(`(async () => {
     const { TransferList } = await import('/js/ui/transfer-list.js');
+    Object.defineProperty(navigator, 'canShare', { value: () => false });
     const shown = [];
     const job = { phase: 'ended', size: 5, request: { direction: 'upload', name: 'notes.txt', path: ['cHJvamVjdHM'] } };
     const card = (reveal) => new TransferList(null, { dismiss() {} }, reveal).card(job);

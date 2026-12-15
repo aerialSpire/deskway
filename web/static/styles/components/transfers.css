@@ -4,7 +4,42 @@ body > .transfer-trigger {
   bottom: calc(var(--tool-keyboard-room, 0px) + var(--s3) + env(safe-area-inset-bottom));
   --btn-face: var(--level-float); --btn-h: var(--h-control); box-shadow: var(--shadow-dialog);
 }
-body:has(.transfer-feedback) > .transfer-trigger { visibility: hidden; }
+:root:not([data-layout="portrait"]) body:has(.transfer-feedback) > .transfer-trigger { visibility: hidden; }
+.transfer-list > button > svg:first-child { display: none; }
+:root[data-layout="portrait"] {
+  & .shell-notes > .transfer-list {
+    --transfer-x: initial; --transfer-y: initial;
+    width: 0; min-height: 0; pointer-events: none;
+  }
+  & body:has(> .transfer-trigger:not([hidden])) .shell-notes > .transfer-list {
+    --transfer-x: calc(100vw - 2 * var(--h-compact) - var(--s5));
+  }
+  & .shell-notes > .transfer-list > button > svg:first-child { display: block; }
+  & .shell-notes > .transfer-list > button > :not(:first-child) { display: none; }
+  & :is(body > .transfer-trigger, body:has(> .transfer-trigger) > .transfer-feedback, .shell-notes > .transfer-list > *) {
+    --ball: var(--h-compact);
+    --floor: calc(100dvh - var(--tool-keyboard-room, 0px) - env(safe-area-inset-bottom) - var(--s3));
+    --x: clamp(max(var(--s3), env(safe-area-inset-left)), var(--transfer-x, 100vw), 100vw - var(--ball) - max(var(--s3), env(safe-area-inset-right)));
+    --y: clamp(env(safe-area-inset-top) + var(--s3), var(--transfer-y, var(--floor) - var(--h-row) - var(--ball)), var(--floor) - var(--ball));
+    position: fixed; inset: var(--y) auto auto var(--x); pointer-events: auto;
+  }
+  & :is(body > .transfer-trigger, .shell-notes > .transfer-list > button) {
+    width: var(--ball); height: var(--ball); padding: 0; border-radius: 50%; touch-action: none;
+    background: var(--level-float); color: var(--accent); border: 1px solid var(--line-strong);
+    box-shadow: 0 2px 4px #0002, 0 5px 14px #0003, inset 0 1px #ffffff18;
+  }
+  & :is(body:has(> .transfer-trigger) > .transfer-feedback, .shell-notes > .transfer-list > div) {
+    width: min(var(--w-session-note), 100vw - 2 * var(--s3));
+    left: clamp(var(--s3), var(--x) + var(--ball) - var(--w-session-note), 100vw - var(--w-session-note) - var(--s3));
+    top: auto; bottom: calc(100dvh - var(--y) + var(--s2));
+    max-height: min(35dvh, var(--y) - env(safe-area-inset-top) - var(--s3)); overflow-y: auto;
+  }
+  & body[data-transfer-below]:has(> .transfer-trigger) > .transfer-feedback,
+  & .shell-notes > .transfer-list[data-transfer-below] > div {
+    top: calc(var(--y) + var(--ball) + var(--s2)); bottom: auto;
+    max-height: min(35dvh, var(--floor) - var(--y) - var(--ball) - var(--s2));
+  }
+}
 .transfer-trigger[data-active] { color: var(--accent); }
 .transfer-trigger[data-active]::before {
   content: ""; position: absolute; width: 26px; height: 26px; border-radius: 50%;

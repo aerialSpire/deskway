@@ -56,25 +56,29 @@
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s1);
 }
 .menu .menu-segments {
+  column-gap: var(--s3);
   padding: var(--s1); border-radius: var(--r-control); background: color-mix(in srgb, var(--shell-black) 9%, transparent);
 }
 .menu .menu-segments .menu-item {
-  display: flex; justify-content: center; gap: var(--s2); padding-inline: var(--s1); color: var(--quiet);
+  display: flex; justify-content: flex-start; gap: var(--s2);
+  padding-inline: calc(var(--s3) - var(--s1)) var(--s1); color: var(--quiet);
 }
+.menu .menu-segments .menu-item-icon { flex: none; }
 .menu .menu-segments .menu-item[aria-checked="true"] {
   background: var(--surface); color: var(--ink); box-shadow: var(--shadow-knob); font-weight: 600;
 }
 .menu .menu-segments [aria-checked="true"] .menu-item-icon { color: var(--accent); }
 .menu .menu-segments .menu-item > svg { display: none; }
-.menu .menu-grid .menu-label { align-self: center; padding-block: 0; }
-.menu .menu-grid .menu-item { display: flex; gap: var(--s1); padding-inline: var(--s2); }
-.menu .menu-grid .menu-item:first-of-type {
-  justify-content: flex-end; font-size: var(--fs-caption); color: var(--accent);
+.menu .menu-grid { row-gap: var(--s1); }
+.menu .menu-grid .menu-item {
+  grid-template-columns: var(--s4) minmax(0, 1fr); gap: var(--s2);
+  padding-inline-end: var(--s2); border-radius: var(--r-control);
 }
-.menu .menu-grid .menu-item:first-of-type .menu-item-icon { display: none; }
-.menu .menu-grid .menu-item:not(:first-of-type) > svg { flex: none; margin-inline-start: auto; }
-.menu .menu-grid .menu-item:not(:first-of-type)[aria-checked="true"] { background: var(--accent-soft); }
-.menu .menu-grid .menu-item-icon { flex: none; }
+.menu .menu-grid .menu-item > svg { display: none; }
+.menu .menu-grid .menu-item[aria-checked="true"] {
+  background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+.menu .menu-grid [aria-checked="true"] .menu-item-icon { color: inherit; }
 .menu { overflow: auto; overscroll-behavior: contain; --scroll-corner: var(--r-box); }
 .dialog { --scroll-corner: var(--r-card); }
 .connection-details { --scroll-corner: var(--r-box); }

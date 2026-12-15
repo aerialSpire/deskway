@@ -39,12 +39,12 @@ export function portraitHome({ source, getWorkspace, computerFilter, folded, sav
         item(t('terminal.sidebar_by_status'), () => setMode(true), { checked: byStatus, leading: svg(ICONS.sidebarMode) }),
       ]);
       syncChildren(states, [
-        label(t('terminal.portrait.state')),
-        item(t('terminal.portrait.allStates'), () => setStatus(undefined), { checked: !status }),
+        item(t('terminal.portrait.allStates'), () => setStatus(undefined), { checked: !status, leading: svg(ICONS.sidebarMode) }),
+        item(t('terminal.attention'), () => setStatus('attention'), { checked: status === 'attention', leading: svg(ICONS.eye) }),
         ...Array.from(terminalStatuses, ([state, key]) => item(t(key), () => setStatus(state),
           { checked: status === state, leading: badges.get(state) })),
       ]);
-      return [mode, item(t('terminal.attention'), () => setStatus('attention'), { checked: status === 'attention' }),
+      return [mode, label(t('terminal.portrait.state')),
         states, menuSeparator(), label(t('terminal.portrait.computer')), ...computerFilter.items(item)];
     },
   };
