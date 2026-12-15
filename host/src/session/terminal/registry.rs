@@ -2198,6 +2198,7 @@ mod tests {
         assert_eq!(saved.recover().shells[0].0.name.as_deref(), Some("Build"));
     }
 
+    #[cfg(desktop_host)]
     #[test]
     fn the_bound_pane_renames_a_terminal_for_both_presentations() {
         let (updates, _) = Waker::default().channel();
