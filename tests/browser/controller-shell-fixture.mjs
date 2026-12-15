@@ -433,10 +433,14 @@ window.controllerShell = {
     old?.message({ t: 'detached', reason: 'taken' });
   },
   lock(id, account = 'Builder') {
+    this.workspaceAccess(id, 'locked', account ?? undefined);
+  },
+  workspaceAccess(id, reason, account) {
     const host = hosts.find(({ device }) => device.id === id);
     dropAttachments(host);
     host.published = undefined;
-    host.control.message({ t: Control.WORKSPACE_ACCESS, reason: 'locked', account: account ?? undefined });
+    host.control.message({ t: Control.WORKSPACE_ACCESS, reason, account });
+    if (!reason) publish(host);
   },
   // The link reports a chosen path and its round trip, as a browser's statistics do: `route` is direct or relay.
   health(id, options) {

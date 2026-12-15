@@ -491,10 +491,12 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
         pane.insertLayers(card.el);
         paneLayers.set(pane, card);
       }
-      const locked = link.status.state === 'locked';
-      paneLayers.get(pane).show(locked ? link.status : null, locked);
-      pane.el.toggleAttribute('data-away', !locked && (row?.away ?? link.status.state !== 'ready'));
-      return locked || !!link.channel?.access?.reason;
+      const access = link.status.state === 'locked' || link.status.reason === 'no_user_session'
+        ? link.status : link.channel?.access;
+      const denied = !!access?.reason;
+      paneLayers.get(pane).show(access, denied);
+      pane.el.toggleAttribute('data-away', !denied && (row?.away ?? link.status.state !== 'ready'));
+      return denied;
     },
     programCopy: ({ terminal, touch }, text) => files.clipboardOffer(terminal.link, terminal.number, text, touch?.notices.stack),
     // The saved tree can arrive before the computer links on a cold start.

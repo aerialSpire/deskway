@@ -246,6 +246,12 @@ test('landscape terminal shortcuts open the search, scroll, select and cycle thr
   await kb.press('ShiftLeft', false);
   await kb.press('AltLeft', false);
   await page.until(focus('build-box', '#1'), 'next waiting terminal in global status order');
+  await page.eval('controllerShell.workspaceAccess("second", "no_user_session")');
+  await page.until(present('.pane.focused .workspace-access:not([hidden]) [data-i18n="workspace.no_user_session"]'), 'blocked pane explains unavailable user session');
+  await page.until('document.querySelectorAll("#group-sidebar [data-status=waiting] .terminal-row-number").length === 1', 'blocked terminal leaves status view');
+  assert.deepEqual(await page.eval(sections), [['waiting', ['#2 · Workstation']], ['notice', ['#1 · Workstation']]]);
+  await page.eval('controllerShell.workspaceAccess("second")');
+  await page.until('!document.querySelector(".pane.focused .workspace-access:not([hidden])") && document.querySelectorAll("#group-sidebar [data-status=waiting] .terminal-row-number").length === 2', 'session recovery restores the terminal and clears the refusal');
   await page.eval('controllerShell.online("second", false)');
   await page.until('document.querySelectorAll("#group-sidebar [data-status=waiting] .terminal-row-number").length === 1', 'offline terminal leaves status view');
   assert.deepEqual(await page.eval(sections), [['waiting', ['#2 · Workstation']], ['notice', ['#1 · Workstation']]]);
@@ -254,7 +260,7 @@ test('landscape terminal shortcuts open the search, scroll, select and cycle thr
   await page.eval("controllerShell.list('first', { rows: [] })");
   await page.until('!document.querySelector("#group-sidebar [data-status]")', 'no live terminals');
   assert.equal(await page.eval(computers), 0, 'an empty status view has no computer headings');
-  await activate(page, '#group-view-mode');
+  await activate(page, '#group-sidebar .side-status-empty button');
   await page.until(present(sidebarComputer('first') + ' .side-action'), 'empty computer can start a terminal in group view');
   assert.equal(await page.eval(computers), 3);
   assert.deepEqual(page.errors, []);

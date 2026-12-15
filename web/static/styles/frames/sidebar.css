@@ -106,6 +106,7 @@
 .side-search > svg { position: absolute; inset-block: 0; inset-inline-start: var(--s2); width: var(--s4); height: 100%; color: var(--quiet); pointer-events: none; }
 .side-search > .input { width: 100%; height: calc(var(--h-compact) + 2px); padding-inline-start: calc(var(--s2) + var(--s5)); font-size: var(--fs-small); }
 .side-results { display: grid; gap: var(--s3); padding-block-start: var(--s3); }
+.side-status-empty { display: grid; justify-items: center; gap: var(--s3); padding: var(--s4) var(--s2); color: var(--quiet); font-size: var(--fs-caption); text-align: center; }
 .side-results-title { margin: 0 0 var(--s1); padding-inline: var(--s2); color: var(--quiet); font-size: var(--fs-caption); font-weight: 400; }
 .side-none { margin: 0; padding-inline: var(--s2); color: var(--quiet); font-size: var(--fs-small); }
 .filter-row { display: flex; align-items: center; flex: none; height: calc(var(--h-compact) + 2px); }

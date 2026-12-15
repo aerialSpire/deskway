@@ -390,9 +390,18 @@ export function terminalSidebar({ source, root, workspace, signal, scope, extraI
     return scope?.heading(id, expanded, sections) ?? sections;
   }
 
+  const showGroups = h('button', { type: 'button', class: 'btn compact',
+    onclick: () => setView('groupSidebarMode', 'groups') });
+  const emptyStatus = h('div', { class: 'side-status-empty' }, h('span'), showGroups);
+
   function arrangeStatuses(partitions, expanded, collapsedStatuses, showRows) {
     const sections = statusSections(partitions);
     const views = statusViews(sections.map(({ state }) => state));
+    if (!sections.length && expanded && scope && source.listed && partitions.length) {
+      setText(emptyStatus.firstElementChild, t('terminal.noLiveSessions'));
+      setText(showGroups, t('terminal.sidebar_by_group'));
+      return [emptyStatus];
+    }
     return sections.map(({ state, rows }) => {
       const view = views.get(state);
       const name = t(terminalStatuses.get(state));
