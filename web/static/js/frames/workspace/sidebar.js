@@ -2,7 +2,7 @@
 // there. The frame around it (width, folding, the terminals and their groups) is the terminal workspace's own sidebar.
 //
 // A tool gives a slot: items(computer) → [{ id, name, icon, press, current, label?, state?, action?, menu?, drop? }] and
-// action(computer) → { icon, label, run }. With foldOnPress, choosing a computer also toggles its children.
+// action(computer) → { icon, label, run }.
 // One action at most on a row; everything else is in its menu. A row with
 // drop(dropped) takes files dragged onto it (session/folder-upload.js reads them).
 import { contextActions } from '../../ui/hold-menu.js';
@@ -67,7 +67,8 @@ function sideRow(id) {
 export function workspaceSidebar({ source, views, current, filter, scope, tool, pressComputer, computerMenu, selectTerminal, openFolder, recentFolders, lastShown, refresh }) {
   const computerRows = keyedViews(id => {
     const row = sideRow(id);
-    return { ...row, fold: computerFold(row.el, row.press) };
+    const arrow = h('button', { type: 'button', class: 'side-fold', 'data-keyboard-focus': true }, svg(ICONS.chevron));
+    return { ...row, fold: computerFold(row.el, arrow) };
   });
   const itemRows = keyedViews(sideRow);
   const all = computerFilterRow(filter, current, views);
@@ -76,14 +77,14 @@ export function workspaceSidebar({ source, views, current, filter, scope, tool, 
   });
   const search = sidebarSearch({ source, filter, pressComputer, selectTerminal, openFolder, recentFolders, lastShown, refresh });
 
-  function describe(computer, fold) {
+  function describe(computer, fold, expanded) {
     const slot = tool();
     const action = computer.status.state === 'offline' ? null : slot.action?.(computer);
     return { computer: computer.id, ...computerModel(computer),
       ...gesture(current() !== 'terminal' && { type: 'computer', tool: current(), computer: computer.id }),
-      current: scope() === computer.id && !slot.items(computer).some(({ current }) => current),
+      current: scope() === computer.id && !items.get(computer.id).some(({ current }) => current),
       press() {
-        fold.toggle();
+        if (!expanded) fold.toggle();
         pressComputer(computer.id);
       },
       action,
@@ -128,10 +129,9 @@ export function workspaceSidebar({ source, views, current, filter, scope, tool, 
     heading(id, expanded, sections = []) {
       const computer = source.computers.find((candidate) => candidate.id === id);
       const view = rows.get(id);
-      view.update(describe(computer, view.fold), { expanded });
+      view.update(describe(computer, view.fold, expanded), { expanded });
       const children = [...itemsOf(computer, expanded), ...sections];
-      const slot = tool();
-      view.fold.update(computer.name, slot.foldOnPress && children.length > 0, slot);
+      view.fold.update(computer.name, children.length > 0, tool(), expanded ? null : view.press);
       syncChildren(view.fold.members, children);
       return children.length ? [view.el, view.fold.body] : [view.el];
     },

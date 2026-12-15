@@ -35,7 +35,6 @@
 @media (max-width: 400px) {
   [data-window="caption"] .terminal-portrait-identity > .sidebar-app-icon { display: none; }
 }
-#group-sidebar-list > .side-row:first-child { margin-block-start: 0; }
 .side-icon > .sidebar-app-icon { width: calc(var(--s4) + 2px); height: calc(var(--s4) + 2px); }
 #group-sidebar .side-actions .icon-button-compact { background: none; border-color: transparent; color: var(--quiet); }
 :where(:root:not([data-touch])) #group-sidebar .side-actions .icon-button-compact:enabled:hover { background: none; color: var(--accent); }
@@ -125,6 +124,7 @@
 #group-sidebar-scroll::-webkit-scrollbar { display: none; }
 #group-sidebar-list { display: flex; flex: 1 0 auto; flex-direction: column; padding: var(--s1) var(--sidebar-list-inset) var(--s2); }
 #group-sidebar-list > * { flex: none; }
+#group-sidebar:not(.sidebar-compact) #group-sidebar-list > section[data-status] + section[data-status],
 #group-sidebar:not(.sidebar-compact) #group-sidebar-list .computer-members > section + section {
   margin-block-start: var(--list-heading);
 }
@@ -164,7 +164,8 @@
 .group-sidebar-body > .group-sidebar-items > .group-sidebar-row { pointer-events: auto; }
 .group-sidebar-items { display: grid; align-content: start; gap: calc(var(--s1) * 3 / 2); }
 .sidebar-compact .group-sidebar-heading { display: none; }
-.sidebar-compact .group-sidebar-items { gap: calc(var(--s1) / 2); }
+.sidebar-compact .group-sidebar-items,
+.group-sidebar-items:has(> .group-sidebar-row[data-single-line]) { gap: var(--tree-row-gap); }
 .group-sidebar-row { gap: 1px; }
 :is(.group-sidebar-row:has(> .group-sidebar-terminal), .group-sidebar-chip) {
   --row-fill: var(--shell-card-fill, var(--sidebar-row-ground, var(--frame)));
@@ -296,7 +297,7 @@
 }
 :where(:root:not([data-touch])) .group-sidebar-row > .group-sidebar-terminal:enabled:hover,
 .group-sidebar-row > .group-sidebar-terminal:enabled:active { background: transparent; }
-#group-sidebar :is(.group-sidebar-toggle, .group-sidebar-terminal, .group-sidebar-chip, .icon-button-compact):focus-visible {
+#group-sidebar :is(.side-fold, .group-sidebar-toggle, .group-sidebar-terminal, .group-sidebar-chip, .icon-button-compact):focus-visible {
   outline: 2px solid var(--sidebar-focus); outline-offset: -2px;
 }
 .pane-label .sidebar-app-icon {

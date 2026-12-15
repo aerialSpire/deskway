@@ -1020,12 +1020,13 @@ test('installed apps can return to Files and open a Unix root', { timeout: 90000
           edge.display !== 'none', edge.clipPath, !!document.querySelector('.terminal-tool-keyboard')];
       })()`);
       assert.deepEqual(look, [true, '1.2px', !mobile && !portrait, portrait ? 'none' : 'inset(10px 0px 0px)', false]);
-      const heading = portrait ? '.drives [data-computer=second] .computer-fold' : sidebarComputer('second') + ' .side-press';
+      const heading = portrait ? '.drives [data-computer=second] .computer-fold' : sidebarComputer('second') + ' .side-fold';
       // A narrow landscape starts with shortcuts only. Show the places before folding them.
       if (!portrait && await page.eval("document.getElementById('group-sidebar').classList.contains('sidebar-compact')")) {
-        assert.equal(await page.eval(`document.querySelector(${lit(heading)}).ariaExpanded`), null);
-        await page.eval(`document.querySelector(${lit(heading)}).scrollIntoView({ block: 'nearest' })`);
-        await press(heading);
+        const shortcut = sidebarComputer('second') + ' .side-press';
+        assert.equal(await page.eval(`document.querySelector(${lit(shortcut)}).ariaExpanded`), null);
+        await page.eval(`document.querySelector(${lit(shortcut)}).scrollIntoView({ block: 'nearest' })`);
+        await press(shortcut);
         await page.until("document.querySelectorAll('.drives [data-computer]').length === 1", 'shortcut selects one computer');
         await press('#group-toggle');
         await page.until("!document.querySelector('[data-sidebar-motion]')", 'sidebar expanded');

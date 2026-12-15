@@ -62,7 +62,7 @@ test('headings sit closer to their lists than groups and computers do', async t 
     await page.until(visible(fold), 'populated groups');
     const terminal = () => phone
       ? check('portrait', '.terminal-portrait-group + .fold-body', '.terminal-portrait-computer .computer-members > section + section', '.terminal-portrait-computer + section')
-      : check('sidebar', '.group-sidebar-header + .group-sidebar-body', '#group-sidebar-list .computer-members > section + section', '#group-sidebar-list > .computer-body + .side-row');
+      : check('sidebar', '.group-sidebar-header + .group-sidebar-body', '#group-sidebar-list > .computer-body + .side-row', '#group-sidebar-list .computer-members > section + section');
     if (phone) {
       const [top, heading] = await page.eval(`(() => {
         const first = document.querySelector('.terminal-portrait-computer');
@@ -373,13 +373,16 @@ test('computer groups and tool action rows share their geometry', { timeout: 600
             const heading = el.matches('.side-row') ? el : el.querySelector('.computer-row');
             const content = heading.nextElementSibling?.querySelector(':scope > .computer-members > :first-child');
             return [rect(el).top - (prev ? rect(prev).bottom : rect(el.parentElement).top),
-              content ? rect(content).top - rect(heading).bottom : null];
+              content ? rect(content).top - rect(heading).bottom : null, prev?.matches('.computer-body:not([inert])')];
           });
         })()`);
-        const headingGap = phone && tool === 'terminal' ? 0 : 8;
-        assert.ok(gaps.length >= 2 && gaps.every(([before, inside], i) =>
-          Math.abs(before - (i === 0 && group.startsWith('#group-sidebar-list') ? 4 : 12)) <= .5 &&
-          (inside === null || Math.abs(inside - headingGap) <= .5)), mode + tool + group + JSON.stringify(gaps));
+        const sidebar = group.startsWith('#group-sidebar-list');
+        const headingGap = sidebar ? 2 : phone && tool === 'terminal' ? 0 : 8;
+        assert.ok(gaps.length >= 2 && gaps.every(([before, inside, afterChildren], i) => {
+          const treeGap = i === 0 ? 4 : afterChildren ? 6 : 2;
+          return Math.abs(before - (sidebar ? treeGap : 12)) <= .5 &&
+            (inside === null || Math.abs(inside - headingGap) <= .5);
+        }), mode + tool + group + JSON.stringify(gaps));
       }
       if (tool === 'files') {
         await page.until(visible('.drive-row .entry-open'), 'ready drive');

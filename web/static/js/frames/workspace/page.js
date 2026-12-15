@@ -362,7 +362,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   }
 
   // The terminals' own slot in the sidebar: the shared sidebar draws them under each computer.
-  const terminalSlot = { terminals: true, foldOnPress: true, items: () => [],
+  const terminalSlot = { terminals: true,
     action: ({ id }) => ({ icon: ICONS.newTerminal, label: t('terminal.groupNewTerminal'), run: () => workspace.startTerminal(id) }) };
   // A computer pressed is chosen in the tool, away or not: the tool says why it cannot show it; its page is under ⋯.
   function pressComputer(id) {

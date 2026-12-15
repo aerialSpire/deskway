@@ -173,7 +173,6 @@ export function filesTool({ source, filter, area, files, go, problem, changed, c
       return { title: path.length ? displayName(path.at(-1)) : computerName(shown), back: true, connection: true };
     },
     slot: {
-      foldOnPress: true,
       items(computer) {
         if (computer.status.state !== 'ready') return [];
         const places = placesOf(computer.id);

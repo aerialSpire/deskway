@@ -127,17 +127,17 @@ test('file workspace keeps a touch hold separate from opening and dismisses deta
 
 test('sidebar context commands fold groups independently of computer selection', async t => {
   const page = await start(t);
-  const row = sidebarComputer('first') + ' .side-press';
+  const row = sidebarComputer('first');
   const all = '#group-sidebar .filter-row .computer-filter';
   const command = async (selector, label) => {
     await click(page, await centre(page, selector), 'right');
     assert.ok(await page.clickText('.menu:popover-open .menu-item', label), label);
     await settle(page);
   };
-  const expanded = () => page.eval(`document.querySelector('${row}').ariaExpanded`);
+  const expanded = () => page.eval(`document.querySelector('${row} .side-fold').ariaExpanded`);
   const current = () => page.eval("document.querySelector('#tabs .tab[aria-selected=true]').dataset.tabId");
   const initial = await current();
-  await command(row, 'Collapse');
+  await command(row + ' .side-press', 'Collapse');
   assert.equal(await expanded(), 'false');
   await command(all, 'Expand all');
   assert.equal(await expanded(), 'true');

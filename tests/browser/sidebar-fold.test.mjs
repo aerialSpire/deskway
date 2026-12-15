@@ -4,15 +4,21 @@ import { click, hover, keyboardOf } from '../browser-input.mjs';
 import { lit, tap } from '../e2e/harness.mjs';
 import { clickSteady, launch, settle, sidebarComputer, workspaceModes } from './harness.mjs';
 
-test('the computer row owns the space between actions and keeps its keyboard focus', async t => {
+test('computer navigation, disclosure and menu keep independent targets and keyboard focus', async t => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
   await loadTerminalTool('en');
   const row = sidebarComputer('first');
-  const button = `document.querySelector('${row} .side-press')`;
+  const button = `document.querySelector('${row} .side-fold')`;
   await page.until(button + '?.ariaExpanded === "true"', 'computer has children');
+  await page.eval("document.fonts.ready.then(() => true)");
+  await settle(page);
+  const columns = () => page.eval(`[...document.querySelectorAll('${row} .side-name, ${row} .side-state')]
+    .map(el => [el.offsetLeft, el.offsetWidth])`);
+  const resting = await columns();
   await hover(page, row);
   await settle(page);
+  assert.deepEqual(await columns(), resting, 'revealing actions keeps the name and connection columns still');
   const gap = await page.eval(`(() => {
     const actions = document.querySelector('${row} .side-actions');
     const left = actions.querySelector('.side-action').getBoundingClientRect();
@@ -20,7 +26,11 @@ test('the computer row owns the space between actions and keeps its keyboard foc
     return [(left.right + right.left) / 2, left.top + left.height / 2];
   })()`);
   await click(page, gap);
+  assert.equal(await page.eval(button + '.ariaExpanded'), 'true');
+  assert.ok(await page.eval(`document.querySelector('${row} .side-press').ariaCurrent === 'true'`));
+  await clickSteady(page, button);
   assert.equal(await page.eval(button + '.ariaExpanded'), 'false');
+  assert.equal(await page.eval(`document.querySelector('${row} .side-press').ariaCurrent`), 'true');
   await page.eval(button + '.focus()');
   await keyboardOf(page).key('Enter');
   assert.equal(await page.eval(button + '.ariaExpanded'), 'true');
@@ -97,25 +107,22 @@ test('sidebar and portrait sections fold independently in every tool', { timeout
       const displays = [0, 1].map(x => ({ id: String(x), w: 800, h: 600, x, y: 0 }));
       setDevices(state.devices.map(d => ({ ...d, displays })));
       controllerShell.list('first', { rows: [
-        { id: 1, status: { plugin: 'Claude Code', state: 'working' }, notice: null },
+        { id: 1, status: { plugin: 'Claude Code', state: 'working' } },
         { id: 2, status: { plugin: 'Codex', state: 'waiting' } },
       ] });
-      controllerShell.list('second', { rows: [{ id: 1, program: 'codex' }] });
     })`);
     const pair = (name, selector) => exercisePair(context, name, selector);
     for (const [tool, list] of [['terminal', '.terminal-portrait-computer'], ['desktop', '.screen-wall'],
       ['files', '.drives']]) {
       if (tool !== 'terminal') await open(tool);
       await settle(page);
-      const computers = phone ? list + ' .computer-fold' : '#group-sidebar .side-row[data-computer] > .side-press[aria-expanded]';
+      const computers = phone ? list + ' .computer-fold' : '#group-sidebar .side-fold[aria-expanded]';
+      await pair(tool, computers);
       if (!phone && tool === 'desktop') {
-        assert.equal(await page.eval(`document.querySelectorAll('${computers}').length`), 0);
         await press(sidebarComputer('first') + ' .side-press');
         await page.until("!!document.querySelector('[data-tool-area=desktop] .view-single:not([hidden])')", 'desktop selected');
         assert.equal(await page.eval("document.querySelectorAll('#group-sidebar .computer-body[inert]').length"), 0);
-        continue;
       }
-      await pair(tool, computers);
       if (phone) {
         if (tool === 'terminal') await pair('portrait groups', '.terminal-portrait-disclosure');
         continue;
@@ -129,7 +136,7 @@ test('sidebar and portrait sections fold independently in every tool', { timeout
       }
       await press('#group-toggle');
       await settle(page);
-      if (tool === 'terminal') await pair(tool + ' compact', computers);
+      if (tool === 'terminal') await pair(tool + ' compact', '#group-sidebar .side-press[aria-expanded]');
       else assert.equal(await page.eval(`document.querySelectorAll('${computers}').length`),
         0, mode + ' ' + tool + ' compact shortcuts have no children');
       await press('#group-toggle');
