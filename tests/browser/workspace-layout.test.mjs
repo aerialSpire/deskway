@@ -12,7 +12,8 @@ test('pane controls align with the label and the corner', { timeout: 180000 }, t
     const middle = el => { const box = el.getBoundingClientRect(); return box.top + box.height / 2; };
     const close = label.querySelector('[data-pane-action=close_pane]').getBoundingClientRect();
     const box = label.getBoundingClientRect();
-    return [box.right - close.right - (close.top - box.top),
+    const inset = parseFloat(getComputedStyle(label).paddingLeft);
+    return [close.top - box.top - inset, box.right - close.right - inset, box.bottom - close.bottom - inset,
       ...[...label.querySelectorAll('[data-pane-action]')].filter(b => b.offsetWidth)
         .map(b => middle(b) - middle(label.querySelector('.pane-title')))];
   })()`);
