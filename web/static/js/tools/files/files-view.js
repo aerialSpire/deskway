@@ -292,7 +292,7 @@ export class FilesView {
         this.entries.replace(this.entries.ids);
         this.renderSelection();
       }),
-    ], { keyboard: true, compact: true });
+    ], { keyboard: true, compact: true, className: 'file-context' });
     this.list.tabIndex = 0;
     this.el.append(this.folderMenu.el);
     const blank = event => event.target === this.main || this.list.contains(event.target) &&
@@ -796,7 +796,7 @@ export class FilesView {
     const menu = dropdown(Symbol(), button, (item, heading, separator) => {
       this.entryMenu = menu;
       return this.commands.items(item, separator, managed, entry, open);
-    }, { keyboard: true, compact: true });
+    }, { keyboard: true, compact: true, className: 'file-context' });
     const activate = actions.includes('open') ? open
       : managed?.ref && entry.kind === 'file' ? () => this.openFile(managed) : null;
     const select = () => {

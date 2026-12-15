@@ -1496,6 +1496,40 @@ test('transfer center fits narrow and wide screens and never opens active HTML a
     ['Deskway-project-report-2026-final.html', 'pending.zip']);
 });
 
+test('saving to Photos keeps cancelled downloads pending and records the actual destination', { timeout: 30000 }, async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await loadTerminalTool('zh-Hans', { portrait: true });
+  await page.until(present('.terminal-portrait-row'), 'home');
+  await page.eval(`(async () => {
+    const { frameBar } = await import('/js/frames/app/frame.js');
+    const { fileTransferView } = await import('/js/ui/transfer-list.js');
+    const { chooseDownload } = await import('/js/session/download-file.js');
+    const transfers = fileTransferView(null, {
+      center: frameBar().transfers, retain() {}, connected: () => true, device: () => ({ name: 'Host' }),
+    });
+    const errors = ['AbortError', 'NotAllowedError'];
+    const navigator = { canShare: () => true, async share() {
+      if (errors.length) throw new DOMException('', errors.shift());
+    } };
+    window.downloads = [];
+    for (const name of ['first.png', 'second.png']) {
+      const target = await chooseDownload(name, { navigator, File }, { shareSize: 1 });
+      const writer = target.open(1, () => downloads.push(name));
+      writer.write(new Uint8Array([1]));
+      transfers.jobs.push({ phase: 'ended', request: { name, direction: 'download' }, size: 1, ...writer.close() });
+    }
+    transfers.render();
+  })()`);
+  await activate(page, '.transfer-trigger');
+  for (const expected of [['pending', 'pending'], ['browser', 'pending'], ['browser', 'done']]) {
+    await activate(page, '.transfer-row[data-status=pending] > .icon');
+    await activate(page, '.transfer-row[data-status=pending] .transfer-more:not([hidden]) button');
+    await activate(page, '.transfer-trigger');
+    assert.deepEqual(await page.eval("[...document.querySelectorAll('.transfer-row')].map(row => row.dataset.status)"), expected);
+  }
+  assert.deepEqual(await page.eval('downloads'), ['second.png']);
+});
+
 test('paths the computer finds in a terminal become links to their preview or folder', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await loadTerminalTool();

@@ -2,7 +2,7 @@ import { copyToClipboard } from '../clipboard.js';
 import { h } from '../../core/dom.js';
 import { dropdown } from '../menu.js';
 import { t } from '../../core/i18n.js';
-import { fileTarget, pathTokens, terminalPath, terminalPathActions, unfinishedPath } from './terminal-path.js';
+import { fileTarget, pathTokens, terminalPath, terminalPathActions, trimClosingParens, unfinishedPath } from './terminal-path.js';
 
 const THRESHOLD = 6;
 const HOLD_MS = 500;
@@ -70,10 +70,7 @@ export function pathLine(term, y, line = logicalLine(term, y)) {
 function links(term, y, { text, positions } = logicalLine(term, y)) {
   const found = [];
   for (const match of text.matchAll(/https?:\/\/[^\s<>"'`]+/gi)) {
-    let value = match[0].replace(/[.,;!?]+$/, '');
-    // Keep balanced parentheses in URLs such as Wikipedia articles.
-    let excess = value.split(')').length - value.split('(').length;
-    while (excess-- > 0 && value.endsWith(')')) value = value.slice(0, -1);
+    const value = trimClosingParens(match[0].replace(/[.,;!?]+$/, ''));
     const link = terminalUrl(value);
     if (!link) continue;
     const start = positions[match.index];

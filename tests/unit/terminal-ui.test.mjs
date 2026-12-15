@@ -1,3 +1,4 @@
+import * as host from '../../host/src/ui/web/js/ui/terminal/terminal-groups.js';
 import { terminalProgress, terminalRowDetails, terminalStatus, terminalStatusLabel } from '../../web/static/js/ui/terminal/terminal-groups.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -51,6 +52,8 @@ test('notifications are independent of waiting, results and their read state', (
     [{ state: 'done' }, 'done', 'done'],
   ]) {
     const row = { status, notice: { text: 'Build complete' } };
+    assert.equal(host.terminalStatus(row), state);
+    assert.equal(host.terminalStatusLabel(row, t), label);
     assert.equal(terminalStatus(row), state);
     assert.equal(terminalStatusLabel(row, t), label);
   }
@@ -73,6 +76,7 @@ test('terminal status gives attention, working and done priority over unseen out
   ];
   for (const [row, lastShown, tone, alert] of cases) {
     const actual = terminalProgress(row, t, lastShown);
+    assert.deepEqual(host.terminalProgress(row, t, lastShown), actual);
     assert.deepEqual({ tone: actual.tone, alert: actual.alert }, { tone, alert }, JSON.stringify(row));
   }
   const device = { terminals: [{ id: 1, number: 1, attached: true, last_output: 100, shell: 'Git Bash', title: '/repo' }] };

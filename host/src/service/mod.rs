@@ -71,18 +71,19 @@ fn runtime_main(_args: Vec<OsString>) {
         ServiceControl::Interrogate => ServiceControlHandlerResult::NoError,
         _ => ServiceControlHandlerResult::NotImplemented,
     }) else { return };
-    let _ = h.set_service_status(status(ServiceState::Running, ServiceControlAccept::STOP | ServiceControlAccept::SHUTDOWN));
-    if let Err(error) = supervise_terminals(rx) {
+    let ready = || h.set_service_status(status(ServiceState::Running, ServiceControlAccept::STOP | ServiceControlAccept::SHUTDOWN));
+    if let Err(error) = supervise_terminals(rx, ready) {
         eprintln!("terminal service: {error:#}");
     }
     let _ = h.set_service_status(status(ServiceState::Stopped, ServiceControlAccept::empty()));
 }
 
-fn supervise_terminals(rx: std::sync::mpsc::Receiver<()>) -> Result<()> {
+fn supervise_terminals(rx: std::sync::mpsc::Receiver<()>, ready: impl FnOnce() -> windows_service::Result<()>) -> Result<()> {
     let exe = std::env::current_exe()?;
     if exe.parent() != Some(install::program_dir().as_path()) { bail!("invalid terminal service path"); }
     install::secure_service_dir()?;
     let job = KillJob::new(false)?;
+    ready()?;
     let mut runtime = Kept::new("terminal runtime");
     let machine = machine_dir();
     let mut owner: Option<crate::config::Config> = None;

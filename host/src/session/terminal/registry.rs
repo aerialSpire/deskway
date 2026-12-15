@@ -88,6 +88,7 @@ impl Registry {
             ..State::default()
         });
         let shared = Arc::new(Shared {
+            #[cfg(windows)] edits: Mutex::new(()),
             ptys, #[cfg(windows)] recover, settings, access, view_only, updates, state, wake, sample_wake, rules,
         });
         shared.refresh_group_order(&mut shared.state.lock().unwrap());
@@ -223,6 +224,9 @@ impl Drop for Registry {
 }
 
 struct Shared {
+    // Keep metadata writes ordered without blocking output or workspace changes on IPC.
+    #[cfg(windows)]
+    edits: Mutex<()>,
     #[cfg(windows)]
     recover: Option<super::runtime::Recover>,
     ptys: BindPtys,
@@ -338,7 +342,8 @@ impl Shared {
         let wall = unix_seconds(SystemTime::now());
         let mut terminals = BTreeMap::new();
         for (record, token, opened) in snapshot.shells {
-            let shell = Shell::new(opened, self.wake.clone(), self.rules.clone(), token)?;
+            let mut shell = Shell::new(opened, self.wake.clone(), self.rules.clone(), token)?;
+            shell.read = record.read;
             state.last_join = state.last_join.max(record.joined);
             let kept = Kept {
                 number: record.number, since: record.since, shell, joined: record.joined,
@@ -700,7 +705,17 @@ impl Lease {
         Some(self.admitted(&state) && kept.available().is_some())
     }
 
+    #[cfg(windows)]
+    fn persist(&self, state: std::sync::MutexGuard<'_, State>, writes: impl IntoIterator<Item = super::runtime::Save>) -> bool {
+        let unlocked = self.unlocked_in(&state);
+        drop(state);
+        writes.into_iter().all(|write| write(unlocked)
+            .inspect_err(|error| eprintln!("save terminal metadata: {error}")).is_ok())
+    }
+
     pub(in crate::session) fn rename(&self, terminal: u64, name: &str) {
+        #[cfg(windows)]
+        let _edit = self.shared.edits.lock().unwrap();
         let mut state = self.shared.state.lock().unwrap();
         if !self.admitted(&state) { return; }
         let Some(kept) = state.terminals.get_mut(&terminal) else { return };
@@ -708,18 +723,29 @@ impl Lease {
         let name = terminal_name(name);
         if kept.custom_name != name {
             kept.custom_name = name;
-            #[cfg(windows)]
-            kept.remember(terminal);
             let _ = self.shared.updates.send(SessionUpdate::TerminalPresentation);
+            #[cfg(windows)]
+            {
+                let write = kept.metadata(terminal);
+                self.persist(state, [write]);
+            }
         }
     }
 
     pub(in crate::session) fn seen(&self, terminal: u64) {
+        #[cfg(windows)]
+        let _edit = self.shared.edits.lock().unwrap();
         let mut state = self.shared.state.lock().unwrap();
         if !self.admitted(&state) { return; }
         let Some(kept) = state.terminals.get_mut(&terminal) else { return };
         if matches!(&kept.place, Place::Attached { holder, .. } if *holder == self.holder)
             && (kept.shell.clear_alerts() | kept.shell.status.acknowledge()) {
+            #[cfg(windows)]
+            {
+                kept.shell.read.seen = kept.shell.received;
+                let write = kept.metadata(terminal);
+                self.persist(state, [write]);
+            }
             let _ = self.shared.updates.send(SessionUpdate::TerminalPresentation);
         }
     }
@@ -778,6 +804,8 @@ impl Lease {
             let Some(ptys) = self.user().and_then(|user| (self.shared.ptys)(user, self.unlocked())) else { return false };
             if (ptys.check_directory)(PathBuf::from(directory)).is_err() { return false; }
         }
+        #[cfg(windows)]
+        let _edit = self.shared.edits.lock().unwrap();
         let Ok(mut state) = self.lock_shell_workspace(revision) else { return false };
         let mut groups = state.groups.clone();
         let live = |id| state.terminals.contains_key(&id);
@@ -814,23 +842,28 @@ impl Lease {
         }
         if !self.shared.save_groups(&state.groups, &mut groups, &members) { return false; }
         state.groups = groups;
+        #[cfg(windows)]
+        let mut writes = Vec::new();
         match change {
             Change::Saved => {}
             Change::Delete(id) => {
                 for (&_terminal, kept) in state.terminals.iter_mut().filter(|(_, kept)| matches!(&kept.assignment, Assignment::Custom(group) if *group == id)) {
                     kept.assignment = Assignment::Inherit;
                     #[cfg(windows)]
-                    kept.remember(_terminal);
+                    writes.push(kept.metadata(_terminal));
                 }
             }
             Change::Terminal(id, assignment) => {
                 let kept = state.terminals.get_mut(&id).unwrap();
                 kept.assignment = assignment;
                 #[cfg(windows)]
-                kept.remember(id);
+                writes.push(kept.metadata(id));
             }
         }
         self.shared.publish_presentation(&mut state, Instant::now());
+        #[cfg(windows)]
+        return self.persist(state, writes);
+        #[cfg(not(windows))]
         true
     }
 
@@ -905,6 +938,8 @@ impl Lease {
     }
 
     pub(super) fn attach(&self, target: Selection, rows: u16, cols: u16, notify: Notify, gzip: bool, replay_limit: Option<usize>) -> Result<Option<Attachment>, AttachError> {
+        #[cfg(windows)]
+        let _edit = self.shared.edits.lock().unwrap();
         let mut state = self.shared.state.lock().unwrap();
         if !self.admitted(&state) {
             return Ok(None);
@@ -939,13 +974,17 @@ impl Lease {
         }).map(|attached| attached.map(|(key, kept, returned)| {
             #[cfg(desktop_host)]
             kept.shell.pty.set_workspace_unlock(unlocked);
-            #[cfg(windows)]
-            kept.remember(key.terminal);
             Attachment { key, number: kept.number, replay: returned.then(|| Replay::new(&kept.shell.replay, gzip, replay_limit)) }
         }));
         self.shared.sync_workspaces(&mut state);
         if matches!(info, Ok(Some(_))) || before != state.terminals.len() {
             self.shared.changed();
+        }
+        #[cfg(windows)]
+        if let Ok(Some(attached)) = &info {
+            let id = attached.key.terminal;
+            let write = state.terminals[&id].metadata(id);
+            self.persist(state, [write]);
         }
         info
     }
@@ -1285,7 +1324,11 @@ impl State {
                 let (shell, assignment) = open()?;
                 let used: BTreeSet<_> = self.terminals.values().map(|kept| kept.number).collect();
                 let number = (1..).find(|number| !used.contains(number)).unwrap();
-                self.last_id += 1;
+                let id = self.last_id + 1;
+                #[cfg(windows)]
+                let id = shell.pty.runtime_id().unwrap_or(id);
+                if id <= self.last_id { return Err(io::Error::from(io::ErrorKind::InvalidData).into()); }
+                self.last_id = id;
                 self.last_join += 1;
                 self.terminals.insert(self.last_id, Kept {
                     number, shell, assignment, joined: self.last_join,
@@ -1482,15 +1525,12 @@ impl State {
 
 impl Kept {
     #[cfg(windows)]
-    fn remember(&mut self, id: u64) {
-        let record = super::runtime::Record {
-            id, number: self.number, since: self.since, joined: self.joined,
+    fn metadata(&self, id: u64) -> super::runtime::Save {
+        self.shell.pty.metadata(super::runtime::Record {
+            read: self.shell.read, id, number: self.number, since: self.since, joined: self.joined,
             name: self.custom_name.clone(), assignment: self.assignment.clone(), holder_rev: self.holder_rev,
             device: match &self.last { Attacher::Here => None, Attacher::Device { name, .. } => Some(name.clone()) },
-        };
-        if let Err(error) = self.shell.pty.remember(record) {
-            eprintln!("terminal {id} metadata: {error}");
-        }
+        })
     }
 
     fn sync_workspace(&mut self, directory: PathBuf, groups: &GroupSettings, last_join: &mut u64) -> bool {
@@ -1603,12 +1643,12 @@ fn terminal_name(name: &str) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
-fn unix_seconds(wall: SystemTime) -> u64 {
+pub(super) fn unix_seconds(wall: SystemTime) -> u64 {
     wall.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
 }
 
 enum OutputEvent {
-    Bytes(ScannedOutput, Option<String>),
+    Bytes(ScannedOutput, Option<String>, #[cfg(windows)] u64, #[cfg(windows)] Option<u64>),
     End(Vec<u8>, Option<PtyEvent>),
 }
 
@@ -1625,6 +1665,10 @@ pub(super) struct Shell {
     pub(super) pty: Box<dyn Pty>,
     pub(super) replay: History,
     presentation: Presentation,
+    #[cfg(windows)]
+    received: u64,
+    #[cfg(windows)]
+    read: super::runtime::ReadMarks,
     status: StatusTracker,
     pub(super) offers: PendingOffers,
     workspace: Workspace,
@@ -1639,6 +1683,8 @@ impl Shell {
         let mut scanner = OutputScanner::default();
         let writable = wake.clone();
         let ready = Arc::new(AtomicBool::new(false));
+        #[cfg(windows)]
+        let mut received = 0;
         let (output_ready, write_ready) = (ready.clone(), ready.clone());
         pty.listen(PtyEvents {
             output: Box::new(move |event| {
@@ -1651,15 +1697,18 @@ impl Shell {
                             let _ = send_reply.try_send(reply.into_bytes());
                             let _ = wake.try_send(());
                         }
-                        OutputEvent::Bytes(output, cwd)
+                        #[cfg(windows)]
+                        { received += bytes.len() as u64; }
+                        OutputEvent::Bytes(output, cwd, #[cfg(windows)] received, #[cfg(windows)] None)
                     }
                     #[cfg(windows)]
-                    PtyEvent::History(bytes, cwd) => {
+                    PtyEvent::History(bytes, cwd, end, wall) => {
+                        received = end;
                         // Rebuild the presentation without sending old query responses.
                         let mut output = scanner.scan(&bytes, &mut String::new());
                         output.signals.retain(|(_, signal)| !matches!(signal,
                             super::osc::Signal::Osc(text) if text.starts_with("7799;")));
-                        OutputEvent::Bytes(output, cwd)
+                        OutputEvent::Bytes(output, cwd, end, (wall != 0).then_some(wall))
                     }
                     end => OutputEvent::End(scanner.finish(), Some(end)),
                 };
@@ -1675,12 +1724,16 @@ impl Shell {
         })?;
         let workspace = Workspace::new(directory);
         Ok(Self { events, replies, reply: Vec::new(), reply_offset: 0, typed: 0, ready, pending: None, offset: 0, pty, replay: History::default(),
+            #[cfg(windows)] received: 0,
+            #[cfg(windows)] read: Default::default(),
             presentation: Presentation::default(), status: StatusTracker::new(rules), offers: PendingOffers::new(token),
             workspace, reported_directory: None, output_at: None })
     }
 
     fn clear_alerts(&mut self) -> bool {
         if !self.presentation.clear_alerts() { return false; }
+        #[cfg(windows)]
+        { self.read.cleared = self.received; }
         self.status.observe(&self.presentation, RuleEvent::Acknowledged);
         true
     }
@@ -1721,8 +1774,15 @@ impl Shell {
                 };
             }
             let event = self.pending.as_mut().unwrap();
+            #[cfg(windows)]
+            let replay_wall = match event {
+                OutputEvent::Bytes(_, _, _, wall) => *wall,
+                _ => None,
+            };
+            #[cfg(not(windows))]
+            let replay_wall = None;
             let (data, signals) = match event {
-                OutputEvent::Bytes(output, _) => (&output.bytes, Some(&mut output.signals)),
+                OutputEvent::Bytes(output, ..) => (&output.bytes, Some(&mut output.signals)),
                 OutputEvent::End(tail, _) => (&*tail, None),
             };
             let end = self.offset + capacity.min(data.len() - self.offset);
@@ -1730,13 +1790,13 @@ impl Shell {
             if bytes.is_empty() && end < data.len() { return Ok((0, None)); }
             if !bytes.is_empty() {
                 if !send(bytes)? { return Ok((0, None)); }
-                self.output_at = Some(Instant::now());
+                if replay_wall.is_none() { self.output_at = Some(Instant::now()); }
                 let signals = signals.into_iter().flat_map(|signals| {
                     std::iter::from_fn(move || {
                         signals.front().is_some_and(|(at, _)| *at <= end).then(|| signals.pop_front().unwrap().1)
                     })
                 });
-                self.presentation.append(signals, unix_seconds(SystemTime::now()),
+                self.presentation.append(signals, replay_wall.unwrap_or_else(|| unix_seconds(SystemTime::now())),
                     &mut self.status,
                     |raw| self.offers.observe(raw),
                 );
@@ -1745,8 +1805,18 @@ impl Shell {
             let sent = bytes.len();
             self.offset = end;
             if end == data.len() {
+                #[cfg(windows)]
+                if let OutputEvent::Bytes(_, _, position, wall) = event {
+                    self.received = *position;
+                    if wall.is_some() && *position != 0 {
+                        if self.read.cleared == *position && self.presentation.clear_alerts() {
+                            self.status.observe(&self.presentation, RuleEvent::Acknowledged);
+                        }
+                        if self.read.seen == *position { self.status.acknowledge(); }
+                    }
+                }
                 match event {
-                    OutputEvent::Bytes(_, cwd) => {
+                    OutputEvent::Bytes(_, cwd, ..) => {
                         if cwd.is_some() { self.reported_directory = cwd.take(); }
                         self.pending = None;
                         self.offset = 0;
@@ -2091,12 +2161,17 @@ mod tests {
             ptys.open = Arc::new(move |request| owner.open(request.token, || open(request)));
             Some(ptys)
         }), None, None, Arc::new(|| WorkspaceState::READY), WorkspaceState::READY, false, updates);
+        // A rejected open consumes an ID only in the runtime.
+        drop(runtime.open([0; 16], || Ok(OpenedPty { pty: fake_pty(), directory: PathBuf::new() })).unwrap());
+        assert!(runtime.recover().shells.is_empty());
         let lease = first.admit("first".into(), "Phone".into(), "phone".into());
         let id = lease.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap().key.terminal;
+        assert_eq!(id, 2);
         drop(lease);
         drop(first);
 
         let locked = WorkspaceState { locked: true, ..WorkspaceState::READY };
+        let saved = runtime.clone();
         let epoch = runtime.epoch.clone();
         let (updates, notices) = Waker::default().channel();
         let restored = Registry::guarded(Arc::new(|_, _| unreachable!()), Some(Arc::new(move |_, verified| {
@@ -2119,6 +2194,8 @@ mod tests {
         assert_eq!(row.name, "Phone");
         assert!(!row.attached && row.cred.is_none());
         assert!(other.presentation(None).is_none());
+        phone.rename(id, "Build");
+        assert_eq!(saved.recover().shells[0].0.name.as_deref(), Some("Build"));
     }
 
     #[test]
@@ -2386,6 +2463,39 @@ mod tests {
             state.record_input(&local, later);
             assert!(choose(&mut state, Holder::Pane(1), Attacher::Here, OpenMode::Choose, later).unwrap().is_some());
             assert_eq!(browser.revoked(), Some(Reason::Taken));
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn runtime_replay_keeps_read_results_and_later_alerts_separate() {
+        use super::super::runtime::{ReadMarks, Record, Runtime};
+        let runtime = Runtime::new();
+        let process = Arc::new(Mutex::new(Process::default()));
+        let mut opened = runtime.open([0; 16], || Ok(OpenedPty {
+            pty: Box::new(FakePty(process.clone(), None)), directory: std::env::current_dir()?,
+        })).unwrap();
+        let (events, _rx) = crate::platform::pty::test_events();
+        opened.pty.listen(events).unwrap();
+        let done = b"\x1b]7501;state=done:app=codex\x07\x07";
+        process.lock().unwrap().emit(PtyEvent::Bytes(done.to_vec(), None));
+        let seen = done.len() as u64;
+        opened.pty.metadata(Record {
+            id: 1, number: 1, since: 1, joined: 1, name: None, device: None,
+            assignment: Assignment::Inherit, holder_rev: 1, read: ReadMarks { seen, cleared: seen },
+        })(false).unwrap();
+        drop(opened);
+        process.lock().unwrap().emit(PtyEvent::Bytes(b"later\x07".to_vec(), None));
+
+        let (record, token, opened) = runtime.recover().shells.pop().unwrap();
+        let (wake, ready) = mpsc::sync_channel(2);
+        let mut shell = Shell::new(opened, wake, Arc::default(), token).unwrap();
+        shell.read = record.read;
+        for bell in [false, true] {
+            ready.recv_timeout(Duration::from_secs(5)).unwrap();
+            shell.output(FRAME, |_| Ok(true)).unwrap();
+            assert_eq!(shell.presentation.bell, bell);
+            assert!(!shell.status.progress().unwrap().unread);
         }
     }
 

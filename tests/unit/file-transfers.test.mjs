@@ -330,10 +330,11 @@ test('incremental SHA-256 matches the platform implementation at block and paddi
 
 test('the browser selects a streamed writer or a 64 MiB Blob fallback', async () => {
   const calls = [];
+  let disk = new Blob(['saved']);
   const stream = await chooseDownload('log.txt', {
     showSaveFilePicker: async (options) => {
       calls.push(options);
-      return { getFile: async () => new Blob(['saved']), createWritable: async () => ({
+      return { getFile: async () => disk, createWritable: async () => ({
         write: (bytes) => calls.push(bytes), close: () => calls.push('close'), abort: () => calls.push('abort'),
       }) };
     },
@@ -346,11 +347,43 @@ test('the browser selects a streamed writer or a 64 MiB Blob fallback', async ()
   assert.deepEqual(calls, [{ suggestedName: 'log.txt' }, new Uint8Array([97]), 'abort']);
   const result = await (await stream.open(5)).close();
   assert.equal(calls.at(-1), 'close');
+  disk = new Blob(['other']);
   assert.equal(await (await result.localFile()).text(), 'saved');
 
   const fallback = await chooseDownload('log.txt', {});
   assert.equal(fallback.limit, DOWNLOAD_LIMIT);
   assert.equal(fallback.open(DOWNLOAD_LIMIT + 1), null);
+});
+
+test('retry replaces an expired terminal offer with a fresh download', async () => {
+  const f = fixture();
+  f.transfers.downloadTarget = async () => ({});
+  const scope = new AbortController();
+  f.transfers.download([], 'id', 'name', 'name', undefined, { signal: scope.signal });
+  scope.abort();
+  await turn();
+  const failed = f.transfers.jobs[0];
+  assert.equal(failed.problem, 'cancelled');
+  f.transfers.retry(failed);
+  await turn();
+  assert.equal(f.transfers.jobs.length, 1);
+  assert.equal(f.transfers.current.phase, 'offered');
+});
+
+test('unsaved fallback writers share a budget and return it on release', async () => {
+  const target = await chooseDownload('x', {});
+  const writer = target.open(1);
+  writer.write(new Uint8Array([1]));
+  const pending = writer.close();
+  assert.equal(target.open(DOWNLOAD_LIMIT), null);
+  pending.release();
+  pending.release();
+  const next = target.open(DOWNLOAD_LIMIT);
+  assert.ok(next);
+  next.write(new Uint8Array([1]));
+  assert.equal(target.open(DOWNLOAD_LIMIT), null);
+  await next.abort();
+  assert.ok(target.open(DOWNLOAD_LIMIT));
 });
 
 test('a verified in-memory download asks for a Save click after sending done', async () => {

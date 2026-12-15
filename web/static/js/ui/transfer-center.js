@@ -71,28 +71,29 @@ export function transferCenter() {
     refresh();
   }
 
-  function run(record, action) {
+  async function run(record, action) {
     close();
     const { job } = record;
-    action.run();
+    const outcome = await action.run();
     if (action.retry) forget(record);
-    if (job?.save && action.run === job.save) {
-      record.outcome = 'browser';
-      job.browserDownload = true;
+    if (action.save && outcome && live.get(job) === record) {
+      record.outcome = outcome;
+      job.browserDownload = outcome === 'browser';
+      job.release?.();
       delete job.save;
+      delete job.photos;
       // Bound retained Blob copies without evicting unsaved files or disk handles.
       let remaining = DOWNLOAD_LIMIT;
       for (const item of history) {
         const copy = item.job;
-        if (!copy?.browserDownload || !copy.localFile) continue;
+        if (!copy?.release || copy.save || !copy.localFile) continue;
         if (copy.size <= remaining) remaining -= copy.size;
         else {
           delete copy.localFile;
-          delete copy.photos;
+          delete copy.release;
         }
       }
-      persist();
-      refresh();
+      prune();
     }
   }
 
@@ -146,6 +147,10 @@ export function transferCenter() {
       if (record.outcome !== 'cancelled') notify(record);
     }
     if (!changed) return moved();
+    prune();
+  }
+
+  function prune() {
     const expired = history.filter(item => item.outcome !== 'pending').slice(HISTORY);
     if (expired.length) return forget(...expired);
     persist();
@@ -260,6 +265,7 @@ export function transferCenter() {
   }
 
   return { trigger, toggle, close, update, moved,
+    get historyKey() { return key; },
     relabel(user) {
       const next = user && 'deskway.transfers.' + user;
       if (next === key && language === currentLang()) return;

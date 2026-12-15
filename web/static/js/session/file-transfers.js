@@ -70,7 +70,10 @@ export class FileTransfers {
         this.render();
       },
       finish: (detail, tone, result) => {
-        if (job.phase !== 'operation') return;
+        if (job.phase !== 'operation' || !this.jobs.includes(job)) {
+          result?.release?.();
+          return;
+        }
         job.phase = 'ended';
         job.operation = { detail, tone };
         if (result) Object.assign(job, result);
@@ -320,6 +323,7 @@ export class FileTransfers {
 
   commitTarget(job) {
     job.saving = job.writer.then((writer) => writer.close()).then((actions) => {
+      if (!this.jobs.includes(job)) { actions?.release?.(); return; }
       if (actions) Object.assign(job, actions);
       job.saved = true;
     });
@@ -398,17 +402,20 @@ export class FileTransfers {
   }
 
   retry(job) {
-    this.dismiss(job);
+    if (!this.jobs.includes(job)) return;
     if (job.request.file) {
       this.add({ ...job.request, batch: {} });
       this.next();
     } else {
-      const { path, entry, name, suggestedName, stamp, imageSize, signal } = job.request;
-      this.download(path, entry, name, suggestedName, stamp, { imageSize, signal });
+      // A retry is a new user action, independent of the old terminal offer's scope.
+      const { path, entry, name, suggestedName, stamp, imageSize } = job.request;
+      this.download(path, entry, name, suggestedName, stamp, { imageSize });
     }
+    this.dismiss(job);
   }
 
   dismiss(...jobs) {
+    for (const job of jobs) job.release?.();
     this.jobs = this.jobs.filter(other => !jobs.includes(other));
     this.render();
   }
@@ -431,6 +438,7 @@ export class FileTransfers {
   destroy() {
     if (this.current) this.abortWriter(this.current);
     this.current = null;
+    for (const job of this.jobs) job.release?.();
     this.jobs.length = 0;
     this.recover();
   }

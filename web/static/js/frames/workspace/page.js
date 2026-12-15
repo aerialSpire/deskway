@@ -386,7 +386,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     }
     const saved = cardWorkspace({ id, tool, computer, view, epoch: source.epoch, layout: firstLayout([{ id }]),
       selectedComputers, saved: layoutState });
-    if (openCardWindow(el, placeKey(account), saved)) workspace.release(pane);
+    if (openCardWindow(el, placeKey(account), saved, bar.transfers.historyKey)) workspace.release(pane);
   }
   const side = workspaceSidebar({ source, views, current: () => place.tool, filter,
     scope: () => place.tool === 'desktop' && separateDesktops() ? null : selection(),

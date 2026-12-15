@@ -83,7 +83,7 @@ impl Operation {
 #[derive(Serialize, Deserialize)]
 pub(super) enum Notice {
     Output { bytes: String, directory: Option<String> },
-    History { bytes: String, directory: Option<String> },
+    History { bytes: String, directory: Option<String>, #[serde(default)] end: u64, #[serde(default)] wall: u64 },
     Exit(i32),
     Error(PtyError),
     Writable,
@@ -194,8 +194,8 @@ impl Link {
                 Ok(bytes) if !bytes.is_empty() && bytes.len() <= FRAME => PtyEvent::Bytes(bytes, directory),
                 _ => PtyEvent::Error(io::ErrorKind::InvalidData.into()),
             },
-            Notice::History { bytes, directory } => match STANDARD.decode(bytes) {
-                Ok(bytes) if !bytes.is_empty() && bytes.len() <= FRAME => PtyEvent::History(bytes, directory),
+            Notice::History { bytes, directory, end, wall } => match STANDARD.decode(bytes) {
+                Ok(bytes) if !bytes.is_empty() && bytes.len() <= FRAME => PtyEvent::History(bytes, directory, end, wall),
                 _ => PtyEvent::Error(io::ErrorKind::InvalidData.into()),
             },
             Notice::Exit(code) => PtyEvent::Exit(code),
@@ -210,7 +210,7 @@ impl Link {
         let snapshot: Snapshot = self.browser_request_as(Operation::Recover, Some(PUBLISH_REPLY_TIMEOUT), unlocked.then_some(user))
             .map_err(|_| io::ErrorKind::BrokenPipe)?;
         let shells = snapshot.shells.into_iter().map(|(record, token, opened)| {
-            let pty = ResourceLink { link: self.clone(), id: opened.id, shell: opened.shell, user, unlocked };
+            let pty = ResourceLink { link: self.clone(), id: opened.id, terminal: opened.terminal, shell: opened.shell, user, unlocked };
             (record, token, OpenedPty { pty: Box::new(pty), directory: path(&opened.launch_directory) })
         }).collect();
         Ok(Recovered { epoch: snapshot.epoch, last_id: snapshot.last_id, shells })
@@ -230,7 +230,7 @@ impl Link {
                 let opened = self.browser_request_as::<Result<PtyOpened, PtyError>>(Operation::OpenPty(request), None, verified)
                     .map_err(|_| io::ErrorKind::BrokenPipe)??;
                 let pty = ResourceLink {
-                    link: self.clone(), id: opened.id, shell: opened.shell,
+                    link: self.clone(), id: opened.id, terminal: opened.terminal, shell: opened.shell,
                     user, unlocked,
                 };
                 if !can_open() { return Err(io::ErrorKind::PermissionDenied.into()); }
@@ -264,7 +264,7 @@ impl Link {
     fn browser_user(self: Arc<Self>, user: u64, unlocked: bool, allowed: peer::net::SendGuard) -> Option<BrowserUser> {
         let verified = unlocked.then_some(user);
         let id = self.browser_request_as::<Result<u64, Error>>(Operation::OpenLease, None, verified).ok()?.ok()?;
-        let lease = Arc::new(ResourceLink { link: self.clone(), id, user, unlocked, shell: None });
+        let lease = Arc::new(ResourceLink { link: self.clone(), id, user, unlocked, terminal: None, shell: None });
         let open_url = self.clone();
         let (manage, read, content) = (self.clone(), self.clone(), self.clone());
         let close_manager = self.clone();
@@ -315,7 +315,7 @@ impl Link {
             transfers: Arc::new(move |request, seated| {
                 let (name, resource, size): (Vec<u16>, u64, Option<u64>) =
                     stamped.files(Operation::Stamped { lease: id, request }, seated, verified)?;
-                let resource = ResourceLink { link: stamped.clone(), id: resource, user, unlocked, shell: None };
+                let resource = ResourceLink { link: stamped.clone(), id: resource, user, unlocked, terminal: None, shell: None };
                 let file = match size {
                     Some(size) => StampedFile::Download(Box::new(Source { resource, size })),
                     None => StampedFile::Upload(Box::new(resource)),
@@ -354,6 +354,7 @@ fn operation_for(operation: Operation, verified: Option<u64>) -> RequestOp {
 
 #[derive(Serialize, Deserialize)]
 struct PtyOpened {
+    terminal: Option<u64>,
     id: u64,
     launch_directory: Vec<u16>,
     shell: Option<ShellChoice>,
@@ -367,6 +368,7 @@ struct Snapshot {
 }
 
 struct ResourceLink {
+    terminal: Option<u64>,
     link: Arc<Link>,
     id: u64,
     user: u64,
@@ -486,7 +488,13 @@ impl Pty for ResourceLink {
     fn resize(&mut self, rows: u16, cols: u16) -> io::Result<()> { self.pty(Step::Resize(rows, cols)) }
     fn redraw(&mut self, rows: u16, cols: u16) -> io::Result<()> { self.pty(Step::Redraw(rows, cols)) }
     fn terminate(&mut self) -> io::Result<bool> { self.pty(Step::Terminate) }
-    fn remember(&mut self, record: Record) -> io::Result<()> { self.pty(Step::Remember(record)) }
+    fn metadata(&self, record: Record) -> crate::session::terminal::runtime::Save {
+        let (link, id, user) = (self.link.clone(), self.id, self.user);
+        Box::new(move |unlocked| {
+            link.pty_step(id, Step::Remember(record), Some(PUBLISH_REPLY_TIMEOUT), unlocked.then_some(user))
+        })
+    }
+    fn runtime_id(&self) -> Option<u64> { self.terminal }
 }
 
 enum Resource {
@@ -626,7 +634,7 @@ impl Worker {
                         if current.refusal(false).is_some() { announce(current); }
                         Notice::Output { bytes: STANDARD.encode(bytes), directory }
                     }
-                    PtyEvent::History(bytes, directory) => Notice::History { bytes: STANDARD.encode(bytes), directory },
+                    PtyEvent::History(bytes, directory, end, wall) => Notice::History { bytes: STANDARD.encode(bytes), directory, end, wall },
                     PtyEvent::Exit(code) => Notice::Exit(code),
                     PtyEvent::Error(error) => Notice::Error(error.into()),
                 };
@@ -661,6 +669,12 @@ impl Worker {
                 return resource.step(step, &allowed);
             }
             let mut resource = resource.lock().unwrap();
+            // Metadata uses the editing lease, never change the attached writer's grant.
+            if let Step::Remember(record) = step {
+                let Resource::Pty(pty) = &*resource else { return Err(invalid()) };
+                if !allowed() { return value(Err::<(), _>(PtyError::Denied)); }
+                return value(pty.metadata(record)(unlocked).map_err(PtyError::from));
+            }
             if let Resource::Pty(pty) = &mut *resource { pty.set_workspace_unlock(unlocked); }
             return resource.step(step, &allowed);
         }
@@ -717,7 +731,8 @@ impl Worker {
                 let shells = recovered.shells.into_iter().map(|(record, token, opened)| {
                     let shell = opened.pty.shell_choice().cloned();
                     let id = self.insert(Resource::Pty(opened.pty)).map_err(|_| invalid())?;
-                    Ok((record, token, PtyOpened { id, shell, launch_directory: wide(&opened.directory) }))
+                    let terminal = Some(record.id);
+                    Ok((record, token, PtyOpened { id, terminal, shell, launch_directory: wide(&opened.directory) }))
                 }).collect::<Result<_, WorkError>>()?;
                 value(Snapshot { epoch: recovered.epoch, last_id: recovered.last_id, shells })
             }
@@ -733,7 +748,8 @@ impl Worker {
                 if !allowed() { return Err(PtyError::Denied); }
                 let launch_directory = wide(&directory);
                 let shell = pty.shell_choice().cloned();
-                self.insert(Resource::Pty(pty)).map(|id| PtyOpened { id, launch_directory, shell }).map_err(|_| PtyError::Io)
+                let terminal = pty.runtime_id();
+                self.insert(Resource::Pty(pty)).map(|id| PtyOpened { id, terminal, launch_directory, shell }).map_err(|_| PtyError::Io)
             })()),
             Operation::ShellSettings { preferred } => value((|| {
                 let ptys = user.filter(|_| allowed()).and_then(|user| (self.browser.ptys)(user, unlocked)).ok_or(PtyError::Denied)?;
@@ -781,7 +797,6 @@ impl Resource {
                 match step {
                     Step::Resize(rows, cols) => value(pty.resize(rows, cols).map_err(PtyError::from)),
                     Step::Redraw(rows, cols) => value(pty.redraw(rows, cols).map_err(PtyError::from)),
-                    Step::Remember(record) => value(pty.remember(record).map_err(PtyError::from)),
                     Step::Terminate => value(pty.terminate().map_err(PtyError::from)),
                     Step::PtyProcessIds => {
                         let result = pty.program_source().unwrap_or(ProgramSource::Empty).process_ids();
@@ -864,8 +879,9 @@ mod tests {
                 let token = [id as u8; 16];
                 let name = Some(format!("shell-{id}"));
                 let mut pty = if round == 0 {
-                    let mut pty = (ptys.open)(PtyRequest { preferred: None, start: None, rows: 24, cols: 80, unlocked: false, token }).unwrap().pty;
-                    pty.remember(Record { id, number: id, name, device: None, since: 10, joined: id, assignment: Assignment::Inherit, holder_rev: 1 }).unwrap();
+                    let pty = (ptys.open)(PtyRequest { preferred: None, start: None, rows: 24, cols: 80, unlocked: false, token }).unwrap().pty;
+                    assert_eq!(pty.runtime_id(), Some(id));
+                    pty.metadata(Record { read: Default::default(), id, number: id, name, device: None, since: 10, joined: id, assignment: Assignment::Inherit, holder_rev: 1 })(false).unwrap();
                     pty
                 } else {
                     let (record, saved, opened) = recovered.next().unwrap();
@@ -875,7 +891,7 @@ mod tests {
                 let (events, rx) = test_events();
                 pty.listen(events).unwrap();
                 if round > 0 {
-                    let PtyEvent::History(bytes, _) = rx.recv_timeout(wait).unwrap() else { panic!("missing replay") };
+                    let PtyEvent::History(bytes, ..) = rx.recv_timeout(wait).unwrap() else { panic!("missing replay") };
                     assert_eq!(bytes, vec![b'0' + id as u8; round]);
                     pty.consumed();
                 }

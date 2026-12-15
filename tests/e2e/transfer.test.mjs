@@ -99,7 +99,10 @@ export const area = {
     h.check('dragging files over the screen says to let go', await a.v(`s.el.stage.querySelector('.desktop-surface').classList.contains('dropping')`));
     await a.v(`(() => { const dt = new DataTransfer(); dt.items.add(new File(['x'], 'dropped.txt')); s.el.stage.querySelector('.desktop-surface').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); })()`);
     // It takes the Files upload to Downloads, which has no size limit.
-    await a.until(`[...document.querySelectorAll('.transfer-list')].some((list) => list.textContent.includes('dropped.txt'))`, 'dropped file uploaded', 10000);
+    await a.until("!!document.querySelector('.transfer-trigger:not([hidden])')", 'transfer center visible');
+    await a.eval("document.querySelector('.transfer-trigger').click()");
+    await a.until("Array.from(document.querySelectorAll('.transfer-panel .transfer-row bdi')).some(row => row.textContent === 'dropped.txt')", 'dropped file uploaded', 10000);
+    await a.eval("document.querySelector('.transfer-panel').hidePopover()");
     h.check('a dropped file goes to Downloads through Files and is not pasted by itself', await a.v(`!s.recorded().some((e) => e.t === 'k') && !s.el.stage.querySelector('.desktop-surface').classList.contains('dropping')`));
     await a.v(`s.dismissTransfer()`);
 

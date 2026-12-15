@@ -531,19 +531,19 @@ fn stop_open_service(s: &Service, name: &str) -> StopOutcome {
                 Err(e) => return Err(e).with_context(|| format!("stop {name}")),
             }
         }
-        wait_for_stop(s, name)
+        wait_for_state(s, name, ServiceState::Stopped)
     })();
     StopOutcome { result, requested, recovery_owed }
 }
 
-fn wait_for_stop(s: &windows_service::service::Service, name: &str) -> Result<()> {
+fn wait_for_state(s: &windows_service::service::Service, name: &str, target: ServiceState) -> Result<()> {
     for _ in 0..50 {
-        if s.query_status()?.current_state == ServiceState::Stopped {
+        if s.query_status()?.current_state == target {
             return Ok(());
         }
         std::thread::sleep(Duration::from_millis(200));
     }
-    bail!("{name} did not stop");
+    bail!("{name} did not reach {target:?}");
 }
 
 const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Deskway";
@@ -845,7 +845,7 @@ fn supervise_retries_network_recovery_after_presence_changes() {
 fn start_if_stopped(service: &windows_service::service::Service, name: &str) -> Result<()> {
     match service.query_status()?.current_state {
         ServiceState::Running | ServiceState::StartPending => return Ok(()),
-        ServiceState::StopPending => wait_for_stop(service, name)?,
+        ServiceState::StopPending => wait_for_state(service, name, ServiceState::Stopped)?,
         _ => {}
     }
     match service.start(&[] as &[&str]) {
@@ -864,7 +864,8 @@ fn run_services(m: &ServiceManager) -> Result<()> {
             restart_with_recovery(
                 |actions| s.update_failure_actions(actions).context("restore service recovery actions"),
                 || start_if_stopped(&s, name),
-            )
+            )?;
+            wait_for_state(&s, name, ServiceState::Running)
         };
         if let Err(e) = start() {
             errors.push(format!("start {name}: {e:#}"));
@@ -1076,7 +1077,6 @@ pub fn install(keep: Option<u32>, lang: Option<String>) -> Result<()> {
     if !is_elevated() {
         bail!(t("err.need_admin"));
     }
-    wait_for_terminals(|| false)?;
     let src = std::env::current_exe()?;
     let dir = program_dir();
     let exe = dir.join("deskway-host.exe");
@@ -1085,6 +1085,8 @@ pub fn install(keep: Option<u32>, lang: Option<String>) -> Result<()> {
     let mut restart = true;
     let mut previous = None;
     let cleanup = (|| {
+        // Recheck after elevation, immediately before stopping the legacy host.
+        wait_for_terminals(|| false)?;
         for name in [AGENT_SERVICE, NET_SERVICE] {
             if name == NET_SERVICE { close_panels(&m); }
             if let Some(service) = open_for_stop(&m, name)? {

@@ -346,6 +346,7 @@ test('popouts isolate the terminal and resource layouts from the opener', async 
     window.launch = window.open;
     window.open = () => null;
     window.originalPane = document.querySelector('.pane.focused');
+    sessionStorage.setItem('deskway.transfers.fixture', '[]');
   });
   const button = '.pane.focused button[aria-label="Open in a separate window"]';
   const press = async selector => click(page, await centre(page, selector));
@@ -362,6 +363,7 @@ test('popouts isolate the terminal and resource layouts from the opener', async 
     await page.until("!!child?.document.querySelector('.pane.focused " + target + "')?.offsetWidth", 'child ' + target);
     assert.deepEqual(await page.eval("[child.document.querySelectorAll('.pane').length, child.document.querySelector('.pane').dataset.paneId, child.document.querySelector('#group-sidebar').offsetWidth]"), [1, id, 0]);
     if (target !== '.screen-wall') {
+      assert.deepEqual(await page.eval("[sessionStorage, child.sessionStorage].map(s => s.getItem('deskway.transfers.fixture'))"), ['[]', null]);
       const card = await page.eval("JSON.parse(child.sessionStorage.getItem('deskway.terminals.fixture')).workspace");
       assert.deepEqual(card.layout.tabs.map(tab => tab.tree), [id]);
       assert.ok([...Object.keys(card.views ?? {}), ...Object.keys(card.lastShown ?? {})].every(key => key === id));

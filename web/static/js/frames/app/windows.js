@@ -74,10 +74,12 @@ function popup(url, name, pane) {
 const pageUrl = () => new URL(location.pathname, location.origin);
 
 // Seed only the new window. Folder paths and terminal identities stay out of URLs.
-export function openCardWindow(pane, key, saved) {
+export function openCardWindow(pane, key, saved, historyKey) {
   const child = popup('about:blank', '_blank', pane);
   if (!child) return false;
   try {
+    // A popup inherits the opener's storage but none of its live download handles.
+    if (historyKey) child.sessionStorage.removeItem(historyKey);
     child.sessionStorage.setItem(key, JSON.stringify(saved));
     const url = pageUrl();
     url.search = '?card';

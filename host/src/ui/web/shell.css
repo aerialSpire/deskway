@@ -872,22 +872,8 @@ html:has(.shell-view) { color-scheme: light; }
   opacity: 1; pointer-events: auto; z-index: 11;
 }
 @media (pointer: coarse) { .terminal-search .input { font-size: var(--fs-subtitle); } }
-.terminal-selection {
-  position: absolute; z-index: 4; inset: 0; display: flex; flex-direction: column; align-items: flex-start;
-  gap: var(--s2);
-}
-.terminal-selection-text {
-  position: relative; flex: 1; min-height: 0; max-width: 100%; overflow: hidden auto; scrollbar-width: none; margin: 0;
-  white-space: pre; direction: ltr; letter-spacing: 0; font-kerning: none; font-variant-ligatures: none; touch-action: pan-y; overflow-anchor: none;
-}
-.terminal-selection-content { display: block; position: relative; }
-.terminal-selection-row { position: absolute; inset-inline: 0; height: 1lh; overflow: clip; }
-.terminal-selection-cell { display: inline-block; vertical-align: top; letter-spacing: normal; }
-.terminal-selection-actions { align-self: flex-end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); }
-.terminal-send-note .terminal-send-files { display: grid; gap: var(--s1); max-height: 7rem; overflow: auto; white-space: normal; overflow-wrap: anywhere; }
 .terminal-bottom { position: absolute; z-index: 2; right: var(--s3); bottom: var(--s3); }
-.menu.terminal-url-menu { z-index: 3; top: auto; right: auto; max-width: min(22rem, 100%); }
-.terminal-url-destination { padding: var(--s2) var(--s3); color: var(--quiet); font-size: var(--fs-caption); overflow-wrap: anywhere; }
+
 
 :is(.terminal-portrait-home, .terminal-portrait-overview) {
   position: absolute; z-index: 4; inset: 0;

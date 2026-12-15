@@ -658,7 +658,7 @@ fn wait_for_conpty_output(events: &mpsc::Receiver<crate::platform::pty::PtyEvent
     let deadline = Instant::now() + Duration::from_secs(8);
     while !String::from_utf8_lossy(output).contains(expected) {
         match events.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-            Ok(PtyEvent::Bytes(bytes, _) | PtyEvent::History(bytes, _)) => output.extend(bytes),
+            Ok(PtyEvent::Bytes(bytes, _) | PtyEvent::History(bytes, ..)) => output.extend(bytes),
             other => panic!("missing {expected:?} in {:?}, output event: {other:?}", String::from_utf8_lossy(output)),
         }
     }

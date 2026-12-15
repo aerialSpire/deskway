@@ -9,8 +9,17 @@ use crate::platform::{Pty, pty::{PtyEvent, PtyEvents, ProgramSource, OUTPUT_FRAM
 use crate::terminal_send::Token;
 use super::{groups::Assignment, replay::History};
 
+// Positions are in the original PTY stream, before OSC filtering or replay trimming.
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+pub(crate) struct ReadMarks {
+    pub seen: u64,
+    pub cleared: u64,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Record {
+    #[serde(default)]
+    pub read: ReadMarks,
     pub id: u64,
     pub number: u64,
     pub since: u64,
@@ -20,6 +29,8 @@ pub(crate) struct Record {
     pub assignment: Assignment,
     pub holder_rev: u64,
 }
+
+pub(crate) type Save = Box<dyn FnOnce(bool) -> io::Result<()> + Send>;
 
 pub(crate) struct Recovered {
     pub epoch: String,
@@ -32,6 +43,8 @@ pub(crate) type Recover = Arc<dyn Fn(u64, bool) -> io::Result<Recovered> + Send 
 #[derive(Default)]
 struct Stream {
     history: History,
+    bytes: u64,
+    wall: u64,
     directory: Option<String>,
     ended: bool,
     generation: u64,
@@ -40,22 +53,24 @@ struct Stream {
 }
 
 struct Console {
+    id: u64,
+    record: Mutex<Option<Record>>,
     pty: Mutex<Box<dyn Pty>>,
     stream: Arc<Mutex<Stream>>,
-    record: Mutex<Option<Record>>,
     token: Token,
     directory: PathBuf,
     shell: Option<wire::types::ShellChoice>,
 }
 
 struct Subscription {
+    read: ReadMarks,
     console: Arc<Console>,
     generation: u64,
 }
 
 impl Console {
-    fn subscribe(self: &Arc<Self>) -> OpenedPty {
-        let pty = Subscription { console: self.clone(), generation: 0 };
+    fn subscribe(self: &Arc<Self>, read: ReadMarks) -> OpenedPty {
+        let pty = Subscription { read, console: self.clone(), generation: 0 };
         OpenedPty { pty: Box::new(pty), directory: self.directory.clone() }
     }
 }
@@ -99,6 +114,8 @@ impl Runtime {
                     let mut stream = output.lock().unwrap();
                     match &event {
                         PtyEvent::Bytes(bytes, cwd) => {
+                            stream.bytes += bytes.len() as u64;
+                            stream.wall = super::registry::unix_seconds(std::time::SystemTime::now());
                             stream.history.append(bytes);
                             if cwd.is_some() { stream.directory.clone_from(cwd); }
                         }
@@ -116,27 +133,29 @@ impl Runtime {
                 if let Some(notify) = notify { notify(); }
             }),
         })?;
+        state.next += 1;
+        let id = state.next;
         let console = Arc::new(Console {
             shell: pty.shell_choice().cloned(), pty: Mutex::new(pty), stream,
-            record: Mutex::new(None), token, directory,
+            id, token, directory, record: Mutex::new(None),
         });
-        state.next += 1;
-        let key = state.next;
-        state.consoles.insert(key, console.clone());
-        Ok(console.subscribe())
+        state.consoles.insert(id, console.clone());
+        Ok(console.subscribe(ReadMarks::default()))
     }
 
     pub fn recover(&self) -> Recovered {
         let state = self.state.lock().unwrap();
         let shells = state.consoles.iter().filter_map(|(&id, c)| {
-            if c.stream.lock().unwrap().ended { return None; }
+            let stream = c.stream.lock().unwrap();
+            if stream.ended || stream.generation == 0 { return None; }
             // A disconnect between CreateProcess and the registry acknowledgement
             // must not leave a live process unreachable.
             let record = c.record.lock().unwrap().clone().unwrap_or(Record {
-                id, number: id, since: 0, joined: id, name: None, device: None,
+                read: ReadMarks::default(), id, number: id, since: 0, joined: id, name: None, device: None,
                 assignment: Assignment::Inherit, holder_rev: 0,
             });
-            Some((record, c.token, c.subscribe()))
+            let opened = c.subscribe(record.read);
+            Some((record, c.token, opened))
         }).collect();
         Recovered { epoch: self.epoch.clone(), last_id: state.next, shells }
     }
@@ -148,10 +167,15 @@ impl Write for Subscription {
 }
 
 impl Pty for Subscription {
-    fn remember(&mut self, record: Record) -> io::Result<()> {
-        *self.console.record.lock().unwrap() = Some(record);
-        Ok(())
+    fn metadata(&self, record: Record) -> Save {
+        let console = self.console.clone();
+        Box::new(move |_| {
+            if record.id != console.id { return Err(io::ErrorKind::InvalidData.into()); }
+            *console.record.lock().unwrap() = Some(record);
+            Ok(())
+        })
     }
+    fn runtime_id(&self) -> Option<u64> { Some(self.console.id) }
     fn shell_choice(&self) -> Option<&wire::types::ShellChoice> { self.console.shell.as_ref() }
     fn set_workspace_unlock(&mut self, unlocked: bool) { self.console.pty.lock().unwrap().set_workspace_unlock(unlocked); }
     fn program_source(&self) -> Option<ProgramSource> { self.console.pty.lock().unwrap().program_source() }
@@ -170,10 +194,25 @@ impl Pty for Subscription {
         let (prefix, offset) = stream.history.start(wire::terminal::REPLAY_HISTORY);
         let history = stream.history.parts(&prefix, offset).concat();
         let cwd = stream.directory.clone();
+        let (total, wall) = (stream.bytes, stream.wall);
+        let read = self.read;
         let writable = events.writable.clone();
         std::thread::Builder::new().name("terminal-subscription".into()).spawn(move || {
-            for chunk in history.chunks(wire::terminal::FRAME) {
-                if !(events.output)(PtyEvent::History(chunk.to_vec(), cwd.clone())) { return; }
+            // Keep acknowledgements between the old output and any later events,
+            // even when replay combines several native reads into a single frame.
+            let mut rest = history.as_slice();
+            while !rest.is_empty() {
+                let mut len = rest.len().min(wire::terminal::FRAME);
+                for mark in [read.seen, read.cleared] {
+                    let tail = total.saturating_sub(mark);
+                    if mark > 0 && tail < rest.len() as u64 {
+                        len = len.min(rest.len() - tail as usize);
+                    }
+                }
+                let (chunk, next) = rest.split_at(len);
+                let end = total.saturating_sub(next.len() as u64);
+                if !(events.output)(PtyEvent::History(chunk.to_vec(), cwd.clone(), end, wall)) { return; }
+                rest = next;
             }
             for event in rx {
                 if !(events.output)(event) { break; }
@@ -190,7 +229,12 @@ impl Pty for Subscription {
 impl Drop for Subscription {
     fn drop(&mut self) {
         let mut stream = self.console.stream.lock().unwrap();
-        if stream.generation == self.generation {
+        // An open rejected before the first listener must not leave a hidden shell.
+        if stream.generation == 0 && !stream.ended {
+            stream.ended = true;
+            drop(stream);
+            let _ = self.console.pty.lock().unwrap().terminate();
+        } else if stream.generation == self.generation {
             stream.sink = None;
             stream.writable = None;
         }

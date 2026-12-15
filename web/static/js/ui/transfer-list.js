@@ -34,13 +34,17 @@ function localActions(job) {
   const name = job.request.name;
   const type = formats.get(name.split('.').at(-1).toLowerCase());
   const actions = [];
+  async function read() {
+    const blob = await job.localFile();
+    if (blob.size !== job.size) throw new Error('changed');
+    return blob;
+  }
   if (type) actions.push({ text: t('files.open'), run: async () => {
     const viewer = window.open('about:blank', '_blank');
     if (!viewer) return toast(t('windows.blocked'));
     viewer.opener = null;
     try {
-      const blob = await job.localFile();
-      if (blob.size !== job.size) throw new Error('changed');
+      const blob = await read();
       const url = URL.createObjectURL(blob.slice(0, blob.size, type));
       viewer.location.replace(url);
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
@@ -52,7 +56,7 @@ function localActions(job) {
   if (!job.photos && typeof File !== 'undefined' && globalThis.navigator?.share && navigator.canShare?.({ files: [new File([], name, { type })] })) {
     actions.push({ text: t('files.transfer.share'), run: async () => {
       try {
-        const files = [new File([await job.localFile()], name, { type })];
+        const files = [new File([await read()], name, { type })];
         if (!navigator.canShare({ files })) throw new Error('unsupported');
         await navigator.share({ files });
       } catch (error) {
@@ -107,7 +111,7 @@ export class TransferList {
     this.toggle.replaceChildren(t('files.transfer.list', { n: jobs.length }), svg(ICONS.chevron));
     const operation = jobs.find((job) => job.phase === 'operation');
     const outcome = jobs.findLast((job) => job.phase === 'ended' &&
-      (job.operation || job.save || job.request.stream || (job.problem && job.problem !== 'cancelled')));
+      (job.operation || job.save || (job.problem && job.problem !== 'cancelled')));
     const visible = new Set(this.expanded ? jobs : [current || operation || outcome].filter(Boolean));
     for (const [job, row] of this.rows) {
       if (!visible.has(job)) {
@@ -148,8 +152,8 @@ export class TransferList {
     }
     if (job.phase === 'ended') {
       if (job.save) {
-        const actions = [{ text: t('common.save'), run: job.save }];
-        if (job.photos) actions.push({ text: t('files.transfer.saveToPhotos'), run: job.photos });
+        const actions = [{ text: t('common.save'), run: job.save, save: true }];
+        if (job.photos) actions.push({ text: t('files.transfer.saveToPhotos'), run: job.photos, save: true });
         if (this.center) actions.push(...localActions(job));
         return { label: name, detail: t('files.transfer.readyToSave', { size: fmtSize(job.size) }),
           tone: 'ok', wrap: !!job.photos, actions, close: dismiss };

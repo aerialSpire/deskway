@@ -348,7 +348,7 @@ html {
   touch-action: manipulation; overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
 }
 body { overscroll-behavior: none; }
-input, textarea, [contenteditable], .copyable-code, .terminal-selection-text, .note.problem {
+input, textarea, [contenteditable], .copyable-code, .note.problem {
   -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
 }
 img, svg { -webkit-user-drag: none; }

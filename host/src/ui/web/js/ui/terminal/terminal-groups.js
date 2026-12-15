@@ -112,10 +112,6 @@ export function terminalRowDetails(row, t, ago, { lastShown, useHere = false } =
     name: custom_name, title, shell, lastOutput, bell: bellText, notice: notice?.text };
 }
 
-export function outputTimes(saved) {
-  return Object.fromEntries(Object.entries(saved ?? {}).filter(([id, time]) => /^\d+$/.test(id) && Number.isFinite(time)));
-}
-
 // The output timestamp of the newest row shown on this surface uses the host's clock.
 export function recordShownOutput(lastShown, { id, last_output }) {
   if (!(last_output > (lastShown[id] ?? 0))) return false;

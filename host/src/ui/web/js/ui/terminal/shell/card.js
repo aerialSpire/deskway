@@ -6,7 +6,6 @@ import { agoText, t } from '../../../i18n.js';
 import { placeTip } from '../../tip.js';
 import { setAttr, setText, syncChildren } from '../../dom-update.js';
 import { groupMark, terminalProgress, terminalProgressMark, terminalRowDetails, terminalStatus, terminalStatusLabel } from '../terminal-groups.js';
-import { paneTitle } from './title.js';
 
 // Program artwork. A one-colour mark (`ink`) is drawn in the text colour where it appears, so it
 // follows the window's appearance as the text does.
@@ -35,9 +34,6 @@ const badgeIcons = {
 export const busy = (row) => row?.attached && !row.here;
 export const terminalNumber = (row) => row?.number == null ? t('terminal.window_new')
   : t('terminal.numbered', { id: row.number });
-
-export const terminalTitle = (row) => paneTitle(row, 'program').text || row?.shell ||
-  (row ? terminalNumber(row) : t('terminal.label'));
 
 export function iconOf(row, lastShown) {
   return { program: row?.program, tone: row && terminalProgress(row, t, lastShown).tone };

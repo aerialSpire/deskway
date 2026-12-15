@@ -9,7 +9,14 @@ export const terminalPathActions = [
 // A path as it is typed into a shell: quoted when it has a space.
 export const typedPath = (path) => path.includes(' ') ? `"${path}"` : path;
 
-const unquote = value => value.trim().replace(/^["'\x60([{<]+|["'\x60)\]}>.,;:!?]+$/g, '');
+// Drop prose delimiters while keeping parentheses in filenames and URLs.
+export function trimClosingParens(value) {
+  let excess = value.split(')').length - value.split('(').length;
+  while (excess-- > 0 && value.endsWith(')')) value = value.slice(0, -1);
+  return value;
+}
+
+const unquote = value => trimClosingParens(value.trim().replace(/^["'\x60([{<]+|["'\x60\]}>.,;:!?]+$/g, ''));
 
 export function terminalPath(value) {
   const path = unquote(value).replace(/:\d+(?::\d+)?$/, '');
@@ -34,7 +41,7 @@ export function fileTarget(value) {
 
 const markdown = /\[[^\]\r\n]*\]\((?:[^()\r\n]|\([^()\r\n]*\))+\)/;
 const quoted = /"[^"]+"|'[^']+'|\x60[^\x60]+\x60/;
-const parenthesized = /\((?:[a-z]:[\\/]|\/|(?:~|\.{1,2})[\\/])[^()\r\n]*/;
+const parenthesized = /\((?:[a-z]:[\\/]|\/|(?:~|\.{1,2})[\\/])(?:[^()\r\n]|\([^()\r\n]*\))*/;
 export const unfinishedPath = new RegExp(parenthesized.source + '$', 'i');
 const enclosed = new RegExp(parenthesized.source + '\\)');
 // Unquoted absolute paths may contain spaces. Stop before another path.
