@@ -41,8 +41,8 @@
 }
 .shell-view .terminal-summary-card { --shadow-shell-card-state: var(--shadow-shell-card), var(--shadow-float); }
 .shell-view .pane-label {
-  display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) calc((var(--pane-heading-height) - var(--h-inline-icon)) / 2) var(--s1) var(--s2);
-  font-size: var(--fs-item); background: var(--terminal-screen);
+  display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s2);
+  font-size: var(--fs-item); line-height: var(--lh-title); background: var(--terminal-screen);
 }
 .shell-view .pane {
   --shell-card-stroke: var(--dark-key-quiet);
@@ -82,7 +82,6 @@ html:has(.shell-view), .shell-view { height: 100%; }
 html:has(.shell-view) { color-scheme: light; }
 .shell-view {
   display: flex; flex-direction: column; margin: 0; background: var(--surface);
-  --pane-heading-height: calc(max(var(--h-compact), var(--fs-item) * var(--lh-body)) + 2 * var(--s1));
   --terminal-row-hover: color-mix(in srgb, var(--frame) 94%, var(--accent));
   --terminal-item-inset: calc(var(--s1) * 1.5);
   --terminal-item-min-height: 60px;
@@ -138,7 +137,7 @@ html:has(.shell-view) { color-scheme: light; }
 }
 .pane-label .terminal-actions > .pane-split-picker { display: none; }
 @container shell-pane (max-width: 280px) {
-  .pane-label { gap: var(--s1); padding-inline: var(--s1); }
+  .pane-label { gap: var(--s1); }
   .pane-label :is([data-pane-action="right"], [data-pane-action="down"]) { display: none; }
   .pane-label .terminal-actions > .pane-split-picker { display: flex; }
 }
@@ -256,7 +255,7 @@ html:has(.shell-view) { color-scheme: light; }
 /* A terminal being dragged shows every seam it could go beside. */
 .pane-dragging .split > .gap { --seam-opacity: .8; --seam-motion: var(--pane-prism-motion); }
 :is(.pane-label, .group-sidebar-header, .group-sidebar-row) { cursor: pointer; }
-.pane-label { min-height: var(--pane-heading-height); touch-action: none; }
+.pane-label { touch-action: none; }
 .pane-identity { display: flex; align-items: center; min-width: 0; }
 .pane-identity:has(.editing) { flex: 1; }
 .pane-title { min-width: 0; font-weight: 500; }
