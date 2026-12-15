@@ -1,37 +1,80 @@
-// Resolve only candidates on the hovered visual row. Keep the cache local to this pane.
-// The shared file opener decides between a native launch, preview and folder navigation.
-import { logicalLine } from '../../ui/terminal/terminal-interaction.js';
+// xterm asks again on every repaint. Cached lines must answer synchronously, including
+// rows without file candidates, or even plain HTTP links blink while output streams.
+import { logicalLine, terminalCell } from '../../ui/terminal/terminal-interaction.js';
 import { pathTokens } from '../../ui/terminal/terminal-path.js';
 
-const WAIT_MS = 150;
 const KEEP_MS = 30_000;
-const MOST = 4;
+const MAX_LOOKUPS = 4;
 
-export function installPathLinks(term, { resolve, makeLink }) {
+export function installPathLinks(term, { resolve, makeLink, context = () => [] }) {
   const known = new Map();
-  let asked = 0;
-  function lookup(text) {
-    const kept = known.get(text);
-    if (kept && (kept.then || Date.now() - kept.at < KEEP_MS)) return Promise.resolve(kept);
-    const pending = resolve(text).then((item) => ({ at: Date.now(), item }), () => ({ at: Date.now(), item: null }));
-    if (known.size >= 128) known.delete(known.keys().next().value);
-    known.set(text, pending);
-    void pending.then(found => { if (known.get(text) === pending) known.set(text, found); });
-    return pending;
+  let attachment, cwd, timer, pending, pointer, disposed;
+  const track = event => { pointer = terminalCell(term, event.clientX, event.clientY); };
+  term.element?.addEventListener('mousemove', track, true);
+
+  function resetContext() {
+    const [next, directory] = context();
+    if (next !== attachment || cwd !== directory) {
+      known.clear();
+      attachment = next;
+      cwd = directory;
+    }
   }
-  const provider = term.registerLinkProvider({ provideLinks: async (y, done) => {
-    const mine = ++asked;
-    await new Promise((resolved) => setTimeout(resolved, WAIT_MS));
-    if (mine !== asked) { done(undefined); return; }
-    const { text, positions } = logicalLine(term, y);
-    const words = [...pathTokens(text)].filter(({ index, length }) =>
-      positions[index].y <= y && positions[index + length - 1].y >= y).slice(0, MOST);
-    const found = await Promise.all(words.map(async word => ({ ...word, item: (await lookup(word.path)).item })));
-    const links = found.filter(({ item }) => item).map(({ index, length, path, item }) => {
-      const start = positions[index], end = positions[index + length - 1];
-      return makeLink(path, { start, end }, { path, resolved: item });
+
+  function cancel() {
+    clearTimeout(timer);
+    pending?.(undefined);
+    pending = undefined;
+  }
+
+  function lookup(path) {
+    if (known.has(path)) return known.get(path);
+    const request = resolve(path).catch(() => null).then(item => {
+      if (known.get(path) === request) known.set(path, { item, at: Date.now() });
     });
-    done(links.length ? links : undefined);
+    if (known.size >= 128) known.delete(known.keys().next().value);
+    known.set(path, request);
+    return request;
+  }
+
+  const provider = term.registerLinkProvider({ provideLinks(y, done) {
+    cancel();
+    resetContext();
+    const { text, positions } = logicalLine(term, y);
+    const words = [];
+    for (const { index, length, path } of pathTokens(text)) {
+      const start = positions[index], end = positions[index + length - 1];
+      if (start.y > y || end.y < y) continue;
+      const cached = known.get(path);
+      if (cached?.at && Date.now() - cached.at >= KEEP_MS) known.delete(path);
+      const hit = pointer?.line === y && start.y * term.cols + start.x <= pointer.cell && pointer.cell <= end.y * term.cols + end.x;
+      if (hit) words.unshift({ path, start, end });
+      else if (words.length < MAX_LOOKUPS) words.push({ path, start, end });
+    }
+    function answer() {
+      const links = [];
+      for (const { path, start, end } of words) {
+        const resolved = known.get(path)?.item;
+        if (resolved) links.push(makeLink(path, { start, end }, { path, resolved }));
+      }
+      done(links.length ? links : undefined);
+    }
+    const missing = words.filter(({ path }) => !known.get(path)?.at);
+    if (!missing.length) return answer();
+    pending = done;
+    timer = setTimeout(async () => {
+      await Promise.all(missing.slice(0, MAX_LOOKUPS).map(({ path }) => lookup(path)));
+      if (disposed || pending !== done) return;
+      pending = undefined;
+      resetContext();
+      answer();
+    }, 80);
   } });
-  return { dispose: () => provider.dispose() };
+  return { dispose() {
+    disposed = true;
+    cancel();
+    known.clear();
+    term.element?.removeEventListener('mousemove', track, true);
+    provider.dispose();
+  } };
 }

@@ -386,7 +386,8 @@ test('paste is scoped to a directory and consumes only the cut that actually com
 test('only approved local files auto-launch, previews and explicit remote launches stay distinct', async () => {
   const { view } = filesView();
   const events = [];
-  const row = { ref: { stamp: 'version' }, open_default: true, preview: 'image' };
+  const row = { entry: { name: key('photo.jpg') }, ref: { stamp: 'version' }, open_default: true, preview: 'image' };
+  view.hasCap = cap => cap === 'desk';
   view.manager = { request: async (message, { entry }) => { assert.equal(entry, row.ref); events.push(message); } };
   view.showDesktop = () => events.push('desktop');
   view.preview.show = () => events.push('preview');

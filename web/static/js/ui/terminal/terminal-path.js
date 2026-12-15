@@ -12,10 +12,11 @@ export const typedPath = (path) => path.includes(' ') ? `"${path}"` : path;
 const unquote = value => value.trim().replace(/^["'\x60([{<]+|["'\x60)\]}>.,;:!?]+$/g, '');
 
 export function terminalPath(value) {
-  const path = unquote(value);
+  const path = unquote(value).replace(/:\d+(?::\d+)?$/, '');
   if (!path || path.length > 2048 || Array.from(path).length > 1024
-      || /[\u0000-\u001f\u007f-\u009f]/u.test(path) || /^[a-z][a-z\d+.-]*:\/\//i.test(path)) return null;
-  return /[/\\]/.test(path) ? path : null;
+      || /[\u0000-\u001f\u007f-\u009f]/u.test(path) || /^(?![a-z]:[\\/])[a-z][a-z\d+.-]*:/i.test(path)) return null;
+  // A bare filename is a candidate, never evidence that a file exists.
+  return /[/\\]/.test(path) || /^[\p{L}\p{N}_.() -]+\.[a-z][a-z\d]{0,11}$/iu.test(path) ? path : null;
 }
 
 // An OSC 8 label can differ from the destination. Resolve files on the terminal
@@ -31,12 +32,19 @@ export function fileTarget(value) {
   return terminalPath(value);
 }
 
+const markdown = /\[[^\]\r\n]*\]\((?:[^()\r\n]|\([^()\r\n]*\))+\)/;
+const quoted = /"[^"]+"|'[^']+'|\x60[^\x60]+\x60|\((?:[a-z]:[\\/]|[.~]?\/)[^()\r\n]+\)/;
+// Unquoted absolute paths may contain spaces. Stop before another path.
+const absolute = /(?:[a-z]:[\\/]|\/)(?:[^\s"<>|]| (?![a-z]:|[.~]?[\\/]))+?\.[a-z][a-z\d]{0,11}(?::\d+(?::\d+)?)?(?=\s|$)/;
+const tokens = new RegExp([markdown, quoted, absolute, /\S+/].map(pattern => pattern.source).join('|'), 'gi');
+
 // Keep source offsets separate from decoded paths, including on wrapped lines.
 export function* pathTokens(text) {
-  for (const match of text.matchAll(/"[^"]+"|'[^']+'|\x60[^\x60]+\x60|\((?:[a-z]:[\\/]|[.~]?\/)[^()\r\n]+\)|\S+/gi)) {
+  for (const match of text.matchAll(tokens)) {
     const word = match[0];
-    const raw = unquote(word.replace(/^.*?\]\((?=[a-z]:[\\/]|[.~]?\/)/i, ''));
+    const target = word.replace(/^\[[^\]]*\]\(/, '');
+    const raw = unquote(target);
     const path = /^file:\/\//i.test(raw) ? fileTarget(raw) : terminalPath(raw);
-    if (path) yield { path, word, index: match.index + word.indexOf(raw), length: raw.length };
+    if (path) yield { path, word, index: match.index + word.length - target.length + target.indexOf(raw), length: raw.length };
   }
 }

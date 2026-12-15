@@ -11,7 +11,7 @@ import { toast } from '../../ui/toast.js';
 import { TerminalOffers } from './terminal-offers.js';
 
 // `terminals`: { openIn(computer, path) } for the Files menus.
-export function terminalFiles({ source, root, layer, go, computer, showDesktop, terminals, signal, changed }) {
+export function terminalFiles({ source, root, layer, center, foreground, go, computer, showDesktop, terminals, signal, changed }) {
   const stack = h('div', { class: 'stack shell-notes' });
   root.append(stack);
   const views = new Map();
@@ -24,9 +24,15 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
     if (views.has(link)) return views.get(link);
     const connected = () => link.ready;
     // The view speaks as it is made, before its entry is complete.
-    let files, entry;
-    const transfers = fileTransferView(stack, { connected, update: () => files.update(), uploaded: (path) => files.uploaded(path),
+    let files, entry, release;
+    const transfers = fileTransferView(stack, { connected, center, device: () => link.device,
+      retain: active => {
+        if (active) release ??= source.use(link.device.id);
+        else { release?.(); release = undefined; }
+      },
+      update: () => files.update(), uploaded: (path) => files.uploaded(path),
       reveal: ({ path, name, entry: key }, activate) => {
+        foreground();
         show(entry);
         void files.open(path, { reveal: { entry: key ?? encodeName(name) }, activate });
       },
@@ -77,8 +83,8 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
   }
 
   function sync(entry) {
-    if (paused) return;
     const { link, files, transfers } = entry;
+    if (paused && !transfers.unfinished) return;
     files.device = link.device;
     const managerReplaced = !!files.workspace && (files.workspace !== link.channel || !link.channel.allowed);
     if (managerReplaced) {
@@ -164,6 +170,7 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
     pause() {
       paused = true;
       for (const { link, files, transfers } of views.values()) {
+        if (transfers.unfinished) continue;
         if (link.channel?.filesClient?.uploads === transfers) link.channel.filesClient = undefined;
         transfers.recover({ managerReplaced: true });
         files.detach({ reconnecting: !link.channel });
@@ -230,7 +237,9 @@ export function terminalFiles({ source, root, layer, go, computer, showDesktop, 
     },
     // What a path in a terminal's output is on its computer, or nothing.
     async resolvePath(row, text) {
-      const entry = view(source.link(row.computer));
+      const link = source.link(row.computer);
+      if (!link) return null;
+      const entry = view(link);
       return await ready(entry) ? entry.offers.resolveTerminalPath(row.wire, text) : null;
     },
     destroy() { for (const entry of views.values()) remove(entry); },

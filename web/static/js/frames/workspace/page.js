@@ -209,7 +209,8 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   shellView({ bar: barParts, settingsRows: settings.rows, settingsWarnings: settings.warnings, root });
   const getComputer = (id) => source.computers.find((computer) => computer.id === id);
   const layer = workspaceLayer({ root, signal, changed: () => portrait.refresh() });
-  const files = terminalFiles({ source, root, signal, layer, go: (next) => go(next), computer: getComputer, showDesktop: (id) => desktopInLayer(id),
+  const files = terminalFiles({ source, root, signal, layer, center: bar.transfers,
+    foreground: () => { if (state.view !== 'terminals') navigate('terminals'); }, go: (next) => go(next), computer: getComputer, showDesktop: (id) => desktopInLayer(id),
     terminals: { openIn: (id, dir) => openTerminalIn(id, dir) },
     changed: () => {
       if (isPortrait()) { portrait.refresh(); tools[place.tool]?.refresh(); }
@@ -750,6 +751,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   // One step back inside the workspace: the layer, then what the terminals or the tool have open, then their own levels
   // down to where the workspace was entered. False when none is left: every way back then leaves (leaveForHome).
   function stepBack() {
+    if (bar.transfers.close()) return true;
     if (layer.close()) return true;
     if (place.tool === 'terminal' || !isPortrait()) {
       if (portrait.back()) return true;

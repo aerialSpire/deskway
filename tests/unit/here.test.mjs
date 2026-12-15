@@ -1,8 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { locate, locating } from '../../web/static/js/core/here.js';
+import { pathTokens } from '../../web/static/js/ui/terminal/terminal-path.js';
 import { socket } from '../../web/static/js/core/net.js';
 import { CAPS, Control, Signal } from '../../web/static/js/core/proto.js';
+
+test('terminal paths keep their exact clickable span, separate neighbours and strip source coordinates', () => {
+  const line = 'see ./foo ./bar.html:20:4 [notes.md](notes.md) "测试 1.txt" C:\\My Docs\\one.htm /tmp/a.pdf';
+  assert.deepEqual([...pathTokens(line)].map(({ path, index, length }) => [path, line.slice(index, index + length)]), [
+    ['./foo', './foo'], ['./bar.html', './bar.html:20:4'], ['notes.md', 'notes.md'], ['测试 1.txt', '测试 1.txt'],
+    ['C:\\My Docs\\one.htm', 'C:\\My Docs\\one.htm'], ['/tmp/a.pdf', '/tmp/a.pdf'],
+  ]);
+  assert.deepEqual([...pathTokens('https://example.org/a.md app://foo/a.txt file://server/tmp/a.pdf')], []);
+});
 
 test('a socket can use the direct path before ICE, with or without names', async () => {
   const sent = [];
@@ -45,7 +55,7 @@ test('a here terminal offers only local actions and never requests a desktop', a
   };
   globalThis.matchMedia = () => ({ matches: false });
   const { terminalLinks } = await import('../../web/static/js/tools/terminal/links.js');
-  const channel = { caps: new Set([CAPS.DESK]), send: m => requests.push(m.t) };
+  const channel = { caps: new Set([CAPS.DESK, CAPS.INPUT]), send: m => requests.push(m.t) };
   let reply;
   const device = { here: true };
   const source = { link: () => ({ device, channel, on: (_, fn) => { reply = fn; return () => {}; } }) };
@@ -62,6 +72,11 @@ test('a here terminal offers only local actions and never requests a desktop', a
 
   const link = { url: new URL('http://localhost'), text: 'http://localhost' };
   device.here = false;
+  channel.caps.delete(CAPS.INPUT);
+  const limited = links.choices(link, row);
+  assert.equal(limited[0].ask, true);
+  assert.deepEqual(limited.map(c => c.label), ['terminal.openHere', 'terminal.copyLink']);
+  channel.caps.add(CAPS.INPUT);
   const [remote] = links.choices(link, row);
   device.here = true;
   remote.run();

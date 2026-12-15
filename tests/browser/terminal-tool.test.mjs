@@ -973,9 +973,14 @@ test('files dropped on a place in the Files sidebar go into it and the open fold
   await page.eval(dropOn('drop'));
   await page.until(`controllerShell.events.some(([id, m]) => id === 'first' && m.t === 'list' && m.folders_only && m.path?.[0] === btoa('projects') && m.path.length === 1)`, 'the place looked up');
   await page.until(`controllerShell.events.some(([id, m]) => id === 'first' && m.t === 'upload' && m.path?.[0] === btoa('projects') && m.path.length === 1)`, 'the upload into the place');
-  await page.until(`[...document.querySelectorAll('.transfer-list')].some((list) => list.textContent.includes('notes.txt'))`, 'the upload shown');
+  await activate(page, '.transfer-trigger');
+  await page.until(`document.querySelector('.transfer-panel:popover-open .transfer-main bdi')?.textContent === 'notes.txt'`, 'the upload shown');
   assert.equal(await page.eval(`(${home}).hasAttribute('data-drop-over')`), false);
   assert.equal(await page.eval('document.querySelector("[data-tool-area=files] .files-list").textContent.includes("README.md")'), true, 'the open folder stays');
+  await activate(page, '.transfer-trigger');
+  await page.eval("import('/js/frames/app/state.js').then(({navigate}) => navigate('list'))");
+  await settle(page);
+  assert.equal(await page.eval("import('/js/session/computers.js').then(({pageComputers}) => pageComputers.link('first').channel.filesClient.uploads.current.phase)"), 'offered');
 });
 
 test('installed apps can return to Files and open a Unix root', { timeout: 90000 }, async t => {
@@ -1284,7 +1289,7 @@ test('a terminal link opens where it belongs, or asks; on the computer its deskt
     const sent = [], shown = [], opened = [], listeners = new Set();
     window.open = (url) => { opened.push(url); };
     const link = { device: { id: 'pc', name: 'Workstation' }, on: (event, fn) => { listeners.add(fn); return () => listeners.delete(fn); },
-      channel: { caps: new Set(['desk']), send(message) {
+      channel: { caps: new Set(['desk', 'input']), send(message) {
         sent.push(message);
         queueMicrotask(() => { for (const fn of listeners) fn({ event: 'open-terminal-url-result', value: { seq: message.seq, ok: true } }); });
         return true;
@@ -1359,7 +1364,7 @@ test('a file a program sends can be shown in Files, in the layer over the termin
   assert.deepEqual(page.errors, []);
 });
 
-test('finished transfers open or reveal their source on the connected computer', { timeout: 30000 }, async (t) => {
+test('downloads distinguish a local copy from the original and uploads locate their destination', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await loadTerminalTool();
   const cards = await page.eval(`(async () => {
@@ -1370,10 +1375,12 @@ test('finished transfers open or reveal their source on the connected computer',
     const offered = card(({ path, name }, activate) => shown.push([path, name, activate]));
     for (const action of offered.actions) action.run();
     return { offered: offered.actions.map(({ text }) => text), without: card().actions.length, shown,
-      download: card(() => {}).actions.length && new TransferList(null, { dismiss() {} }, () => {}).card({ ...job, request: { ...job.request, direction: 'download' } }).actions.length };
+      download: [undefined, () => new Blob()].map(localFile =>
+        new TransferList(null, { dismiss() {} }, () => {}).card({ ...job, localFile,
+          request: { ...job.request, direction: 'download' } }).actions.map(a => a.text)) };
   })()`);
   assert.deepEqual(cards, { offered: ['Open', 'Show in Files'], without: 0,
-    shown: [true, false].map(open => [['cHJvamVjdHM'], 'notes.txt', open]), download: 2 });
+    shown: [true, false].map(open => [['cHJvamVjdHM'], 'notes.txt', open]), download: [['Show original in Files'], ['Open', 'Show original in Files']] });
 });
 
 test('files dropped on a desktop go to the computer\'s Downloads through the Files upload', { timeout: 60000 }, async (t) => {
@@ -1394,6 +1401,42 @@ test('files dropped on a desktop go to the computer\'s Downloads through the Fil
   assert.equal(await page.eval(`document.querySelector('.terminal-tool').dataset.tool`), 'desktop');
 });
 
+test('transfer center fits narrow and wide screens and never opens active HTML as a local document', { timeout: 60000 }, async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(390, 844, true, 1);
+  await loadTerminalTool('zh-Hans', { portrait: true });
+  await page.until(present('.terminal-portrait-row'), 'home');
+  await page.eval(`(async () => {
+    const { frameBar } = await import('/js/frames/app/frame.js');
+    const { fileTransferView } = await import('/js/ui/transfer-list.js');
+    const transfers = fileTransferView(null, {
+      center: frameBar().transfers, retain() {}, connected: () => true, device: () => ({ name: 'SEAN_ASUS' }),
+    });
+    const request = name => ({ name, direction: 'download', path: [] });
+    const localFile = async () => new Blob(['abc']);
+    transfers.jobs = [
+      { phase: 'receiving', request: request('Deskway-project-report-2026-final.html'), size: 129823479, done: 102431765 },
+      { phase: 'ended', request: request('Report-测试.pdf'), localFile, size: 3 },
+      { phase: 'ended', request: request('hello.html'), localFile, size: 3, browserDownload: true },
+      { phase: 'ended', request: request('pending.zip'), localFile, size: 3, save() {} },
+    ];
+    transfers.render();
+  })()`);
+  await activate(page, '.transfer-trigger');
+  for (const width of [390, 320, 1280]) {
+    await page.metrics(width, 844, true, 1);
+    await settle(page);
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.transfer-panel, .transfer-row, .transfer-rows')]
+      .filter(el => el.scrollWidth > el.clientWidth || el.getBoundingClientRect().right > innerWidth).map(el => el.className)`), []);
+  }
+  assert.deepEqual(await page.eval(`[...document.querySelectorAll('.transfer-row')].map(el =>
+    [el.querySelector('bdi').textContent, el.querySelector('.transfer-primary')?.textContent === '打开'])`),
+    [['Deskway-project-report-2026-final.html', false], ['pending.zip', false], ['hello.html', false], ['Report-测试.pdf', true]]);
+  await activate(page, '.transfer-clear');
+  assert.deepEqual(await page.eval("[...document.querySelectorAll('.transfer-row bdi')].map(el => el.textContent)"),
+    ['Deskway-project-report-2026-final.html', 'pending.zip']);
+});
+
 test('paths the computer finds in a terminal become links to their preview or folder', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await loadTerminalTool();
@@ -1405,18 +1448,25 @@ test('paths the computer finds in a terminal become links to their preview or fo
     const term = { buffer: { active: { length: 1, getLine: (row) => row === 0 ? { length: line.length, isWrapped: false, getCell: (col) => cell(line[col]) } : undefined } },
       registerLinkProvider(provider) { this.provider = provider; return { dispose() {} }; } };
     const asked = [], opened = [];
+    let cwd = '/first';
     installPathLinks(term, {
+      context: () => [1, cwd],
       resolve: async (text) => { asked.push(text); return text.includes('missing') ? null : { kind: 'file', row: { preview: 'text' } }; },
       makeLink: (text, range, { resolved }) => ({ text, range, activate: () => opened.push([text, resolved.kind]) }),
     });
     const provide = () => new Promise((resolve) => term.provider.provideLinks(1, resolve));
     const links = await provide();
     links[0].activate();
+    let synchronous = false;
+    term.provider.provideLinks(1, matches => { synchronous = matches?.length === 1; });
+    const cached = synchronous;
+    cwd = '/second';
     await provide();
-    return { links: links.map(({ text, range }) => [text, range.start.x, range.end.x]), asked, opened };
+    return { cached, links: links.map(({ text, range }) => [text, range.start.x, range.end.x]), asked, opened };
   })()`);
-  // Only what the computer found is a link, looked up once while it is remembered.
-  assert.deepEqual(result, { links: [['./build/app.log', 5, 19]], asked: ['./build/app.log', '~/missing.txt'], opened: [['./build/app.log', 'file']] });
+  // A repaint answers immediately. A different working directory needs fresh results.
+  assert.deepEqual(result, { cached: true, links: [['./build/app.log', 5, 19]],
+    asked: ['./build/app.log', '~/missing.txt', './build/app.log', '~/missing.txt'], opened: [['./build/app.log', 'file']] });
 });
 
 test('Settings opens below the app bar and Back restores the workspace', { timeout: 60000 }, async (t) => {

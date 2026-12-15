@@ -7,6 +7,7 @@ import { fileDetails } from './file-details.js';
 import { observeFiles } from './files-layout.js';
 import { h, openFilePicker } from '../../core/dom.js';
 import { entryIcon, entryOpen, ICONS, emptyState, notice } from '../../ui/controls.js';
+import { chooseOne } from '../../ui/choice-dialog.js';
 import { formDialog } from '../../ui/page-dialogs.js';
 import { shownError } from '../../ui/dialogs.js';
 import { store } from '../../core/env.js';
@@ -919,17 +920,33 @@ export class FilesView {
   download(entry, path, stamp, { shareImage, signal } = {}) {
     const name = displayName(entry.name);
     this.transfers.download(path, entry.name, name, decodeName(entry.name).value ?? name, stamp,
-      { imageSize: shareImage ? entry.size : undefined, signal });
+      { imageSize: shareImage || /\.(?:png|jpe?g|webp|gif|heic|avif)$/i.test(name) ? entry.size : undefined, signal });
   }
 
   // All entry points use the host's stamped reference and its open_default decision.
   // A terminal needs a Files surface only for the preview, never for a local launch.
   async openFile(row, { action = 'open', present } = {}) {
-    if (this.openable(row) && (action === 'native' || (action === 'open' && this.device.here))) {
+    const name = displayName(row.entry.name);
+    const html = /\.html?$/i.test(name);
+    const native = this.openable(row);
+    if (action === 'open' && !(native && this.device.here) && (!row.preview || html) && (native || this.transfers.ready)) {
+      const manager = this.manager;
+      action = await chooseOne({
+        heading: name, line: this.device.name, cancelLabel: t('common.cancel'),
+        rows: () => [
+          native && { id: 'native', name: t('files.openOn', { name: this.device.name }), icon: ICONS.laptop },
+          this.transfers.ready && { id: 'download', name: t('files.downloadHere'), sub: html ? t('files.htmlSingle') : '' },
+          row.preview && { id: 'preview', name: t(html ? 'files.source' : 'files.preview') },
+        ].filter(Boolean),
+      });
+      if (!action || manager !== this.manager) return;
+      if (action === 'download') return this.download(row.entry, row.ref.dir.path, row.ref.stamp);
+    }
+    if (native && (action === 'native' || (action === 'open' && this.device.here))) {
       const manager = this.manager;
       try {
         await manager.request('open_default', { entry: row.ref });
-        if (action === 'native' && this.manager === manager && !this.device.here) this.showDesktop?.();
+        if (action === 'native' && this.manager === manager && !this.device.here && this.hasCap(CAPS.DESK)) this.showDesktop?.();
         return;
       } catch (error) {
         if (this.manager !== manager) return;

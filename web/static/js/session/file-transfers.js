@@ -17,7 +17,9 @@ export class FileTransfers {
   }
 
   get ready() { return this.channel?.readyState === 'open' && this.connected(); }
-  get unfinished() { return !!this.current || this.jobs.some((job) => job.phase === 'waiting'); }
+  get unfinished() {
+    return !!this.current || this.jobs.some(job => job.phase === 'waiting' || (job.phase === 'operation' && job.request.direction));
+  }
 
   attach(channel) {
     this.channel = channel;
@@ -40,7 +42,7 @@ export class FileTransfers {
   uploadTree(items, batch = {}) {
     if (!this.ready) return;
     for (const { path, file, stamp } of items) {
-      this.add({ path, file, stamp, name: file.name, size: file.size, direction: 'upload', batch });
+      this.add({ path, file, stamp, name: file.name, size: file.size, direction: 'upload', batch, relay: batch.relay });
     }
     this.next();
   }
@@ -57,8 +59,8 @@ export class FileTransfers {
     this.jobs.push({ request, size: request.size, phase: 'waiting', done: 0 });
   }
 
-  operation(name, cancel, detail = '') {
-    const job = { phase: 'operation', request: { name }, operation: { cancel, detail } };
+  operation(name, cancel, detail = '', transfer = {}) {
+    const job = { phase: 'operation', request: { name, ...transfer }, operation: { cancel, detail } };
     this.jobs.push(job);
     this.render();
     return {
@@ -67,10 +69,11 @@ export class FileTransfers {
         job.operation.detail = detail;
         this.render();
       },
-      finish: (detail, tone) => {
+      finish: (detail, tone, result) => {
         if (job.phase !== 'operation') return;
         job.phase = 'ended';
         job.operation = { detail, tone };
+        if (result) Object.assign(job, result);
         this.render();
       },
       remove: () => { if (job.phase === 'operation') this.dismiss(job); },
@@ -317,8 +320,7 @@ export class FileTransfers {
 
   commitTarget(job) {
     job.saving = job.writer.then((writer) => writer.close()).then((actions) => {
-      job.save = actions?.save;
-      job.photos = actions?.photos;
+      if (actions) Object.assign(job, actions);
       job.saved = true;
     });
     return this.finishTarget(job);
@@ -386,9 +388,9 @@ export class FileTransfers {
     if (why) this.abortWriter(job);
     else {
       if (job.request.file) this.uploaded(job.request.path);
-      // Keep only the location for Open and Show in Files, not the File or writer.
-      const { name, direction, path, entry } = job.request;
-      job.request = { name, direction, path, entry };
+      // Source location is separate from the local result returned by the writer.
+      const { name, direction, path, entry, relay } = job.request;
+      job.request = { name, direction, path, entry, relay };
     }
     for (const key of ['writer', 'writes', 'hash', 'saving', 'pumping']) delete job[key];
     batch?.complete?.(why);
@@ -406,8 +408,8 @@ export class FileTransfers {
     }
   }
 
-  dismiss(job) {
-    this.jobs = this.jobs.filter((other) => other !== job);
+  dismiss(...jobs) {
+    this.jobs = this.jobs.filter(other => !jobs.includes(other));
     this.render();
   }
 

@@ -3,7 +3,7 @@ import { dialog } from './page-dialogs.js';
 import { h, keepEvents, svg } from '../core/dom.js';
 import { entryIcon, ICONS } from './controls.js';
 import { dateText, fmtSize, numberText, t, timeText } from '../core/i18n.js';
-import { HAS_TOUCH } from '../core/env.js';
+import { toast } from './toast.js';
 import { chooseDownload, DOWNLOAD_LIMIT } from '../session/download-file.js';
 import { safeText } from '../models/file-listing.js';
 import { FileTransfers } from '../session/file-transfers.js';
@@ -16,14 +16,55 @@ const errors = {
 
 export function fileTransferView(stack, options) {
   const transfers = new FileTransfers({ ...options, downloadTarget: (name, imageSize) =>
-    chooseDownload(name, globalThis, { shareSize: HAS_TOUCH ? imageSize : undefined }) });
-  transfers.presentation = new TransferList(stack, transfers, options.reveal);
+    chooseDownload(name, globalThis, { shareSize: imageSize }) });
+  transfers.presentation = new TransferList(stack, transfers, options.reveal, options);
   return transfers;
 }
 
-// Finished transfers can open or locate the original on the connected computer.
+// A downloaded copy is never opened via its source path. Only inert document/media types
+// can be displayed in the browser. In particular HTML and SVG are never navigated to.
+const formats = new Map(Object.entries({
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif',
+  pdf: 'application/pdf', txt: 'text/plain', log: 'text/plain', md: 'text/plain', csv: 'text/plain',
+  mp4: 'video/mp4', webm: 'video/webm', mp3: 'audio/mpeg', wav: 'audio/wav',
+}));
+
+function localActions(job) {
+  if (!job.localFile) return [];
+  const name = job.request.name;
+  const type = formats.get(name.split('.').at(-1).toLowerCase());
+  const actions = [];
+  if (type) actions.push({ text: t('files.open'), run: async () => {
+    const viewer = window.open('about:blank', '_blank');
+    if (!viewer) return toast(t('windows.blocked'));
+    viewer.opener = null;
+    try {
+      const blob = await job.localFile();
+      if (blob.size !== job.size) throw new Error('changed');
+      const url = URL.createObjectURL(blob.slice(0, blob.size, type));
+      viewer.location.replace(url);
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch {
+      viewer.close();
+      toast(t('files.transfer.unavailable'));
+    }
+  } });
+  if (!job.photos && typeof File !== 'undefined' && globalThis.navigator?.share && navigator.canShare?.({ files: [new File([], name, { type })] })) {
+    actions.push({ text: t('files.transfer.share'), run: async () => {
+      try {
+        const files = [new File([await job.localFile()], name, { type })];
+        if (!navigator.canShare({ files })) throw new Error('unsupported');
+        await navigator.share({ files });
+      } catch (error) {
+        if (error.name !== 'AbortError') toast(t('files.transfer.unavailable'));
+      }
+    } });
+  }
+  return actions;
+}
 export class TransferList {
-  constructor(stack, transfers, reveal) {
+  constructor(stack, transfers, reveal, { center, device, retain } = {}) {
+    Object.assign(this, { center, device, retain });
     this.reveal = reveal;
     if (stack) {
       this.el = h('div', { class: 'transfer-list' });
@@ -36,6 +77,12 @@ export class TransferList {
   }
 
   render(jobs, current) {
+    if (this.center) {
+      this.retain(this.transfers.unfinished);
+      this.center.update(this, jobs.filter(job => job.request.direction && !job.request.relay), this.device());
+      jobs = jobs.filter(job => !job.request.direction);
+      current = null;
+    }
     if (!this.el) return;
     if (!jobs.length) {
       this.el.replaceChildren();
@@ -84,7 +131,7 @@ export class TransferList {
   card(job) {
     const { direction } = job.request;
     const name = direction === 'upload' ? safeText(job.request.name) : job.request.name;
-    if (job.operation) {
+    if (job.operation && !(direction === 'download' && job.operation.tone === 'ok')) {
       const { cancel, detail, tone } = job.operation;
       // An operation can outlast the language it started in.
       const text = value => typeof value === 'function' ? value() : value;
@@ -103,22 +150,27 @@ export class TransferList {
       if (job.save) {
         const actions = [{ text: t('common.save'), run: job.save }];
         if (job.photos) actions.push({ text: t('files.transfer.saveToPhotos'), run: job.photos });
+        if (this.center) actions.push(...localActions(job));
         return { label: name, detail: t('files.transfer.readyToSave', { size: fmtSize(job.size) }),
           tone: 'ok', wrap: !!job.photos, actions, close: dismiss };
       }
       if (!job.problem) {
-        const shown = this.reveal && job.request.path ? [
-          { text: t('files.open'), run: () => this.reveal(job.request, true) },
-          { text: t('terminal.pathReveal'), run: () => this.reveal(job.request, false) },
-        ] : [];
-        return { label: name, detail: t('files.transfer.verified', { size: fmtSize(job.size) }), tone: 'ok', actions: shown, close: dismiss };
+        const download = direction === 'download';
+        const actions = download ? localActions(job) : [];
+        if (this.reveal && job.request.path) {
+          if (!download) actions.push({ text: t('files.open'), run: () => this.reveal(job.request, true) });
+          actions.push({ text: t(download ? 'files.transfer.original' : 'terminal.pathReveal'), run: () => this.reveal(job.request, false), secondary: true });
+        }
+        const detail = job.browserDownload ? t('files.transfer.browser') : job.operation
+          ? fmtSize(job.size) : t('files.transfer.verified', { size: fmtSize(job.size) });
+        return { label: name, detail, tone: 'ok', actions, close: dismiss };
       }
       const cancelled = job.problem === 'cancelled';
       const key = errors[job.problem] ? 'files.transfer.' + errors[job.problem]
         : job.problem === 'protocol' ? 'files.error.io' : 'files.error.' + job.problem;
       const reason = t(cancelled ? 'files.transfer.cancelled' : key, { limit: DOWNLOAD_LIMIT / 1048576 });
       return { label: t('files.transfer.failure', { name, reason }), tone: cancelled ? null : 'bad',
-        actions: job.problem === 'unconfirmed' ? [] : [action('files.transfer.tryAgain', this.transfers.retry)], close: dismiss };
+        actions: job.problem === 'unconfirmed' ? [] : [{ ...action('files.transfer.tryAgain', this.transfers.retry), retry: true }], close: dismiss };
     }
     const close = job.saving || job.phase === 'stopping' || job.problem ? null
       : { label: t('common.cancel'), run: () => this.transfers.stop(job) };
@@ -131,7 +183,8 @@ export class TransferList {
 
   detail(job) {
     if (job.size === undefined) return null;
-    const bytes = t('files.transfer.bytes', { done: numberText(job.done), total: numberText(job.size) });
+    const bytes = this.center ? fmtSize(job.done) + ' / ' + fmtSize(job.size)
+      : t('files.transfer.bytes', { done: numberText(job.done), total: numberText(job.size) });
     if (!job.rateStart || job.done <= job.rateStart.offset) return bytes;
     const elapsed = performance.now() - job.rateStart.at;
     if (elapsed <= 0) return bytes;
@@ -140,6 +193,7 @@ export class TransferList {
 
   moved(job) {
     if (job.phase === 'interrupted') return;
+    if (this.center && job.request.direction) return this.center.moved();
     const row = this.rows.get(job);
     row?.setDetail(this.detail(job));
     row?.setPercent(percent(job.done, job.size));

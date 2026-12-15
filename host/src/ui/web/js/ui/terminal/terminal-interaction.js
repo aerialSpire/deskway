@@ -41,7 +41,9 @@ function links(term, y, activate, hoverHandlers) {
   const { text, positions } = logicalLine(term, y);
   const found = [];
   for (const match of text.matchAll(/https?:\/\/[^\s<>"'`]+/gi)) {
-    const value = match[0].replace(/[.,;!?)]*$/, '');
+    let value = match[0].replace(/[.,;!?]+$/, '');
+    let excess = value.split(')').length - value.split('(').length;
+    while (excess-- > 0 && value.endsWith(')')) value = value.slice(0, -1);
     const url = terminalUrl(value);
     if (!url) continue;
     const start = positions[match.index];

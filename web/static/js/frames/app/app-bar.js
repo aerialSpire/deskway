@@ -19,6 +19,7 @@ import { TOOLS } from '../../models/place.js';
 import { toolArtwork, toolIcon, toolName } from '../workspace/tools.js';
 import { appearanceItems, barChoice, languageItems, accountMenu } from './account-menu.js';
 import { ownComputer, ownDesktop } from './windows.js';
+import { transferCenter } from '../../ui/transfer-center.js';
 import { state } from './state.js';
 import { browserAppearance } from '../../core/appearance.js';
 import { appLayout, onLayout } from './layout.js';
@@ -64,14 +65,16 @@ export function appBar(actions) {
   const iconButton = (cls, icon, run) => h('button', { class: `btn icon compact ${cls}`, type: 'button', onclick: run },
     svg(icon));
   const settings = iconButton('app-bar-settings', ICONS.settings, () => actions.settings());
-  const account = accountMenu(actions);
+  const transfers = transferCenter();
+  const account = accountMenu({ ...actions, transfers: transfers.toggle });
   const appearance = browserAppearance();
   const language = barChoice('language', ICONS.globe, (item) => languageItems(item, actions));
   const theme = barChoice('theme', ICONS.appearance, (item) => appearanceItems(item, appearance));
+  const end = h('div', { class: 'app-bar-end' }, transfers.trigger, language.el, theme.el, settings, account.el);
   const el = h('header', { class: 'app-bar' },
     h('div', { class: 'app-bar-start' }, brand, tools, h('div', { class: 'app-bar-capsule' }, capsule.el)),
     slot, h('span', { class: 'app-bar-drag', 'aria-hidden': 'true' }),
-    h('div', { class: 'app-bar-end' }, language.el, theme.el, settings, account.el), captionLine());
+    end, captionLine());
   let pageAccount;
   let shown = { tool: null, waiting: false, signedIn: false };
 
@@ -94,11 +97,12 @@ export function appBar(actions) {
     language.refresh();
     theme.refresh();
     account.relabel();
+    transfers.relabel(state.me?.user);
   }
 
   onLayout(relabel);
   bar = {
-    el, slot,
+    el, slot, transfers,
     align(width, compact) {
       el.toggleAttribute('data-rail', compact);
       el.toggleAttribute('data-narrow', width > 0 && width < 264);
@@ -108,6 +112,7 @@ export function appBar(actions) {
     // What the bar shows: the tool in view (none on the pages outside the workspace), whether AI waits, signed in.
     update(next = {}) {
       shown = { ...shown, ...next };
+      if (!shown.tool && el.hidden) bar.hide(false);
       // The live tree owns alignment inside the workspace. Read its preference only on page entry.
       const user = shown.signedIn && !shown.tool ? state.me?.user : undefined;
       if (!shown.tool && user !== pageAccount) bar.align(user ? initialSidebarWidth(user) : 0, false);
@@ -128,7 +133,12 @@ export function appBar(actions) {
       slot.replaceChildren(...nodes);
     },
     // Hidden while a leaf takes the whole screen (a terminal or a desktop in portrait).
-    hide(hidden) { el.hidden = hidden; },
+    hide(hidden) {
+      if (el.hidden === hidden) return;
+      el.hidden = hidden;
+      if (hidden) document.body.append(transfers.trigger);
+      else end.prepend(transfers.trigger);
+    },
     relabel,
   };
   return bar;

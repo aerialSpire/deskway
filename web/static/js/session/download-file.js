@@ -5,7 +5,7 @@ export const DOWNLOAD_LIMIT = 64 * 1024 * 1024;
 
 export async function chooseDownload(name, api = globalThis, { stream = true, shareSize } = {}) {
   const nav = api.navigator;
-  if (shareSize !== undefined && shareSize <= DOWNLOAD_LIMIT
+  if (typeof api.showSaveFilePicker !== 'function' && shareSize !== undefined && shareSize <= DOWNLOAD_LIMIT
       && typeof api.File === 'function' && typeof nav?.share === 'function' && typeof nav.canShare === 'function') {
     return memoryDownload(name, (blob, save) => {
       const ext = name.split('.').at(-1).toLowerCase();
@@ -24,7 +24,10 @@ export async function chooseDownload(name, api = globalThis, { stream = true, sh
         const stream = await handle.createWritable();
         return {
           write: (bytes) => stream.write(bytes),
-          close: () => stream.close(),
+          async close() {
+            await stream.close();
+            return { localFile: () => handle.getFile() };
+          },
           abort: () => stream.abort(),
         };
       },
@@ -53,7 +56,7 @@ function memoryDownload(name, shareImage) {
           const blob = new Blob(parts, { type: 'application/octet-stream' });
           parts.length = 0;
           const download = () => save(blob, name);
-          return { save: download, photos: shareImage?.(blob, download) };
+          return { save: download, localFile: () => blob, photos: shareImage?.(blob, download) };
         },
         abort: () => { parts.length = 0; },
       };

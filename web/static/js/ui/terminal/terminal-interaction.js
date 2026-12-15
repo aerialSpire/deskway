@@ -43,7 +43,10 @@ export function logicalLine(term, y) {
 function links(term, y, { text, positions } = logicalLine(term, y)) {
   const found = [];
   for (const match of text.matchAll(/https?:\/\/[^\s<>"'`]+/gi)) {
-    const value = match[0].replace(/[.,;!?)]*$/, '');
+    let value = match[0].replace(/[.,;!?]+$/, '');
+    // Keep balanced parentheses in URLs such as Wikipedia articles.
+    let excess = value.split(')').length - value.split('(').length;
+    while (excess-- > 0 && value.endsWith(')')) value = value.slice(0, -1);
     const link = terminalUrl(value);
     if (!link) continue;
     const start = positions[match.index];
@@ -56,7 +59,7 @@ function links(term, y, { text, positions } = logicalLine(term, y)) {
 }
 
 // A held touch and a right press can both arrive without a hover.
-function terminalHit(term, x, y) {
+export function terminalCell(term, x, y) {
   const screen = term.element.querySelector('.xterm-screen')?.getBoundingClientRect();
   if (!screen?.width || !screen.height) return;
   const position = (x - screen.left) / screen.width;
@@ -64,7 +67,13 @@ function terminalHit(term, x, y) {
   if (position < 0 || position >= 1 || row < 0 || row >= term.rows) return;
   const col = 1 + Math.floor(position * term.cols);
   const line = 1 + row + term.buffer.active.viewportY;
-  const cell = line * term.cols + col;
+  return { line, cell: line * term.cols + col };
+}
+
+function terminalHit(term, x, y) {
+  const position = terminalCell(term, x, y);
+  if (!position) return;
+  const { line, cell } = position;
   const logical = logicalLine(term, line);
   const link = links(term, line, logical).find(({ range: { start, end } }) =>
     start.y * term.cols + start.x <= cell && cell <= end.y * term.cols + end.x);
@@ -311,7 +320,7 @@ export class TerminalInteraction {
       return;
     }
     const choices = this.linkChoices?.(link) ?? [];
-    if (event.type !== 'pointerdown' && choices.length) {
+    if (event.type !== 'pointerdown' && choices.length && !choices[0].ask) {
       choices[0].run();
       return;
     }

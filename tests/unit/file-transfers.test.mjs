@@ -333,7 +333,7 @@ test('the browser selects a streamed writer or a 64 MiB Blob fallback', async ()
   const stream = await chooseDownload('log.txt', {
     showSaveFilePicker: async (options) => {
       calls.push(options);
-      return { createWritable: async () => ({
+      return { getFile: async () => new Blob(['saved']), createWritable: async () => ({
         write: (bytes) => calls.push(bytes), close: () => calls.push('close'), abort: () => calls.push('abort'),
       }) };
     },
@@ -344,6 +344,9 @@ test('the browser selects a streamed writer or a 64 MiB Blob fallback', async ()
   writer.write(new Uint8Array([97]));
   writer.abort();
   assert.deepEqual(calls, [{ suggestedName: 'log.txt' }, new Uint8Array([97]), 'abort']);
+  const result = await (await stream.open(5)).close();
+  assert.equal(calls.at(-1), 'close');
+  assert.equal(await (await result.localFile()).text(), 'saved');
 
   const fallback = await chooseDownload('log.txt', {});
   assert.equal(fallback.limit, DOWNLOAD_LIMIT);

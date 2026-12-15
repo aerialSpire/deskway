@@ -28,6 +28,7 @@ export function accountMenu(actions) {
       me && item(t('account.title'), () => navigate('account'), { leading: svg(ICONS.person) }),
       me && item(t('devices.title'), () => navigate('devices'), { leading: svg(ICONS.laptop) }),
       me && menuSeparator(),
+      me && item(t('files.transfer.title'), actions.transfers, { leading: svg(ICONS.transfers) }),
       me && item(t('scanOpen.title'), () => actions.scan(), { leading: svg(ICONS.qr) }),
       me && item(face.label, () => actions.layout.flip(), { leading: svg(face.icon) }),
       me && item(t('terminal.settings'), () => actions.settings(), { leading: svg(ICONS.settings) }),

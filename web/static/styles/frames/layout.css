@@ -27,7 +27,7 @@
   top: auto; bottom: calc(var(--tool-keyboard-room, 0px) + var(--s2));
 }
 .terminal-tool[data-card-window] #group-sidebar,
-body:has(.terminal-tool[data-card-window]) .app-bar :is(.app-bar-start, .app-bar-end, #add) { display: none; }
+body:has(.terminal-tool[data-card-window]) .app-bar :is(.app-bar-start, .app-bar-end > :not(.transfer-trigger), #add) { display: none; }
 /* The same panes and attachments serve both layouts. */
 .terminal-tool[data-layout="portrait"] {
   position: fixed; inset: var(--tool-visible-top, 0) 0 auto; height: var(--tool-visible-height, 100dvh);

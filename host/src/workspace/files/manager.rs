@@ -1073,7 +1073,7 @@ fn format(name: &OsStr) -> Option<(Preview, &'static str)> {
         "avif" => (Preview::Image, "image/avif"),
         "heic" => (Preview::Image, "image/heic"),
         "txt" | "md" | "json" | "yaml" | "yml" | "toml" | "ini" | "csv" | "log" | "xml"
-        | "html" | "css" | "js" | "ts" | "rs" | "go" | "py" | "sh" | "ps1" | "c" | "cpp" | "h"
+        | "html" | "htm" | "css" | "js" | "ts" | "rs" | "go" | "py" | "sh" | "ps1" | "c" | "cpp" | "h"
         | "java" | "sql" => (Preview::Text, "text/plain"),
         "pdf" => (Preview::Pdf, "application/pdf"),
         "mp4" | "m4v" => (Preview::Video, "video/mp4"),
@@ -1099,7 +1099,7 @@ fn can_open(name: &OsStr, file: &File) -> io::Result<bool> {
         .to_ascii_lowercase();
     let supported = matches!(
         ext.as_str(),
-        "txt" | "md" | "csv" | "docx" | "xlsx" | "pptx" | "odt" | "ods" | "odp" | "rtf" | "zip"
+        "html" | "htm" | "txt" | "md" | "csv" | "docx" | "xlsx" | "pptx" | "odt" | "ods" | "odp" | "rtf" | "zip"
     ) || format(name).is_some_and(|(kind, _)| kind != Preview::Text);
     Ok(supported && native::is_regular(&file.metadata()?))
 }
@@ -1319,6 +1319,19 @@ mod tests {
         let entry = describe(&fixture.path, OsStr::new("made.txt"), &mut native::Owners::default()).unwrap();
         // Linux keeps a birth time only where the file system and kernel give one through statx.
         if cfg!(any(windows, target_os = "macos")) { assert!(entry.created.is_some_and(|created| created > 0)); }
+    }
+
+    #[test]
+    fn html_opens_as_a_document_but_previews_only_as_source() {
+        let fixture = Fixture::new();
+        let file = File::create(fixture.path.join("page.html")).unwrap();
+        for name in ["page.html", "PAGE.HTM"].map(OsStr::new) {
+            assert_eq!(can_open(name, &file).unwrap(), cfg!(desktop_host));
+            assert!(matches!(format(name), Some((Preview::Text, "text/plain"))));
+        }
+        for name in ["script.js", "script.ps1", "page.html.exe"].map(OsStr::new) {
+            assert!(!can_open(name, &file).unwrap());
+        }
     }
 
     #[test]

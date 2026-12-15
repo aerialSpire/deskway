@@ -36,16 +36,23 @@ export function terminalLinks({ root, source, files, showDesktop, note }) {
 
   // Where it can open, the usual place first.
   function choices({ url, text, path, resolved }, row) {
+    const link = row && source.link(row.computer);
     if (path) return [
       ...terminalPathActions.filter(([action]) => !resolved || action === 'open' ||
         (resolved.row && (action !== 'preview' || resolved.row.preview)))
         .map(([action, label]) => ({ label: t(label), run: () => files.usePath(row, action, path, resolved) })),
+      ...(resolved?.row?.open_default && link && !link.device.here
+        ? [{ label: t('files.openOn', { name: link.device.name }),
+          run: () => files.usePath(row, 'native', path, resolved) }] : []),
       { label: t('files.copyPath'), run: () => copyToClipboard(path) },
     ];
     const copy = { label: t('terminal.copyLink'), run: () => copyToClipboard(text) };
     const here = { label: t('terminal.openHere'), run: () => window.open(url.href, '_blank', 'noopener,noreferrer') };
-    const link = row && source.link(row.computer);
-    if (link?.device.here || !link?.channel?.caps?.has(CAPS.DESK) || row.wire === undefined) return [here, copy];
+    if (link?.device.here) return [here, copy];
+    if (!link?.channel?.caps?.has(CAPS.DESK) || !link.channel.caps.has(CAPS.INPUT) || row.wire === undefined) {
+      if (link && linkPlace(url) === 'computer') return [{ ...here, ask: true }, copy];
+      return [here, copy];
+    }
     // The host can identify this page while the menu is open or a reply is in flight.
     const there = { label: t('terminal.openOnComputer', { name: link.device.name }),
       run: () => link.device.here ? here.run() : openThere(link, row.wire, url) };
@@ -56,7 +63,7 @@ export function terminalLinks({ root, source, files, showDesktop, note }) {
     choices,
     open(link, { row, ask = false, at } = {}) {
       const list = choices(link, row);
-      if (!ask || !at) {
+      if ((!ask && !list[0].ask) || !at) {
         list[0].run();
         return;
       }

@@ -82,6 +82,15 @@ function localTerminalLinks(screen, term, env) {
   screen.addEventListener('mouseup', (event) => {
     if (event.button === 0 && press?.down) forwardPress();
   }, bubble);
+  // A click can beat xterm's asynchronous hover lookup. xterm clears press when
+  // it already handled mouseup. Never take a drag or a program's mouse report.
+  grid.addEventListener('click', event => {
+    if (!press || event.button !== 0 || event.detail !== 1 || term.hasSelection()
+        || term.modes.mouseTrackingMode !== 'none') return;
+    press = null;
+    const link = provider.linkAt(event);
+    if (link) env.openLink(link, event);
+  }, bubble);
   const moved = (event) => {
     if (press?.id === event.pointerId && (event.clientX !== press.x || event.clientY !== press.y)) forwardPress();
   };

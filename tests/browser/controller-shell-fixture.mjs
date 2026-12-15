@@ -266,7 +266,7 @@ const deps = {
           return;
         }
         control.open();
-        control.message({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: [...host.device.caps, CAPS.SHELLS] });
+        control.message({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: [...host.device.caps, CAPS.SHELLS, CAPS.INPUT] });
         control.message({ t: Control.WORKSPACE_ACCESS });
         publish(host);
       });
