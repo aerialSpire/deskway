@@ -151,6 +151,7 @@ fn run_host(
     let (control_tx, control_rx) = signal::control_channel();
     let panels = PANELS.start_host(control_tx.clone(), dev);
 
+    let local_terminals = LocalSlot::default();
     let (settings, awake) = Settings::start(dir.to_path_buf(), &cfg, Some(platform.clone()), control_tx.clone());
     if let Err(e) = awake {
         eprintln!("{e:#}");
@@ -184,7 +185,9 @@ fn run_host(
         let admin = Arc::new(Remote::new(true));
         serve_worker(user.clone(), Kind::User)?;
         serve_worker(admin.clone(), Kind::Admin)?;
-        let browser = user.browser();
+        let runtime = Arc::new(Remote::terminals(local_terminals.clone()));
+        serve_worker(runtime.clone(), Kind::Terminal)?;
+        let browser = user.browser_with_terminals(runtime);
         let terminals = user.clone();
         let worker = user.clone();
         let verifier = ConsoleVerifier::new(move || worker.snapshot());
@@ -205,7 +208,6 @@ fn run_host(
     };
     let workspace = Some(workspace);
     let desktop = Some(signal::DesktopParams { features: crate::platform::DESKTOP, platform, events: platform_events, can_host: Box::new(|| true) });
-    let local_terminals = LocalSlot::default();
     *PANELS.terminals.lock().unwrap() = Some(PanelTerminals { local: local_terminals.clone(), user: terminal_user });
     let params = signal::Params { cfg, view_only, desktop, browser: Some(browser), notify: Box::new(|st| PANELS.status(st)), local_terminals, settings, workspace, admin, panel_presence, workspace_verifier };
     if !STOPPING.load(Ordering::Acquire) {

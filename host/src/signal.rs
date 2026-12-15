@@ -1874,7 +1874,7 @@ impl Host {
         #[cfg(target_os = "macos")]
         let workspace_verifier = crate::platform::ConsoleVerifier;
         let terminal = browser.as_ref().map(|b| {
-            let registry = Terminals::guarded(b.ptys.clone(), Some(settings.clone()), b.state.clone(), workspace_state, view_only, updates_tx.clone());
+            let registry = Terminals::guarded(b.ptys.clone(), #[cfg(windows)] b.recover.clone(), Some(settings.clone()), b.state.clone(), workspace_state, view_only, updates_tx.clone());
             if cfg.locked_access { registry.workspace_changed(workspace_state, true); }
             registry
         });
@@ -2312,6 +2312,8 @@ mod tests {
             let desktop = features.desktop.map(|features| DesktopParams { features, platform, events, can_host: Box::new(move || can_host) });
             let workspace = features.work.then(|| Arc::new(crate::workspace::Local::default()) as Arc<dyn crate::workspace::Workspace>);
             let mut p = Params { cfg, view_only: features.view_only, desktop, browser: features.browser.then(|| crate::workspace::Browser {
+                #[cfg(windows)]
+                recover: None,
                 state: Arc::new(|| WorkspaceState::READY),
                 ptys: Arc::new(|_, _| Some(crate::platform::shells::BrowserPtys::testing(|_, _| panic!("admission alone must not start a shell")))),
                 bind: Arc::new(|_, _| Some(crate::workspace::BrowserUser {

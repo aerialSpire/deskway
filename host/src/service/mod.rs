@@ -48,8 +48,70 @@ pub fn machine_dir() -> PathBuf {
     crate::platform::known_folder(crate::platform::KnownFolder::ProgramData).join("Deskway")
 }
 
+pub(super) const RUNTIME_SERVICE: &str = "DeskwayTerminals";
+define_windows_service!(ffi_runtime_main, runtime_main);
 define_windows_service!(ffi_agent_main, agent_main);
 define_windows_service!(ffi_net_main, net_main);
+
+pub fn run_runtime_service() -> Result<()> {
+    service_dispatcher::start(RUNTIME_SERVICE, ffi_runtime_main).context("not started by the service manager")
+}
+
+// Independent SCM lifetime. No desktop or network access. The only user
+// process in this job is the terminal worker, never the file or admin worker.
+fn runtime_main(_args: Vec<OsString>) {
+    harden::privileged();
+    let _log = log_to(&machine_dir().join("terminal-service.log"));
+    let (tx, rx) = channel();
+    let Ok(h) = service_control_handler::register(RUNTIME_SERVICE, move |control| match control {
+        ServiceControl::Stop | ServiceControl::Shutdown => {
+            let _ = tx.send(());
+            ServiceControlHandlerResult::NoError
+        }
+        ServiceControl::Interrogate => ServiceControlHandlerResult::NoError,
+        _ => ServiceControlHandlerResult::NotImplemented,
+    }) else { return };
+    let _ = h.set_service_status(status(ServiceState::Running, ServiceControlAccept::STOP | ServiceControlAccept::SHUTDOWN));
+    if let Err(error) = supervise_terminals(rx) {
+        eprintln!("terminal service: {error:#}");
+    }
+    let _ = h.set_service_status(status(ServiceState::Stopped, ServiceControlAccept::empty()));
+}
+
+fn supervise_terminals(rx: std::sync::mpsc::Receiver<()>) -> Result<()> {
+    let exe = std::env::current_exe()?;
+    if exe.parent() != Some(install::program_dir().as_path()) { bail!("invalid terminal service path"); }
+    install::secure_service_dir()?;
+    let job = KillJob::new(false)?;
+    let mut runtime = Kept::new("terminal runtime");
+    let machine = machine_dir();
+    let mut owner: Option<crate::config::Config> = None;
+    loop {
+        if let Ok(current) = crate::config::Config::load_from(&machine) {
+            if owner.as_ref().is_some_and(|old| !old.same_account(&current)
+                && (old.enrollment.is_some() || current.enrollment.is_some() || old.id != current.id || old.server != current.server)) {
+                runtime.stop();
+            }
+            owner = Some(current);
+        }
+        let session = unsafe { WTSGetActiveConsoleSessionId() };
+        if session != u32::MAX && owner.is_some() && !machine.join(install::ENROLLMENT_HANDOFF).exists() {
+            match console_token(session) {
+                Ok(Some((token, logon))) => {
+                    runtime.keep((session, logon), || {
+                        let image = install::runtime_image(&install::program_dir())?;
+                        launch_worker(&image, &token, &job, worker::Kind::Terminal)
+                    });
+                }
+                Ok(None) => runtime.stop(),
+                Err(e) => eprintln!("terminal user: {e:#}"),
+            }
+        }
+        if !matches!(rx.recv_timeout(Duration::from_secs(2)), Err(RecvTimeoutError::Timeout)) { break; }
+    }
+    runtime.stop();
+    job.terminate_and_wait()
+}
 
 pub fn run_agent_service() -> Result<()> {
     service_dispatcher::start(AGENT_SERVICE, ffi_agent_main).context("not started by the service manager")

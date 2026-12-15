@@ -19,6 +19,7 @@ use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
 
 use crate::i18n::t;
 use super::net::{AGENT_SERVICE, NET_SERVICE};
+use super::RUNTIME_SERVICE;
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 pub const TRUST_DIR: &str = "server-trust";
@@ -643,7 +644,7 @@ pub fn set_autostart(on: bool) -> Result<()> {
     unsafe {
         let scm = OpenSCManagerW(PCWSTR::null(), PCWSTR::null(), SC_MANAGER_CONNECT)?;
         let r = (|| -> Result<()> {
-            for name in [NET_SERVICE, AGENT_SERVICE] {
+            for name in [NET_SERVICE, RUNTIME_SERVICE, AGENT_SERVICE] {
                 let s = OpenServiceW(scm, &HSTRING::from(name), SERVICE_CHANGE_CONFIG)?;
                 let start = if on { SERVICE_AUTO_START } else { SERVICE_DEMAND_START };
                 let r = ChangeServiceConfigW(s, ENUM_SERVICE_TYPE(SERVICE_NO_CHANGE), start, SERVICE_ERROR(SERVICE_NO_CHANGE), PCWSTR::null(), PCWSTR::null(), None, PCWSTR::null(), PCWSTR::null(), PCWSTR::null(), PCWSTR::null());
@@ -709,7 +710,7 @@ pub fn start_services() -> Result<()> {
     run_services(&ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)?)
 }
 
-/// Quit from the tray: both services stop now, and start with Windows again as before. Their
+/// Quit from the tray: all services stop now, and start with Windows again as before. Their
 /// recovery actions are cleared while they stop, so the stop does not restart them, and put
 /// back afterwards in any case. Administrator.
 pub fn stop_services_now() -> Result<()> {
@@ -717,6 +718,7 @@ pub fn stop_services_now() -> Result<()> {
     let services = [
         (AGENT_SERVICE, open_for_stop(&m, AGENT_SERVICE)?),
         (NET_SERVICE, open_for_stop(&m, NET_SERVICE)?),
+        (RUNTIME_SERVICE, open_for_stop(&m, RUNTIME_SERVICE)?),
     ];
     let mut stops = Vec::new();
     let mut errors = Vec::new();
@@ -853,10 +855,10 @@ fn start_if_stopped(service: &windows_service::service::Service, name: &str) -> 
     }
 }
 
-/// Starts both services, the network one first, unless one already runs.
+/// Starts missing services, the network one first.
 fn run_services(m: &ServiceManager) -> Result<()> {
     let mut errors = Vec::new();
-    for name in [NET_SERVICE, AGENT_SERVICE] {
+    for name in [NET_SERVICE, RUNTIME_SERVICE, AGENT_SERVICE] {
         let start = || -> Result<()> {
             let s = m.open_service(name, ServiceAccess::QUERY_STATUS | ServiceAccess::START | ServiceAccess::CHANGE_CONFIG)?;
             restart_with_recovery(
@@ -898,16 +900,20 @@ fn release(files: &[PathBuf], keep: Option<u32>) {
     }
 }
 
+fn program_file_busy(error: &anyhow::Error) -> bool {
+    let code = error.downcast_ref::<std::io::Error>().and_then(std::io::Error::raw_os_error)
+        .map(|code| WIN32_ERROR(code as u32).to_hresult())
+        .or_else(|| error.downcast_ref::<windows::core::Error>().map(windows::core::Error::code));
+    [ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION]
+        .iter().any(|busy| code == Some(busy.to_hresult()))
+}
+
 fn retry_program_file(mut operation: impl FnMut() -> Result<()>, mut wait: impl FnMut(Duration)) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         let Err(error) = operation() else { return Ok(()); };
-        let code = error.downcast_ref::<std::io::Error>().and_then(std::io::Error::raw_os_error)
-            .map(|code| WIN32_ERROR(code as u32).to_hresult())
-            .or_else(|| error.downcast_ref::<windows::core::Error>().map(windows::core::Error::code));
         let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() || ![ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION]
-            .iter().any(|busy| code == Some(busy.to_hresult())) {
+        if remaining.is_zero() || !program_file_busy(&error) {
             return Err(error);
         }
         wait(remaining.min(Duration::from_millis(250)));
@@ -935,18 +941,149 @@ fn program_file_retry_handles_busy_windows_errors() {
     assert_eq!(missing.downcast_ref::<std::io::Error>().unwrap().kind(), std::io::ErrorKind::NotFound);
 }
 
+// The supervisor, current worker and previously staged update can all be
+// different versions. Leave one slot for the next update. The marker selects only fixed names under Program Files.
+const IMAGES: [&str; 4] = ["terminal-0.exe", "terminal-1.exe", "terminal-2.exe", "terminal-3.exe"];
+
+pub(super) fn runtime_image(dir: &Path) -> Result<PathBuf> {
+    let slot = std::fs::read(dir.join("terminal.slot"))?;
+    let [index] = slot.as_slice() else { bail!("invalid terminal slot"); };
+    Ok(dir.join(IMAGES.get(*index as usize).context("unknown terminal slot")?))
+}
+
+fn stage_runtime(dir: &Path, exe: &Path) -> Result<PathBuf> {
+    let current = runtime_image(dir).ok();
+    let bytes = std::fs::read(exe)?;
+    for (index, name) in IMAGES.iter().enumerate() {
+        let path = dir.join(name);
+        if Some(&path) == current.as_ref() { continue; }
+        if let Err(error) = crate::config::write_private(&path, &bytes) {
+            if program_file_busy(&error) { continue; }
+            return Err(error);
+        }
+        protect(&path, PROGRAM_FILE_SDDL)?;
+        let slot = dir.join("terminal.slot");
+        crate::config::write_private(&slot, &[index as u8])?;
+        protect(&slot, PROGRAM_FILE_SDDL)?;
+        return Ok(path);
+    }
+    bail!("no free terminal runtime slot")
+}
+
+// Legacy workers cannot transfer ownership of an existing console. Check the
+// actual registry (including idle shells), never infer safety from AI status.
+pub fn wait_for_terminals(waiting: impl FnOnce() -> bool) -> Result<()> {
+    use super::net::UiClient;
+    let m = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)?;
+    let running = |name: &str| -> Result<bool> {
+        match m.open_service(name, ServiceAccess::QUERY_STATUS) {
+            Ok(service) => match service.query_status()?.current_state {
+                ServiceState::Running => Ok(true),
+                ServiceState::Stopped => Ok(false),
+                _ => bail!(t("setup.check_terminals")),
+            },
+            Err(windows_service::Error::Winapi(e)) if e.raw_os_error() == Some(ERROR_SERVICE_DOES_NOT_EXIST.0 as i32) => Ok(false),
+            Err(e) => Err(e.into()),
+        }
+    };
+    if !running(NET_SERVICE)? || (running(RUNTIME_SERVICE)? && runtime_image(&program_dir()).is_ok()) {
+        return Ok(());
+    }
+    let (_panel, messages) = UiClient::connect(false)?;
+    wait_for_idle(waiting, |timeout| match messages.recv_timeout(timeout)? {
+        super::net::ToPanel::SignedOut(_) => Ok(Some(0)),
+        super::net::ToPanel::Status(status) => Ok(status.terminals.map(|rows| rows.len())),
+        super::net::ToPanel::Exit => Err(std::sync::mpsc::RecvTimeoutError::Disconnected),
+        _ => Ok(None),
+    })
+}
+
+fn wait_for_idle(
+    waiting: impl FnOnce() -> bool,
+    mut receive: impl FnMut(Duration) -> Result<Option<usize>, std::sync::mpsc::RecvTimeoutError>,
+) -> Result<()> {
+    let mut waiting = Some(waiting);
+    let deadline = Instant::now() + Duration::from_secs(8);
+    loop {
+        let timeout = if waiting.is_some() { deadline.saturating_duration_since(Instant::now()) } else { Duration::from_secs(30) };
+        if timeout.is_zero() { bail!(t("setup.check_terminals")); }
+        match receive(timeout) {
+            Ok(Some(0)) => return Ok(()),
+            Ok(Some(_)) => {
+                if waiting.take().is_some_and(|show| !show()) { bail!(t("setup.wait_terminals")); }
+            }
+            Ok(None) => {}
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) if waiting.is_none() => {
+                continue;
+            }
+            Err(_) => bail!(t("setup.check_terminals")),
+        }
+    }
+}
+
+#[test]
+fn legacy_upgrade_waits_for_all_shells_and_rejects_uncertain_state() {
+    use std::sync::mpsc::RecvTimeoutError::{Timeout, Disconnected};
+    let mut updates = [None, Some(10), Some(1), Some(0)].into_iter();
+    let mut shown = false;
+    wait_for_idle(|| { shown = true; true }, |_| Ok(updates.next().unwrap())).unwrap();
+    assert!(shown && updates.next().is_none());
+    assert!(wait_for_idle(|| false, |_| Ok(Some(1))).is_err());
+    assert!(wait_for_idle(|| panic!(), |_| Err(Timeout)).is_err());
+    let mut lost = [Ok(Some(1)), Err(Timeout), Err(Disconnected)].into_iter();
+    assert!(wait_for_idle(|| true, |_| lost.next().unwrap()).is_err());
+}
+
+// Only restore a previously installed, trusted runtime generation. A failed
+// trust check or first install must never promote unknown files to services.
+struct PreviousInstall {
+    files: Vec<(PathBuf, Vec<u8>)>,
+    image: PathBuf,
+    supervisor: Option<ServiceInfo>,
+}
+
+impl PreviousInstall {
+    fn capture(dir: &Path) -> Result<Option<Self>> {
+        let Ok(image) = runtime_image(dir) else { return Ok(None) };
+        check_program_acl(&image, false)?;
+        let mut files = Vec::new();
+        for name in ["deskway-host.exe", crate::local_server::SERVER_EXE, "THIRD-PARTY-NOTICES.txt", "terminal.slot"] {
+            let path = dir.join(name);
+            if !path.try_exists()? { continue; }
+            check_program_acl(&path, false)?;
+            files.push((path.clone(), std::fs::read(path)?));
+        }
+        Ok(Some(Self { files, image, supervisor: None }))
+    }
+
+    fn restore(self, m: &ServiceManager) -> Result<()> {
+        stop_and_wait(m, AGENT_SERVICE)?;
+        stop_and_wait(m, NET_SERVICE)?;
+        for (path, bytes) in self.files {
+            retry_program_file(|| crate::config::write_private(&path, &bytes), std::thread::sleep)?;
+            protect(&path, PROGRAM_FILE_SDDL)?;
+        }
+        if let Some(info) = self.supervisor {
+            m.open_service(RUNTIME_SERVICE, ServiceAccess::CHANGE_CONFIG)?.change_config(&info)?;
+        }
+        run_services(m)
+    }
+}
+
 /// `lang`, when given, is saved as the installed host's language (the installer's choice).
 /// `keep` is the installer window that asked: it stays open.
 pub fn install(keep: Option<u32>, lang: Option<String>) -> Result<()> {
     if !is_elevated() {
         bail!(t("err.need_admin"));
     }
+    wait_for_terminals(|| false)?;
     let src = std::env::current_exe()?;
     let dir = program_dir();
     let exe = dir.join("deskway-host.exe");
     let m = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE)?;
     let mut stops = Vec::new();
     let mut restart = true;
+    let mut previous = None;
     let cleanup = (|| {
         for name in [AGENT_SERVICE, NET_SERVICE] {
             if name == NET_SERVICE { close_panels(&m); }
@@ -963,6 +1100,9 @@ pub fn install(keep: Option<u32>, lang: Option<String>) -> Result<()> {
             restart = true;
         } else {
             fresh_dir(&dir, PROGRAM_SDDL)?;
+        }
+        if stops.len() == 2 && m.open_service(RUNTIME_SERVICE, ServiceAccess::QUERY_STATUS).is_ok() {
+            previous = PreviousInstall::capture(&dir)?;
         }
         if src != exe {
             release(&[exe.clone()], keep);
@@ -1034,8 +1174,22 @@ pub fn install(keep: Option<u32>, lang: Option<String>) -> Result<()> {
         // Secured before anything is written into them.
         fresh_dir(&data, &data_sddl()?)?;
         let service_dir = data.join("service");
-        let _ = std::fs::remove_dir_all(&service_dir);
+        // A running terminal worker must still be able to reconnect with its
+        // original key. Other workers rotate their keys at launch.
         fresh_dir(&service_dir, &service_sddl()?)?;
+        let runtime = stage_runtime(&dir, &exe)?;
+        let mut info = ServiceInfo {
+            name: RUNTIME_SERVICE.into(), display_name: "Deskway Terminals".into(),
+            executable_path: runtime, launch_arguments: vec!["terminal-service".into()],
+            ..agent_info
+        };
+        let supervisor = create_or_update(&m, &info, "Keeps the signed-in user's terminal processes running during Deskway updates.");
+        if let Some(previous) = &mut previous {
+            info.executable_path.clone_from(&previous.image);
+            previous.supervisor = Some(info);
+        }
+        let supervisor = supervisor?;
+        set_sid_and_privileges(&supervisor, false, &["SeTcbPrivilege", "SeAssignPrimaryTokenPrivilege", "SeIncreaseQuotaPrivilege", "SeChangeNotifyPrivilege"])?;
         // Signing in is the panel's (`sign_in`): installing only installs. An update keeps the
         // service's own data, which only administrators and the service can change.
         if let Some(lang) = lang.filter(|l| crate::i18n::Lang::parse(l).is_some() && crate::config::Config::load_from(&data).is_ok()) {
@@ -1049,6 +1203,14 @@ pub fn install(keep: Option<u32>, lang: Option<String>) -> Result<()> {
 
         Ok(())
     })();
+    if let Some(previous) = previous {
+        return cleanup.and_then(|()| run_services(&m)).map_err(|error| {
+            match previous.restore(&m) {
+                Ok(()) => error.context("restored previous Deskway programs"),
+                Err(rollback) => error.context(format!("restore previous Deskway programs: {rollback:#}")),
+            }
+        });
+    }
     if let Err(error) = cleanup {
         let mut errors = Vec::new();
         recover_stops(stops, restart, &mut errors, restore_recovery, start_if_stopped);
@@ -1316,7 +1478,8 @@ fn stop_services(m: &ServiceManager, replacement: bool) -> Result<()> {
     stop_and_wait(m, AGENT_SERVICE)?;
     // Ask panels to quit after stopping their supervisor and while the network service runs.
     if replacement { close_panels(m); }
-    stop_and_wait(m, NET_SERVICE)
+    stop_and_wait(m, NET_SERVICE)?;
+    stop_and_wait(m, RUNTIME_SERVICE)
 }
 
 fn stop_for_enrollment(m: &ServiceManager, clear_workspaces: bool) -> Result<()> {
@@ -1332,6 +1495,7 @@ fn stop_for_enrollment(m: &ServiceManager, clear_workspaces: bool) -> Result<()>
     }
     stop_and_wait(m, NET_SERVICE)?;
     if clear_workspaces {
+        stop_and_wait(m, RUNTIME_SERVICE)?;
         stop_and_wait(m, AGENT_SERVICE)?;
     }
     Ok(())
@@ -1396,7 +1560,7 @@ pub fn uninstall(purge: bool, purge_local: bool, keep: Option<u32>) -> Result<()
         return restart_after_cleanup(&m, Err(e));
     }
     let hub = crate::local_server::data_dir(&data);
-    for name in [AGENT_SERVICE, NET_SERVICE] {
+    for name in [AGENT_SERVICE, NET_SERVICE, RUNTIME_SERVICE] {
         if let Ok(s) = m.open_service(name, ServiceAccess::DELETE) {
             s.delete()?;
         }

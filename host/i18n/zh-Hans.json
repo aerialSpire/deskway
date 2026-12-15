@@ -227,6 +227,8 @@
   "cli.remote_access_later": "以后如需开启远程访问，请运行：deskway-host remote-access on",
   "cli.installed": "已安装。Deskway Host 现在作为系统服务运行，锁屏也能远程控制。",
   "cli.uninstalled": "已卸载 Deskway Host。登录信息保留在 C:\\ProgramData\\Deskway，重新安装时会直接用上。",
+  "setup.wait_terminals": "仍有终端在运行。保留此窗口，关闭所有终端后将继续更新。也可取消，稍后再更新。",
+  "setup.check_terminals": "无法确认终端是否已全部关闭，尚未开始更新。",
   "setup.title_install": "安装 Deskway Host",
   "setup.title_uninstall": "卸载 Deskway Host",
   "setup.declined": "已在 Windows 确认窗口中取消，未做任何更改。",

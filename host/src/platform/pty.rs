@@ -21,6 +21,8 @@ pub(crate) const OUTPUT_FRAMES: usize = OUTPUT_WINDOW / FRAME;
 #[derive(Debug)]
 pub(crate) enum PtyEvent {
     Bytes(Vec<u8>, Option<String>),
+    #[cfg(windows)]
+    History(Vec<u8>, Option<String>),
     Exit(i32),
     Error(io::Error),
 }
@@ -65,6 +67,8 @@ pub trait Pty: Write + Send {
     fn program_source(&self) -> Option<ProgramSource> { Some(ProgramSource::Empty) }
     fn listen(&mut self, events: PtyEvents) -> io::Result<()>;
     fn consumed(&mut self) {}
+    #[cfg(windows)]
+    fn remember(&mut self, _record: crate::session::terminal::runtime::Record) -> io::Result<()> { Ok(()) }
     #[cfg(desktop_host)]
     fn set_workspace_unlock(&mut self, _unlocked: bool) {}
     fn set_attached(&mut self, _attached: bool) {}

@@ -19,6 +19,7 @@ use wire::terminal::FRAME;
 use wire::types::ShellChoice;
 
 use super::{Link, Remote, Reply, RequestOp};
+use crate::session::terminal::runtime::{Record, Recovered, Runtime};
 use crate::platform::pty::{ProgramSource, PtyEvent, PtyEvents, OUTPUT_FRAMES};
 use crate::service::ipc::Pipe;
 use crate::platform::{Pty, WorkspaceState};
@@ -39,6 +40,7 @@ pub(super) enum Operation {
     ContentWork { lease: u64, request: ContentWork },
     ContentRead { lease: u64, handle: String, offset: u64, length: usize },
     OpenPty(PtyRequest),
+    Recover,
     ShellSettings { preferred: Option<String> },
     CheckShell { id: String },
     CheckTerminalDirectory { directory: Vec<u16> },
@@ -67,11 +69,21 @@ pub(super) enum Step {
     Redraw(u16, u16),
     Terminate,
     PtyProcessIds,
+    Remember(Record),
+}
+
+impl Operation {
+    pub(super) fn terminal(&self) -> bool {
+        matches!(self, Self::OpenPty(_) | Self::Recover | Self::ShellSettings { .. } | Self::CheckShell { .. }
+            | Self::CheckTerminalDirectory { .. } | Self::ListenPty { .. } | Self::PtyConsumed { .. }
+            | Self::Step { .. } | Self::Close { .. })
+    }
 }
 
 #[derive(Serialize, Deserialize)]
 pub(super) enum Notice {
     Output { bytes: String, directory: Option<String> },
+    History { bytes: String, directory: Option<String> },
     Exit(i32),
     Error(PtyError),
     Writable,
@@ -117,11 +129,38 @@ fn path(wide: &[u16]) -> PathBuf {
 }
 
 impl Remote {
+    pub fn browser_with_terminals(self: &Arc<Self>, runtime: Arc<Self>) -> Browser {
+        let mut browser = self.browser();
+        let workspace = self.clone();
+        let bind = Arc::new(move |user, unlocked| {
+            let (owner, access) = workspace.checked_browser_link(user, unlocked)?;
+            let (state, identity) = runtime.snapshot();
+            if !owner.identity.matches(&identity?) { return None; }
+            let (link, allowed) = runtime.checked_browser_link(state.user?, unlocked)?;
+            let logon = link.state.lock().unwrap().sign_in?;
+            if owner.state.lock().unwrap().sign_in != Some(logon) { return None; }
+            let guard: peer::net::SendGuard = Arc::new(move || access() && allowed());
+            Some((link, logon, guard))
+        });
+        let restore = bind.clone();
+        browser.recover = Some(Arc::new(move |user, unlocked| {
+            let (link, logon, guard) = restore(user, unlocked).ok_or(io::ErrorKind::NotConnected)?;
+            if !guard() { return Err(io::ErrorKind::PermissionDenied.into()); }
+            link.recover(logon, unlocked)
+        }));
+        browser.ptys = Arc::new(move |user, unlocked| {
+            let (link, logon, guard) = bind(user, unlocked)?;
+            Some(link.browser_ptys(logon, unlocked, guard))
+        });
+        browser
+    }
+
     pub fn browser(self: &Arc<Self>) -> Browser {
         let state = self.clone();
         let bound = self.clone();
         let terminals = self.clone();
         Browser {
+            recover: None,
             state: Arc::new(move || state.worker.lock().unwrap().as_ref()
                 .map_or(WorkspaceState::NO_USER, |link| link.state.lock().unwrap().current)),
             ptys: Arc::new(move |user, unlocked| {
@@ -155,12 +194,26 @@ impl Link {
                 Ok(bytes) if !bytes.is_empty() && bytes.len() <= FRAME => PtyEvent::Bytes(bytes, directory),
                 _ => PtyEvent::Error(io::ErrorKind::InvalidData.into()),
             },
+            Notice::History { bytes, directory } => match STANDARD.decode(bytes) {
+                Ok(bytes) if !bytes.is_empty() && bytes.len() <= FRAME => PtyEvent::History(bytes, directory),
+                _ => PtyEvent::Error(io::ErrorKind::InvalidData.into()),
+            },
             Notice::Exit(code) => PtyEvent::Exit(code),
             Notice::Error(error) => PtyEvent::Error(error.into()),
             Notice::Writable => { (listener.writable)(); return; }
         };
         // The worker cannot send more than the listener's bounded window without credit.
         if !(listener.output)(event) { terminals.remove(&resource); }
+    }
+
+    fn recover(self: &Arc<Self>, user: u64, unlocked: bool) -> io::Result<Recovered> {
+        let snapshot: Snapshot = self.browser_request_as(Operation::Recover, Some(PUBLISH_REPLY_TIMEOUT), unlocked.then_some(user))
+            .map_err(|_| io::ErrorKind::BrokenPipe)?;
+        let shells = snapshot.shells.into_iter().map(|(record, token, opened)| {
+            let pty = ResourceLink { link: self.clone(), id: opened.id, shell: opened.shell, user, unlocked };
+            (record, token, OpenedPty { pty: Box::new(pty), directory: path(&opened.launch_directory) })
+        }).collect();
+        Ok(Recovered { epoch: snapshot.epoch, last_id: snapshot.last_id, shells })
     }
 
     fn browser_ptys(self: Arc<Self>, user: u64, unlocked: bool, allowed: peer::net::SendGuard) -> BrowserPtys {
@@ -306,6 +359,13 @@ struct PtyOpened {
     shell: Option<ShellChoice>,
 }
 
+#[derive(Serialize, Deserialize)]
+struct Snapshot {
+    epoch: String,
+    last_id: u64,
+    shells: Vec<(Record, crate::terminal_send::Token, PtyOpened)>,
+}
+
 struct ResourceLink {
     link: Arc<Link>,
     id: u64,
@@ -426,6 +486,7 @@ impl Pty for ResourceLink {
     fn resize(&mut self, rows: u16, cols: u16) -> io::Result<()> { self.pty(Step::Resize(rows, cols)) }
     fn redraw(&mut self, rows: u16, cols: u16) -> io::Result<()> { self.pty(Step::Redraw(rows, cols)) }
     fn terminate(&mut self) -> io::Result<bool> { self.pty(Step::Terminate) }
+    fn remember(&mut self, record: Record) -> io::Result<()> { self.pty(Step::Remember(record)) }
 }
 
 enum Resource {
@@ -474,6 +535,7 @@ impl OutputCredit {
 }
 
 pub(super) struct Worker {
+    pub(super) runtime: Option<Arc<Runtime>>,
     browser: Browser,
     next: AtomicU64,
     alive: AtomicBool,
@@ -486,7 +548,7 @@ pub(super) struct Worker {
 impl Worker {
     pub fn new(browser: Browser, activity: Arc<WorkspaceActivity>, announce: Arc<dyn Fn(WorkspaceState) + Send + Sync>) -> Self {
         Self {
-            browser, next: AtomicU64::new(0),
+            browser, runtime: None, next: AtomicU64::new(0),
             alive: AtomicBool::new(true), resources: Mutex::default(), manager_checks: Mutex::default(), activity, announce,
         }
     }
@@ -564,6 +626,7 @@ impl Worker {
                         if current.refusal(false).is_some() { announce(current); }
                         Notice::Output { bytes: STANDARD.encode(bytes), directory }
                     }
+                    PtyEvent::History(bytes, directory) => Notice::History { bytes: STANDARD.encode(bytes), directory },
                     PtyEvent::Exit(code) => Notice::Exit(code),
                     PtyEvent::Error(error) => Notice::Error(error.into()),
                 };
@@ -648,10 +711,25 @@ impl Worker {
                 user.and_then(|user| (self.browser.bind)(user, unlocked)).ok_or_else(invalid)?;
                 value(if allowed() { self.insert(Resource::Lease(crate::workspace::FileManager::default())) } else { Err(Error::Cancelled) })
             }
+            Operation::Recover => {
+                let runtime = self.runtime.as_ref().filter(|_| allowed() && user.is_some()).ok_or_else(invalid)?;
+                let recovered = runtime.recover();
+                let shells = recovered.shells.into_iter().map(|(record, token, opened)| {
+                    let shell = opened.pty.shell_choice().cloned();
+                    let id = self.insert(Resource::Pty(opened.pty)).map_err(|_| invalid())?;
+                    Ok((record, token, PtyOpened { id, shell, launch_directory: wide(&opened.directory) }))
+                }).collect::<Result<_, WorkError>>()?;
+                value(Snapshot { epoch: recovered.epoch, last_id: recovered.last_id, shells })
+            }
             Operation::OpenPty(mut request) => value((|| {
                 let ptys = user.filter(|_| allowed()).and_then(|user| (self.browser.ptys)(user, unlocked)).ok_or(PtyError::Denied)?;
                 request.unlocked = unlocked;
-                let OpenedPty { pty, directory } = (ptys.open)(request).map_err(PtyError::from)?;
+                let token = request.token;
+                let open = || (ptys.open)(request);
+                let OpenedPty { pty, directory } = match &self.runtime {
+                    Some(runtime) => runtime.open(token, open),
+                    None => open(),
+                }.map_err(PtyError::from)?;
                 if !allowed() { return Err(PtyError::Denied); }
                 let launch_directory = wide(&directory);
                 let shell = pty.shell_choice().cloned();
@@ -703,6 +781,7 @@ impl Resource {
                 match step {
                     Step::Resize(rows, cols) => value(pty.resize(rows, cols).map_err(PtyError::from)),
                     Step::Redraw(rows, cols) => value(pty.redraw(rows, cols).map_err(PtyError::from)),
+                    Step::Remember(record) => value(pty.remember(record).map_err(PtyError::from)),
                     Step::Terminate => value(pty.terminate().map_err(PtyError::from)),
                     Step::PtyProcessIds => {
                         let result = pty.program_source().unwrap_or(ProgramSource::Empty).process_ids();
@@ -744,6 +823,74 @@ mod tests {
     use crate::service::ipc;
     use crate::wake::Waker;
     use std::fs;
+
+    #[test]
+    fn ten_terminals_survive_three_network_replacements() {
+        use crate::platform::pty::test_events;
+        use crate::session::terminal::groups::Assignment;
+
+        let runtime = Arc::new(Runtime::new());
+        for round in 0..=3 {
+            let name = format!(r"\\.\pipe\deskway-test-runtime-{}-{round}", std::process::id());
+            let server = Arc::new(Pipe::create(&name, &format!("D:P(A;;GA;;;{})", ipc::own_sid().unwrap())).unwrap());
+            let opened = std::thread::spawn(move || Pipe::connect(&name).unwrap());
+            server.accept().unwrap();
+            let client = Arc::new(opened.join().unwrap());
+            let browser = crate::workspace::local_browser(
+                BrowserPtys::testing(|_, _| Ok(Box::new(EchoPty(Arc::default())))),
+                Arc::new(|| WorkspaceState::READY),
+            );
+            let mut worker = Worker::new(browser, Arc::default(), Arc::new(|_| {}));
+            worker.runtime = Some(runtime.clone());
+            client.send_json(&Reply::Workspace(WorkspaceState::READY)).unwrap();
+            let served = std::thread::spawn(move || super::super::serve_requests(
+                client, Arc::new(crate::workspace::Local::default()), Some(Arc::new(worker)), None,
+            ));
+            let (updates, notices) = Waker::default().channel();
+            let remote = Arc::new(Remote::user(updates));
+            let browser = remote.browser_with_terminals(remote.clone());
+            let pipe = server.clone();
+            let attached = std::thread::spawn(move || remote.attach(pipe));
+            let wait = Duration::from_secs(5);
+            notices.recv_timeout(wait).unwrap();
+            assert!((browser.ptys)(1, false).is_none());
+            let ptys = (browser.ptys)(0, false).unwrap();
+            let snapshot = (browser.recover.unwrap())(0, false).unwrap();
+            assert_eq!(snapshot.epoch, runtime.epoch);
+            assert_eq!(snapshot.shells.len(), if round == 0 { 0 } else { 10 });
+            let mut recovered = snapshot.shells.into_iter();
+            let mut active = Vec::new();
+            for id in 1..=10 {
+                let token = [id as u8; 16];
+                let name = Some(format!("shell-{id}"));
+                let mut pty = if round == 0 {
+                    let mut pty = (ptys.open)(PtyRequest { preferred: None, start: None, rows: 24, cols: 80, unlocked: false, token }).unwrap().pty;
+                    pty.remember(Record { id, number: id, name, device: None, since: 10, joined: id, assignment: Assignment::Inherit, holder_rev: 1 }).unwrap();
+                    pty
+                } else {
+                    let (record, saved, opened) = recovered.next().unwrap();
+                    assert_eq!((record.id, record.name, saved), (id, name, token));
+                    opened.pty
+                };
+                let (events, rx) = test_events();
+                pty.listen(events).unwrap();
+                if round > 0 {
+                    let PtyEvent::History(bytes, _) = rx.recv_timeout(wait).unwrap() else { panic!("missing replay") };
+                    assert_eq!(bytes, vec![b'0' + id as u8; round]);
+                    pty.consumed();
+                }
+                let input = [b'0' + id as u8];
+                pty.write_all(&input).unwrap();
+                let PtyEvent::Bytes(bytes, _) = rx.recv_timeout(wait).unwrap() else { panic!("missing live output") };
+                assert_eq!(bytes, input);
+                pty.consumed();
+                active.push((pty, rx));
+            }
+            server.disconnect();
+            assert!(attached.join().unwrap().is_err());
+            assert!(served.join().unwrap().is_err());
+        }
+    }
 
     #[test]
     fn browser_requests_keep_resources_on_the_worker_and_enforce_its_lock() {

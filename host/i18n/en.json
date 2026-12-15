@@ -227,6 +227,8 @@
   "cli.remote_access_later": "To turn on remote access later, run: deskway-host remote-access on",
   "cli.installed": "Installed. Deskway Host now runs as a system service and can also be controlled at the lock screen.",
   "cli.uninstalled": "Deskway Host is uninstalled. Sign-in details stay in C:\\ProgramData\\Deskway and are used again if you reinstall.",
+  "setup.wait_terminals": "Terminals are still open. Keep this window open to continue the update after you close all terminals. Cancel to update later.",
+  "setup.check_terminals": "Unable to verify whether terminals are open. The update has not started.",
   "setup.title_install": "Install Deskway Host",
   "setup.title_uninstall": "Uninstall Deskway Host",
   "setup.declined": "Cancelled in the Windows prompt. Nothing was changed.",

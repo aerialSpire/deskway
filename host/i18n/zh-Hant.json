@@ -227,6 +227,8 @@
   "cli.remote_access_later": "日後如需開啟遠端存取，請執行：deskway-host remote-access on",
   "cli.installed": "已安裝。Deskway Host 現在以系統服務執行，鎖定畫面也能遠端控制。",
   "cli.uninstalled": "已解除安裝 Deskway Host。登入資訊保留在 C:\\ProgramData\\Deskway，重新安裝時會直接使用。",
+  "setup.wait_terminals": "仍有終端機在執行。保留此視窗，關閉所有終端機後將繼續更新。也可取消，稍後再更新。",
+  "setup.check_terminals": "無法確認終端機是否已全部關閉，尚未開始更新。",
   "setup.title_install": "安裝 Deskway Host",
   "setup.title_uninstall": "解除安裝 Deskway Host",
   "setup.declined": "已在 Windows 確認視窗中取消，未做任何變更。",

@@ -22,6 +22,8 @@ pub(crate) mod local;
 pub(crate) mod osc;
 mod program_status;
 mod replay;
+#[cfg(windows)]
+pub(crate) mod runtime;
 mod status_loader;
 mod status_rules;
 use super::credit::Credit;
