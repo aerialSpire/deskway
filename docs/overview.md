@@ -77,9 +77,9 @@ icons with the button at its foot; the three tools share its width and folded st
 - **Desktop** shows the screens of all computers, or one computer's picture with its displays as tabs.
   The toolbar scrolls sideways. Press the signal beside picture quality for live connection details. Open **Mouse**
   to lock the pointer. In full screen, use the tab at the top to bring the toolbar back. Deskway asks before
-  showing the computer you're using. In landscape you can open each desktop in its own window. The workspace
-  offers **Move it back** and, when it can focus the window, **Go to it**. If the browser blocks the window,
-  the desktop stays in the workspace.
+  showing the computer you're using. In landscape, use **Open in a separate window** on a pane to move it out of the layout.
+  You can also set desktops to open directly in separate windows. Selecting a computer then leaves the workspace
+  unchanged. If the browser blocks the new window, the desktop opens in the workspace.
 - **Files** lists the drives of all computers with their kind, file system and free space, or one computer's
   folders. A network drive that does not answer at once is left out. Inside a folder, press a column
   heading to sort, drag its edge to resize, and choose columns from ⋯. Drop files or folders on a place in the

@@ -83,6 +83,7 @@ export const ICONS = {
   sharp: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3M9.6 8a1.6 1.6 0 1 1-3.2 0 1.6 1.6 0 1 1 3.2 0"/></svg>',
   smooth: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5q3-3 6 0t6 0M2 8q3-3 6 0t6 0M2 12.5q3-3 6 0t6 0"/></svg>',
   // Open in a window of its own: a window with an arrow leaving it.
+  popout: thinIcon('<path d="M5 2H2v8h8V7M6 6l4.5-4.5M7 1.5h3.5V5"/>'),
   fullScreen: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg>',
   pointerLock: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2l5 12 1.8-5.2L14 7z"/></svg>',
   upload: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 10.500V2.800M4.800 5.800 8 2.600l3.200 3.200M2.800 10.500v2.700h10.400v-2.700"/></svg>',

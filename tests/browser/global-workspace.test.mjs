@@ -329,3 +329,76 @@ test('caption tabs and module buttons accept a pointer after focusing the termin
   await press(tool('terminal'), terminal);
   await press(tool('desktop'), wall);
 });
+
+test('popouts isolate the terminal and resource layouts from the opener', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1440, 900, false, 1);
+  await loadTerminalTool('en', { portrait: false });
+  await page.until(visible('.pane.focused .xterm'), 'terminal');
+  await page.eval(() => {
+    window.launch = window.open;
+    window.open = () => null;
+    window.originalPane = document.querySelector('.pane.focused');
+  });
+  const button = '.pane.focused button[aria-label="Open in a separate window"]';
+  const press = async selector => click(page, await centre(page, selector));
+  await press(button);
+  assert.ok(await page.eval('originalPane.isConnected'));
+  await page.eval('window.open = (...args) => window.child = launch(...args)');
+  for (const target of ['.xterm', '.drives', '.screen-wall']) {
+    const tool = target === '.drives' ? 'files' : 'desktop';
+    if (target !== '.xterm') await press('.tool-switch [data-tool=' + tool + ']');
+    await page.until(visible('.pane.focused ' + target), 'source ' + target);
+    await settle(page);
+    const id = await page.eval("document.querySelector('.pane.focused').dataset.paneId");
+    await press(button);
+    await page.until("!!child?.document.querySelector('.pane.focused " + target + "')?.offsetWidth", 'child ' + target);
+    assert.deepEqual(await page.eval("[child.document.querySelectorAll('.pane').length, child.document.querySelector('.pane').dataset.paneId, child.document.querySelector('#group-sidebar').offsetWidth]"), [1, id, 0]);
+    const saved = () => page.eval("JSON.parse(localStorage.getItem('deskway.terminals.fixture')).workspace.layout");
+    const layout = await saved();
+    assert.ok(!layout.tabs.some(tab => tab.tree === id));
+    await page.eval("child.document.querySelector('.pane-label button:last-child').click()");
+    await page.until('child.closed', 'closing last pane closes popup');
+    assert.deepEqual(await saved(), layout);
+    await page.send('Page.bringToFront');
+  }
+  assert.deepEqual(page.errors, []);
+});
+
+test('popping a folder out of a split expands the terminal and preserves the folder on reload', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1400, 840, false, 1);
+  await loadTerminalTool('en', { portrait: false });
+  await page.until(visible('.pane.focused .xterm'), 'terminal');
+  await click(page, await centre(page, '.tool-switch [data-tool=files]'));
+  await page.until(visible('.side-row[data-item] .side-press'), 'folder shortcuts');
+  await click(page, await centre(page, '.tab .tab-display'));
+  await page.until(visible('.pane .xterm'), 'terminal restored');
+  await settle(page);
+  const start = await centre(page, '.side-row[data-item] .side-press');
+  await drag(page, start, [start[0] + 12, start[1]], [1350, 480]);
+  await page.until(visible('.split .files-row'), 'split folder');
+  await settle(page);
+  const before = await page.eval(() => {
+    const open = window.open;
+    window.open = (url, name, features) => {
+      window.popupFeatures = features;
+      return window.child = open(url, name, features);
+    };
+    const pane = document.querySelector('.split .resource-pane');
+    const { width, height } = pane.getBoundingClientRect();
+    return [pane.querySelector('.pane-title').textContent, Math.round(width), Math.round(height)];
+  });
+  await click(page, await centre(page, '.resource-pane button[aria-label="Open in a separate window"]'));
+  const ready = "!!child.document.querySelector('.resource-pane .files-row')?.offsetWidth";
+  await page.until(ready, 'folder in child');
+  assert.ok((await page.eval('popupFeatures')).endsWith(`,width=${before[1]},height=${before[2]}`));
+  assert.ok(await page.eval(visible('.pane .xterm')));
+  assert.equal(await page.eval("document.querySelectorAll('.split').length"), 0);
+  assert.equal(await page.eval("child.document.querySelector('.pane-title').textContent"), before[0]);
+  await page.eval('window.firstDocument = child.document; child.location.reload()');
+  await page.until('child.document !== firstDocument && ' + ready, 'folder after reload');
+  assert.equal(await page.eval("child.document.querySelector('.pane-title').textContent"), before[0]);
+  await page.eval('child.close()');
+  assert.deepEqual(page.errors, []);
+});

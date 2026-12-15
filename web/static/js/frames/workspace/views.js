@@ -10,6 +10,7 @@ import { leaves, reduceLayout } from '../../ui/terminal/shell/layout.js';
 import { TOOLS } from '../../models/place.js';
 import { terminalIdentity } from '../../models/terminal-ids.js';
 import { displayName } from '../../models/file-listing.js';
+import { windowOpen } from '../app/windows.js';
 import { desktopTool } from '../../tools/desktop/tool.js';
 import { rememberDisplay } from '../../tools/desktop/displays.js';
 import { filesTool } from '../../tools/files/tool.js';
@@ -84,6 +85,7 @@ export function workspaceViews({ saved, source, files, filter, problem, dropFile
       actions.changed();
     });
     const heading = h('div', { class: 'pane-label' }, toolIcon(tool), title, pin,
+      actions.popout && button(ICONS.popout, 'terminal.popout', () => actions.popout(pane)),
       button(ICONS.zoomPane, 'terminal.zoom_pane', () => actions.zoom(pane)),
       button(ICONS.closeThin, 'terminal.close_pane', () => actions.close(pane)));
     const area = h('div', { class: 'resource-body', 'data-tool-area': tool });
@@ -157,8 +159,7 @@ export function workspaceViews({ saved, source, files, filter, problem, dropFile
         if (active) { controller?.refresh(); return; }
         active = true;
         if (computer) release = source.use(computer);
-        controller?.show(computer, value.at, { type: value.folder ? 'open' : 'computer', tool,
-          windowChecked: !initial || initial.windowChecked });
+        controller?.show(computer, value.at, { type: value.folder ? 'open' : 'computer', tool });
       },
       destroy() {
         disposed = true;
@@ -174,6 +175,7 @@ export function workspaceViews({ saved, source, files, filter, problem, dropFile
 
   return {
     open, describe, create,
+    descriptor: id => entries.get(id),
     overview(tool, duplicate) {
       go({ type: 'all' });
       open({ type: 'tool', tool }, duplicate);
@@ -205,6 +207,7 @@ export function workspaceViews({ saved, source, files, filter, problem, dropFile
               layout = reduceLayout(layout, { type: 'replace-pane', id, replacement: null });
               continue;
             }
+            if (view.tool === 'desktop' && view.computer && windowOpen(view.computer)) continue;
             if (!view.computer || !source.loaded || source.link(view.computer)) rows.push({ id });
             continue;
           }

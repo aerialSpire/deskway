@@ -31,7 +31,7 @@ import { desktopPlace } from '../../tools/desktop/place.js';
 import { terminalLinks } from '../../tools/terminal/links.js';
 import { connectionStatus } from './connection.js';
 import { readWorkspace, saveWorkspace, WORKSPACE_SIDEBAR_WIDTH } from './saved.js';
-import { workspaceTransition, placeAt, restorePlace, scopeOf, TOOLS } from '../../models/place.js';
+import { workspaceTransition, placeKey, placeAt, restorePlace, scopeOf, TOOLS } from '../../models/place.js';
 import { desktopTool } from '../../tools/desktop/tool.js';
 import { filesTool } from '../../tools/files/tool.js';
 import { linkProblem } from './notice.js';
@@ -49,7 +49,9 @@ import { portraitPages } from '../../tools/terminal/portrait/page.js';
 import { headingAction, titleArea } from '../../ui/page-bar.js';
 import { failedCard, waitingCard } from '../../ui/waiting.js';
 import { toast } from '../../ui/toast.js';
-import { ownComputer, ownDesktop } from '../app/windows.js';
+import { terminalIdentity } from '../../models/terminal-ids.js';
+import { emptyLayout, reduceLayout } from '../../ui/terminal/shell/layout.js';
+import { canOpenWindows, onWindows, openCardWindow, openWindow, ownCard, ownComputer, ownDesktop, separateDesktops } from '../app/windows.js';
 import { singleView, viewFrame } from './view-frame.js';
 import { arrived } from '../transition.js';
 
@@ -159,7 +161,9 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   let landscape = layoutState?.layout;
   let selectedComputers = saved.selectedComputers;
   let portraitLayout;
-  let portraitMode = appLayout.get() === 'portrait';
+  const toolLayout = ownCard ? () => 'landscape' : appLayout.get;
+  const isPortrait = () => toolLayout() === 'portrait';
+  let portraitMode = isPortrait();
   const sidebarOpen = () => !$('group-sidebar').classList.contains('sidebar-compact');
   const save = () => saveWorkspace(account, { workspace: layoutState, place, expanded, folded, selectedComputers });
   if (Array.isArray(layoutState?.layout?.tabs)) {
@@ -173,8 +177,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   }
   const root = h('div', { class: 'terminal-tool', 'data-terminal-tool': '' });
   // The layout is the client's (frames/app/layout.js); the workspace's styles read it on its root too.
-  const toolLayout = appLayout.get;
-  const isPortrait = () => toolLayout() === 'portrait';
+  root.toggleAttribute('data-card-window', ownCard);
   // A filter edits the list. Leave a single computer's view without opening another.
   function showList() {
     if (!isPortrait()) {
@@ -281,7 +284,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     bar.align(isPortrait() ? 0 : sidebar.offsetWidth, !isPortrait() && !sidebarOpen());
     alignTabs(rail, sidebar, windowControlsOverlay.matches);
   };
-  const chrome = { close: leaveForHome, hitRegions: align };
+  const chrome = { close: ownCard ? () => window.close() : leaveForHome, hitRegions: align };
   align();
   const barSize = new ResizeObserver(() => { align(); workspace.refreshTabs(); });
   barSize.observe(bar.el);
@@ -352,7 +355,25 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   }
   const views = workspaceViews({ saved: layoutState?.views, source, files, go, workspace: () => workspace,
     filter, visible: () => !isPortrait() && !root.hidden, problem: id => problem(id), dropFiles: toDownloads });
-  const side = workspaceSidebar({ source, views, current: () => place.tool, filter, scope: selection, tool: () => tools[place.tool]?.slot ?? terminalSlot, pressComputer,
+  function popout(pane) {
+    const { id, el } = pane;
+    const view = views.descriptor(id);
+    const tool = view?.tool ?? 'terminal';
+    const computer = view ? view.computer : terminalIdentity(id)?.computer;
+    if (computer === undefined) return;
+    if (tool === 'desktop' && computer) {
+      const device = state.devices.find(d => d.id === computer);
+      if (device && openWindow(device, el) && place.tool === tool && selection() === computer) go({ type: 'all' });
+      return;
+    }
+    const layout = reduceLayout(emptyLayout(), { type: 'open', id });
+    const saved = { place: { tool, computer, at: {} }, selectedComputers,
+      workspace: { version: 1, epoch: source.epoch, prefs: layoutState?.prefs, layout, views: view ? { [id]: view } : {} } };
+    if (openCardWindow(el, placeKey(account), saved)) workspace.release(pane);
+  }
+  const side = workspaceSidebar({ source, views, current: () => place.tool, filter,
+    scope: () => place.tool === 'desktop' && separateDesktops() ? null : selection(),
+    tool: () => tools[place.tool]?.slot ?? terminalSlot, pressComputer,
     selectTerminal: (row) => openTerminal(row),
     openFolder: (computer, at) => go({ type: 'open', tool: 'files', computer, at }), recentFolders: () => recentFolders(source.computers),
     lastShown: (id) => layoutState?.lastShown?.[id], refresh: () => workspace.refresh(),
@@ -366,9 +387,11 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const paneLayers = new WeakMap();
   const workspace = shellWorkspace({ source, env: {
     chrome, root, settings, views, fonts: [], mac: CONTROLLER_MAC, webgl: true,
+    popout: canOpenWindows() ? popout : undefined,
     terminalOS: (pane) => pane.terminal.link?.device.os,
     restore: () => portraitMode && layoutState ? { ...layoutState, layout: portraitLayout } : layoutState,
     save(value) {
+      if (ownCard && !value.layout.tabs.length) window.close();
       if (portraitMode) portraitLayout = value.layout;
       else landscape = value.layout;
       layoutState = { ...value, layout: landscape, lastTerminal, views: views.snapshot(landscape ?? { tabs: [] }) };
@@ -387,7 +410,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     renameTab: (title, save) => nameDialog(t('terminal.renameTab'), t('common.name'), title, save, { maxLength: 64 }),
     tabTools: item => ['desktop', 'files'].map(tool => item(toolName(tool), () => views.open({ type: 'tool', tool }, true), { leading: toolIcon(tool) })),
     releaseOnClose: true, adoptTerminals: false, chooseComputer, beforeSelectTerminal: portrait.opening,
-    findTerminal: () => isPortrait() ? portrait.findTerminal() : searchSidebar(),
+    findTerminal: ownCard ? undefined : () => isPortrait() ? portrait.findTerminal() : searchSidebar(),
     openSettings: () => void openSettings(),
     initialLayout: (rows) => source.listed && firstLayout(isPortrait() ? [] : rows),
     focusChanged({ row, pane }) {
@@ -494,6 +517,8 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
 
   // A computer's desktop in the layer: the desktop tool lends its desk, and takes it again when it is shown.
   function desktopInLayer(computer) {
+    const device = state.devices.find(d => d.id === computer);
+    if (device && openWindow(device)) return;
     if (place.tool === 'desktop' && selection() === computer) return;
     tools.desktop.lend(computer);
     const content = h('div', { class: 'layer-desktop' });
@@ -523,6 +548,11 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
 
   // Every move goes through here: the place changes, is kept, and the page follows it.
   function go(event, options) {
+    if (!event.windowChecked && event.computer && ['computer', 'open'].includes(event.type)
+        && (event.tool ?? place.tool) === 'desktop') {
+      const device = state.devices.find(d => d.id === event.computer);
+      if (device && openWindow(device)) return true;
+    }
     const before = place;
     const result = transition(event, options);
     if (result.leave) return false;
@@ -677,6 +707,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   }
   barsBuilt = true;
   workspace.initialize();
+  signal.addEventListener('abort', onWindows(workspace.refresh), { once: true });
   viewport();
   window.addEventListener('resize', viewport, { signal });
   window.visualViewport?.addEventListener('resize', viewport, { signal });
