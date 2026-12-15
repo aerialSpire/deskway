@@ -724,6 +724,9 @@ test('portrait comes back from Settings, the tools and the layer to where it beg
   await page.until(present('.terminal-portrait-row'), 'Terminal list');
   await activate(page, '.app-bar-brand');
   await page.until(home, 'My computers after the first workspace visit');
+  const glyph = "document.querySelector('.tool-menu-icon img')";
+  await page.until(`${glyph}?.src.endsWith('/nav-tools.svg') && ${glyph}.naturalWidth > 0`, 'home restores the tools artwork');
+  assert.equal(await page.eval(glyph + '.offsetWidth'), 24);
   for (const leave of ['history.back()', 'document.querySelector("[data-page=settings] .title-back").click()']) {
     await page.eval(`import('/js/frames/workspace/open.js').then((m) => m.openSettings())`);
     await page.until(`!!document.querySelector('[data-page=settings] .title-back')?.getClientRects().length

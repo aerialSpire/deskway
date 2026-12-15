@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <defs>
+    <linearGradient id="edge" x2=".3" y2="1">
+      <stop stop-color="#edfcff" stop-opacity=".85"/>
+      <stop offset=".48" stop-color="#c6e8ff" stop-opacity=".32"/>
+      <stop offset="1" stop-color="#3642b8" stop-opacity=".36"/>
+    </linearGradient>
+    <linearGradient id="sky" x2=".6" y2="1">
+      <stop stop-color="#96f7ff"/><stop offset="1" stop-color="#138ef9"/>
+    </linearGradient>
+    <linearGradient id="blue" x2=".6" y2="1">
+      <stop stop-color="#80d9ff"/><stop offset="1" stop-color="#5362fa"/>
+    </linearGradient>
+    <linearGradient id="iris" x2=".6" y2="1">
+      <stop stop-color="#759aff"/><stop offset="1" stop-color="#7945ee"/>
+    </linearGradient>
+    <linearGradient id="rose" x2=".85" y2="1">
+      <stop stop-color="#928aff"/><stop offset=".53" stop-color="#b572ff"/><stop offset="1" stop-color="#ff9ebc"/>
+    </linearGradient>
+  </defs>
+  <g stroke="url(#edge)">
+    <rect x="2" y="2" width="12.5" height="12.5" rx="3.5" fill="url(#sky)"/>
+    <rect x="17.5" y="2" width="12.5" height="12.5" rx="3.5" fill="url(#blue)"/>
+    <rect x="2" y="17.5" width="12.5" height="12.5" rx="3.5" fill="url(#iris)"/>
+    <rect x="17.5" y="17.5" width="12.5" height="12.5" rx="3.5" fill="url(#rose)"/>
+  </g>
+</svg>

@@ -13,6 +13,7 @@ import { progressMark } from '../../progress.js';
 // Program artwork. A one-colour mark (`ink`) is drawn in the text colour where it appears, so it
 // follows the window's appearance as the text does.
 const programIcons = new Map([
+  ['view:tools', { src: new URL('./terminal-icons/nav-tools.svg', import.meta.url).href }],
   ['view:terminal', { src: new URL('./terminal-icons/nav-terminal.svg', import.meta.url).href }],
   ['view:files', { src: new URL('./terminal-icons/nav-files.svg', import.meta.url).href }],
   ['view:desktop', { src: new URL('./terminal-icons/nav-desktop.svg', import.meta.url).href }],

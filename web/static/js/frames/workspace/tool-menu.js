@@ -22,7 +22,7 @@ export function toolMenu({ key, select }) {
     })),
   ], { className: 'menu-scroll tool-menu-list', keyboard: true });
   return { el: menu.el, update({ tool, waiting: alert }) {
-    if (tool !== current || !glyph.firstChild) glyph.replaceChildren(tool ? toolArtwork(tool) : svg(ICONS.tools));
+    if (tool !== current || !glyph.firstChild) glyph.replaceChildren(toolArtwork(tool ?? 'tools'));
     current = tool;
     waiting = alert;
     dot.hidden = !alert;
