@@ -98,6 +98,11 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   await loadTerminalTool('en', { portrait: true });
   await page.until(present(view('home') + ' .terminal-portrait-row'), 'portrait home');
   await page.until('!document.querySelector(".app-bar-capsule .tool-menu > .dot").hidden', 'the terminal tool says a program waits');
+  assert.deepEqual(await page.eval(`(() => {
+    const button = document.querySelector('.app-bar-capsule .tool-menu');
+    const style = getComputedStyle(button);
+    return [button.offsetWidth, button.offsetHeight, style.backgroundColor, style.borderTopColor];
+  })()`), [68, 38, 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
   const groupedRows = 'Array.from(document.querySelectorAll(".terminal-portrait-row")).every(row => row.closest("section")?.querySelector(".terminal-portrait-group"))';
   await page.until(groupedRows, 'every home row belongs to a folder or custom group');
   assert.equal(await page.eval('document.querySelectorAll(".xterm").length'), 0);
