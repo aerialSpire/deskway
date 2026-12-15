@@ -285,6 +285,9 @@ test('the same terminal summaries appear in the tab strip and overflow hover car
   assert.deepEqual(await summaries(), expected);
   rows[1].notice = { text: 'Waiting for approval', at: 12 };
   await status(rows, [homeGroup]);
+  assert.deepEqual(await summaries(), [expected[0], ['Task 2', 'Notification', 'Waiting for approval', 'Git Bash']]);
+  rows[1].status = { state: 'waiting', plugin: 'Build' };
+  await status(rows, [homeGroup]);
   assert.deepEqual(await summaries(), [expected[0], ['Task 2', 'Waiting', 'Waiting for approval', 'Git Bash']]);
   assert.equal(await page.eval(`document.querySelector(${lit(entry)}).getAttribute('aria-details')`), 'tab-preview');
   await page.eval("$('tab-preview').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))");
