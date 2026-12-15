@@ -394,6 +394,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     const down = button('down', 'splitDown', () => actions.open({ direction: 'down', pane }));
     const split = button('split_pane', 'splitRight');
     const more = button('pane_more', 'more');
+    const popout = env.popout ? [button('popout', 'popout', () => env.popout(pane))] : [];
     const zoom = button('zoom_pane', 'zoomPane', () => actions.zoom(pane));
     zoom.append(svg(ICONS.restorePane));
     const close = button('close_pane', 'closeThin', () => actions.close(pane));
@@ -406,8 +407,8 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     if (env.paneMounted) holdToOpen(pane.label, extra, {
       touchOnly: true, keyboard: true, allows: (event) => !event.target.closest('button, input, .menu'),
     });
-    return { el: h('div', { class: 'terminal-actions' }, right, down, directions.el, extra.el, zoom, close),
-      buttons: [right, down, split, more, zoom, close], close, zoom, menus: [directions, extra] };
+    return { el: h('div', { class: 'terminal-actions' }, right, down, directions.el, extra.el, ...popout, zoom, close),
+      buttons: [right, down, split, more, ...popout, zoom, close], close, zoom, menus: [directions, extra] };
   }
 
   function renderPaneHeading(pane, row) {
@@ -433,6 +434,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     env.labelComputer?.(pane.computerTag, row);
     for (const button of buttons) {
       const action = button.dataset.paneAction;
+      if (action === 'popout') button.disabled = !!pane.provisional;
       const label = action === 'zoom_pane' ? zoomAction(pane) : action;
       setAttr(button, 'aria-label', actions.name(label));
       setAttr(button, 'title', actions.title(label, action));
