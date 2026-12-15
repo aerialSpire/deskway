@@ -235,7 +235,7 @@ for (const [tool, list] of [['terminal', '.terminal-portrait-computer'], ['files
       if (!phone || tool !== 'terminal') await openTool(tool);
       const trigger = phone ? '.workspace-heading .computer-filter' : '#group-sidebar .computer-filter';
       const menu = '.menu:popover-open';
-      const all = menu + ' > [role=menuitemcheckbox]';
+      const all = menu + ' > [data-filter-choice][role=menuitemcheckbox]';
       const choice = n => menu + ' > :nth-child(' + n + ' of .menu-choice) > [role=menuitemcheckbox]';
       const selectors = [...(phone ? [] : ['.side-row[data-computer]']), ...(phone || tool !== 'terminal' ? [list] : [])];
       const names = async () => page.eval(`${lit(selectors)}.map(s => [...document.querySelectorAll(s)]

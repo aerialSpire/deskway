@@ -90,7 +90,7 @@ test('number shortcuts select the matching terminal on the Shell and controller'
       await activate(page, '#tabs .tab-close');
       await page.until(`${number} === undefined`, 'workspace has no focused terminal');
       await controlsOf(page)('#group-sidebar .computer-filter');
-      await controlsOf(page)('.menu:popover-open > [role=menuitemcheckbox]');
+      await controlsOf(page)('.menu:popover-open > [data-filter-choice][role=menuitemcheckbox]');
       await controlsOf(page)('#group-sidebar .computer-filter');
       await page.eval('controllerShell.events.length = 0');
     }
