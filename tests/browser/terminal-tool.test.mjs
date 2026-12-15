@@ -90,7 +90,7 @@ test('number shortcuts select the matching terminal on the Shell and controller'
       await activate(page, '#tabs .tab-close');
       await page.until(`${number} === undefined`, 'workspace has no focused terminal');
       await controlsOf(page)('#group-sidebar .computer-filter');
-      await controlsOf(page)('.menu:popover-open > [role=menuitemcheckbox]');
+      await controlsOf(page)('.menu:popover-open > [data-filter-choice][role=menuitemcheckbox]');
       await controlsOf(page)('#group-sidebar .computer-filter');
       await page.eval('controllerShell.events.length = 0');
     }
@@ -138,6 +138,53 @@ test('sidebar search keeps focus when the terminal attaches', async (t) => {
   assert.ok(await page.eval(searching));
 });
 
+test('attention jumps across computers and follows unread results independently of the sidebar filter', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await loadTerminalTool('en');
+  await page.until(present('.pane .xterm'), 'terminal attached');
+  const count = '.tool-switch .attention-count';
+  const rows = [
+    { id: 1, title: 'Working', state: 'working' },
+    { id: 2, title: 'Finished', state: 'done', unread: true },
+    { id: 3, title: 'Failed', state: 'done', reason: 'error', unread: true },
+    { id: 4, title: 'Read', state: 'done' },
+  ].map(({ id, title, ...status }) => ({ id, title, group: 'deskway', number: id, since: 1, attached: false,
+    name: '', closable: true, status: { plugin: 'Builder', ...status } }));
+  const publish = async () => page.eval("controllerShell.list('first', {rows:" + lit(rows) + "})");
+  await publish();
+  await page.eval("controllerShell.list('second', {rows:[{id:1, number:1, group:'ws:home', title:'Approve', status:{state:'waiting',plugin:'Builder'}}]})");
+  const badge = "document.querySelector('.tool-switch .attention-count')";
+  await page.until(badge + ".textContent === '3' && " + badge + ".dataset.tone === 'warn'", 'three alerts');
+  await activate(page, '#group-view-mode');
+  await activate(page, '#group-sidebar .computer-filter');
+  assert.ok(await page.clickText('#group-sidebar .menu:popover-open .menu-item', 'Needs attention'));
+  const sections = "Array.from(document.querySelectorAll('#group-sidebar [data-status]'), s => s.dataset.status)";
+  await page.until("document.querySelectorAll('#group-sidebar .terminal-row-number').length === 3", 'filtered terminal rows');
+  assert.deepEqual(await page.eval(sections), ['waiting', 'error', 'done']);
+  const kb = keyboardOf(page);
+  await findTerminal(kb);
+  await page.until("document.querySelectorAll('[data-results=terminals] .side-press').length === 3", 'search respects the filter');
+  await kb.key('Escape');
+  await activate(page, count);
+  const item = '.attention-menu:popover-open .menu-item';
+  await page.until(present(item), 'attention list opens');
+  assert.deepEqual(await page.eval("Array.from(document.querySelectorAll('.attention-menu:popover-open bdi'), el => el.textContent)"),
+    ['Approve', 'Failed', 'Finished']);
+  assert.ok(await page.clickText(item, 'Approve'));
+  await page.until("document.querySelector('.pane.focused .pane-computer')?.textContent === 'build-box'", 'jumps to the other computer');
+  await page.eval("controllerShell.online('second', false)");
+  await page.until(badge + ".dataset.tone === 'danger'", 'failure takes priority');
+  rows[2].status.unread = false;
+  await publish();
+  await page.until(badge + ".dataset.tone === 'ok'", 'only unread completion remains');
+  rows[1].status.unread = false;
+  await publish();
+  await page.until(badge + '.hidden', 'no unread results');
+  assert.deepEqual(await page.eval(sections), []);
+  assert.deepEqual(page.errors, []);
+});
+
 test('landscape terminal shortcuts open the search, scroll, select and cycle through waiting computers', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
@@ -165,7 +212,7 @@ test('landscape terminal shortcuts open the search, scroll, select and cycle thr
   const waiting = { plugin: 'Codex', state: 'waiting' };
   const row = (id, title, group, status) => ({ id, title, group, status, number: id, since: 1, name: '', attached: false, closable: true });
   await page.eval(`controllerShell.list('first', { rows: ${lit([
-    row(1, 'Build', 'deskway'), row(2, 'Run tests', 'deskway', waiting),
+    { ...row(1, 'Build', 'deskway'), notice: { text: 'Finished', at: 1 } }, row(2, 'Run tests', 'deskway', waiting),
   ])} }); controllerShell.list('second', { rows: ${lit([row(1, 'Check logs', 'ws:home', waiting)])} });`);
   await page.until(`[...document.querySelectorAll('#group-sidebar .terminal-row-status-text')]
     .filter(label => label.textContent === 'Waiting').length === 2`, 'both waiting terminals listed');
@@ -179,6 +226,43 @@ test('landscape terminal shortcuts open the search, scroll, select and cycle thr
     await kb.press('AltLeft', false);
     await page.until(focus(host, number), `${host} ${number} selected in sidebar order`);
   }
+  await activate(page, '#group-view-mode');
+  const sections = `Array.from(document.querySelectorAll('#group-sidebar [data-status]'), section =>
+    [section.dataset.status, Array.from(section.querySelectorAll('.terminal-row-number'), el => el.textContent)])`;
+  assert.deepEqual(await page.eval(sections), [
+    ['waiting', ['#2 · Workstation', '#1 · build-box']], ['notice', ['#1 · Workstation']],
+  ]);
+  assert.equal(await page.eval(`(() => {
+    const number = document.querySelector('#group-sidebar [data-status=waiting] .terminal-row-number');
+    const original = number.textContent;
+    number.textContent = original.repeat(10);
+    const fits = number.scrollWidth > number.clientWidth && number.previousElementSibling.clientWidth > 0;
+    number.textContent = original;
+    return fits;
+  })()`), true, 'long computer names truncate without hiding the terminal title');
+  await kb.press('AltLeft', true);
+  await kb.press('ShiftLeft', true);
+  await kb.key('KeyJ', { key: 'J' });
+  await kb.press('ShiftLeft', false);
+  await kb.press('AltLeft', false);
+  await page.until(focus('build-box', '#1'), 'next waiting terminal in global status order');
+  await page.eval('controllerShell.workspaceAccess("second", "no_user_session")');
+  await page.until(present('.pane.focused .workspace-access:not([hidden]) [data-i18n="workspace.no_user_session"]'), 'blocked pane explains unavailable user session');
+  await page.until('document.querySelectorAll("#group-sidebar [data-status=waiting] .terminal-row-number").length === 1', 'blocked terminal leaves status view');
+  assert.deepEqual(await page.eval(sections), [['waiting', ['#2 · Workstation']], ['notice', ['#1 · Workstation']]]);
+  await page.eval('controllerShell.workspaceAccess("second")');
+  await page.until('!document.querySelector(".pane.focused .workspace-access:not([hidden])") && document.querySelectorAll("#group-sidebar [data-status=waiting] .terminal-row-number").length === 2', 'session recovery restores the terminal and clears the refusal');
+  await page.eval('controllerShell.online("second", false)');
+  await page.until('document.querySelectorAll("#group-sidebar [data-status=waiting] .terminal-row-number").length === 1', 'offline terminal leaves status view');
+  assert.deepEqual(await page.eval(sections), [['waiting', ['#2 · Workstation']], ['notice', ['#1 · Workstation']]]);
+  const computers = 'document.querySelectorAll("#group-sidebar .side-row[data-computer]").length';
+  assert.equal(await page.eval(computers), 0, 'offline computers never trail the status sections');
+  await page.eval("controllerShell.list('first', { rows: [] })");
+  await page.until('!document.querySelector("#group-sidebar [data-status]")', 'no live terminals');
+  assert.equal(await page.eval(computers), 0, 'an empty status view has no computer headings');
+  await activate(page, '#group-sidebar .side-status-empty button');
+  await page.until(present(sidebarComputer('first') + ' .side-action'), 'empty computer can start a terminal in group view');
+  assert.equal(await page.eval(computers), 3);
   assert.deepEqual(page.errors, []);
 });
 
@@ -311,6 +395,26 @@ test('terminal tool keeps other computers visible, preserves disconnected panes,
   await activate(page, '.shell-empty');
   assert.equal(await page.clickText('#terminal-computer-dialog[open] .list-row', 'Workstation'), true);
   await page.until(present('.pane .xterm'), 'new terminal from an empty workspace');
+  assert.deepEqual(page.errors, []);
+});
+
+test('new terminal offers online computers without a live session and connects only the chosen one', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await page.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: "localStorage.setItem('deskway.connected.fixture', JSON.stringify({ second: { keep: false } }))",
+  });
+  await loadTerminalTool();
+  await page.until(present('.pane.focused .xterm'), 'first computer ready');
+  await page.eval("controllerShell.online('offline', true)");
+  await activate(page, '#group-view-mode');
+  await activate(page, '#add');
+  const rows = '#terminal-computer-dialog[open] .list-row';
+  assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll(${lit(rows + ' .list-name')}), el => el.textContent)`),
+    ['Workstation', 'build-box', 'Backup computer']);
+  assert.equal(await page.eval("import('/js/session/computers.js').then(m => m.pageComputers.link('second').status.state)"), 'idle');
+  assert.equal(await page.clickText(rows, 'build-box'), true);
+  await page.until("controllerShell.events.some(([id, m]) => id === 'second' && m.t === 'open' && m.new)", 'on-demand terminal opened');
   assert.deepEqual(page.errors, []);
 });
 
@@ -560,9 +664,9 @@ test('the home page keeps its tools menu open while it redraws', { timeout: 3000
   await page.eval(`import('/js/frames/app/state.js').then(({ render }) => { render(); render(); })`);
   await settle(page);
   assert.equal(await page.eval(present('.tool-menu-list:not([hidden])')), true, 'still open after the redraws');
-  // The capsule keeps the three tool choices while the page redraws.
+  // The capsule keeps all destinations while the page redraws.
   assert.deepEqual(await page.eval(`[...document.querySelectorAll('.tool-menu-list:not([hidden]) .menu-item')].map((item) => item.querySelector('.menu-item-label').textContent)`),
-    ['Terminal', 'Desktop', 'Files']);
+    ['Devices', 'Terminal', 'Desktop', 'Files']);
   assert.deepEqual(page.errors, []);
 });
 
@@ -588,15 +692,17 @@ test('the home page opens the terminals in place, its capsule fitting portrait',
   await page.metrics(390, 844, true);
   assert.ok(await fromAccountMenu(page, 'Switch to portrait layout'));
   assert.equal(await page.eval('document.documentElement.scrollWidth'), 390);
-  // Portrait: the three tools behind one capsule, and the bar keeps its own buttons.
+  // Portrait merges the brand and tool controls.
   const shown = (selector) => `!!document.querySelector(${lit(selector)})?.getClientRects().length`;
   await page.until(shown('.app-bar-capsule .tool-menu'), 'one capsule in portrait');
+  assert.equal(await page.eval(shown('.app-bar-brand')), false);
   assert.equal(await page.eval(shown('.app-bar .tool-switch')), false);
   assert.equal(await page.eval(shown('.app-bar-account')), true);
   await activate(page, '.app-bar-capsule .tool-menu');
   assert.equal(await page.clickText('.tool-menu-list:popover-open .menu-item', 'Terminal'), true);
   await page.until(present('.terminal-tool:not([hidden])'), 'the terminals from the capsule');
-  await activate(page, '.app-bar-brand');
+  await activate(page, '.tool-menu-icon img');
+  assert.equal(await page.clickText('.tool-menu-list:popover-open .menu-item', 'Devices'), true);
   await page.until(present('[data-page=list]'), 'back home');
   await capture(page, 'computers-portrait');
   assert.deepEqual(page.errors, []);
@@ -757,7 +863,7 @@ test('installed mobile apps open the tool and computers in one window', { timeou
   const windowSetting = '#setting-windows-label';
   const historyIndex = async () => (await page.send('Page.getNavigationHistory')).result.currentIndex;
   const back = () => page.eval('history.back()');
-  // Portrait: the three tools behind one capsule; landscape: the four themselves.
+  // Portrait has one menu, landscape has separate buttons.
   const openTool = async () => {
     if (await page.eval(`document.documentElement.dataset.layout === 'landscape'`)) {
       await activate(page, '.app-bar .tool-switch [data-tool=terminal]');
@@ -920,9 +1026,14 @@ test('files dropped on a place in the Files sidebar go into it and the open fold
   await page.eval(dropOn('drop'));
   await page.until(`controllerShell.events.some(([id, m]) => id === 'first' && m.t === 'list' && m.folders_only && m.path?.[0] === btoa('projects') && m.path.length === 1)`, 'the place looked up');
   await page.until(`controllerShell.events.some(([id, m]) => id === 'first' && m.t === 'upload' && m.path?.[0] === btoa('projects') && m.path.length === 1)`, 'the upload into the place');
-  await page.until(`[...document.querySelectorAll('.transfer-list')].some((list) => list.textContent.includes('notes.txt'))`, 'the upload shown');
+  await activate(page, '.transfer-trigger');
+  await page.until(`document.querySelector('.transfer-panel:popover-open .transfer-main bdi')?.textContent === 'notes.txt'`, 'the upload shown');
   assert.equal(await page.eval(`(${home}).hasAttribute('data-drop-over')`), false);
   assert.equal(await page.eval('document.querySelector("[data-tool-area=files] .files-list").textContent.includes("README.md")'), true, 'the open folder stays');
+  await activate(page, '.transfer-trigger');
+  await page.eval("import('/js/frames/app/state.js').then(({navigate}) => navigate('list'))");
+  await settle(page);
+  assert.equal(await page.eval("import('/js/session/computers.js').then(({pageComputers}) => pageComputers.link('first').channel.filesClient.uploads.current.phase)"), 'offered');
 });
 
 test('installed apps can return to Files and open a Unix root', { timeout: 90000 }, async t => {
@@ -1147,6 +1258,65 @@ for (const [phone, osc] of [[false, false], [false, true], [true, false]]) {
   });
 }
 
+test('both rows of a hard-wrapped installer link resolve to one file without launching it', async t => {
+  const first = 'C:/Users/test/Desktop/Deskway-419fe44b/DeskwayHost-Setup-';
+  const last = 'windows-x64-0.3.0-trial.419fe44b.exe';
+  const { page } = await terminalOutput(t, false, 'Download (' + first + '\r\n' + last + ')');
+  await settle(page);
+  const [x, y] = await page.eval(`(() => {
+    const r = document.querySelector('.pane.focused .xterm-screen').getBoundingClientRect();
+    return [r.left, r.top];
+  })()`);
+  for (const point of [[x + 160, y + 9], [x + 48, y + 29]]) {
+    await hover(page, point);
+    await page.until(present('.pane.focused .xterm-cursor-pointer'), 'file link');
+    await click(page, point);
+    await page.until(present('#choose-one[open]'), 'installer actions');
+    const menu = await page.eval("document.querySelector('#choose-one').innerText");
+    assert.ok(menu.includes(last) && menu.includes('Show in Files') && menu.includes('Download to this device'), menu);
+    await keyboardOf(page).key('Escape');
+    await settle(page);
+  }
+  const requests = await page.eval("controllerShell.events.map(([,m]) => m).filter(m => m.t === 'resolve-terminal-path' || m.t === 'open_default').map(m => m.text)");
+  assert.deepEqual(requests, [first + last]);
+
+  await markHere(page, 'first');
+  await click(page, [x + 48, y + 29]);
+  await page.until("controllerShell.events.some(([,m]) => m.t === 'reveal_entry')", 'selected local installer');
+  const actions = await page.eval(`controllerShell.events.map(([,m]) => m)
+    .filter(m => ['reveal_entry', 'open_default', 'download'].includes(m.t)).map(m => [m.t, m.entry.stamp])`);
+  assert.deepEqual(actions, [['reveal_entry', 'installer']]);
+});
+
+test('a local folder link opens its stamped directory in the system file browser', async t => {
+  const { page, choices } = await terminalOutput(t, false, 'C:/Projects');
+  await markHere(page, 'first');
+  const point = await choices();
+  await keyboardOf(page).key('Escape');
+  await settle(page);
+  await hover(page, point);
+  await page.until(present('.pane.focused .xterm-cursor-pointer'), 'folder link');
+  await click(page, point);
+  await page.until("controllerShell.events.some(([,m]) => m.t === 'open_folder')", 'opened folder');
+  const dir = await page.eval("controllerShell.events.find(([,m]) => m.t === 'open_folder')[1].dir");
+  assert.ok(dir.stamp && dir.path.length);
+  assert.equal(await page.eval("document.querySelector('.workspace-layer').hidden"), true);
+});
+
+test('tapping the continuation of a hard-wrapped path resolves the complete name', async t => {
+  const { page } = await terminalOutput(t, true, '(C:/Projects/sample im\r\nage.png)');
+  await markHere(page, 'first');
+  await settle(page);
+  const point = await page.eval(`(() => {
+    const r = document.querySelector('.pane.focused .xterm-screen').getBoundingClientRect();
+    return [r.left + 15, r.top + 29];
+  })()`);
+  await tap(page, point);
+  await page.until("controllerShell.events.some(([, m]) => m.t === 'open_default')", 'opened by operating system', 3000);
+  assert.deepEqual(await page.eval("controllerShell.events.filter(([, m]) => m.t === 'resolve-terminal-path').map(([, m]) => m.text)"),
+    ['C:/Projects/sample image.png']);
+});
+
 test('portrait file link previews in place, shows received bytes and cancels on close', async t => {
   const { page, choices } = await terminalOutput(t, true, '(C:/Projects/sample image.png)');
   const point = await choices();
@@ -1231,7 +1401,7 @@ test('a terminal link opens where it belongs, or asks; on the computer its deskt
     const sent = [], shown = [], opened = [], listeners = new Set();
     window.open = (url) => { opened.push(url); };
     const link = { device: { id: 'pc', name: 'Workstation' }, on: (event, fn) => { listeners.add(fn); return () => listeners.delete(fn); },
-      channel: { caps: new Set(['desk']), send(message) {
+      channel: { caps: new Set(['desk', 'input']), send(message) {
         sent.push(message);
         queueMicrotask(() => { for (const fn of listeners) fn({ event: 'open-terminal-url-result', value: { seq: message.seq, ok: true } }); });
         return true;
@@ -1306,7 +1476,7 @@ test('a file a program sends can be shown in Files, in the layer over the termin
   assert.deepEqual(page.errors, []);
 });
 
-test('finished transfers open or reveal their source on the connected computer', { timeout: 30000 }, async (t) => {
+test('downloads distinguish a local copy from the original and uploads locate their destination', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await loadTerminalTool();
   const cards = await page.eval(`(async () => {
@@ -1317,10 +1487,12 @@ test('finished transfers open or reveal their source on the connected computer',
     const offered = card(({ path, name }, activate) => shown.push([path, name, activate]));
     for (const action of offered.actions) action.run();
     return { offered: offered.actions.map(({ text }) => text), without: card().actions.length, shown,
-      download: card(() => {}).actions.length && new TransferList(null, { dismiss() {} }, () => {}).card({ ...job, request: { ...job.request, direction: 'download' } }).actions.length };
+      download: [undefined, () => new Blob()].map(localFile =>
+        new TransferList(null, { dismiss() {} }, () => {}).card({ ...job, localFile,
+          request: { ...job.request, direction: 'download' } }).actions.map(a => a.text)) };
   })()`);
   assert.deepEqual(cards, { offered: ['Open', 'Show in Files'], without: 0,
-    shown: [true, false].map(open => [['cHJvamVjdHM'], 'notes.txt', open]), download: 2 });
+    shown: [true, false].map(open => [['cHJvamVjdHM'], 'notes.txt', open]), download: [['Show original in Files'], ['Open', 'Show original in Files']] });
 });
 
 test('files dropped on a desktop go to the computer\'s Downloads through the Files upload', { timeout: 60000 }, async (t) => {
@@ -1341,6 +1513,76 @@ test('files dropped on a desktop go to the computer\'s Downloads through the Fil
   assert.equal(await page.eval(`document.querySelector('.terminal-tool').dataset.tool`), 'desktop');
 });
 
+test('transfer center fits narrow and wide screens and never opens active HTML as a local document', { timeout: 60000 }, async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(390, 844, true, 1);
+  await loadTerminalTool('zh-Hans', { portrait: true });
+  await page.until(present('.terminal-portrait-row'), 'home');
+  await page.eval(`(async () => {
+    const { frameBar } = await import('/js/frames/app/frame.js');
+    const { fileTransferView } = await import('/js/ui/transfer-list.js');
+    const transfers = fileTransferView(null, {
+      center: frameBar().transfers, retain() {}, connected: () => true, device: () => ({ name: 'SEAN_ASUS' }),
+    });
+    const request = name => ({ name, direction: 'download', path: [] });
+    const localFile = async () => new Blob(['abc']);
+    transfers.jobs = [
+      { phase: 'receiving', request: request('Deskway-project-report-2026-final.html'), size: 129823479, done: 102431765 },
+      { phase: 'ended', request: request('Report-测试.pdf'), localFile, size: 3 },
+      { phase: 'ended', request: request('hello.html'), localFile, size: 3, browserDownload: true },
+      { phase: 'ended', request: request('pending.zip'), localFile, size: 3, save() {} },
+    ];
+    transfers.render();
+  })()`);
+  await activate(page, '.transfer-trigger');
+  for (const width of [390, 320, 1280]) {
+    await page.metrics(width, 844, true, 1);
+    await settle(page);
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.transfer-panel, .transfer-row, .transfer-rows')]
+      .filter(el => el.scrollWidth > el.clientWidth || el.getBoundingClientRect().right > innerWidth).map(el => el.className)`), []);
+  }
+  assert.deepEqual(await page.eval(`[...document.querySelectorAll('.transfer-row')].map(el =>
+    [el.querySelector('bdi').textContent, el.querySelector('.transfer-primary')?.textContent === '打开'])`),
+    [['Deskway-project-report-2026-final.html', false], ['pending.zip', false], ['hello.html', false], ['Report-测试.pdf', true]]);
+  await activate(page, '.transfer-clear');
+  assert.deepEqual(await page.eval("[...document.querySelectorAll('.transfer-row bdi')].map(el => el.textContent)"),
+    ['Deskway-project-report-2026-final.html', 'pending.zip']);
+});
+
+test('saving to Photos keeps cancelled downloads pending and records the actual destination', { timeout: 30000 }, async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await loadTerminalTool('zh-Hans', { portrait: true });
+  await page.until(present('.terminal-portrait-row'), 'home');
+  await page.eval(`(async () => {
+    const { frameBar } = await import('/js/frames/app/frame.js');
+    const { fileTransferView } = await import('/js/ui/transfer-list.js');
+    const { chooseDownload } = await import('/js/session/download-file.js');
+    const transfers = fileTransferView(null, {
+      center: frameBar().transfers, retain() {}, connected: () => true, device: () => ({ name: 'Host' }),
+    });
+    const errors = ['AbortError', 'NotAllowedError'];
+    const navigator = { canShare: () => true, async share() {
+      if (errors.length) throw new DOMException('', errors.shift());
+    } };
+    window.downloads = [];
+    for (const name of ['first.png', 'second.png']) {
+      const target = await chooseDownload(name, { navigator, File }, { shareSize: 1 });
+      const writer = target.open(1, () => downloads.push(name));
+      writer.write(new Uint8Array([1]));
+      transfers.jobs.push({ phase: 'ended', request: { name, direction: 'download' }, size: 1, ...writer.close() });
+    }
+    transfers.render();
+  })()`);
+  await activate(page, '.transfer-trigger');
+  for (const expected of [['pending', 'pending'], ['browser', 'pending'], ['browser', 'done']]) {
+    await activate(page, '.transfer-row[data-status=pending] > .icon');
+    await activate(page, '.transfer-row[data-status=pending] .transfer-more:not([hidden]) button');
+    await activate(page, '.transfer-trigger');
+    assert.deepEqual(await page.eval("[...document.querySelectorAll('.transfer-row')].map(row => row.dataset.status)"), expected);
+  }
+  assert.deepEqual(await page.eval('downloads'), ['second.png']);
+});
+
 test('paths the computer finds in a terminal become links to their preview or folder', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await loadTerminalTool();
@@ -1352,18 +1594,25 @@ test('paths the computer finds in a terminal become links to their preview or fo
     const term = { buffer: { active: { length: 1, getLine: (row) => row === 0 ? { length: line.length, isWrapped: false, getCell: (col) => cell(line[col]) } : undefined } },
       registerLinkProvider(provider) { this.provider = provider; return { dispose() {} }; } };
     const asked = [], opened = [];
+    let cwd = '/first';
     installPathLinks(term, {
+      context: () => [1, cwd],
       resolve: async (text) => { asked.push(text); return text.includes('missing') ? null : { kind: 'file', row: { preview: 'text' } }; },
       makeLink: (text, range, { resolved }) => ({ text, range, activate: () => opened.push([text, resolved.kind]) }),
     });
     const provide = () => new Promise((resolve) => term.provider.provideLinks(1, resolve));
     const links = await provide();
     links[0].activate();
+    let synchronous = false;
+    term.provider.provideLinks(1, matches => { synchronous = matches?.length === 1; });
+    const cached = synchronous;
+    cwd = '/second';
     await provide();
-    return { links: links.map(({ text, range }) => [text, range.start.x, range.end.x]), asked, opened };
+    return { cached, links: links.map(({ text, range }) => [text, range.start.x, range.end.x]), asked, opened };
   })()`);
-  // Only what the computer found is a link, looked up once while it is remembered.
-  assert.deepEqual(result, { links: [['./build/app.log', 5, 19]], asked: ['./build/app.log', '~/missing.txt'], opened: [['./build/app.log', 'file']] });
+  // A repaint answers immediately. A different working directory needs fresh results.
+  assert.deepEqual(result, { cached: true, links: [['./build/app.log', 5, 19]],
+    asked: ['./build/app.log', '~/missing.txt', './build/app.log', '~/missing.txt'], opened: [['./build/app.log', 'file']] });
 });
 
 test('Settings opens below the app bar and Back restores the workspace', { timeout: 60000 }, async (t) => {

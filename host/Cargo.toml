@@ -104,6 +104,7 @@ features = [
   "Win32_System_SystemInformation",
   "Win32_System_SystemServices",
   "Win32_UI_Shell",
+  "Win32_UI_Shell_Common",
   "Win32_Media_Audio",
   "Win32_Media_KernelStreaming",
   "Win32_Media_MediaFoundation",

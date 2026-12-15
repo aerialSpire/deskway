@@ -209,6 +209,7 @@ pub fn prepare_enrollment(server: &str, user: &str, password: &str, name: &str) 
         name: name.to_string(),
         remote_access: false,
         auto_lock: false,
+        locked_access: false,
         privacy_mode: false,
         sound: true,
         clip_share: false,
@@ -396,7 +397,7 @@ fn main() -> Result<()> {
     // never look in their own profile.
     match flag(&args, "--lang") {
         Some(code) => i18n::set(Some(&code)),
-        None if !matches!(args.first().map(String::as_str), Some("service" | "net" | "agent")) => i18n::from_config(),
+        None if !matches!(args.first().map(String::as_str), Some("service" | "net" | "agent" | "terminal-service" | "terminal-worker")) => i18n::from_config(),
         None => {}
     }
     // The same program, named DeskwayHost-Setup-windows-x64.exe and double-clicked, is the installer. On
@@ -493,6 +494,10 @@ fn main() -> Result<()> {
             r
         }
         // Started by the service manager only.
+        #[cfg(windows)]
+        Some("terminal-service") => service::run_runtime_service(),
+        #[cfg(windows)]
+        Some("terminal-worker") => service::worker::run(service::worker::Kind::Terminal),
         #[cfg(windows)]
         Some("service") => service::run_agent_service(),
         #[cfg(windows)]

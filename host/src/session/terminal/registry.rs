@@ -25,7 +25,7 @@ use crate::workspace::BrowserState;
 use crate::session::SessionUpdate;
 use super::{osc::{OutputScanner, ScannedOutput}, replay::{History, Presentation}, Notify, Replay};
 use super::groups::{Assignment, Change, GroupSettings, Workspace};
-use super::status_rules::{Rules, StatusTracker};
+use super::status_rules::{RuleEvent, Rules, StatusTracker};
 use crate::terminal_send::{PendingOffers, Token};
 
 #[path = "sampler.rs"]
@@ -57,7 +57,7 @@ impl Registry {
         Self::guarded(Arc::new(move |user, _| {
             let open = open.clone();
             Some(crate::platform::shells::BrowserPtys::testing(move |rows, cols| open(user, rows, cols)))
-        }), None, access, initial, view_only, updates)
+        }), #[cfg(windows)] None, None, access, initial, view_only, updates)
     }
 
     /// A registry holding a browser terminal and one open at the computer.
@@ -73,7 +73,7 @@ impl Registry {
     }
 
     pub fn guarded(
-        ptys: BindPtys, settings: Option<Arc<Settings>>, access: Arc<BrowserState>,
+        ptys: BindPtys, #[cfg(windows)] recover: Option<super::runtime::Recover>, settings: Option<Arc<Settings>>, access: Arc<BrowserState>,
         initial: WorkspaceState, view_only: bool, updates: Wake<SessionUpdate>,
     ) -> Self {
         let (wake, ready) = mpsc::sync_channel(1);
@@ -82,16 +82,15 @@ impl Registry {
             .inspect_err(|error| eprintln!("read terminal group settings: {error:#}"))
             .ok().map(|config| config.terminal_groups)).unwrap_or_default();
         let rules = Arc::new(super::status_loader::load(settings.as_ref().map(|settings| settings.directory())));
-        let state = Mutex::new(State { workspace: Some(initial), owner: initial.user, groups, ..State::default() });
-        let shared = Arc::new(Shared {
-            ptys, settings, access, view_only, updates, state, wake, sample_wake, rules,
-            epoch: {
-                let mut epoch = [0; 16];
-                getrandom::getrandom(&mut epoch).expect("terminal registry incarnation");
-                wire::crypto::hex(&epoch)
-            },
+        let state = Mutex::new(State {
+            workspace: Some(initial), owner: initial.user, groups,
+            epoch: wire::crypto::hex(&wire::crypto::random::<16>()),
+            ..State::default()
         });
-        // Terminal IDs belong to this registry. After a restart there are no kept PTYs.
+        let shared = Arc::new(Shared {
+            #[cfg(windows)] edits: Mutex::new(()),
+            ptys, #[cfg(windows)] recover, settings, access, view_only, updates, state, wake, sample_wake, rules,
+        });
         shared.refresh_group_order(&mut shared.state.lock().unwrap());
         let runner = shared.clone();
         let worker = thread::Builder::new().name("terminal".into()).spawn(move || runner.drain(ready))
@@ -138,16 +137,18 @@ impl Registry {
         self.shared.state.lock().unwrap().browsers.get(id)?.user.get().copied()
     }
 
-    pub fn workspace_changed(&self, next: WorkspaceState) {
+    pub fn workspace_changed(&self, next: WorkspaceState, locked_access: bool) {
         let mut state = self.shared.state.lock().unwrap();
-        if state.workspace != Some(next) {
+        if state.workspace != Some(next) || state.locked_access != locked_access {
             state.workspace = Some(next);
             state.workspace_revision += 1;
-            #[cfg(desktop_host)]
-            if !state.unlocked.is_empty() {
-                for kept in state.terminals.values_mut() { kept.shell.pty.set_workspace_unlock(false); }
-            }
+            state.locked_access = locked_access;
             state.unlocked.clear();
+            #[cfg(desktop_host)]
+            for kept in state.terminals.values_mut() {
+                let remote = matches!(&kept.place, Place::Attached { holder: Holder::Browser(_), .. });
+                kept.shell.pty.set_workspace_unlock(remote && locked_access);
+            }
         }
         if let Some(user) = next.user {
             for browser in state.browsers.values() { let _ = browser.user.set(user); }
@@ -164,7 +165,7 @@ impl Registry {
             let refused: Vec<_> = state.terminals.iter().filter_map(|(&id, kept)| {
                 let Place::Attached { holder, .. } = &kept.place else { return None };
                 let unlocked = match holder {
-                    Holder::Browser(session) => state.browsers.get(session).is_some_and(|browser| state.unlocked.contains(&browser.unlock)),
+                    Holder::Browser(session) => state.browsers.get(session).is_some_and(|browser| state.locked_access || state.unlocked.contains(&browser.unlock)),
                     #[cfg(any(desktop_host, test))]
                     Holder::Pane(_) => false,
                 };
@@ -223,6 +224,11 @@ impl Drop for Registry {
 }
 
 struct Shared {
+    // Keep metadata writes ordered without blocking output or workspace changes on IPC.
+    #[cfg(windows)]
+    edits: Mutex<()>,
+    #[cfg(windows)]
+    recover: Option<super::runtime::Recover>,
     ptys: BindPtys,
     settings: Option<Arc<Settings>>,
     access: Arc<BrowserState>,
@@ -232,7 +238,6 @@ struct Shared {
     wake: SyncSender<()>,
     sample_wake: SyncSender<()>,
     rules: Arc<Rules>,
-    epoch: String,
 }
 
 impl Shared {
@@ -287,6 +292,8 @@ impl Shared {
     }
 
     fn refresh_group_order(&self, state: &mut State) {
+        #[cfg(windows)]
+        if self.recover.is_some() && state.restored.is_none() { return; }
         let mut groups = state.groups.clone();
         self.save_groups(&state.groups, &mut groups, &state.group_members(&state.groups, None));
         state.groups = groups;
@@ -326,6 +333,40 @@ impl Shared {
         let _ = self.sample_wake.try_send(());
     }
 
+    #[cfg(windows)]
+    fn recover(&self, state: &mut State, user: u64, unlocked: bool) -> io::Result<()> {
+        let Some(recover) = &self.recover else { return Ok(()) };
+        if state.restored == Some(user) { return Ok(()); }
+        let snapshot = recover(user, unlocked)?;
+        let now = Instant::now();
+        let wall = unix_seconds(SystemTime::now());
+        let mut terminals = BTreeMap::new();
+        for (record, token, opened) in snapshot.shells {
+            let mut shell = Shell::new(opened, self.wake.clone(), self.rules.clone(), token)?;
+            shell.read = record.read;
+            state.last_join = state.last_join.max(record.joined);
+            let kept = Kept {
+                number: record.number, since: record.since, shell, joined: record.joined,
+                assignment: record.assignment, custom_name: record.name,
+                last: record.device.map_or(Attacher::Here, |name| Attacher::Device { name, cred: None }),
+                holder_rev: record.holder_rev,
+                pane: None, send_unavailable: false,
+                place: Place::Left(Left { at: now, wall, reserved_until: None, reserved_session: None, replay_owner: None }),
+            };
+            if record.id == 0 || record.id > snapshot.last_id || terminals.insert(record.id, kept).is_some() {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+        }
+        state.epoch = snapshot.epoch;
+        state.last_id = snapshot.last_id;
+        state.terminals = terminals;
+        state.holder_version += 1;
+        self.changed();
+        state.restored = Some(user);
+        self.refresh_group_order(state);
+        Ok(())
+    }
+
     // Detached output drains independently of signaling. An attached terminal's session
     // applies browser credit before consuming output.
     fn drain(&self, ready: Receiver<()>) {
@@ -334,9 +375,20 @@ impl Shared {
             let (more, deadline) = {
                 let mut state = self.state.lock().unwrap();
                 if state.stopping {
+                    #[cfg(not(windows))]
                     self.refresh_group_order(&mut state);
                     break;
                 }
+                #[cfg(windows)]
+                let retry = state.workspace.and_then(|s| s.user).is_some_and(|user| {
+                    let unlocked = state.locked_access || state.browsers.values().any(|b| {
+                        b.user.get() == Some(&user) && state.unlocked.contains(&b.unlock)
+                    });
+                    if !unlocked && state.workspace.is_some_and(|s| s.locked) { return false; }
+                    self.recover(&mut state, user, unlocked).is_err()
+                });
+                #[cfg(not(windows))]
+                let retry = false;
                 let count = state.terminals.len();
                 let now = Instant::now();
                 let (more, deadline, changed) = state.drain_left(now);
@@ -371,7 +423,7 @@ impl Shared {
                         }
                     }
                 }
-                (more || writing, deadline.into_iter().chain(presentation_deadline).min())
+                (more || writing, deadline.into_iter().chain(presentation_deadline).chain(retry.then(|| now + Duration::from_secs(1))).min())
             };
             if more {
                 thread::yield_now();
@@ -392,6 +444,14 @@ pub struct LocalTerminals(Arc<Shared>);
 
 #[cfg(any(desktop_host, test))]
 impl LocalTerminals {
+    #[cfg(windows)]
+    pub(crate) fn runtime_disconnected(&self) {
+        let mut state = self.0.state.lock().unwrap();
+        state.restored = None;
+        state.close_all(Closed::Io);
+        self.0.changed();
+    }
+
     #[cfg(any(target_os = "macos", test))]
     pub fn user(&self) -> Option<u64> {
         let state = self.0.state.lock().unwrap();
@@ -413,10 +473,12 @@ impl LocalTerminals {
     pub fn status(&self, user: u64) -> Result<(String, Vec<crate::signal::PanelTerminal>, Vec<TerminalGroup>), Reason> {
         let state = self.0.state.lock().unwrap();
         if let Some(reason) = self.0.refusal(&state, user) { return Err(reason); }
+        #[cfg(windows)]
+        if self.0.recover.is_some() && state.restored != Some(user) { return Err(Reason::Failed); }
         let rows = state.ordered_terminals().map(|(id, kept)| {
             crate::signal::PanelTerminal { row: kept.present(kept.status(id), None, &state.groups), holder_rev: kept.holder_rev }
         }).collect();
-        Ok((self.0.epoch.clone(), rows, state.group_definitions(true)))
+        Ok((state.epoch.clone(), rows, state.group_definitions(true)))
     }
 }
 
@@ -535,7 +597,7 @@ impl Lease {
     }
 
     fn unlocked_in(&self, state: &State) -> bool {
-        self.browser(state).is_some_and(|browser| state.unlocked.contains(&browser.unlock))
+        self.browser(state).is_some_and(|browser| state.locked_access || state.unlocked.contains(&browser.unlock))
     }
 
     pub(in crate::session) fn workspace_access(&self) -> Option<Reason> {
@@ -557,7 +619,7 @@ impl Lease {
         let key = &self.browser(state)?.unlock;
         let workspace = WorkspaceState { user: Some(user), locked: true };
         (!state.stopping && state.workspace == Some(workspace) && !self.shared.view_only
-            && !state.unlocked.contains(key) && (self.shared.access)() == workspace).then_some((user, key))
+            && !state.locked_access && !state.unlocked.contains(key) && (self.shared.access)() == workspace).then_some((user, key))
     }
 
     #[cfg(desktop_host)]
@@ -573,6 +635,8 @@ impl Lease {
         let Some((_, key)) = self.locked_user(&state).filter(|(user, _)| *user == check.user) else { return false; };
         let key = key.clone();
         state.unlocked.insert(key);
+        #[cfg(windows)]
+        self.shared.notify();
         let _ = self.shared.updates.send(SessionUpdate::WorkspaceUnlocked);
         true
     }
@@ -641,7 +705,17 @@ impl Lease {
         Some(self.admitted(&state) && kept.available().is_some())
     }
 
+    #[cfg(windows)]
+    fn persist(&self, state: std::sync::MutexGuard<'_, State>, writes: impl IntoIterator<Item = super::runtime::Save>) -> bool {
+        let unlocked = self.unlocked_in(&state);
+        drop(state);
+        writes.into_iter().all(|write| write(unlocked)
+            .inspect_err(|error| eprintln!("save terminal metadata: {error}")).is_ok())
+    }
+
     pub(in crate::session) fn rename(&self, terminal: u64, name: &str) {
+        #[cfg(windows)]
+        let _edit = self.shared.edits.lock().unwrap();
         let mut state = self.shared.state.lock().unwrap();
         if !self.admitted(&state) { return; }
         let Some(kept) = state.terminals.get_mut(&terminal) else { return };
@@ -650,15 +724,28 @@ impl Lease {
         if kept.custom_name != name {
             kept.custom_name = name;
             let _ = self.shared.updates.send(SessionUpdate::TerminalPresentation);
+            #[cfg(windows)]
+            {
+                let write = kept.metadata(terminal);
+                self.persist(state, [write]);
+            }
         }
     }
 
     pub(in crate::session) fn seen(&self, terminal: u64) {
+        #[cfg(windows)]
+        let _edit = self.shared.edits.lock().unwrap();
         let mut state = self.shared.state.lock().unwrap();
         if !self.admitted(&state) { return; }
         let Some(kept) = state.terminals.get_mut(&terminal) else { return };
         if matches!(&kept.place, Place::Attached { holder, .. } if *holder == self.holder)
-            && kept.shell.clear_alerts() {
+            && (kept.shell.clear_alerts() | kept.shell.status.acknowledge()) {
+            #[cfg(windows)]
+            {
+                kept.shell.read.seen = kept.shell.received;
+                let write = kept.metadata(terminal);
+                self.persist(state, [write]);
+            }
             let _ = self.shared.updates.send(SessionUpdate::TerminalPresentation);
         }
     }
@@ -676,13 +763,15 @@ impl Lease {
 
     pub(in crate::session) fn presentation(&self, unchanged_holder: Option<u64>) -> Option<PresentationList> {
         let state = self.shared.state.lock().unwrap();
+        #[cfg(windows)]
+        if self.shared.recover.is_some() && state.restored != self.user() { return None; }
         if unchanged_holder == Some(state.holder_version) { return None; }
         if !self.admitted(&state) { return None; }
         let now = Instant::now();
         let terminals = state.ordered_terminals().map(|(id, kept)| {
             kept.present(kept.status(id), Some(kept.closable_by(self.id(), now)), &state.groups)
         }).collect();
-        Some(PresentationList { epoch: self.shared.epoch.clone(), terminals, groups: state.group_definitions(false),
+        Some(PresentationList { epoch: state.epoch.clone(), terminals, groups: state.group_definitions(false),
             holder_version: state.holder_version })
     }
 
@@ -715,6 +804,8 @@ impl Lease {
             let Some(ptys) = self.user().and_then(|user| (self.shared.ptys)(user, self.unlocked())) else { return false };
             if (ptys.check_directory)(PathBuf::from(directory)).is_err() { return false; }
         }
+        #[cfg(windows)]
+        let _edit = self.shared.edits.lock().unwrap();
         let Ok(mut state) = self.lock_shell_workspace(revision) else { return false };
         let mut groups = state.groups.clone();
         let live = |id| state.terminals.contains_key(&id);
@@ -751,16 +842,28 @@ impl Lease {
         }
         if !self.shared.save_groups(&state.groups, &mut groups, &members) { return false; }
         state.groups = groups;
+        #[cfg(windows)]
+        let mut writes = Vec::new();
         match change {
             Change::Saved => {}
             Change::Delete(id) => {
-                for kept in state.terminals.values_mut().filter(|kept| matches!(&kept.assignment, Assignment::Custom(group) if *group == id)) {
+                for (&_terminal, kept) in state.terminals.iter_mut().filter(|(_, kept)| matches!(&kept.assignment, Assignment::Custom(group) if *group == id)) {
                     kept.assignment = Assignment::Inherit;
+                    #[cfg(windows)]
+                    writes.push(kept.metadata(_terminal));
                 }
             }
-            Change::Terminal(id, assignment) => state.terminals.get_mut(&id).unwrap().assignment = assignment,
+            Change::Terminal(id, assignment) => {
+                let kept = state.terminals.get_mut(&id).unwrap();
+                kept.assignment = assignment;
+                #[cfg(windows)]
+                writes.push(kept.metadata(id));
+            }
         }
         self.shared.publish_presentation(&mut state, Instant::now());
+        #[cfg(windows)]
+        return self.persist(state, writes);
+        #[cfg(not(windows))]
         true
     }
 
@@ -835,9 +938,16 @@ impl Lease {
     }
 
     pub(super) fn attach(&self, target: Selection, rows: u16, cols: u16, notify: Notify, gzip: bool, replay_limit: Option<usize>) -> Result<Option<Attachment>, AttachError> {
+        #[cfg(windows)]
+        let _edit = self.shared.edits.lock().unwrap();
         let mut state = self.shared.state.lock().unwrap();
         if !self.admitted(&state) {
             return Ok(None);
+        }
+        #[cfg(windows)]
+        {
+            let unlocked = self.unlocked_in(&state);
+            self.shared.recover(&mut state, self.user().ok_or_else(|| io::Error::from(io::ErrorKind::PermissionDenied))?, unlocked)?;
         }
         let before = state.terminals.len();
         let (start, assignment) = match &target {
@@ -869,6 +979,12 @@ impl Lease {
         self.shared.sync_workspaces(&mut state);
         if matches!(info, Ok(Some(_))) || before != state.terminals.len() {
             self.shared.changed();
+        }
+        #[cfg(windows)]
+        if let Ok(Some(attached)) = &info {
+            let id = attached.key.terminal;
+            let write = state.terminals[&id].metadata(id);
+            self.persist(state, [write]);
         }
         info
     }
@@ -978,12 +1094,16 @@ struct Admitted {
 
 #[derive(Default)]
 struct State {
+    epoch: String,
+    #[cfg(windows)]
+    restored: Option<u64>,
     workspace: Option<WorkspaceState>,
     /// The person whose shells these are: the last user the workspace reported. While nobody is
     /// signed in (a sign-in screen, a disconnected session) the shells wait for them; a different
     /// person ends them.
     owner: Option<u64>,
     workspace_revision: u64,
+    locked_access: bool,
     unlocked: BTreeSet<UnlockKey>,
     browsers: BTreeMap<String, Admitted>,
     terminals: BTreeMap<u64, Kept>,
@@ -1204,7 +1324,11 @@ impl State {
                 let (shell, assignment) = open()?;
                 let used: BTreeSet<_> = self.terminals.values().map(|kept| kept.number).collect();
                 let number = (1..).find(|number| !used.contains(number)).unwrap();
-                self.last_id += 1;
+                let id = self.last_id + 1;
+                #[cfg(windows)]
+                let id = shell.pty.runtime_id().unwrap_or(id);
+                if id <= self.last_id { return Err(io::Error::from(io::ErrorKind::InvalidData).into()); }
+                self.last_id = id;
                 self.last_join += 1;
                 self.terminals.insert(self.last_id, Kept {
                     number, shell, assignment, joined: self.last_join,
@@ -1400,6 +1524,15 @@ impl State {
 }
 
 impl Kept {
+    #[cfg(windows)]
+    fn metadata(&self, id: u64) -> super::runtime::Save {
+        self.shell.pty.metadata(super::runtime::Record {
+            read: self.shell.read, id, number: self.number, since: self.since, joined: self.joined,
+            name: self.custom_name.clone(), assignment: self.assignment.clone(), holder_rev: self.holder_rev,
+            device: match &self.last { Attacher::Here => None, Attacher::Device { name, .. } => Some(name.clone()) },
+        })
+    }
+
     fn sync_workspace(&mut self, directory: PathBuf, groups: &GroupSettings, last_join: &mut u64) -> bool {
         let workspace = Workspace::new(directory);
         if workspace.id == self.shell.workspace.id { return false; }
@@ -1510,12 +1643,12 @@ fn terminal_name(name: &str) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
-fn unix_seconds(wall: SystemTime) -> u64 {
+pub(super) fn unix_seconds(wall: SystemTime) -> u64 {
     wall.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
 }
 
 enum OutputEvent {
-    Bytes(ScannedOutput, Option<String>),
+    Bytes(ScannedOutput, Option<String>, #[cfg(windows)] u64, #[cfg(windows)] Option<u64>),
     End(Vec<u8>, Option<PtyEvent>),
 }
 
@@ -1532,6 +1665,10 @@ pub(super) struct Shell {
     pub(super) pty: Box<dyn Pty>,
     pub(super) replay: History,
     presentation: Presentation,
+    #[cfg(windows)]
+    received: u64,
+    #[cfg(windows)]
+    read: super::runtime::ReadMarks,
     status: StatusTracker,
     pub(super) offers: PendingOffers,
     workspace: Workspace,
@@ -1546,6 +1683,8 @@ impl Shell {
         let mut scanner = OutputScanner::default();
         let writable = wake.clone();
         let ready = Arc::new(AtomicBool::new(false));
+        #[cfg(windows)]
+        let mut received = 0;
         let (output_ready, write_ready) = (ready.clone(), ready.clone());
         pty.listen(PtyEvents {
             output: Box::new(move |event| {
@@ -1558,7 +1697,18 @@ impl Shell {
                             let _ = send_reply.try_send(reply.into_bytes());
                             let _ = wake.try_send(());
                         }
-                        OutputEvent::Bytes(output, cwd)
+                        #[cfg(windows)]
+                        { received += bytes.len() as u64; }
+                        OutputEvent::Bytes(output, cwd, #[cfg(windows)] received, #[cfg(windows)] None)
+                    }
+                    #[cfg(windows)]
+                    PtyEvent::History(bytes, cwd, end, wall) => {
+                        received = end;
+                        // Rebuild the presentation without sending old query responses.
+                        let mut output = scanner.scan(&bytes, &mut String::new());
+                        output.signals.retain(|(_, signal)| !matches!(signal,
+                            super::osc::Signal::Osc(text) if text.starts_with("7799;")));
+                        OutputEvent::Bytes(output, cwd, end, (wall != 0).then_some(wall))
                     }
                     end => OutputEvent::End(scanner.finish(), Some(end)),
                 };
@@ -1574,13 +1724,17 @@ impl Shell {
         })?;
         let workspace = Workspace::new(directory);
         Ok(Self { events, replies, reply: Vec::new(), reply_offset: 0, typed: 0, ready, pending: None, offset: 0, pty, replay: History::default(),
+            #[cfg(windows)] received: 0,
+            #[cfg(windows)] read: Default::default(),
             presentation: Presentation::default(), status: StatusTracker::new(rules), offers: PendingOffers::new(token),
             workspace, reported_directory: None, output_at: None })
     }
 
     fn clear_alerts(&mut self) -> bool {
         if !self.presentation.clear_alerts() { return false; }
-        self.status.observe(self.presentation.title.as_deref(), None, false, false);
+        #[cfg(windows)]
+        { self.read.cleared = self.received; }
+        self.status.observe(&self.presentation, RuleEvent::Acknowledged);
         true
     }
 
@@ -1620,8 +1774,15 @@ impl Shell {
                 };
             }
             let event = self.pending.as_mut().unwrap();
+            #[cfg(windows)]
+            let replay_wall = match event {
+                OutputEvent::Bytes(_, _, _, wall) => *wall,
+                _ => None,
+            };
+            #[cfg(not(windows))]
+            let replay_wall = None;
             let (data, signals) = match event {
-                OutputEvent::Bytes(output, _) => (&output.bytes, Some(&mut output.signals)),
+                OutputEvent::Bytes(output, ..) => (&output.bytes, Some(&mut output.signals)),
                 OutputEvent::End(tail, _) => (&*tail, None),
             };
             let end = self.offset + capacity.min(data.len() - self.offset);
@@ -1629,14 +1790,14 @@ impl Shell {
             if bytes.is_empty() && end < data.len() { return Ok((0, None)); }
             if !bytes.is_empty() {
                 if !send(bytes)? { return Ok((0, None)); }
-                self.output_at = Some(Instant::now());
+                if replay_wall.is_none() { self.output_at = Some(Instant::now()); }
                 let signals = signals.into_iter().flat_map(|signals| {
                     std::iter::from_fn(move || {
                         signals.front().is_some_and(|(at, _)| *at <= end).then(|| signals.pop_front().unwrap().1)
                     })
                 });
-                self.presentation.append(signals, unix_seconds(SystemTime::now()),
-                    |title, notice, bell, new_notice| self.status.observe(title, notice, bell, new_notice),
+                self.presentation.append(signals, replay_wall.unwrap_or_else(|| unix_seconds(SystemTime::now())),
+                    &mut self.status,
                     |raw| self.offers.observe(raw),
                 );
                 self.replay.append(bytes);
@@ -1644,8 +1805,18 @@ impl Shell {
             let sent = bytes.len();
             self.offset = end;
             if end == data.len() {
+                #[cfg(windows)]
+                if let OutputEvent::Bytes(_, _, position, wall) = event {
+                    self.received = *position;
+                    if wall.is_some() && *position != 0 {
+                        if self.read.cleared == *position && self.presentation.clear_alerts() {
+                            self.status.observe(&self.presentation, RuleEvent::Acknowledged);
+                        }
+                        if self.read.seen == *position { self.status.acknowledge(); }
+                    }
+                }
                 match event {
-                    OutputEvent::Bytes(_, cwd) => {
+                    OutputEvent::Bytes(_, cwd, ..) => {
                         if cwd.is_some() { self.reported_directory = cwd.take(); }
                         self.pending = None;
                         self.offset = 0;
@@ -1655,6 +1826,8 @@ impl Shell {
                         return match event.take().unwrap() {
                             PtyEvent::Exit(code) => Ok((0, Some(code))),
                             PtyEvent::Error(error) => Err(error.into()),
+                            #[cfg(windows)]
+                            PtyEvent::History(..) => unreachable!(),
                             PtyEvent::Bytes(..) => unreachable!(),
                         };
                     }
@@ -1717,7 +1890,7 @@ mod tests {
             open.lock().unwrap().push(start.clone());
             Ok(OpenedPty { pty: fake_pty(), directory: start.unwrap_or_else(|| std::env::home_dir().unwrap()) })
         });
-        let registry = Registry::guarded(Arc::new(move |_, _| Some(ptys.clone())), None, Arc::new(|| WorkspaceState::READY),
+        let registry = Registry::guarded(Arc::new(move |_, _| Some(ptys.clone())), #[cfg(windows)] None, None, Arc::new(|| WorkspaceState::READY),
             WorkspaceState::READY, false, updates);
         let lease = registry.admit("live".into(), "Browser".into(), "new".into());
         let directory = std::env::current_dir().unwrap();
@@ -1743,7 +1916,7 @@ mod tests {
             open.lock().unwrap().push(start);
             Ok(OpenedPty { pty: fake_pty(), directory })
         });
-        let registry = Registry::guarded(Arc::new(move |_, _| Some(ptys.clone())), None, Arc::new(|| WorkspaceState::READY),
+        let registry = Registry::guarded(Arc::new(move |_, _| Some(ptys.clone())), #[cfg(windows)] None, None, Arc::new(|| WorkspaceState::READY),
             WorkspaceState::READY, false, updates);
         let stale = registry.admit("stale".into(), "Old browser".into(), "old".into());
         registry.end("stale", Release::Explicit(Reason::Ended));
@@ -1840,7 +2013,7 @@ mod tests {
             let directory = start.map(PathBuf::from).unwrap_or_else(|| launches.lock().unwrap().next().unwrap());
             Ok(OpenedPty { pty: fake_pty(), directory })
         });
-        let registry = Registry::guarded(Arc::new(move |_, _| Some(ptys.clone())), None, Arc::new(|| WorkspaceState::READY),
+        let registry = Registry::guarded(Arc::new(move |_, _| Some(ptys.clone())), #[cfg(windows)] None, None, Arc::new(|| WorkspaceState::READY),
             WorkspaceState::READY, false, updates);
         let lease = registry.admit("live".into(), "Browser".into(), "new".into());
         let local = registry.local_handle();
@@ -1974,6 +2147,58 @@ mod tests {
     }
 
     #[cfg(desktop_host)]
+    #[cfg(windows)]
+    #[test]
+    fn a_locked_restart_recovers_only_after_verification_and_does_not_restore_grants() {
+        use crate::session::terminal::runtime::Runtime;
+        let runtime = Arc::new(Runtime::new());
+        let owner = runtime.clone();
+        let (updates, _) = Waker::default().channel();
+        let first = Registry::guarded(Arc::new(move |_, _| {
+            let owner = owner.clone();
+            let mut ptys = BrowserPtys::testing(|_, _| Ok(fake_pty()));
+            let open = ptys.open;
+            ptys.open = Arc::new(move |request| owner.open(request.token, || open(request)));
+            Some(ptys)
+        }), None, None, Arc::new(|| WorkspaceState::READY), WorkspaceState::READY, false, updates);
+        // A rejected open consumes an ID only in the runtime.
+        drop(runtime.open([0; 16], || Ok(OpenedPty { pty: fake_pty(), directory: PathBuf::new() })).unwrap());
+        assert!(runtime.recover().shells.is_empty());
+        let lease = first.admit("first".into(), "Phone".into(), "phone".into());
+        let id = lease.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap().key.terminal;
+        assert_eq!(id, 2);
+        drop(lease);
+        drop(first);
+
+        let locked = WorkspaceState { locked: true, ..WorkspaceState::READY };
+        let saved = runtime.clone();
+        let epoch = runtime.epoch.clone();
+        let (updates, notices) = Waker::default().channel();
+        let restored = Registry::guarded(Arc::new(|_, _| unreachable!()), Some(Arc::new(move |_, verified| {
+            assert!(verified);
+            Ok(runtime.recover())
+        })), None, Arc::new(move || locked), locked, false, updates);
+        let phone = restored.admit("next".into(), "Phone".into(), "phone".into());
+        let other = restored.admit("other".into(), "Laptop".into(), "laptop".into());
+        assert!(phone.presentation(None).is_none());
+        assert!(phone.grant_unlock(phone.unlock_check().unwrap()));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let list = loop {
+            if let Some(list) = phone.presentation(None) { break list; }
+            notices.recv_timeout(deadline.saturating_duration_since(Instant::now())).unwrap();
+        };
+        assert_eq!(list.epoch, epoch);
+        assert_eq!(list.terminals.len(), 1);
+        let row = &list.terminals[0].status;
+        assert_eq!(row.id, id);
+        assert_eq!(row.name, "Phone");
+        assert!(!row.attached && row.cred.is_none());
+        assert!(other.presentation(None).is_none());
+        phone.rename(id, "Build");
+        assert_eq!(saved.recover().shells[0].0.name.as_deref(), Some("Build"));
+    }
+
+    #[cfg(desktop_host)]
     #[test]
     fn the_bound_pane_renames_a_terminal_for_both_presentations() {
         let (updates, _) = Waker::default().channel();
@@ -1986,7 +2211,7 @@ mod tests {
         let other = local.lease(user).unwrap();
         assert!(pane.bind(key.terminal, Arc::new(|| {})));
         desk.with_shell(&key, |shell, _| {
-            shell.presentation.append([super::super::osc::Signal::Osc("2;Program title".into())], 10, |_, _, _, _| {}, |_| {});
+            shell.presentation.append([super::super::osc::Signal::Osc("2;Program title".into())], 10, &mut shell.status, |_| {});
             ((), None)
         }).unwrap();
 
@@ -2242,6 +2467,59 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn runtime_replay_keeps_read_results_and_later_alerts_separate() {
+        use super::super::runtime::{ReadMarks, Record, Runtime};
+        let runtime = Runtime::new();
+        let process = Arc::new(Mutex::new(Process::default()));
+        let mut opened = runtime.open([0; 16], || Ok(OpenedPty {
+            pty: Box::new(FakePty(process.clone(), None)), directory: std::env::current_dir()?,
+        })).unwrap();
+        let (events, _rx) = crate::platform::pty::test_events();
+        opened.pty.listen(events).unwrap();
+        let done = b"\x1b]7501;state=done:app=codex\x07\x07";
+        process.lock().unwrap().emit(PtyEvent::Bytes(done.to_vec(), None));
+        let seen = done.len() as u64;
+        opened.pty.metadata(Record {
+            id: 1, number: 1, since: 1, joined: 1, name: None, device: None,
+            assignment: Assignment::Inherit, holder_rev: 1, read: ReadMarks { seen, cleared: seen },
+        })(false).unwrap();
+        drop(opened);
+        process.lock().unwrap().emit(PtyEvent::Bytes(b"later\x07".to_vec(), None));
+
+        let (record, token, opened) = runtime.recover().shells.pop().unwrap();
+        let (wake, ready) = mpsc::sync_channel(2);
+        let mut shell = Shell::new(opened, wake, Arc::default(), token).unwrap();
+        shell.read = record.read;
+        for bell in [false, true] {
+            ready.recv_timeout(Duration::from_secs(5)).unwrap();
+            shell.output(FRAME, |_| Ok(true)).unwrap();
+            assert_eq!(shell.presentation.bell, bell);
+            assert!(!shell.status.progress().unwrap().unread);
+        }
+    }
+
+    #[test]
+    fn attaching_for_replay_does_not_acknowledge_unseen_output() {
+        let (updates, _) = Waker::default().channel();
+        let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
+        let lease = registry.admit("browser".into(), "Phone".into(), "cred".into());
+        let attach = |selection| lease.attach(selection, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap();
+        let first = attach(Selection::New);
+        let id = first.key.terminal;
+        lease.with_shell(&first.key, |shell, _| {
+            shell.status.report("state=done:app=codex");
+            ((), None)
+        }).unwrap();
+        lease.detach(&first.key, Release::Explicit(Reason::Left));
+        let next = attach(Selection::Id { id, mode: OpenMode::Choose });
+        let unread = || lease.with_shell(&next.key, |shell, _| (shell.status.progress().unwrap().unread, None)).unwrap();
+        assert!(unread());
+        lease.seen(id);
+        assert!(!unread());
+    }
+
     #[test]
     fn earlier_replay_can_reopen_a_released_terminal_with_a_bound_pane() {
         let (updates, _) = Waker::default().channel();
@@ -2367,6 +2645,41 @@ mod tests {
         }
     }
 
+    #[test]
+    fn locked_access_only_applies_to_admitted_browsers_of_the_current_user() {
+        let locked = WorkspaceState { user: Some(15), locked: true };
+        let (updates, _) = Waker::default().channel();
+        let native = Arc::new(Mutex::new(locked));
+        let access = native.clone();
+        let registry = Registry::test_guarded(Arc::new(|_, _, _| Ok(fake_pty())),
+            Arc::new(move || *access.lock().unwrap()), locked, false, updates);
+        let lease = registry.admit_user("one".into(), "Phone".into(), "login".into(), 15);
+        let state = native.clone();
+        let browser = crate::workspace::local_browser(
+            crate::platform::shells::BrowserPtys::testing(|_, _| Ok(fake_pty())),
+            Arc::new(move || *state.lock().unwrap()),
+        );
+        let files = || (browser.bind)(15, lease.unlocked());
+        assert_eq!(lease.workspace_access(), Some(Reason::Locked));
+        assert!(files().is_none());
+        registry.workspace_changed(locked, true);
+        assert!(files().is_some());
+        assert_eq!(lease.workspace_access(), None);
+        assert!(lease.unlocked());
+        assert!(registry.local_handle().lease(15).is_none());
+        let pane = lease.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap();
+        registry.workspace_changed(locked, false);
+        assert!(files().is_none());
+        assert_eq!(lease.workspace_access(), Some(Reason::Locked));
+        assert!(!lease.is_admitted());
+        assert!(pane.key.revoked().is_some());
+        registry.workspace_changed(locked, true);
+        *native.lock().unwrap() = WorkspaceState { user: Some(16), ..locked };
+        assert!(!lease.is_admitted());
+        registry.workspace_changed(WorkspaceState::NO_USER, true);
+        assert_eq!(lease.workspace_access(), Some(Reason::NoUserSession));
+    }
+
     #[cfg(desktop_host)]
     #[test]
     fn a_locked_workspace_unlock_follows_the_login_and_current_lock() {
@@ -2417,7 +2730,7 @@ mod tests {
 
             for &next in reports {
                 *native.lock().unwrap() = next;
-                registry.workspace_changed(next);
+                registry.workspace_changed(next, false);
             }
             if revoked {
                 registry.end("connected", Release::Explicit(Reason::Ended));
@@ -2449,9 +2762,9 @@ mod tests {
         );
         let lease = registry.local_handle().lease(WorkspaceState::READY.user.unwrap()).unwrap();
         assert!(lease.pane_output_allowed());
-        registry.workspace_changed(WorkspaceState::NO_USER);
+        registry.workspace_changed(WorkspaceState::NO_USER, false);
         assert!(!lease.pane_output_allowed());
-        registry.workspace_changed(WorkspaceState::READY);
+        registry.workspace_changed(WorkspaceState::READY, false);
         assert!(lease.pane_output_allowed());
         *live.lock().unwrap() = WorkspaceState::NO_USER;
         assert!(!lease.pane_output_allowed());
@@ -2475,7 +2788,7 @@ mod tests {
             registry.end("one", Release::Explicit(Reason::Taken));
             assert!(desk.with_shell(&second.key, |_, _| ((), None)).is_none());
             assert_eq!(here.with_shell(&first.key, |_, _| ((), None)), Some(()));
-            registry.workspace_changed(next);
+            registry.workspace_changed(next, false);
             assert!(here.with_shell(&first.key, |_, _| ((), None)).is_none());
             assert!(first.key.revoked().is_some());
             assert_eq!(registry.status().len(), remaining);
@@ -2537,11 +2850,11 @@ mod tests {
             assert!(processes.iter().all(|process| process.lock().unwrap().drops == 0));
             for &gap in gaps {
                 *state.lock().unwrap() = gap;
-                registry.workspace_changed(gap);
+                registry.workspace_changed(gap, false);
                 assert_eq!(registry.status().len(), 2);
             }
             *state.lock().unwrap() = next;
-            registry.workspace_changed(next);
+            registry.workspace_changed(next, false);
             assert!(registry.status().is_empty());
             assert!(processes.iter().all(|process| process.lock().unwrap().drops == 1));
         }

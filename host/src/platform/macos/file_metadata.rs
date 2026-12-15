@@ -22,6 +22,30 @@ pub fn volume_type(path: &CStr) -> (Option<String>, wire::file_manager::VolumeKi
     (Some(system).filter(|system| !system.is_empty()), kind)
 }
 
+pub fn open_folder(path: &Path) -> io::Result<()> {
+    show_in_finder(path, None)
+}
+
+pub fn reveal_entry(path: &Path) -> io::Result<()> {
+    show_in_finder(path.parent().ok_or(io::ErrorKind::InvalidInput)?, Some(path))
+}
+
+fn show_in_finder(folder: &Path, selection: Option<&Path>) -> io::Result<()> {
+    use objc2_app_kit::NSWorkspace;
+    use objc2_foundation::NSString;
+
+    let string = |p: &Path| p.to_str().map(NSString::from_str).ok_or(io::ErrorKind::InvalidInput);
+    objc2::rc::autoreleasepool(|_| {
+        let folder = string(folder)?;
+        let selection = selection.map(string).transpose()?;
+        if NSWorkspace::sharedWorkspace().selectFile_inFileViewerRootedAtPath(selection.as_deref(), &folder) {
+            Ok(())
+        } else {
+            Err(io::ErrorKind::Other.into())
+        }
+    })
+}
+
 pub fn open_default(path: &Path, expected: Identity) -> io::Result<()> {
     use objc2_app_kit::NSWorkspace;
     use objc2_foundation::{NSString, NSURL};

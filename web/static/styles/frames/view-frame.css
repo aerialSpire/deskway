@@ -61,6 +61,10 @@
 .resource-pane > .pane-label > .pane-title { flex: 1; min-width: 0; color: inherit; }
 .resource-body { position: relative; min-height: 0; flex: 1; display: grid; place-items: center; background: var(--level-card); }
 .resource-body > .view-single { padding: 0; }
+/* The collapsed bar takes a row in its desktop's flex layout. Expanded keys and IME follow the viewport. */
+.resource-body .session:not([data-full]) > .keypad.collapsed:not(.ime) {
+  position: static; flex: none; min-width: 100%; max-width: 100%;
+}
 .resource-body > .workspace-access { z-index: 5; background: var(--ground); }
 .resource-body > .view-set { padding-inline: var(--s3); }
 .resource-vacancy { text-align: center; padding: var(--s4); }

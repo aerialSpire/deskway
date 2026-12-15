@@ -245,8 +245,8 @@ html:has(.shell-view) { color-scheme: light; }
 }
 /* Each tile further back in the stack is a step deeper. */
 .tab-icons > .tab-icon-tile:nth-child(n + 3) { background: color-mix(in srgb, var(--tab-stack-fill) 90%, var(--depth-edge)); }
-:is(.tab-icons, .group-sidebar-row[data-single-line], .group-sidebar-chip, .shell-picker-menu) .sidebar-badge { width: 10px; height: 10px; }
-:is(.tab-icons, .group-sidebar-row[data-single-line], .group-sidebar-chip, .shell-picker-menu) .sidebar-badge :is(svg, .terminal-progress) { width: 6px; height: 6px; }
+:is(.tab-icons, .group-sidebar-row[data-single-line], .group-sidebar-chip) .sidebar-badge { width: 10px; height: 10px; }
+:is(.tab-icons, .group-sidebar-row[data-single-line], .group-sidebar-chip) .sidebar-badge :is(svg, .terminal-progress) { width: 6px; height: 6px; }
 .tab-icons .sidebar-badge { --row-fill: var(--surface); }
 .tab-icons > :not(:first-child) > .sidebar-badge { display: none; }
 /* A terminal keeps its width until it is fitted again: neither may take its width from that. */
@@ -380,7 +380,7 @@ html:has(.shell-view) { color-scheme: light; }
 .group-sidebar-heading-actions .terminal-group-count { font-size: inherit; line-height: var(--lh-tight); }
 .group-sidebar-heading-actions .terminal-group-count[title] { color: var(--warn); }
 .group-sidebar-heading-actions .terminal-group-alerts { display: none; }
-:where(:root:not([data-touch])) :is(.group-sidebar-header:not([data-folded]), .shell-computer-heading):not(:hover, :focus-within) .group-sidebar-heading-actions {
+:where(:root:not([data-touch])) .group-sidebar-header:not([data-folded]):not(:hover, :focus-within) .group-sidebar-heading-actions {
   opacity: 0; pointer-events: none;
 }
 .group-sidebar-body { display: grid; grid-template-rows: 1fr; }
@@ -441,6 +441,9 @@ html:has(.shell-view) { color-scheme: light; }
 .terminal-summary .terminal-row-heading:has(.terminal-row-label) > .terminal-row-number {
   color: var(--quiet); font-size: var(--fs-tag); font-variant-numeric: tabular-nums;
 }
+.terminal-summary .terminal-row-number[data-computer] {
+  max-inline-size: 50%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
 .terminal-summary :is(.terminal-row-status, .terminal-row-title) {
   color: var(--quiet); font-size: var(--fs-item-detail); line-height: var(--lh-tight);
 }
@@ -496,6 +499,7 @@ html:has(.shell-view) { color-scheme: light; }
 }
 .sidebar-badge[data-tone=""] { background: var(--quiet); }
 .sidebar-badge[data-tone="warn"] { background: var(--warn-on-dark); color: var(--shell-black); }
+.sidebar-badge[data-tone="danger"] { background: var(--danger); }
 .sidebar-badge[data-tone="ok"] { background: var(--ok); }
 .sidebar-badge svg { width: 8px; height: 8px; }
 .sidebar-badge .terminal-progress-ring {
@@ -731,56 +735,6 @@ html:has(.shell-view) { color-scheme: light; }
   border-inline-start: 1px solid var(--line-strong);
 }
 .terminal-tool .hbar > .shell-brand + .dropdown { min-width: 0; max-width: min(180px, 45%); }
-/* A computer looks the same in the picker, its menu and the sidebar: one icon size, one text size, the ink. */
-.shell-computer-picker { --btn-fs: var(--fs-small); --btn-text: var(--ink); gap: var(--s2); max-width: 100%; }
-.shell-computer-picker > .tip-text { min-width: 0; }
-.shell-computer-picker > svg { width: 10px; height: 10px; }
-:is(.shell-picker-icon, .shell-picker-menu .menu-item, .shell-computer-icon) > svg:first-child { width: var(--s4); height: var(--s4); }
-.shell-computer-picker svg, .shell-computer-heading svg { flex: none; }
-.shell-picker-icon { position: relative; display: flex; }
-.shell-picker-icon > .dot { position: absolute; inset: -1px -1px auto auto; }
-.shell-picker-menu { width: min(320px, var(--menu-viewport-width)); padding: var(--s2); }
-.shell-picker-menu > .input { width: 100%; height: var(--h-compact); margin-block-end: var(--s2); }
-.shell-picker-menu .menu-item { min-height: var(--h-compact); }
-.shell-picker-menu .shell-picker-terminal { padding-inline-start: calc(var(--s6) + var(--s1)); }
-.shell-picker-menu .sidebar-app-icon {
-  width: var(--h-inline-icon); height: var(--h-inline-icon);
-}
-.shell-picker-menu :is(.sidebar-app-icon > img, .sidebar-app-icon > svg, .sidebar-app-mark) {
-  width: var(--h-inline-icon); height: var(--h-inline-icon);
-}
-.shell-picker-menu .menu-item { display: flex; align-items: center; justify-content: flex-start; gap: var(--s2); }
-.shell-picker-menu .menu-item > span:not(.sidebar-app-icon) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.shell-picker-menu .menu-item > :is(svg, .menu-hint):last-child { margin-inline-start: auto; }
-.shell-picker-menu .shell-picker-computer > .menu-hint { flex: 0 1 auto; max-width: 16em; white-space: normal; }
-.shell-picker-menu [data-away], .group-sidebar-row[data-away] { opacity: .6; }
-.shell-computer-heading {
-  display: flex; align-items: center; gap: var(--s2); min-height: var(--h-compact);
-  margin-block-start: var(--s2); padding-inline: var(--s2) var(--sidebar-action-inset); font-size: var(--fs-small); line-height: var(--lh-tight);
-}
-.shell-computer-heading:first-child { margin-block-start: 0; }
-.shell-computer-text { display: flex; align-items: baseline; justify-content: space-between; flex: 1; gap: var(--s2); min-width: 0; }
-.shell-computer-text > bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.shell-computer-text > small { flex: none; color: var(--quiet); font-size: var(--fs-caption); }
-.shell-computer-icon { display: flex; }
-/* The drawing starts 2px inside its box: what is drawn, not the box, stands in line with the names below. */
-.shell-computer-icon, .terminal-portrait-computer-icon { margin-inline-start: -2px; }
-.sidebar-compact .shell-computer-heading { justify-content: center; padding: 0; }
-.sidebar-compact .shell-computer-icon { margin-inline-start: 0; }
-/* A pane's computer, then its shell: two tags alike, the computer's text the brighter one. */
-.pane-computer {
-  display: inline-flex; align-items: center; gap: calc(var(--s1) / 2); max-width: 30%; margin-inline-start: auto;
-  color: var(--dark-ink); background: var(--dark-key-quiet);
-}
-.pane-computer + .pane-shell { margin-inline-start: 0; background: var(--dark-key-quiet); }
-.pane-computer > svg { flex: none; width: calc(var(--fs-tag) - 1px); height: calc(var(--fs-tag) - 1px); }
-.pane-computer > bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@container shell-pane (max-width: 480px) {
-  .pane-label:has(.pane-computer) .pane-group { display: none; }
-}
-@container shell-pane (max-width: 380px) {
-  .pane-label:has(.pane-computer) .pane-shell { display: none; }
-}
 .shell-empty { margin: auto; }
 .shell-away {
   position: absolute; inset: 0; display: flex; align-items: end; justify-content: center;
@@ -792,7 +746,6 @@ html:has(.shell-view) { color-scheme: light; }
 
 /* The files beside the terminals are one more card among them, with the same heading. */
 .shell-files[data-surface] { --surface: var(--terminal-screen); }
-.shell-files:not([data-surface]) .pane-computer { color: var(--ink); background: var(--hover); }
 .shell-files {
   position: relative; display: flex; flex-direction: column; flex: 0 0 var(--shell-files-width); min-width: 0;
   margin: var(--terminal-card-gap) var(--terminal-card-gap) var(--terminal-card-gap) 0;
@@ -919,22 +872,8 @@ html:has(.shell-view) { color-scheme: light; }
   opacity: 1; pointer-events: auto; z-index: 11;
 }
 @media (pointer: coarse) { .terminal-search .input { font-size: var(--fs-subtitle); } }
-.terminal-selection {
-  position: absolute; z-index: 4; inset: 0; display: flex; flex-direction: column; align-items: flex-start;
-  gap: var(--s2);
-}
-.terminal-selection-text {
-  position: relative; flex: 1; min-height: 0; max-width: 100%; overflow: hidden auto; scrollbar-width: none; margin: 0;
-  white-space: pre; direction: ltr; letter-spacing: 0; font-kerning: none; font-variant-ligatures: none; touch-action: pan-y; overflow-anchor: none;
-}
-.terminal-selection-content { display: block; position: relative; }
-.terminal-selection-row { position: absolute; inset-inline: 0; height: 1lh; overflow: clip; }
-.terminal-selection-cell { display: inline-block; vertical-align: top; letter-spacing: normal; }
-.terminal-selection-actions { align-self: flex-end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); }
-.terminal-send-note .terminal-send-files { display: grid; gap: var(--s1); max-height: 7rem; overflow: auto; white-space: normal; overflow-wrap: anywhere; }
 .terminal-bottom { position: absolute; z-index: 2; right: var(--s3); bottom: var(--s3); }
-.menu.terminal-url-menu { z-index: 3; top: auto; right: auto; max-width: min(22rem, 100%); }
-.terminal-url-destination { padding: var(--s2) var(--s3); color: var(--quiet); font-size: var(--fs-caption); overflow-wrap: anywhere; }
+
 
 :is(.terminal-portrait-home, .terminal-portrait-overview) {
   position: absolute; z-index: 4; inset: 0;

@@ -31,6 +31,7 @@ export function mountFrame() {
     // The mark goes to My computers from anywhere, as a step of its own: it is home, not Back.
     home: () => state.me && navigate('list'),
     select: (tool) => void openWorkspace({ type: 'tool', tool }),
+    terminal: row => void openWorkspace({ type: 'open', tool: 'terminal', computer: row.computer, at: row.wire }),
     scan: () => scanOpenDialog(state.me),
     layout: { face: () => layoutFace(appLayout.get()), flip: appLayout.flip },
     settings: () => void openSettings(),
@@ -75,9 +76,9 @@ export function stickTitle() {
 }
 
 // A page outside the workspace is shown: no tool in view, its own redraw for a language change.
-export function framePage({ redraw: own = render } = {}) {
+export function framePage({ redraw: own = render, attention = [] } = {}) {
   redraw = own;
-  frameBar().update({ tool: null, signedIn: !!state.me });
+  frameBar().update({ tool: null, attention, signedIn: !!state.me });
   queueMicrotask(stickTitle);
 }
 

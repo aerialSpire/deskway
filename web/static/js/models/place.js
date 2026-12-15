@@ -68,7 +68,7 @@ export function workspaceTransition({ place, entry, portrait, shows, fromPage, m
   const back = type === 'back';
   // A desktop shortcut visits a tool on this computer. Keep the desktop's own way back to its opening page.
   if (back && atEntry && entry?.fromDesktop) {
-    const move = { type: 'open', tool: 'desktop', computer: place.computer, windowChecked: true };
+    const move = { type: 'open', tool: 'desktop', computer: place.computer };
     return { place: movePlace(place, move), move, entry: entry.previous, filter: null };
   }
   if (back && (atEntry || !portrait || place.tool === 'terminal' || place.computer === null)) return { leave: true };

@@ -50,6 +50,8 @@ pub fn pin_directory(path: &Path) -> io::Result<File> {
 
 pub fn open_pinned(file: &File) -> io::Result<File> { File::open(pinned_path(file)?) }
 
+pub fn open_folder(_: &Path) -> io::Result<()> { Err(io::ErrorKind::Unsupported.into()) }
+pub fn reveal_entry(_: &Path) -> io::Result<()> { Err(io::ErrorKind::Unsupported.into()) }
 pub fn open_default(_: &Path, _: Identity) -> io::Result<()> { Err(io::ErrorKind::Unsupported.into()) }
 
 pub fn trash_available(_: &Path) -> bool { false }

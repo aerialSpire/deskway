@@ -225,6 +225,14 @@ pub struct TerminalNotice {
 pub struct TerminalProgress {
     pub state: ProgressState,
     pub plugin: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<ProgressReason>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unread: bool,
+}
+
+wire_values! {
+    pub enum ProgressReason { "permission" => Permission, "question" => Question, "auth" => Auth, "error" => Error }
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]

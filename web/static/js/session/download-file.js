@@ -3,17 +3,25 @@ import { attachmentWriter, supportsFileStreams } from './virtual-file.js';
 // A bounded fallback for pages without a controlling file stream worker.
 export const DOWNLOAD_LIMIT = 64 * 1024 * 1024;
 
+// All fallback writers in this tab share the budget until saved or dismissed.
+let pendingBytes = 0;
+
 export async function chooseDownload(name, api = globalThis, { stream = true, shareSize } = {}) {
   const nav = api.navigator;
-  if (shareSize !== undefined && shareSize <= DOWNLOAD_LIMIT
+  if (typeof api.showSaveFilePicker !== 'function' && shareSize !== undefined && shareSize <= DOWNLOAD_LIMIT
       && typeof api.File === 'function' && typeof nav?.share === 'function' && typeof nav.canShare === 'function') {
     return memoryDownload(name, (blob, save) => {
       const ext = name.split('.').at(-1).toLowerCase();
       const files = [new api.File([blob], name, { type: 'image/' + (ext === 'jpg' ? 'jpeg' : ext) })];
       if (!nav.canShare({ files })) return;
-      return () => nav.share({ files }).catch((error) => {
-        if (error.name !== 'AbortError') save();
-      });
+      return async () => {
+        try {
+          await nav.share({ files });
+          return 'done';
+        } catch (error) {
+          if (error.name !== 'AbortError') return save();
+        }
+      };
     });
   }
   if (typeof api.showSaveFilePicker === 'function' && nav?.userActivation?.isActive !== false) {
@@ -24,7 +32,17 @@ export async function chooseDownload(name, api = globalThis, { stream = true, sh
         const stream = await handle.createWritable();
         return {
           write: (bytes) => stream.write(bytes),
-          close: () => stream.close(),
+          async close() {
+            await stream.close();
+            // Keep this version of the file. Never reopen an overwritten path.
+            let file;
+            try { file = await handle.getFile(); }
+            catch { return {}; }
+            return { localFile: async () => {
+              await file.slice(0, 1).arrayBuffer();
+              return file;
+            } };
+          },
           abort: () => stream.abort(),
         };
       },
@@ -40,22 +58,28 @@ function memoryDownload(name, shareImage) {
   return {
     limit: DOWNLOAD_LIMIT,
     open(size, save = saveBlob) {
-      if (size > DOWNLOAD_LIMIT) return null;
+      if (size > DOWNLOAD_LIMIT - pendingBytes) return null;
       const parts = [];
       let received = 0;
+      const release = () => {
+        pendingBytes -= received;
+        received = 0;
+        parts.length = 0;
+      };
       return {
         write: (bytes) => {
+          if (pendingBytes + bytes.length > DOWNLOAD_LIMIT) throw new Error('limit');
+          pendingBytes += bytes.length;
           received += bytes.length;
-          if (received > DOWNLOAD_LIMIT) throw new Error('limit');
           parts.push(bytes);
         },
         close: () => {
           const blob = new Blob(parts, { type: 'application/octet-stream' });
           parts.length = 0;
-          const download = () => save(blob, name);
-          return { save: download, photos: shareImage?.(blob, download) };
+          const download = () => { save(blob, name); return 'browser'; };
+          return { save: download, localFile: () => blob, photos: shareImage?.(blob, download), release };
         },
-        abort: () => { parts.length = 0; },
+        async abort() { release(); },
       };
     },
   };

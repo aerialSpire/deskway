@@ -24,6 +24,8 @@ use crate::workspace::Workspace;
 pub enum Kind {
     /// The person, with the rights they have.
     User,
+    /// User-mode consoles with a lifetime independent of the host services.
+    Terminal,
     /// The person as an administrator (their elevated token).
     Admin,
 }
@@ -33,6 +35,7 @@ impl Kind {
     /// every start, written by the SYSTEM service into its own folder (`secure_service_dir`).
     pub fn key_path(self) -> PathBuf {
         crate::service::machine_dir().join("service").join(match self {
+            Kind::Terminal => "terminal-v1.key",
             Kind::User => "worker.key",
             Kind::Admin => "worker-admin.key",
         })
@@ -40,6 +43,7 @@ impl Kind {
 
     fn log_path(self, profile: Option<&Path>) -> Option<PathBuf> {
         match self {
+            Kind::Terminal => profile.map(|dir| dir.join("AppData").join("Local").join("Deskway").join("terminal-worker.log")),
             Kind::User => profile.map(|dir| dir.join("AppData").join("Local").join("Deskway").join("worker.log")),
             Kind::Admin => Some(crate::service::machine_dir().join("service").join("worker-admin.log")),
         }
@@ -47,6 +51,7 @@ impl Kind {
 
     pub fn pipe(self) -> &'static str {
         match self {
+            Kind::Terminal => r"\\.\pipe\deskway-terminal-runtime-v1",
             Kind::User => ipc::WORKER_PIPE,
             Kind::Admin => ipc::WORKER_ADMIN_PIPE,
         }
@@ -55,6 +60,7 @@ impl Kind {
     /// Its command line after the program, and what logs call it.
     pub fn args(self) -> &'static str {
         match self {
+            Kind::Terminal => "terminal-worker",
             Kind::User => "worker",
             Kind::Admin => "worker --admin",
         }
@@ -62,6 +68,7 @@ impl Kind {
 
     pub fn what(self) -> &'static str {
         match self {
+            Kind::Terminal => "terminal-worker",
             Kind::User => "worker",
             Kind::Admin => "admin worker",
         }
@@ -82,18 +89,29 @@ pub fn run(kind: Kind) -> Result<()> {
     if kind == Kind::User {
         crate::platform::workspace::sweep_user_files();
     }
-    let activity = (kind == Kind::User).then(|| Arc::new(crate::platform::workspace::WorkspaceActivity::default()));
+    let activity = (kind != Kind::Admin).then(|| Arc::new(crate::platform::workspace::WorkspaceActivity::default()));
     let ws: Arc<dyn Workspace> = Arc::new(match kind {
-        Kind::User => Local::user_worker(),
+        Kind::User | Kind::Terminal => Local::user_worker(),
         Kind::Admin => Local::numbered_from(procs::ADMIN_FIRST),
     });
+    let runtime = (kind == Kind::Terminal).then(|| Arc::new(crate::session::terminal::runtime::Runtime::new()));
+    if let Some(runtime) = runtime.clone() {
+        let image = std::env::current_exe()?;
+        std::thread::Builder::new().name("terminal-update".into()).spawn(move || loop {
+            std::thread::sleep(Duration::from_secs(5));
+            let next = super::install::runtime_image(&super::install::program_dir());
+            if runtime.maintenance(next.is_ok_and(|next| next != image)) {
+                std::process::exit(0);
+            }
+        })?;
+    }
     let mut delay = Duration::from_secs(1);
     loop {
         let r = Pipe::connect(kind.pipe()).context("network service not running").and_then(|pipe| {
             ipc::handshake_client(&pipe, &key)?;
             eprintln!("{}: connected", kind.what());
             delay = Duration::from_secs(1);
-            crate::workspace::remote::serve(Arc::new(pipe), ws.clone(), activity.clone())
+            crate::workspace::remote::serve(Arc::new(pipe), ws.clone(), activity.clone(), runtime.clone())
         });
         if let Err(e) = r {
             eprintln!("{}: {e:#}", kind.what());

@@ -81,7 +81,7 @@ export class TerminalStream {
     if (this.wire != null && this.connected()) return this.workspace()?.send({ t: Control.TERMINAL_RENAME, id: this.wire, name });
   }
   seen() {
-    if (this.running) this.workspace()?.send({ t: Control.TERMINAL_SEEN, id: this.wire });
+    return this.running && this.workspace()?.send({ t: Control.TERMINAL_SEEN, id: this.wire });
   }
 
   update() {

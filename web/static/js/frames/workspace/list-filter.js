@@ -1,5 +1,5 @@
 import { setText } from '../../ui/dom-update.js';
-import { dropdown } from '../../ui/menu.js';
+import { dropdown, menuSeparator } from '../../ui/menu.js';
 import { h, svg } from '../../core/dom.js';
 import { t } from '../../core/i18n.js';
 import { computerIcon, iconButton, ICONS } from '../../ui/controls.js';
@@ -50,10 +50,10 @@ export function computerFilterButton(filter, items) {
   const badge = h('span', { class: 'tool-badge' });
   button.append(badge);
   const menu = dropdown(Symbol(), button, items, portraitMenu);
-  return { el: menu.el, update() {
+  return { el: menu.el, update(statusLabel) {
     const count = filter.active() ? filter.shown().length : 0;
-    button.ariaLabel = t('terminal.computerFilter');
-    button.toggleAttribute('data-filtered', !!count);
+    button.ariaLabel = [t('terminal.computerFilter'), statusLabel].filter(Boolean).join(' · ');
+    button.toggleAttribute('data-filtered', !!count || !!statusLabel);
     badge.hidden = !count;
     badge.textContent = count ? String(count) : '';
     menu.refresh();
@@ -61,7 +61,7 @@ export function computerFilterButton(filter, items) {
 }
 
 // The title and the funnel share a scope, but have independent hit targets.
-export function computerFilterRow(filter, current, views) {
+export function computerFilterRow(filter, current, views, attention) {
   const count = h('span', { class: 'filter-count' });
   const icon = svg(ICONS.tools), name = h('span');
   const heading = h('div', { class: 'resource-heading' }, icon, name);
@@ -70,7 +70,9 @@ export function computerFilterRow(filter, current, views) {
     onclick: () => views.overview(current()), onpointerdown: event => views.drag(event, { type: 'tool', tool: current() }),
     onauxclick: event => { if (event.button === 1) views.overview(current(), true); } }, hint);
   const button = iconButton(ICONS.filter, { class: 'computer-filter plain compact', size: 'control' });
-  const menu = dropdown(Symbol(), button, filter.items, portraitMenu);
+  const menu = dropdown(Symbol(), button, item => current() === 'terminal'
+    ? [item(t('terminal.attention'), attention.toggle, { pressed: attention.active }), menuSeparator(), ...filter.items(item)]
+    : filter.items(item), portraitMenu);
   const el = h('div', { class: 'filter-row' }, heading, count, menu.el);
   return { el, update() {
     const subset = filter.active() ? filter.shown() : [];
@@ -81,12 +83,13 @@ export function computerFilterRow(filter, current, views) {
       title.prepend(icon, name);
       el.firstElementChild.replaceWith(title);
     }
-    setText(name, toolName(tool));
+    const focused = tool === 'terminal' && attention.active;
+    setText(name, focused ? t('terminal.attention') : toolName(tool));
     if (title === overview) setText(hint, t(tool === 'files' ? 'workspace.drives' : 'workspace.screens'));
     count.hidden = !subset.length;
     setText(count, subset.length === 1 ? label : subset.length ? subset.length + '/' + filter.size : '');
-    button.toggleAttribute('data-filtered', !!subset.length);
-    button.ariaLabel = t('terminal.computerFilter');
+    button.toggleAttribute('data-filtered', !!subset.length || focused);
+    button.ariaLabel = [t('terminal.computerFilter'), focused && t('terminal.attention')].filter(Boolean).join(' · ');
     button.title = button.ariaLabel + ' · ' + label;
     menu.refresh();
   } };

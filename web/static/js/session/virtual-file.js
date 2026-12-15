@@ -140,6 +140,7 @@ export async function attachmentWriter(name, size) {
       try {
         if (last) await writer.write(last);
         await writer.close();
+        return { browserDownload: true };
       } finally {
         // The browser owns the download after it has consumed the response.
         setTimeout(clean, 1000);

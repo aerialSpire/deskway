@@ -406,11 +406,15 @@ export const area = {
       await waitFor(() => readdirSync(remote).some((name) => name.endsWith('.partial')
         && statSync(join(remote, name)).size > 0), 'upload active before switching');
       await page.eval(`window.workspaceBeforeSwitch = {
-        peer: window.deskwayTestPeers.at(-1), transfers: document.querySelector('[data-tool-area=files] .transfer-list'),
+        peer: window.deskwayTestPeers.at(-1), transfers: document.querySelector('.transfer-trigger'),
         preview: document.querySelector('.preview-body pre'),
       }; true`);
       const peersBeforeSwitch = await page.v('window.deskwayTestPeers.length');
-      h.check('Files shows the upload while it is pending', await page.eval(`window.workspaceBeforeSwitch.transfers?.textContent.includes('data.bin')`));
+      await page.eval('window.workspaceBeforeSwitch.transfers.click()');
+      h.check('The transfer center shows the pending upload', await page.eval(`
+        window.workspaceBeforeSwitch.transfers.hasAttribute('data-active') &&
+        document.querySelector('.transfer-panel:popover-open').textContent.includes('data.bin')`));
+      await page.eval("document.querySelector('.transfer-panel').hidePopover()");
       await switchView(page, 'desktop');
       await page.eval('window.releaseWorkspaceUpload(); window.releaseWorkspaceJob(); true');
       await verified(target, data);
@@ -420,10 +424,10 @@ export const area = {
       }, 'zip job completes with Desktop visible');
       h.check('the upload and file-manager job complete while Desktop is visible', true);
       await switchView(page, 'files');
-      h.check('Files returns on the same peer with the same preview and the same transfer cards', await page.eval(`
+      h.check('Files returns on the same peer with the same preview and the same transfer center', await page.eval(`
         window.deskwayTestPeers.length === ${lit(peersBeforeSwitch)} &&
         window.deskwayTestPeers.at(-1) === window.workspaceBeforeSwitch.peer &&
-        document.querySelector('[data-tool-area=files] .transfer-list') === window.workspaceBeforeSwitch.transfers &&
+        document.querySelector('.transfer-trigger') === window.workspaceBeforeSwitch.transfers &&
         document.querySelector('.preview-body pre') === window.workspaceBeforeSwitch.preview &&
         !document.querySelector('.preview-pane').hidden`));
       await clickLabel(page, '.preview-top button', t('common.close'));
@@ -544,7 +548,7 @@ export const area = {
         if (Date.now() - movingSince > 60000) throw new Error('The streamed host download stopped advancing');
         return false;
       }, 'the streamed host download', 360000).catch(async (error) => {
-        const jobs = await page.eval('document.querySelector(".stack > .transfer-list")?.textContent || ""');
+        const jobs = await page.eval('document.querySelector(".transfer-trigger")?.click(); document.querySelector(".transfer-panel")?.textContent || ""');
         const pending = readdirSync(downloads).map((name) => [name, statSync(join(downloads, name)).size]);
         throw new Error([error.message, jobs, ...pending.map(([name, size]) => name + ': ' + size)].join('\n'));
       });

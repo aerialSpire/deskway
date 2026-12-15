@@ -5,7 +5,7 @@ import { DownloadError, finishClient, retryClient } from '../../client.js';
 import { navigate, state, terminalToolGuard } from '../app/state.js';
 import { nameOwnLaunch } from '../../core/own-launch.js';
 import { t } from '../../core/i18n.js';
-import { onWindowView, openWindow, ownComputer, ownDesktop, ownTerminals } from '../app/windows.js';
+import { ownCard, onWindowView, openWindow, ownComputer, ownDesktop, ownTerminals } from '../app/windows.js';
 
 let page;
 
@@ -22,18 +22,17 @@ async function entry(run) {
 }
 
 // After a reload the workspace opens again where it was.
-export const resumesWorkspace = () => history.state?.user === state.me?.user
+export const resumesWorkspace = () => ownCard || history.state?.user === state.me?.user
   && (history.state?.deskway === terminalToolGuard || history.state?.view === 'terminals');
 
 export async function openWorkspace(move) {
-  if (!ownDesktop && move?.type === 'open' && move.tool === 'desktop') {
-    const d = state.devices.find(({ id }) => id === move.computer);
-    if (d) openWindow(d, move.tool);
-    // The desktop tool receives this same move. It must not retry a refused popup.
-    move = { ...move, windowChecked: true };
-  }
   const fromPage = state.view !== 'terminals';
   await entry(async current => {
+    if (!ownDesktop && !move?.windowChecked && move?.type === 'open' && move.tool === 'desktop') {
+      const d = state.devices.find(({ id }) => id === move.computer);
+      move = { ...move, windowChecked: true };
+      if (d && openWindow(d, { fallback: () => current() && openWorkspace(move) })) return;
+    }
     if (await finishClient() === false) return;
     page ??= await import('./page.js');
     if (!current()) return;

@@ -19,6 +19,7 @@ use wire::terminal::FRAME;
 use wire::types::ShellChoice;
 
 use super::{Link, Remote, Reply, RequestOp};
+use crate::session::terminal::runtime::{Record, Recovered, Runtime};
 use crate::platform::pty::{ProgramSource, PtyEvent, PtyEvents, OUTPUT_FRAMES};
 use crate::service::ipc::Pipe;
 use crate::platform::{Pty, WorkspaceState};
@@ -39,6 +40,7 @@ pub(super) enum Operation {
     ContentWork { lease: u64, request: ContentWork },
     ContentRead { lease: u64, handle: String, offset: u64, length: usize },
     OpenPty(PtyRequest),
+    Recover,
     ShellSettings { preferred: Option<String> },
     CheckShell { id: String },
     CheckTerminalDirectory { directory: Vec<u16> },
@@ -67,11 +69,21 @@ pub(super) enum Step {
     Redraw(u16, u16),
     Terminate,
     PtyProcessIds,
+    Remember(Record),
+}
+
+impl Operation {
+    pub(super) fn terminal(&self) -> bool {
+        matches!(self, Self::OpenPty(_) | Self::Recover | Self::ShellSettings { .. } | Self::CheckShell { .. }
+            | Self::CheckTerminalDirectory { .. } | Self::ListenPty { .. } | Self::PtyConsumed { .. }
+            | Self::Step { .. } | Self::Close { .. })
+    }
 }
 
 #[derive(Serialize, Deserialize)]
 pub(super) enum Notice {
     Output { bytes: String, directory: Option<String> },
+    History { bytes: String, directory: Option<String>, #[serde(default)] end: u64, #[serde(default)] wall: u64 },
     Exit(i32),
     Error(PtyError),
     Writable,
@@ -117,32 +129,60 @@ fn path(wide: &[u16]) -> PathBuf {
 }
 
 impl Remote {
+    pub fn browser_with_terminals(self: &Arc<Self>, runtime: Arc<Self>) -> Browser {
+        let mut browser = self.browser();
+        let workspace = self.clone();
+        let bind = Arc::new(move |user, unlocked| {
+            let (owner, sign_in, access) = workspace.checked_browser_link(user, unlocked)?;
+            let (state, identity) = runtime.snapshot();
+            if !owner.identity.matches(&identity?) { return None; }
+            let (link, logon, allowed) = runtime.checked_browser_link(state.user?, unlocked)?;
+            if sign_in != logon { return None; }
+            let guard: peer::net::SendGuard = Arc::new(move || access() && allowed());
+            Some((link, logon, guard))
+        });
+        let restore = bind.clone();
+        browser.recover = Some(Arc::new(move |user, unlocked| {
+            let (link, logon, guard) = restore(user, unlocked).ok_or(io::ErrorKind::NotConnected)?;
+            if !guard() { return Err(io::ErrorKind::PermissionDenied.into()); }
+            link.recover(logon, unlocked)
+        }));
+        browser.ptys = Arc::new(move |user, unlocked| {
+            let (link, logon, guard) = bind(user, unlocked)?;
+            Some(link.browser_ptys(logon, unlocked, guard))
+        });
+        browser
+    }
+
     pub fn browser(self: &Arc<Self>) -> Browser {
         let state = self.clone();
         let bound = self.clone();
         let terminals = self.clone();
         Browser {
+            recover: None,
             state: Arc::new(move || state.worker.lock().unwrap().as_ref()
                 .map_or(WorkspaceState::NO_USER, |link| link.state.lock().unwrap().current)),
             ptys: Arc::new(move |user, unlocked| {
-                let (link, allowed) = terminals.checked_browser_link(user, unlocked)?;
-                Some(link.browser_ptys(user, unlocked, allowed))
+                let (link, sign_in, allowed) = terminals.checked_browser_link(user, unlocked)?;
+                Some(link.browser_ptys(sign_in, unlocked, allowed))
             }),
             bind: Arc::new(move |user, unlocked| {
-                let (link, allowed) = bound.checked_browser_link(user, unlocked)?;
-                link.browser_user(user, unlocked, allowed)
+                let (link, sign_in, allowed) = bound.checked_browser_link(user, unlocked)?;
+                link.browser_user(sign_in, unlocked, allowed)
             }),
         }
     }
 
-    fn checked_browser_link(&self, user: u64, unlocked: bool) -> Option<(Arc<Link>, peer::net::SendGuard)> {
+    // Validate the network generation and capture its worker sign-in under the same lock.
+    fn checked_browser_link(&self, user: u64, unlocked: bool) -> Option<(Arc<Link>, u64, peer::net::SendGuard)> {
         let link = self.worker.lock().unwrap().clone()?;
         let state = link.state.lock().unwrap();
         if state.current.user != Some(user) || state.current.refusal_with_unlock(false, unlocked).is_some() { return None; }
+        let sign_in = state.sign_in?;
         let token = state.current_token.clone();
         let allowed: peer::net::SendGuard = Arc::new(move || token.load(Ordering::Acquire));
         drop(state);
-        Some((link, allowed))
+        Some((link, sign_in, allowed))
     }
 }
 
@@ -155,12 +195,26 @@ impl Link {
                 Ok(bytes) if !bytes.is_empty() && bytes.len() <= FRAME => PtyEvent::Bytes(bytes, directory),
                 _ => PtyEvent::Error(io::ErrorKind::InvalidData.into()),
             },
+            Notice::History { bytes, directory, end, wall } => match STANDARD.decode(bytes) {
+                Ok(bytes) if !bytes.is_empty() && bytes.len() <= FRAME => PtyEvent::History(bytes, directory, end, wall),
+                _ => PtyEvent::Error(io::ErrorKind::InvalidData.into()),
+            },
             Notice::Exit(code) => PtyEvent::Exit(code),
             Notice::Error(error) => PtyEvent::Error(error.into()),
             Notice::Writable => { (listener.writable)(); return; }
         };
         // The worker cannot send more than the listener's bounded window without credit.
         if !(listener.output)(event) { terminals.remove(&resource); }
+    }
+
+    fn recover(self: &Arc<Self>, user: u64, unlocked: bool) -> io::Result<Recovered> {
+        let snapshot: Snapshot = self.browser_request_as(Operation::Recover, Some(PUBLISH_REPLY_TIMEOUT), unlocked.then_some(user))
+            .map_err(|_| io::ErrorKind::BrokenPipe)?;
+        let shells = snapshot.shells.into_iter().map(|(record, token, opened)| {
+            let pty = ResourceLink { link: self.clone(), id: opened.id, terminal: opened.terminal, shell: opened.shell, user, unlocked };
+            (record, token, OpenedPty { pty: Box::new(pty), directory: path(&opened.launch_directory) })
+        }).collect();
+        Ok(Recovered { epoch: snapshot.epoch, last_id: snapshot.last_id, shells })
     }
 
     fn browser_ptys(self: Arc<Self>, user: u64, unlocked: bool, allowed: peer::net::SendGuard) -> BrowserPtys {
@@ -177,7 +231,7 @@ impl Link {
                 let opened = self.browser_request_as::<Result<PtyOpened, PtyError>>(Operation::OpenPty(request), None, verified)
                     .map_err(|_| io::ErrorKind::BrokenPipe)??;
                 let pty = ResourceLink {
-                    link: self.clone(), id: opened.id, shell: opened.shell,
+                    link: self.clone(), id: opened.id, terminal: opened.terminal, shell: opened.shell,
                     user, unlocked,
                 };
                 if !can_open() { return Err(io::ErrorKind::PermissionDenied.into()); }
@@ -211,7 +265,7 @@ impl Link {
     fn browser_user(self: Arc<Self>, user: u64, unlocked: bool, allowed: peer::net::SendGuard) -> Option<BrowserUser> {
         let verified = unlocked.then_some(user);
         let id = self.browser_request_as::<Result<u64, Error>>(Operation::OpenLease, None, verified).ok()?.ok()?;
-        let lease = Arc::new(ResourceLink { link: self.clone(), id, user, unlocked, shell: None });
+        let lease = Arc::new(ResourceLink { link: self.clone(), id, user, unlocked, terminal: None, shell: None });
         let open_url = self.clone();
         let (manage, read, content) = (self.clone(), self.clone(), self.clone());
         let close_manager = self.clone();
@@ -262,7 +316,7 @@ impl Link {
             transfers: Arc::new(move |request, seated| {
                 let (name, resource, size): (Vec<u16>, u64, Option<u64>) =
                     stamped.files(Operation::Stamped { lease: id, request }, seated, verified)?;
-                let resource = ResourceLink { link: stamped.clone(), id: resource, user, unlocked, shell: None };
+                let resource = ResourceLink { link: stamped.clone(), id: resource, user, unlocked, terminal: None, shell: None };
                 let file = match size {
                     Some(size) => StampedFile::Download(Box::new(Source { resource, size })),
                     None => StampedFile::Upload(Box::new(resource)),
@@ -301,12 +355,21 @@ fn operation_for(operation: Operation, verified: Option<u64>) -> RequestOp {
 
 #[derive(Serialize, Deserialize)]
 struct PtyOpened {
+    terminal: Option<u64>,
     id: u64,
     launch_directory: Vec<u16>,
     shell: Option<ShellChoice>,
 }
 
+#[derive(Serialize, Deserialize)]
+struct Snapshot {
+    epoch: String,
+    last_id: u64,
+    shells: Vec<(Record, crate::terminal_send::Token, PtyOpened)>,
+}
+
 struct ResourceLink {
+    terminal: Option<u64>,
     link: Arc<Link>,
     id: u64,
     user: u64,
@@ -426,6 +489,13 @@ impl Pty for ResourceLink {
     fn resize(&mut self, rows: u16, cols: u16) -> io::Result<()> { self.pty(Step::Resize(rows, cols)) }
     fn redraw(&mut self, rows: u16, cols: u16) -> io::Result<()> { self.pty(Step::Redraw(rows, cols)) }
     fn terminate(&mut self) -> io::Result<bool> { self.pty(Step::Terminate) }
+    fn metadata(&self, record: Record) -> crate::session::terminal::runtime::Save {
+        let (link, id, user) = (self.link.clone(), self.id, self.user);
+        Box::new(move |unlocked| {
+            link.pty_step(id, Step::Remember(record), Some(PUBLISH_REPLY_TIMEOUT), unlocked.then_some(user))
+        })
+    }
+    fn runtime_id(&self) -> Option<u64> { self.terminal }
 }
 
 enum Resource {
@@ -474,6 +544,7 @@ impl OutputCredit {
 }
 
 pub(super) struct Worker {
+    pub(super) runtime: Option<Arc<Runtime>>,
     browser: Browser,
     next: AtomicU64,
     alive: AtomicBool,
@@ -486,7 +557,7 @@ pub(super) struct Worker {
 impl Worker {
     pub fn new(browser: Browser, activity: Arc<WorkspaceActivity>, announce: Arc<dyn Fn(WorkspaceState) + Send + Sync>) -> Self {
         Self {
-            browser, next: AtomicU64::new(0),
+            browser, runtime: None, next: AtomicU64::new(0),
             alive: AtomicBool::new(true), resources: Mutex::default(), manager_checks: Mutex::default(), activity, announce,
         }
     }
@@ -564,6 +635,7 @@ impl Worker {
                         if current.refusal(false).is_some() { announce(current); }
                         Notice::Output { bytes: STANDARD.encode(bytes), directory }
                     }
+                    PtyEvent::History(bytes, directory, end, wall) => Notice::History { bytes: STANDARD.encode(bytes), directory, end, wall },
                     PtyEvent::Exit(code) => Notice::Exit(code),
                     PtyEvent::Error(error) => Notice::Error(error.into()),
                 };
@@ -598,6 +670,12 @@ impl Worker {
                 return resource.step(step, &allowed);
             }
             let mut resource = resource.lock().unwrap();
+            // Metadata uses the editing lease, never change the attached writer's grant.
+            if let Step::Remember(record) = step {
+                let Resource::Pty(pty) = &*resource else { return Err(invalid()) };
+                if !allowed() { return value(Err::<(), _>(PtyError::Denied)); }
+                return value(pty.metadata(record)(unlocked).map_err(PtyError::from));
+            }
             if let Resource::Pty(pty) = &mut *resource { pty.set_workspace_unlock(unlocked); }
             return resource.step(step, &allowed);
         }
@@ -648,14 +726,31 @@ impl Worker {
                 user.and_then(|user| (self.browser.bind)(user, unlocked)).ok_or_else(invalid)?;
                 value(if allowed() { self.insert(Resource::Lease(crate::workspace::FileManager::default())) } else { Err(Error::Cancelled) })
             }
+            Operation::Recover => {
+                let runtime = self.runtime.as_ref().filter(|_| allowed() && user.is_some()).ok_or_else(invalid)?;
+                let recovered = runtime.recover();
+                let shells = recovered.shells.into_iter().map(|(record, token, opened)| {
+                    let shell = opened.pty.shell_choice().cloned();
+                    let id = self.insert(Resource::Pty(opened.pty)).map_err(|_| invalid())?;
+                    let terminal = Some(record.id);
+                    Ok((record, token, PtyOpened { id, terminal, shell, launch_directory: wide(&opened.directory) }))
+                }).collect::<Result<_, WorkError>>()?;
+                value(Snapshot { epoch: recovered.epoch, last_id: recovered.last_id, shells })
+            }
             Operation::OpenPty(mut request) => value((|| {
                 let ptys = user.filter(|_| allowed()).and_then(|user| (self.browser.ptys)(user, unlocked)).ok_or(PtyError::Denied)?;
                 request.unlocked = unlocked;
-                let OpenedPty { pty, directory } = (ptys.open)(request).map_err(PtyError::from)?;
+                let token = request.token;
+                let open = || (ptys.open)(request);
+                let OpenedPty { pty, directory } = match &self.runtime {
+                    Some(runtime) => runtime.open(token, open),
+                    None => open(),
+                }.map_err(PtyError::from)?;
                 if !allowed() { return Err(PtyError::Denied); }
                 let launch_directory = wide(&directory);
                 let shell = pty.shell_choice().cloned();
-                self.insert(Resource::Pty(pty)).map(|id| PtyOpened { id, launch_directory, shell }).map_err(|_| PtyError::Io)
+                let terminal = pty.runtime_id();
+                self.insert(Resource::Pty(pty)).map(|id| PtyOpened { id, terminal, launch_directory, shell }).map_err(|_| PtyError::Io)
             })()),
             Operation::ShellSettings { preferred } => value((|| {
                 let ptys = user.filter(|_| allowed()).and_then(|user| (self.browser.ptys)(user, unlocked)).ok_or(PtyError::Denied)?;
@@ -745,16 +840,101 @@ mod tests {
     use crate::wake::Waker;
     use std::fs;
 
+    fn worker_pipe(label: &str) -> (Arc<Pipe>, Arc<Pipe>) {
+        let name = format!(r"\\.\pipe\deskway-test-{label}-{}", std::process::id());
+        let server = Arc::new(Pipe::create(&name, &format!("D:P(A;;GA;;;{})", ipc::own_sid().unwrap())).unwrap());
+        let opened = std::thread::spawn(move || Pipe::connect(&name).unwrap());
+        server.accept().unwrap();
+        (server, Arc::new(opened.join().unwrap()))
+    }
+
+    #[test]
+    fn ten_terminals_survive_three_network_replacements() {
+        use crate::platform::pty::test_events;
+        use crate::session::terminal::groups::Assignment;
+
+        let runtime = Arc::new(Runtime::new());
+        for round in 0..=3 {
+            let (server, client) = worker_pipe("runtime");
+            let signed_in = WorkspaceState { user: Some(12345), locked: round % 2 == 1 };
+            let browser = crate::workspace::local_browser(
+                BrowserPtys::testing(|_, _| Ok(Box::new(EchoPty(Arc::default())))),
+                Arc::new(move || signed_in),
+            );
+            let mut worker = Worker::new(browser, Arc::default(), Arc::new(|_| {}));
+            worker.runtime = Some(runtime.clone());
+            client.send_json(&Reply::Workspace(signed_in)).unwrap();
+            let served = std::thread::spawn(move || super::super::serve_requests(
+                client, Arc::new(crate::workspace::Local::default()), Some(Arc::new(worker)), None,
+            ));
+            let (updates, notices) = Waker::default().channel();
+            let remote = Arc::new(Remote::user(updates));
+            let (owner_pipe, owner_client) = worker_pipe("runtime-owner");
+            let (changes, changed) = Waker::default().channel();
+            let owner = Arc::new(Remote::user(changes));
+            let browser = owner.browser_with_terminals(remote.clone());
+            let pipe = owner_pipe.clone();
+            let owner_thread = std::thread::spawn(move || owner.attach(pipe));
+            let pipe = server.clone();
+            let attached = std::thread::spawn(move || remote.attach(pipe));
+            let wait = Duration::from_secs(5);
+            notices.recv_timeout(wait).unwrap();
+            // Equal generations on independent links do not imply the same Windows sign-in.
+            owner_client.send_json(&Reply::Workspace(WorkspaceState::READY)).unwrap();
+            changed.recv_timeout(wait).unwrap();
+            assert!((browser.ptys)(0, true).is_none());
+            owner_client.send_json(&Reply::Workspace(signed_in)).unwrap();
+            changed.recv_timeout(wait).unwrap();
+            assert!((browser.ptys)(0, true).is_none(), "the previous generation is stale");
+            let unlocked = signed_in.locked;
+            if unlocked { assert!((browser.ptys)(1, false).is_none()); }
+            let ptys = (browser.ptys)(1, unlocked).unwrap();
+            let snapshot = (browser.recover.unwrap())(1, unlocked).unwrap();
+            assert_eq!(snapshot.epoch, runtime.epoch);
+            assert_eq!(snapshot.shells.len(), if round == 0 { 0 } else { 10 });
+            let mut recovered = snapshot.shells.into_iter();
+            let mut active = Vec::new();
+            for id in 1..=10 {
+                let token = [id as u8; 16];
+                let name = Some(format!("shell-{id}"));
+                let mut pty = if round == 0 {
+                    let pty = (ptys.open)(PtyRequest { preferred: None, start: None, rows: 24, cols: 80, unlocked: false, token }).unwrap().pty;
+                    assert_eq!(pty.runtime_id(), Some(id));
+                    pty.metadata(Record { read: Default::default(), id, number: id, name, device: None, since: 10, joined: id, assignment: Assignment::Inherit, holder_rev: 1 })(false).unwrap();
+                    pty
+                } else {
+                    let (record, saved, opened) = recovered.next().unwrap();
+                    assert_eq!((record.id, record.name, saved), (id, name, token));
+                    opened.pty
+                };
+                let (events, rx) = test_events();
+                pty.listen(events).unwrap();
+                if round > 0 {
+                    let PtyEvent::History(bytes, ..) = rx.recv_timeout(wait).unwrap() else { panic!("missing replay") };
+                    assert_eq!(bytes, vec![b'0' + id as u8; round]);
+                    pty.consumed();
+                }
+                let input = [b'0' + id as u8];
+                pty.write_all(&input).unwrap();
+                let PtyEvent::Bytes(bytes, _) = rx.recv_timeout(wait).unwrap() else { panic!("missing live output") };
+                assert_eq!(bytes, input);
+                pty.consumed();
+                active.push((pty, rx));
+            }
+            server.disconnect();
+            owner_pipe.disconnect();
+            assert!(owner_thread.join().unwrap().is_err());
+            assert!(attached.join().unwrap().is_err());
+            assert!(served.join().unwrap().is_err());
+        }
+    }
+
     #[test]
     fn browser_requests_keep_resources_on_the_worker_and_enforce_its_lock() {
-        let paths = format!(r"\\.\pipe\deskway-test-browser-ws-{}", std::process::id());
-        let server = Arc::new(Pipe::create(&paths, &format!("D:P(A;;GA;;;{})", ipc::own_sid().unwrap())).unwrap());
-        let client = {
-            let opened = std::thread::spawn(move || Pipe::connect(&paths).unwrap());
-            server.accept().unwrap();
-            Arc::new(opened.join().unwrap())
-        };
-        let state = Arc::new(Mutex::new(WorkspaceState::READY));
+        let (server, client) = worker_pipe("browser-ws");
+        // The worker knows the Windows sign-in, while the first network generation is zero.
+        let signed_in = WorkspaceState { user: Some(12345), locked: false };
+        let state = Arc::new(Mutex::new(signed_in));
         let current = state.clone();
         let echoed = Arc::new(Mutex::new(None));
         let echo = echoed.clone();
@@ -762,7 +942,7 @@ mod tests {
             BrowserPtys::testing(move |_, _| Ok(Box::new(EchoPty(echo.clone())))),
             Arc::new(move || *current.lock().unwrap()),
         );
-        client.send_json(&super::super::Reply::Workspace(WorkspaceState::READY)).unwrap();
+        client.send_json(&super::super::Reply::Workspace(signed_in)).unwrap();
         let activity = Arc::new(WorkspaceActivity::default());
         let (used, usage) = std::sync::mpsc::channel();
         assert!(!activity.watch(move |active| { let _ = used.send(active); }));
@@ -795,6 +975,7 @@ mod tests {
         drop(user);
         assert!(!usage.recv_timeout(Duration::from_secs(5)).unwrap());
         assert!(worker.resources.lock().unwrap().is_empty());
+        assert!((browser.bind)(0, true).is_some(), "locked access can be enabled on an unlocked desktop");
         let user = (browser.bind)(0, false).unwrap();
         let opened = ((browser.ptys)(0, false).unwrap().open)(PtyRequest { preferred: None, start: None, rows: 24, cols: 80, unlocked: false, token: [0; 16] }).unwrap();
         assert_eq!(opened.directory, std::env::current_dir().unwrap());
@@ -866,7 +1047,7 @@ mod tests {
         pty.set_workspace_unlock(false);
         assert_eq!(pty.write(b"unavailable").unwrap_err().kind(), io::ErrorKind::WouldBlock);
         state.lock().unwrap().locked = false;
-        client.send_json(&Reply::Workspace(WorkspaceState::READY)).unwrap();
+        client.send_json(&Reply::Workspace(signed_in)).unwrap();
         notices.recv_timeout(Duration::from_secs(5)).unwrap(); // lock before background output
         notices.recv_timeout(Duration::from_secs(5)).unwrap(); // lock before verified output
         notices.recv_timeout(Duration::from_secs(5)).unwrap(); // unlock

@@ -110,11 +110,13 @@ export class TerminalOffers {
         if (!row) throw shownError('terminal.regularFileRequired');
         files.download(row.entry, dir.path, row.stamp, { signal });
       } else if (action === 'reveal' || !row) {
-        await this.openFiles(dir.path, { reveal: row && entryReference(dir, row), signal });
+        const reveal = row && entryReference(dir, row);
+        if (await files.browseLocal(dir, reveal) || signal.aborted || this.blocked()) return;
+        await this.openFiles(dir.path, { reveal, signal });
       } else {
         const ref = entryReference(dir, row);
-        await files.openFile({ ...row, ref }, { action, present: async () => {
-          await this.openFiles(dir.path, { signal });
+        await files.openFile({ ...row, ref }, { action, present: async reveal => {
+          await this.openFiles(dir.path, { signal, reveal });
           return !signal.aborted && this.visible();
         } });
       }

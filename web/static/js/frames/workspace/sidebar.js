@@ -2,7 +2,7 @@
 // there. The frame around it (width, folding, the terminals and their groups) is the terminal workspace's own sidebar.
 //
 // A tool gives a slot: items(computer) → [{ id, name, icon, press, current, label?, state?, action?, menu?, drop? }] and
-// action(computer) → { icon, label, run }. With foldOnPress, choosing a computer also toggles its children.
+// action(computer) → { icon, label, run }.
 // One action at most on a row; everything else is in its menu. A row with
 // drop(dropped) takes files dragged onto it (session/folder-upload.js reads them).
 import { contextActions } from '../../ui/hold-menu.js';
@@ -64,24 +64,25 @@ function sideRow(id) {
   } };
 }
 
-export function workspaceSidebar({ source, views, current, filter, scope, tool, pressComputer, computerMenu, selectTerminal, openFolder, recentFolders, lastShown, refresh }) {
+export function workspaceSidebar({ source, views, current, filter, attention, scope, tool, pressComputer, computerMenu, selectTerminal, openFolder, recentFolders, lastShown, refresh }) {
   const computerRows = keyedViews(id => {
     const row = sideRow(id);
     return { ...row, fold: computerFold(row.el, row.press) };
   });
   const itemRows = keyedViews(sideRow);
-  const all = computerFilterRow(filter, current, views);
+  const all = computerFilterRow(filter, current, views, attention);
   const gesture = resource => resource && ({
     drag: event => views.drag(event, resource), duplicate: () => views.open(resource, true),
   });
-  const search = sidebarSearch({ source, filter, pressComputer, selectTerminal, openFolder, recentFolders, lastShown, refresh });
+  const matches = row => filter.shows(row.computer) && (current() !== 'terminal' || attention.matches(row));
+  const search = sidebarSearch({ source, filter, matches, pressComputer, selectTerminal, openFolder, recentFolders, lastShown, refresh });
 
   function describe(computer, fold) {
     const slot = tool();
     const action = computer.status.state === 'offline' ? null : slot.action?.(computer);
     return { computer: computer.id, ...computerModel(computer),
       ...gesture(current() !== 'terminal' && { type: 'computer', tool: current(), computer: computer.id }),
-      current: scope() === computer.id && !slot.items(computer).some(({ current }) => current),
+      current: scope() === computer.id && !items.get(computer.id).some(({ current }) => current),
       press() {
         fold.toggle();
         pressComputer(computer.id);
@@ -109,7 +110,7 @@ export function workspaceSidebar({ source, views, current, filter, scope, tool, 
 
   let rows;
   contextActions(all.el, item => {
-    const groups = [...rows.values()].map(view => view.fold).filter(fold => fold.enabled);
+    const groups = [...rows.values()].filter(view => view.el.isConnected && view.fold.enabled).map(view => view.fold);
     return groups.length ? [
       item(t('computer.expandAll'), () => groups.forEach(fold => fold.setClosed(false))),
       item(t('computer.collapseAll'), () => groups.forEach(fold => fold.setClosed(true))),
@@ -130,8 +131,7 @@ export function workspaceSidebar({ source, views, current, filter, scope, tool, 
       const view = rows.get(id);
       view.update(describe(computer, view.fold), { expanded });
       const children = [...itemsOf(computer, expanded), ...sections];
-      const slot = tool();
-      view.fold.update(computer.name, slot.foldOnPress && children.length > 0, slot);
+      view.fold.update(computer.name, children.length > 0, tool());
       syncChildren(view.fold.members, children);
       return children.length ? [view.el, view.fold.body] : [view.el];
     },
@@ -145,7 +145,7 @@ export function workspaceSidebar({ source, views, current, filter, scope, tool, 
 }
 
 // Finds a computer, a terminal or a folder visited lately, in the sidebar itself.
-function sidebarSearch({ source, filter, pressComputer, selectTerminal, openFolder, recentFolders, lastShown, refresh }) {
+function sidebarSearch({ source, filter, matches, pressComputer, selectTerminal, openFolder, recentFolders, lastShown, refresh }) {
   let open = false, returnTo;
   const field = h('input', { type: 'search', class: 'input', autocomplete: 'off', spellcheck: 'false' });
   const el = h('div', { class: 'side-search' }, svg(ICONS.search), field);
@@ -194,7 +194,7 @@ function sidebarSearch({ source, filter, pressComputer, selectTerminal, openFold
       setAttr(field, 'placeholder', t('terminal.filterComputers'));
       const name = (id) => source.computers.find((computer) => computer.id === id)?.name ?? '';
       const at = (computer) => ({ key: name(computer), text: name(computer), node: () => h('span', { class: 'computer-state' }, name(computer)) });
-      const found = findTargets(field.value, { source: { computers: filter.shown(), rows: source.rows.filter(row => filter.shows(row.computer)) },
+      const found = findTargets(field.value, { source: { computers: filter.shown(), rows: source.rows.filter(matches) },
         folders: recentFolders().filter(folder => filter.shows(folder.computer)) });
       const icons = appIcons(found.terminals.map(({ id }) => id));
       const sections = [

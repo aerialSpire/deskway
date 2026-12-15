@@ -43,6 +43,8 @@
 .terminal-portrait-row .terminal-row-time { margin-inline-start: auto; white-space: nowrap; }
 .terminal-portrait-row :is(.list-icon, .sidebar-app-icon) { width: var(--h-mini); height: var(--h-mini); background: none; }
 .terminal-portrait-menu .menu-label { overflow-wrap: anywhere; }
+.menu-item-icon .sidebar-badge { position: static; width: var(--s4); height: var(--s4); border: 0; }
+.menu-item-icon .sidebar-badge svg { width: var(--s3); height: var(--s3); }
 .terminal-portrait-new { width: 100%; --btn-text: var(--accent); }
 .terminal-portrait-computer .computer-members > .workspace-access { position: relative; inset: auto; padding: var(--s2); overflow: visible; background: none; }
 .terminal-portrait-computer .computer-members > .workspace-access[hidden] { display: none; }

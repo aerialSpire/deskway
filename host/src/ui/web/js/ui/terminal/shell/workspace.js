@@ -7,10 +7,6 @@
 // env restores and saves state, supplies fonts, clipboard and link actions (programCopy: what a program in a pane
 // copies itself), confirmation text,
 // window chrome hooks, and the appearance and other environment-specific settings rows.
-// Where several computers are shown, env also says: releaseOnClose (closing leaves the terminal running), adoptTerminals
-// (false: terminals the layout does not name stay out of it), initialLayout(rows), chooseComputer(request) for a new terminal,
-// sidebar (the list in parts, one per computer), tabTitle and tabNumber, terminalItems and selectionItems for menus,
-// computerTag and labelComputer for headings, and updatePane (true: the pane takes no input), paneMounted, paneRemoved.
 import { byId as $, h } from '../../../dom.js';
 import { t } from '../../../i18n.js';
 import { TerminalSearch } from '../terminal-search.js';
@@ -58,7 +54,7 @@ export function shellWorkspace({ source, env }) {
   const ask = modalQuestion({ surface: confirm, title: $('question'), detail: $('detail'),
     cancel: $('confirm-cancel'), action: $('confirm-action'), beforeOpen: () => preview.dismiss(), onChange: hitRegions });
   const sidebar = terminalSidebar({
-    source, root, signal, scope: env.sidebar, extraItems: env.terminalItems, hitRegions, holdPaneWidth: (held) => deck.holdPaneWidth(held), ask, save, preferences: () => prefs,
+    source, root, signal, hitRegions, holdPaneWidth: (held) => deck.holdPaneWidth(held), ask, save, preferences: () => prefs,
     onViewChange: () => settings.renderSidebar(), focusedId: () => focused()?.id, cards, dragCard,
     open, select: selectGroupTerminal,
     drag: (event, id) => drag.startSidebar(event, id),
@@ -110,6 +106,7 @@ export function shellWorkspace({ source, env }) {
 
   function recordPaneOutput(pane, row) {
     if (document.hidden || !pane.terminal.running || (pane.touch && !pane.touch.revealed) || !row || busy(row)) return false;
+    if (row.status?.unread && pane.screen.contains(document.activeElement) && document.hasFocus()) pane.terminal.seen();
     if (!recordShownOutput(lastShown, row)) return false;
     shownOutputDirty = true;
     return true;
@@ -232,7 +229,7 @@ export function shellWorkspace({ source, env }) {
         paneView.renderPaneHeading(pane, row);
         sidebar.render();
       }
-      if (pane.term && focused() === pane && (!env.canFocus || env.canFocus()) && !pane.nameField && !search.term && !document.querySelector('dialog[open]')) pane.term.focus();
+      if (pane.term && focused() === pane && !pane.nameField && !search.term && !document.querySelector('dialog[open]')) pane.term.focus();
     },
     ended(pane, reason) {
       tabs.updateCloseTab();
@@ -264,24 +261,13 @@ export function shellWorkspace({ source, env }) {
     if (pane.provisional) created.delete(pane.id);
   }
 
-  // One terminal opens at a time. A pane waiting for its computer's password does not count.
   const opening = () => pending && !pending.blocked;
-  function open({ direction, pane = focused(), group, computer } = {}) {
-    if (!source.rows || opening()) return;
-    function start(computer) {
-      if (!source.rows || opening() || (direction && pane?.closed)) return;
-      if (direction && zoom.pane !== undefined) { zoom.clear(); render(); }
-      const tab = pane ? paneTab(layout, pane.id) : selected();
-      const target = { tab: tab?.id, focus: pane?.id ?? tab?.focus, direction, group, computer };
-      if (!env.paneTree) { pending = paneView.create(null, target, paneEvents); return; }
-      const id = nextProvisionalId();
-      pending = paneView.create(id, target, paneEvents);
-      panes.set(id, pending);
-      created.add(id);
-      change({ ...target, type: 'open', id });
-    }
-    if (env.chooseComputer) env.chooseComputer({ computer, group, pane: status(pane?.id), run: start });
-    else start();
+  function open({ direction, pane = focused(), group } = {}) {
+    if (!source.rows || opening() || (direction && pane?.closed)) return;
+    if (direction && zoom.pane !== undefined) { zoom.clear(); render(); }
+    const tab = pane ? paneTab(layout, pane.id) : selected();
+    const target = { tab: tab?.id, focus: pane?.id ?? tab?.focus, direction, group };
+    pending = paneView.create(null, target, paneEvents);
   }
 
   function selectGroupTerminal(row, { takeIfHeld = true } = {}) {
@@ -328,9 +314,7 @@ export function shellWorkspace({ source, env }) {
   function render({ revealTab = true } = {}) {
     const tab = selected();
     const { tree, zoomChange } = deck.begin(tab);
-    const shown = env.paneTree ? env.paneTree(tree, tab?.focus) : tree;
-    const visible = new Set(shown ? leaves(shown) : []);
-    if (env.canOpen) $('add').disabled = !env.canOpen();
+    const visible = new Set(tree ? leaves(tree) : []);
     if (empty) {
       empty.hidden = first;
       empty.disabled = $('add').disabled;
@@ -341,14 +325,13 @@ export function shellWorkspace({ source, env }) {
       if (!paneTab(layout, pane.id) && !closing.has(pane.id)) disconnect(pane);
     }
     for (const { tree } of layout.tabs) for (const id of leaves(tree)) {
-      if (!panes.has(id) && (!env.paneTree || visible.has(id))) panes.set(id, paneView.create(id, undefined, paneEvents));
+      if (!panes.has(id)) panes.set(id, paneView.create(id, undefined, paneEvents));
       const pane = panes.get(id), row = status(id);
-      if (!pane) continue;
       if (visible.has(id)) recordPaneOutput(pane, row);
       if (paneView.update(pane, row, visible.has(id)) && id === tab?.focus) untaken = pane;
     }
     tabs.updateCloseTab();
-    deck.render(shown && tab, shown, zoomChange);
+    deck.render(tree && tab, tree, zoomChange);
     for (const pane of panes.values()) pane.terminal.changed();
     const hidden = zoom.hidden(tab);
     zoom.showDock(tabs.iconsOf(hidden), { peekLabel: t('terminal.zoom_show_hidden', { count: hidden.length }),
@@ -359,7 +342,7 @@ export function shellWorkspace({ source, env }) {
     drag.reposition();
     tabs.overflow({ reveal: revealTab });
     for (const id of visible) paneView.fit(panes.get(id));
-    if (untaken?.terminal.attached && (!env.canFocus || env.canFocus()) && !untaken.nameField && !document.querySelector('dialog[open]')) untaken.term.focus();
+    if (untaken?.terminal.attached && !untaken.nameField && !document.querySelector('dialog[open]')) untaken.term.focus();
   }
 
   function reconcile() {
@@ -386,7 +369,7 @@ export function shellWorkspace({ source, env }) {
 
   function sourceChanged() {
     const { rows, locked, epoch: incarnation } = source;
-    $('add').disabled = !rows || (env.canOpen && !env.canOpen());
+    $('add').disabled = !rows;
     const key = rows ? '' : locked ? 'terminal.window_locked' : 'terminal.window_unavailable';
     $('status').textContent = key ? t(key) : '';
     $('status').hidden = !key;
@@ -427,7 +410,7 @@ export function shellWorkspace({ source, env }) {
     for (const id of closing) if (!live.has(id)) closing.delete(id);
     for (const id of created) if (live.has(id)) created.delete(id);
     for (const id of dismissed) if (!live.has(id)) dismissed.delete(id);
-    if (pending && !env.paneTree) return;
+    if (pending) return;
     if (first && env.initialLayout) {
       if (!layout.tabs.length && !restoredLayout) {
         const initial = env.initialLayout(rows);
@@ -513,8 +496,7 @@ export function shellWorkspace({ source, env }) {
 
   function selectNumber(number) {
     if (!source.rows) return;
-    const computer = status(focused()?.id)?.computer ?? env.sidebar?.selectedComputer() ?? sidebar.firstComputer();
-    const rows = source.rows.filter((row) => row.computer === computer && row.number !== undefined);
+    const rows = source.rows.filter((row) => row.number !== undefined);
     const row = number === undefined ? rows.reduce((last, row) => !last || row.number > last.number ? row : last, undefined)
       : rows.find((row) => row.number === number);
     if (row) selectGroupTerminal(row);
@@ -573,7 +555,6 @@ export function shellWorkspace({ source, env }) {
   }, { signal });
   return {
     close: closeWindow, checkpoint, selectTerminal: selectGroupTerminal,
-    startTerminal: (computer, { group } = {}) => open({ computer, group }),
     release: (pane) => { if (pending && !panes.has(pending.id)) disconnect(pending); closePane(pane); },
     openPanes: () => layout.tabs.flatMap(({ tree }) => leaves(tree)).map((id) => panes.get(id)).filter(Boolean),
     ask, setSize, showSettings: settings.show, render,

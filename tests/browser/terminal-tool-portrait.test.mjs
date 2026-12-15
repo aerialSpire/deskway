@@ -97,7 +97,12 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   await page.metrics(390, 844, true, 1);
   await loadTerminalTool('en', { portrait: true });
   await page.until(present(view('home') + ' .terminal-portrait-row'), 'portrait home');
-  await page.until('!document.querySelector(".app-bar-capsule .tool-menu > .dot").hidden', 'the terminal tool says a program waits');
+  await page.until('!document.querySelector(".app-bar-capsule .attention-count").hidden', 'the terminal tool says a program waits');
+  assert.deepEqual(await page.eval(`(() => {
+    const button = document.querySelector('.app-bar-capsule .tool-menu');
+    const style = getComputedStyle(button);
+    return [button.innerText, button.offsetWidth >= 68, button.offsetHeight, style.backgroundColor, style.borderTopColor];
+  })()`), ['Terminal', true, 38, 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
   const groupedRows = 'Array.from(document.querySelectorAll(".terminal-portrait-row")).every(row => row.closest("section")?.querySelector(".terminal-portrait-group"))';
   await page.until(groupedRows, 'every home row belongs to a folder or custom group');
   assert.equal(await page.eval('document.querySelectorAll(".xterm").length'), 0);
@@ -109,13 +114,13 @@ test('portrait pages keep their layout on rotation and preserve the live termina
   await capture(page, 'layout-portrait-dark');
   await page.eval('controllerShell.theme("light")');
 
-  // The three tools are behind one button. Terminal says when a program waits to be handled.
-  await activate(page, '.app-bar-capsule .tool-menu');
-  await page.until("document.querySelectorAll('.tool-menu-list:popover-open .menu-item').length === 3", 'the three tools');
+  // The brand and the three tools share one button. Only Terminal carries the attention count.
+  await activate(page, '.tool-menu-name');
+  await page.until("document.querySelectorAll('.tool-menu-list:popover-open .menu-item').length === 4", 'home and the three tools');
   assert.deepEqual(await page.eval(`[...document.querySelectorAll('.tool-menu-list:popover-open .menu-item-icon img')]
     .map(img => [img.src.split('/').pop(), img.offsetWidth])`),
-    [['nav-terminal.svg', 24], ['nav-desktop.svg', 24], ['nav-files.svg', 24]]);
-  assert.equal(await page.eval("!!document.querySelector('.menu:not([hidden]) .menu-item:first-child .dot.warn')"), true);
+    [['icon-192.png', 24], ['nav-terminal.svg', 24], ['nav-desktop.svg', 24], ['nav-files.svg', 24]]);
+  assert.equal(await page.eval("document.querySelector('.tool-menu-list:popover-open .menu-item[aria-checked=true] .menu-item-hint').textContent"), '1');
   await activate(page, '.app-bar-capsule .tool-menu');
   await openRow('Build');
   await page.until(present(view('terminal') + ' .pane.focused .xterm'), 'open terminal');
@@ -313,6 +318,52 @@ test('portrait forgets cached pictures when their terminal, computer or run is g
     await back();
     await page.until(present(home), 'back to portrait home');
   }
+});
+
+test('ending a terminal in portrait also closes its parked landscape split', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  const layout = mode => page.eval(`import('/js/frames/app/layout.js').then(m => m.appLayout.select(${lit(mode)}))`);
+  await page.metrics(1400, 840, false, 1);
+  await loadTerminalTool('en', { portrait: false });
+  await page.until(present('.pane.focused .xterm'), 'terminal');
+  await activate(page, '.pane.focused [data-pane-action=right]');
+  await settle(page);
+  if (await page.eval(present('#terminal-computer-dialog[open]'))) {
+    await page.clickText('#terminal-computer-dialog[open] button', 'Workstation');
+  }
+  await page.until("document.querySelectorAll('#panes .xterm').length === 2", 'split');
+  await layout('portrait');
+  await page.until(present('.terminal-portrait-title'), 'portrait');
+  await page.eval('controllerShell.listBeforeEndReply = true');
+  await activate(page, '.terminal-portrait-title [aria-label="Terminal actions"]');
+  await page.clickText('.terminal-portrait-title .menu-item', 'End terminal');
+  await activate(page, '#confirm-action');
+  await page.until(`typeof JSON.parse(localStorage.getItem('deskway.terminals.fixture')).workspace.layout.tabs[0].tree === 'string'`,
+    'saved landscape split reduced to one terminal');
+  await layout('landscape');
+  await page.until(present('#panes .xterm'), 'remaining terminal');
+  await settle(page);
+  assert.equal(await page.eval("document.querySelectorAll('#panes .pane').length"), 1);
+});
+
+test('portrait acknowledges unread output once the touch terminal is visible', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(390, 844, true, 1);
+  await loadTerminalTool('en', { portrait: true });
+  await page.until(present('.terminal-portrait-row'), 'home');
+  const seen = "controllerShell.events.filter(([pc,m]) => pc === 'first' && m.t === 'terminal-seen' && m.id === 1).length";
+  await page.clickText('.terminal-portrait-row .list-row', 'Build');
+  await page.until(present('.pane.focused .emulator:not(.unrendered) .xterm'), 'live');
+  await settle(page);
+  const before = await page.eval(seen);
+  await page.eval("controllerShell.list('first', {rows: [{id: 1, status: {state: 'done', plugin: 'Codex', unread: true}}]})");
+  await page.until(seen + ' > ' + before, 'acknowledged');
+  await page.eval("window.dispatchEvent(new Event('focus'))");
+  assert.equal(await page.eval(seen), before + 1);
+  await page.eval("controllerShell.list('first', {rows: [{id: 1, status: {state: 'done', reason: 'error', plugin: 'Codex', unread: true}}]})");
+  await page.until(seen + ' === ' + (before + 2), 'a distinct result on the same attachment is acknowledged');
+  await page.eval("controllerShell.list('first', {rows: [{id: 1, last_output: 999, status: {state: 'done', reason: 'error', plugin: 'Codex', unread: true}}]})");
+  await page.until(seen + ' === ' + (before + 3), 'a later failure can be acknowledged on the same attachment');
 });
 
 test('portrait ends the selected terminal after confirmation', { timeout: 45000 }, async (t) => {
@@ -589,6 +640,11 @@ test('portrait has no horizontal overflow at 360 px in all three languages', { t
       }
     })()`);
     assert.equal(await page.eval(fits), true, lang + ' at 200% text');
+    await page.metrics(320, 640, true, 1);
+    await settle(page);
+    assert.equal(await page.eval(`document.querySelector('.app-bar-account').getBoundingClientRect().right <= innerWidth &&
+      document.querySelector('.tool-menu > svg:last-child').getBoundingClientRect().width > 0`), true, lang);
+    await page.metrics(360, 640, true, 1);
     await page.clickText('.terminal-portrait-row .list-row', 'Build');
     await page.until(present('.pane.focused .xterm'), 'terminal in ' + lang);
     assert.equal(await page.eval(fits), true, lang);
@@ -627,11 +683,43 @@ test('portrait keeps group folding and shows terminal and computer states', { ti
   assert.equal(await find('Build'), false);
   await activate(page, '.workspace-heading .heading-end button[aria-label=Search]');
   await activate(page, '.workspace-heading .computer-filter');
+  await page.clickText('.workspace-heading .menu:not([hidden]) .menu-item', 'Needs attention', { exact: true });
+  assert.equal(await find('Run tests'), true);
+  assert.equal(await find('Build'), false);
+  await activate(page, '.workspace-heading .computer-filter[data-filtered]');
   await page.clickText('.workspace-heading .menu:not([hidden]) .menu-item', 'Waiting', { exact: true });
   assert.equal(await find('Run tests'), true);
-  assert.equal(await find('Build'), true); // A notice marks a working terminal as waiting.
+  assert.equal(await find('Build'), false); // A notification does not block a running terminal.
+  const setMode = async mode => {
+    await activate(page, '.workspace-heading .computer-filter[data-filtered]');
+    assert.equal(await page.eval("document.querySelector('.menu-grid [aria-checked=true]').textContent"), 'Waiting');
+    assert.equal(await page.clickText('.menu-segments .menu-item', mode, { exact: true }), true);
+  };
+  await setMode('By status');
+  const pending = { id: 1, number: 1, title: 'Check logs', group: 'ws:home', since: 1, name: '', attached: false,
+    status: { plugin: 'Codex', state: 'waiting' } };
+  await page.eval(`controllerShell.list('second', ${lit({ rows: [pending] })})`);
+  await page.until('document.querySelectorAll(".terminal-portrait-row").length === 2', 'both waiting computers');
+  assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('.terminal-portrait-group > bdi'), el => el.textContent)`), ['Waiting']);
+  assert.equal(await find('Check logs'), true);
+  assert.equal(await find('Run tests'), true);
+  assert.equal(await page.eval('document.querySelectorAll(".terminal-portrait-computer").length'), 0);
+  const actions = '.terminal-portrait-row [aria-label="Terminal actions"]';
+  await activate(page, actions);
+  await page.until(present('.terminal-portrait-row .menu:popover-open'), 'status actions');
+  assert.doesNotMatch(await page.eval("document.querySelector('.menu:popover-open').innerText"), /Move to group/);
+  await activate(page, actions);
+  await activate(page, '.workspace-heading [aria-label="New terminal"]');
+  const picker = '#terminal-computer-dialog[open]';
+  assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll(${lit(picker + ' .list-name')}), el => el.textContent)`),
+    ['Workstation', 'build-box', 'Empty computer']);
+  await activate(page, picker + ' .dialog-actions button');
+  await setMode('By group');
+  await page.eval("controllerShell.list('second', { rows: [{ id: 1, status: undefined }] })");
+  await page.until('document.querySelectorAll(".terminal-portrait-row").length === 1', 'waiting filter survives changing grouping');
   await activate(page, '.workspace-heading .computer-filter');
   await page.clickText('.workspace-heading .menu:not([hidden]) .menu-item', 'All states', { exact: true });
+  assert.equal(await page.eval(present('.workspace-heading .computer-filter[data-filtered]')), false);
 
   const logs = `document.querySelector(${lit(rows + '[aria-label="Check logs"]')})`;
   await clickSteady(page, logs, (p, at) => touch(p, 'touchStart', [at]));
@@ -694,14 +782,21 @@ test('portrait comes back from Settings, the tools and the layer to where it beg
   await activate(page, '.app-bar-capsule .tool-menu');
   assert.ok(await page.clickText('.tool-menu-list:popover-open .menu-item', 'Terminal', { exact: true }));
   await page.until(present('.terminal-portrait-row'), 'Terminal list');
-  await activate(page, '.app-bar-brand');
+  await tap(page, await centre(page, '.tool-menu > svg:last-child'));
+  assert.ok(await page.clickText('.tool-menu-list:popover-open .menu-item', 'Devices', { exact: true }));
   await page.until(home, 'My computers after the first workspace visit');
+  assert.equal(await page.eval("document.querySelector('.tool-menu').innerText"), 'Deskway');
+  assert.equal(await page.eval("document.querySelector('.tool-menu-icon img').src === document.querySelector('.app-bar-brand img').src"), true);
   for (const leave of ['history.back()', 'document.querySelector("[data-page=settings] .title-back").click()']) {
     await page.eval(`import('/js/frames/workspace/open.js').then((m) => m.openSettings())`);
     await page.until(`!!document.querySelector('[data-page=settings] .title-back')?.getClientRects().length
       && ${present('[data-page=settings] #settings:not([hidden])')}
       && document.querySelector('[data-page=settings] .heading').getBoundingClientRect().top >=
         document.querySelector('.app-bar').getBoundingClientRect().bottom`, 'Settings below the app bar');
+    await activate(page, '.app-bar-capsule .tool-menu');
+    await page.until(present('.tool-menu-list:popover-open'), 'tools over Settings');
+    assert.equal(await page.eval(present('.tool-menu-list:popover-open [aria-checked=true]')), false);
+    await activate(page, '.app-bar-capsule .tool-menu');
     await page.eval(leave);
     await page.until(home, 'My computers as it was after ' + leave);
   }
@@ -759,13 +854,17 @@ test('portrait comes back from Settings, the tools and the layer to where it beg
 });
 
 // A computer's update redraws the title area; the filter menu open from it stays open.
-test('the portrait filter menu stays open while the computers change', { timeout: 60000 }, async (t) => {
+test('the narrow portrait filter fits the selected state and stays open while computers change', { timeout: 60000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
-  await page.metrics(390, 844, true, 1);
+  await page.metrics(320, 640, true, 1);
   await loadTerminalTool('en', { portrait: true });
   await page.until(present('[data-portrait-view="home"] .terminal-portrait-row'), 'portrait home');
   await activate(page, '.workspace-heading .computer-filter');
-  await page.until(`!!document.querySelector('.workspace-heading .menu:popover-open')`, 'the filter menu');
+  await page.clickText('.workspace-heading .menu-grid .menu-item', 'Notification', { exact: true });
+  await activate(page, '.workspace-heading .computer-filter');
+  const label = "document.querySelector('.workspace-heading .menu:popover-open .menu-grid [aria-checked=true] .menu-item-label')";
+  assert.equal(await page.eval(label + '.textContent'), 'Notification');
+  assert.equal(await page.eval(`${label}.offsetHeight <= Math.ceil(parseFloat(getComputedStyle(${label}).lineHeight))`), true);
   await page.eval(`controllerShell.online('second', false)`);
   await page.until(`[...document.querySelectorAll('.workspace-heading .menu:popover-open .menu-choice')]
     .some(el => el.innerText.includes('build-box') && el.innerText.includes('Offline'))`, 'filter shows offline computer');

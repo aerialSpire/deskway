@@ -7,7 +7,7 @@ import { computerModel, updateState } from './computer-status.js';
 // as a sidebar button, with optional text beside its name and actions after its state.
 export function computerRow({ onPress, level = 3, actions, tag } = {}) {
   const mark = h('span', { class: 'side-icon', 'aria-hidden': 'true' });
-  const name = h('bdi', { class: 'side-name' });
+  const name = h('bdi', { class: onPress ? 'side-name tip-text' : 'side-name' });
   const press = onPress ? h('button', { class: 'computer-identity side-press', type: 'button',
     'data-keyboard-focus': true, onclick: onPress }, mark, name) : h('span', { class: 'computer-identity' }, mark, name);
   const end = h('small', { class: 'side-state' });
@@ -34,7 +34,6 @@ export function computerFold(heading, press) {
   const members = h('div', { class: 'computer-members' });
   const body = h('div', { class: 'fold-body computer-body', id: 'computer-body-' + ++nextFold }, members);
   const closed = new Set();
-  // The sidebar already has a primary button. A portrait heading needs its own full-row target.
   const button = press ?? h('button', { type: 'button', class: 'computer-fold', 'data-keyboard-focus': true, onclick: toggle });
   if (!press) heading.prepend(button);
   let key, enabled;
@@ -53,11 +52,11 @@ export function computerFold(heading, press) {
   return { body, members, toggle, setClosed, get enabled() { return enabled; }, get closed() { return closed.has(key); }, update(name, canFold, slot) {
     key = slot;
     enabled = canFold;
-    setAttr(button, 'aria-controls', enabled ? body.id : null);
     if (!press) {
       button.hidden = !enabled;
       setAttr(button, 'aria-label', name);
     }
+    setAttr(button, 'aria-controls', enabled ? body.id : null);
     draw();
   } };
 }

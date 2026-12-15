@@ -6,7 +6,7 @@ import { ICONS } from '../../controls.js';
 import { agoText, t } from '../../../core/i18n.js';
 import { placeTip } from '../../tip.js';
 import { setAttr, setText, syncChildren } from '../../dom-update.js';
-import { groupMark, terminalProgress, terminalRowDetails, terminalStatus, terminalStatuses } from '../terminal-groups.js';
+import { groupMark, terminalProgress, terminalRowDetails, terminalStatus, terminalStatusLabel } from '../terminal-groups.js';
 import { paneTitle } from './title.js';
 import { progressMark } from '../../progress.js';
 
@@ -34,7 +34,7 @@ export function toolArtwork(tool) {
   return image;
 }
 
-const badgeIcons = { '': ICONS.stateIdle, warn: ICONS.stateWarn, ok: ICONS.stateDone, accent: ICONS.stateNew };
+const badgeIcons = { '': ICONS.stateIdle, warn: ICONS.stateWarn, danger: ICONS.stateError, ok: ICONS.stateDone, accent: ICONS.stateNew };
 
 export const busy = (row) => row?.attached && !row.here;
 export const terminalNumber = (row) => row?.number == null ? t('terminal.window_new')
@@ -57,6 +57,14 @@ export function elapsedOutput(unix, now = Date.now() / 1000) {
   return t('terminal.sidebar_hours_minutes', { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
 }
 
+export function terminalBadge(tone, mark = h('span', { class: 'sidebar-badge', 'aria-hidden': 'true' })) {
+  if (mark.dataset.tone !== tone) {
+    mark.dataset.tone = tone;
+    mark.replaceChildren(tone === 'working' ? progressMark(tone) : svg(badgeIcons[tone]));
+  }
+  return mark;
+}
+
 // The program's icon with the terminal's state as a badge.
 export function terminalAppIcon() {
   const mark = h('span', { class: 'sidebar-badge' });
@@ -69,10 +77,7 @@ export function terminalAppIcon() {
       el.firstElementChild.replaceWith(programArt(image));
     }
     mark.hidden = program?.startsWith('view:') ?? false;
-    if (!mark.hidden && mark.dataset.tone !== tone) {
-      mark.dataset.tone = tone;
-      mark.replaceChildren(tone === 'working' ? progressMark(tone) : svg(badgeIcons[tone]));
-    }
+    if (!mark.hidden) terminalBadge(tone, mark);
   } };
 }
 
@@ -106,6 +111,7 @@ function terminalRowParts() {
     el: h('span', { class: 'list-text text terminal-row-content' }),
     fill(row) {
       setText(parts.number, row.heading);
+      parts.number.toggleAttribute('data-computer', !!row.computer);
       setText(parts.name, row.name);
       setText(parts.shell, row.shell);
       setAttr(parts.shell, 'title', row.shell || null);
@@ -150,13 +156,14 @@ export function terminalRow({ summary = false } = {}) {
 export function terminalCards({ groups, lastShown, describeTitle, statusView }) {
   const namedGroup = (id) => groups()?.find((group) => group.id === id);
 
-  function describe(list) {
+  function describe(list, computer) {
     const ago = (time) => agoText(time, { seen: false, now: t('time.now') });
     const now = Date.now() / 1000;
     return list.map((row) => ({
       id: row.id, group: row.group,
       elapsed: elapsedOutput(row.last_output, now),
-      ...terminalRowDetails(row, t, ago, { lastShown: lastShown(row.id) }), heading: terminalNumber(row), sourceRow: row,
+      ...terminalRowDetails(row, t, ago, { lastShown: lastShown(row.id) }), sourceRow: row,
+      heading: [terminalNumber(row), computer].filter(Boolean).join(' · '), computer,
     }));
   }
 
@@ -166,11 +173,13 @@ export function terminalCards({ groups, lastShown, describeTitle, statusView }) 
     const title = [row.notice, row.bell, row.title, row.sourceRow.cwd]
       .find((value) => value && value !== name && value !== path && value !== row.shell);
     const state = terminalStatus(row.sourceRow);
-    const statusKey = state === 'idle' && row.tone === 'accent' ? 'terminal.groupStatus.unseen' : terminalStatuses.get(state);
+    const label = state === 'idle' && row.tone === 'accent' ? t('terminal.groupStatus.unseen') : terminalStatusLabel(row.sourceRow, t);
+    const group = statusView() && namedGroup(row.group)?.name;
     return {
       row: { ...row, name, title },
       options: {
-        statusLabel: statusView() ? namedGroup(row.group)?.name : t(statusKey),
+        statusLabel: group && (row.sourceRow.status?.unread || state === 'waiting' && row.sourceRow.status?.reason)
+          ? group + ' · ' + label : group || label,
         timeLabel: row.elapsed,
       },
     };
@@ -207,7 +216,7 @@ export function terminalCards({ groups, lastShown, describeTitle, statusView }) 
       setAttr(button, 'aria-current', selected === row.id ? 'true' : null);
       setAttr(button, 'data-keyboard-focus', '');
       setAttr(button, 'aria-label', expanded ? null : t('terminal.sidebar_terminal', {
-        terminal: describeTitle(row.sourceRow).text || row.heading, state: row.state,
+        terminal: describeTitle(row.sourceRow).text || row.heading, state: [row.computer, row.state].filter(Boolean).join(' · '),
       }));
       setAttr(button, 'aria-description', singleLine ? row.state : null);
       if (!expanded || singleLine) setAttr(button, 'title', null);

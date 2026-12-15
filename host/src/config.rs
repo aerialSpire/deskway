@@ -20,6 +20,9 @@ pub struct Config {
     /// Locks the computer when a remote session ends.
     #[serde(default)]
     pub auto_lock: bool,
+    /// Allow admitted browser workspaces while the signed-in user's screen is locked.
+    #[serde(default)]
+    pub locked_access: bool,
     #[serde(default)]
     pub privacy_mode: bool,
     /// Sends the computer sound to its controller.
@@ -374,6 +377,7 @@ impl Config {
         let _write = lock_config(dir)?;
         if let Some(previous) = Self::previous_in(dir).filter(|previous| previous.same_account(&cfg)) {
             cfg.auto_lock = previous.auto_lock;
+            cfg.locked_access = previous.locked_access;
             cfg.privacy_mode = previous.privacy_mode;
             cfg.sound = previous.sound;
             cfg.clip_share = previous.clip_share;
@@ -516,7 +520,7 @@ mod tests {
         let d = temp("defaults");
         std::fs::write(d.join(FILE), r#"{"server":"https://s.example","id":"H1","token":"t","name":""}"#).unwrap();
         let c = Config::load_from(&d).unwrap();
-        assert!(!c.auto_lock && !c.clip_share && !c.prevent_sleep && c.lang.is_none());
+        assert!(!c.auto_lock && !c.locked_access && !c.clip_share && !c.prevent_sleep && c.lang.is_none());
         assert!(!c.remote_access);
     }
 

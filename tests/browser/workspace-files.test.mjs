@@ -395,6 +395,11 @@ for (const owner of fileOwners) {
             if (${denied}) throw new Error(); window.copied = text;
           }`);
           await clickSteady(page, row + ".querySelector('.entry-menu')", phone ? tap : click);
+          assert.ok(await page.eval(`(() => {
+            const lines = [...document.querySelectorAll('.file-context:popover-open .menu-sep')];
+            return lines.length > 0 && lines.every(line => line.offsetHeight === 1 &&
+              getComputedStyle(line).backgroundColor !== 'rgba(0, 0, 0, 0)');
+          })()`));
           const menu = '.menu:popover-open .menu-item';
           const labels = await page.eval(`[...document.querySelectorAll('${menu}')].map(el => el.textContent)`);
           assert.equal(labels.filter(text => text === 'Copy path').length, 1);

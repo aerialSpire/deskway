@@ -658,7 +658,7 @@ fn wait_for_conpty_output(events: &mpsc::Receiver<crate::platform::pty::PtyEvent
     let deadline = Instant::now() + Duration::from_secs(8);
     while !String::from_utf8_lossy(output).contains(expected) {
         match events.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-            Ok(PtyEvent::Bytes(bytes, _)) => output.extend(bytes),
+            Ok(PtyEvent::Bytes(bytes, _) | PtyEvent::History(bytes, ..)) => output.extend(bytes),
             other => panic!("missing {expected:?} in {:?}, output event: {other:?}", String::from_utf8_lossy(output)),
         }
     }
@@ -668,6 +668,53 @@ fn wait_for_conpty_output(events: &mpsc::Receiver<crate::platform::pty::PtyEvent
 #[cfg(test)]
 fn plain_shell() -> OsString {
     powershell_line("-NoLogo -NoProfile -NoExit -Command Remove-Module PSReadLine -ErrorAction SilentlyContinue")
+}
+
+#[cfg(test)]
+#[test]
+fn runtime_keeps_the_same_console_through_three_detachments() {
+    use crate::platform::pty::test_events;
+    use crate::platform::shells::OpenedPty;
+    use crate::session::terminal::runtime::Runtime;
+
+    let runtime = Runtime::new();
+    let dir = std::env::temp_dir();
+    let native = browser_pty(&plain_shell(), &dir, 24, 100, Arc::new(|| true), None).unwrap();
+    let pid = unsafe { windows::Win32::System::Threading::GetProcessId(native.terminal.process) };
+    let mut pty = runtime.open([7; 16], || Ok(OpenedPty { pty: Box::new(native), directory: dir })).unwrap().pty;
+    let (listener, mut events) = test_events();
+    pty.listen(listener).unwrap();
+    wait_for_conpty_output(&events, &mut Vec::new(), "PS ");
+    for round in 1..=3 {
+        let input = if round == 1 { "$n=1" } else { "$n++" };
+        let command = format!("{input}; Start-Sleep -Milliseconds 200; Write-Output \"round-$n-$PID\"\r");
+        pty.write_all(command.as_bytes()).unwrap();
+        drop(pty);
+        drop(events);
+        assert!(!runtime.maintenance(true), "a live console defers the runtime switch");
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        let snapshot = runtime.recover();
+        assert_eq!(snapshot.shells.len(), 1);
+        let (record, token, opened) = snapshot.shells.into_iter().next().unwrap();
+        assert_eq!((record.id, token), (1, [7; 16]));
+        pty = opened.pty;
+        let (listener, receiver) = test_events();
+        events = receiver;
+        pty.listen(listener).unwrap();
+        let mut output = Vec::new();
+        wait_for_conpty_output(&events, &mut output, &format!("round-{round}-{pid}"));
+        for n in 1..=round {
+            assert_eq!(String::from_utf8_lossy(&output).matches(&format!("round-{n}-{pid}")).count(), 1);
+        }
+    }
+    assert!(pty.terminate().unwrap());
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !runtime.maintenance(true) {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(runtime.recover().shells.is_empty());
+    assert!(runtime.open([0; 16], || panic!("retired runtime must not start a new shell")).is_err());
 }
 
 #[cfg(test)]
@@ -736,6 +783,9 @@ fn browser_conpty_probes_osc_passthrough() {
     };
 
     let cases = [
+        ("status-query", "\x1b]7501;?\x1b\\"),
+        ("status-blocked", "\x1b]7501;state=blocked:app=build:kind=permission\x1b\\"),
+        ("status-result", "\x1b]7501;state=done:app=build\x1b\\"),
         ("clipboard-bel", "\x1b]52;c;Y2xpcGJvYXJk\x07"),
         ("clipboard-st", "\x1b]52;c;Y2xpcGJvYXJk\x1b\\"),
         (

@@ -74,13 +74,16 @@ fn unix_groups() -> io::Result<HashMap<libc::pid_t, Vec<libc::pid_t>>> {
     Ok(groups)
 }
 
-// Native Claude Code installs the executable under its version number. Only resolve
-// paths for numeric names, and never identify an app by a version or a terminal title alone.
+// Version-named executables need their installation directory for rule matching.
+// Never resolve ordinary names or trust a path from a different process sample.
 #[cfg(any(unix, test))]
 fn program_identity(name: String, path: impl FnOnce() -> Option<std::path::PathBuf>) -> String {
-    if name.as_bytes().first().is_some_and(u8::is_ascii_digit) && name.contains('.')
-        && path().is_some_and(|p| p.ends_with(std::path::Path::new("claude/versions").join(&name))) {
-        return "claude".into();
+    // A process can set its own short name. Only resolved executable paths carry directories.
+    if let Some((_, file)) = name.rsplit_once('/') { return file.to_owned(); }
+    if name.as_bytes().first().is_some_and(u8::is_ascii_digit) && name.contains('.') {
+        if let Some(path) = path().filter(|p| p.file_name() == Some(name.as_ref())) {
+            return path.to_string_lossy().into_owned();
+        }
     }
     name
 }
@@ -99,12 +102,12 @@ fn executable_path(pid: libc::pid_t) -> Option<std::path::PathBuf> {
 }
 
 #[test]
-fn versioned_claude_requires_the_matching_install_path() {
+fn only_matching_versioned_executables_include_a_path() {
     let identify = |path: &str| program_identity("2.1.326".into(), || Some(path.into()));
-    assert_eq!(identify("/home/user/.local/share/claude/versions/2.1.326"), "claude");
-    assert_eq!(identify("/other/versions/2.1.326"), "2.1.326");
-    assert_eq!(identify("/claude/versions/2.1.325"), "2.1.326");
+    assert_eq!(identify("/versions/2.1.326"), "/versions/2.1.326");
+    assert_eq!(identify("/versions/2.1.325"), "2.1.326");
     assert_eq!(program_identity("2.1.326".into(), || None), "2.1.326");
+    assert_eq!(program_identity("bin/versions/2.1".into(), || unreachable!()), "2.1");
     assert_eq!(program_identity("zsh".into(), || unreachable!()), "zsh");
 }
 

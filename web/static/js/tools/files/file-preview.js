@@ -122,7 +122,7 @@ export class FilePreview {
     const body = h('div', { class: 'preview-body' }, waiting);
     const menu = dropdown(Symbol(), toolButton({ icon: ICONS.more, label: 'files.actions' }), item => [
       item(t('files.download'), () => view.download(row.entry, ref.dir.path, ref.stamp)),
-      view.openable(row) && item(t('files.openDefault'), () => view.openFile(row, { action: 'native' })),
+      ...view.commands.nativeItems(item, row),
       item(t('files.copyPath'), () => view.commands.copyPath(ref.dir, ref.entry)),
     ], { keyboard: true, compact: true });
     info.revoke.push(menu.close);

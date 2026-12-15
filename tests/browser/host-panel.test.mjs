@@ -33,6 +33,13 @@ test('host panel privacy mode follows the local setting during a session', { tim
     return true;
   })()`);
   await render();
+  assert.equal(await page.eval(`$('locked-access').getAttribute('aria-checked')`), 'false');
+  for (const on of [true, false]) {
+    await page.eval(`$('locked-access').click()`);
+    assert.deepEqual(await page.eval('bridge.at(-1)'), { cmd: 'locked-access', on });
+    await render({ locked_access: on });
+    assert.equal(await page.eval(`$('locked-access').getAttribute('aria-checked')`), String(on));
+  }
   assert.equal(await page.eval(`$('privacy-row').previousElementSibling === $('lock-row') && !$('privacy-row').hidden`), true);
   assert.equal(await page.eval(`$('privacy').getAttribute('aria-checked')`), 'false');
   assert.equal(await page.eval(`$('privacy').getAttribute('aria-label')`), dict['panel.privacy']);
@@ -55,6 +62,27 @@ test('host panel privacy mode follows the local setting during a session', { tim
     workspaces.map(({ name }) => dict['panel.workspace_using'].replace('{name}', name)));
   await page.eval(`document.querySelectorAll('#workspace-sessions button')[1].click()`);
   assert.deepEqual(await page.eval(`bridge.at(-1)`), { cmd: 'disconnect-workspace', id: 'w2' });
+});
+
+test('wrapped host status messages align their second line with the first-line dot', async t => {
+  const { page, loadHost, mountPanel } = await hostWindow(t);
+  await loadHost('panel', 'zh-Hans', 380, 700);
+  const name = 'Edge · Windows Remote Browser on the Development Workstation';
+  await mountPanel({ controller: name, version: '0.3.0-trial.651e86ad', latency: { bars: 4, text: '83 ms' },
+    workspaces: [{ id: 'w', name }], ai_state: 'on',
+    ai_sessions: [{ id: 'ai', name, since: 1 }] });
+  await page.eval('document.fonts.ready.then(() => true)');
+  for (const selector of ['#status-line', '#workspace-sessions', '#ai-row', '#ai-sessions']) {
+    const geometry = await page.eval(`(() => {
+      const dot = document.querySelector('${selector} .dot');
+      const mark = dot.getBoundingClientRect();
+      const lines = dot.nextElementSibling.getClientRects();
+      return { count: lines.length, first: lines[0].left - mark.right, next: lines[1]?.left - mark.left,
+        center: mark.top + mark.height / 2 - (lines[0].top + lines[0].height / 2) };
+    })()`);
+    assert.ok(geometry.count >= 2 && geometry.first > 0 && Math.abs(geometry.next) < 1 &&
+      Math.abs(geometry.center) < 3, selector + JSON.stringify(geometry));
+  }
 });
 
 test('Native panel, setup and overlay', { timeout: 90000 }, async (t) => {

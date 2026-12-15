@@ -10,6 +10,7 @@ import { leaves, reduceLayout } from '../../ui/terminal/shell/layout.js';
 import { TOOLS } from '../../models/place.js';
 import { terminalIdentity } from '../../models/terminal-ids.js';
 import { displayName } from '../../models/file-listing.js';
+import { windowOpen } from '../app/windows.js';
 import { desktopTool } from '../../tools/desktop/tool.js';
 import { rememberDisplay } from '../../tools/desktop/displays.js';
 import { filesTool } from '../../tools/files/tool.js';
@@ -84,6 +85,7 @@ export function workspaceViews({ saved, source, files, filter, problem, dropFile
       actions.changed();
     });
     const heading = h('div', { class: 'pane-label' }, toolIcon(tool), title, pin,
+      actions.popout && button(ICONS.popout, 'terminal.popout', () => actions.popout(pane)),
       button(ICONS.zoomPane, 'terminal.zoom_pane', () => actions.zoom(pane)),
       button(ICONS.closeThin, 'terminal.close_pane', () => actions.close(pane)));
     const area = h('div', { class: 'resource-body', 'data-tool-area': tool });
@@ -157,8 +159,7 @@ export function workspaceViews({ saved, source, files, filter, problem, dropFile
         if (active) { controller?.refresh(); return; }
         active = true;
         if (computer) release = source.use(computer);
-        controller?.show(computer, value.at, { type: value.folder ? 'open' : 'computer', tool,
-          windowChecked: !initial || initial.windowChecked });
+        controller?.show(computer, value.at, { type: value.folder ? 'open' : 'computer', tool });
       },
       destroy() {
         disposed = true;
@@ -174,6 +175,7 @@ export function workspaceViews({ saved, source, files, filter, problem, dropFile
 
   return {
     open, describe, create,
+    descriptor: id => entries.get(id),
     overview(tool, duplicate) {
       go({ type: 'all' });
       open({ type: 'tool', tool }, duplicate);
@@ -193,7 +195,7 @@ export function workspaceViews({ saved, source, files, filter, problem, dropFile
       if (ids.has(draft)) draft = undefined;
       return Object.fromEntries([...entries].filter(([id]) => ids.has(id)));
     },
-    reconcile(layout, rows) {
+    reconcile(layout, rows, ending) {
       const live = new Set(rows.map(row => row.id));
       for (const { tree } of layout.tabs) {
         const ids = leaves(tree);
@@ -205,11 +207,12 @@ export function workspaceViews({ saved, source, files, filter, problem, dropFile
               layout = reduceLayout(layout, { type: 'replace-pane', id, replacement: null });
               continue;
             }
+            if (view.tool === 'desktop' && view.computer && windowOpen(view.computer)) continue;
             if (!view.computer || !source.loaded || source.link(view.computer)) rows.push({ id });
             continue;
           }
-          // Offline terminals remain in source.rows. Only a confirmed exit leaves a vacancy.
-          if (ids.length === 1 || live.has(id)) continue;
+          // Keep a split slot only for a terminal that exited on its own.
+          if (ids.length === 1 || live.has(id) || ending.has(id)) continue;
           const computer = terminalIdentity(id)?.computer;
           if (!computer || !source.link(computer)) continue;
           const replacement = insert({ tool: 'terminal', computer });

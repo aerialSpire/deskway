@@ -136,6 +136,7 @@ export function terminalInput({ root, source, files, links, orientation, workspa
       // With the mouse, the paths the computer finds are links too: use the same opening policy as Files.
       const pathLinks = () => installPathLinks(pane.term, {
         resolve: (text) => (row() && pane.terminal.attached ? files.resolvePath(row(), text) : Promise.resolve(null)),
+        context: () => [pane.terminal.attachment, row()?.cwd],
         makeLink: mouse.makeLink,
       });
       entry.localLinks = {

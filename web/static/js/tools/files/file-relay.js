@@ -116,7 +116,7 @@ export async function sendToComputer(view, rows) {
   let destination;
   let aborted;
   let cancelled = false;
-  const batch = {};
+  const batch = { relay: true };
   const stop = new AbortController();
   const cancel = () => {
     cancelled = true;
@@ -132,7 +132,7 @@ export async function sendToComputer(view, rows) {
     if (!device || cancelled) return;
     manager = view.manager;
     const content = view.content;
-    task = view.transfers.operation(title, cancel);
+    task = view.transfers.operation(title, cancel, '', { direction: 'relay', destination: device.name });
     task.update(t('common.loading'));
     const failure = new Promise((_, reject) => {
       aborted = (reason) => {
@@ -148,7 +148,7 @@ export async function sendToComputer(view, rows) {
     const dir = await Promise.race([failure, folderPicker(destination.manager, {
       title, signal: stop.signal, accept: t('files.sendHere'), space: (volume) => view.space(volume),
     })]);
-    if (!dir) { cancel(); task.finish(t('files.transfer.cancelled')); return; }
+    if (!dir) { cancel(); task.finish(t('files.transfer.cancelled'), 'muted'); return; }
     const entries = [];
     const treeJob = await view.actions.run(title, { kind: 'tree', entries: rows.map((row) => row.ref) },
       ({ tree }) => { if (tree) entries.push(...tree); }, stop.signal);

@@ -24,6 +24,7 @@ use crate::wake::Wake;
 pub enum PanelRequest {
     /// Lock the computer when a session ends.
     AutoLock(bool),
+    LockedAccess(bool),
     /// Cover the local displays during a person's remote desktop session.
     #[cfg(desktop_host)]
     PrivacyMode(bool),
@@ -64,6 +65,7 @@ pub enum PanelRequest {
 struct Applied {
     remote_access: bool,
     auto_lock: bool,
+    locked_access: bool,
     privacy_mode: bool,
     sound: bool,
     clip_share: bool,
@@ -73,7 +75,8 @@ struct Applied {
 
 impl Applied {
     fn of(c: &Config) -> Applied {
-        Applied { remote_access: c.remote_access, auto_lock: c.auto_lock, privacy_mode: c.privacy_mode, sound: c.sound, clip_share: c.clip_share, lang: c.lang.clone(), prevent_sleep: c.prevent_sleep }
+        Applied { remote_access: c.remote_access, auto_lock: c.auto_lock, locked_access: c.locked_access,
+            privacy_mode: c.privacy_mode, sound: c.sound, clip_share: c.clip_share, lang: c.lang.clone(), prevent_sleep: c.prevent_sleep }
     }
 }
 
@@ -134,6 +137,7 @@ impl Settings {
     /// Carries out a request: a setting is saved, then applied; anything else goes to the host.
     pub fn handle(&self, r: PanelRequest) -> Result<()> {
         let control = match r {
+            PanelRequest::LockedAccess(on) => return self.change(|c| c.locked_access = on),
             PanelRequest::AutoLock(on) => return self.change(|c| c.auto_lock = on),
             #[cfg(desktop_host)]
             PanelRequest::PrivacyMode(on) => return self.change(|c| c.privacy_mode = on),
@@ -229,6 +233,9 @@ impl Settings {
         let mut awake = Ok(());
         if was.remote_access != now.remote_access {
             let _ = self.control.send(Control::SetRemoteAccess(now.remote_access));
+        }
+        if was.locked_access != now.locked_access {
+            let _ = self.control.send(Control::SetLockedAccess(now.locked_access));
         }
         if was.auto_lock != now.auto_lock {
             let _ = self.control.send(Control::SetAutoLock(now.auto_lock));
@@ -329,6 +336,16 @@ mod tests {
         s.handle(PanelRequest::Lang("tlh".into())).unwrap();
         assert_eq!(calls.0.lock().unwrap().len(), 1);
         assert_eq!(rx.try_iter().collect::<Vec<_>>(), [Control::Report]);
+    }
+
+    #[test]
+    fn locked_access_is_opt_in_and_applies_live_in_both_directions() {
+        let (s, _, rx, dir) = settings("locked-access");
+        for enabled in [true, false] {
+            s.handle(PanelRequest::LockedAccess(enabled)).unwrap();
+            assert_eq!(Config::load_from(&dir).unwrap().locked_access, enabled);
+            assert_eq!(rx.try_iter().collect::<Vec<_>>(), [Control::SetLockedAccess(enabled), Control::Report]);
+        }
     }
 
     #[test]

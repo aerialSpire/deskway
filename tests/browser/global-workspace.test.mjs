@@ -2,7 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { click, drag, hover } from '../browser-input.mjs';
 import { centre } from '../e2e/harness.mjs';
-import { capture, emulateTitleBar, insets, launch, settle, visible } from './harness.mjs';
+import { activate, capture, emulateTitleBar, insets, launch, settle, visible } from './harness.mjs';
+
+async function splitFromSidebar(page, selector, x, y) {
+  await page.until(visible(selector), selector);
+  await settle(page);
+  const start = await centre(page, selector);
+  await drag(page, start, [start[0] + 12, start[1]], [x, y]);
+  await settle(page);
+}
 
 test('resource navigation opens each overview, reuses tabs and restores mixed splits', { timeout: 90000 }, async t => {
   const { page, loadTerminalTool } = await launch(t);
@@ -17,22 +25,21 @@ test('resource navigation opens each overview, reuses tabs and restores mixed sp
     await click(page, await centre(page, '.tab .tab-display'));
     await page.until(visible('.pane .xterm'), 'return to terminal tab');
   };
-  const split = async (selector, x, y) => {
-    await page.until(visible(selector), selector);
-    await settle(page);
-    const start = await centre(page, selector);
-    await drag(page, start, [start[0] + 12, start[1]], [x, y]);
-    await settle(page);
-  };
   await page.until(visible('.pane.focused .xterm'), 'terminal');
-  await switchTo('desktop', '.screen-wall');
-  await switchTo('files', '.drives');
+  const preview = "document.querySelector('#tab-preview').matches(':popover-open')";
+  for (const [tool, target] of [['desktop', '.screen-wall'], ['files', '.drives']]) {
+    await switchTo(tool, target);
+    await hover(page, '#tabs .tab:first-child .tab-title');
+    await page.until(preview, 'terminal preview');
+    await hover(page, '#tabs .tab[aria-selected=true] .tab-title');
+    assert.equal(await page.eval(preview), false, tool + ' has no hover preview');
+  }
   await switchTo('terminal', '.xterm');
   await switchTo('files', '.drives');
   await firstTab();
   await page.until(visible('.side-row[data-item] .side-press'), 'folders');
   assert.ok(await page.eval(visible('.pane.focused .xterm')));
-  await split('.side-row[data-item] .side-press', 1360, 400);
+  await splitFromSidebar(page, '.side-row[data-item] .side-press', 1360, 400);
   await capture(page, 'first-split');
   await page.until(visible('.split .files-row'), 'folder next to terminal');
   const label = () => page.eval("document.querySelector('.tab[aria-selected=true] .tab-title').textContent");
@@ -42,10 +49,13 @@ test('resource navigation opens each overview, reuses tabs and restores mixed sp
   assert.equal(await label(), splitTitle);
   await switchTo('desktop', '.screen-wall');
   await firstTab();
-  await split('.filter-row .resource-heading', 1100, 850);
+  await splitFromSidebar(page, '.filter-row .resource-heading', 1100, 850);
   await page.until(visible('.split .screen-wall'), 'screen wall');
   assert.equal(await label(), splitTitle + ' · 桌面');
   const tab = '.tab[aria-selected=true]';
+  await hover(page, tab + ' .tab-title');
+  await page.until(preview, 'mixed tab preview');
+  assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('#tab-preview .terminal-row-label'), el => el.textContent)`), ['Build']);
   await page.eval(`document.querySelector('${tab}').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
   await page.until(visible('#dialog-root input'), 'rename tab');
   await page.eval("const input = document.querySelector('#dialog-root input'); input.value = 'Deskway QA'; input.form.requestSubmit()");
@@ -128,6 +138,45 @@ test('two folders share one host connection and an expired shell leaves a reusab
   await page.eval("document.querySelector('.resource-vacancy .menu-item').click()");
   await page.until(visible('.split .xterm'), 'replacement terminal');
   assert.equal(await page.eval("document.querySelectorAll('.split .pane').length"), 3);
+
+  await activate(page, '.pane [data-pane-action=pane_more]');
+  await page.clickText('.menu:not([hidden]) .menu-item', 'End terminal');
+  await activate(page, '#confirm-action');
+  await page.until("document.querySelectorAll('#panes .pane').length === 2", 'explicit end removes the split slot');
+  assert.equal(await page.eval("document.querySelectorAll('.resource-vacancy').length"), 0);
+  assert.equal(await page.eval("document.querySelectorAll('.resource-pane .files-list').length"), 2);
+  assert.deepEqual(page.errors, []);
+});
+
+test('each desktop keeps its collapsed keyboard in its own pane across splits and resizing', { timeout: 45000 }, async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1440, 900);
+  await loadTerminalTool('en');
+  await page.until(visible('.pane.focused .xterm'), 'terminal');
+  await page.eval("import('/js/frames/workspace/page.js').then(m => m.openWorkspace({ type: 'open', tool: 'desktop', computer: 'first' }))");
+  const pad = '.pane .session .keypad.collapsed';
+  await page.until(visible(pad), 'desktop action bar');
+  await splitFromSidebar(page, '.side-row[data-computer=second] .side-press', 1400, 400);
+  await page.until("document.querySelectorAll('.split .session .keypad.collapsed').length === 2", 'two desktops');
+  await splitFromSidebar(page, '.filter-row .resource-heading', 600, 850);
+  await page.until(visible('.split .screen-wall:not([hidden])'), 'desktop wall below a desktop');
+  const check = async () => {
+    await settle(page);
+    const offsets = await page.eval(`[...document.querySelectorAll('${pad}')].map(bar => {
+      const session = bar.closest('.session');
+      const pane = session.getBoundingClientRect(), keys = bar.getBoundingClientRect();
+      const picture = session.querySelector('.desktop-surface').getBoundingClientRect();
+      return [keys.left - pane.left, keys.right - pane.right, keys.bottom - pane.bottom, picture.bottom - keys.top];
+    })`);
+    assert.equal(offsets.length, 2);
+    assert.ok(offsets.flat().every(n => Math.abs(n) < 1), JSON.stringify(offsets));
+  };
+  await check();
+  const grip = await centre(page, '.split.right > .gap');
+  await drag(page, grip, [grip[0] + 12, grip[1]], [grip[0] + 80, grip[1]]);
+  await check();
+  await page.metrics(1200, 760);
+  await check();
   assert.deepEqual(page.errors, []);
 });
 
@@ -328,4 +377,82 @@ test('caption tabs and module buttons accept a pointer after focusing the termin
   await press(tool('files'), drives);
   await press(tool('terminal'), terminal);
   await press(tool('desktop'), wall);
+});
+
+test('popouts isolate the terminal and resource layouts from the opener', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1440, 900, false, 1);
+  await loadTerminalTool('en', { portrait: false });
+  await page.until(visible('.pane.focused .xterm'), 'terminal');
+  await page.eval(() => {
+    window.launch = window.open;
+    window.open = () => null;
+    window.originalPane = document.querySelector('.pane.focused');
+    sessionStorage.setItem('deskway.transfers.fixture', '[]');
+  });
+  const button = '.pane.focused button[aria-label="Open in a separate window"]';
+  const press = async selector => click(page, await centre(page, selector));
+  await press(button);
+  assert.ok(await page.eval('originalPane.isConnected'));
+  await page.eval('window.open = (...args) => window.child = launch(...args)');
+  for (const target of ['.xterm', '.drives', '.screen-wall']) {
+    const tool = target === '.drives' ? 'files' : 'desktop';
+    if (target !== '.xterm') await press('.tool-switch [data-tool=' + tool + ']');
+    await page.until(visible('.pane.focused ' + target), 'source ' + target);
+    await settle(page);
+    const id = await page.eval("document.querySelector('.pane.focused').dataset.paneId");
+    await press(button);
+    await page.until("!!child?.document.querySelector('.pane.focused " + target + "')?.offsetWidth", 'child ' + target);
+    assert.deepEqual(await page.eval("[child.document.querySelectorAll('.pane').length, child.document.querySelector('.pane').dataset.paneId, child.document.querySelector('#group-sidebar').offsetWidth]"), [1, id, 0]);
+    if (target !== '.screen-wall') {
+      assert.deepEqual(await page.eval("[sessionStorage, child.sessionStorage].map(s => s.getItem('deskway.transfers.fixture'))"), ['[]', null]);
+      const card = await page.eval("JSON.parse(child.sessionStorage.getItem('deskway.terminals.fixture')).workspace");
+      assert.deepEqual(card.layout.tabs.map(tab => tab.tree), [id]);
+      assert.ok([...Object.keys(card.views ?? {}), ...Object.keys(card.lastShown ?? {})].every(key => key === id));
+    }
+    const saved = () => page.eval("JSON.parse(localStorage.getItem('deskway.terminals.fixture')).workspace.layout");
+    const layout = await saved();
+    assert.ok(!layout.tabs.some(tab => tab.tree === id));
+    await page.eval("child.document.querySelector('.pane-label button:last-child').click()");
+    await page.until('child.closed', 'closing last pane closes popup');
+    assert.deepEqual(await saved(), layout);
+    await page.send('Page.bringToFront');
+  }
+  assert.deepEqual(page.errors, []);
+});
+
+test('popping a folder out of a split expands the terminal and preserves the folder on reload', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1400, 840, false, 1);
+  await loadTerminalTool('en', { portrait: false });
+  await page.until(visible('.pane.focused .xterm'), 'terminal');
+  await click(page, await centre(page, '.tool-switch [data-tool=files]'));
+  await page.until(visible('.side-row[data-item] .side-press'), 'folder shortcuts');
+  await click(page, await centre(page, '.tab .tab-display'));
+  await page.until(visible('.pane .xterm'), 'terminal restored');
+  await splitFromSidebar(page, '.side-row[data-item] .side-press', 1350, 480);
+  await page.until(visible('.split .files-row'), 'split folder');
+  await settle(page);
+  const before = await page.eval(() => {
+    const open = window.open;
+    window.open = (url, name, features) => {
+      window.popupFeatures = features;
+      return window.child = open(url, name, features);
+    };
+    const pane = document.querySelector('.split .resource-pane');
+    const { width, height } = pane.getBoundingClientRect();
+    return [pane.querySelector('.pane-title').textContent, Math.round(width), Math.round(height)];
+  });
+  await click(page, await centre(page, '.resource-pane button[aria-label="Open in a separate window"]'));
+  const ready = "!!child.document.querySelector('.resource-pane .files-row')?.offsetWidth";
+  await page.until(ready, 'folder in child');
+  assert.ok((await page.eval('popupFeatures')).endsWith(`,width=${before[1]},height=${before[2]}`));
+  assert.ok(await page.eval(visible('.pane .xterm')));
+  assert.equal(await page.eval("document.querySelectorAll('.split').length"), 0);
+  assert.equal(await page.eval("child.document.querySelector('.pane-title').textContent"), before[0]);
+  await page.eval('window.firstDocument = child.document; child.location.reload()');
+  await page.until('child.document !== firstDocument && ' + ready, 'folder after reload');
+  assert.equal(await page.eval("child.document.querySelector('.pane-title').textContent"), before[0]);
+  await page.eval('child.close()');
+  assert.deepEqual(page.errors, []);
 });

@@ -17,7 +17,7 @@
 //
 // Public surface: installAppFeel().
 
-const SELECTABLE = 'input, textarea, [contenteditable=""], [contenteditable="true"], .copyable-code, .terminal-selection-text, .note.problem';
+const SELECTABLE = 'input, textarea, [contenteditable=""], [contenteditable="true"], .copyable-code, .note.problem';
 
 // The element an event is about: a selection starts on a text node.
 function elementOf(target) {
