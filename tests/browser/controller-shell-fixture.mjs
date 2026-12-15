@@ -204,9 +204,11 @@ class Peer extends FakePeer {
           if (t === 'places') channel.message({ t: 'places', r, items: [{ kind: 'home', path: [btoa('projects')] },
             { kind: 'downloads', path: [btoa('projects'), btoa('Downloads')] }, ...drives[host.device.os] ?? []] });
           if (t === 'resolve-terminal-path') {
-            const file = message.text.endsWith('/sample image.png');
+            const installer = message.text.startsWith('C:/') && message.text.endsWith('.exe');
+            const file = installer || message.text.endsWith('/sample image.png');
             channel.message({ t: 'resolved-terminal-path', r, path: message.text, kind: file ? 'file' : 'folder',
-              size: file ? 13 : 0, dir: directory, row: file ? { ...entry('sample image.png', 'file', 13), preview: 'image' } : undefined });
+              size: file ? 13 : 0, dir: directory, row: installer ? { entry: entry(message.text.split('/').at(-1), 'file', 13).entry, stamp: 'installer' }
+                : file ? { ...entry('sample image.png', 'file', 13), preview: 'image' } : undefined });
           }
           // The folder asked for is the one listed (with the same entries); none asked for is the start folder.
           if (t === 'list') {

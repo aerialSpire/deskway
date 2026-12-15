@@ -1,6 +1,6 @@
 // xterm asks again on every repaint. Cached lines must answer synchronously, including
 // rows without file candidates, or even plain HTTP links blink while output streams.
-import { logicalLine, terminalCell } from '../../ui/terminal/terminal-interaction.js';
+import { pathLine, terminalCell } from '../../ui/terminal/terminal-interaction.js';
 import { pathTokens } from '../../ui/terminal/terminal-path.js';
 
 const KEEP_MS = 30_000;
@@ -40,7 +40,7 @@ export function installPathLinks(term, { resolve, makeLink, context = () => [] }
   const provider = term.registerLinkProvider({ provideLinks(y, done) {
     cancel();
     resetContext();
-    const { text, positions } = logicalLine(term, y);
+    const { text, positions } = pathLine(term, y);
     const words = [];
     for (const { index, length, path } of pathTokens(text)) {
       const start = positions[index], end = positions[index + length - 1];

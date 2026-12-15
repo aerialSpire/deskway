@@ -33,10 +33,13 @@ export function fileTarget(value) {
 }
 
 const markdown = /\[[^\]\r\n]*\]\((?:[^()\r\n]|\([^()\r\n]*\))+\)/;
-const quoted = /"[^"]+"|'[^']+'|\x60[^\x60]+\x60|\((?:[a-z]:[\\/]|[.~]?\/)[^()\r\n]+\)/;
+const quoted = /"[^"]+"|'[^']+'|\x60[^\x60]+\x60/;
+const parenthesized = /\((?:[a-z]:[\\/]|\/|(?:~|\.{1,2})[\\/])[^()\r\n]*/;
+export const unfinishedPath = new RegExp(parenthesized.source + '$', 'i');
+const enclosed = new RegExp(parenthesized.source + '\\)');
 // Unquoted absolute paths may contain spaces. Stop before another path.
 const absolute = /(?:[a-z]:[\\/]|\/)(?:[^\s"<>|]| (?![a-z]:|[.~]?[\\/]))+?\.[a-z][a-z\d]{0,11}(?::\d+(?::\d+)?)?(?=\s|$)/;
-const tokens = new RegExp([markdown, quoted, absolute, /\S+/].map(pattern => pattern.source).join('|'), 'gi');
+const tokens = new RegExp([markdown, quoted, enclosed, absolute, /\S+/].map(pattern => pattern.source).join('|'), 'gi');
 
 // Keep source offsets separate from decoded paths, including on wrapped lines.
 export function* pathTokens(text) {

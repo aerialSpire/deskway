@@ -113,8 +113,8 @@ export class TerminalOffers {
         await this.openFiles(dir.path, { reveal: row && entryReference(dir, row), signal });
       } else {
         const ref = entryReference(dir, row);
-        await files.openFile({ ...row, ref }, { action, present: async () => {
-          await this.openFiles(dir.path, { signal });
+        await files.openFile({ ...row, ref }, { action, present: async reveal => {
+          await this.openFiles(dir.path, { signal, reveal });
           return !signal.aborted && this.visible();
         } });
       }

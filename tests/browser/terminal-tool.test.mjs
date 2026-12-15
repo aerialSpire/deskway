@@ -1205,6 +1205,43 @@ for (const [phone, osc] of [[false, false], [false, true], [true, false]]) {
   });
 }
 
+test('both rows of a hard-wrapped installer link resolve to one file without launching it', async t => {
+  const first = 'C:/Users/test/Desktop/Deskway-419fe44b/DeskwayHost-Setup-';
+  const last = 'windows-x64-0.3.0-trial.419fe44b.exe';
+  const { page } = await terminalOutput(t, false, 'Download (' + first + '\r\n' + last + ')');
+  await settle(page);
+  const [x, y] = await page.eval(`(() => {
+    const r = document.querySelector('.pane.focused .xterm-screen').getBoundingClientRect();
+    return [r.left, r.top];
+  })()`);
+  for (const point of [[x + 160, y + 9], [x + 48, y + 29]]) {
+    await hover(page, point);
+    await page.until(present('.pane.focused .xterm-cursor-pointer'), 'file link');
+    await click(page, point);
+    await page.until(present('#choose-one[open]'), 'installer actions');
+    const menu = await page.eval("document.querySelector('#choose-one').innerText");
+    assert.ok(menu.includes(last) && menu.includes('Show in Files') && menu.includes('Download to this device'), menu);
+    await keyboardOf(page).key('Escape');
+    await settle(page);
+  }
+  const requests = await page.eval("controllerShell.events.map(([,m]) => m).filter(m => m.t === 'resolve-terminal-path' || m.t === 'open_default').map(m => m.text)");
+  assert.deepEqual(requests, [first + last]);
+});
+
+test('tapping the continuation of a hard-wrapped path resolves the complete name', async t => {
+  const { page } = await terminalOutput(t, true, '(C:/Projects/sample im\r\nage.png)');
+  await markHere(page, 'first');
+  await settle(page);
+  const point = await page.eval(`(() => {
+    const r = document.querySelector('.pane.focused .xterm-screen').getBoundingClientRect();
+    return [r.left + 15, r.top + 29];
+  })()`);
+  await tap(page, point);
+  await page.until("controllerShell.events.some(([, m]) => m.t === 'open_default')", 'opened by operating system', 3000);
+  assert.deepEqual(await page.eval("controllerShell.events.filter(([, m]) => m.t === 'resolve-terminal-path').map(([, m]) => m.text)"),
+    ['C:/Projects/sample image.png']);
+});
+
 test('portrait file link previews in place, shows received bytes and cancels on close', async t => {
   const { page, choices } = await terminalOutput(t, true, '(C:/Projects/sample image.png)');
   const point = await choices();

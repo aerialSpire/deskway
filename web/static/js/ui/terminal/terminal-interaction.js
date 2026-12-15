@@ -2,7 +2,7 @@ import { copyToClipboard } from '../clipboard.js';
 import { h } from '../../core/dom.js';
 import { dropdown } from '../menu.js';
 import { t } from '../../core/i18n.js';
-import { fileTarget, pathTokens, terminalPath, terminalPathActions } from './terminal-path.js';
+import { fileTarget, pathTokens, terminalPath, terminalPathActions, unfinishedPath } from './terminal-path.js';
 
 const THRESHOLD = 6;
 const HOLD_MS = 500;
@@ -38,6 +38,33 @@ export function logicalLine(term, y) {
     }
   }
   return { text, positions };
+}
+
+// Some TUIs print a parenthesized path over several independent rows. Join
+// only a closed path target, retaining the original cells for hit testing.
+export function pathLine(term, y, line = logicalLine(term, y)) {
+  const continuation = /^\s*[^()\s]+(?:\)|\s*$)/;
+  let first = line.positions[0]?.y;
+  if (!first) return line;
+  const rows = [line];
+  while (!unfinishedPath.test(rows[0].text)) {
+    if (first <= 1 || rows.length >= 8 || !continuation.test(rows[0].text)) return line;
+    const previous = logicalLine(term, first - 1);
+    first = previous.positions[0]?.y;
+    if (!first) return line;
+    rows.unshift(previous);
+  }
+  const combined = { text: '', positions: [] };
+  for (let i = 0; i < 8; i++) {
+    const row = rows[i] ?? logicalLine(term, combined.positions.at(-1).y + 1);
+    if (i && !continuation.test(row.text)) return line;
+    const from = i ? row.text.search(/\S/) : 0;
+    const end = row.text.trimEnd().length;
+    combined.text += row.text.slice(from, end);
+    combined.positions.push(...row.positions.slice(from, end));
+    if (i && row.text.includes(')')) return i >= rows.length - 1 ? combined : line;
+  }
+  return line;
 }
 
 function links(term, y, { text, positions } = logicalLine(term, y)) {
@@ -78,7 +105,7 @@ function terminalHit(term, x, y) {
   const link = links(term, line, logical).find(({ range: { start, end } }) =>
     start.y * term.cols + start.x <= cell && cell <= end.y * term.cols + end.x);
   if (link) return { link };
-  const { text, positions } = logical;
+  const { text, positions } = pathLine(term, line, logical);
   for (const { index, length, path, word } of pathTokens(text)) {
     const start = positions[index], end = positions[index + length - 1];
     if (start.y * term.cols + start.x <= cell && cell <= end.y * term.cols + end.x) return { path, word };

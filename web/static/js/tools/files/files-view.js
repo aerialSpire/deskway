@@ -929,17 +929,19 @@ export class FilesView {
     const name = displayName(row.entry.name);
     const html = /\.html?$/i.test(name);
     const native = this.openable(row);
-    if (action === 'open' && !(native && this.device.here) && (!row.preview || html) && (native || this.transfers.ready)) {
+    if (action === 'open' && !(native && this.device.here) && (!row.preview || html) && (native || this.transfers.ready || present)) {
       const manager = this.manager;
       action = await chooseOne({
         heading: name, line: this.device.name, cancelLabel: t('common.cancel'),
         rows: () => [
+          present && !native && !row.preview && { id: 'reveal', name: t('terminal.pathReveal') },
           native && { id: 'native', name: t('files.openOn', { name: this.device.name }), icon: ICONS.laptop },
           this.transfers.ready && { id: 'download', name: t('files.downloadHere'), sub: html ? t('files.htmlSingle') : '' },
           row.preview && { id: 'preview', name: t(html ? 'files.source' : 'files.preview') },
         ].filter(Boolean),
       });
       if (!action || manager !== this.manager) return;
+      if (action === 'reveal') return present(row.ref);
       if (action === 'download') return this.download(row.entry, row.ref.dir.path, row.ref.stamp);
     }
     if (native && (action === 'native' || (action === 'open' && this.device.here))) {
