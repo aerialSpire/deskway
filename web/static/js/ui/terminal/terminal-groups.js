@@ -40,9 +40,9 @@ export function groupCounts(h, t) {
 const terminalAlert = (row) => Boolean(row?.bell || row?.notice || row?.status?.state === 'waiting');
 
 export const terminalStatuses = new Map([
-  ['working', 'terminal.groupStatus.working'],
   ['waiting', 'terminal.groupStatus.waiting'],
   ['error', 'terminal.groupStatus.error'],
+  ['working', 'terminal.groupStatus.working'],
   ['notice', 'terminal.groupStatus.notice'],
   ['done', 'terminal.groupStatus.done'],
   ['idle', 'terminal.groupStatus.idle'],
@@ -53,6 +53,17 @@ export function terminalStatus(row) {
   if (progress?.state === 'done' && progress.reason === 'error') return 'error';
   if (terminalStatuses.has(progress?.state)) return progress.state;
   return terminalAlert(row) ? 'notice' : 'idle';
+}
+
+export function terminalStatusSections(rows, source = (row) => row) {
+  const buckets = new Map(Array.from(terminalStatuses.keys(), (state) => [state, []]));
+  for (const row of rows) {
+    const terminal = source(row);
+    if (!terminal.away) buckets.get(terminalStatus(terminal)).push(row);
+  }
+  const unread = (row) => Number(!!source(row).status?.unread);
+  buckets.get('done').sort((a, b) => unread(b) - unread(a));
+  return Array.from(buckets, ([state, rows]) => ({ state, rows })).filter(({ rows }) => rows.length);
 }
 
 export function terminalStatusLabel(row, t) {

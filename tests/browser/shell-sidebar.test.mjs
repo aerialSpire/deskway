@@ -1018,7 +1018,7 @@ test('the host sidebar cycles group and status views and keeps the compact contr
   assert.deepEqual(await page.eval("[$('sidebar-mode-label-value').textContent, $('group-create').hidden]"), ['By status', true]);
   assert.deepEqual(await page.eval(`[...$('group-sidebar-list').querySelectorAll('[data-status]')].map(section =>
     [section.querySelector('h3').textContent, [...section.querySelectorAll('[data-group-terminal]')].map(row => Number(row.dataset.groupTerminal))])`),
-  [['Working', [1, 5]], ['Waiting', [4]], ['Done', [3]], ['Idle', [2]]]);
+  [['Waiting', [4]], ['Working', [1, 5]], ['Done', [3]], ['Idle', [2]]]);
   assert.deepEqual(await page.eval(`(() => {
     const style = getComputedStyle($('group-sidebar-list').querySelector('.group-sidebar-heading'));
     return [style.fontSize, style.fontWeight, style.color];
@@ -1039,32 +1039,32 @@ test('the host sidebar cycles group and status views and keeps the compact contr
       [...$('group-sidebar-list').querySelectorAll('.group-sidebar-row')].every(row => row.offsetHeight === working.closest('.group-sidebar-row').offsetHeight)];
   })()`), [paletteAndLayout.title, 'site', '2h 15m', paletteAndLayout.detail, 'Approve build', 'Git Bash', transparent, true,
     paletteAndLayout.sizes, '', true]);
-  const workingHeading = "document.querySelector('[data-status=\"working\"] .group-sidebar-heading')";
   const waitingHeading = "document.querySelector('[data-status=\"waiting\"] .group-sidebar-heading')";
-  assert.equal(await page.eval(`${waitingHeading}.getBoundingClientRect().top - ${workingHeading}.parentElement.getBoundingClientRect().bottom`), 4);
+  const workingHeading = "document.querySelector('[data-status=\"working\"] .group-sidebar-heading')";
+  assert.equal(await page.eval(`${workingHeading}.getBoundingClientRect().top - ${waitingHeading}.parentElement.getBoundingClientRect().bottom`), 4);
   const headingGeometry = (expression) => page.eval(`(() => {
     const heading = ${expression};
     const name = heading.querySelector('.group-sidebar-name').getBoundingClientRect();
     const { left, right, height } = heading.getBoundingClientRect();
     return [left, right, name.left, name.top, height];
   })()`);
-  const workingOpen = await headingGeometry(workingHeading);
-  await page.eval(`${workingHeading}.querySelector('button').click()`);
-  assert.equal(await page.eval(`${workingHeading}.nextElementSibling.inert`), true);
-  const foldedPrefs = await page.eval("bridge.findLast(m => m.cmd === 'save').state.prefs");
-  assert.deepEqual(foldedPrefs.collapsedStatuses, ['working']);
-  assert.deepEqual(foldedPrefs.foldedGroups, [groups[0].id]);
-  assert.deepEqual(await headingGeometry(workingHeading), workingOpen);
-  assert.equal(await page.eval(`${workingHeading}.querySelector('.group-sidebar-heading-actions')`), null);
-  await mount(1200, foldedPrefs, 'dark');
-  assert.equal(await page.eval(`${workingHeading}.nextElementSibling.inert`), true);
-  await page.until(`${workingHeading}.nextElementSibling.getBoundingClientRect().height === 0`, 'folded status headers settle');
   const waitingOpen = await headingGeometry(waitingHeading);
   await page.eval(`${waitingHeading}.querySelector('button').click()`);
-  assert.equal(await page.eval(`${waitingHeading}.getBoundingClientRect().top - ${workingHeading}.getBoundingClientRect().bottom`), 4);
-  assert.deepEqual(await headingGeometry(waitingHeading), waitingOpen, 'the previous folded card does not displace the next heading');
-  await page.eval(`${waitingHeading}.querySelector('button').click()`);
+  assert.equal(await page.eval(`${waitingHeading}.nextElementSibling.inert`), true);
+  const foldedPrefs = await page.eval("bridge.findLast(m => m.cmd === 'save').state.prefs");
+  assert.deepEqual(foldedPrefs.collapsedStatuses, ['waiting']);
+  assert.deepEqual(foldedPrefs.foldedGroups, [groups[0].id]);
+  assert.deepEqual(await headingGeometry(waitingHeading), waitingOpen);
+  assert.equal(await page.eval(`${waitingHeading}.querySelector('.group-sidebar-heading-actions')`), null);
+  await mount(1200, foldedPrefs, 'dark');
+  assert.equal(await page.eval(`${waitingHeading}.nextElementSibling.inert`), true);
+  await page.until(`${waitingHeading}.nextElementSibling.getBoundingClientRect().height === 0`, 'folded status headers settle');
+  const workingOpen = await headingGeometry(workingHeading);
   await page.eval(`${workingHeading}.querySelector('button').click()`);
+  assert.equal(await page.eval(`${workingHeading}.getBoundingClientRect().top - ${waitingHeading}.getBoundingClientRect().bottom`), 4);
+  assert.deepEqual(await headingGeometry(workingHeading), workingOpen, 'the previous folded card does not displace the next heading');
+  await page.eval(`${workingHeading}.querySelector('button').click()`);
+  await page.eval(`${waitingHeading}.querySelector('button').click()`);
   assert.equal(await page.eval(`(() => {
     const row = $('group-sidebar-list').querySelector('[data-status="working"] .group-sidebar-row');
     row.querySelector('.dropdown > button').click();
@@ -1082,10 +1082,10 @@ test('the host sidebar cycles group and status views and keeps the compact contr
   assert.deepEqual(fades, [true, true]);
   await page.until(`$('group-sidebar').offsetWidth === ${COMPACT_RAIL} && !$('group-sidebar').getAnimations().length`, 'compact status sidebar');
   assert.deepEqual(await page.eval(`(() => {
-    const working = document.querySelector('[data-status="working"]');
+    const waiting = document.querySelector('[data-status="waiting"]');
     const a = $('group-view-mode').getBoundingClientRect(), b = $('group-toggle').getBoundingClientRect();
-    const bar = $('group-sidebar').getBoundingClientRect(), chip = working.querySelector('.group-sidebar-chip').getBoundingClientRect();
-    return [working.querySelector('h3').getClientRects().length,
+    const bar = $('group-sidebar').getBoundingClientRect(), chip = waiting.querySelector('.group-sidebar-chip').getBoundingClientRect();
+    return [waiting.querySelector('h3').getClientRects().length,
       $('group-create').hidden, a.bottom <= b.top, chip.top - bar.top, Math.round(bar.bottom - b.bottom)];
   })()`), [0, true, true, 4, 5]);
   const dividers = () => page.eval(`(() => {

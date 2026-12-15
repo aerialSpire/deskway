@@ -23,7 +23,7 @@ export function terminalTargets({ computer, group, scope, computers }) {
 
 // Selection directs actions. Only the explicit computer filter limits the sidebar.
 export function sidebarScope(computers, rows, groups) {
-  return computers.map(({ id }) => ({
-    id, rows: rows.filter(row => row.computer === id), groups: groups.filter(group => group.computer === id),
+  return computers.map((host) => ({
+    host, rows: rows.filter(row => row.computer === host.id), groups: groups.filter(group => group.computer === host.id),
   }));
 }

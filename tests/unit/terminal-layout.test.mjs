@@ -224,8 +224,8 @@ test('new terminals can target ready computers in scope or the computer named by
   ]) {
     assert.deepEqual(terminalTargets({ computers, ...request }).map(({ id }) => id), expected);
   }
-  assert.deepEqual(sidebarScope(computers, [pane], [group]), computers.map(({ id }) => ({
-    id, rows: id === 'a' ? [pane] : [], groups: id === 'b' ? [group] : [],
+  assert.deepEqual(sidebarScope(computers, [pane], [group]), computers.map((host) => ({
+    host, rows: host.id === 'a' ? [pane] : [], groups: host.id === 'b' ? [group] : [],
   })));
 });
 

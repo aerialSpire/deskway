@@ -179,6 +179,29 @@ test('landscape terminal shortcuts open the search, scroll, select and cycle thr
     await kb.press('AltLeft', false);
     await page.until(focus(host, number), `${host} ${number} selected in sidebar order`);
   }
+  await activate(page, '#group-view-mode');
+  const sections = `Array.from(document.querySelectorAll('#group-sidebar [data-status]'), section =>
+    [section.dataset.status, Array.from(section.querySelectorAll('.terminal-row-number'), el => el.textContent)])`;
+  assert.deepEqual(await page.eval(sections), [
+    ['waiting', ['#2 · Workstation', '#1 · build-box']], ['notice', ['#1 · Workstation']],
+  ]);
+  assert.equal(await page.eval(`(() => {
+    const number = document.querySelector('#group-sidebar [data-status=waiting] .terminal-row-number');
+    const original = number.textContent;
+    number.textContent = original.repeat(10);
+    const fits = number.scrollWidth > number.clientWidth && number.previousElementSibling.clientWidth > 0;
+    number.textContent = original;
+    return fits;
+  })()`), true, 'long computer names truncate without hiding the terminal title');
+  await kb.press('AltLeft', true);
+  await kb.press('ShiftLeft', true);
+  await kb.key('KeyJ', { key: 'J' });
+  await kb.press('ShiftLeft', false);
+  await kb.press('AltLeft', false);
+  await page.until(focus('build-box', '#1'), 'next waiting terminal in global status order');
+  await page.eval('controllerShell.online("second", false)');
+  await page.until('document.querySelectorAll("#group-sidebar [data-status=waiting] .terminal-row-number").length === 1', 'offline terminal leaves status view');
+  assert.deepEqual(await page.eval(sections), [['waiting', ['#2 · Workstation']], ['notice', ['#1 · Workstation']]]);
   assert.deepEqual(page.errors, []);
 });
 

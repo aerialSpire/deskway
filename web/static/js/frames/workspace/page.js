@@ -416,7 +416,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       width: WORKSPACE_SIDEBAR_WIDTH, selectedComputer: selection,
       canCreate: canOpen,
       chooseComputer: (run) => chooseComputer({ creatingGroup: true, run }),
-      partitions: (rows, groups) => sidebarScope(filter.shown(), rows, groups),
+      partitions: (rows, groups) => sidebarScope(filter.shown(), rows, groups).map(part => ({ ...part, id: part.host.id })),
       lead: side.lead, heading: side.heading, content: side.content,
       expansion: { get: () => expanded, set: value => { expanded = value; } },
     },

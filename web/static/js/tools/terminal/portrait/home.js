@@ -19,7 +19,7 @@ import { waitingCard } from '../../../ui/waiting.js';
 
 // The terminals' list in portrait: the workspace's title area above it names it and holds its search and filter
 // (frames/workspace/page.js); the filter narrows the list by computer and state, in one menu of two groups.
-export function portraitHome({ source, computerFilter, folded, save, select, start, rowActions, rename, changed }) {
+export function portraitHome({ source, getWorkspace, computerFilter, folded, save, select, start, rowActions, rename, changed }) {
   const scroll = h('div', { class: 'terminal-portrait-scroll' });
   const search = h('input', { type: 'search', class: 'input', 'aria-label': t('terminal.portrait.search'),
     'data-i18n-attr': 'aria-label=terminal.portrait.search,placeholder=terminal.portrait.search',
@@ -29,6 +29,11 @@ export function portraitHome({ source, computerFilter, folded, save, select, sta
   const label = (text) => h('div', { class: 'menu-label' }, text);
   const filter = {
     items: (item) => [
+      item(t('terminal.sidebar_by_status'), () => {
+        getWorkspace().byStatus = !getWorkspace().byStatus;
+        refresh();
+        scroll.scrollTop = 0;
+      }, { checked: getWorkspace().byStatus }),
       label(t('terminal.portrait.computer')),
       ...computerFilter.items(item),
       label(t('terminal.portrait.state')),
@@ -55,7 +60,7 @@ export function portraitHome({ source, computerFilter, folded, save, select, sta
   const computers = keyedViews(createComputer), sections = keyedViews(createSection), rows = keyedViews(createRow);
 
   function createRow() {
-    let row, group;
+    let row, group, sectionKey;
     const icon = terminalAppIcon();
     const name = h('bdi', { class: 'terminal-row-label tip-text' }), number = h('small', { class: 'terminal-row-number' });
     const detail = h('bdi', { class: 'terminal-row-status-text' }), time = h('span', { class: 'terminal-row-time' });
@@ -71,16 +76,16 @@ export function portraitHome({ source, computerFilter, folded, save, select, sta
       return [
         row.cwd && label(row.cwd),
         item(t('terminal.rename_pane'), () => rename(row), { disabled: row.away }),
-        ...(!row.away ? actions.row(row, group)(item, heading, separator) : []), menuSeparator(),
+        ...(!row.away && group ? actions.row(row, group)(item, heading, separator) : []), menuSeparator(),
         ...rowActions.view(row, item), menuSeparator(), rowActions.end(row, item),
       ];
     }, portraitMenu);
     const el = h('div', { class: 'terminal-portrait-row' }, open, menu.el);
     holdToOpen(el, menu, { touchOnly: true, allows: () => !more.disabled });
-    return { el, update(next, nextGroup, folded) {
+    return { el, update(next, nextGroup, key, folded) {
       const before = JSON.stringify([row, group]);
-      if (group && nextGroup.id !== group.id && folded) menu.keepOpenIn(scroll.parentElement, () => shownRows.has(row.id));
-      [row, group] = [next, nextGroup];
+      if (row && sectionKey !== key && folded) menu.keepOpenIn(scroll.parentElement, () => shownRows.has(row.id));
+      [row, group, sectionKey] = [next, nextGroup, key];
       const { program, tone } = iconOf(row);
       icon.update(program, tone);
       const title = terminalTitle(row);
@@ -88,13 +93,14 @@ export function portraitHome({ source, computerFilter, folded, save, select, sta
       const id = row.number == null ? '' : terminalNumber(row);
       setText(number, title === id ? '' : id);
       const folder = terminalFolder(row);
-      const context = folder && folder !== group.name && folder !== title ? folder : row.shell;
+      const context = byStatus ? computerNames.get(row.computer)
+        : folder && folder !== group.name && folder !== title ? folder : row.shell;
       const state = terminalStatusLabel(row, t);
       setText(detail, context && context !== title ? state + ' · ' + context : state);
       setText(time, elapsedOutput(row.last_output));
-      setText(note, busy(row) ? t('terminal.attached', { name: row.name }) : '');
+      setText(note, busy(row) ? t('terminal.attached', { name: row.name }) : byStatus ? row.notice?.text : '');
       setAttr(open, 'aria-current', row.id === selected ? 'true' : null);
-      setAttr(open, 'aria-description', [id, state, row.cwd, note.textContent].filter(Boolean).join(' · '));
+      setAttr(open, 'aria-description', [id, state, byStatus && context, row.cwd, note.textContent].filter(Boolean).join(' · '));
       setAttr(open, 'aria-label', title);
       el.toggleAttribute('data-away', !!row.away);
       if (before !== JSON.stringify([row, group])) menu.refresh();
@@ -103,7 +109,7 @@ export function portraitHome({ source, computerFilter, folded, save, select, sta
 
   function createSection(key) {
     let host, group;
-    const toggle = () => toggleFold(folded, group.id, () => {
+    const toggle = () => toggleFold(folded, key, () => {
       save();
       refresh();
     });
@@ -116,17 +122,30 @@ export function portraitHome({ source, computerFilter, folded, save, select, sta
     const list = h('div');
     const body = h('div', { class: 'fold-body', id: 'portrait-group-' + encodeURIComponent(key) }, list);
     fold.setAttribute('aria-controls', body.id);
-    return { key, el: h('section', {}, head, body), update(nextHost, next, members) {
+    return { el: h('section', {}, head, body), update({ group: next, state, rows }, nextHost) {
       [host, group] = [nextHost, next];
-      const closed = folded.includes(group.id);
-      setText(name, group.name);
-      for (const label of ['aria-label', 'title']) setAttr(fold, label, group.name);
+      const closed = folded.includes(key);
+      const title = group ? group.name : t(terminalStatuses.get(state));
+      setText(name, title);
+      for (const label of ['aria-label', 'title']) setAttr(fold, label, title);
       setAttr(fold, 'aria-expanded', !closed);
-      add.disabled = host.status.state !== 'ready';
+      add.hidden = byStatus;
+      add.disabled = host?.status.state !== 'ready';
       setAttr(body, 'inert', closed ? '' : null);
-      body.hidden = !members.length;
-      return [list, members.map((row) => { const view = shownRows.get(row.id); view.update(row, group, closed); return view.el; })];
+      body.hidden = !rows.length;
+      return [list, rows.map((row) => {
+        const view = shownRows.get(row.id);
+        view.update(row, group ?? groupById.get(row.group), key, closed);
+        return view.el;
+      })];
     } };
+  }
+
+  const sectionKey = ({ group, state }) => group?.id ?? 'status:' + state;
+  function showSection(section, lists, host) {
+    const view = shownSections.get(sectionKey(section));
+    lists.push(view.update(section, host));
+    return view.el;
   }
 
   function createComputer(id) {
@@ -147,11 +166,7 @@ export function portraitHome({ source, computerFilter, folded, save, select, sta
       card.show(state === 'locked' ? host.status : null, state === 'locked');
       title.update(computerModel(host));
       const lists = [];
-      const headings = groups.map(({ group, rows }) => {
-        const view = shownSections.get(id + '/' + group.id);
-        lists.push(view.update(host, group, rows));
-        return view.el;
-      });
+      const headings = groups.map((section) => showSection(section, lists, host));
       const children = [state === 'locked' && card.el, ...headings, empty && state === 'ready' && fresh];
       fold.update(host.name, children.some(Boolean), state === 'locked');
       if (locking) fold.setClosed(true);
@@ -159,17 +174,25 @@ export function portraitHome({ source, computerFilter, folded, save, select, sta
     } };
   }
 
-  let shownRows, shownSections;
+  let shownRows, shownSections, byStatus, computerNames, groupById;
   const nothing = emptyState(''), loading = waitingCard();
   function refresh() {
     if (el.hidden) return;
-    const hosts = portraitSections({ computers: computerFilter.shown(), rows: source.rows, groups: source.groups,
-      status, query: search.value });
-    shownRows = rows(hosts.flatMap(({ sections }) => sections.flatMap(({ rows }) => rows.map(({ id }) => id))));
-    shownSections = sections(hosts.flatMap(({ host, sections }) => sections.map(({ group }) => host.id + '/' + group.id)));
-    const shownComputers = computers(hosts.map(({ host }) => host.id));
+    byStatus = getWorkspace().byStatus;
+    const devices = computerFilter.shown();
+    const { rows: terminals, groups } = source;
+    const entries = portraitSections({ computers: devices, rows: terminals, groups, status, query: search.value, byStatus });
+    const allSections = byStatus ? entries : entries.flatMap(({ sections }) => sections);
+    if (byStatus) {
+      computerNames = new Map(devices.map(({ id, name }) => [id, name]));
+      groupById = new Map(groups.map((group) => [group.id, group]));
+    }
+    shownRows = rows(allSections.flatMap(({ rows }) => rows.map(({ id }) => id)));
+    shownSections = sections(allSections.map(sectionKey));
+    const shownComputers = computers(byStatus ? [] : entries.map(({ host }) => host.id));
     const lists = [];
-    const headings = hosts.map((entry) => {
+    const headings = entries.map((entry) => {
+      if (byStatus) return showSection(entry, lists);
       const view = shownComputers.get(entry.host.id);
       lists.push(...view.update(entry));
       return view.el;

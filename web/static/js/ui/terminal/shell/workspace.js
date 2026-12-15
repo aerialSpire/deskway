@@ -642,6 +642,8 @@ export function shellWorkspace({ source, env }) {
     park: disconnect,
     picture: (id) => paneView.picture(id, panes.get(id)),
     openPanes: () => layout.tabs.flatMap(({ tree }) => leaves(tree)).map((id) => panes.get(id)).filter(pane => pane?.terminal),
+    get byStatus() { return prefs?.groupSidebarMode === 'status'; },
+    set byStatus(value) { sidebar.setView('groupSidebarMode', value ? 'status' : 'groups'); },
     ask, setSize, render, showSettings: settings.show, settingsShown: settings.shown, settingsLeft: settings.left,
     refresh: sourceChanged,
     destroy() {

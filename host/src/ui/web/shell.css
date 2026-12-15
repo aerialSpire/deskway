@@ -441,6 +441,9 @@ html:has(.shell-view) { color-scheme: light; }
 .terminal-summary .terminal-row-heading:has(.terminal-row-label) > .terminal-row-number {
   color: var(--quiet); font-size: var(--fs-tag); font-variant-numeric: tabular-nums;
 }
+.terminal-summary .terminal-row-number[data-computer] {
+  max-inline-size: 50%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
 .terminal-summary :is(.terminal-row-status, .terminal-row-title) {
   color: var(--quiet); font-size: var(--fs-item-detail); line-height: var(--lh-tight);
 }

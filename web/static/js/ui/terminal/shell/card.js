@@ -106,6 +106,7 @@ function terminalRowParts() {
     el: h('span', { class: 'list-text text terminal-row-content' }),
     fill(row) {
       setText(parts.number, row.heading);
+      parts.number.toggleAttribute('data-computer', !!row.computer);
       setText(parts.name, row.name);
       setText(parts.shell, row.shell);
       setAttr(parts.shell, 'title', row.shell || null);
@@ -150,13 +151,14 @@ export function terminalRow({ summary = false } = {}) {
 export function terminalCards({ groups, lastShown, describeTitle, statusView }) {
   const namedGroup = (id) => groups()?.find((group) => group.id === id);
 
-  function describe(list) {
+  function describe(list, computer) {
     const ago = (time) => agoText(time, { seen: false, now: t('time.now') });
     const now = Date.now() / 1000;
     return list.map((row) => ({
       id: row.id, group: row.group,
       elapsed: elapsedOutput(row.last_output, now),
-      ...terminalRowDetails(row, t, ago, { lastShown: lastShown(row.id) }), heading: terminalNumber(row), sourceRow: row,
+      ...terminalRowDetails(row, t, ago, { lastShown: lastShown(row.id) }), sourceRow: row,
+      heading: [terminalNumber(row), computer].filter(Boolean).join(' · '), computer,
     }));
   }
 
@@ -209,7 +211,7 @@ export function terminalCards({ groups, lastShown, describeTitle, statusView }) 
       setAttr(button, 'aria-current', selected === row.id ? 'true' : null);
       setAttr(button, 'data-keyboard-focus', '');
       setAttr(button, 'aria-label', expanded ? null : t('terminal.sidebar_terminal', {
-        terminal: describeTitle(row.sourceRow).text || row.heading, state: row.state,
+        terminal: describeTitle(row.sourceRow).text || row.heading, state: [row.computer, row.state].filter(Boolean).join(' · '),
       }));
       setAttr(button, 'aria-description', singleLine ? row.state : null);
       if (!expanded || singleLine) setAttr(button, 'title', null);

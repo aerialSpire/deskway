@@ -12,7 +12,7 @@ import { dragDivider } from '../../split-divider.js';
 import { sidebarDrop } from './drag.js';
 import { inlineRename } from './title.js';
 import { keyedViews, setAttr, setText, syncChildLists, syncChildren } from '../../dom-update.js';
-import { groupActions, groupCounts, groupHeader, groupHeaderName, groupSections, groupToggle, terminalStatus, terminalStatuses, toggleFold } from '../terminal-groups.js';
+import { groupActions, groupCounts, groupHeader, groupHeaderName, groupSections, groupToggle, terminalStatus, terminalStatuses, terminalStatusSections, toggleFold } from '../terminal-groups.js';
 
 const DEFAULT_WIDTH = 240;
 // `scope`, where one sidebar serves several computers: partitions(rows, groups) splits the terminals by computer;
@@ -382,10 +382,8 @@ export function terminalSidebar({ source, root, workspace, signal, scope, extraI
     setAttr(view.add, 'aria-label', t('terminal.groupNewTerminal'));
   }
 
-  function statusSections(rows) {
-    const buckets = new Map(Array.from(terminalStatuses.keys(), (state) => [state, []]));
-    for (const row of rows) buckets.get(terminalStatus(row.sourceRow)).push(row);
-    return Array.from(buckets, ([state, rows]) => ({ state, rows })).filter(({ rows }) => rows.length);
+  function statusSections(parts) {
+    return terminalStatusSections(parts.flatMap(({ rows }) => rows), (row) => row.sourceRow);
   }
 
   function partitionNodes(id, expanded, sections) {
@@ -393,21 +391,20 @@ export function terminalSidebar({ source, root, workspace, signal, scope, extraI
   }
 
   function arrangeStatuses(partitions, expanded, collapsedStatuses, showRows) {
-    const sections = partitions.map(({ id, rows }) => ({
-      id, statuses: statusSections(rows).map((section) => ({
-        ...section, key: scope ? id + ':' + section.state : section.state,
-      })),
-    }));
-    const views = statusViews(sections.flatMap(({ statuses }) => statuses.map(({ key }) => key)));
-    return sections.flatMap(({ id, statuses }) => partitionNodes(id, expanded, statuses.map(({ state, rows, key }) => {
-      const view = views.get(key);
+    const sections = statusSections(partitions);
+    const views = statusViews(sections.map(({ state }) => state));
+    const nodes = sections.map(({ state, rows }) => {
+      const view = views.get(state);
       const name = t(terminalStatuses.get(state));
       view.label.update({ name });
-      updateSection(view, name, rows, expanded, !collapsedStatuses.includes(key));
+      updateSection(view, name, rows, expanded, !collapsedStatuses.includes(state));
       setAttr(view.el, 'aria-label', name);
       showRows(view.members, rows);
       return view.el;
-    })));
+    });
+    // Keep start/unlock actions for computers without live terminals.
+    return nodes.concat(partitions.filter(({ rows }) => !rows.some((row) => !row.sourceRow.away))
+      .flatMap(({ id }) => partitionNodes(id, expanded, [])));
   }
 
   function arrangeGroups(partitions, expanded, foldedGroups, showRows) {
@@ -441,17 +438,16 @@ export function terminalSidebar({ source, root, workspace, signal, scope, extraI
   }
 
   const partitions = () => scope?.partitions(source.rows, source.groups) ?? [{ id: '', rows: source.rows, groups: source.groups }];
-  const sidebarRows = (rows) => cards.describe(rows.filter((row) => row.group !== undefined));
+  const sidebarRows = (rows, computer) => cards.describe(rows.filter(({ group }) => group !== undefined), computer);
 
   function waitingAfter(id) {
     if (!source.rows || !source.groups) return;
-    const status = byStatus();
-    const ordered = partitions().flatMap(({ groups, rows }) => {
-      const listed = sidebarRows(rows);
-      return (status ? statusSections(listed) : groupSections(groups, listed)).flatMap(({ rows }) => rows);
-    });
+    const byStatus = preferences().groupSidebarMode === 'status';
+    const parts = partitions().map(({ groups, rows }) => ({ groups, rows: sidebarRows(rows) }));
+    const sections = byStatus ? statusSections(parts) : parts.flatMap(({ groups, rows }) => groupSections(groups, rows));
+    const ordered = sections.flatMap(({ rows }) => rows);
     const index = ordered.findIndex((row) => row.id === id);
-    const waiting = ({ sourceRow }) => terminalStatus(sourceRow) === 'waiting';
+    const waiting = ({ sourceRow }) => !sourceRow.away && terminalStatus(sourceRow) === 'waiting';
     return (ordered.slice(index + 1).find(waiting) ?? (index > 0 ? ordered.slice(0, index).find(waiting) : undefined))?.sourceRow;
   }
 
@@ -503,7 +499,7 @@ export function terminalSidebar({ source, root, workspace, signal, scope, extraI
       return;
     }
     const presented = partitions().map((partition) => ({
-      ...partition, rows: sidebarRows(partition.rows),
+      ...partition, rows: sidebarRows(partition.rows, activity && partition.host?.name),
     }));
     const nodes = rowViews(presented.flatMap(({ rows }) => rows.map(({ id }) => id)));
     const state = { expanded, selected: focusedId(), singleLine: expanded && prefs.groupSidebarSingleLine };

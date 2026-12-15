@@ -25,6 +25,20 @@ test('portrait filters keep computer and group order', () => {
   assert.deepEqual(find({ query: 'run tests' }), [['a', [[1]]]]);
 });
 
+test('status view merges live terminals by priority and keeps computer order for ties', () => {
+  const row = (computer, id, state, extra) => ({ computer, id, status: { state, ...extra } });
+  const sections = portraitSections({
+    computers: [{ id: 'a' }, { id: 'b' }], groups: [], query: '', byStatus: true,
+    rows: [
+      row('b', 1, 'waiting'), row('a', 2, 'working'), row('a', 3, 'waiting'),
+      row('a', 4, 'done'), row('b', 5, 'done', { unread: true }), row('b', 6, 'done', { reason: 'error' }),
+      { ...row('b', 7, 'waiting'), away: true },
+    ],
+  });
+  assert.deepEqual(sections.map(({ state, rows }) => [state, rows.map(({ id }) => id)]),
+    [['waiting', [3, 1]], ['error', [6]], ['working', [2]], ['done', [5, 4]]]);
+});
+
 test('portrait Back dismisses one layer before leaving the current page', () => {
   const open = { menu: true, keyboard: true, files: true, page: 'terminal' };
   assert.equal(backStep(open), 'menu');

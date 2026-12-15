@@ -200,6 +200,9 @@
   padding-inline-end: calc(var(--group-action-size) + var(--s1));
 }
 .terminal-summary .terminal-row-heading > .terminal-row-label { font-weight: var(--w-text); }
+.terminal-summary .terminal-row-number[data-computer] {
+  max-inline-size: 50%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
 .terminal-summary .terminal-row-heading:has(.terminal-row-label) > .terminal-row-number {
   color: var(--quiet); font-size: var(--fs-tag); font-variant-numeric: tabular-nums;
 }

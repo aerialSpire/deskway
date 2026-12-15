@@ -630,6 +630,21 @@ test('portrait keeps group folding and shows terminal and computer states', { ti
   await page.clickText('.workspace-heading .menu:not([hidden]) .menu-item', 'Waiting', { exact: true });
   assert.equal(await find('Run tests'), true);
   assert.equal(await find('Build'), false); // A notification does not block a running terminal.
+  const toggleStatus = async () => {
+    await activate(page, '.workspace-heading .computer-filter');
+    assert.equal(await page.clickText('.workspace-heading .menu:not([hidden]) .menu-item', 'By status', { exact: true }), true);
+  };
+  await toggleStatus();
+  const pending = { id: 1, number: 1, title: 'Check logs', group: 'ws:home', since: 1, name: '', attached: false,
+    status: { plugin: 'Codex', state: 'waiting' } };
+  await page.eval(`controllerShell.list('second', ${lit({ rows: [pending] })})`);
+  await page.until('document.querySelectorAll(".terminal-portrait-row").length === 2', 'both waiting computers');
+  assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('.terminal-portrait-group > bdi'), el => el.textContent)`), ['Waiting']);
+  assert.equal(await find('Check logs'), true);
+  assert.equal(await find('Run tests'), true);
+  await toggleStatus();
+  await page.eval("controllerShell.list('second', { rows: [{ id: 1, status: undefined }] })");
+  await page.until('document.querySelectorAll(".terminal-portrait-row").length === 1', 'waiting filter survives changing grouping');
   await activate(page, '.workspace-heading .computer-filter');
   await page.clickText('.workspace-heading .menu:not([hidden]) .menu-item', 'All states', { exact: true });
 
