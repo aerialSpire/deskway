@@ -318,7 +318,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   function endItem(row, item) {
     return item(t('terminal.end_terminal'), () => {
       workspace.ask(...endTerminalQuestion(row), async () => {
-        if (!await source.end(row.id)) note('terminal.close_failed');
+        if (!await workspace.endTerminal(row.id)) note('terminal.close_failed');
       }, true);
     }, { danger: true, disabled: !isReady(row) || !row?.closable });
   }
@@ -669,7 +669,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     if (showNew) newTerminal.disabled = !canOpen();
     heading.set({ title: view.title, end: [view.connection && headingConnection, showNew && newTerminal,
       view.search && searchButton, view.filter && filterMenu.el] });
-    filterMenu.update();
+    filterMenu.update(view.filter?.statusLabel);
   }
 
   // Where no list beside it shows the computer's signal, the bar in sight does, by one button (connection.js): in

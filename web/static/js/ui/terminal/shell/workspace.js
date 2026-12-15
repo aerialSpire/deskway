@@ -37,7 +37,7 @@ export function shellWorkspace({ source, env }) {
   const root = env.root ?? document.body;
   const { views } = env;
   const panes = new Map();
-  const closing = new Set(), created = new Set(), dismissed = new Set();
+  const ending = new Set(), closing = new Set(), created = new Set(), dismissed = new Set();
   const confirm = $('confirm');
   let pending, epoch, available, first = true;
   let layout = emptyLayout(), shownOutputDirty = false, provisional = 0;
@@ -408,7 +408,7 @@ export function shellWorkspace({ source, env }) {
     const unlisted = [...new Set([...created, ...retained])].filter((id) => !status(id));
     const live = [...source.rows, ...unlisted.map((id) => ({ id, here: true, attached: true }))]
       .filter(({ id }) => !closing.has(id) && !dismissed.has(id));
-    const base = views?.reconcile(layout, live) ?? layout;
+    const base = views?.reconcile(layout, live, ending) ?? layout;
     const next = reduceLayout(base, { type: 'reconcile', rows: live, adopt: env.adoptTerminals });
     const changed = JSON.stringify(next) !== JSON.stringify(layout);
     layout = next;
@@ -615,6 +615,17 @@ export function shellWorkspace({ source, env }) {
     else if (source.rows && prefs) render();
   }, { signal });
   return {
+    async endTerminal(id) {
+      // The updated terminal list can arrive before the reply.
+      ending.add(id);
+      try {
+        if (!await source.end(id)) return false;
+        if (paneTab(layout, id)) releasePanes([id]);
+        return true;
+      } finally {
+        ending.delete(id);
+      }
+    },
     showTerminal(preferred, shows) {
       const rows = layout.tabs.flatMap(({ tree }) => leaves(tree)).map(status).filter(row => row && shows(row.computer));
       const row = rows.find(row => row.id === preferred) ?? rows[0];

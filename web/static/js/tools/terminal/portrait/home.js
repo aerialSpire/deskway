@@ -1,9 +1,9 @@
 import { h, svg } from '../../../core/dom.js';
 import { emptyState, ICONS, listRow } from '../../../ui/controls.js';
 import { t } from '../../../core/i18n.js';
-import { keyedViews, setAttr, setText, syncChildLists } from '../../../ui/dom-update.js';
-import { busy, elapsedOutput, iconOf, terminalAppIcon, terminalFolder, terminalNumber, terminalTitle } from '../../../ui/terminal/shell/card.js';
-import { groupActions, terminalStatuses, terminalStatusLabel, toggleFold } from '../../../ui/terminal/terminal-groups.js';
+import { keyedViews, setAttr, setText, syncChildren, syncChildLists } from '../../../ui/dom-update.js';
+import { busy, elapsedOutput, iconOf, terminalAppIcon, terminalBadge, terminalFolder, terminalNumber, terminalTitle } from '../../../ui/terminal/shell/card.js';
+import { groupActions, terminalStatuses, terminalStatusLabel, terminalTone, toggleFold } from '../../../ui/terminal/terminal-groups.js';
 import { nameDialog } from '../../../ui/page-dialogs.js';
 import { chooseOne } from '../../../ui/choice-dialog.js';
 import { WorkspaceAccessCard } from '../../../ui/terminal/workspace-access.js';
@@ -27,21 +27,34 @@ export function portraitHome({ source, getWorkspace, computerFilter, folded, sav
   const access = new Map();
   let status, selected;
   const label = (text) => h('div', { class: 'menu-label' }, text);
+  const mode = h('div', { class: 'menu-segments', role: 'group' });
+  const states = h('div', { class: 'menu-grid', role: 'group' });
+  const badges = new Map(Array.from(terminalStatuses.keys(), state => [state, terminalBadge(terminalTone(state) ?? '')]));
   const filter = {
-    items: (item) => [
-      item(t('terminal.sidebar_by_status'), () => {
-        getWorkspace().byStatus = !getWorkspace().byStatus;
-        refresh();
-        scroll.scrollTop = 0;
-      }, { checked: getWorkspace().byStatus }),
-      label(t('terminal.portrait.computer')),
-      ...computerFilter.items(item),
-      label(t('terminal.portrait.state')),
-      item(t('terminal.portrait.allStates'), () => setStatus(undefined), { checked: !status }),
-      ...Array.from(terminalStatuses, ([state, key]) => item(t(key), () => setStatus(state), { checked: status === state })),
-    ],
+    get statusLabel() { return status && t(terminalStatuses.get(status)); },
+    items(item) {
+      const byStatus = getWorkspace().byStatus;
+      syncChildren(mode, [
+        item(t('terminal.sidebar_by_group'), () => setMode(false), { checked: !byStatus, leading: svg(ICONS.groups) }),
+        item(t('terminal.sidebar_by_status'), () => setMode(true), { checked: byStatus, leading: svg(ICONS.sidebarMode) }),
+      ]);
+      syncChildren(states, [
+        label(t('terminal.portrait.state')),
+        item(t('terminal.portrait.allStates'), () => setStatus(undefined), { checked: !status }),
+        ...Array.from(terminalStatuses, ([state, key]) => item(t(key), () => setStatus(state),
+          { checked: status === state, leading: badges.get(state) })),
+      ]);
+      return [mode, states, menuSeparator(), label(t('terminal.portrait.computer')), ...computerFilter.items(item)];
+    },
   };
   const el = h('section', { class: 'terminal-portrait-home', hidden: true }, search, scroll);
+
+  function setMode(byStatus) {
+    if (getWorkspace().byStatus === byStatus) return;
+    getWorkspace().byStatus = byStatus;
+    refresh();
+    scroll.scrollTop = 0;
+  }
 
   function setStatus(value) { status = value; refresh(); changed(); }
   function openSearch() {

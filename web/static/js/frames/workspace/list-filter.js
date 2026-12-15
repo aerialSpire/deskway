@@ -50,10 +50,10 @@ export function computerFilterButton(filter, items) {
   const badge = h('span', { class: 'tool-badge' });
   button.append(badge);
   const menu = dropdown(Symbol(), button, items, portraitMenu);
-  return { el: menu.el, update() {
+  return { el: menu.el, update(statusLabel) {
     const count = filter.active() ? filter.shown().length : 0;
-    button.ariaLabel = t('terminal.computerFilter');
-    button.toggleAttribute('data-filtered', !!count);
+    button.ariaLabel = [t('terminal.computerFilter'), statusLabel].filter(Boolean).join(' · ');
+    button.toggleAttribute('data-filtered', !!count || !!statusLabel);
     badge.hidden = !count;
     badge.textContent = count ? String(count) : '';
     menu.refresh();

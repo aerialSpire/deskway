@@ -630,11 +630,12 @@ test('portrait keeps group folding and shows terminal and computer states', { ti
   await page.clickText('.workspace-heading .menu:not([hidden]) .menu-item', 'Waiting', { exact: true });
   assert.equal(await find('Run tests'), true);
   assert.equal(await find('Build'), false); // A notification does not block a running terminal.
-  const toggleStatus = async () => {
-    await activate(page, '.workspace-heading .computer-filter');
-    assert.equal(await page.clickText('.workspace-heading .menu:not([hidden]) .menu-item', 'By status', { exact: true }), true);
+  const setMode = async mode => {
+    await activate(page, '.workspace-heading .computer-filter[data-filtered]');
+    assert.equal(await page.eval("document.querySelector('.menu-grid [aria-checked=true]').textContent"), 'Waiting');
+    assert.equal(await page.clickText('.menu-segments .menu-item', mode, { exact: true }), true);
   };
-  await toggleStatus();
+  await setMode('By status');
   const pending = { id: 1, number: 1, title: 'Check logs', group: 'ws:home', since: 1, name: '', attached: false,
     status: { plugin: 'Codex', state: 'waiting' } };
   await page.eval(`controllerShell.list('second', ${lit({ rows: [pending] })})`);
@@ -648,11 +649,12 @@ test('portrait keeps group folding and shows terminal and computer states', { ti
   assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll(${lit(picker + ' .list-name')}), el => el.textContent)`),
     ['Workstation', 'build-box', 'Empty computer']);
   await activate(page, picker + ' .dialog-actions button');
-  await toggleStatus();
+  await setMode('By group');
   await page.eval("controllerShell.list('second', { rows: [{ id: 1, status: undefined }] })");
   await page.until('document.querySelectorAll(".terminal-portrait-row").length === 1', 'waiting filter survives changing grouping');
   await activate(page, '.workspace-heading .computer-filter');
   await page.clickText('.workspace-heading .menu:not([hidden]) .menu-item', 'All states', { exact: true });
+  assert.equal(await page.eval(present('.workspace-heading .computer-filter[data-filtered]')), false);
 
   const logs = `document.querySelector(${lit(rows + '[aria-label="Check logs"]')})`;
   await clickSteady(page, logs, (p, at) => touch(p, 'touchStart', [at]));
@@ -780,13 +782,17 @@ test('portrait comes back from Settings, the tools and the layer to where it beg
 });
 
 // A computer's update redraws the title area; the filter menu open from it stays open.
-test('the portrait filter menu stays open while the computers change', { timeout: 60000 }, async (t) => {
+test('the narrow portrait filter fits the selected state and stays open while computers change', { timeout: 60000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
-  await page.metrics(390, 844, true, 1);
+  await page.metrics(320, 640, true, 1);
   await loadTerminalTool('en', { portrait: true });
   await page.until(present('[data-portrait-view="home"] .terminal-portrait-row'), 'portrait home');
   await activate(page, '.workspace-heading .computer-filter');
-  await page.until(`!!document.querySelector('.workspace-heading .menu:popover-open')`, 'the filter menu');
+  await page.clickText('.workspace-heading .menu-grid .menu-item', 'Notification', { exact: true });
+  await activate(page, '.workspace-heading .computer-filter');
+  const label = "document.querySelector('.workspace-heading .menu:popover-open .menu-grid [aria-checked=true] .menu-item-label')";
+  assert.equal(await page.eval(label + '.textContent'), 'Notification');
+  assert.equal(await page.eval(`${label}.offsetHeight <= Math.ceil(parseFloat(getComputedStyle(${label}).lineHeight))`), true);
   await page.eval(`controllerShell.online('second', false)`);
   await page.until(`[...document.querySelectorAll('.workspace-heading .menu:popover-open .menu-choice')]
     .some(el => el.innerText.includes('build-box') && el.innerText.includes('Offline'))`, 'filter shows offline computer');

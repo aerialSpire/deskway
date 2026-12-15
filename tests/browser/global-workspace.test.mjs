@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { click, drag, hover } from '../browser-input.mjs';
 import { centre } from '../e2e/harness.mjs';
-import { capture, emulateTitleBar, insets, launch, settle, visible } from './harness.mjs';
+import { activate, capture, emulateTitleBar, insets, launch, settle, visible } from './harness.mjs';
 
 test('resource navigation opens each overview, reuses tabs and restores mixed splits', { timeout: 90000 }, async t => {
   const { page, loadTerminalTool } = await launch(t);
@@ -128,6 +128,13 @@ test('two folders share one host connection and an expired shell leaves a reusab
   await page.eval("document.querySelector('.resource-vacancy .menu-item').click()");
   await page.until(visible('.split .xterm'), 'replacement terminal');
   assert.equal(await page.eval("document.querySelectorAll('.split .pane').length"), 3);
+
+  await activate(page, '.pane [data-pane-action=pane_more]');
+  await page.clickText('.menu:not([hidden]) .menu-item', 'End terminal');
+  await activate(page, '#confirm-action');
+  await page.until("document.querySelectorAll('#panes .pane').length === 2", 'explicit end removes the split slot');
+  assert.equal(await page.eval("document.querySelectorAll('.resource-vacancy').length"), 0);
+  assert.equal(await page.eval("document.querySelectorAll('.resource-pane .files-list').length"), 2);
   assert.deepEqual(page.errors, []);
 });
 

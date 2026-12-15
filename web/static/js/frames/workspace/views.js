@@ -195,7 +195,7 @@ export function workspaceViews({ saved, source, files, filter, problem, dropFile
       if (ids.has(draft)) draft = undefined;
       return Object.fromEntries([...entries].filter(([id]) => ids.has(id)));
     },
-    reconcile(layout, rows) {
+    reconcile(layout, rows, ending) {
       const live = new Set(rows.map(row => row.id));
       for (const { tree } of layout.tabs) {
         const ids = leaves(tree);
@@ -211,8 +211,8 @@ export function workspaceViews({ saved, source, files, filter, problem, dropFile
             if (!view.computer || !source.loaded || source.link(view.computer)) rows.push({ id });
             continue;
           }
-          // Offline terminals remain in source.rows. Only a confirmed exit leaves a vacancy.
-          if (ids.length === 1 || live.has(id)) continue;
+          // Keep a split slot only for a terminal that exited on its own.
+          if (ids.length === 1 || live.has(id) || ending.has(id)) continue;
           const computer = terminalIdentity(id)?.computer;
           if (!computer || !source.link(computer)) continue;
           const replacement = insert({ tool: 'terminal', computer });

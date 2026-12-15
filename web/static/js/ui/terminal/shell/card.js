@@ -57,6 +57,14 @@ export function elapsedOutput(unix, now = Date.now() / 1000) {
   return t('terminal.sidebar_hours_minutes', { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
 }
 
+export function terminalBadge(tone, mark = h('span', { class: 'sidebar-badge', 'aria-hidden': 'true' })) {
+  if (mark.dataset.tone !== tone) {
+    mark.dataset.tone = tone;
+    mark.replaceChildren(tone === 'working' ? progressMark(tone) : svg(badgeIcons[tone]));
+  }
+  return mark;
+}
+
 // The program's icon with the terminal's state as a badge.
 export function terminalAppIcon() {
   const mark = h('span', { class: 'sidebar-badge' });
@@ -69,10 +77,7 @@ export function terminalAppIcon() {
       el.firstElementChild.replaceWith(programArt(image));
     }
     mark.hidden = program?.startsWith('view:') ?? false;
-    if (!mark.hidden && mark.dataset.tone !== tone) {
-      mark.dataset.tone = tone;
-      mark.replaceChildren(tone === 'working' ? progressMark(tone) : svg(badgeIcons[tone]));
-    }
+    if (!mark.hidden) terminalBadge(tone, mark);
   } };
 }
 

@@ -73,10 +73,14 @@ export function terminalStatusLabel(row, t) {
   return row.status?.unread ? label + ' · ' + t('terminal.groupStatus.unread') : label;
 }
 
+export function terminalTone(state) {
+  return { waiting: 'warn', working: 'working', done: 'ok', error: 'danger', notice: 'accent' }[state];
+}
+
 export function terminalProgress(row, t, lastShown = 0) {
   const progress = row.status;
   const alert = terminalAlert(row);
-  const tone = { waiting: 'warn', working: 'working', done: 'ok', error: 'danger', notice: 'accent' }[terminalStatus(row)];
+  const tone = terminalTone(terminalStatus(row));
   return {
     tone: tone ?? (row.last_output > lastShown ? 'accent' : ''),
     alert,
