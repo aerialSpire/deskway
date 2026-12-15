@@ -67,7 +67,7 @@ test('host panel privacy mode follows the local setting during a session', { tim
 test('wrapped host status messages align their second line with the first-line dot', async t => {
   const { page, loadHost, mountPanel } = await hostWindow(t);
   await loadHost('panel', 'zh-Hans', 380, 700);
-  const name = 'Edge · Windows 工作电脑上的远程浏览器';
+  const name = 'Edge · Windows Remote Browser on the Development Workstation';
   await mountPanel({ controller: name, version: '0.3.0-trial.651e86ad', latency: { bars: 4, text: '83 ms' },
     workspaces: [{ id: 'w', name }], ai_state: 'on',
     ai_sessions: [{ id: 'ai', name, since: 1 }] });

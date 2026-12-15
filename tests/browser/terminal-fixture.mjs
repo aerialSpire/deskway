@@ -246,6 +246,7 @@ window.fixture = {
     } };
     data.files.download = (entry, path, stamp, { shareImage } = {}) => events.push(['download', entry.name, path, stamp, shareImage]);
     data.files.openFile = row => events.push(['preview', row.entry.name]);
+    data.files.browseLocal = async () => false;
     data.files.open = async (path, { reveal }) => events.push(['open', path, reveal?.entry]);
   },
   selectOutput(text) {
