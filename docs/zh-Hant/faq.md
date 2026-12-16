@@ -40,6 +40,8 @@ AI 控制預設關閉，需逐台電腦開啟。每個 AI 用戶端都要在已�
 
 區域網路內可在 Windows 或 macOS 的 Deskway Host 選取「在這台電腦上執行本機服務」。如需開放外網連線，請參閱[自行架設](self-hosting.md#quick-install)。
 
+如果裝置已加入同一個[虛擬區域網路](self-hosting.md#virtual-lan)，由受控電腦執行本機服務即可，不需要另外的伺服器。
+
 <a name="can-i-connect-when-nobody-is-at-the-computer"></a>
 
 ## 電腦前沒有人時能連線嗎？
@@ -56,10 +58,22 @@ AI 控制預設關閉，需逐台電腦開啟。每個 AI 用戶端都要在已�
 
 ## 資料會經過哪裡？
 
-畫面、桌面聲音及輸入皆採端對端加密。網路允許時在瀏覽器和電腦之間直連，否則經自架中繼轉送，中繼僅轉送加密資料。AI 控制期間，截圖與指令輸出會傳送給目前使用的 AI 服務。
+畫面、桌面聲音及輸入皆採端對端加密。網路允許時在瀏覽器和電腦之間直連，否則經自架中繼轉送，中繼僅轉送加密資料。本機模式沒有中繼，兩端必須能直連，使用虛擬區域網路時也一樣。AI 控制期間，截圖與指令輸出會傳送給目前使用的 AI 服務。
 
 <a name="how-does-deskway-differ-from-rustdesk"></a>
 
 ## Deskway 和 RustDesk 有什麼不同？
 
 Deskway 和 RustDesk 均可自行架設，Chrome 遠端桌面使用 Google 的服務。Deskway 原生提供 MCP，具備 AI 權限機制和操作紀錄。RustDesk 的被控端涵蓋更廣，包括 Linux 桌面和 Android。[完整比較](comparison.md)
+
+<a name="does-closing-a-tab-stop-a-command"></a>
+
+## 關閉分頁會停止正在執行的指令嗎？
+
+不會。關閉窗格或瀏覽器分頁後，終端機仍在電腦上執行，從側邊欄重新開啟即可繼續。若要停止程式，請選擇「結束終端機」並確認。詳見[瀏覽器中的終端機](overview.md#terminal)。
+
+<a name="why-does-a-locked-computer-ask-for-a-password"></a>
+
+## 電腦鎖定後為什麼要輸入密碼？
+
+預設情況下，電腦鎖定時使用終端機和檔案需要輸入目前登入使用者的系統密碼。在 Windows 和 macOS 上，可在 Deskway Host 中開啟「鎖定畫面時存取」省去這一步。詳見[建立工作階段](security.md#session-admission)。

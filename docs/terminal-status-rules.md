@@ -1,11 +1,14 @@
 # Terminal status rules
 
+English · [简体中文](zh-Hans/terminal-status-rules.md) · [繁體中文](zh-Hant/terminal-status-rules.md)
+
 Deskway tracks recent output, terminal bells, and notifications for every shell. It accepts
 OSC 9 text notifications and OSC 777 `notify;title;body`. Bells and notifications clear when a
 controller attaches or the local terminal pane receives focus.
 
-A bell or notification is a reminder. Only a wait enters the Waiting filter and the
-next-waiting shortcut. Viewing a terminal acknowledges alerts and unread results.
+A bell or notification is a reminder. The Waiting filter and the next-waiting shortcut include terminals that need input.
+Codex can keep running while a question is pending. Deskway includes that terminal in
+**Needs attention** until the question is answered. Viewing a terminal acknowledges alerts and unread results.
 It does not answer a question or grant permission. **Needs attention** combines live waits
 and unread failures and completions in that order. The count opens the cross-computer list.
 The sidebar and portrait filters apply the same rule within the selected computers.
@@ -18,7 +21,8 @@ It uses the app, state and blocked reason. Message and title payloads from repor
 not published. Reported app names cannot change keyboard handling.
 
 - Blocked records take priority over work. Finishing a child never completes its parent.
-- Root reports, including idle, supersede title rules until cleared. A clear with an ID
+- Root reports, including idle, determine the task state until cleared. A Codex title can still
+  flag a pending question while the task is running. A clear with an ID
   removes its subtree. A full terminal reset clears all records.
 - Done means the turn ended. Error means it failed. A new shell prompt (OSC 133 A) or
   the last matched process exiting clears active work. Unread results remain until

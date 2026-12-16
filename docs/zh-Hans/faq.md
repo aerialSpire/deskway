@@ -40,6 +40,8 @@ AI 控制默认关闭，需按电脑逐台开启。每个 AI 客户端都要在�
 
 在局域网内，可在 Windows 或 macOS 的 Deskway Host 选择「在这台电脑上运行本地服务」。如需公网访问，参见[私有化部署](self-hosting.md#quick-install)。
 
+如果设备已加入同一个[虚拟局域网](self-hosting.md#virtual-lan)，受控电脑运行本地服务即可，无需单独的服务器。
+
 <a name="can-i-connect-when-nobody-is-at-the-computer"></a>
 
 ## 电脑前没有人时能连接吗？
@@ -56,10 +58,22 @@ AI 控制默认关闭，需按电脑逐台开启。每个 AI 客户端都要在�
 
 ## 数据会经过哪里？
 
-画面、桌面声音和输入均端到端加密。网络允许时在浏览器和电脑之间直连，否则经自建中继转发，中继仅转发加密数据。AI 控制期间，截图与命令输出会发送给当前使用的 AI 服务。
+画面、桌面声音和输入均端到端加密。网络允许时在浏览器和电脑之间直连，否则经自建中继转发，中继仅转发加密数据。本地模式没有中继，两端需要能直连，使用虚拟局域网时也是如此。AI 控制期间，截图与命令输出会发送给当前使用的 AI 服务。
 
 <a name="how-does-deskway-differ-from-rustdesk"></a>
 
 ## Deskway 和 RustDesk 有什么区别？
 
 Deskway 和 RustDesk 均可私有化部署，Chrome 远程桌面使用 Google 的服务。Deskway 原生提供 MCP，具备 AI 权限机制和操作记录。RustDesk 的被控端覆盖更广，包括 Linux 桌面和 Android。[完整对比](comparison.md)
+
+<a name="does-closing-a-tab-stop-a-command"></a>
+
+## 关闭标签页会停止正在运行的命令吗？
+
+不会。关闭窗格或浏览器标签页后，终端仍在电脑上运行，从侧栏重新打开即可继续。要停止程序，请选择「结束终端」并确认。详见[浏览器中的终端](overview.md#terminal)。
+
+<a name="why-does-a-locked-computer-ask-for-a-password"></a>
+
+## 电脑锁屏后为什么要输入密码？
+
+默认情况下，电脑锁屏时使用终端和文件需要输入当前登录用户的系统密码。在 Windows 和 macOS 上，可在 Deskway Host 中开启「锁屏状态下访问」免去这一步。详见[建立会话](security.md#session-admission)。

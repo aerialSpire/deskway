@@ -61,7 +61,7 @@ being verified, so it can try them as soon as that answer is applied.
 Press the alert on a picture to open the highest-priority terminal needing attention. The three icons beside the Deskway mark open
 **Terminal**, **Desktop** and **Files**. In portrait one button opens the menu.
 In landscape, switch back to the last open terminal, the screen wall or the drive list.
-Drag a resource to the edge of a pane to split the tab. Double-click a tab to name it.
+Drag a resource to the edge of a pane to split the tab, and drag a divider to resize the panes. Double-click a tab to name it.
 Reloading restores the layout and folders. If a terminal in a split has ended, choose a
 running terminal or create one in the empty slot.
 
@@ -89,6 +89,8 @@ icons with the button at its foot; the three tools share its width and folded st
 Open **My devices** to add an AI client or set permissions. Open a computer's details to
 review its activity record.
 
+![Remote desktop on the left, terminal and project files stacked on the right](images/workspace-en.png)
+
 ### On-screen keyboard
 
 **Keyboard** opens the same on-screen keyboard in Desktop and Terminal. The quick row has modifier keys, **Esc**, **Tab**, **Shift+Tab**, **Ctrl+C**, a directional joystick and **Enter**. **Hide keyboard** collapses it to the bar. **Expand keyboard** opens the keys again. **Input method** uses the device’s own input method.
@@ -110,7 +112,9 @@ them in a window of their own.
 The computer's status explains a refusal. When a computer is locked and the account is
 available, enter its sign-in password to use Terminal and Files while the desktop stays locked.
 The password check applies to all pages and reconnections with the same Deskway login on this
-device until the computer is unlocked.
+device until the computer is unlocked. On Windows and macOS, **Access while locked** in Deskway
+Host skips this check for admitted browsers of the signed-in user. It is off by default, keeps the
+desktop locked and does not change AI access.
 On macOS, a screen saver restricts access when the system starts requiring a password.
 
 Deskway chooses a landscape or portrait layout when the window opens. The choice stays with
@@ -118,7 +122,7 @@ that window when you resize it, rotate it or reload. Use the layout button in th
 the account menu to switch while keeping your open terminals.
 
 In landscape, the sidebar scopes and finds terminals; with the sidebar folded, the picker beside
-the four icons does the same. The open tabs stay visible when you switch computers. In portrait,
+the tool icons does the same. The open tabs stay visible when you switch computers. In portrait,
 browse computers and their groups on the home page, search by title, folder or computer, or filter
 by computer or state. Open the **Needs attention** count to jump to waiting terminals, unread failures and unread completions across computers. Both layouts also offer this filter.
 Press **Command+P** on macOS or **Ctrl+Shift+P** on Windows and Linux to open the search.
@@ -171,7 +175,7 @@ In the terminal tool and in Deskway Shell, drag a terminal onto a group or betwe
 #### Files and clipboard from a terminal
 
 - Click or tap a path in terminal output, even if it wraps across lines. Deskway checks the path on the computer running the terminal. For local files that support both actions, choose **Open** to use the default app or **Show in system file manager** to select the file in Explorer or Finder. You can also copy the path or preview supported files.
-- Select a path in the output and open its context menu, or touch and hold a path. Choose **Open**, **Preview**, **Download**, **Show in Files** or **Copy**. File actions depend on the resolved item. Preview and Show in Files open in the layer.
+- Select a path in the output and open its context menu, or touch and hold a path. Choose **Open**, **Preview**, **Download**, **Show in Files** or **Copy path**. File actions depend on the resolved item. Preview and Show in Files open in the layer.
 - In a remote terminal, press a web link to choose which device opens it or copy the link. For localhost and
   private addresses, the remote computer appears first when available. After a remote open, select **View desktop**
   in the confirmation to see it. Local web links open directly. Right-click, hold a modifier or touch and hold for options.
@@ -188,8 +192,10 @@ In the terminal tool and in Deskway Shell, drag a terminal onto a group or betwe
   a file. On Windows and macOS, eligible files can open in the computer's default app.
 - The preview fills the Files surface in portrait. Pinch an image to zoom and drag to pan.
   Text and image previews show bytes received. Closing the preview cancels the read.
-- In Transfers, **Open** and **Show in Files** refer to the file on the connected computer.
-  For a download this is the source. The browser manages the saved copy.
+- In Transfers, a download offers **Show original in Files** to find its source on the
+  connected computer; the browser manages the saved copy. An upload offers **Open** and
+  **Show in Files** for the file on the computer. Drag the floating Transfers button to move it
+  out of the way.
 - Larger downloads can save through the browser's download manager when the page has a
   controlling service worker. The 64 MiB limit applies to the in-memory fallback.
 - Select files or folders with the checkboxes. The selection bar offers **Download**, **Move to…**, **Copy to…**, deletion and **Clear selection**. Use the folder menu to compress or send the selection.

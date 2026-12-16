@@ -76,7 +76,7 @@ sudo journalctl -u deskway-host.service -f
 The computer appears after you sign in. For local sign-in again, stop the service, run the enrollment command as the service user with the same state directory, then restart the service.
 
 To let an approved [AI client](ai-clients.md) use the computer, turn on **Allow AI control** for it
-under **Permissions** in the browser's **AI** tool.
+in **My devices**, under **Permissions**, in the browser.
 
 ## Terminal and Files
 
@@ -155,7 +155,7 @@ sudo -H -u deskway-host /usr/local/bin/deskway-host stop-ai
 ```
 
 The command ends an active AI session and keeps AI control stopped until a signed-in browser
-turns it on again in the **AI** tool. It also works while the service is down, using the
+turns **Allow AI control** on again in **My devices**. It also works while the service is down, using the
 computer's saved AI setting. It reports whether AI control stopped or was already inactive.
 A failure to confirm the result gives a nonzero exit status.
 

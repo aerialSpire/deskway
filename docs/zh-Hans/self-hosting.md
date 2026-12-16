@@ -2,6 +2,14 @@
 
 [English](../self-hosting.md) · 简体中文 · [繁體中文](../zh-Hant/self-hosting.md)
 
+| 部署方式 | 适用场景 | Deskway 服务运行在 |
+|---|---|---|
+| [公网服务器](#quick-install) | 设备分处不同网络，未加入虚拟局域网 | 有域名的公网服务器，可用安装脚本或 Docker |
+| [局域网](#local-mode) | 设备在同一个家庭或办公网络 | Windows 或 macOS 电脑上的本地服务 |
+| [虚拟局域网](#virtual-lan) | 异地设备加入同一个私有网络 | 同样是本地服务，无需单独的服务器 |
+
+两种局域网方式都使用本地模式，浏览器和电脑之间都需要能建立 WebRTC 直连。登录和权限仍由 Deskway 管理。
+
 <a name="local-mode"></a>
 
 ## 本地模式
@@ -33,6 +41,23 @@ deskway-server -local -listen :18499 -guide-listen :18498 -local-name "Office co
 要从 Deskway Host 面板加入，在「在这个网络中找到」中选择本地服务器。面板会将完整地址填入「服务器地址」，只有一个结果时会自动选中。自行输入时，请使用 `https://sean-asus.local:18499#ca=<64 hex digits>`，指纹从本地服务器的启动日志取得。将地址粘贴到「服务器地址」，或传给 `deskway-host enroll --server`，再在电脑上输入账号密码。为 AI 客户端登录时，运行 `deskway login '<address>' --user me`，再在已登录的浏览器中输入 AI 客户端显示的确认码。
 
 Host 和 CLI 会验证并保存固定的根证书，用于各自的连接。在 Windows 或 macOS 上，若本地服务由这台 Host 运行，Host 还可以把该服务的根证书添加到浏览器信任存储区。打开设置或账号链接时，请按系统提示确认。Host 退出登录时会移除自己添加的根证书。若要在浏览器中打开另一台本地服务器，请按该服务器的证书指南操作。
+
+<a name="virtual-lan"></a>
+
+## 虚拟局域网
+
+在外用手机访问家里的电脑时，可在受控的 Windows 或 macOS 电脑上运行本地服务，并让两端加入同一个虚拟网络，无需单独的 Deskway 服务器或公网域名。使用期间，这台电脑和它的虚拟网络客户端都要保持在线。
+
+本地模式只接受两端地址都是私有地址的连接：10.0.0.0/8、172.16.0.0/12、192.168.0.0/16、链路本地地址或 IPv6 唯一本地地址。虚拟网络请选用其中与现有网络不重叠的网段。
+
+[Tailscale 默认分配的 IPv4 地址](https://tailscale.com/docs/concepts/tailscale-ip-addresses)位于[共享地址空间](https://www.rfc-editor.org/rfc/rfc6598) 100.64.0.0/10，本地监听器和本地中间证书都不接受这个网段。
+
+1. 让两端加入同一个私有网络，例如 [ZeroTier](https://docs.zerotier.com/start/)。
+2. 按[本地模式](#local-mode)启动本地服务，设置管理员密码并登录 Host。证书指南和 HTTPS 服务只对受信任的设备开放，并允许两端经虚拟网络互通 UDP。无需在路由器上做公网端口映射。
+3. 用这台电脑的虚拟网络 IP 和指南端口打开证书指南。自动发现、`.local` 名称和二维码可能指向其他地址。
+4. 安装证书前，先与电脑上显示的 CA 指纹核对。继续打开 HTTPS 页面，登录后在终端中运行一条命令。关闭手机 Wi-Fi、改用移动数据连接，确认异地访问可用。
+
+**能登录但连不上电脑？** 能打开网页只说明服务可以访问。本地模式没有 TURN 中继，浏览器和 Host 之间需要经虚拟网络建立 WebRTC 直连。请检查路由、设备间访问规则和防火墙。无法直连时，请改用[公网服务器](#quick-install)。
 
 <a name="quick-install"></a>
 
