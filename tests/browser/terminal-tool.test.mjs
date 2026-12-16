@@ -1333,32 +1333,41 @@ test('a terminal row can end one hard-wrapped path and begin another', async t =
     [archive, notes]);
 });
 
-test('clicking either indented path in terminal output offers the exact local file', async t => {
-  const archive = 'C:/Users/test/文档/report-final.zip';
-  const notes = 'C:/Users/test/文档/notes.txt';
-  const { page } = await terminalOutput(t, false, '');
-  await markHere(page, 'first');
-  await page.eval(`controllerShell.pathFiles = ${lit([archive, notes])}`);
-  const cols = await page.eval("controllerShell.events.filter(([,m]) => m.cols).at(-1)[1].cols");
-  // A TUI pads each row to the width and indents what continues on the next one.
-  const rows = ['• Build (C:/Users/test/文档/report-', '  final.zip) is ready. Notes: (C:/Users/test/', '  文档/notes.txt).'];
-  const text = rows.map((line, i) => i === rows.length - 1 ? line : line + ' '.repeat(cols - cells(line))).join('');
-  await page.eval(`controllerShell.output('first', '\\x1b[2J\\x1b[H\\x1b[?1000h' + ${lit(text)})`);
-  await settle(page);
-  const targets = [];
-  for (const [row, part, path] of [[0, 'report', archive], [1, 'final', archive], [1, 'Users', notes], [2, 'notes', notes]]) {
-    targets.push([await pointAt(page, rows[row], part, row), path]);
-  }
-  for (const [point, path] of targets) {
-    await hover(page, point);
-    await page.until(present('.pane.focused .xterm-cursor-pointer'), 'file link ' + point, 3000);
-    await click(page, point);
-    await page.until(present('.point-menu:popover-open'), 'file actions', 3000);
-    assert.ok(await page.clickText('.point-menu:popover-open .menu-item', 'Show in system file manager'));
-    await page.until(`controllerShell.events.some(([,m]) => m.t === 'reveal_entry' && m.entry.stamp === ${lit(path)})`, 'file selected', 3000);
-    await page.eval('controllerShell.events.length = 0');
-  }
-});
+// Rows are what the program writes; a padded row fills the width so the terminal wraps it.
+for (const [name, rows, padded, targets] of [
+  ['a TUI pads and indents two parenthesized paths',
+    ['• Build (C:/Users/test/文档/report-', '  final.zip) is ready. Notes: (C:/Users/test/', '  文档/notes.txt).'], true,
+    [[0, 'report', 'C:/Users/test/文档/report-final.zip'], [1, 'final', 'C:/Users/test/文档/report-final.zip'],
+      [1, 'Users', 'C:/Users/test/文档/notes.txt'], [2, 'notes', 'C:/Users/test/文档/notes.txt']]],
+  ['a program breaks a bare path onto an indented row',
+    ['4. C:/Users/test/文档/2026-12-16/report-', '   final.zip', 'next'], false,
+    [[0, 'report', 'C:/Users/test/文档/2026-12-16/report-final.zip'], [1, 'final', 'C:/Users/test/文档/2026-12-16/report-final.zip']]],
+  ['an unquoted folder runs with its spaces to the end of the line',
+    ['8. C:/Program Files', '9. C:/Users/test'], false,
+    [[0, 'Program', 'C:/Program Files'], [0, 'Files', 'C:/Program Files']]],
+]) {
+  test('the whole local file opens from every part when ' + name, async t => {
+    const { page } = await terminalOutput(t, false, '');
+    await markHere(page, 'first');
+    await page.eval(`controllerShell.pathFiles = ${lit([...new Set(targets.map(([, , path]) => path))])}`);
+    const cols = await page.eval("controllerShell.events.filter(([,m]) => m.cols).at(-1)[1].cols");
+    const text = padded ? rows.map((line, i) => i === rows.length - 1 ? line : line + ' '.repeat(cols - cells(line))).join('')
+      : rows.join('\r\n');
+    await page.eval(`controllerShell.output('first', '\\x1b[2J\\x1b[H\\x1b[?1000h' + ${lit(text)})`);
+    await settle(page);
+    const points = [];
+    for (const [row, part, path] of targets) points.push([await pointAt(page, rows[row], part, row), path]);
+    for (const [point, path] of points) {
+      await hover(page, point);
+      await page.until(present('.pane.focused .xterm-cursor-pointer'), 'file link ' + point, 3000);
+      await click(page, point);
+      await page.until(present('.point-menu:popover-open'), 'file actions', 3000);
+      assert.ok(await page.clickText('.point-menu:popover-open .menu-item', 'Show in system file manager'));
+      await page.until(`controllerShell.events.some(([,m]) => m.t === 'reveal_entry' && m.entry.stamp === ${lit(path)})`, 'file selected', 3000);
+      await page.eval('controllerShell.events.length = 0');
+    }
+  });
+}
 
 test('both rows of a hard-wrapped installer link resolve to one file without launching it', async t => {
   const first = 'C:/Users/test/Desktop/Deskway-419fe44b/DeskwayHost-Setup-';
@@ -1413,6 +1422,15 @@ test('tapping the continuation of a hard-wrapped path resolves the complete name
   assert.equal(await page.eval("controllerShell.events.some(([, m]) => m.t === 'open_default')"), false);
   assert.deepEqual(await page.eval("controllerShell.events.filter(([, m]) => m.t === 'resolve-terminal-path').map(([, m]) => m.text)"),
     ['C:/Projects/sample image.png']);
+});
+
+test('holding the continuation of a broken path names the whole file in its menu', async t => {
+  const rows = ['C:/Projects/report-', '  final.zip'];
+  const { page } = await terminalOutput(t, true, rows.join('\r\n'));
+  await page.eval(`controllerShell.pathFiles = ${lit(['C:/Projects/report-final.zip'])}`);
+  await settle(page);
+  await heldPress(true, () => page.until(present('.terminal-url-menu'), 'path menu', 3000))(page, await pointAt(page, rows[1], 'final', 1));
+  assert.equal(await page.eval("document.querySelector('.terminal-url-destination').textContent"), 'C:/Projects/report-final.zip');
 });
 
 test('portrait file link previews in place, shows received bytes and cancels on close', async t => {

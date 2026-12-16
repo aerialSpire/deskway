@@ -18,16 +18,36 @@ test('terminal paths keep their exact clickable span, separate neighbours and st
   assert.deepEqual([...pathTokens('https://example.org/a.md app://foo/a.txt file://server/tmp/a.pdf')], []);
 });
 
-test('a wrapped path preserves real spaces and only retries a missing file', async () => {
-  const text = '(C:/My Documents/build-  3.zip)';
-  const positions = Array.from(text, (_, i) => ({ y: i < text.indexOf('  ') ? 1 : 2 }));
-  const [word] = pathTokens(text, positions);
-  assert.equal(word.joined, 'C:/My Documents/build-3.zip');
+test('a path is read whole across a row break, as written, then with padding or spaces removed', () => {
+  const read = (text, breaks) => [...pathTokens(text, undefined, breaks)].map(({ path, paths }) => [path, paths.map(p => p.path)]);
+  const broken = 'see C:\\Temp\\shots\\2.png then';
+  const at = broken.indexOf('2.png');
+  for (const [text, breaks, readings] of [
+    [broken, [at], [['C:\\Temp\\shots\\', ['C:\\Temp\\shots\\2.png', 'C:\\Temp\\shots\\']], ['2.png', ['C:\\Temp\\shots\\2.png', '2.png']]]],
+    ['C:\\T\\report.zipnext', [7, 15], [['C:\\T\\re', ['C:\\T\\report.zipnext', 'C:\\T\\report.zip', 'C:\\T\\re']],
+      ['port.zip', ['C:\\T\\report.zipnext', 'C:\\T\\report.zip', 'port.zipnext', 'port.zip']], ['port.zipnext', ['C:\\T\\report.zipnext', 'port.zipnext']]]],
+    ['ready.C:\\Temp\\a.txt', ['ready.'.length], [['C:\\Temp\\a.txt', ['C:\\Temp\\a.txt']]]],
+    ['C:\\Program Files', [], [['C:\\Program', ['C:\\Program', 'C:\\Program Files']]]],
+    ['C:\\Program Files next', ['C:\\Program Files '.length - 1], [['C:\\Program', ['C:\\Program', 'C:\\Program Files']]]],
+    ['C:\\Users\\me\\docs now', [], [['C:\\Users\\me\\docs', ['C:\\Users\\me\\docs', 'C:\\Users\\me\\docs now']]]],
+    ['C:\\a b C:\\c', [], [['C:\\a', ['C:\\a']], ['C:\\c', ['C:\\c']]]],
+  ]) assert.deepEqual(read(text, breaks), readings, text);
+
+  const padded = '(C:/My Documents/build-  3.zip)';
+  const positions = Array.from(padded, (_, i) => ({ y: i < padded.indexOf('  ') ? 1 : 2 }));
+  assert.deepEqual([...pathTokens(padded, positions)][0].paths.map(p => p.path),
+    ['C:/My Documents/build-  3.zip', 'C:/My Documents/build-3.zip']);
+});
+
+test('a path resolves to its first reading the computer has, and only a missing one moves on', async () => {
+  const word = { paths: [{ path: 'whole' }, { path: 'part' }] };
   const asked = [];
-  const found = await resolvePathLink(word, async path => { asked.push(path); return {}; });
-  assert.equal(found.path, 'C:/My Documents/build-  3.zip');
+  const answer = found => async path => { asked.push(path); if (path !== found) throw { why: 'not_found' }; return { path }; };
+  assert.equal((await resolvePathLink(word, answer('whole'))).path, 'whole');
+  assert.equal((await resolvePathLink(word, answer('part'))).path, 'part');
+  await assert.rejects(resolvePathLink(word, answer('none')), { why: 'not_found' });
   await assert.rejects(resolvePathLink(word, async path => { asked.push(path); throw { why: 'denied' }; }), { why: 'denied' });
-  assert.deepEqual(asked, [word.path, word.path]);
+  assert.deepEqual(asked, ['whole', 'whole', 'part', 'whole', 'part', 'whole']);
 });
 
 test('a socket can use the direct path before ICE, with or without names', async () => {

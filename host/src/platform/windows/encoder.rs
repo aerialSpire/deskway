@@ -9,6 +9,8 @@ use windows::Win32::Media::MediaFoundation::*;
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::Variant::*;
 
+use super::com::variant_u32;
+
 pub type Res<T> = windows::core::Result<T>;
 
 pub struct EncoderInfo {
@@ -49,16 +51,6 @@ pub fn list_encoders() -> Res<Vec<EncoderInfo>> {
 
 fn set_ratio(t: &IMFMediaType, key: &GUID, a: u32, b: u32) -> Res<()> {
     unsafe { t.SetUINT64(key, ((a as u64) << 32) | b as u64) }
-}
-
-fn variant_u32(v: u32) -> VARIANT {
-    let mut var = VARIANT::default();
-    unsafe {
-        let inner = &mut *var.Anonymous.Anonymous;
-        inner.vt = VT_UI4;
-        inner.Anonymous.ulVal = v;
-    }
-    var
 }
 
 fn variant_true() -> VARIANT {
