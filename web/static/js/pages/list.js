@@ -61,8 +61,7 @@ function pictureLine(d) {
 function alertIcon(d, row) {
   if (!row) return null;
   const icon = terminalAppIcon();
-  const { program, tone } = iconOf(row);
-  icon.update(program, tone);
+  icon.update(iconOf(row));
   return h('button', { class: 'thumb-alert', type: 'button', title: terminalTitle(row), 'aria-label': `${terminalTitle(row)}: ${d.name}`,
     onclick: () => openWorkspace({ type: 'open', tool: 'terminal', computer: d.id, at: row.wire }) }, icon.el);
 }

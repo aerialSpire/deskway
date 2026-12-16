@@ -138,6 +138,30 @@ test('sidebar search keeps focus when the terminal attaches', async (t) => {
   assert.ok(await page.eval(searching));
 });
 
+test('attention reveals a distant terminal with reduced motion', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 720);
+  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await loadTerminalTool('en');
+  await page.until(present('.pane .xterm'), 'terminal attached');
+  const rows = Array.from({ length: 24 }, (_, i) => ({
+    id: i + 1, number: i + 1, title: 'Build ' + (i + 1), group: 'deskway', since: 1, attached: false, name: '',
+    status: { plugin: 'Codex', state: 'working', reason: i === 23 ? 'question' : undefined },
+  }));
+  await page.eval("controllerShell.list('first', {rows:" + lit(rows) + "})");
+  const visible = `(() => {
+    const row = document.querySelector('#group-sidebar .sidebar-badge[data-tone=warn]')?.closest('.group-sidebar-row');
+    const viewport = document.querySelector('#group-sidebar-scroll').getBoundingClientRect();
+    return row && row.getBoundingClientRect().bottom <= viewport.bottom + 1;
+  })()`;
+  await page.until(visible + ' === false', 'question starts below the viewport');
+  await activate(page, '.tool-switch .attention-count');
+  assert.ok(await page.clickText('.attention-menu:popover-open .menu-item', 'Build 24'));
+  await page.until(visible, 'target revealed without changing the sidebar filter');
+  assert.equal(await page.eval("document.getAnimations().some(a => a.animationName === 'terminal-locate')"), false);
+  assert.deepEqual(page.errors, []);
+});
+
 test('attention jumps across computers and follows unread results independently of the sidebar filter', async t => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
@@ -156,6 +180,16 @@ test('attention jumps across computers and follows unread results independently 
   await page.eval("controllerShell.list('second', {rows:[{id:1, number:1, group:'ws:home', title:'Approve', status:{state:'waiting',plugin:'Builder'}}]})");
   const badge = "document.querySelector('.tool-switch .attention-count')";
   await page.until(badge + ".textContent === '3' && " + badge + ".dataset.tone === 'warn'", 'three alerts');
+  const completed = "Array.from(document.querySelectorAll('#group-sidebar .sidebar-badge[data-tone=ok]'), b => b.hasAttribute('data-read'))";
+  await page.until(completed + ".length === 2", 'both finished terminals have a check mark');
+  assert.deepEqual(await page.eval(completed), [false, true]);
+  rows[0].status.reason = 'question';
+  await publish();
+  await page.until(badge + ".textContent === '4' && document.querySelectorAll('#group-sidebar .sidebar-badge[data-tone=warn]').length === 2",
+    'a question counts even while the terminal is working');
+  rows[0].status.reason = undefined;
+  await publish();
+  await page.until(badge + ".textContent === '3'", 'answer clears just that question');
   await activate(page, '#group-view-mode');
   await activate(page, '#group-sidebar .computer-filter');
   assert.ok(await page.clickText('#group-sidebar .menu:popover-open .menu-item', 'Needs attention'));
@@ -173,6 +207,11 @@ test('attention jumps across computers and follows unread results independently 
     ['Approve', 'Failed', 'Finished']);
   assert.ok(await page.clickText(item, 'Approve'));
   await page.until("document.querySelector('.pane.focused .pane-computer')?.textContent === 'build-box'", 'jumps to the other computer');
+  const locating = "document.getAnimations().filter(a => a.animationName === 'terminal-locate')";
+  await page.until(locating + ".length === 2", 'the selected row and pane light up together');
+  await page.until(locating + ".length === 0 && !document.querySelector('.locating')", 'the location highlight is removed');
+  await publish();
+  assert.equal(await page.eval(locating + '.length'), 0, 'a list refresh does not restart the highlight');
   await page.eval("controllerShell.online('second', false)");
   await page.until(badge + ".dataset.tone === 'danger'", 'failure takes priority');
   rows[2].status.unread = false;
@@ -1404,6 +1443,8 @@ test('portrait file link previews in place, shows received bytes and cancels on 
   })()`);
   await settle(page);
   await tap(page, point);
+  await page.until(present('#choose-one[open]'), 'remote file actions');
+  assert.ok(await page.clickText('#choose-one button', 'Preview'));
   await page.until("document.querySelector('.preview-body')?.textContent.includes('46%')", 'real progress');
   assert.ok(await page.eval(`(() => {
     const pane = document.querySelector('.preview-pane');
@@ -1448,8 +1489,13 @@ test('pressing a terminal URL here and elsewhere', { timeout: 240000 }, t => wor
       await page.until('opened.length || window.requested', 'local press', 3000);
       assert.deepEqual(await page.eval(`[opened, !!window.requested, ${present(desktop)}]`), [[destination], false, false]);
     } else {
-      await page.until(present(desktop), 'remote desktop', 4000);
-      assert.deepEqual(await page.eval('[opened, requested]'), [[destination], destination]);
+      await page.until(present(menu), 'remote press asks');
+      assert.deepEqual(await page.eval('[opened, !!window.requested]'), [[destination], false]);
+      await clickSteady(page, `document.querySelector('${menu} .menu-item')`, phone ? tap : click);
+      await page.until(present('.toast button'), 'remote open confirmed');
+      assert.deepEqual(await page.eval(`[opened, requested, ${present(desktop)}]`), [[destination], destination, false]);
+      await controlsOf(page, phone)('.toast button');
+      await page.until(present(desktop), 'explicit view desktop', 4000);
     }
     await capture(page, 'opened-link-' + mode + '-' + here);
   }
@@ -1457,7 +1503,7 @@ test('pressing a terminal URL here and elsewhere', { timeout: 240000 }, t => wor
   await page.until('document.querySelector(".workspace-layer").hidden', 'desktop layer closed');
 }, { languages: LANGS }));
 
-test('a terminal link opens where it belongs, or asks; on the computer its desktop follows', { timeout: 60000 }, async (t) => {
+test('remote links ask even without pointer coordinates and only the chosen destination opens', { timeout: 60000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
   await loadTerminalTool();
@@ -1471,14 +1517,17 @@ test('a terminal link opens where it belongs, or asks; on the computer its deskt
         queueMicrotask(() => { for (const fn of listeners) fn({ event: 'open-terminal-url-result', value: { seq: message.seq, ok: true } }); });
         return true;
       } } };
-    const links = terminalLinks({ root: document.body, source: { link: () => link }, showDesktop: (id) => shown.push(id), note: () => {} });
+    const links = terminalLinks({ root: document.body, source: { link: () => link }, openedOn: device => shown.push(device.id), note: () => {} });
     const row = { computer: 'pc', wire: 7 };
     const linkText = text => ({ text, url: new URL(text) });
     links.open(linkText('http://localhost:3000/'), { row });
+    const first = () => document.querySelector('.point-menu:popover-open .menu-item');
+    if (sent.length || opened.length) throw Error('opened before selection');
+    first().click();
     await Promise.resolve();
-    links.open(linkText('https://example.com/docs'), { row });
-    links.open(linkText('https://example.com/docs'), { row, ask: true, at: { x: 200, y: 200 } });
+    links.open(linkText('https://example.com/docs'), { row, at: { x: 200, y: 200 } });
     const items = [...document.querySelectorAll('.menu:not([hidden]) .menu-item')].map((item) => item.querySelector('.menu-item-label').textContent);
+    first().click();
     return { sent: sent.map(({ t, id, url }) => [t, id, url]), shown, opened, items };
   })()`);
   assert.deepEqual(result, {

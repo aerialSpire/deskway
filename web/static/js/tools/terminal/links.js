@@ -1,9 +1,4 @@
-// A web link pressed in a terminal. A plain press opens it where it belongs (models/link-place.js); a modifier, the
-// right button or a held touch asks: in the browser on the computer (its desktop then shows in the layer), on this
-// device, or copied.
-//
-// Public surface: terminalLinks({ root, source, showDesktop, note }) → { choices(link, row), open(link, { row, ask, at }) }.
-// A touch terminal shows the choices in its own menu (terminal-interaction.js).
+// Mouse and touch share the same destinations. Only a confirmed local URL opens directly.
 import { resolvePathLink, terminalPathActions } from '../../ui/terminal/terminal-path.js';
 import { copyToClipboard } from '../../ui/clipboard.js';
 import { t } from '../../core/i18n.js';
@@ -16,7 +11,7 @@ import { fileErrorText } from '../../models/file-error.js';
 const ANSWER_MS = 15_000;
 let seq = 0;
 
-export function terminalLinks({ root, source, files, showDesktop, note }) {
+export function terminalLinks({ root, source, files, openedOn, note }) {
   let target = [];
   const sheet = dropdown('terminal-link', null, item => target.map(({ label, run }) => item(label, run)));
   root.append(sheet.el);
@@ -29,7 +24,7 @@ export function terminalLinks({ root, source, files, showDesktop, note }) {
       if (event !== Control.OPEN_TERMINAL_URL_RESULT || value.seq !== mine) return;
       stop();
       if (!value.ok) failed();
-      else if (!link.device.here) showDesktop(link.device.id);
+      else if (!link.device.here) openedOn(link.device);
     });
     const timer = setTimeout(() => { stop(); failed(); }, ANSWER_MS);
     function stop() { off(); clearTimeout(timer); }
@@ -39,8 +34,12 @@ export function terminalLinks({ root, source, files, showDesktop, note }) {
   function choices({ url, text, path, resolved }, row, localFile = false) {
     const link = row && source.link(row.computer);
     if (path) return [
-      ...terminalPathActions.filter(([action]) => !resolved || action === 'open' ||
-        (resolved.row && (action !== 'preview' || resolved.row.preview) && (action !== 'download' || !localFile)))
+      ...terminalPathActions.filter(([action]) => {
+        if (!resolved) return true;
+        if (action === 'download' && localFile) return false;
+        if (action === 'open') return !resolved.row || link?.device.here;
+        return resolved.row && (action !== 'preview' || resolved.row.preview);
+      })
         .map(([action, label]) => ({ label: t(localFile && action === 'reveal' ? 'files.revealLocal' : label),
           run: () => files.usePath(row, action, path, resolved) })),
       ...(resolved?.row?.open_default && link && !link.device.here
@@ -49,14 +48,13 @@ export function terminalLinks({ root, source, files, showDesktop, note }) {
       { label: t('files.copyPath'), run: () => copyToClipboard(path) },
     ];
     const copy = { label: t('terminal.copyLink'), run: () => copyToClipboard(text) };
-    const here = { label: t('terminal.openHere'), run: () => window.open(url.href, '_blank', 'noopener,noreferrer') };
+    const here = { ask: !link?.device.here, label: t('terminal.openHere'), run: () => window.open(url.href, '_blank', 'noopener,noreferrer') };
     if (link?.device.here) return [here, copy];
     if (!link?.channel?.caps?.has(CAPS.DESK) || !link.channel.caps.has(CAPS.INPUT) || row.wire === undefined) {
-      if (link && linkPlace(url) === 'computer') return [{ ...here, ask: true }, copy];
       return [here, copy];
     }
     // The host can identify this page while the menu is open or a reply is in flight.
-    const there = { label: t('terminal.openOnComputer', { name: link.device.name }),
+    const there = { ask: true, label: t('terminal.openOnComputer', { name: link.device.name }),
       run: () => link.device.here ? here.run() : openThere(link, row.wire, url) };
     return linkPlace(url) === 'computer' ? [there, here, copy] : [here, there, copy];
   }
@@ -78,13 +76,14 @@ export function terminalLinks({ root, source, files, showDesktop, note }) {
         }
         localFile = !ask && view?.localFileBrowser && link.resolved?.row?.open_default === true;
       }
+      if (link.path && !ask && !localFile) return files.usePath(row, 'open', link.path, link.resolved);
       const list = choices(link, row, localFile);
-      if ((!ask && !localFile && !list[0].ask) || !at) {
+      if (!ask && !localFile && !list[0].ask) {
         list[0].run();
         return;
       }
       target = list;
-      sheet.open(at);
+      sheet.open(at ?? { x: innerWidth / 2, y: innerHeight / 2 });
     },
   };
 }

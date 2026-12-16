@@ -114,6 +114,28 @@ test('portrait Find terminal returns from the terminal to the focused home searc
   assert.deepEqual(page.errors, []);
 });
 
+test('portrait overview keeps the preview ratio and scrolls to the last terminal', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(390, 844, true, 1);
+  await loadTerminalTool('en', { portrait: true });
+  assert.ok(await page.clickText('.terminal-portrait-row .list-row', 'Build'));
+  await page.until(present('.pane.focused .xterm'), 'terminal open');
+  await activate(page, '.terminal-portrait-identity');
+  await page.until(present('.terminal-portrait-picture'), 'overview open');
+  const size = "document.querySelector('.terminal-portrait-picture').offsetHeight";
+  const initial = await page.eval(size);
+  await page.eval(`controllerShell.list('first', { rows: Array.from({ length: 9 }, (_, i) => ({
+    id: i + 1, number: i + 1, title: 'Build ' + (i + 1), group: 'deskway', since: 1, attached: false, name: '',
+  })) })`);
+  await page.until("document.querySelectorAll('.terminal-portrait-tile').length === 9", 'nine terminals');
+  assert.equal(await page.eval(size), initial);
+  assert.ok(await page.eval(`(() => {
+    const grid = document.querySelector('.terminal-portrait-tiles');
+    grid.scrollTop = grid.scrollHeight;
+    return grid.scrollTop > 0 && grid.lastElementChild.getBoundingClientRect().bottom <= grid.getBoundingClientRect().bottom;
+  })()`));
+});
+
 test('portrait pages keep their layout on rotation and preserve the live terminal when switching layouts', { timeout: 90000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   const view = (name) => '[data-portrait-view="' + name + '"]';

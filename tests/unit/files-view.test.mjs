@@ -404,9 +404,11 @@ test('only approved local files auto-launch, previews and explicit remote launch
   await view.openFile(row, { action: 'preview' });
   assert.deepEqual(events.splice(0), ['reveal_entry', 'reveal_entry', 'preview']);
   view.device.here = false;
-  await view.openFile(row, { present });
+  view.terminals = { openedOn: device => { assert.equal(device, view.device); events.push('confirmed'); } };
+  await view.openFile(row, { action: 'preview', present });
+  await view.openFile(row, { action: 'native', present });
   await view.openFile(row, { action: 'native' });
-  assert.deepEqual(events.splice(0), ['surface', 'preview', 'open_default', 'desktop']);
+  assert.deepEqual(events.splice(0), ['surface', 'preview', 'open_default', 'confirmed', 'open_default', 'desktop']);
   view.device.here = true;
   view.manager.request = async () => { throw Error('no viewer'); };
   await view.openFile(row, { present });

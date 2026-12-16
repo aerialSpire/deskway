@@ -1,5 +1,4 @@
-// Where a link from a terminal opens unless asked: an address only the computer reaches (itself, its private network,
-// a name without a domain) on the computer, the rest on this device. Pure.
+// Rank destinations for a remote URL. The user chooses where to open it.
 export function linkPlace(url) {
   const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
   if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host === '0.0.0.0') return 'computer';

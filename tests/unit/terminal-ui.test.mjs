@@ -1,3 +1,5 @@
+import * as controller from '../../web/static/js/ui/terminal/terminal-groups.js';
+import { toHandle } from '../../web/static/js/tools/ai/attention.js';
 import * as host from '../../host/src/ui/web/js/ui/terminal/terminal-groups.js';
 import { terminalProgress, terminalRowDetails, terminalStatus, terminalStatusLabel } from '../../web/static/js/ui/terminal/terminal-groups.js';
 import assert from 'node:assert/strict';
@@ -37,6 +39,27 @@ test('a terminal says who holds it, and since when it was left, in this browser\
     assert.deepEqual(details.heading, ['terminal.numbered', { id: row.number }]);
     assert.deepEqual(details.status, status);
   }
+});
+
+test('actionable work and unseen results count once across menus and groups', () => {
+  const t = key => key.split('.').at(-1);
+  const rows = [
+    { status: { state: 'working', reason: 'question' }, bell: true },
+    { status: { state: 'done', unread: true } },
+    { status: { state: 'done', reason: 'error', unread: true } },
+    { status: { state: 'done' }, notice: { text: 'Complete' } },
+    { status: { state: 'waiting' }, away: true },
+    { bell: true },
+  ];
+  assert.deepEqual(toHandle(rows), [rows[0], rows[2], rows[1]]);
+  for (const ui of [host, controller]) {
+    assert.equal(ui.terminalStatusLabel(rows[0], t), 'working · question');
+    assert.equal(ui.terminalProgress(rows[0], t).tone, 'warn');
+    assert.equal(ui.groupSections([{ id: 'g' }], rows.map(sourceRow => ({ group: 'g', sourceRow })))[0].alerts, 3);
+  }
+  rows[0].status = { state: 'working' };
+  rows[1].status.unread = rows[2].status.unread = false;
+  assert.deepEqual(toHandle(rows), []);
 });
 
 test('notifications are independent of waiting, results and their read state', () => {

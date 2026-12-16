@@ -956,12 +956,13 @@ export class FilesView {
         return this.showNotice(fileErrorText(error));
       }
     }
-    if (action === 'open' && !(native && this.device.here) && (!row.preview || html) && (native || this.transfers.ready || present)) {
+    const ask = present && !this.device.here || ((!row.preview || html) && (native || this.transfers.ready || present));
+    if (action === 'open' && !(native && this.device.here) && ask) {
       const manager = this.manager;
       action = await chooseOne({
         heading: name, line: this.device.name, cancelLabel: t('common.cancel'),
         rows: () => [
-          present && !native && !row.preview && { id: 'reveal', name: t('terminal.pathReveal') },
+          present && { id: 'reveal', name: t('terminal.pathReveal') },
           native && { id: 'native', name: t('files.openOn', { name: this.device.name }), icon: ICONS.laptop },
           this.transfers.ready && { id: 'download', name: t('files.downloadHere'), sub: html ? t('files.htmlSingle') : '' },
           row.preview && { id: 'preview', name: t(html ? 'files.source' : 'files.preview') },
@@ -975,7 +976,10 @@ export class FilesView {
       const manager = this.manager;
       try {
         await manager.request('open_default', { entry: row.ref });
-        if (action === 'native' && this.manager === manager && !this.device.here && this.hasCap(CAPS.DESK)) this.showDesktop?.();
+        if (action === 'native' && this.manager === manager && !this.device.here && this.hasCap(CAPS.DESK)) {
+          if (present) this.terminals?.openedOn?.(this.device);
+          else this.showDesktop?.();
+        }
         return;
       } catch (error) {
         if (this.manager !== manager) return;

@@ -6,7 +6,6 @@ export const button = (icon, label, action, { class: style = 'plain', ...attrs }
 
 export function programIcon(row) {
   const icon = terminalAppIcon();
-  const { program, tone } = iconOf(row);
-  icon.update(program, tone);
+  icon.update(iconOf(row));
   return icon.el;
 }

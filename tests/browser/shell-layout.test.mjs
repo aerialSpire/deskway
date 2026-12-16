@@ -110,7 +110,8 @@ test('the host group sidebar resizes with aligned tabs and remembers its width',
   const release = { id: 'custom:release', name: 'Release verification checklist', kind: 'custom', color: 'teal' };
   const jobs = { id: 'custom:jobs', name: 'Scheduled automation jobs', kind: 'custom', color: 'violet' };
   const rows = [release, jobs].map((group, index) => ({
-    id: index + 1, attached: true, here: true, group: group.id, title: `Shell ${index + 1}`, bell: index === 0,
+    id: index + 1, attached: true, here: true, group: group.id, title: `Shell ${index + 1}`, bell: index === 1,
+    status: index === 0 ? { state: 'waiting', plugin: 'Builder' } : undefined,
   }));
   rows.push(...Array.from({ length: 10 }, (_, index) => ({
     id: index + 3, attached: false, group: jobs.id, title: `Job ${index + 1}`,
@@ -177,6 +178,7 @@ test('the host group sidebar resizes with aligned tabs and remembers its width',
     assert.deepEqual(groups.map(({ count }) => count), ['0/1', '0/11']);
     assert.equal(groups[0].countEnd, groups[1].countEnd);
     assert.equal(groups[0].alertVisible, false);
+    assert.equal(groups[1].tooltip, '', 'a bell alone does not count as a pending action');
     if (width === 480) assert.ok(groups.every(({ ellipsizes }) => !ellipsizes));
     if (width === 180) {
       assert.ok(groups.every(({ ellipsizes }) => ellipsizes));
