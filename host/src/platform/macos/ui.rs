@@ -10,17 +10,18 @@ use block2::RcBlock;
 use dispatch2::DispatchQueue;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
-use objc2::{MainThreadMarker, MainThreadOnly as _, Message as _};
+use objc2::{ffi, sel, MainThreadMarker, MainThreadOnly as _, Message as _};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSApplicationDidChangeScreenParametersNotification,
-    NSBackingStoreType, NSColor, NSEvent, NSEventMask, NSPopUpMenuWindowLevel, NSScreen,
+    NSApplicationTerminateReply, NSBackingStoreType, NSColor, NSEvent, NSEventMask,
+    NSEventModifierFlags, NSEventType, NSPopUpMenuWindowLevel, NSScreen,
     NSStatusWindowLevel, NSWindow,
     NSWindowCollectionBehavior, NSWindowStyleMask, NSWorkspace,
 };
 use objc2_core_foundation::{CGPoint, CGRect};
 use objc2_core_graphics::{CGDisplayBounds, CGMainDisplayID, CGPreflightScreenCaptureAccess};
 use objc2_foundation::{
-    NSBundle, NSNotification, NSNotificationCenter, NSNumber, NSPoint, NSRect, NSSize, NSString, NSURL,
+    NSAppleEventManager, NSBundle, NSNotification, NSNotificationCenter, NSNumber, NSPoint, NSRect, NSSize, NSString, NSURL,
 };
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
 use tao::event_loop::{EventLoop, EventLoopWindowTarget};
@@ -107,6 +108,40 @@ pub fn tray_size() -> u32 {
 pub fn configure_event_loop<T: 'static>(event_loop: &mut EventLoop<T>) {
     event_loop.set_activation_policy(ActivationPolicy::Accessory);
     event_loop.set_activate_ignoring_other_apps(false);
+}
+
+/// Dock Quit and Command-Q close the UI. Tray quit and permission relaunch exit Tao directly.
+pub fn intercept_quit(close: impl Fn() -> bool + 'static) -> Result<()> {
+    let mtm = MainThreadMarker::new().context("install quit handler on the main thread")?;
+    let app = NSApplication::sharedApplication(mtm);
+    let delegate = app.delegate().context("missing Tao application delegate")?;
+    let object: &AnyObject = (&*delegate).as_ref();
+    let handler = RcBlock::new(move |_: NonNull<AnyObject>, _: NonNull<NSApplication>| {
+        // loginwindow supplies kAEQuitReason for logout, restart and shutdown.
+        let reason: Option<Retained<AnyObject>> = NSAppleEventManager::sharedAppleEventManager()
+            .currentAppleEvent().and_then(|event| unsafe {
+                objc2::msg_send![&*event, paramDescriptorForKeyword: u32::from_be_bytes(*b"why?")]
+            });
+        if reason.is_some() || !close() {
+            NSApplicationTerminateReply::TerminateNow
+        } else {
+            NSApplicationTerminateReply::TerminateCancel
+        }
+    });
+    // Extend Tao's delegate without replacing its lifecycle callbacks. The runtime copies
+    // the block, which receives self and sender and returns NSUInteger on 64-bit macOS.
+    unsafe {
+        let imp = ffi::imp_implementationWithBlock(RcBlock::as_ptr(&handler).cast());
+        let class = ptr::from_ref(object.class()).cast_mut();
+        if !ffi::class_addMethod(class, sel!(applicationShouldTerminate:), imp, c"Q@:@".as_ptr()).as_bool() {
+            ffi::imp_removeBlock(imp);
+            bail!("could not install Deskway quit handler");
+        }
+    }
+    // Refresh AppKit's cached optional delegate methods.
+    app.setDelegate(None);
+    app.setDelegate(Some(&delegate));
+    Ok(())
 }
 
 /// The page draws into the title bar while AppKit owns the window buttons.
@@ -198,8 +233,20 @@ impl PanelWindow {
         let region = Rc::new(Cell::new(None::<[f64; 4]>));
         let drag_region = region.clone();
         let handler = RcBlock::new(move |event: NonNull<NSEvent>| {
-            // AppKit supplies the original mouse-down on the main thread.
+            // AppKit supplies the original event on the main thread.
             let down = unsafe { event.as_ref() };
+            if down.r#type() == NSEventType::KeyDown {
+                // The host has no application menu to dispatch Command-Q.
+                let modifiers = NSEventModifierFlags::Command | NSEventModifierFlags::Shift
+                    | NSEventModifierFlags::Control | NSEventModifierFlags::Option;
+                if down.modifierFlags() & modifiers == NSEventModifierFlags::Command
+                    && down.charactersIgnoringModifiers().is_some_and(|key| key.to_string().eq_ignore_ascii_case("q"))
+                {
+                    NSApplication::sharedApplication(mtm).terminate(None);
+                    return ptr::null_mut();
+                }
+                return event.as_ptr();
+            }
             if down.window(mtm).as_deref().is_some_and(|target| ptr::eq(target, &*window)) {
                 let point = down.locationInWindow();
                 let size = window.frame().size;
@@ -214,7 +261,7 @@ impl PanelWindow {
             event.as_ptr()
         });
         let monitor = unsafe {
-            NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::LeftMouseDown, &handler)
+            NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::LeftMouseDown | NSEventMask::KeyDown, &handler)
         }.context("install Deskway window drag handler")?;
         let on_screen_change = RcBlock::new(move |_: NonNull<NSNotification>| on_screen_change());
         let screen_observer = unsafe {

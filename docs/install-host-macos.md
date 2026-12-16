@@ -139,6 +139,8 @@ them.
 
 ## Terminal and Files
 
+Choosing **Quit** in the Dock or pressing **Command+Q** closes the panel and Deskway Shell window. Deskway Host keeps running in the menu bar. To stop the host, choose **Quit** from its menu bar icon.
+
 **Files** starts in your home folder and lets you browse, upload and download
 with your macOS account’s rights. Terminal and Files work without Screen Recording or
 Accessibility. If macOS blocks access to a folder, Files shows the denial at that folder.
