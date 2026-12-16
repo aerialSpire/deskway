@@ -141,6 +141,13 @@ export function shellSettings({ env, prefs, sidebar, preview, hitRegions, applyP
     renderConfirmClose();
     save();
   };
+  // Screen reader mode: xterm keeps the screen's text where a screen reader reads it.
+  const screenReader = $('screen-reader');
+  const renderScreenReader = () => setAttr(screenReader, 'aria-checked', prefs().screenReader);
+  screenReader.onclick = () => {
+    prefs().screenReader = !prefs().screenReader;
+    applyPreferences();
+  };
   function renderSettings() {
     $('add').title = actionTitle('new_tab');
     updateCloseTab();
@@ -150,6 +157,7 @@ export function shellSettings({ env, prefs, sidebar, preview, hitRegions, applyP
     ])], prefs().family);
     sizeStepper.update(prefs().size, t('terminal.smaller'), t('terminal.larger'));
     renderConfirmClose();
+    renderScreenReader();
     renderSidebarSettings();
     const number = new Intl.NumberFormat(lang() === 'zh-Hant' ? 'zh-TW' : lang());
     historyPicker(SCROLLBACK_VALUES.map((lines) => [lines, number.format(lines)]), prefs().scrollback);

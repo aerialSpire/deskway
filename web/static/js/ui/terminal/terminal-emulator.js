@@ -13,12 +13,12 @@ export async function terminalRenderer(webgl) {
   return { shippedFont, WebglAddon: addon?.WebglAddon };
 }
 
-export function mountTerminal(screen, { family, shippedFont, size, scrollback, dimensions, WebglAddon,
+export function mountTerminal(screen, { family, shippedFont, size, scrollback, screenReader = false, dimensions, WebglAddon,
   paletteRoot = document.documentElement, scrollbar = false, rightClickSelectsWord, programCopy }) {
   const css = getComputedStyle(paletteRoot);
   const color = (token) => css.getPropertyValue(token).trim();
   const term = new Terminal({
-    ...dimensions, allowProposedApi: true, scrollback, fontFamily: terminalFont(family, shippedFont), fontSize: size,
+    ...dimensions, allowProposedApi: true, scrollback, screenReaderMode: screenReader, fontFamily: terminalFont(family, shippedFont), fontSize: size,
     ...(rightClickSelectsWord !== undefined && { rightClickSelectsWord }),
     theme: { background: color('--terminal-screen'), foreground: color('--dark-ink'), cursor: color('--dark-ink'),
       selectionBackground: color('--dark-key-down'), ...(scrollbar && {

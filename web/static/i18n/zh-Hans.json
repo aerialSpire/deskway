@@ -1000,6 +1000,8 @@
   "terminal.focus_right": "切换到右侧窗格",
   "terminal.focus_up": "切换到上方窗格",
   "terminal.find_terminal": "搜索终端",
+  "terminal.screen_reader": "读屏模式",
+  "terminal.screen_reader_note": "让读屏软件读出终端内容。",
   "terminal.previous_command": "上一条命令",
   "terminal.next_command": "下一条命令",
   "terminal.command.succeeded": "成功",
