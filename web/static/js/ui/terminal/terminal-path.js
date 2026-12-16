@@ -49,12 +49,31 @@ const absolute = /(?:[a-z]:[\\/]|\/)(?:[^\s"<>|]| (?![a-z]:|[.~]?[\\/]))+?\.[a-z
 const tokens = new RegExp([markdown, quoted, enclosed, absolute, /\S+/].map(pattern => pattern.source).join('|'), 'gi');
 
 // Keep source offsets separate from decoded paths, including on wrapped lines.
-export function* pathTokens(text) {
+export function* pathTokens(text, positions) {
   for (const match of text.matchAll(tokens)) {
     const word = match[0];
     const target = word.replace(/^\[[^\]]*\]\(/, '');
     const raw = unquote(target);
     const path = /^file:\/\//i.test(raw) ? fileTarget(raw) : terminalPath(raw);
-    if (path) yield { path, word, index: match.index + word.length - target.length + target.indexOf(raw), length: raw.length };
+    if (!path) continue;
+    const index = match.index + word.length - target.length + target.indexOf(raw);
+    // TUI padding on a soft wrap looks like spaces in a filename. Keep the
+    // literal spelling first and only consider gaps at physical row breaks.
+    let joined;
+    if (positions && target.startsWith('(') && path === raw && path.includes(' ')) {
+      const compact = path.replace(/ +/g, (gap, offset) =>
+        positions[index + offset - 1].y !== positions[index + offset + gap.length].y ? '' : gap);
+      if (compact !== path) joined = compact;
+    }
+    yield { path, word, index, length: raw.length, joined };
+  }
+}
+
+export async function resolvePathLink({ path, joined }, resolve) {
+  try {
+    return { path, resolved: await resolve(path) };
+  } catch (error) {
+    if (!joined || error.why !== 'not_found') throw error;
+    return { path: joined, resolved: await resolve(joined) };
   }
 }

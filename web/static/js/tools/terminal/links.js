@@ -4,12 +4,13 @@
 //
 // Public surface: terminalLinks({ root, source, showDesktop, note }) → { choices(link, row), open(link, { row, ask, at }) }.
 // A touch terminal shows the choices in its own menu (terminal-interaction.js).
-import { terminalPathActions } from '../../ui/terminal/terminal-path.js';
+import { resolvePathLink, terminalPathActions } from '../../ui/terminal/terminal-path.js';
 import { copyToClipboard } from '../../ui/clipboard.js';
 import { t } from '../../core/i18n.js';
 import { CAPS, Control } from '../../core/proto.js';
 import { dropdown } from '../../ui/menu.js';
 import { linkPlace } from '../../models/link-place.js';
+import { fileErrorText } from '../../models/file-error.js';
 
 // How long the computer has to say it opened the link.
 const ANSWER_MS = 15_000;
@@ -35,12 +36,13 @@ export function terminalLinks({ root, source, files, showDesktop, note }) {
   }
 
   // Where it can open, the usual place first.
-  function choices({ url, text, path, resolved }, row) {
+  function choices({ url, text, path, resolved }, row, localFile = false) {
     const link = row && source.link(row.computer);
     if (path) return [
       ...terminalPathActions.filter(([action]) => !resolved || action === 'open' ||
-        (resolved.row && (action !== 'preview' || resolved.row.preview)))
-        .map(([action, label]) => ({ label: t(label), run: () => files.usePath(row, action, path, resolved) })),
+        (resolved.row && (action !== 'preview' || resolved.row.preview) && (action !== 'download' || !localFile)))
+        .map(([action, label]) => ({ label: t(localFile && action === 'reveal' ? 'files.revealLocal' : label),
+          run: () => files.usePath(row, action, path, resolved) })),
       ...(resolved?.row?.open_default && link && !link.device.here
         ? [{ label: t('files.openOn', { name: link.device.name }),
           run: () => files.usePath(row, 'native', path, resolved) }] : []),
@@ -61,9 +63,23 @@ export function terminalLinks({ root, source, files, showDesktop, note }) {
 
   return {
     choices,
-    open(link, { row, ask = false, at } = {}) {
-      const list = choices(link, row);
-      if ((!ask && !list[0].ask) || !at) {
+    async open(link, { row, ask = false, at } = {}) {
+      // Hover links already carry the host's answer. Taps and OSC 8 links may not.
+      let localFile = false;
+      if (link.path && at && row) {
+        const view = files.access(row.computer)?.files;
+        if (!link.resolved && (link.joined || (!ask && view?.localFileBrowser))) {
+          try {
+            link = await resolvePathLink(link, path => files.resolvePath(row, path));
+          } catch (error) {
+            return note(fileErrorText(error));
+          }
+          if (!link.resolved || files.access(row.computer)?.files !== view) return note(t('files.disconnected'));
+        }
+        localFile = !ask && view?.localFileBrowser && link.resolved?.row?.open_default === true;
+      }
+      const list = choices(link, row, localFile);
+      if ((!ask && !localFile && !list[0].ask) || !at) {
         list[0].run();
         return;
       }
