@@ -73,6 +73,8 @@ Mac 筆記型電腦合蓋後會睡眠。macOS 的闔蓋模式需要外接電源�
 
 ## 終端機與檔案
 
+在 Dock 中選擇「結束」或按 Command+Q 會關閉面板和 Deskway Shell 視窗。Deskway Host 會繼續在背景執行。若要停止受控端，請從選單列的 Deskway Host 圖示選單中選擇「結束」。
+
 「檔案」從主目錄開啟，可按 macOS 帳號的權限瀏覽、上傳和下載檔案。終端機和檔案均不需要螢幕錄製或輔助使用權限。macOS 禁止存取資料夾時，檔案瀏覽畫面會在該資料夾處顯示原因。Host 面板提供可選的「開啟完整磁碟存取權設定」。shell 使用 Deskway Host 的隱私權限，可能與 macOS「終端機」應用的權限不同。
 
 在電腦詳細資訊頁面選取「終端機」，可開啟現有的 Shell 或啟動一個。[側邊欄](overview.md#workspace)會列出這台電腦的終端機，頂端的四個圖示可切換到桌面、檔案和 AI。[終端機](overview.md#terminal)一節說明 Shell 選擇及起始資料夾。

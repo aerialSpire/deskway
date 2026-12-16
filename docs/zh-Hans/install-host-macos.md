@@ -73,6 +73,8 @@ Mac 笔记本电脑合盖后会睡眠。macOS 的闭合显示器模式需要外�
 
 ## 终端与文件
 
+在程序坞中选择「退出」或按 Command+Q 会关闭面板和 Deskway Shell 窗口。Deskway Host 会继续在后台运行。要停止受控端，请从菜单栏的 Deskway Host 图标菜单中选择「退出」。
+
 「文件」从主目录打开，可按 macOS 账号的权限浏览、上传和下载文件。终端和文件均无需屏幕录制或辅助功能权限。macOS 禁止访问文件夹时，文件视图会在该文件夹处显示原因。Host 面板提供可选的「打开完全磁盘访问权限设置」。shell 使用 Deskway Host 的隐私权限，可能与 macOS「终端」应用的权限不同。
 
 在电脑详情页选择「终端」，可打开已有 shell 或启动一个。[侧栏](overview.md#workspace)列出这台电脑的终端，顶部的四个图标可切换到桌面、文件和 AI。[终端](overview.md#terminal)一节介绍 shell 选择和起始目录。
