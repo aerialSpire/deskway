@@ -18,7 +18,7 @@ export function confirmation(dialog, no, yes, answer) {
 }
 
 // A question whose answer is owned by the dialog's caller.
-export function modalQuestion({ surface, title, detail, cancel, action, beforeOpen, onChange }) {
+export function modalQuestion({ surface, title, detail, preview, cancel, action, beforeOpen, onChange }) {
   let pending;
   const setOpen = confirmation(surface, cancel, action, (allow) => {
     const run = pending;
@@ -27,11 +27,16 @@ export function modalQuestion({ surface, title, detail, cancel, action, beforeOp
     onChange();
     if (allow) run?.();
   });
-  return (heading, text, label, run, danger = false) => {
+  // `shown`: text quoted under the question as it is (what a paste would send).
+  return (heading, text, label, run, danger = false, shown = '') => {
     if (surface.open) return;
     beforeOpen();
     title.textContent = heading;
     detail.textContent = text;
+    if (preview) {
+      preview.textContent = shown;
+      preview.hidden = !shown;
+    }
     action.textContent = label;
     action.classList.toggle('danger', danger);
     pending = run;

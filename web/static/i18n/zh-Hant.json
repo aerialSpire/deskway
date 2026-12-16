@@ -1094,6 +1094,8 @@
   "terminal.paneDropSwap": "交換位置",
   "terminal.pane_more": "窗格操作",
   "terminal.paste": "貼上",
+  "terminal.pasteLines": "貼上 {n} 行？",
+  "terminal.pasteLinesDetail": "每一行都會當作一個指令執行。",
   "terminal.pathReveal": "在檔案中顯示",
   "terminal.pipe_busy": "終端機連線忙碌，請稍後再試。",
   "terminal.previous": "上一個符合項目",

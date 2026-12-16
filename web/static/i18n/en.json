@@ -1094,6 +1094,8 @@
   "terminal.paneDropSwap": "Swap positions",
   "terminal.pane_more": "Pane actions",
   "terminal.paste": "Paste",
+  "terminal.pasteLines": "Paste {n} lines?",
+  "terminal.pasteLinesDetail": "Each line runs as a command.",
   "terminal.pathReveal": "Show in Files",
   "terminal.pipe_busy": "Terminal connections are busy. Try again shortly.",
   "terminal.previous": "Previous match",

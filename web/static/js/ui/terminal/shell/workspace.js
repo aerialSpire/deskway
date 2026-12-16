@@ -17,6 +17,7 @@ import { TerminalSearch } from '../terminal-search.js';
 import { DEFAULT_TEXT_SIZE, textSize } from '../terminal-text-size.js';
 import { recordShownOutput } from '../terminal-groups.js';
 import { closeDropdown, menuSeparator } from '../../menu.js';
+import { pasteLines, pasteRuns } from '../terminal-paste.js';
 import { modalQuestion } from '../../native-confirmation.js';
 import { busy, terminalCards } from './card.js';
 import { terminalDrag } from './drag.js';
@@ -56,8 +57,15 @@ export function shellWorkspace({ source, env }) {
   const cards = terminalCards({ groups: () => source.groups, lastShown: (id) => lastShown[id], describeTitle,
     statusView: () => prefs.groupSidebarMode === 'status' });
   const dragCard = cards.dragCard(root);
-  const ask = modalQuestion({ surface: confirm, title: $('question'), detail: $('detail'),
+  const ask = modalQuestion({ surface: confirm, title: $('question'), detail: $('detail'), preview: $('confirm-preview'),
     cancel: $('confirm-cancel'), action: $('confirm-action'), beforeOpen: () => preview.dismiss(), onChange: hitRegions });
+  // A paste of several lines that would each run is asked about first, showing the lines (terminal-paste.js).
+  function confirmPaste(term, text, paste) {
+    if (!pasteRuns(term, text)) return paste(text);
+    const lines = pasteLines(text);
+    const shown = lines.slice(0, 6).join('\n') + (lines.length > 6 ? '\n…' : '');
+    ask(t('terminal.pasteLines', { n: lines.length }), t('terminal.pasteLinesDetail'), t('terminal.paste'), () => paste(text), false, shown);
+  }
   const sidebar = terminalSidebar({
     source, root, workspace: root.querySelector('.terminal-workspace'), signal, scope: env.sidebar, extraItems: env.terminalItems, hitRegions, ask, save, preferences: () => prefs,
     onViewChange: () => settings.renderSidebar(), focusedId: () => focused()?.id, cards, dragCard,
@@ -96,7 +104,7 @@ export function shellWorkspace({ source, env }) {
       open, select: selectPane, focused, close: closePane, retry,
       drag: drag.startPane, zoom: togglePaneZoom, isZoomed: (pane) => zoom.pane === pane.id,
       tabs: () => layout.tabs, tabOf: (pane) => paneTab(layout, pane.id), tabLabel: tabs.tabLabel, move: movePane,
-      name: actionName, title: actionTitle, item: actionItem, run: (action, pane) => shortcutActions[action](pane),
+      name: actionName, title: actionTitle, item: actionItem, run: (action, pane) => shortcutActions[action](pane), confirmPaste,
       toggleTitleMode: () => setTitleMode(prefs.titleMode === 'program' ? 'cwd' : 'program'),
     },
   });
@@ -683,7 +691,7 @@ export function shellWorkspace({ source, env }) {
     openPanes: () => layout.tabs.flatMap(({ tree }) => leaves(tree)).map((id) => panes.get(id)).filter(pane => pane?.terminal),
     get byStatus() { return prefs?.groupSidebarMode === 'status'; },
     set byStatus(value) { sidebar.setView('groupSidebarMode', value ? 'status' : 'groups'); },
-    ask, setSize, render, showSettings: settings.show, settingsShown: settings.shown, settingsLeft: settings.left,
+    ask, confirmPaste, setSize, render, showSettings: settings.show, settingsShown: settings.shown, settingsLeft: settings.left,
     refresh: sourceChanged,
     destroy() {
       checkpoint();

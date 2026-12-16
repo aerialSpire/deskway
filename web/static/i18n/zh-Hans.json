@@ -1094,6 +1094,8 @@
   "terminal.paneDropSwap": "交换位置",
   "terminal.pane_more": "窗格操作",
   "terminal.paste": "粘贴",
+  "terminal.pasteLines": "粘贴 {n} 行？",
+  "terminal.pasteLinesDetail": "每一行都会作为一条命令运行。",
   "terminal.pathReveal": "在文件中显示",
   "terminal.pipe_busy": "终端连接繁忙，请稍后重试。",
   "terminal.previous": "上一个匹配项",

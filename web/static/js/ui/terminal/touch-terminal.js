@@ -112,7 +112,7 @@ export class TouchTerminal {
       e.preventDefault();
       e.stopPropagation();
       if (composing) return;
-      if (text) this.paste(text);
+      if (text) this.options.confirmPaste(this.emulator, text, (value) => this.paste(value));
       else images.fromClipboard(e.clipboardData);
     }, capture);
   }

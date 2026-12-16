@@ -1,4 +1,5 @@
 import { fitTerminal, mountTerminal, terminalRenderer } from '../terminal-emulator.js';
+import { pasteRuns } from '../terminal-paste.js';
 import { h, svg } from '../../../core/dom.js';
 import { ICONS } from '../../controls.js';
 import { t } from '../../../core/i18n.js';
@@ -167,6 +168,14 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     if (pane.touch) env.paneMounted(pane, () => localTerminalLinks(pane.screen, term, env));
     else pane.terminalLinks = localTerminalLinks(pane.screen, term, env);
     term.onSelectionChange(() => { if (menuPane === pane) contextMenu.refresh(); });
+    // The browser's own paste into the terminal (a menu, Cmd+V): lines that would each run are asked about first.
+    term.textarea.addEventListener('paste', (event) => {
+      const text = event.clipboardData?.getData('text/plain');
+      if (!text || !pasteRuns(term, text)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      actions.confirmPaste(term, text, (value) => term.paste(value));
+    }, { capture: true });
     if (!pane.touch) {
       term.onData((value) => pane.terminal?.send(encoder.encode(value)));
       term.onBinary((value) => pane.terminal?.send(Uint8Array.from(value, (char) => char.charCodeAt(0))));
@@ -514,7 +523,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
       if (text) env.copy(text);
     },
     paste(pane) {
-      if (pane?.terminal.running) env.paste(pane.terminal, (text) => pane.term.paste(text));
+      if (pane?.terminal.running) env.paste(pane.terminal, (text) => actions.confirmPaste(pane.term, text, (value) => pane.term.paste(value)));
     },
     showSearch(pane, area) {
       if (pane?.touch?.terminalVisible) pane.touch.openSearch();
