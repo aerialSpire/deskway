@@ -1221,6 +1221,21 @@ test('the layer moves, resizes, fills, keeps its size and closes, and Go to take
   assert.deepEqual(page.errors, []);
 });
 
+// Terminal cells a text takes: wide characters take two.
+const cells = text => [...text].reduce((n, c) => n + (/[^\x00-\x7f•]/.test(c) ? 2 : 1), 0);
+
+// The centre of a cell in the focused pane, counted from 0.
+function cellPoint(page, column, row) {
+  return page.eval(`(() => {
+    const [, { cols, rows }] = controllerShell.events.filter(([, m]) => m.cols).at(-1);
+    const r = document.querySelector('.pane.focused .xterm-screen').getBoundingClientRect();
+    return [r.left + (${column} + 0.5) * r.width / cols, r.top + (${row} + 0.5) * r.height / rows];
+  })()`);
+}
+
+// The second cell of `part` on a screen row that reads `line`.
+const pointAt = (page, line, part, row) => cellPoint(page, cells(line.slice(0, line.indexOf(part))) + 1, row);
+
 async function terminalOutput(t, phone, text) {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(phone ? 390 : 1280, 844, phone, 1);
@@ -1235,10 +1250,7 @@ async function outputChoices(page, phone, text) {
   const menu = phone ? '.terminal-url-menu' : '.point-menu:popover-open';
   const choices = async () => {
     await settle(page);
-    const [x, y] = await page.eval(`(() => {
-      const r = document.querySelector('.pane.focused .xterm-screen').getBoundingClientRect();
-      return [r.left + 30, r.top + 9];
-    })()`);
+    const [x, y] = await cellPoint(page, 3, 0);
     const opened = () => page.until(present(menu), 'terminal choices', 3000);
     if (phone) await heldPress(true, opened)(page, [x, y]);
     else {
@@ -1274,10 +1286,7 @@ for (const [phone, osc] of [[false, false], [false, true], [true, false]]) {
     const { page, menu, choices } = await terminalOutput(t, phone, text);
     await markHere(page, 'first');
     if (osc) {
-      await hover(page, await page.eval(`(() => {
-        const r = document.querySelector('.pane.focused .xterm-screen').getBoundingClientRect();
-        return [r.left + 30, r.top + 9];
-      })()`));
+      await hover(page, await cellPoint(page, 3, 0));
       await page.until(present('.pane.focused .xterm-cursor-pointer'), 'OSC 8 hover');
     }
     const point = await choices();
@@ -1303,22 +1312,18 @@ for (const [phone, osc] of [[false, false], [false, true], [true, false]]) {
 }
 
 test('a terminal row can end one hard-wrapped path and begin another', async t => {
-  const dir = 'C:/Users/test/Desktop/验收-20260101/Mac托管受控端/';
-  const archive = dir + 'BuildHost-Managed-0.1.0-2-TEST-ONLY.zip';
-  const notes = dir + '托管版重装说明.txt';
-  const text = '安装包 (' + dir + 'BuildHost-Managed-\r\n0.1.0-2-TEST-ONLY.zip) 和 说明 (' + dir + '托管\r\n版重装说明.txt) 已就绪';
-  const { page } = await terminalOutput(t, false, text);
+  const archive = 'C:/Users/test/文档/report-final.zip';
+  const notes = 'C:/Users/test/文档/说明文件.txt';
+  const rows = ['Files (C:/Users/test/文档/report-', 'final.zip) and (C:/Users/test/文档/说明', '文件.txt) ready'];
+  const { page } = await terminalOutput(t, false, rows.join('\r\n'));
   await settle(page);
-  const [left, top] = await page.eval(`(() => {
-    const r = document.querySelector('.pane.focused .xterm-screen').getBoundingClientRect();
-    return [r.left, r.top];
-  })()`);
   await page.eval(`Object.defineProperty(navigator, 'clipboard', {
     value: { writeText: async text => { window.copiedPath = text; } } })`);
-  for (const [x, y, path] of [[110, 9, archive], [48, 29, archive], [360, 29, notes], [24, 43, notes]]) {
-    await hover(page, [left + x, top + y]);
+  for (const [row, part, path] of [[0, 'report', archive], [1, 'final', archive], [1, 'Users', notes], [2, 'txt', notes]]) {
+    const point = await pointAt(page, rows[row], part, row);
+    await hover(page, point);
     await page.until(present('.pane.focused .xterm-cursor-pointer'), 'path link', 3000);
-    await click(page, [left + x, top + y], 'right');
+    await click(page, point, 'right');
     await page.until(present('.point-menu:popover-open'), 'path menu');
     await page.eval('window.copiedPath = null');
     assert.ok(await page.clickText('.point-menu:popover-open .menu-item', 'Copy path'));
@@ -1329,26 +1334,22 @@ test('a terminal row can end one hard-wrapped path and begin another', async t =
 });
 
 test('clicking either indented path in terminal output offers the exact local file', async t => {
-  const base = 'C:/Users/test/Desktop/Build-';
-  const rest = 'DEV2-验收-20260101/Mac托管受控端/';
-  const build = base + rest + 'BuildHost-Managed-0.1.0-3-';
-  const archive = build + 'TEST-ONLY.zip';
-  const notes = base + rest + '托管版重装说明.txt';
+  const archive = 'C:/Users/test/文档/report-final.zip';
+  const notes = 'C:/Users/test/文档/notes.txt';
   const { page } = await terminalOutput(t, false, '');
   await markHere(page, 'first');
   await page.eval(`controllerShell.pathFiles = ${lit([archive, notes])}`);
   const cols = await page.eval("controllerShell.events.filter(([,m]) => m.cols).at(-1)[1].cols");
-  const rows = ['• 托管版构建 3 (' + build, '  TEST-ONLY.zip) 已传回并核对 SHA-256。请选文件名里带 -3- 的包，按重装说明 (' +
-    base, '  ' + rest + '托管版重装说明.txt)覆盖安装即可。'];
-  const text = rows.map((line, i) => i === 2 ? line : line.padEnd(cols - line.match(/[^\x00-\x7f•]/g).length)).join('');
+  // A TUI pads each row to the width and indents what continues on the next one.
+  const rows = ['• Build (C:/Users/test/文档/report-', '  final.zip) is ready. Notes: (C:/Users/test/', '  文档/notes.txt).'];
+  const text = rows.map((line, i) => i === rows.length - 1 ? line : line + ' '.repeat(cols - cells(line))).join('');
   await page.eval(`controllerShell.output('first', '\\x1b[2J\\x1b[H\\x1b[?1000h' + ${lit(text)})`);
   await settle(page);
-  const [left, top] = await page.eval(`(() => {
-    const r = document.querySelector('.pane.focused .xterm-screen').getBoundingClientRect();
-    return [r.left, r.top];
-  })()`);
-  for (const [x, y, path] of [[200, 9, archive], [52, 29, archive], [740, 29, notes], [60, 43, notes]]) {
-    const point = [left + x, top + y];
+  const targets = [];
+  for (const [row, part, path] of [[0, 'report', archive], [1, 'final', archive], [1, 'Users', notes], [2, 'notes', notes]]) {
+    targets.push([await pointAt(page, rows[row], part, row), path]);
+  }
+  for (const [point, path] of targets) {
     await hover(page, point);
     await page.until(present('.pane.focused .xterm-cursor-pointer'), 'file link ' + point, 3000);
     await click(page, point);
@@ -1364,11 +1365,8 @@ test('both rows of a hard-wrapped installer link resolve to one file without lau
   const last = 'windows-x64-0.3.0-trial.419fe44b.exe';
   const { page } = await terminalOutput(t, false, 'Download (' + first + '\r\n' + last + ')');
   await settle(page);
-  const [x, y] = await page.eval(`(() => {
-    const r = document.querySelector('.pane.focused .xterm-screen').getBoundingClientRect();
-    return [r.left, r.top];
-  })()`);
-  for (const point of [[x + 160, y + 9], [x + 48, y + 29]]) {
+  const second = await pointAt(page, last, 'x64', 1);
+  for (const point of [await pointAt(page, 'Download (' + first, 'Setup', 0), second]) {
     await hover(page, point);
     await page.until(present('.pane.focused .xterm-cursor-pointer'), 'file link');
     await click(page, point);
@@ -1382,7 +1380,7 @@ test('both rows of a hard-wrapped installer link resolve to one file without lau
   assert.deepEqual(requests, [first + last]);
 
   await markHere(page, 'first');
-  await click(page, [x + 48, y + 29]);
+  await click(page, second);
   await page.until("controllerShell.events.some(([,m]) => m.t === 'reveal_entry')", 'selected local installer');
   const actions = await page.eval(`controllerShell.events.map(([,m]) => m)
     .filter(m => ['reveal_entry', 'open_default', 'download'].includes(m.t)).map(m => [m.t, m.entry.stamp])`);
@@ -1408,11 +1406,7 @@ test('tapping the continuation of a hard-wrapped path resolves the complete name
   const { page } = await terminalOutput(t, true, '(C:/Projects/sample im\r\nage.png)');
   await markHere(page, 'first');
   await settle(page);
-  const point = await page.eval(`(() => {
-    const r = document.querySelector('.pane.focused .xterm-screen').getBoundingClientRect();
-    return [r.left + 15, r.top + 29];
-  })()`);
-  await tap(page, point);
+  await tap(page, await cellPoint(page, 1, 1));
   await page.until(present('.point-menu:popover-open'), 'local file choices');
   assert.ok(await page.clickText('.point-menu:popover-open .menu-item', 'Show in system file manager'));
   await page.until("controllerShell.events.some(([, m]) => m.t === 'reveal_entry')", 'selected by operating system', 3000);

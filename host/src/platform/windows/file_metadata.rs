@@ -109,7 +109,7 @@ pub fn open_folder(path: &Path) -> io::Result<()> {
 pub fn reveal_entry(path: &Path) -> io::Result<()> {
     use windows::Win32::UI::Shell::{ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems};
 
-    let _apartment = apartment()?;
+    let _apartment = super::com::apartment().map_err(error)?;
     let name = HSTRING::from(plain_path(path.to_str().ok_or(io::ErrorKind::InvalidInput)?).as_ref());
     // A single absolute PIDL with zero children selects the item in its parent.
     unsafe {
@@ -141,18 +141,6 @@ pub fn trash_available(path: &Path) -> bool {
     unsafe { SHQueryRecycleBinW(&root, &mut info) }.is_ok()
 }
 
-struct Apartment;
-
-impl Drop for Apartment {
-    fn drop(&mut self) { unsafe { windows::Win32::System::Com::CoUninitialize() }; }
-}
-
-fn apartment() -> io::Result<Apartment> {
-    use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
-    unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok().map_err(error)?;
-    Ok(Apartment)
-}
-
 pub fn trash(path: &Path, expected: Identity, allowed: &dyn Fn() -> bool) -> io::Result<()> {
     use windows::Win32::UI::Shell::{
         BHID_Transfer, FOLDERID_RecycleBinFolder, IShellItem, ITransferSource,
@@ -167,7 +155,7 @@ pub fn trash(path: &Path, expected: Identity, allowed: &dyn Fn() -> bool) -> io:
         return Err(io::ErrorKind::InvalidInput.into());
     }
 
-    let _apartment = apartment()?;
+    let _apartment = super::com::apartment().map_err(error)?;
     let path = path.to_str().ok_or(io::ErrorKind::InvalidInput)?;
     let path = path.strip_prefix(r"\\?\").unwrap_or(path);
     let name = HSTRING::from(path);

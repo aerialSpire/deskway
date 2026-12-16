@@ -1361,8 +1361,10 @@ mod tests {
         assert!(size > 0);
         assert!(!row.stamp.is_empty());
         assert_eq!(manager.bound_dir(&dir).unwrap().path, directory.canonicalize().unwrap());
-        assert!(matches!(manager.resolve_terminal_path(2, directory.to_str().unwrap()).unwrap(),
-            Reply::ResolvedTerminalPath { kind: FileKind::Folder, row: None, .. }));
+        for text in [directory.to_str().unwrap().to_owned(), format!("{}{}", directory.display(), std::path::MAIN_SEPARATOR)] {
+            assert!(matches!(manager.resolve_terminal_path(2, &text).unwrap(),
+                Reply::ResolvedTerminalPath { kind: FileKind::Folder, row: None, .. }));
+        }
         let missing = directory.join("missing-deskway-terminal-path-fixture");
         assert!(matches!(manager.resolve_terminal_path(3, missing.to_str().unwrap()), Err(Error::NotFound)));
     }

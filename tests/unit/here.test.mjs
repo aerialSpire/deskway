@@ -6,10 +6,11 @@ import { socket } from '../../web/static/js/core/net.js';
 import { CAPS, Control, Signal } from '../../web/static/js/core/proto.js';
 
 test('terminal paths keep their exact clickable span, separate neighbours and strip source coordinates', () => {
-  const line = 'see ./foo ./bar.html:20:4 [notes.md](notes.md) "测试 1.txt" C:\\My Docs\\one.htm /tmp/a.pdf';
+  const line = 'see ./foo ./bar.html:20:4 [notes.md](notes.md) "测试 1.txt" C:\\My Docs\\one.htm /tmp/a.pdf C:\\Temp\\shots\\ /tmp/out/';
   assert.deepEqual([...pathTokens(line)].map(({ path, index, length }) => [path, line.slice(index, index + length)]), [
     ['./foo', './foo'], ['./bar.html', './bar.html:20:4'], ['notes.md', 'notes.md'], ['测试 1.txt', '测试 1.txt'],
     ['C:\\My Docs\\one.htm', 'C:\\My Docs\\one.htm'], ['/tmp/a.pdf', '/tmp/a.pdf'],
+    ['C:\\Temp\\shots\\', 'C:\\Temp\\shots\\'], ['/tmp/out/', '/tmp/out/'],
   ]);
   for (const text of ['[Docs](C:/work/Docs (old))', '(C:/work/Docs (old))', 'file:///C:/work/Docs%20(old)']) {
     assert.deepEqual([...pathTokens(text)].map(item => item.path), ['C:/work/Docs (old)']);

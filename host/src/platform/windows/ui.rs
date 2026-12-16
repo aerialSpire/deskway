@@ -724,11 +724,6 @@ pub(crate) fn set_terminal_frame(window: &Window, [x, y, w, h]: crate::platform:
     dpi == unsafe { GetDpiForWindow(hwnd) } || place()
 }
 
-/// Shows a folder in Explorer.
-pub fn open_folder(path: &str) {
-    let _ = std::process::Command::new("explorer.exe").arg(path).spawn();
-}
-
 pub fn open_browser(url: &str) -> anyhow::Result<()> {
     use windows::core::{w, HSTRING, PCWSTR};
     use windows::Win32::UI::Shell::ShellExecuteW;
