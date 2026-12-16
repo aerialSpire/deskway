@@ -36,13 +36,10 @@ use sampler::{Sample as SampleResult, Target as SampleTarget};
 pub(in crate::session) use tests::{fake_pty, fake_pty_with_shell, seed_replay};
 
 const RETURN_GRACE: Duration = Duration::from_secs(60);
-
-/// Metadata of reopened terminals, saved once the state is released (Windows only).
-#[cfg(windows)]
-type ReopenWrites = Vec<super::runtime::Save>;
-#[cfg(not(windows))]
-type ReopenWrites = ();
 const PRESENTATION_INTERVAL: Duration = Duration::from_millis(250);
+/// How long fewer terminals must last before they are kept for reopening: shells that end as the
+/// computer shuts down or the person signs out never replace the list (reopen.rs).
+const SHRINK_DELAY: Duration = Duration::from_secs(30);
 
 pub struct Registry {
     shared: Arc<Shared>,
@@ -211,6 +208,11 @@ impl Registry {
         self.shared.state.lock().unwrap().status()
     }
 
+    /// The terminals that need someone, by ID (`TerminalStatus::attention`).
+    pub fn attention(&self) -> Vec<(u64, wire::types::Attention)> {
+        self.shared.state.lock().unwrap().attention()
+    }
+
     /// The panel's Reopen terminals after a restart switch: on keeps the terminals' folders from
     /// now on, off forgets them.
     pub fn set_reopen(&self, on: bool) {
@@ -218,7 +220,7 @@ impl Registry {
         let mut state = self.shared.state.lock().unwrap();
         state.remembered = None;
         if on {
-            self.shared.remember(&mut state);
+            self.shared.remember(&mut state, Instant::now());
         } else if let Some(settings) = &self.shared.settings {
             super::reopen::forget(settings.directory());
         }
@@ -248,6 +250,12 @@ impl Drop for Registry {
         self.stop();
     }
 }
+
+/// Metadata of reopened terminals, saved once the state is released (Windows only).
+#[cfg(windows)]
+type ReopenWrites = Vec<super::runtime::Save>;
+#[cfg(not(windows))]
+type ReopenWrites = ();
 
 struct Shared {
     // Keep metadata writes ordered without blocking output or workspace changes on IPC.
@@ -339,7 +347,7 @@ impl Shared {
     }
 
     fn publish_presentation(&self, state: &mut State, now: Instant) {
-        self.remember(state);
+        self.remember(state, now);
         state.presentation_at = Some(now);
         state.presentation_pending = false;
         let _ = self.updates.send(SessionUpdate::TerminalPresentation);
@@ -397,10 +405,12 @@ impl Shared {
     }
 
     /// Keeps the terminals' folders for reopening after a restart, once this run has looked for
-    /// ones to reopen (so a restart with no terminals yet does not forget them).
-    fn remember(&self, state: &mut State) {
+    /// ones to reopen (so a restart with no terminals yet does not forget them) and while the
+    /// person's workspace is ready. Fewer terminals are kept only after SHRINK_DELAY.
+    fn remember(&self, state: &mut State, now: Instant) {
         if !state.reopen_checked || !self.reopen.load(Ordering::Relaxed) { return; }
-        let (Some(settings), Some(user)) = (&self.settings, state.owner) else { return };
+        let ready = state.workspace.is_some_and(|workspace| workspace.refusal(self.view_only).is_none());
+        let (true, Some(settings), Some(user)) = (ready, &self.settings, state.owner.map(super::reopen::person)) else { return };
         let mut kept: Vec<_> = state.terminals.values().collect();
         kept.sort_by_key(|kept| kept.number);
         let terminals: Vec<_> = kept.into_iter().map(|kept| super::reopen::Entry {
@@ -409,10 +419,15 @@ impl Shared {
             assignment: kept.assignment.clone(),
             name: kept.custom_name.clone(),
         }).collect();
-        if state.remembered.as_ref() == Some(&terminals) { return; }
+        if state.remembered.as_ref() == Some(&terminals) { state.shrinking = None; return; }
+        if state.remembered.as_ref().is_some_and(|kept| terminals.len() < kept.len()) {
+            let since = *state.shrinking.get_or_insert(now);
+            if now < since + SHRINK_DELAY { return; }
+        }
+        state.shrinking = None;
         match super::reopen::save(settings.directory(), &super::reopen::Snapshot { user, terminals: terminals.clone() }) {
             Ok(()) => state.remembered = Some(terminals),
-            Err(error) => eprintln!("save terminals to reopen: {error}"),
+            Err(error) => eprintln!("save terminals to reopen: {error:#}"),
         }
     }
 
@@ -427,7 +442,7 @@ impl Shared {
         if state.reopen_checked { return writes; }
         state.reopen_checked = true;
         let snapshot = self.settings.as_ref().filter(|_| self.reopen.load(Ordering::Relaxed) && state.terminals.is_empty())
-            .and_then(|settings| super::reopen::load(settings.directory())).filter(|snapshot| snapshot.user == user);
+            .and_then(|settings| super::reopen::load(settings.directory())).filter(|snapshot| snapshot.user == super::reopen::person(user));
         let (Some(snapshot), Some(ptys)) = (snapshot, (self.ptys)(user, false)) else { return writes };
         let separator = super::reopen::separator();
         let (now, wall) = (Instant::now(), SystemTime::now());
@@ -436,7 +451,7 @@ impl Shared {
             let request = |start: Option<&Path>| PtyRequest {
                 preferred: entry.shell.clone(), start: start.map(|dir| dir.as_os_str().to_owned()), rows: 24, cols: 80, unlocked: false, token,
             };
-            // A folder that is gone starts the shell in the home folder.
+            // A folder that is gone starts the shell where new terminals start.
             let shell = (ptys.open)(request(Some(&entry.dir))).or_else(|_| (ptys.open)(request(None)))
                 .and_then(|opened| Shell::new(opened, self.wake.clone(), self.rules.clone(), token));
             let id = shell.and_then(|mut shell| {
@@ -491,9 +506,10 @@ impl Shared {
                     }
                 }
                 let live = (state.last_id, state.terminals.len());
-                if live != cohort {
-                    self.refresh_group_order(&mut state);
-                    self.remember(&mut state);
+                let shrink_due = state.shrinking.is_some_and(|at| now >= at + SHRINK_DELAY);
+                if live != cohort || shrink_due {
+                    if live != cohort { self.refresh_group_order(&mut state); }
+                    self.remember(&mut state, now);
                     cohort = live;
                 }
                 let reopened = self.reopen_once(&mut state);
@@ -516,7 +532,8 @@ impl Shared {
                         }
                     }
                 }
-                (more || writing, deadline.into_iter().chain(presentation_deadline).chain(retry.then(|| now + Duration::from_secs(1))).min(), reopened)
+                (more || writing, deadline.into_iter().chain(presentation_deadline).chain(retry.then(|| now + Duration::from_secs(1)))
+                    .chain(state.shrinking.map(|at| at + SHRINK_DELAY)).min(), reopened)
             };
             // Metadata goes to the user runtime over IPC: never while holding the state.
             #[cfg(windows)]
@@ -576,7 +593,7 @@ impl LocalTerminals {
         #[cfg(windows)]
         if self.0.recover.is_some() && state.restored != Some(user) { return Err(Reason::Failed); }
         let rows = state.ordered_terminals().map(|(id, kept)| {
-            crate::signal::PanelTerminal { row: kept.present(kept.status(id), None, &state.groups), holder_rev: kept.holder_rev }
+            crate::signal::PanelTerminal { row: kept.present(kept.status(id, state.present()), None, &state.groups), holder_rev: kept.holder_rev }
         }).collect();
         Ok((state.epoch.clone(), rows, state.group_definitions(true)))
     }
@@ -881,7 +898,7 @@ impl Lease {
         if !self.admitted(&state) { return None; }
         let now = Instant::now();
         let terminals = state.ordered_terminals().map(|(id, kept)| {
-            kept.present(kept.status(id), Some(kept.closable_by(self.id(), now)), &state.groups)
+            kept.present(kept.status(id, state.present()), Some(kept.closable_by(self.id(), now)), &state.groups)
         }).collect();
         Some(PresentationList { epoch: state.epoch.clone(), terminals, groups: state.group_definitions(false),
             holder_version: state.holder_version })
@@ -1230,8 +1247,9 @@ struct State {
     presentation_at: Option<Instant>,
     /// Whether this run has looked for terminals to reopen; until then nothing is remembered.
     reopen_checked: bool,
-    /// The terminals last written for reopening.
+    /// The terminals last written for reopening, and since when there have been fewer.
     remembered: Option<Vec<super::reopen::Entry>>,
+    shrinking: Option<Instant>,
 }
 
 #[derive(Clone)]
@@ -1387,9 +1405,20 @@ impl State {
 
     // The newest departure comes first on the lightweight signaling status list.
     fn status(&self) -> Vec<TerminalStatus> {
+        let present = self.present();
         let mut terminals: Vec<_> = self.terminals.iter().collect();
         terminals.sort_by_key(|(&id, kept)| Reverse(kept.available().map(|left| (left.at, id))));
-        terminals.into_iter().map(|(&id, kept)| kept.status(id)).collect()
+        terminals.into_iter().map(|(&id, kept)| kept.status(id, present)).collect()
+    }
+
+    /// Someone can be at the computer: a person is signed in and the screen is unlocked.
+    fn present(&self) -> bool {
+        self.workspace.is_some_and(|workspace| workspace.user.is_some() && !workspace.locked)
+    }
+
+    fn attention(&self) -> Vec<(u64, wire::types::Attention)> {
+        let present = self.present();
+        self.terminals.iter().filter_map(|(&id, kept)| Some((id, kept.attention(present)?))).collect()
     }
 
     /// A new terminal, not attached: the smallest free number, the next ID.
@@ -1669,14 +1698,23 @@ impl Kept {
         true
     }
 
-    fn status(&self, id: u64) -> TerminalStatus {
+    fn progress(&self) -> Option<wire::types::TerminalProgress> {
+        self.shell.status.progress_with_title(self.shell.presentation.title.as_deref())
+    }
+
+    /// What it asks of someone. Not while the person at the computer looks at it: its local pane
+    /// has focus and the screen is unlocked (a locked screen may keep a pane focused).
+    fn attention(&self, present: bool) -> Option<wire::types::Attention> {
+        if present && self.pane.as_ref().is_some_and(|pane| pane.focused) { return None; }
+        self.progress()?.attention()
+    }
+
+    fn status(&self, id: u64, present: bool) -> TerminalStatus {
         TerminalStatus {
             id, number: self.number, since: self.since, attached: self.available().is_none(),
             name: self.last.name().into(), cred: self.last.cred(), left: self.available().map(|left| left.wall),
             here: matches!(self.last, Attacher::Here).then_some(true),
-            attention: (!self.pane.as_ref().is_some_and(|pane| pane.focused)).then(|| {
-                self.shell.status.progress_with_title(self.shell.presentation.title.as_deref())
-            }).flatten().as_ref().and_then(wire::types::TerminalProgress::attention),
+            attention: self.attention(present),
         }
     }
 
@@ -1704,7 +1742,7 @@ impl Kept {
             last_output: self.shell.presentation.last_output,
             bell: self.shell.presentation.bell.then_some(true),
             notice: self.shell.presentation.notice.clone(),
-            progress: self.shell.status.progress_with_title(self.shell.presentation.title.as_deref()),
+            progress: self.progress(),
         }
     }
 
@@ -1987,7 +2025,7 @@ mod tests {
         let (id, _) = open_fake(&mut state, now);
         let presented = |state: &State| {
             let kept = &state.terminals[&id];
-            kept.present(kept.status(id), None, &state.groups)
+            kept.present(kept.status(id, state.present()), None, &state.groups)
         };
         let shell = &mut state.terminals.get_mut(&id).unwrap().shell;
         shell.status = StatusTracker::new(Arc::new(rules));
@@ -2482,7 +2520,7 @@ mod tests {
         for number in 1..=3 {
             let (id, _) = open_fake(&mut state, now);
             assert_eq!(id, number + 8);
-            assert_eq!(state.terminals[&id].status(id).number, number);
+            assert_eq!(state.terminals[&id].status(id, true).number, number);
             assert!(state.terminate_terminal(number).is_none());
             assert!(state.terminals.contains_key(&id));
         }
@@ -2677,7 +2715,7 @@ mod tests {
         std::fs::write(dir.join("host.json"), r#"{"server":"https://s.example","id":"H1","token":"t","name":"","reopen_terminals":true}"#).unwrap();
         let user = WorkspaceState::READY.user.unwrap();
         let entry = |name: Option<&str>| Entry { dir: dir.clone(), shell: None, assignment: Assignment::Inherit, name: name.map(str::to_owned) };
-        reopen::save(&dir, &Snapshot { user, terminals: vec![entry(Some("Logs")), entry(None)] }).unwrap();
+        reopen::save(&dir, &Snapshot { user: reopen::person(user), terminals: vec![entry(Some("Logs")), entry(None)] }).unwrap();
         let (control, _) = Waker::default().channel();
         let (settings, _) = Settings::start(dir.clone(), &crate::config::Config::load_from(&dir).unwrap(), None, control);
         let (updates, _) = Waker::default().channel();
@@ -2685,7 +2723,7 @@ mod tests {
             #[cfg(windows)] None, Some(Arc::new(settings)), Arc::new(|| WorkspaceState::READY), WorkspaceState::READY, false, updates);
         let deadline = Instant::now() + Duration::from_secs(5);
         while registry.status().len() < 2 && Instant::now() < deadline { thread::sleep(Duration::from_millis(20)); }
-        let state = registry.shared.state.lock().unwrap();
+        let mut state = registry.shared.state.lock().unwrap();
         let kept: Vec<_> = state.terminals.values().collect();
         assert_eq!(kept.iter().map(|kept| (kept.number, kept.custom_name.as_deref())).collect::<Vec<_>>(), [(1, Some("Logs")), (2, None)]);
         assert!(kept.iter().all(|kept| kept.available().is_some() && matches!(kept.last, Attacher::Here)));
@@ -2693,6 +2731,14 @@ mod tests {
         let replay = kept[0].shell.replay.parts(&prefix, offset).concat();
         assert!(String::from_utf8_lossy(&replay).contains(&t("terminal.reopened")), "the separator comes first");
         assert!(state.reopen_checked);
+        // Shells ending (the computer shutting down) do not shrink the list at once.
+        let start = Instant::now();
+        registry.shared.remember(&mut state, start);
+        state.terminals.pop_first();
+        registry.shared.remember(&mut state, start);
+        assert_eq!(reopen::load(&dir).unwrap().terminals.len(), 2);
+        registry.shared.remember(&mut state, start + SHRINK_DELAY);
+        assert_eq!(reopen::load(&dir).unwrap().terminals.len(), 1);
         drop(state);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -2701,6 +2747,7 @@ mod tests {
     fn attention_follows_the_program_and_hides_while_the_local_pane_has_focus() {
         use wire::types::Attention;
         let (mut state, _) = opened(Instant::now());
+        state.workspace = Some(WorkspaceState::READY);
         let attention = |state: &State| state.status()[0].attention;
         assert_eq!(attention(&state), None);
         let kept = state.terminals.get_mut(&1).unwrap();
@@ -2709,6 +2756,10 @@ mod tests {
         let kept = state.terminals.get_mut(&1).unwrap();
         kept.pane = Some(PaneBinding { id: 1, notify: Arc::new(|| {}), focused: true });
         assert_eq!(attention(&state), None);
+        // A locked screen can keep the pane focused while nobody looks.
+        state.workspace = Some(WorkspaceState { locked: true, ..WorkspaceState::READY });
+        assert_eq!(attention(&state), Some(Attention::Waiting));
+        state.workspace = Some(WorkspaceState::READY);
         let kept = state.terminals.get_mut(&1).unwrap();
         kept.pane.as_mut().unwrap().focused = false;
         kept.shell.status.report("state=error:app=codex");

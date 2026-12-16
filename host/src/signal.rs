@@ -708,14 +708,13 @@ impl Host {
         let holder = self.sessions.desk.holder();
         let ai_sessions = self.sessions.ai.holders().collect();
         let terminals = self.terminal.as_ref().map(Terminals::status);
-        self.attention = attention_of(terminals.as_deref());
+        self.attention = self.terminal.as_ref().map(Terminals::attention).unwrap_or_default();
         let workspaces = self.workspaces.holders().collect();
         Some(Wire::Status { displays: self.displays.clone(), holder, ai_sessions, workspaces, ai_state: Some(self.ai_state()), ai_resume: self.ai_resume().map(str::to_owned), terminals, workspace_access: self.workspace_access() })
     }
 
     fn attention_changed(&self) -> bool {
-        let terminals = self.terminal.as_ref().map(Terminals::status);
-        attention_of(terminals.as_deref()) != self.attention
+        self.terminal.as_ref().map(Terminals::attention).unwrap_or_default() != self.attention
     }
 
     fn entries(&self) -> impl Iterator<Item = (Option<Seat>, &Entry<Sender<SessionEvent>>)> {
@@ -2086,10 +2085,6 @@ fn clear_workspaces(workspaces: [Option<Arc<dyn crate::workspace::Workspace>>; 2
         .collect();
     anyhow::ensure!(failures.is_empty(), "{} ({})", crate::i18n::t("err.account_cleanup"), failures.join(", "));
     Ok(())
-}
-
-fn attention_of(terminals: Option<&[wire::types::TerminalStatus]>) -> Vec<(u64, wire::types::Attention)> {
-    terminals.unwrap_or_default().iter().filter_map(|terminal| Some((terminal.id, terminal.attention?))).collect()
 }
 
 #[cfg(test)]

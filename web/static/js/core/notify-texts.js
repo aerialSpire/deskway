@@ -2,32 +2,16 @@
 // keeps the computers' and terminals' names and the state words in this browser (IndexedDB), so a web push read while
 // Deskway is closed says them too: the server sends only which terminal on which computer (notify), never names.
 //
-// Public surface: saveNotifyTexts(texts), readNotifyTexts(), notificationOf(message, texts).
+// Public surface: saveNotifyTexts(texts), clearNotifyTexts(), readNotifyTexts(), notificationOf(message, texts).
 // texts: { computers: { [device]: { name, terminals: { [id]: label } } }, states: { waiting, done, failed } }.
 
-const DB = 'deskway-notify', STORE = 'texts', KEY = 'current';
+import { idbTransaction } from './idb.js';
 
-function database() {
-  return new Promise((resolve, reject) => {
-    const open = indexedDB.open(DB, 1);
-    open.onupgradeneeded = () => open.result.createObjectStore(STORE);
-    open.onsuccess = () => resolve(open.result);
-    open.onerror = () => reject(open.error);
-  });
-}
-
-async function run(mode, use) {
-  const db = await database();
-  try {
-    return await new Promise((resolve, reject) => {
-      const request = use(db.transaction(STORE, mode).objectStore(STORE));
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-  } finally { db.close(); }
-}
+const KEY = 'current';
+const run = (mode, action) => idbTransaction('deskway-notify', 'texts', mode, action);
 
 export const saveNotifyTexts = (texts) => run('readwrite', (store) => store.put(texts, KEY));
+export const clearNotifyTexts = () => run('readwrite', (store) => store.delete(KEY));
 export const readNotifyTexts = async () => (await run('readonly', (store) => store.get(KEY)).catch(() => null)) ?? {};
 
 // The system notification for a notify message: the computer as title, the terminal and its state as the line.

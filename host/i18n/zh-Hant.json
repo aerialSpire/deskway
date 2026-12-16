@@ -1,4 +1,5 @@
 {
+  "terminal.reopened": "電腦重新開機後重新開啟",
   "terminal.send_started": "已送出，正在使用此終端機的裝置將顯示提示。",
   "terminal.send_outside": "僅能在 Deskway 開啟的終端機中使用。",
   "terminal.send_usage": "用法：deskway-send <檔案…>，最多 20 個檔案。",
@@ -478,6 +479,5 @@
   "xfer.files.one": "{name} 等 {n} 個",
   "xfer.files.other": "{name} 等 {n} 個",
   "xfer.more.one": "還有 {n} 項",
-  "xfer.more.other": "還有 {n} 項",
-  "terminal.reopened": "電腦重新開機後重新開啟"
+  "xfer.more.other": "還有 {n} 項"
 }

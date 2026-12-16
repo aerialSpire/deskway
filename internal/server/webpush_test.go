@@ -92,6 +92,8 @@ func TestPushSubscriptionsOnlyNamePushServices(t *testing.T) {
 		"https://fcm.googleapis.com:8443/fcm/send/abc":            false,
 		"https://user@fcm.googleapis.com/x":                       false,
 		"https://evilgoogleapis.com/x":                            false,
+		"https://storage.googleapis.com/upload/x":                 false,
+		"https://push.apple.com.example.net/x":                    false,
 		"https://fcm.googleapis.com.example.net/x":                false,
 		"https://127.0.0.1/x":                                     false,
 		"https://intranet.local/x":                                false,

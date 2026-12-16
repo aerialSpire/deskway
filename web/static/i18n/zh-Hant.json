@@ -1008,7 +1008,7 @@
   "terminal.command.failed": "失敗 · 結束代碼 {code}",
   "terminal.command.copyCommand": "複製指令",
   "terminal.command.copyOutput": "複製輸出",
-  "terminal.command.runAgain": "重新執行",
+  "terminal.command.toPrompt": "填入指令",
   "terminal.font": "字型",
   "terminal.groupAlerts.one": "{count} 則提醒",
   "terminal.groupAlerts.other": "{count} 則提醒",

@@ -51,9 +51,14 @@ type Server struct {
 	// Latest preview per device and display, in memory only. A computer is asked for a refresh
 	// only when someone looks and these are older than previewMaxAge.
 	previews map[string]map[string]preview
-	asked    map[string]time.Time                                                             // device id -> when it was last asked for previews and vitals
-	waits    map[attentionKey]*time.Timer                                                     // terminals waiting less than waitingDelay (notify.go)
-	pushSend func(context.Context, *ecdsa.PrivateKey, PushSubscription, []byte, string) error // sendPush; tests record instead
+	asked    map[string]time.Time // device id -> when it was last asked for previews and vitals
+	// Notifications (notify.go): what each computer's terminals last asked, waits shorter than
+	// waitingDelay, when each terminal last notified, and room for web pushes in flight.
+	attention map[string]map[uint64]string
+	waits     map[attentionKey]*time.Timer
+	notified  map[attentionKey]time.Time
+	pushSlots chan struct{}
+	pushSend  func(context.Context, *ecdsa.PrivateKey, PushSubscription, []byte, string) error // sendPush; tests record instead
 
 	// WebSocket handlers and the program fetcher outlive what net/http tracks.
 	active sync.WaitGroup
@@ -129,22 +134,25 @@ func (c *conn) finish(m proto.Msg) {
 func New(store *Store, turn TURNConfig, stun []string, web fs.FS) *Server {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{
-		store:    store,
-		turn:     turn,
-		stun:     stun,
-		relays:   newRelayState(),
-		web:      newWebClient(web),
-		login:    newLoginLimiter(),
-		ai:       newAIState(),
-		ctx:      ctx,
-		cancel:   cancel,
-		hosts:    map[string]*conn{},
-		clients:  map[*conn]bool{},
-		displays: map[string]json.RawMessage{},
-		previews: map[string]map[string]preview{},
-		asked:    map[string]time.Time{},
-		waits:    map[attentionKey]*time.Timer{},
-		pushSend: sendPush,
+		store:     store,
+		turn:      turn,
+		stun:      stun,
+		relays:    newRelayState(),
+		web:       newWebClient(web),
+		login:     newLoginLimiter(),
+		ai:        newAIState(),
+		ctx:       ctx,
+		cancel:    cancel,
+		hosts:     map[string]*conn{},
+		clients:   map[*conn]bool{},
+		displays:  map[string]json.RawMessage{},
+		previews:  map[string]map[string]preview{},
+		asked:     map[string]time.Time{},
+		attention: map[string]map[uint64]string{},
+		waits:     map[attentionKey]*time.Timer{},
+		notified:  map[attentionKey]time.Time{},
+		pushSlots: make(chan struct{}, pushSenders),
+		pushSend:  sendPush,
 	}
 	s.sessions = newSessions(time.Now, s.hostOf, s.sessionICE)
 	go s.sessions.run()

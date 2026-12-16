@@ -10,17 +10,23 @@ import { setAttr } from '../../ui/dom-update.js';
 import { pickerRow } from '../../ui/terminal/shell/settings-view.js';
 import { notifyState, readPush, turnNotifications, turnPush } from '../../core/notifications.js';
 
+// A switch row: its words, an optional line under them, the switch.
+function switchMarkup(id, withNote) {
+  const label = h('span', { id: `setting-${id}-label`, class: withNote ? '' : 'tip-text' });
+  const note = withNote && h('span', { class: 'sub', id: label.id + '-hint' });
+  const button = h('button', { class: 'switch', type: 'button', role: 'switch', 'aria-labelledby': label.id, 'aria-describedby': note?.id,
+    'data-keyboard-focus': true }, h('span'));
+  return { el: h('label', { class: 'setting-row dense' }, note ? h('span', {}, label, note) : label, button), label, note, button };
+}
+
 // On while `deskway.<key>` is '1' (or, for a setting on by default, anything but '0').
 function switchRow(key, defaultOn, hint) {
   const isOn = () => (defaultOn ? store.get(`deskway.${key}`) !== '0' : store.get(`deskway.${key}`) === '1');
-  const label = h('span', { id: `setting-${key}-label`, class: hint ? '' : 'tip-text' });
-  const sub = hint && h('span', { class: 'sub', id: label.id + '-hint' });
-  const button = h('button', { class: 'switch', type: 'button', role: 'switch', 'aria-labelledby': label.id, 'aria-describedby': sub?.id, 'data-keyboard-focus': true,
-    onclick: () => {
-      store.set(`deskway.${key}`, isOn() ? '0' : '1');
-      render();
-    } }, h('span'));
-  const el = h('label', { class: 'setting-row dense' }, sub ? h('span', {}, label, sub) : label, button);
+  const { el, label, note: sub, button } = switchMarkup(key, !!hint);
+  button.onclick = () => {
+    store.set(`deskway.${key}`, isOn() ? '0' : '1');
+    render();
+  };
   function render() {
     label.textContent = t(`devices.${key}`);
     if (sub) sub.textContent = t(hint);
@@ -32,14 +38,7 @@ function switchRow(key, defaultOn, hint) {
 // Notifications: two switches whose notes say why one cannot be used (core/notifications.js).
 function notificationRows() {
   let pushed = null, busy = false, failed = false;
-  const row = (id) => {
-    const label = h('span', { id: `setting-${id}-label` });
-    const note = h('span', { class: 'sub', id: `setting-${id}-note` });
-    const button = h('button', { class: 'switch', type: 'button', role: 'switch', 'aria-labelledby': label.id,
-      'aria-describedby': note.id, 'data-keyboard-focus': true }, h('span'));
-    return { el: h('label', { class: 'setting-row dense' }, h('span', {}, label, note), button), label, note, button };
-  };
-  const local = row('notify'), push = row('push');
+  const local = switchMarkup('notify', true), push = switchMarkup('push', true);
   async function change(action) {
     busy = true;
     failed = false;

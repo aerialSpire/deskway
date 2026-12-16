@@ -51,6 +51,9 @@ func TestHiddenPagesHearOfNewAttentionOnce(t *testing.T) {
 	front.send(proto.Msg{Type: proto.TypeVisible, On: true})
 	h := f.hostSocket(f.srv.URL, "pc1")
 	hidden.next(proto.TypeDevices)
+	// The first status after the server starts only says what is already so.
+	h.send(attentionStatus(map[uint64]string{3: proto.AttentionDone}))
+	hidden.none(proto.TypeNotify, "")
 
 	h.send(attentionStatus(map[uint64]string{1: proto.AttentionDone}))
 	got := hidden.next(proto.TypeNotify)
@@ -68,6 +71,13 @@ func TestHiddenPagesHearOfNewAttentionOnce(t *testing.T) {
 
 	// A question answered before the delay never notifies.
 	h.send(attentionStatus(map[uint64]string{1: proto.AttentionDone, 2: proto.AttentionWaiting, 3: proto.AttentionWaiting}))
+	h.send(attentionStatus(map[uint64]string{1: proto.AttentionDone, 2: proto.AttentionWaiting}))
+	time.Sleep(waitingDelay)
+	hidden.none(proto.TypeNotify, "")
+
+	// A reconnect repeats nothing that was already said.
+	h.close()
+	h = f.hostSocket(f.srv.URL, "pc1")
 	h.send(attentionStatus(map[uint64]string{1: proto.AttentionDone, 2: proto.AttentionWaiting}))
 	time.Sleep(waitingDelay)
 	hidden.none(proto.TypeNotify, "")
@@ -92,6 +102,7 @@ func TestASubscribedBrowserIsPushedInsteadOfItsPages(t *testing.T) {
 	want(t, "subscribe", f.status(browser, "PUT", "/api/push", sub), http.StatusNoContent)
 	h := f.hostSocket(f.srv.URL, "pc1")
 	page.next(proto.TypeDevices)
+	h.send(attentionStatus(nil))
 
 	h.send(attentionStatus(map[uint64]string{1: proto.AttentionFailed}))
 	page.none(proto.TypeNotify, "")

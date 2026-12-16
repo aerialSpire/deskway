@@ -457,7 +457,7 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 			terminal.Cred = ""
 		}
 	}
-	s.onAttentionLocked(c.deviceID, c.terminals, terminals)
+	s.onAttentionLocked(c.deviceID, terminals)
 	c.terminals = terminals
 	switch m.WorkspaceAccess {
 	case "locked", "no_user_session", "view_only":

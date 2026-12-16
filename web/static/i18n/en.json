@@ -1008,7 +1008,7 @@
   "terminal.command.failed": "Failed · exit code {code}",
   "terminal.command.copyCommand": "Copy command",
   "terminal.command.copyOutput": "Copy output",
-  "terminal.command.runAgain": "Run again",
+  "terminal.command.toPrompt": "Put at prompt",
   "terminal.font": "Font",
   "terminal.groupAlerts.one": "{count} alert",
   "terminal.groupAlerts.other": "{count} alerts",

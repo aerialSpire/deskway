@@ -28,7 +28,7 @@ export function modalQuestion({ surface, title, detail, preview, cancel, action,
     if (allow) run?.();
   });
   // `shown`: text quoted under the question as it is (what a paste would send).
-  return (heading, text, label, run, danger = false, shown = '') => {
+  return (heading, text, label, run, { danger = false, shown = '' } = {}) => {
     if (surface.open) return;
     beforeOpen();
     title.textContent = heading;

@@ -15,7 +15,7 @@ import { state, setDevices, setView, restoreUpdatePlace, observeDevices } from '
 import { pageComputers, startComputers, stopComputers } from '../session/computers.js';
 import { closeDialogs } from '../ui/page-dialogs.js';
 import { ownComputer, ownTerminals } from '../frames/app/windows.js';
-import { rememberTerminals } from '../core/notifications.js';
+import { forgetNotifyTexts, rememberTerminals } from '../core/notifications.js';
 import { closeWorkspace, openWorkspace, ownPlace, resumesWorkspace } from '../frames/workspace/open.js';
 import { finishOwnLaunch } from '../core/own-launch.js';
 import { mcpRequest } from '../core/mcp-approval.js';
@@ -96,6 +96,7 @@ export function endControllerSession() {
 // for a reason to show at once.
 export function showLogin(message) {
   clearInterval(bindingTimer);
+  forgetNotifyTexts();
   pageLogin = null;
   bindLogin(null);
   endControllerSession();

@@ -24,7 +24,7 @@ import { terminalDrag } from './drag.js';
 import { emptyLayout, isSplit, leaves, paneTab, reduceLayout } from './layout.js';
 import { paneLayout } from './pane-layout.js';
 import { searchLabels, terminalPanes } from './pane.js';
-import { actions as allActions, chordLabel, defaults, preferences, savedPreferences, shortcutFor } from './settings.js';
+import { actions as allActions, chordLabel, defaults, preferences, savedPreferences, shortcutFor, shortcutGroups } from './settings.js';
 import { actionName, shellSettings, shortcutLabels } from './settings-view.js';
 import { terminalSidebar } from './sidebar.js';
 import { playOnce, terminalTabs } from './tabs.js';
@@ -61,12 +61,15 @@ export function shellWorkspace({ source, env }) {
     cancel: $('confirm-cancel'), action: $('confirm-action'), beforeOpen: () => preview.dismiss(), onChange: hitRegions });
   // The actions a search lists beside the terminals it finds (a command palette): those whose name contains the words,
   // with their keys. Portrait shows one terminal at a time, so no tab, pane or split actions there.
-  const unlisted = /^(terminal_\d|terminal_last|find_terminal|close_window)$/;
-  const panesOnly = /^(new_tab|previous_tab|next_tab|move_tab_|close_tab|right$|down$|focus_|resize_|zoom_pane|close_pane|toggle_groups)/;
+  const groupOf = new Map(shortcutGroups.flatMap(([group, entries]) => entries.map(([action]) => [action, group])));
+  // Choosing a terminal by number or finding one is the search itself; closing the window is not an action to look up.
+  const unlisted = new Set(['find_terminal', 'terminal_last', 'close_window', ...Array.from({ length: 8 }, (_, i) => `terminal_${i + 1}`)]);
+  const panesOnly = (action) => ['terminal.shortcut_group.tabs', 'terminal.shortcut_group.panes'].includes(groupOf.get(action))
+    && action !== 'next_waiting' || action === 'toggle_groups';
   function paletteActions(query, { portrait = false } = {}) {
     const words = query.trim().toLocaleLowerCase();
     if (!words || !prefs) return [];
-    return allActions.filter((action) => supportsShortcut(action) && !unlisted.test(action) && !(portrait && panesOnly.test(action))
+    return allActions.filter((action) => supportsShortcut(action) && !unlisted.has(action) && !(portrait && panesOnly(action))
       && (!shortcutApplies[action] || shortcutApplies[action](focused())))
       .map((action) => ({ action, name: actionName(action), hint: chordLabel(prefs.bindings[action], env.mac) || '' }))
       .filter(({ name }) => name.toLocaleLowerCase().includes(words));
@@ -78,7 +81,7 @@ export function shellWorkspace({ source, env }) {
     if (!pasteRuns(term, text)) return paste(text);
     const lines = pasteLines(text);
     const shown = lines.slice(0, 6).join('\n') + (lines.length > 6 ? '\n…' : '');
-    ask(t('terminal.pasteLines', { n: lines.length }), t('terminal.pasteLinesDetail'), t('terminal.paste'), () => paste(text), false, shown);
+    ask(t('terminal.pasteLines', { n: lines.length }), t('terminal.pasteLinesDetail'), t('terminal.paste'), () => paste(text), { shown });
   }
   const sidebar = terminalSidebar({
     source, root, workspace: root.querySelector('.terminal-workspace'), signal, scope: env.sidebar, extraItems: env.terminalItems, hitRegions, ask, save, preferences: () => prefs,
@@ -222,7 +225,7 @@ export function shellWorkspace({ source, env }) {
   }
 
   function confirmClose(text, run, danger) {
-    if (prefs.confirmTerminalClose) ask(...text, run, danger);
+    if (prefs.confirmTerminalClose) ask(...text, run, { danger });
     else run();
   }
 

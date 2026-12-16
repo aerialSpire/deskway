@@ -1,5 +1,4 @@
 import { fitTerminal, mountTerminal, terminalRenderer } from '../terminal-emulator.js';
-import { pasteRuns } from '../terminal-paste.js';
 import { h, svg } from '../../../core/dom.js';
 import { ICONS } from '../../controls.js';
 import { t } from '../../../core/i18n.js';
@@ -171,7 +170,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     // The browser's own paste into the terminal (a menu, Cmd+V): lines that would each run are asked about first.
     term.textarea.addEventListener('paste', (event) => {
       const text = event.clipboardData?.getData('text/plain');
-      if (!text || !pasteRuns(term, text)) return;
+      if (!text) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       actions.confirmPaste(term, text, (value) => term.paste(value));

@@ -4,16 +4,15 @@
 // page shows while it is hidden. The app badge counts the terminals that need attention.
 //
 // Public surface: reportVisible(socket), onNotify(message), onDevices(devices), rememberTerminals(rows),
-// onNotificationClick(open), notifyState(), readPush(), turnPush(on), turnNotifications(on).
+// onNotificationClick(open), notifyState(), readPush(), turnPush(on), turnNotifications(on), forgetNotifyTexts().
 import { api } from './net.js';
-import { store } from './env.js';
+import { appleTouch, store } from './env.js';
 import { t } from './i18n.js';
 import { Signal } from './proto.js';
-import { notificationOf, saveNotifyTexts } from './notify-texts.js';
+import { clearNotifyTexts, notificationOf, saveNotifyTexts } from './notify-texts.js';
 
 const KEY = 'deskway.notify';
 const supported = () => 'Notification' in globalThis && 'serviceWorker' in navigator;
-const appleTouch = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
 const enabled = () => supported() && store.get(KEY) === '1' && Notification.permission === 'granted';
 
 let lastSocket;
@@ -24,13 +23,20 @@ export function reportVisible(socket = lastSocket) {
 }
 document.addEventListener('visibilitychange', () => reportVisible());
 
-// The names and state words for the texts, kept for the service worker.
+// The names and state words for the texts, kept in this browser for the service worker only while notifications are on,
+// and forgotten when they are turned off or the person signs out.
 const texts = { computers: {}, states: {} };
 let saving;
 function keepTexts() {
   texts.states = { waiting: t('terminal.groupStatus.waiting'), done: t('terminal.groupStatus.done'), failed: t('terminal.groupStatus.error') };
   clearTimeout(saving);
-  saving = setTimeout(() => { if (supported()) saveNotifyTexts(texts).catch(() => {}); }, 500);
+  saving = setTimeout(() => { if (enabled()) saveNotifyTexts(texts).catch(() => {}); }, 500);
+}
+
+export function forgetNotifyTexts() {
+  clearTimeout(saving);
+  texts.computers = {};
+  if (supported()) clearNotifyTexts().catch(() => {});
 }
 
 export function onDevices(devices) {
@@ -44,12 +50,12 @@ export function onDevices(devices) {
   else navigator.clearAppBadge?.().catch(() => {});
 }
 
-// A terminal's label in a notification: its own name, else the program's title. `rows`: the page's terminal rows
-// (session/computers.js), by computer and wire ID.
+// A terminal's label in a notification: the name the person gave it (a program's title can name files and hosts, and
+// is not kept). `rows`: the page's terminal rows (session/computers.js), by computer and wire ID.
 export function rememberTerminals(rows) {
   const labels = {};
-  for (const { computer, wire, custom_name, title, away } of rows) {
-    if (!away) (labels[computer] ??= {})[wire] = custom_name || title || '';
+  for (const { computer, wire, custom_name, away } of rows) {
+    if (!away && custom_name) (labels[computer] ??= {})[wire] = custom_name;
   }
   let changed = false;
   for (const [computer, terminals] of Object.entries(labels)) {
@@ -118,6 +124,10 @@ export async function turnPush(on) {
 export async function turnNotifications(on) {
   if (!on) {
     store.set(KEY, '0');
+    forgetNotifyTexts();
     if (await readPush().catch(() => false)) await turnPush(false);
-  } else if (await Notification.requestPermission() === 'granted') store.set(KEY, '1');
+  } else if (await Notification.requestPermission() === 'granted') {
+    store.set(KEY, '1');
+    keepTexts();
+  }
 }

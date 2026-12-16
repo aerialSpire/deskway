@@ -334,7 +334,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
           layoutState = { ...layoutState, layout: landscape };
           save();
         } else if (!portraitMode && portraitLayout) portraitLayout = reduceLayout(portraitLayout, remove);
-      }, true);
+      }, { danger: true });
     }, { danger: true, disabled: !isReady(row) || !row?.closable });
   }
 

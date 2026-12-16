@@ -1008,7 +1008,7 @@
   "terminal.command.failed": "失败 · 退出码 {code}",
   "terminal.command.copyCommand": "复制命令",
   "terminal.command.copyOutput": "复制输出",
-  "terminal.command.runAgain": "重新运行",
+  "terminal.command.toPrompt": "填入命令",
   "terminal.font": "字体",
   "terminal.groupAlerts.one": "{count} 项提醒",
   "terminal.groupAlerts.other": "{count} 项提醒",

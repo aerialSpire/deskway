@@ -235,7 +235,7 @@ export function terminalSidebar({ source, root, workspace, signal, scope, extraI
     return groupActions({ h, t, groups: computer ? source.groups.filter((group) => group.computer === computer) : source.groups,
       edit: (operation) => editGroup(operation, computer), open, showMoveMarks: false,
       input: (group, run) => group ? renameGroup(group, run) : promptGroupName(run), directory: editDirectory,
-      confirm: (title, label, run) => ask(title, '', label, run, true),
+      confirm: (title, label, run) => ask(title, '', label, run, { danger: true }),
       choose: (request) => chooseOne({ ...request, cancelLabel: t('common.cancel') }),
     });
   }

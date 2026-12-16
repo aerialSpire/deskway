@@ -1,6 +1,7 @@
 // Commands as units, from the marks a shell sends itself (OSC 133: A prompt, B command, C output, D;code end; fish
 // and configured shells do, Deskway never adds them). Each finished command gets a thin bar beside it, green when it
-// succeeded and red when it failed; pressing the bar opens a menu to copy the command or its output, or run it again.
+// succeeded and red when it failed; pressing the bar opens a menu to copy the command or its output, or to put it back
+// at the prompt: the shell shows it as typed, and Enter is the person's (output can mark text that does not show).
 // While its output is read with the prompt scrolled away, that prompt stays pinned at the top; pressing it goes back.
 // Without marks nothing shows. Replay carries the marks, so a reattached terminal has them again.
 //
@@ -47,7 +48,7 @@ export function terminalCommands(term, screen) {
       heading(failed ? t('terminal.command.failed', { code: c.exit ?? '?' }) : t('terminal.command.succeeded'), () => []),
       item(t('terminal.command.copyCommand'), () => copyToClipboard(commandText(c)), { leading: svg(ICONS.terminal), disabled: !commandText(c) }),
       item(t('terminal.command.copyOutput'), () => copyToClipboard(outputText(c)), { leading: svg(ICONS.clipboard), disabled: !outputText(c) }),
-      item(t('terminal.command.runAgain'), () => { term.input(commandText(c) + '\r'); term.focus(); },
+      item(t('terminal.command.toPrompt'), () => { term.input(commandText(c)); term.focus(); },
         { leading: svg(ICONS.refresh), disabled: !atPrompt || !commandText(c) || commandText(c).includes('\n') }),
     ];
   }, { onClose: () => { opened?.bar?.classList.remove('open'); opened = null; } });

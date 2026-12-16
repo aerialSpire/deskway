@@ -38,9 +38,9 @@ type PushSubscription struct {
 	Origin string `json:"origin"`
 }
 
-// Push services the server sends to. A subscription naming anything else is refused, so a page
-// cannot make the server reach an address of its choosing.
-var pushHosts = []string{".googleapis.com", ".push.apple.com", ".push.services.mozilla.com", ".notify.windows.com"}
+// Push services the server sends to: Chrome's, Safari's, Firefox's and Edge's. A subscription naming
+// anything else is refused, so a page cannot make the server reach an address of its choosing.
+var pushHosts = []string{"fcm.googleapis.com", "updates.push.services.mozilla.com", ".push.apple.com", ".notify.windows.com"}
 
 var b64 = base64.RawURLEncoding
 
@@ -50,10 +50,10 @@ func (p PushSubscription) valid() bool {
 	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" || len(p.Endpoint) > 2048 {
 		return false
 	}
-	host := "." + strings.ToLower(u.Hostname())
+	host := strings.ToLower(u.Hostname())
 	known := false
-	for _, suffix := range pushHosts {
-		known = known || strings.HasSuffix(host, suffix)
+	for _, name := range pushHosts {
+		known = known || host == name || strings.HasPrefix(name, ".") && strings.HasSuffix(host, name)
 	}
 	key, err1 := b64.DecodeString(p.P256dh)
 	auth, err2 := b64.DecodeString(p.Auth)
@@ -224,4 +224,49 @@ func sendPush(ctx context.Context, key *ecdsa.PrivateKey, sub PushSubscription, 
 func pushTopic(device string, terminal uint64) string {
 	sum := sha256.Sum256([]byte(device + ":" + strconv.FormatUint(terminal, 10)))
 	return hex.EncodeToString(sum[:16])
+}
+
+// The store's side: one subscription per browser, gone with the browser.
+
+func (s *Store) setPush(user, browser string, sub *PushSubscription) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b := s.Browsers[browser]
+	if b == nil || b.Owner != user {
+		return errors.New("no such browser")
+	}
+	return s.commitLocked(func() { b.Push = sub })
+}
+
+func (s *Store) pushOf(browser string) *PushSubscription {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if b := s.Browsers[browser]; b != nil {
+		return b.Push
+	}
+	return nil
+}
+
+func (s *Store) pushSubscriptions(owner string) map[string]PushSubscription {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[string]PushSubscription{}
+	for id, b := range s.Browsers {
+		if b.Owner == owner && b.Push != nil && b.Role == "" {
+			out[id] = *b.Push
+		}
+	}
+	return out
+}
+
+// dropPush forgets a subscription the push service no longer knows, unless the browser has
+// subscribed again meanwhile.
+func (s *Store) dropPush(browser, endpoint string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b := s.Browsers[browser]
+	if b == nil || b.Push == nil || b.Push.Endpoint != endpoint {
+		return nil
+	}
+	return s.commitLocked(func() { b.Push = nil })
 }
