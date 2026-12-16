@@ -342,7 +342,7 @@
       "fields": {
         "state": { "type": "string", "enum": ["working", "waiting", "done"], "optional": false },
         "plugin": { "type": "string", "optional": false },
-        "reason": { "type": "string", "enum": ["permission", "question", "auth", "error"], "optional": true, "meaning": "Waiting reason, or error for a failed finished turn" },
+        "reason": { "type": "string", "enum": ["permission", "question", "auth", "error"], "optional": true, "meaning": "Waiting reason, question for a pending answer while working, or error for a failed finished turn" },
         "unread": { "type": "boolean", "optional": true, "meaning": "Result not yet acknowledged on the host" }
       }
     },

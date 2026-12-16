@@ -39,7 +39,7 @@ export function terminalFiles({ source, root, layer, center, foreground, go, com
       reopen: () => sync(entry), uploadManager: () => files.manager?.ready ? files.manager : undefined });
     const options = { device: link.device, transfers, connected, hasCap: (cap) => link.channel?.caps?.has(cap),
       showDesktop: () => showDesktop(link.device.id),
-      terminals: { openIn: (path) => terminals.openIn(link.device.id, path) },
+      terminals: { openedOn: terminals.openedOn, openIn: (path) => terminals.openIn(link.device.id, path) },
     };
     files = new FilesView({ ...options, onControls: () => changed(), onPath: () => { if (entry && active === entry) layer.describe(where(entry)); } });
     entry = { link, files, transfers, options };

@@ -349,7 +349,7 @@ export class TerminalInteraction {
     this.openSelection();
   }
 
-  // A tap opens a web link in its usual place; holding it shows the places and Copy.
+  // A long press always shows the menu, even for a local link.
   link(event, link) {
     if (Date.now() < (this.noLinkUntil ?? 0) || this.drag?.active || this.pinch) return;
     event.preventDefault();

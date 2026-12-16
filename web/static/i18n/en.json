@@ -629,6 +629,7 @@
   "terminal.copyOutputLimit": "Copy mode closed because there was too much output.",
   "terminal.openOnComputer": "Open in the browser on {name}",
   "terminal.openHere": "Open on this device",
+  "terminal.openedOn": "Opened on {name}",
   "terminal.openLinkFailed": "Couldn’t open the link on the computer.",
   "terminal.desktop": "Desktop",
   "terminal.switchView": "Switch view",

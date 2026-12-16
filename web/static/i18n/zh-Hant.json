@@ -629,6 +629,7 @@
   "terminal.copyOutputLimit": "輸出過多，已退出複製模式",
   "terminal.openOnComputer": "在 {name} 的瀏覽器中開啟",
   "terminal.openHere": "在這部裝置上開啟",
+  "terminal.openedOn": "已在 {name} 上開啟",
   "terminal.openLinkFailed": "無法在電腦上開啟連結。",
   "terminal.desktop": "桌面",
   "terminal.switchView": "切換檢視",

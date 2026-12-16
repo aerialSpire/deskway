@@ -652,6 +652,45 @@ test('a shown terminal binds while occupied, takes on request, and reattaches wh
 });
 
 
+test('retry after a lost create reply or interrupted replay never creates another shell', async () => {
+  for (const known of [false, true]) {
+    const env = fakeEnvironment();
+    const source = new Computers({ deps: env.deps, observeDevices: (report) => { report([pc('one')]); return () => {}; } });
+    source.start();
+    const connection = source.link('one').connection;
+    const input = await env.open(connection);
+    env.list(input, [row(5)]);
+    const stream = source.open({ computer: 'one', size: () => ({ rows: 24, cols: 80 }) });
+    let choices = 0;
+    stream.on({ choose: () => choices++, output: (_, done) => done() });
+    await settle();
+    const first = connection.pc.channels[CHANNEL.TERMINAL];
+    first.open();
+    await settle();
+    assert.equal(first.sent[0].new, true);
+    env.list(input, [row(5), row(6)], 2);
+    if (known) first.message({ t: 'opened', id: 6, number: 6, replay: 10 });
+    first.close();
+    await settle();
+    assert.equal(stream.failure, 'io');
+    stream.retry();
+    await settle();
+    const next = connection.pc.channels[CHANNEL.TERMINAL];
+    if (known) {
+      assert.equal(choices, 0);
+      next.open();
+      await settle();
+      assert.equal(next.sent[0].id, 6);
+      assert.equal(next.sent[0].new, undefined);
+    } else {
+      assert.equal(choices, 1);
+      assert.equal(next, first);
+    }
+    stream.close();
+    source.stop();
+  }
+});
+
 test('terminal lists publish progress without creating any terminal channel', async () => {
   const env = fakeEnvironment();
   const devices = [pc('one'), pc('two')];

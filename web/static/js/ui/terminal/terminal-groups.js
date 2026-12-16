@@ -26,7 +26,7 @@ export function groupCounts(h, t) {
   const plural = (key, count, values) => t(`${key}.${count === 1 ? 'one' : 'other'}`, { count, ...values });
   return { el, update(rows, alerts) {
     const count = rows.length;
-    const working = rows.filter((row) => row.tone === 'working').length;
+    const working = rows.filter((row) => row.sourceRow?.status?.state === 'working').length;
     setText(countText, t('terminal.groupCount', { count, working }));
     setAttr(countText, 'aria-label', plural('terminal.groupCountLabel', count, { working }));
     setAttr(alertText, 'hidden', alerts ? null : '');
@@ -50,9 +50,14 @@ export const terminalStatuses = new Map([
 
 export function terminalStatus(row) {
   const progress = row?.status;
+  if (progress?.state === 'working' && progress.reason === 'question') return 'waiting';
   if (progress?.state === 'done' && progress.reason === 'error') return 'error';
   if (terminalStatuses.has(progress?.state)) return progress.state;
   return terminalAlert(row) ? 'notice' : 'idle';
+}
+
+export function needsAttention(row) {
+  return !row.away && (terminalStatus(row) === 'waiting' || (row.status?.state === 'done' && !!row.status.unread));
 }
 
 export function terminalStatusSections(rows, source = (row) => row) {
@@ -70,6 +75,7 @@ export function terminalStatusLabel(row, t) {
   const state = terminalStatus(row);
   const reason = state === 'waiting' && row.status.reason;
   const label = t(reason ? 'terminal.groupStatus.' + reason : terminalStatuses.get(state));
+  if (state === 'waiting' && row.status.state === 'working') return t(terminalStatuses.get('working')) + ' · ' + label;
   return row.status?.unread ? label + ' · ' + t('terminal.groupStatus.unread') : label;
 }
 
@@ -79,7 +85,7 @@ export function terminalTone(state) {
 
 export function terminalProgress(row, t, lastShown = 0) {
   const progress = row.status;
-  const alert = terminalAlert(row);
+  const alert = needsAttention(row) || terminalAlert(row);
   const tone = terminalTone(terminalStatus(row));
   return {
     tone: tone ?? (row.last_output > lastShown ? 'accent' : ''),
@@ -116,7 +122,7 @@ export function groupSections(groups, rows) {
   for (const row of rows) byId.get(row.group)?.push(row);
   return groups.map((group) => {
     const rows = byId.get(group.id);
-    return { group, rows, alerts: rows.filter((row) => row.alert).length };
+    return { group, rows, alerts: rows.filter((row) => needsAttention(row.sourceRow ?? row)).length };
   });
 }
 

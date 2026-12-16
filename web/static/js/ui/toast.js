@@ -33,20 +33,23 @@ function place() {
   region.style.bottom = Math.max(0, innerHeight - edge) + 'px';
 }
 
-export function toast(text, ms = ERROR_MS) {
-  if (current && (current.text === text || (current.ms >= ERROR_MS && ms < ERROR_MS))) return;
+export function toast(text, ms = ERROR_MS, action) {
+  if (current && ((!action && current.text === text) || (current.ms >= ERROR_MS && ms < ERROR_MS))) return;
   if (!region) {
     region = h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' });
     document.addEventListener('fullscreenchange', () => { if (current) place(); });
   }
   current = { text, ms };
-  region.replaceChildren(h('div', { class: 'toast' }, text));
+  region.replaceChildren(h('div', { class: 'toast' }, text, action &&
+    h('button', { type: 'button', class: 'btn text compact', onclick: () => { dismiss(); action.run(); } }, action.label)));
   place();
   tracking ??= setInterval(place, 100);
   clearTimeout(expiry);
-  expiry = setTimeout(() => {
+  expiry = setTimeout(dismiss, ms);
+  function dismiss() {
+    clearTimeout(expiry);
     clearInterval(tracking);
     tracking = current = undefined;
     region.replaceChildren();
-  }, ms);
+  }
 }

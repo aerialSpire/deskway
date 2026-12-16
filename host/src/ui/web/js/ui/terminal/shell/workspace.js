@@ -22,7 +22,7 @@ import { searchLabels, terminalPanes } from './pane.js';
 import { defaults, preferences, savedPreferences, shortcutFor } from './settings.js';
 import { actionName, shellSettings, shortcutLabels } from './settings-view.js';
 import { terminalSidebar } from './sidebar.js';
-import { terminalTabs } from './tabs.js';
+import { playOnce, terminalTabs } from './tabs.js';
 import { paneTitle } from './title.js';
 import { paneZoom } from './zoom.js';
 
@@ -280,6 +280,11 @@ export function shellWorkspace({ source, env }) {
       layout = reduceLayout(layout, { type: 'select', id: tab.id });
       change({ type: 'focus', id: row.id });
     } else change({ type: 'open', id: row.id });
+    const target = $('group-sidebar-list').querySelector(':is(.group-sidebar-header, [data-group-terminal])[aria-current="true"]');
+    target?.scrollIntoView({ block: 'nearest' });
+    for (const el of [target?.closest('.group-sidebar-row'), focused()?.el]) {
+      if (el?.getClientRects().length) playOnce(el, 'locating', 'terminal-locate');
+    }
     const pane = panes.get(row.id);
     if (busy(row) && takeIfHeld) take(pane);
     else pane?.term?.focus();

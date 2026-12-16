@@ -36,7 +36,7 @@ export const terminalNumber = (row) => row?.number == null ? t('terminal.window_
   : t('terminal.numbered', { id: row.number });
 
 export function iconOf(row, lastShown) {
-  return { program: row?.program, tone: row && terminalProgress(row, t, lastShown).tone };
+  return { program: row?.program, unread: row?.status?.unread, tone: row && terminalProgress(row, t, lastShown).tone };
 }
 
 function elapsedOutput(unix, now) {
@@ -51,7 +51,8 @@ export function terminalAppIcon() {
   const mark = h('span', { class: 'sidebar-badge' });
   let image = terminalIcon;
   const el = h('span', { class: 'sidebar-app-icon', 'aria-hidden': 'true' }, programArt(image), mark);
-  return { el, update(program, tone) {
+  return { el, update({ program, tone, unread }) {
+    mark.toggleAttribute('data-read', (tone === 'ok' || tone === 'danger') && !unread);
     const source = programIcons.get(program) ?? terminalIcon;
     if (image !== source) {
       image = source;
@@ -75,7 +76,7 @@ export function terminalIconStack({ max = 3 } = {}) {
       icon.el.classList.add('tab-icon-tile');
       icons.push(icon);
     }
-    shown.forEach(({ program, tone }, i) => icons[i].update(program, tone));
+    shown.forEach((entry, i) => icons[i].update(entry));
     syncChildren(el, icons.slice(0, shown.length).map((icon) => icon.el));
   } };
 }
@@ -167,7 +168,7 @@ export function terminalCards({ groups, lastShown, describeTitle, statusView }) 
 
   function show(icon, lines, row, options) {
     const presented = summary(row);
-    icon.update(row.sourceRow.program, row.tone);
+    icon.update({ program: row.sourceRow.program, tone: row.tone, unread: row.sourceRow.status?.unread });
     lines.update(presented.row, { ...presented.options, ...options });
   }
 
@@ -204,7 +205,7 @@ export function terminalCards({ groups, lastShown, describeTitle, statusView }) 
         show(icon, lines, row, { singleLine, titleTarget: preview || singleLine ? null : button });
         syncChildren(button, [icon.el, lines.el]);
       } else {
-        icon.update(row.sourceRow.program, row.tone);
+        icon.update({ program: row.sourceRow.program, tone: row.tone, unread: row.sourceRow.status?.unread });
         syncChildren(button, [icon.el]);
       }
     } };

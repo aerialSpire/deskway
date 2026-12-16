@@ -145,8 +145,17 @@ impl Rule {
 }
 
 impl Rules {
-    fn display_name(&self, mut progress: TerminalProgress) -> TerminalProgress {
+    fn display_report(&self, mut progress: TerminalProgress, title: Option<&str>) -> TerminalProgress {
         if let Some(rule) = self.0.iter().find(|rule| rule.id == progress.plugin) {
+            // Codex reports blocking prompts explicitly. Async questions keep the task
+            // working and animate the action title until the last answer is submitted.
+            if rule.id == "codex" && progress.state == ProgressState::Working {
+                let signals = Signals { title, notice: None, bell: false };
+                if rule.states.iter().any(|s| s.state == RuleState::Waiting && s.after.is_none() &&
+                    s.when.title.is_some() && s.when.bell.is_none() && s.when.matches(signals)) {
+                    progress.reason = Some(ProgressReason::Question);
+                }
+            }
             progress.plugin.clone_from(&rule.name);
         }
         progress
@@ -181,8 +190,12 @@ impl StatusTracker {
     pub fn new(rules: Arc<Rules>) -> Self { Self { rules, ..Self::default() } }
 
     pub fn progress(&self) -> Option<TerminalProgress> {
+        self.progress_with_title(None)
+    }
+
+    pub fn progress_with_title(&self, title: Option<&str>) -> Option<TerminalProgress> {
         if self.reports.active() {
-            return self.reports.progress(self.program()).map(|p| self.rules.display_name(p));
+            return self.reports.progress(self.program()).map(|p| self.rules.display_report(p, title));
         }
         self.tracker.progress(&self.rules).or_else(|| self.retained.clone())
     }
@@ -207,7 +220,7 @@ impl StatusTracker {
     }
 
     pub fn end_program(&mut self) {
-        let result = self.reports.unread_root(self.program()).map(|p| self.rules.display_name(p))
+        let result = self.reports.unread_root(self.program()).map(|p| self.rules.display_report(p, None))
             .or_else(|| self.progress().filter(|p| p.unread));
         self.reset();
         self.retained = result;
@@ -520,6 +533,24 @@ mod tests {
         status.end_program();
         status.update_programs(&["codex".into()], &Presentation { title: Some("\u{280b} task".into()), ..view });
         assert_eq!(status.progress().unwrap().state, ProgressState::Working);
+    }
+
+    #[test]
+    fn async_question_uses_the_live_title_without_overriding_reports() {
+        let mut status = StatusTracker::new(super::super::status_loader::load(None).into());
+        let title = "[ ! ] Action Required | repo";
+        status.report("state=working:app=codex");
+        for frame in [title, "[ . ] Action Required | repo"] {
+            let progress = status.progress_with_title(Some(frame)).unwrap();
+            assert_eq!((progress.state, progress.reason), (ProgressState::Working, Some(ProgressReason::Question)));
+            status.acknowledge();
+        }
+        status.report("state=blocked:kind=permission:app=codex");
+        assert_eq!(status.progress_with_title(Some(title)).unwrap().reason, Some(ProgressReason::Permission));
+        status.report("state=working:app=other");
+        assert_eq!(status.progress_with_title(Some(title)).unwrap().reason, None);
+        status.report("state=working:app=codex");
+        assert_eq!(status.progress_with_title(Some("repo")).unwrap().reason, None);
     }
 
     #[test]
