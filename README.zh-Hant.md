@@ -14,7 +14,7 @@
 
 Deskway 是開源、可自行架設的遠端控制工具，內建 MCP。支援的瀏覽器可開啟 Windows 與 macOS 桌面，也可存取 Windows、macOS 與 Linux 的終端機及檔案。Claude Code、Codex 和 ChatGPT 等 AI 用戶端透過 MCP 連線。
 
-<p align="center"><img src="docs/images/workspace-zh-hant.png" width="860" alt="左側是遠端桌面，右上方是終端機，右下方是專案檔案"></p>
+<p align="center"><img src="docs/images/workspace-zh-hant.png" width="860" alt="左側是遠端桌面，右側上方是終端機，下方是專案檔案"></p>
 
 ## 使用情境
 
@@ -26,11 +26,11 @@ Deskway 是開源、可自行架設的遠端控制工具，內建 MCP。支援�
 
 開發機提交並打包，Windows 與 Mac 完成測試並截圖，Linux 測試伺服器完成發布。
 
-**跨裝置搬檔案**
+**跨電腦搬檔案**
 
-> 把我這個月的調研檔案從所有裝置桌面收集到本機。
+> 把我這個月的調研檔案從所有電腦桌面收集到本機。
 
-<p align="center"><img src="docs/images/use-case-files-zh-hant.png" width="760" alt="跨裝置搬檔案"></p>
+<p align="center"><img src="docs/images/use-case-files-zh-hant.png" width="760" alt="跨電腦搬檔案"></p>
 
 逐台篩選桌面上的本月檔案，彙整到本機並驗證完整性。
 
@@ -54,10 +54,10 @@ AI 完成安裝後回傳截圖，隨後可在手機上開啟遠端桌面接手�
 
 ## 功能特色
 
-- **AI 遠端操作**　透過 MCP 連接 AI 用戶端，一台裝置最多可同時供八個 AI 裝置和你使用。
-- **遠端辦公**　用手機、平板或桌面裝置的瀏覽器開啟遠端桌面、終端機或檔案。
-- **跨平台遠端控制**　Windows 和 macOS 支援完整的遠端桌面。Linux 支援終端機、檔案和 AI 操作。裝置在線上時，已登入的瀏覽器可在無人值守時連線。
-- **自行架設與權限控管**　帳號、網頁版與中繼在自行架設的伺服器上執行。裝置和瀏覽器使用帳號密碼登入，AI 按裝置逐台授權，AI 操作留有紀錄。
+- **AI 遠端操作**　透過 MCP 連接 AI 用戶端，一台電腦最多可同時供八個 AI 裝置和你使用。
+- **遠端辦公**　用手機、平板或電腦的瀏覽器開啟遠端桌面、終端機或檔案。
+- **跨平台遠端控制**　Windows 和 macOS 支援完整的遠端桌面。Linux 支援終端機、檔案和 AI 操作。電腦在線上時，已登入的瀏覽器可在無人值守時連線。
+- **自行架設與權限控管**　帳號、網頁版與中繼在自行架設的伺服器上執行。電腦和瀏覽器使用帳號密碼登入，AI 按電腦逐台授權，AI 操作留有紀錄。
 
 ## 快速開始
 
@@ -67,11 +67,11 @@ AI 完成安裝後回傳截圖，隨後可在手機上開啟遠端桌面接手�
    installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) && printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
    ```
 
-   若只在區域網路內使用，可在 Windows 或 macOS 的 Deskway Host 選擇在此裝置上執行本機服務。[本機模式](docs/zh-Hant/self-hosting.md#local-mode)
+   若只在區域網路內使用，可在 Windows 或 macOS 的 Deskway Host 選擇「在這台電腦上執行本機服務」。[本機模式](docs/zh-Hant/self-hosting.md#local-mode)
 
-   異地裝置已加入同一個虛擬區域網路時，可由受控裝置執行本機服務。[跨網連線](docs/zh-Hant/self-hosting.md#virtual-lan)
+   裝置已加入同一個虛擬區域網路時，由受控電腦執行本機服務即可。[虛擬區域網路](docs/zh-Hant/self-hosting.md#virtual-lan)
 
-2. **安裝 Deskway Host。** 從 [Releases](https://github.com/aerialSpire/deskway/releases) 下載，安裝到每台要使用的裝置。在裝置上輸入帳號密碼登入。[Windows](docs/zh-Hant/install-host-windows.md) · [macOS](docs/zh-Hant/install-host-macos.md) · [Linux](docs/zh-Hant/install-host-linux.md)
+2. **安裝 Deskway Host。** 從 [Releases](https://github.com/aerialSpire/deskway/releases) 下載，安裝到每台要使用的電腦。在電腦上輸入帳號密碼登入。[Windows](docs/zh-Hant/install-host-windows.md) · [macOS](docs/zh-Hant/install-host-macos.md) · [Linux](docs/zh-Hant/install-host-linux.md)
 
    如有他人提供帳號並要求安裝 Deskway，尤其以退款、解凍帳戶等為由，請勿安裝，謹防詐騙。[如何檢舉](SECURITY.md#reporting-abuse)
 3. **連線。** 用瀏覽器開啟伺服器位址並登入，或透過 MCP 連接 AI 用戶端。[瀏覽器存取](docs/zh-Hant/overview.md#remote-control) · [本機安裝 AI 用戶端](docs/zh-Hant/ai-clients.md#connect-an-ai-client-with-a-local-install) · [連接遠端 AI 應用程式](docs/zh-Hant/ai-clients.md#connect-a-remote-application)
@@ -81,12 +81,12 @@ AI 完成安裝後回傳截圖，隨後可在手機上開啟遠端桌面接手�
 | 指南 | 內容 |
 |---|---|
 | [概覽](docs/zh-Hant/overview.md) | 系統組成、功能與支援的平台。 |
-| [終端機狀態規則](docs/zh-Hant/terminal-status-rules.md) | 識別執行中的工作、等待輸入的程式和已完成的工作。 |
 | [自行架設](docs/zh-Hant/self-hosting.md) | 公開網路與區域網路架設、Docker、中繼節點及升級。 |
-| [Windows 主機端](docs/zh-Hant/install-host-windows.md) | 安裝系統服務並在裝置上登入。 |
+| [Windows 主機端](docs/zh-Hant/install-host-windows.md) | 安裝系統服務並在電腦上登入。 |
 | [macOS 主機端](docs/zh-Hant/install-host-macos.md) | 安裝應用程式並授予 macOS 權限。 |
 | [Linux 主機端](docs/zh-Hant/install-host-linux.md) | 註冊無桌面的主機，並以 systemd 啟動。 |
 | [AI 用戶端](docs/zh-Hant/ai-clients.md) | 連接本機 MCP 用戶端或遠端應用程式。 |
+| [終端機狀態規則](docs/zh-Hant/terminal-status-rules.md) | 辨識終端機的執行中、等待輸入和已完成狀態。 |
 | [帳號](docs/zh-Hant/accounts.md) | 邀請成員、管理登入及復原帳號。 |
 | [主機資源用量](docs/zh-Hant/host-resources.md) | Windows、macOS 和 Linux 的實測記憶體與 CPU 用量。 |
 | [常見問題](docs/zh-Hant/faq.md) | 費用、AI 用戶端、權限機制與資料流向。 |

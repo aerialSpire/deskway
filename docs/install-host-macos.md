@@ -89,8 +89,9 @@ Finishing setup turns on **Open at login** and **Keep this computer awake**.
 - **Open at login** opens Deskway Host after you sign in to macOS. If the panel shows
   **Login item awaiting approval**, click **Approve the login item in System Settings** and allow
   Deskway under **General → Login Items & Extensions**.
-- **Keep this computer awake** prevents idle system sleep while Deskway Host runs. When the battery runs low,
-  Deskway pauses this request until you plug in the device or the battery recovers. Active sessions keep their own requests. The display may still turn off between
+- **Keep this computer awake** prevents idle system sleep while Deskway Host runs. On battery
+  below 15%, Deskway releases the setting's request and reapplies it on external power or at 15%
+  or higher. Active sessions keep their own requests. The display may still turn off between
   sessions. A desk session wakes the display.
 
 You can turn each setting on or off separately when the local service is stopped. Signing out in the panel also removes the login item and stops keeping
@@ -147,16 +148,14 @@ The host panel has an optional **Open Full Disk Access settings** button. The sh
 Deskway Host’s privacy permissions, which can differ from the Terminal app’s permissions.
 
 Open **Terminal** on the computer’s page to choose a running shell or start one.
-The [sidebar](overview.md#the-workspace) lists the device’s terminals. Use the toolbar to switch
-to Desktop or Files. See [Terminal](overview.md#terminal) for shell selection and the starting folder.
-By default, when the screen is locked, enter the signed-in local macOS account’s password in Terminal
+The [sidebar](overview.md#the-workspace) lists the computer's terminals; the tool icons at the top
+switch to Desktop and Files. See [Terminal](overview.md#terminal) for shell selection and the starting folder.
+While the screen is locked, enter the signed-in local macOS account’s password in Terminal
 or Files. The screen stays locked. This device can reconnect with the same Deskway login
-without entering the password again until the Mac is unlocked. Kept terminals
+without entering the password again until the Mac is unlocked. **Access while locked**, off by default, skips the password for admitted browsers of the signed-in user; the desktop stays locked and AI access is unchanged. Kept terminals
 continue to run, and interrupted transfers can resume on the same page. Switching users
 ends workspace access. Logging out ends the host and its terminals.
 A computer set to view only offers desktop viewing.
-
-**Access while locked** is off by default on Windows and macOS. Turn it on in Deskway Host to let connected browsers use Terminal and Files for the signed-in user without entering the system password again. The desktop stays locked. This setting does not grant AI access.
 
 ### Deskway Shell
 
@@ -190,7 +189,8 @@ is attempted across tabs.
 
 Opening or closing errors appear in the affected pane, with **Retry** and **Close this pane**.
 A pane in use on another device offers **Take over**. When the other device releases the shell,
-the pane reattaches with recent output. If the connection drops, the other device has a short time to reconnect. Closing the window or turning remote access off leaves the shells running.
+the pane reattaches with recent output. If the connection drops, the other device has up to
+60 seconds to return. Closing the window or turning remote access off leaves the shells running.
 A tab's close confirmation identifies any busy shells that will stay open. They reappear as new
 tabs when released.
 

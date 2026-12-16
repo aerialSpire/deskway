@@ -94,8 +94,8 @@ the terminal changes folders. A terminal that changes groups joins after existin
 registry publishes the change through the same terminal presentation as a group edit and saves
 only changes to saved positions. The stream requests 80 KiB of history, requests the retained history
 when asked, and reopens the same shell after readmission. A shown landscape pane keeps its
-attachment until closed. Returning to the portrait list keeps recent terminals attached. At capacity, opening another
-terminal detaches the least recently used one.
+attachment until closed. Portrait keeps its four most recent terminals attached when returning to
+the list and releases the least recently used attachment on the fifth choice.
 Workspace control requests time out after 30 seconds. Shell settings show a failure when a
 read or change is unanswered.
 
@@ -352,7 +352,7 @@ the entire input.
 
 The host's terminal registry owns each PTY and its replay by terminal ID. A browser session
 can open up to 32 terminal channels. Each PTY has one attachment at a time. A person can choose a
-held terminal, and recent input requires confirmation. The registry
+held terminal, and input within ten seconds of the choice requires confirmation. The registry
 records input with the attachment. Taking a terminal revokes its attachment ID and wakes the
 displaced driver. Each attachment uses
 a fresh stream with its own input queue and credit. The process that owns a PTY uses a
@@ -570,8 +570,8 @@ user can read). Both transports number their proxy requests on a persistent conn
 The proxy adds an opaque caller ID to every forwarded call and tells the host when a caller
 leaves. Each stdio connection has its own identity. The gateway uses stateless HTTP, so
 requests through the same profile share one HTTP caller. Calls can overlap on either transport. When the last proxy client
-disconnects, the proxy releases every computer at once, and exits after an idle period with no clients
-or pending calls. A newly started MCP process replaces a proxy that speaks a different
+disconnects, the proxy releases every computer at once, and after 10 minutes with no client
+and no call it exits. A newly started MCP process replaces a proxy that speaks a different
 protocol version.
 
 `deskway gateway --own-proxy` runs the same proxy loop in the gateway process and submits calls
@@ -593,15 +593,15 @@ carries MCP JSON-RPC messages of at most 1 MiB each, sent in 64 KB fragments (`w
 by `peer::outbox`). A `tunnel:<port>` channel carries one TCP connection to a loopback port of
 the computer that this session's `tunnel` call allowed (`peer::pipe`, `tools/tunnel.rs`).
 `session/ai.rs` keeps the session open while any tool call is awaiting its reply. It ends the session
-with `idle` if no tool call, reply or tunnel traffic arrives before the idle timeout. The proxy
+with `idle` after 10 minutes without a tool call, tool reply or tunnel traffic. The proxy
 reconnects on the next call. If a link ends before a sent call is answered, its error says the
 call may have taken effect.
 
 ### The desk seat and AI sessions
 
-A host can admit multiple AI clients alongside its desktop and workspace sessions.
+A computer admits up to eight AI devices alongside its desk seat and workspace sessions.
 Connecting sessions count toward the limit. A device can replace its own session at capacity.
-Once all AI slots are in use, a new client receives `full`. Offers with media are refused.
+A ninth device receives `full`. Offers with media are refused.
 
 The status reports `holder`, `ai_sessions` and `workspaces`. The device list shows AI session
 names and start times in `ai.sessions` alongside the desk `controller`. The panel can disconnect
@@ -921,7 +921,7 @@ The source of truth is the viewer's constraints.
   | `localguide.go` | standalone HTTP certificate guide and trust downloads |
   | `mdns.go`, `mdns_socket_*.go` | LAN discovery records, shared multicast sockets, query responses and shutdown goodbye |
   | `browsers.go` | login labels, AI registration, and account display |
-  | `aiclients.go` | AI clients' sign-in without the password and the temporary window for new sign-ins |
+  | `aiclients.go` | AI clients' sign-in without the password and the 10-minute window in which an account accepts new ones |
   | `clientprograms.go` | AI client program lookup, cache and HTTP responses |
   | `mcp.go`, `mcp_start_linux.go`, `mcp_start_other.go` | opt-in MCP routes, public origin, Linux client preflight and profile lifecycle |
   | `mcp_authorization.go`, `mcp_clients.go` | OAuth request validation, registration, metadata fetching and browser approval |
@@ -953,7 +953,7 @@ The source of truth is the viewer's constraints.
   the web client's root. The Linux CLI owns its profile under `mcp` beside the state file.
   The store stages the browser’s authenticated AI approval and computer grants in memory.
   The first successful code exchange commits the approval, device credentials and grants together.
-  Abandoned requests and unused codes expire automatically. Startup
+  Abandoned requests expire after ten minutes and unused codes expire after two. Startup
   removes orphan profile directories and retires grants whose directories are gone.
 - The Linux supervisor starts a gateway on demand for each grant. A gateway owns its proxy
   and listens on a private Unix socket. Its idle limit is five minutes. The pool holds up to

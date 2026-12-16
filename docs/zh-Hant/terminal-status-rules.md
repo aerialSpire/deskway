@@ -2,23 +2,23 @@
 
 [English](../terminal-status-rules.md) · [简体中文](../zh-Hans/terminal-status-rules.md) · 繁體中文
 
-Deskway 根據程式報告、視窗標題和通知判斷終端機是否需要你處理。在「需關注」中，等待輸入的終端機排在最前，其次是未讀的失敗和完成結果。點選數字可檢視所有裝置，側欄和直向版面篩選只顯示所選裝置。
+Deskway 會追蹤每個 Shell 的最近輸出、終端機響鈴和通知，支援 OSC 9 文字通知和 OSC 777 `notify;title;body`。控制端連線到終端機或本機終端機窗格取得焦點時，響鈴和通知會清除。
 
-響鈴、OSC 9 和 OSC 777 通知會提醒你檢視終端機。篩選等候中的終端機或使用快速鍵跳轉時，只會列入需要輸入的終端機。Codex 提問後可能仍在執行。問題尚未回答時，該終端機也會列在「需關注」中。遠端連線到終端機或在本機聚焦窗格時，提醒會清除。檢視結果不會替你回答問題或核准要求。
+響鈴和通知只是提醒。「等候處理」篩選和跳到下一個等候終端機的快速鍵只包含需要輸入的終端機。Codex 提問後可能仍在執行，問題回答前該終端機也會列在「需關注」中。檢視終端機會把提醒和未讀結果標為已讀，但不會回答問題或核准要求。「需關注」依序列出正在等候的終端機、未讀的失敗和未讀的完成。點選數字可檢視所有電腦的清單，側邊欄和直向篩選依同樣規則只顯示所選電腦。
 
 ## 程式報告
 
 主機會回應 [OSC 7501](https://www.superlogical.com/rex/docs/build/program-status) 查詢，直接從 PTY 輸出讀取應用程式名稱、狀態和受阻原因，無須比對處理程序。報告中的訊息和標題不會對外顯示，應用程式名稱不會改變按鍵處理方式。
 
-- 若同時收到受阻和執行中的狀態，會優先顯示受阻狀態。子工作結束時，上層工作仍可繼續執行。
-- 最上層工作的狀態回報（包括閒置狀態）在清除前優先於標題規則。Codex 執行期間，Deskway 仍會依據標題辨識待回答的問題。指定 ID 清除時，會一併移除該節點及其子節點。重設終端機會清除所有記錄。
+- 若同時收到受阻和執行中的狀態，會優先顯示受阻狀態。子工作結束不代表上層工作已完成。
+- 最上層工作的狀態回報（包括閒置狀態）在清除前決定工作狀態。Codex 執行期間，Deskway 仍會依據標題辨識待回答的問題。指定 ID 清除時，會一併移除該節點及其子節點。重設終端機會清除所有記錄。
 - Done 表示本輪結束，Error 表示失敗。新的 Shell 提示字元（OSC 133 A）或最後一個符合規則的處理程序結束時，會清除執行狀態。未讀結果會保留到檢視或被新結果替換，閒置狀態不會清除最上層工作尚未讀取的結果。
 
 Claude Code 2.1.295 及之後的版本需要收到查詢的回應。部分終端機複用器或 Windows ConPTY 版本可能會使程式收不到回應。
 
 ## 後備規則
 
-程式沒有報告狀態時，可用 JSON 規則識別標題、響鈴或通知。規則不能執行命令。瀏覽器和 Deskway Shell 中的標記見[終端機分組](overview.md#terminal-groups)。
+程式沒有回報狀態時，可用 JSON 規則依標題、響鈴或通知判斷 `working`、`waiting` 或 `done`。規則檔只包含 JSON，不能執行指令。瀏覽器中的終端機和 Deskway Shell 會據此顯示執行圓環、完成標記或提醒標記，群組和終端機列上的標記請見[終端機群組](overview.md#terminal-groups)。
 
 ## 規則檔案
 
@@ -31,10 +31,12 @@ Claude Code 2.1.295 及之後的版本需要收到查詢的回應。部分終端
 | macOS | `~/Library/Application Support/Deskway/status-rules` |
 | Linux | `$XDG_STATE_HOME/deskway/status-rules` 或 `~/.local/state/deskway/status-rules` |
 
-如果設定了 `DESKWAY_HOME`，請使用 `$DESKWAY_HOME/status-rules`。建置時會嵌入 `host/status-rules/` 下的 JSON 檔案。使用者檔案依檔名順序載入，相同 `id` 會覆蓋內建規則。主機會略過無效的檔案，並將錯誤寫入記錄檔。
+如果設定了 `DESKWAY_HOME`，請使用 `$DESKWAY_HOME/status-rules`。建置時會嵌入 `host/status-rules/` 下的所有 JSON 檔案，新增內建規則只需在該目錄加入一個 JSON 檔案。使用者檔案依檔名順序載入，相同 `id` 會覆蓋內建規則。主機會略過無效的檔案，並在啟動時寫入記錄檔。
+
+內建的 `claude-code` 和 `codex` 規則可以用本機驗證過的規則覆蓋。Deskway 讀取的是這些 CLI 本身發出的訊號：
 
 - `claude-code` 可辨識標題中的旋轉符號、工作結束後的閒置標題，以及要求授權或輸入的通知。將 `preferredNotifChannel` 設為 `iterm2` 可開啟 OSC 9 通知。
-- `codex` 可辨識執行中的標記、工作結束後的 `Agent turn complete` 通知、兩種 `Action Required` 標題，以及核准要求和提問通知。執行中的標記消失時，工作不會自動標為已完成。可在 Codex 中開啟 `tui.notifications`。
+- `codex` 可辨識執行中的標記、工作結束後的 `Agent turn complete` 通知、兩種 `Action Required` 標題，以及核准要求和提問通知。執行中的標記停止只會清除執行中狀態，不代表已完成。可在 Codex 中開啟 `tui.notifications`。
 
 能否收到通知取決於程式和終端機焦點。
 

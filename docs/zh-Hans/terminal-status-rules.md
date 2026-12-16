@@ -2,23 +2,23 @@
 
 [English](../terminal-status-rules.md) · 简体中文 · [繁體中文](../zh-Hant/terminal-status-rules.md)
 
-Deskway 根据程序报告、窗口标题和通知判断终端是否需要你处理。在「需关注」中，等待输入的终端排在最前，其次是未读的失败和完成结果。点击数字可查看所有设备，侧栏和竖屏筛选只显示所选设备。
+Deskway 跟踪每个 Shell 的最近输出、终端响铃和通知，支持 OSC 9 文本通知和 OSC 777 `notify;title;body`。控制端连接到终端或本机终端窗格获得焦点时，响铃和通知会清除。
 
-响铃、OSC 9 和 OSC 777 通知会提醒你查看终端。只有需要输入的终端才会出现在等待列表中，使用快捷键也只会跳转到这些终端。Codex 提问后可能仍在运行。问题尚未回答时，该终端也会列在「需关注」中。远程连接到终端或在本机聚焦窗格时，提醒会清除。查看结果不会替你回答问题或批准请求。
+响铃和通知只是提醒。「待处理」筛选和跳到下一个等待终端的快捷键只包含需要输入的终端。Codex 提问后可能仍在运行，问题回答前该终端也会列在「需关注」中。查看终端会把提醒和未读结果标为已读，但不会回答问题或批准请求。「需关注」依次列出正在等待的终端、未读的失败和未读的完成。点击数字可查看所有电脑的列表，侧栏和竖屏筛选按同样规则只显示所选电脑。
 
 ## 程序报告
 
 主机响应 [OSC 7501](https://www.superlogical.com/rex/docs/build/program-status) 查询，直接从 PTY 输出读取应用名称、状态和阻塞原因，无需匹配进程。报告中的消息和标题不会对外显示，应用名称不会改变按键处理方式。
 
 - 任务同时报告阻塞和运行状态时，优先显示阻塞状态。子任务结束不代表父任务已完成。
-- 根任务的状态报告（包括空闲状态）在清除前优先于标题规则。Codex 任务运行时，Deskway 仍会根据标题识别待回答的问题。按 ID 清除会移除该节点及其子节点。重置终端会清空所有记录。
+- 根任务的状态报告（包括空闲状态）在清除前决定任务状态。Codex 任务运行时，Deskway 仍会根据标题识别待回答的问题。按 ID 清除会移除该节点及其子节点。重置终端会清空所有记录。
 - Done 表示本轮结束，Error 表示失败。新的 Shell 提示符（OSC 133 A）或最后一个匹配进程退出时，会清除运行状态。未读结果会保留到查看或被新结果替换，空闲报告不会清除未读的根任务结果。
 
 Claude Code 2.1.295 及之后的版本需要收到查询响应。部分终端复用器或 Windows ConPTY 版本可能会阻止响应到达程序。
 
 ## 后备规则
 
-程序没有报告状态时，可用 JSON 规则识别标题、响铃或通知。规则不能执行命令。浏览器和 Deskway Shell 中的标记见[终端分组](overview.md#terminal-groups)。
+程序没有报告状态时，可用 JSON 规则根据标题、响铃或通知判断 `working`、`waiting` 或 `done`。规则文件只包含 JSON，不能执行命令。浏览器中的终端和 Deskway Shell 据此显示运行圆环、完成标记或提醒标记，分组和终端行上的标记见[终端分组](overview.md#terminal-groups)。
 
 ## 规则文件
 
@@ -31,7 +31,9 @@ Claude Code 2.1.295 及之后的版本需要收到查询响应。部分终端复
 | macOS | `~/Library/Application Support/Deskway/status-rules` |
 | Linux | `$XDG_STATE_HOME/deskway/status-rules` 或 `~/.local/state/deskway/status-rules` |
 
-如果设置了 `DESKWAY_HOME`，请使用 `$DESKWAY_HOME/status-rules`。构建时会嵌入 `host/status-rules/` 下的 JSON 文件。用户文件按文件名顺序加载，相同 `id` 会覆盖内置规则。无效文件会跳过并记入日志。
+如果设置了 `DESKWAY_HOME`，请使用 `$DESKWAY_HOME/status-rules`。构建时会嵌入 `host/status-rules/` 下的所有 JSON 文件，新增内置规则只需在该目录中添加一个 JSON 文件。用户文件按文件名顺序加载，相同 `id` 会覆盖内置规则。无效文件会跳过，并在启动时记入日志。
+
+内置的 `claude-code` 和 `codex` 规则可以用本地验证过的规则覆盖。Deskway 读取的是这些 CLI 自身发出的信号：
 
 - `claude-code` 识别旋转标题、工作后恢复的空闲标题及明确的权限或输入通知。将 `preferredNotifChannel` 设为 `iterm2` 可开启 OSC 9 通知。
 - `codex` 识别运行指示、工作后的 Agent turn complete 通知、两种 Action Required 标题以及批准和提问通知。运行指示停止只会清除运行标记。可在 Codex 中开启 `tui.notifications`。

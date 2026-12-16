@@ -4,13 +4,11 @@ English · [简体中文](zh-Hans/security.md) · [繁體中文](zh-Hant/securit
 
 ## Accounts and computer keys
 
-An account password grants access to that account. Sign in on the computer to enroll it and in a browser to control it. Choose a password with letters and digits that meets the length requirement shown on the page. Each account has a fixed random salt. The client normalizes the password to NFC, encodes it as UTF-8, and derives keys using 600,000 PBKDF2-HMAC-SHA256 iterations and separate HKDF labels. Sign-in sends the proof for the authenticated origin. A hub's HTTPS loopback endpoint uses the `.local` name fixed by that hub's TLS certificate authority. The Host verifies a hub's root fingerprint and TLS connection before sending the proof. The server stores its SHA-256 verifier.
+An account password grants access to that account. Sign in on the computer to enroll it and in a browser to control it. Choose a password of at least eight characters with letters and digits. Each account has a fixed random salt. The client normalizes the password to NFC, encodes it as UTF-8, and derives keys using 600,000 PBKDF2-HMAC-SHA256 iterations and separate HKDF labels. Sign-in sends the proof for the authenticated origin. A hub's HTTPS loopback endpoint uses the `.local` name fixed by that hub's TLS certificate authority. The Host verifies a hub's root fingerprint and TLS connection before sending the proof. The server stores its SHA-256 verifier.
 
 Each computer stores its own key, derived from the account's host root and the account and computer IDs. It also stores its enrollment token and the key used to identify itself to MCP clients. A browser keeps the account's host and AI roots as non-extractable keys tied to its login and password epoch. A page that has loaded those keys can end that login using its own revocation handle, including when it detects that site storage was cleared.
 
 ## Session admission
-
-**Access while locked** is off by default on Windows and macOS. Turn it on in Deskway Host to let connected browsers use Terminal and Files for the signed-in user without entering the system password again. The desktop stays locked. This setting does not grant AI access.
 
 The computer checks its local remote-access switch and enrollment status first. The browser's
 `offer-v4` MAC covers the account, computer, password epoch, login, session, single-use host
@@ -34,7 +32,10 @@ A locked Windows or macOS computer can still admit a workspace connection. Verif
 computer password grants Terminal and Files to the authenticated browser login for the current
 lock and signed-in workspace user, including on reconnect. The host keeps the verification only
 in memory. It expires on screen unlock, user change or sign-out, host stop, login revocation,
-Deskway account password change, or when remote access is turned off.
+Deskway account password change, or when remote access is turned off. With **Access while
+locked** turned on in Deskway Host, which is off by default, the host skips this verification for
+admitted browsers of the signed-in workspace user. The desktop stays locked, and AI sessions are
+not affected.
 
 ## Password change and recovery
 
@@ -42,7 +43,7 @@ A password change revokes browser logins and withdraws AI clients. A computer ap
 
 ## AI clients
 
-A person enters the confirmation code shown by a local AI client or approves a remote MCP application through OAuth in a signed-in browser. The browser authenticates the approval and creates per-computer grants. An AI session needs an active grant, a signature from the client's P-256 key and **Allow AI control** on the computer. Administrator access is a separate permission. MCP clients verify the computer's transport key using first-contact pinning.
+A person enters the 16-character code shown by a local AI client or approves a remote MCP application through OAuth in a signed-in browser. The browser authenticates the approval and creates per-computer grants. An AI session needs an active grant, a signature from the client's P-256 key and **Allow AI control** on the computer. Administrator access is a separate permission. MCP clients verify the computer's transport key using first-contact pinning.
 
 For a local client, the browser binds the approval to the key it first received and checks the
 entered code against the first 80 bits of the key's domain-separated SHA-256 hash. A changed key
@@ -51,7 +52,7 @@ requires denying the request and signing in again.
 Installing or reinstalling a local AI client requires trusting the server that supplies the
 program. After installation, only a deliberate reinstall can replace that program.
 
-Multiple authorized AI clients can use the same device concurrently. Removing a
+An admitted AI device can share the computer with up to seven other AI devices. Removing a
 client or losing its grant ends that device's session. The panel can also disconnect a single
 session. Disabling AI or pressing Stop ends all AI sessions on that computer. Caller IDs on
 the proxy link identify windows for screen and input coordination. Authorization remains

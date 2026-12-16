@@ -22,13 +22,13 @@ On Windows and macOS it can view the screen, use the mouse and keyboard, run com
 
 ## How is the AI kept under control?
 
-AI control is off on every computer until it is turned on. Each AI client needs approval in a signed-in browser. Multiple AI clients can use the same device at once. The host panel can disconnect one AI session or stop all AI control. Each computer records the tools the AI clients call and their results.
+AI control is off on every computer until it is turned on. Each AI client needs approval in a signed-in browser. Up to eight AI devices can use a computer at once. The host panel can disconnect one AI session or stop all AI control. Each computer records the tools the AI clients call and their results.
 
 ## Do I need a domain or a public server?
 
 For a local network, choose **Run a local service here** in Deskway Host on Windows or macOS. For public access, see [Self-hosting](self-hosting.md#quick-install).
 
-If your devices share a [virtual LAN](self-hosting.md#virtual-lan), the computer you control can run the service without a separate server.
+If the devices share a [virtual LAN](self-hosting.md#virtual-lan), the computer to be controlled can run the local service without a separate server.
 
 ## Can I connect when nobody is at the computer?
 
@@ -40,16 +40,16 @@ No. Open the server address in a browser on a phone, tablet or computer. Install
 
 ## Where does the data go?
 
-Screen, desktop sound and input are encrypted end to end. The browser connects directly to the remote device when possible. A public deployment can use a self-hosted relay to forward encrypted data. Local mode requires a direct connection, including over a virtual LAN. While an AI is in control, screenshots and command output go to the AI service in use.
+Screen, desktop sound and input are encrypted end to end. They go directly between the browser and the computer when the network allows, and otherwise through the self-hosted relay, which only forwards encrypted data. Local mode has no relay and needs a direct path, including over a virtual LAN. While an AI is in control, screenshots and command output go to the AI service in use.
 
 ## How does Deskway differ from RustDesk?
 
 Deskway and RustDesk can be self-hosted; Chrome Remote Desktop runs on Google's service. Deskway has MCP built in, with AI access control and an activity log. RustDesk covers more host platforms, including Linux desktops and Android. [Full comparison](comparison.md)
 
-## Can I close a tab without stopping a command?
+## Does closing a tab stop a command?
 
-Yes. Closing a pane or browser tab leaves the terminal on the computer. Reopen it from the sidebar to continue. To stop the program, choose **End terminal** and confirm. See [Terminals](overview.md#terminals).
+No. Closing a pane or browser tab leaves the terminal running on the computer. Reopen it from the sidebar to continue. To stop the program, choose **End terminal** and confirm. See [Terminals](overview.md#terminals).
 
-## Why does my computer ask for a password while locked?
+## Why does a locked computer ask for a password?
 
-By default, Terminal and Files ask for the signed-in computer user’s password while the screen is locked. The **Access while locked** setting in Deskway Host changes this behavior. See [Session admission](security.md#session-admission).
+By default, Terminal and Files ask for the signed-in user's system password while the computer is locked. **Access while locked** in Deskway Host turns this check off on Windows and macOS. See [Session admission](security.md#session-admission).

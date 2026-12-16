@@ -69,7 +69,7 @@ Works with Claude Code, Codex, ChatGPT and other MCP clients.
 
    For access on the local network, choose **Run a local service here** in Deskway Host on Windows or macOS. [Local mode](docs/self-hosting.md#local-mode)
 
-   If the devices already share a virtual LAN, run the local service on the remote device. [Virtual LAN](docs/self-hosting.md#virtual-lan)
+   If the computers already share a virtual LAN, run the local service on the computer to be controlled. [Virtual LAN](docs/self-hosting.md#virtual-lan)
 
 2. **Install Deskway Host** on each computer to be used. Download the package from [Releases](https://github.com/aerialSpire/deskway/releases) and sign in on the computer. [Windows](docs/install-host-windows.md) · [macOS](docs/install-host-macos.md) · [Linux](docs/install-host-linux.md)
 
@@ -81,12 +81,12 @@ Works with Claude Code, Codex, ChatGPT and other MCP clients.
 | Guide | What it covers |
 |---|---|
 | [Overview](docs/overview.md) | Components, features and supported platforms. |
-| [Terminal status rules](docs/terminal-status-rules.md) | Recognize running jobs, requests for input and completed tasks. |
 | [Self-hosting](docs/self-hosting.md) | Public and local setup, Docker, relay nodes and upgrades. |
 | [Host on Windows](docs/install-host-windows.md) | Install the system service and sign in on the computer. |
 | [Host on macOS](docs/install-host-macos.md) | Install the app and grant macOS permissions. |
 | [Host on Linux](docs/install-host-linux.md) | Enroll a headless host and run it with systemd. |
 | [AI clients](docs/ai-clients.md) | Connect a local MCP client or a remote application. |
+| [Terminal status rules](docs/terminal-status-rules.md) | How running, waiting and finished terminals are recognized. |
 | [Accounts](docs/accounts.md) | Invite members, manage sign-ins and recover access. |
 | [Host resource use](docs/host-resources.md) | Measured memory and CPU use on Windows, macOS and Linux. |
 | [FAQ](docs/faq.md) | Cost, AI clients, access control and data flow. |

@@ -12,7 +12,7 @@ it, and every case below has a test (see "Cases").
    connection. Signing out, revoking the login, changing the password or disabling remote
    access ends the affected connections.
 2. The peer reports connecting, active, recovering or ended. Losing signaling alone preserves it.
-3. The host limits browser and AI sessions separately. Connection attempts count toward each limit.
+3. The host admits up to sixteen browser sessions and eight AI sessions, counting attempts in progress.
 4. One established browser session can hold the desktop seat. Terminal attachments have their own holders.
 5. The desktop role releases held keys and buttons on leaving or losing its network path.
 
@@ -79,7 +79,7 @@ pause input and transfers immediately while the status waits out a short interru
 
 | State or timing | Meaning |
 |---|---|
-| `idle` | The computer is online and connects when used. An on-demand link closes after an idle timeout. |
+| `idle` | The computer is online and connects when used. An on-demand link closes after two minutes without a use. |
 | `connecting` | Admission is in progress. The label appears after 300 ms. The peer allows 30 s to connect. |
 | `ready` | The link can be used. Route and round-trip time describe the path from this browser to the computer. |
 | `reconnecting` | The link is recovering or waiting to rebuild. The label appears after 300 ms and clears directly to `ready` when the link recovers. ICE gets 30 s on the same peer before admitting a new peer. The first rebuild waits 1 s, then 2, 5, 10 and 30 s, then 30 s between attempts. |
@@ -110,8 +110,8 @@ The host verifies the offer and its single-use nonce. Proof or authority failure
 `auth` and key synchronization can return `sync_pending`. Every browser offer carries
 receive-only video and audio and the same data channels. A host without a desktop answers
 with inactive media. Each authenticated browser session uses a workspace slot. The same
-login and page handle can replace its earlier session, including at capacity. Once all slots
-are in use, a new page receives `full`. AI admission uses its own limit and grant checks.
+login and page handle can replace its earlier session, including at capacity. The
+seventeenth distinct page receives `full`. AI admission uses its own limit and grant checks.
 
 ## Who controls, as the browser sees it
 
@@ -150,17 +150,16 @@ while Files is visible. Ending the workspace view clears the
 list. The host unlinks a partial upload when its record is dropped, including when its resume
 window expires.
 
-**Access while locked** is off by default on Windows and macOS. Turn it on in Deskway Host to let connected browsers use Terminal and Files for the signed-in user without entering the system password again. The desktop stays locked. This setting does not grant AI access.
-
 A locked Windows console or Mac desktop admits workspace sessions. Unified and workspace
-sessions keep their peer connections when the computer locks. By default, Terminal and Files show a workspace
+sessions keep their peer connections when the computer locks. Terminal and Files show a workspace
 access card, and a desktop-capable host offers a return to Desktop. Shells and their jobs keep running.
 Verifying the signed-in user's password grants access to every page and reconnection of the
 same authenticated browser login for that lock. A session without a login ID uses only its own
 verification. The host forgets the verification when the computer unlocks, the workspace user
 changes or signs out, or the host stops. Revoking a browser login withdraws its access, including
 on signaling reconnect. Changing the Deskway account password revokes the previous logins.
-Turning off remote access withdraws workspace access for every login.
+Turning off remote access withdraws workspace access for every login. With **Access while locked**
+on, which is off by default, admitted browsers of the signed-in user need no verification.
 Unlocking the computer locally restores access to its workspace. Paused transfers resume at
 the receiver's recorded offset. Linux has no workspace lock.
 
@@ -209,15 +208,15 @@ existing pane. The left and right thirds split horizontally. In the middle colum
 bottom thirds split vertically. The centre swaps panes within a tab.
 The pane menu lists the other tabs as merge destinations. The merge command is disabled
 when the window has only one tab.
-Choosing a terminal opens it on this device. If its holder recently sent input,
+Choosing a terminal opens it on this device. If its holder sent input in the last ten seconds,
 the chooser names the device and asks **Use it here** or **Cancel**. A displaced pane keeps its
 last picture dimmed and shows **In use on {device}** with **Continue here**. The heading and pane
 actions stay accessible. Restored panes and reconnecting panes wait for a release or a choice.
 Both layouts keep the last picture visible when reopening a terminal until the emulator draws its
-output. Returning to the portrait list keeps recent terminals attached.
-At the limit, opening another terminal detaches the least recently used one.
+output. Returning to the portrait list keeps the four most recently used terminals attached.
+Choosing a fifth releases the least recently used one.
 Explicit release returns the shell to a waiting pane with replay. A dropped transport gives the same
-controller a grace period to reconnect before the pane returns. If the user
+controller up to 60 seconds from the first observed loss before the pane returns. If the user
 closes a tab that contains a busy terminal, the confirmation names the terminal that will stay
 open. It returns as a new tab when released. Other newly opened shells also appear at the end
 without changing the selected pane.
@@ -360,7 +359,7 @@ keyboard; in portrait, a tool showing one computer then shows all of them; past 
 the page before. Changing tools adds no entry, and leaving the desktop pauses its picture and
 gives back the seat. The browser keeps the computer link
 in the page registry. **Keep connected** links start at sign-in and recover in parallel when
-the page comes forward. Other links close after an idle timeout.
+the page comes forward. Other links close two minutes after their last use.
 Signing out ends every link.
 
 ## Cases
@@ -383,8 +382,8 @@ are written `tests/e2e/area.test.mjs::"check"`.
 | A11 | The computer goes away while connecting | "The computer is offline for now"; back within the deadline: carries on; otherwise "Didn’t connect" | `connection.test.mjs::"A11 connecting: the computer back asks again…"`; `signal::tests::a_repeated_offer_goes_to_the_session_that_holds_the_computer`; `session::tests::each_epoch_is_answered_once_and_older_ones_are_not_this_negotiation` |
 | A12 | The server restarts while connecting | no nonce came yet: the challenge again on the new server (the same nonce), and the session carries on; attached once one came; an attach the computer's status does not place is answered `bye{gone}`: "Didn’t connect" with **Retry** at once | e2e `lifecycle.test.mjs::"A12 a server restart while connecting…"`; `sessions_test.go::TestSessionsAChallengeForAComputerNotHeardFromSinceTheServerStartedWaitsForIt`, `TestSessionsAttachForAnUnknownSessionWaitsForTheHostsFirstStatus` |
 | A13 | The person leaves (**Disconnect** / back) while connecting | ends at once; the computer is told | `connection.test.mjs::"B1 A13 ending here…"`; `peer::state::tests::a_bye_from_the_browser_ends_it_in_any_state` |
-| A14 | The same login and page return to a workspace, or a new page requests a slot at capacity | only that page's session is replaced, or the new page is refused with `full` | `signal::workspaces::tests::admission_is_per_login_and_page_and_counts_connecting_sessions`, `signal::tests::readmission_replaces_only_the_workspace_with_that_login_and_page` |
-| A15 | A browser offer arrives while the workspace is locked with default settings | admission succeeds and the workspace access card offers password verification | `signal::tests::workspace_status_admission_and_end_follow_the_console_user` |
+| A14 | The same login and page return to a workspace, or a seventeenth page asks for admission | only that page's session is replaced, or the seventeenth is refused with `full` | `signal::workspaces::tests::admission_is_per_login_and_page_and_counts_connecting_sessions`, `signal::tests::readmission_replaces_only_the_workspace_with_that_login_and_page` |
+| A15 | A browser offer arrives while the workspace is locked and **Access while locked** is off | admission succeeds and the workspace access card offers password verification | `signal::tests::workspace_status_admission_and_end_follow_the_console_user` |
 
 ### Connected
 
@@ -446,8 +445,8 @@ Stop save in its panel and retries when its status changes.
 | # | Situation | Behaviour | Test |
 |---|---|---|---|
 | E1 | AI never allowed here, or stopped at the computer | `ai_off`; nothing starts | `signal::tests::ai_admission_requires_permission_and_shares_the_computer_up_to_the_limit`; e2e `ai.test.mjs::"before it is turned on, a call is refused as ai_off"` |
-| E2 | All AI session slots are in use | `full`. Offers with media get `forbidden` | `signal::tests::ai_admission_requires_permission_and_shares_the_computer_up_to_the_limit` |
-| E3 | No call awaiting a reply, and no tool call, reply or tunnel traffic until the idle timeout | that session ends with `idle`. The next call connects again | `session::ai::tests::an_ai_session_ends_after_its_idle_time`, `session::ai::tests::idle_waits_for_all_tool_replies_and_counts_tunnel_bytes` |
+| E2 | Eight other AI devices have sessions | `full`. Offers with media get `forbidden` | `signal::tests::ai_admission_requires_permission_and_shares_the_computer_up_to_the_limit` |
+| E3 | No call awaiting a reply, and no tool call, reply or tunnel traffic for 10 minutes | that session ends with `idle`. The next call connects again | `session::ai::tests::an_ai_session_ends_after_its_idle_time`, `session::ai::tests::idle_waits_for_all_tool_replies_and_counts_tunnel_bytes` |
 | E4 | Stop at the computer, the switch turned off, the AI client removed | all AI sessions end on Stop (`ai_off`) or switch-off (`ended`). Removal ends only the affected session (`ended`) | `signal::tests::stop_switch_off_removal_and_disconnect_end_the_affected_ai_sessions`; e2e `ai.test.mjs::"turned off, the next call is refused as ai_off"` |
 | E5 | A person holds the desk seat | AI clients share the desktop with the person. The person's input bypasses the AI lock | `signal::tests::ai_admission_requires_permission_and_shares_the_computer_up_to_the_limit`; `platform::local::tests::the_ai_clients_session_makes_input_and_nothing_else`; `input::tests::the_persons_sync_leaves_the_ai_clients_modifier_down` |
 | E6 | The same AI client again (its `deskway` started again) | it takes its own place, even established | `signal::tests::ai_admission_requires_permission_and_shares_the_computer_up_to_the_limit` |

@@ -8,7 +8,7 @@
 
 ## 测量方法
 
-每个主机进程都在前台运行，使用独立的配置和主目录，并在同一台设备上的服务器注册。一台 Windows 设备上的无头 Chrome 发起一个会话，按以下阶段操作。
+每个主机进程都在前台运行，使用独立的配置和主目录，并在同一台电脑上的服务器注册。一台 Windows 电脑上的无头 Chrome 发起一个会话，按以下阶段操作。
 
 1. 在线空闲 60 s。
 2. 在 1440×900 的窗口中打开桌面，使用「更清晰」60 s（请求 2 fps），再使用「更流畅」60 s（24 fps）。画面基本静止。
@@ -21,7 +21,7 @@
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| 测试设备 | Windows 11，AMD GPU（硬件 H.264） | Mac mini，Apple M1，16 GB，macOS 27 | 同一台 Windows 设备上的 WSL 2 Ubuntu 24.04 |
+| 测试电脑 | Windows 11，AMD GPU（硬件 H.264） | Mac mini，Apple M1，16 GB，macOS 27 | 同一台 Windows 电脑上的 WSL 2 Ubuntu 24.04 |
 | 内存指标 | 工作集（私有字节数） | 常驻内存（实际物理内存占用） | 常驻内存 |
 
 <a name="results"></a>

@@ -2,62 +2,62 @@
 
 [English](../self-hosting.md) · 简体中文 · [繁體中文](../zh-Hant/self-hosting.md)
 
-| 部署方式 | 适用场景 | 谁运行 Deskway 服务 |
+| 部署方式 | 适用场景 | Deskway 服务运行在 |
 |---|---|---|
-| [公网部署](#quick-install) | 设备在不同网络，不需要安装组网工具 | 公网服务器，需要域名。可用安装脚本或 Docker |
-| [纯局域网](#local-mode) | 设备在同一个家庭或办公网络 | 受控设备运行本地服务 |
-| [跨网私有组网](#virtual-lan) | 异地设备先加入同一个虚拟局域网 | 受控设备仍运行本地服务，无需另租服务器 |
+| [公网服务器](#quick-install) | 设备分处不同网络，未加入虚拟局域网 | 有域名的公网服务器，可用安装脚本或 Docker |
+| [局域网](#local-mode) | 设备在同一个家庭或办公网络 | Windows 或 macOS 电脑上的本地服务 |
+| [虚拟局域网](#virtual-lan) | 异地设备加入同一个私有网络 | 同样是本地服务，无需单独的服务器 |
 
-后两种方式使用相同的本地模式。组网工具负责连通异地设备，Deskway 仍负责登录和授权。两端都需要能通过所在网络建立 WebRTC 直连。
+两种局域网方式都使用本地模式，浏览器和电脑之间都需要能建立 WebRTC 直连。登录和权限仍由 Deskway 管理。
 
 <a name="local-mode"></a>
 
 ## 本地模式
 
-在家庭或办公室网络内的一台设备上运行服务器。本地模式在同一网络内直连，无需域名、公网服务器、STUN 或 TURN。
+在家庭或办公室网络内的一台电脑上运行服务器。本地模式在同一网络内直连，无需域名、公网服务器、STUN 或 TURN。
 
-在 Windows 或 macOS 上，打开 Deskway Host，选择「运行本地服务」。选择「完成设置」，在浏览器里设置管理员密码。在 Deskway Host 中选择「输入本机服务密码」，让这台设备登录。选择「打开」可在默认浏览器中访问本地服务。系统提示时，请接受证书。启动本地服务也会开启自动启动和防止睡眠。选择「停止」或关闭设置中的开关，会打开同一个确认对话框。默认不勾选删除选项，所以下次启动时仍可使用原账号、设备和本地地址。要清除账号、设备和登录记录，并让这台 Host 退出本地服务器，请勾选「同时删除本地服务的数据」，再选择「停止并删除」。再次启动时需要重新设置。
+在 Windows 或 macOS 上，打开 Deskway Host，选择「运行本地服务」。选择「完成设置」，在浏览器里设置管理员密码。在 Deskway Host 中选择「输入本机服务密码」，让这台电脑登录。选择「打开」可在默认浏览器中访问本地服务。系统提示时，请接受证书。启动本地服务也会开启自动启动和防止睡眠。选择「停止」或关闭设置中的开关，会打开同一个确认对话框。默认不勾选删除选项，所以下次启动时仍可使用原账号、电脑和本地地址。要清除账号、电脑和登录记录，并让这台 Host 退出本地服务器，请勾选「同时删除本地服务的数据」，再选择「停止并删除」。再次启动时需要重新设置。
 
 应用更改之前，Host 会先移走数据目录。移动失败时，数据和设置会保持原样。Host 会在启动时重试清理残留文件。
 
-在无桌面的设备上，可以直接运行服务器。
+在无桌面的电脑上，可以直接运行服务器。
 
 ```sh
 deskway-server -local -listen :18499 -guide-listen :18498 -local-name "Office computer"
 ```
 
-`-listen` 指定 HTTPS 监听地址。`-guide-listen` 为必填项，用于指定证书设置页面的纯 HTTP 监听地址。两者使用不同端口。可将两个监听地址设为同一个非环回的局域网私有地址，也可都省略端口前的地址以监听所有局域网接口。本地模式拒绝默认值 `-listen 127.0.0.1:8080`。`-local-name` 默认使用设备的主机名，最多接受 40 个 UTF-8 字符。本地模式下请省略 `-domain`、`-tls-cert`、`-tls-key`、`-public-ip` 和 `-stun`。
+`-listen` 指定 HTTPS 监听地址。`-guide-listen` 为必填项，用于指定证书设置页面的纯 HTTP 监听地址。两者使用不同端口。可将两个监听地址设为同一个非环回的局域网私有地址，也可都省略端口前的地址以监听所有局域网接口。本地模式拒绝默认值 `-listen 127.0.0.1:8080`。`-local-name` 默认使用电脑的主机名，最多接受 40 个 UTF-8 字符。本地模式下请省略 `-domain`、`-tls-cert`、`-tls-key`、`-public-ip` 和 `-stun`。
 
 本地服务器有私有 IPv4 地址时，可以在已登录的网页端使用「扫码打开」，把证书指南的纯 HTTP 地址作为二维码分享。
 
-也可打开规范化的 `.local` 主机名，例如设备名为 `SEAN_ASUS` 时访问 `http://sean-asus.local:18498/`。规范化会把 ASCII 字母转为小写，并将连续的不支持字符替换为一个连字符。也可以用服务器的局域网 IP 加同一端口访问。mDNS 应答使用启动时已加入接口的当前地址。要通过新接口发布地址，请重启服务器。
+也可打开规范化的 `.local` 主机名，例如电脑名为 `SEAN_ASUS` 时访问 `http://sean-asus.local:18498/`。规范化会把 ASCII 字母转为小写，并将连续的不支持字符替换为一个连字符。也可以用服务器的局域网 IP 加同一端口访问。mDNS 应答使用启动时已加入接口的当前地址。要通过新接口发布地址，请重启服务器。
 
-在运行本地服务器的设备上查看启动日志，核对指南中的 CA 指纹。安装前，确认下载的根证书也有相同的 SHA-256 指纹。DER 证书可用 `openssl x509 -inform DER -in deskway-ca.crt -noout -fingerprint -sha256` 核对。按指南安装证书，再选择「继续」。通过局域网 IP 打开指南时，浏览器会用同一个 IP 和 HTTPS 端口访问服务，无需 mDNS。浏览器通过本地服务的 CA 验证 HTTPS 地址。局域网 IP、`.local` 主机名和 HTTPS `localhost` 登录时使用同一个服务器身份。备份服务器时，把 `local-ca/` 和状态文件一起保留，设备才能继续信任该服务器。
+在运行本地服务器的电脑上查看启动日志，核对指南中的 CA 指纹。安装前，确认下载的根证书也有相同的 SHA-256 指纹。DER 证书可用 `openssl x509 -inform DER -in deskway-ca.crt -noout -fingerprint -sha256` 核对。按指南安装证书，再选择「继续」。通过局域网 IP 打开指南时，浏览器会用同一个 IP 和 HTTPS 端口访问服务，无需 mDNS。浏览器通过本地服务的 CA 验证 HTTPS 地址。局域网 IP、`.local` 主机名和 HTTPS `localhost` 登录时使用同一个服务器身份。备份服务器时，把 `local-ca/` 和状态文件一起保留，设备才能继续信任该服务器。
 
 使用本地服务器的主机名运行 `deskway-server admin-link -data FILE -url https://sean-asus.local:18499`，可生成管理员设置或重置链接。设置好密码后，打开服务地址即可正常登录。
 
-在本机服务面板中选择「完成设置」创建管理员，再选择「输入本机服务密码」注册这台设备。「打开」会进入网页登录界面。
+在本机服务面板中选择「完成设置」创建管理员，再选择「输入本机服务密码」注册这台电脑。「打开」会进入网页登录界面。
 
-要从 Deskway Host 面板加入，在「在这个网络中找到」中选择本地服务器。面板会将完整地址填入「服务器地址」，只有一个结果时会自动选中。自行输入时，请使用 `https://sean-asus.local:18499#ca=<64 hex digits>`，指纹从本地服务器的启动日志取得。将地址粘贴到「服务器地址」，或传给 `deskway-host enroll --server`，再在设备上输入账号密码。为 AI 客户端登录时，运行 `deskway login '<address>' --user me`，再在已登录的浏览器中输入 AI 客户端显示的确认码。
+要从 Deskway Host 面板加入，在「在这个网络中找到」中选择本地服务器。面板会将完整地址填入「服务器地址」，只有一个结果时会自动选中。自行输入时，请使用 `https://sean-asus.local:18499#ca=<64 hex digits>`，指纹从本地服务器的启动日志取得。将地址粘贴到「服务器地址」，或传给 `deskway-host enroll --server`，再在电脑上输入账号密码。为 AI 客户端登录时，运行 `deskway login '<address>' --user me`，再在已登录的浏览器中输入 AI 客户端显示的确认码。
 
 Host 和 CLI 会验证并保存固定的根证书，用于各自的连接。在 Windows 或 macOS 上，若本地服务由这台 Host 运行，Host 还可以把该服务的根证书添加到浏览器信任存储区。打开设置或账号链接时，请按系统提示确认。Host 退出登录时会移除自己添加的根证书。若要在浏览器中打开另一台本地服务器，请按该服务器的证书指南操作。
 
 <a name="virtual-lan"></a>
 
-## 通过虚拟局域网跨网连接
+## 虚拟局域网
 
-出门在外时，可以通过虚拟局域网用手机连回家里的设备。让受控的 Windows 设备或 Mac 运行 Deskway Host 内置的本地服务，无需另租服务器或配置公网域名。访问期间，这台设备和组网客户端都要保持在线。
+在外用手机访问家里的电脑时，可在受控的 Windows 或 macOS 电脑上运行本地服务，并让两端加入同一个虚拟网络，无需单独的 Deskway 服务器或公网域名。使用期间，这台电脑和它的虚拟网络客户端都要保持在线。
 
-本地服务检查连接两端的地址。使用私有 IPv4 时，请选择与现有网络不冲突、且在本地服务允许范围内的地址。
+本地模式只接受两端地址都是私有地址的连接：10.0.0.0/8、172.16.0.0/12、192.168.0.0/16、链路本地地址或 IPv6 唯一本地地址。虚拟网络请选用其中与现有网络不重叠的网段。
 
-[Tailscale 默认使用的 IPv4 地址](https://tailscale.com/docs/concepts/tailscale-ip-addresses)属于[共享地址空间](https://www.rfc-editor.org/rfc/rfc6598)，当前本地监听器和中间证书均未包含该网段。
+[Tailscale 默认分配的 IPv4 地址](https://tailscale.com/docs/concepts/tailscale-ip-addresses)位于[共享地址空间](https://www.rfc-editor.org/rfc/rfc6598) 100.64.0.0/10，本地监听器和本地中间证书都不接受这个网段。
 
 1. 让两端加入同一个私有网络，例如 [ZeroTier](https://docs.zerotier.com/start/)。
-2. 按[本地模式](#local-mode)的步骤在受控设备上启动本地服务，设置管理员密码并登录 Host。只允许受信任的组网设备访问证书指南和 HTTPS 服务，并允许两端通过组网互发 UDP 数据。无需在路由器上做公网端口映射。
-3. 使用受控设备的组网 IP 和证书指南的实际端口打开指南。跨网时，自动发现、`.local` 和二维码可能无法指向组网地址。
-4. 先核对证书的 SHA-256 指纹，确认与受控设备上的 CA 指纹一致，按指南安装后继续到 HTTPS 页面。登录并打开终端，运行一条命令确认连接。再关闭手机 Wi-Fi，通过移动网络重新连接，验证跨网访问。
+2. 按[本地模式](#local-mode)启动本地服务，设置管理员密码并登录 Host。证书指南和 HTTPS 服务只对受信任的设备开放，并允许两端经虚拟网络互通 UDP。无需在路由器上做公网端口映射。
+3. 用这台电脑的虚拟网络 IP 和指南端口打开证书指南。自动发现、`.local` 名称和二维码可能指向其他地址。
+4. 安装证书前，先与电脑上显示的 CA 指纹核对。继续打开 HTTPS 页面，登录后在终端中运行一条命令。关闭手机 Wi-Fi、改用移动数据连接，确认异地访问可用。
 
-**能打开登录页，但连不上设备？** 网页可达只能说明服务端口可用。本地模式没有 Deskway TURN 中继，浏览器和 Host 还要能通过虚拟网卡建立 WebRTC 直连。检查组网路由、设备间访问规则和防火墙。若无法直连，可改用[公网部署](#quick-install)。
+**能登录但连不上电脑？** 能打开网页只说明服务可以访问。本地模式没有 TURN 中继，浏览器和 Host 之间需要经虚拟网络建立 WebRTC 直连。请检查路由、设备间访问规则和防火墙。无法直连时，请改用[公网服务器](#quick-install)。
 
 <a name="quick-install"></a>
 
@@ -70,7 +70,7 @@ installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/do
   printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
 ```
 
-安装程序通过 DNS 查询域名的公网 IPv4 地址供 TURN 使用，验证发布归档文件，并检查安装后的服务是否正在运行。如果仍需要设置，安装程序会打印一次性管理员链接。请在链接过期前打开，按[首次登录](#7-first-sign-in-and-adding-people)操作。可加上 `--version TAG` 指定发布标签。如果要从源码构建或自定义安装，请参考[手动安装](#install-by-hand)。如需允许应用直接连接服务器的 MCP 地址，参阅[远程 MCP](#remote-mcp)。
+安装程序通过 DNS 查询域名的公网 IPv4 地址供 TURN 使用，验证发布归档文件，并检查安装后的服务是否正在运行。如果仍需要设置，安装程序会打印一次性管理员链接。请在 1 小时内打开链接，按[首次登录](#7-first-sign-in-and-adding-people)操作。可加上 `--version TAG` 指定发布标签。如果要从源码构建或自定义安装，请参考[手动安装](#install-by-hand)。如需允许应用直接连接服务器的 MCP 地址，参阅[远程 MCP](#remote-mcp)。
 
 以下是示例值，请替换成你的实际值。
 
@@ -159,7 +159,7 @@ cp bin/deskway-server deploy/systemd/deskway.service LICENSE ~/deskway-server/
 cd ~/deskway-server
 ```
 
-网页端已经嵌入二进制程序。你也可在另一台设备上构建后复制二进制程序。Go 不需要额外工具即可交叉编译，因此在 Windows 或 macOS 上也可以执行。
+网页端已经嵌入二进制程序。你也可在另一台电脑上构建后复制二进制程序。Go 不需要额外工具即可交叉编译，因此在 Windows 或 macOS 上也可以执行。
 
 ```sh
 GOOS=linux GOARCH=amd64 go build -o bin/deskway-server ./cmd/deskway-server
@@ -232,33 +232,33 @@ sudo systemctl enable --now deskway
 sudo -u deskway /usr/local/bin/deskway-server admin-link -data /var/lib/deskway/state.json -url https://desk.example.net
 ```
 
-`-url` 填公开的 HTTPS 来源地址，若使用非默认端口也要填上。`-data` 使用与服务相同的路径。链接只可用一次，请在过期前使用。若尚无管理员，页面会要求设置登录账号（例如 `me`）和密码。已有管理员时，可用该链接重设密码。两种情况都会登录当前浏览器。
+`-url` 填公开的 HTTPS 来源地址，若使用非默认端口也要填上。`-data` 使用与服务相同的路径。链接只可用一次，1 小时后过期。若尚无管理员，页面会要求设置登录账号（例如 `me`）和密码。已有管理员时，可用该链接重设密码。两种情况都会登录当前浏览器。
 
-要为其他人添加账号，打开姓名下方的菜单，选择「成员管理」，再选择「创建用户」。复制包含邀请链接和账号的消息，私下发送给对方。成员可在链接过期前用它设置密码并登录。在新浏览器中使用账号密码登录。详见[账号](accounts.md)。
+要为其他人添加账号，打开姓名下方的菜单，选择「成员管理」，再选择「创建用户」。复制包含邀请链接和账号的消息，私下发送给对方。成员可在 7 天内用链接设置密码并登录。在新浏览器中使用账号密码登录。详见[账号](accounts.md)。
 
 <a name="8-add-your-first-computer"></a>
 
-## 8. 添加第一台设备
+## 8. 添加第一台电脑
 
-在需要控制的设备上安装 Deskway Host，并用该设备所属的账号登录 `https://desk.example.net`。
+在需要控制的电脑上安装 Deskway Host，并用该电脑所属的账号登录 `https://desk.example.net`。
 
 - Windows：[在 Windows 上安装 Deskway Host](install-host-windows.md)
 - macOS：[在 macOS 上安装 Deskway Host](install-host-macos.md)
 - Linux：[在 Linux 上安装 Deskway Host](install-host-linux.md)
 
-如果已达到账号的设备上限，可在「我的设备」中移除不再使用的设备后再添加。
+每个账号最多可以添加 10 台电脑。
 
 <a name="9-verify-from-another-network"></a>
 
 ## 9. 从其他网络验证连接
 
-在手机上关闭 Wi-Fi，通过移动数据网络打开 `https://desk.example.net`。使用账号密码登录。打开设备，测试桌面、终端或文件。会话工具栏显示「直连」或「中转」。会话可用且显示「中转」时，就能确认正在使用 TURN。如需单独测试中继是否可达，以管理员身份打开「中继」，选择「检查」。
+在手机上关闭 Wi-Fi，通过移动数据网络打开 `https://desk.example.net`。使用账号密码登录。打开电脑，测试桌面、终端或文件。会话工具栏显示「直连」或「中转」。会话可用且显示「中转」时，就能确认正在使用 TURN。如需单独测试中继是否可达，以管理员身份打开「中继」，选择「检查」。
 
 <a name="relay-nodes"></a>
 
 ## 中继节点
 
-可以在靠近设备的地区运行中继节点，缩短需要 TURN 的会话路径。账号、信令和网站都在主服务器上。中继节点转发加密的会话流量，需要能访问的公网 IPv4 地址。只需为主服务器配置域名和 HTTPS 证书，TCP 443 后备路径也由主服务器提供。
+可以在靠近电脑的地区运行中继节点，缩短需要 TURN 的会话路径。账号、信令和网站都在主服务器上。中继节点转发加密的会话流量，需要能访问的公网 IPv4 地址。只需为主服务器配置域名和 HTTPS 证书，TCP 443 后备路径也由主服务器提供。
 
 在各节点开放以下入站端口，并允许出站 HTTPS 访问主服务器。
 
@@ -267,7 +267,7 @@ sudo -u deskway /usr/local/bin/deskway-server admin-link -data /var/lib/deskway/
 | TCP 和 UDP 3478 | STUN 和 TURN |
 | UDP 49160–49359 | TURN 中继流量 |
 
-把相同的 `deskway-server` 二进制程序放到节点。在 HTTPS 网页端以管理员身份登录，从账号菜单打开「中继」，选择「添加中继」。在令牌过期前，在节点上运行生成的命令。每个令牌只可用一次。
+把相同的 `deskway-server` 二进制程序放到节点。在 HTTPS 网页端以管理员身份登录，从账号菜单打开「中继」，选择「添加中继」。在 10 分钟内在节点上运行生成的命令。每个令牌只可用一次。
 
 ```sh
 deskway-server relay -join https://desk.example.net -token TOKEN
@@ -283,7 +283,7 @@ deskway-server relay -join https://desk.example.net -token TOKEN
 ExecStart=/usr/local/bin/deskway-server relay -join https://desk.example.net -data /var/lib/deskway
 ```
 
-如果自定义了 TURN 端口或端口范围，请在单元中保留相应参数。在「中继」中选择「刷新」，可查看最新在线状态或最后活动时间。每次连接都会拿到主中继（如已配置）和离这台设备往返时间最短的在线节点。浏览器或 CLI 与设备拿到的是同样的中继，并同时从中收集候选地址。连接会自行决定是否使用中继，并优先直连；重新连接时会重新获取中继。移除节点后，主服务器不再提供该节点，也不再更新其凭据。要结束剩余流量，请停止节点上的进程。
+如果自定义了 TURN 端口或端口范围，请在单元中保留相应参数。在「中继」中选择「刷新」，可查看最新在线状态或最后活动时间。每次连接都会拿到主中继（如已配置）和离这台电脑往返时间最短的在线节点。浏览器或 CLI 与电脑拿到的是同样的中继，并同时从中收集候选地址。连接会自行决定是否使用中继，并优先直连；重新连接时会重新获取中继。移除节点后，主服务器不再提供该节点，也不再更新其凭据。要结束剩余流量，请停止节点上的进程。
 
 <a name="running-in-docker"></a>
 
@@ -362,15 +362,15 @@ sudo cp -a /var/lib/deskway /var/lib/deskway.bak-$(date +%F)
 
 服务器把已批准远程应用的密钥保存在状态文件旁的 `mcp/` 文件夹。关闭远程 MCP 会让相关路由无法访问，但保留已批准应用的记录和配置。若要结束某个应用的全部登录，请在「我的设备」中打开「远程应用 · HTTPS」条目的菜单，选择「移除」。详见[安全](security.md#limits)。
 
-在网页端打开「添加 AI 客户端」→「远程连接」，点击「复制 MCP 地址」。在浏览器所在的设备上进入 Deskway 源码目录，用 Node.js 20 或更新版本运行下列命令，并填入复制的地址。
+在网页端打开「添加 AI 客户端」→「远程连接」，点击「复制 MCP 地址」。在浏览器所在的电脑上进入 Deskway 源码目录，用 Node.js 20 或更新版本运行下列命令，并填入复制的地址。
 
 ```sh
 node scripts/check-mcp.mjs https://desk.example.net/mcp
 ```
 
-在已登录的浏览器中打开命令打印的授权 URL，并批准「Deskway MCP check」。检查会报告发现、授权、初始化、工具和该应用可见的设备。加上 `--refresh` 可检查刷新令牌轮换和旧令牌被拒绝的行为。重用旧令牌会使这次登录失效。检查完成后，在「我的设备」中移除「Deskway MCP check」。按 [AI 客户端指南](ai-clients.md#connect-a-remote-application)把同一 HTTPS 地址填入应用。
+在已登录的浏览器中打开命令打印的授权 URL，并批准「Deskway MCP check」。检查会报告发现、授权、初始化、工具和该应用可见的电脑。加上 `--refresh` 可检查刷新令牌轮换和旧令牌被拒绝的行为。重用旧令牌会使这次登录失效。检查完成后，在「我的设备」中移除「Deskway MCP check」。按 [AI 客户端指南](ai-clients.md#connect-a-remote-application)把同一 HTTPS 地址填入应用。
 
-服务器允许每个地址有 16 项待批准的授权，总计 256 项。每个地址可有 32 个未使用的客户端注册，总计可有 1,024 个注册。每个账号可有 32 份授权。没有有效授权的注册长期未使用时会过期。MCP 端点每分钟最多接受每份已认证授权 240 个请求。未认证请求按地址计算，限额也是每分钟 240 个。
+服务器允许每个地址有 16 项待批准的授权，总计 256 项。每个地址可有 32 个未使用的客户端注册，总计可有 1,024 个注册。每个账号可有 32 份授权。没有有效授权的注册在 24 小时未使用后会过期。MCP 端点每分钟最多接受每份已认证授权 240 个请求。未认证请求按地址计算，限额也是每分钟 240 个。
 
 <a name="your-own-certificate"></a>
 
@@ -416,7 +416,7 @@ desk.example.net {
 sudo -u deskway /usr/local/bin/deskway-server upgrade-check -data /var/lib/deskway/state.json
 ```
 
-退出状态 0 表示所有已注册设备都使用当前程序的协议版本。状态 1 表示至少一台设备标为 `older`、`newer` 或 `unknown`。状态 2 表示检查失败。先让版本未知的设备上线并上报版本。Host 和 AI 客户端必须与已安装的服务器使用相同的协议版本。
+退出状态 0 表示所有已注册电脑都使用当前程序的协议版本。状态 1 表示至少一台电脑标为 `older`、`newer` 或 `unknown`。状态 2 表示检查失败。先让版本未知的电脑上线并上报版本。Host 和 AI 客户端必须与已安装的服务器使用相同的协议版本。
 
 <a name="automated-upgrade"></a>
 
@@ -437,7 +437,7 @@ installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/do
 
 ### 升级后
 
-更新每台设备上的 Deskway Host。Windows 上运行新版 `DeskwayHost-Setup-windows-x64.exe`，选择「更新」。macOS 上退出 Deskway Host，在「应用程序」中替换 `Deskway.app`。Linux 请按[更新指南](install-host-linux.md#updating)操作。详见[兼容版本范围](../protocol.md#versions-and-capabilities)。
+更新每台电脑上的 Deskway Host。Windows 上运行新版 `DeskwayHost-Setup-windows-x64.exe`，选择「更新」。macOS 上退出 Deskway Host，在「应用程序」中替换 `Deskway.app`。Linux 请按[更新指南](install-host-linux.md#updating)操作。详见[兼容版本范围](../protocol.md#versions-and-capabilities)。
 
 手动升级时，请用已校验发布包中的 `clients/` 目录替换原有目录。安装脚本和 `deskway-server upgrade` 会替换随发布包提供的程序。如果在[客户端目录](#5-ai-client-programs)中放了自定义程序，服务器仍会优先使用这些文件。请一并更换需要继续提供的文件。
 
@@ -447,7 +447,7 @@ installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/do
 
 ## 备份与恢复
 
-恢复备份会将所有服务器数据恢复到备份时的状态。已应用较新密码更新的设备需要在本机重新登录。
+恢复备份会将所有服务器数据恢复到备份时的状态。已应用较新密码更新的电脑需要在本机重新登录。
 
 服务保存的内容都在 `/var/lib/deskway`：`state.json`（账号、设备、批准记录）、`state.json.links`（账号链接）、`certs/`、`clients/`，以及启用远程 MCP 时的 `mcp/`（已批准应用的 AI 配置和设备密钥）。为保证副本一致，请停止服务，并在服务恢复运行后再生成链接。
 
@@ -463,7 +463,7 @@ sudo systemctl start deskway
 
 ## 故障排查
 
-账号链接文件无法读取时，停止服务器，将 `state.json.links` 移到其他位置后重新启动，再生成新链接。如果密码被擅自重置，先恢复对服务器的管理权限，然后使用新生成的重置链接设置密码，并在各设备上重新登录。
+账号链接文件无法读取时，停止服务器，将 `state.json.links` 移到其他位置后重新启动，再生成新链接。如果密码被擅自重置，先恢复对服务器的管理权限，然后使用新生成的重置链接设置密码，并在各电脑上重新登录。
 
 用 `sudo journalctl -u deskway -n 100 --no-pager` 查看日志。
 
@@ -473,7 +473,7 @@ sudo systemctl start deskway
 | 日志有证书错误 | 端口 443 必须直达此服务器。Let's Encrypt 会限制重复失败的请求。解决问题后稍等再试 |
 | 管理员链接过期或已使用 | 按第 7 步生成新链接 |
 | 在同一网络能连接，使用移动数据则失败 | `-public-ip` 须为服务器的公网地址，两处防火墙均须开放 TCP/UDP 3478 和 UDP 49160–49359 |
-| 网络只允许 TCP 443，能登录但连不上设备 | 启用 `-public-ip`，由 Deskway 在端口 443 终止 TLS。确认日志显示 `TURN over TLS at` 及公网主机名，并且浏览器和主机均信任证书 |
-| 设备显示需要重新登录 | 在这台设备的 Deskway Host 中输入账号密码 |
+| 网络只允许 TCP 443，能登录但连不上电脑 | 启用 `-public-ip`，由 Deskway 在端口 443 终止 TLS。确认日志显示 `TURN over TLS at` 及公网主机名，并且浏览器和主机均信任证书 |
+| 电脑显示需要重新登录 | 在这台电脑的 Deskway Host 中输入账号密码 |
 | 「添加 AI 客户端」→「本地安装」提示服务器没有客户端程序 | 检查页面提示及服务器日志。使用手动放置的程序时，按第 5 步核对文件名 |
-| 浏览器提示需要更新设备上的 Host | 把该设备的 Deskway Host 更新到服务器所用的版本 |
+| 浏览器显示「这台电脑需要更新」 | 把该电脑的 Deskway Host 更新到服务器所用的版本 |

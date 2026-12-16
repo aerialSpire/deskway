@@ -4,11 +4,11 @@ English · [简体中文](zh-Hans/self-hosting.md) · [繁體中文](zh-Hant/sel
 
 | Deployment | When to use it | Where Deskway runs |
 |---|---|---|
-| [Public server](#quick-install) | Devices on different networks, without a virtual LAN client | Public server with a domain, using the installer or Docker |
-| [Local network](#local-mode) | Devices on the same home or office LAN | Local service on the computer you control |
-| [Virtual LAN](#virtual-lan) | Devices in different locations joined to one private network | Same local service, no separate Deskway server |
+| [Public server](#quick-install) | Devices on different networks, without a virtual LAN | Public server with a domain, using the installer or Docker |
+| [Local network](#local-mode) | Devices on the same home or office LAN | Local service on a Windows or macOS computer |
+| [Virtual LAN](#virtual-lan) | Devices in different places joined to one private network | The same local service, with no separate server |
 
-Both LAN options use local mode. The virtual network connects the devices across locations. Deskway still handles sign-in and permissions. Both LAN options require a direct WebRTC path between the peers.
+Both LAN options use local mode and need a direct WebRTC path between the browser and the computer. Deskway still handles sign-in and permissions.
 
 ## Local mode
 
@@ -77,18 +77,18 @@ that server’s certificate guide.
 
 ## Virtual LAN
 
-To reach a home computer from your phone while away, run the built-in Deskway service on the Windows PC or Mac you control. You need no separate Deskway server or public domain. Keep that computer and its virtual network client online.
+To reach a computer from a phone while away, run the local service on the Windows or macOS computer to be controlled and join both devices to the same virtual network. No separate Deskway server or public domain is needed. Keep that computer and its virtual network client online.
 
-Local mode checks both ends of each connection. Choose private IPv4 addresses within the allowed ranges that do not overlap existing networks.
+Local mode accepts a connection only when both of its addresses are private: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, link-local or IPv6 unique local addresses. Choose a virtual network range among these that does not overlap the existing networks.
 
-The [default Tailscale IPv4 addresses](https://tailscale.com/docs/concepts/tailscale-ip-addresses) belong to [shared address space](https://www.rfc-editor.org/rfc/rfc6598). Neither the local listener nor the local intermediate certificate currently allows this range.
+The [default Tailscale IPv4 addresses](https://tailscale.com/docs/concepts/tailscale-ip-addresses) are in the [shared address space](https://www.rfc-editor.org/rfc/rfc6598) 100.64.0.0/10. Neither the local listener nor the local intermediate certificate allows this range.
 
 1. Join both devices to a private network such as [ZeroTier](https://docs.zerotier.com/start/).
 2. Start the local service, set the admin password and sign in to Host as described in [Local mode](#local-mode). Limit access to the certificate guide and HTTPS service to trusted devices. Allow UDP between the peers over the virtual network. No public port forwarding is needed.
-3. Open the certificate guide using the remote device’s virtual IP and the actual guide port. Discovery, `.local` and QR codes may not point to the virtual address.
-4. Check the CA fingerprint against the one on the computer before installing the certificate. Continue to HTTPS, sign in and run a command in a terminal. Turn off Wi-Fi on the phone and reconnect over cellular to verify remote access.
+3. Open the certificate guide at the computer's virtual IP and the guide port. Discovery, `.local` names and QR codes may point to another address.
+4. Check the CA fingerprint against the one on the computer before installing the certificate. Continue to HTTPS, sign in and run a command in a terminal. To verify remote access, turn off Wi-Fi on the phone and connect over cellular data.
 
-**Can sign in but cannot connect?** Reaching the website only confirms access to the service. Local mode has no Deskway TURN relay. The browser and Host also need a direct WebRTC path over the virtual network. Check routes, peer access rules and firewalls. If direct connections are unavailable, consider a [public deployment](#quick-install).
+**Signed in but cannot connect?** Reaching the website only shows that the service is reachable. Local mode has no TURN relay, so the browser and Host need a direct WebRTC path over the virtual network. Check routes, peer access rules and firewalls. If a direct path is not possible, use a [public server](#quick-install).
 
 ## Quick install
 
@@ -103,7 +103,7 @@ installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/do
 
 The installer looks up the domain's public IPv4 address in DNS for TURN, verifies the release
 archive, and checks that the installed service is running. If setup is still pending, it prints a
-one-time admin link. Open it before it expires and follow [First sign-in](#7-first-sign-in-and-adding-people). Add
+one-time admin link. Open it within one hour and follow [First sign-in](#7-first-sign-in-and-adding-people). Add
 `--version TAG` to select a release by tag. Use the [by-hand route](#install-by-hand) to build
 from source or customize the install. To let applications connect directly to your server's
 MCP address, see [Remote MCP](#remote-mcp).
@@ -287,13 +287,13 @@ sudo -u deskway /usr/local/bin/deskway-server admin-link -data /var/lib/deskway/
 ```
 
 Pass the public HTTPS origin in `-url`, including any non-default port. Use the same `-data`
-path as the service. The link works once and has a limited lifetime. When there is no admin,
+path as the service. The link works once and expires after one hour. When there is no admin,
 the page asks you to choose the admin’s sign-in name (for example, `me`) and password. When
 there is an admin, it resets that account’s password. In either case, the browser signs in.
 
 To give someone an account, open the menu under your name, choose **Members**, then **Create
 user**. Copy the message with the invitation link and account name and send it privately. The
-member must choose a password and sign in through the link before it expires. Use the account
+member has seven days to choose a password and sign in through the link. Use the account
 password to sign in on a new browser. See [Accounts](accounts.md).
 
 ## 8. Add your first computer
@@ -305,7 +305,7 @@ Install Deskway Host on the computer you want to control and sign it in to
 - macOS: [Install Deskway Host on macOS](install-host-macos.md)
 - Linux: [Install Deskway Host on Linux](install-host-linux.md)
 
-If the account has reached its device limit, remove an unused device from **My devices** before adding another.
+An account can have at most 10 computers.
 
 ## 9. Verify from another network
 
@@ -327,7 +327,7 @@ Open the following inbound ports on each node and allow outbound HTTPS to the ma
 
 Put the same `deskway-server` binary on the node. Sign in as the admin over HTTPS, open
 **Relays** from your account menu, and choose **Add a relay**. Run the generated command on the
-node before the token expires. Each token works once.
+node within 10 minutes. Each token works once.
 
 ```sh
 deskway-server relay -join https://desk.example.net -token TOKEN
@@ -485,7 +485,7 @@ in **My devices**. Give the same HTTPS address to your application as described 
 
 The server allows 16 pending authorizations per address and 256 in total, 32 unused client
 registrations per address and 1,024 registrations in total, and 32 grants per account.
-A registration with no live grant expires after a period of inactivity. The MCP endpoint allows
+A registration with no live grant expires after 24 hours without use. The MCP endpoint allows
 240 requests per minute per authenticated grant and per address for unauthenticated callers.
 
 ### Your own certificate
