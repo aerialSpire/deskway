@@ -2,7 +2,7 @@ import { copyToClipboard } from '../clipboard.js';
 import { h } from '../../core/dom.js';
 import { dropdown } from '../menu.js';
 import { t } from '../../core/i18n.js';
-import { fileTarget, pathTokens, terminalPath, terminalPathActions, trimClosingParens, unfinishedPath } from './terminal-path.js';
+import { fileTarget, pathTokens, resolvePathLink, terminalPath, terminalPathActions, trimClosingParens } from './terminal-path.js';
 
 const THRESHOLD = 6;
 const HOLD_MS = 500;
@@ -40,44 +40,33 @@ export function logicalLine(term, y) {
   return { text, positions };
 }
 
-// Some TUIs print a parenthesized path over several independent rows. Join
-// only a closed path target, retaining the original cells for hit testing.
+// Programs break long paths onto the next rows themselves, often indented. The
+// lines around `y` up to a blank one, each without its padding, with where each
+// break is; pathTokens decides what may continue across a break.
+const NEARBY = 4;
+
 export function pathLine(term, y, line = logicalLine(term, y)) {
-  const continuation = /^\s*[^()\s]+(?:\)|\s*$)/;
-  let first = line.positions[0]?.y;
-  if (!first) return line;
-  const rows = [line];
-  // A row can finish one path and start another. Find the opening of the
-  // leading fragment even when the trailing fragment has its own opening.
-  while (first > 1 && rows.length < 8 && continuation.test(rows[0].text)) {
-    const previous = logicalLine(term, first - 1);
-    first = previous.positions[0]?.y;
-    if (!first) break;
-    rows.unshift(previous);
-    if (unfinishedPath.test(previous.text)) break;
-    if (previous.text.includes(')')) break;
-  }
-  if (!unfinishedPath.test(rows[0].text)) rows.splice(0, rows.length - 1);
-  let closed = rows.length > 1 && line.text.includes(')') ? rows.length : 0;
-  if (unfinishedPath.test(line.text) || (rows.length > 1 && !closed)) {
-    while (rows.length < 8) {
-      const next = logicalLine(term, rows.at(-1).positions.at(-1).y + 1);
-      if (!continuation.test(next.text)) break;
-      rows.push(next);
-      if (next.text.includes(')')) {
-        closed = rows.length;
-        break;
-      }
+  const filled = ({ text }) => /\S/.test(text);
+  const lines = [line];
+  if (filled(line)) {
+    for (let i = 0; i < NEARBY && lines[0].positions[0].y > 1; i++) {
+      const previous = logicalLine(term, lines[0].positions[0].y - 1);
+      if (!filled(previous)) break;
+      lines.unshift(previous);
+    }
+    for (let i = 0; i < NEARBY; i++) {
+      const next = logicalLine(term, lines.at(-1).positions.at(-1).y + 1);
+      if (!filled(next)) break;
+      lines.push(next);
     }
   }
-  if (!closed) return line;
-  const combined = { text: '', positions: [] };
-  for (let i = 0; i < closed; i++) {
-    const row = rows[i];
-    const from = i ? row.text.search(/\S/) : 0;
-    const end = row.text.trimEnd().length;
-    combined.text += row.text.slice(from, end);
-    combined.positions.push(...row.positions.slice(from, end));
+  const combined = { text: '', positions: [], breaks: [] };
+  for (const [i, { text, positions }] of lines.entries()) {
+    const from = i ? text.search(/\S/) : 0;
+    const end = text.trimEnd().length;
+    if (i) combined.breaks.push(combined.text.length);
+    combined.text += text.slice(from, end);
+    combined.positions.push(...positions.slice(from, end));
   }
   return combined;
 }
@@ -117,10 +106,12 @@ function terminalHit(term, x, y) {
   const link = links(term, line, logical).find(({ range: { start, end } }) =>
     start.y * term.cols + start.x <= cell && cell <= end.y * term.cols + end.x);
   if (link) return { link };
-  const { text, positions } = pathLine(term, line, logical);
-  for (const { index, length, path, word, joined } of pathTokens(text, positions)) {
-    const start = positions[index], end = positions[index + length - 1];
-    if (start.y * term.cols + start.x <= cell && cell <= end.y * term.cols + end.x) return { path, word, joined };
+  const { text, positions, breaks } = pathLine(term, line, logical);
+  for (const word of pathTokens(text, positions, breaks)) {
+    if (word.paths.some(({ index, length }) => {
+      const start = positions[index], end = positions[index + length - 1];
+      return start.y * term.cols + start.x <= cell && cell <= end.y * term.cols + end.x;
+    })) return word;
   }
   return {};
 }
@@ -166,8 +157,8 @@ export function installTerminalLinks(term, activate) {
 
 export class TerminalInteraction {
   // `linkChoices(link)`: destinations and Copy link, the usual place first ([{ label, run }]).
-  constructor({ el, screen, term, font, setFont, openSelection, canUsePaths, usePath, linkChoices, tapToType }) {
-    Object.assign(this, { el, term, font, setFont, openSelection, canUsePaths, usePath, linkChoices, tapToType });
+  constructor({ el, screen, term, font, setFont, openSelection, canUsePaths, usePath, resolvePath, linkChoices, tapToType }) {
+    Object.assign(this, { el, term, font, setFont, openSelection, canUsePaths, usePath, resolvePath, linkChoices, tapToType });
     this.points = new Map();
     this.listeners = new AbortController();
     this.bottom = h('button', {
@@ -295,7 +286,7 @@ export class TerminalInteraction {
       const hit = terminalHit(this.term, event.clientX, event.clientY);
       if (hit?.path && this.canUsePaths()) {
         this.noLinkUntil = Date.now() + 350;
-        this.usePath('open', hit.path, { event, joined: hit.joined });
+        this.usePath('open', hit.path, { event, paths: hit.paths });
       } else if (hit && !hit.link) this.tapToType?.();
     }
     if (this.pinch || drag?.active) this.noLinkUntil = Date.now() + 350;
@@ -345,8 +336,18 @@ export class TerminalInteraction {
     this.drag = null;
     this.held = event.pointerId;
     if (link) { this.link(event, link); return; }
-    if (path && this.openPathMenu(event, hit.word, path)) return;
+    if (path && this.canUsePaths()) {
+      if (hit.paths.length > 1) void this.wrappedPathMenu(event, hit);
+      else this.openPathMenu(event, hit.word, path);
+      return;
+    }
     this.openSelection();
+  }
+
+  // Which reading is the path is the computer's answer; the menu then names it.
+  async wrappedPathMenu(event, word) {
+    const found = await resolvePathLink(word, this.resolvePath).catch(() => null);
+    if (this.held === event.pointerId) this.openPathMenu(event, found?.path ?? word.path, found?.path ?? word.path);
   }
 
   // A long press always shows the menu, even for a local link.

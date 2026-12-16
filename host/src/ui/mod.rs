@@ -1115,7 +1115,9 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                     // Only the folder the host named; the page cannot choose another.
                     PageMessage::OpenFolder => {
                         if let Some((_, Some(folder))) = indicator.as_ref().and_then(|i| i.note.clone()) {
-                            native::open_folder(&folder);
+                            if let Err(e) = crate::platform::file_metadata::open_folder(std::path::Path::new(&folder)) {
+                                eprintln!("cannot open {folder}: {e}");
+                            }
                         }
                     }
                     m => {

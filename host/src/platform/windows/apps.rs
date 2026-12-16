@@ -119,7 +119,7 @@ pub fn act(id: u64, action: WindowAction, place: Option<Place>) -> Result<(), St
 /// happen would land in whatever window had it (a person's chat, their document). Windows lets a
 /// background process take the foreground only while its input is attached to the foreground
 /// window's thread, so it is attached for the moment it asks; no keys are pressed.
-unsafe fn focus(h: HWND) -> Result<(), String> {
+pub(super) unsafe fn focus(h: HWND) -> Result<(), String> {
     if IsIconic(h).as_bool() {
         let _ = ShowWindow(h, SW_RESTORE);
     }
