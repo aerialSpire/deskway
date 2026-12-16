@@ -103,13 +103,15 @@ fn shell_open(path: &Path) -> io::Result<()> {
 
 pub fn open_folder(path: &Path) -> io::Result<()> {
     let _folder = pin_directory(path)?;
-    shell_open(path)
+    shell_open(path)?;
+    bring_to_front(path);
+    Ok(())
 }
 
 pub fn reveal_entry(path: &Path) -> io::Result<()> {
     use windows::Win32::UI::Shell::{ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems};
 
-    let _apartment = apartment()?;
+    let _apartment = super::com::apartment().map_err(error)?;
     let name = HSTRING::from(plain_path(path.to_str().ok_or(io::ErrorKind::InvalidInput)?).as_ref());
     // A single absolute PIDL with zero children selects the item in its parent.
     unsafe {
@@ -117,8 +119,48 @@ pub fn reveal_entry(path: &Path) -> io::Result<()> {
         if item.is_null() { return Err(io::ErrorKind::NotFound.into()); }
         let result = SHOpenFolderAndSelectItems(item, None, 0);
         ILFree(Some(item));
-        result.map_err(error)
+        result.map_err(error)?;
     }
+    if let Some(folder) = path.parent() { bring_to_front(folder); }
+    Ok(())
+}
+
+/// Windows only flashes a window that a background process opens, and the host opens folders
+/// for a person in a browser: the Explorer window showing `folder` is brought to the front.
+fn bring_to_front(folder: &Path) {
+    let Ok(_apartment) = super::com::apartment() else { return };
+    for _ in 0..40 {
+        if let Some(window) = explorer_window(folder) {
+            let _ = unsafe { super::apps::focus(window) };
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+fn explorer_window(folder: &Path) -> Option<HWND> {
+    use windows::core::Interface;
+    use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, IServiceProvider, CLSCTX_ALL};
+    use windows::Win32::UI::Shell::{
+        IFolderView, IPersistFolder2, IShellBrowser, IShellWindows, IWebBrowser2, SHGetPathFromIDListEx, ShellWindows,
+        GPFIDL_DEFAULT, SID_STopLevelBrowser,
+    };
+
+    let target = plain_path(folder.to_str()?).into_owned();
+    let windows: IShellWindows = unsafe { CoCreateInstance(&ShellWindows, None, CLSCTX_ALL) }.ok()?;
+    let mut shown = vec![0u16; 32_768];
+    (0..unsafe { windows.Count() }.ok()?).find_map(|i| unsafe {
+        let browser: IWebBrowser2 = windows.Item(&super::com::variant_i32(i)).ok()?.cast().ok()?;
+        let view: IFolderView = browser.cast::<IServiceProvider>().ok()?
+            .QueryService::<IShellBrowser>(&SID_STopLevelBrowser).ok()?
+            .QueryActiveShellView().ok()?.cast().ok()?;
+        let list = view.GetFolder::<IPersistFolder2>().ok()?.GetCurFolder().ok()?;
+        let found = SHGetPathFromIDListEx(list, &mut shown, GPFIDL_DEFAULT).as_bool();
+        CoTaskMemFree(Some(list as _));
+        let len = shown.iter().position(|&c| c == 0)?;
+        (found && String::from_utf16_lossy(&shown[..len]).eq_ignore_ascii_case(&target))
+            .then(|| browser.HWND().ok().map(|handle| HWND(handle.0 as _)))?
+    })
 }
 
 pub fn trash_available(path: &Path) -> bool {
@@ -141,18 +183,6 @@ pub fn trash_available(path: &Path) -> bool {
     unsafe { SHQueryRecycleBinW(&root, &mut info) }.is_ok()
 }
 
-struct Apartment;
-
-impl Drop for Apartment {
-    fn drop(&mut self) { unsafe { windows::Win32::System::Com::CoUninitialize() }; }
-}
-
-fn apartment() -> io::Result<Apartment> {
-    use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
-    unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok().map_err(error)?;
-    Ok(Apartment)
-}
-
 pub fn trash(path: &Path, expected: Identity, allowed: &dyn Fn() -> bool) -> io::Result<()> {
     use windows::Win32::UI::Shell::{
         BHID_Transfer, FOLDERID_RecycleBinFolder, IShellItem, ITransferSource,
@@ -167,7 +197,7 @@ pub fn trash(path: &Path, expected: Identity, allowed: &dyn Fn() -> bool) -> io:
         return Err(io::ErrorKind::InvalidInput.into());
     }
 
-    let _apartment = apartment()?;
+    let _apartment = super::com::apartment().map_err(error)?;
     let path = path.to_str().ok_or(io::ErrorKind::InvalidInput)?;
     let path = path.strip_prefix(r"\\?\").unwrap_or(path);
     let name = HSTRING::from(path);

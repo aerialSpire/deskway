@@ -12,6 +12,9 @@ Notable changes to Deskway are recorded here. The format follows
   transfer control can be moved out of the way.
 - Windows and macOS hosts can allow browser access to Terminal and Files while locked without
   another system password prompt. The setting is off by default.
+- Terminal paths that a program broke over several rows, or that run with spaces to the end of
+  the line, open as one link. On Windows, the Explorer window a terminal path opens comes to the
+  front.
 
 - Desktop, Terminal and Files share one browser connection per computer. A desktop handoff
   keeps the earlier browser's workspace connected. Leaving Desktop pauses capture and holds

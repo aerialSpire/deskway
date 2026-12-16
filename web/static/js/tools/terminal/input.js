@@ -113,8 +113,14 @@ export function terminalInput({ root, source, files, links, orientation, workspa
         imageAccess: () => true, files: () => files.access(link.device.id),
         canUsePaths: () => terminal.attached && link.channel?.allowed && !!row(),
         usePath: (action, path, tap) => tap
-          ? links.open({ path, joined: tap.joined }, { row: row(), at: { x: tap.event.clientX, y: tap.event.clientY } })
+          ? links.open({ path, paths: tap.paths }, { row: row(), at: { x: tap.event.clientX, y: tap.event.clientY } })
           : files.usePath(row(), action, path),
+        // Without an answer, a held path names the part as written.
+        resolvePath: async (text) => {
+          const found = row() && await files.resolvePath(row(), text);
+          if (!found) throw { why: 'not_found' };
+          return found;
+        },
         linkChoices: (link) => links.choices(link, row()),
         note: toast, saveFont: (size) => workspace().setSize(size),
         scrolled: () => view.notices.updateEarlier(), wrote: () => view.notices.updateEarlier(),

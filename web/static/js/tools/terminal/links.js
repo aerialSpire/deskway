@@ -66,7 +66,7 @@ export function terminalLinks({ root, source, files, openedOn, note }) {
       let localFile = false;
       if (link.path && at && row) {
         const view = files.access(row.computer)?.files;
-        if (!link.resolved && (link.joined || (!ask && view?.localFileBrowser))) {
+        if (!link.resolved && (link.paths?.length > 1 || (!ask && view?.localFileBrowser))) {
           try {
             link = await resolvePathLink(link, path => files.resolvePath(row, path));
           } catch (error) {

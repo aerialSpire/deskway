@@ -343,7 +343,7 @@ export class TouchTerminal {
     this.screen.toggleAttribute('data-terminal-touch', on);
     if (on) this.interaction = new TerminalInteraction({ el: this.el, screen: this.screen, term: this.emulator,
       font: () => this.font, setFont: (size) => this.setFont(size), openSelection: () => this.openSelection(),
-      canUsePaths: () => this.canUsePaths, usePath: this.usePath.bind(this),
+      canUsePaths: () => this.canUsePaths, usePath: this.usePath.bind(this), resolvePath: this.options.resolvePath,
       linkChoices: this.options.linkChoices, tapToType: this.options.tapToType });
     else {
       this.interaction.destroy();

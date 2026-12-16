@@ -41,39 +41,75 @@ export function fileTarget(value) {
 
 const markdown = /\[[^\]\r\n]*\]\((?:[^()\r\n]|\([^()\r\n]*\))+\)/;
 const quoted = /"[^"]+"|'[^']+'|\x60[^\x60]+\x60/;
-const parenthesized = /\((?:[a-z]:[\\/]|\/|(?:~|\.{1,2})[\\/])(?:[^()\r\n]|\([^()\r\n]*\))*/;
-export const unfinishedPath = new RegExp(parenthesized.source + '$', 'i');
-const enclosed = new RegExp(parenthesized.source + '\\)');
+const enclosed = /\((?:[a-z]:[\\/]|\/|(?:~|\.{1,2})[\\/])(?:[^()\r\n]|\([^()\r\n]*\))*\)/;
 // Unquoted absolute paths may contain spaces. Stop before another path.
 const absolute = /(?:[a-z]:[\\/]|\/)(?:[^\s"<>|]| (?![a-z]:|[.~]?[\\/]))+?\.[a-z][a-z\d]{0,11}(?::\d+(?::\d+)?)?(?=\s|$)/;
 const tokens = new RegExp([markdown, quoted, enclosed, absolute, /\S+/].map(pattern => pattern.source).join('|'), 'gi');
+// An unquoted absolute path that runs to the end of its line, spaces included.
+const toLineEnd = /^(?:[a-z]:[\\/]|~[\\/]|\/)(?:[^\s"<>|]| (?![a-z]:|[.~]?[\\/]))*$/i;
 
-// Keep source offsets separate from decoded paths, including on wrapped lines.
-export function* pathTokens(text, positions) {
+function reading(raw, index) {
+  const path = /^file:\/\//i.test(raw) ? fileTarget(raw) : terminalPath(raw);
+  return path && { path, index, length: raw.length };
+}
+
+// Each path in `text` with its readings, most likely first, and the word as shown.
+// `breaks` are where a program broke the text onto its next row: a word that
+// crosses them is read as each run of its parts, longest first, then as the part
+// on each row. Otherwise the word as written comes first; TUI padding at a soft
+// wrap and spaces up to the end of the line are only tried when it is missing.
+// Offsets stay those of the source text.
+export function* pathTokens(text, positions, breaks = []) {
   for (const match of text.matchAll(tokens)) {
     const word = match[0];
     const target = word.replace(/^\[[^\]]*\]\(/, '');
     const raw = unquote(target);
-    const path = /^file:\/\//i.test(raw) ? fileTarget(raw) : terminalPath(raw);
-    if (!path) continue;
     const index = match.index + word.length - target.length + target.indexOf(raw);
-    // TUI padding on a soft wrap looks like spaces in a filename. Keep the
-    // literal spelling first and only consider gaps at physical row breaks.
-    let joined;
-    if (positions && target.startsWith('(') && path === raw && path.includes(' ')) {
-      const compact = path.replace(/ +/g, (gap, offset) =>
-        positions[index + offset - 1].y !== positions[index + offset + gap.length].y ? '' : gap);
-      if (compact !== path) joined = compact;
+    const inside = breaks.filter(at => at > index && at < index + raw.length);
+    if (inside.length) {
+      const parts = [index, ...inside].map((at, i, all) => [at, all[i + 1] ?? index + raw.length]);
+      const run = (first, last) => {
+        const source = text.slice(parts[first][0], parts[last][1]);
+        const value = unquote(source);
+        return reading(value, parts[first][0] + source.indexOf(value));
+      };
+      for (const [k, [from, to]] of parts.entries()) {
+        const paths = [];
+        for (let size = parts.length; size > 0; size--) {
+          for (let first = Math.max(0, k - size + 1); first <= Math.min(k, parts.length - size); first++) {
+            const found = run(first, first + size - 1);
+            if (found && !paths.some(({ path }) => path === found.path)) paths.push(found);
+          }
+        }
+        if (paths.length) yield { ...paths.at(-1), paths, word: text.slice(from, to) };
+      }
+      continue;
     }
-    yield { path, word, index, length: raw.length, joined };
+    const whole = reading(raw, index);
+    if (!whole) continue;
+    const paths = [whole];
+    if (positions && target.startsWith('(') && whole.path === raw && raw.includes(' ')) {
+      const compact = raw.replace(/ +/g, (gap, offset) =>
+        positions[index + offset - 1].y !== positions[index + offset + gap.length].y ? '' : gap);
+      if (compact !== raw) paths.push({ ...whole, path: compact });
+    }
+    if (target === raw) {
+      const end = breaks.find(at => at > index) ?? text.length;
+      const rest = unquote(text.slice(index, end));
+      if (rest.length > raw.length && toLineEnd.test(rest)) paths.push(reading(rest, index));
+    }
+    yield { ...whole, paths: paths.filter(Boolean), word };
   }
 }
 
-export async function resolvePathLink({ path, joined }, resolve) {
-  try {
-    return { path, resolved: await resolve(path) };
-  } catch (error) {
-    if (!joined || error.why !== 'not_found') throw error;
-    return { path: joined, resolved: await resolve(joined) };
+// The first reading the computer has, trying the next only while one is missing.
+export async function resolvePathLink(word, resolve) {
+  const paths = word.paths ?? [word];
+  for (const [i, reading] of paths.entries()) {
+    try {
+      return { ...reading, resolved: await resolve(reading.path) };
+    } catch (error) {
+      if (i === paths.length - 1 || error.why !== 'not_found') throw error;
+    }
   }
 }
