@@ -104,6 +104,7 @@
 }
 .terminal-portrait-tiles {
   display: grid; flex: 1; align-content: start; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4) var(--s3);
+  grid-auto-rows: max-content;
   padding: var(--s2) var(--s3) var(--s4); min-height: 0; overflow: auto; touch-action: pan-y;
 }
 .terminal-portrait-tile { display: flex; flex-direction: column; align-items: stretch; min-width: 0; padding: 0; }

@@ -209,14 +209,20 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   shellView({ bar: barParts, settingsRows: settings.rows, settingsWarnings: settings.warnings, root });
   const getComputer = (id) => source.computers.find((computer) => computer.id === id);
   const layer = workspaceLayer({ root, signal, changed: () => portrait.refresh() });
+  function openedOn(device) {
+    if (signal.aborted) return;
+    toast(t('terminal.openedOn', { name: device.name }), 5000, {
+      label: t('terminal.viewDesktop'), run: () => { if (!signal.aborted) desktopInLayer(device.id); },
+    });
+  }
   const files = terminalFiles({ source, root, signal, layer, center: bar.transfers,
     foreground: () => { if (state.view !== 'terminals') navigate('terminals'); }, go: (next) => go(next), computer: getComputer, showDesktop: (id) => desktopInLayer(id),
-    terminals: { openIn: (id, dir) => openTerminalIn(id, dir) },
+    terminals: { openedOn, openIn: (id, dir) => openTerminalIn(id, dir) },
     changed: () => {
       if (isPortrait()) { portrait.refresh(); tools[place.tool]?.refresh(); }
       else workspace.render();
     } });
-  const links = terminalLinks({ root, source, files, showDesktop: (computer) => desktopInLayer(computer), note: (text) => toast(text) });
+  const links = terminalLinks({ root, source, files, openedOn, note: toast });
   // The terminal a press in a pane was in.
   const paneRow = (event) => source.rows.find(({ id }) => id === event?.target?.closest?.('.pane')?.dataset.paneId);
   const input = terminalInput({ root, source, files, links, orientation: toolLayout, workspace: () => workspace, signal });

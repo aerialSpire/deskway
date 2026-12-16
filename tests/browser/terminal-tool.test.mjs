@@ -1378,6 +1378,8 @@ test('portrait file link previews in place, shows received bytes and cancels on 
   })()`);
   await settle(page);
   await tap(page, point);
+  await page.until(present('#choose-one[open]'), 'remote file actions');
+  assert.ok(await page.clickText('#choose-one button', 'Preview'));
   await page.until("document.querySelector('.preview-body')?.textContent.includes('46%')", 'real progress');
   assert.ok(await page.eval(`(() => {
     const pane = document.querySelector('.preview-pane');
@@ -1422,8 +1424,13 @@ test('pressing a terminal URL here and elsewhere', { timeout: 240000 }, t => wor
       await page.until('opened.length || window.requested', 'local press', 3000);
       assert.deepEqual(await page.eval(`[opened, !!window.requested, ${present(desktop)}]`), [[destination], false, false]);
     } else {
-      await page.until(present(desktop), 'remote desktop', 4000);
-      assert.deepEqual(await page.eval('[opened, requested]'), [[destination], destination]);
+      await page.until(present(menu), 'remote press asks');
+      assert.deepEqual(await page.eval('[opened, !!window.requested]'), [[destination], false]);
+      await clickSteady(page, `document.querySelector('${menu} .menu-item')`, phone ? tap : click);
+      await page.until(present('.toast button'), 'remote open confirmed');
+      assert.deepEqual(await page.eval(`[opened, requested, ${present(desktop)}]`), [[destination], destination, false]);
+      await controlsOf(page, phone)('.toast button');
+      await page.until(present(desktop), 'explicit view desktop', 4000);
     }
     await capture(page, 'opened-link-' + mode + '-' + here);
   }
@@ -1431,7 +1438,7 @@ test('pressing a terminal URL here and elsewhere', { timeout: 240000 }, t => wor
   await page.until('document.querySelector(".workspace-layer").hidden', 'desktop layer closed');
 }, { languages: LANGS }));
 
-test('a terminal link opens where it belongs, or asks; on the computer its desktop follows', { timeout: 60000 }, async (t) => {
+test('remote links ask even without pointer coordinates and only the chosen destination opens', { timeout: 60000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
   await loadTerminalTool();
@@ -1445,14 +1452,17 @@ test('a terminal link opens where it belongs, or asks; on the computer its deskt
         queueMicrotask(() => { for (const fn of listeners) fn({ event: 'open-terminal-url-result', value: { seq: message.seq, ok: true } }); });
         return true;
       } } };
-    const links = terminalLinks({ root: document.body, source: { link: () => link }, showDesktop: (id) => shown.push(id), note: () => {} });
+    const links = terminalLinks({ root: document.body, source: { link: () => link }, openedOn: device => shown.push(device.id), note: () => {} });
     const row = { computer: 'pc', wire: 7 };
     const linkText = text => ({ text, url: new URL(text) });
     links.open(linkText('http://localhost:3000/'), { row });
+    const first = () => document.querySelector('.point-menu:popover-open .menu-item');
+    if (sent.length || opened.length) throw Error('opened before selection');
+    first().click();
     await Promise.resolve();
-    links.open(linkText('https://example.com/docs'), { row });
-    links.open(linkText('https://example.com/docs'), { row, ask: true, at: { x: 200, y: 200 } });
+    links.open(linkText('https://example.com/docs'), { row, at: { x: 200, y: 200 } });
     const items = [...document.querySelectorAll('.menu:not([hidden]) .menu-item')].map((item) => item.querySelector('.menu-item-label').textContent);
+    first().click();
     return { sent: sent.map(({ t, id, url }) => [t, id, url]), shown, opened, items };
   })()`);
   assert.deepEqual(result, {

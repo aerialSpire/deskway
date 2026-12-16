@@ -62,7 +62,7 @@ test('a here terminal offers only local actions and never requests a desktop', a
   let reply;
   const device = { here: true };
   const source = { link: () => ({ device, channel, on: (_, fn) => { reply = fn; return () => {}; } }) };
-  const links = terminalLinks({ root: document.createElement(), source, showDesktop: id => desktops.push(id) });
+  const links = terminalLinks({ root: document.createElement(), source, openedOn: device => desktops.push(device.id) });
   const row = { computer: 'first', wire: 1 };
   for (const text of ['http://localhost:3000', 'http://[::1]', 'http://printer.local', 'https://example.com']) {
     const link = { url: new URL(text), text };
@@ -81,13 +81,16 @@ test('a here terminal offers only local actions and never requests a desktop', a
   assert.deepEqual(limited.map(c => c.label), ['terminal.openHere', 'terminal.copyLink']);
   channel.caps.add(CAPS.INPUT);
   const [remote] = links.choices(link, row);
+  assert.equal(remote.ask, true);
+  assert.equal(links.choices({ url: new URL('https://example.com') }, row)[0].ask, true);
+  assert.equal(links.choices(link, undefined)[0].ask, true);
   device.here = true;
   remote.run();
   assert.deepEqual(opened, [link.url.href]);
   assert.deepEqual(requests, []);
   device.here = false;
   channel.send = message => { requests.push(message); return true; };
-  links.open(link, { row });
+  remote.run();
   device.here = true;
   reply({ event: Control.OPEN_TERMINAL_URL_RESULT, value: { seq: requests[0].seq, ok: true } });
   assert.deepEqual(desktops, []);
