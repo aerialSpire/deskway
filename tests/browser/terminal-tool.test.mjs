@@ -1290,12 +1290,74 @@ for (const [phone, osc] of [[false, false], [false, true], [true, false]]) {
     }
     await page.eval('controllerShell.events.length = 0');
     await (phone ? tap : click)(page, point);
+    await page.until(present('.point-menu:popover-open'), 'local file choices');
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.point-menu:popover-open .menu-item')].map(item => item.innerText)`),
+      ['Open', 'Preview', 'Show in system file manager', 'Copy path']);
+    assert.equal(await page.eval("controllerShell.events.some(([,m]) => ['open_default','list','download','reveal_entry','content_open'].includes(m.t))"), false);
+    assert.ok(await page.clickText('.point-menu:popover-open .menu-item', 'Open', { exact: true }));
     await page.until("controllerShell.events.some(([, m]) => m.t === 'open_default')", 'opened by operating system', 3000);
     assert.deepEqual(await page.eval("controllerShell.events.map(([, m]) => m.t).filter(t => ['open_default','list','content_open','desk-open'].includes(t))"), ['open_default']);
     assert.equal(await page.eval("document.querySelector('.workspace-layer').hidden"), true);
     assert.deepEqual(page.errors, []);
   });
 }
+
+test('a terminal row can end one hard-wrapped path and begin another', async t => {
+  const dir = 'C:/Users/test/Desktop/验收-20260101/Mac托管受控端/';
+  const archive = dir + 'BuildHost-Managed-0.1.0-2-TEST-ONLY.zip';
+  const notes = dir + '托管版重装说明.txt';
+  const text = '安装包 (' + dir + 'BuildHost-Managed-\r\n0.1.0-2-TEST-ONLY.zip) 和 说明 (' + dir + '托管\r\n版重装说明.txt) 已就绪';
+  const { page } = await terminalOutput(t, false, text);
+  await settle(page);
+  const [left, top] = await page.eval(`(() => {
+    const r = document.querySelector('.pane.focused .xterm-screen').getBoundingClientRect();
+    return [r.left, r.top];
+  })()`);
+  await page.eval(`Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText: async text => { window.copiedPath = text; } } })`);
+  for (const [x, y, path] of [[110, 9, archive], [48, 29, archive], [360, 29, notes], [24, 43, notes]]) {
+    await hover(page, [left + x, top + y]);
+    await page.until(present('.pane.focused .xterm-cursor-pointer'), 'path link', 3000);
+    await click(page, [left + x, top + y], 'right');
+    await page.until(present('.point-menu:popover-open'), 'path menu');
+    await page.eval('window.copiedPath = null');
+    assert.ok(await page.clickText('.point-menu:popover-open .menu-item', 'Copy path'));
+    assert.equal(await page.eval('window.copiedPath'), path);
+  }
+  assert.deepEqual(await page.eval("controllerShell.events.filter(([,m]) => m.t === 'resolve-terminal-path').map(([,m]) => m.text)"),
+    [archive, notes]);
+});
+
+test('clicking either indented path in terminal output offers the exact local file', async t => {
+  const base = 'C:/Users/test/Desktop/Build-';
+  const rest = 'DEV2-验收-20260101/Mac托管受控端/';
+  const build = base + rest + 'BuildHost-Managed-0.1.0-3-';
+  const archive = build + 'TEST-ONLY.zip';
+  const notes = base + rest + '托管版重装说明.txt';
+  const { page } = await terminalOutput(t, false, '');
+  await markHere(page, 'first');
+  await page.eval(`controllerShell.pathFiles = ${lit([archive, notes])}`);
+  const cols = await page.eval("controllerShell.events.filter(([,m]) => m.cols).at(-1)[1].cols");
+  const rows = ['• 托管版构建 3 (' + build, '  TEST-ONLY.zip) 已传回并核对 SHA-256。请选文件名里带 -3- 的包，按重装说明 (' +
+    base, '  ' + rest + '托管版重装说明.txt)覆盖安装即可。'];
+  const text = rows.map((line, i) => i === 2 ? line : line.padEnd(cols - line.match(/[^\x00-\x7f•]/g).length)).join('');
+  await page.eval(`controllerShell.output('first', '\\x1b[2J\\x1b[H\\x1b[?1000h' + ${lit(text)})`);
+  await settle(page);
+  const [left, top] = await page.eval(`(() => {
+    const r = document.querySelector('.pane.focused .xterm-screen').getBoundingClientRect();
+    return [r.left, r.top];
+  })()`);
+  for (const [x, y, path] of [[200, 9, archive], [52, 29, archive], [740, 29, notes], [60, 43, notes]]) {
+    const point = [left + x, top + y];
+    await hover(page, point);
+    await page.until(present('.pane.focused .xterm-cursor-pointer'), 'file link ' + point, 3000);
+    await click(page, point);
+    await page.until(present('.point-menu:popover-open'), 'file actions', 3000);
+    assert.ok(await page.clickText('.point-menu:popover-open .menu-item', 'Show in system file manager'));
+    await page.until(`controllerShell.events.some(([,m]) => m.t === 'reveal_entry' && m.entry.stamp === ${lit(path)})`, 'file selected', 3000);
+    await page.eval('controllerShell.events.length = 0');
+  }
+});
 
 test('both rows of a hard-wrapped installer link resolve to one file without launching it', async t => {
   const first = 'C:/Users/test/Desktop/Deskway-419fe44b/DeskwayHost-Setup-';
@@ -1351,7 +1413,10 @@ test('tapping the continuation of a hard-wrapped path resolves the complete name
     return [r.left + 15, r.top + 29];
   })()`);
   await tap(page, point);
-  await page.until("controllerShell.events.some(([, m]) => m.t === 'open_default')", 'opened by operating system', 3000);
+  await page.until(present('.point-menu:popover-open'), 'local file choices');
+  assert.ok(await page.clickText('.point-menu:popover-open .menu-item', 'Show in system file manager'));
+  await page.until("controllerShell.events.some(([, m]) => m.t === 'reveal_entry')", 'selected by operating system', 3000);
+  assert.equal(await page.eval("controllerShell.events.some(([, m]) => m.t === 'open_default')"), false);
   assert.deepEqual(await page.eval("controllerShell.events.filter(([, m]) => m.t === 'resolve-terminal-path').map(([, m]) => m.text)"),
     ['C:/Projects/sample image.png']);
 });

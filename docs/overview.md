@@ -170,7 +170,7 @@ In the terminal tool and in Deskway Shell, drag a terminal onto a group or betwe
 
 #### Files and clipboard from a terminal
 
-- Click or tap a file path in terminal output to open it. Deskway asks the terminal computer to resolve the path. A folder opens in Files. A supported file on this device opens in its default app when the host permits it. Remote files open in the preview.
+- Click or tap a path in terminal output, even if it wraps across lines. Deskway checks the path on the computer running the terminal. For local files that support both actions, choose **Open** to use the default app or **Show in system file manager** to select the file in Explorer or Finder. You can also copy the path or preview supported files.
 - Select a path in the output and open its context menu, or touch and hold a path. Choose **Open**, **Preview**, **Download**, **Show in Files** or **Copy**. File actions depend on the resolved item. Preview and Show in Files open in the layer.
 - In a remote terminal, press a web link to choose which device opens it or copy the link. For localhost and
   private addresses, the remote computer appears first when available. After a remote open, select **View desktop**

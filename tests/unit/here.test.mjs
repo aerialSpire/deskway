@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { locate, locating } from '../../web/static/js/core/here.js';
-import { pathTokens } from '../../web/static/js/ui/terminal/terminal-path.js';
+import { pathTokens, resolvePathLink } from '../../web/static/js/ui/terminal/terminal-path.js';
 import { socket } from '../../web/static/js/core/net.js';
 import { CAPS, Control, Signal } from '../../web/static/js/core/proto.js';
 
@@ -15,6 +15,18 @@ test('terminal paths keep their exact clickable span, separate neighbours and st
     assert.deepEqual([...pathTokens(text)].map(item => item.path), ['C:/work/Docs (old)']);
   }
   assert.deepEqual([...pathTokens('https://example.org/a.md app://foo/a.txt file://server/tmp/a.pdf')], []);
+});
+
+test('a wrapped path preserves real spaces and only retries a missing file', async () => {
+  const text = '(C:/My Documents/build-  3.zip)';
+  const positions = Array.from(text, (_, i) => ({ y: i < text.indexOf('  ') ? 1 : 2 }));
+  const [word] = pathTokens(text, positions);
+  assert.equal(word.joined, 'C:/My Documents/build-3.zip');
+  const asked = [];
+  const found = await resolvePathLink(word, async path => { asked.push(path); return {}; });
+  assert.equal(found.path, 'C:/My Documents/build-  3.zip');
+  await assert.rejects(resolvePathLink(word, async path => { asked.push(path); throw { why: 'denied' }; }), { why: 'denied' });
+  assert.deepEqual(asked, [word.path, word.path]);
 });
 
 test('a socket can use the direct path before ICE, with or without names', async () => {

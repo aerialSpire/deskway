@@ -154,6 +154,8 @@ pub enum UiEvent {
     PanelIpc(u64, String),
     Terminal(u64, terminal::Event),
     TerminalClose(u64),
+    #[cfg(target_os = "macos")]
+    CloseMainWindows,
     /// The screens changed: the panel stays on them.
     ScreenChanged,
     TrayOpen,
@@ -771,6 +773,11 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
     let mut event_loop = EventLoopBuilder::<UiEvent>::with_user_event().build();
     native::configure_event_loop(&mut event_loop);
     let proxy = event_loop.create_proxy();
+    #[cfg(target_os = "macos")]
+    {
+        let close = proxy.clone();
+        native::intercept_quit(move || close.send_event(UiEvent::CloseMainWindows).is_ok())?;
+    }
     #[cfg(windows)]
     if let Some(event) = open_panel {
         use std::os::windows::io::AsRawHandle;
@@ -901,6 +908,12 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                 if let Some(i) = &indicator {
                     i.fill();
                 }
+            }
+            #[cfg(target_os = "macos")]
+            Event::UserEvent(UiEvent::CloseMainWindows) => {
+                app.remote_answer(false);
+                terminal = None;
+                panel.hide(false);
             }
             Event::WindowEvent { event: WindowEvent::CloseRequested, window_id, .. } if panel.window().is_some_and(|window| window.id() == window_id) => {
                 app.remote_answer(false);
