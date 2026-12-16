@@ -47,24 +47,39 @@ export function pathLine(term, y, line = logicalLine(term, y)) {
   let first = line.positions[0]?.y;
   if (!first) return line;
   const rows = [line];
-  while (!unfinishedPath.test(rows[0].text)) {
-    if (first <= 1 || rows.length >= 8 || !continuation.test(rows[0].text)) return line;
+  // A row can finish one path and start another. Find the opening of the
+  // leading fragment even when the trailing fragment has its own opening.
+  while (first > 1 && rows.length < 8 && continuation.test(rows[0].text)) {
     const previous = logicalLine(term, first - 1);
     first = previous.positions[0]?.y;
-    if (!first) return line;
+    if (!first) break;
     rows.unshift(previous);
+    if (unfinishedPath.test(previous.text)) break;
+    if (previous.text.includes(')')) break;
   }
+  if (!unfinishedPath.test(rows[0].text)) rows.splice(0, rows.length - 1);
+  let closed = rows.length > 1 && line.text.includes(')') ? rows.length : 0;
+  if (unfinishedPath.test(line.text) || (rows.length > 1 && !closed)) {
+    while (rows.length < 8) {
+      const next = logicalLine(term, rows.at(-1).positions.at(-1).y + 1);
+      if (!continuation.test(next.text)) break;
+      rows.push(next);
+      if (next.text.includes(')')) {
+        closed = rows.length;
+        break;
+      }
+    }
+  }
+  if (!closed) return line;
   const combined = { text: '', positions: [] };
-  for (let i = 0; i < 8; i++) {
-    const row = rows[i] ?? logicalLine(term, combined.positions.at(-1).y + 1);
-    if (i && !continuation.test(row.text)) return line;
+  for (let i = 0; i < closed; i++) {
+    const row = rows[i];
     const from = i ? row.text.search(/\S/) : 0;
     const end = row.text.trimEnd().length;
     combined.text += row.text.slice(from, end);
     combined.positions.push(...row.positions.slice(from, end));
-    if (i && row.text.includes(')')) return i >= rows.length - 1 ? combined : line;
   }
-  return line;
+  return combined;
 }
 
 function links(term, y, { text, positions } = logicalLine(term, y)) {
@@ -103,9 +118,9 @@ function terminalHit(term, x, y) {
     start.y * term.cols + start.x <= cell && cell <= end.y * term.cols + end.x);
   if (link) return { link };
   const { text, positions } = pathLine(term, line, logical);
-  for (const { index, length, path, word } of pathTokens(text)) {
+  for (const { index, length, path, word, joined } of pathTokens(text, positions)) {
     const start = positions[index], end = positions[index + length - 1];
-    if (start.y * term.cols + start.x <= cell && cell <= end.y * term.cols + end.x) return { path, word };
+    if (start.y * term.cols + start.x <= cell && cell <= end.y * term.cols + end.x) return { path, word, joined };
   }
   return {};
 }
@@ -280,7 +295,7 @@ export class TerminalInteraction {
       const hit = terminalHit(this.term, event.clientX, event.clientY);
       if (hit?.path && this.canUsePaths()) {
         this.noLinkUntil = Date.now() + 350;
-        this.usePath('open', hit.path);
+        this.usePath('open', hit.path, { event, joined: hit.joined });
       } else if (hit && !hit.link) this.tapToType?.();
     }
     if (this.pinch || drag?.active) this.noLinkUntil = Date.now() + 350;
@@ -340,7 +355,7 @@ export class TerminalInteraction {
     event.preventDefault();
     this.menu?.close();
     if (link.path) {
-      if (this.canUsePaths()) this.usePath('open', link.path);
+      if (this.canUsePaths()) this.usePath('open', link.path, { event });
       return;
     }
     const choices = this.linkChoices?.(link) ?? [];

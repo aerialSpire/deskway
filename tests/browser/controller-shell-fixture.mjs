@@ -4,6 +4,7 @@ import { deskReply, FakePeer, reportHealth, terminalListChange } from './connect
 import { CAPS, CHANNEL, Control, PROTOCOL_VERSION, Signal, TERMINAL_FRAME } from '/js/core/proto.js';
 import { emptyLayout, reduceLayout } from '/js/ui/terminal/shell/layout.js';
 import { terminalId } from '/js/models/terminal-ids.js';
+import { encodeName } from '/js/models/file-listing.js';
 import { connections } from '/js/session/connections.js';
 import { browserAppearance } from '/js/core/appearance.js';
 import { setLanguage } from '/js/core/i18n.js';
@@ -204,6 +205,12 @@ class Peer extends FakePeer {
           if (t === 'places') channel.message({ t: 'places', r, items: [{ kind: 'home', path: [btoa('projects')] },
             { kind: 'downloads', path: [btoa('projects'), btoa('Downloads')] }, ...drives[host.device.os] ?? []] });
           if (t === 'resolve-terminal-path') {
+            if (window.controllerShell.pathFiles) {
+              if (!controllerShell.pathFiles.includes(message.text)) return channel.message({ t: 'error', r, why: 'not_found' });
+              const name = encodeName(message.text.split('/').at(-1));
+              const row = { entry: { name, kind: 'file', size: 13 }, stamp: message.text, open_default: true };
+              return channel.message({ t: 'resolved-terminal-path', r, path: message.text, kind: 'file', size: 13, dir: directory, row });
+            }
             const installer = message.text.startsWith('C:/') && message.text.endsWith('.exe');
             const file = installer || message.text.endsWith('/sample image.png');
             channel.message({ t: 'resolved-terminal-path', r, path: message.text, kind: file ? 'file' : 'folder',

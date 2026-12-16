@@ -112,7 +112,9 @@ export function terminalInput({ root, source, files, links, orientation, workspa
         context: () => terminal.canType ? pane.id : undefined,
         imageAccess: () => true, files: () => files.access(link.device.id),
         canUsePaths: () => terminal.attached && link.channel?.allowed && !!row(),
-        usePath: (action, path) => files.usePath(row(), action, path),
+        usePath: (action, path, tap) => tap
+          ? links.open({ path, joined: tap.joined }, { row: row(), at: { x: tap.event.clientX, y: tap.event.clientY } })
+          : files.usePath(row(), action, path),
         linkChoices: (link) => links.choices(link, row()),
         note: toast, saveFont: (size) => workspace().setSize(size),
         scrolled: () => view.notices.updateEarlier(), wrote: () => view.notices.updateEarlier(),
