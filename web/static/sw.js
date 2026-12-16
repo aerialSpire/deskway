@@ -1,5 +1,6 @@
 import { fileResponse, FILE_PREFIX } from './file-stream-worker.js';
 import { activeClient, assetPath, assetVersion, clientCache, matchAsset, pinClient, pinnedClient, retireClients, unpinClient } from './js/core/client-cache.js';
+import { notificationOf, readNotifyTexts } from './js/core/notify-texts.js';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil((async () => {
@@ -49,4 +50,33 @@ self.addEventListener('fetch', (event) => {
       return (kept && await kept.cache.match(assetPath(kept.version, 'manifest.json'))) || fetch(request);
     })());
   }
+});
+
+// A web push: a terminal began to need attention while no page of this browser was in front
+// (internal/server/notify.go). The names come from this browser's own copy (notify-texts.js).
+self.addEventListener('push', (event) => {
+  let message;
+  try { message = event.data?.json(); } catch { return; }
+  if (message?.type !== 'notify') return;
+  event.waitUntil((async () => {
+    const { title, options } = notificationOf(message, await readNotifyTexts());
+    await self.registration.showNotification(title, options);
+    if (self.navigator.setAppBadge) await self.navigator.setAppBadge(message.count).catch(() => {});
+  })());
+});
+
+// A click opens the terminal: in a Deskway window if one is open, else in a new one.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const { device, terminal } = event.notification.data ?? {};
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window' });
+    const target = windows.find((client) => client.focused) ?? windows[0];
+    if (target) {
+      await target.focus();
+      target.postMessage({ type: 'open-terminal', device, terminal });
+    } else if (device && terminal) {
+      await self.clients.openWindow(`/?terminals&notified=${encodeURIComponent(device)}.${terminal}`);
+    }
+  })());
 });
