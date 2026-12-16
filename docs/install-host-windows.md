@@ -96,12 +96,12 @@ Files starts in your profile folder. The root lists drives, and you can browse, 
 and download files with your Windows account’s rights.
 
 Open **Terminal** on the computer’s page to choose a running shell or start one.
-The [sidebar](overview.md#the-workspace) lists the computer's terminals; the four icons at the top
-switch to Desktop, Files and AI. See [Terminal](overview.md#terminal) for shell selection and the starting folder.
+The [sidebar](overview.md#the-workspace) lists the computer's terminals; the tool icons at the top
+switch to Desktop and Files. See [Terminal](overview.md#terminal) for shell selection and the starting folder.
 While Windows is locked, open Terminal or Files and enter the signed-in Windows account’s
 password. The screen stays locked. This device can reconnect with the same Deskway login
 without entering the password again until Windows is unlocked. Use
-the desktop to dismiss a secure prompt or unlock Windows itself.
+the desktop to dismiss a secure prompt or unlock Windows itself. **Access while locked**, off by default, skips the password for admitted browsers of the signed-in user; the desktop stays locked and AI access is unchanged.
 Kept terminals continue to run while the screen is locked. Signing out or changing Windows
 users ends their terminals. Interrupted uploads can resume on the same browser page.
 A computer set to view only offers desktop viewing.

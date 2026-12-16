@@ -20,7 +20,7 @@
 - [帳號](accounts.md)
 - [主機資源用量](host-resources.md)
 - [常見問題](faq.md)
-- [終端機狀態規則（英文）](../terminal-status-rules.md)
+- [終端機狀態規則](terminal-status-rules.md)
 
 <a name="reference"></a>
 

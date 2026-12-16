@@ -158,7 +158,8 @@ same authenticated browser login for that lock. A session without a login ID use
 verification. The host forgets the verification when the computer unlocks, the workspace user
 changes or signs out, or the host stops. Revoking a browser login withdraws its access, including
 on signaling reconnect. Changing the Deskway account password revokes the previous logins.
-Turning off remote access withdraws workspace access for every login.
+Turning off remote access withdraws workspace access for every login. With **Access while locked**
+on, which is off by default, admitted browsers of the signed-in user need no verification.
 Unlocking the computer locally restores access to its workspace. Paused transfers resume at
 the receiver's recorded offset. Linux has no workspace lock.
 
@@ -382,7 +383,7 @@ are written `tests/e2e/area.test.mjs::"check"`.
 | A12 | The server restarts while connecting | no nonce came yet: the challenge again on the new server (the same nonce), and the session carries on; attached once one came; an attach the computer's status does not place is answered `bye{gone}`: "Didn’t connect" with **Retry** at once | e2e `lifecycle.test.mjs::"A12 a server restart while connecting…"`; `sessions_test.go::TestSessionsAChallengeForAComputerNotHeardFromSinceTheServerStartedWaitsForIt`, `TestSessionsAttachForAnUnknownSessionWaitsForTheHostsFirstStatus` |
 | A13 | The person leaves (**Disconnect** / back) while connecting | ends at once; the computer is told | `connection.test.mjs::"B1 A13 ending here…"`; `peer::state::tests::a_bye_from_the_browser_ends_it_in_any_state` |
 | A14 | The same login and page return to a workspace, or a seventeenth page asks for admission | only that page's session is replaced, or the seventeenth is refused with `full` | `signal::workspaces::tests::admission_is_per_login_and_page_and_counts_connecting_sessions`, `signal::tests::readmission_replaces_only_the_workspace_with_that_login_and_page` |
-| A15 | A browser offer arrives while the workspace is locked | admission succeeds and the workspace access card offers password verification | `signal::tests::workspace_status_admission_and_end_follow_the_console_user` |
+| A15 | A browser offer arrives while the workspace is locked and **Access while locked** is off | admission succeeds and the workspace access card offers password verification | `signal::tests::workspace_status_admission_and_end_follow_the_console_user` |
 
 ### Connected
 

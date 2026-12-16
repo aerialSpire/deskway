@@ -14,7 +14,7 @@
 
 Deskway 是开源、可私有化部署的远程控制工具，内置 MCP。受支持的浏览器可打开 Windows 和 macOS 桌面，并访问 Windows、macOS 和 Linux 的终端和文件。Claude Code、Codex 和 ChatGPT 等 AI 客户端通过 MCP 连接。
 
-<p align="center"><img src="docs/images/overview-zh-hans.png" width="860" alt="Deskway 的电脑列表：各台电脑的实时状态，其中一台正由 AI 控制，手机上同步显示"></p>
+<p align="center"><img src="docs/images/workspace-zh-hans.png" width="860" alt="左侧是远程桌面，右侧上方是终端，下方是项目文件"></p>
 
 ## 使用场景
 
@@ -69,6 +69,8 @@ AI 完成安装后回传截图，随后可在手机上打开远程桌面接手�
 
    如需在局域网内使用，在 Windows 或 macOS 的 Deskway Host 中选择「在这台电脑上运行本地服务」。[本地模式](docs/zh-Hans/self-hosting.md#local-mode)
 
+   设备已加入同一个虚拟局域网时，在受控电脑上运行本地服务即可。[虚拟局域网](docs/zh-Hans/self-hosting.md#virtual-lan)
+
 2. **安装 Deskway Host。** 从 [Releases](https://github.com/aerialSpire/deskway/releases) 下载，在每台要使用的电脑上安装。在电脑上输入账号密码登录。[Windows](docs/zh-Hans/install-host-windows.md) · [macOS](docs/zh-Hans/install-host-macos.md) · [Linux](docs/zh-Hans/install-host-linux.md)
 
    如有他人提供账号并要求安装 Deskway，尤其以退款、解冻账户等为由，请勿安装，谨防诈骗。[如何举报](SECURITY.md#reporting-abuse)
@@ -84,6 +86,7 @@ AI 完成安装后回传截图，随后可在手机上打开远程桌面接手�
 | [macOS 主机端](docs/zh-Hans/install-host-macos.md) | 安装应用并授予 macOS 权限。 |
 | [Linux 主机端](docs/zh-Hans/install-host-linux.md) | 注册无桌面主机并用 systemd 运行。 |
 | [AI 客户端](docs/zh-Hans/ai-clients.md) | 接入本地 MCP 客户端或远程应用。 |
+| [终端状态规则](docs/zh-Hans/terminal-status-rules.md) | 识别终端的运行中、等待输入和已完成状态。 |
 | [账号](docs/zh-Hans/accounts.md) | 邀请成员、管理登录及恢复账号。 |
 | [主机资源占用](docs/zh-Hans/host-resources.md) | Windows、macOS 和 Linux 上实测的内存与 CPU 占用。 |
 | [常见问题](docs/zh-Hans/faq.md) | 费用、AI 客户端、权限机制与数据流向。 |

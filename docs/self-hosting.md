@@ -2,6 +2,14 @@
 
 English · [简体中文](zh-Hans/self-hosting.md) · [繁體中文](zh-Hant/self-hosting.md)
 
+| Deployment | When to use it | Where Deskway runs |
+|---|---|---|
+| [Public server](#quick-install) | Devices on different networks, without a virtual LAN | Public server with a domain, using the installer or Docker |
+| [Local network](#local-mode) | Devices on the same home or office LAN | Local service on a Windows or macOS computer |
+| [Virtual LAN](#virtual-lan) | Devices in different places joined to one private network | The same local service, with no separate server |
+
+Both LAN options use local mode and need a direct WebRTC path between the browser and the computer. Deskway still handles sign-in and permissions.
+
 ## Local mode
 
 Run the server on a computer on your home or office network. Local mode uses direct
@@ -66,6 +74,21 @@ the local service itself on Windows or macOS, it can also add that service’s r
 trust store. Approve the system prompt when opening its setup or account link. Host removes
 the root it added when you sign out. To open a different local server in the browser, follow
 that server’s certificate guide.
+
+## Virtual LAN
+
+To reach a computer from a phone while away, run the local service on the Windows or macOS computer to be controlled and join both devices to the same virtual network. No separate Deskway server or public domain is needed. Keep that computer and its virtual network client online.
+
+Local mode accepts a connection only when both of its addresses are private: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, link-local or IPv6 unique local addresses. Choose a virtual network range among these that does not overlap the existing networks.
+
+The [default Tailscale IPv4 addresses](https://tailscale.com/docs/concepts/tailscale-ip-addresses) are in the [shared address space](https://www.rfc-editor.org/rfc/rfc6598) 100.64.0.0/10. Neither the local listener nor the local intermediate certificate allows this range.
+
+1. Join both devices to a private network such as [ZeroTier](https://docs.zerotier.com/start/).
+2. Start the local service, set the admin password and sign in to Host as described in [Local mode](#local-mode). Limit access to the certificate guide and HTTPS service to trusted devices. Allow UDP between the peers over the virtual network. No public port forwarding is needed.
+3. Open the certificate guide at the computer's virtual IP and the guide port. Discovery, `.local` names and QR codes may point to another address.
+4. Check the CA fingerprint against the one on the computer before installing the certificate. Continue to HTTPS, sign in and run a command in a terminal. To verify remote access, turn off Wi-Fi on the phone and connect over cellular data.
+
+**Signed in but cannot connect?** Reaching the website only shows that the service is reachable. Local mode has no TURN relay, so the browser and Host need a direct WebRTC path over the virtual network. Check routes, peer access rules and firewalls. If a direct path is not possible, use a [public server](#quick-install).
 
 ## Quick install
 

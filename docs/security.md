@@ -32,7 +32,10 @@ A locked Windows or macOS computer can still admit a workspace connection. Verif
 computer password grants Terminal and Files to the authenticated browser login for the current
 lock and signed-in workspace user, including on reconnect. The host keeps the verification only
 in memory. It expires on screen unlock, user change or sign-out, host stop, login revocation,
-Deskway account password change, or when remote access is turned off.
+Deskway account password change, or when remote access is turned off. With **Access while
+locked** turned on in Deskway Host, which is off by default, the host skips this verification for
+admitted browsers of the signed-in workspace user. The desktop stays locked, and AI sessions are
+not affected.
 
 ## Password change and recovery
 

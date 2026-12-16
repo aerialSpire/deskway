@@ -26,12 +26,12 @@ within 10 minutes after you click **Copy install prompt**. Remote applications u
 approval described below.
 
 Approval alone does not give access to any computer. AI control is off for every computer until
-you turn on **Allow AI control** for it under **Permissions** in the browser's **AI** tool. Up to eight AI devices
+you turn on **Allow AI control** for it in **My devices**, under **Permissions**, or in the AI card
+of the computer's details page. Up to eight AI devices
 can use a computer at once, alongside a person. The browser and host show who is connected.
 In the host panel, **Disconnect** ends one AI session and **Stop AI control** ends all of them.
-To enable control again, use **Permissions** in the **AI** tool. **Stop** beside a client there turns
-AI control off on that computer at once.
-Each computer keeps its own record of AI activity. Read it in the **AI** tool, merged by time across computers, or
+To enable control again, turn **Allow AI control** back on in the same place.
+Each computer keeps its own record of AI activity. Read it on the computer's details page or
 with the `audit_read` tool.
 
 Administrator rights are a separate setting, **Allow administrator rights**. On Windows it
@@ -51,7 +51,7 @@ resets PATH, as Debian's does, drops them.
 - Linux server releases include the AI client programs for Windows x64, macOS and Linux. A native Windows ARM64 program can be built separately. An administrator can
   supply their own files as described in [Self-hosting, step 5](self-hosting.md#5-ai-client-programs).
 - The computers to be controlled run a current version of Deskway Host. A computer with an older
-  version shows "This computer's Deskway is too old for AI control".
+  version shows "This Deskway Host is too old for AI control. Update it to use AI control."
 
 ## Connect an AI client with a local install
 
@@ -63,7 +63,7 @@ resets PATH, as Debian's does, drops them.
    code. It then adds `deskway mcp` as an MCP server.
 4. When the request appears in the browser, paste or type the code into **Code shown by the AI
    client** to enable **Approve**.
-5. In the browser's **AI** tool, under **Permissions**, turn on **Allow AI control** for each computer the AI may use.
+5. In **My devices**, under **Permissions**, turn on **Allow AI control** for each computer the AI may use.
 
 The connected client appears in **My devices** as **Local AI client**. For manual setup, choose
 **Local install** and open **Connect by hand, without the prompt**. It lists the download for each
@@ -334,7 +334,7 @@ returns empty text and the current end offset.
 | `invalid_client` naming the client metadata document | The app identifies itself with a client metadata document (CIMD). Deskway couldn't fetch it, or it lists no callback Deskway accepts: `https`, `http://127.0.0.1` or `http://[::1]`. Callbacks on `localhost` are left out. If the app offers dynamic client registration (DCR), use that instead. |
 | `invalid_request` with a repeated `resource` | Check `error_description`. The authorization request must send `resource` once, with the exact MCP address ending in `/mcp`. Remove a duplicate resource setting if the app added it automatically. |
 | The SHA-256 doesn't match | Don't run the file. Download it again from the server; if it still differs, tell the server's administrator |
-| `computers` lists a computer but calls are refused | Turn on **Allow AI control** for the computer under **Permissions** in the **AI** tool. If someone stopped AI control at the computer, turn it on there again |
+| `computers` lists a computer but calls are refused | Turn on **Allow AI control** for the computer in **My devices**, under **Permissions**. If someone stopped AI control at the computer, turn it on there again |
 | `full` | The computer has eight AI sessions. Wait for one to finish or ask someone at the computer to disconnect one. |
 | A tool is reported as unsupported | That computer does not offer the tool. Call `computers` to see which tools it lacks. |
 | A file operation is denied | Check the workspace user's permissions on the path. |

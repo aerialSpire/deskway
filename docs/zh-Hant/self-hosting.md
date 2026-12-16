@@ -2,6 +2,14 @@
 
 [English](../self-hosting.md) · [简体中文](../zh-Hans/self-hosting.md) · 繁體中文
 
+| 架設方式 | 適用情境 | Deskway 服務執行於 |
+|---|---|---|
+| [公開伺服器](#quick-install) | 裝置位於不同網路，且未加入虛擬區域網路 | 具備網域的公開伺服器，可使用安裝指令碼或 Docker |
+| [區域網路](#local-mode) | 裝置在同一個家庭或辦公室網路 | Windows 或 macOS 電腦上的本機服務 |
+| [虛擬區域網路](#virtual-lan) | 不同地點的裝置加入同一個私人網路 | 同樣是本機服務，不需要另外的伺服器 |
+
+兩種區域網路方式都使用本機模式，瀏覽器和電腦之間都必須能建立 WebRTC 直連。登入和權限仍由 Deskway 管理。
+
 <a name="local-mode"></a>
 
 ## 本機模式
@@ -33,6 +41,23 @@ deskway-server -local -listen :18499 -guide-listen :18498 -local-name "Office co
 要從 Deskway Host 面板加入，在「在這個網路中找到」中選擇本機伺服器。面板會將完整位址填入「伺服器位址」，只有一個結果時會自動選取。自行輸入時，請使用 `https://sean-asus.local:18499#ca=<64 hex digits>`，指紋從本機伺服器的啟動記錄取得。將位址貼到「伺服器位址」，或傳給 `deskway-host enroll --server`，再在電腦上輸入帳號密碼。若要登入 AI 用戶端，執行 `deskway login '<address>' --user me`，再到已登入的瀏覽器輸入 AI 用戶端顯示的確認碼。
 
 Host 和 CLI 會驗證並儲存固定的根憑證，用於各自的連線。在 Windows 或 macOS 上，若本機服務由這台 Host 執行，Host 還可以把該服務的根憑證新增到瀏覽器信任儲存區。開啟設定或帳號連結時，請按系統提示確認。Host 登出時會移除自己新增的根憑證。若要在瀏覽器中開啟另一台本機伺服器，請按該伺服器的憑證指南操作。
+
+<a name="virtual-lan"></a>
+
+## 虛擬區域網路
+
+在外用手機存取家中的電腦時，可在受控的 Windows 或 macOS 電腦上執行本機服務，並讓兩端加入同一個虛擬網路，不需要另外架設 Deskway 伺服器或公開網域。使用期間，這台電腦和它的虛擬網路用戶端都要保持連線。
+
+本機模式只接受兩端位址皆為私有位址的連線：10.0.0.0/8、172.16.0.0/12、192.168.0.0/16、鏈路本機位址或 IPv6 唯一本機位址。虛擬網路請選用其中與現有網路不重疊的網段。
+
+[Tailscale 預設指派的 IPv4 位址](https://tailscale.com/docs/concepts/tailscale-ip-addresses)位於[共用位址空間](https://www.rfc-editor.org/rfc/rfc6598) 100.64.0.0/10，本機監聽器和本機中繼 CA 憑證都不接受這個網段。
+
+1. 讓兩端加入同一個私人網路，例如 [ZeroTier](https://docs.zerotier.com/start/)。
+2. 依[本機模式](#local-mode)啟動本機服務，設定管理員密碼並登入 Host。憑證指南和 HTTPS 服務僅開放給受信任的裝置，並允許兩端透過虛擬網路互通 UDP。不需要在路由器上設定連接埠轉送。
+3. 以這台電腦的虛擬網路 IP 和指南連接埠開啟憑證指南。自動探索、`.local` 名稱和 QR 碼可能指向其他位址。
+4. 安裝憑證前，先與電腦上顯示的 CA 指紋核對。繼續開啟 HTTPS 頁面，登入後在終端機中執行一個指令。關閉手機 Wi-Fi、改用行動數據連線，確認遠端存取可用。
+
+**能登入卻連不上電腦？** 能開啟網頁只代表服務可以連線。本機模式沒有 TURN 中繼，瀏覽器和 Host 之間必須透過虛擬網路建立 WebRTC 直連。請檢查路由、裝置間存取規則和防火牆。無法直連時，請改用[公開伺服器](#quick-install)。
 
 <a name="quick-install"></a>
 

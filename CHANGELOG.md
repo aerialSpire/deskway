@@ -6,6 +6,13 @@ Notable changes to Deskway are recorded here. The format follows
 
 ## [Unreleased]
 
+- Landscape tabs can combine desktops, terminals and folders. Drag a resource to split a pane,
+  rename the tab or open a pane in its own window.
+- Needs attention collects waiting terminals and unread results across computers. The floating
+  transfer control can be moved out of the way.
+- Windows and macOS hosts can allow browser access to Terminal and Files while locked without
+  another system password prompt. The setting is off by default.
+
 - Desktop, Terminal and Files share one browser connection per computer. A desktop handoff
   keeps the earlier browser's workspace connected. Leaving Desktop pauses capture and holds
   the seat for 30 seconds.
@@ -28,8 +35,8 @@ Notable changes to Deskway are recorded here. The format follows
   prompts for confirmation. Displaced panes keep their last screen and offer **Continue here**.
 - Portrait keeps the four most recently used terminals attached. Reopening a terminal in either
   layout shows its last screen while output loads.
-- Terminal, Desktop, Files and AI open in one workspace in the page of **My computers**, beside
-  four icons that stand in the same place on every page. The sidebar lists every computer with one
+- Terminal, Desktop and Files open in one workspace in the page of **My computers**, beside
+  three icons that stand in the same place on every page. The sidebar lists every computer with one
   state and, under it, what the tool has there, and finds computers, terminals and recent folders.
   The session page, its toolbar and panel, and the separate terminal window are gone.
 - Desktop shows the screens of all computers or one computer with its displays as tabs; its
@@ -39,9 +46,8 @@ Notable changes to Deskway are recorded here. The format follows
   folders in columns that can be sorted, resized and chosen, including when a file was created. A
   network drive that does not answer within a moment and a half is left out instead of holding up
   the list. Files and folders dropped on a place in the sidebar are uploaded there.
-- AI lists programs to handle and at work, connected AI clients with **View desktop** and **Stop**,
-  the record of AI calls across computers by time, and the permissions. It replaces the AI section
-  of a computer's page and the portrait terminals' Activity page.
+- **My devices** holds the AI permissions of every computer. A computer's page shows the AI clients
+  working there, its permissions and its record of AI calls.
 - Paths a computer finds in a terminal's output become links with the mouse, to the file's preview or the folder
   in the layer.
 - Files opens a terminal in a folder and copies full paths to the clipboard.
