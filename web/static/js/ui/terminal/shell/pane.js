@@ -144,14 +144,14 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     const dimensions = pane.touch && pane.term ? { rows: pane.term.rows, cols: pane.term.cols } : undefined;
     pane.touch?.closeTerminalTools();
     pane.term?.dispose();
-    const { term, fitter } = mountTerminal(pane.screen, { family: prefs().family, shippedFont: pane.shippedFont,
+    const { term, fitter, commands } = mountTerminal(pane.screen, { family: prefs().family, shippedFont: pane.shippedFont,
       size: prefs().size, scrollback: prefs().scrollback, dimensions, paletteRoot: document.body,
       scrollbar: true, rightClickSelectsWord: false, WebglAddon: pane.WebglAddon,
       programCopy: { live: () => pane.term === term && pane.terminal.running, copy: (text) => env.programCopy(pane, text) },
     });
     sample.style.fontFamily = term.options.fontFamily;
     paintTerminalGutters(term);
-    Object.assign(pane, { term, fit: fitter, terminalLinks: undefined });
+    Object.assign(pane, { term, fit: fitter, commands, terminalLinks: undefined });
     term.attachCustomKeyEventHandler((event) => {
       if (event.type !== 'keydown' || event.isComposing || event.keyCode === 229 || term.textarea.inert) return true;
       const input = terminalKeyOverride({

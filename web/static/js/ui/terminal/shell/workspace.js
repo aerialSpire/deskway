@@ -601,7 +601,10 @@ export function shellWorkspace({ source, env }) {
     copy: paneView.copy, paste: paneView.paste, search: (pane) => paneView.showSearch(pane, area),
     scroll_top: (pane) => pane?.term?.scrollToTop(), scroll_bottom: (pane) => pane?.term?.scrollToBottom(),
     select_all: (pane) => pane?.term?.selectAll(),
+    previous_command: (pane) => pane?.commands?.previous(), next_command: (pane) => pane?.commands?.next(),
   };
+  // Keys that act only where they mean something; elsewhere the program in the terminal gets them.
+  const shortcutApplies = { previous_command: (pane) => !!pane?.commands?.present(), next_command: (pane) => !!pane?.commands?.present() };
 
   const modalOpen = () => !!root.querySelector('dialog[open]');
   window.addEventListener('keydown', (event) => {
@@ -620,6 +623,7 @@ export function shellWorkspace({ source, env }) {
     const action = shortcutFor(event, prefs.bindings, { mac: env.mac, works: env.shortcutWorks, supports: supportsShortcut });
     if (action) {
       if (focused()?.resource && ['copy', 'paste', 'search'].includes(action)) return;
+      if (shortcutApplies[action] && !shortcutApplies[action](focused())) return;
       event.preventDefault();
       event.stopPropagation();
       if (!event.repeat || /^(focus_|resize_|larger$|smaller$)/.test(action)) shortcutActions[action](focused());
