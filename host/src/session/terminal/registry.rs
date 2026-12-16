@@ -443,7 +443,8 @@ impl Shared {
         state.reopen_checked = true;
         let snapshot = self.settings.as_ref().filter(|_| self.reopen.load(Ordering::Relaxed) && state.terminals.is_empty())
             .and_then(|settings| super::reopen::load(settings.directory())).filter(|snapshot| snapshot.user == super::reopen::person(user));
-        let (Some(snapshot), Some(ptys)) = (snapshot, (self.ptys)(user, false)) else { return writes };
+        let Some(snapshot) = snapshot else { return writes };
+        let Some(ptys) = (self.ptys)(user, false) else { return writes };
         let separator = super::reopen::separator();
         let (now, wall) = (Instant::now(), SystemTime::now());
         for entry in snapshot.terminals {
