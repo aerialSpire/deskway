@@ -80,6 +80,7 @@
   "workspace.ai": "AI",
   "workspace.tools": "Tools",
   "workspace.nothingFound": "Nothing found",
+  "workspace.actions": "Actions",
   "workspace.keepConnected": "Keep connected",
   "workspace.locked": "Computer locked",
   "workspace.lockedText": "Enter this computer’s password to use Terminal and Files. It’s valid on this device until the computer is unlocked. The screen stays locked.",

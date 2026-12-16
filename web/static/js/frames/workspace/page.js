@@ -405,6 +405,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     selectTerminal: (row) => openTerminal(row),
     openFolder: (computer, at) => go({ type: 'open', tool: 'files', computer, at }), recentFolders: () => recentFolders(source.computers),
     lastShown: (id) => layoutState?.lastShown?.[id], refresh: () => workspace.refresh(),
+    actions: { list: (words) => workspace.paletteActions(words), run: (action) => workspace.runAction(action) },
     computerMenu(id, item) {
       const d = state.devices.find((device) => device.id === id);
       if (!d) return [];

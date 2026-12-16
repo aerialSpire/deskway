@@ -20,6 +20,9 @@ import { waitingCard } from '../../../ui/waiting.js';
 // The terminals' list in portrait: the workspace's title area above it names it and holds its search and filter
 // (frames/workspace/page.js); the filter narrows the list by computer and state, in one menu of two groups.
 export function portraitHome({ source, getWorkspace, computerFilter, folded, save, select, start, rowActions, rename, changed }) {
+  // While searching, the actions whose name has the words follow the terminals found (a command palette).
+  const actionList = h('div', { class: 'list' });
+  const actionSection = h('section', { class: 'terminal-portrait-actions' }, h('div', { class: 'menu-label' }), actionList);
   const scroll = h('div', { class: 'terminal-portrait-scroll' });
   const search = h('input', { type: 'search', class: 'input', 'aria-label': t('terminal.portrait.search'),
     'data-i18n-attr': 'aria-label=terminal.portrait.search,placeholder=terminal.portrait.search',
@@ -207,8 +210,13 @@ export function portraitHome({ source, getWorkspace, computerFilter, folded, sav
       lists.push(...view.update(entry));
       return view.el;
     });
+    const actions = search.hidden ? [] : getWorkspace().paletteActions(search.value, { portrait: true });
+    setText(actionSection.firstChild, t('workspace.actions'));
+    actionList.replaceChildren(...actions.map(({ action, name, hint }) => listRow({ icon: ICONS.forward, name, dense: true,
+      end: hint && h('small', { class: 'menu-hint' }, hint), onclick: () => getWorkspace().runAction(action) })));
     if (!headings.length && source.loaded) setText(nothing.querySelector('p'), t('terminal.portrait.noMatches'));
-    syncChildLists([[scroll, headings.length ? headings : [source.loaded ? nothing : loading]], ...lists]);
+    const found = headings.length ? headings : actions.length ? [] : [source.loaded ? nothing : loading];
+    syncChildLists([[scroll, actions.length ? [...found, actionSection] : found], ...lists]);
   }
 
   return { el, refresh, openSearch, closeSearch, filter, get searching() { return !search.hidden; },
