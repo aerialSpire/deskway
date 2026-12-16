@@ -6,6 +6,13 @@ Notable changes to Deskway are recorded here. The format follows
 
 ## [Unreleased]
 
+- Landscape tabs can combine desktops, terminals and folders. Drag a resource to split a pane,
+  rename the tab or open a pane in its own window.
+- Needs attention collects waiting terminals and unread results across computers. The floating
+  transfer control can be moved out of the way.
+- Windows and macOS hosts can allow browser access to Terminal and Files while locked without
+  another system password prompt. The setting is off by default.
+
 - Desktop, Terminal and Files share one browser connection per computer. A desktop handoff
   keeps the earlier browser's workspace connected. Leaving Desktop pauses capture and holds
   the seat for 30 seconds.

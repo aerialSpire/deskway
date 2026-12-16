@@ -2,11 +2,11 @@
 
 English · [简体中文](zh-Hans/accounts.md) · [繁體中文](zh-Hant/accounts.md)
 
-Each account has its own computers, browser logins and AI clients. The server operator sets up the administrator with an `admin-link`. The administrator can add members and issue invitation and reset links from **Members**. Send each link privately to its intended recipient. Member links expire after seven days.
+Each account has its own computers, browser logins and AI clients. The server operator sets up the administrator with an `admin-link`. The administrator can add members and issue invitation and reset links from **Members**. Send each link privately to its intended recipient. Use member links before they expire.
 
 ## Sign in
 
-Open the invitation and set a password of at least eight characters containing letters and digits. Use that password to sign in to a browser. At a computer, enter the server address, account name and password in Deskway Host to enroll it. Clear the site's storage to remove a browser's local sign-in keys.
+Open the invitation and set a password with letters and digits that meets the length requirement shown on the page. Use that password to sign in to a browser. At a computer, enter the server address, account name and password in Deskway Host to enroll it. Clear the site's storage to remove a browser's local sign-in keys.
 
 Passwords can contain only characters defined in Unicode 15.0.
 

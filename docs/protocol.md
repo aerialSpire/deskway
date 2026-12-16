@@ -147,7 +147,7 @@ section lists its messages.
   `view_only`, `denied`, `full`, `ai_off`, `idle`, `remote_off`.
   Admission returns `auth` when the proof or enrollment fails validation, `sync_pending`
   while the computer synchronizes its keys, and `ai_off` when AI control is disabled.
-  A browser takes one of sixteen workspace slots, including while connecting. The same
+  A browser uses a workspace slot, including while connecting. The same
   login and page handle can replace their own session. Desk requests travel on the control channel.
 
 ## Signaling loss and server restart
@@ -687,11 +687,11 @@ design is described in [architecture.md](architecture.md), "AI control".
   channels are opened by the AI side during the session. Each carries one TCP connection to that
   loopback port of the computer and is accepted only for a port that this session's `tunnel`
   call allowed.
-- **Admission.** A host admits eight AI sessions, including sessions still connecting. The
-  same device replaces its own session even at capacity. A ninth AI device gets `bye{full}`.
+- **Admission.** The AI session limit includes sessions still connecting. The
+  same device replaces its own session even at capacity. At capacity, a new AI client gets `bye{full}`.
   Offers with media get `forbidden`. AI offers use the current grant and a fresh nonce.
 - **Reasons.** `ai_off` means AI is disabled or was stopped at the computer. `idle` means no
-  call was awaiting its reply and no tool call, reply or tunnel traffic passed for 10 minutes.
+  call was awaiting its reply and no tool call, reply or tunnel traffic arrived before the idle timeout.
   The proxy connects again on the next call.
 - **Status.** The host sends `ai_sessions` (a list of holders) and `ai_state`
   (`off | on | stopped`). The server validates each holder and ignores a status over the cap.

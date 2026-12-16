@@ -20,7 +20,7 @@
 - [账号](accounts.md)
 - [主机资源占用](host-resources.md)
 - [常见问题](faq.md)
-- [终端状态规则（英文）](../terminal-status-rules.md)
+- [终端状态规则](terminal-status-rules.md)
 
 <a name="reference"></a>
 

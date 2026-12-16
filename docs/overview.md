@@ -26,9 +26,9 @@ being verified, so it can try them as soon as that answer is applied.
 - Windows and macOS desktops open in the browser. On touchscreens, the session offers pointer
   modes and a touchpad. Desktop, Terminal and Files share a connection to the computer.
   Another signed-in browser can take the desktop seat while the earlier browser keeps its
-  terminals and files. Leaving Desktop pauses the picture and holds the seat for 30 seconds.
+  terminals and files. Leaving Desktop pauses the picture and briefly holds the seat.
 - Turn **Keep connected** on or off in the computer menu. The five most recently used computers are
-  kept connected by default. Other connections close after two minutes without use. A computer kept
+  kept connected by default. Other connections close after an idle timeout. A computer kept
   connected shows a link mark beside its signal.
 - Signed-in browsers can connect unattended when the host is online and its settings allow remote
   access. Deskway Host runs in the Windows notification area or the macOS menu bar.
@@ -58,10 +58,10 @@ being verified, so it can try them as soon as that answer is applied.
 ### The workspace
 
 **My computers** shows each computer as a card. Press its picture or name to open the computer page.
-Press the alert on a picture to open the highest-priority terminal needing attention. The three icons beside the Deskway mark open
+Press the alert on a picture to open the highest-priority terminal needing attention. The toolbar beside the Deskway mark opens
 **Terminal**, **Desktop** and **Files**. In portrait one button opens the menu.
 In landscape, switch back to the last open terminal, the screen wall or the drive list.
-Drag a resource to the edge of a pane to split the tab. Double-click a tab to name it.
+Drag a resource to the edge of a pane to split the tab. Drag a divider to resize the panes. Double-click a tab to name it.
 Reloading restores the layout and folders. If a terminal in a split has ended, choose a
 running terminal or create one in the empty slot.
 
@@ -89,6 +89,8 @@ icons with the button at its foot; the three tools share its width and folded st
 Open **My devices** to add an AI client or set permissions. Open a computer's details to
 review its activity record.
 
+![Remote desktop on the left, terminal and project files stacked on the right](images/workspace-en.png)
+
 ### On-screen keyboard
 
 **Keyboard** opens the same on-screen keyboard in Desktop and Terminal. The quick row has modifier keys, **Esc**, **Tab**, **Shift+Tab**, **Ctrl+C**, a directional joystick and **Enter**. **Hide keyboard** collapses it to the bar. **Expand keyboard** opens the keys again. **Input method** uses the device’s own input method.
@@ -107,7 +109,9 @@ The terminals open in the same page as **My computers**. From the portrait home 
 **My computers** or use Back to return to the list. The installed app's Terminal shortcut opens
 them in a window of their own.
 
-The computer's status explains a refusal. When a computer is locked and the account is
+**Access while locked** is off by default on Windows and macOS. Turn it on in Deskway Host to let connected browsers use Terminal and Files for the signed-in user without entering the system password again. The desktop stays locked. This setting does not grant AI access.
+
+The computer's status explains a refusal. By default, when a computer is locked and the account is
 available, enter its sign-in password to use Terminal and Files while the desktop stays locked.
 The password check applies to all pages and reconnections with the same Deskway login on this
 device until the computer is unlocked.
@@ -117,8 +121,8 @@ Deskway chooses a landscape or portrait layout when the window opens. The choice
 that window when you resize it, rotate it or reload. Use the layout button in the bar at the top or
 the account menu to switch while keeping your open terminals.
 
-In landscape, the sidebar scopes and finds terminals; with the sidebar folded, the picker beside
-the four icons does the same. The open tabs stay visible when you switch computers. In portrait,
+In landscape, the sidebar scopes and finds terminals; when the sidebar is folded, use the picker
+beside the tool icons. The open tabs stay visible when you switch computers. In portrait,
 browse computers and their groups on the home page, search by title, folder or computer, or filter
 by computer or state. Open the **Needs attention** count to jump to waiting terminals, unread failures and unread completions across computers. Both layouts also offer this filter.
 Press **Command+P** on macOS or **Ctrl+Shift+P** on Windows and Linux to open the search.
@@ -132,12 +136,11 @@ only ready computer is used directly. A group's **+** and the portrait **+** use
 belong to. Each computer uses its default shell from Settings. Recognized programs such as
 Claude Code and Codex show their icons while running, including when idle.
 
-Choose a terminal to open it on this device. If another device sent input in the last ten
-seconds, choose **Use it here** or **Cancel**. The device that had the terminal keeps its
+Choose a terminal to open it on this device. If another device recently sent input, choose **Use it here** or **Cancel**. The device that had the terminal keeps its
 last screen dimmed and offers **Continue here**. Tap the terminal title to see the computer's terminals by group, with a preview
 for each one opened in this window. If the title hides, tap the grey tab to bring it back. Back
-dismisses the current menu, keyboard or Files view before returning to the list. The four most
-recent terminals stay open in portrait. Opening a fifth puts the least recently used one back.
+dismisses the current menu, keyboard or Files view before returning to the list. In portrait, recent terminals stay open.
+At the limit, opening another terminal detaches the least recently used one without stopping it.
 When you reopen a terminal, its last screen stays visible until the output draws. In landscape, tapping a pane brings
 the keyboard control and touch gestures to that pane.
 
@@ -171,7 +174,7 @@ In the terminal tool and in Deskway Shell, drag a terminal onto a group or betwe
 #### Files and clipboard from a terminal
 
 - Click or tap a path in terminal output, even if it wraps across lines. Deskway checks the path on the computer running the terminal. For local files that support both actions, choose **Open** to use the default app or **Show in system file manager** to select the file in Explorer or Finder. You can also copy the path or preview supported files.
-- Select a path in the output and open its context menu, or touch and hold a path. Choose **Open**, **Preview**, **Download**, **Show in Files** or **Copy**. File actions depend on the resolved item. Preview and Show in Files open in the layer.
+- Select a path in the output and open its context menu, or touch and hold a path. Choose **Open**, **Preview**, **Download**, **Show in Files** or **Copy path**. Available actions depend on the item. If the remote device supports it, you can also open the file in its default app. Preview and Show in Files open in the layer.
 - In a remote terminal, press a web link to choose which device opens it or copy the link. For localhost and
   private addresses, the remote computer appears first when available. After a remote open, select **View desktop**
   in the confirmation to see it. Local web links open directly. Right-click, hold a modifier or touch and hold for options.
@@ -188,8 +191,8 @@ In the terminal tool and in Deskway Shell, drag a terminal onto a group or betwe
   a file. On Windows and macOS, eligible files can open in the computer's default app.
 - The preview fills the Files surface in portrait. Pinch an image to zoom and drag to pan.
   Text and image previews show bytes received. Closing the preview cancels the read.
-- In Transfers, **Open** and **Show in Files** refer to the file on the connected computer.
-  For a download this is the source. The browser manages the saved copy.
+- In Transfers, **Show original in Files** locates the source file on the remote device.
+  The browser manages the saved copy.
 - Larger downloads can save through the browser's download manager when the page has a
   controlling service worker. The 64 MiB limit applies to the in-memory fallback.
 - Select files or folders with the checkboxes. The selection bar offers **Download**, **Move to…**, **Copy to…**, deletion and **Clear selection**. Use the folder menu to compress or send the selection.
@@ -199,6 +202,7 @@ In the terminal tool and in Deskway Shell, drag a terminal onto a group or betwe
 - **Edit text** opens UTF-8 files up to 1 MiB. The editor preserves the byte-order mark and consistent line endings. If the file changes on disk, choose **Reload** or **Save anyway**. A further change asks again.
 - **Send to another computer…** opens a freshly authorized connection in the destination's supported mode. Keep this browser open while it relays the files. Copy, move, ZIP, extract, and relay show progress and cancellation in the transfer strip.
 
+Drag the floating Transfers control out of the way on a narrow screen.
 
 ### Accounts and devices
 
@@ -213,9 +217,9 @@ In the terminal tool and in Deskway Shell, drag a terminal onto a group or betwe
 
 ### AI control
 
-- Local AI clients connect through `deskway mcp` without an account password. Enter the 16-character code shown by the AI client to approve it in the browser. Remote apps use the server’s HTTPS endpoint when [remote MCP](self-hosting.md#remote-mcp) is enabled.
-- AI control is off until you turn it on for a computer. Up to eight AI devices can use the
-  computer alongside you. The browser and desktop host show their names. In the host panel
+- Local AI clients connect through `deskway mcp` without an account password. Enter the confirmation code shown by the AI client to approve it in the browser. Remote apps use the server’s HTTPS endpoint when [remote MCP](self-hosting.md#remote-mcp) is enabled.
+- AI control is off until you turn it on for a computer. Multiple AI clients can use the
+  device alongside you. The browser and desktop host show their names. In the host panel
   you can disconnect one client or stop all AI control. Each host logs AI tool calls and their
   results.
 - The tools cover the screen, mouse and keyboard, commands and programs, files, the clipboard,

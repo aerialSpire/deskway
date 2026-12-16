@@ -14,7 +14,7 @@
 
 Deskway is open-source, self-hosted remote control with built-in MCP. A supported browser can open a remote desktop on Windows or macOS, and use terminal and file access on Windows, macOS and Linux. AI clients such as Claude Code, Codex and ChatGPT connect through MCP.
 
-<p align="center"><img src="docs/images/overview-en.png" width="860" alt="Deskway: computers with live status, one under AI control, and the same list on a phone"></p>
+<p align="center"><img src="docs/images/workspace-en.png" width="860" alt="Remote desktop on the left, terminal and project files stacked on the right"></p>
 
 ## Use cases
 
@@ -69,6 +69,8 @@ Works with Claude Code, Codex, ChatGPT and other MCP clients.
 
    For access on the local network, choose **Run a local service here** in Deskway Host on Windows or macOS. [Local mode](docs/self-hosting.md#local-mode)
 
+   If the devices already share a virtual LAN, run the local service on the remote device. [Virtual LAN](docs/self-hosting.md#virtual-lan)
+
 2. **Install Deskway Host** on each computer to be used. Download the package from [Releases](https://github.com/aerialSpire/deskway/releases) and sign in on the computer. [Windows](docs/install-host-windows.md) · [macOS](docs/install-host-macos.md) · [Linux](docs/install-host-linux.md)
 
    If someone provides an account and asks for Deskway to be installed, especially to get a refund or unfreeze an account, do not install it. It is likely a scam. [How to report](SECURITY.md#reporting-abuse)
@@ -79,6 +81,7 @@ Works with Claude Code, Codex, ChatGPT and other MCP clients.
 | Guide | What it covers |
 |---|---|
 | [Overview](docs/overview.md) | Components, features and supported platforms. |
+| [Terminal status rules](docs/terminal-status-rules.md) | Recognize running jobs, requests for input and completed tasks. |
 | [Self-hosting](docs/self-hosting.md) | Public and local setup, Docker, relay nodes and upgrades. |
 | [Host on Windows](docs/install-host-windows.md) | Install the system service and sign in on the computer. |
 | [Host on macOS](docs/install-host-macos.md) | Install the app and grant macOS permissions. |

@@ -76,7 +76,7 @@ sudo journalctl -u deskway-host.service -f
 The computer appears after you sign in. For local sign-in again, stop the service, run the enrollment command as the service user with the same state directory, then restart the service.
 
 To let an approved [AI client](ai-clients.md) use the computer, turn on **Allow AI control** for it
-under **Permissions** in the browser's **AI** tool.
+under **My devices** → **Permissions** in the browser.
 
 ## Terminal and Files
 
@@ -116,7 +116,7 @@ See [Files](overview.md#files) for search, folder suggestions and other file ope
 The host stages uploads beside the destination, using reserved names
 `.deskway-upload-<32 lowercase hex digits>.partial`. Files lists live partials and refuses to
 rename or delete them. The host removes them on cancellation or when the owning session can no
-longer resume. Partials left by a host that stopped unexpectedly are swept after one hour, at
+longer resume. Partials left by a host that stopped unexpectedly are swept after they expire, at
 startup in the host user's home and when any folder is listed.
 The journal records the device, direction, path, file size, outcome and any replacement once per transfer.
 
@@ -154,8 +154,8 @@ Run this as the host user, who can read the state directory and signal the runni
 sudo -H -u deskway-host /usr/local/bin/deskway-host stop-ai
 ```
 
-The command ends an active AI session and keeps AI control stopped until a signed-in browser
-turns it on again in the **AI** tool. It also works while the service is down, using the
+The command ends all active AI sessions. To restore access, sign in to the browser and
+turn on **Allow AI control** under **My devices** → **Permissions**. It also works while the service is down, using the
 computer's saved AI setting. It reports whether AI control stopped or was already inactive.
 A failure to confirm the result gives a nonzero exit status.
 

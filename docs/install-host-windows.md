@@ -96,15 +96,17 @@ Files starts in your profile folder. The root lists drives, and you can browse, 
 and download files with your Windows account’s rights.
 
 Open **Terminal** on the computer’s page to choose a running shell or start one.
-The [sidebar](overview.md#the-workspace) lists the computer's terminals; the four icons at the top
-switch to Desktop, Files and AI. See [Terminal](overview.md#terminal) for shell selection and the starting folder.
-While Windows is locked, open Terminal or Files and enter the signed-in Windows account’s
+The [sidebar](overview.md#the-workspace) lists the device’s terminals. Use the toolbar to switch
+to Desktop or Files. See [Terminal](overview.md#terminal) for shell selection and the starting folder.
+By default, when Windows is locked, open Terminal or Files and enter the signed-in Windows account’s
 password. The screen stays locked. This device can reconnect with the same Deskway login
 without entering the password again until Windows is unlocked. Use
 the desktop to dismiss a secure prompt or unlock Windows itself.
 Kept terminals continue to run while the screen is locked. Signing out or changing Windows
 users ends their terminals. Interrupted uploads can resume on the same browser page.
 A computer set to view only offers desktop viewing.
+
+**Access while locked** is off by default on Windows and macOS. Turn it on in Deskway Host to let connected browsers use Terminal and Files for the signed-in user without entering the system password again. The desktop stays locked. This setting does not grant AI access.
 
 ### Deskway Shell
 
@@ -137,8 +139,7 @@ is attempted across tabs.
 Opening or closing errors appear in the affected pane, with **Retry** and **Close this pane**.
 If a terminal connection is busy, wait a moment and select **Retry**. You can still change the default shell in **Settings**.
 A pane in use on another device offers **Take over**. When the other device releases the shell,
-the pane reattaches with recent output. If the connection drops, the other device has up to
-60 seconds to return. Closing the window or turning remote access off leaves the shells running.
+the pane reattaches with recent output. If the connection drops, the other device has a short time to reconnect. Closing the window or turning remote access off leaves the shells running.
 A tab's close confirmation identifies any busy shells that will stay open. They reappear as new
 tabs when released.
 
@@ -152,8 +153,8 @@ tabs when released.
 | **Privacy mode** | Off by default. Covers every local display while a person is connected to Screen, Terminal, or Files. The controller can keep using them. AI-only sessions do not trigger the cover |
 | **Sign out** | Stops this computer using the account. Signing in again with the same account brings it back as it was. To take it off the account, open its page from **My devices** and choose **Remove from account** from its menu |
 
-On battery below 15%, Deskway releases the setting's keep-awake request. It requests keep-awake
-again on external power or at 15% or higher. Active sessions keep their own requests. On Modern
+When the battery runs low, Deskway pauses this setting’s keep-awake request. It resumes
+when you plug in the device or the battery recovers. Active sessions keep their own requests. On Modern
 Standby devices running on battery, Windows can end a keep-awake request on its own. Deskway
 reissues it when external power returns.
 
@@ -213,5 +214,5 @@ allow connections to the trial host.
 | **Can't reach the server** | The server address is right and opens in a browser on this computer |
 | Sign-in fails with a wrong password | Use the password chosen when setting up or recovering the account |
 | **Sign in again on this computer** | Sign in locally with the current account password |
-| The account can't add more computers | Each account can have up to 10 computers. In **My devices**, open an unused computer's page and remove it from its menu |
+| The account can't add more computers | The account has reached its device limit. In **My devices**, open an unused computer's page and remove it from its menu |
 | The browser shows "This computer needs an update" | Update Deskway Host to the server's version |

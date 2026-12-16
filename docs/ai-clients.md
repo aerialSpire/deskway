@@ -21,18 +21,18 @@ Codex supports both choices.
 A password change withdraws local and remote AI clients. After signing in with the new password, approve the clients again. Each computer checks the client grant and its local **Allow AI control** switch.
 
 A local AI client signs in with its own device key. You approve it from a signed-in browser
-by entering the 16-character code it displays. The server accepts new local AI sign-ins only
-within 10 minutes after you click **Copy install prompt**. Remote applications use the browser
+by entering the confirmation code it displays. Click **Copy install prompt** to allow new local AI sign-ins.
+If the request times out, copy the prompt again. Remote applications use the browser
 approval described below.
 
-Approval alone does not give access to any computer. AI control is off for every computer until
-you turn on **Allow AI control** for it under **Permissions** in the browser's **AI** tool. Up to eight AI devices
-can use a computer at once, alongside a person. The browser and host show who is connected.
+AI control is off by default. After approving a client, open **My devices** in the browser.
+Under **Permissions**, turn on **Allow AI control** for each device the client may use.
+You can also change this setting on the device’s details page. Multiple AI clients can use
+the same device alongside you. The browser and host show who is connected.
 In the host panel, **Disconnect** ends one AI session and **Stop AI control** ends all of them.
-To enable control again, use **Permissions** in the **AI** tool. **Stop** beside a client there turns
-AI control off on that computer at once.
-Each computer keeps its own record of AI activity. Read it in the **AI** tool, merged by time across computers, or
-with the `audit_read` tool.
+To resume AI control, turn it back on under **My devices** → **Permissions**.
+Each device keeps its own activity log. Open the device’s details page to review tool calls
+and their results, or use `audit_read`.
 
 Administrator rights are a separate setting, **Allow administrator rights**. On Windows it
 requires the signed-in user to be an administrator. On a Mac, each use has to be confirmed at the
@@ -56,14 +56,13 @@ resets PATH, as Debian's does, drops them.
 ## Connect an AI client with a local install
 
 1. In the browser, open **My devices** and choose **Add an AI client**.
-2. Click **Copy install prompt** and paste the prompt into your AI client. Copying starts the 10-minute
-   window for new AI sign-ins.
+2. Click **Copy install prompt** and paste the prompt into your AI client. If sign-in times out, copy the prompt again.
 3. The AI client follows the prompt on its own. It downloads the `deskway` program for its
    system from your server, checks its SHA-256 hash and runs `deskway login`, which shows an approval
    code. It then adds `deskway mcp` as an MCP server.
 4. When the request appears in the browser, paste or type the code into **Code shown by the AI
    client** to enable **Approve**.
-5. In the browser's **AI** tool, under **Permissions**, turn on **Allow AI control** for each computer the AI may use.
+5. In the browser, open **My devices** → **Permissions** and turn on **Allow AI control** for each device the AI may use.
 
 The connected client appears in **My devices** as **Local AI client**. For manual setup, choose
 **Local install** and open **Connect by hand, without the prompt**. It lists the download for each
@@ -96,7 +95,7 @@ recorded for your account. A signed-in browser visit to a live approval page sta
 | Progress | What Deskway recorded |
 |---|---|
 | Waiting for approval | A signed-in browser opened the approval page. |
-| Approved | Deskway issued a sign-in code valid for two minutes. |
+| Approved | Deskway issued a temporary sign-in code. |
 | Code expired | Deskway issued the code and the app did not exchange it in time. |
 | Signed in | The app exchanged the code for a token. |
 | Connected | Deskway received the app's first authenticated request to `/mcp`. |
@@ -132,8 +131,7 @@ an `invalid_request` can report that `resource` was sent more than once.
 In **Add an AI client → Local install**, open **Connect by hand, without the prompt**.
 Download the file for your system from the server and verify its SHA-256. Save it in your user
 folder as `deskway` (`deskway.exe` on Windows). On macOS and Linux, make it executable with
-`chmod +x /full/path/to/deskway`. Click **Copy install prompt**, then use the full path to sign in
-within 10 minutes:
+`chmod +x /full/path/to/deskway`. Click **Copy install prompt**, then use the full path to sign in before the request expires:
 
 ```sh
 /full/path/to/deskway login --server https://desk.example.net --user me --name "Local AI client"
@@ -230,7 +228,7 @@ Each `deskway mcp` connection has its own caller, even when it shares an AI devi
 with other windows.
 
 The computer keeps an AI session while a tool call is awaiting its reply. That session ends
-after 10 minutes without a tool call, tool reply or tunnel traffic. The shared proxy also
+after an idle timeout without a tool call, tool reply or tunnel traffic. The shared proxy also
 ends it when its last client disconnects or when you call `release`. The gateway offers
 the same tool annotations as `deskway mcp`. Use stdio for `copy_to`, `copy_from`, and
 `tunnel`, which use paths or ports on the machine running Deskway.
@@ -329,12 +327,12 @@ returns empty text and the current end offset.
 
 | Symptom | Check |
 |---|---|
-| Local login is refused right away | Click **Copy install prompt** again in **Add an AI client**. New local sign-ins are accepted for ten minutes after copying. |
+| Local login is refused right away | Click **Copy install prompt** again in **Add an AI client**. Then try signing in again. |
 | `timed out waiting for OAuth callback` | Check **Remote connection**. If approval succeeded and the code expired, start again from the app and approve on that computer in a signed-in browser. |
 | `invalid_client` naming the client metadata document | The app identifies itself with a client metadata document (CIMD). Deskway couldn't fetch it, or it lists no callback Deskway accepts: `https`, `http://127.0.0.1` or `http://[::1]`. Callbacks on `localhost` are left out. If the app offers dynamic client registration (DCR), use that instead. |
 | `invalid_request` with a repeated `resource` | Check `error_description`. The authorization request must send `resource` once, with the exact MCP address ending in `/mcp`. Remove a duplicate resource setting if the app added it automatically. |
 | The SHA-256 doesn't match | Don't run the file. Download it again from the server; if it still differs, tell the server's administrator |
-| `computers` lists a computer but calls are refused | Turn on **Allow AI control** for the computer under **Permissions** in the **AI** tool. If someone stopped AI control at the computer, turn it on there again |
-| `full` | The computer has eight AI sessions. Wait for one to finish or ask someone at the computer to disconnect one. |
+| `computers` lists a computer but calls are refused | Open **My devices** → **Permissions** and turn on **Allow AI control** for that device. Use the same switch to restore access after a local stop. |
+| `full` | The device has reached its AI session limit. Wait for one to finish or ask someone at the computer to disconnect one. |
 | A tool is reported as unsupported | That computer does not offer the tool. Call `computers` to see which tools it lacks. |
 | A file operation is denied | Check the workspace user's permissions on the path. |
