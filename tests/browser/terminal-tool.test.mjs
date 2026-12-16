@@ -138,6 +138,30 @@ test('sidebar search keeps focus when the terminal attaches', async (t) => {
   assert.ok(await page.eval(searching));
 });
 
+test('attention reveals a distant terminal with reduced motion', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 720);
+  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await loadTerminalTool('en');
+  await page.until(present('.pane .xterm'), 'terminal attached');
+  const rows = Array.from({ length: 24 }, (_, i) => ({
+    id: i + 1, number: i + 1, title: 'Build ' + (i + 1), group: 'deskway', since: 1, attached: false, name: '',
+    status: { plugin: 'Codex', state: 'working', reason: i === 23 ? 'question' : undefined },
+  }));
+  await page.eval("controllerShell.list('first', {rows:" + lit(rows) + "})");
+  const visible = `(() => {
+    const row = document.querySelector('#group-sidebar .sidebar-badge[data-tone=warn]')?.closest('.group-sidebar-row');
+    const viewport = document.querySelector('#group-sidebar-scroll').getBoundingClientRect();
+    return row && row.getBoundingClientRect().bottom <= viewport.bottom + 1;
+  })()`;
+  await page.until(visible + ' === false', 'question starts below the viewport');
+  await activate(page, '.tool-switch .attention-count');
+  assert.ok(await page.clickText('.attention-menu:popover-open .menu-item', 'Build 24'));
+  await page.until(visible, 'target revealed without changing the sidebar filter');
+  assert.equal(await page.eval("document.getAnimations().some(a => a.animationName === 'terminal-locate')"), false);
+  assert.deepEqual(page.errors, []);
+});
+
 test('attention jumps across computers and follows unread results independently of the sidebar filter', async t => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 800);
@@ -156,6 +180,16 @@ test('attention jumps across computers and follows unread results independently 
   await page.eval("controllerShell.list('second', {rows:[{id:1, number:1, group:'ws:home', title:'Approve', status:{state:'waiting',plugin:'Builder'}}]})");
   const badge = "document.querySelector('.tool-switch .attention-count')";
   await page.until(badge + ".textContent === '3' && " + badge + ".dataset.tone === 'warn'", 'three alerts');
+  const completed = "Array.from(document.querySelectorAll('#group-sidebar .sidebar-badge[data-tone=ok]'), b => b.hasAttribute('data-read'))";
+  await page.until(completed + ".length === 2", 'both finished terminals have a check mark');
+  assert.deepEqual(await page.eval(completed), [false, true]);
+  rows[0].status.reason = 'question';
+  await publish();
+  await page.until(badge + ".textContent === '4' && document.querySelectorAll('#group-sidebar .sidebar-badge[data-tone=warn]').length === 2",
+    'a question counts even while the terminal is working');
+  rows[0].status.reason = undefined;
+  await publish();
+  await page.until(badge + ".textContent === '3'", 'answer clears just that question');
   await activate(page, '#group-view-mode');
   await activate(page, '#group-sidebar .computer-filter');
   assert.ok(await page.clickText('#group-sidebar .menu:popover-open .menu-item', 'Needs attention'));
@@ -173,6 +207,11 @@ test('attention jumps across computers and follows unread results independently 
     ['Approve', 'Failed', 'Finished']);
   assert.ok(await page.clickText(item, 'Approve'));
   await page.until("document.querySelector('.pane.focused .pane-computer')?.textContent === 'build-box'", 'jumps to the other computer');
+  const locating = "document.getAnimations().filter(a => a.animationName === 'terminal-locate')";
+  await page.until(locating + ".length === 2", 'the selected row and pane light up together');
+  await page.until(locating + ".length === 0", 'the location highlight fades out');
+  await publish();
+  assert.equal(await page.eval(locating + '.length'), 0, 'a list refresh does not restart the highlight');
   await page.eval("controllerShell.online('second', false)");
   await page.until(badge + ".dataset.tone === 'danger'", 'failure takes priority');
   rows[2].status.unread = false;

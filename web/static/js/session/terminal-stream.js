@@ -155,6 +155,13 @@ export class TerminalStream {
 
   retry() {
     if (this.attached) return;
+    // OPENED identifies the shell before its replay finishes. With no reply,
+    // offer the list instead of sending a second create for a possibly live shell.
+    this.target = this.wire;
+    if (this.listed && this.startSent && this.target === null && ['io', 'timeout'].includes(this.failure)) {
+      this.events.choose?.();
+      return;
+    }
     this.failure = this.retried = this.refused = this.returning = this.waitingFor = undefined;
     if (this.channel) this.release({ abandon: true });
     else this.update();
@@ -228,7 +235,8 @@ export class TerminalStream {
 
   timedOut(phase) {
     if (phase !== this.deadlinePhase) return;
-    const id = this.target;
+    const id = this.wire;
+    this.target = id;
     const retry = Number.isSafeInteger(id) && !this.retried && !this.returning;
     console.warn(`Terminal open timed out during ${phase} (target ${id === null ? 'new' : id ?? 'default'})${retry ? ', retrying' : ''}`);
     this.returning = undefined;

@@ -280,6 +280,8 @@ export function shellWorkspace({ source, env }) {
       layout = reduceLayout(layout, { type: 'select', id: tab.id });
       change({ type: 'focus', id: row.id });
     } else change({ type: 'open', id: row.id });
+    $('group-sidebar-list').querySelector(':is(.group-sidebar-header, [data-group-terminal])[aria-current="true"]')
+      ?.scrollIntoView({ block: 'nearest' });
     const pane = panes.get(row.id);
     if (busy(row) && takeIfHeld) take(pane);
     else pane?.term?.focus();

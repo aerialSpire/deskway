@@ -1578,7 +1578,7 @@ impl Kept {
             last_output: self.shell.presentation.last_output,
             bell: self.shell.presentation.bell.then_some(true),
             notice: self.shell.presentation.notice.clone(),
-            progress: self.shell.status.progress(),
+            progress: self.shell.status.progress_with_title(self.shell.presentation.title.as_deref()),
         }
     }
 

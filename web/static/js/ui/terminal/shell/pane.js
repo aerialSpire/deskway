@@ -451,8 +451,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     setText(pane.shellTag, pane.shell ?? row?.shell);
     pane.shellTag.hidden = !pane.shellTag.textContent;
     setAttr(pane.shellTag, 'title', pane.shellTag.textContent || null);
-    const icon = cards.iconOf(row ?? { id: pane.id });
-    pane.icon.update(icon.program, icon.tone);
+    pane.icon.update(cards.iconOf(row ?? { id: pane.id }));
     cards.groupLabel(pane.groupLabel, row?.group);
     for (const menu of menus) menu.refresh();
     renderPaneTitle(pane);

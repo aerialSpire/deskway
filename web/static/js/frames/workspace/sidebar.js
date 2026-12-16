@@ -201,8 +201,7 @@ function sidebarSearch({ source, filter, matches, pressComputer, selectTerminal,
         ['computers', 'nav.computers', found.computers.map((computer) => ({ id: `c ${computer.id}`, ...computerModel(computer), press: chosen(() => pressComputer(computer.id)) }))],
         ['terminals', 'terminal.label', found.terminals.map((row) => {
           const icon = icons.get(row.id);
-          const { program, tone } = iconOf(row, lastShown(row.id));
-          icon.update(program, tone);
+          icon.update(iconOf(row, lastShown(row.id)));
           return { id: `t ${row.id}`, name: terminalTitle(row), icon: icon.el, label: `${terminalNumber(row)}, ${name(row.computer)}`,
             state: at(row.computer), press: chosen(() => selectTerminal(row)) };
         })],

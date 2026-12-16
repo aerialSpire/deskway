@@ -342,6 +342,8 @@ export function shellWorkspace({ source, env }) {
       layout = reduceLayout(layout, { type: 'select', id: tab.id });
       change({ type: 'focus', id: row.id }, { chosen: row.id });
     } else change({ type: 'open', id: row.id }, { chosen: row.id });
+    $('group-sidebar-list').querySelector(':is(.group-sidebar-header, [data-group-terminal])[aria-current="true"]')
+      ?.scrollIntoView({ block: 'nearest' });
     focused()?.term?.focus();
   }
 

@@ -100,8 +100,7 @@ export function portraitHome({ source, getWorkspace, computerFilter, folded, sav
       const before = JSON.stringify([row, group]);
       if (row && sectionKey !== key && folded) menu.keepOpenIn(scroll.parentElement, () => shownRows.has(row.id));
       [row, group, sectionKey] = [next, nextGroup, key];
-      const { program, tone } = iconOf(row);
-      icon.update(program, tone);
+      icon.update(iconOf(row));
       const title = terminalTitle(row);
       setText(name, title);
       const id = row.number == null ? '' : terminalNumber(row);
