@@ -209,7 +209,7 @@ test('attention jumps across computers and follows unread results independently 
   await page.until("document.querySelector('.pane.focused .pane-computer')?.textContent === 'build-box'", 'jumps to the other computer');
   const locating = "document.getAnimations().filter(a => a.animationName === 'terminal-locate')";
   await page.until(locating + ".length === 2", 'the selected row and pane light up together');
-  await page.until(locating + ".length === 0", 'the location highlight fades out');
+  await page.until(locating + ".length === 0 && !document.querySelector('.locating')", 'the location highlight is removed');
   await publish();
   assert.equal(await page.eval(locating + '.length'), 0, 'a list refresh does not restart the highlight');
   await page.eval("controllerShell.online('second', false)");

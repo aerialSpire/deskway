@@ -128,9 +128,9 @@
 .shell-view .split .pane.focused::after { opacity: 1; transition-duration: var(--motion-enter); }
 /* Briefly trace the selected card and pane without covering terminal text. */
 @media (prefers-reduced-motion: no-preference) {
-  #group-sidebar-list .group-sidebar-row:has(> [aria-current="true"]) { position: relative; }
-  #group-sidebar-list .group-sidebar-row:has(> [aria-current="true"])::before,
-  .shell-view .pane.focused::before {
+  .group-sidebar-row.locating { position: relative; }
+  .group-sidebar-row.locating:has(> [aria-current="true"])::before,
+  .shell-view .pane.focused.locating::before {
     content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
     border-radius: var(--r-card); padding: calc(var(--s1) / 2); opacity: 0;
     background: var(--pane-spectrum) 0 0 / 200% 200%;
