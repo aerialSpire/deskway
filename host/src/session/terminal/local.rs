@@ -248,7 +248,11 @@ pub(crate) fn connect(lease: Lease) -> io::Result<Connection> {
                         }
                     }
                     (Some(bound), Some(PaneRequest::Rename { name })) => lease.rename(bound, &name),
-                    (Some(bound), Some(PaneRequest::Focus)) => lease.seen(bound),
+                    (Some(bound), Some(PaneRequest::Focus)) => {
+                        lease.seen(bound);
+                        lease.pane_focus(bound, true);
+                    }
+                    (Some(bound), Some(PaneRequest::Blur)) => lease.pane_focus(bound, false),
                     (Some(bound), None) => {
                         let open = (!frame.binary).then(|| serde_json::from_slice::<Msg>(&frame.bytes).ok()).flatten();
                         if let Some(Msg::Open { id: Some(id), new: None, take, holder_rev: None, group: None, dir: None, replay_limit: None, .. }) = open {

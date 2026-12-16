@@ -1681,7 +1681,8 @@
         {"type":"shell-settings","status":"new","since":7,"directions":["host->panel"],"meaning":"One reply to shells. A failed read sends an empty list and omits current and directory.","fields":{"shells":{"type":"array","items":"ShellChoice","optional":false},"current":{"type":"ShellChoice","optional":true},"directory":{"type":"string","optional":true}}},
         {"type":"set-shell","status":"new","since":7,"directions":["panel->host"],"meaning":"Save a detected shell for new interactive terminals without binding a pane.","fields":{"seq":{"type":"integer","optional":false},"id":{"type":"string","optional":false}}},
         {"type":"set-shell-result","status":"new","since":7,"directions":["host->panel"],"meaning":"Acknowledges the preference write.","fields":{"seq":{"type":"integer","optional":false},"ok":{"type":"boolean","optional":false}}},
-        {"type":"focus","status":"new","since":11,"directions":["panel->host"],"meaning":"Clears alerts for the bound and attached pane.","fields":{}},
+        {"type":"focus","status":"new","since":11,"directions":["panel->host"],"meaning":"The bound and attached pane has the person's focus: clears its alerts, and the terminal reports no attention until blur.","fields":{}},
+        {"type":"blur","status":"new","since":17,"directions":["panel->host"],"meaning":"The pane, or the window it is in, lost the person's focus.","fields":{}},
         {"type":"terminal-group","status":"new","since":11,"directions":["panel->host"],"meaning":"The same edit as on control, on an unbound pane link.","fields":{"seq":{"type":"integer","optional":false},"op":{"type":"TerminalGroupOp","optional":false}}},
         {"type":"terminal-group-result","status":"new","since":11,"directions":["host->panel"],"meaning":"Acknowledges a group edit.","fields":{"seq":{"type":"integer","optional":false},"ok":{"type":"boolean","optional":false}}}
       ]

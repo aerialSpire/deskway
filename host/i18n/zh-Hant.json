@@ -112,6 +112,8 @@
   "panel.sound_note": "控制這台電腦時，在控制端聽到它的聲音",
   "panel.locked_access": "鎖定畫面時存取",
   "panel.locked_access_note": "允許在鎖定畫面時遠端存取終端機和檔案",
+  "panel.reopen_terminals": "重新開機後重新開啟終端機",
+  "panel.reopen_terminals_note": "電腦重新開機後在原本的資料夾開啟新的 shell",
   "panel.lock": "中斷連線後自動鎖定畫面",
   "panel.privacy": "隱私模式",
   "panel.privacy_note": "有人透過控制端使用螢幕、終端機或檔案時，這部電腦的所有螢幕都會被遮住，控制端仍可正常操作。",
@@ -476,5 +478,6 @@
   "xfer.files.one": "{name} 等 {n} 個",
   "xfer.files.other": "{name} 等 {n} 個",
   "xfer.more.one": "還有 {n} 項",
-  "xfer.more.other": "還有 {n} 項"
+  "xfer.more.other": "還有 {n} 項",
+  "terminal.reopened": "電腦重新開機後重新開啟"
 }

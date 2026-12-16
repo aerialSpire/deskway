@@ -309,7 +309,7 @@ export const FileMsg = Object.freeze({ PUT: 'put', READY: 'ready', DONE: 'done',
 export const FILE_MANAGER_MAX_BYTES = 64 * 1024;
 export const PaneMsg = Object.freeze({
   BIND: 'bind', BOUND: 'bound', ATTACH_READY: 'attach-ready', SEND_UNAVAILABLE: 'send-unavailable', TAKE: 'take-pane', RENAME: 'rename',
-  FOCUS: 'focus',
+  FOCUS: 'focus', BLUR: 'blur',
 });
 export const TerminalMsg = Object.freeze({
   OPEN: 'open', OPENED: 'opened', RESIZE: 'resize', ACK: 'ack', CLOSE: 'close', RELEASED: 'released', TERMINATE: 'terminate', CLOSED: 'closed', DETACHED: 'detached', EXIT: 'exit', ERROR: 'error',

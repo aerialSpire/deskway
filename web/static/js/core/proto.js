@@ -69,7 +69,7 @@ export const TYPES = Object.freeze({
   AuditPage: { calls: '[AuditCall]', total: 'i', clients: '[s]', tools: '[s]' },
   FileEntry: { name: 's', kind: 's:folder|file|link|special', size: 'i', modified: 'i?', created: 'i?', mode: 'i?', owner: 's?', attributes: '[s]?', target: 's?', opens: 'b?' },
   // here identifies the last holder at the computer, attached says whether it still holds the terminal.
-  TerminalStatus: { id: 'i', number: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?' },
+  TerminalStatus: { id: 'i', number: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', attention: 's:waiting|done|failed?' },
   TerminalPresentation: { id: 'i', number: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', program: 's?', cwd: 's?', custom_name: 's?', last_output: 'i?', bell: 'b?', shell: 's?', closable: 'b?', group: 's', workspace_group: 's', status: 'TerminalProgress?', notice: 'TerminalNotice?' },
   TerminalGroupOp: { discriminator: 'kind', variants: {
     create: [{ name: 's', color: 's:blue|teal|green|amber|rose|violet', directory: 's?', terminal: 'i?' }],
@@ -107,6 +107,8 @@ export const CHANNELS = Object.freeze({
       approvals: msg(S2B, { approvals: '[Approval]' }),
       ice: msg(`${B2S},${S2B}`, { ice: '[ICEServer]?', session: 's', epoch: 'i' }),
       watch: msg(B2S, { on: 'b' }),
+      visible: msg(B2S, { on: 'b' }),
+      notify: msg(S2B, { device: 's', terminal: 'i', number: 'i', state: 's:waiting|done|failed', count: 'i' }),
       locate: msg(B2S, { where: '[s]' }),
       auditreq: msg(B2S, { device: 's', query: 'AuditQuery', probe: 's?' }),
       audit: msg(S2B, { device: 's', page: 'AuditPage', probe: 's?' }),
@@ -295,7 +297,7 @@ export const Signal = Object.freeze({
   HELLO: 'hello', DEVICES: 'devices', APPROVALS: 'approvals', PASSWORD_CHANGED: 'password-changed', ICE: 'ice', WATCH: 'watch', THUMB: 'thumb',
   CHALLENGE: 'challenge', NONCE: 'nonce', OFFER: 'offer', ANSWER: 'answer', RESTART: 'restart',
   CANDIDATE: 'candidate', ATTACH: 'attach', ATTACHED: 'attached', PRESENCE: 'presence', BYE: 'bye',
-  LOCATE: 'locate', AUDIT_REQ: 'auditreq', AUDIT: 'audit',
+  LOCATE: 'locate', AUDIT_REQ: 'auditreq', AUDIT: 'audit', VISIBLE: 'visible', NOTIFY: 'notify',
 });
 export const Control = Object.freeze({
   HELLO: 'hello', END: 'end', KEY: 'k', CHAR: 'kc', TEXT: 'x', SYNC: 'sync',
@@ -317,7 +319,7 @@ export const FileMsg = Object.freeze({ PUT: 'put', READY: 'ready', DONE: 'done',
 export const FILE_MANAGER_MAX_BYTES = 64 * 1024;
 export const PaneMsg = Object.freeze({
   BIND: 'bind', BOUND: 'bound', ATTACH_READY: 'attach-ready', SEND_UNAVAILABLE: 'send-unavailable', RENAME: 'rename',
-  FOCUS: 'focus',
+  FOCUS: 'focus', BLUR: 'blur',
 });
 export const TerminalMsg = Object.freeze({
   OPEN: 'open', OPENED: 'opened', RESIZE: 'resize', ACK: 'ack', CLOSE: 'close', RELEASED: 'released', TERMINATE: 'terminate', CLOSED: 'closed', DETACHED: 'detached', EXIT: 'exit', ERROR: 'error',

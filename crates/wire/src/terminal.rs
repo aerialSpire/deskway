@@ -93,7 +93,10 @@ pub enum PaneRequest {
     Bind { id: Option<u64>, rows: u16, cols: u16, group: Option<String> },
     TakePane { id: u64, holder_rev: u64, rows: u16, cols: u16 },
     Rename { name: String },
+    /// The pane has the person's focus: what it shows is seen, and nobody is notified about it.
     Focus,
+    /// The pane or its window lost focus.
+    Blur,
 }
 
 #[derive(Debug, serde::Serialize)]

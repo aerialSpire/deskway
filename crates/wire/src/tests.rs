@@ -21,6 +21,22 @@ use super::terminal::Terminal;
 use super::types::*;
 
 #[test]
+fn attention_counts_waits_and_unseen_results() {
+    use crate::types::{Attention, ProgressReason as R, ProgressState as S, TerminalProgress};
+    let progress = |state, reason, unread| TerminalProgress { state, plugin: "Codex".into(), reason, unread };
+    for (p, want) in [
+        (progress(S::Waiting, Some(R::Permission), false), Some(Attention::Waiting)),
+        (progress(S::Working, Some(R::Question), false), Some(Attention::Waiting)),
+        (progress(S::Working, None, true), None),
+        (progress(S::Done, None, true), Some(Attention::Done)),
+        (progress(S::Done, Some(R::Error), true), Some(Attention::Failed)),
+        (progress(S::Done, None, false), None),
+    ] {
+        assert_eq!(p.attention(), want, "{p:?}");
+    }
+}
+
+#[test]
 fn terminal_send_vectors_round_trip() {
     let vectors = crate::contract::vectors();
     let fixtures = &vectors["terminal_send"];

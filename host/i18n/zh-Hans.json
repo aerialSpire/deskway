@@ -112,6 +112,8 @@
   "panel.sound_note": "控制这台电脑时，在控制端听到它的声音",
   "panel.locked_access": "锁屏状态下访问",
   "panel.locked_access_note": "允许锁屏状态下远程终端和文件访问",
+  "panel.reopen_terminals": "重启后重新打开终端",
+  "panel.reopen_terminals_note": "电脑重启后在原来的文件夹里打开新的 shell",
   "panel.lock": "断开后自动锁屏",
   "panel.privacy": "隐私模式",
   "panel.privacy_note": "有人通过控制端使用屏幕、终端或文件时，这台电脑的所有屏幕都会被遮住，控制端仍可正常操作。",
@@ -476,5 +478,6 @@
   "xfer.files.one": "{name} 等 {n} 个",
   "xfer.files.other": "{name} 等 {n} 个",
   "xfer.more.one": "还有 {n} 项",
-  "xfer.more.other": "还有 {n} 项"
+  "xfer.more.other": "还有 {n} 项",
+  "terminal.reopened": "电脑重启后重新打开"
 }

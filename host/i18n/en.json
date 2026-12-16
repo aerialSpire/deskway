@@ -111,6 +111,8 @@
   "panel.sound_note": "While someone controls this computer, they hear its sound.",
   "panel.locked_access": "Access while locked",
   "panel.locked_access_note": "Allow remote terminal and file access while the screen is locked",
+  "panel.reopen_terminals": "Reopen terminals after a restart",
+  "panel.reopen_terminals_note": "Opens new shells in the same folders after the computer restarts",
   "panel.lock": "Lock when disconnected",
   "panel.privacy": "Privacy mode",
   "panel.privacy_note": "During a person's remote session, this computer's displays are covered for Screen, Terminal, and Files. The controller can keep using them.",
@@ -476,5 +478,6 @@
   "xfer.files.one": "{n} file ({name})",
   "xfer.files.other": "{n} files ({name}, …)",
   "xfer.more.one": "{n} more",
-  "xfer.more.other": "{n} more"
+  "xfer.more.other": "{n} more",
+  "terminal.reopened": "Reopened after the computer restarted"
 }

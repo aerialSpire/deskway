@@ -137,8 +137,13 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     const el = h('section', { class: 'pane' }, label, h('div', { class: 'pane-body' }, screen, overlay));
     const pane = { id, target, provisional: !!target, el, label, screen, overlay, who, button,
       insertLayers: (...layers) => screen.after(...layers) };
+    // The host reports no attention for a terminal the person is looking at (focus), until
+    // focus leaves the pane or its window (blur fires on the focused element then too).
     screen.addEventListener('focusin', () => {
       pane.terminal.seen();
+    });
+    screen.addEventListener('focusout', () => {
+      pane.terminal.blur();
     });
     button.onclick = () => actions.take(pane);
     label.onpointerdown = (event) => actions.drag(event, pane);
