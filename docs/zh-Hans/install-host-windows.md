@@ -109,7 +109,7 @@ Windows 锁屏后，可在「终端」或「文件」输入当前登录账户的
 
 ## 卸载
 
-重新运行 `DeskwayHost-Setup-windows-x64.exe`，或在 Windows「设置」→「应用」中找到 Deskway Host 并选择「卸载」，再在安装程序中选择「卸载」。默认保留这台电脑的登录信息和获准控制的设备，供重新安装时使用。若要一并清除，请勾选对应的选项。卸载对话框也有「同时删除本地服务的数据」复选框，用于清除 `%ProgramData%\Deskway\local-server\`。
+重新运行 `DeskwayHost-Setup-windows-x64.exe`，或在 Windows「设置」→「应用」中找到 Deskway Host 并选择「卸载」，再在安装程序中选择「卸载」。默认保留这台电脑的登录信息和获准控制的设备，供重新安装时使用。若要一并清除，请勾选对应的选项。卸载对话框也有「同时删除本地服务的数据」复选框，用于清除 `%ProgramData%\Deskway\local-server\`。卸载会结束所有 Deskway 终端及其中运行的程序；有终端开着时，卸载对话框会写明数量。
 
 <a name="building-from-source"></a>
 

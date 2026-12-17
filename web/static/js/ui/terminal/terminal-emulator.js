@@ -4,6 +4,7 @@ import { loadTerminalFont, terminalFont } from './terminal-font.js';
 import { onProgramCopy } from './terminal-clipboard.js';
 import { TerminalImeAnchor } from './terminal-ime-anchor.js';
 import { enableUnicode11 } from './terminal-unicode.js';
+import { terminalCommands } from './terminal-commands.js';
 
 export async function terminalRenderer(webgl) {
   const [shippedFont, addon] = await Promise.all([
@@ -44,7 +45,9 @@ export function mountTerminal(screen, { family, shippedFont, size, scrollback, d
   }
   term.loadAddon(new TerminalImeAnchor());
   if (programCopy) onProgramCopy(term, programCopy.live, programCopy.copy);
-  return { term, fitter };
+  const commands = terminalCommands(term, screen);
+  term.loadAddon({ activate() {}, dispose: commands.dispose });
+  return { term, fitter, commands };
 }
 
 export function fitTerminal(screen, fitter) {

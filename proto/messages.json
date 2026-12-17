@@ -268,7 +268,8 @@
         "name": { "type": "string", "optional": false, "meaning": "the last attached device's name or This computer" },
         "cred": { "type": "string", "optional": true, "meaning": "the last holder's verified sign-in id, only from host to server" },
         "left": { "type": "integer", "optional": true, "meaning": "unix seconds when the holder left, while detached" },
-        "here": { "type": "boolean", "optional": true, "meaning": "the terminal's last holder was the computer, with attached showing whether it still holds the terminal" }
+        "here": { "type": "boolean", "optional": true, "meaning": "the terminal's last holder was the computer, with attached showing whether it still holds the terminal" },
+        "attention": { "type": "string", "enum": ["waiting", "done", "failed"], "optional": true, "status": "new", "since": 17, "meaning": "waiting: it waits for an answer; done or failed: a result nobody has seen. Absent otherwise, and while the computer's own Shell shows it focused" }
       }
     },
     "ShellChoice": {
@@ -467,6 +468,24 @@
           "meaning": "The overview (list or detail) is open or closed: previews wanted or not.",
           "fields": {
             "on": { "type": "boolean", "optional": false, "meaning": "open" }
+          }
+        },
+        {
+          "type": "visible", "status": "new", "since": 17, "directions": ["browser->server"],
+          "meaning": "The page is in front or not, sent on every new socket and on each change. A browser with a page in front gets no notifications.",
+          "fields": {
+            "on": { "type": "boolean", "optional": false, "meaning": "in front" }
+          }
+        },
+        {
+          "type": "notify", "status": "new", "since": 17, "directions": ["server->browser"],
+          "meaning": "A terminal began to need attention. Sent to the pages of a browser without a web push subscription while none of them is in front; the page shows a system notification. A web push carries the same message.",
+          "fields": {
+            "device": { "type": "string", "optional": false, "meaning": "the computer" },
+            "terminal": { "type": "integer", "optional": false, "meaning": "the terminal's ID on it" },
+            "number": { "type": "integer", "optional": false, "meaning": "its display number" },
+            "state": { "type": "string", "enum": ["waiting", "done", "failed"], "optional": false, "meaning": "its attention" },
+            "count": { "type": "integer", "optional": false, "meaning": "terminals of the account needing attention now, for the app badge" }
           }
         },
         {
@@ -1662,7 +1681,8 @@
         {"type":"shell-settings","status":"new","since":7,"directions":["host->panel"],"meaning":"One reply to shells. A failed read sends an empty list and omits current and directory.","fields":{"shells":{"type":"array","items":"ShellChoice","optional":false},"current":{"type":"ShellChoice","optional":true},"directory":{"type":"string","optional":true}}},
         {"type":"set-shell","status":"new","since":7,"directions":["panel->host"],"meaning":"Save a detected shell for new interactive terminals without binding a pane.","fields":{"seq":{"type":"integer","optional":false},"id":{"type":"string","optional":false}}},
         {"type":"set-shell-result","status":"new","since":7,"directions":["host->panel"],"meaning":"Acknowledges the preference write.","fields":{"seq":{"type":"integer","optional":false},"ok":{"type":"boolean","optional":false}}},
-        {"type":"focus","status":"new","since":11,"directions":["panel->host"],"meaning":"Clears alerts for the bound and attached pane.","fields":{}},
+        {"type":"focus","status":"new","since":11,"directions":["panel->host"],"meaning":"The bound and attached pane has the person's focus: clears its alerts, and the terminal reports no attention until blur.","fields":{}},
+        {"type":"blur","status":"new","since":17,"directions":["panel->host"],"meaning":"The pane, or the window it is in, lost the person's focus.","fields":{}},
         {"type":"terminal-group","status":"new","since":11,"directions":["panel->host"],"meaning":"The same edit as on control, on an unbound pane link.","fields":{"seq":{"type":"integer","optional":false},"op":{"type":"TerminalGroupOp","optional":false}}},
         {"type":"terminal-group-result","status":"new","since":11,"directions":["host->panel"],"meaning":"Acknowledges a group edit.","fields":{"seq":{"type":"integer","optional":false},"ok":{"type":"boolean","optional":false}}}
       ]

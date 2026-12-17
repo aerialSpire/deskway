@@ -17,13 +17,14 @@ import { TerminalSearch } from '../terminal-search.js';
 import { DEFAULT_TEXT_SIZE, textSize } from '../terminal-text-size.js';
 import { recordShownOutput } from '../terminal-groups.js';
 import { closeDropdown, menuSeparator } from '../../menu.js';
+import { pasteLines, pasteRuns } from '../terminal-paste.js';
 import { modalQuestion } from '../../native-confirmation.js';
 import { busy, terminalCards } from './card.js';
 import { terminalDrag } from './drag.js';
 import { emptyLayout, isSplit, leaves, paneTab, reduceLayout } from './layout.js';
 import { paneLayout } from './pane-layout.js';
 import { searchLabels, terminalPanes } from './pane.js';
-import { defaults, preferences, savedPreferences, shortcutFor } from './settings.js';
+import { actions as allActions, chordLabel, defaults, preferences, savedPreferences, shortcutFor, shortcutGroups } from './settings.js';
 import { actionName, shellSettings, shortcutLabels } from './settings-view.js';
 import { terminalSidebar } from './sidebar.js';
 import { playOnce, terminalTabs } from './tabs.js';
@@ -56,8 +57,32 @@ export function shellWorkspace({ source, env }) {
   const cards = terminalCards({ groups: () => source.groups, lastShown: (id) => lastShown[id], describeTitle,
     statusView: () => prefs.groupSidebarMode === 'status' });
   const dragCard = cards.dragCard(root);
-  const ask = modalQuestion({ surface: confirm, title: $('question'), detail: $('detail'),
+  const ask = modalQuestion({ surface: confirm, title: $('question'), detail: $('detail'), preview: $('confirm-preview'),
     cancel: $('confirm-cancel'), action: $('confirm-action'), beforeOpen: () => preview.dismiss(), onChange: hitRegions });
+  // The actions a search lists beside the terminals it finds (a command palette): those whose name contains the words,
+  // with their keys. Portrait shows one terminal at a time, so no tab, pane or split actions there.
+  const groupOf = new Map(shortcutGroups.flatMap(([group, entries]) => entries.map(([action]) => [action, group])));
+  // Choosing a terminal by number or finding one is the search itself; closing the window is not an action to look up.
+  const unlisted = new Set(['find_terminal', 'terminal_last', 'close_window', ...Array.from({ length: 8 }, (_, i) => `terminal_${i + 1}`)]);
+  const panesOnly = (action) => ['terminal.shortcut_group.tabs', 'terminal.shortcut_group.panes'].includes(groupOf.get(action))
+    && action !== 'next_waiting' || action === 'toggle_groups';
+  function paletteActions(query, { portrait = false } = {}) {
+    const words = query.trim().toLocaleLowerCase();
+    if (!words || !prefs) return [];
+    return allActions.filter((action) => supportsShortcut(action) && !unlisted.has(action) && !(portrait && panesOnly(action))
+      && (!shortcutApplies[action] || shortcutApplies[action](focused())))
+      .map((action) => ({ action, name: actionName(action), hint: chordLabel(prefs.bindings[action], env.mac) || '' }))
+      .filter(({ name }) => name.toLocaleLowerCase().includes(words));
+  }
+  const runAction = (action) => shortcutActions[action](focused());
+
+  // A paste of several lines that would each run is asked about first, showing the lines (terminal-paste.js).
+  function confirmPaste(term, text, paste) {
+    if (!pasteRuns(term, text)) return paste(text);
+    const lines = pasteLines(text);
+    const shown = lines.slice(0, 6).join('\n') + (lines.length > 6 ? '\n…' : '');
+    ask(t('terminal.pasteLines', { n: lines.length }), t('terminal.pasteLinesDetail'), t('terminal.paste'), () => paste(text), { shown });
+  }
   const sidebar = terminalSidebar({
     source, root, workspace: root.querySelector('.terminal-workspace'), signal, scope: env.sidebar, extraItems: env.terminalItems, hitRegions, ask, save, preferences: () => prefs,
     onViewChange: () => settings.renderSidebar(), focusedId: () => focused()?.id, cards, dragCard,
@@ -96,7 +121,7 @@ export function shellWorkspace({ source, env }) {
       open, select: selectPane, focused, close: closePane, retry,
       drag: drag.startPane, zoom: togglePaneZoom, isZoomed: (pane) => zoom.pane === pane.id,
       tabs: () => layout.tabs, tabOf: (pane) => paneTab(layout, pane.id), tabLabel: tabs.tabLabel, move: movePane,
-      name: actionName, title: actionTitle, item: actionItem, run: (action, pane) => shortcutActions[action](pane),
+      name: actionName, title: actionTitle, item: actionItem, run: (action, pane) => shortcutActions[action](pane), confirmPaste,
       toggleTitleMode: () => setTitleMode(prefs.titleMode === 'program' ? 'cwd' : 'program'),
     },
   });
@@ -200,7 +225,7 @@ export function shellWorkspace({ source, env }) {
   }
 
   function confirmClose(text, run, danger) {
-    if (prefs.confirmTerminalClose) ask(...text, run, danger);
+    if (prefs.confirmTerminalClose) ask(...text, run, { danger });
     else run();
   }
 
@@ -601,7 +626,10 @@ export function shellWorkspace({ source, env }) {
     copy: paneView.copy, paste: paneView.paste, search: (pane) => paneView.showSearch(pane, area),
     scroll_top: (pane) => pane?.term?.scrollToTop(), scroll_bottom: (pane) => pane?.term?.scrollToBottom(),
     select_all: (pane) => pane?.term?.selectAll(),
+    previous_command: (pane) => pane?.commands?.previous(), next_command: (pane) => pane?.commands?.next(),
   };
+  // Keys that act only where they mean something; elsewhere the program in the terminal gets them.
+  const shortcutApplies = { previous_command: (pane) => !!pane?.commands?.present(), next_command: (pane) => !!pane?.commands?.present() };
 
   const modalOpen = () => !!root.querySelector('dialog[open]');
   window.addEventListener('keydown', (event) => {
@@ -620,6 +648,7 @@ export function shellWorkspace({ source, env }) {
     const action = shortcutFor(event, prefs.bindings, { mac: env.mac, works: env.shortcutWorks, supports: supportsShortcut });
     if (action) {
       if (focused()?.resource && ['copy', 'paste', 'search'].includes(action)) return;
+      if (shortcutApplies[action] && !shortcutApplies[action](focused())) return;
       event.preventDefault();
       event.stopPropagation();
       if (!event.repeat || /^(focus_|resize_|larger$|smaller$)/.test(action)) shortcutActions[action](focused());
@@ -679,7 +708,7 @@ export function shellWorkspace({ source, env }) {
     openPanes: () => layout.tabs.flatMap(({ tree }) => leaves(tree)).map((id) => panes.get(id)).filter(pane => pane?.terminal),
     get byStatus() { return prefs?.groupSidebarMode === 'status'; },
     set byStatus(value) { sidebar.setView('groupSidebarMode', value ? 'status' : 'groups'); },
-    ask, setSize, render, showSettings: settings.show, settingsShown: settings.shown, settingsLeft: settings.left,
+    ask, confirmPaste, paletteActions, runAction, setSize, render, showSettings: settings.show, settingsShown: settings.shown, settingsLeft: settings.left,
     refresh: sourceChanged,
     destroy() {
       checkpoint();

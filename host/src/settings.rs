@@ -25,6 +25,8 @@ pub enum PanelRequest {
     /// Lock the computer when a session ends.
     AutoLock(bool),
     LockedAccess(bool),
+    /// Reopen terminals in their folders after a restart.
+    ReopenTerminals(bool),
     /// Cover the local displays during a person's remote desktop session.
     #[cfg(desktop_host)]
     PrivacyMode(bool),
@@ -66,6 +68,7 @@ struct Applied {
     remote_access: bool,
     auto_lock: bool,
     locked_access: bool,
+    reopen_terminals: bool,
     privacy_mode: bool,
     sound: bool,
     clip_share: bool,
@@ -75,7 +78,7 @@ struct Applied {
 
 impl Applied {
     fn of(c: &Config) -> Applied {
-        Applied { remote_access: c.remote_access, auto_lock: c.auto_lock, locked_access: c.locked_access,
+        Applied { remote_access: c.remote_access, auto_lock: c.auto_lock, locked_access: c.locked_access, reopen_terminals: c.reopen_terminals,
             privacy_mode: c.privacy_mode, sound: c.sound, clip_share: c.clip_share, lang: c.lang.clone(), prevent_sleep: c.prevent_sleep }
     }
 }
@@ -138,6 +141,7 @@ impl Settings {
     pub fn handle(&self, r: PanelRequest) -> Result<()> {
         let control = match r {
             PanelRequest::LockedAccess(on) => return self.change(|c| c.locked_access = on),
+            PanelRequest::ReopenTerminals(on) => return self.change(|c| c.reopen_terminals = on),
             PanelRequest::AutoLock(on) => return self.change(|c| c.auto_lock = on),
             #[cfg(desktop_host)]
             PanelRequest::PrivacyMode(on) => return self.change(|c| c.privacy_mode = on),
@@ -199,6 +203,9 @@ impl Settings {
 
     pub(crate) fn directory(&self) -> &std::path::Path { &self.dir }
 
+    /// The Reopen terminals after a restart switch, as last applied.
+    pub(crate) fn reopen_terminals(&self) -> bool { self.applied.lock().unwrap().reopen_terminals }
+
     pub(crate) fn set_terminal_groups(&self, groups: crate::session::terminal::groups::GroupSettings) -> Result<()> {
         Config::update_in(&self.dir, |current| current.terminal_groups = groups)
             .with_context(|| t("err.save_settings"))?;
@@ -236,6 +243,9 @@ impl Settings {
         }
         if was.locked_access != now.locked_access {
             let _ = self.control.send(Control::SetLockedAccess(now.locked_access));
+        }
+        if was.reopen_terminals != now.reopen_terminals {
+            let _ = self.control.send(Control::SetReopenTerminals(now.reopen_terminals));
         }
         if was.auto_lock != now.auto_lock {
             let _ = self.control.send(Control::SetAutoLock(now.auto_lock));
@@ -345,6 +355,18 @@ mod tests {
             s.handle(PanelRequest::LockedAccess(enabled)).unwrap();
             assert_eq!(Config::load_from(&dir).unwrap().locked_access, enabled);
             assert_eq!(rx.try_iter().collect::<Vec<_>>(), [Control::SetLockedAccess(enabled), Control::Report]);
+        }
+    }
+
+    #[test]
+    fn reopening_terminals_is_opt_in_and_reaches_the_terminals() {
+        let (s, _, rx, dir) = settings("reopen");
+        assert!(!s.reopen_terminals());
+        for enabled in [true, false] {
+            s.handle(PanelRequest::ReopenTerminals(enabled)).unwrap();
+            assert_eq!(Config::load_from(&dir).unwrap().reopen_terminals, enabled);
+            assert_eq!(s.reopen_terminals(), enabled);
+            assert_eq!(rx.try_iter().collect::<Vec<_>>(), [Control::SetReopenTerminals(enabled), Control::Report]);
         }
     }
 

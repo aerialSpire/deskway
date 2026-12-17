@@ -361,6 +361,10 @@ html:has(.shell-view) { color-scheme: light; }
 .terminal-gutter[data-edge="end"] { inset-inline: 100% calc(100% - 100cqi - var(--terminal-gutter)); }
 #status { padding: var(--s3); }
 #detail { white-space: pre-line; }
+#confirm-preview {
+  margin: var(--s3) 0 0; padding: var(--s2) var(--s3); border-radius: var(--r-small); background: var(--terminal-screen); color: var(--dark-ink);
+  font-family: var(--font-terminal); font-size: var(--fs-small); white-space: pre; overflow: hidden; text-overflow: ellipsis;
+}
 #shortcuts .setting-row { gap: var(--s2); }
 #shortcuts .btn { padding-inline: var(--s2); white-space: nowrap; font-size: var(--fs-caption); }
 #sample { display: flex; align-items: center; margin: 0 var(--s4) var(--s3); padding: 0 var(--s3); border-radius: var(--r-small); background: var(--terminal-screen); color: var(--dark-ink); overflow: hidden; }

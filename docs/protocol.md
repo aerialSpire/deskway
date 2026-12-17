@@ -98,6 +98,23 @@ clears the sample, previews, and request cooldown.
 
 The browser measures round trips to the computer locally from WebRTC statistics.
 
+## Notifications
+
+Each `TerminalStatus` in a host's `status` carries `attention` while the terminal needs someone:
+`waiting` (it waits for an answer, or a question is pending while it works), `done` or `failed`
+(a result nobody has seen). A terminal whose pane has focus in the computer's Deskway Shell reports
+none (pane `focus`, then `blur`). The host sends a new status when the set changes.
+
+Every page sends `visible {on}` on each new socket and when it comes to the front or leaves it. When
+a terminal begins to need attention, the server tells each browser of the computer's owner once,
+after five seconds for `waiting`: nothing while one of the browser's pages is in front; a web push
+when the browser subscribed; otherwise `notify {device, terminal, number, state, count}` to its open
+pages, which show it. A web push carries the same message, encrypted for the browser (RFC 8291) and
+signed with the server's VAPID key (RFC 8292). `GET /api/push` returns that key and the browser's
+current endpoint, `PUT /api/push {endpoint, p256dh, auth}` subscribes and `DELETE /api/push` stops.
+The server accepts only HTTPS endpoints of the Google, Apple, Mozilla and Microsoft push services, and
+forgets a subscription when its push service answers 404 or 410.
+
 ## The computer you are using
 
 ```

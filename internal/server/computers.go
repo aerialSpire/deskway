@@ -89,6 +89,7 @@ func (s *Server) forgetHostLocked(id string) {
 	delete(s.hosts, id)
 	delete(s.displays, id)
 	s.clearPreviewsLocked(id)
+	s.forgetWaitsLocked(id)
 }
 
 func (s *Server) clearPreviewsLocked(id string) {

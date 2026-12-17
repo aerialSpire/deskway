@@ -133,6 +133,7 @@ class BridgeTerminal {
   terminate() { return this.channel?.terminate(); }
   rename(name) { this.channel?.send({ t: PaneMsg.RENAME, name }); }
   seen() { if (this.attached) this.channel.send({ t: PaneMsg.FOCUS }); }
+  blur() { if (this.attached) this.channel.send({ t: PaneMsg.BLUR }); }
   paste(insert) {
     if (!this.running) return;
     this.insert = insert;

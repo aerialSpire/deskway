@@ -128,6 +128,15 @@ by computer or state. Open the **Needs attention** count to jump to waiting term
 Press **Command+P** on macOS or **Ctrl+Shift+P** on Windows and Linux to open the search.
 Press **Command+J** or **Alt+Shift+J**, respectively, to go to the next waiting terminal across computers.
 Settings lists the shortcuts for scrolling to the top or bottom and selecting terminal text.
+Typing in the search also lists the matching actions, with their shortcuts, after the terminals it finds.
+
+Turn on **Terminal notifications** in Settings to get a system notification when a terminal starts
+waiting for an answer, or finishes while nobody has looked at its result. A wait counts after five
+seconds. Nothing arrives while a Deskway page of this browser is in front, or while the terminal has
+focus in Deskway Shell on the computer. **Also when Deskway is closed** delivers the notification by
+web push through your browser's push service (Google, Apple, Mozilla or Microsoft), which carries only
+an encrypted message. It is off by default. On iPhone and iPad, add Deskway to the Home Screen first.
+Selecting a notification opens the terminal, and the app icon shows how many terminals need attention.
 
 With **All computers** selected, opening a new terminal, splitting a pane or creating a group
 from the sidebar footer asks you to choose when several computers are ready. The dialog starts
@@ -149,6 +158,11 @@ Closing a pane or tab puts the terminal back and leaves its programs running. Cl
 the tool also leaves them running. This browser remembers your tabs and panes for the account. To stop the
 programs, choose **End terminal** from the pane or sidebar menu and confirm.
 
+With **Reopen terminals after a restart** on in Deskway Host, a new shell starts in each terminal's
+folder after the computer or Deskway Host restarts, with its group and name. Nothing that ran in
+the old terminal comes back and no command is run: a terminal that ran Codex reopens as a shell in
+that folder. A folder that is gone starts the shell where new terminals usually start. The switch is off by default.
+
 **View files** opens the terminal's current folder in a layer over the terminals, full-screen in portrait.
 The layer moves by its bar, resizes at its edges and corners, and fills the workspace on a double click of
 its bar; it keeps the size you gave it. Its arrow goes to Files at that folder. Esc, Back or a press outside
@@ -164,6 +178,8 @@ or previous match even with focus in the terminal.
 - In the terminals' **Settings**, **New terminals use** chooses each computer's shell when more than one is available. New terminals normally start in the last working directory the host recorded, with the home folder as fallback. Starting a terminal in a group can use that group’s folder.
 - **Search** in the **Terminal** section is available for the normal buffer. It is hidden while a full-screen program uses the alternate screen. On touchscreens, swipe with one finger to scroll or pinch to resize text. Touch and hold ordinary output to enter copy mode, select text, then choose **Copy** or **Done**.
 - Set **Scrollback lines** in **Settings**. At the top of the normal buffer, **Load earlier output** is available when the host has earlier output and the buffer still has room.
+- When the shell marks its commands (OSC 133: fish does by itself, other shells once their shell integration is set up), each finished command gets a bar beside it, green when it succeeded and red when it failed. Select the bar to copy the command or its output, or to put the command back at the prompt, where you press Enter to run it. While you read a command's long output, its prompt stays at the top; select it to go back. **Ctrl+Up** and **Ctrl+Down** (**Command+Up** and **Command+Down** on macOS) move between commands. Deskway never changes your shell to add the marks; without them, these keys go to the program.
+- Pasting several lines into a program that has not turned on bracketed paste would run each line. Deskway shows the lines and asks first.
 - Opening a terminal shows progress while the channel connects, history arrives and output renders. An existing terminal is retried once automatically if opening times out. **Couldn’t open Terminal {id}** offers **Retry** and **Choose another terminal**. If a new terminal request times out, the chooser opens so the list can be checked before starting another shell.
 
 #### Terminal groups

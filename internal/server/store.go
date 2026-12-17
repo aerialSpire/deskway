@@ -76,6 +76,8 @@ type BrowserRecord struct {
 	// Role is proto.RoleAI for an AI client's deskway command, which signs in like a browser
 	// and is approved like one, but reaches only what an AI client needs (auth.go).
 	Role string `json:"role,omitempty"`
+	// Push is where to send notifications while no page of this browser is open (webpush.go).
+	Push *PushSubscription `json:"push,omitempty"`
 }
 
 type RelayRecord struct {
@@ -95,8 +97,10 @@ type Store struct {
 	mcpPending map[string]*mcpPendingGrant
 	Format     int `json:"format"`
 
-	CookieKey    string                     `json:"cookie_key"`
-	TURNSecret   string                     `json:"turn_secret"`
+	CookieKey  string `json:"cookie_key"`
+	TURNSecret string `json:"turn_secret"`
+	// PushKey is the VAPID private key (base64url), made on first use (webpush.go).
+	PushKey      string                     `json:"push_key,omitempty"`
 	Users        map[string]*User           `json:"users"` // by account id
 	Devices      map[string]*DeviceRecord   `json:"devices"`
 	RetiredHosts map[string]bool            `json:"retired_hosts,omitempty"`

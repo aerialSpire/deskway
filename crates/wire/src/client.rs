@@ -32,6 +32,14 @@ wire_enum! {
             "epoch" epoch: u32,
         },
         "watch" => Watch { "on" on: bool },
+        "visible" => Visible { "on" on: bool },
+        "notify" => Notify {
+            "device" device: String,
+            "terminal" terminal: u64,
+            "number" number: u64,
+            "state" state: crate::types::Attention,
+            "count" count: u64,
+        },
         "locate" => Locate { "where" place: Vec<String> },
         "auditreq" => AuditRequest {
             "device" device: String,

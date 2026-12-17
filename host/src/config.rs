@@ -23,6 +23,10 @@ pub struct Config {
     /// Allow admitted browser workspaces while the signed-in user's screen is locked.
     #[serde(default)]
     pub locked_access: bool,
+    /// Opens new shells where the terminals were after the computer or the host restarts
+    /// (`session/terminal/reopen.rs`). Never runs a command.
+    #[serde(default)]
+    pub reopen_terminals: bool,
     #[serde(default)]
     pub privacy_mode: bool,
     /// Sends the computer sound to its controller.
@@ -378,6 +382,7 @@ impl Config {
         if let Some(previous) = Self::previous_in(dir).filter(|previous| previous.same_account(&cfg)) {
             cfg.auto_lock = previous.auto_lock;
             cfg.locked_access = previous.locked_access;
+            cfg.reopen_terminals = previous.reopen_terminals;
             cfg.privacy_mode = previous.privacy_mode;
             cfg.sound = previous.sound;
             cfg.clip_share = previous.clip_share;

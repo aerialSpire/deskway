@@ -1,4 +1,5 @@
 {
+  "terminal.reopened": "电脑重启后重新打开",
   "terminal.send_started": "已发出；正在使用此终端的设备上会出现提示。",
   "terminal.send_outside": "只能在 Deskway 打开的终端里使用。",
   "terminal.send_usage": "用法：deskway-send <文件…>，最多 20 个文件。",
@@ -112,6 +113,8 @@
   "panel.sound_note": "控制这台电脑时，在控制端听到它的声音",
   "panel.locked_access": "锁屏状态下访问",
   "panel.locked_access_note": "允许锁屏状态下远程终端和文件访问",
+  "panel.reopen_terminals": "重启后重新打开终端",
+  "panel.reopen_terminals_note": "电脑重启后在原来的文件夹里打开新的 shell",
   "panel.lock": "断开后自动锁屏",
   "panel.privacy": "隐私模式",
   "panel.privacy_note": "有人通过控制端使用屏幕、终端或文件时，这台电脑的所有屏幕都会被遮住，控制端仍可正常操作。",
@@ -248,6 +251,8 @@
   "setup.uninstall": "卸载",
   "setup.update": "更新",
   "setup.uninstall_body": "卸载后这台电脑将无法远程控制，在电脑列表中显示离线。",
+  "setup.uninstall_terminals.one": "正在运行的 {n} 个终端和其中的程序会被结束。",
+  "setup.uninstall_terminals.other": "正在运行的 {n} 个终端和其中的程序会被结束。",
   "setup.purge": "同时删除这台电脑的登录信息和已添加的设备（以后重新安装需要重新登录和添加）",
   "setup.uninstall_note": "需要管理员权限，Windows 会弹出一次确认。",
   "setup.installing": "正在安装",

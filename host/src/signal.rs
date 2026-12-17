@@ -110,6 +110,8 @@ pub struct Status {
     pub lang: Option<String>,
     /// The keep-awake setting (`power`).
     pub prevent_sleep: bool,
+    /// Reopen terminals after a restart.
+    pub reopen_terminals: bool,
     /// Available only to the panel of the terminal workspace user.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub terminals: Option<Vec<PanelTerminal>>,
@@ -140,7 +142,8 @@ impl Status {
             locked_access: cfg.locked_access,
             #[cfg(desktop_host)]
             privacy_mode: cfg.privacy_mode,
-            sound: cfg.sound, lang: cfg.lang.clone(), prevent_sleep: cfg.prevent_sleep, remote_access: cfg.remote_access, ..Status::default() }
+            sound: cfg.sound, lang: cfg.lang.clone(), prevent_sleep: cfg.prevent_sleep, reopen_terminals: cfg.reopen_terminals,
+            remote_access: cfg.remote_access, ..Status::default() }
     }
 }
 
@@ -181,6 +184,8 @@ pub enum Control {
     DisconnectAi(String),
     SetAutoLock(bool),
     SetLockedAccess(bool),
+    /// Reopen terminals after a restart, on or off (already saved).
+    SetReopenTerminals(bool),
     SetSound(bool),
     /// The shared clipboard on or off (already saved).
     SetClipShare(bool),
@@ -381,6 +386,8 @@ struct Host {
     desktop: Option<Desktop>,
     terminal: Option<Terminals>,
     status_pending: bool,
+    /// The terminals that needed attention in the last status sent: a change sends another.
+    attention: Vec<(u64, wire::types::Attention)>,
     hello_pending: bool,
     browser: Option<crate::workspace::Browser>,
     workspace_state: WorkspaceState,
@@ -604,8 +611,9 @@ impl Host {
             sound: cfg.sound,
             problem: if self.online && self.key_ready { None } else { self.problem.clone() },
             note: self.note.clone(),
-            lang: cfg.lang,
             prevent_sleep: cfg.prevent_sleep,
+            reopen_terminals: cfg.reopen_terminals,
+            lang: cfg.lang,
             terminals: None,
             terminal_epoch: None,
             terminal_groups: None,
@@ -700,8 +708,13 @@ impl Host {
         let holder = self.sessions.desk.holder();
         let ai_sessions = self.sessions.ai.holders().collect();
         let terminals = self.terminal.as_ref().map(Terminals::status);
+        self.attention = self.terminal.as_ref().map(Terminals::attention).unwrap_or_default();
         let workspaces = self.workspaces.holders().collect();
         Some(Wire::Status { displays: self.displays.clone(), holder, ai_sessions, workspaces, ai_state: Some(self.ai_state()), ai_resume: self.ai_resume().map(str::to_owned), terminals, workspace_access: self.workspace_access() })
+    }
+
+    fn attention_changed(&self) -> bool {
+        self.terminal.as_ref().map(Terminals::attention).unwrap_or_default() != self.attention
     }
 
     fn entries(&self) -> impl Iterator<Item = (Option<Seat>, &Entry<Sender<SessionEvent>>)> {
@@ -1221,7 +1234,10 @@ impl Host {
                 self.wake_workspaces();
                 self.status_changed();
             }
-            SessionUpdate::TerminalPresentation => self.report(),
+            SessionUpdate::TerminalPresentation => {
+                self.report();
+                if self.attention_changed() { self.status_changed(); }
+            }
             SessionUpdate::DeskOpen { id, view, display, force } => self.open_desk(&id, view, display, force),
             SessionUpdate::Tools { id, terminal, files } => {
                 if self.workspaces.tools(&id, terminal, files) { self.report(); }
@@ -1384,6 +1400,9 @@ impl Host {
                     self.wake_workspaces();
                 }
                 self.status_pending = true;
+            }
+            Control::SetReopenTerminals(on) => {
+                if let Some(terminal) = &self.terminal { terminal.set_reopen(on); }
             }
             Control::SetAutoLock(on) => {
                 self.auto_lock = on;
@@ -1901,6 +1920,7 @@ impl Host {
             desktop,
             terminal,
             status_pending: false,
+            attention: Vec::new(),
             hello_pending: false,
             workspace_state,
             #[cfg(desktop_host)]
@@ -3058,6 +3078,22 @@ mod tests {
 
         #[cfg(desktop_host)]
         fn desktop(&self, _: crate::workspace::DesktopOp) -> crate::workspace::Answer { unreachable!() }
+    }
+
+    #[test]
+    fn a_change_of_attention_reports_the_terminals_again() {
+        let mut t = Test::new("attention", true, true);
+        t.host.terminal = Some(Terminals::with_test_terminals("desk", t.host.updates_tx.clone()));
+        t.host.on_update(SessionUpdate::TerminalChanged);
+        let attention = |sent: &[Value]| statuses(sent).last().map(|status| status["terminals"].as_array().unwrap()
+            .iter().filter_map(|terminal| terminal.get("attention").cloned()).collect::<Vec<_>>());
+        assert_eq!(attention(&t.sent()), Some(vec![]));
+        t.host.on_update(SessionUpdate::TerminalPresentation);
+        assert_eq!(attention(&t.sent()), None, "nothing changed: no status");
+        let id = t.host.terminal.as_ref().unwrap().status()[0].id;
+        t.host.terminal.as_ref().unwrap().report_program(id, "state=blocked:kind=permission:app=codex");
+        t.host.on_update(SessionUpdate::TerminalPresentation);
+        assert_eq!(attention(&t.sent()), Some(vec![json!("waiting")]));
     }
 
     #[test]

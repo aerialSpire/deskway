@@ -338,6 +338,11 @@ func (s *Server) fromClient(c *conn, m proto.Msg) {
 	case proto.TypeLocate:
 		s.onLocate(c, m.Where)
 		return
+	case proto.TypeVisible:
+		s.mu.Lock()
+		c.visible = m.On
+		s.mu.Unlock()
+		return
 	case proto.TypeAuditReq:
 		s.onAuditReq(c, m.Device, m.Probe, m.Query)
 		return
@@ -422,6 +427,11 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 	terminals := slices.DeleteFunc(m.Terminals, func(terminal proto.TerminalStatus) bool {
 		return !validTerminal(terminal)
 	})
+	for i := range terminals {
+		if !proto.ValidAttention(terminals[i].Attention) {
+			terminals[i].Attention = ""
+		}
+	}
 	state := m.AIState
 	if state != proto.AIOff && state != proto.AIOn && state != proto.AIStopped {
 		state = ""
@@ -447,6 +457,7 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 			terminal.Cred = ""
 		}
 	}
+	s.onAttentionLocked(c.deviceID, terminals)
 	c.terminals = terminals
 	switch m.WorkspaceAccess {
 	case "locked", "no_user_session", "view_only":

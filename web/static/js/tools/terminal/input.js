@@ -123,6 +123,7 @@ export function terminalInput({ root, source, files, links, orientation, workspa
         },
         linkChoices: (link) => links.choices(link, row()),
         note: toast, saveFont: (size) => workspace().setSize(size),
+        confirmPaste: (term, text, paste) => workspace().confirmPaste(term, text, paste),
         scrolled: () => view.notices.updateEarlier(), wrote: () => view.notices.updateEarlier(),
       });
       const stack = h('div', { class: 'stack pane-terminal-notes' });

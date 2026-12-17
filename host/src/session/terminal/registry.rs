@@ -37,6 +37,9 @@ pub(in crate::session) use tests::{fake_pty, fake_pty_with_shell, seed_replay};
 
 const RETURN_GRACE: Duration = Duration::from_secs(60);
 const PRESENTATION_INTERVAL: Duration = Duration::from_millis(250);
+/// How long fewer terminals must last before they are kept for reopening: shells that end as the
+/// computer shuts down or the person signs out never replace the list (reopen.rs).
+const SHRINK_DELAY: Duration = Duration::from_secs(30);
 
 pub struct Registry {
     shared: Arc<Shared>,
@@ -58,6 +61,12 @@ impl Registry {
             let open = open.clone();
             Some(crate::platform::shells::BrowserPtys::testing(move |rows, cols| open(user, rows, cols)))
         }), #[cfg(windows)] None, None, access, initial, view_only, updates)
+    }
+
+    /// A program in the terminal reports its state, as OSC 7501 output would.
+    #[cfg(test)]
+    pub(crate) fn report_program(&self, terminal: u64, report: &str) {
+        self.shared.state.lock().unwrap().terminals.get_mut(&terminal).unwrap().shell.status.report(report);
     }
 
     /// A registry holding a browser terminal and one open at the computer.
@@ -89,6 +98,7 @@ impl Registry {
         });
         let shared = Arc::new(Shared {
             #[cfg(windows)] edits: Mutex::new(()),
+            reopen: AtomicBool::new(settings.as_ref().is_some_and(|settings| settings.reopen_terminals())),
             ptys, #[cfg(windows)] recover, settings, access, view_only, updates, state, wake, sample_wake, rules,
         });
         shared.refresh_group_order(&mut shared.state.lock().unwrap());
@@ -198,6 +208,24 @@ impl Registry {
         self.shared.state.lock().unwrap().status()
     }
 
+    /// The terminals that need someone, by ID (`TerminalStatus::attention`).
+    pub fn attention(&self) -> Vec<(u64, wire::types::Attention)> {
+        self.shared.state.lock().unwrap().attention()
+    }
+
+    /// The panel's Reopen terminals after a restart switch: on keeps the terminals' folders from
+    /// now on, off forgets them.
+    pub fn set_reopen(&self, on: bool) {
+        self.shared.reopen.store(on, Ordering::Relaxed);
+        let mut state = self.shared.state.lock().unwrap();
+        state.remembered = None;
+        if on {
+            self.shared.remember(&mut state, Instant::now());
+        } else if let Some(settings) = &self.shared.settings {
+            super::reopen::forget(settings.directory());
+        }
+    }
+
     /// Remote access can be switched off even during a controller's reconnect grace.
     pub fn release_reservations(&self) {
         let mut state = self.shared.state.lock().unwrap();
@@ -223,6 +251,12 @@ impl Drop for Registry {
     }
 }
 
+/// Metadata of reopened terminals, saved once the state is released (Windows only).
+#[cfg(windows)]
+type ReopenWrites = Vec<super::runtime::Save>;
+#[cfg(not(windows))]
+type ReopenWrites = ();
+
 struct Shared {
     // Keep metadata writes ordered without blocking output or workspace changes on IPC.
     #[cfg(windows)]
@@ -238,6 +272,8 @@ struct Shared {
     wake: SyncSender<()>,
     sample_wake: SyncSender<()>,
     rules: Arc<Rules>,
+    /// Reopen terminals after a restart (reopen.rs): the panel's switch, as last applied.
+    reopen: AtomicBool,
 }
 
 impl Shared {
@@ -311,6 +347,7 @@ impl Shared {
     }
 
     fn publish_presentation(&self, state: &mut State, now: Instant) {
+        self.remember(state, now);
         state.presentation_at = Some(now);
         state.presentation_pending = false;
         let _ = self.updates.send(SessionUpdate::TerminalPresentation);
@@ -367,12 +404,82 @@ impl Shared {
         Ok(())
     }
 
+    /// Keeps the terminals' folders for reopening after a restart, once this run has looked for
+    /// ones to reopen (so a restart with no terminals yet does not forget them) and while the
+    /// person's workspace is ready. Fewer terminals are kept only after SHRINK_DELAY.
+    fn remember(&self, state: &mut State, now: Instant) {
+        if !state.reopen_checked || !self.reopen.load(Ordering::Relaxed) { return; }
+        let ready = state.workspace.is_some_and(|workspace| workspace.refusal(self.view_only).is_none());
+        let (true, Some(settings), Some(user)) = (ready, &self.settings, state.owner.map(super::reopen::person)) else { return };
+        let mut kept: Vec<_> = state.terminals.values().collect();
+        kept.sort_by_key(|kept| kept.number);
+        let terminals: Vec<_> = kept.into_iter().map(|kept| super::reopen::Entry {
+            dir: kept.shell.workspace.root.clone(),
+            shell: kept.shell.pty.shell_choice().map(|shell| shell.id.clone()),
+            assignment: kept.assignment.clone(),
+            name: kept.custom_name.clone(),
+        }).collect();
+        if state.remembered.as_ref() == Some(&terminals) { state.shrinking = None; return; }
+        if state.remembered.as_ref().is_some_and(|kept| terminals.len() < kept.len()) {
+            let since = *state.shrinking.get_or_insert(now);
+            if now < since + SHRINK_DELAY { return; }
+        }
+        state.shrinking = None;
+        match super::reopen::save(settings.directory(), &super::reopen::Snapshot { user, terminals: terminals.clone() }) {
+            Ok(()) => state.remembered = Some(terminals),
+            Err(error) => eprintln!("save terminals to reopen: {error:#}"),
+        }
+    }
+
+    /// The first time this run the person's workspace is ready (and, on Windows, the user
+    /// runtime's live shells are recovered), opens the remembered terminals if none is running.
+    fn reopen_once(&self, state: &mut State) -> ReopenWrites {
+        #[cfg_attr(not(windows), allow(unused_mut))]
+        let mut writes = ReopenWrites::default();
+        let Some(user) = state.workspace.filter(|workspace| workspace.refusal(self.view_only).is_none()).and_then(|workspace| workspace.user) else { return writes };
+        #[cfg(windows)]
+        if self.recover.is_some() && state.restored != Some(user) { return writes; }
+        if state.reopen_checked { return writes; }
+        state.reopen_checked = true;
+        let snapshot = self.settings.as_ref().filter(|_| self.reopen.load(Ordering::Relaxed) && state.terminals.is_empty())
+            .and_then(|settings| super::reopen::load(settings.directory())).filter(|snapshot| snapshot.user == super::reopen::person(user));
+        let Some(snapshot) = snapshot else { return writes };
+        let Some(ptys) = (self.ptys)(user, false) else { return writes };
+        let separator = super::reopen::separator();
+        let (now, wall) = (Instant::now(), SystemTime::now());
+        for entry in snapshot.terminals {
+            let token = wire::crypto::random();
+            let request = |start: Option<&Path>| PtyRequest {
+                preferred: entry.shell.clone(), start: start.map(|dir| dir.as_os_str().to_owned()), rows: 24, cols: 80, unlocked: false, token,
+            };
+            // A folder that is gone starts the shell where new terminals start.
+            let shell = (ptys.open)(request(Some(&entry.dir))).or_else(|_| (ptys.open)(request(None)))
+                .and_then(|opened| Shell::new(opened, self.wake.clone(), self.rules.clone(), token));
+            let id = shell.and_then(|mut shell| {
+                shell.replay.append(separator.as_bytes());
+                state.insert(shell, entry.assignment, &Attacher::Here, now, wall)
+            });
+            match id {
+                Ok(id) => {
+                    let kept = state.terminals.get_mut(&id).unwrap();
+                    kept.custom_name = entry.name;
+                    #[cfg(windows)]
+                    writes.push(kept.metadata(id));
+                }
+                Err(error) => eprintln!("reopen a terminal: {error}"),
+            }
+        }
+        self.refresh_group_order(state);
+        self.changed();
+        writes
+    }
+
     // Detached output drains independently of signaling. An attached terminal's session
     // applies browser credit before consuming output.
     fn drain(&self, ready: Receiver<()>) {
         let mut cohort = (0, 0);
         loop {
-            let (more, deadline) = {
+            let (more, deadline, reopened) = {
                 let mut state = self.state.lock().unwrap();
                 if state.stopping {
                     #[cfg(not(windows))]
@@ -400,10 +507,13 @@ impl Shared {
                     }
                 }
                 let live = (state.last_id, state.terminals.len());
-                if live != cohort {
-                    self.refresh_group_order(&mut state);
+                let shrink_due = state.shrinking.is_some_and(|at| now >= at + SHRINK_DELAY);
+                if live != cohort || shrink_due {
+                    if live != cohort { self.refresh_group_order(&mut state); }
+                    self.remember(&mut state, now);
                     cohort = live;
                 }
+                let reopened = self.reopen_once(&mut state);
                 state.presentation_pending |= more;
                 let presentation = state.presentation_pending.then(|| {
                     if moved { now } else { state.presentation_at.map_or(now, |last| last + PRESENTATION_INTERVAL) }
@@ -423,8 +533,16 @@ impl Shared {
                         }
                     }
                 }
-                (more || writing, deadline.into_iter().chain(presentation_deadline).chain(retry.then(|| now + Duration::from_secs(1))).min())
+                (more || writing, deadline.into_iter().chain(presentation_deadline).chain(retry.then(|| now + Duration::from_secs(1)))
+                    .chain(state.shrinking.map(|at| at + SHRINK_DELAY)).min(), reopened)
             };
+            // Metadata goes to the user runtime over IPC: never while holding the state.
+            #[cfg(windows)]
+            for write in reopened {
+                if let Err(error) = write(false) { eprintln!("save reopened terminal metadata: {error}"); }
+            }
+            #[cfg(not(windows))]
+            let () = reopened;
             if more {
                 thread::yield_now();
                 continue;
@@ -476,7 +594,7 @@ impl LocalTerminals {
         #[cfg(windows)]
         if self.0.recover.is_some() && state.restored != Some(user) { return Err(Reason::Failed); }
         let rows = state.ordered_terminals().map(|(id, kept)| {
-            crate::signal::PanelTerminal { row: kept.present(kept.status(id), None, &state.groups), holder_rev: kept.holder_rev }
+            crate::signal::PanelTerminal { row: kept.present(kept.status(id, state.present()), None, &state.groups), holder_rev: kept.holder_rev }
         }).collect();
         Ok((state.epoch.clone(), rows, state.group_definitions(true)))
     }
@@ -694,8 +812,20 @@ impl Lease {
         if !self.admitted(&state) { return false; }
         let Some(kept) = state.terminals.get_mut(&terminal) else { return false };
         if kept.pane.as_ref().is_some_and(|pane| pane.id != id) { return false; }
-        kept.pane = Some(PaneBinding { id, notify });
+        kept.pane = Some(PaneBinding { id, notify, focused: false });
         true
+    }
+
+    /// The local pane bound to the terminal gained or lost the person's focus.
+    #[cfg(any(desktop_host, test))]
+    pub(super) fn pane_focus(&self, terminal: u64, focused: bool) {
+        let mut state = self.shared.state.lock().unwrap();
+        let Some(id) = self.holder.pane() else { return };
+        let Some(pane) = state.terminals.get_mut(&terminal).and_then(|kept| kept.pane.as_mut()) else { return };
+        if pane.id == id && pane.focused != focused {
+            pane.focused = focused;
+            let _ = self.shared.updates.send(SessionUpdate::TerminalPresentation);
+        }
     }
 
     #[cfg(desktop_host)]
@@ -769,7 +899,7 @@ impl Lease {
         if !self.admitted(&state) { return None; }
         let now = Instant::now();
         let terminals = state.ordered_terminals().map(|(id, kept)| {
-            kept.present(kept.status(id), Some(kept.closable_by(self.id(), now)), &state.groups)
+            kept.present(kept.status(id, state.present()), Some(kept.closable_by(self.id(), now)), &state.groups)
         }).collect();
         Some(PresentationList { epoch: state.epoch.clone(), terminals, groups: state.group_definitions(false),
             holder_version: state.holder_version })
@@ -1116,6 +1246,11 @@ struct State {
     stopping: bool,
     presentation_pending: bool,
     presentation_at: Option<Instant>,
+    /// Whether this run has looked for terminals to reopen; until then nothing is remembered.
+    reopen_checked: bool,
+    /// The terminals last written for reopening, and since when there have been fewer.
+    remembered: Option<Vec<super::reopen::Entry>>,
+    shrinking: Option<Instant>,
 }
 
 #[derive(Clone)]
@@ -1196,6 +1331,8 @@ struct Kept {
 struct PaneBinding {
     id: u64,
     notify: Notify,
+    /// The person at the computer is looking at it: no attention is reported.
+    focused: bool,
 }
 
 enum Place {
@@ -1269,9 +1406,39 @@ impl State {
 
     // The newest departure comes first on the lightweight signaling status list.
     fn status(&self) -> Vec<TerminalStatus> {
+        let present = self.present();
         let mut terminals: Vec<_> = self.terminals.iter().collect();
         terminals.sort_by_key(|(&id, kept)| Reverse(kept.available().map(|left| (left.at, id))));
-        terminals.into_iter().map(|(&id, kept)| kept.status(id)).collect()
+        terminals.into_iter().map(|(&id, kept)| kept.status(id, present)).collect()
+    }
+
+    /// Someone can be at the computer: a person is signed in and the screen is unlocked.
+    fn present(&self) -> bool {
+        self.workspace.is_some_and(|workspace| workspace.user.is_some() && !workspace.locked)
+    }
+
+    fn attention(&self) -> Vec<(u64, wire::types::Attention)> {
+        let present = self.present();
+        self.terminals.iter().filter_map(|(&id, kept)| Some((id, kept.attention(present)?))).collect()
+    }
+
+    /// A new terminal, not attached: the smallest free number, the next ID.
+    fn insert(&mut self, shell: Shell, assignment: Assignment, identity: &Attacher, now: Instant, wall: SystemTime) -> io::Result<u64> {
+        let used: BTreeSet<_> = self.terminals.values().map(|kept| kept.number).collect();
+        let number = (1..).find(|number| !used.contains(number)).unwrap();
+        let id = self.last_id + 1;
+        #[cfg(windows)]
+        let id = shell.pty.runtime_id().unwrap_or(id);
+        if id <= self.last_id { return Err(io::ErrorKind::InvalidData.into()); }
+        self.last_id = id;
+        self.last_join += 1;
+        self.terminals.insert(id, Kept {
+            number, shell, assignment, joined: self.last_join,
+            custom_name: None, place: Place::Left(Left { at: now, wall: unix_seconds(wall), reserved_until: None,
+                reserved_session: None, replay_owner: None }),
+            since: unix_seconds(wall), last: identity.clone(), holder_rev: 0, pane: None, send_unavailable: false,
+        });
+        Ok(id)
     }
 
     fn attach(
@@ -1322,28 +1489,14 @@ impl State {
             Some(id) => id,
             None => {
                 let (shell, assignment) = open()?;
-                let used: BTreeSet<_> = self.terminals.values().map(|kept| kept.number).collect();
-                let number = (1..).find(|number| !used.contains(number)).unwrap();
-                let id = self.last_id + 1;
-                #[cfg(windows)]
-                let id = shell.pty.runtime_id().unwrap_or(id);
-                if id <= self.last_id { return Err(io::Error::from(io::ErrorKind::InvalidData).into()); }
-                self.last_id = id;
-                self.last_join += 1;
-                self.terminals.insert(self.last_id, Kept {
-                    number, shell, assignment, joined: self.last_join,
-                    custom_name: None, place: Place::Left(Left { at: now, wall: unix_seconds(wall), reserved_until: None,
-                        reserved_session: None, replay_owner: None }),
-                    since: unix_seconds(wall), last: identity.clone(), holder_rev: 0, pane: None, send_unavailable: false,
-                });
-                self.last_id
+                self.insert(shell, assignment, identity, now, wall)?
             }
         };
         let kept = self.terminals.get_mut(&id).unwrap();
         kept.holder_rev += 1;
         let key = AttachmentId { terminal: id, holder_rev: kept.holder_rev, revoked: Arc::new(OnceLock::new()) };
         if let Some(id) = pane {
-            kept.pane = Some(PaneBinding { id, notify: notify.clone() });
+            kept.pane = Some(PaneBinding { id, notify: notify.clone(), focused: false });
         }
         kept.place = Place::Attached { holder: holder.clone(), key: key.clone(), notify, last_input: None };
         self.holder_version += 1;
@@ -1546,11 +1699,23 @@ impl Kept {
         true
     }
 
-    fn status(&self, id: u64) -> TerminalStatus {
+    fn progress(&self) -> Option<wire::types::TerminalProgress> {
+        self.shell.status.progress_with_title(self.shell.presentation.title.as_deref())
+    }
+
+    /// What it asks of someone. Not while the person at the computer looks at it: its local pane
+    /// has focus and the screen is unlocked (a locked screen may keep a pane focused).
+    fn attention(&self, present: bool) -> Option<wire::types::Attention> {
+        if present && self.pane.as_ref().is_some_and(|pane| pane.focused) { return None; }
+        self.progress()?.attention()
+    }
+
+    fn status(&self, id: u64, present: bool) -> TerminalStatus {
         TerminalStatus {
             id, number: self.number, since: self.since, attached: self.available().is_none(),
             name: self.last.name().into(), cred: self.last.cred(), left: self.available().map(|left| left.wall),
             here: matches!(self.last, Attacher::Here).then_some(true),
+            attention: self.attention(present),
         }
     }
 
@@ -1578,7 +1743,7 @@ impl Kept {
             last_output: self.shell.presentation.last_output,
             bell: self.shell.presentation.bell.then_some(true),
             notice: self.shell.presentation.notice.clone(),
-            progress: self.shell.status.progress_with_title(self.shell.presentation.title.as_deref()),
+            progress: self.progress(),
         }
     }
 
@@ -1844,6 +2009,7 @@ mod tests {
     use super::*;
     use super::super::{FakePort, PumpError, Stream, Terminal, HIGH};
     use crate::wake::Waker;
+    use crate::platform::shells::BrowserPtys;
     use std::io::Write;
     use wire::terminal::{FRAME, OUTPUT_WINDOW};
 
@@ -1860,7 +2026,7 @@ mod tests {
         let (id, _) = open_fake(&mut state, now);
         let presented = |state: &State| {
             let kept = &state.terminals[&id];
-            kept.present(kept.status(id), None, &state.groups)
+            kept.present(kept.status(id, state.present()), None, &state.groups)
         };
         let shell = &mut state.terminals.get_mut(&id).unwrap().shell;
         shell.status = StatusTracker::new(Arc::new(rules));
@@ -2355,7 +2521,7 @@ mod tests {
         for number in 1..=3 {
             let (id, _) = open_fake(&mut state, now);
             assert_eq!(id, number + 8);
-            assert_eq!(state.terminals[&id].status(id).number, number);
+            assert_eq!(state.terminals[&id].status(id, true).number, number);
             assert!(state.terminate_terminal(number).is_none());
             assert!(state.terminals.contains_key(&id));
         }
@@ -2542,13 +2708,75 @@ mod tests {
     }
 
     #[test]
+    fn reopening_starts_a_shell_for_each_remembered_terminal_once() {
+        use super::super::reopen::{self, Entry, Snapshot};
+        let dir = std::env::temp_dir().join(format!("deskway-reopen-registry-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("host.json"), r#"{"server":"https://s.example","id":"H1","token":"t","name":"","reopen_terminals":true}"#).unwrap();
+        let user = WorkspaceState::READY.user.unwrap();
+        let entry = |name: Option<&str>| Entry { dir: dir.clone(), shell: None, assignment: Assignment::Inherit, name: name.map(str::to_owned) };
+        reopen::save(&dir, &Snapshot { user: reopen::person(user), terminals: vec![entry(Some("Logs")), entry(None)] }).unwrap();
+        let (control, _) = Waker::default().channel();
+        let (settings, _) = Settings::start(dir.clone(), &crate::config::Config::load_from(&dir).unwrap(), None, control);
+        let (updates, _) = Waker::default().channel();
+        let registry = Registry::guarded(Arc::new(|_, _| Some(BrowserPtys::testing(|_, _| Ok(fake_pty())))),
+            #[cfg(windows)] None, Some(Arc::new(settings)), Arc::new(|| WorkspaceState::READY), WorkspaceState::READY, false, updates);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while registry.status().len() < 2 && Instant::now() < deadline { thread::sleep(Duration::from_millis(20)); }
+        let mut state = registry.shared.state.lock().unwrap();
+        let kept: Vec<_> = state.terminals.values().collect();
+        assert_eq!(kept.iter().map(|kept| (kept.number, kept.custom_name.as_deref())).collect::<Vec<_>>(), [(1, Some("Logs")), (2, None)]);
+        assert!(kept.iter().all(|kept| kept.available().is_some() && matches!(kept.last, Attacher::Here)));
+        let (prefix, offset) = kept[0].shell.replay.start(usize::MAX);
+        let replay = kept[0].shell.replay.parts(&prefix, offset).concat();
+        assert!(String::from_utf8_lossy(&replay).contains(&t("terminal.reopened")), "the separator comes first");
+        assert!(state.reopen_checked);
+        // Shells ending (the computer shutting down) do not shrink the list at once.
+        let start = Instant::now();
+        registry.shared.remember(&mut state, start);
+        state.terminals.pop_first();
+        registry.shared.remember(&mut state, start);
+        assert_eq!(reopen::load(&dir).unwrap().terminals.len(), 2);
+        registry.shared.remember(&mut state, start + SHRINK_DELAY);
+        assert_eq!(reopen::load(&dir).unwrap().terminals.len(), 1);
+        drop(state);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn attention_follows_the_program_and_hides_while_the_local_pane_has_focus() {
+        use wire::types::Attention;
+        let (mut state, _) = opened(Instant::now());
+        state.workspace = Some(WorkspaceState::READY);
+        let attention = |state: &State| state.status()[0].attention;
+        assert_eq!(attention(&state), None);
+        let kept = state.terminals.get_mut(&1).unwrap();
+        kept.shell.status.report("state=blocked:kind=question:app=codex");
+        assert_eq!(attention(&state), Some(Attention::Waiting));
+        let kept = state.terminals.get_mut(&1).unwrap();
+        kept.pane = Some(PaneBinding { id: 1, notify: Arc::new(|| {}), focused: true });
+        assert_eq!(attention(&state), None);
+        // A locked screen can keep the pane focused while nobody looks.
+        state.workspace = Some(WorkspaceState { locked: true, ..WorkspaceState::READY });
+        assert_eq!(attention(&state), Some(Attention::Waiting));
+        state.workspace = Some(WorkspaceState::READY);
+        let kept = state.terminals.get_mut(&1).unwrap();
+        kept.pane.as_mut().unwrap().focused = false;
+        kept.shell.status.report("state=error:app=codex");
+        assert_eq!(attention(&state), Some(Attention::Failed));
+        state.terminals.get_mut(&1).unwrap().shell.status.acknowledge();
+        assert_eq!(attention(&state), None);
+    }
+
+    #[test]
     fn a_release_or_grace_deadline_wakes_the_bound_pane() {
         for explicit in [true, false] {
             let now = Instant::now();
             let (mut state, _) = opened(now);
             let (wake, ready) = mpsc::sync_channel(1);
             state.terminals.get_mut(&1).unwrap().pane = Some(PaneBinding {
-                id: 1, notify: Arc::new(move || { let _ = wake.try_send(()); }),
+                id: 1, notify: Arc::new(move || { let _ = wake.try_send(()); }), focused: false,
             });
             let reason = if explicit { Release::Explicit(Reason::Left) } else { Release::Lost(now) };
             state.detach(1, reason, now + Duration::from_secs(30), UNIX_EPOCH, None);
@@ -2988,7 +3216,7 @@ mod tests {
                 let old = key(&state, "one");
                 state.detach(1, Release::Explicit(Reason::Left), now, wall, None);
                 assert!(state.status().contains(&TerminalStatus {
-                    id: 1, number: 1, since: 100, name: "Phone".into(), cred: Some("cred1".into()), attached: false, left: Some(123), here: None,
+                    id: 1, number: 1, since: 100, name: "Phone".into(), cred: Some("cred1".into()), attached: false, left: Some(123), here: None, attention: None,
                 }));
                 assert!(state.terminate(&old).is_none());
                 let (_, other) = open_fake(&mut state, now + Duration::from_secs(1));

@@ -41,6 +41,8 @@ export const shortcutGroups = [
     ['search', 'Ctrl+Shift+KeyF', 'Meta+KeyF'],
     ['scroll_top', 'Ctrl+Shift+Home', 'Meta+Home'],
     ['scroll_bottom', 'Ctrl+Shift+End', 'Meta+End'],
+    ['previous_command', 'Ctrl+ArrowUp', 'Meta+ArrowUp'],
+    ['next_command', 'Ctrl+ArrowDown', 'Meta+ArrowDown'],
   ]],
 ];
 export const actions = shortcutGroups.flatMap(([, entries]) => entries.map(([action]) => action));

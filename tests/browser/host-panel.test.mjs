@@ -155,6 +155,18 @@ test('Native panel, setup and overlay', { timeout: 90000 }, async (t) => {
     }
   });
 
+  await t.test('setup uninstall names the open terminals it will close and still fits the window', async () => {
+    for (const lang of ['en', 'zh-Hans', 'zh-Hant']) {
+      await loadHost('setup', lang, 460, 470);
+      const warning = () => page.eval("document.querySelector('#main p.warn')?.textContent ?? null");
+      await page.eval("render({ page: 'uninstall', mode: 'uninstall', steps: [], terminals: 0 })");
+      assert.equal(await warning(), null, lang);
+      await page.eval("render({ page: 'uninstall', mode: 'uninstall', steps: [], terminals: 3 })");
+      assert.match(await warning(), /3/, lang);
+      assert.ok(await page.eval("(() => { const main = document.getElementById('main'); return main.scrollHeight <= main.clientHeight; })()"), lang);
+    }
+  });
+
   await t.test('control and transfer strips use equal visible insets', async () => {
     const inset = async (first, last) => {
       const [left, right] = await page.eval(`(() => {

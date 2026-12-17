@@ -9,6 +9,7 @@
 .setting-row.dense { min-height: var(--h-control); padding: var(--s2) 0; gap: var(--s3); }
 .setting-row > :first-child { min-width: 0; }
 .setting-row .sub { display: block; margin-top: var(--s1); color: var(--quiet); font-size: var(--fs-small); }
+.setting-row .sub.warn { color: var(--warn); }
 /* The gap is for words under a setting's name; standing in the row itself, they keep its padding even above and below. */
 .setting-row > .sub { margin-top: 0; }
 .list .setting-row { padding-inline: var(--s4); border-bottom: 0; }

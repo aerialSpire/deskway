@@ -5,6 +5,7 @@ package server
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -51,6 +52,13 @@ type Server struct {
 	// only when someone looks and these are older than previewMaxAge.
 	previews map[string]map[string]preview
 	asked    map[string]time.Time // device id -> when it was last asked for previews and vitals
+	// Notifications (notify.go): what each computer's terminals last asked, waits shorter than
+	// waitingDelay, when each terminal last notified, and room for web pushes in flight.
+	attention map[string]map[uint64]string
+	waits     map[attentionKey]*time.Timer
+	notified  map[attentionKey]time.Time
+	pushSlots chan struct{}
+	pushSend  func(context.Context, *ecdsa.PrivateKey, PushSubscription, []byte, string) error // sendPush; tests record instead
 
 	// WebSocket handlers and the program fetcher outlive what net/http tracks.
 	active sync.WaitGroup
@@ -69,6 +77,7 @@ type conn struct {
 	ai         bool   // browsers: an AI client's login (aiMay)
 	aiApproval *proto.AIApproval
 	watching   bool
+	visible    bool // browsers: the page is in front (notify.go); guarded by Server.mu
 	// Protocol version, capabilities and hardware from this connection's hello.
 	version int
 	caps    []string
@@ -125,20 +134,25 @@ func (c *conn) finish(m proto.Msg) {
 func New(store *Store, turn TURNConfig, stun []string, web fs.FS) *Server {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{
-		store:    store,
-		turn:     turn,
-		stun:     stun,
-		relays:   newRelayState(),
-		web:      newWebClient(web),
-		login:    newLoginLimiter(),
-		ai:       newAIState(),
-		ctx:      ctx,
-		cancel:   cancel,
-		hosts:    map[string]*conn{},
-		clients:  map[*conn]bool{},
-		displays: map[string]json.RawMessage{},
-		previews: map[string]map[string]preview{},
-		asked:    map[string]time.Time{},
+		store:     store,
+		turn:      turn,
+		stun:      stun,
+		relays:    newRelayState(),
+		web:       newWebClient(web),
+		login:     newLoginLimiter(),
+		ai:        newAIState(),
+		ctx:       ctx,
+		cancel:    cancel,
+		hosts:     map[string]*conn{},
+		clients:   map[*conn]bool{},
+		displays:  map[string]json.RawMessage{},
+		previews:  map[string]map[string]preview{},
+		asked:     map[string]time.Time{},
+		attention: map[string]map[uint64]string{},
+		waits:     map[attentionKey]*time.Timer{},
+		notified:  map[attentionKey]time.Time{},
+		pushSlots: make(chan struct{}, pushSenders),
+		pushSend:  sendPush,
 	}
 	s.sessions = newSessions(time.Now, s.hostOf, s.sessionICE)
 	go s.sessions.run()
@@ -235,6 +249,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/devices", s.requireClient(s.handleBrowserKeys))
 	mux.HandleFunc("DELETE /api/browsers/{id}", s.requireLogin(s.handleDeviceRemoval))
 	mux.HandleFunc("PATCH /api/browsers/{id}", s.requireLogin(s.handleBrowserRename))
+	mux.HandleFunc("GET /api/push", s.requireLogin(s.handlePush))
+	mux.HandleFunc("PUT /api/push", s.requireLogin(s.handlePush))
+	mux.HandleFunc("DELETE /api/push", s.requireLogin(s.handlePush))
 	mux.HandleFunc("PATCH /api/computers/{id}", s.requireLogin(s.handleComputerRename))
 	mux.HandleFunc("DELETE /api/computers/{id}", s.requireLogin(s.handleComputerRemove))
 	mux.HandleFunc("GET /api/computers/{id}/ai", s.requireLogin(s.handleSwitchPlan))
