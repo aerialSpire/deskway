@@ -251,6 +251,8 @@
   "setup.uninstall": "解除安裝",
   "setup.update": "更新",
   "setup.uninstall_body": "解除安裝後，這台電腦將無法遠端控制，在電腦清單中顯示離線。",
+  "setup.uninstall_terminals.one": "正在執行的 {n} 個終端機和其中的程式會被結束。",
+  "setup.uninstall_terminals.other": "正在執行的 {n} 個終端機和其中的程式會被結束。",
   "setup.purge": "同時刪除這台電腦的登入資訊和已新增的裝置（以後重新安裝需要重新登入和新增）",
   "setup.uninstall_note": "需要系統管理員權限，Windows 會跳出一次確認。",
   "setup.installing": "正在安裝",

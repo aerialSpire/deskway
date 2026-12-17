@@ -109,7 +109,7 @@ Windows 鎖定後，可在「終端機」或「檔案」輸入目前登入帳戶
 
 ## 解除安裝
 
-重新執行 `DeskwayHost-Setup-windows-x64.exe`，或在 Windows「設定」→「應用」中找到 Deskway Host 並選擇「解除安裝」，再在安裝程式中選擇「解除安裝」。預設保留這台電腦的登入資訊和獲准控制的裝置，供重新安裝時使用。若要一併清除，請勾選對應的選項。解除安裝對話框也有「同時刪除本機服務的資料」核取方塊，用於清除 `%ProgramData%\Deskway\local-server\`。
+重新執行 `DeskwayHost-Setup-windows-x64.exe`，或在 Windows「設定」→「應用」中找到 Deskway Host 並選擇「解除安裝」，再在安裝程式中選擇「解除安裝」。預設保留這台電腦的登入資訊和獲准控制的裝置，供重新安裝時使用。若要一併清除，請勾選對應的選項。解除安裝對話框也有「同時刪除本機服務的資料」核取方塊，用於清除 `%ProgramData%\Deskway\local-server\`。解除安裝會結束所有 Deskway 終端機及其中執行的程式；有終端機開著時，解除安裝對話框會寫明數量。
 
 <a name="building-from-source"></a>
 

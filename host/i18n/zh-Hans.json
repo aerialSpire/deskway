@@ -251,6 +251,8 @@
   "setup.uninstall": "卸载",
   "setup.update": "更新",
   "setup.uninstall_body": "卸载后这台电脑将无法远程控制，在电脑列表中显示离线。",
+  "setup.uninstall_terminals.one": "正在运行的 {n} 个终端和其中的程序会被结束。",
+  "setup.uninstall_terminals.other": "正在运行的 {n} 个终端和其中的程序会被结束。",
   "setup.purge": "同时删除这台电脑的登录信息和已添加的设备（以后重新安装需要重新登录和添加）",
   "setup.uninstall_note": "需要管理员权限，Windows 会弹出一次确认。",
   "setup.installing": "正在安装",

@@ -251,6 +251,8 @@
   "setup.uninstall": "Uninstall",
   "setup.update": "Update",
   "setup.uninstall_body": "After uninstalling, this computer can’t be controlled and shows offline in the list.",
+  "setup.uninstall_terminals.one": "{n} open terminal and its programs will be closed.",
+  "setup.uninstall_terminals.other": "{n} open terminals and their programs will be closed.",
   "setup.purge": "Also delete this computer's sign-in details and added devices (reinstalling later means signing in and adding them again)",
   "setup.uninstall_note": "Needs administrator rights. Windows asks once.",
   "setup.installing": "Installing",

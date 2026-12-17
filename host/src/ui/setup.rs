@@ -30,6 +30,8 @@ enum Msg {
     /// Progress: which step is running now (index into the step list).
     Step(usize),
     Waiting,
+    /// Terminals open while the uninstall page shows: uninstalling closes them.
+    Terminals(usize),
     Finished(std::result::Result<bool, String>),
 }
 
@@ -41,6 +43,7 @@ struct State {
     steps: Vec<&'static str>,
     now: usize,
     purged: bool,
+    terminals: usize,
 }
 
 impl State {
@@ -57,7 +60,7 @@ impl State {
             .collect();
         json!({
             "mode": if self.mode == Mode::Install { "install" } else { "uninstall" },
-            "page": self.page, "error": self.error, "steps": steps, "purged": self.purged,
+            "page": self.page, "error": self.error, "steps": steps, "purged": self.purged, "terminals": self.terminals,
             "enrolled": enrolled,
             "name": crate::shown_name(cfg.as_ref().map(|c| c.name.as_str()).unwrap_or_default()),
             "server": cfg.as_ref().map(|c| c.server.trim_start_matches("https://").to_string()).unwrap_or_default(),
@@ -101,6 +104,16 @@ fn elevated(args: &str, proxy: &EventLoopProxy<Msg>, waiting_step: usize, workin
     }
 }
 
+/// Counts the open terminals off the event loop: asking the service can take a moment.
+fn count_terminals(proxy: &EventLoopProxy<Msg>) {
+    let proxy = proxy.clone();
+    std::thread::spawn(move || {
+        if let Some(count) = crate::service::install::open_terminals() {
+            let _ = proxy.send_event(Msg::Terminals(count));
+        }
+    });
+}
+
 pub fn run(mode: Mode) -> Result<()> {
     crate::platform::platform_init();
     let event_loop = EventLoopBuilder::<Msg>::with_user_event().build();
@@ -136,7 +149,9 @@ pub fn run(mode: Mode) -> Result<()> {
         steps: Vec::new(),
         now: 0,
         purged: false,
+        terminals: 0,
     };
+    if st.page == "uninstall" { count_terminals(&proxy); }
     let mut ready = false;
 
     event_loop.run(move |event, _, flow| {
@@ -153,6 +168,10 @@ pub fn run(mode: Mode) -> Result<()> {
             Event::UserEvent(Msg::Waiting) => {
                 st.page = "waiting";
                 render(&st);
+            }
+            Event::UserEvent(Msg::Terminals(count)) => {
+                st.terminals = count;
+                if st.page == "uninstall" { render(&st); }
             }
             Event::UserEvent(Msg::Step(i)) => {
                 st.page = "working";
@@ -200,6 +219,7 @@ pub fn run(mode: Mode) -> Result<()> {
                         st.mode = Mode::Uninstall;
                         st.page = "uninstall";
                         render(&st);
+                        count_terminals(&proxy);
                     }
                     "retry" => {
                         st.error.clear();
