@@ -16,6 +16,9 @@ Notable changes to Deskway are recorded here. The format follows
   with their shortcuts.
 - Deskway Host can reopen terminals in their folders after a restart, without running anything.
   Off by default.
+- A terminal path right after Chinese punctuation, or followed by the rest of the sentence, opens on
+  its own. The terminal search highlights every match without hiding its text. The uninstall page
+  says how many open terminals uninstalling will close.
 
 - Landscape tabs can combine desktops, terminals and folders. Drag a resource to split a pane,
   rename the tab or open a pane in its own window.
