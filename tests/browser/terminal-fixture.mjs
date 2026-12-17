@@ -434,6 +434,7 @@ window.fixture = {
   },
   openKeyboard: () => s.osk.toggle(true),
   openSearch: () => terminal.openSearch(),
+  get searchDecorations() { return terminal.search?.options.decorations; },
   get canSearch() { return !!terminal.canSearch; },
   loseTerminal() { terminal.stream.channel.close(); },
   prepareImages() {

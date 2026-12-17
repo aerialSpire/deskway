@@ -778,6 +778,8 @@ test('Remote terminal replay, selection and search', { timeout: 90000 }, async (
     await page.eval('fixture.openSearch()');
     await page.send('Input.insertText', { text: 'needle' });
     await page.until(`fixture.term.getSelection() === 'needle' && ${present('.xterm-decoration')}`, 'highlighted search result');
+    // xterm draws a decoration colour it cannot read as an opaque block over the text: only #RRGGBB is accepted.
+    for (const [name, value] of Object.entries(await page.eval('fixture.searchDecorations'))) assert.match(value, /^#[0-9a-f]{6}$/i, name);
     const match = 'fixture.term.getSelectionPosition().start.y';
     const newer = await page.eval(match);
     await page.eval('fixture.keyboardInset(360)');

@@ -111,6 +111,8 @@
   --frame: #E7E9EC;
   --screen: #1E2226;
   --terminal-screen: #0E1116;
+  /* Search matches in a terminal: xterm takes only an opaque #RRGGBB here, drawn under the text. */
+  --terminal-match: #3A4150;
   --shell-black: #131619;
   --shell-gutter: var(--shell-black);
   /* The levels a surface stands at, each one colour per theme, lighter the higher: 0 the bar and pages' ground

@@ -40,7 +40,7 @@ export class TerminalSearch {
       const css = getComputedStyle(surface);
       const color = (name) => css.getPropertyValue(name).trim();
       this.options = { decorations: {
-        matchBackground: color('--dark-key-down'), matchOverviewRuler: color('--dark-quiet'),
+        matchBackground: color('--terminal-match'), matchOverviewRuler: color('--terminal-match'),
         activeMatchBorder: color('--accent'), activeMatchColorOverviewRuler: color('--accent'),
       } };
       if (this.input.value) this.find(false, true);
