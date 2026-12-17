@@ -27,10 +27,22 @@ export class TerminalImeAnchor {
       pin();
     };
     const listeners = new AbortController();
+    // xterm reads a finished composition from where the field ended when it began. Text an input method commits
+    // outside a composition (punctuation, a bracket pair it inserts with the caret between) stays in the field, the
+    // caret anywhere in it, and the next composition is read from the wrong place: "（你好）" arrived as "（）'）".
+    // xterm has sent that text already, so the field is emptied once xterm's own deferred reads have run.
+    let composing = false, emptying;
     textarea.addEventListener('compositionstart', () => {
+      composing = true;
+      clearTimeout(emptying);
       // If output is already moving the cursor, start at the last settled position.
       if (quiet === undefined) follow();
       else pin();
+    }, { signal: listeners.signal });
+    textarea.addEventListener('compositionend', () => { setTimeout(() => { composing = false; }); }, { signal: listeners.signal });
+    textarea.addEventListener('input', () => {
+      clearTimeout(emptying);
+      emptying = setTimeout(() => { if (!composing) textarea.value = ''; });
     }, { signal: listeners.signal });
     textarea.addEventListener('compositionupdate', pin, { signal: listeners.signal });
     const render = term.onRender(pin);
@@ -50,6 +62,7 @@ export class TerminalImeAnchor {
 
     this.cleanup = () => {
       clearTimeout(quiet);
+      clearTimeout(emptying);
       listeners.abort();
       render.dispose();
       parsed.dispose();
