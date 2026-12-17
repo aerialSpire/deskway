@@ -55,10 +55,6 @@ export function shellView({ bar, afterTabs, settingsRows, settingsWarnings, root
             <div class="setting-row dense"><span id="text-size-label" class="tip-text" data-i18n="terminal.text_size"></span></div>
             <pre id="sample">$ git status  0Oo1lI</pre>
           </div>
-          <label class="setting-row dense">
-            <span><span id="screen-reader-label" data-i18n="terminal.screen_reader"></span><span id="screen-reader-note" class="sub" data-i18n="terminal.screen_reader_note"></span></span>
-            <button id="screen-reader" class="switch" type="button" role="switch" aria-labelledby="screen-reader-label" aria-describedby="screen-reader-note" data-keyboard-focus><span></span></button>
-          </label>
         </div>
       </section>
       <section>

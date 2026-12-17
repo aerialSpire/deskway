@@ -145,7 +145,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     pane.touch?.closeTerminalTools();
     pane.term?.dispose();
     const { term, fitter, commands } = mountTerminal(pane.screen, { family: prefs().family, shippedFont: pane.shippedFont,
-      size: prefs().size, scrollback: prefs().scrollback, screenReader: prefs().screenReader, dimensions, paletteRoot: document.body,
+      size: prefs().size, scrollback: prefs().scrollback, dimensions, paletteRoot: document.body,
       scrollbar: true, rightClickSelectsWord: false, WebglAddon: pane.WebglAddon,
       programCopy: { live: () => pane.term === term && pane.terminal.running, copy: (text) => env.programCopy(pane, text) },
     });
@@ -363,7 +363,6 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     pane.term.options.fontSize = prefs().size;
     if (pane.touch) { pane.touch.font = prefs().size; pane.touch.updateFontStepper(); }
     pane.term.options.scrollback = prefs().scrollback;
-    pane.term.options.screenReaderMode = prefs().screenReader;
     fit(pane);
   }
 

@@ -1000,8 +1000,6 @@
   "terminal.focus_right": "Focus pane to the right",
   "terminal.focus_up": "Focus pane above",
   "terminal.find_terminal": "Find terminal",
-  "terminal.screen_reader": "Screen reader mode",
-  "terminal.screen_reader_note": "Lets screen readers read the terminal.",
   "terminal.previous_command": "Previous command",
   "terminal.next_command": "Next command",
   "terminal.command.succeeded": "Succeeded",

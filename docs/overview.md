@@ -180,7 +180,6 @@ or previous match even with focus in the terminal.
 - Set **Scrollback lines** in **Settings**. At the top of the normal buffer, **Load earlier output** is available when the host has earlier output and the buffer still has room.
 - When the shell marks its commands (OSC 133: fish does by itself, other shells once their shell integration is set up), each finished command gets a bar beside it, green when it succeeded and red when it failed. Select the bar to copy the command or its output, or to put the command back at the prompt, where you press Enter to run it. While you read a command's long output, its prompt stays at the top; select it to go back. **Ctrl+Up** and **Ctrl+Down** (**Command+Up** and **Command+Down** on macOS) move between commands. Deskway never changes your shell to add the marks; without them, these keys go to the program.
 - Pasting several lines into a program that has not turned on bracketed paste would run each line. Deskway shows the lines and asks first.
-- **Screen reader mode** in **Settings** lets a screen reader read the terminal.
 - Opening a terminal shows progress while the channel connects, history arrives and output renders. An existing terminal is retried once automatically if opening times out. **Couldn’t open Terminal {id}** offers **Retry** and **Choose another terminal**. If a new terminal request times out, the chooser opens so the list can be checked before starting another shell.
 
 #### Terminal groups

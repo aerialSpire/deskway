@@ -1000,8 +1000,6 @@
   "terminal.focus_right": "切換到右側窗格",
   "terminal.focus_up": "切換到上方窗格",
   "terminal.find_terminal": "尋找終端機",
-  "terminal.screen_reader": "螢幕閱讀器模式",
-  "terminal.screen_reader_note": "讓螢幕閱讀器讀出終端機內容。",
   "terminal.previous_command": "上一個指令",
   "terminal.next_command": "下一個指令",
   "terminal.command.succeeded": "成功",

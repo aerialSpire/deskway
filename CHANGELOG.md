@@ -13,7 +13,7 @@ Notable changes to Deskway are recorded here. The format follows
 - Commands that the shell marks (OSC 133) show a bar beside them: copy the command or its output,
   put it back at the prompt, keep the prompt in view while reading the output and jump between commands.
 - Pasting several lines that would each run asks first. The terminal search lists matching actions
-  with their shortcuts. Settings offers screen reader mode.
+  with their shortcuts.
 - Deskway Host can reopen terminals in their folders after a restart, without running anything.
   Off by default.
 
